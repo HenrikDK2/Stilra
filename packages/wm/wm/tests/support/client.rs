@@ -7,7 +7,6 @@ use std::{
 use wayland_client::protocol::wl_pointer;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
-    globals::GlobalListContents,
     protocol::{
         wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager,
         wl_data_offer, wl_data_source, wl_keyboard, wl_output, wl_region, wl_registry, wl_seat,

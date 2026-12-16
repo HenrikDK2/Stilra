@@ -2,6 +2,7 @@
 
 use super::*;
 use stilra_test::Watchdog;
+use stilra_wlclient::ignore_registry;
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_handle_v1 as eh, ext_foreign_toplevel_list_v1 as el,
 };
@@ -15,17 +16,7 @@ pub struct Spy {
     pub ext_handles: usize,
     pub handles: Vec<wh::ZwlrForeignToplevelHandleV1>,
 }
-impl Dispatch<WlRegistry, GlobalListContents> for Spy {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wayland_client::protocol::wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Spy);
 impl Dispatch<wm::ZwlrForeignToplevelManagerV1, ()> for Spy {
     fn event(
         spy: &mut Self,

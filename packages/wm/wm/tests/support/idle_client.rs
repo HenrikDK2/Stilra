@@ -7,6 +7,7 @@
 //! mode event.
 use super::protocols_client::{Probe, map_window};
 use super::*;
+use stilra_wlclient::noop_core;
 use wayland_client::{WEnum, globals::GlobalList};
 use wayland_protocols::{
     ext::idle_notify::v1::client::{
@@ -150,8 +151,7 @@ impl Dispatch<power::ZwlrOutputPowerV1, ()> for Probe {
     }
 }
 
-delegate_noop!(Probe: ignore notifier::ExtIdleNotifierV1);
-delegate_noop!(Probe: ignore inhibit_manager::ZwpIdleInhibitManagerV1);
-delegate_noop!(Probe: ignore inhibitor::ZwpIdleInhibitorV1);
-delegate_noop!(Probe: ignore power_manager::ZwlrOutputPowerManagerV1);
-delegate_noop!(Probe: ignore wl_output::WlOutput);
+noop_core!(
+    Probe: notifier::ExtIdleNotifierV1, inhibit_manager::ZwpIdleInhibitManagerV1,
+    inhibitor::ZwpIdleInhibitorV1, power_manager::ZwlrOutputPowerManagerV1, wl_output::WlOutput
+);

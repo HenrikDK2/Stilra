@@ -3,17 +3,15 @@
 use std::os::unix::net::UnixStream;
 use std::process::Command;
 use std::time::Duration;
+use stilra_wlclient::{ignore_registry, noop_core};
 
 use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use stilra_share_protocol::client::wm_share_session_v1::{self, WmShareSessionV1};
 use stilra_test::{KillOnDrop, Sandbox, Watchdog};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
-    globals::{GlobalListContents, registry_queue_init},
-    protocol::{
-        wl_compositor::WlCompositor, wl_registry::WlRegistry, wl_seat::WlSeat,
-        wl_surface::WlSurface,
-    },
+    globals::registry_queue_init,
+    protocol::{wl_compositor::WlCompositor, wl_seat::WlSeat, wl_surface::WlSurface},
 };
 
 use wayland_protocols_misc::zwp_input_method_v2::client::{
@@ -89,17 +87,7 @@ struct Probe {
     unavailable: usize,
 }
 
-impl Dispatch<WlRegistry, GlobalListContents> for Probe {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wayland_client::protocol::wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Probe);
 delegate_noop!(Probe: ignore WmPanelV1);
 
 impl Dispatch<WmShareSessionV1, ()> for Probe {
@@ -120,12 +108,10 @@ impl Dispatch<WmShareSessionV1, ()> for Probe {
     }
 }
 
-delegate_noop!(Probe: ignore WlSeat);
-delegate_noop!(Probe: ignore WlSurface);
+noop_core!(Probe: WlSeat, WlSurface);
 delegate_noop!(Probe: WlCompositor);
 delegate_noop!(Probe: Manager);
-delegate_noop!(Probe: ignore Grab);
-delegate_noop!(Probe: ignore Popup);
+noop_core!(Probe: Grab, Popup);
 
 impl Dispatch<Method, ()> for Probe {
     fn event(

@@ -7,6 +7,7 @@
 use super::protocols_client::{Probe, map_window};
 use super::*;
 use std::sync::{Arc, Mutex};
+use stilra_wlclient::noop_core;
 use wayland_client::globals::GlobalList;
 use wayland_protocols::xdg::foreign::zv2::client::{
     zxdg_exported_v2 as exported, zxdg_exporter_v2 as exporter, zxdg_imported_v2 as imported,
@@ -79,5 +80,4 @@ impl Dispatch<imported::ZxdgImportedV2, ()> for Probe {
     }
 }
 
-delegate_noop!(Probe: ignore exporter::ZxdgExporterV2);
-delegate_noop!(Probe: ignore importer::ZxdgImporterV2);
+noop_core!(Probe: exporter::ZxdgExporterV2, importer::ZxdgImporterV2);

@@ -1,6 +1,7 @@
 //! `policy-wlr`: wlr-screencopy output copies.
 use super::*;
 use std::io::BufRead;
+use stilra_wlclient::{ignore_registry, noop_core};
 use wayland_protocols_wlr::screencopy::v1::client::{
     zwlr_screencopy_frame_v1 as frame, zwlr_screencopy_manager_v1 as manager,
 };
@@ -53,23 +54,12 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-delegate_noop!(Wlr: ignore wl_output::WlOutput);
-delegate_noop!(Wlr: ignore wl_shm::WlShm);
-delegate_noop!(Wlr: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Wlr: ignore wl_buffer::WlBuffer);
-delegate_noop!(Wlr: ignore manager::ZwlrScreencopyManagerV1);
+noop_core!(
+    Wlr: wl_output::WlOutput, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer,
+    manager::ZwlrScreencopyManagerV1
+);
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Wlr {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Wlr);
 
 impl Dispatch<frame::ZwlrScreencopyFrameV1, ()> for Wlr {
     fn event(

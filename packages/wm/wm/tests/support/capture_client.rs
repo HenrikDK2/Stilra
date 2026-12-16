@@ -10,6 +10,7 @@
 use super::*;
 use std::{fs::File, io::BufRead};
 use stilra_test::{CaptureDump, DumpFormat};
+use stilra_wlclient::{ignore_registry, noop_core};
 use wayland_protocols::ext::image_capture_source::v1::client::{
     ext_image_capture_source_v1 as source, ext_output_image_capture_source_manager_v1 as sources,
 };
@@ -232,25 +233,12 @@ fn allocate(
     Ok((file, buffer))
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Capture {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Capture);
 
-delegate_noop!(Capture: ignore wl_output::WlOutput);
-delegate_noop!(Capture: ignore wl_shm::WlShm);
-delegate_noop!(Capture: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Capture: ignore wl_buffer::WlBuffer);
-delegate_noop!(Capture: ignore dmabuf::ZwpLinuxDmabufV1);
-delegate_noop!(Capture: ignore params::ZwpLinuxBufferParamsV1);
-delegate_noop!(Capture: ignore source::ExtImageCaptureSourceV1);
+noop_core!(
+    Capture: wl_output::WlOutput, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer,
+    dmabuf::ZwpLinuxDmabufV1, params::ZwpLinuxBufferParamsV1, source::ExtImageCaptureSourceV1
+);
 window::listing!(Capture);
 
 impl window::Listing for Capture {
@@ -258,8 +246,9 @@ impl window::Listing for Capture {
         &mut self.toplevels
     }
 }
-delegate_noop!(Capture: ignore sources::ExtOutputImageCaptureSourceManagerV1);
-delegate_noop!(Capture: ignore manager::ExtImageCopyCaptureManagerV1);
+noop_core!(
+    Capture: sources::ExtOutputImageCaptureSourceManagerV1, manager::ExtImageCopyCaptureManagerV1
+);
 
 impl Dispatch<session::ExtImageCopyCaptureSessionV1, ()> for Capture {
     fn event(

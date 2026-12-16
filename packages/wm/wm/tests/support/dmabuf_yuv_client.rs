@@ -6,12 +6,14 @@
 //! Quadrant codes (8-bit Y, Cb, Cr; P010 scales them to 10 bits):
 //! top-left 180/100/160, top-right 60/140/90, bottom-left 16/128/128, bottom-right 250/90/240.
 use super::*;
+use stilra_wlclient::noop_core;
 use wayland_protocols::wp::color_representation::v1::client::{
     wp_color_representation_manager_v1 as repr_manager, wp_color_representation_surface_v1 as repr,
 };
 
-delegate_noop!(Client: ignore repr_manager::WpColorRepresentationManagerV1);
-delegate_noop!(Client: ignore repr::WpColorRepresentationSurfaceV1);
+noop_core!(
+    Client: repr_manager::WpColorRepresentationManagerV1, repr::WpColorRepresentationSurfaceV1
+);
 
 const WIDTH: usize = 320;
 const HEIGHT: usize = 240;

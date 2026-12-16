@@ -5,8 +5,9 @@
 
 use std::{io::Write, os::fd::AsFd, os::unix::net::UnixStream, time::Duration};
 use stilra_journey::{Control, Journey};
+use stilra_wlclient::{noop_core, xdg_ping};
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
+    Connection, Dispatch, EventQueue, QueueHandle,
     protocol::{
         wl_buffer, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
     },
@@ -193,20 +194,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
     }
 }
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for State {
-    fn event(
-        _: &mut Self,
-        base: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            base.pong(serial);
-        }
-    }
-}
+xdg_ping!(State);
 
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
     fn event(
@@ -285,12 +273,9 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
     }
 }
 
-delegate_noop!(State: ignore wl_compositor::WlCompositor);
-delegate_noop!(State: ignore wl_surface::WlSurface);
-delegate_noop!(State: ignore wl_shm::WlShm);
-delegate_noop!(State: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(State: ignore wl_buffer::WlBuffer);
-delegate_noop!(State: ignore WpCursorShapeManagerV1);
-delegate_noop!(State: ignore WpCursorShapeDeviceV1);
+noop_core!(
+    State: wl_compositor::WlCompositor, wl_surface::WlSurface, wl_shm::WlShm,
+    wl_shm_pool::WlShmPool, wl_buffer::WlBuffer, WpCursorShapeManagerV1, WpCursorShapeDeviceV1
+);
 
 pub const TEXT: Option<device::Shape> = Some(device::Shape::Text);

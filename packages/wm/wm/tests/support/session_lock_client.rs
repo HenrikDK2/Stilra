@@ -1,13 +1,15 @@
 //! Exercises invalid requests made by a client that owns the session lock.
 
 use super::*;
+use stilra_wlclient::noop_core;
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1 as lock_manager;
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_surface_v1 as lock_surface;
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1 as lock;
 
-delegate_noop!(Probe: ignore lock_manager::ExtSessionLockManagerV1);
-delegate_noop!(Probe: ignore lock::ExtSessionLockV1);
-delegate_noop!(Probe: ignore lock_surface::ExtSessionLockSurfaceV1);
+noop_core!(
+    Probe: lock_manager::ExtSessionLockManagerV1, lock::ExtSessionLockV1,
+    lock_surface::ExtSessionLockSurfaceV1
+);
 
 pub(super) fn invalid(
     conn: &Connection,

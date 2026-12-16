@@ -13,11 +13,10 @@ use std::{
     io::{Read, Write},
     os::fd::AsFd,
 };
+use stilra_wlclient::{ignore_registry, noop_core};
 
 use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop,
-    globals::{GlobalListContents, registry_queue_init},
-    protocol::{wl_registry, wl_seat},
+    Connection, Dispatch, QueueHandle, globals::registry_queue_init, protocol::wl_seat,
 };
 
 macro_rules! control_client {
@@ -137,20 +136,9 @@ macro_rules! control_client {
                 Ok(())
             }
 
-            delegate_noop!(Control: ignore wl_seat::WlSeat);
-            delegate_noop!(Control: ignore Manager);
+            noop_core!(Control: wl_seat::WlSeat, Manager);
 
-            impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Control {
-                fn event(
-                    _: &mut Self,
-                    _: &wl_registry::WlRegistry,
-                    _: wl_registry::Event,
-                    _: &GlobalListContents,
-                    _: &Connection,
-                    _: &QueueHandle<Self>,
-                ) {
-                }
-            }
+            ignore_registry!(Control);
 
             impl Dispatch<Device, ()> for Control {
                 fn event(

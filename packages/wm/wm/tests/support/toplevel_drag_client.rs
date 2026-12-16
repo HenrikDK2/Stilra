@@ -2,15 +2,16 @@ use super::{
     protocols_client::{Probe, map_window},
     *,
 };
+use stilra_wlclient::noop_core;
 
 use wayland_protocols::xdg::toplevel_drag::v1::client::{
     xdg_toplevel_drag_manager_v1::XdgToplevelDragManagerV1, xdg_toplevel_drag_v1::XdgToplevelDragV1,
 };
 
-delegate_noop!(Probe: ignore XdgToplevelDragManagerV1);
-delegate_noop!(Probe: ignore XdgToplevelDragV1);
-delegate_noop!(Probe: ignore wl_data_device_manager::WlDataDeviceManager);
-delegate_noop!(Probe: ignore wl_data_offer::WlDataOffer);
+noop_core!(
+    Probe: XdgToplevelDragManagerV1, XdgToplevelDragV1, wl_data_device_manager::WlDataDeviceManager,
+    wl_data_offer::WlDataOffer
+);
 
 impl Dispatch<wl_touch::WlTouch, ()> for Probe {
     fn event(

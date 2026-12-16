@@ -1,5 +1,6 @@
 use super::harness::Announce;
 use super::*;
+use stilra_wlclient::{ignore_registry, noop_core};
 
 impl Client {
     pub(super) fn draw(&mut self) {
@@ -14,27 +15,16 @@ impl Client {
     }
 }
 
-delegate_noop!(Client: ignore wl_subcompositor::WlSubcompositor);
-delegate_noop!(Client: ignore wl_subsurface::WlSubsurface);
-delegate_noop!(Client: ignore wl_surface::WlSurface);
-delegate_noop!(Client: ignore wl_output::WlOutput);
+noop_core!(
+    Client: wl_subcompositor::WlSubcompositor, wl_subsurface::WlSubsurface, wl_surface::WlSurface,
+    wl_output::WlOutput
+);
 
-delegate_noop!(Client: ignore wl_compositor::WlCompositor);
-delegate_noop!(Client: ignore wl_shm::WlShm);
-delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Client: ignore wl_seat::WlSeat);
-delegate_noop!(Client: ignore shell::ZwlrLayerShellV1);
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+noop_core!(
+    Client: wl_compositor::WlCompositor, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_seat::WlSeat,
+    shell::ZwlrLayerShellV1
+);
+ignore_registry!(Client);
 
 macro_rules! events {
     ($m:ident::$t:ident, |$s:ident, $o:ident, $e:ident| $body:block) => {
@@ -80,8 +70,10 @@ impl Dispatch<wl_callback::WlCallback, Announce> for Client {
     }
 }
 
-delegate_noop!(Client: ignore zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1);
-delegate_noop!(Client: ignore zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1);
+noop_core!(
+    Client: zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
+    zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1
+);
 events!(wl_buffer::WlBuffer, |s, o, _e| {
     if o == &s.buffer
         && std::env::args()

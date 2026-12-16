@@ -5,8 +5,9 @@ use stilra_share_protocol::client::{
     wm_share_consent_v1::WmShareConsentV1, wm_share_pool_v1 as pool,
     wm_share_session_v1 as session, wm_share_v1 as share,
 };
+use stilra_wlclient::noop_core;
 use wayland_client::{
-    Dispatch, QueueHandle, delegate_noop, event_created_child,
+    Dispatch, QueueHandle, event_created_child,
     protocol::{wl_callback, wl_registry},
 };
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1 as lock;
@@ -187,6 +188,4 @@ impl Dispatch<ExtSessionLockV1, ()> for State {
     }
 }
 
-delegate_noop!(State: ignore WmShareSourceV1);
-delegate_noop!(State: ignore WmShareConsentV1);
-delegate_noop!(State: ignore ExtSessionLockManagerV1);
+noop_core!(State: WmShareSourceV1, WmShareConsentV1, ExtSessionLockManagerV1);

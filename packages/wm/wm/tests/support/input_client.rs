@@ -1,6 +1,7 @@
 //! A full-output layer surface that prints every pointer, gesture, touch and
 //! tablet event it receives on stderr, one line each.
 use super::*;
+use stilra_wlclient::{ignore_registry, noop_core};
 mod tablet;
 use wayland_protocols::wp::pointer_gestures::zv1::client::{
     zwp_pointer_gesture_hold_v1 as hold, zwp_pointer_gesture_pinch_v1 as pinch,
@@ -62,28 +63,13 @@ impl Dispatch<wl_touch::WlTouch, ()> for Logger {
     }
 }
 
-delegate_noop!(Logger: ignore wl_compositor::WlCompositor);
-delegate_noop!(Logger: ignore wl_shm::WlShm);
-delegate_noop!(Logger: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Logger: ignore wl_buffer::WlBuffer);
-delegate_noop!(Logger: ignore wl_surface::WlSurface);
-delegate_noop!(Logger: ignore wl_region::WlRegion);
-delegate_noop!(Logger: ignore wl_subcompositor::WlSubcompositor);
-delegate_noop!(Logger: ignore wl_subsurface::WlSubsurface);
-delegate_noop!(Logger: ignore shell::ZwlrLayerShellV1);
-delegate_noop!(Logger: ignore wl_seat::WlSeat);
+noop_core!(
+    Logger: wl_compositor::WlCompositor, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer,
+    wl_surface::WlSurface, wl_region::WlRegion, wl_subcompositor::WlSubcompositor,
+    wl_subsurface::WlSubsurface, shell::ZwlrLayerShellV1, wl_seat::WlSeat
+);
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Logger {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Logger);
 
 impl Dispatch<layer::ZwlrLayerSurfaceV1, ()> for Logger {
     fn event(

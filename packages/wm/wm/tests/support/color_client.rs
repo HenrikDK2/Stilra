@@ -1,8 +1,8 @@
+use stilra_wlclient::{ignore_registry, noop_core};
 use wayland_client::protocol::{wl_subcompositor, wl_subsurface};
 use wayland_client::{
-    Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
-    globals::GlobalListContents,
-    protocol::{wl_compositor, wl_output, wl_registry, wl_surface},
+    Connection, Dispatch, QueueHandle, WEnum,
+    protocol::{wl_compositor, wl_output, wl_surface},
 };
 
 use wayland_protocols::wp::color_management::v1::client::{
@@ -25,9 +25,10 @@ struct Probe {
     ids: Vec<u32>,
     changed: u32,
 }
-delegate_noop!(Probe: ignore repr::WpColorRepresentationSurfaceV1);
-delegate_noop!(Probe: ignore wl_subcompositor::WlSubcompositor);
-delegate_noop!(Probe: ignore wl_subsurface::WlSubsurface);
+noop_core!(
+    Probe: repr::WpColorRepresentationSurfaceV1, wl_subcompositor::WlSubcompositor,
+    wl_subsurface::WlSubsurface
+);
 impl Dispatch<repr_manager::WpColorRepresentationManagerV1, ()> for Probe {
     fn event(
         s: &mut Self,
@@ -40,10 +41,10 @@ impl Dispatch<repr_manager::WpColorRepresentationManagerV1, ()> for Probe {
         s.representations.push(event);
     }
 }
-delegate_noop!(Probe: ignore wl_output::WlOutput);
-delegate_noop!(Probe: ignore wl_surface::WlSurface);
-delegate_noop!(Probe: ignore wl_compositor::WlCompositor);
-delegate_noop!(Probe: ignore manager::WpColorManagerV1);
+noop_core!(
+    Probe: wl_output::WlOutput, wl_surface::WlSurface, wl_compositor::WlCompositor,
+    manager::WpColorManagerV1
+);
 impl Dispatch<output::WpColorManagementOutputV1, ()> for Probe {
     fn event(
         probe: &mut Self,
@@ -56,20 +57,11 @@ impl Dispatch<output::WpColorManagementOutputV1, ()> for Probe {
         probe.changed += 1;
     }
 }
-delegate_noop!(Probe: ignore surface::WpColorManagementSurfaceV1);
-delegate_noop!(Probe: ignore feedback::WpColorManagementSurfaceFeedbackV1);
-delegate_noop!(Probe: ignore params::WpImageDescriptionCreatorParamsV1);
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Probe {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+noop_core!(
+    Probe: surface::WpColorManagementSurfaceV1, feedback::WpColorManagementSurfaceFeedbackV1,
+    params::WpImageDescriptionCreatorParamsV1
+);
+ignore_registry!(Probe);
 
 impl Dispatch<image::WpImageDescriptionV1, ()> for Probe {
     fn event(

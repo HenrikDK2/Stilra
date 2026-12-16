@@ -2,6 +2,7 @@
 //! owner (text `primary text`). Prints `primary` whenever a primary offer arrives. Mode
 //! `paste-primary` reads that offer after Escape and prints `pasted primary <text>`.
 use super::*;
+use stilra_wlclient::noop_core;
 use wayland_protocols::wp::primary_selection::zv1::client::{
     zwp_primary_selection_device_manager_v1 as manager, zwp_primary_selection_device_v1 as device,
     zwp_primary_selection_offer_v1 as offer, zwp_primary_selection_source_v1 as source,
@@ -60,8 +61,7 @@ impl Client {
     }
 }
 
-delegate_noop!(Client: ignore manager::ZwpPrimarySelectionDeviceManagerV1);
-delegate_noop!(Client: ignore offer::ZwpPrimarySelectionOfferV1);
+noop_core!(Client: manager::ZwpPrimarySelectionDeviceManagerV1, offer::ZwpPrimarySelectionOfferV1);
 
 impl Dispatch<device::ZwpPrimarySelectionDeviceV1, ()> for Client {
     fn event(

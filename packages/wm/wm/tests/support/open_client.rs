@@ -13,6 +13,7 @@
 //! Asked to close, it unmaps, waits until wm has handled that, prints
 //! `closed` and exits.
 use super::*;
+use stilra_wlclient::{ignore_registry, noop_core, xdg_ping};
 #[path = "open_memory.rs"]
 mod memory;
 use memory::Memory;
@@ -222,32 +223,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Window {
     }
 }
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Window {
-    fn event(
-        _: &mut Self,
-        base: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            base.pong(serial);
-        }
-    }
-}
+xdg_ping!(Window);
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Window {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Window);
 
 impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Window {
     fn event(
@@ -265,9 +243,7 @@ impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Window {
     }
 }
 
-delegate_noop!(Window: ignore wl_compositor::WlCompositor);
-delegate_noop!(Window: ignore wl_shm::WlShm);
-delegate_noop!(Window: ignore wl_shm_pool::WlShmPool);
+noop_core!(Window: wl_compositor::WlCompositor, wl_shm::WlShm, wl_shm_pool::WlShmPool);
 impl Dispatch<wl_buffer::WlBuffer, ()> for Window {
     fn event(
         window: &mut Self,
@@ -286,6 +262,4 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Window {
         }
     }
 }
-delegate_noop!(Window: ignore wl_surface::WlSurface);
-delegate_noop!(Window: ignore wl_seat::WlSeat);
-delegate_noop!(Window: ignore manager::ZwpLinuxDmabufV1);
+noop_core!(Window: wl_surface::WlSurface, wl_seat::WlSeat, manager::ZwpLinuxDmabufV1);

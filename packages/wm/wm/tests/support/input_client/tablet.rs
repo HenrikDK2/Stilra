@@ -1,4 +1,5 @@
 use super::*;
+use stilra_wlclient::noop_core;
 use wayland_client::globals::GlobalList;
 use wayland_protocols::wp::tablet::zv2::client::{
     zwp_tablet_manager_v2 as manager, zwp_tablet_pad_group_v2 as group,
@@ -17,8 +18,7 @@ pub(super) fn bind(
     Ok(())
 }
 
-delegate_noop!(Logger: ignore manager::ZwpTabletManagerV2);
-delegate_noop!(Logger: ignore device::ZwpTabletV2);
+noop_core!(Logger: manager::ZwpTabletManagerV2, device::ZwpTabletV2);
 impl Dispatch<group::ZwpTabletPadGroupV2, ()> for Logger {
     wayland_client::event_created_child!(Logger, group::ZwpTabletPadGroupV2, [
         1 => (ring::ZwpTabletPadRingV2, ()),

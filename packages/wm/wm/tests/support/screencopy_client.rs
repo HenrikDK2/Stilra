@@ -13,6 +13,7 @@
 use super::*;
 use std::{fs::File, io::BufRead};
 use stilra_test::{CaptureDump, DumpFormat};
+use stilra_wlclient::{ignore_registry, noop_core};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_v1 as dmabuf,
 };
@@ -252,25 +253,12 @@ fn allocate(
     })
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Screencopy {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Screencopy);
 
-delegate_noop!(Screencopy: ignore wl_output::WlOutput);
-delegate_noop!(Screencopy: ignore wl_shm::WlShm);
-delegate_noop!(Screencopy: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Screencopy: ignore wl_buffer::WlBuffer);
-delegate_noop!(Screencopy: ignore dmabuf::ZwpLinuxDmabufV1);
-delegate_noop!(Screencopy: ignore params::ZwpLinuxBufferParamsV1);
-delegate_noop!(Screencopy: ignore manager::ZwlrScreencopyManagerV1);
+noop_core!(
+    Screencopy: wl_output::WlOutput, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer,
+    dmabuf::ZwpLinuxDmabufV1, params::ZwpLinuxBufferParamsV1, manager::ZwlrScreencopyManagerV1
+);
 
 impl Dispatch<frame::ZwlrScreencopyFrameV1, ()> for Screencopy {
     fn event(

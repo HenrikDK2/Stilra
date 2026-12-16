@@ -5,17 +5,17 @@ use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::process::Command;
 use std::time::Duration;
+use stilra_wlclient::{ignore_registry, noop_core};
 
 use stilra_test::{KillOnDrop, Sandbox};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
-    globals::{GlobalList, GlobalListContents, registry_queue_init},
+    globals::{GlobalList, registry_queue_init},
     protocol::{
         wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_data_device::WlDataDevice,
         wl_data_device_manager::WlDataDeviceManager, wl_data_offer::WlDataOffer,
-        wl_data_source::WlDataSource, wl_registry::WlRegistry, wl_seat::WlSeat, wl_shm::WlShm,
-        wl_shm_pool::WlShmPool, wl_subcompositor::WlSubcompositor, wl_subsurface::WlSubsurface,
-        wl_surface::WlSurface,
+        wl_data_source::WlDataSource, wl_seat::WlSeat, wl_shm::WlShm, wl_shm_pool::WlShmPool,
+        wl_subcompositor::WlSubcompositor, wl_subsurface::WlSubsurface, wl_surface::WlSurface,
     },
 };
 use wayland_protocols::xdg::shell::client::{
@@ -112,17 +112,7 @@ pub struct St {
     closed: bool,
 }
 
-impl Dispatch<WlRegistry, GlobalListContents> for St {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wayland_client::protocol::wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(St);
 impl Dispatch<XdgWmBase, ()> for St {
     fn event(
         _: &mut Self,
@@ -194,12 +184,10 @@ impl Dispatch<XdgToplevel, ()> for St {
         }
     }
 }
-delegate_noop!(St: ignore WlSeat);
-delegate_noop!(St: ignore WlSurface);
-delegate_noop!(St: ignore wayland_client::protocol::wl_callback::WlCallback);
-delegate_noop!(St: ignore WlBuffer);
-delegate_noop!(St: ignore WlShm);
-delegate_noop!(St: ignore WlDataSource);
+noop_core!(
+    St: WlSeat, WlSurface, wayland_client::protocol::wl_callback::WlCallback, WlBuffer, WlShm,
+    WlDataSource
+);
 delegate_noop!(St: WlCompositor);
 delegate_noop!(St: WlShmPool);
 delegate_noop!(St: WlSubcompositor);

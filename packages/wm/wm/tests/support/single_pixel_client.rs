@@ -6,6 +6,7 @@
 //! Each command prints `solid applied` once the compositor has processed it.
 use super::*;
 use std::io::BufRead;
+use stilra_wlclient::{ignore_registry, noop_core};
 use wayland_protocols::wp::alpha_modifier::v1::client::{
     wp_alpha_modifier_surface_v1 as modifier, wp_alpha_modifier_v1 as alpha_manager,
 };
@@ -20,27 +21,13 @@ struct Solid {
     size: Option<(u32, u32)>,
 }
 
-delegate_noop!(Solid: ignore wl_compositor::WlCompositor);
-delegate_noop!(Solid: ignore wl_buffer::WlBuffer);
-delegate_noop!(Solid: ignore wl_surface::WlSurface);
-delegate_noop!(Solid: ignore shell::ZwlrLayerShellV1);
-delegate_noop!(Solid: ignore manager::WpSinglePixelBufferManagerV1);
-delegate_noop!(Solid: ignore wp_viewporter::WpViewporter);
-delegate_noop!(Solid: ignore wp_viewport::WpViewport);
-delegate_noop!(Solid: ignore alpha_manager::WpAlphaModifierV1);
-delegate_noop!(Solid: ignore modifier::WpAlphaModifierSurfaceV1);
+noop_core!(
+    Solid: wl_compositor::WlCompositor, wl_buffer::WlBuffer, wl_surface::WlSurface,
+    shell::ZwlrLayerShellV1, manager::WpSinglePixelBufferManagerV1, wp_viewporter::WpViewporter,
+    wp_viewport::WpViewport, alpha_manager::WpAlphaModifierV1, modifier::WpAlphaModifierSurfaceV1
+);
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Solid {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Solid);
 
 impl Dispatch<layer::ZwlrLayerSurfaceV1, ()> for Solid {
     fn event(

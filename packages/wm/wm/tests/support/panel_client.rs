@@ -1,8 +1,7 @@
 use stilra_panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
+use stilra_wlclient::ignore_registry;
 use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop,
-    globals::GlobalListContents,
-    protocol::{wl_output::WlOutput, wl_registry::WlRegistry},
+    Connection, Dispatch, QueueHandle, delegate_noop, protocol::wl_output::WlOutput,
 };
 
 use wayland_protocols::ext::workspace::v1::client::{
@@ -29,17 +28,7 @@ struct Monitor {
     modes: [u32; 10],
 }
 
-impl Dispatch<WlRegistry, GlobalListContents> for Monitor {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wayland_client::protocol::wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Monitor);
 delegate_noop!(Monitor: ignore WlOutput);
 
 impl Dispatch<Manager, ()> for Monitor {

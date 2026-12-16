@@ -9,6 +9,7 @@
 //! buffer size within the original allocation; `q` exits.
 use super::*;
 use std::{io::BufRead, os::unix::fs::FileExt};
+use stilra_wlclient::{ignore_registry, noop_core, xdg_ping};
 
 const CHILD_SIZE: i32 = 32;
 const CHILD_VALUE: u8 = 220;
@@ -153,32 +154,9 @@ fn wait_frame(
     Ok(())
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Window {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Window);
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Window {
-    fn event(
-        _: &mut Self,
-        base: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            base.pong(serial);
-        }
-    }
-}
+xdg_ping!(Window);
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for Window {
     fn event(
@@ -211,11 +189,8 @@ impl Dispatch<wl_callback::WlCallback, ()> for Window {
     }
 }
 
-delegate_noop!(Window: ignore wl_compositor::WlCompositor);
-delegate_noop!(Window: ignore wl_shm::WlShm);
-delegate_noop!(Window: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Window: ignore wl_buffer::WlBuffer);
-delegate_noop!(Window: ignore wl_surface::WlSurface);
-delegate_noop!(Window: ignore wl_subcompositor::WlSubcompositor);
-delegate_noop!(Window: ignore wl_subsurface::WlSubsurface);
-delegate_noop!(Window: ignore xdg_toplevel::XdgToplevel);
+noop_core!(
+    Window: wl_compositor::WlCompositor, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer,
+    wl_surface::WlSurface, wl_subcompositor::WlSubcompositor, wl_subsurface::WlSubsurface,
+    xdg_toplevel::XdgToplevel
+);

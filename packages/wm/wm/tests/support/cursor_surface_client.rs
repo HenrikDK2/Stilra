@@ -12,13 +12,13 @@ use std::io::BufRead;
 use std::os::fd::AsFd;
 use stilra_sys::dmabuf::Udmabuf;
 use stilra_sys::memory::OutputMemory;
+use stilra_wlclient::noop_core;
 use wayland_client::Proxy;
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_v1 as dmabuf,
 };
 
-delegate_noop!(Probe: ignore dmabuf::ZwpLinuxDmabufV1);
-delegate_noop!(Probe: ignore params::ZwpLinuxBufferParamsV1);
+noop_core!(Probe: dmabuf::ZwpLinuxDmabufV1, params::ZwpLinuxBufferParamsV1);
 
 type Queue = wayland_client::EventQueue<Probe>;
 type Error = Box<dyn std::error::Error>;

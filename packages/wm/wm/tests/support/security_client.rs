@@ -6,6 +6,7 @@
 use super::*;
 use std::os::fd::AsFd;
 use std::os::unix::net::{UnixListener, UnixStream};
+use stilra_wlclient::{ignore_registry, noop_core};
 use wayland_client::globals::registry_queue_init;
 use wayland_protocols::wp::security_context::v1::client::{
     wp_security_context_manager_v1 as manager, wp_security_context_v1 as context,
@@ -13,20 +14,9 @@ use wayland_protocols::wp::security_context::v1::client::{
 
 struct Idle;
 
-delegate_noop!(Idle: ignore manager::WpSecurityContextManagerV1);
-delegate_noop!(Idle: ignore context::WpSecurityContextV1);
+noop_core!(Idle: manager::WpSecurityContextManagerV1, context::WpSecurityContextV1);
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Idle {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Idle);
 
 /// Sorted interface names a connection's registry offers.
 fn interfaces(connection: &Connection) -> Result<String, Box<dyn std::error::Error>> {

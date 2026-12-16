@@ -3,6 +3,7 @@
 //! compositor has processed it.
 use super::*;
 use std::io::BufRead;
+use stilra_wlclient::{ignore_registry, noop_core};
 use wayland_protocols::ext::background_effect::v1::client::{
     ext_background_effect_manager_v1 as manager, ext_background_effect_surface_v1 as effect,
 };
@@ -28,28 +29,13 @@ struct Glass {
     configured: bool,
 }
 
-delegate_noop!(Glass: ignore wl_compositor::WlCompositor);
-delegate_noop!(Glass: ignore wl_shm::WlShm);
-delegate_noop!(Glass: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Glass: ignore wl_buffer::WlBuffer);
-delegate_noop!(Glass: ignore wl_surface::WlSurface);
-delegate_noop!(Glass: ignore wl_region::WlRegion);
-delegate_noop!(Glass: ignore shell::ZwlrLayerShellV1);
-delegate_noop!(Glass: ignore OrgKdeKwinBlur);
-delegate_noop!(Glass: ignore OrgKdeKwinBlurManager);
-delegate_noop!(Glass: ignore effect::ExtBackgroundEffectSurfaceV1);
+noop_core!(
+    Glass: wl_compositor::WlCompositor, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer,
+    wl_surface::WlSurface, wl_region::WlRegion, shell::ZwlrLayerShellV1, OrgKdeKwinBlur,
+    OrgKdeKwinBlurManager, effect::ExtBackgroundEffectSurfaceV1
+);
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Glass {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Glass);
 
 impl Dispatch<manager::ExtBackgroundEffectManagerV1, ()> for Glass {
     fn event(

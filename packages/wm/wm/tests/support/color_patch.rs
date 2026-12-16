@@ -5,6 +5,7 @@ use std::{
     io::{BufRead, Write},
     os::fd::AsFd,
 };
+use stilra_wlclient::{noop_core, xdg_ping};
 
 use wayland_client::{
     EventQueue,
@@ -14,24 +15,10 @@ use wayland_client::{
 
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
-delegate_noop!(Probe: ignore wl_buffer::WlBuffer);
-delegate_noop!(Probe: ignore wl_shm::WlShm);
-delegate_noop!(Probe: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Probe: ignore xdg_toplevel::XdgToplevel);
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
-    fn event(
-        _: &mut Self,
-        o: &xdg_wm_base::XdgWmBase,
-        e: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = e {
-            o.pong(serial);
-        }
-    }
-}
+noop_core!(
+    Probe: wl_buffer::WlBuffer, wl_shm::WlShm, wl_shm_pool::WlShmPool, xdg_toplevel::XdgToplevel
+);
+xdg_ping!(Probe);
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
     fn event(

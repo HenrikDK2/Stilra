@@ -12,6 +12,7 @@
 use super::*;
 use std::io::BufRead;
 use stilra_test::{CaptureDump, DumpFormat};
+use stilra_wlclient::{ignore_registry, noop_core};
 use wayland_protocols::ext::image_capture_source::v1::client::{
     ext_image_capture_source_v1 as source, ext_output_image_capture_source_manager_v1 as sources,
 };
@@ -144,27 +145,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Cursor {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Cursor);
 
-delegate_noop!(Cursor: ignore wl_output::WlOutput);
-delegate_noop!(Cursor: ignore wl_seat::WlSeat);
-delegate_noop!(Cursor: ignore wl_pointer::WlPointer);
-delegate_noop!(Cursor: ignore wl_shm::WlShm);
-delegate_noop!(Cursor: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Cursor: ignore wl_buffer::WlBuffer);
-delegate_noop!(Cursor: ignore source::ExtImageCaptureSourceV1);
-delegate_noop!(Cursor: ignore sources::ExtOutputImageCaptureSourceManagerV1);
-delegate_noop!(Cursor: ignore manager::ExtImageCopyCaptureManagerV1);
+noop_core!(
+    Cursor: wl_output::WlOutput, wl_seat::WlSeat, wl_pointer::WlPointer, wl_shm::WlShm,
+    wl_shm_pool::WlShmPool, wl_buffer::WlBuffer, source::ExtImageCaptureSourceV1,
+    sources::ExtOutputImageCaptureSourceManagerV1, manager::ExtImageCopyCaptureManagerV1
+);
 window::listing!(Cursor);
 
 impl window::Listing for Cursor {

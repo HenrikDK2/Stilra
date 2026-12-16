@@ -6,6 +6,7 @@
 //! `cursor shaped` and exits after an invalid shape is rejected.
 //! `proto-geometry`: `geometry_client.rs`; `proto-cursor-surface`: `cursor_surface_client.rs`.
 use super::*;
+use stilra_wlclient::{ignore_registry, noop_core, xdg_ping};
 use wayland_client::WEnum;
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1 as shape_device;
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_manager_v1 as shape_manager;
@@ -266,20 +267,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
     }
 }
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
-    fn event(
-        _: &mut Self,
-        base: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            base.pong(serial);
-        }
-    }
-}
+xdg_ping!(Probe);
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
     fn event(
@@ -302,27 +290,11 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Probe {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Probe);
 
-delegate_noop!(Probe: ignore wl_compositor::WlCompositor);
-delegate_noop!(Probe: ignore wl_surface::WlSurface);
-delegate_noop!(Probe: ignore wl_shm::WlShm);
-delegate_noop!(Probe: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Probe: ignore wl_buffer::WlBuffer);
-delegate_noop!(Probe: ignore wl_seat::WlSeat);
-delegate_noop!(Probe: ignore xdg_toplevel::XdgToplevel);
-delegate_noop!(Probe: ignore shape_manager::WpCursorShapeManagerV1);
-delegate_noop!(Probe: ignore shape_device::WpCursorShapeDeviceV1);
-delegate_noop!(Probe: ignore constraints::ZwpPointerConstraintsV1);
-delegate_noop!(Probe: ignore locked::ZwpLockedPointerV1);
-delegate_noop!(Probe: ignore confined::ZwpConfinedPointerV1);
+noop_core!(
+    Probe: wl_compositor::WlCompositor, wl_surface::WlSurface, wl_shm::WlShm,
+    wl_shm_pool::WlShmPool, wl_buffer::WlBuffer, wl_seat::WlSeat, xdg_toplevel::XdgToplevel,
+    shape_manager::WpCursorShapeManagerV1, shape_device::WpCursorShapeDeviceV1,
+    constraints::ZwpPointerConstraintsV1, locked::ZwpLockedPointerV1, confined::ZwpConfinedPointerV1
+);

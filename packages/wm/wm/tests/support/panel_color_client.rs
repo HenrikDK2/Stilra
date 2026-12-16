@@ -6,24 +6,12 @@
 //! Each command prints `synced` once the compositor answered it.
 use std::io::BufRead;
 use stilra_panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
-use wayland_client::{
-    Connection, Dispatch, QueueHandle, globals::GlobalListContents,
-    protocol::wl_registry::WlRegistry,
-};
+use stilra_wlclient::ignore_registry;
+use wayland_client::{Connection, Dispatch, QueueHandle};
 
 struct Colors;
 
-impl Dispatch<WlRegistry, GlobalListContents> for Colors {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wayland_client::protocol::wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Colors);
 
 impl Dispatch<WmPanelV1, ()> for Colors {
     fn event(

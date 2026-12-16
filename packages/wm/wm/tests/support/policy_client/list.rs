@@ -1,6 +1,7 @@
 //! `policy-list`: the ext foreign toplevel list.
 use super::*;
 use std::io::BufRead;
+use stilra_wlclient::ignore_registry;
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_handle_v1 as handle, ext_foreign_toplevel_list_v1 as list,
 };
@@ -53,17 +54,7 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 delegate_noop!(List: ignore handle::ExtForeignToplevelHandleV1);
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for List {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(List);
 
 impl Dispatch<list::ExtForeignToplevelListV1, ()> for List {
     fn event(

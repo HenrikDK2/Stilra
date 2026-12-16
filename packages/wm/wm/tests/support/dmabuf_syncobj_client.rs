@@ -5,6 +5,7 @@
 //! `dma-syncobj-err-<case>` triggers one protocol error.
 use super::*;
 use std::rc::Rc;
+use stilra_wlclient::noop_core;
 
 use stilra_sys::event::Poll;
 use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
@@ -14,9 +15,10 @@ use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
     wp_linux_drm_syncobj_timeline_v1 as timeline,
 };
 
-delegate_noop!(Client: ignore syncobj::WpLinuxDrmSyncobjManagerV1);
-delegate_noop!(Client: ignore sync_surface::WpLinuxDrmSyncobjSurfaceV1);
-delegate_noop!(Client: ignore timeline::WpLinuxDrmSyncobjTimelineV1);
+noop_core!(
+    Client: syncobj::WpLinuxDrmSyncobjManagerV1, sync_surface::WpLinuxDrmSyncobjSurfaceV1,
+    timeline::WpLinuxDrmSyncobjTimelineV1
+);
 
 /// A 320x240 XR24 udmabuf and the memory it keeps alive.
 struct Udma {

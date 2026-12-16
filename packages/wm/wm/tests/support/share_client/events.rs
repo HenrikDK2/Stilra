@@ -1,10 +1,8 @@
 //! Event handlers: store what wm sends until a command or `poll` reads it.
 use std::mem;
+use stilra_wlclient::ignore_registry;
 
-use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop, event_created_child,
-    globals::GlobalListContents, protocol::wl_registry,
-};
+use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, event_created_child};
 
 use super::protocol::{
     wm_share_consent_v1::{self as consent, WmShareConsentV1},
@@ -293,17 +291,7 @@ impl Dispatch<WmSharePoolV1, PoolTag> for Portal {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Portal {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Portal);
 
 delegate_noop!(Portal: ignore WmShareSourceV1);
 impl Dispatch<WmShareConsentV1, ()> for Portal {

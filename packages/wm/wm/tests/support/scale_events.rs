@@ -2,6 +2,7 @@
 //! preferred scale, configures and pointer motion.
 use super::scale_client::{Role, Scaled};
 use super::*;
+use stilra_wlclient::{noop_core, xdg_ping};
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1 as fractional_manager, wp_fractional_scale_v1 as fractional,
 };
@@ -169,20 +170,7 @@ impl Dispatch<layer::ZwlrLayerSurfaceV1, Role> for Scaled {
     }
 }
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Scaled {
-    fn event(
-        _: &mut Self,
-        base: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            base.pong(serial);
-        }
-    }
-}
+xdg_ping!(Scaled);
 
 impl Dispatch<wl_pointer::WlPointer, ()> for Scaled {
     fn event(
@@ -223,15 +211,9 @@ impl Dispatch<wl_registry::WlRegistry, wayland_client::globals::GlobalListConten
     }
 }
 
-delegate_noop!(Scaled: ignore wl_compositor::WlCompositor);
-delegate_noop!(Scaled: ignore wl_surface::WlSurface);
-delegate_noop!(Scaled: ignore wl_shm::WlShm);
-delegate_noop!(Scaled: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Scaled: ignore wl_buffer::WlBuffer);
-delegate_noop!(Scaled: ignore wl_seat::WlSeat);
-delegate_noop!(Scaled: ignore xdg_positioner::XdgPositioner);
-delegate_noop!(Scaled: ignore shell::ZwlrLayerShellV1);
-delegate_noop!(Scaled: ignore wp_viewporter::WpViewporter);
-delegate_noop!(Scaled: ignore wp_viewport::WpViewport);
-delegate_noop!(Scaled: ignore fractional_manager::WpFractionalScaleManagerV1);
-delegate_noop!(Scaled: ignore xdg_output_manager::ZxdgOutputManagerV1);
+noop_core!(
+    Scaled: wl_compositor::WlCompositor, wl_surface::WlSurface, wl_shm::WlShm,
+    wl_shm_pool::WlShmPool, wl_buffer::WlBuffer, wl_seat::WlSeat, xdg_positioner::XdgPositioner,
+    shell::ZwlrLayerShellV1, wp_viewporter::WpViewporter, wp_viewport::WpViewport,
+    fractional_manager::WpFractionalScaleManagerV1, xdg_output_manager::ZxdgOutputManagerV1
+);

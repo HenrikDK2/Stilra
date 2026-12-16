@@ -9,6 +9,7 @@
 use super::protocols_client::{Probe, map_window};
 use super::*;
 use std::io::BufRead;
+use stilra_wlclient::noop_core;
 use wayland_client::globals::GlobalList;
 use wayland_protocols::xdg::dialog::v1::client::{
     xdg_dialog_v1 as dialog, xdg_wm_dialog_v1 as manager,
@@ -99,5 +100,4 @@ fn report(
     Ok(())
 }
 
-delegate_noop!(Probe: ignore manager::XdgWmDialogV1);
-delegate_noop!(Probe: ignore dialog::XdgDialogV1);
+noop_core!(Probe: manager::XdgWmDialogV1, dialog::XdgDialogV1);

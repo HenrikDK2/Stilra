@@ -14,6 +14,7 @@
 //! `proto-input-method-second`: a second input method; prints `ime unavailable`.
 use super::protocols_client::{Probe, map_window};
 use super::*;
+use stilra_wlclient::noop_core;
 use wayland_client::{WEnum, globals::GlobalList};
 use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_manager_v3 as input_manager, zwp_text_input_v3 as input,
@@ -317,5 +318,4 @@ impl Dispatch<grab::ZwpInputMethodKeyboardGrabV2, ()> for Probe {
     }
 }
 
-delegate_noop!(Probe: ignore input_manager::ZwpTextInputManagerV3);
-delegate_noop!(Probe: ignore method_manager::ZwpInputMethodManagerV2);
+noop_core!(Probe: input_manager::ZwpTextInputManagerV3, method_manager::ZwpInputMethodManagerV2);

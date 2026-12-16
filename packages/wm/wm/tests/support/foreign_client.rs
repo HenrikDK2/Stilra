@@ -1,4 +1,5 @@
 use super::*;
+use stilra_wlclient::{ignore_registry, noop_core};
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_handle_v1 as ext_handle, ext_foreign_toplevel_list_v1 as ext_list,
 };
@@ -27,19 +28,8 @@ struct Probe {
     ready: bool,
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Probe {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-delegate_noop!(Probe: ignore wl_output::WlOutput);
-delegate_noop!(Probe: ignore wl_seat::WlSeat);
+ignore_registry!(Probe);
+noop_core!(Probe: wl_output::WlOutput, wl_seat::WlSeat);
 
 impl Dispatch<wlr_list::ZwlrForeignToplevelManagerV1, ()> for Probe {
     fn event(

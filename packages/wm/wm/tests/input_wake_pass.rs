@@ -4,11 +4,11 @@ use std::{
     io,
     ops::{Deref, DerefMut},
 };
+use stilra_wlclient::noop_core;
 
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle,
     backend::WaylandError,
-    delegate_noop,
     protocol::{
         wl_callback::WlCallback, wl_compositor::WlCompositor, wl_pointer::WlPointer, wl_registry,
         wl_seat::WlSeat, wl_surface::WlSurface,
@@ -34,12 +34,10 @@ struct ClientData {
     synced: u32,
 }
 
-delegate_noop!(ClientData: ignore WlCompositor);
-delegate_noop!(ClientData: ignore WlSurface);
-delegate_noop!(ClientData: ignore WlSeat);
-delegate_noop!(ClientData: ignore xdg_wm_base::XdgWmBase);
-delegate_noop!(ClientData: ignore xdg_surface::XdgSurface);
-delegate_noop!(ClientData: ignore xdg_toplevel::XdgToplevel);
+noop_core!(
+    ClientData: WlCompositor, WlSurface, WlSeat, xdg_wm_base::XdgWmBase, xdg_surface::XdgSurface,
+    xdg_toplevel::XdgToplevel
+);
 
 impl Dispatch<WlPointer, ()> for ClientData {
     fn event(

@@ -1,6 +1,7 @@
 //! `policy-ext`: several ext-image-copy-capture sessions on one connection.
 use super::*;
 use std::io::BufRead;
+use stilra_wlclient::{ignore_registry, noop_core};
 use wayland_protocols::ext::image_capture_source::v1::client::{
     ext_image_capture_source_v1 as source, ext_output_image_capture_source_manager_v1 as sources,
 };
@@ -88,15 +89,11 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-delegate_noop!(Ext: ignore wl_output::WlOutput);
-delegate_noop!(Ext: ignore wl_shm::WlShm);
-delegate_noop!(Ext: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Ext: ignore wl_buffer::WlBuffer);
-delegate_noop!(Ext: ignore source::ExtImageCaptureSourceV1);
-delegate_noop!(Ext: ignore sources::ExtOutputImageCaptureSourceManagerV1);
-delegate_noop!(Ext: ignore manager::ExtImageCopyCaptureManagerV1);
-delegate_noop!(Ext: ignore wl_seat::WlSeat);
-delegate_noop!(Ext: ignore wl_pointer::WlPointer);
+noop_core!(
+    Ext: wl_output::WlOutput, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer,
+    source::ExtImageCaptureSourceV1, sources::ExtOutputImageCaptureSourceManagerV1,
+    manager::ExtImageCopyCaptureManagerV1, wl_seat::WlSeat, wl_pointer::WlPointer
+);
 
 impl Dispatch<cursor_session::ExtImageCopyCaptureCursorSessionV1, ()> for Ext {
     fn event(
@@ -115,17 +112,7 @@ impl Dispatch<cursor_session::ExtImageCopyCaptureCursorSessionV1, ()> for Ext {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Ext {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Ext);
 
 impl Dispatch<session::ExtImageCopyCaptureSessionV1, usize> for Ext {
     fn event(

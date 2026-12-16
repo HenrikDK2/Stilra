@@ -1,4 +1,5 @@
 use super::*;
+use stilra_wlclient::noop_core;
 use wl_data_device_manager::DndAction;
 
 pub(super) const URI_LIST: &str = "text/uri-list";
@@ -107,8 +108,7 @@ fn receive(
     Ok(payload)
 }
 
-delegate_noop!(Client: ignore wl_data_offer::WlDataOffer);
-delegate_noop!(Client: ignore wl_data_device_manager::WlDataDeviceManager);
+noop_core!(Client: wl_data_offer::WlDataOffer, wl_data_device_manager::WlDataDeviceManager);
 impl Dispatch<wl_data_device::WlDataDevice, ()> for Client {
     fn event(
         client: &mut Self,

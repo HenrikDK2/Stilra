@@ -15,6 +15,7 @@
 //! after its commit.
 use super::*;
 use std::os::unix::fs::FileExt;
+use stilra_wlclient::{ignore_registry, noop_core, xdg_ping};
 use wayland_client::globals::GlobalList;
 use wayland_protocols::wp::presentation_time::client::{
     wp_presentation, wp_presentation_feedback as feedback,
@@ -38,39 +39,14 @@ struct Race {
     outcomes: Vec<Option<char>>,
 }
 
-delegate_noop!(Race: ignore wl_compositor::WlCompositor);
-delegate_noop!(Race: ignore wl_surface::WlSurface);
-delegate_noop!(Race: ignore wl_shm::WlShm);
-delegate_noop!(Race: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Race: ignore wl_buffer::WlBuffer);
-delegate_noop!(Race: ignore wp_presentation::WpPresentation);
+noop_core!(
+    Race: wl_compositor::WlCompositor, wl_surface::WlSurface, wl_shm::WlShm, wl_shm_pool::WlShmPool,
+    wl_buffer::WlBuffer, wp_presentation::WpPresentation
+);
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Race {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Race);
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Race {
-    fn event(
-        _: &mut Self,
-        base: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            base.pong(serial);
-        }
-    }
-}
+xdg_ping!(Race);
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for Race {
     fn event(

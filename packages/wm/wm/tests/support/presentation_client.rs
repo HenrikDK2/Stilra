@@ -1,4 +1,5 @@
 use super::*;
+use stilra_wlclient::noop_core;
 use wayland_client::{EventQueue, globals::GlobalList};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_protocols::wp::tearing_control::v1::client::{
@@ -15,12 +16,10 @@ use wayland_protocols::wp::{
 
 use wp_presentation_feedback::{Event, Kind};
 
-delegate_noop!(Client: ignore WpTearingControlManagerV1);
-delegate_noop!(Client: ignore WpTearingControlV1);
-delegate_noop!(Client: ignore WpFifoManagerV1);
-delegate_noop!(Client: ignore WpFifoV1);
-delegate_noop!(Client: ignore WpCommitTimingManagerV1);
-delegate_noop!(Client: ignore WpCommitTimerV1);
+noop_core!(
+    Client: WpTearingControlManagerV1, WpTearingControlV1, WpFifoManagerV1, WpFifoV1,
+    WpCommitTimingManagerV1, WpCommitTimerV1
+);
 
 pub(super) fn set_hint(
     globals: &GlobalList,
