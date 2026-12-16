@@ -124,6 +124,7 @@ impl Fixture {
             .args(args)
             .current_dir(self.repo.join("tools"))
             .env("PATH", std::env::join_paths(search).unwrap())
+            .env("STILRA_STRESS_CACHE", "0")
             .env("STRESS_REF_FIXTURE", &self.root)
             .env("STRESS_REF_ORIGIN", &self.origin)
             .env("STRESS_REF_ADVANCE_TO", &self.advanced_revision)

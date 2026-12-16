@@ -20,13 +20,15 @@ just stress feature/window-work
 just stress HEAD --runs 1 -- --rounds 1
 ```
 
-Bare names fetch `origin`; `HEAD`, `refs/...` and known commits use local objects. Default: three release runs in that revision’s Nix environment, private runtimes, umask `077` and lavapipe. Evidence/ZIP: `.target/stress/`. Failures stop repetition, retaining evidence.
+Bare names fetch `origin`; `HEAD`, `refs/...` and known commits use local objects. Default: three release runs in that revision’s Nix environment, private runtimes, lavapipe. Evidence/ZIP: `.target/stress/`. Failures stop repetition, retaining evidence.
+
+Release builds are cached per base in `~/.cache/stilra` (3 entries, LRU); `STILRA_STRESS_CACHE=0` bypasses.
 
 `just stress HEAD --runs 1 --workloads FILE` accepts JSON argument arrays, e.g. `[["--rounds","0"],["--hidden-workspace"]]`. `--runs` repeats each workload. Cargo revalidates the pinned worktree; workloads get fresh runtime/evidence. Batch schema 2, ordinary schema 1. Forwarded `--` arguments conflict.
 
-Nested timings overlap. They measure pipeline costs independently of desktop performance.
+Nested timings overlap and measure pipeline costs, not desktop performance.
 
-`STILRA_PROFILE_DIAGNOSTICS=1` logs finalization stages, monotonic time and process CPU to stderr. Bounded hidden runs enable it and snapshot owned processes before timeout cleanup; deadlines remain unchanged.
+`STILRA_PROFILE_DIAGNOSTICS=1` logs finalization stages, monotonic time and process CPU to stderr. Bounded hidden runs enable it and snapshot owned processes before timeout cleanup.
 
 See [panel stress](panel-stress.md) and [retention](hidden-workspaces.md). For one function or crate, use [`just bench`](performance.md#crate-benchmarks).
 

@@ -5,6 +5,7 @@
 //! Shared helpers live in `common`. Exit code 0 is success; a failing command prints to stderr.
 
 mod checks;
+mod memo;
 mod ops;
 mod tables;
 
@@ -38,7 +39,7 @@ fn main() -> ExitCode {
         .flat_map(|group| group.iter())
         .find(|command| command.name == name)
     {
-        Some(command) => (command.run)(rest),
+        Some(command) => memo::run(command.name, rest, command.run),
         None => usage(),
     }
 }

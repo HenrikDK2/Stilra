@@ -1,6 +1,7 @@
 //! Repeat a selected commit's existing release stress workload in an isolated worktree.
 
 mod artifacts;
+mod cache;
 mod command;
 mod manifest;
 mod options;
@@ -136,11 +137,15 @@ fn prepare(
         options.reference,
         options.runs * options.workloads.len()
     );
-    revision::add(paths, &revision)?;
+    if !cache::checkout(paths, &revision) {
+        revision::add(paths, &revision)?;
+    }
     work.created = true;
     // A selected source tree must not supply a tracked target directory or symlink.
     match fs::symlink_metadata(paths.worktree.join(".target")) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        // A cache entry's own `.target` is the reused build, not selected source.
+        Ok(_) if paths.cached => {}
         Err(error) => return Err(error),
         Ok(_) => {
             return Err(io::Error::other(
@@ -183,7 +188,9 @@ fn complete(paths: &Paths, manifest: &mut Manifest, work: &Work) -> Result<()> {
             paths.directory.display()
         ),
     }
-    if work.created && !work.incomplete && written.is_ok() && archived.is_ok() {
+    if paths.cached {
+        cache::evict(paths);
+    } else if work.created && !work.incomplete && written.is_ok() && archived.is_ok() {
         let started = Instant::now();
         let removed = revision::remove(paths);
         timing::record(paths, "cleanup", None, started, removed.is_ok());

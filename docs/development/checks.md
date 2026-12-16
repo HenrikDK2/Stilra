@@ -22,14 +22,16 @@ Use the [development shell](README.md). Probe with `just doctor docs`, `journey`
 
 `(CI)`: PR CI.
 
+`check-*` skip unchanged content (`~/.cache/stilra`); `STILRA_CHECK_CACHE=0` reruns.
+
 Shared inputs select all crates and journeys. Cache hits require unchanged clean HEAD,
 scope, environment, CPU.
 Logs: `.target/logs/`. See [CI measurements](ci-performance.md), [cache decisions](ci-cache.md).
 
 [Testing](testing.md) covers journeys, hardware.
 
-Agent VM tests Files addresses, discovery, mounts and GVfs.
-Network journeys capture breadcrumbs, errors and cancellation. Discovery/opening requires session verification. DE reliability
+Agent VM tests Files addresses, discovery and mounts.
+Network journeys capture breadcrumbs, errors and cancellation. DE reliability
 covers desktop PRs (journeys, UI, portal picker), Polkit, panel history
 and 1×/2× notifications with `fonts-noto-core` and `fonts-noto-mono`. See [CI triggers](README.md#ci-verification).
 WM reliability tests bounded agent recovery.

@@ -11,6 +11,8 @@ pub(super) struct Paths {
     pub worktree: PathBuf,
     pub archive: PathBuf,
     pub stamp: String,
+    /// The worktree is a reusable build-cache entry: keep it after the run.
+    pub cached: bool,
     slug: String,
 }
 
@@ -64,6 +66,7 @@ impl Paths {
             worktree: PathBuf::new(),
             archive: PathBuf::new(),
             stamp,
+            cached: false,
             slug,
         };
         paths.name("unresolved");
