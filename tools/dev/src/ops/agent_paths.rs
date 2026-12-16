@@ -185,7 +185,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     (".github", TOOLING),
     ("nix", NIX),
     (
-        "nix/component-source.nix",
+        "nix/lib/component-source.nix",
         &["docs/development/nix-packaging.md"],
     ),
     (

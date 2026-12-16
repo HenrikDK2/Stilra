@@ -20,7 +20,7 @@ work and `--area performance` for optimization; recompute whenever scope changes
 `just section FILE HEADING` for further retrieval instead of following every link.
 
 Exact source routes add owning guides without replacing directory guidance;
-`nix/component-source.nix` and `nix/tests/package-source.py` also select
+`nix/lib/component-source.nix` and `nix/tests/package-source.py` also select
 [Nix packaging](nix-packaging.md).
 
 Lock-screen, session-lock and lock-watch routes also select the

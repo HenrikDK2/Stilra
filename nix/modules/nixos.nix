@@ -62,14 +62,14 @@ in {
     environment.sessionVariables.XCURSOR_THEME = lib.mkDefault cfg.cursor.theme;
     environment.sessionVariables.XCURSOR_SIZE = lib.mkDefault (toString cfg.cursor.size);
     environment.etc."stilra/global-shortcuts" = lib.mkIf (cfg.globalShortcuts != {}) {
-      text = import ./shortcut-preferences.nix {
+      text = import ../lib/shortcut-preferences.nix {
         inherit lib;
         inherit (cfg) keyboardOnlyRecorders;
         shortcuts = cfg.globalShortcuts;
       };
     };
     environment.etc."stilra/config" = lib.mkIf cfg.installDefaults {
-      source = import ./validated-config.nix {
+      source = import ../lib/validated-config.nix {
         inherit pkgs;
         inherit (cfg) settings extraConfig;
         wm = stilraPackages.compositor;

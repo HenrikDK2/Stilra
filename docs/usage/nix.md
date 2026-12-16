@@ -93,4 +93,4 @@ The default cursor is `Sunity-cursors` at 24 px. Change `programs.stilra.cursor.
 and `size`; an enabled `home.pointerCursor` takes precedence.
 `programs.stilra.globalShortcuts` declares [registered app shortcuts](shortcuts.md#global-shortcuts).
 
-See [options](../../nix/options.nix), [example](../../nix/config-example.nix) and [packages](../../nix/packages.nix).
+See [options](../../nix/modules/options.nix), [example](../../nix/checks/config-example.nix) and [packages](../../nix/packages.nix).

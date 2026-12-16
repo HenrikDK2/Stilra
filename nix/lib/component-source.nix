@@ -1,4 +1,4 @@
-{ lib, root ? ../. }:
+{ lib, root ? ../../. }:
 let
   # Registry procedural macros can read arbitrary caller resources. Pin the
   # reviewed dependency implementations, broadening until any change is audited.

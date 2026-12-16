@@ -14,7 +14,7 @@ let
   buildInputs = libraries ++ [ pkgs.wayland-protocols ];
 
   version = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.package.version;
-  sourceFor = import ./component-source.nix { inherit (pkgs) lib; };
+  sourceFor = import ./lib/component-source.nix { inherit (pkgs) lib; };
 
   desktopEntry = directory: name:
     ''install -Dm644 "${directory}/${name}.desktop" "$out/share/applications/${name}.desktop"'';

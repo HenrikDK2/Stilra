@@ -150,15 +150,15 @@
       packages.${system} = packages // { look = lookapp.packages.${system}.default; };
       overlays.default = final: _: { stilraPackages = (packagesFor final).packages; };
 
-      homeManagerModules.stilra = mkModule ./nix/home-manager.nix;
-      nixosModules.stilra = mkModule ./nix/nixos.nix;
+      homeManagerModules.stilra = mkModule ./nix/modules/home-manager.nix;
+      nixosModules.stilra = mkModule ./nix/modules/nixos.nix;
 
       checks.${system} = {
         session = import ./nix/tests/session.nix {
           inherit pkgs;
           packages = testPackages;
           module = { ... }: {
-            imports = [ ./nix/nixos.nix ];
+            imports = [ ./nix/modules/nixos.nix ];
             _module.args.stilraPackages = testPackages;
           };
         };
@@ -166,7 +166,7 @@
           inherit pkgs;
           packages = testPackages;
           module = { ... }: {
-            imports = [ ./nix/nixos.nix ];
+            imports = [ ./nix/modules/nixos.nix ];
             _module.args.stilraPackages = testPackages;
           };
         };
@@ -177,10 +177,10 @@
           done
           touch $out
         '';
-        config = import ./nix/config-check.nix { inherit pkgs; wm = compositor; };
-        greeter-module = import ./nix/greeter-check.nix {
+        config = import ./nix/checks/config-check.nix { inherit pkgs; wm = compositor; };
+        greeter-module = import ./nix/checks/greeter-check.nix {
           inherit nixpkgs pkgs system;
-          module = mkModule ./nix/nixos.nix;
+          module = mkModule ./nix/modules/nixos.nix;
           inherit packages;
         };
       };

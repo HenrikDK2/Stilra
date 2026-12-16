@@ -7,7 +7,7 @@ without building or checking the installed closure.
 
 ## Source identity
 
-[Source selection](../../nix/component-source.nix) retains every workspace manifest
+[Source selection](../../nix/lib/component-source.nix) retains every workspace manifest
 and the unchanged lockfile. Components receive their normal/build path dependency closure,
 including optional and target-specific dependencies, complete crate directories,
 literal included resources and installation data. Unrelated targets retain names and fail compilation.
@@ -19,7 +19,7 @@ Unreviewed lockfiles retain the workspace.
 Symlinks, external targets, unknown includes, workspace procedural macros and
 unreviewed build scripts also broaden sources. The revision script and local
 shader macro have audited hashes; changes remove exemptions. Review readers and inputs
-before updating hashes in [input discovery](../../nix/source-inputs.nix)
+before updating hashes in [input discovery](../../nix/lib/source-inputs.nix)
 or source selection.
 POSIX classes match brackets and braces. Unsupported tokens, renamed includes, inner path attributes and
 conditional attributes beyond existing Debug/PartialEq test derives broaden

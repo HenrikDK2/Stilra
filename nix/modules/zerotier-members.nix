@@ -61,7 +61,7 @@ in {
       serviceConfig = {
         Type = "oneshot";
         Group = directory.group;
-        ExecStart = "${pkgs.python3}/bin/python3 -I ${./zerotier_import.py} ${networks} ${source} ${output}";
+        ExecStart = "${pkgs.python3}/bin/python3 -I ${../zerotier_import.py} ${networks} ${source} ${output}";
         UMask = "0027";
         PrivateNetwork = true;
         PrivateDevices = true;

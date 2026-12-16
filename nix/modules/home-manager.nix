@@ -16,26 +16,26 @@ in {
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (_: enabled: enabled) cfg.components);
     xdg.configFile."xdg-desktop-portal/wm-portals.conf" = lib.mkIf (cfg.components.portal || cfg.components.files) {
-      source = ../packages/stilra-wm/portal/data/wm-portals.conf;
+      source = ../../packages/stilra-wm/portal/data/wm-portals.conf;
     };
     xdg.configFile."stilra/global-shortcuts" = lib.mkIf (cfg.globalShortcuts != {}) {
-      text = import ./shortcut-preferences.nix {
+      text = import ../lib/shortcut-preferences.nix {
         inherit lib;
         inherit (cfg) keyboardOnlyRecorders;
         shortcuts = cfg.globalShortcuts;
       };
     };
-    xdg.configFile."stilra/config.managed".source = import ./validated-config.nix {
+    xdg.configFile."stilra/config.managed".source = import ../lib/validated-config.nix {
       inherit pkgs;
       inherit (cfg) settings extraConfig;
       wm = stilraPackages.compositor;
     };
     xdg.configFile."stilra/config.embedded".source = pkgs.runCommand "stilra-embedded-config" {} ''
       ${stilraPackages.compositor}/bin/stilra config default > "$out"
-      cat ${../packages/stilra-panel/main/src/config/default.conf} \
-          ${../libs/services/config/src/default-theme.conf} \
-          ${../packages/stilra-wallpaper/main/src/default.conf} \
-          ${../packages/stilra-wm/portal/src/config/default.conf} >> "$out"
+      cat ${../../packages/stilra-panel/main/src/config/default.conf} \
+          ${../../libs/services/config/src/default-theme.conf} \
+          ${../../packages/stilra-wallpaper/main/src/default.conf} \
+          ${../../packages/stilra-wm/portal/src/config/default.conf} >> "$out"
     '';
   };
 }

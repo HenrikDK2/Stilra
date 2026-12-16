@@ -2,24 +2,24 @@
 let
   inherit (pkgs) lib;
   settings = import ./config-example.nix;
-  serialize = import ./serialize.nix { inherit lib; };
+  serialize = import ../lib/serialize.nix { inherit lib; };
   evaluated = lib.evalModules {
     modules = [
-      ./options.nix
+      ../modules/options.nix
       { programs.stilra = { inherit settings; extraConfig = "bell-flash = off\n"; }; }
     ];
   };
   taskView = view: (lib.evalModules {
-    modules = [ ./options.nix { programs.stilra.settings.task-manager.initial-view = view; } ];
+    modules = [ ../modules/options.nix { programs.stilra.settings.task-manager.initial-view = view; } ];
   }).config.programs.stilra.settings;
-  preferences = rules: import ./shortcut-preferences.nix {
+  preferences = rules: import ../lib/shortcut-preferences.nix {
     inherit lib;
     shortcuts = (lib.evalModules {
-      modules = [ ./options.nix { programs.stilra.globalShortcuts.app = rules; } ];
+      modules = [ ../modules/options.nix { programs.stilra.globalShortcuts.app = rules; } ];
     }).config.programs.stilra.globalShortcuts;
   };
   recorder = (lib.evalModules {
-    modules = [ ./options.nix { programs.stilra = {
+    modules = [ ../modules/options.nix { programs.stilra = {
       keyboardOnlyRecorders = [ "app" ];
       settings."app app".workspace = 2;
       globalShortcuts.app.mute = { key = "Mouse5"; ignoreAdditionalModifiers = true; };
@@ -31,7 +31,7 @@ let
   golden = builtins.readFile ./config-example.conf;
 in
 assert recorder.settings."app app" == { workspace = 2; side-button-keys = true; };
-assert (import ./shortcut-preferences.nix {
+assert (import ../lib/shortcut-preferences.nix {
   inherit lib; inherit (recorder) keyboardOnlyRecorders; shortcuts = recorder.globalShortcuts;
 }) == "app\tkey\tF14\napp\tmute\tANY+BTN_EXTRA\tkeyboard-recorder\nother\ttalk\tBTN_SIDE\n";
 assert preferences {
@@ -52,7 +52,7 @@ assert lib.all (view: serialize (taskView view) == "task-manager {\n    initial-
   [ "all" "applications" "background" "system" ];
 assert !(builtins.tryEval (serialize (taskView "unknown"))).success;
 assert serialize {} == "";
-import ./validated-config.nix {
+import ../lib/validated-config.nix {
   inherit pkgs wm;
   inherit (cfg) settings extraConfig;
 }
