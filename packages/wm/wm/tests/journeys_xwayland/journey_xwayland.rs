@@ -2,7 +2,7 @@
 //! left/right, and a window-less hook gets no keys under the default `--xwayland-keys
 //! rules`. Real Xwayland; see `xwayland/mod.rs`.
 
-mod xwayland;
+use crate::xwayland;
 
 use std::path::{Path, PathBuf};
 use stilra_fakes::x11_clients as clients;

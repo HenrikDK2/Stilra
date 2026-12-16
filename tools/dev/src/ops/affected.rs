@@ -2,7 +2,8 @@
 //!
 //! Changes are the given paths, else the branch against origin/dev plus uncommitted edits.
 //! Crates come from the `gate --changed` selector (owners, include readers, reverse
-//! dependents). A journey (`tests/journey_*.rs`) of an affected crate is listed when a session
+//! dependents). A journey (`tests/journey_*.rs`, or such a file inside a grouped test binary
+//! `tests/<group>/`, whose cases are then named `journey_*::case`) of an affected crate is listed when a session
 //! input changed (`journey_needed`) and a changed path lies under one of its `Meta` paths (a
 //! journey declaring none is listed only when its own crate changed).
 
@@ -71,15 +72,19 @@ fn journeys(crates: &[&Package], changes: &BTreeSet<String>, root: &Path) -> Vec
             .and_then(Path::to_str)
             .unwrap_or("");
         let owns = changes.iter().any(|c| under(c, own));
-        let mut files =
-            crate::common::scan::files_with_extension(&package.directory().join("tests"), "rs");
+        let tests = package.directory().join("tests");
+        let mut files = crate::common::scan::files_with_extension(&tests, "rs");
         files.sort();
         for file in files.iter().filter(|f| {
             f.file_name()
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.starts_with("journey_"))
         }) {
-            let (names, paths) = parse(&std::fs::read_to_string(file).unwrap_or_default());
+            let (mut names, paths) = parse(&std::fs::read_to_string(file).unwrap_or_default());
+            if file.parent() != Some(tests.as_path()) {
+                let module = file.file_stem().and_then(|n| n.to_str()).unwrap_or("");
+                names = names.iter().map(|n| format!("{module}::{n}")).collect();
+            }
             let hit = paths.is_empty() && owns
                 || paths.iter().any(|p| changes.iter().any(|c| under(c, p)));
             if hit && !names.is_empty() {

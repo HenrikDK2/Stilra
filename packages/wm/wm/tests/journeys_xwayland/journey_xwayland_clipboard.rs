@@ -2,7 +2,7 @@
 //! byte-for-byte in the other, and the offer ends with its owner. Real Xwayland; the X11
 //! clients are the raw stand-ins of `stilra-fakes`; see `xwayland/mod.rs`.
 
-mod xwayland;
+use crate::xwayland;
 
 use std::io::Read;
 use std::path::PathBuf;

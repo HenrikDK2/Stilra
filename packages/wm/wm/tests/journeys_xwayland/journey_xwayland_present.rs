@@ -2,7 +2,7 @@
 //! show without a render node (shm, no DRI3), and a glamor Xwayland that fails to start
 //! is restarted once on shm for the first client. Real Xwayland; see `xwayland/mod.rs`.
 
-mod xwayland;
+use crate::xwayland;
 
 use stilra_fakes::x11_clients as clients;
 use stilra_journey::{Control, Journey, Meta, Options, Pixels, frame};
@@ -146,7 +146,7 @@ fn xwayland_glamor_fallback() {
     stilra_journey::run(&XWAYLAND_GLAMOR_FALLBACK, Options::default(), |journey| {
         let stub = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/tests/xwayland/glamor_fake/Xwayland"
+            "/tests/journeys_xwayland/xwayland/glamor_fake/Xwayland"
         );
         let stub = std::path::Path::new(stub);
         journey.force_glamor(stub);

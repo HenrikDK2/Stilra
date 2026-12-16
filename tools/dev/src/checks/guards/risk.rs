@@ -61,13 +61,23 @@ fn problem(literal_body: &str) -> Option<&'static str> {
     }
 }
 
+/// A journey source: `tests/journey_*.rs`, or such a file inside a grouped test binary
+/// (`tests/<group>/journey_*.rs`).
+fn is_journey_file(name: &str) -> bool {
+    name.split_once("/tests/").is_some_and(|(_, rest)| {
+        rest.rsplit('/')
+            .next()
+            .is_some_and(|file| file.starts_with("journey_"))
+    })
+}
+
 /// Case files that build their `Meta` in a local `meta!(CONST, "name", "risk")` macro.
 fn macro_problems() -> Result<Vec<String>> {
     let call = re(r#"\bmeta!\(\s*\w+\s*,\s*"[^"]*"\s*,\s*("(?:[^"\\]|\\.)*")"#);
     let mut problems = Vec::new();
 
     for (name, text) in rust_sources(&["packages", "libs"])? {
-        if !name.contains("/tests/journey_") {
+        if !is_journey_file(name) {
             continue;
         }
 
@@ -94,7 +104,7 @@ pub fn check() -> Result<Vec<String>> {
     let mut cases = 0;
 
     for (name, text) in rust_sources(&["packages", "libs"])? {
-        if !name.contains("/tests/journey_") {
+        if !is_journey_file(name) {
             continue;
         }
 

@@ -1,7 +1,7 @@
 //! X clients can declare a fixed window before map or change the preferred
 //! size and role after a first configure. Check the actual X window pixels.
 
-mod xwayland;
+use crate::xwayland;
 
 use std::sync::mpsc;
 use stilra_fakes::x11::X;

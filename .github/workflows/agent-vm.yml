@@ -255,8 +255,9 @@ jobs:
             cargo flow-build --locked -p wm --example flow-client
             cargo nextest run --locked --cargo-profile flow \
               --features stilra-sys/test-switches -p wm \
-              --test journey_capture_requirements --test journey_hdr_capture \
-              --test journey_capture_exclude --no-capture --no-fail-fast
+              --test journeys_display \
+              -E 'test(~journey_capture_requirements::) | test(~journey_hdr_capture::) | test(~journey_capture_exclude::)' \
+              --no-capture --no-fail-fast
           ' 2>&1 | tee "$RUNNER_TEMP/wm-capture.log"
           if grep -F 'gpu skip' "$RUNNER_TEMP/wm-capture.log"; then exit 1; fi
       - name: Verify isolated Nix component sources
