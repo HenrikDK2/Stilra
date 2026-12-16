@@ -6,6 +6,10 @@ compression, upload and storage in whole-job costs. [Measurements](ci-performanc
 and Actions timestamps expose boundaries. Failed workloads cannot establish
 passing end-to-end savings.
 
+## Dev shell closure
+
+Local and container use, not CI: 2.6 GB exceeds Actions limits; PR-writable caches stay untrusted.
+
 ## Session Nix trial
 
 Only the Agent VM session job uses the pinned Nix cache action. Its key combines

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Reuse the Nix dev shell closure across fresh containers and CI runs.
+#
+#     scripts/dev/nix-cache prefetch   # import the tarball when present, else realise and export it
+#     scripts/dev/nix-cache export     # realise the closure and write the tarball
+#     scripts/dev/nix-cache import     # import the tarball; a miss exits 0 and changes nothing
+#
+# Tarballs live at ${STILRA_NIX_CACHE:-~/.cache/stilra/nix}/<sha256 of flake.lock>/closure.nar.gz,
+# so a changed lock file misses and falls back to normal substitution and builds. An unreadable
+# tarball is discarded and rebuilt. Nix must be on PATH.
+set -euo pipefail
+
+cmd=${1:-}
+case "$cmd" in
+  prefetch | export | import) ;;
+  *) echo 'usage: scripts/dev/nix-cache prefetch|export|import' >&2; exit 2 ;;
+esac
+
+root=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+cd "$root"
+system=x86_64-linux
+key=$(sha256sum flake.lock | cut -d' ' -f1)
+cache_root=${STILRA_NIX_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/stilra/nix}
+dir=$cache_root/$key
+tarball=$dir/closure.nar.gz
+
+realise() {
+  nix build --no-link --no-write-lock-file --print-out-paths ".#devShells.$system.default"
+}
+
+import_tarball() {
+  [ -s "$tarball" ] || return 1
+  if gzip -dc -- "$tarball" | nix-store --import >/dev/null; then
+    echo "nix-cache: imported $tarball"
+  else
+    echo "nix-cache: cannot import $tarball; discarding it" >&2
+    rm -f -- "$tarball"
+    return 1
+  fi
+}
+
+export_tarball() {
+  local out tmp
+  out=$(realise)
+  mkdir -p -- "$dir"
+  tmp=$(mktemp "$dir/.closure.XXXXXX")
+  # shellcheck disable=SC2046 # one store path per argument is intended
+  if nix-store --export $(nix-store --query --requisites "$out") | gzip -1 >"$tmp"; then
+    mv -f -- "$tmp" "$tarball"
+    echo "nix-cache: exported $tarball"
+  else
+    rm -f -- "$tmp"
+    echo 'nix-cache: export failed' >&2
+    return 1
+  fi
+}
+
+case "$cmd" in
+  import)
+    import_tarball || echo "nix-cache: no usable tarball for $key; normal fetch applies"
+    ;;
+  export)
+    export_tarball
+    ;;
+  prefetch)
+    if ! import_tarball; then
+      echo "nix-cache: miss for $key; realising the dev shell normally"
+      realise >/dev/null
+      export_tarball || echo 'nix-cache: export skipped; the next run misses' >&2
+    fi
+    ;;
+esac
