@@ -95,25 +95,24 @@ pub(super) fn run(
         queue.blocking_dispatch(&mut probe)?;
     }
 
-    let big = std::env::var_os("WM_BENCH_COMPOSE").is_some();
-    let bench = mode == "color-patch-bench";
-
-    let (w, h) = if bench {
-        let size = std::env::var("WM_BENCH_SIZE")?;
-        let (w, h) = size.split_once('x').ok_or("invalid benchmark size")?;
-        (w.parse()?, h.parse()?)
-    } else if big {
-        (5120, 1440)
-    } else {
-        (320, 240)
+    // `WM_PATCH_SIZE=WIDTHxHEIGHT` sizes the patch; `direct`, `copy` and `dense` then draw
+    // realistic content, as a real client of that size would.
+    let size = match std::env::var("WM_PATCH_SIZE") {
+        Ok(size) => {
+            let (w, h) = size
+                .split_once('x')
+                .ok_or("WM_PATCH_SIZE takes WIDTHxHEIGHT")?;
+            Some((w.parse::<i32>()?, h.parse::<i32>()?))
+        }
+        Err(_) => None,
     };
+    let (w, h) = size.unwrap_or((320, 240));
     let kind = std::env::var("WM_BENCH_CONTENT").unwrap_or_else(|_| "video".into());
-    let realistic = (bench
-        || (big
-            && matches!(
-                mode,
-                "color-patch-direct" | "color-patch-copy" | "color-patch-dense"
-            )))
+    let realistic = size.is_some()
+        && matches!(
+            mode,
+            "color-patch-direct" | "color-patch-copy" | "color-patch-dense"
+        )
         && kind != "synthetic-patch";
     let offsets = content::offsets(&kind, realistic);
     let rows = h as usize + offsets.iter().max().unwrap();
@@ -189,19 +188,10 @@ pub(super) fn run(
         wl.attach(frames.next(), 0, 0);
         wl.damage(0, 0, w, h);
         wl.frame(q, ());
-        let stamp = bench.then(stilra_sys::time::monotonic_ns);
         wl.commit();
-
-        if let Some(stamp) = stamp {
-            println!("commit {stamp}");
-        }
 
         while !probe.shown {
             queue.blocking_dispatch(&mut probe)?;
-        }
-
-        if bench {
-            continue;
         }
 
         eprintln!("patch shown");

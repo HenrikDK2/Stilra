@@ -5,6 +5,5 @@ mod hostile_limits;
 mod hostile_new_id;
 mod inprocess;
 mod input_wake_pass;
-mod motion_cost;
 mod renderer_lavapipe;
 mod report_cli;

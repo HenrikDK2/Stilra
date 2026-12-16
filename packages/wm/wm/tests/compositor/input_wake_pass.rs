@@ -1,4 +1,4 @@
-//! Per-wake `State` pass unit tests and microbenchmark.
+//! Per-wake `State` pass unit tests.
 
 use std::{
     io,
@@ -299,58 +299,4 @@ fn before_draw_handles_inhibit_fullscreen_transitions() {
     h.arrange();
     h.before_draw();
     assert!(!h.idle_was_inhibited());
-}
-
-#[test]
-#[ignore = "timing, run by hand"]
-fn input_wake_pass_cost() {
-    const EVENTS: u32 = 20_000;
-
-    for (windows, inhibit_fullscreen) in [(8, false), (8, true), (100, false), (100, true)] {
-        let mut h = Harness::new(windows, inhibit_fullscreen);
-        let rect = h.surface_rect(0).unwrap();
-        let x0 = f64::from(rect.x) + f64::from(rect.w) * 0.5;
-        let y0 = f64::from(rect.y) + f64::from(rect.h) * 0.5;
-
-        h.motion(1, x0, y0);
-        h.before_draw();
-        h.flush_wayland();
-
-        let mut samples = Vec::with_capacity(5);
-
-        for _ in 0..5 {
-            samples.push(h.measure_wake_pass_us(EVENTS, x0, y0));
-        }
-
-        samples.sort_by(f64::total_cmp);
-        let label = format!("windows={windows} inhibit_fullscreen={inhibit_fullscreen}");
-        println!(
-            "input-wake pass: {label} -> median {:.3} us (best {:.3}, worst {:.3})",
-            samples[2], samples[0], samples[4]
-        );
-    }
-}
-
-#[test]
-#[ignore = "timing, run by hand"]
-fn covered_callback_wake_cost() {
-    for windows in [8, 100, 1000] {
-        let mut h = Harness::new(windows, false);
-        let queries = if windows < 1000 { 20_000 } else { 2_000 };
-
-        for (waiters, exposed) in [
-            (0, false),
-            (1, false),
-            (windows - 1, false),
-            (windows - 1, true),
-        ] {
-            h.overlap_callback_waiters(waiters, exposed);
-            let mut samples: [f64; 5] =
-                std::array::from_fn(|_| h.measure_pending_callbacks_us(queries));
-            samples.sort_by(f64::total_cmp);
-            println!(
-                "callback queries: windows={windows} waiters={waiters} exposed={exposed} us={samples:?}"
-            );
-        }
-    }
 }

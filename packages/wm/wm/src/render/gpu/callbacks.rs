@@ -259,7 +259,3 @@ pub(crate) mod test_client;
 #[cfg(test)]
 #[path = "callbacks/cursor_tests.rs"]
 mod cursor_tests;
-
-#[cfg(test)]
-#[path = "callbacks/cost_tests.rs"]
-mod cost_tests;

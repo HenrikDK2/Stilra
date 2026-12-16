@@ -40,27 +40,3 @@ fn zero_reach_and_sigma_keep_the_identity_kernel() {
     assert_eq!(ratio, (-0.5_f64).exp() as f32);
     assert_eq!(norm, (1.0 / (1.0 + 2.0 * (-0.5_f64).exp())) as f32);
 }
-
-#[test]
-#[ignore = "measures repeated Gaussian setup without a Vulkan device"]
-fn repeated_blur_kernel_setup() {
-    use std::{hint::black_box, time::Instant};
-
-    let specs = [(3.464_101_6, 13), (2.0, 7), (1.5, 6), (0.5, 2)];
-    let mut kernels = Kernels::default();
-    let start = Instant::now();
-    for _ in 0..100_000 {
-        for (sigma, reach) in specs {
-            black_box(kernel(black_box(sigma), black_box(reach)));
-        }
-    }
-    let uncached = start.elapsed();
-    let start = Instant::now();
-    for _ in 0..100_000 {
-        for (sigma, reach) in specs {
-            black_box(kernels.get(black_box(sigma), black_box(reach)));
-        }
-    }
-    let cached = start.elapsed();
-    eprintln!("400000 kernel setups: uncached {uncached:?}, cached {cached:?}");
-}

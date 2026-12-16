@@ -1510,6 +1510,7 @@ dependencies = [
  "stilra-keymap",
  "stilra-log",
  "stilra-login",
+ "stilra-microbench",
  "stilra-os",
  "stilra-panel-protocol",
  "stilra-scale",

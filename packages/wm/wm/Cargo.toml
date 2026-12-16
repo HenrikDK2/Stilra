@@ -60,12 +60,17 @@ stilra-image = { workspace = true }
 wm = { path = ".", features = ["testing"] }
 stilra-test = { workspace = true }
 stilra-journey = { workspace = true }
+stilra-microbench.workspace = true
 stilra-fakes = { workspace = true }
 stilra-wlclient = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client"] }
 stilra-panel-protocol = { workspace = true }
 stilra-sys-vulkan = { workspace = true, features = ["flow-client"] }
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
+
+[[bench]]
+name = "motion"
+harness = false
 
 [[example]]
 name = "flow-client"

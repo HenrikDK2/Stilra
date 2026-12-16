@@ -140,37 +140,6 @@ impl PassHarness {
         self.state.pending_callbacks()
     }
 
-    /// Covered callback waiters under one opaque window, with an optional one-pixel gap.
-    pub fn overlap_callback_waiters(&mut self, waiters: usize, exposed: bool) {
-        let last = self.state.surfaces.len() - 1;
-        assert!(waiters <= last);
-
-        for index in 0..=last {
-            let cover = index == last;
-            let width = if cover && exposed { 799 } else { 800 };
-            self.set_opaque_surface(index, Rect::new(0, 0, width, 600), i8::from(cover));
-            self.set_committed_callbacks(
-                index,
-                usize::from((last - waiters..last).contains(&index)),
-            );
-        }
-
-        self.clear_dirty();
-        assert_eq!(self.pending_callbacks(), exposed && waiters != 0);
-    }
-
-    /// Warmed demand-query cost, without constructing a renderer or sending callbacks.
-    pub fn measure_pending_callbacks_us(&self, queries: u32) -> f64 {
-        let start = stilra_sys::scheduling::thread_cpu_ns();
-
-        for _ in 0..queries {
-            std::hint::black_box(self.state.pending_callbacks());
-        }
-
-        let spent = stilra_sys::scheduling::thread_cpu_ns() - start;
-        spent as f64 / f64::from(queries) / 1e3
-    }
-
     pub fn input_target_id(&self, point: (f64, f64)) -> Option<u32> {
         self.state.input_target(point).map(|s| s.id)
     }
@@ -206,27 +175,6 @@ impl PassHarness {
 
     pub fn idle_was_inhibited(&self) -> bool {
         self.state.idle_was_inhibited()
-    }
-
-    pub fn measure_wake_pass_us(&mut self, events: u32, x0: f64, y0: f64) -> f64 {
-        let handle = self.display.handle();
-        let start = stilra_sys::scheduling::thread_cpu_ns();
-
-        for step in 0..events {
-            let dx = f64::from(step & 7) * 0.1;
-            self.state.motion(1 + (step & 1), x0 + dx, y0);
-            self.state.schedule_commits().unwrap();
-            self.state.before_draw(&handle);
-            std::hint::black_box(self.state.pending_callbacks());
-            self.state.schedule_diagnostics();
-            self.state.flush_capture();
-            self.state.flush_client_events(&mut self.display).unwrap();
-            self.state.settle_shm();
-        }
-
-        let spent = stilra_sys::scheduling::thread_cpu_ns() - start;
-
-        spent as f64 / f64::from(events) / 1e3
     }
 }
 
