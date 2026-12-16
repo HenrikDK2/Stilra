@@ -48,7 +48,7 @@ const VETO: &[(&str, &str, &str)] = &[
 /// Per switch: total `opt!` entries over runs where it was on, and the source file.
 type Hits = BTreeMap<String, (f64, String)>;
 
-fn hits(capture: &Path, on: &[String]) -> (bool, Hits) {
+pub(super) fn hits(capture: &Path, on: &[String]) -> (bool, Hits) {
     let text = fs::read_to_string(capture.join("profiler.json")).unwrap_or_default();
     let Ok(json) = Json::parse(&text) else {
         return (false, Hits::new());
@@ -83,9 +83,11 @@ struct Batch {
     hits: Hits,
     counters: bool,
     folded: Option<usize>,
+    /// 1-based numbers of planned runs that left no capture.
+    failed: Vec<usize>,
 }
 
-fn value(data: &crate::stress_compare::Rows, process: &str, key: &str) -> Option<f64> {
+pub(super) fn value(data: &crate::stress_compare::Rows, process: &str, key: &str) -> Option<f64> {
     let get = |p: &str| {
         data.get(&(p.to_owned(), "all".to_owned()))
             .and_then(|m| m.get(key))
@@ -119,6 +121,7 @@ fn load(dir: &Path, metric: Option<&str>) -> Result<Batch> {
         runs: Vec::new(),
         hits: Hits::new(),
         counters: false,
+        failed: Vec::new(),
         folded: design.get("foldover_from").as_f64().map(|n| n as usize),
         names,
     };
@@ -130,6 +133,7 @@ fn load(dir: &Path, metric: Option<&str>) -> Result<Batch> {
             .map(|v| v.as_bool() == Some(true))
             .collect();
         let Ok(Some((path, data))) = first_capture(&dir.join(format!("run-{:03}", i + 1))) else {
+            batch.failed.push(i + 1);
             continue;
         };
         let mut values = BTreeMap::new();
@@ -251,6 +255,11 @@ pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
         ),
         String::new(),
     ];
+    md.extend(super::failures::section(
+        dir,
+        &batch.failed,
+        batch.runs.len(),
+    ));
     for (process, key, label) in metrics(&batch.metric) {
         md.extend(table(&batch, process, key, label));
     }

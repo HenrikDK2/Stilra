@@ -5,8 +5,11 @@
 
 mod alias;
 mod analyze;
+mod cause;
 mod design;
+mod failures;
 mod foldover;
+mod preflight;
 mod report;
 
 use crate::common::json::Json;
@@ -16,7 +19,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, ExitCode, Stdio};
 
-const USAGE: &str = "usage: stilra-bench stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|cpu-per-frame|cpu-per-commit|instructions] [--lane NAME] [--seed N] [-- STRESS_ARGS...] | --analyze RESULTS_DIR [--metric M]";
+const USAGE: &str = "usage: stilra-bench stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|cpu-per-frame|cpu-per-commit|instructions] [--lane NAME] [--seed N] [--no-preflight] [-- STRESS_ARGS...] | --analyze RESULTS_DIR [--metric M]";
 
 struct Options {
     reference: String,
@@ -27,6 +30,7 @@ struct Options {
     lane: String,
     seed: u64,
     auto_foldover: bool,
+    preflight: bool,
     stress_args: Vec<String>,
 }
 
@@ -40,6 +44,7 @@ fn parse(args: &[String]) -> Result<Options> {
         lane: "batch".into(),
         seed: 1,
         auto_foldover: false,
+        preflight: true,
         stress_args: Vec::new(),
     };
     let mut rest = args.iter();
@@ -75,6 +80,7 @@ fn parse(args: &[String]) -> Result<Options> {
                 }
             }
             "--auto-foldover" => o.auto_foldover = true,
+            "--no-preflight" => o.preflight = false,
             "--lane" => o.lane = value()?,
             "--seed" => o.seed = value()?.parse().map_err(|_| USAGE)?,
             "--" => {
@@ -148,6 +154,9 @@ fn run_inner(args: &[String]) -> Result<()> {
     let rows = design::build(o.kind, o.names.len(), 1, o.seed)?.len() - 1;
     let waves = o.waves.unwrap_or_else(|| 16_usize.div_ceil(rows).max(1));
     let runs = design::build(o.kind, o.names.len(), waves, o.seed)?;
+    if o.preflight {
+        preflight(&o)?;
+    }
     println!("stress-batch: {} runs on lane {}", runs.len(), o.lane);
     let (dir, mut status) = execute(&o, &runs)?;
     fs::write(dir.join("design.json"), design_json(&o, &runs).write())
@@ -177,20 +186,15 @@ fn run_inner(args: &[String]) -> Result<()> {
     }
 }
 
-/// Run `runs` through `bench-stress-ref`; the results directory and the exit status.
-fn execute(
+/// Run the workloads through `bench-stress-ref`; the results directory and the exit status.
+fn launch(
     options: &Options,
-    runs: &[design::Run],
+    workloads: Vec<Vec<String>>,
 ) -> Result<(std::path::PathBuf, std::process::ExitStatus)> {
-    let workloads = runs.iter().map(|r| {
-        let mut a = vec!["--opt".to_owned(), design::mask(&options.names, r)];
-        a.extend(options.stress_args.iter().cloned());
-        a
-    });
     let scratch = std::path::Path::new(".target/stress-batch");
     fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
     let file = scratch.join(format!("workloads-{}.json", std::process::id()));
-    let text = Json::Arr(workloads.map(strings).collect()).write();
+    let text = Json::Arr(workloads.into_iter().map(strings).collect()).write();
     fs::write(&file, text).map_err(|e| e.to_string())?;
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
         .args([
@@ -222,6 +226,28 @@ fn execute(
     let _ = fs::remove_file(&file);
     let dir = results.ok_or("bench-stress-ref reported no results directory")?;
     Ok((dir.into(), status))
+}
+
+/// Run `runs` through `bench-stress-ref`.
+fn execute(
+    options: &Options,
+    runs: &[design::Run],
+) -> Result<(std::path::PathBuf, std::process::ExitStatus)> {
+    let workloads = runs.iter().map(|r| {
+        let mut a = vec!["--opt".to_owned(), design::mask(&options.names, r)];
+        a.extend(options.stress_args.iter().cloned());
+        a
+    });
+    launch(options, workloads.collect())
+}
+
+/// One quick run with every switch on: stop with a single reason before the batch spends its budget.
+fn preflight(options: &Options) -> Result<()> {
+    println!("stress-batch: preflight (build, counters, one quick run)");
+    let quick = ["--opt", "all", "--quick"].map(str::to_owned).to_vec();
+    let (dir, status) = launch(options, vec![quick])?;
+    let found = preflight::inspect(&dir.join("run-001"), status.success());
+    preflight::verdict(&found).inspect(|()| println!("stress-batch: preflight passed"))
 }
 
 pub fn run(args: &[String]) -> ExitCode {

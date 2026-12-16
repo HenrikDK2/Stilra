@@ -1,3 +1,4 @@
+use super::sizing::{self, Explicit, Host, Shape};
 use super::{Mix, PathBuf, Result};
 
 #[cfg(test)]
@@ -5,7 +6,7 @@ mod tests;
 
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
-    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] [--no-probes] [--quick] [--only NAME] [--opt MASK] ",
+    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] [--no-probes] [--no-fit] [--quick] [--only NAME] [--opt MASK] ",
     "[--desktop-only | --focus-only | --hidden-workspace [--render-node /dev/dri/renderD128]] [--out DIR]"
 );
 
@@ -32,6 +33,8 @@ pub(super) struct Options {
     pub(super) probes: bool,
     /// `STILRA_OPT` mask for wm and clients: `all`, `none`, `a,b` or `all,-c`.
     pub(super) opt: Option<String>,
+    /// The line saying the mix was scaled to the host, when it was.
+    pub(super) sizing: Option<String>,
     pub(super) out: PathBuf,
 }
 
@@ -62,6 +65,11 @@ impl Workloads {
 }
 
 pub(super) fn parse(args: &[String]) -> Result<Options> {
+    parse_on(args, sizing::detect())
+}
+
+/// `parse` against a given host; `None` keeps the requested mix as is.
+pub(super) fn parse_on(args: &[String], host: Option<Host>) -> Result<Options> {
     let bin = PathBuf::from(args.first().ok_or(USAGE)?);
     let mut options = Options {
         mode: Mode::Mixed,
@@ -83,12 +91,15 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         workloads: Workloads::default(),
         probes: true,
         opt: None,
+        sizing: None,
         out: PathBuf::from(".target/stress"),
     };
     let expanded = expand(&args[1..])?;
     let mut rest = expanded.iter();
     let mut windows_set = false;
     let mut bare = false;
+    let mut fit = true;
+    let mut explicit = Explicit::default();
     let mut mixed_flags = Vec::new();
     while let Some(flag) = rest.next() {
         match flag.as_str() {
@@ -101,6 +112,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
             "--notify-burst" => options.workloads.notify_burst = true,
             "--no-services" => bare = true,
             "--no-probes" => options.probes = false,
+            "--no-fit" => fit = false,
             _ => {
                 let value = rest
                     .next()
@@ -116,11 +128,24 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
                     "--windows" => {
                         options.mix.windows = count()?;
                         windows_set = true;
+                        explicit.windows = true;
                     }
-                    "--firefox" => options.mix.firefox = count()?,
-                    "--files" => options.mix.files = count()?,
-                    "--terminals" => options.mix.terminals = count()?,
-                    "--workspaces" => options.workspaces = count()?.clamp(1, 9),
+                    "--firefox" => {
+                        options.mix.firefox = count()?;
+                        explicit.firefox = true;
+                    }
+                    "--files" => {
+                        options.mix.files = count()?;
+                        explicit.files = true;
+                    }
+                    "--terminals" => {
+                        options.mix.terminals = count()?;
+                        explicit.terminals = true;
+                    }
+                    "--workspaces" => {
+                        options.workspaces = count()?.clamp(1, 9);
+                        explicit.workspaces = true;
+                    }
                     "--rounds" => options.rounds = count()?,
                     "--size" => options.size = value.clone(),
                     "--scale" => options.scale = value.clone(),
@@ -133,6 +158,18 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         }
     }
     validate(&mut options, windows_set, &mixed_flags)?;
+    if let (true, Mode::Mixed, Some(host)) = (fit, options.mode, host) {
+        let want = Shape::of(&options.mix, options.workspaces);
+        let (shape, note) = sizing::fit(want, explicit, host);
+        (
+            options.mix.windows,
+            options.mix.firefox,
+            options.mix.files,
+            options.mix.terminals,
+        ) = shape.mix;
+        options.workspaces = shape.workspaces;
+        options.sizing = note;
+    }
     // The panel's services run by default beside the window churn of a mixed run.
     if !bare && options.mode == Mode::Mixed && options.rounds > 0 {
         options.workloads = Workloads {

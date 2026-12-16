@@ -24,6 +24,7 @@ mod profile_control;
 mod scene;
 mod services;
 mod shell;
+mod sizing;
 pub mod startup;
 #[cfg(test)]
 mod tests;
@@ -184,6 +185,9 @@ pub fn run(args: &[String]) -> ExitCode {
 
 fn body(args: &[String]) -> Result<Duration> {
     let options = parse(args)?;
+    if let Some(note) = &options.sizing {
+        println!("{note}");
+    }
     slot::claim()?;
     if let Some(mask) = &options.opt {
         crate::env::set_opt(mask);
