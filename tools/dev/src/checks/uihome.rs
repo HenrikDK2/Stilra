@@ -23,7 +23,7 @@ use std::process::ExitCode;
 
 const BASELINE: &str = "scripts/checks/ui-home-baseline";
 const HOME: &str = "libs/toolkit/ui/src/widgets";
-const EXEMPT: &str = "packages/wm/wm/";
+const EXEMPT: &str = "packages/stilra-wm/wm/";
 
 type Found = BTreeMap<String, BTreeMap<&'static str, usize>>;
 

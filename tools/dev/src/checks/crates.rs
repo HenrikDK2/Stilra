@@ -31,18 +31,18 @@ const LAYERS: &[&str] = &[
     "platform", "support", "protocol", "toolkit", "services", "facade",
 ];
 const COMPONENTS: &[&str] = &[
-    "file-manager",
-    "greeter",
-    "image-viewer",
-    "launcher",
-    "lock-screen",
-    "on-screen-display",
-    "notifications",
-    "panel",
-    "polkit-auth",
-    "screenshot",
-    "task-manager",
-    "wm",
+    "stilra-files",
+    "stilra-greeter",
+    "stilra-image-viewer",
+    "stilra-launcher",
+    "stilra-lock",
+    "stilra-notifications",
+    "stilra-osd",
+    "stilra-panel",
+    "stilra-polkit",
+    "stilra-screenshot",
+    "stilra-task-manager",
+    "stilra-wm",
 ];
 
 pub struct Graph<'a> {

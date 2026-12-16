@@ -73,7 +73,7 @@ pub fn is_product(name: &str) -> bool {
             .iter()
             .any(|part| ["tests", "examples", "benches", "testing"].contains(part))
         && !name.starts_with("libs/support/")
-        && !name.starts_with("packages/wm/wm-bench/")
+        && !name.starts_with("packages/stilra-wm/wm-bench/")
 }
 
 /// Lines of `text` that are not comments, with their one-based numbers.

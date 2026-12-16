@@ -35,14 +35,14 @@ const GIT_ARGS: &[&str] = &[
     ":!**/examples/**",
     ":!**/benches/**",
     ":!libs/support/**",
-    ":!packages/wm/wm-bench/**",
+    ":!packages/stilra-wm/wm-bench/**",
 ];
 const GATED: &[&str] = &[
     "libs/platform/sys/src/opt.rs",
     "libs/platform/sys/src/vclock.rs",
     "libs/platform/sys/src/vclock/",
-    "packages/wm/wm/src/testing/",
-    "packages/wm/wm/src/handlers/test_control",
+    "packages/stilra-wm/wm/src/testing/",
+    "packages/stilra-wm/wm/src/handlers/test_control",
 ];
 
 /// A source file: repo-relative name and text.

@@ -98,7 +98,7 @@ mod tests {
             ".cargo/clippy.toml",
             "nix/tests/ruff.toml",
             "tools/bench/src/main.rs",
-            "packages/wm/wm/Cargo.toml",
+            "packages/stilra-wm/wm/Cargo.toml",
             "libs/toolkit/ui/Cargo.toml",
             "scripts/dev/dev",
         ] {

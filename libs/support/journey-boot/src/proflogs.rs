@@ -161,7 +161,7 @@ fn logs(host: &Host, index: usize) -> io::Result<()> {
     let options = Options {
         name: format!("logs-{index}"),
         config: format!("app files {{\n start = files {HOME}/folder\n}}\n"),
-        desktop_entries: vec!["packages/file-manager/files/data/files.desktop".into()],
+        desktop_entries: vec!["packages/stilra-files/files/data/files.desktop".into()],
         env: Vec::new(),
     };
 
@@ -299,7 +299,7 @@ fn reload(host: &Host, index: usize) -> io::Result<()> {
                 .output()?;
             let mut baseline = String::from_utf8_lossy(&baseline.stdout).into_owned();
             baseline +=
-                &fs::read_to_string(host.repo.join("packages/wm/wm-wallpaper/src/default.conf"))?;
+                &fs::read_to_string(host.repo.join("packages/stilra-wm/wm-wallpaper/src/default.conf"))?;
             let config = home.join("config/stilra");
             let managed = home.join("managed-generation");
             fs::write(&managed, wallpaper("#be3024"))?;

@@ -10,7 +10,7 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 # Seams
 
 - `capture.json`: `capture_id`, `boot_id`, `clock_domain`, `schema_version`, `wm_pid`, `process_start_ticks`. Chrome exports: `processId`, `processStartTicks`, profile clock/window/loss and snapshot-copy metadata.
-- [`report::analyzers`](../../packages/wm/stilra-profile/src/report/mod.rs): required kinds, callback `(directory, events, capture, session, coverage, frames)`; sidecars before indexing.
+- [`report::analyzers`](../../packages/stilra-wm/stilra-profile/src/report/mod.rs): required kinds, callback `(directory, events, capture, session, coverage, frames)`; sidecars before indexing.
 
 # GPU jobs
 
@@ -33,7 +33,7 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 
 - Submit sites: 1 `record_and_submit` via `Uploads::tuned_output`, 2 standard `hdr::submit`, 3 HDR `hdr::submit`. Packed pass/surface IDs: high/low 32 bits (`gpu_jobs::GPU_JOB_PASSES`).
 - Submit/export = Vulkan call spans; fence = host dispatch. Dependency ends at known kernel signal; test uses host signal bounds. Raw GPU ticks unless calibrated; uncertainty/duration ns.
-- [`gpu_clients::analyze`](../../packages/wm/stilra-profile/src/gpu_clients/mod.rs) calls `gpu_jobs::write_evidence` → `gpu.evidence.json`; join keys: `submit_id`, `frame_id`, process generation. Report uses wm producer start ticks in capture metadata. Registered kinds: `gpu_clients::KINDS`; loss: wm coverage.
+- [`gpu_clients::analyze`](../../packages/stilra-wm/stilra-profile/src/gpu_clients/mod.rs) calls `gpu_jobs::write_evidence` → `gpu.evidence.json`; join keys: `submit_id`, `frame_id`, process generation. Report uses wm producer start ticks in capture metadata. Registered kinds: `gpu_clients::KINDS`; loss: wm coverage.
 - Submit args: `submit_site_id`, `submit_site`, `dependency_count`, calibrated `submit_to_gpu_start_ns` and `submit_to_gpu_start_uncertainty_ns`. Pass: `pass_name`, `surface_id`, raw `start_tick`/`end_tick` or calibrated `completion_ns`. Fence/dependency: `signal_ns`, `signal_to_wake_ns`, `surface_id`, `stage_mask`, `pending_after_submit_ns`; probe `signal_lower_bound_ns`/`signal_upper_bound_ns`. Memory: `heap_index`, `estimated_usage_bytes`, `estimated_budget_bytes`, `allocated_bytes`. Cache: `hit`, `format`, `modifier`; not driver shader-cache feedback.
 
 # Function attribution
@@ -49,7 +49,7 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 - `output-frame`: frame_id, output_id, refresh_ns, awaits_flip; `frame-compose`: frame_id, runnable_delay_ns, cpu, scheduler_policy; `page-flip`: frame_id, presented_ns, vblank_sequence, backend ID.
 - `frame-surface`/`frames.jsonl`: frame_id, output_id, surface_generation, commit_sequence. `first_visible`: earliest confirmed presentation after initial wire commit with loss-free history, else null if unavailable. Membership ≠ pixel visibility.
 - `surface-presented`: presented_ns, frame/output IDs, args surface_generation, commit_sequence, first_visible, owner_pid, owner_process_start_ticks; owner: `surface-owner` (Wayland peer, not necessarily X11 producer).
-- [`attribution::links::analyze_frames`](../../packages/wm/stilra-profile/src/attribution/links.rs) and `attribution::write_evidence` join input/commit/readiness/application/presentation → `frames.evidence.json` with known capture/boot IDs. Inputs: `client-commit`, `buffer-ready`, `surface-applied`, `surface-queued`, `surface-superseded`, `surface-xwayland` plus input kinds. `input-response` uses dispatch ns as input_id with stage timestamps/status. `attribution::collect_frame_evidence` marks presentation unavailable without feedback.
+- [`attribution::links::analyze_frames`](../../packages/stilra-wm/stilra-profile/src/attribution/links.rs) and `attribution::write_evidence` join input/commit/readiness/application/presentation → `frames.evidence.json` with known capture/boot IDs. Inputs: `client-commit`, `buffer-ready`, `surface-applied`, `surface-queued`, `surface-superseded`, `surface-xwayland` plus input kinds. `input-response` uses dispatch ns as input_id with stage timestamps/status. `attribution::collect_frame_evidence` marks presentation unavailable without feedback.
 - `surface-commit` (every validated commit): surface, client pid, flags (bits 0-1 buffer kind 0 none/1 shm/2 dmabuf/3 solid, bit 2 explicit acquire point, bit 3 subsurface, bit 4 synchronized, bit 5 held in a synchronized-subsurface cache), generation.
 - `surface-queued`: generation, wire commit ns, acquire pending, timing blocked (only fenced/timing-held commits). `surface-superseded`: generation, old/new wire commit ns. `surface-xwayland`: generation, XID, reported producer PID, X11 owner. `surface-superseded` arg0 = surface id (`flows::commit_flows` old→new).
 - `kms-present-mode`: frame, requested/effective flags (bit 0 async, bit 1 VRR), fallback (0 absent, 1 modeset, 2 async refused, 3 VRR unavailable). `kms-test-refused-plane`: frame, suspected plane, fourcc, modifier; plane inferred from failed request.
@@ -114,7 +114,7 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 
 # Span source map
 
-[`spanmap`](../../packages/wm/stilra-profile/src/spanmap/mod.rs); evaluation checks detect name/file/function drift. `cpu`: work classification, measured as [elapsed self-time](profiler-rules.md#time-attribution); `wait`: async spans excluded from CPU rules; `marker`: evidence only. `file::function` relative to `packages/wm/wm/src/`, else `crate/src/file::function` to `packages/wm/`.
+[`spanmap`](../../packages/stilra-wm/stilra-profile/src/spanmap/mod.rs); evaluation checks detect name/file/function drift. `cpu`: work classification, measured as [elapsed self-time](profiler-rules.md#time-attribution); `wait`: async spans excluded from CPU rules; `marker`: evidence only. `file::function` relative to `packages/stilra-wm/wm/src/`, else `crate/src/file::function` to `packages/stilra-wm/`.
 
 | Name | Kind | Stage | Entry points |
 | --- | --- | --- | --- |

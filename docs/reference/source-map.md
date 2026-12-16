@@ -4,7 +4,7 @@ Use `just layout WORD` for a filtered view, or `just layout --tests WORD` for a 
 
 ```text
 packages/<component>/<crate>/
-  wm/                tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
+  stilra-wm/         tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
     stilra-session.target  systemd graphical user target
     wm/              bins: wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
     wm-core/         config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
@@ -24,30 +24,30 @@ packages/<component>/<crate>/
     wm-portal/       bin: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings); grants/PipeWire producer/picker
     wm-portal-picker/  consent/shortcut overlays; source grants, SlotPixels, trigger parsing/title globs; re-exported by wm-portal
     wm-wallpaper/    bin wallpaper: layer-shell background, slideshow/transitions
-  notifications/
+  stilra-notifications/
     stilra-notifications-daemon/  bin stilra-notify: session notifications/native toasts
-  panel/
+  stilra-panel/
     panel/           bin: layer-shell panel
     panel-media/     notification history, player/artwork via stilra-mpris, audio via stilra-pulse
     panel-system/    controls/state via stilra-network, stilra-bluetooth, stilra-upower
-  launcher/
+  stilra-launcher/
     stilra-seek/     bin: keyboard overlay for apps, filenames, arithmetic
-  polkit-auth/
+  stilra-polkit/
     stilra-polkit/   PolicyKit challenges, NetworkManager secrets, SSH askpass
-  on-screen-display/
+  stilra-osd/
     osd/             bin: command/device policy, TimedOverlay indicators, Overlay power menu
-  greeter/
+  stilra-greeter/
     stilra-greeter/  greetd login screen
-  lock-screen/
+  stilra-lock/
     lock/            bin: LockViews/Runtime::run_lock; PAM validates unlock/auth/account
-  screenshot/
+  stilra-screenshot/
     screenshot/      bin: still capture/annotation
     editor/          stilra-screenshot-editor: annotations/toolbar/export through stilra-app
-  image-viewer/
+  stilra-image-viewer/
     image-viewer/    bin: still viewer/Files picker; decode/input here, view/layout/paint in stilra-ui
-  task-manager/
+  stilra-task-manager/
     task-manager/    crate/bin stilra-task-manager: resources/process control
-  file-manager/
+  stilra-files/
     files/           bins files (manager/native selection), files-portal (activatable FileChooser)
     files-core/      compact listings, views/selection, history/undo/bookmarks, operation names
     files-ops/       loader/operation lanes
@@ -138,4 +138,4 @@ docs/                usage guides, contributor guides and exact reference data
 
 ## Buffer path
 
-The compositor uses [lazy uploads](../../packages/wm/wm/src/state/lazy.rs), [GPU-held SHM buffers](../../packages/wm/wm/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/wm/wm/src/state/commit_fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.
+The compositor uses [lazy uploads](../../packages/stilra-wm/wm/src/state/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/wm/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/wm/src/state/commit_fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.

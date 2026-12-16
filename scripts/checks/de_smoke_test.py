@@ -89,8 +89,8 @@ class SmokeTests(unittest.TestCase):
             "libs/toolkit/color",
             "libs/toolkit/font",
             "libs/platform/sys-vulkan",
-            "packages/file-manager",
-            "packages/wm/wm",
+            "packages/stilra-files",
+            "packages/stilra-wm/wm",
         ]:
             self.assertIn(f"      - '{path}/**'", routes.splitlines())
         self.assertIn("files_frost", CASES)

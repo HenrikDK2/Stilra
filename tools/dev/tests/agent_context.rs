@@ -167,13 +167,13 @@ fn missing_scoped_document_fails_before_any_output_in_both_modes() {
     std::fs::remove_file(repo.dir.join("docs/usage/files.md")).unwrap();
 
     for flags in [
-        vec!["worker", "packages/file-manager/files"],
+        vec!["worker", "packages/stilra-files/files"],
         vec![
             "worker",
             "--list",
             "--area",
             "ui",
-            "packages/file-manager/files",
+            "packages/stilra-files/files",
         ],
     ] {
         let run = context(&repo, &flags);
@@ -266,13 +266,13 @@ fn explain_reports_fingerprints_and_unmatched_scopes_without_bodies() {
     let repo = fixture();
     let run = context(
         &repo,
-        &["lead", "--explain", "packages/file-manager", "future/path"],
+        &["lead", "--explain", "packages/stilra-files", "future/path"],
     );
     assert_eq!(run.code, 0, "{}", run.stderr);
     assert!(run.stdout.contains("Unmatched path future/path"));
     assert!(run.stdout.contains("docs/contracts/files.md:"));
     assert!(run.stdout.contains("sha256 "));
-    assert!(run.stdout.contains("reasons: path packages/file-manager"));
+    assert!(run.stdout.contains("reasons: path packages/stilra-files"));
     assert!(!run.stdout.contains("BODY:"));
     assert!(!run.stdout.contains("WORKER_POLICY_UNIQUE"));
     assert_ne!(

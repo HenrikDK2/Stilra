@@ -4,7 +4,7 @@ Select `--area performance`. Follow [profiling](profiling.md) for evidence limit
 
 ## Desktop scope
 
-Desktop (DE) optimization covers `wm`, `panel`, `launcher`, `notifications`, `on-screen-display`, `lock-screen`, `greeter`, `polkit-auth`, `screenshot` and their libraries. `file-manager`, `image-viewer` and `task-manager` only on request.
+Desktop (DE) optimization covers `stilra-wm`, `stilra-panel`, `stilra-launcher`, `stilra-notifications`, `stilra-osd`, `stilra-lock`, `stilra-greeter`, `stilra-polkit`, `stilra-screenshot` and their libraries. `stilra-files`, `stilra-image-viewer` and `stilra-task-manager` only on request.
 
 ## Priorities
 

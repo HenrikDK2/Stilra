@@ -5,7 +5,7 @@
 /// crates of a lower tier in its component; unlisted crates of the component (the composition
 /// root and tools) sit on top. Keeps extracted compositor crates from reaching back into `wm`.
 pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[(
-    "wm",
+    "stilra-wm",
     &[
         "wm-core",
         "wm-portal-picker",

@@ -69,7 +69,7 @@ pub(super) fn defaults() -> &'static str {
     static DEFAULTS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     DEFAULTS.get_or_init(|| {
         std::fs::read_to_string(
-            crate::common::repo::root().join("packages/wm/wm-core/src/config/default.conf"),
+            crate::common::repo::root().join("packages/stilra-wm/wm-core/src/config/default.conf"),
         )
         .expect("read compositor defaults")
     })

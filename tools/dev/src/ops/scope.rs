@@ -143,7 +143,7 @@ mod tests {
             package("keymap", "libs/keymap", &[]),
             package("colour", "libs/colour", &[]),
             package("input", "libs/input", &[("keymap", "normal")]),
-            package("wm", "packages/wm", &[("input", "normal")]),
+            package("wm", "packages/stilra-wm", &[("input", "normal")]),
             package("osd", "packages/osd", &[("wm", "dev")]),
         ]
     }
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn wm_reaches_journeys_through_the_dev_edge_only() {
         assert_eq!(
-            pick(&["packages/wm/src/main.rs"], &[]),
+            pick(&["packages/stilra-wm/src/main.rs"], &[]),
             Some(vec!["osd".into(), "wm".into()])
         );
     }

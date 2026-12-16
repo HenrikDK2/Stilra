@@ -24,7 +24,7 @@ CPU samples borrow names from a unique wakeup file matching component and PID. M
 
 ## Time attribution
 
-Current [span accounting](../../packages/wm/stilra-profile/src/diag_stats/stats.rs) computes self-time as elapsed duration minus nested same-thread spans, floored at zero. Windows select span starts; durations remain untrimmed. `cpu` classifies main-thread work; blocking/descheduling remains included. `wait` spans (`fence`, `syncobj-wait`, `repaint-wait`) are excluded from CPU rules. **Scheduler CPU attribution remains unresolved** ([recorded limitation](../development/profiling.md#interpretation)). Existing field names and thresholds describe the implementation, not measured scheduler CPU:
+Current [span accounting](../../packages/stilra-wm/stilra-profile/src/diag_stats/stats.rs) computes self-time as elapsed duration minus nested same-thread spans, floored at zero. Windows select span starts; durations remain untrimmed. `cpu` classifies main-thread work; blocking/descheduling remains included. `wait` spans (`fence`, `syncobj-wait`, `repaint-wait`) are excluded from CPU rules. **Scheduler CPU attribution remains unresolved** ([recorded limitation](../development/profiling.md#interpretation)). Existing field names and thresholds describe the implementation, not measured scheduler CPU:
 
 | Field/rule | Current calculation |
 | --- | --- |
@@ -129,4 +129,4 @@ Coverage includes resource samples (`samples.jsonl`), `exe`, `focus-change`, `wi
 
 ## Evaluation corpus
 
-`packages/wm/stilra-profile/src/evaluate/{corpus,cases}.rs` constructs synthetic captures with production trace names/args. Assertions cover rule/entry/culprit surface; `fence-wait` (async only) and `clean-typing` yield none. Threshold and span-map checks validate the reference against source.
+`packages/stilra-wm/stilra-profile/src/evaluate/{corpus,cases}.rs` constructs synthetic captures with production trace names/args. Assertions cover rule/entry/culprit surface; `fence-wait` (async only) and `clean-typing` yield none. Threshold and span-map checks validate the reference against source.

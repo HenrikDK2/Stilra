@@ -69,7 +69,7 @@ def check_identities(results):
         ("lock-dependency-resource", "changed reader input\n"),
     ]:
         for package in results[name]["value"]["packages"].values():
-            resource = Path(package["source"]) / "packages/panel/panel/data/source-fixture.txt"
+            resource = Path(package["source"]) / "packages/stilra-panel/panel/data/source-fixture.txt"
             assert resource.read_text() == contents, (name, resource)
     assert_changes(
         results["lock-dependency"]["value"]["packages"],
@@ -92,7 +92,7 @@ def check_identities(results):
         assert not candidate["files"]["scope"]["filtered"], name
         resource = "source_fixture.rs" if name == "inner-path" else "source-fixture.txt"
         assert (
-            Path(candidate["files"]["source"]) / "packages/panel/panel/data" / resource
+            Path(candidate["files"]["source"]) / "packages/stilra-panel/panel/data" / resource
         ).is_file(), name
     assert_changes(
         results["commented-include"]["value"]["packages"],

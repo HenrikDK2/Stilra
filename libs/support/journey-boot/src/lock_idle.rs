@@ -246,7 +246,7 @@ pub fn run(host: &Host, index: usize) -> io::Result<Run> {
     let options = Options {
         name: format!("lock-idle-{index}"),
         config: CONFIG.into(),
-        desktop_entries: vec!["packages/file-manager/files/data/files.desktop".into()],
+        desktop_entries: vec!["packages/stilra-files/files/data/files.desktop".into()],
         env: vec![
             ("LOCK_HELPER", "/home/journey/check-journey-password".into()),
             ("LOCK_USER", "journey".into()),

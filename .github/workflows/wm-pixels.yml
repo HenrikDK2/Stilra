@@ -9,7 +9,7 @@ on:
       - 'scripts/checks/wm-pixels.py'
       - 'scripts/dev/run'
       - 'scripts/checks/ci-summary.py'
-      - 'packages/wm/**'
+      - 'packages/stilra-wm/**'
       - 'libs/**'
       - '.cargo/**'
       - 'Cargo.*'

@@ -35,7 +35,7 @@ fn options(index: usize) -> Options {
     Options {
         name: format!("pilot-{index}"),
         config: CONFIG.into(),
-        desktop_entries: vec!["packages/file-manager/files/data/files.desktop".into()],
+        desktop_entries: vec!["packages/stilra-files/files/data/files.desktop".into()],
         env: Vec::new(),
     }
 }

@@ -11,7 +11,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'nix/rust-toolchain.toml'
-      - 'packages/wm/**'
+      - 'packages/stilra-wm/**'
       - 'libs/platform/input/**'
       - 'libs/platform/scale/**'
       - 'libs/platform/sys/**'

@@ -58,7 +58,7 @@ def unlisted_dependency(target):
     (crate / "src/lib.rs").write_text("pub fn fixture() {}\n")
     append(
         target,
-        "packages/file-manager/files/Cargo.toml",
+        "packages/stilra-files/files/Cargo.toml",
         "\n[build-dependencies]\nsource-fixture = { path = '../../../nix/unlisted-crate' }\n",
     )
 
@@ -75,34 +75,34 @@ def create_cases(base, temporary):
 
     fixture("worktree", lambda _: None)
     changes = {
-        "leaf": ("packages/file-manager/files/src/main.rs", "\n// source identity fixture\n"),
+        "leaf": ("packages/stilra-files/files/src/main.rs", "\n// source identity fixture\n"),
         "shared": ("libs/platform/sys/src/lib.rs", "\n// source identity fixture\n"),
         "profile": ("Cargo.toml", "\n# profile identity fixture\n"),
         "lockfile": ("Cargo.lock", "\n# locked identity fixture\n"),
         "development-config": (".cargo/config.toml", "\n# development-only fixture\n"),
         "resource": (
-            "packages/wm/wm/protocols/wm-share-launcher-v1.xml",
+            "packages/stilra-wm/wm/protocols/wm-share-launcher-v1.xml",
             "\n<!-- resource fixture -->\n",
         ),
-        "install-data": ("packages/file-manager/files/data/files.desktop", "\n# data fixture\n"),
+        "install-data": ("packages/stilra-files/files/data/files.desktop", "\n# data fixture\n"),
         "build-script": ("libs/support/log/build.rs", "\n// removes audited exemption\n"),
         "shader-macro": (
             "libs/platform/sys-vulkan/shaders/mod.rs",
             "\n// removes audited exemption\n",
         ),
         "dependency": (
-            "packages/file-manager/files/Cargo.toml",
+            "packages/stilra-files/files/Cargo.toml",
             "\n[target.'cfg(unix)'.build-dependencies]\n"
             "source-fixture = { package = 'stilra-tool-common', path = '../../../tools/common' }\n",
         ),
         "dynamic-include": (
-            "packages/file-manager/files/src/main.rs",
+            "packages/stilra-files/files/src/main.rs",
             '\nconst _: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), '
             '"/data/files.desktop"));\n',
         ),
         "external-target": (
-            "packages/file-manager/files/Cargo.toml",
-            "\n[[bin]]\nname = 'source-fixture'\npath = '../../wm/wm/src/main.rs'\n",
+            "packages/stilra-files/files/Cargo.toml",
+            "\n[[bin]]\nname = 'source-fixture'\npath = '../../stilra-wm/wm/src/main.rs'\n",
         ),
     }
     for name, (relative, text) in changes.items():
@@ -117,7 +117,7 @@ def create_cases(base, temporary):
             'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
             f'checksum = "{"0" * 64}"\n',
         )
-        resource = target / "packages/panel/panel/data/source-fixture.txt"
+        resource = target / "packages/stilra-panel/panel/data/source-fixture.txt"
         resource.parent.mkdir(parents=True, exist_ok=True)
         replace(resource, contents.encode())
 
@@ -129,38 +129,38 @@ def create_cases(base, temporary):
 
     lexical = {
         "commented-include": "const _: &str = include_str /* comment */ ! "
-        '("../../../panel/panel/data/source-fixture.txt");',
+        '("../../../stilra-panel/panel/data/source-fixture.txt");',
         "braced-include": "const _: &str = include_str!"
-        '{"../../../panel/panel/data/source-fixture.txt"};',
+        '{"../../../stilra-panel/panel/data/source-fixture.txt"};',
         "bracketed-include": "const _: &[u8] = include_bytes!"
-        '["../../../panel/panel/data/source-fixture.txt"];',
+        '["../../../stilra-panel/panel/data/source-fixture.txt"];',
         "aliased-include": "use std::include_str as source_text; const _: &str = source_text!"
-        '("../../../panel/panel/data/source-fixture.txt");',
+        '("../../../stilra-panel/panel/data/source-fixture.txt");',
         "commented-generic-alias": "use std::{/* comment */ include as source_code}; source_code!"
-        '("../../../panel/panel/data/source-fixture.txt");',
-        "commented-path": '#[path /* comment */ = "../../../panel/panel/data/source-fixture.txt"] '
+        '("../../../stilra-panel/panel/data/source-fixture.txt");',
+        "commented-path": '#[path /* comment */ = "../../../stilra-panel/panel/data/source-fixture.txt"] '
         "mod source_fixture;",
         "conditional-path": "#[cfg_attr(all(), path = "
-        '"../../../panel/panel/data/source-fixture.txt")] mod source_fixture;',
+        '"../../../stilra-panel/panel/data/source-fixture.txt")] mod source_fixture;',
     }
 
     def lexical_fixture(target, code, content="pub const VALUE: u8 = 1;\n"):
-        data = target / "packages/panel/panel/data/source-fixture.txt"
+        data = target / "packages/stilra-panel/panel/data/source-fixture.txt"
         data.parent.mkdir(parents=True, exist_ok=True)
         replace(data, content.encode())
-        append(target, "packages/file-manager/files/src/main.rs", "\n" + code + "\n")
+        append(target, "packages/stilra-files/files/src/main.rs", "\n" + code + "\n")
 
     for name, code in lexical.items():
         fixture(name, lambda target, code=code: lexical_fixture(target, code))
 
     def inner_path(target):
-        data = target / "packages/panel/panel/data/source_fixture.rs"
+        data = target / "packages/stilra-panel/panel/data/source_fixture.rs"
         data.parent.mkdir(parents=True, exist_ok=True)
         replace(data, b"pub const VALUE: u8 = 1;\n")
         append(
             target,
-            "packages/file-manager/files/src/main.rs",
-            '\nmod source_fixture { #![path = "../../../panel/panel/data"] mod source_fixture; }\n',
+            "packages/stilra-files/files/src/main.rs",
+            '\nmod source_fixture { #![path = "../../../stilra-panel/panel/data"] mod source_fixture; }\n',
         )
 
     fixture("inner-path", inner_path)
@@ -172,7 +172,7 @@ def create_cases(base, temporary):
     )
     fixture(
         "symlink",
-        lambda target: (target / "packages/file-manager/files/src/source-link.rs").symlink_to(
+        lambda target: (target / "packages/stilra-files/files/src/source-link.rs").symlink_to(
             "main.rs"
         ),
     )
@@ -187,7 +187,7 @@ def create_cases(base, temporary):
     fixture("unresolved-dependency", unlisted_dependency)
 
     def missing_manifest(target):
-        directory = target / "packages/file-manager/unlisted-data"
+        directory = target / "packages/stilra-files/unlisted-data"
         directory.mkdir()
         (directory / "data.txt").write_text("A Cargo member glob finds this directory.\n")
 
@@ -196,7 +196,7 @@ def create_cases(base, temporary):
         "missing-target-source",
         lambda target: append(
             target,
-            "packages/file-manager/files/Cargo.toml",
+            "packages/stilra-files/files/Cargo.toml",
             "\n[[bin]]\nname = 'source-fixture'\npath = 'src/missing-target.rs'\n",
         ),
     )
