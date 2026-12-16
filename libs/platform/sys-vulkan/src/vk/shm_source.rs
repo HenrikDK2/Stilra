@@ -120,11 +120,7 @@ impl Canvas {
         let device = &graphics.device;
 
         if !device.copy_supported {
-            return Err(fail(
-                Step::VkCaps,
-                UNSUPPORTED,
-                "dma-buf import unsupported",
-            ));
+            return Err(fail(Step::VkCaps, UNSUPPORTED, "no dma-buf import"));
         }
 
         let query = PhysicalDeviceExternalBufferInfo {
@@ -141,11 +137,7 @@ impl Canvas {
         }
 
         if caps.external_memory_properties.external_memory_features & FEATURE_IMPORTABLE == 0 {
-            return Err(fail(
-                Step::VkCaps,
-                UNSUPPORTED,
-                "dma-buf buffer import unsupported",
-            ));
+            return Err(fail(Step::VkCaps, UNSUPPORTED, "no buffer import"));
         }
 
         let external = ExternalMemoryBufferCreateInfo {
