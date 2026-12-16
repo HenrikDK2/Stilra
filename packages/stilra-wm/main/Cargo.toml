@@ -79,3 +79,7 @@ harness = false
 [[example]]
 name = "flow-client"
 path = "tests/support/client.rs"
+
+[[bench]]
+name = "animation"
+harness = false
