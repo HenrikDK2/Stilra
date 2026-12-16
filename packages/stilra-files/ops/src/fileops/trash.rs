@@ -270,7 +270,7 @@ fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf, bool)> {
 
     let absolute = source
         .parent()
-        .and_then(|parent| source.file_name().map(|name| (parent, name)))
+        .zip(source.file_name())
         .ok_or_else(|| io::Error::other("Missing file name"))?;
     let absolute = absolute.0.canonicalize()?.join(absolute.1);
     let mounts = fs::read("/proc/self/mountinfo")?;

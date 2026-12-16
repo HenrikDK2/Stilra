@@ -102,6 +102,7 @@ impl Layout {
                 .iter()
                 .filter_map(|entry| match entry {
                     Entry::Builtin(choice) => Some(*choice),
+                    // perf-ok: small bounded `actions`; linear scan beats building an index
                     Entry::Action(id) => actions
                         .iter()
                         .position(|action| action.id == *id)

@@ -110,7 +110,7 @@ fn symlinked_runtime_checks_and_reports_the_resolved_directory() {
     );
     assert!(error.contains("0700"), "{error}");
     assert!(!target.join("control.lock").exists());
-    assert_eq!(fs::read_link(runtime.path.clone()).unwrap(), target);
+    assert_eq!(fs::read_link(runtime.path).unwrap(), target);
     assert_eq!(
         fs::metadata(&target).unwrap().permissions().mode() & 0o777,
         0o777

@@ -277,6 +277,7 @@ impl State {
                 }
 
                 applied.push(id);
+            // perf-ok: small bounded `applied`; linear scan beats building an index
             } else if peek.applied.contains(&id) && !tracked {
                 surface.visual = None;
             }
@@ -307,6 +308,7 @@ impl State {
 
         for i in 0..self.surfaces.len() {
             let s = &self.surfaces[index.root(&self.surfaces, i)];
+            // perf-ok: small bounded `lifted`; linear scan beats building an index
             let rank = lifted
                 .iter()
                 .position(|id| *id == s.id)

@@ -142,6 +142,10 @@ impl Exchange {
         if let Some(secret) = secret {
             let (iv, sealed) = self.encrypt(secret)?;
             // perf-ok: keyring crypto, once per exchange; left as reviewed.
+            #[expect(
+                clippy::format_push_string,
+                reason = "perf-ok: keyring crypto, once per exchange"
+            )]
             text.push_str(&format!(
                 "secret={}\niv={}\n",
                 base64::encode(&sealed),

@@ -226,6 +226,7 @@ impl<'a> Ranked<'a> {
                 continue;
             };
 
+            // perf-ok: per-item string, count bounded by the input list
             let folded = name.to_string_lossy().to_lowercase();
             if let Some(quality) = query.file(&folded)
                 && query.includes_parent(parent)

@@ -1,5 +1,6 @@
 use super::authorize;
 use crate::{Action, Key, actions};
+use std::fmt::Write as _;
 use std::{collections::BTreeSet, io};
 
 #[cfg(test)]
@@ -81,13 +82,13 @@ impl Report {
         {
             let mut message = format!("{error} · PID {}", key.pid);
             if !self.success.is_empty() {
-                message.push_str(&format!(" · {} changed", self.success.len()));
+                let _ = write!(message, " · {} changed", self.success.len());
             }
             if self.failed.len() > 1 {
-                message.push_str(&format!(" · {} failed", self.failed.len()));
+                let _ = write!(message, " · {} failed", self.failed.len());
             }
             if self.skipped != 0 {
-                message.push_str(&format!(" · {} skipped", self.skipped));
+                let _ = write!(message, " · {} skipped", self.skipped);
             }
             return message;
         }
@@ -100,14 +101,15 @@ impl Report {
         };
         let mut message = format!("{verb} · {}", self.success.len());
         if self.skipped != 0 {
-            message.push_str(&format!(" · {} skipped", self.skipped));
+            let _ = write!(message, " · {} skipped", self.skipped);
         }
         if let Some((key, error)) = self.failed.first() {
-            message.push_str(&format!(
+            let _ = write!(
+                message,
                 " · {} failed · PID {} · {error}",
                 self.failed.len(),
                 key.pid
-            ));
+            );
         }
         message
     }

@@ -165,6 +165,7 @@ impl Guard {
                 self.dirty = true;
             } else if text
                 .split_whitespace()
+                // perf-ok: small bounded `gateways`; linear scan beats building an index
                 .any(|word| self.gateways.iter().any(|g| g == word))
             {
                 // Only a gateway's entry identifies a link; other churn is ignored.
@@ -302,6 +303,7 @@ impl Guard {
         let networks: Vec<u64> = self.allowed.zerotier.values().copied().collect();
         let union = pairs::union(&self.allowed.shares);
         let scripts = firewall::scripts(self.backend, &drops, &networks, &union);
+        #[expect(clippy::needless_collect, reason = "perf-ok: every script applies")]
         let results: Vec<_> = scripts
             .iter()
             .map(|s| super::apply(self.backend, s))

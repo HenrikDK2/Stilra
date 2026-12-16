@@ -241,6 +241,10 @@ pub fn parse(bytes: &[u8]) -> HashMap<String, (Stamp, Fact)> {
         return HashMap::new();
     };
     let decoded: Vec<Option<Vec<_>>> = std::thread::scope(|scope| {
+        #[expect(
+            clippy::needless_collect,
+            reason = "perf-ok: every thread starts before the first join"
+        )]
         let handles: Vec<_> = blocks
             .into_iter()
             .map(|bytes| scope.spawn(move || Reader { bytes }.list(Reader::entry)))

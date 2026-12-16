@@ -51,6 +51,7 @@ impl State {
                 && self.render.output_color.is_some()
             {
                 let sdr = |id| {
+                    // perf-ok: small bounded `outputs`; linear scan beats building an index
                     self.outputs
                         .iter()
                         .any(|output| Some(output.id) == id && !output.hdr)

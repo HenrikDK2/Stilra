@@ -88,9 +88,10 @@ impl Agent {
         let stream = UnixStream::connect(socket)?;
         let reader = BufReader::new(stream.try_clone()?);
         let (sender, events) = mpsc::channel();
+        let debug = std::env::var_os("JOURNEY_BOOT_DEBUG").is_some();
         thread::spawn(move || {
             for line in reader.lines().map_while(Result::ok) {
-                if std::env::var_os("JOURNEY_BOOT_DEBUG").is_some() {
+                if debug {
                     eprintln!("agent: {line}");
                 }
 

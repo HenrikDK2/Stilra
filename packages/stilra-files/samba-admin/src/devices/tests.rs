@@ -46,6 +46,10 @@ fn pins_hold_only_hardware_or_node_identities() {
     assert!(decode_pins(b"{\"root\":[\"mac:02:00:00:00:00:01\"]}").is_none());
 }
 
+#[expect(
+    clippy::redundant_clone,
+    reason = "perf-ok: security code left unchanged; clone kept as reviewed"
+)]
 #[test]
 fn bans_round_trip_and_only_devices_are_banned() {
     let bans = Bans {

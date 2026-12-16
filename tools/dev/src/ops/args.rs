@@ -25,6 +25,7 @@ impl Args {
                 out.positional.push(arg.clone());
             } else if arg == "--" {
                 rest_positional = true;
+            // perf-ok: small bounded `flags`; linear scan beats building an index
             } else if flags.contains(&arg.as_str()) {
                 out.flags.push(arg.clone());
             } else {
@@ -33,6 +34,7 @@ impl Args {
                     None => (arg.as_str(), None),
                 };
 
+                // perf-ok: small bounded `valued`; linear scan beats building an index
                 if !valued.contains(&name) {
                     return Err(format!("unrecognized argument: {arg}"));
                 }

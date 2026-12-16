@@ -178,6 +178,7 @@ impl<'a> MimeHandlers<'a> {
         }
 
         let default = defaults.iter().find_map(|id| {
+            // perf-ok: small bounded `added`; linear scan beats building an index
             (!decided.contains(id) || added.contains(id))
                 .then(|| find(id))
                 .flatten()

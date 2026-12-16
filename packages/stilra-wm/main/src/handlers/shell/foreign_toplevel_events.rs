@@ -171,6 +171,7 @@ fn sync_outputs(
             if output.id().same_client_as(&client)
                 && output.is_alive()
                 && entered & output_bit(output_id(output)) != 0
+                // perf-ok: small bounded `outputs`; linear scan beats building an index
                 && !outputs.contains(output)
             {
                 handle.output_enter(output);

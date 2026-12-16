@@ -88,6 +88,7 @@ impl<P: Clone> Motion<P> {
     /// Reconcile the tracks with the cards of the new layout, newest first.
     pub fn sync(&mut self, now: u64, live: Vec<(u32, Rect, P)>) {
         let displaced = live.iter().any(|(id, area, _)| {
+            // perf-ok: small bounded `tracks`; linear scan beats building an index
             self.tracks
                 .iter()
                 .any(|track| track.id == *id && track.area != *area && track.gone.is_none())
@@ -103,6 +104,7 @@ impl<P: Clone> Motion<P> {
         let exit = self.transition(now, EXIT_MS);
 
         for track in &mut self.tracks {
+            // perf-ok: small bounded `live`; linear scan beats building an index
             if !live.iter().any(|(id, ..)| *id == track.id) && track.gone.is_none() {
                 track.gone = Some(exit);
             }
@@ -118,6 +120,7 @@ impl<P: Clone> Motion<P> {
 
         // Payloads move into the tracks; `live` is a fresh snapshot nobody else reads.
         for (id, area, payload) in live {
+            // perf-ok: small bounded `tracks`; linear scan beats building an index
             let known = self.tracks.iter().position(|t| t.id == id);
 
             if let Some(track) = known.map(|i| &mut self.tracks[i]) {

@@ -239,6 +239,10 @@ fn random_id() -> io::Result<String> {
 }
 
 /// `count` kernel random bytes as lowercase hex.
+#[expect(
+    clippy::format_collect,
+    reason = "perf-ok: portal grant ids, one short string per request"
+)]
 pub fn random_hex(count: usize) -> io::Result<String> {
     let mut bytes = vec![0; count];
 

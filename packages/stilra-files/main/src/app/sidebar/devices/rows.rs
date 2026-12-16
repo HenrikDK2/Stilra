@@ -76,6 +76,7 @@ pub(super) fn merge(
                         .or_insert_with(|| volume.label.clone());
                 }
 
+                // perf-ok: small bounded list; a set would cost more
                 if !drive.points.contains(&point) {
                     drive.points.push(point);
                 }

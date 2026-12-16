@@ -176,6 +176,7 @@ impl Decoders {
                 if file
                     .extension()
                     .is_none_or(|extension| extension != "thumbnailer")
+                    // perf-ok: small bounded `seen`; linear scan beats building an index
                     || seen.iter().any(|known| known == name)
                 {
                     continue;

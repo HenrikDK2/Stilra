@@ -60,6 +60,7 @@ impl NeighborTable {
                 .into_iter()
                 .filter(|entry| entry.state & RESOLVED != 0)
                 .filter_map(|entry| {
+                    // perf-ok: small bounded `names`; linear scan beats building an index
                     let (_, name) = names.iter().find(|(index, _)| *index == entry.index)?;
                     Some(Neighbor {
                         interface: name.clone(),

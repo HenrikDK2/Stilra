@@ -123,6 +123,7 @@ impl Session<'_> {
     fn apply_node_changes(&mut self, changes: &Changes, state: &mut State) -> plan::Result<()> {
         for slot in 0..self.inputs.len() {
             let replaced = self.inputs[slot].as_ref().is_some_and(|input| {
+                // perf-ok: small bounded `gone`; linear scan beats building an index
                 (changes.everything || changes.gone.contains(&input.path))
                     && input.node.replaced(&input.path)
             });

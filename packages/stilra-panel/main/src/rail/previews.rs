@@ -97,6 +97,7 @@ impl Previews {
         });
 
         for handle in wanted.iter().filter_map(|window| window.handle.as_ref()) {
+            // perf-ok: small bounded list; a set would cost more
             if !self.sources.iter().any(|(window, _)| window == handle) {
                 let session =
                     panel.preview(handle.id().protocol_id(), width, height, queue, output);
@@ -226,7 +227,9 @@ impl Previews {
 
         for index in self.layout.visible() {
             let window = &self.windows[index];
+            // perf-ok: small bounded `sources`; linear scan beats building an index
             let image = self
+                // perf-ok: small bounded `sources`; linear scan beats building an index
                 .sources
                 .iter()
                 .find(|(handle, _)| window.handle.as_ref() == Some(handle))

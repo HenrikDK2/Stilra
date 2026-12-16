@@ -79,7 +79,7 @@ impl Authority {
         self.peer.send(register.reply(vec![]))?;
 
         Ok(Agent {
-            sender: register.sender.clone().expect("bus sets the sender"),
+            sender: register.sender.expect("bus sets the sender"),
         })
     }
 

@@ -215,7 +215,7 @@ fn nicknames_rewrite_directory_rows_and_clearing_restores_the_directory_name() {
         ("3333333333", Source::Id)
     );
     nick.set("2222222222", None).unwrap_or_default();
-    let mut restored = net.clone();
+    let mut restored = net;
     present(&mut restored, &Nicknames::default());
     let devices = restored.devices.as_ref().unwrap();
     assert_eq!(

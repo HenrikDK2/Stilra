@@ -16,7 +16,8 @@ fn repeated_directory_churn_releases_metadata_without_losing_live_state() {
     let selected = kept[7];
     entries.select(selected, false);
     entries.set_metadata(selected, 42, Some(99));
-    for id in entries.all().skip(16).collect::<Vec<_>>() {
+    let doomed: Vec<_> = entries.all().skip(16).collect();
+    for id in doomed {
         entries.remove(id);
     }
 

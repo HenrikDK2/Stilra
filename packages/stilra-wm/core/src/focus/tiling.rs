@@ -96,6 +96,7 @@ impl Desktop {
             let keep = space.layout_selected || (!was_automatic && !automatic);
             let matching = keep
                 .then(|| {
+                    // perf-ok: small bounded `layouts`; linear scan beats building an index
                     layouts
                         .iter()
                         .position(|layout| layout.name == previous.name)

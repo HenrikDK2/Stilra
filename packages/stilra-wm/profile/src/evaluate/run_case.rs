@@ -146,6 +146,10 @@ fn run_case(case: &Case) -> io::Result<Vec<String>> {
 #[test]
 fn corpus_cases() {
     let outcomes: Vec<Vec<String>> = thread::scope(|scope| {
+        #[expect(
+            clippy::needless_collect,
+            reason = "perf-ok: every thread starts before the first join"
+        )]
         let workers: Vec<_> = CASES
             .iter()
             .map(|case| scope.spawn(move || run_case(case)))

@@ -285,6 +285,10 @@ impl Iterator for Segments<'_> {
             // perf-ok: stable order matters (ties keep input order)
             older.sort_by_key(|record| record.stamp);
             // perf-ok: `pending` owns its events; `older` and `names` are rebuilt per segment
+            #[expect(
+                clippy::needless_collect,
+                reason = "perf-ok: `pending` owns its events"
+            )]
             let events: Vec<Value> = older
                 .iter()
                 .map(|record| event(name_of(&names, record), record, self.pid))

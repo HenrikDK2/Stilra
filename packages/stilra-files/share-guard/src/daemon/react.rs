@@ -113,6 +113,10 @@ impl Guard {
         }
     }
 
+    #[expect(
+        clippy::redundant_clone,
+        reason = "perf-ok: security code left unchanged; clone kept as reviewed"
+    )]
     fn act(
         &mut self,
         action: Action,

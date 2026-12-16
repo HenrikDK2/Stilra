@@ -100,10 +100,12 @@ fn merge_gvfs_dir(devices: &mut Vec<GvfsDevice>, dir: &Path) {
             (uri, human_name(name, dtype), dtype, None)
         };
         let key = uri.trim_end_matches('/');
+        // perf-ok: small bounded `devices`; linear scan beats building an index
         let existing = devices
             .iter()
             .position(|device| device.mount_point.as_ref() == Some(&path))
             .or_else(|| {
+                // perf-ok: small bounded `devices`; linear scan beats building an index
                 devices.iter().position(|device| {
                     device.mount_point.is_none() && device.uri.trim_end_matches('/') == key
                 })

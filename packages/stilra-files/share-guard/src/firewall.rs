@@ -72,6 +72,7 @@ pub fn collapse(allow: &BTreeSet<Pair>) -> Vec<&Pair> {
     sorted.sort_by_key(|pair| (&pair.interface, pair.prefix.length));
     let mut kept: Vec<&Pair> = Vec::new();
     for pair in sorted {
+        // perf-ok: small bounded `kept`; linear scan beats building an index
         let covered = kept.iter().any(|wider| {
             wider.interface == pair.interface
                 && wider.prefix.address.is_ipv4() == pair.prefix.address.is_ipv4()

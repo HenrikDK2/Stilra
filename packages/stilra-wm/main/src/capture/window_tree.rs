@@ -112,6 +112,7 @@ pub(super) fn root_of(surfaces: &[Surface], index: usize) -> Option<usize> {
             (None, None) => return Some(current),
         };
 
+        // perf-ok: small bounded `surfaces`; linear scan beats building an index
         current = surfaces.iter().position(|other| other.obj == *parent)?;
     }
 

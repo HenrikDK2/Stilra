@@ -114,6 +114,7 @@ impl Snapshot {
         self.roots == roots
             && self.dirs.iter().all(DirStamp::is_current)
             && roots.iter().all(|root| {
+                // perf-ok: small bounded `dirs`; linear scan beats building an index
                 self.dirs.iter().any(|dir| dir.path == *root) || fs::metadata(root).is_err()
             })
     }

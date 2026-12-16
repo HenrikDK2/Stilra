@@ -119,6 +119,7 @@ impl TimerSampler {
             .collect();
 
         for thread in self.threads.iter_mut().filter(|t| !t.retiring) {
+            // perf-ok: small bounded `live`; linear scan beats building an index
             if !live.contains(&thread.tid) {
                 // SAFETY: deleting our own timer.
                 unsafe { timer_delete(thread.timer) };
@@ -130,6 +131,7 @@ impl TimerSampler {
         self.uncovered = 0;
 
         for tid in live {
+            // perf-ok: small bounded `threads`; linear scan beats building an index
             if self.threads.iter().any(|thread| thread.tid == tid) {
                 continue;
             }

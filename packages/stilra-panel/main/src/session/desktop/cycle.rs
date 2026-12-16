@@ -52,6 +52,7 @@ impl Desktop {
     fn active_sequence(&self, ids: &[String]) -> Option<u64> {
         self.windows
             .values()
+            // perf-ok: small bounded `ids`; linear scan beats building an index
             .filter(|w| w.active && ids.contains(&w.app))
             .map(|w| w.seq)
             .min()

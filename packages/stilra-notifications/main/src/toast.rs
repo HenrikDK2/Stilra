@@ -255,6 +255,7 @@ impl Stack {
         let live = self
             .cards
             .iter()
+            // perf-ok: small bounded `poses`; linear scan beats building an index
             .filter_map(|card| poses.iter().find(|pose| pose.id == card.id));
         let leaving = poses.iter().filter(|pose| pose.leaving);
 

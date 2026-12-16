@@ -64,7 +64,7 @@ impl Canvas {
         let extent = self.target.extent;
         let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
         let graphics = self.target.graphics.clone();
-        let staging = Staging::readback(graphics.clone(), size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
+        let staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
 
         self.slot.begin()?;
         self.acquire_pq();

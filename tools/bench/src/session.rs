@@ -91,7 +91,7 @@ impl Session {
         }
 
         let mut session = Session {
-            path: path.clone(),
+            path,
             wm_pid: 0,
             bin: bin.to_owned(),
             wm: wm.to_owned(),

@@ -126,6 +126,7 @@ pub(super) fn parse(current: &Location, bytes: &[u8]) -> io::Result<Vec<Entry>> 
             continue;
         };
         if location == *current
+            // perf-ok: small bounded `entries`; linear scan beats building an index
             || entries
                 .iter()
                 .any(|entry: &Entry| entry.location == location)

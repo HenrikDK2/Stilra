@@ -101,6 +101,7 @@ fn build_plan(narrow: bool, skip: &[&str]) -> Result<Plan> {
         plan.push(("journey", vec!["just".into(), "journey".into()]));
     }
 
+    // perf-ok: small bounded `skip`; linear scan beats building an index
     plan.retain(|(name, _)| !skip.contains(name));
 
     Ok(plan)
@@ -143,6 +144,10 @@ fn run_plan(plan: &Plan, cache: &GateCache) -> Vec<(String, Stage)> {
 
     let finished: Vec<(String, Stage)> = if split.is_some() {
         std::thread::scope(|threads| {
+            #[expect(
+                clippy::needless_collect,
+                reason = "perf-ok: every thread starts before the first join"
+            )]
             let handles: Vec<_> = runnable
                 .iter()
                 .map(|(name, command)| {

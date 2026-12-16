@@ -187,6 +187,7 @@ pub fn tls_candidates(output: &[u8]) -> Vec<Vec<u8>> {
                 .take()
                 .and_then(|b| stilra_os::base64::decode(&b))
                 .and_then(|der| Some(public_key(&der)?.to_vec()));
+            // perf-ok: small bounded `keys`; linear scan beats building an index
             if let Some(key) = key.filter(|k| !keys.contains(k)) {
                 keys.push(key);
             }

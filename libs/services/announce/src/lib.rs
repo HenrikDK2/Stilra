@@ -62,6 +62,10 @@ impl Lookup {
     /// (`Service`) over NetBIOS, then mDNS and LLMNR names.
     pub fn name(&self, ip: IpAddr) -> Option<(String, Via)> {
         let found: Vec<(Via, String)> = thread::scope(|scope| {
+            #[expect(
+                clippy::needless_collect,
+                reason = "perf-ok: every thread starts before the first join"
+            )]
             let jobs: Vec<_> = METHODS
                 .into_iter()
                 .map(|via| scope.spawn(move || self.ask(via, ip).map(|name| (via, name))))

@@ -108,6 +108,7 @@ fn entry_problems(
 
         if !entry
             .str_of("verdict")
+            // perf-ok: small bounded `verdicts`; linear scan beats building an index
             .is_some_and(|verdict| verdicts.contains(&verdict))
         {
             problems.push(format!(

@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::{io, path::PathBuf};
 
 use super::uri::{self, Zone};
@@ -166,7 +167,7 @@ impl Location {
             uri = uri.replacen("%25", "%2525", 1);
         }
         if let Some(port) = port {
-            uri.push_str(&format!(":{port}"));
+            let _ = write!(uri, ":{port}");
         }
         uri.push('/');
         uri.push_str(

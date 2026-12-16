@@ -33,6 +33,7 @@ fn encode_bytes(bytes: &[u8], delimiters: &[u8]) -> String {
 
 fn encode_bytes_into(escaped: &mut String, bytes: &[u8], delimiters: &[u8]) {
     for &byte in bytes {
+        // perf-ok: small bounded `delimiters`; linear scan beats building an index
         if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) || delimiters.contains(&byte) {
             escaped.push(char::from(byte));
         } else {

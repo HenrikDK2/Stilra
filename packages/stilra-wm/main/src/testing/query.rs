@@ -29,6 +29,7 @@ pub(super) fn windows(state: &State) -> Vec<WindowInfo> {
         .iter()
         .filter(toplevel)
         .map(|surface| surface.id)
+        // perf-ok: small bounded `order`; linear scan beats building an index
         .filter(|id| !order.contains(id))
         .collect();
     rest.sort_unstable();

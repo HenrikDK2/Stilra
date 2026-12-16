@@ -92,12 +92,13 @@ pub fn build(root: &Path, args: &[String], env: &[(String, String)], perf: bool)
     let wall = start.elapsed().as_secs_f64();
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let tail: Vec<&str> = stderr.lines().rev().take(15).collect();
+        let mut tail: Vec<&str> = stderr.lines().rev().take(15).collect();
+        tail.reverse();
         return Err(format!(
             "cargo {} failed in {}:\n{}",
             args.join(" "),
             root.display(),
-            tail.into_iter().rev().collect::<Vec<_>>().join("\n")
+            tail.join("\n")
         ));
     }
     let mut sample = Sample {

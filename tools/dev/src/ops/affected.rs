@@ -143,7 +143,7 @@ fn changed(explicit: &[String]) -> Option<(BTreeSet<String>, String)> {
 fn report(changes: &BTreeSet<String>, packages: &[Package], root: &Path) -> Vec<String> {
     let selected = affected_by(changes, packages);
     let mut notes = Vec::new();
-    let names: BTreeSet<String> = selected.clone().unwrap_or_else(|| {
+    let names: BTreeSet<String> = selected.unwrap_or_else(|| {
         notes.push(
             "shared build or tooling input: whole workspace; testing owning crates only"
                 .to_string(),

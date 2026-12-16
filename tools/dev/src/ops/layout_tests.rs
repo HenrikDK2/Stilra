@@ -29,12 +29,11 @@ fn report(package: &Package, root: &Path) -> Vec<String> {
         .to_string();
     let mut files = files_with_extension(&package.directory().join("tests"), "rs");
     files.sort();
-    let names: Vec<String> = files
+    let names = files
         .iter()
         .filter_map(|file| file.strip_prefix(package.directory()).ok())
-        .filter_map(|rel| rel.to_str().map(str::to_string))
-        .collect();
-    let (journeys, tests): (Vec<String>, Vec<String>) = names.into_iter().partition(|name| {
+        .filter_map(|rel| rel.to_str().map(str::to_string));
+    let (journeys, tests): (Vec<String>, Vec<String>) = names.partition(|name| {
         Path::new(name)
             .file_name()
             .is_some_and(|n| n.to_string_lossy().starts_with("journey_"))

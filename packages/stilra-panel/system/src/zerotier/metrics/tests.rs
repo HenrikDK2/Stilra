@@ -1,4 +1,5 @@
 use super::*;
+use std::fmt::Write as _;
 use std::fs;
 
 const NODE: u64 = 0x1234abcdef;
@@ -132,7 +133,10 @@ fn files_without_any_sample_are_invalid_not_empty_networks() {
 fn an_unbounded_peer_population_is_refused() {
     let mut text = String::new();
     for node in 0..=4096u64 {
-        text += &format!("zt_peer_path_count{{node_id=\"{node:010x}\",status=\"alive\"}} 1\n");
+        let _ = writeln!(
+            text,
+            "zt_peer_path_count{{node_id=\"{node:010x}\",status=\"alive\"}} 1"
+        );
     }
     assert_eq!(parse(text.as_bytes()), Err(Unavailable::Invalid));
 }

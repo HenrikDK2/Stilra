@@ -145,6 +145,7 @@ fn perf_records(directory: &Path, progress: &Scope<'_>) -> io::Result<(Vec<Value
                 records.push(record(sample, source, started, thread_started, before));
             }
 
+            // perf-ok: per-item string, count bounded by the input list
             let kind = format!("stack-{source}");
             let selection: Vec<&[Value]> = records
                 .iter()

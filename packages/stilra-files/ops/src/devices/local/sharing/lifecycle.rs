@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::fmt::Write as _;
 
 use stilra_os::file_tree::Stage;
 
@@ -97,7 +98,7 @@ impl Fixture {
                         .unwrap()
                         .strip_prefix("sharename=")
                         .unwrap();
-                    listing.push_str(&format!("[{name}]\n{record}\n"));
+                    let _ = write!(listing, "[{name}]\n{record}\n");
                 }
                 listing
             }

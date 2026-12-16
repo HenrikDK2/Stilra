@@ -50,6 +50,7 @@ fn observations(events: &[Json], sent: &[u64], lags: Option<&[f64]>) -> Switches
     for (index, &stamp) in sent.iter().enumerate() {
         let ms = (stamp / 1_000_000) as u32;
         let start = stamp as f64 / 1000.0;
+        // perf-ok: small bounded `events`; linear scan beats building an index
         let dispatch = events.iter().find(|e| {
             if let Some(lags) = lags {
                 return e.get("name").as_str() == Some("pointer-motion")

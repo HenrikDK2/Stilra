@@ -85,7 +85,7 @@ impl Session {
         let (events, updates) = mpsc::channel();
         let sender = Sender {
             queue: commands,
-            wake: commands_wake.clone(),
+            wake: commands_wake,
         };
 
         let worker_sender = sender.clone();

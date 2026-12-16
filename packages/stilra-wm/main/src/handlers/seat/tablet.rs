@@ -157,6 +157,7 @@ impl Tablets {
 
     pub fn pad_button(&mut self, device: usize, time: u32, button: u32, down: bool) {
         for subscription in &self.subscriptions {
+            // perf-ok: small bounded `pads`; linear scan beats building an index
             if let Some((_, pad)) = subscription.pads.iter().find(|(id, _)| *id == device) {
                 pad.button(time, button, down);
             }

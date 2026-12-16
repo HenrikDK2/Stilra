@@ -31,6 +31,7 @@ impl FileArt {
 
         for (index, chain) in chains.iter().enumerate() {
             for name in chain {
+                // perf-ok: small bounded `found`; linear scan beats building an index
                 if let Some((_, existing)) = found.iter().find(|(_, art)| &*art.name == name) {
                     let art = Self {
                         name: existing.name.clone(),

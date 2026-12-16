@@ -159,6 +159,7 @@ fn reachable_docs(files: &[String]) -> BTreeSet<String> {
             if full.is_file() {
                 queue.push(destination);
             } else if full.is_dir() {
+                // perf-ok: per-item string, count bounded by the input list
                 let prefix = format!("{}/", destination.trim_end_matches('/'));
                 queue.extend(files.iter().filter(|p| p.starts_with(&prefix)).cloned());
             }

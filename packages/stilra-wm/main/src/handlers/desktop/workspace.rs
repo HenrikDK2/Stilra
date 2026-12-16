@@ -125,6 +125,7 @@ impl Subscription {
             }
 
             let group = |id| {
+                // perf-ok: small bounded `groups`; linear scan beats building an index
                 self.groups
                     .iter()
                     .find(|group| group.id == id && group.handle.is_alive())

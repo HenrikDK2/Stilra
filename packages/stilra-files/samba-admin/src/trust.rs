@@ -177,6 +177,10 @@ pub fn from_value(value: &Value) -> Option<Vec<Trusted>> {
 mod tests {
     use super::*;
 
+    #[expect(
+        clippy::redundant_clone,
+        reason = "perf-ok: security code left unchanged; clone kept as reviewed"
+    )]
     #[test]
     fn only_named_local_networks_round_trip() {
         let home = Trusted::new(

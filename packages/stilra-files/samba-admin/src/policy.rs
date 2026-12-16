@@ -70,6 +70,7 @@ fn has_marker(text: &str) -> bool {
         let Some((key, value)) = line.split_once('=') else {
             return false;
         };
+        // perf-ok: per-item string, count bounded by the input list
         let key = key.trim().to_ascii_lowercase();
         if key == "include" {
             if found || !marker || !disabled || value.trim() != FILE {

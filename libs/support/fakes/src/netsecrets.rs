@@ -104,7 +104,7 @@ pub fn register(peer: &mut Peer) -> Result<Agent> {
     peer.send(call.reply(vec![]))?;
 
     Ok(Agent {
-        sender: call.sender.clone().expect("bus sets the sender"),
+        sender: call.sender.expect("bus sets the sender"),
     })
 }
 

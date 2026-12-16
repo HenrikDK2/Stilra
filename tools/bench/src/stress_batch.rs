@@ -131,18 +131,15 @@ fn run_inner(args: &[String]) -> Result<()> {
     let rows = design::build(o.kind, o.names.len(), 1, o.seed)?.len() - 1;
     let waves = o.waves.unwrap_or_else(|| 16_usize.div_ceil(rows).max(1));
     let runs = design::build(o.kind, o.names.len(), waves, o.seed)?;
-    let workloads: Vec<Vec<String>> = runs
-        .iter()
-        .map(|r| {
-            let mut a = vec!["--opt".to_owned(), design::mask(&o.names, r)];
-            a.extend(o.stress_args.iter().cloned());
-            a
-        })
-        .collect();
+    let workloads = runs.iter().map(|r| {
+        let mut a = vec!["--opt".to_owned(), design::mask(&o.names, r)];
+        a.extend(o.stress_args.iter().cloned());
+        a
+    });
     let scratch = std::path::Path::new(".target/stress-batch");
     fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
     let file = scratch.join(format!("workloads-{}.json", std::process::id()));
-    let text = Json::Arr(workloads.into_iter().map(strings).collect()).write();
+    let text = Json::Arr(workloads.map(strings).collect()).write();
     fs::write(&file, text).map_err(|e| e.to_string())?;
     println!("stress-batch: {} runs on lane {}", runs.len(), o.lane);
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)

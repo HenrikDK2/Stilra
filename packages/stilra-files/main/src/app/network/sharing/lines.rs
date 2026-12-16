@@ -140,7 +140,7 @@ fn main(sharing: &Sharing) -> Vec<Line> {
     let name = sharing.share_name().unwrap_or_default();
     let smb = address(&sharing.main_host(), name).unwrap_or_default();
     if sharing.shared() {
-        lines.push(Line::Property(IconKind::Plug, "Address", smb.clone()));
+        lines.push(Line::Property(IconKind::Plug, "Address", smb));
     }
     lines.push(Line::Available(
         sharing.available_label(&sharing.availability()),
@@ -235,7 +235,7 @@ fn devices(sharing: &Sharing, account: &str) -> Vec<Line> {
         .and_then(|s| s.people.pins.get(account));
     let listed = pins.into_iter().flatten().map(|&d| (d, false));
     let waiting = sharing.waiting(account).into_iter().map(|d| (d, true));
-    for (device, waiting) in listed.chain(waiting).collect::<Vec<_>>() {
+    for (device, waiting) in listed.chain(waiting) {
         lines.push(Line::Device {
             account: account.into(),
             device,

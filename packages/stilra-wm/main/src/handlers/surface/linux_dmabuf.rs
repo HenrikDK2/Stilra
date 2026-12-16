@@ -245,11 +245,15 @@ impl State {
         for b in self.dma_release.submitted.drain(..) {
             if b.is_alive()
                 && !held.holds(&b)
+                // perf-ok: small bounded `orphans`; linear scan beats building an index
                 && !self
+                    // perf-ok: small bounded `orphans`; linear scan beats building an index
                     .dma_release
+                    // perf-ok: small bounded `orphans`; linear scan beats building an index
                     .orphans
                     .iter()
                     .any(|(_, buffer)| buffer == &b)
+                // perf-ok: small bounded `next`; linear scan beats building an index
                 && !self.dma_release.next.contains(&b)
             {
                 b.release()

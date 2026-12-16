@@ -151,7 +151,7 @@ fn a_file_that_cannot_be_read_is_never_overwritten() {
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("n");
     let hand_edited = format!("{B}\tB\u{fc}ro\n").into_bytes();
-    let mut latin1 = hand_edited.clone();
+    let mut latin1 = hand_edited;
     latin1.retain(|byte| *byte != 0xc3);
     fs::write(&file, &latin1).unwrap();
     let mut nicknames = Nicknames::at(Some(file.clone()));

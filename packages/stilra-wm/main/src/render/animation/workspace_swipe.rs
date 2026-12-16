@@ -92,6 +92,7 @@ impl State {
             self.render
                 .anim
                 .tracks
+                // perf-ok: small bounded `tiles`; linear scan beats building an index
                 .retain(|track| !preview.tiles.iter().any(|tile| tile.id == track.id));
         } else if preview.offset == offset {
             return;

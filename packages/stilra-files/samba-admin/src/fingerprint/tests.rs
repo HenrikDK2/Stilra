@@ -80,6 +80,10 @@ fn ipv6_only_networks_are_identified_by_their_router() {
     assert!(stable("fd00::".parse().unwrap()) && !stable("2001:db8::".parse().unwrap()));
 }
 
+#[expect(
+    clippy::redundant_clone,
+    reason = "perf-ok: security code left unchanged; clone kept as reviewed"
+)]
 #[test]
 fn fingerprints_and_anchors_round_trip_and_reject_junk() {
     let value = home().to_value();

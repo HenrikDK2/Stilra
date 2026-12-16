@@ -113,6 +113,7 @@ fn moved_order(
             continue;
         };
 
+        // perf-ok: small bounded `ids`; linear scan beats building an index
         let index = ids.iter().position(|key| *key == id).unwrap_or_else(|| {
             ids.push(id);
             ids.len() - 1
@@ -146,6 +147,7 @@ fn moved_order(
     let mut order = Vec::new();
 
     for (index, id) in current.tray_order.iter().enumerate() {
+        // perf-ok: small bounded `ids`; linear scan beats building an index
         if ids.contains(&id.as_str()) {
             if !current.tray_order[..index].contains(id)
                 && let Some(next) = remaining.next()

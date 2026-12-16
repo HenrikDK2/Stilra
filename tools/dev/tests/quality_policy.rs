@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::fmt::Write as _;
 use std::process::Command;
 use support::Repo;
 
@@ -40,9 +41,10 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
         "fn listen(path: &str) { let _ = UnixListener::bind(path); }\n",
     );
 
-    let body: String = (0..250)
-        .map(|index| format!("const ITEM_{index}: usize = {index};\n"))
-        .collect();
+    let body: String = (0..250).fold(String::new(), |mut out, index| {
+        let _ = writeln!(out, "const ITEM_{index}: usize = {index};");
+        out
+    });
 
     for index in 0..101 {
         repo.write(&format!("tools/sample/src/part{index}.rs"), &body);
@@ -54,9 +56,10 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
     assert!(run.stdout.contains("crate size advice: tools/sample"));
     assert_eq!(check(&repo, &["check-lines"]).code, 0);
 
-    let oversized: String = (0..301)
-        .map(|index| format!("const ITEM_{index}: usize = {index};\n"))
-        .collect();
+    let oversized: String = (0..301).fold(String::new(), |mut out, index| {
+        let _ = writeln!(out, "const ITEM_{index}: usize = {index};");
+        out
+    });
     repo.write("tools/sample/src/part0.rs", &oversized);
 
     let run = check(&repo, &["check-lines"]);

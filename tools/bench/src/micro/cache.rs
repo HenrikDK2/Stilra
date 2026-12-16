@@ -4,6 +4,7 @@
 use crate::common::repo;
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
+use std::fmt::Write as _;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -64,10 +65,10 @@ pub fn load(entry: &Path) -> Option<BTreeMap<String, PathBuf>> {
 }
 
 pub fn store(entry: &Path, targets: &BTreeMap<String, PathBuf>) {
-    let text: String = targets
-        .iter()
-        .map(|(name, path)| format!("{name}\t{}\n", path.display()))
-        .collect();
+    let text: String = targets.iter().fold(String::new(), |mut out, (name, path)| {
+        let _ = writeln!(out, "{name}\t{}", path.display());
+        out
+    });
 
     if let Some(parent) = entry.parent() {
         let _ = fs::create_dir_all(parent);

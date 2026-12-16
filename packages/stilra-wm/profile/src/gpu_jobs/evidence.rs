@@ -14,6 +14,7 @@ fn coverage<'a>(
 ) -> Value {
     if !records
         .into_iter()
+        // perf-ok: small bounded `kinds`; linear scan beats building an index
         .any(|row| kinds.contains(&row["kind"].s()))
     {
         return obj! { "status" => "unavailable", "reason" => reason, "loss" => loss };

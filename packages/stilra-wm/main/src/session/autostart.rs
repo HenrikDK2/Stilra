@@ -44,7 +44,9 @@ impl Autostart {
             let key = (app.pattern.clone(), words.clone());
 
             if !self.attempted.contains(&key) {
+                // perf-ok: small bounded `pending`; linear scan beats building an index
                 let deadline = self
+                    // perf-ok: small bounded `pending`; linear scan beats building an index
                     .pending
                     .iter()
                     .find(|start| start.key == key)

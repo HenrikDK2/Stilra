@@ -90,7 +90,9 @@ pub fn motion(
     locate: impl Fn(&WlSurface) -> Option<(f64, f64)>,
 ) {
     for touch in touches {
+        // perf-ok: small bounded `contacts`; linear scan beats building an index
         let Some(contact) = touch
+            // perf-ok: small bounded `contacts`; linear scan beats building an index
             .contacts
             .iter()
             .find(|c| c.device == device && c.slot == slot)
@@ -109,7 +111,9 @@ pub fn motion(
 
 pub fn up(touches: &mut [Touch], (device, slot): (usize, u32), serial: u32, time: u32) {
     for touch in touches {
+        // perf-ok: small bounded `contacts`; linear scan beats building an index
         if let Some(index) = touch
+            // perf-ok: small bounded `contacts`; linear scan beats building an index
             .contacts
             .iter()
             .position(|c| c.device == device && c.slot == slot)

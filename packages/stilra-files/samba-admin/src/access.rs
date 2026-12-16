@@ -265,6 +265,10 @@ mod tests {
         assert_eq!(bans.banned[0].owner, Some(1001));
     }
 
+    #[expect(
+        clippy::redundant_clone,
+        reason = "perf-ok: security code left unchanged; clone kept as reviewed"
+    )]
     #[test]
     fn a_password_free_block_needs_a_device_that_tried_the_callers_people() {
         let mine = Device::Mac([2, 0, 0, 0, 0, 1]);

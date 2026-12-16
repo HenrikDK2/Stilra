@@ -1,6 +1,7 @@
 //! Python parity of the JSON layer: `repr(float)` and `json.dumps` layouts are the report text.
 
 use super::{Style, Value, dumps, parse, parse_split, quote, repr_f64};
+use std::fmt::Write as _;
 
 #[test]
 fn float_repr_matches_python() {
@@ -71,7 +72,7 @@ fn rejected(text: &str) -> &'static str {
 fn duplicate_keys_keep_the_last_value_in_large_objects_too() {
     let mut text = String::from("{");
     for index in 0..100 {
-        text += &format!("\"k{index}\": {index}, ");
+        let _ = write!(text, "\"k{index}\": {index}, ");
     }
     text += "\"k3\": \"last\", \"k99\": 0, \"k99\": 1}";
     let value = parse(text.as_bytes()).unwrap();

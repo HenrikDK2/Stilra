@@ -1,4 +1,5 @@
 use super::*;
+use std::fmt::Write as _;
 
 #[test]
 fn preserved_stage_keeps_its_contents_after_ownership_is_released() {
@@ -67,10 +68,10 @@ fn opened_source_must_match_the_selected_entry() {
 }
 
 fn table(points: &[&str]) -> Vec<crate::mountinfo::Mount> {
-    let text: String = points
-        .iter()
-        .map(|point| format!("21 1 8:1 / {point} rw - ext4 /dev/sda1 rw\n"))
-        .collect();
+    let text: String = points.iter().fold(String::new(), |mut out, point| {
+        let _ = writeln!(out, "21 1 8:1 / {point} rw - ext4 /dev/sda1 rw");
+        out
+    });
     crate::mountinfo::parse(text.as_bytes()).collect()
 }
 

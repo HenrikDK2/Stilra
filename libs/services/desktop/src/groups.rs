@@ -88,6 +88,7 @@ impl AppGroups {
                     self.bookmarks
                         .get(id)
                         .map(|app| app.key.clone())
+                        // perf-ok: small bounded `running`; linear scan beats building an index
                         .or_else(|| running.contains(&id).then(|| id.to_owned()))
                 })?;
 
@@ -109,6 +110,7 @@ impl AppGroups {
 
                 if slot.installed {
                     if let Some(class) = self.entries[&key].startup_class.as_ref()
+                        // perf-ok: small bounded `ids`; linear scan beats building an index
                         && !slot.ids.contains(class)
                     {
                         slot.ids.push(class.clone());
@@ -180,6 +182,7 @@ impl AppGroups {
                         .find(|slot| {
                             self.bookmarks.values().any(|app| {
                                 slot.key == app.key
+                                    // perf-ok: small bounded `ids`; linear scan beats building an index
                                     && app.ids.iter().any(|id| id.eq_ignore_ascii_case(app_id))
                             })
                         })

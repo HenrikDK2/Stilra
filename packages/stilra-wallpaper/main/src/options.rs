@@ -154,6 +154,7 @@ fn parse_option(flag: &str, value: OsString) -> Result<Parsed, String> {
 
 fn config_changes(source: &str) -> Result<Vec<(String, Change)>, String> {
     let mut changes = Vec::new();
+    let home = std::env::var_os("HOME");
 
     for (key, value) in block_settings(source, "wallpaper") {
         if value == "@default" && matches!(key, "path" | "interval") {
@@ -162,7 +163,8 @@ fn config_changes(source: &str) -> Result<Vec<(String, Change)>, String> {
 
         let (flag, value) = match key {
             "path" => {
-                let path = std::env::var_os("HOME")
+                let path = home
+                    .as_ref()
                     .and_then(|home| {
                         if value == "~" {
                             Some(PathBuf::from(home))

@@ -151,6 +151,7 @@ impl Sharing {
         }
         for network in self.zerotier().into_iter().filter_map(|p| p.network) {
             let only = Availability::Only(network);
+            // perf-ok: small bounded list; a set would cost more
             if !options.contains(&only) {
                 options.push(only);
             }

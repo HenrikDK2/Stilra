@@ -54,6 +54,7 @@ fn crate_graph(facts: &[(String, Fact)]) -> Vec<Crate> {
     found
         .into_iter()
         .map(|c| Crate {
+            // perf-ok: small bounded `names`; linear scan beats building an index
             deps: c.deps.into_iter().filter(|d| names.contains(d)).collect(),
             ..c
         })
@@ -237,6 +238,10 @@ fn parse_all(root: &Path, paths: &[String]) -> Vec<Entry> {
     let size = paths.len().div_ceil(workers).max(1);
 
     std::thread::scope(|scope| {
+        #[expect(
+            clippy::needless_collect,
+            reason = "perf-ok: every thread starts before the first join"
+        )]
         let handles: Vec<_> = paths
             .chunks(size)
             .map(|chunk| {

@@ -62,6 +62,7 @@ pub fn find(view: &View, text: &str, history: Option<&CoChange>, limit: usize) -
     for &(fid, index, _) in symbols.iter().take(limit * 6) {
         let item = &view.items(fid)[index];
 
+        // perf-ok: small bounded `top`; linear scan beats building an index
         if top.contains(&fid) {
             let slot = by_file.entry(fid).or_default();
 
@@ -178,6 +179,7 @@ fn called_names(body: &str) -> Vec<String> {
             .collect();
         let follows = after.starts_with(['(', '{', '!']) || after == "::";
 
+        // perf-ok: small bounded `names`; linear scan beats building an index
         if valid && follows && !names.contains(&word) {
             names.push(word.clone());
         }

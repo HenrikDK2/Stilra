@@ -103,6 +103,7 @@ fn sites() -> Result<Vec<Site>> {
 fn problems(sites: &[Site], today: i64) -> Vec<String> {
     let mut out = Vec::new();
     for site in sites {
+        // perf-ok: per-item string, count bounded by the input list
         let at = format!("{}:{}", site.file, site.line);
         match &site.tag {
             None => out.push(finding(

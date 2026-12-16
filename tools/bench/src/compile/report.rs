@@ -44,14 +44,14 @@ fn percent(base: f64, head: f64) -> String {
 
 /// Spread of the primary metric across runs as `(max-min)/median`, in percent.
 fn noise(samples: &[Sample]) -> f64 {
-    let values: Vec<f64> = samples
+    let mut values: Vec<f64> = samples
         .iter()
         .map(|s| s.instructions.map_or(s.wall, |i| i as f64))
         .collect();
     let (low, high) = values
         .iter()
         .fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
-    100.0 * (high - low) / median(&mut values.clone())
+    100.0 * (high - low) / median(&mut values)
 }
 
 /// Median seconds of the slowest units across runs, for the no-perf fallback.

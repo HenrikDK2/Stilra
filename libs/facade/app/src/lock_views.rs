@@ -116,7 +116,8 @@ where
             native_scale: false,
         };
 
-        for id in views.outputs.iter().map(Output::id).collect::<Vec<_>>() {
+        let ids: Vec<_> = views.outputs.iter().map(Output::id).collect();
+        for id in ids {
             views.changed(id);
         }
 

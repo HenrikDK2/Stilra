@@ -48,6 +48,7 @@ fn track<K: Copy + Eq>(
         on || changing
     });
     for key in selected {
+        // perf-ok: small bounded list; a set would cost more
         if !entries.iter().any(|(k, _)| *k == key) {
             let mut value = Ease::resting(initial);
             moving |= ease(&mut value, true, now);

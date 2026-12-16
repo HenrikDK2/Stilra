@@ -146,6 +146,7 @@ fn try_claim(candidates: &[usize]) -> Result<Option<usize>> {
     let dir = lock_directory();
 
     for &index in candidates {
+        // perf-ok: per-item string, count bounded by the input list
         let legacy = format!("{dir}/wm-bench-slot-{}.lock", index / LEGACY_CORES_PER_SLOT);
 
         let Some(group) = try_lock(&legacy, Lock::Shared)? else {

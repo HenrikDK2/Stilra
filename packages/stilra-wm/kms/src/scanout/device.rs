@@ -70,7 +70,9 @@ impl CardDevice {
     /// Copies `request` into `out`, the request the backend commits.
     pub fn apply(&self, request: &[Assignment], out: &mut drm::AtomicRequest) -> io::Result<()> {
         for assignment in request {
+            // perf-ok: small bounded `properties`; linear scan beats building an index
             let property = self
+                // perf-ok: small bounded `properties`; linear scan beats building an index
                 .properties
                 .iter()
                 .find(|(plane, prop, _)| *plane == assignment.plane && *prop == assignment.prop);
@@ -287,7 +289,9 @@ impl Device for FakeDevice {
                 continue;
             }
 
+            // perf-ok: small bounded `framebuffers`; linear scan beats building an index
             let format = self
+                // perf-ok: small bounded `framebuffers`; linear scan beats building an index
                 .framebuffers
                 .iter()
                 .find(|(fb, _)| u64::from(*fb) == assignment.value)
@@ -299,6 +303,7 @@ impl Device for FakeDevice {
                 .map(|plane| plane.slot);
 
             if let (Some(format), Some(slot)) = (format, slot)
+                // perf-ok: small bounded `reject`; linear scan beats building an index
                 && self.reject.contains(&(slot, format))
             {
                 return Err(io::Error::other("TEST_ONLY refused"));

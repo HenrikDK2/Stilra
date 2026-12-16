@@ -96,6 +96,7 @@ pub fn query_terms(text: &str) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
 
     for word in split(text) {
+        // perf-ok: small bounded `seen`; linear scan beats building an index
         if !STOP.contains(&word.as_str()) && !seen.contains(&word) {
             seen.push(word);
         }

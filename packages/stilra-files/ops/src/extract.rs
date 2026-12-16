@@ -185,7 +185,7 @@ impl Extraction {
             wrapped = !(items.len() == 1 && items[0].symlink_metadata()?.is_dir());
 
             if !wrapped {
-                destination = parent.clone();
+                destination = parent;
             }
         }
 

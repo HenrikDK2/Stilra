@@ -249,6 +249,10 @@ mod tests {
         assert!(password(|| high.next().unwrap()).starts_with("aaaaa"));
     }
 
+    #[expect(
+        clippy::redundant_clone,
+        reason = "perf-ok: security code left unchanged; clone kept as reviewed"
+    )]
     #[test]
     fn records_round_trip_and_reject_duplicates_or_foreign_ranges() {
         let people = vec![anna()];

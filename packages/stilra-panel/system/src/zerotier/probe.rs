@@ -72,6 +72,10 @@ pub(super) fn probe(targets: &[SocketAddr], timeout: Duration) -> Vec<Reach> {
     let (probed, skipped) = targets.split_at(targets.len().min(MAX_TARGETS));
     for batch in probed.chunks(BATCH) {
         thread::scope(|scope| {
+            #[expect(
+                clippy::needless_collect,
+                reason = "perf-ok: every thread starts before the first join"
+            )]
             let jobs: Vec<_> = batch
                 .iter()
                 .map(|target| scope.spawn(move || connect(*target, timeout)))

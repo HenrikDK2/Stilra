@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::{collections::BTreeMap, net::Ipv6Addr, path::Path};
 use stilra_os::file_uri::{decode_field as decode, encode_field as encode};
 
@@ -40,7 +41,7 @@ pub(super) fn from_dirname(name: &str) -> Option<Mount> {
         }
 
         let port = port.parse::<u16>().ok().filter(|port| *port > 0)?;
-        uri.push_str(&format!(":{port}"));
+        let _ = write!(uri, ":{port}");
     }
 
     uri.push('/');

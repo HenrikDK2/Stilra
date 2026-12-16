@@ -146,6 +146,7 @@ pub(super) fn add(owner: u32, args: &[String]) -> Result<(), Error> {
         let seed = u32::from_ne_bytes(random_bytes()?) % span;
         let uid = (0..span)
             .map(|step| UIDS.start() + (seed + step) % span)
+            // perf-ok: small bounded `taken`; linear scan beats building an index
             .find(|uid| !taken.contains(uid))
             .ok_or(Error::Conflict)?;
         if !list.iter().any(|p| p.account == account) && unused(&account, uid)? {

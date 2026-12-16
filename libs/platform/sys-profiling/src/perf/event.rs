@@ -228,10 +228,12 @@ impl PerfSampler {
             .flatten()
             .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
             .collect();
+        // perf-ok: small bounded `live`; linear scan beats building an index
         self.rings.retain(|ring| live.contains(&ring.tid));
         self.uncovered = 0;
 
         for tid in live {
+            // perf-ok: small bounded `rings`; linear scan beats building an index
             if self.rings.iter().any(|ring| ring.tid == tid) {
                 continue;
             }

@@ -61,6 +61,7 @@ fn joined(names: &[String]) -> String {
     let mut unique: Vec<&String> = Vec::new();
 
     for name in names {
+        // perf-ok: small bounded list; a set would cost more
         if !unique.contains(&name) {
             unique.push(name);
         }

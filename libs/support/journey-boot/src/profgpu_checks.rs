@@ -162,6 +162,7 @@ fn submit_checks(data: &Value, events: &[Value]) -> io::Result<()> {
     affected.sort_unstable_by(f64::total_cmp);
     affected.dedup();
     need(
+        // perf-ok: small bounded `affected`; linear scan beats building an index
         affected.len() == 5 && submits.iter().any(|id| !affected.contains(id)),
         || format!("outliers must name 5 distinct submits among {submits:?}: {affected:?}"),
     )?;

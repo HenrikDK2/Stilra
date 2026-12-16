@@ -54,6 +54,7 @@ fn proposed(
             .readers
             .iter()
             .chain(&new.writers)
+            // perf-ok: small bounded `users`; linear scan beats building an index
             .all(|name| users.contains(name))
         {
             return Err(Error::Invalid);

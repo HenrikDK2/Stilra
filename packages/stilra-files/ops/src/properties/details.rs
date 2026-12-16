@@ -286,8 +286,10 @@ pub(super) fn storage(paths: &[PathBuf]) -> Vec<Storage> {
             .max_by_key(|mount| mount.point.as_os_str().len());
 
         if let Some(mount) = mount
+            // perf-ok: small bounded `storage`; linear scan beats building an index
             && !storage.iter().any(|entry| entry.mount == mount.point)
         {
+            // perf-ok: per-item string, count bounded by the input list
             let id = format!("{}:{}", mount.device[0], mount.device[1]);
             storage.push(Storage {
                 filesystem: mount.filesystem.clone(),

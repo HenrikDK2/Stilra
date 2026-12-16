@@ -102,6 +102,7 @@ fn report(target: &mut impl Target, names: &[String]) -> String {
     target
         .outputs()
         .iter()
+        // perf-ok: small bounded `names`; linear scan beats building an index
         .filter(|status| names.contains(&status.name))
         .map(line)
         .collect::<Vec<_>>()
@@ -155,6 +156,7 @@ fn switch(
         .collect();
 
     for status in chosen {
+        // perf-ok: small bounded `wants`; linear scan beats building an index
         let on = wants
             .iter()
             .any(|(name, mode)| *name == status.name && *mode == HdrMode::On);

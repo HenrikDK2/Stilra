@@ -12,6 +12,7 @@ pub(super) fn saved_shares(source: &str) -> Vec<Entry> {
         let Some(location) = destination(uri) else {
             continue;
         };
+        // perf-ok: small bounded `entries`; linear scan beats building an index
         if entries.iter().any(|entry| {
             entry.location.same_share(&location)
                 && entry.location.relative_path() == location.relative_path()

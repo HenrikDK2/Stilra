@@ -70,6 +70,7 @@ fn unmounted(home: &Path, mounted: &[PathBuf]) -> Vec<PathBuf> {
         entries.sort_unstable();
 
         for entry in entries {
+            // perf-ok: small bounded `inside`; linear scan beats building an index
             if inside.iter().any(|p| **p == entry) {
                 continue;
             }

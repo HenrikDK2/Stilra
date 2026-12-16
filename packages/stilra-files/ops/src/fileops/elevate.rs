@@ -172,7 +172,7 @@ mod tests {
     fn denied(name: &str) -> (Job, Item) {
         let path = std::path::PathBuf::from(format!("/tmp/elevate-{}-{name}", std::process::id()));
         std::fs::write(&path, b"x").unwrap();
-        let mut job = Job::new(Kind::Delete, vec![path.clone()], None);
+        let mut job = Job::new(Kind::Delete, vec![path], None);
         let item = job.pending.pop_front().unwrap();
         assert!(!job.note_failure(&item, &failure(EACCES)));
 

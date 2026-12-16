@@ -46,6 +46,7 @@ fn layout(words: &[String]) -> Result<()> {
     let mut keep = std::collections::BTreeSet::new();
 
     for (index, line) in lines.iter().enumerate() {
+        // perf-ok: per-item string, count bounded by the input list
         let lower = line.to_lowercase();
 
         if !words

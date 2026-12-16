@@ -135,7 +135,7 @@ fn rejects_sticky_world_writable_and_user_owned_ancestors() {
     let direct_tmp = shared.join("file");
     fs::write(&direct_tmp, b"x").unwrap();
     let seen = Seen::of(&direct_tmp).unwrap();
-    let direct_err = remove_through(pkexec.as_os_str(), &[(direct_tmp.clone(), seen)]).unwrap_err();
+    let direct_err = remove_through(pkexec.as_os_str(), &[(direct_tmp, seen)]).unwrap_err();
     assert!(
         direct_err
             .to_string()

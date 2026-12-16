@@ -110,6 +110,7 @@ impl Client for Local {
             rtnl::neighbors(&table)
                 .into_iter()
                 .filter_map(|neighbor| {
+                    // perf-ok: small bounded `indexes`; linear scan beats building an index
                     let (_, dev) = indexes.iter().find(|(index, _)| *index == neighbor.index)?;
                     Some(Seen {
                         dev: (*dev).to_owned(),
@@ -144,6 +145,10 @@ impl Client for Local {
         let lookup = Lookup::system();
         let lookup = &lookup;
         thread::scope(|scope| {
+            #[expect(
+                clippy::needless_collect,
+                reason = "perf-ok: every thread starts before the first join"
+            )]
             let jobs: Vec<_> = targets
                 .iter()
                 .map(|ip| scope.spawn(move || lookup.name(*ip)))

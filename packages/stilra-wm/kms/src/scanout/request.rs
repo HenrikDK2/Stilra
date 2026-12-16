@@ -137,6 +137,7 @@ pub fn describe(request: &[Assignment], planes: &[KmsPlane]) -> String {
         if last_plane == Some(assignment.plane) {
             text.push(',');
         } else {
+            // perf-ok: small bounded `planes`; linear scan beats building an index
             let name = planes
                 .iter()
                 .find(|plane| plane.id == assignment.plane)

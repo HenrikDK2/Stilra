@@ -178,12 +178,14 @@ impl State {
         }
 
         for strip in &indicator.strips {
+            // perf-ok: small bounded `next`; linear scan beats building an index
             if !indicator.next.contains(strip) {
                 self.dirty.add(strip.rect);
             }
         }
 
         for strip in &indicator.next {
+            // perf-ok: small bounded `strips`; linear scan beats building an index
             if !indicator.strips.contains(strip) {
                 self.dirty.add(strip.rect);
             }

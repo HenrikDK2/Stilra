@@ -152,6 +152,7 @@ pub fn check(paths: &[String], mode: &str) -> Result<()> {
         .map(|(key, count)| {
             let cap = limits.get(key).copied().unwrap_or(0);
             let lines: Vec<String> = locations[key].iter().map(usize::to_string).collect();
+            // perf-ok: per-item string, count bounded by the input list
             let location = format!("{}:{}", key.0, locations[key][0]);
 
             finding(
