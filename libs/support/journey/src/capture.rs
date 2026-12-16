@@ -20,12 +20,6 @@ pub fn edid() -> Vec<u8> {
     hdr::edid(&PRIMARIES)
 }
 
-/// `$XDG_CONFIG_HOME/stilra/<name>` of the case environment.
-pub fn config_file(name: &str) -> PathBuf {
-    let home = std::env::var_os("XDG_CONFIG_HOME").expect("case XDG_CONFIG_HOME");
-    PathBuf::from(home).join("stilra").join(name)
-}
-
 /// `$XDG_STATE_HOME/stilra/monitors/<id>`: the per-monitor state file.
 pub fn monitor_state(id: &str) -> PathBuf {
     let home = std::env::var_os("XDG_STATE_HOME").expect("case XDG_STATE_HOME");

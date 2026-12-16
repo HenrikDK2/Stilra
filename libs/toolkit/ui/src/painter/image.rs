@@ -38,18 +38,6 @@ impl Painter<'_> {
             .blit_masked(pixels, size, physical.raster(), &mask);
     }
 
-    /// Blend a premultiplied image into a logical rectangle with uniform opacity.
-    pub fn image_opacity(&mut self, rect: Rect, size: (usize, usize), pixels: &[u32], opacity: u8) {
-        if !rect.is_empty() && self.clip.intersects(rect) {
-            self.canvas.blit_premultiplied_opacity(
-                pixels,
-                size,
-                rect.scaled(self.scale).raster(),
-                opacity,
-            );
-        }
-    }
-
     /// Blend `region` of a premultiplied image over a rectangle in buffer pixels, filtered:
     /// enlargements interpolate and large reductions average through `pyramid`.
     pub fn image_region(

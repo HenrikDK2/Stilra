@@ -139,10 +139,6 @@ impl Transition {
         1.0 - (1.0 - self.progress(now)).powi(2)
     }
 
-    pub fn ease_in(self, now: u64) -> f32 {
-        self.progress(now).powi(2)
-    }
-
     /// Fast start with a long, soft landing; the card settles without overshoot.
     pub fn ease_out_quart(self, now: u64) -> f32 {
         1.0 - (1.0 - self.progress(now)).powi(4)

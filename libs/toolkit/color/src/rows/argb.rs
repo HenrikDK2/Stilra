@@ -159,34 +159,6 @@ impl Rows {
         rows
     }
 
-    /// Blend over packed destination pixels. An absent row means blend in place.
-    pub fn over_row(&self, src: &[u32], dst: &mut [u32], backdrop: Option<&[u32]>) {
-        assert_eq!(src.len(), dst.len());
-
-        if let Some(row) = backdrop {
-            assert_eq!(row.len(), dst.len());
-        }
-
-        let destination = &self.transform.dst;
-        let done = self.over_kernel.map_or(0, |kernel| {
-            kernel(
-                src,
-                dst,
-                self.tables().into(),
-                destination.luminance_weights,
-                destination.peak,
-                &self.backdrop,
-                backdrop,
-            )
-        });
-
-        for i in done..dst.len() {
-            let background = backdrop.unwrap_or(dst)[i];
-            let input = Input::ArgbOver(self.backdrop(background));
-            dst[i] = self.packed10(src[i], input);
-        }
-    }
-
     /// Converts to XRGB2101010, using the HDR kernel for mixed spans when set.
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32], input: Input) {
         assert_eq!(src.len(), dst.len());
