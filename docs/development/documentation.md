@@ -31,4 +31,4 @@ Never cram or invent abbreviations. At the cap, split into an on-demand page; in
 
 Run `just review-size` to compare staged Rust changes with HEAD. Use `--base main` when main is an ancestor to include branch changes. Renames count as deletion plus addition. Test paths include `tests/`, `tests.rs` and `*_tests.rs`. Inline tests count with their production files. Components are `packages/` subdirectories.
 
-Optional `Development-Log:` commit trailers suggest entries; `--message-file PATH` adds a proposed message. The JSON preview never edits files or satisfies the manual log requirement.
+`Development-Log:` commit trailers suggest entries; `--message-file PATH` adds a proposed message. The JSON preview never edits files or satisfies the manual log requirement.

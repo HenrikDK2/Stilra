@@ -2,7 +2,7 @@
 
 ## Roles
 
-Pick one role at start; never switch. Never read another role's policy or the owner guide, or pass lead history to workers. Report missing instructions as BLOCKED to your caller.
+Never switch roles. Never read another role's policy or the owner guide, or pass lead history to workers. Report missing instructions as BLOCKED to your caller.
 
 - `worker`: if launched as one; [worker policy](WORKER.md).
 - `solo`: a small single-crate low-risk task. Work alone on a branch; report BLOCKED if it outgrows this.
@@ -22,6 +22,6 @@ Run only targeted checks while editing. Before pushing run `cargo check --all-ta
 
 Update [documentation](../development/documentation.md). Maximum 300 code lines per file, excluding blanks and full-line comments. Split by concern.
 
-Work quietly. No routine updates or hidden logs. Distinguish facts, assumptions, decisions and verified results. Preserve intent, scope, constraints, blockers, evidence and next steps compactly.
+Work quietly; no routine updates. Distinguish facts, assumptions, decisions and verified results. Preserve intent, scope, constraints, blockers, evidence and next steps compactly.
 
 Compact at 300,000 active tokens or earlier limits; restore role, quiet mode and task state without new permissions.
