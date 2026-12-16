@@ -55,7 +55,11 @@ pub(super) fn overlay(
             let at = (line + x as usize) * BYTES_PER_PIXEL;
             for channel in 0..BYTES_PER_PIXEL {
                 let upper = mix(texel(left, top, channel), texel(right, top, channel), wx);
-                let lower = mix(texel(left, bottom, channel), texel(right, bottom, channel), wx);
+                let lower = mix(
+                    texel(left, bottom, channel),
+                    texel(right, bottom, channel),
+                    wx,
+                );
                 out[at + channel] = mix(upper, lower, wy).round() as u8;
             }
         }

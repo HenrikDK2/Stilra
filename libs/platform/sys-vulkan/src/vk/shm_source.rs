@@ -252,7 +252,8 @@ impl Uploads<'_> {
         if texture.pixel_bytes != 4 {
             return Ok(false);
         }
-        let Some(copy) = imported_copy_region(rect, texture.logical_size(), source.len(), offset, stride)
+        let Some(copy) =
+            imported_copy_region(rect, texture.logical_size(), source.len(), offset, stride)
         else {
             return Ok(false);
         };

@@ -62,12 +62,14 @@ mod pipeline_build;
 mod pipelines;
 mod pq_read;
 mod quad;
+mod result;
+use result::{FENCE_TIMEOUT_NS, VK_SUCCESS, VK_TIMEOUT, check, check_wait};
 mod readback;
 pub use readback::CapturePlanes;
+mod downscale;
 mod scanout;
 mod sdr;
 mod shadow;
-mod downscale;
 pub use downscale::{Downscale, DownscaleSource, inner as downscale_inner};
 pub use scanout::ScanoutImage;
 mod target;
@@ -77,7 +79,7 @@ use ffi::*;
 pub use format::{Format, Modifier};
 use instance::Instance;
 pub use pipelines::QuadPipelines;
-use std::io::{Error, Result};
+use std::io::Result;
 use std::ptr::{from_mut, from_ref, null, null_mut};
 pub use target::OutputTarget;
 pub use timestamps::{GpuSubmitTiming, GpuTiming};
@@ -91,47 +93,8 @@ pub use ycbcr::{ChromaSite, Ycbcr, YcbcrModel};
 /// Linux render-node st_rdev. Zero selects the CPU driver (lavapipe).
 pub type DevT = u64;
 
-/// `VK_SUCCESS`.
-const VK_SUCCESS: i32 = 0;
-
-/// `VK_TIMEOUT`.
-const VK_TIMEOUT: i32 = 2;
-
-/// Longest a fence wait blocks the calling thread. A submission can wait on a
-/// client's implicit dma-buf fence that never signals.
-const FENCE_TIMEOUT_NS: u64 = 2_000_000_000;
-
-/// `VK_ERROR_DEVICE_LOST`: reported as `BrokenPipe` so callers can reopen the device.
-const VK_ERROR_DEVICE_LOST: i32 = -4;
-
 /// `VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT`.
 const SEMAPHORE_HANDLE_SYNC_FD: u32 = 0x10;
-
-/// Converts a `VkResult` from `call` to an error unless it is `VK_SUCCESS`.
-fn check(code: i32, call: &str) -> Result<()> {
-    if code == VK_SUCCESS {
-        Ok(())
-    } else if code == VK_ERROR_DEVICE_LOST {
-        Err(Error::new(
-            std::io::ErrorKind::BrokenPipe,
-            format!("{call}: VK_ERROR_DEVICE_LOST"),
-        ))
-    } else {
-        Err(Error::other(format!("{call}: VkResult {code}")))
-    }
-}
-
-/// Like [`check`], reporting a fence wait that outlasted [`FENCE_TIMEOUT_NS`] as `TimedOut`.
-fn check_wait(code: i32, call: &str) -> Result<()> {
-    if code == VK_TIMEOUT {
-        Err(Error::new(
-            std::io::ErrorKind::TimedOut,
-            format!("{call}: fence not signalled in time"),
-        ))
-    } else {
-        check(code, call)
-    }
-}
 
 /// Logical Vulkan device with one queue, plus a prerecorded empty command buffer
 /// whose submissions export sync_files (see `Device::submit`).

@@ -241,8 +241,7 @@ impl Uploads<'_> {
             return Ok(false);
         }
         let size = texture.logical_size();
-        let Some(copy) = imported_copy_region(rect, size, pin.len() as u64, offset, stride)
-        else {
+        let Some(copy) = imported_copy_region(rect, size, pin.len() as u64, offset, stride) else {
             return Ok(false);
         };
 
