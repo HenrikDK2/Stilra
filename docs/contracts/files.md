@@ -9,7 +9,7 @@
 - Permanent deletion requires confirmation, defaulting to Cancel. Permission errors may offer administrator authentication.
 - Previews never execute programs. Type icons cover missing artwork. The first frame waits up to 100 ms for visible theme icons; others load lazily. Automatic ELF searches require visible local files.
 
-Open modals centered. Drag headings within the dimmed window. Block background input, including scrolling and secondary clicks.
+Open modals centered. Drag headings within the dimmed window. Block background input.
 
 Check [Files journey examples](../../packages/file-manager/files/tests/journey_grid_names.rs) and [tests](../development/testing.md) before changing modifier precedence, cancellation, recovery or selection persistence.
 
@@ -41,6 +41,6 @@ remain inline. Cancelled or stale work cannot notify.
 
 ## Archive availability
 
-Confirm absence before disabling archive actions or reporting missing tools. Reloads preserve unchanged programs’ probe results. Program changes invalidate results and late replies. Extraction rechecks executables at runtime.
+Confirm absence before disabling archive actions or reporting missing tools. Reloads preserve unchanged programs’ probe results. Program changes invalidate results and late replies. Extraction rechecks executables at runtime. Lookup ignores relative PATH entries.
 
 Owner-approved **Create archive** R3 shows source, size when known and archive icon. **Format** opens upward. Keep errors and collisions inline. Encryption locks ZIP. Preserve grouped masked passwords, submission and cancellation.
