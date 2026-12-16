@@ -2,6 +2,8 @@
 //! primaries reach the frame as the PQ codes of `sdr-gamut = native|srgb` at the EDID
 //! white, and the HDR report the bundles carry names every diagnostics field.
 
+use std::fmt::Write as _;
+
 use stilra_journey::{Control, Journey, Meta, Options, hdr};
 
 const HDR_SDR_MATCH: Meta = Meta {
@@ -92,7 +94,10 @@ fn report(journey: &mut Journey) {
         ("edid-bytes", raw.len().to_string()),
         (
             "edid-hex",
-            raw.iter().map(|byte| format!("{byte:02x}")).collect(),
+            raw.iter().fold(String::new(), |mut hex, byte| {
+                let _ = write!(hex, "{byte:02x}");
+                hex
+            }),
         ),
         ("hdr-block-raw", "060501616000".to_owned()),
         ("eotf-bits", "0x05".to_owned()),
