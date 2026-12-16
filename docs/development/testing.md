@@ -32,6 +32,6 @@ KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` prove
 
 ## Hardware
 
-Headless tests cannot prove GPU, display or input behavior. Configure [NixOS](../usage/nix.md), select **Stilra** or run `stilra-session` from a TTY; keep another TTY/SSH ready. [TTY launcher](../../scripts/dev/tty-check): `scripts/dev/tty-check --dry-run`, then `scripts/dev/tty-check`. Requires a foreground VT, no graphical session, SysRq (`kernel.sysrq=1`), SSH and a confirmed login from another device. Recovery: `loginctl terminate-session ID` from another TTY/SSH. Record GPU, display, driver, commit and `stilra report`.
+Headless tests cannot prove GPU, display or input behavior. Configure [NixOS](../usage/nix.md), select **Stilra** or run `stilra-session` from a TTY; keep another TTY/SSH ready. [TTY launcher](../../scripts/dev/tty-check): `scripts/dev/tty-check --dry-run`, then `scripts/dev/tty-check`. Requires a foreground VT, no graphical session, SysRq (`kernel.sysrq=1`), SSH and a confirmed login from another device. Recovery: `loginctl terminate-session ID` from another TTY/SSH. Record GPU, display, driver, commit, `stilra report`.
 
 Check display/input, launch/logout, window movement, fullscreen, scaling, hotplug and VT switching. HDR and SHM GPU copy/exported scanout need hardware checks: modes, SDR fallback, VT color restoration. Direct scanout is off by default; `--scanout auto` needs fullscreen playback, popups, cursor movement and restored composition.
