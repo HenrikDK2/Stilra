@@ -57,7 +57,7 @@ pub fn parse_old(line: &str) -> Option<Side> {
         .filter_map(Json::as_f64)
         .collect();
 
-    (!ns.is_empty()).then(|| Side { iters: 0, ns })
+    (!ns.is_empty()).then_some(Side { iters: 0, ns })
 }
 
 fn quantile(values: &[f64], fraction: f64) -> f64 {
