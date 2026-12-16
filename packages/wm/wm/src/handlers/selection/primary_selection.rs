@@ -59,6 +59,11 @@ requests!(
             manager::Request::GetDevice { id, .. } => {
                 let device = init.init(id, ());
 
+                if super::mimes::too_many_devices(&s.clipboard.primary.devices, &device) {
+                    device.post_error(0u32, "too many primary selection devices");
+                    return;
+                }
+
                 if s.is_focused_client(&device.id()) {
                     s.clipboard.primary.offer(&device);
                 }

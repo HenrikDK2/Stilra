@@ -33,6 +33,11 @@ requests!(
             wl_data_device_manager::Request::GetDataDevice { id, .. } => {
                 let dev = init.init(id, ());
 
+                if super::mimes::too_many_devices(&s.clipboard.devices, &dev) {
+                    dev.post_error(wl_data_device::Error::Role, "too many data devices");
+                    return;
+                }
+
                 if s.focused
                     .as_ref()
                     .is_some_and(|f| f.id().same_client_as(&dev.id()))

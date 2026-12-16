@@ -14,6 +14,19 @@ pub(super) fn add(list: &mut Vec<String>, mime: String) {
     }
 }
 
+/// Most data devices (or primary-selection devices) one client may hold; toolkits make one
+/// per seat.
+const MAX_DEVICES: usize = 16;
+
+/// Whether `devices` already holds the limit for the client of `new`, not counting `new`.
+pub(super) fn too_many_devices<R: wayland_server::Resource>(devices: &[R], new: &R) -> bool {
+    devices
+        .iter()
+        .filter(|device| device.is_alive() && device.id().same_client_as(&new.id()))
+        .count()
+        >= MAX_DEVICES
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

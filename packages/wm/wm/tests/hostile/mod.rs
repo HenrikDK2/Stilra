@@ -200,6 +200,7 @@ impl Dispatch<XdgToplevel, ()> for St {
 }
 delegate_noop!(St: ignore WlSeat);
 delegate_noop!(St: ignore WlSurface);
+delegate_noop!(St: ignore wayland_client::protocol::wl_callback::WlCallback);
 delegate_noop!(St: ignore WlBuffer);
 delegate_noop!(St: ignore WlShm);
 delegate_noop!(St: ignore WlDataSource);
@@ -253,6 +254,7 @@ pub fn map(globals: &GlobalList, queue: &mut EventQueue<St>, st: &mut St) -> Win
 }
 
 mod foreign;
+mod limits;
 mod mime;
 mod shm;
 mod subsurface;

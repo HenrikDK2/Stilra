@@ -7,7 +7,36 @@ global!(wl_compositor::WlCompositor);
 /// Most live surfaces one client may hold; more is a protocol error.
 pub(crate) const MAX_CLIENT_SURFACES: usize = 4096;
 
+/// Frame callbacks one client may have waiting; they are answered at most once per frame.
+pub(crate) const MAX_PENDING_CALLBACKS: usize = 4096;
+
+/// Callbacks on one surface below which the client's total is not worth counting.
+const CALLBACKS_UNCOUNTED: usize = 64;
+
 impl State {
+    /// Whether the client of `obj` already has the most pending frame callbacks.
+    fn too_many_callbacks(&self, obj: &wl_surface::WlSurface) -> bool {
+        let own = self
+            .surfaces
+            .iter()
+            .find(|surface| surface.obj == *obj)
+            .map_or(0, |surface| surface.callbacks.len());
+
+        if own < CALLBACKS_UNCOUNTED {
+            return false;
+        }
+
+        let client = obj.client().map(|client| client.id());
+        let total: usize = self
+            .surfaces
+            .iter()
+            .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
+            .map(|surface| surface.callbacks.len())
+            .sum();
+
+        total >= MAX_PENDING_CALLBACKS
+    }
+
     /// Live surfaces owned by the client of `obj`, `obj` included once tracked.
     pub(crate) fn client_surface_count(&self, obj: &wl_surface::WlSurface) -> usize {
         let client = obj.client().map(|client| client.id());
@@ -68,6 +97,22 @@ requests!(
 requests!(wl_callback::WlCallback);
 tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
     use wl_surface::Request::*;
+
+    if let Frame { callback } = req {
+        let callback = init.init(callback, ());
+
+        if s.too_many_callbacks(obj) {
+            obj.post_error(
+                wl_surface::Error::InvalidSize,
+                "too many pending frame callbacks",
+            );
+        } else if let Some(surf) = s.surface_mut(obj) {
+            surf.callbacks.push(callback);
+        }
+
+        return;
+    }
+
     let bounds = s.bounds();
     let Some(surf) = s.surface_mut(obj) else {
         return;
@@ -147,7 +192,7 @@ tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
                 );
             }
         },
-        Frame { callback } => surf.callbacks.push(init.init(callback, ())),
+        Frame { .. } => {}
         Commit => s.commit(obj),
         Destroy => s.ime_surface_destroying(obj),
         _ => {}
