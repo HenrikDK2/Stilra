@@ -62,11 +62,6 @@ pub fn comma_f(number: f64, digits: usize) -> String {
     group(&format!("{number:.digits$}"))
 }
 
-/// Python `f"{x:.N%}"`.
-pub fn percent(number: f64, digits: usize) -> String {
-    format!("{:.digits$}%", number * 100.0)
-}
-
 /// Python `str(value)` as an f-string `{value}` renders it.
 pub fn str_of(value: &Value) -> String {
     match value {
@@ -139,7 +134,6 @@ mod tests {
         assert_eq!(comma(1234567), "1,234,567");
         assert_eq!(comma(-1234), "-1,234");
         assert_eq!(comma_f(1234.56, 1), "1,234.6");
-        assert_eq!(percent(0.1234, 1), "12.3%");
         assert_eq!(round(2.675, 2), 2.67);
         assert_eq!(round0(2.5), 2);
         assert_eq!(round0(3.5), 4);

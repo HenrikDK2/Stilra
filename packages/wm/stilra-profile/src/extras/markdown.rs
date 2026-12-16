@@ -1,4 +1,4 @@
-//! report.md sections for the recorder sidecars (extras.py `markdown`).
+//! report.md sections for the recorder sidecars.
 
 use crate::json::Value;
 use crate::py::str_of;
@@ -40,32 +40,6 @@ fn handler_text(row: &Value) -> String {
     let busy = row["busy_ns"].f() / 1e6;
 
     format!(" · handler {busy:.1} ms total, p50 <{p50} µs, p99 <{p99} µs")
-}
-
-fn fold_text(row: &Value) -> String {
-    let folds = &row["folds"];
-
-    if !folds.truthy() {
-        return String::new();
-    }
-
-    let parts: Vec<String> = folds
-        .items()
-        .iter()
-        .map(|wake| {
-            format!(
-                "{} ({}) {:.1}/s",
-                str_of(&wake["source"]),
-                str_of(&wake["token"]),
-                wake["per_s"].f()
-            )
-        })
-        .collect();
-
-    format!(
-        " · counter folds {} by trace event-handler",
-        parts.join(", ")
-    )
 }
 
 fn overhead_line(row: &Value) -> String {
@@ -132,14 +106,13 @@ fn wakeup_lines(data: &Value, lines: &mut Vec<String>) {
 
     for row in rows {
         lines.push(format!(
-            "- {} ({}) · {} · {:.1}/s · {} total{}{}",
+            "- {} ({}) · {} · {:.1}/s · {} total{}",
             str_of(&row["component"]),
             str_of(&row["pid"]),
             str_of(&row["source"]),
             row["per_s"].f(),
             str_of(&row["total"]),
-            handler_text(row),
-            fold_text(row)
+            handler_text(row)
         ));
     }
 

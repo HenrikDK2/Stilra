@@ -1,4 +1,4 @@
-//! `build_identities` of diag_stats.py: surface id to app, pid, process and label.
+//! `build_identities`: surface id to app, pid, process and label.
 
 use super::{Context, Ordered, arg, argi, ordered::union_order};
 use crate::json::{Dict, Value};

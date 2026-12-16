@@ -1,4 +1,4 @@
-//! Join Vulkan queue, pass, dependency and host fence evidence (gpu_jobs.py).
+//! Join Vulkan queue, pass, dependency and host fence evidence.
 
 mod evidence;
 

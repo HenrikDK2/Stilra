@@ -1,4 +1,4 @@
-//! Perfetto flow arrows commit -> apply -> compose for the merged `trace.json` (flows.py).
+//! Perfetto flow arrows commit -> apply -> compose for the merged `trace.json`.
 //!
 //! A client commit is `client-commit` (arg0 surface); the compositor stamps its wire time into the
 //! matching `surface-applied` (arg2), which is the join key. The frame is the first `output-frame`

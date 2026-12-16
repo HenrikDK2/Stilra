@@ -1,4 +1,4 @@
-//! report.md memory sections (memory.py `line`, `markdown`).
+//! report.md memory sections.
 
 use crate::json::Value;
 use crate::py::str_of;

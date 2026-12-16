@@ -1,17 +1,10 @@
-//! Reconstruct repaint evidence from the compositor's monotonic trace (repaint.py).
+//! Reconstruct repaint evidence from the compositor's monotonic trace.
 
-mod cadence;
-
-use crate::analysis::{Key, key};
-use crate::gpu_clients::fourcc;
 use crate::json::Value;
 use crate::num::{self, cmp};
+use crate::py;
 use crate::trace::stamp;
-use crate::{obj, py};
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
-
-pub use cadence::{cadence, markdown};
 
 /// Python `WORK`: trace name → work class.
 pub const WORK: &[(&str, &str)] = &[
@@ -37,15 +30,6 @@ pub(crate) fn end(event: &Value) -> i64 {
 /// Python `max(first, second)`: `first` unless `second` is greater.
 fn larger(first: Value, second: Value) -> Value {
     if cmp(&second, &first) == Ordering::Greater {
-        second
-    } else {
-        first
-    }
-}
-
-/// Python `min(first, second)`: `first` unless `second` is smaller.
-fn smaller(first: Value, second: Value) -> Value {
-    if cmp(&second, &first) == Ordering::Less {
         second
     } else {
         first
@@ -191,81 +175,6 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
             }
         }
     }
-}
-
-/// Longest CPU resample / readback per kind, with the buffer it worked on.
-pub fn surface_paths(events: &[crate::events::Event]) -> Value {
-    let mut buffers: HashMap<Key, (Value, Value)> = HashMap::new();
-    let mut readbacks: HashSet<Key> = HashSet::new();
-    let mut longest: Vec<(&str, Value)> = Vec::new();
-
-    for event in events {
-        let (name, args) = (event["name"].s(), &event["args"]);
-        let surface = &args["arg0"];
-
-        match name {
-            "surface-applied" => {
-                readbacks.remove(&key(surface));
-            }
-            "surface-buffer" => {
-                let packed = args["arg1"].as_i128().unwrap_or(0);
-                buffers.insert(
-                    key(surface),
-                    (
-                        Value::Str(fourcc((packed >> 32) as u32)),
-                        args["arg2"].clone(),
-                    ),
-                );
-            }
-            "surface-resample" | "surface-readback" if event["ph"].s() == "X" => {
-                let mut buffer = buffers.get(&key(surface)).cloned().unwrap_or_default();
-
-                let (path, reason) = if name == "surface-readback" {
-                    readbacks.insert(key(surface));
-
-                    if args["arg1"].truthy() {
-                        buffer = (
-                            Value::Str(fourcc(args["arg1"].as_i128().unwrap_or(0) as u32)),
-                            args["arg2"].clone(),
-                        );
-                    }
-
-                    let reason = if args["arg3"] == Value::Int(1) {
-                        "no CPU mapping"
-                    } else {
-                        "host-copy import"
-                    };
-                    ("readback", reason)
-                } else {
-                    let path = if readbacks.contains(&key(surface)) {
-                        "readback+cpu-scale"
-                    } else {
-                        "cpu-scale"
-                    };
-                    (path, "CPU resample to physical placement")
-                };
-                let duration = end(event) - stamp(event);
-                let row = obj! {
-                    "path" => path,
-                    "surface" => surface,
-                    "reason" => reason,
-                    "format" => buffer.0,
-                    "modifier" => buffer.1,
-                    "duration_ns" => duration,
-                };
-
-                match longest.iter_mut().find(|(seen, _)| *seen == name) {
-                    Some((_, best)) if duration > best["duration_ns"].i() => *best = row,
-                    Some(_) => {}
-                    None if duration > 0 => longest.push((name, row)),
-                    None => {}
-                }
-            }
-            _ => {}
-        }
-    }
-
-    Value::List(longest.into_iter().map(|(_, row)| row).collect())
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! Memory growth, process CPU and profiler overhead rules of rules_global.py.
+//! Memory growth, process CPU and profiler overhead rules.
 
 use super::MIB;
 use crate::diag_stats::{Context, Ordered};

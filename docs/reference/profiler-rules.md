@@ -51,8 +51,6 @@ Key, pointer and button dispatches include current spans and legacy markers. Spa
 
 Episodes include the [time fields](#time-attribution), frames/s, commits/s, top surfaces and process CPU % if sampled (2 s).
 
-**Input-device wake counters**: full second with evdev/fake-input wake = input (`spanmap::input_token`, `wm.wakeups.json` buckets); both → mixed device activity. Wayland input can still occur during seconds without device wakes. No-input row: wm user/kernel CPU % (sample intervals wholly in no-input seconds), wakes/s by source. This cost is separate from episode/process totals; missing CPU samples are unavailable.
-
 ## Rules
 
 Rules evaluate the full capture and non-idle episodes ≥1 s.

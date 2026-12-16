@@ -1,4 +1,4 @@
-//! report.md `## Idle budget` lines (idle_budget.py `markdown`, `session_lines`).
+//! report.md `## Idle budget` lines.
 
 use crate::idle_dispatch;
 use crate::json::Value;

@@ -1,4 +1,4 @@
-//! Per-window cost statistics from compositor spans for the diagnosis layer (diag_stats.py).
+//! Per-window cost statistics from compositor spans for the diagnosis layer.
 
 mod identity;
 pub mod ordered;

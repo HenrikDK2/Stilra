@@ -1,4 +1,4 @@
-//! Sampled live heap call sites for every component dump (`*.heap.json`, memory_components.py).
+//! Sampled live heap call sites for every component dump.
 //!
 //! Same sampler, module map and symboliser as the wm section of `memory_tree`; one file per
 //! process so panel, notifications, wallpaper, portal and files each show file:line owners of

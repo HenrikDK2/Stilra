@@ -1,10 +1,9 @@
-//! Input → delivery → commit → presentation links (attribution.py `input_links` and helpers).
+//! Input → delivery → commit → presentation links.
 
 use super::commits::{commit_index, presented_commits};
-use crate::analysis::{Key, Source, distribution, generations, key};
+use crate::analysis::{Key, Source, key};
 use crate::evidence::complete;
 use crate::json::{Dict, Value};
-use crate::num::{self, cmp};
 use crate::trace::stamp;
 use std::collections::HashMap;
 
@@ -15,6 +14,7 @@ pub const INPUT_KINDS: [(&str, &str); 3] = [
     ("pointer-button-dispatch", "button"),
     ("pointer-dispatch", "motion"),
 ];
+#[cfg(test)]
 const INPUT_STAGES: [(&str, &str, &str); 8] = [
     ("input_to_dispatch_ns", "input_ns", "dispatch_ns"),
     ("dispatch_to_delivery_ns", "dispatch_ns", "delivery_ns"),
@@ -246,7 +246,11 @@ fn input_links(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) 
     rows.into_iter().map(Value::Dict).collect()
 }
 
-fn input_statistics(rows: &[Value]) -> (Value, Value) {
+#[cfg(test)]
+pub(crate) fn input_statistics(rows: &[Value]) -> (Value, Value) {
+    use crate::analysis::distribution;
+    use crate::num::{self, cmp};
+
     let mut stages = Dict::new();
 
     for (name, start, end) in INPUT_STAGES {
@@ -304,19 +308,9 @@ fn input_statistics(rows: &[Value]) -> (Value, Value) {
 /// Python `analyze_frames`: observed responses; negative outcomes require complete coverage.
 pub struct Analysis {
     pub inputs: Vec<Value>,
-    pub generations: Value,
-    pub status_counts: Value,
-    pub stages: Value,
 }
 
 pub fn analyze_frames(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) -> Analysis {
     let inputs = input_links(events, frames, coverage);
-    let (status_counts, stages) = input_statistics(&inputs);
-
-    Analysis {
-        generations: generations(events, frames),
-        inputs,
-        status_counts,
-        stages,
-    }
+    Analysis { inputs }
 }

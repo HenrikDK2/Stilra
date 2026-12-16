@@ -1,4 +1,4 @@
-//! Read the compositor's AMD DRM device state during profile capture (gpu_state.py).
+//! Read the compositor's AMD DRM device state during profile capture.
 
 use crate::json::{self, Style, Value};
 use crate::obj;

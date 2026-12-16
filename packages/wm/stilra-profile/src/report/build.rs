@@ -1,13 +1,12 @@
-//! The report.py data assembly over the merged trace and the collector manifest write.
+//! The data assembly over the merged trace and the collector manifest write.
 
 use super::{analyzers, atomic, jsonl, markdown, pretty};
 use crate::diagnostics::{self, Stage};
-use crate::events::{Analyzer, Applied, Events};
+use crate::events::{Analyzer, Events};
 use crate::json::{self, Dict, Style, Value};
 use crate::{
-    analysis, attribution, commit_report, diag_stats, evidence, extras, frame_misses, glance,
-    gpu_clients, idle_budget, idle_motion, input_split, memory, memory_components,
-    memory_diagnostics, memory_tree, obj, pacing, perf, repaint, resources, trace,
+    analysis, diag_stats, evidence, extras, glance, gpu_clients, idle_budget, idle_motion, memory,
+    memory_components, memory_diagnostics, memory_tree, obj, repaint, resources, trace,
 };
 
 use std::io;
@@ -22,7 +21,7 @@ pub(super) struct Parts {
     pub(super) merged: trace::Merged,
 }
 
-/// The report.py data assembly in one place.
+/// The data assembly in one place.
 pub(super) fn build(
     directory: &Path,
     samples: &[Value],
@@ -45,8 +44,6 @@ pub(super) fn build(
         events,
         ..
     } = merged;
-    let begin = capture["start_mono_ns"].i();
-    let end = begin + capture["duration_ns"].i();
     let seconds = capture["duration_ns"].f() / 1e9;
     let ticks = capture["clock_ticks"].clone();
     let repaint_events = events.get("repaint");
@@ -60,8 +57,6 @@ pub(super) fn build(
         session_data.set(key.clone(), value.clone());
     }
 
-    let observed = sources["frames"]["status"].s() == "complete";
-    let overwritten_wm = overwritten.get("wm.trace.json").map_or(0, Value::i);
     let mut data = Dict::new();
     data.insert("version", 1);
     data.insert("work_costs", work.summary());
@@ -69,41 +64,10 @@ pub(super) fn build(
     data.insert("session", session_data.clone());
     data.insert("capture", capture.clone());
     data.insert("coverage", sources.clone());
-    data.insert(
-        "frame_outcome",
-        if observed { "observed" } else { "inconclusive" },
-    );
-    data.insert(
-        "comparison_outputs",
-        analysis::frame_metrics(frames, begin, end),
-    );
     data.insert("dropped_events", dropped);
     data.insert("overwritten_events", overwritten);
-    data.insert(
-        "cadence",
-        repaint::cadence(
-            repaint_events,
-            frames,
-            &capture,
-            &session,
-            samples,
-            overwritten_wm,
-        ),
-    );
-    data.insert("surface_paths", repaint::surface_paths(repaint_events));
-    data.insert(
-        "pacing",
-        pacing::summarize(events.get("pointer-motion"), frames, &capture),
-    );
-    data.insert(
-        "attribution",
-        attribution::summarize_attribution(&events, frames),
-    );
-    // Guided scenario phases are dropped (S12E); the key stays for report.json readers.
-    data.insert("phases", Value::List(Vec::new()));
     data.extend(analysis::summarize_frames(frames, &applied, seconds));
     data.extend(resources::summarize_resources(samples, frames, &ticks));
-    data.insert("hot_functions", perf::hot_functions(directory));
     let mut data = Value::Dict(data);
     let inputs = Inputs {
         directory,
@@ -111,7 +75,6 @@ pub(super) fn build(
         capture: &capture,
         session: &session_data,
         events: &events,
-        applied: &applied,
         seconds,
     };
 
@@ -157,7 +120,6 @@ struct Inputs<'a> {
     capture: &'a Value,
     session: &'a Value,
     events: &'a Events,
-    applied: &'a Applied,
     seconds: f64,
 }
 
@@ -169,7 +131,6 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
         capture,
         session,
         events,
-        applied,
         seconds,
     } = *inputs;
     let gpu_state = directory.join("gpu-state.jsonl");
@@ -201,30 +162,9 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
         findings.extend(clock_findings);
     }
 
-    data.set("frame_misses", frame_misses::summary(frames));
     data.set("extras", extras::load(directory));
     data.set("idle_budget", idle_budget::summarize(directory, seconds));
     data.set("idle_motion", idle_motion::summarize(events));
-    let presented = frames
-        .iter()
-        .filter(|frame| frame["presented_ns"].truthy())
-        .count();
-    let commit_rate =
-        commit_report::summarize(events, &data["surfaces"], seconds, applied, presented);
-    data.set("commit_rate", commit_rate);
-
-    if let Some(dict) = data.as_dict_mut() {
-        let rate = dict.get("commit_rate").cloned().unwrap_or_default();
-
-        if let Some(extras_value) = dict.get_mut("extras") {
-            extras::annotate_folds(extras_value, &rate);
-        }
-    }
-
-    data.set(
-        "input_split",
-        input_split::summarize(directory, samples, capture),
-    );
     let mut memory_data = memory::summarize(
         samples,
         events.get("memory"),

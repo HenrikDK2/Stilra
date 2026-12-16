@@ -1,4 +1,4 @@
-//! Measure Vulkan passes and rank observed compositor work on client surfaces (gpu_clients.py).
+//! Measure Vulkan passes and rank observed compositor work on client surfaces.
 
 mod clients;
 mod markdown;
@@ -15,7 +15,6 @@ use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 
-pub(crate) use clients::fourcc;
 pub use markdown::markdown;
 
 /// gpu_jobs.KINDS: the analyzer's registered event kinds.

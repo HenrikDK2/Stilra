@@ -1,4 +1,4 @@
-//! Merge sampled heap sites by primary frame (memory_tree.py `heap_sites`).
+//! Merge sampled heap sites by primary frame.
 
 use super::symbols::{Names, chain, primary, symbolize};
 use crate::json::{Dict, Value};

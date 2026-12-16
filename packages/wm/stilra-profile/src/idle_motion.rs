@@ -1,4 +1,4 @@
-//! Idle budget: motion (idle_motion.py). What one pointer-motion event costs the compositor, per
+//! Idle budget: motion. What one pointer-motion event costs the compositor, per
 //! time window.
 //!
 //! Inputs are the wm trace instants `pointer-motion`, `motion-cpu` (arg0 thread CPU ns),

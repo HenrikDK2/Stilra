@@ -1,4 +1,4 @@
-//! Discover the active compositor and manage one capture per display (session.py).
+//! Discover the active compositor and manage one capture per display.
 
 use crate::host::{self, errno_text, value_error};
 use std::collections::BTreeMap;

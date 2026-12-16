@@ -1,4 +1,4 @@
-//! Whole-capture rules: idle, redundant frames, memory and profiler overhead (rules_global.py).
+//! Whole-capture rules: idle, redundant frames, memory and profiler overhead.
 
 mod process;
 

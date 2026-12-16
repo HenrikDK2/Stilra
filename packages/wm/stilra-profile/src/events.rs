@@ -41,11 +41,6 @@ impl Events {
     pub fn push(&mut self, name: &str, event: Event) {
         self.buckets.entry(name.to_owned()).or_default().push(event);
     }
-
-    /// Python `name in events` (a bucket that received at least one event).
-    pub fn has(&self, name: &str) -> bool {
-        self.buckets.contains_key(name)
-    }
 }
 
 /// Applied commit generations per surface (`surface-applied` arg0 → set of arg1), keeping the

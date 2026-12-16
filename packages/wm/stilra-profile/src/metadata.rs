@@ -1,4 +1,4 @@
-//! Use the existing session diagnostics to identify the recording's builds (metadata.py).
+//! Use the existing session diagnostics to identify the recording's builds.
 
 use crate::json::{self, Dict, Value};
 use std::collections::BTreeSet;

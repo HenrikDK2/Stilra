@@ -1,4 +1,4 @@
-//! Rules for known waste classes (rules.py). Thresholds are documented in
+//! Rules for known waste classes. Thresholds are documented in
 //! docs/reference/profiler-rules.md.
 
 mod rate;

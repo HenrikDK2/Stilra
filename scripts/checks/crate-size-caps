@@ -2,4 +2,4 @@
 # Advisory review target: 25000 Rust src/ lines by default. Review growth beyond a target
 # or a stale target above size + slack. Split by ownership, not to satisfy a line count.
 packages/wm/wm 67000 1000 compositor root still being split into wm-* crates (S6); cap follows each extraction
-packages/wm/stilra-profile 27300 1000 S12E port of 10.3k Python lines: ~1.8k test-only evaluate corpus, rest analysis modules (JSON value in libs/support/json); ab and argparse emulation removed, shrink further
+packages/wm/stilra-profile 27300 1000 report engine for just stress and the journeys: ~1.7k test-only evaluate corpus, rest analysis modules (JSON value in libs/support/json); record/status/bundle CLI and md-only report sections removed

@@ -1,6 +1,6 @@
-//! Attribute proportional resident memory to Linux mappings and trace owners (memory.py).
+//! Attribute proportional resident memory to Linux mappings and trace owners.
 //!
-//! The smaps parser (`mappings`) belongs to the recorder (proc.py) and is not part of the report.
+//! The smaps parser (`mappings`) belongs to the recorder and is not part of the report.
 
 mod drm;
 mod markdown;

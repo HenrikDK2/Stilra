@@ -1,4 +1,4 @@
-//! Use binutils to interpret perf file offsets against matching split DWARF (perf_symbols.py).
+//! Use binutils to interpret perf file offsets against matching split DWARF.
 
 use crate::perf::{Frame, Sample, command, splitlines};
 use crate::report::progress::{Scope, Stage};

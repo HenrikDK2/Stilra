@@ -1,4 +1,4 @@
-//! Per-output deadline and stage findings and the frame-time helpers they rank by (analysis.py).
+//! Per-output deadline and stage findings and the frame-time helpers they rank by.
 
 use super::{distribution, frame_time, json_key};
 use crate::json::{Dict, Value};

@@ -1,4 +1,4 @@
-//! Overdraw, commit storm, frame callback and compose rules of rules.py.
+//! Overdraw, commit storm, frame callback and compose rules.
 
 use super::Window;
 use crate::diag_stats::{Context, arg, micros};

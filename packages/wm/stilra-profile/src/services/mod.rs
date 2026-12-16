@@ -1,4 +1,4 @@
-//! Join work requests, worker spans, and confirmed first presentation (services.py).
+//! Join work requests, worker spans, and confirmed first presentation.
 
 mod join;
 

@@ -1,4 +1,4 @@
-//! Idle budget: thread-CPU time per dispatch of each wakeup source (idle_dispatch.py).
+//! Idle budget: thread-CPU time per dispatch of each wakeup source.
 //!
 //! Reads the `dispatches`, `no_work_dispatches` and `cpu_*_ns` members of a `*.wakeups.json`
 //! source (`libs/platform/sys/src/event/dispatch_cpu.rs`). A dispatch has no work when it added

@@ -1,4 +1,4 @@
-//! Opt-in `perf record` beside a timed capture (perf.py `Perf`, `snapshot`, `tool_env`).
+//! Opt-in `perf record` beside a timed capture.
 
 use crate::json::{self, Dict, Style};
 use crate::obj;

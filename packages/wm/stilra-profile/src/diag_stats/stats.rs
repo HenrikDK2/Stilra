@@ -1,4 +1,4 @@
-//! `window_stats`, `exclusive_times` and `buffer_stats` of diag_stats.py.
+//! `window_stats`, `exclusive_times` and `buffer_stats`.
 
 use super::{Context, Ordered, arg, argi, micros, stamp};
 use crate::json::{Dict, Value};

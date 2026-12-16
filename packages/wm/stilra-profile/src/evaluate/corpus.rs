@@ -1,4 +1,4 @@
-//! Synthetic captures with one injected defect each (port of `scripts/profile/corpus.py`).
+//! Synthetic captures with one injected defect each.
 //!
 //! The events use the real trace names and argument layouts from
 //! docs/reference/trace.md, so a report regression shows here. Number types follow

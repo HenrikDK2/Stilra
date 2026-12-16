@@ -1,4 +1,4 @@
-//! Versioned profiler evidence: sidecars, coverage and exit tails (evidence.py, contract.py).
+//! Versioned profiler evidence: sidecars, coverage and exit tails.
 
 mod envelope;
 mod exit;

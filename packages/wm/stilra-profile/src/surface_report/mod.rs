@@ -1,4 +1,4 @@
-//! Report sections built from per-surface evidence on the costly-client rows (surface_report.py).
+//! Report sections built from per-surface evidence on the costly-client rows.
 //!
 //! Gate bit names mirror `gate` in `packages/wm/wm/src/state/lazy.rs`.
 

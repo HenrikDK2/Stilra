@@ -1,4 +1,4 @@
-//! "At a glance", "Episodes" and "Missing evidence" report.md sections of glance.py.
+//! "At a glance", "Episodes" and "Missing evidence" report.md sections.
 
 use crate::json::Value;
 use crate::py::str_of;

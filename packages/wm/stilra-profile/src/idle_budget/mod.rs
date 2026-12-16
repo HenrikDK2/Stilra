@@ -1,5 +1,5 @@
 //! Idle budget: CPU by function and wakeup source, wakeups with arming sites, profiler cost
-//! (idle_budget.py).
+//!.
 //!
 //! Inputs are `*.cpu.json` (raw addresses, module map, source-tagged samples; see
 //! `libs/support/trace/src/profile/cpu.rs`) and `*.wakeups.json`. Every CPU row names a function

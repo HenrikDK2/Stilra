@@ -1,4 +1,4 @@
-//! Trace-owned allocation series (memory.py `summarize`, event half).
+//! Trace-owned allocation series.
 
 use super::key;
 use super::series::{Series, part};

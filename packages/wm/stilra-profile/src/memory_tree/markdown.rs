@@ -1,4 +1,4 @@
-//! report.md "Idle budget: memory" (memory_tree.py `markdown`).
+//! report.md "Idle budget: memory".
 
 use super::{by_descending, kib, mib, or_default, pixels};
 use crate::json::Value;

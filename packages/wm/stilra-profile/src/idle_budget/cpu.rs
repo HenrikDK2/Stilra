@@ -1,5 +1,4 @@
-//! Top functions overall and per wakeup source from one `*.cpu.json` (idle_budget.py
-//! `summarize_cpu`).
+//! Top functions overall and per wakeup source from one `*.cpu.json`.
 
 use crate::idle_symbols::resolve;
 use crate::json::{Dict, Value};

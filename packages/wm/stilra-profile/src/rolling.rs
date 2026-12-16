@@ -1,4 +1,4 @@
-//! Save flight recorder data (rolling.py `capture`, `flight_recorder`).
+//! Save flight recorder data.
 
 use crate::host::{self, TICKS};
 use crate::json::{self, Dict, Style, Value};

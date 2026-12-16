@@ -1,4 +1,4 @@
-//! Best-effort readers of `/proc` and `/sys` files (proc.py helpers).
+//! Best-effort readers of `/proc` and `/sys` files.
 
 use crate::json::{Dict, Value};
 use crate::obj;

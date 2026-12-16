@@ -1,4 +1,4 @@
-//! Second half of the span table, in `spanmap.py` order (uploads onwards).
+//! Second half of the span table (uploads onwards).
 
 use super::Span;
 

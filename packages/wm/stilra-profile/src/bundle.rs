@@ -1,5 +1,5 @@
 //! Hand one finished capture to `stilra report --profile`, the one issue-report writer
-//! (bundle.py).
+//!.
 
 use crate::py::repr_str;
 use std::io;

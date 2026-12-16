@@ -1,5 +1,4 @@
-//! Span source map against the Rust sources and the trace contract (`check_map` of
-//! `scripts/profile/evaluate.py`).
+//! Span source map against the Rust sources and the trace contract.
 //!
 //! This crate is left out of the "emitted by a Rust source" scan: its own span map holds every
 //! name as a string literal, which would make the check vacuous (the Python scan covered only

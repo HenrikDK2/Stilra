@@ -1,4 +1,4 @@
-//! The corpus cases and the diagnosis each must produce (`CASES` of `scripts/profile/cases.py`).
+//! The corpus cases and the diagnosis each must produce.
 
 use super::cases;
 use super::corpus::Trace;

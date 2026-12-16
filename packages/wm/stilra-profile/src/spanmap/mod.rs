@@ -1,4 +1,4 @@
-//! Port of `spanmap.py`: wm span names to kind, stage and source entry points, and the
+//! wm span names to kind, stage and source entry points, and the
 //! wm main-loop token map.
 
 mod data;
@@ -63,13 +63,6 @@ pub fn token_name(token: i128) -> String {
     }
 
     format!("unmapped wm token {token}")
-}
-
-/// True for wm tokens that only wake on user input (evdev and fake input devices).
-pub fn input_token(token: i128) -> bool {
-    FAMILIES[..2]
-        .iter()
-        .any(|(first, end, _, _)| i128::from(*first) <= token && token < i128::from(*end))
 }
 
 /// Label of a `*.wakeups.json` source: its registered name, or the wm token map.

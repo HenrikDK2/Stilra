@@ -1,4 +1,4 @@
-//! Defect case builders of the diagnosis corpus (port of `scripts/profile/cases.py`).
+//! Defect case builders of the diagnosis corpus.
 
 use super::corpus::{Commits, MS, PID, T0, Trace};
 use super::corpus_rows::{Rows, process_row, sample};

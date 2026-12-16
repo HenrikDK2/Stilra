@@ -1,4 +1,4 @@
-//! Best-effort Linux process counters, keyed by PID and start tick (proc.py).
+//! Best-effort Linux process counters, keyed by PID and start tick.
 //!
 //! `samples.jsonl` rows are a contract with libs/support/trace `profile/resources/export.rs`:
 //! keys and their order match the Python collector.

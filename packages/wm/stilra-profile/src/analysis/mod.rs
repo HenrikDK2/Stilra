@@ -1,19 +1,17 @@
-//! Frame distributions and ranked findings from the compositor export (analysis.py,
-//! compare.frame_metrics).
+//! Frame distributions and ranked findings from the compositor export.
 
 mod findings;
 mod surfaces;
 
 use crate::events::Applied;
 use crate::json::{Dict, Value, repr_f64};
-use crate::num::{self, cmp};
+use crate::num::cmp;
 use crate::{obj, py};
 use findings::{deadline_findings, stage_findings, timed};
-use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 
 pub(crate) use findings::missed_time;
-pub use surfaces::{Source, generations};
+pub use surfaces::Source;
 
 /// A hashable stand-in for a Python dict key or set member: integral numbers (and bools)
 /// compare equal across `int`/`float` like Python's `1 == 1.0`.
@@ -114,7 +112,7 @@ pub fn frame_time(frame: &Value) -> Value {
     }
 }
 
-/// Report keys `outputs`, `worst_frames`, `findings`, `surfaces` and `apps`.
+/// Report keys `outputs`, `findings` and `surfaces`.
 pub fn summarize_frames(frames: &[Value], applied: &Applied, duration: f64) -> Dict {
     let mut outputs = Groups::new();
 
@@ -164,21 +162,6 @@ pub fn summarize_frames(frames: &[Value], applied: &Applied, duration: f64) -> D
         stage_findings(output, rows, &compose, &mut findings);
     }
 
-    let mut worst: Vec<(Value, &Value)> = frames
-        .iter()
-        .map(|frame| {
-            let (time, missed) = (frame_time(frame), missed_time(frame));
-            (
-                if cmp(&missed, &time) == Ordering::Greater {
-                    missed
-                } else {
-                    time
-                },
-                frame,
-            )
-        })
-        .collect();
-    worst.sort_by(|a, b| cmp(&b.0, &a.0));
     findings.sort_by(|a, b| {
         let count = |row: &Value| {
             if row.has("count") {
@@ -193,46 +176,11 @@ pub fn summarize_frames(frames: &[Value], applied: &Applied, duration: f64) -> D
 
     let mut result = Dict::new();
     result.insert("outputs", summary);
-    result.insert(
-        "worst_frames",
-        worst
-            .into_iter()
-            .take(20)
-            .map(|(_, frame)| frame.clone())
-            .collect::<Vec<_>>(),
-    );
     result.insert("findings", findings);
-    let (surfaces, apps) = surfaces::summarize_surfaces(frames, applied, duration);
+    let (surfaces, _) = surfaces::summarize_surfaces(frames, applied, duration);
     result.insert("surfaces", surfaces);
-    result.insert("apps", apps);
 
     result
-}
-
-/// compare.frame_metrics: report.json `comparison_outputs`.
-pub fn frame_metrics(frames: &[Value], begin: i64, end: i64) -> Value {
-    let mut outputs = Groups::new();
-    let (begin, end) = (Value::Int(begin), Value::Int(end));
-
-    for frame in frames {
-        let stamp = &frame["frame_ns"];
-
-        if num::ge(stamp, &begin) && cmp(stamp, &end) == Ordering::Less {
-            outputs.push(&frame["output"], frame);
-        }
-    }
-
-    let metrics = outputs.rows.iter().map(|(output, rows)| {
-        let metrics = obj! {
-            "frames" => rows.len(),
-            "misses" => rows.iter().filter(|row| row["miss_reason"].truthy()).count(),
-            "timing" => distribution(rows.iter().map(|row| timed(row))),
-        };
-
-        (json_key(output), metrics)
-    });
-
-    Value::Dict(metrics.collect())
 }
 
 #[cfg(test)]

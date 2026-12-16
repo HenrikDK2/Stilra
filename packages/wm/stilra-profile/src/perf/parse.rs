@@ -1,4 +1,4 @@
-//! Hand-written matchers equivalent to the perf.py regular expressions.
+//! Hand-written matchers for the `perf script` output.
 
 /// One `perf script` sample header.
 #[derive(Debug, PartialEq)]

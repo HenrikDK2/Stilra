@@ -1,4 +1,4 @@
-//! Bucket features and labels of episodes.py (`bucket_features`, `cadence`, `classify`).
+//! Bucket features and labels (`bucket_features`, `cadence`, `classify`).
 
 use crate::diag_stats::{Context, Ordered, arg, argi, stamp};
 use crate::json::Value;

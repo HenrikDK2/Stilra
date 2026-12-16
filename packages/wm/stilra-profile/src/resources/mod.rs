@@ -1,4 +1,4 @@
-//! Interval metrics from cumulative process counters (resources.py).
+//! Interval metrics from cumulative process counters.
 
 mod gpu;
 mod summary;

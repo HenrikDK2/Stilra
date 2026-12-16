@@ -1,4 +1,4 @@
-//! Main-loop wake source tokens (`spanmap.py` `TOKENS`).
+//! Main-loop wake source tokens.
 
 /// Wake sources of the main loop: `(token, name, file, Rust constant)`.
 pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[

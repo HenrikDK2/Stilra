@@ -1,4 +1,4 @@
-//! `summarize_resources`: per-process totals, peaks and idle wake sources (resources.py).
+//! `summarize_resources`: per-process totals, peaks and idle wake sources.
 
 use super::{
     FAULT_FIELDS, IO_FIELDS, Key, delta, gpu_memory, identity, intervals, optional_sum, py_sum,

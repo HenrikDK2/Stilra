@@ -1,5 +1,5 @@
 //! Turn raw sampled addresses into functions and `file:line` with addr2line and split debug info
-//! (idle_symbols.py).
+//!.
 
 use crate::json::Value;
 use crate::list;

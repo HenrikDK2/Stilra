@@ -1,4 +1,4 @@
-//! Generated from the Python `spanmap.py` tables (S12E port); maintained here from now on.
+//! Span and token tables.
 
 mod spans_head;
 mod spans_tail;
@@ -17,7 +17,7 @@ pub type Span = (
     &'static [(&'static str, &'static str)],
 );
 
-/// `spanmap.py` `SPANS`: [`HEAD`] then [`TAIL`].
+/// `SPANS`: [`HEAD`] then [`TAIL`].
 pub const SPANS: &[Span] = &join::<{ HEAD.len() + TAIL.len() }>(HEAD, TAIL);
 
 /// `head` followed by `tail` as one array (`N` is their combined length).

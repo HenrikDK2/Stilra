@@ -2,7 +2,6 @@
 //! `report.json`, `trace.json`, `collector.evidence.json` and the analyzer sidecars).
 
 mod build;
-pub mod lines;
 mod markdown;
 pub(crate) mod progress;
 

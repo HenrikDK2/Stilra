@@ -1,4 +1,4 @@
-//! `stacks.md`: the leading chains of the machine-readable stack report (stacks.py `stack_lines`).
+//! `stacks.md`: the leading chains of the machine-readable stack report.
 
 use crate::json::Value;
 use crate::perf::splitlines;

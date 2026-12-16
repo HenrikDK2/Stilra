@@ -1,4 +1,4 @@
-//! Commit receipt, apply, readiness and presentation lookups keyed by surface (attribution.py).
+//! Commit receipt, apply, readiness and presentation lookups keyed by surface.
 
 use crate::analysis::{Key, Source, key};
 use crate::json::Value;

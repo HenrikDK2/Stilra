@@ -61,12 +61,10 @@ fn joins_pointer_dispatch_only_to_a_subsequent_same_surface_commit() {
             "commit_applied_ns" => 7000
         }]
     }];
-    let report = crate::attribution::summarize_attribution(&merged.events, &frames);
-    assert_eq!(
-        report["input_response"]["status_counts"]["composited"].i(),
-        1
-    );
-    let stages = &report["input_response"]["stages"];
+    let report = crate::attribution::links::analyze_frames(&merged.events, &frames, None);
+    let (status_counts, stages) = crate::attribution::links::input_statistics(&report.inputs);
+    assert_eq!(status_counts["composited"].i(), 1);
+    let stages = &stages;
     assert_eq!(stages["input_to_dispatch_ns"]["max"].i(), 1000);
     assert_eq!(stages["delivery_to_commit_ns"]["max"].i(), 2000);
     assert_eq!(stages["commit_to_ready_ns"]["max"].i(), 1000);

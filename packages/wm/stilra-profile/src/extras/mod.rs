@@ -1,4 +1,4 @@
-//! Sidecars the rolling recorder writes beside a capture (extras.py): `*.wakeups.json`,
+//! Sidecars the rolling recorder writes beside a capture: `*.wakeups.json`,
 //! `surfaces.identity.json`, `memory.snapshot.json` and `profiler.json`. Missing files read as
 //! unavailable, never zero.
 
@@ -6,7 +6,6 @@ mod markdown;
 
 use crate::json::{self, Dict, Value};
 use crate::{num, obj, spanmap};
-use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -39,11 +38,6 @@ pub(crate) fn read(path: &Path) -> Value {
         .ok()
         .and_then(|bytes| json::parse(&bytes).ok())
         .unwrap_or(Value::Null)
-}
-
-/// Python `if not token` / integer token of a JSON value.
-pub(crate) fn token(value: &Value) -> i128 {
-    value.as_i128().unwrap_or(0)
 }
 
 fn wakeups(directory: &Path) -> Vec<Value> {
@@ -133,45 +127,5 @@ pub fn load(directory: &Path) -> Value {
         "surfaces" => surfaces,
         "memory_snapshot" => snapshot,
         "profiler" => read(&directory.join("profiler.json")),
-    }
-}
-
-/// Name trace tokens a wm source counted under its family (named token, same high 32 bits).
-///
-/// Builds before the exact-name rule in `stilra_sys::event::wakeups` folded every `(1 << 60) + n`
-/// GPU token (frame fence, staging idle, retry) into `gpu complete`.
-pub fn annotate_folds(extras: &mut Value, commit_rate: &Value) {
-    let Some(rows) = extras
-        .as_dict_mut()
-        .and_then(|dict| dict.get_mut("wakeups"))
-        .and_then(Value::as_list_mut)
-    else {
-        return;
-    };
-    let counted: HashSet<Option<i128>> = rows
-        .iter()
-        .filter(|row| row["component"].s() == "wm")
-        .map(|row| row["token"].as_i128())
-        .collect();
-    let wakes = commit_rate["wake_tokens"].items();
-
-    for row in rows.iter_mut() {
-        let family = token(&row["token"]);
-
-        if row["component"].s() != "wm" || family == 0 || family & 0xFFFF_FFFF != 0 {
-            continue;
-        }
-
-        let folds: Vec<Value> = wakes
-            .iter()
-            .filter(|wake| {
-                let value = token(&wake["token"]);
-                value & !0xFFFF_FFFF == family
-                    && value != family
-                    && !counted.contains(&wake["token"].as_i128())
-            })
-            .cloned()
-            .collect();
-        row.set("folds", folds);
     }
 }

@@ -1,4 +1,4 @@
-//! Join deep stack evidence to monotonic windows and process lifetimes (stacks.py).
+//! Join deep stack evidence to monotonic windows and process lifetimes.
 //!
 //! heaptrack end snapshots are intentionally not read (S12E drops heaptrack support); the
 //! `summary.heaptrack` member stays as an empty object for readers of `stacks.evidence.json`.

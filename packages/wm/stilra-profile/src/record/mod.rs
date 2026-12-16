@@ -1,4 +1,4 @@
-//! Own sampling, control readiness and export for a single recording (record.py).
+//! Own sampling, control readiness and export for a single recording.
 
 mod perf;
 

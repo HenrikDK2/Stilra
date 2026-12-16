@@ -1,4 +1,4 @@
-//! Publish evidence collected from short-lived process exit tails (evidence.py `exit_evidence`).
+//! Publish evidence collected from short-lived process exit tails.
 
 use crate::json::{self, Value};
 use std::collections::HashSet;

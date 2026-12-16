@@ -1,4 +1,4 @@
-//! Thresholds, class names and fix directions shared by the diagnosis rules (rule_text.py).
+//! Thresholds, class names and fix directions shared by the diagnosis rules.
 //!
 //! Every threshold is documented in docs/reference/profiler-rules.md; the evaluation check
 //! enforces it.

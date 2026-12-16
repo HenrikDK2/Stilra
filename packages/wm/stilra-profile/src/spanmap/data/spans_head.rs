@@ -1,4 +1,4 @@
-//! First half of the span table, in `spanmap.py` order (dispatch through surface sampling).
+//! First half of the span table (dispatch through surface sampling).
 
 use super::Span;
 

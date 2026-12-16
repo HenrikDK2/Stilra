@@ -1,5 +1,5 @@
 //! Reconcile the wm's `stilra:pixels` gauges with the kernel's `named:pixels` mapping class
-//! (pixel_ledger.py).
+//!.
 //!
 //! Every `PixelStorage` (`stilra_sys::memory::PixelMemory`) is an anonymous mapping named
 //! `stilra:pixels`; the gauges below are the ones `packages/wm/wm/src/profile/memory.rs` emits for

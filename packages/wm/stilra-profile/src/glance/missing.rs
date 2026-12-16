@@ -1,4 +1,4 @@
-//! `missing` of glance.py: evidence the capture lacks and how to record it.
+//! Evidence gaps: evidence the capture lacks and how to record it.
 
 use crate::diag_stats::Context;
 use crate::json::Value;

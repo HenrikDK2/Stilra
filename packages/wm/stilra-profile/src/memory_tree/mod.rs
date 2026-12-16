@@ -1,5 +1,4 @@
-//! Idle-budget memory tree: kernel mapping classes → allocator → heap call sites (memory_tree.py,
-//! pixel_ledger.py).
+//! Idle-budget memory tree: kernel mapping classes → allocator → heap call sites.
 //!
 //! Reads `memory.snapshot.json` from the wm dump (smaps classes, allocator totals, sampled heap
 //! call chains, module map) and answers three questions from one profile: where wm resident

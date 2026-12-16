@@ -1,4 +1,4 @@
-//! Offline symbolization of sampled heap call chains (memory_tree.py `symbolize`, `heap_sites`).
+//! Offline symbolization of sampled heap call chains.
 
 use crate::json::Value;
 use std::collections::HashMap;
@@ -9,7 +9,7 @@ use std::process::Command;
 pub type Names = HashMap<String, Vec<(String, String)>>;
 
 /// Frames that belong to the allocator machinery rather than to the code that allocated
-/// (memory_tree.py `ALLOCATOR_FRAMES`).
+///.
 fn allocator_frame(function: &str) -> bool {
     const BRACKETED: [&str; 5] = [
         "stilra_sys::heap_profile",
@@ -43,7 +43,7 @@ fn allocator_frame(function: &str) -> bool {
         || PLAIN.iter().any(|prefix| function.starts_with(prefix))
 }
 
-/// memory_tree.py `RUNTIME_PATH`: `(^|/)(rustc/|library/(alloc|core|std)/)`.
+/// `RUNTIME_PATH`: `(^|/)(rustc/|library/(alloc|core|std)/)`.
 fn runtime_path(location: &str) -> bool {
     ["rustc/", "library/alloc/", "library/core/", "library/std/"]
         .iter()

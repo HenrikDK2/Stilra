@@ -1,10 +1,9 @@
-//! Diagnosis evaluation as `cargo test` (port of `scripts/profile/evaluate.py`): span source
+//! Diagnosis evaluation as `cargo test`: span source
 //! map, token constants, gate bits, documented thresholds, commit summaries and the
 //! defect corpus. Each test collects every failure of its group and lists them as `FAIL` lines.
 
 mod case_table;
 mod cases;
-mod commit_flows;
 mod corpus;
 mod corpus_rows;
 mod run_case;

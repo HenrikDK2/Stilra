@@ -1,4 +1,4 @@
-//! Per-source totals of `/proc/PID/smaps` (memory.py `mapping`, `smaps_fields`, `mappings`).
+//! Per-source totals of `/proc/PID/smaps`.
 
 use crate::json::{Dict, Value};
 use std::collections::{BTreeMap, BTreeSet};

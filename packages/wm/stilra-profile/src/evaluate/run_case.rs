@@ -1,5 +1,4 @@
-//! Run every corpus case through `report` and check its diagnosis (`run_case` of
-//! `scripts/profile/evaluate.py`). Cases run on parallel threads; a panicking report counts as
+//! Run every corpus case through `report` and check its diagnosis. Cases run on parallel threads; a panicking report counts as
 //! `report failed` like the Python exception handler.
 
 use super::case_table::{CASES, Case};

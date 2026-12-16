@@ -1,5 +1,5 @@
 use super::*;
-use crate::list;
+use crate::{list, obj};
 
 fn missed(kms_end: i64, gpu_done: i64) -> Value {
     obj! {
@@ -43,73 +43,4 @@ fn blocking_work_prefers_specific_work() {
     assert_eq!(frames[0]["primary_cause"].s(), "fence-wait");
     assert_eq!(frames[0]["cause_span_ns"], Value::Int(800));
     assert_eq!(frames[0]["contributing_causes"], list!["deadline-plan"]);
-}
-
-fn event(name: &str, duration: i64, args: Value) -> crate::events::Event {
-    obj! { "name" => name, "ph" => "X", "ts" => 10, "dur" => duration, "args" => args }.into()
-}
-
-fn buffer() -> crate::events::Event {
-    event(
-        "surface-buffer",
-        0,
-        obj! {
-            "arg0" => 7, "arg1" => (i128::from(u32::from_le_bytes(*b"XR24")) << 32) | 2,
-            "arg2" => Value::Null,
-        },
-    )
-}
-
-#[test]
-fn surface_paths_keep_readback_override_local_and_preserve_first_ties() {
-    let events = [
-        buffer(),
-        event(
-            "surface-readback",
-            2,
-            obj! {
-                "arg0" => 7, "arg1" => u32::from_le_bytes(*b"AR24"), "arg2" => 99, "arg3" => 1,
-            },
-        ),
-        event(
-            "surface-readback",
-            2,
-            obj! { "arg0" => 8, "arg1" => -1, "arg2" => 123 },
-        ),
-        event("surface-resample", 3, obj! { "arg0" => 7 }),
-        event("surface-resample", 3, obj! { "arg0" => 8 }),
-    ];
-    assert_eq!(
-        surface_paths(&events),
-        list![
-            obj! { "path" => "readback", "surface" => 7, "reason" => "no CPU mapping",
-            "format" => "AR24", "modifier" => 99, "duration_ns" => 2000 },
-            obj! { "path" => "readback+cpu-scale", "surface" => 7,
-            "reason" => "CPU resample to physical placement", "format" => "XR24",
-            "modifier" => Value::Null, "duration_ns" => 3000 },
-        ]
-    );
-}
-
-#[test]
-fn surface_paths_reset_readback_after_apply_and_ignore_nonpositive_work() {
-    let events = [
-        buffer(),
-        event("surface-readback", 2, obj! { "arg0" => 7, "arg1" => 0 }),
-        event("surface-resample", 2, obj! { "arg0" => 7 }),
-        event("surface-applied", 0, obj! { "arg0" => 7 }),
-        event("surface-resample", 3, obj! { "arg0" => 7 }),
-    ];
-    let paths = surface_paths(&events);
-    assert_eq!(paths.items()[0]["format"], Value::from("XR24"));
-    assert_eq!(paths.items()[0]["reason"], Value::from("host-copy import"));
-    assert_eq!(paths.items()[1]["path"], Value::from("cpu-scale"));
-    assert_eq!(paths.items()[1]["duration_ns"], Value::Int(3000));
-    assert_eq!(
-        surface_paths(&[
-            event("surface-readback", 0, obj! {}),
-            event("surface-resample", -1, obj! {}),
-        ]),
-        list![]
-    );
 }

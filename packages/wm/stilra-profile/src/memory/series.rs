@@ -1,5 +1,4 @@
-//! Insertion-ordered first/last/peak/growth series (memory.py `update`, `update_retained`,
-//! `ranking`).
+//! Insertion-ordered first/last/peak/growth series.
 
 use crate::json::{Dict, Value};
 use crate::{num, py};

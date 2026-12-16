@@ -1,4 +1,4 @@
-//! Ranked findings, episodes and missing evidence: the report's "At a glance" layer (glance.py).
+//! Ranked findings, episodes and missing evidence: the report's "At a glance" layer.
 
 mod hotspots;
 mod markdown;

@@ -1,4 +1,4 @@
-//! Opt-in perf recording and offline callchain decoding (perf.py): tool invocation, ELF build-id
+//! Opt-in perf recording and offline callchain decoding: tool invocation, ELF build-id
 //! checks and the legacy flat summary.
 
 mod decode;
@@ -10,7 +10,6 @@ pub use parse::address as parse_address;
 pub use run::{command, os_error};
 
 pub use crate::host::which;
-use crate::json::Value;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -159,49 +158,6 @@ pub fn debug_roots(extra: &[&str]) -> Vec<PathBuf> {
     roots.push(PathBuf::from("/usr/lib/debug"));
 
     roots
-}
-
-fn read_text(path: &Path) -> String {
-    std::fs::read(path)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .unwrap_or_default()
-}
-
-/// report.json `hot_functions`: the legacy flat summary when rebuilding older recordings.
-pub fn hot_functions(directory: &Path) -> Value {
-    let cached = directory.join("perf-hot.txt");
-    let data = directory.join("perf.data");
-
-    if !cached.exists() && data.exists() && !directory.join("perf-status.json").exists() {
-        let mut argv: Vec<&OsStr> = ["perf", "report", "--stdio", "--no-children", "-g", "none"]
-            .into_iter()
-            .chain(["--percent-limit", "1", "--sort", "dso,symbol", "-i"])
-            .map(OsStr::new)
-            .collect();
-        argv.push(data.as_os_str());
-        let result = command(&argv, None);
-        let rows: Vec<&str> = splitlines(&result.stdout)
-            .into_iter()
-            .filter(|line| line.contains('%') && !line.starts_with('#'))
-            .map(str::trim)
-            .take(15)
-            .collect();
-
-        if result.returncode == 0 && !rows.is_empty() {
-            let _ = std::fs::write(&cached, rows.join("\n") + "\n");
-        }
-    }
-
-    if !cached.exists() {
-        return Value::List(Vec::new());
-    }
-
-    Value::List(
-        splitlines(&read_text(&cached))
-            .into_iter()
-            .map(Value::from)
-            .collect(),
-    )
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! Offline stack window indexing and exclusive CPU sample attribution (stack_windows.py).
+//! Offline stack window indexing and exclusive CPU sample attribution.
 
 mod exclusive;
 

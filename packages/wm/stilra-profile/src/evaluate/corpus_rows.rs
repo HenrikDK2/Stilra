@@ -1,5 +1,5 @@
 //! Memory counters, resource samples, frame rows and capture files of a corpus [`Trace`]
-//! (rest of `scripts/profile/corpus.py`), plus the scratch directory a case writes into.
+//!, plus the scratch directory a case writes into.
 
 use super::corpus::{MS, PID, REFRESH_NS, T0, Trace, stamp};
 use crate::json::{Style, Value, dumps};

@@ -1,4 +1,4 @@
-//! Offline `perf script` callchain decoding against a private symbol tree (perf.py `decode`).
+//! Offline `perf script` callchain decoding against a private symbol tree.
 
 mod build_ids;
 

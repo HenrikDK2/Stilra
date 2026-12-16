@@ -1,5 +1,5 @@
 //! Read a capture's whole-session recording (`session-segments/`), one segment at a time
-//! (session_segments.py).
+//!.
 //!
 //! Segments are named `seg-NNNNNNNN.seg`; the sequence number is the order of writing.
 //! `pruned.json` / `session.recording.json` say what the disk cap already deleted.

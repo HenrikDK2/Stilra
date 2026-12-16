@@ -1,5 +1,5 @@
 //! Split a capture into activity episodes and price each by stage, surface and process
-//! (episodes.py).
+//!.
 
 pub(crate) mod classify;
 

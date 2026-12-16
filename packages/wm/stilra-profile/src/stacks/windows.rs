@@ -1,4 +1,4 @@
-//! Evidence sidecars and the inferred frame / input windows `capture_stacks` adds (stacks.py).
+//! Evidence sidecars and the inferred frame / input windows `capture_stacks` adds.
 
 use crate::analysis::{frame_time, missed_time};
 use crate::events::Analyzer;
