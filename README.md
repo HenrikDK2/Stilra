@@ -2,53 +2,52 @@
 
 **This project is for personal use, is unstable, and is written entirely by AI.**
 
-Stilra is a tiling Wayland desktop for Linux, written in Rust. It includes a
-compositor, launcher, panel, file manager and desktop utilities.
+Stilra is a tiling Wayland desktop for Linux, written in Rust. Its compositor tiles windows across ten workspaces or floats them freely, runs X11 apps through XWayland and powers screens off when idle. HDR is converted on the GPU, and `stilra hdr auto` follows visible HDR windows. One config file reloads on save.
 
-## Features
+Around it sit an animated lock screen and greeter, a launcher, notifications with animations and an on-screen display, a polkit agent, a screenshot editor and a file manager. The panel adds network, ZeroTier, media and tray widgets, plus Samba folder sharing that pins trusted networks. `stilra report` saves a diagnostic ZIP.
 
-- Tile windows across ten workspaces, or float them freely.
-- Run X11 apps through XWayland.
-- Set shortcuts, app rules and display options in one plain-text file. Valid changes reload automatically.
-- Switch HDR and capture or share your screen.
-- Save a diagnostic ZIP with a single command.
+## Try it
 
-## Requirements
-
-- x86_64 Linux with Nix and flakes enabled.
-- A local graphics session with Vulkan, from a GPU or Mesa's lavapipe software renderer.
-- Live hardware currently supports one connected display.
-
-See the [installation guide](docs/usage/install.md) for details.
-
-## Quick start
+You need x86_64 Linux, Nix with flakes, and Vulkan (GPU or lavapipe). Live hardware supports one display.
 
 ```sh
 nix profile install github:HenrikDK2/Stilra#desktop
 ```
 
-Then run `stilra-session` from a local TTY. The [installation guide](docs/usage/install.md)
-covers the display manager, terminal and lock-screen setup.
+Then run `stilra-session` from a local TTY. [Installation](docs/usage/install.md) covers display managers. Run `stilra config check` to validate settings and `stilra config default` to print defaults; see the [CLI reference](docs/usage/cli.md).
 
-## Usage
+## Develop
 
-- **Shortcuts:** see [shortcuts](docs/usage/shortcuts.md).
-- **Settings:** edit `~/.config/stilra/config`. See [configuration](docs/usage/configuration.md).
-- **Commands:** `stilra hdr`, `stilra shortcuts` and `stilra report` control a running desktop. See the [CLI reference](docs/usage/cli.md).
+```sh
+git clone https://github.com/HenrikDK2/Stilra.git
+cd Stilra
+nix develop
+```
 
-## Documentation
+Run these from the repository root:
 
-- [All documentation](docs/README.md): guides grouped by task, from installation to architecture.
-- [Troubleshooting](docs/usage/troubleshooting.md): common problems and how to report them.
+| Task | Command |
+| --- | --- |
+| Check tools and dependencies | `just doctor` |
+| Build the development compositor | `just build-dev` |
+| Find tests for your change | `just affected` |
+| Check documentation | `just check-docs` |
+| See all commands | `just --list` |
 
-## Contributing
+See [development](docs/development/README.md) and [checks](docs/development/checks.md). Agent worktrees under `.claude/worktrees/` are git-ignored.
 
-Read the [development guide](docs/development/README.md) before you change code. It covers
-the development shell, checks and the contribution workflow.
+## Profile and stress-test
+
+Inside the development shell, `just stress main` runs three isolated release captures of the desktop under lavapipe. `just stress HEAD --runs 1 -- --rounds 1` tests your commit. Results land in `.target/stress/`. `just bench-stress --hidden-workspace` checks window retention ([workload guide](docs/development/hidden-workspaces.md)).
+
+On an installed desktop, `stilra-profile record 30s` records a profile. See [profiling](docs/development/profiling.md) and the [optimization guide](docs/development/performance.md).
+
+## More help
+
+[CLI](docs/usage/cli.md) · [All documentation](docs/README.md) · [AI workflow](docs/agents/README.md).
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md). Redistribute with the license terms
-(or their URL) and this notice:
+[PolyForm Noncommercial 1.0.0](LICENSE.md). Redistribute with the license terms (or their URL) and this notice:
 
 `Copyright (c) 2026 HenrikDK2 (https://github.com/HenrikDK2/Stilra)`
