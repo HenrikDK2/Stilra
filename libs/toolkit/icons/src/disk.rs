@@ -72,12 +72,7 @@ impl Disk {
         pixmaps: &[PathBuf],
     ) -> Option<Self> {
         if icon_dirs.len() + pixmaps.len() > 2 * MAX_DIRS
-            || icon_dirs.len()
-                + pixmaps
-                    .iter()
-                    .filter(|dir| !icon_dirs.contains(dir))
-                    .count()
-                > MAX_DIRS
+            || stamp::dirs(icon_dirs, pixmaps) > MAX_DIRS
         {
             return None;
         }

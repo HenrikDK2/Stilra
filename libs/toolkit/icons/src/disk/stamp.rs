@@ -4,6 +4,7 @@
 //! which changes the directory and the linked root.
 
 use std::{
+    collections::HashSet,
     os::unix::{ffi::OsStrExt, fs::MetadataExt},
     path::{Path, PathBuf},
 };
@@ -12,10 +13,18 @@ use std::{
 /// `icon-theme.cache`; editing `index.theme` can change sizes or inheritance.
 const ROOT_FILES: [&str; 2] = ["index.theme", "icon-theme.cache"];
 
+/// How many distinct search directories a stamp checks.
+pub fn dirs(icon_dirs: &[PathBuf], pixmaps: &[PathBuf]) -> usize {
+    let known: HashSet<&PathBuf> = icon_dirs.iter().collect();
+
+    icon_dirs.len() + pixmaps.iter().filter(|dir| !known.contains(dir)).count()
+}
+
 /// Name of the stamp directory for a theme chain with these `roots`.
 pub fn stamp(roots: &[PathBuf], icon_dirs: &[PathBuf], pixmaps: &[PathBuf]) -> String {
     let mut hash = Fnv::new("stamp");
-    let extra = pixmaps.iter().filter(|dir| !icon_dirs.contains(dir));
+    let known: HashSet<&PathBuf> = icon_dirs.iter().collect();
+    let extra = pixmaps.iter().filter(|dir| !known.contains(dir));
 
     for dir in icon_dirs.iter().chain(extra) {
         hash.path(dir);
