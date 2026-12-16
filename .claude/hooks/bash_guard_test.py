@@ -1,6 +1,8 @@
 """Cases for the Bash PreToolUse guard."""
 
 import importlib.util
+import io
+import json
 import os
 import tempfile
 import unittest
@@ -148,8 +150,26 @@ class GuardTests(unittest.TestCase):
     def test_sleep_polling(self):
         for cmd in SLEEPS:
             self.assertEqual(guard.verdict(cmd, False), guard.SLEEP_MSG, cmd)
-        self.assertEqual(guard.verdict("sleep 30", True), guard.SLEEP_MSG)
+        self.assertIsNone(guard.verdict("sleep 30", True))
         self.assertIsNone(guard.verdict("while true; do sleep 2; done", True))
+        until = "until test -f /tmp/done; do sleep 120; done; echo finished"
+        self.assertEqual(guard.verdict(until, False), guard.SLEEP_MSG)
+        self.assertIsNone(guard.verdict(until, True))
+
+    def run_main(self, payload):
+        err = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(payload))), \
+                mock.patch("sys.stderr", err):
+            return guard.main(), err.getvalue()
+
+    def test_main_sleep_forms(self):
+        loop = "until test -f /tmp/done; do sleep 120; done; echo finished"
+        fg = {"tool_name": "Bash", "tool_input": {"command": loop}}
+        bg = {"tool_name": "Bash", "tool_input": {"command": loop, "run_in_background": True}}
+        mon = {"tool_name": "Monitor", "tool_input": {"command": "while true; do sleep 60; done"}}
+        self.assertEqual(self.run_main(fg), (2, guard.SLEEP_MSG + "\n"))
+        self.assertEqual(self.run_main(bg), (0, ""))
+        self.assertEqual(self.run_main(mon), (0, ""))
 
     def test_whole_file_reads(self):
         with tempfile.TemporaryDirectory() as d:

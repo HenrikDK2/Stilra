@@ -227,11 +227,12 @@ def verdict(command, background, cwd=None):
         return READ_MSG
     if any(bare_cargo(s) for s in SPLIT.split(command)):
         return DEV_MSG
-    for m in SLEEP.finditer(command):
-        if sleep_seconds(m.group(1)) > 10:
+    if not background:
+        for m in SLEEP.finditer(command):
+            if sleep_seconds(m.group(1)) > 10:
+                return SLEEP_MSG
+        if POLL_LOOP.search(command):
             return SLEEP_MSG
-    if not background and POLL_LOOP.search(command):
-        return SLEEP_MSG
     if not background and any(heavy(s) for s in SPLIT.split(command)):
         return HEAVY_MSG
     return None
@@ -240,7 +241,7 @@ def verdict(command, background, cwd=None):
 def main():
     try:
         data = json.load(sys.stdin)
-        if data.get("tool_name") != "Bash":
+        if data.get("tool_name") != "Bash":  # Monitor poll loops with sleep are the intended form
             return 0
         tool_input = data.get("tool_input") or {}
         command = str(tool_input.get("command") or "")
