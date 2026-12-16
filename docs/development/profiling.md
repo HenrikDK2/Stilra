@@ -4,11 +4,7 @@
 
 ## Record
 
-```sh
-stilra-profile record 30s
-```
-
-`stilra-profile start`, `status`, `stop`; `--perf` adds stacks. **Mod+Shift+F12** records 30 seconds; repeat to save early. `STILRA_PROFILE=1` saves ongoing recordings.
+`stilra-profile start` and `stop`; `--perf` adds stacks. **Mod+Shift+F12** records 30 seconds; repeat to save early. `STILRA_PROFILE=1` saves ongoing recordings.
 
 ## Stress a branch
 

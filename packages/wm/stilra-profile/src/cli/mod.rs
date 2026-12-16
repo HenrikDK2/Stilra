@@ -5,7 +5,7 @@ mod args;
 use crate::record::{Options, record};
 use crate::session::Session;
 use crate::{bundle, host, rolling};
-use args::{Parsed, USAGE, duration, parse};
+use args::{Parsed, USAGE, parse};
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -85,14 +85,6 @@ fn dispatch(parsed: &Parsed) -> io::Result<u8> {
             record(&Session::new()?, &options(parsed, None, true))?;
             return Ok(0);
         }
-        "bundle" => {
-            let Some(archive) = bundle::publish(&directory(parsed)) else {
-                return Ok(1);
-            };
-
-            println!("{}", archive.display());
-            return Ok(0);
-        }
         "report" => {
             let path = directory(parsed);
             crate::report::report(&path, None)?;
@@ -102,27 +94,11 @@ fn dispatch(parsed: &Parsed) -> io::Result<u8> {
         _ => {}
     }
 
-    let seconds = parsed.positional.as_deref().and_then(duration);
-
-    if parsed.command == "record" && seconds.is_none() {
-        eprint!("stilra-profile: record: expected a duration between 0 and 86400 seconds\n{USAGE}");
-        return Ok(2);
-    }
-
     let session = Session::new()?;
 
     match parsed.command {
-        "record" => finish(&record(&session, &options(parsed, seconds, false))?, parsed),
         "start" => return start(parsed),
         "trim" => println!("{}", session.exchange("trim", None)?.1),
-        "status" => println!(
-            "{}",
-            session
-                .command("status")?
-                .filter(|text| !text.is_empty())
-                .as_deref()
-                .unwrap_or("inactive")
-        ),
         _ => {
             let path = session
                 .command("stop")?

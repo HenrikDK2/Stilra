@@ -5,14 +5,10 @@ pub const USAGE: &str = "usage: stilra-profile COMMAND [ARGS]
 Record or analyze a Stilra desktop profile.
 
 commands:
-  record DURATION [--perf | --no-perf] [--workload NAME] [--no-zip]
-                     record for DURATION seconds (optional `s` suffix, at most 86400)
   start [--perf | --no-perf] [--workload NAME]
                      start recording in the background and print the capture directory
   stop [--no-zip]    stop recording and print the capture directory
-  status             print the active capture, or `inactive`
   trim               drop the rolling recording kept so far
-  bundle DIRECTORY   write the upload ZIP of a capture
   report DIRECTORY   rebuild report.md and report.json of a capture
 ";
 
@@ -27,13 +23,10 @@ struct Spec {
     zip: bool,
 }
 
-const SPECS: [Spec; 8] = [
-    spec("record", Some("DURATION"), true, true),
+const SPECS: [Spec; 5] = [
     spec("start", None, true, false),
     spec("stop", None, false, true),
-    spec("status", None, false, false),
     spec("trim", None, false, false),
-    spec("bundle", Some("DIRECTORY"), false, false),
     spec("report", Some("DIRECTORY"), false, false),
     // The detached collector `start` spawns.
     spec("_worker", None, true, false),
@@ -125,13 +118,6 @@ fn is_help(word: &str) -> bool {
     word == "-h" || word == "--help"
 }
 
-/// Seconds in (0, 86400], with an optional `s` suffix.
-pub fn duration(text: &str) -> Option<f64> {
-    let seconds: f64 = text.strip_suffix('s').unwrap_or(text).trim().parse().ok()?;
-
-    (seconds.is_finite() && seconds > 0.0 && seconds <= 86400.0).then_some(seconds)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,13 +129,9 @@ mod tests {
 
     #[test]
     fn subcommands_take_their_flags_and_positional() {
-        let parsed = run("record 30s --perf --workload=idle --no-zip")
-            .unwrap()
-            .unwrap();
-        assert_eq!(parsed.command, "record");
-        assert_eq!(parsed.positional.as_deref(), Some("30s"));
-        assert!(parsed.perf && parsed.no_zip);
-        assert_eq!(parsed.workload.as_deref(), Some("idle"));
+        let parsed = run("stop --no-zip").unwrap().unwrap();
+        assert_eq!(parsed.command, "stop");
+        assert!(parsed.no_zip);
 
         let parsed = run("start --perf --no-perf --workload x").unwrap().unwrap();
         assert!(!parsed.perf);
@@ -158,7 +140,7 @@ mod tests {
             run("report dir").unwrap().unwrap().positional.as_deref(),
             Some("dir")
         );
-        assert_eq!(run("status --help").unwrap(), None);
+        assert_eq!(run("trim --help").unwrap(), None);
         assert_eq!(run("-h").unwrap(), None);
     }
 
@@ -167,22 +149,12 @@ mod tests {
         for line in [
             "",
             "ab",
-            "record",
             "stop --perf",
-            "status extra",
+            "trim extra",
             "report a b",
             "start --workload",
         ] {
             assert!(run(line).is_err(), "{line}");
         }
-    }
-
-    #[test]
-    fn durations_are_bounded_seconds() {
-        assert_eq!(duration("10s"), Some(10.0));
-        assert_eq!(duration("0.5"), Some(0.5));
-        assert_eq!(duration("0"), None);
-        assert_eq!(duration("nan"), None);
-        assert_eq!(duration("86401"), None);
     }
 }
