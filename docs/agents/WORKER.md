@@ -12,7 +12,7 @@ Prompts name task and verify command. Assume unless told:
 - Before every push: `just prepush`. Clean rebase touching no queued crate: push `HEAD:dev` yourself. Stacked or conflicting: SendMessage the integrator; report PUSHED or QUEUED.
 - Use session commit trailers. After clean rebases touching none of your files, skip rechecks.
 - Never check out, reset or move the lead's branch.
-- Long builds: [long workloads](LONG-WORKLOADS.md). Run each background job as `tools/scripts/dev/q -s CMD` (exit code, last 5 lines, log path); one Monitor waits for its exit. No chained background steps or "still running" turns.
+- Long builds: [long workloads](LONG-WORKLOADS.md). Run each background job as `tools/scripts/dev/q -s CMD` (exit code, last 5 lines, log path); one Monitor waits for exit. No chained background steps or "still running" turns
 - Implementation workers stop after targeted tests and push; never stress batches, benchmarks or build-measure-tweak loops.
 - Optimization: read [performance method](PERFORMANCE.md) first. Security-sensitive: design (max 1 page) reviewed before coding.
 - No `just`? `cargo install just --locked`; report unrun checks.
