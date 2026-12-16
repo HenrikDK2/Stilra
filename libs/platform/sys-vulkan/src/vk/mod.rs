@@ -48,6 +48,7 @@ mod ffi;
 use fence_budget::FenceBudget;
 mod format;
 mod instance;
+mod llvm_trim;
 mod loader;
 mod loader_select;
 mod memory;
@@ -184,7 +185,10 @@ impl Device {
             Ok(driver) => match Instance::open(Some(driver))
                 .and_then(|instance| Self::open_on(instance, render_node, profile_wait))
             {
-                Ok(device) => return Ok(device),
+                Ok(device) => {
+                    device.release_llvm();
+                    return Ok(device);
+                }
                 Err(error) => error.to_string(),
             },
             Err(reason) => reason,
@@ -193,8 +197,14 @@ impl Device {
         // Enumeration maps every installed ICD (lavapipe pulls in LLVM, ~80 MiB resident).
         let mut device = Self::open_on(Instance::open(None)?, render_node, profile_wait)?;
         device.loader = format!("enumerated: {reason}");
+        device.release_llvm();
 
         Ok(device)
+    }
+
+    /// Pages out `libLLVM` that a non-lavapipe driver keeps resident but never runs.
+    fn release_llvm(&self) {
+        llvm_trim::release(&self.driver);
     }
 
     /// `direct` when only the matching driver was loaded, else `enumerated: <reason>`.
