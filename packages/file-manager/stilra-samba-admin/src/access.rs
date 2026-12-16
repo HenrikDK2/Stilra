@@ -136,9 +136,18 @@ fn lift(bans: &mut Bans, device: Device, owner: u32) {
     bans.banned.retain(|e| e.key != key || !e.visible_to(owner));
 }
 
+/// Unreadable trust is never overwritten: rewriting it would lose every
+/// entry. A missing file is an empty list.
+fn load(bytes: &[u8]) -> Result<Vec<Trusted>, Error> {
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
+    trust::decode(bytes).ok_or(Error::Unavailable)
+}
+
 fn with_trust(owner: u32, change: impl FnOnce(&mut Vec<Trusted>)) -> Result<(), Error> {
     let path = trust::path(owner);
-    let mut list = trust::decode(&read(&path)?).unwrap_or_default();
+    let mut list = load(&read(&path)?)?;
     change(&mut list);
     write(&path, trust::encode(&list))?;
     crate::units::refresh_guard()
@@ -284,5 +293,21 @@ mod tests {
         assert_eq!(waiting["bob-2222"], [theirs, mine]);
         answer(&pins, &mut waiting, Some(&bobs), mine, true).unwrap();
         assert_eq!(waiting["bob-2222"], [theirs]);
+    }
+}
+
+#[cfg(test)]
+mod trust_tests {
+    use super::*;
+
+    #[test]
+    fn unreadable_trust_is_refused_not_replaced_by_an_empty_list() {
+        assert_eq!(load(b"").unwrap(), Vec::new());
+        assert_eq!(load(b"{\"private\":[]}").unwrap(), Vec::new());
+        assert!(matches!(
+            load(b"{\"private\":[{\"x\":1}]}"),
+            Err(Error::Unavailable)
+        ));
+        assert!(matches!(load(b"garbage"), Err(Error::Unavailable)));
     }
 }

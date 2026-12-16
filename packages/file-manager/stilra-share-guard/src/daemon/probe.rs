@@ -68,6 +68,11 @@ fn curl_args(url: &str, interface: &str, pinned: Option<&[u8]>) -> Vec<String> {
     args
 }
 
+/// A key that was proven, not the stand-in for "another key".
+fn real(anchor: &Anchor) -> bool {
+    !matches!(anchor, Anchor::Tls(key) if key.is_empty())
+}
+
 /// A pinned probe proves the key only when curl exits cleanly. Only curl's
 /// own pin mismatch counts as another key (an empty one); any other failure
 /// proves nothing.
@@ -86,9 +91,11 @@ fn tls(router: IpAddr, interface: &str, pinned: Option<&[u8]>) -> Option<Anchor>
         },
         // Text the server chose proves nothing: each key it shows must also
         // pass curl's pin, which only the holder of that key can.
+        // A candidate the server does not hold (a pin mismatch, an empty
+        // key) is skipped, never recorded.
         None => anchor::tls_candidates(&out)
             .into_iter()
-            .find_map(|key| tls(router, interface, Some(&key))),
+            .find_map(|key| tls(router, interface, Some(&key)).filter(real)),
     }
 }
 
@@ -192,6 +199,12 @@ mod tests {
             assert!(!safe(bad), "{bad}");
         }
         assert_eq!(prove(v6, "a b", &Method::Any), None);
+    }
+
+    #[test]
+    fn a_mismatch_is_never_a_recordable_key() {
+        assert!(!real(&Anchor::Tls(Vec::new())));
+        assert!(real(&Anchor::Tls(vec![1])) && real(&Anchor::None));
     }
 
     #[test]
