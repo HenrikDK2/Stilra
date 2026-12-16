@@ -152,3 +152,33 @@ fn copy_waits_for_the_fence_and_starts_unfenced_after_the_timeout() {
         "the timed-out commit starts its copy without the producer wait"
     );
 }
+
+/// Once a commit passed its gate with the fence signaled, later write fences on the
+/// buffer are never waited on: the renderer sees a signaled acquire (and the copier, which
+/// follows `writes_dropped`, starts without the producer wait).
+#[test]
+fn fence_attached_after_the_gate_is_not_waited_on() {
+    let mut case = TreeCase::new();
+    let done = Timer::new().unwrap();
+    done.set(1).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    case.state.surfaces[0].dma.queue.front_mut().unwrap().fence =
+        Some(done.as_fd().try_clone_to_owned().unwrap());
+    case.state.ready_dma();
+
+    let surface = &case.state.surfaces[0];
+    assert!(
+        surface.dma.queue.is_empty() || surface.dma.queue.front().unwrap().fence.is_none(),
+        "the signaled gate fence is consumed"
+    );
+    let gpu = surface
+        .pending
+        .as_set()
+        .and_then(|buffer| buffer.data::<Image>())
+        .is_some_and(|image| image.map.is_none());
+    assert!(
+        !gpu || surface.dma.writes_dropped,
+        "a gated GPU buffer stops waiting"
+    );
+    assert!(!gpu || matches!(surface.shown_acquire(), ShownAcquire::Signaled));
+}

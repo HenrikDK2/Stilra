@@ -10,7 +10,7 @@ use crate::state::Surface;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
-use super::linux_dmabuf::Image;
+use super::linux_dmabuf::{Image, fence::gate_passed};
 use stilra_sys::dmabuf::{Access, import_sync_file};
 use stilra_sys_display::drm::syncobj::{PointState, SyncDevice, Timeline};
 use wayland_protocols::wp::linux_drm_syncobj::v1::server::{
@@ -244,9 +244,7 @@ impl Surface {
 
     pub(crate) fn shown_acquire(&self) -> ShownAcquire<BorrowedFd<'_>> {
         match self.sync.as_ref().map(|sync| &sync.shown) {
-            None | Some(ShownAcquire::Implicit) if self.dma.writes_dropped => {
-                ShownAcquire::Signaled
-            }
+            _ if self.dma.writes_dropped => ShownAcquire::Signaled,
             None | Some(ShownAcquire::Implicit) => ShownAcquire::Implicit,
             Some(ShownAcquire::Signaled) => ShownAcquire::Signaled,
             Some(ShownAcquire::Fence(fence)) => ShownAcquire::Fence(fence.as_fd()),
@@ -257,7 +255,11 @@ impl Surface {
     /// keep the shown buffer change nothing.
     pub(crate) fn show_acquire(&mut self, acquire: ShownAcquire<OwnedFd>) {
         if let Some(buffer) = self.pending.as_set() {
-            self.dma.writes_dropped = false;
+            // Gated GPU buffers are never waited on again, explicit or implicit.
+            self.dma.writes_dropped = buffer
+                .data::<Image>()
+                .is_some_and(|image| image.map.is_none())
+                && gate_passed();
 
             // Readers that only know implicit fences (the copier after the buffer leaves
             // a plane) then wait on the acquire fence too. Best effort, like

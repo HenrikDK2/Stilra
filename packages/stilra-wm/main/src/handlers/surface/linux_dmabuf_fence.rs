@@ -8,6 +8,7 @@ mod fallback;
 mod ready;
 
 use super::{Image, commit::Commit};
+pub(crate) use acquire::gate_passed;
 use acquire::{acquire_delay, fence_timeout, pending_acquire, test_acquire};
 
 use crate::handlers::linux_drm_syncobj::{Acquire, FenceWaiter, ShownAcquire};
@@ -181,7 +182,7 @@ impl State {
                         surface.dma.spare.take(),
                         &self.dma_poll,
                         self.render.gpu.as_ref(),
-                        true,
+                        !gate_passed(),
                     );
                 }
             }

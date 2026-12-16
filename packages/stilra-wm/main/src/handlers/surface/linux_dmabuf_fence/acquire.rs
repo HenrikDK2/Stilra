@@ -18,6 +18,14 @@ pub(super) fn test_acquire(poll: &Poll) -> io::Result<OwnedFd> {
     Ok(fd)
 }
 
+/// Once a GPU dma-buf commit passed its fence gate (signaled, dropped or none pending),
+/// nothing waits on the buffer's implicit fence again: a write fence a client attaches
+/// later is its own corruption, and must not stall the shared queue.
+pub(crate) fn gate_passed() -> bool {
+    // opt-switch: owner=lead since=2026-12-16
+    stilra_sys::opt!("gpu-implicit-fence")
+}
+
 /// The implicit write fence of a dma-buf, watched by `poll`, or `None`
 /// once its rendering finished.
 pub(super) fn pending_acquire(
