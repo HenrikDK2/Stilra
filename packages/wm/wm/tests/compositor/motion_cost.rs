@@ -1,7 +1,7 @@
 //! Main-thread CPU per pointer motion through the real device path, each followed by the
 //! product loop's tail (commits, prepare-draw, draw, flush), with windows open.
 //!
-//! `cargo test --release -p wm --test motion_cost -- --ignored --nocapture`
+//! `cargo test --release -p wm --test compositor motion_cost -- --ignored --nocapture`
 //!
 //! The fixture's clock is virtual and stands still here, so motion coalescing holds every
 //! motion after the first: the figure is the compositor's own per-event cost, not the
