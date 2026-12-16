@@ -8,11 +8,11 @@ Iterate: measure, fix the top cost, remeasure (median of 5 warm runs). Stop only
 
 ## Acceptance
 
-Cover the scope. Record benefits, uncertainty, regression coverage and why you stopped. Classify remaining costs as unavoidable, external, accepted or future. Never claim physical GPU gains from software rendering or fixtures.
+Cover the scope. Record benefits, uncertainty, regression coverage and why you stopped. Classify remaining costs as unavoidable, external, accepted or future. No physical GPU gains from software rendering or fixtures.
 
 ## Continuous optimization
 
-Keep requests active across reports. Audits converge after two consecutive complete audits of the unchanged target find nothing actionable; findings reset it. Respect stops and scope; report external blockers.
+Audits converge after two consecutive complete audits of the unchanged target find nothing actionable; findings reset it. Respect stops and scope; report external blockers.
 
 ## Optimization switches
 
@@ -24,7 +24,7 @@ Switches expire after 14 days (`just opt lint`, part of `just lint`): remove the
 
 ## Function iteration
 
-Prefer `just bench CRATE [FILTER]` for function-level work; `just stress` only for whole-system evidence and the per-batch confirmation. Keep warm edit-to-verdict under 5 s (small fixtures; image 3.8 s, font 4.6 s). `bench.run_pair(name, old, new)` keeps an `old_` copy in one bench binary. Two-revision mode caches its base.
+Prefer `just bench CRATE [FILTER]` for function-level work; `just stress` only for whole-system evidence and the per-batch confirmation. Keep warm edit-to-verdict under 5 s (image 3.8 s). `bench.run_pair(name, old, new)` keeps an `old_` copy in one bench binary. Two-revision mode caches its base.
 
 ## Compile cost
 
