@@ -44,7 +44,14 @@ impl From<bool> for Request {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    use std::fmt::Write as _;
+
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut text, byte| {
+            let _ = write!(text, "{byte:02x}");
+            text
+        })
 }
 
 pub struct ConnectorPlan {
@@ -118,6 +125,7 @@ impl ConnectorPlan {
     /// this compositor changed it; a re-plan reads the connector as we left it.
     pub fn inherit_previous(&mut self, old: &Self) {
         for setting in &mut self.settings {
+            // perf-ok: small fixed list (per-connector settings)
             if let Some(held) = old.settings.iter().find(|held| held.key == setting.key) {
                 setting.previous = held.previous;
             }

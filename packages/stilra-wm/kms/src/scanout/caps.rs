@@ -128,7 +128,8 @@ pub fn model(
         .filter(usable)
         .filter(|plane| kind(plane) == Some(OVERLAY) && zpos(plane) >= primary_zpos)
         .collect();
-    overlays.sort_by_key(|plane| (std::cmp::Reverse(zpos(plane)), plane.id));
+    // plane ids are unique, so the key is a total order
+    overlays.sort_unstable_by_key(|plane| (std::cmp::Reverse(zpos(plane)), plane.id));
     overlays.truncate(MAX_OVERLAYS);
 
     let mut kms_planes = vec![KmsPlane {
@@ -197,11 +198,13 @@ pub fn model(
 }
 
 fn format_list(formats: &[Format]) -> String {
+    use std::fmt::Write as _;
+
     let mut text = String::new();
 
     for format in formats {
         let fourcc = String::from_utf8_lossy(&format.fourcc);
-        text.push_str(&format!(" {fourcc}:{:#x}", format.modifier));
+        let _ = write!(text, " {fourcc}:{:#x}", format.modifier);
     }
 
     text

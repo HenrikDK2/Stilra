@@ -50,6 +50,7 @@ pub fn print(path: &Path, options: &Options) -> Result<()> {
         right = right.max(output.position.0 + output.logical_size().0);
     }
 
+    // perf-ok: stable order matters (outputs at equal positions keep config order)
     outputs.sort_by_key(|output| output.position);
     let mut x = 0;
 

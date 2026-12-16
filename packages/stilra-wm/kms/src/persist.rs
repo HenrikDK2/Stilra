@@ -2,6 +2,7 @@
 //! (`$XDG_STATE_HOME/stilra/monitors/<identity>`), never to the config, which may be
 //! read-only. `hdr = yes|no` still edits the `output NAME { }` block.
 use std::collections::HashSet;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use stilra_display::{MAX_STATE_BYTES, MonitorId, MonitorState};
@@ -96,7 +97,7 @@ fn set(text: &str, output: &str, name: &str, value: &str) -> String {
             format!("output {output}")
         };
 
-        out.push_str(&format!("{head} {{\n    {name} = {value}\n}}\n"));
+        let _ = writeln!(out, "{head} {{\n    {name} = {value}\n}}");
         return out;
     };
 
