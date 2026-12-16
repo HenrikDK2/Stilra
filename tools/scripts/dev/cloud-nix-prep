@@ -177,20 +177,27 @@ def github_sources(installable):
             continue  # fetchgit-based variants already use git.
 
         out = info["outputs"]["out"]
-        expected = out.get("path")
+        # Newer Nix omits the path of fixed-output outputs; env.out has it.
+        expected = out.get("path") or info.get("env", {}).get("out")
 
         if not expected:
             raise RuntimeError(f"unresolved output path for {info['name']}")
         if not expected.startswith("/nix/store/"):
             expected = "/nix/store/" + expected
-        paths.add(required_store_path(expected))
+        required_store_path(expected)
 
-        if store_valid(expected):
-            continue
+        if not store_valid(expected):
+            try:
+                add_from_git(
+                    attrs["owner"], attrs["repo"], attrs["rev"], info["name"], expected
+                )
+            except RuntimeError as err:
+                # A git checkout can differ from GitHub's archive (export-ignore,
+                # export-subst); a cache substitute may still cover such a source.
+                print(f"skipped {info['name']}: {err}", file=sys.stderr)
+                continue
 
-        add_from_git(
-            attrs["owner"], attrs["repo"], attrs["rev"], info["name"], expected
-        )
+        paths.add(expected)
     return paths
 
 
