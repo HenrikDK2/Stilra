@@ -42,6 +42,22 @@ def switch_names():
     return sorted({line.split("\t")[1] for line in out.splitlines() if "\t" in line})
 
 
+def pixels_applicable(paths):
+    """Whether the wm-pixels scenes can be affected by `paths` (no paths: whole tree).
+
+    Journey and test files, docs and tooling cannot change rendered pixels."""
+
+    def inert(path):
+        parts = Path(path).parts
+        return (
+            "tests" in parts
+            or parts[:1] in (("docs",), ("tools",))
+            or Path(path).suffix in (".md", ".py", ".sh")
+        )
+
+    return not paths or not all(inert(p) for p in paths)
+
+
 def steps(paths, pixels):
     out = subprocess.run(
         [str(ROOT / "tools/scripts/dev/stilra-dev"), "affected", *paths],
@@ -50,7 +66,9 @@ def steps(paths, pixels):
         check=True,
     ).stdout
     found = [shlex.split(line) for line in out.splitlines() if line.startswith("just ")]
-    if pixels:
+    if pixels and not pixels_applicable(paths):
+        print("opt-verify: wm-pixels not applicable to these paths; skipped")
+    elif pixels:
         found.append(["python3", "tools/scripts/checks/wm-pixels.py", "PIXEL_DIR"])
     return found
 
@@ -108,9 +126,18 @@ def main():
         if not run(command, []):
             print("opt-verify: fails with no switches on; not caused by an opt! switch")
             continue
+        if run(command, names):
+            print("opt-verify: failed once, passed on rerun; not attributed to any switch")
+            continue
         culprit = bisect(
             lambda subset, command=command: not run(command, subset), names
         )
+        if len(names) > 1 and culprit == names:
+            print(
+                "opt-verify: failure needs switches from several groups; "
+                f"no single culprit in {shlex.join(command)}"
+            )
+            continue
         print(f"opt-verify: culprit {','.join(culprit)} in {shlex.join(command)}")
     return status
 

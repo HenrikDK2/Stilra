@@ -27,6 +27,27 @@ class Bisect(unittest.TestCase):
         )
 
 
+class PixelsApplicable(unittest.TestCase):
+    def test_journey_and_docs_paths_are_not_applicable(self):
+        self.assertFalse(
+            opt_verify.pixels_applicable(
+                ["packages/stilra-wm/portal/tests/journey_portal_cast_stream.rs"]
+            )
+        )
+        self.assertFalse(opt_verify.pixels_applicable(["docs/a.md"]))
+
+    def test_wm_sources_and_empty_set_are_applicable(self):
+        self.assertTrue(
+            opt_verify.pixels_applicable(["packages/stilra-wm/kms/src/timing.rs"])
+        )
+        self.assertTrue(
+            opt_verify.pixels_applicable(
+                ["docs/a.md", "packages/stilra-wm/kms/src/timing.rs"]
+            )
+        )
+        self.assertTrue(opt_verify.pixels_applicable([]))
+
+
 class PixelEnv(unittest.TestCase):
     def test_derives_driver_from_cloud_env(self):
         env = opt_verify.pixel_env(
