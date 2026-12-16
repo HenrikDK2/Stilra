@@ -1,10 +1,6 @@
 use super::*;
 use crate::{Key, Size, metrics::stat_identity, tests::fixture};
-use std::{
-    fs,
-    os::{fd::AsFd, unix::process::CommandExt},
-    process::Command,
-};
+use std::{fs, os::fd::AsFd, process::Command};
 use stilra_app::{
     keymap as key,
     ui::{Scale, Shapes, Text, Theme, Widgets, widgets::ScrollWindow},
@@ -13,7 +9,9 @@ use stilra_app::{
 use stilra_test::KillOnDrop;
 
 fn child(name: &str) -> (KillOnDrop, Key) {
-    let child = KillOnDrop::spawn(Command::new("sleep").arg0(name).arg("30")).unwrap();
+    // A shell that stops itself keeps the long name in argv without relying on
+    // argv[0], which multicall coreutils builds reject.
+    let child = KillOnDrop::spawn(Command::new("sh").args(["-c", "kill -STOP $$", name])).unwrap();
     let stat = fs::read_to_string(format!("/proc/{}/stat", child.id())).unwrap();
     (child, stat_identity(&stat).unwrap().0)
 }
@@ -58,7 +56,8 @@ fn command_line_includes_the_last_long_argument() {
         dialog
             .lines
             .iter()
-            .any(|(label, value)| label == "Command line" && value == &format!("\"{name}\" 30"))
+            .any(|(label, value)| label == "Command line"
+                && value == &format!("sh -c \"kill -STOP $$\" \"{name}\""))
     );
     press(&mut app, 99);
     assert!(app.request.is_none());
