@@ -49,5 +49,7 @@ jobs:
         env:
           RUFF_CACHE_DIR: .target/ruff_cache
         run: tools/scripts/dev/stilra-dev check-python
+      - name: Check audited Nix source hashes
+        run: python3 nix/tests/audited_hashes.py
       - name: Check docs
         run: just check-docs

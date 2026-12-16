@@ -38,6 +38,7 @@ workspace-test-artifacts:
 
 # Fix spacing and Rust format in changed files, then check policy and scoped Clippy.
 lint:
+    @python3 nix/tests/audited_hashes.py
     cargo run -q --locked -p stilra-dev -- lint lint
 
 [private]
@@ -50,6 +51,7 @@ prepush:
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
+    @python3 nix/tests/audited_hashes.py
     @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev lint docs
 
 # Words left per capped docs page, fewest first; run before editing a capped page. Optional paths.
