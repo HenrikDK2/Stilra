@@ -87,9 +87,9 @@ fn application(
     };
     let mut label = inset(cell, padding, 16);
     if let Some(n) = count {
-        let count = format!("({n})");
-        let width =
-            (brush.text.measure(&count, BODY) + 4).min(label.width.saturating_sub(8).max(0));
+        let mut buffer = [0; 22];
+        let count = badge_text(n, &mut buffer);
+        let width = (brush.text.measure(count, BODY) + 4).min(label.width.saturating_sub(8).max(0));
         let text_width = brush
             .text
             .measure(process.display_name(), Style::new(14, 400));
@@ -100,7 +100,7 @@ fn application(
             width,
             label.height,
         );
-        brush.label_left(&count, BODY, badge, theme.text2);
+        brush.label_left(count, BODY, badge, theme.text2);
     }
     brush.label_left(
         process.display_name(),
@@ -109,4 +109,30 @@ fn application(
         theme.text1,
     );
     label
+}
+
+/// "(n)" in a stack buffer: the grouped-row badge needs no heap String.
+fn badge_text(mut n: usize, buffer: &mut [u8; 22]) -> &str {
+    let mut start = buffer.len() - 1;
+    buffer[start] = b')';
+    loop {
+        start -= 1;
+        buffer[start] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    start -= 1;
+    buffer[start] = b'(';
+    std::str::from_utf8(&buffer[start..]).unwrap_or_default()
+}
+
+#[cfg(test)]
+#[test]
+fn badge_text_matches_format() {
+    for n in [0, 7, 10, 99, 12_345, usize::MAX] {
+        let mut buffer = [0; 22];
+        assert_eq!(badge_text(n, &mut buffer), format!("({n})"));
+    }
 }

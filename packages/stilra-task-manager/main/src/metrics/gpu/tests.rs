@@ -103,3 +103,21 @@ fn amd_activity_checks_the_binary_layout_and_missing_sentinel() {
     write(&device, "gpu_metrics", bytes);
     assert!(sampler.cards(root.path())[0].engines.is_empty());
 }
+
+#[test]
+fn amd_clock_reads_the_selected_level_in_any_unit_case() {
+    let root = Sandbox::new("task-amd-clock");
+    let device = root.path();
+    for (data, expected) in [
+        ("0: 500Mhz\n1: 1800Mhz *\n", Some(1800.0)),
+        ("0: 96MHZ *\n", Some(96.0)),
+        ("0: 96 mhz *\n", Some(96.0)),
+        ("0: 96GHz *\n", None),
+        ("0: hz *\n", None),
+        ("0: 9é *\n", None),
+        ("0: 500Mhz\n", None),
+    ] {
+        write(device, "pp_dpm_sclk", data);
+        assert_eq!(amd::clock(device, "pp_dpm_sclk"), expected, "{data:?}");
+    }
+}

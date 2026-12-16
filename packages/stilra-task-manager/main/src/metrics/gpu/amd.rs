@@ -29,8 +29,11 @@ pub(super) fn clock(device: &Path, file: &str) -> Option<f64> {
     read(device, file)?.lines().find_map(|line| {
         let selected = line.trim_end().strip_suffix('*')?;
         let (_, level) = selected.split_once(':')?;
-        let speed = level.trim().to_ascii_lowercase();
-        Some(speed.strip_suffix("mhz")?.trim().parse::<u64>().ok()? as f64)
+        let speed = level.trim();
+        let split = speed.len().checked_sub(3)?;
+        let (number, unit) = (speed.get(..split)?, speed.get(split..)?);
+        unit.eq_ignore_ascii_case("mhz").then_some(())?;
+        Some(number.trim().parse::<u64>().ok()? as f64)
     })
 }
 
