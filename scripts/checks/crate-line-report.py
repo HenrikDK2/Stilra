@@ -45,14 +45,18 @@ def render(head, base):
         if now > target:
             note = "over target"
         target_text = f"{target} ({source})"
-        lines.append(f"| {name} | {now} | {before} | {shown} | {target_text} | {note} |")
+        lines.append(
+            f"| {name} | {now} | {before} | {shown} | {target_text} | {note} |"
+        )
     lines.append(
         f"| **Total** | {total_head} | {total_base} | {total_head - total_base:+d} | | |"
     )
     lines += [
         "",
-        "Advisory only: counts are raw `src/` lines, as in `check-guards`. "
-        "Base is the PR base SHA; the change is against it.",
+        (
+            "Advisory only: counts are raw `src/` lines, as in `check-guards`. "
+            "Base is the PR base SHA; the change is against it."
+        ),
         "",
     ]
     return "\n".join(lines)
@@ -69,7 +73,7 @@ def main():
 if __name__ == "__main__":
     try:
         text = main()
-    except Exception as error:  # non-blocking: report and succeed
+    except Exception as error:  # noqa: BLE001 non-blocking: report and succeed
         text = f"## Crate size (Rust src lines)\n\nUnavailable: {error}\n"
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:

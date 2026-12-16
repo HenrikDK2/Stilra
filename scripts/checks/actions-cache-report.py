@@ -56,8 +56,10 @@ def render(rows):
         lines.append(f"| `{name}` | {entries} | {gib(size)} |")
     lines += [
         "",
-        f"Total: {len(rows)} entries, {gib(total)} of {gib(LIMIT_BYTES)} limit "
-        f"({100 * total / LIMIT_BYTES:.1f}%).",
+        (
+            f"Total: {len(rows)} entries, {gib(total)} of {gib(LIMIT_BYTES)} limit "
+            f"({100 * total / LIMIT_BYTES:.1f}%)."
+        ),
         "",
     ]
     return "\n".join(lines)
@@ -71,7 +73,7 @@ def main():
 if __name__ == "__main__":
     try:
         text = main()
-    except Exception as error:  # non-blocking: report and succeed
+    except Exception as error:  # noqa: BLE001 non-blocking: report and succeed
         text = f"## Actions cache usage\n\nUnavailable: {error}\n"
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:

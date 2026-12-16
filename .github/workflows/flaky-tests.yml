@@ -23,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
+          # Scheduled runs test the dev head, where races surface before PR CI; dispatches test the selected ref.
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
           persist-credentials: false
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Build unit test binaries
