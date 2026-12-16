@@ -1,5 +1,5 @@
 //! Exercise both sides of the lock with private content under the prompt.
-use stilra_journey::{Control, Meta, Options, frame, lockgreet};
+use stilra_journey::{Control, Desktop, Meta, Options, frame, lockgreet};
 
 const LOCK_TRANSITION: Meta = Meta {
     name: "lock_transition",
@@ -20,6 +20,7 @@ fn lock_transition() {
     let options = Options {
         size: (640, 552),
         config: "output {\n scale = 1.15\n}\n".into(),
+        desktop: Desktop::Own("measures the fade over the case's own solid blue wallpaper"),
         animations: true,
         outputs: 2,
         ..Options::default()
@@ -102,6 +103,7 @@ fn lock_interruption() {
     let options = Options {
         size: (640, 552),
         config: "animations {\n enabled = yes\n open = linear 1s\n close = linear 1s\n}\n".into(),
+        desktop: Desktop::Own("measures the fade over the case's own solid blue wallpaper"),
         ..Options::default()
     };
     stilra_journey::run(&LOCK_INTERRUPTION, options, |journey| {

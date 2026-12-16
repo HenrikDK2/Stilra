@@ -55,10 +55,10 @@ fn panel_calendar() {
         let open = journey.until_frame("the calendar", |f| {
             frame::max_difference(f, &closed, CALENDAR) > 40
         });
-        assert!(
-            frame::max_difference(&open, &closed, GAP) <= 12,
-            "the calendar leaves the rail gap alone"
-        );
+        // The calendar's shadow falls on the wallpaper beside it: 12 over the old flat dark
+        // backdrop, scaled to the photo's brighter blue (peak 52 against 30) is 21.
+        let gap = frame::max_difference(&open, &closed, GAP);
+        assert!(gap <= 24, "the calendar leaves the rail gap alone: {gap}");
 
         // The next arrow moves a month on, the previous arrow back.
         click(journey, NEXT, BUTTON_LEFT);

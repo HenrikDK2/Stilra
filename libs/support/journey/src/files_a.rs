@@ -270,6 +270,22 @@ pub fn same(before: &Frame, rect: Rect, after: &Frame, shifted: Rect) -> bool {
         .eq(after.pixels(shifted).map(|(_, _, p)| p))
 }
 
+/// Whether `rect` of `before` and `shifted` of `after` match within `tolerance` per channel:
+/// for rows over the photo wallpaper, whose backdrop differs a little from row to row.
+pub fn same_within(
+    before: &Frame,
+    rect: Rect,
+    after: &Frame,
+    shifted: Rect,
+    tolerance: u8,
+) -> bool {
+    before
+        .pixels(rect)
+        .map(|(_, _, p)| p)
+        .zip(after.pixels(shifted).map(|(_, _, p)| p))
+        .all(|(a, b)| frame::distance(a, b) <= tolerance)
+}
+
 /// A 24x24 solid-colour PNG, what the viewer cases open.
 pub fn png([r, g, b]: [u8; 3]) -> Vec<u8> {
     crate::files_b::solid_png(u32::from_be_bytes([0, r, g, b]))

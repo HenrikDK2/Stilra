@@ -145,6 +145,18 @@ fn inspect_menu() {
             let folder = journey.home().join("Pics");
             std::fs::create_dir_all(&folder).expect("folder");
             std::fs::write(folder.join("A.png"), solid_png(0xeb15a1)).expect("image");
+            // The harness hides the host's applications, so the case installs the two
+            // handlers its submenu lists.
+            let data = std::env::var_os("XDG_DATA_HOME").expect("case data home");
+            let apps = std::path::Path::new(&data).join("applications");
+            std::fs::create_dir_all(&apps).expect("applications dir");
+            for name in ["Viewer One", "Viewer Two"] {
+                let entry = format!(
+                    "[Desktop Entry]\nType=Application\nName={name}\nExec=true %f\nMimeType=image/png;\n"
+                );
+                let file = format!("{}.desktop", name.to_lowercase().replace(' ', "-"));
+                std::fs::write(apps.join(file), entry).expect("desktop entry");
+            }
             let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
             files_a::until_logged(journey, app, "files-idle");
             journey.pointer_to(120.0, 380.0);

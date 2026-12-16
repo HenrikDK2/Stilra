@@ -6,6 +6,8 @@ packages/stilra-files/main/tests/journey_scroll.rs
 packages/stilra-image-viewer/main/tests/journey_resize.rs
 # lock background: the lock paints the case's own wallpaper config / handed image
 packages/stilra-lock/main/tests/journey_background.rs
+# lock fade: measured over the case's own solid blue wallpaper
+packages/stilra-lock/main/tests/journey_transition.rs
 # notification actions: finds the toast against a uniform backdrop
 packages/stilra-notifications/main/tests/journey_actions.rs
 # wallpaper handoff: the case runs, publishes from and restarts the wallpaper itself

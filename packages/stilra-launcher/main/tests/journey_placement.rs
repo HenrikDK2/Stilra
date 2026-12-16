@@ -1,6 +1,6 @@
 //! Seek opens a quarter down the output, answers arithmetic, and Escape dismisses it.
 
-use stilra_journey::{Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Frame, Journey, Meta, Options, frame};
 
 const SEEK_PLACEMENT: Meta = Meta {
     name: "seek_placement",
@@ -40,7 +40,6 @@ fn seek_placement() {
         Options::default(),
         |journey: &mut Journey| {
             let before = journey.frame();
-            let background = pixel(&before, (before.width as i32 / 2, 8));
             let seek = journey.launch(env!("CARGO_BIN_EXE_stilra-seek"), &[]);
             let (left, top) = position(&before, (0, 0));
             let (right, _) = position(&before, (CARD.0, 0));
@@ -60,7 +59,7 @@ fn seek_placement() {
             for (x, y) in [(left + 8, top + 36), (right - 8, top + 36)] {
                 assert_ne!(
                     pixel(&opened, (x, y)),
-                    background,
+                    pixel(&before, (x, y)),
                     "the card covers ({x}, {y})"
                 );
             }
@@ -68,12 +67,12 @@ fn seek_placement() {
             let middle = opened.width as i32 / 2;
             assert_eq!(
                 pixel(&opened, (middle, top - 8)),
-                background,
+                pixel(&before, (middle, top - 8)),
                 "nothing drawn above the card"
             );
             assert_ne!(
                 pixel(&opened, (middle, top + 3)),
-                background,
+                pixel(&before, (middle, top + 3)),
                 "the card starts at its top"
             );
 
@@ -100,7 +99,7 @@ fn seek_placement() {
                 frame::max_difference(frame, &before, card) <= 2
             });
             assert!(
-                after.uniform([left, top, CARD.0, CARD.1], background, 2),
+                frame::max_difference(&after, &before, [left, top, CARD.0, CARD.1]) <= 2,
                 "no mark left"
             );
         },

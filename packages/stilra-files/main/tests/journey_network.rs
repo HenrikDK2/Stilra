@@ -213,7 +213,9 @@ fn sidebar_network() {
                 && f.count(label, frame::rgb(0xeceef2), 32) > 20
                 && f.count([x + 56, y + 322, 84, 24], frame::rgb(0xeceef2), 40) > 30
         });
-        assert!(!files_a::same(&expanded, label, &expanded, shifted));
+        assert!(!files_a::same_within(
+            &expanded, label, &expanded, shifted, 12
+        ));
         // The narrow label fits before the right margin with no trailing word.
         let ink = frame::rgb(0xeceef2);
         assert!(expanded.count([x + 56, y + 188, 54, 24], ink, 40) > 30);
@@ -221,7 +223,7 @@ fn sidebar_network() {
         journey.shot("narrow-sidebar");
         files_a::click(journey, x + 70, y + 172);
         journey.until_frame("Network folds independently of Bookmarks", |f| {
-            files_a::same(&expanded, label, f, shifted)
+            files_a::same_within(&expanded, label, f, shifted, 12)
         });
         journey.shot("network-folded");
 
