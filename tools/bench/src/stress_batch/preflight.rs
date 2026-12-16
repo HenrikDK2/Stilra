@@ -2,7 +2,6 @@
 //! profiler writes `opt_switches` counters and one quick run yields CPU, lag and PSS data.
 
 use super::cause;
-use super::report;
 use crate::stress_compare::first_capture;
 use std::fs;
 use std::path::Path;
@@ -73,8 +72,8 @@ pub fn inspect(run: &Path, finished: bool) -> Findings {
         ..Findings::default()
     };
     if let Ok(Some((path, data))) = first_capture(run) {
-        found.counters = report::hits(&path, &[]).0;
-        let has = |p, k| report::value(&data, p, k).is_some();
+        found.counters = super::batch::hits(&path, &[]).0;
+        let has = |p, k| super::metrics::value(&data, p, k).is_some();
         found.metrics = Metrics {
             cpu: has("wm+panel", "cpu_s"),
             lag: has("wm", "lag_p95_ms"),

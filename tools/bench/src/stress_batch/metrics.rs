@@ -1,0 +1,150 @@
+//! Metrics a batch reports per process, and steady-state values read from a capture.
+
+use super::stats::median;
+use crate::common::json::Json;
+use crate::stress_compare::Rows;
+use std::fs;
+use std::path::Path;
+
+/// Selectable primary metrics: name, process, key, label. `wm+panel` is the session total.
+pub const PRIMARY: &[(&str, &str, &str, &str)] = &[
+    ("cpu-s", "wm+panel", "cpu_s", "wm+panel CPU s"),
+    ("cpu-s", "wm", "cpu_s", "wm CPU s"),
+    ("cpu-s", "panel", "cpu_s", "panel CPU s"),
+    (
+        "instructions",
+        "wm+panel",
+        "instructions_g",
+        "wm+panel G instructions (user, perf)",
+    ),
+    ("instructions", "wm", "instructions_g", "wm G instructions"),
+    (
+        "instructions",
+        "panel",
+        "instructions_g",
+        "panel G instructions",
+    ),
+    ("cpu-per-frame", "wm", "cpu_ms_per_frame", "wm CPU ms/frame"),
+    (
+        "cpu-per-frame",
+        "panel",
+        "cpu_ms_per_frame",
+        "panel CPU ms/frame",
+    ),
+    (
+        "cpu-per-commit",
+        "wm",
+        "cpu_ms_per_commit",
+        "wm CPU ms/commit",
+    ),
+    (
+        "cpu-per-commit",
+        "panel",
+        "cpu_ms_per_commit",
+        "panel CPU ms/commit",
+    ),
+];
+
+/// Veto metrics, always reported: the worst phase as before, plus the steady-state median.
+const VETO: &[(&str, &str, &str)] = &[
+    ("wm", "lag_p95_ms", "wm input lag p95 ms (worst phase)"),
+    ("wm", "lag_steady_ms", "wm input lag p95 ms (steady median)"),
+    ("wm", "pss_mib", "wm PSS MiB (worst phase)"),
+    ("wm", "pss_steady_mib", "wm PSS MiB (steady median)"),
+    ("wm", "rss_steady_mib", "wm RSS MiB (steady median)"),
+];
+
+pub type Metric = (&'static str, &'static str, &'static str);
+
+pub fn metrics(metric: &str) -> Vec<Metric> {
+    PRIMARY
+        .iter()
+        .filter(|(m, ..)| *m == metric)
+        .map(|(_, p, k, l)| (*p, *k, *l))
+        .chain(VETO.iter().copied())
+        .collect()
+}
+
+pub fn value(data: &Rows, process: &str, key: &str) -> Option<f64> {
+    let get = |p: &str| {
+        data.get(&(p.to_owned(), "all".to_owned()))
+            .and_then(|m| m.get(key))
+            .copied()
+    };
+    if process == "wm+panel" {
+        get("wm").zip(get("panel")).map(|(a, b)| a + b)
+    } else {
+        get(process)
+    }
+}
+
+/// Add wm steady-state values to the `all` row: the median over the phases after the first
+/// (warm-up, when there are at least three) of end PSS, end RSS and lag p95.
+pub fn add_steady(rows: &mut Rows, capture: &Path) {
+    let text = fs::read_to_string(capture.join("stress.phases.json")).unwrap_or_default();
+    let Ok(json) = Json::parse(&text) else { return };
+    let phases = json.get("phases").items();
+    let skip = usize::from(phases.len() >= 3);
+    let (mut pss, mut rss, mut lag) = (Vec::new(), Vec::new(), Vec::new());
+    for phase in &phases[skip.min(phases.len())..] {
+        let name = phase.get("name").as_str().unwrap_or("").to_owned();
+        let row = rows.get(&("wm".to_owned(), name));
+        pss.extend(row.and_then(|m| m.get("pss_mib")).copied());
+        lag.extend(row.and_then(|m| m.get("lag_p95_ms")).copied());
+        rss.extend(
+            phase
+                .get("after")
+                .get("rss_kib")
+                .as_f64()
+                .map(|k| k / 1024.0),
+        );
+    }
+    let entry = rows.entry(("wm".into(), "all".into())).or_default();
+    for (key, values) in [
+        ("pss_steady_mib", pss),
+        ("rss_steady_mib", rss),
+        ("lag_steady_ms", lag),
+    ] {
+        if !values.is_empty() {
+            entry.insert(key, median(&values));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn steady_values_skip_the_warm_up_phase() {
+        let dir = std::env::temp_dir().join(format!("steady-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let phase = |n: &str, rss: u32| {
+            format!(
+                "{{\"name\":\"{n}\",\"after\":{{\"rss_kib\":{}}}}}",
+                rss * 1024
+            )
+        };
+        fs::write(
+            dir.join("stress.phases.json"),
+            format!(
+                "{{\"phases\":[{},{},{},{}]}}",
+                phase("spawn", 900),
+                phase("a", 300),
+                phase("b", 320),
+                phase("c", 310)
+            ),
+        )
+        .unwrap();
+        let mut rows = Rows::new();
+        for (name, pss) in [("spawn", 800.0), ("a", 400.0), ("b", 420.0), ("c", 410.0)] {
+            rows.insert(("wm".into(), name.into()), [("pss_mib", pss)].into());
+        }
+        add_steady(&mut rows, &dir);
+        let all = &rows[&("wm".to_owned(), "all".to_owned())];
+        assert_eq!(all["pss_steady_mib"], 410.0);
+        assert_eq!(all["rss_steady_mib"], 310.0);
+        assert!(!all.contains_key("lag_steady_ms"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

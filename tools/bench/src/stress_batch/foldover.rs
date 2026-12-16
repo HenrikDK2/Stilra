@@ -2,7 +2,7 @@
 //! two-factor interactions. The extra runs join the first batch's directory so one report covers
 //! both halves.
 
-use super::design::{Run, shuffle};
+use super::design::{Run, run_json, shuffle};
 use crate::common::Result;
 use crate::common::json::Json;
 use std::fs;
@@ -15,6 +15,7 @@ pub fn rows(runs: &[Run], seed: u64) -> Vec<Run> {
         mirrored.push(Run {
             on: run.on.iter().map(|v| !v).collect(),
             center: false,
+            pair: None,
         });
     }
     shuffle(&mut mirrored, seed ^ 0xF01D);
@@ -22,8 +23,8 @@ pub fn rows(runs: &[Run], seed: u64) -> Vec<Run> {
 }
 
 /// Move `extra`'s `run-NNN` directories behind the `planned` runs of `dir` and append their
-/// rows to `design.json` (`foldover_from` records where the mirror half starts).
-pub fn merge(dir: &Path, extra: &Path, rows: &[Run], planned: usize) -> Result<()> {
+/// rows to `design.json`.
+pub fn append(dir: &Path, extra: &Path, rows: &[Run], planned: usize) -> Result<()> {
     for i in 0..rows.len() {
         let from = extra.join(format!("run-{:03}", i + 1));
         if from.is_dir() {
@@ -31,27 +32,34 @@ pub fn merge(dir: &Path, extra: &Path, rows: &[Run], planned: usize) -> Result<(
                 .map_err(|e| format!("move {}: {e}", from.display()))?;
         }
     }
+    edit(dir, |fields| {
+        for (key, value) in fields.iter_mut() {
+            if key == "runs"
+                && let Json::Arr(list) = value
+            {
+                list.extend(rows.iter().map(run_json));
+            }
+        }
+    })
+}
+
+/// Rewrite `design.json` after `change` edits its top-level fields.
+pub fn edit(dir: &Path, change: impl FnOnce(&mut Vec<(String, Json)>)) -> Result<()> {
     let path = dir.join("design.json");
     let text = fs::read_to_string(&path).map_err(|e| format!("design.json: {e}"))?;
     let Json::Obj(mut fields) = Json::parse(&text)? else {
         return Err("design.json is not an object".into());
     };
-    for (key, value) in &mut fields {
-        if key == "runs" {
-            let Json::Arr(list) = value else { continue };
-            list.extend(rows.iter().map(|r| {
-                Json::Obj(vec![
-                    ("center".into(), Json::Bool(false)),
-                    (
-                        "on".into(),
-                        Json::Arr(r.on.iter().map(|v| Json::Bool(*v)).collect()),
-                    ),
-                ])
-            }));
-        }
-    }
-    fields.push(("foldover_from".into(), Json::Num(planned as f64)));
+    change(&mut fields);
     fs::write(&path, Json::Obj(fields).write()).map_err(|e| e.to_string())
+}
+
+/// `append` for the mirror half; `foldover_from` records where it starts.
+pub fn merge(dir: &Path, extra: &Path, rows: &[Run], planned: usize) -> Result<()> {
+    append(dir, extra, rows, planned)?;
+    edit(dir, |fields| {
+        fields.push(("foldover_from".into(), Json::Num(planned as f64)));
+    })
 }
 
 #[cfg(test)]

@@ -1,6 +1,8 @@
 //! Per-switch effects from a finished batch: mean(on) - mean(off) with SE = sigma * sqrt(1/n_on + 1/n_off).
 //! For a balanced design that is 2 sigma / sqrt(R). Every metric is lower-is-better.
 
+use super::stats::Est;
+
 /// One finished run: switch states, whether it is an all-off center run, and the metric value.
 pub struct Obs {
     pub on: Vec<bool>,
@@ -12,6 +14,18 @@ pub struct Effect {
     pub effect: f64,
     pub se: f64,
     pub off_mean: f64,
+    /// Degrees of freedom of the noise estimate behind `se`.
+    pub df: f64,
+}
+
+impl Effect {
+    pub fn est(&self) -> Est {
+        Est {
+            value: self.effect,
+            se: self.se,
+            df: self.df,
+        }
+    }
 }
 
 fn mean(values: &[f64]) -> f64 {
@@ -23,15 +37,20 @@ fn sd(values: &[f64]) -> f64 {
     (values.iter().map(|v| (v - m).powi(2)).sum::<f64>() / (values.len() as f64 - 1.0)).sqrt()
 }
 
-/// Run-to-run sigma: the all-off center runs when there are three or more, otherwise every
-/// run together (larger, so it never claims a gain that noise could explain).
-pub fn sigma(obs: &[Obs]) -> f64 {
+/// Run-to-run sigma and its degrees of freedom: the all-off center runs when there are three or
+/// more, otherwise every run together (larger, so it never claims a gain that noise could explain).
+pub fn sigma_df(obs: &[Obs]) -> (f64, f64) {
     let centers: Vec<f64> = obs.iter().filter(|o| o.center).map(|o| o.value).collect();
     if centers.len() >= 3 {
-        sd(&centers)
+        (sd(&centers), centers.len() as f64 - 1.0)
     } else {
-        sd(&obs.iter().map(|o| o.value).collect::<Vec<_>>())
+        let all: Vec<f64> = obs.iter().map(|o| o.value).collect();
+        (sd(&all), all.len() as f64 - 1.0)
     }
+}
+
+pub fn sigma(obs: &[Obs]) -> f64 {
+    sigma_df(obs).0
 }
 
 /// Effect of `switch`. Center runs join the off side only when `centers_off` (one-factor designs).
@@ -47,27 +66,18 @@ pub fn effect(obs: &[Obs], switch: usize, centers_off: bool) -> Option<Effect> {
     if on.is_empty() || off.is_empty() || obs.len() < 3 {
         return None;
     }
-    let s = sigma(obs);
+    let (s, df) = sigma_df(obs);
     Some(Effect {
         effect: mean(&on) - mean(&off),
         se: s * (1.0 / on.len() as f64 + 1.0 / off.len() as f64).sqrt(),
         off_mean: mean(&off),
+        df,
     })
-}
-
-/// gain / regression beyond 2 SE and at least 1% of the off mean, else neutral.
-pub fn verdict(effect_row: &Effect) -> &'static str {
-    let big = effect_row.effect.abs() > 2.0 * effect_row.se
-        && effect_row.effect.abs() >= 0.01 * effect_row.off_mean.abs();
-    match (big, effect_row.effect < 0.0) {
-        (false, _) => "neutral",
-        (true, true) => "gain",
-        (true, false) => "regression",
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::tier::{Tier, classify};
     use super::*;
 
     fn obs(on: &[bool], center: bool, value: f64) -> Obs {
@@ -97,8 +107,16 @@ mod tests {
         }
         let e = effect(&all, 0, false).unwrap();
         assert!((e.effect + 10.0).abs() < 0.5, "{}", e.effect);
-        assert_eq!(verdict(&e), "gain");
-        assert_eq!(verdict(&effect(&all, 1, false).unwrap()), "neutral");
+        assert_eq!(
+            classify(e.effect, e.se, e.effect / e.off_mean, false, None),
+            Tier::Gain
+        );
+        let other = effect(&all, 1, false).unwrap();
+        let rel = other.effect / other.off_mean;
+        assert_eq!(
+            classify(other.effect, other.se, rel, false, None),
+            Tier::Neutral
+        );
     }
 
     #[test]
@@ -109,7 +127,11 @@ mod tests {
             .enumerate()
             .map(|(i, v)| obs(&[i % 2 == 0], false, *v))
             .collect();
-        assert_eq!(verdict(&effect(&all, 0, false).unwrap()), "neutral");
+        let e = effect(&all, 0, false).unwrap();
+        assert_eq!(
+            classify(e.effect, e.se, e.effect / e.off_mean, false, None),
+            Tier::Neutral
+        );
         assert!(effect(&all[..2], 0, false).is_none());
     }
 }

@@ -4,6 +4,13 @@
 //! `stress-batch --analyze RESULTS_DIR` redoes the report of a finished batch.
 
 mod alias;
+mod tier;
+mod stats;
+mod pair;
+mod metrics;
+mod cells;
+mod batch;
+mod adaptive;
 mod analyze;
 mod cause;
 mod design;
@@ -19,7 +26,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, ExitCode, Stdio};
 
-const USAGE: &str = "usage: stilra-bench stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|cpu-per-frame|cpu-per-commit|instructions] [--lane NAME] [--seed N] [--no-preflight] [-- STRESS_ARGS...] | --analyze RESULTS_DIR [--metric M]";
+const USAGE: &str = "usage: stilra-bench stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--target-se PCT] [--max-runs N] [--max-minutes M] [--metric cpu-s|cpu-per-frame|cpu-per-commit|instructions] [--lane NAME] [--seed N] [--no-preflight] [-- STRESS_ARGS...] | --analyze RESULTS_DIR [--metric M]";
 
 struct Options {
     reference: String,
@@ -31,6 +38,9 @@ struct Options {
     seed: u64,
     auto_foldover: bool,
     preflight: bool,
+    target_se: f64,
+    max_runs: usize,
+    max_minutes: f64,
     stress_args: Vec<String>,
 }
 
@@ -45,6 +55,9 @@ fn parse(args: &[String]) -> Result<Options> {
         seed: 1,
         auto_foldover: false,
         preflight: true,
+        target_se: 3.0,
+        max_runs: 64,
+        max_minutes: 90.0,
         stress_args: Vec::new(),
     };
     let mut rest = args.iter();
@@ -75,12 +88,19 @@ fn parse(args: &[String]) -> Result<Options> {
             }
             "--metric" => {
                 o.metric = value()?;
-                if !report::PRIMARY.iter().any(|(m, ..)| *m == o.metric) {
+                if !metrics::PRIMARY.iter().any(|(m, ..)| *m == o.metric) {
                     return Err(format!("unknown metric {:?}\n{USAGE}", o.metric));
                 }
             }
             "--auto-foldover" => o.auto_foldover = true,
             "--no-preflight" => o.preflight = false,
+            "--target-se" => {
+                o.target_se = value()?.parse().ok().filter(|n| *n >= 0.0).ok_or(USAGE)?;
+            }
+            "--max-runs" => o.max_runs = value()?.parse().map_err(|_| USAGE)?,
+            "--max-minutes" => {
+                o.max_minutes = value()?.parse().ok().filter(|n| *n > 0.0).ok_or(USAGE)?;
+            }
             "--lane" => o.lane = value()?,
             "--seed" => o.seed = value()?.parse().map_err(|_| USAGE)?,
             "--" => {
@@ -122,15 +142,7 @@ fn design_json(options: &Options, runs: &[design::Run]) -> Json {
         Kind::Foldover => "foldover",
         Kind::Ofat => "ofat",
     };
-    let rows = runs.iter().map(|r| {
-        Json::Obj(vec![
-            ("center".into(), Json::Bool(r.center)),
-            (
-                "on".into(),
-                Json::Arr(r.on.iter().map(|v| Json::Bool(*v)).collect()),
-            ),
-        ])
-    });
+    let rows = runs.iter().map(design::run_json);
     Json::Obj(vec![
         ("design".into(), Json::Str(kind.into())),
         ("seed".into(), Json::Num(options.seed as f64)),
@@ -159,6 +171,7 @@ fn run_inner(args: &[String]) -> Result<()> {
     }
     println!("stress-batch: {} runs on lane {}", runs.len(), o.lane);
     let (dir, mut status) = execute(&o, &runs)?;
+    let mut used = runs.len();
     fs::write(dir.join("design.json"), design_json(&o, &runs).write())
         .map_err(|e| e.to_string())?;
     if o.auto_foldover && o.kind == Kind::Pb && status.success() {
@@ -173,8 +186,12 @@ fn run_inner(args: &[String]) -> Result<()> {
             let mirror = foldover::rows(&runs, o.seed);
             let (extra, second) = execute(&o, &mirror)?;
             foldover::merge(&dir, &extra, &mirror, runs.len())?;
+            used += mirror.len();
             status = second;
         }
+    }
+    if o.target_se > 0.0 && status.success() {
+        status = refine(&o, &dir, used)?;
     }
     report::write(&dir, None)?;
     if status.success() {
@@ -183,6 +200,66 @@ fn run_inner(args: &[String]) -> Result<()> {
         Err(format!(
             "some runs failed ({status}); report covers the finished runs"
         ))
+    }
+}
+
+/// Adaptive stage: ABBA blocks for switches within reach until resolved or the budget is spent.
+fn refine(o: &Options, dir: &std::path::Path, mut used: usize) -> Result<std::process::ExitStatus> {
+    let budget = adaptive::Budget {
+        max_runs: o.max_runs,
+        max_secs: o.max_minutes * 60.0,
+    };
+    let started = std::time::Instant::now();
+    let mut status = None;
+    for round in 0.. {
+        let reach = report::in_reach(dir, o.target_se / 100.0)?;
+        let picked = adaptive::plan(&reach, used, started.elapsed().as_secs_f64(), budget);
+        if picked.is_empty() {
+            let why = if reach.is_empty() {
+                "all effects resolved"
+            } else {
+                "budget spent"
+            };
+            println!("adaptive: {why} after {round} rounds");
+            break;
+        }
+        let names: Vec<&str> = picked.iter().map(|s| o.names[*s].as_str()).collect();
+        println!(
+            "adaptive: round {} ABBA blocks for {}",
+            round + 1,
+            names.join(", ")
+        );
+        let rows: Vec<design::Run> = picked
+            .iter()
+            .flat_map(|s| pair::abba(*s, round, o.names.len()))
+            .collect();
+        let (extra, run_status) = execute(o, &rows)?;
+        foldover::append(dir, &extra, &rows, used)?;
+        used += rows.len();
+        let done = run_status.success();
+        status = Some(run_status);
+        if !done {
+            break;
+        }
+    }
+    let elapsed = started.elapsed().as_secs_f64();
+    println!(
+        "adaptive budget: {used} of {} runs, {:.0} of {:.0} s, target SE {}%",
+        o.max_runs, elapsed, budget.max_secs, o.target_se
+    );
+    foldover::edit(dir, |fields| {
+        fields.push((
+            "budget".into(),
+            Json::Obj(vec![
+                ("target_se".into(), Json::Num(o.target_se / 100.0)),
+                ("max_runs".into(), Json::Num(o.max_runs as f64)),
+                ("elapsed_s".into(), Json::Num(elapsed)),
+            ]),
+        ));
+    })?;
+    match status {
+        Some(s) => Ok(s),
+        None => Command::new("true").status().map_err(|e| e.to_string()),
     }
 }
 

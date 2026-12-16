@@ -3,6 +3,8 @@
 //! A design is rows of switch states; every row is one stress run. Each wave adds one all-off
 //! center run so drift between waves stays visible.
 
+use crate::common::json::Json;
+
 /// Cyclic first rows of the Plackett-Burman designs that are not powers of two.
 const CYCLIC: &[(usize, &str)] = &[
     (12, "++-+++---+-"),
@@ -17,11 +19,13 @@ pub enum Kind {
     Ofat,
 }
 
-/// One run: which switches are on, and whether it is the all-off center run.
+/// One run: which switches are on, whether it is the all-off center run, and the
+/// `(switch, block)` of the ABBA block it belongs to (paired runs only).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
     pub on: Vec<bool>,
     pub center: bool,
+    pub pair: Option<(usize, usize)>,
 }
 
 /// Run count of the smallest PB design with a column per switch.
@@ -116,16 +120,36 @@ pub fn build(kind: Kind, switches: usize, waves: usize, seed: u64) -> Result<Vec
             .map(|on| Run {
                 on: on.clone(),
                 center: false,
+                pair: None,
             })
             .collect();
         chunk.push(Run {
             on: vec![false; switches],
             center: true,
+            pair: None,
         });
         shuffle(&mut chunk, seed.wrapping_add(wave as u64 * 0x9E37_79B9));
         runs.extend(chunk);
     }
     Ok(runs)
+}
+
+/// A run as a `design.json` row.
+pub fn run_json(run: &Run) -> Json {
+    let mut row = vec![
+        ("center".into(), Json::Bool(run.center)),
+        (
+            "on".into(),
+            Json::Arr(run.on.iter().map(|v| Json::Bool(*v)).collect()),
+        ),
+    ];
+    if let Some((switch, block)) = run.pair {
+        row.push((
+            "pair".into(),
+            Json::Arr(vec![Json::Num(switch as f64), Json::Num(block as f64)]),
+        ));
+    }
+    Json::Obj(row)
 }
 
 /// `STILRA_OPT` text: `none` plus each switch that is on.
@@ -177,7 +201,8 @@ mod tests {
                 &names,
                 &Run {
                     on: vec![true, false, true],
-                    center: false
+                    center: false,
+                    pair: None
                 }
             ),
             "none,a,c"
@@ -187,7 +212,8 @@ mod tests {
                 &names,
                 &Run {
                     on: vec![false; 3],
-                    center: true
+                    center: true,
+                    pair: None
                 }
             ),
             "none"
