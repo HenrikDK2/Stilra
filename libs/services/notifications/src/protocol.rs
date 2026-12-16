@@ -86,13 +86,23 @@ impl Notifications {
         let keeps = resident || matches!(hints.get("value"), Some(Value::I32(0..=100)));
         let (deadline, lifetime) = self.expiration(*timeout, urgency, popup, keeps);
 
+        let names_path = ["image-path", "image_path", "sound-file"]
+            .iter()
+            .filter_map(|hint| match hints.get(hint) {
+                Some(Value::String(value)) => Some(value.as_str()),
+                _ => None,
+            })
+            .chain([icon.as_ref()])
+            .any(|value| crate::local_path(value).is_some());
+        let files = names_path && self.peers.may_name_files(&owner);
+
         let sound = if self.policy.sound
             && popup
             && previous.is_none()
             && !self.policy.mute.iter().any(|entry| entry == identity)
             && !matches!(hints.get("suppress-sound"), Some(Value::Bool(true)))
         {
-            crate::Sound::from_hints(&hints)
+            crate::Sound::from_hints(&hints, files)
         } else {
             None
         };
@@ -106,7 +116,7 @@ impl Notifications {
             body_spans,
             actions: parse_actions(actions),
             urgency,
-            image: Image::from_hints(&hints, icon),
+            image: Image::from_hints(&hints, icon, files),
             progress: match hints.get("value") {
                 Some(Value::I32(value @ 0..=100)) => Some(*value as u8),
                 _ => None,

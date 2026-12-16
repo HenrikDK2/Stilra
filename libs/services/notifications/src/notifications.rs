@@ -152,6 +152,7 @@ pub struct Notifications {
     held_since: Option<Instant>,
     pub(crate) privacy_held: bool,
     pub(crate) policy: crate::Policy,
+    pub(crate) peers: crate::Peers,
 }
 
 impl Notifications {
