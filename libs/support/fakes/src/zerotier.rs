@@ -10,8 +10,9 @@ use crate::value::{properties, string, strings};
 use std::fs;
 use std::io::Result;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use stilra_dbus::{Kind, Message, Value};
+use stilra_sys::time::monotonic_ns;
 
 pub const NAME: &str = "org.freedesktop.systemd1";
 /// The object path systemd gives `zerotierone.service`.
@@ -129,11 +130,12 @@ pub fn serve(
     ready();
     let steps = script();
     let mut active = "active";
-    let mut next = Instant::now() + period;
+    let period_ns = u64::try_from(period.as_nanos()).unwrap_or(u64::MAX);
+    let mut next = monotonic_ns().saturating_add(period_ns);
     let mut index = 0;
 
     loop {
-        let wait = next.saturating_duration_since(Instant::now());
+        let wait = Duration::from_nanos(next.saturating_sub(monotonic_ns()));
 
         if peer.wait(None, Some(wait))? == Woke::Bus {
             while let Some(message) = peer.take_pending() {
@@ -143,7 +145,7 @@ pub fn serve(
             }
         }
 
-        if Instant::now() < next {
+        if monotonic_ns() < next {
             continue;
         }
 
@@ -157,7 +159,7 @@ pub fn serve(
             peer.send(changed(active))?;
         }
 
-        next += period;
+        next = next.saturating_add(period_ns);
     }
 }
 
