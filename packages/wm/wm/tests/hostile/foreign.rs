@@ -28,15 +28,15 @@ impl Dispatch<WlRegistry, GlobalListContents> for Spy {
 }
 impl Dispatch<wm::ZwlrForeignToplevelManagerV1, ()> for Spy {
     fn event(
-        s: &mut Self,
+        spy: &mut Self,
         _: &wm::ZwlrForeignToplevelManagerV1,
-        e: wm::Event,
+        event: wm::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wm::Event::Toplevel { toplevel } = e {
-            s.handles.push(toplevel);
+        if let wm::Event::Toplevel { toplevel } = event {
+            spy.handles.push(toplevel);
         }
     }
     wayland_client::event_created_child!(Spy, wm::ZwlrForeignToplevelManagerV1, [
@@ -45,29 +45,29 @@ impl Dispatch<wm::ZwlrForeignToplevelManagerV1, ()> for Spy {
 }
 impl Dispatch<wh::ZwlrForeignToplevelHandleV1, ()> for Spy {
     fn event(
-        s: &mut Self,
+        spy: &mut Self,
         _: &wh::ZwlrForeignToplevelHandleV1,
-        e: wh::Event,
+        event: wh::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wh::Event::Title { title } = e {
-            s.titles.push(title);
+        if let wh::Event::Title { title } = event {
+            spy.titles.push(title);
         }
     }
 }
 impl Dispatch<el::ExtForeignToplevelListV1, ()> for Spy {
     fn event(
-        s: &mut Self,
+        spy: &mut Self,
         _: &el::ExtForeignToplevelListV1,
-        e: el::Event,
+        event: el::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let el::Event::Toplevel { .. } = e {
-            s.ext_handles += 1;
+        if let el::Event::Toplevel { .. } = event {
+            spy.ext_handles += 1;
         }
     }
     wayland_client::event_created_child!(Spy, el::ExtForeignToplevelListV1, [

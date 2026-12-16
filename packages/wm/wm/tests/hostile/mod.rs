@@ -88,22 +88,18 @@ impl Compositor {
         let status = self.process.try_wait().unwrap();
         assert!(status.is_none(), "compositor exited: {status:?}");
     }
-
-    pub fn pid(&self) -> u32 {
-        self.process.id()
-    }
 }
 
-pub fn flush(c: &Connection) {
+pub fn flush(connection: &Connection) {
     loop {
-        match c.flush() {
+        match connection.flush() {
             Ok(()) => return,
-            Err(wayland_client::backend::WaylandError::Io(e))
-                if e.kind() == std::io::ErrorKind::WouldBlock =>
+            Err(wayland_client::backend::WaylandError::Io(error))
+                if error.kind() == std::io::ErrorKind::WouldBlock =>
             {
                 std::thread::sleep(Duration::from_millis(2))
             }
-            Err(e) => panic!("{e}"),
+            Err(error) => panic!("{error}"),
         }
     }
 }
@@ -130,54 +126,54 @@ impl Dispatch<WlRegistry, GlobalListContents> for St {
 impl Dispatch<XdgWmBase, ()> for St {
     fn event(
         _: &mut Self,
-        b: &XdgWmBase,
-        e: xdg_wm_base::Event,
+        base: &XdgWmBase,
+        event: xdg_wm_base::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let xdg_wm_base::Event::Ping { serial } = e {
-            b.pong(serial);
+        if let xdg_wm_base::Event::Ping { serial } = event {
+            base.pong(serial);
         }
     }
 }
 impl Dispatch<XdgSurface, ()> for St {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &XdgSurface,
-        e: xdg_surface::Event,
+        event: xdg_surface::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let xdg_surface::Event::Configure { serial } = e {
-            s.configured = Some(serial);
+        if let xdg_surface::Event::Configure { serial } = event {
+            state.configured = Some(serial);
         }
     }
 }
 impl Dispatch<WlDataOffer, ()> for St {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &WlDataOffer,
         _: wayland_client::protocol::wl_data_offer::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        s.offers += 1;
+        state.offers += 1;
     }
 }
 impl Dispatch<WlDataDevice, ()> for St {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &WlDataDevice,
-        e: wayland_client::protocol::wl_data_device::Event,
+        event: wayland_client::protocol::wl_data_device::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wayland_client::protocol::wl_data_device::Event::Selection { .. } = e {
-            s.selections += 1;
+        if let wayland_client::protocol::wl_data_device::Event::Selection { .. } = event {
+            state.selections += 1;
         }
     }
     wayland_client::event_created_child!(St, WlDataDevice, [
@@ -186,15 +182,15 @@ impl Dispatch<WlDataDevice, ()> for St {
 }
 impl Dispatch<XdgToplevel, ()> for St {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &XdgToplevel,
-        e: wayland_protocols::xdg::shell::client::xdg_toplevel::Event,
+        event: wayland_protocols::xdg::shell::client::xdg_toplevel::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wayland_protocols::xdg::shell::client::xdg_toplevel::Event::Close = e {
-            s.closed = true;
+        if let wayland_protocols::xdg::shell::client::xdg_toplevel::Event::Close = event {
+            state.closed = true;
         }
     }
 }
@@ -212,45 +208,49 @@ delegate_noop!(St: WlDataDeviceManager);
 
 pub struct Win {
     pub surface: WlSurface,
-    pub xdg: XdgSurface,
+    _xdg: XdgSurface,
     pub top: XdgToplevel,
 }
 
-pub fn buffer(globals: &GlobalList, q: &QueueHandle<St>, w: i32, h: i32) -> WlBuffer {
-    let shm: WlShm = globals.bind(q, 1..=1, ()).unwrap();
+pub fn buffer(globals: &GlobalList, queue: &QueueHandle<St>, width: i32, height: i32) -> WlBuffer {
+    let shm: WlShm = globals.bind(queue, 1..=1, ()).unwrap();
     let file = stilra_sys::memory::anonymous_file().unwrap();
-    file.set_len((w * h * 4) as u64).unwrap();
-    let pool = shm.create_pool(file.as_fd(), w * h * 4, q, ());
+    file.set_len((width * height * 4) as u64).unwrap();
+    let pool = shm.create_pool(file.as_fd(), width * height * 4, queue, ());
     pool.create_buffer(
         0,
-        w,
-        h,
-        w * 4,
+        width,
+        height,
+        width * 4,
         wayland_client::protocol::wl_shm::Format::Xrgb8888,
-        q,
+        queue,
         (),
     )
 }
 
-pub fn map(globals: &GlobalList, queue: &mut EventQueue<St>, st: &mut St) -> Win {
-    let q = queue.handle();
-    let comp: WlCompositor = globals.bind(&q, 1..=4, ()).unwrap();
-    let base: XdgWmBase = globals.bind(&q, 1..=1, ()).unwrap();
-    let surface = comp.create_surface(&q, ());
-    let xdg = base.get_xdg_surface(&surface, &q, ());
-    let top = xdg.get_toplevel(&q, ());
+pub fn map(globals: &GlobalList, queue: &mut EventQueue<St>, state: &mut St) -> Win {
+    let handle = queue.handle();
+    let comp: WlCompositor = globals.bind(&handle, 1..=4, ()).unwrap();
+    let base: XdgWmBase = globals.bind(&handle, 1..=1, ()).unwrap();
+    let surface = comp.create_surface(&handle, ());
+    let xdg = base.get_xdg_surface(&surface, &handle, ());
+    let top = xdg.get_toplevel(&handle, ());
     surface.commit();
-    st.configured = None;
-    while st.configured.is_none() {
-        queue.blocking_dispatch(st).unwrap();
+    state.configured = None;
+    while state.configured.is_none() {
+        queue.blocking_dispatch(state).unwrap();
     }
-    xdg.ack_configure(st.configured.unwrap());
-    let b = buffer(globals, &q, 64, 64);
-    surface.attach(Some(&b), 0, 0);
+    xdg.ack_configure(state.configured.unwrap());
+    let content = buffer(globals, &handle, 64, 64);
+    surface.attach(Some(&content), 0, 0);
     surface.damage_buffer(0, 0, 64, 64);
     surface.commit();
-    queue.roundtrip(st).unwrap();
-    Win { surface, xdg, top }
+    queue.roundtrip(state).unwrap();
+    Win {
+        surface,
+        _xdg: xdg,
+        top,
+    }
 }
 
 mod foreign;
