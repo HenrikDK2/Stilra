@@ -136,19 +136,24 @@ fn lock_interruption() {
         let entering = journey.frame().rgb(120, 120);
         assert!(entering[1] < entering[2]);
         journey.shot("entry-interrupted");
+        // Only the compositor's supervised child may replace a dead owner; a
+        // second public lock client is refused while the session stays locked.
+        let printed = lockgreet::prepare_recovery(journey, env!("CARGO_BIN_EXE_lock"));
         journey.app(first).kill();
         journey.frames(2);
         let blank = journey.frame().rgb(120, 120);
         assert!(blank[1] < blank[2] && blank[2] < entering[2]);
         assert!(!journey.animation().running, "cancel a dead owner's fade");
 
-        let replacement = start(journey);
-        journey.advance(std::time::Duration::from_millis(250));
+        journey.until("the supervised replacement to draw", |_| printed("drawn"));
         journey.text("journey");
         journey.key("Return");
-        assert!(journey.until_exit(replacement), "input works during entry");
-        journey.frames(1);
-        let returning = journey.frame().rgb(120, 120);
+        let returning = journey
+            .until_frame("the replacement to unlock", |frame| {
+                let [_, green, blue] = frame.rgb(120, 120);
+                green > blue
+            })
+            .rgb(120, 120);
         assert!(returning[1] > returning[2] && returning[1] < 255);
 
         std::fs::write(&file, format!("{wallpaper}animations = off\n")).expect("reduced motion");

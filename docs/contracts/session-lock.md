@@ -22,6 +22,9 @@ Tests: `session_lock::presented_tests`, `session_lock::powered_off_tests`, `kms:
   frame is still pending, or that are on, need a locked frame as above. Powering
   an output back on repaints it fully, so the first visible frame is the locked
   scene, never the desktop.
+- While locked, a public `lock` request is refused with `finished`, also after
+  the owner died. Only the compositor's supervised replacement may take over;
+  `lock --watch` reports the refusal as already locked.
 - Locking adds about one composed frame and one refresh before `locked`.
 
 ## Suspend readiness
