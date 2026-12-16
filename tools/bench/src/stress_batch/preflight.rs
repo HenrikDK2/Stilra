@@ -28,9 +28,9 @@ pub struct Metrics {
 }
 
 /// `Ok` when a batch can proceed; otherwise the single specific reason it cannot.
-pub fn verdict(f: &Findings) -> Result<(), String> {
-    if !f.finished {
-        let cause = cause::classify(&f.log);
+pub fn verdict(findings: &Findings) -> Result<(), String> {
+    if !findings.finished {
+        let cause = cause::classify(&findings.log);
         let kind = if cause.starts_with("OOM") || cause.starts_with("killed") {
             "OOM"
         } else if cause.starts_with("build error") {
@@ -40,13 +40,13 @@ pub fn verdict(f: &Findings) -> Result<(), String> {
         };
         return Err(format!("preflight failed ({kind}): {cause}"));
     }
-    if !f.counters {
+    if !findings.counters {
         return Err("preflight failed (no counters): profiler.json has no opt_switches; the build lacks `stilra-sys/test-switches`".into());
     }
     let missing: Vec<&str> = [
-        (f.metrics.cpu, "CPU"),
-        (f.metrics.lag, "input lag"),
-        (f.metrics.pss, "PSS"),
+        (findings.metrics.cpu, "CPU"),
+        (findings.metrics.lag, "input lag"),
+        (findings.metrics.pss, "PSS"),
     ]
     .iter()
     .filter(|(ok, _)| !ok)

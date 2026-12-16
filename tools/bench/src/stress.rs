@@ -41,6 +41,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+use options::parse_on;
 use options::{Mode, Options, parse};
 
 /// Keyboard stream and pointer injector, with the timed pointer roundtrips.
