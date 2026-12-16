@@ -55,6 +55,12 @@ fn effective_exports_respect_defaults_and_reject_templates_and_printers() {
         parse(
             "[homes]
          path = /home
+         [HOMES]
+         path = /home
+         [Printers]
+         path = /srv/p
+         [GLOBAL]
+         path = /srv/g
          [Private$]
          path = /srv/hide
          [Print]

@@ -206,10 +206,9 @@ pub fn valid_name(name: &str) -> bool {
         && name == name.trim()
         && !name.starts_with(['-', '.'])
         && !name.ends_with(['.', '$'])
-        && !matches!(
-            name.to_ascii_lowercase().as_str(),
-            "homes" | "global" | "printers" | "ipc" | "admin"
-        )
+        && !["homes", "global", "printers", "ipc", "admin"]
+            .iter()
+            .any(|reserved| name.eq_ignore_ascii_case(reserved))
         && name
             .chars()
             .all(|c| c.is_alphanumeric() || " ._-()".contains(c))

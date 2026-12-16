@@ -8,8 +8,17 @@ pub(super) fn same_name(first: &str, second: &str) -> bool {
     first.to_lowercase() == second.to_lowercase()
 }
 
+/// `same_name` against a name already lowered once outside the loop.
+fn same_lowered(first: &str, lowered: &str) -> bool {
+    first.to_lowercase() == lowered
+}
+
 pub(super) fn collision(rows: &[Section<'_>], name: &str) -> bool {
-    rows.iter().any(|row| same_name(row.name, name))
+    if rows.is_empty() {
+        return false;
+    }
+    let name = name.to_lowercase();
+    rows.iter().any(|row| same_lowered(row.name, &name))
 }
 
 // Only pass through concrete SID rules. Never expand an unfamiliar ACL to
@@ -123,7 +132,8 @@ fn matches_exports(rows: &[Section<'_>], path: &str, expected: &[&Usershare]) ->
         .count();
     count == expected.len()
         && expected.iter().all(|share| {
-            let mut found = rows.iter().filter(|row| same_name(row.name, &share.name));
+            let name = share.name.to_lowercase();
+            let mut found = rows.iter().filter(|row| same_lowered(row.name, &name));
             found
                 .next()
                 .is_some_and(|row| row.path == path && &managed(row, Origin::Owned) == *share)

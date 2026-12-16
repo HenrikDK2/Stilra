@@ -96,13 +96,15 @@ impl Location {
             return Err(uri::invalid());
         }
         let (scheme, rest) = value.split_once(':').ok_or_else(uri::invalid)?;
-        let scheme = match scheme.to_ascii_lowercase().as_str() {
-            "network" => Scheme::Network,
-            "smb" => Scheme::Smb,
-            "wsdd" => Scheme::Wsdd,
-            "dns-sd" => Scheme::DnsSd,
-            _ => return Err(uri::invalid()),
-        };
+        let scheme = [
+            ("network", Scheme::Network),
+            ("smb", Scheme::Smb),
+            ("wsdd", Scheme::Wsdd),
+            ("dns-sd", Scheme::DnsSd),
+        ]
+        .into_iter()
+        .find_map(|(name, kind)| scheme.eq_ignore_ascii_case(name).then_some(kind))
+        .ok_or_else(uri::invalid)?;
         if rest.contains(['?', '#', '\\']) || (!rest.is_empty() && !rest.starts_with('/')) {
             return Err(uri::invalid());
         }

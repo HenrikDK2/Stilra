@@ -106,10 +106,9 @@ impl Section<'_> {
         if self.options.hidden
             || self.options.unavailable
             || self.options.printer
-            || matches!(
-                name.to_ascii_lowercase().as_str(),
-                "" | "homes" | "printers" | "global"
-            )
+            || ["", "homes", "printers", "global"]
+                .iter()
+                .any(|reserved| name.eq_ignore_ascii_case(reserved))
             || name.ends_with('$')
             || name.contains(['%', '/'])
             || name.chars().any(char::is_control)

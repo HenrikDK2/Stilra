@@ -33,7 +33,7 @@ fn automatic_discovery_excludes_direct_smb_locations() {
 
 #[test]
 fn canonical_addresses_preserve_share_paths_and_ipv6_scope() {
-    for alias in ["smb:", "SMB://", "smb:///"] {
+    for alias in ["smb:", "SMB://", "smb:///", "sMb:"] {
         assert_eq!(Location::parse(alias).unwrap().uri(), "smb:///");
     }
     let location = Location::parse("SMB://NAS.local:445/Shared%20Files/Årsrapport").unwrap();

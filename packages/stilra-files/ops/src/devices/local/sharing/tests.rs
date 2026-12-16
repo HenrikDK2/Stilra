@@ -22,6 +22,8 @@ fn names_and_links_are_single_smb_components() {
         "homes",
         "Global",
         "printers",
+        "Ipc",
+        "ADMIN",
         "a\n",
         "[share]",
         "*",

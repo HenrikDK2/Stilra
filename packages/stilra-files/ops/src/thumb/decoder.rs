@@ -1,6 +1,7 @@
 //! Installed video frame extractors, run as argv-only child processes.
 
 use std::{
+    fmt::Write as _,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -132,7 +133,9 @@ fn substitute(part: &str, job: &Job<'_>, side: usize) -> String {
             Some('i') => out.push_str(&job.input.to_string_lossy()),
             Some('u') => out.push_str(&super::shared::uri(job.input).unwrap_or_default()),
             Some('o') => out.push_str(&job.output.to_string_lossy()),
-            Some('s') => out.push_str(&side.to_string()),
+            Some('s') => {
+                _ = write!(out, "{side}");
+            }
             Some('%') => out.push('%'),
             Some(other) => {
                 out.push('%');
@@ -166,19 +169,19 @@ impl Decoders {
             files.sort();
 
             for file in files {
-                let Some(name) = file.file_name().map(|name| name.to_owned()) else {
+                let Some(name) = file.file_name() else {
                     continue;
                 };
 
                 if file
                     .extension()
                     .is_none_or(|extension| extension != "thumbnailer")
-                    || seen.contains(&name)
+                    || seen.iter().any(|known| known == name)
                 {
                     continue;
                 }
 
-                seen.push(name);
+                seen.push(name.to_owned());
 
                 if let Some(entry) = fs::read_to_string(&file)
                     .ok()

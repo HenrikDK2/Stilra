@@ -8,6 +8,7 @@ const SHIFT: [u32; 64] = [
 
 /// Lowercase hexadecimal MD5 of `data`.
 pub(super) fn hex(data: &[u8]) -> String {
+    use std::fmt::Write;
     let table: Vec<u32> = (0..64)
         .map(|index| ((index as f64 + 1.0).sin().abs() * 4_294_967_296.0) as u32)
         .collect();
@@ -22,12 +23,8 @@ pub(super) fn hex(data: &[u8]) -> String {
     message.extend_from_slice(&((data.len() as u64).wrapping_mul(8)).to_le_bytes());
 
     for block in message.as_chunks::<64>().0 {
-        let words: Vec<u32> = block
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|word| u32::from_le_bytes(*word))
-            .collect();
+        let words = block.as_chunks::<4>().0;
+        let words: [u32; 16] = std::array::from_fn(|index| u32::from_le_bytes(words[index]));
         let [mut a, mut b, mut c, mut d] = state;
 
         for round in 0..64 {
@@ -52,11 +49,11 @@ pub(super) fn hex(data: &[u8]) -> String {
         }
     }
 
-    state
-        .iter()
-        .flat_map(|word| word.to_le_bytes())
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    let mut hex = String::with_capacity(32);
+    for byte in state.iter().flat_map(|word| word.to_le_bytes()) {
+        _ = write!(hex, "{byte:02x}");
+    }
+    hex
 }
 
 #[cfg(test)]

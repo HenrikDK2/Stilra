@@ -24,4 +24,6 @@ pub struct Request {
 }
 
 #[cfg(test)]
+mod scheme_tests;
+#[cfg(test)]
 mod tests;

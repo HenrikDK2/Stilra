@@ -28,10 +28,10 @@ fn resolve_types(keys: Vec<String>, sides: &[u32]) -> Vec<TypeArt> {
         .iter()
         .map(|key| {
             // `.ext` keys stand for any file with that extension.
-            let name = if key.starts_with('.') && key.len() > 1 {
-                format!("x{key}")
+            let name: std::borrow::Cow<'_, str> = if key.starts_with('.') && key.len() > 1 {
+                format!("x{key}").into()
             } else {
-                key.clone()
+                key.as_str().into()
             };
             globs.file_type(&name)
         })
