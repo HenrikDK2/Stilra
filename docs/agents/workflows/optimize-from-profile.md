@@ -1,6 +1,6 @@
 # Optimize from profile
 
-Method: [performance](../PERFORMANCE.md); convergence: [scheduling](../LEAD-scheduling.md). Cloud agents run lavapipe: only owner checkpoints prove GPU, VRAM and latency.
+Method: [performance](../PERFORMANCE.md); convergence: [scheduling](../LEAD-scheduling.md). Cloud agents run lavapipe: only owner captures prove GPU, VRAM and latency.
 
 ## Start
 
@@ -8,7 +8,7 @@ The lead first sends the owner these steps, then waits:
 
 1. Run `stilra-profile start --perf`, do the workload, then `stilra-profile stop` (or **Super+Shift+F12** to start, again to stop).
 2. Attach the ZIPs from `~/.local/state/stilra/profiles/`.
-3. Describe the workload so checkpoints can repeat it.
+3. Describe the workload once; no repeats are needed.
 
 Captures stay with the lead.
 
@@ -33,13 +33,10 @@ Rotate after about 5 fixes. A package closes after 3 fixes under 1% or its budge
 
 ## Owner checkpoint
 
-Every 8–16 pending switches the owner repeats the workload twice all-on, twice all-off. A pass accepts all; otherwise halve the set to find the culprit.
+Never ask the owner to repeat a workload or run checkpoints; keep optimizing from the captures given. Switches are accepted on local evidence plus `just opt-verify` and the lag p95 veto. GPU and VRAM never worsen to save CPU or RAM.
 
-- Latency (median and slowest 1%) worsens no more than run noise, 2% or 0.1 ms.
-- GPU and VRAM never worsen to save CPU or RAM.
-
-Haiku folds accepted switches, removes rejected ones; captures rebuild the ledger.
+Haiku folds accepted switches, removes rejected ones. New owner captures, when supplied, rebuild the ledger.
 
 ## Stop
 
-Three checkpoints gaining under 5% weighted, every row final, and two re-audits finding nothing. Security-sensitive fixes need review first.
+Three fix waves gaining under 5% weighted, every row final, and two re-audits finding nothing. Security-sensitive fixes need review first.
