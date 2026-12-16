@@ -63,66 +63,47 @@ pub fn time_scale(backend: &str) -> u32 {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "quality backlog: extract named steps"
-)]
-pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
-    let mut trace_events = 1 << 18;
-    let mut xkeys = xwayland::Keys::default();
-    let mut xmode = xwayland::Mode::default();
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let mut render_threads = (cores / 2).clamp(1, 8);
-    let mut renderer = crate::gpu::Selection::default();
-    let mut gpu_retry = crate::gpu::lost::Retry::default();
-    let mut planes = None;
-    let mut refresh = 120u32;
-    let mut name = None;
-    let mut config = None;
-    let mut greeter = None;
-    let mut size = (1920, 1080);
-    let mut outputs = 1;
-    let mut path = None;
-    let mut dump = None;
-    let mut backend = "headless".to_string();
-    let mut terminal = std::env::var("WM_TERMINAL").ok();
-    let mut launcher = std::env::var("WM_LAUNCHER").ok();
-    let mut modifier = wm_core::keymap::Mods::SUPER;
-    let mut kms_options = backend::kms::Options::default();
-    let mut args = std::env::args().skip(1).peekable();
-    let mut check = false;
+type ParseResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-    while let Some(k) = args.next() {
-        if k == "--default-config" {
-            print!("{DEFAULT_CONFIG}");
-            return Ok(None);
+impl Options {
+    fn defaults() -> Self {
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+
+        Self {
+            trace_events: 1 << 18,
+            xkeys: xwayland::Keys::default(),
+            xmode: xwayland::Mode::default(),
+            refresh: 120,
+            name: None,
+            config: None,
+            greeter: None,
+            size: (1920, 1080),
+            outputs: 1,
+            path: None,
+            dump: None,
+            backend: "headless".to_string(),
+            terminal: std::env::var("WM_TERMINAL").ok(),
+            launcher: std::env::var("WM_LAUNCHER").ok(),
+            modifier: wm_core::keymap::Mods::SUPER,
+            kms_options: backend::kms::Options::default(),
+            renderer: crate::gpu::Selection::default(),
+            gpu_retry: crate::gpu::lost::Retry::default(),
+            render_threads: (cores / 2).clamp(1, 8),
+            planes: None,
+            check: false,
         }
+    }
 
-        if matches!(k.as_str(), "--check-config" | "--check") {
-            check = true;
-
-            if args.peek().is_some_and(|p| !p.starts_with("--")) {
-                config = args.next().map(PathBuf::from);
-            }
-
-            continue;
-        }
-
-        if k == "--dry-run" {
-            kms_options.dry = true;
-            continue;
-        }
-
-        let v = args.next().ok_or("missing option value")?;
-
-        match k.as_str() {
-            "--config" => config = Some(PathBuf::from(v)),
-            "--greeter" if PathBuf::from(&v).is_absolute() => greeter = Some(PathBuf::from(v)),
-            "--kms-snapshot" => kms_options.snapshot = Some(v.into()),
-            "--card" => kms_options.card = Some(v.into()),
-            "--output" => kms_options.output = Some(v),
-            "--mode" => kms_options.mode = Some(v),
-            "--vrr" => kms_options.vrr = Some(v),
+    /// Applies one `--option value` pair.
+    fn set(&mut self, key: &str, v: String) -> ParseResult {
+        match key {
+            "--config" => self.config = Some(PathBuf::from(v)),
+            "--greeter" if PathBuf::from(&v).is_absolute() => self.greeter = Some(PathBuf::from(v)),
+            "--kms-snapshot" => self.kms_options.snapshot = Some(v.into()),
+            "--card" => self.kms_options.card = Some(v.into()),
+            "--output" => self.kms_options.output = Some(v),
+            "--mode" => self.kms_options.mode = Some(v),
+            "--vrr" => self.kms_options.vrr = Some(v),
             "--hdr" => {
                 let on = match v.as_str() {
                     "on" => true,
@@ -130,28 +111,30 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
                     _ => return Err("expected --hdr off|on".into()),
                 };
 
-                kms_options.hdr = on;
-                kms_options.hdr_flag = Some(on);
+                self.kms_options.hdr = on;
+                self.kms_options.hdr_flag = Some(on);
             }
-            "--xwayland-keys" => xkeys = v.parse()?,
-            "--xwayland" => xmode = v.parse()?,
-            "--trace-events" => trace_events = v.parse()?,
-            "--renderer" => renderer = v.parse()?,
-            "--gpu-retry" => gpu_retry = v.parse()?,
-            "--planes" => planes = Some(v.parse()?),
-            "--kms-fake" => kms_options.fake = Some(v.parse()?),
+            "--xwayland-keys" => self.xkeys = v.parse()?,
+            "--xwayland" => self.xmode = v.parse()?,
+            "--trace-events" => self.trace_events = v.parse()?,
+            "--renderer" => self.renderer = v.parse()?,
+            "--gpu-retry" => self.gpu_retry = v.parse()?,
+            "--planes" => self.planes = Some(v.parse()?),
+            "--kms-fake" => self.kms_options.fake = Some(v.parse()?),
             "--scanout" => {
-                kms_options.scanout = match v.as_str() {
+                self.kms_options.scanout = match v.as_str() {
                     "auto" => true,
                     "off" => false,
                     _ => return Err("expected --scanout auto|off".into()),
                 }
             }
-            "--render-threads" => render_threads = v.parse::<std::num::NonZeroUsize>()?.get(),
+            "--render-threads" => {
+                self.render_threads = v.parse::<std::num::NonZeroUsize>()?.get();
+            }
             "--refresh" => {
-                refresh = v.parse()?;
+                self.refresh = v.parse()?;
 
-                if !(1..=1000).contains(&refresh) {
+                if !(1..=1000).contains(&self.refresh) {
                     return Err("refresh must be 1..1000 Hz".into());
                 }
             }
@@ -160,92 +143,112 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
                     return Err("expected socket basename".into());
                 }
 
-                name = Some(v)
+                self.name = Some(v)
             }
             "--size" => {
                 let (w, h) = v.split_once('x').ok_or("expected WxH")?;
-                size = (w.parse()?, h.parse()?);
+                self.size = (w.parse()?, h.parse()?);
 
-                if !(5..=8192).contains(&size.0) || !(5..=8192).contains(&size.1) {
+                if !(5..=8192).contains(&self.size.0) || !(5..=8192).contains(&self.size.1) {
                     return Err("invalid size".into());
                 }
             }
             "--outputs" => {
-                outputs = v.parse()?;
+                self.outputs = v.parse()?;
 
-                if !(1..=8).contains(&outputs) {
+                if !(1..=8).contains(&self.outputs) {
                     return Err("--outputs takes 1 to 8".into());
                 }
             }
-            "--trace" => path = Some(PathBuf::from(v)),
-            "--dump" => dump = Some(PathBuf::from(v)),
-            "--terminal" => terminal = Some(v),
-            "--launcher" => launcher = Some(v),
+            "--trace" => self.path = Some(PathBuf::from(v)),
+            "--dump" => self.dump = Some(PathBuf::from(v)),
+            "--terminal" => self.terminal = Some(v),
+            "--launcher" => self.launcher = Some(v),
             "--mod" => {
-                modifier = match v.as_str() {
+                self.modifier = match v.as_str() {
                     "alt" => wm_core::keymap::Mods::ALT,
                     "super" => wm_core::keymap::Mods::SUPER,
                     _ => return Err("unknown modifier".into()),
                 }
             }
-            "--backend" => backend = v,
-            _ => return Err(format!("unknown option {k}").into()),
-        }
-    }
-
-    if !matches!(backend.as_str(), "headless" | "kms") {
-        return Err("backend unavailable".into());
-    }
-
-    if outputs > 1 && backend == "kms" {
-        return Err("--outputs needs the headless backend".into());
-    }
-
-    if planes.is_some() && backend != "headless" {
-        return Err("--planes needs the headless backend".into());
-    }
-
-    if kms_options.fake.is_some() && planes.is_none() {
-        return Err("--kms-fake needs --planes".into());
-    }
-
-    if kms_options.scanout && backend != "kms" {
-        return Err("--scanout needs the kms backend".into());
-    }
-
-    if greeter.is_some() {
-        if check {
-            return Err("--greeter requires headless or kms".into());
+            "--backend" => self.backend = v,
+            _ => return Err(format!("unknown option {key}").into()),
         }
 
-        xmode = xwayland::Mode::Off;
-        terminal = Some(String::new());
-        launcher = Some(String::new());
+        Ok(())
     }
 
-    Ok(Some(Options {
-        trace_events,
-        xkeys,
-        xmode,
-        refresh,
-        name,
-        config,
-        greeter,
-        size,
-        outputs,
-        path,
-        dump,
-        backend,
-        terminal,
-        launcher,
-        modifier,
-        kms_options,
-        renderer,
-        gpu_retry,
-        render_threads,
-        planes,
-        check,
-    }))
+    /// Rejects option combinations the chosen backend cannot honor, and applies the
+    /// greeter's fixed settings.
+    fn finish(&mut self) -> ParseResult {
+        let kms = self.backend == "kms";
+
+        if !matches!(self.backend.as_str(), "headless" | "kms") {
+            return Err("backend unavailable".into());
+        }
+
+        if self.outputs > 1 && kms {
+            return Err("--outputs needs the headless backend".into());
+        }
+
+        if self.planes.is_some() && self.backend != "headless" {
+            return Err("--planes needs the headless backend".into());
+        }
+
+        if self.kms_options.fake.is_some() && self.planes.is_none() {
+            return Err("--kms-fake needs --planes".into());
+        }
+
+        if self.kms_options.scanout && !kms {
+            return Err("--scanout needs the kms backend".into());
+        }
+
+        if self.greeter.is_some() {
+            if self.check {
+                return Err("--greeter requires headless or kms".into());
+            }
+
+            self.xmode = xwayland::Mode::Off;
+            self.terminal = Some(String::new());
+            self.launcher = Some(String::new());
+        }
+
+        Ok(())
+    }
+}
+
+pub fn parse() -> ParseResult<Option<Options>> {
+    let mut options = Options::defaults();
+    let mut args = std::env::args().skip(1).peekable();
+
+    while let Some(key) = args.next() {
+        if key == "--default-config" {
+            print!("{DEFAULT_CONFIG}");
+            return Ok(None);
+        }
+
+        if matches!(key.as_str(), "--check-config" | "--check") {
+            options.check = true;
+
+            if args.peek().is_some_and(|next| !next.starts_with("--")) {
+                options.config = args.next().map(PathBuf::from);
+            }
+
+            continue;
+        }
+
+        if key == "--dry-run" {
+            options.kms_options.dry = true;
+            continue;
+        }
+
+        let value = args.next().ok_or("missing option value")?;
+        options.set(&key, value)?;
+    }
+
+    options.finish()?;
+
+    Ok(Some(options))
 }
 
 /// Output refresh in mHz: the KMS mode, headless `--refresh`, else 60 Hz.

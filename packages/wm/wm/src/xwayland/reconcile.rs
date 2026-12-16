@@ -1,27 +1,56 @@
 //! Pairs Xwayland surfaces with tracked X windows and places them: tiling, transients,
 //! urgency, frame extents, class rules. The X side configures what this reports.
 
-use wayland_server::Resource;
+use std::collections::HashMap;
+use wayland_server::{Resource, backend::ClientId};
 use wm_core::layout::Rect;
 use wm_xwayland::{Managed, Placement, Reconcile, Window};
 
-use crate::state::{State, Surface};
+use crate::{
+    scale::Scale,
+    state::{State, Surface},
+};
 
 impl State {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "quality backlog: extract named steps"
-    )]
     pub(super) fn reconcile_x(&mut self, view: Reconcile<'_>) -> Placement {
-        let s = self;
         let windows = view.windows;
-        let mut mapped = false;
-        let bounds = s.bounds();
-        let xscale = s.xscale();
+        let xscale = self.xscale();
+        let mapped = self.pair_x_surfaces(windows, view.peer, view.resource_mask, xscale);
+        let geometry_changed = self.update_x_parents(windows, xscale);
 
-        for surf in &mut s.surfaces {
+        if mapped {
+            self.arrange();
+        } else if geometry_changed {
+            self.arrange_after_hint();
+        }
+
+        self.place_x_floating(windows, xscale);
+        let (focus, managed) = self.collect_x_managed(windows);
+
+        if focus == 0 && self.x.focus.window.is_some() {
+            self.change_xfocus(None);
+        }
+
+        self.resolve_effects();
+        self.foreign.changed();
+
+        Placement { focus, managed }
+    }
+
+    /// Pairs new Xwayland surfaces with their X windows and applies class, metadata and first-map requests. Returns whether a window mapped.
+    fn pair_x_surfaces(
+        &mut self,
+        windows: &mut HashMap<u32, Window>,
+        peer: &ClientId,
+        resource_mask: u32,
+        xscale: Scale,
+    ) -> bool {
+        let mut mapped = false;
+        let bounds = self.bounds();
+
+        for surf in &mut self.surfaces {
             if surf.x.window.is_none()
-                && surf.x.client.as_ref() == Some(view.peer)
+                && surf.x.client.as_ref() == Some(peer)
                 && let Some((&id, w)) = windows.iter_mut().find(|(_, w)| {
                     (w.serial.is_some() && w.serial == surf.x.serial)
                         || w.legacy == Some(surf.obj.id().protocol_id())
@@ -34,7 +63,7 @@ impl State {
                     .ok()
                     .filter(|id| !id.is_empty())
                     .map(str::to_owned);
-                surf.x.owner = id & !view.resource_mask;
+                surf.x.owner = id & !resource_mask;
                 crate::profile::surfaces::xwayland_identity(surf);
                 surf.x.override_redirect = w.override_redirect;
                 // Only transients and unmanaged popups bypass the desktop.
@@ -42,16 +71,16 @@ impl State {
                 surf.x.floating = w.override_redirect || w.parent.is_some();
                 update_size(surf, w, xscale);
                 w.class_changed = true;
-                s.x.events.reserve(16);
-                s.x.focus.reserve();
+                self.x.events.reserve(16);
+                self.x.focus.reserve();
 
                 if surf.mapped && !surf.x.floating {
-                    surf.map_window(&mut s.model, &s.apps, bounds, &mut s.trace);
+                    surf.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
                     mapped = true;
                 }
 
                 if surf.mapped && !surf.x.override_redirect {
-                    s.trace
+                    self.trace
                         .push(crate::trace::Event::Number("map", surf.id.into()));
                     mapped = true;
                 }
@@ -63,17 +92,17 @@ impl State {
             // Apply all class replies before consulting placement rules for
             // size hints delivered in the same X event batch.
             if std::mem::take(&mut w.class_changed) {
-                s.panel.dirty = true;
+                self.panel.dirty = true;
                 surf.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
-                surf.settings = s.window.resolve(&s.apps, surf.app_id.as_deref());
-                surf.set_outline(s.outline);
+                surf.settings = self.window.resolve(&self.apps, surf.app_id.as_deref());
+                surf.set_outline(self.outline);
                 surf.pass_combos.clear();
 
-                if s.x.keys == crate::xwayland::Keys::Rules
+                if self.x.keys == crate::xwayland::Keys::Rules
                     && let Ok(class) = std::str::from_utf8(&w.class)
                 {
                     surf.pass_combos.extend(
-                        s.seat
+                        self.seat
                             .keys
                             .pass
                             .iter()
@@ -86,71 +115,78 @@ impl State {
             }
 
             if surf.mapped
-                && let Some(on) = first_map(w, &mut s.panel, surf)
+                && let Some(on) = first_map(w, &mut self.panel, surf)
             {
-                s.model.set_fullscreen(surf.id, on);
+                self.model.set_fullscreen(surf.id, on);
                 mapped = true;
             }
         }
 
-        // The parent and property replies may follow surface pairing.
+        mapped
+    }
+
+    /// Resolves parents and size hints; returns whether a hint changed geometry.
+    fn update_x_parents(&mut self, windows: &mut HashMap<u32, Window>, xscale: Scale) -> bool {
         let mut geometry_changed = false;
-        for i in 0..s.surfaces.len() {
-            let Some(w) = s.surfaces[i].x.window.and_then(|id| windows.get(&id)) else {
+
+        for i in 0..self.surfaces.len() {
+            let Some(w) = self.surfaces[i].x.window.and_then(|id| windows.get(&id)) else {
                 continue;
             };
-            if s.surfaces[i].x.floating {
+            if self.surfaces[i].x.floating {
                 continue;
             }
             let parent = w.parent.and_then(|id| {
-                s.surfaces
+                self.surfaces
                     .iter()
                     .find(|p| p.x.window == Some(id))
                     .map(|p| p.id)
             });
-            let surf = &mut s.surfaces[i];
+            let surf = &mut self.surfaces[i];
             let parent_changed = surf.parent_id != parent;
             surf.parent_id = parent;
             let resized = update_size(surf, w, xscale);
             if (resized || parent_changed)
                 && let Some(size) = surf.x.preferred
             {
-                geometry_changed |= surf.float_from_hint(&mut s.model, &s.apps, &mut s.trace)
-                    || s.model.resize_from_hint(surf.id, size, surf.border_width());
+                geometry_changed |=
+                    surf.float_from_hint(&mut self.model, &self.apps, &mut self.trace)
+                        || self
+                            .model
+                            .resize_from_hint(surf.id, size, surf.border_width());
             }
         }
 
-        if mapped {
-            s.arrange();
-        } else if geometry_changed {
-            s.arrange_after_hint();
-        }
+        geometry_changed
+    }
 
+    /// Places transients and override-redirect windows relative to their parents.
+    fn place_x_floating(&mut self, windows: &mut HashMap<u32, Window>, xscale: Scale) {
         let mut transient_focus = None;
-        let keyboard_on_toplevel = s.focused.as_ref().is_none_or(|focused| {
-            s.surfaces
+        let keyboard_on_toplevel = self.focused.as_ref().is_none_or(|focused| {
+            self.surfaces
                 .iter()
-                .any(|surface| &surface.obj == focused && Some(surface.id) == s.model.current())
+                .any(|surface| &surface.obj == focused && Some(surface.id) == self.model.current())
         });
 
-        for i in 0..s.surfaces.len() {
-            if !s.surfaces[i].mapped || !s.surfaces[i].x.floating {
+        for i in 0..self.surfaces.len() {
+            if !self.surfaces[i].mapped || !self.surfaces[i].x.floating {
                 continue;
             }
 
-            let Some(w) = s.surfaces[i].x.window.and_then(|id| windows.get(&id)) else {
+            let Some(w) = self.surfaces[i].x.window.and_then(|id| windows.get(&id)) else {
                 continue;
             };
 
             let parent = w
                 .parent
-                .and_then(|id| s.surfaces.iter().find(|p| p.x.window == Some(id)));
+                .and_then(|id| self.surfaces.iter().find(|p| p.x.window == Some(id)));
             let parent_id = parent.map(|surface| surface.id);
 
-            let base = if s.session_lock.locked() || s.surfaces[i].x.transient_minimized {
+            let base = if self.session_lock.locked() || self.surfaces[i].x.transient_minimized {
                 None
             } else {
-                parent.map_or_else(|| Some(s.bounds()), |p| p.rect)
+                parent.map_or_else(|| Some(self.bounds()), |p| p.rect)
             };
 
             // X root units: output pixels at native scale, logical units otherwise.
@@ -179,28 +215,28 @@ impl State {
 
             // A metadata/geometry update is not a new activation request. In
             // particular, a transient must not take the keyboard from a layer or lock.
-            let parent_focused = parent.is_some_and(|p| Some(&p.obj) == s.focused.as_ref());
+            let parent_focused = parent.is_some_and(|p| Some(&p.obj) == self.focused.as_ref());
             let independent = w.parent.is_none() && keyboard_on_toplevel;
 
             if !w.override_redirect
-                && !s.session_lock.locked()
-                && s.surfaces[i].rect.is_none()
+                && !self.session_lock.locked()
+                && self.surfaces[i].rect.is_none()
                 && r.is_some()
                 && (parent_focused || independent)
             {
-                transient_focus = Some(s.surfaces[i].id);
+                transient_focus = Some(self.surfaces[i].id);
             }
 
-            let surf = &mut s.surfaces[i];
+            let surf = &mut self.surfaces[i];
             surf.parent_id = parent_id;
 
             if r != surf.rect {
                 if let Some(old) = surf.rect {
-                    s.dirty.add(old);
+                    self.dirty.add(old);
                 }
 
                 if let Some(new) = r {
-                    s.dirty.add(new);
+                    self.dirty.add(new);
                 }
 
                 surf.rect = r;
@@ -209,41 +245,44 @@ impl State {
         }
 
         if transient_focus.is_some() {
-            s.change_focus(transient_focus);
+            self.change_focus(transient_focus);
         }
+    }
 
+    /// Syncs urgency and frame extents and reports each window's state to the X side.
+    fn collect_x_managed(&mut self, windows: &mut HashMap<u32, Window>) -> (u32, Vec<Managed>) {
         let mut focus = 0;
         let mut managed = Vec::new();
 
-        for surf in &mut s.surfaces {
+        for surf in &mut self.surfaces {
             let Some(id) = surf.x.window else { continue };
             let Some(w) = windows.get_mut(&id) else {
                 continue;
             };
 
             if std::mem::take(&mut w.urgent_changed) {
-                let focused = s.focused.as_ref() == Some(&surf.obj);
+                let focused = self.focused.as_ref() == Some(&surf.obj);
 
-                s.activation.set_urgent(surf.id, w.urgent && !focused);
-                s.panel.dirty = true;
+                self.activation.set_urgent(surf.id, w.urgent && !focused);
+                self.panel.dirty = true;
             }
 
-            apply_extents(w, surf, &mut s.dirty);
+            apply_extents(w, surf, &mut self.dirty);
 
             if surf.mapped
                 && surf.rect.is_some()
                 && !surf.x.override_redirect
-                && Some(&surf.obj) == s.focused.as_ref()
+                && Some(&surf.obj) == self.focused.as_ref()
             {
                 focus = id;
             }
 
             let state = (surf.mapped && !surf.x.override_redirect).then(|| {
-                let iconic = surf.x.transient_minimized || s.model.minimized(surf.id);
+                let iconic = surf.x.transient_minimized || self.model.minimized(surf.id);
                 (
                     iconic,
-                    s.model.fullscreen(surf.id),
-                    s.model.floating(surf.id),
+                    self.model.fullscreen(surf.id),
+                    self.model.floating(surf.id),
                 )
             });
             managed.push(Managed {
@@ -253,14 +292,7 @@ impl State {
             });
         }
 
-        if focus == 0 && s.x.focus.window.is_some() {
-            s.change_xfocus(None);
-        }
-
-        s.resolve_effects();
-        s.foreign.changed();
-
-        Placement { focus, managed }
+        (focus, managed)
     }
 }
 
