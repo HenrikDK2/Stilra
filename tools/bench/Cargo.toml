@@ -9,6 +9,9 @@ description = "Repository benchmark tool: desktop stress runs, crate benchmark c
 stilra-tool-common = { path = "../common" }
 regex-lite = { version = "=0.1.9", default-features = false, features = ["std", "string"] }
 
+[dev-dependencies]
+stilra-tool-common = { path = "../common", features = ["testing"] }
+
 [lints]
 workspace = true
 
