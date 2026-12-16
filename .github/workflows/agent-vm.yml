@@ -270,7 +270,7 @@ jobs:
             cargo nextest run --locked --cargo-profile flow \
               --features stilra-sys/test-switches -p stilra-wm \
               --test journeys_display \
-              -E 'test(~journey_capture_requirements::) | test(~journey_hdr_capture::) | test(~journey_capture_exclude::)' \
+              -E "test(~journey_capture_requirements::) | test(~journey_hdr_capture::) | test(~journey_capture_exclude::)" \
               --no-capture --no-fail-fast
           ' 2>&1 | tee "$RUNNER_TEMP/wm-capture.log"
           if grep -F 'gpu skip' "$RUNNER_TEMP/wm-capture.log"; then exit 1; fi
