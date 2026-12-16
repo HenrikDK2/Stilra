@@ -237,8 +237,8 @@ impl Dispatch<XdgToplevel, ()> for Compositor {
 /// Runs the binary against a compositor that sends `close` once the first buffer is committed;
 /// returns the compositor state and whether the client printed `mapped` and exited cleanly.
 fn run(arguments: &[&str]) -> (Compositor, bool) {
-    let runtime = std::env::temp_dir().join(format!("stilra-wl-{}", std::process::id()));
-    std::fs::create_dir_all(&runtime).expect("runtime dir");
+    let sandbox = stilra_test::Sandbox::new("stilra-wl");
+    let runtime = sandbox.path();
     let socket = ListeningSocket::bind_absolute(runtime.join("wayland-test")).expect("socket");
     let mut display = Display::<Compositor>::new().expect("display");
     let mut handle = display.handle();
@@ -284,7 +284,6 @@ fn run(arguments: &[&str]) -> (Compositor, bool) {
     toplevel.close();
     display.flush_clients().expect("flush");
     let status = child.wait().expect("exit");
-    drop(std::fs::remove_dir_all(&runtime));
 
     (state, line == "mapped\n" && status.success())
 }

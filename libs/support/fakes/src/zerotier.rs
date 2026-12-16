@@ -212,16 +212,15 @@ mod tests {
 
     #[test]
     fn writes_replace_files_whole() {
-        let directory = std::env::temp_dir().join(format!("zerotier-fake-{}", std::process::id()));
-        fs::create_dir_all(&directory).unwrap();
-        write_atomic(&directory, "active", "inactive").unwrap();
-        write_atomic(&directory, "active", "active").unwrap();
+        let sandbox = stilra_test::Sandbox::new("zerotier-fake");
+        let directory = sandbox.path();
+        write_atomic(directory, "active", "inactive").unwrap();
+        write_atomic(directory, "active", "active").unwrap();
 
         assert_eq!(
             fs::read_to_string(directory.join("active")).unwrap(),
             "active"
         );
         assert!(!directory.join(".active.tmp").exists());
-        let _ = fs::remove_dir_all(directory);
     }
 }
