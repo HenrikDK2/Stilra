@@ -90,7 +90,7 @@ pub fn apply_scales(context: ScaleContext<'_>, request: &ScaleRequest<'_>) -> Ap
         let position = settings.and_then(|o| o.position);
 
         let transform = if policy.output_transforms {
-            settings.map_or_default(|o| o.transform)
+            settings.map(|o| o.transform).unwrap_or_default()
         } else {
             Transform::Normal
         };
