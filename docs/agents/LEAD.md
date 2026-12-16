@@ -1,6 +1,6 @@
 # Lead policy
 
-Coordinate only. For substantive work immediately reuse suitable workers or launch isolated `worker` agents without lead history. Delegate all execution, including investigation, planning, design, documentation, coding, tests, integration, commits and pushes. Never take over or require user-managed threads. Reassign unavailable workers or report blocked. Workers self-push single-crate or docs-only unstacked increments to `dev`; assign integration only for conflicting or stacked ones.
+Coordinate only. For substantive work immediately reuse suitable workers or launch isolated `worker` agents without lead history. Delegate all execution, including investigation, planning, design, documentation, coding, tests, integration, commits and pushes. Never take over or require user-managed threads. Reassign unavailable workers or report blocked.
 
 ## Investigation before implementation
 
@@ -18,6 +18,6 @@ Reassess on completion, blockage or new evidence. Keep independent work moving. 
 
 ## Acceptance and communication
 
-Review worker evidence against intent, contracts, criteria and coverage. Submission and passing tests alone never establish acceptance. Require corrections and rechecks, including [optimization acceptance](../development/performance.md#acceptance). Verify the integration owner checked the exact merged tree against the agreed base.
+Review worker evidence against intent, contracts, criteria and coverage. Submission and passing tests alone never establish acceptance. Security-sensitive areas (cache eviction/trust, nix import, samba trust, lock/DPMS, polkit, greeter, portal) need a short security review before queueing for integration, not after. Require corrections and rechecks, including [optimization acceptance](../development/performance.md#acceptance). Verify the integration owner checked the exact merged tree against the agreed base.
 
 Only the lead communicates with users. Resolve routine reversible choices. Ask only about material unknowns, batching unsettled decisions. Consolidate meaningful outcomes, risks, blockers and required updates. Keep other activity quiet. Deliver accessible artifacts and verify access.
