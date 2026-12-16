@@ -2,7 +2,7 @@
 //! mode: Vulkan composes every frame, the excluded window shows on the display
 //! but the capture shows what lies under it (the desktop background).
 
-use stilra_journey::{Control, Journey, Meta, Options, hdr};
+use stilra_journey::{Control, Desktop, Journey, Meta, Options, hdr};
 
 const CAPTURE_EXCLUDE: Meta = Meta {
     name: "capture_exclude",
@@ -54,6 +54,9 @@ fn capture(journey: &mut Journey, app: usize, seq: u32) {
 fn excluded(hdr_mode: &str) {
     let options = Options {
         size: SIZE,
+        desktop: Desktop::Own(
+            "the exact pixel check needs the case's uniform desktop-background colour",
+        ),
         ..Options::default()
     };
 

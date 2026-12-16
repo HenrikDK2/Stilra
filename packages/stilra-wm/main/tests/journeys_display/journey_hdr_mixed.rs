@@ -2,7 +2,9 @@
 //! gamut PQ codes and the HDR-tagged surface at its own luminance, the SDR output keeps
 //! SDR codes, a window spanning both converts per output, and Vulkan composes the frame.
 
-use stilra_journey::{BUTTON_LEFT, Control, Journey, KEY_LEFTMETA, Meta, Options, hdr, hdr::Codes};
+use stilra_journey::{
+    BUTTON_LEFT, Control, Desktop, Journey, KEY_LEFTMETA, Meta, Options, hdr, hdr::Codes,
+};
 
 const HDR_MIXED: Meta = Meta {
     name: "hdr_mixed",
@@ -104,6 +106,9 @@ fn hdr_mixed() {
     let options = Options {
         size: SIZE,
         outputs: 2,
+        desktop: Desktop::Own(
+            "the exact pixel check needs the case's uniform desktop-background colour",
+        ),
         ..Options::default()
     };
 

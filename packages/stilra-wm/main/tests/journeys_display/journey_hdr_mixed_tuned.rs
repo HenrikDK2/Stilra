@@ -3,7 +3,7 @@
 //! tuned or veiled codes, a frame capture the plain scene, and the capture leaves the
 //! shown frame unchanged.
 
-use stilra_journey::{Control, Journey, Meta, Options, hdr, hdr::Codes};
+use stilra_journey::{Control, Desktop, Journey, Meta, Options, hdr, hdr::Codes};
 
 const HDR_MIXED_TUNED: Meta = Meta {
     name: "hdr_mixed_tuned",
@@ -86,6 +86,9 @@ fn mixed(output: &str, veil: bool) {
     let options = Options {
         size: SIZE,
         outputs: 2,
+        desktop: Desktop::Own(
+            "the exact pixel check needs the case's uniform desktop-background colour",
+        ),
         ..Options::default()
     };
 
@@ -188,6 +191,9 @@ fn hdr_mixed_tuned_veil() {
     let options = Options {
         size: SIZE,
         outputs: 2,
+        desktop: Desktop::Own(
+            "the exact pixel check needs the case's uniform desktop-background colour",
+        ),
         ..Options::default()
     };
 

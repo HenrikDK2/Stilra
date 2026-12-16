@@ -4,7 +4,7 @@
 //! buffer is unveiled) and the captured buffer holds the window's own codes.
 
 use std::time::Duration;
-use stilra_journey::{Control, Journey, Meta, Options, hdr};
+use stilra_journey::{Control, Desktop, Journey, Meta, Options, hdr};
 
 const HDR_VEIL: Meta = Meta {
     name: "hdr_veil",
@@ -55,6 +55,9 @@ fn capture(journey: &mut Journey, app: usize, seq: u32) {
 fn veiled(hdr_mode: &str, output: &str, args: &[&str]) {
     let options = Options {
         size: SIZE,
+        desktop: Desktop::Own(
+            "the exact pixel check needs the case's uniform desktop-background colour",
+        ),
         ..Options::default()
     };
 

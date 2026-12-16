@@ -6,7 +6,7 @@
 //! sprite each output shows the backdrop in its own encoding. White edges over this
 //! dark green backdrop differ by up to 56 codes between the two blends.
 
-use stilra_journey::{Codes, Journey, Meta, Options, capture, hdr};
+use stilra_journey::{Codes, Desktop, Journey, Meta, Options, capture, hdr};
 
 const HDR_POINTER: Meta = Meta {
     name: "hdr_pointer",
@@ -188,6 +188,9 @@ fn start(journey: &mut Journey, text: &str) -> Codes {
 fn hdr_pointer() {
     let options = Options {
         size: SIZE,
+        desktop: Desktop::Own(
+            "the exact pixel check needs the case's uniform desktop-background colour",
+        ),
         ..Options::default()
     };
 
@@ -202,6 +205,9 @@ fn hdr_pointer_mixed() {
     let options = Options {
         size: SIZE,
         outputs: 2,
+        desktop: Desktop::Own(
+            "the exact pixel check needs the case's uniform desktop-background colour",
+        ),
         ..Options::default()
     };
 

@@ -18,6 +18,13 @@ impl Mounts {
         file.seek(SeekFrom::Start(0))?;
         self.source.clear();
         file.read_to_end(&mut self.source)?;
+
+        // Journeys point `STILRA_FILES_MOUNTINFO` at a fixture table so a case sees only its
+        // own mounts, whatever the machine has mounted; the kernel file stays the watch source.
+        if let Some(table) = stilra_sys::fixture_var!("STILRA_FILES_MOUNTINFO") {
+            self.source = std::fs::read(table)?;
+        }
+
         let mounts = self.snapshot();
         self.points.clear();
         self.points.extend(

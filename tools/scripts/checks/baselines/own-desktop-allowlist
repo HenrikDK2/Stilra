@@ -12,3 +12,11 @@ packages/stilra-lock/main/tests/journey_transition.rs
 packages/stilra-notifications/main/tests/journey_actions.rs
 # wallpaper handoff: the case runs, publishes from and restarts the wallpaper itself
 packages/stilra-wallpaper/main/tests/journey_handoff.rs
+# HDR/capture pixel math: measured against the case's uniform background colour
+packages/stilra-wm/main/tests/journeys_display/journey_capture_exclude.rs
+packages/stilra-wm/main/tests/journeys_display/journey_hdr_capture.rs
+packages/stilra-wm/main/tests/journeys_display/journey_hdr_mixed.rs
+packages/stilra-wm/main/tests/journeys_display/journey_hdr_mixed_tuned.rs
+packages/stilra-wm/main/tests/journeys_display/journey_hdr_veil.rs
+packages/stilra-wm/main/tests/journeys_display/journey_hdr_pointer.rs
+packages/stilra-wm/main/tests/journeys_display/journey_hdr_sdr_match.rs

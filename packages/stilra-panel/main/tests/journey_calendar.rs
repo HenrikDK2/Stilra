@@ -19,8 +19,10 @@ const PANEL_CALENDAR: Meta = Meta {
 
 const CLOCK: (i32, i32) = (36, 764);
 const CALENDAR: Rect = [80, 465, 332, 332];
-/// The rail gap the calendar must leave alone.
-const GAP: Rect = [72, 465, 8, 332];
+/// The rail gap beyond the calendar's shadow (`POPOVER_SHADOW`, 3 px) it must leave alone.
+const GAP: Rect = [72, 465, 5, 332];
+/// The shadow strip beside the calendar: it only darkens the wallpaper.
+const SHADOW: Rect = [77, 465, 3, 332];
 const TITLE: Rect = [92, 566, 120, 22];
 const NEXT: (i32, i32) = (384, 576);
 const PREVIOUS: (i32, i32) = (352, 576);
@@ -55,10 +57,16 @@ fn panel_calendar() {
         let open = journey.until_frame("the calendar", |f| {
             frame::max_difference(f, &closed, CALENDAR) > 40
         });
-        // The calendar's shadow falls on the wallpaper beside it: 12 over the old flat dark
-        // backdrop, scaled to the photo's brighter blue (peak 52 against 30) is 21.
-        let gap = frame::max_difference(&open, &closed, GAP);
-        assert!(gap <= 24, "the calendar leaves the rail gap alone: {gap}");
+        assert!(
+            frame::max_difference(&open, &closed, GAP) <= 12,
+            "the calendar leaves the rail gap alone"
+        );
+        assert!(
+            open.pixels(SHADOW)
+                .zip(closed.pixels(SHADOW))
+                .all(|((_, _, now), (_, _, was))| (0..3).all(|c| now[c] <= was[c])),
+            "the calendar's shadow only darkens the wallpaper beside it"
+        );
 
         // The next arrow moves a month on, the previous arrow back.
         click(journey, NEXT, BUTTON_LEFT);

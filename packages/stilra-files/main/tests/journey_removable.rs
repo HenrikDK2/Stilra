@@ -57,11 +57,15 @@ fn removable_drive() {
             config.to_str().expect("utf-8"),
             folder.to_str().expect("utf-8"),
         );
+        // The mount table is the case's own: one root mount, whatever the machine mounts.
+        let table = home.join("mountinfo");
+        std::fs::write(&table, "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n").expect("mount table");
         let files = journey.launch_env(
             env!("CARGO_BIN_EXE_stilra-files"),
             &["--config", config, dir],
             &[
                 ("WM_FILES_TRACE", "1"),
+                ("STILRA_FILES_MOUNTINFO", table.to_str().expect("utf-8")),
                 ("DBUS_SYSTEM_BUS_ADDRESS", bus.address.as_str()),
             ],
         );

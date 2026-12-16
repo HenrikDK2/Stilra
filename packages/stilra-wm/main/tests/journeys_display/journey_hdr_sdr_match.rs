@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use stilra_journey::{Control, Journey, Meta, Options, hdr};
+use stilra_journey::{Control, Desktop, Journey, Meta, Options, hdr};
 
 const HDR_SDR_MATCH: Meta = Meta {
     name: "hdr_sdr_match",
@@ -132,21 +132,30 @@ fn report(journey: &mut Journey) {
 
 #[test]
 fn hdr_sdr_match() {
-    stilra_journey::run(&HDR_SDR_MATCH, Options::default(), |journey| {
-        journey.fixture_edid(&hdr::edid(&hdr::PRIMARIES));
-        ramp(journey, true);
-        ramp(journey, false);
-        let red = [255, 0, 0];
-        assert_ne!(
-            hdr::encode(red, true, 400.0),
-            hdr::encode(red, false, 400.0)
-        );
-        assert!(
-            journey.windows().is_empty(),
-            "the background is all the frame shows"
-        );
-        report(journey);
-    });
+    stilra_journey::run(
+        &HDR_SDR_MATCH,
+        Options {
+            desktop: Desktop::Own(
+                "the exact pixel check needs the case's uniform desktop-background colour",
+            ),
+            ..Options::default()
+        },
+        |journey| {
+            journey.fixture_edid(&hdr::edid(&hdr::PRIMARIES));
+            ramp(journey, true);
+            ramp(journey, false);
+            let red = [255, 0, 0];
+            assert_ne!(
+                hdr::encode(red, true, 400.0),
+                hdr::encode(red, false, 400.0)
+            );
+            assert!(
+                journey.windows().is_empty(),
+                "the background is all the frame shows"
+            );
+            report(journey);
+        },
+    );
 }
 
 stilra_journey::catalog!(HDR_SDR_MATCH);

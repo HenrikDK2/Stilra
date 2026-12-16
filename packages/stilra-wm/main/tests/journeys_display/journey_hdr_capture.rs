@@ -2,7 +2,7 @@
 //! a window share's display-only indicator. Vulkan composes every frame, each
 //! capture holds its output's encoding and the indicator shows on both outputs.
 
-use stilra_journey::{BUTTON_LEFT, Control, Journey, KEY_LEFTMETA, Meta, Options, hdr};
+use stilra_journey::{BUTTON_LEFT, Control, Desktop, Journey, KEY_LEFTMETA, Meta, Options, hdr};
 
 const HDR_CAPTURE: Meta = Meta {
     name: "hdr_capture",
@@ -102,6 +102,9 @@ fn hdr_capture_mixed() {
     let options = Options {
         size: SIZE,
         outputs: 2,
+        desktop: Desktop::Own(
+            "the exact pixel check needs the case's uniform desktop-background colour",
+        ),
         ..Options::default()
     };
 
@@ -183,6 +186,9 @@ fn hdr_indicator_mixed() {
     let options = Options {
         size: SIZE,
         outputs: 2,
+        desktop: Desktop::Own(
+            "the exact pixel check needs the case's uniform desktop-background colour",
+        ),
         ..Options::default()
     };
 
