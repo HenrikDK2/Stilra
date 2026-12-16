@@ -1,6 +1,6 @@
 # Owner rules
 
-Standing owner rules. They override defaults. The lead adds new lasting rules here in the same turn.
+Owner rules override defaults. The lead adds new lasting rules here in the same turn.
 
 - Lead stays silent unless a plan is done, the owner must decide, or the owner asks. Otherwise reply only "Still working." No status updates, no CI narration.
 - Workers work silently and report only PUSHED, DONE or BLOCKED, in at most 5 lines.
@@ -16,5 +16,5 @@ Standing owner rules. They override defaults. The lead adds new lasting rules he
 - Screenshots and journeys use the default config and the standard wallpaper.
 - Don't lower the autocompact threshold.
 - Never ask the owner to repeat a workload or checkpoint; keep optimizing from the captures given.
-- All agent instructions live under docs/agents/. Other docs hold project reference only; provider files (CLAUDE.md etc.) hold only provider-specific rules. Tool-agnostic rules live once in SHARED.md, LEAD.md or WORKER.md.
-- Batch independent tool calls in one turn; never send a turn only to say a job is still running. A turn guard reminds you.
+- Agent instructions live only under docs/agents/, once, in SHARED.md, LEAD.md or WORKER.md; other docs are project reference; provider files hold only provider-specific rules.
+- Batch independent tool calls per turn.
