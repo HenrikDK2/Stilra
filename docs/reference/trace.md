@@ -170,7 +170,7 @@ Arguments:
 - `surface-*-upload`: arg0 surface, arg1 bytes, arg2 rect count, arg3 staging hits/misses (high/low 32 bits): lazy commit pool, CPU-written compose/HDR frame chunks, 0/0 pinned-only. `surface-upload-path` arg1 staged bytes, arg2 GPU-copied pinned client bytes; report contains both + `gpu-upload-surface` copy ms per surface.
 - `surface-lazy-gate` arg1 mask (`state/lazy.rs::gate`), aggregated by app. `surface-buffer-viewport` arg1 surface damage px before mapping, arg2 `x<<32|y`, arg3 `w<<32|h` after viewport/scale/transform. `surface-viewport-fallback` arg1 reason (1 geometry changed this commit, 2 unknown buffer size, 3 geometry does not fit buffer), arg2 surface damage px. `surface-oversized` (WM-16, once/size) arg1 width, arg2 height, arg3 texture edge limit.
 
-`shm-route` (once/large shm commit with udmabuf imports): arg0 surface, arg1 stage (0 prepare, 1 apply), arg2 0 for GPU copy from client pages else reason (`render/gpu/shm_holds/miss.rs`), arg3 buffer bytes. `shm_routes` contains CPU-copied surfaces/reasons.
+`shm-route` (once/large shm commit with udmabuf imports): arg0 surface, arg1 stage (0 prepare, 1 apply), arg2 0 for GPU copy from client pages, else `reason | step<<8 | errno<<16` (reason: `render/gpu/shm_holds/miss.rs`; step, the failing import sub-step, and errno: `stilra_sys::shm_route`; older traces hold the bare reason), arg3 buffer bytes. `shm_routes` contains CPU-copied surfaces/reasons.
 
 Optional events; absence leaves their evidence unavailable:
 
