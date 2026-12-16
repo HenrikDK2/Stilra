@@ -32,6 +32,7 @@ Wayland apps can supply color descriptions.
 ## Animations
 
 `animations` sets transition speed and duration; `animations = off` disables them.
+Reduced motion is respected.
 
 ## Appearance
 
@@ -56,12 +57,7 @@ Restart GTK apps after portal updates for grayscale smoothing at fractional scal
 
 ## Renderer selection and recovery
 
-Vulkan scans out two images per output (a third while flips lag) on DRM/KMS.
-`stilra-wm --renderer software` selects slow software rendering for diagnosis.
-
-GPU recovery requires lavapipe from the system Mesa.
-Renderer replacement retries unchanged GPU buffers. Failed completion restores sources
-or requests repaints for texture-only images.
+Renderer options, profiles and GPU recovery are in [CLI](cli.md#renderer-selection-and-recovery).
 
 ## Updates and app buffers
 

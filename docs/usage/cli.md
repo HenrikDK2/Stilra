@@ -34,3 +34,13 @@ Run HDR and shortcut commands inside Stilra:
 
 Add `--persist` to save an HDR change. See [display requirements](display.md#hdr)
 and [troubleshooting](troubleshooting.md) for limitations and reporting problems.
+
+## Renderer selection and recovery
+
+Vulkan scans out two images per output (a third while flips lag) on DRM/KMS.
+`stilra-wm --renderer software` selects slow software rendering for diagnosis.
+Profiles tag Vulkan allocations by category; `driver/untagged` is the remainder.
+
+GPU recovery requires lavapipe from the system Mesa.
+Renderer replacement retries unchanged GPU buffers. Failed completion restores sources
+or requests repaints for texture-only images.
