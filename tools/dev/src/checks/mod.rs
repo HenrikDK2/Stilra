@@ -7,6 +7,7 @@ mod crates_scan;
 mod deps;
 mod docs;
 mod docs_anchors;
+mod docs_recipes;
 mod docs_style;
 mod docs_sync;
 mod docs_unfree;

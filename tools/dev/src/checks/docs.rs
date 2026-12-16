@@ -6,6 +6,8 @@
 //!    to that doc). Delete docs that nothing links to (git keeps history).
 //! 2. No tracked markdown file may contain a broken relative link.
 //! 3. The Nix guide's unfree allow-list matches flake.nix.
+//! 4. Docs paths under docs/ or scripts/ must exist, and `just <recipe>` in Markdown code must
+//!    name a recipe that .justfile defines (see `docs_recipes`).
 
 use crate::common::rx::{find_unless_preceded, re};
 use crate::common::{Result, finish, git, repo};
@@ -228,19 +230,20 @@ fn unreachable_docs(files: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// `file: path` for every named docs/ path that does not exist. Catches scripts, recipes,
-/// comments and docs that still name a doc after a move or deletion. Wildcards and
-/// `<placeholder>` paths are skipped.
+/// `file: path` for every named docs/ path that does not exist, and every named scripts/ path
+/// in Markdown. Catches scripts, recipes, comments and docs that still name a doc after a move
+/// or deletion. Wildcards and `<placeholder>` paths are skipped.
 fn dangling_doc_paths(files: &[String]) -> Vec<String> {
-    let pattern = re(r"docs/(?:[\w.-]+/)*[\w-]+(?:\.[A-Za-z0-9]+)?");
+    let pattern = re(r"(?:docs|scripts)/(?:[\w.-]+/)*[\w-]+(?:\.[A-Za-z0-9]+)?");
     let mut dangling = BTreeSet::new();
 
     for path in files {
         let Some(text) = read(path) else {
             continue;
         };
+        let markdown = path.ends_with(".md");
 
-        if !text.contains("docs/") {
+        if !text.contains("docs/") && !(markdown && text.contains("scripts/")) {
             continue;
         }
 
@@ -249,7 +252,9 @@ fn dangling_doc_paths(files: &[String]) -> Vec<String> {
         }) {
             let following = text[hit.end()..].chars().next();
 
-            if matches!(following, Some('*' | '<' | '{' | '$')) {
+            if matches!(following, Some('*' | '<' | '{' | '$'))
+                || (hit.as_str().starts_with("scripts/") && !markdown)
+            {
                 continue;
             }
 
@@ -270,8 +275,12 @@ fn problems_in(files: &[String]) -> Vec<String> {
     let markdown: Vec<&String> = files.iter().filter(|p| p.ends_with(".md")).collect();
     let sections = [
         section(
-            "paths under docs/ that do not exist (point at the new location):",
+            "paths under docs/ or scripts/ that do not exist (point at the new location):",
             &dangling_doc_paths(files),
+        ),
+        section(
+            "just recipes not defined in .justfile (fix the name):",
+            &super::docs_recipes::dangling_recipes(&markdown),
         ),
         section(
             "docs not linked from README.md or docs/README.md (link or delete):",
