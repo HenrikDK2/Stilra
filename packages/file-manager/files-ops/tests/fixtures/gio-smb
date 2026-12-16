@@ -11,8 +11,8 @@ if [ "$#" -eq 2 ] && [ "$1" = mount ] && [ "$2" = -li ]; then
     exit 0
 fi
 
-if [ "$#" -eq 3 ] && [ "$1" = mount ] && [ "$2" = -u ] && \
-    [ "$3" = 'smb://nas/tools$(true)/' ]; then
+if [ "$#" -eq 4 ] && [ "$1" = mount ] && [ "$2" = -u ] && [ "$3" = -- ] && \
+    [ "$4" = 'smb://nas/tools$(true)/' ]; then
     printf '%s\n' 'gio: smb://alice:secret@nas/docs/: Permission denied' >&2
     exit 1
 fi

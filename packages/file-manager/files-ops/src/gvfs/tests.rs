@@ -139,7 +139,7 @@ if [ \"$1\" = \"mount\" ] && [ \"$2\" = \"-u\" ]; then\n\
   rmdir \"{}/mtp:host=%5Busb%3A1%2C2%5D\" 2>/dev/null || true\n\
   exit 0\n\
 fi\n\
-if [ \"$1\" = \"mount\" ] && [ \"$2\" = \"mtp://locked/\" ]; then\n\
+if [ \"$1\" = \"mount\" ] && [ \"$3\" = \"mtp://locked/\" ]; then\n\
   echo 'Device is locked' >&2\n\
   exit 1\n\
 fi\n\
@@ -182,9 +182,9 @@ exit 1\n",
     assert_eq!(err.to_string(), "Unlock phone and allow file transfer");
 
     let log = std::fs::read_to_string(&log_file).unwrap();
-    assert!(log.contains("mount mtp://[usb:1,2]/"));
-    assert!(log.contains("mount -u mtp://[usb:1,2]/"));
-    assert!(log.contains("mount -u -e mtp://[usb:1,2]/"));
+    assert!(log.contains("mount -- mtp://[usb:1,2]/"));
+    assert!(log.contains("mount -u -- mtp://[usb:1,2]/"));
+    assert!(log.contains("mount -u -e -- mtp://[usb:1,2]/"));
 }
 
 #[test]

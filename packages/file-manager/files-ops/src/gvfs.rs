@@ -156,13 +156,13 @@ fn perform_with(gio: &Path, action: &GvfsAction) -> io::Result<String> {
 
     match action {
         GvfsAction::Mount(uri) => {
-            cmd.arg(uri);
+            cmd.arg("--").arg(uri);
         }
         GvfsAction::Unmount(uri) => {
-            cmd.arg("-u").arg(uri);
+            cmd.arg("-u").arg("--").arg(uri);
         }
         GvfsAction::Eject(uri) => {
-            cmd.arg("-u").arg("-e").arg(uri);
+            cmd.arg("-u").arg("-e").arg("--").arg(uri);
         }
     }
 
