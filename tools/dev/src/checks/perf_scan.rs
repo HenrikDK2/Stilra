@@ -1,7 +1,7 @@
 //! Lexical scan for the perf check: code with comments and literals blanked, and the loop frame
 //! (`for`, `while`, `loop` or an iterator closure) that encloses every byte.
 
-use super::perf_names::{assigned, borrowed, idents, mutated};
+use super::perf_names::{assigned, bindings, borrowed, idents, mutated};
 use crate::ops::ctx_rust::{Kind, lex_each};
 use std::collections::BTreeSet;
 
@@ -258,8 +258,8 @@ impl Scan<'_> {
         };
         let mut bound = Vec::new();
         if line.contains("let") {
-            for found in re!(r"\blet\s+([^=;]+?)\s*(?::[^=]*)?=").captures_iter(line) {
-                bound.push((at(found.get(0).map_or(0, |m| m.start())), idents(&found[1])));
+            for (col, group) in bindings(line) {
+                bound.push((at(col), idents(group)));
             }
         }
         if let Some(arrow) = line.find("=>") {

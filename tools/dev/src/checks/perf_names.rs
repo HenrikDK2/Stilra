@@ -189,6 +189,57 @@ pub fn calls(text: &str) -> Vec<Call<'_>> {
     found
 }
 
+/// `\blet\s+([^=;]+?)\s*(?::[^=]*)?=`, all matches: the column of `let` and the lazy group.
+pub fn bindings(line: &str) -> Vec<(usize, &str)> {
+    let bytes = line.as_bytes();
+    let (mut found, mut min) = (Vec::new(), 0);
+    for (at, _) in line.match_indices("let") {
+        if at < min || (at > 0 && word(bytes[at - 1])) {
+            continue;
+        }
+        let space = at + 3;
+        let mut ws_end = space;
+        while ws_end < bytes.len() && bytes[ws_end].is_ascii_whitespace() {
+            ws_end += 1;
+        }
+        // Greedy `\s+` first; fewer spaces only when that fails.
+        let hit = (space + 1..=ws_end)
+            .rev()
+            .find_map(|start| group(line, start));
+        if let Some((start, end, eq)) = hit {
+            found.push((at, &line[start..end]));
+            min = eq + 1;
+        }
+    }
+    found
+}
+
+/// The lazy group starting at `start`: (start, end, offset of the closing `=`).
+fn group(line: &str, start: usize) -> Option<(usize, usize, usize)> {
+    let bytes = line.as_bytes();
+    let mut end = start;
+    while end < bytes.len() {
+        if matches!(bytes[end], b'=' | b';') {
+            return None;
+        }
+        end += 1;
+        let mut r = end;
+        while r < bytes.len() && bytes[r].is_ascii_whitespace() {
+            r += 1;
+        }
+        match bytes.get(r) {
+            Some(b'=') => return Some((start, end, r)),
+            Some(b':') => {
+                if let Some(k) = line[r + 1..].find('=') {
+                    return Some((start, end, r + 1 + k));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 fn memchr_all(bytes: &[u8], needle: u8) -> impl Iterator<Item = usize> + '_ {
     bytes
         .iter()
@@ -233,6 +284,8 @@ mod tests {
             "x =",
             "a.remove.push(1)",
             "s.pop()x.next()",
+            "let  = 1; let x: u8; y = 2; let (a, b) = t; let z : T",
+            "xlet a = 1; let  b :: c = 2; let é = 3; let a;",
             "a.contains(x) || b.c.iter() .find(|x| x) .iter().any(f) 9z.contains(",
             "x..contains(1) v.iter()\t.position(p) w.iter().map(f) .contains(1)",
         ];
@@ -272,6 +325,11 @@ mod tests {
                     own(mutated(line)),
                 ),
             ];
+            let lets_rx: Vec<(usize, String)> = re!(r"\blet\s+([^=;]+?)\s*(?::[^=]*)?=")
+                .captures_iter(line)
+                .map(|c| (c.get(0).map_or(0, |m| m.start()), c[1].to_string()))
+                .collect();
+            assert_eq!(lets_rx, own(bindings(line)), "{line}");
             let calls_rx: Vec<(usize, String, bool, usize)> =
                 re!(r"([A-Za-z_][\w.]*)\.(contains\(|iter\(\)\s*\.(?:find|position|any)\()")
                     .captures_iter(line)
