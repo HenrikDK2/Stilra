@@ -55,7 +55,15 @@ pub fn instant() -> std::time::Instant {
         assert_eq!(unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) }, 0);
         let real = time.seconds as u64 * NANOSECONDS_PER_SECOND + time.nanoseconds as u64;
 
-        return now + std::time::Duration::from_nanos(clock.virtual_ns(real).saturating_sub(real));
+        let virtual_ns = clock.virtual_ns(real);
+
+        // A frozen clock falls behind real time: step back rather than clamp to real time.
+        return match virtual_ns.checked_sub(real) {
+            Some(ahead) => now + std::time::Duration::from_nanos(ahead),
+            None => now
+                .checked_sub(std::time::Duration::from_nanos(real - virtual_ns))
+                .unwrap_or(now),
+        };
     }
 
     now
