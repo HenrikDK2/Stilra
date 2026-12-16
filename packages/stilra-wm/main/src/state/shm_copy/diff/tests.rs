@@ -66,7 +66,9 @@ fn a_changed_byte_changes_the_row_hash_wherever_it_is() {
     let row: Vec<u8> = (0..4372 * 4).map(|i| (i * 7 % 251) as u8).collect();
     let base = hash(&row);
     assert_ne!(base, UNKNOWN);
-    assert_eq!(base, hash(&row.clone()));
+    #[expect(clippy::redundant_clone, reason = "the hash must not depend on the allocation")]
+    let copy = row.clone();
+    assert_eq!(base, hash(&copy));
 
     for at in [0, 1, 7, 8, 31, 32, 33, 8743, row.len() - 5, row.len() - 1] {
         let mut other = row.clone();

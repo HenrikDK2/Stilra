@@ -11,6 +11,7 @@
 //! - `ready` once the name is owned.
 use std::{
     collections::BTreeMap,
+    fmt::Write as _,
     fs::File,
     io::{self, Read, Write},
     os::fd::AsFd,
@@ -170,7 +171,7 @@ fn listed(entries: &[Value]) -> String {
             })
             .unwrap_or_default();
 
-        line.push_str(&format!(" {id}={}", trigger.replace(' ', "_")));
+        let _ = write!(line, " {id}={}", trigger.replace(' ', "_"));
     }
 
     line
