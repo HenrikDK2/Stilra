@@ -6,21 +6,26 @@
 
 Under `docs/`, use `usage/` for installation and desktop behavior, `development/` for contributors, `agents/` for agent workflows, `reference/` for machine inputs, `contracts/` for observable guarantees. [Vision](../vision.md) records owner-approved principles.
 
-Give each topic one home. Link [design](design.md) rules instead of repeating them. Add pages only for distinct tasks. No decision records, design notes or "not implemented" plans. Rationale goes in commit messages; unimplemented work is done, not documented.
+## Rules
+
+- Give each topic one owning page; link it, including [design](design.md), never restate.
+- Replace a rule that a check enforces with a pointer to that check.
+- Omit history, changelog prose and rationale essays. No decision records, design notes or "not implemented" plans: rationale goes in commit messages; unimplemented work is done, not documented.
+- Delete stale or duplicated text in every page you touch. Add pages only for distinct tasks.
 
 ## Style and size
 
-Lead with the action or purpose. Use plain language, short sections and descriptive headings. Keep common commands, examples, prerequisites and limitations. Link exhaustive details.
+Lead with the action or purpose. Use plain language, short imperative sentences and descriptive headings. Keep common commands, examples, prerequisites and limitations. Link exhaustive details.
 
-Aim for 100–250 words. Maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. Preserve formats and consumers. Before editing a capped page run `just doc-budget <path>` to see words left.
+Caps are maximums, not targets: aim for 100–250 words, maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. Preserve formats and consumers. Run `just doc-budget <path>` to see words left.
 
-Remove repetition and stale instructions. Never cram or invent abbreviations. At the cap, split into an on-demand page instead of dropping facts; index lines name each section's purpose so agents open only what they need.
+Never cram or invent abbreviations. At the cap, split into an on-demand page; index lines name each section's purpose.
 
 ## Update and review
 
 - Update owning guides alongside every code, build, configuration or test change. Cover each path via source routes. Record internal changes in the [development log](development-log.md).
 - Update references, links, agent routes and consuming tools together. Verify examples against source; `check-docs` matches the [Nix guide](../usage/nix.md)'s unfree list to `flake.nix`. Run `just check-docs` and focused consumer tests.
-- The lead reviews clarity, duplication, scope, context cost and whether behavior or only internals changed. Preserve precise contracts and evidence limits.
+- The lead reviews clarity, duplication, scope, context cost and whether behavior or only internals changed.
 
 ## Preview a review
 
