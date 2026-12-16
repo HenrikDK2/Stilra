@@ -86,7 +86,7 @@ impl<P: Clone> Motion<P> {
     }
 
     /// Reconcile the tracks with the cards of the new layout, newest first.
-    pub fn sync(&mut self, now: u64, live: &[(u32, Rect, P)]) {
+    pub fn sync(&mut self, now: u64, live: Vec<(u32, Rect, P)>) {
         let displaced = live.iter().any(|(id, area, _)| {
             self.tracks
                 .iter()
@@ -116,27 +116,28 @@ impl<P: Clone> Motion<P> {
             self.transition(now, REFLOW_MS)
         };
 
+        // Payloads move into the tracks; `live` is a fresh snapshot nobody else reads.
         for (id, area, payload) in live {
-            let known = self.tracks.iter().position(|t| t.id == *id);
+            let known = self.tracks.iter().position(|t| t.id == id);
 
             if let Some(track) = known.map(|i| &mut self.tracks[i]) {
                 track.gone = None;
-                track.payload = payload.clone();
+                track.payload = payload;
 
-                if track.area != *area {
+                if track.area != area {
                     track.from_y = Self::y(track, now);
                     track.moved = reflow;
-                    track.area = *area;
+                    track.area = area;
                 }
             } else {
                 self.tracks.push(Track {
-                    id: *id,
-                    area: *area,
+                    id,
+                    area,
                     from_y: area.y,
                     moved: Transition::new(now, 0),
                     born: enter,
                     gone: None,
-                    payload: payload.clone(),
+                    payload,
                 });
             }
         }

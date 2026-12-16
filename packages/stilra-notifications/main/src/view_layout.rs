@@ -36,7 +36,7 @@ impl State {
         } else {
             Edge::Vertical
         };
-        self.motion.sync(now, &stack.live());
+        self.motion.sync(now, stack.live());
         let extent = self.motion.extent(now).max(stack.height);
 
         if extent == 0 {
