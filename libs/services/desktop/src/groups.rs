@@ -145,6 +145,7 @@ impl AppGroups {
         let mut slots: Vec<AppGroup> = Vec::new();
 
         for (key, installed) in keys {
+            // perf-ok: bounded by the configured dock bookmarks.
             if !slots.iter().any(|slot| slot.key == key) {
                 slots.push(AppGroup {
                     name: self.name_of(&key),

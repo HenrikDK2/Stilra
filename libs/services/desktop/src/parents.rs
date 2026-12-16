@@ -66,6 +66,7 @@ impl MimeParents {
             };
             let list = self.parents.entry(mime.to_owned()).or_default();
 
+            // perf-ok: bounded, a MIME type has one or two parents.
             if !list.iter().any(|known| known == parent) {
                 list.push(parent.to_owned());
             }
@@ -82,6 +83,7 @@ impl MimeParents {
 
         while let Some(current) = chain.get(next) {
             for parent in self.parents.get(current).into_iter().flatten() {
+                // perf-ok: bounded, MIME ancestor chains are a few types long.
                 if !chain.contains(parent) {
                     chain.push(parent.clone());
                 }
@@ -98,6 +100,7 @@ impl MimeParents {
             .chain((!mime.starts_with("inode/")).then_some(OCTET_STREAM));
 
         for kind in implicit {
+            // perf-ok: bounded, MIME ancestor chains are a few types long.
             if !chain.iter().any(|known| known == kind) {
                 chain.push(kind.to_owned());
             }

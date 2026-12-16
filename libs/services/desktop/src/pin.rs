@@ -1,5 +1,6 @@
 use crate::{DesktopEntry, Locale, application_dirs, read_app_image_icon};
 use std::{
+    fmt::Write as _,
     fs::{self, File},
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, Read},
@@ -163,7 +164,7 @@ impl DroppedApp {
         );
 
         if let Some(app_id) = app_id.or(remembered_class.as_deref()) {
-            text.push_str(&format!("StartupWMClass={}\n", escape(app_id)));
+            let _ = writeln!(text, "StartupWMClass={}", escape(app_id));
         }
 
         text.push_str("NoDisplay=false\n");

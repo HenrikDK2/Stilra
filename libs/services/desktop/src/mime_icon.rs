@@ -205,6 +205,7 @@ impl MimeGlobs {
                     .map(|(top, _)| format!("{top}-x-generic")),
             )
         {
+            // perf-ok: bounded, a few candidate icon names.
             if !names.contains(&name) {
                 names.push(name);
             }

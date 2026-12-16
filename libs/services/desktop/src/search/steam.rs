@@ -23,6 +23,7 @@ pub(super) fn common_dirs(home: Option<&Path>, data: Option<&Path>) -> Vec<PathB
     let mut common = Vec::new();
 
     for steam in candidates.filter_map(|root| root.canonicalize().ok()) {
+        // perf-ok: bounded by the four Steam install locations.
         if installations.contains(&steam) {
             continue;
         }
@@ -40,6 +41,7 @@ pub(super) fn common_dirs(home: Option<&Path>, data: Option<&Path>) -> Vec<PathB
                 continue;
             };
 
+            // perf-ok: bounded by the few Steam library folders.
             if !common.contains(&path) {
                 common.push(path);
             }

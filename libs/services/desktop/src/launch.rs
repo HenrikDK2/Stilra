@@ -81,6 +81,7 @@ impl Default for ExecutableSearch {
         let mut directories = Vec::<PathBuf>::new();
 
         for dir in std::env::split_paths(&path) {
+            // perf-ok: bounded by the PATH entries, a handful.
             if !directories
                 .iter()
                 .any(|old| old.as_os_str() == dir.as_os_str())

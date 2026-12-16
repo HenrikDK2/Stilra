@@ -156,3 +156,29 @@ fn owned_picker_uses_the_same_visible_snapshot_and_a_new_scan_sees_changes() {
     assert_eq!(ids(catalog), expected);
     assert_eq!(ids(scan()), ["e", "a"]);
 }
+
+#[test]
+fn find_prefers_the_first_directory_for_exact_then_folded_then_suffix_ids() {
+    use std::fs;
+    use stilra_desktop::Applications;
+    use stilra_test::Sandbox;
+
+    let sandbox = Sandbox::new("desktop-find");
+    let dirs = [sandbox.create_dir("user"), sandbox.create_dir("system")];
+    let write = |dir: usize, id: &str, name: &str| {
+        let text = format!("[Desktop Entry]\nType=Application\nName={name}\nExec=fixture\n");
+        fs::write(dirs[dir].join(format!("{id}.desktop")), text).unwrap();
+    };
+    write(1, "foot", "System foot");
+    write(0, "foot", "User foot");
+    write(0, "Foot", "Capital");
+    write(1, "org.app.Viewer", "Viewer");
+    let catalog = Applications::scan(&dirs);
+    let name = |id| catalog.find(id).map(|entry| entry.name);
+
+    assert_eq!(name("foot").as_deref(), Some("User foot"));
+    assert_eq!(name("Foot").as_deref(), Some("Capital"));
+    assert_eq!(name("FOOT").as_deref(), Some("Capital"));
+    assert_eq!(name("viewer").as_deref(), Some("Viewer"));
+    assert_eq!(name("missing"), None);
+}
