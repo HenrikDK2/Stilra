@@ -9,7 +9,7 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just prepush` | Fast pre-push |
 | `just health` | Static checks |
 | `just smoke-de` | Desktop smoke journeys |
-| `just affected [PATH...]` | Optional test picker for a diff or paths |
+| `just affected [PATH...]` | Optional test picker for diffs or paths |
 | `just opt lint` | Expire `opt!` switches |
 | `just verdict` | Affected code (CI) |
 | `just check-docs` | Documentation and context |
@@ -30,14 +30,14 @@ Logs: `.target/logs/`. See [CI measurements](ci-performance.md), [cache decision
 
 [Testing](testing.md) covers journeys, hardware.
 
-Agent VM tests Files addresses, discovery and mounts.
+Agent VM tests Files addresses, discovery, mounts; formatting changes fail.
 Network journeys capture breadcrumbs, errors, cancellation. DE reliability
 covers desktop changes (journeys, UI, portal picker), Polkit, panel history,
 1×/2× notifications with `fonts-noto-core` and `fonts-noto-mono`. See [CI triggers](README.md#ci-verification).
 WM reliability tests bounded agent recovery.
 Desktop compares cached blur pixels with full lavapipe refiltering.
 Unavailable devices and missing artifacts fail; stress preserves captures and errors. Packages test profilers, snapshots, sockets.
-Agent VM formatting changes fail. Files-only Clippy supplements dependency lint.
+Files-only Clippy supplements dependency lint.
 
 ## Documentation
 
