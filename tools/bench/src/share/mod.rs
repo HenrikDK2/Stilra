@@ -74,7 +74,7 @@ fn main(args: &[String]) -> Result<()> {
     }
 
     if !usable {
-        println!("share-dmabuf skipped: /dev/udmabuf not usable");
+        println!("share-dmabuf NOT TESTED: /dev/udmabuf not usable, wm offers MemFd (SHM) only");
     }
 
     println!("share-real ok");

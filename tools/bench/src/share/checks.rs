@@ -120,6 +120,15 @@ pub fn consumer(
         frame.get(key).cloned().unwrap_or_default()
     };
 
+    // The buffers themselves must be the negotiated kind: a DmaBuf offer answered with
+    // MemFd buffers is a failure, never a silent pass (no udmabuf is reported in `main`).
+    if field(&first, "mem") != memory {
+        return Err(format!(
+            "buffers are {:?}, expected {memory}: {first:?}",
+            field(&first, "mem")
+        ));
+    }
+
     if field(&first, "crop") != full
         || field(&first, "damage") != "1"
         || field(&first, "rects") != full
@@ -157,13 +166,57 @@ pub fn consumer(
         ));
     }
 
-    let inside = |[x, y, w, h]: [u32; 4]| x + w <= width && y + h <= height;
+    let inside = |[x, y, w, h]: [u32; 4]| w > 0 && h > 0 && x + w <= width && y + h <= height;
+    let damage = rects(&field(&frame, "rects"))?;
 
-    if !rects(&field(&frame, "rects"))?.into_iter().all(inside) {
+    if field(&frame, "mem") != memory
+        || field(&frame, "crop") != full
+        || damage.is_empty()
+        || !damage.iter().copied().all(inside)
+    {
+        return Err(format!("damage or buffers implausible: {frame:?}"));
+    }
+
+    let seq = |frame: &std::collections::BTreeMap<String, String>| -> Result<u64> {
+        field(frame, "seq")
+            .parse()
+            .map_err(|_| format!("bad seq {frame:?}"))
+    };
+
+    if seq(&frame)? <= seq(&first)? {
         return Err(format!(
-            "damage outside the stream: {}",
-            field(&frame, "rects")
+            "frame seq did not advance: {first:?} then {frame:?}"
         ));
+    }
+
+    // The known change: every probe whose pixel changed must sit inside a damage rect.
+    let before = field(&first, "px");
+    let after = field(&frame, "px");
+    let mut changed = 0;
+
+    for (old, new) in before.split(';').zip(after.split(';')) {
+        let point = new
+            .split_once(':')
+            .map(|(point, _)| point)
+            .unwrap_or_default();
+        let at: Vec<u32> = point.split(',').filter_map(|n| n.parse().ok()).collect();
+
+        if old == new || at.len() != 2 {
+            continue;
+        }
+
+        changed += 1;
+        let covered = damage
+            .iter()
+            .any(|[x, y, w, h]| (*x..x + w).contains(&at[0]) && (*y..y + h).contains(&at[1]));
+
+        if !covered {
+            return Err(format!("pixel {point} changed outside damage {damage:?}"));
+        }
+    }
+
+    if changed == 0 {
+        return Err(format!("no probe changed between {before:?} and {after:?}"));
     }
 
     println!(

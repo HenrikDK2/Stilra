@@ -14,7 +14,8 @@
  *   fixating                      (Format with an unfixed modifier)
  *   format WxH fmt=<spa video format id> modifier=<0x hex|none>
  *   frame seq=<n> pts=<ns> wake=<ns> size=<bytes> stride=<bytes> crop=x,y,w,h
- *         damage=<n> rects=x,y,w,h;... px=X,Y:RRGGBB;...
+ *         mem=<DmaBuf|MemFd|MemPtr|other> damage=<n> rects=x,y,w,h;...
+ *         px=X,Y:RRGGBB;...
  *   state <name> [error]
  *
  * `wake` is CLOCK_MONOTONIC when the process callback ran; `pts` is the
@@ -228,6 +229,10 @@ static void on_process(void *data)
 
 	if (header && (header->flags & SPA_META_HEADER_FLAG_CORRUPTED))
 		printf(" corrupted");
+
+	printf(" mem=%s", buffer->datas[0].type == SPA_DATA_DmaBuf ? "DmaBuf" :
+			buffer->datas[0].type == SPA_DATA_MemFd ? "MemFd" :
+			buffer->datas[0].type == SPA_DATA_MemPtr ? "MemPtr" : "other");
 
 	if (crop && spa_meta_region_is_valid(crop)) {
 		printf(" crop=%d,%d,%u,%u", crop->region.position.x, crop->region.position.y,
