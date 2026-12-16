@@ -1,4 +1,4 @@
-{ pkgs, rust, revision ? "unknown", buildType ? "release", extraRustflags ? "" }:
+{ pkgs, rust, revision ? "unknown", buildType ? "release", extraRustflags ? "", extraCFlags ? "" }:
 let
   license = {
     fullName = "PolyForm Noncommercial License 1.0.0";
@@ -55,6 +55,10 @@ let
     RUSTFLAGS = "-C force-frame-pointers=yes" + extraRustflags;
     nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper pkgs.removeReferencesTo pkgs.zstd ];
     buildInputs = buildInputs;
+  } // pkgs.lib.optionalAttrs (extraCFlags != "") {
+    # C compiled by build scripts (the cc crate, e.g. wayland-backend) goes through the Nix
+    # compiler wrapper, which applies NIX_CFLAGS_COMPILE to every invocation.
+    NIX_CFLAGS_COMPILE = extraCFlags;
   };
   # Executables cargo leaves in a profile directory (never build scripts or dependencies).
   profileExecutables = ''find target -mindepth 2 -maxdepth 3 -type f -executable -not -name '*.so' \
@@ -182,21 +186,6 @@ let
       *) export XCURSOR_PATH="$XCURSOR_PATH:${sunity-cursors}/share/icons" ;;
     esac
   '';
-  # Lavapipe composes whenever no GPU renderer opens (docs/usage/display.md).
-  # The compositor loads it from the system ICD directories; without one there, the
-  # Vulkan loader adds Mesa's manifest from the closure.
-  lavapipeIcd = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.parsed.cpu.name}.json";
-  lavapipeEnvironment = pkgs.lib.escapeShellArg ''
-    lavapipeFound=
-    for icdDir in /run/opengl-driver/share/vulkan/icd.d /usr/share/vulkan/icd.d /usr/local/share/vulkan/icd.d /etc/vulkan/icd.d; do
-      for manifest in "$icdDir"/lvp_icd*.json; do
-        if [ -r "$manifest" ]; then lavapipeFound=1; fi
-      done
-    done
-    if [ -z "$lavapipeFound" ]; then
-      export VK_ADD_DRIVER_FILES="''${VK_ADD_DRIVER_FILES:+$VK_ADD_DRIVER_FILES:}${lavapipeIcd}"
-    fi
-  '';
   profileEnvironment = pkgs.lib.escapeShellArg ''
     if [ -z "''${STILRA_PROFILE+x}" ] || [ -z "''${STILRA_SEEK+x}" ]; then
       for vars in "''${XDG_STATE_HOME:-$HOME/.local/state}"/nix/profile/etc/profile.d/hm-session-vars.sh \
@@ -229,8 +218,7 @@ let
     postInstall = ''
       install -Dm644 libs/services/desktop/data/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
       install -Dm644 libs/services/desktop/data/stilra-session.target "$out/lib/systemd/user/stilra-session.target"
-      test -r ${lavapipeIcd}
-      wrapProgram "$out/bin/stilra-wm" --run ${cursorEnvironment} --run ${lavapipeEnvironment} \
+      wrapProgram "$out/bin/stilra-wm" --run ${cursorEnvironment} \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \
         --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.libnotify ]} \
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.zstd ]}
