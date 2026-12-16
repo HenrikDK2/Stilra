@@ -10,7 +10,7 @@ use stilra_fakes::bus::Peer;
 use stilra_fakes::exchange::Exchange;
 use stilra_fakes::prompter::{self, CALLBACK, NAME};
 use stilra_journey::{
-    Control, Frame, Journey, Meta, Options, Pixels, Rect, frame, lockgreet, lockgreet::Worker,
+    Control, Frame, Journey, Meta, Options, Pixels, Rect, lockgreet, lockgreet::Worker,
 };
 
 const KEYRING_PROMPT: Meta = Meta {
@@ -29,7 +29,6 @@ const KEYRING_PROMPT: Meta = Meta {
     ..Meta::DEFAULT
 };
 
-const WHOLE: Rect = [0, 0, 1280, 800];
 const SECRETS: &str = "org.freedesktop.secrets";
 
 /// gnome-keyring: the peer and its half of the exchange with the running prompter.
@@ -159,30 +158,6 @@ fn begin(journey: &mut Journey, worker: &Worker<Keyring>, new: bool) {
     });
 }
 
-/// The prompt as one horizontally centred card holding the keyboard.
-fn shown(journey: &mut Journey, prompter: usize, idle: &Frame) -> (Frame, Rect) {
-    journey.until("the prompt to take the keyboard", |journey| {
-        lockgreet::keyboard_entered(journey.app(prompter))
-    });
-    let shown = journey.until_frame("the prompt to show", |frame| {
-        frame::differs(frame, idle, WHOLE, 20)
-    });
-    let card = frame::changed(idle, &shown, 2).expect("the prompt drew");
-    let middle = card[0] + card[2] / 2;
-    assert!(
-        (middle - 640).abs() <= 2 && card[2] < 1000,
-        "the prompt is one centred card: {card:?}"
-    );
-
-    (shown, card)
-}
-
-fn closed(journey: &mut Journey, idle: &Frame) {
-    journey.until_frame("the prompt to close", |frame| {
-        !frame::differs(frame, idle, WHOLE, 2)
-    });
-}
-
 /// The answer to the performed prompt and the secret it sealed, if any.
 fn answer(
     journey: &mut Journey,
@@ -204,7 +179,7 @@ fn answer(
 fn unlock(journey: &mut Journey, address: &str, idle: &Frame) {
     let (prompter, worker) = launch(journey, address, true, Some(TestBus::start().unwrap()));
     begin(journey, &worker, false);
-    shown(journey, prompter, idle);
+    lockgreet::prompt_shown(journey, prompter, idle);
     journey.text("correct horse");
     journey.key("Return");
     answer(journey, &worker, "yes", b"correct horse");
@@ -233,7 +208,7 @@ fn unlock(journey: &mut Journey, address: &str, idle: &Frame) {
             Ok(0)
         },
     );
-    closed(journey, idle);
+    lockgreet::prompt_closed(journey, idle);
     stop(journey, prompter);
 }
 
@@ -241,10 +216,10 @@ fn unlock(journey: &mut Journey, address: &str, idle: &Frame) {
 fn cancel(journey: &mut Journey, address: &str, idle: &Frame) {
     let (prompter, worker) = launch(journey, address, true, None);
     begin(journey, &worker, false);
-    shown(journey, prompter, idle);
+    lockgreet::prompt_shown(journey, prompter, idle);
     journey.key("Escape");
     answer(journey, &worker, "no", b"");
-    closed(journey, idle);
+    lockgreet::prompt_closed(journey, idle);
     stop(journey, prompter);
 }
 
@@ -261,7 +236,7 @@ fn notice(frame: &Frame, card: Rect) -> usize {
 fn mismatch(journey: &mut Journey, address: &str, idle: &Frame) {
     let (prompter, worker) = launch(journey, address, true, None);
     begin(journey, &worker, true);
-    let (before, card) = shown(journey, prompter, idle);
+    let (before, card) = lockgreet::prompt_shown(journey, prompter, idle);
     assert_eq!(notice(&before, card), 0, "no notice before submitting");
     journey.text("first password");
     journey.key("Tab");
@@ -272,7 +247,7 @@ fn mismatch(journey: &mut Journey, address: &str, idle: &Frame) {
     });
     journey.key("Escape");
     answer(journey, &worker, "no", b"");
-    closed(journey, idle);
+    lockgreet::prompt_closed(journey, idle);
     stop(journey, prompter);
 }
 

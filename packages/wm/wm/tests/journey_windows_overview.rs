@@ -3,7 +3,8 @@
 //! On the frozen clock every opening frame is stepped and sampled exactly, so the
 //! intermediate frame Python's `windows` case raced to catch is always observed.
 
-use stilra_journey::{Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, frame};
+use stilra_journey::frame::whole_difference;
+use stilra_journey::{Control, Input, Journey, KEY_LEFTMETA, Meta, Options};
 
 const WINDOWS_OVERVIEW_OPENING: Meta = Meta {
     name: "windows_overview_opening",
@@ -23,12 +24,6 @@ const WINDOWS_OVERVIEW_OPENING: Meta = Meta {
 };
 
 const KEY_W: u32 = 17;
-
-fn differs(first: &Frame, second: &Frame) -> u8 {
-    let full = [0, 0, first.width as i32, first.height as i32];
-
-    frame::max_difference(first, second, full)
-}
 
 fn open_overview(journey: &mut Journey) {
     journey.send_key(KEY_LEFTMETA, true);
@@ -65,14 +60,14 @@ fn windows_overview_opening() {
         journey.until("the overview to open", |j| j.animation().settled);
         let overview = journey.frame();
         assert!(
-            differs(&sharp, &overview) > 16,
+            whole_difference(&sharp, &overview) > 16,
             "Super+W shows the overview"
         );
         journey.send_key(KEY_LEFTMETA, false);
         journey.until("the overview to close", |j| j.animation().settled);
         journey.frames(1);
         assert!(
-            differs(&sharp, &journey.frame()) <= 2,
+            whole_difference(&sharp, &journey.frame()) <= 2,
             "the desktop is sharp again"
         );
 
@@ -81,14 +76,14 @@ fn windows_overview_opening() {
         let opening = journey.frame();
         assert!(journey.animation().running, "the overview opens over time");
         assert!(
-            differs(&sharp, &opening) > 4 && differs(&overview, &opening) > 4,
+            whole_difference(&sharp, &opening) > 4 && whole_difference(&overview, &opening) > 4,
             "Super+W showed no intermediate opening frame"
         );
 
         journey.send_key(KEY_LEFTMETA, false);
         journey.until("the overview to close", |j| j.animation().settled);
         journey.frames(1);
-        let restored = differs(&sharp, &journey.frame());
+        let restored = whole_difference(&sharp, &journey.frame());
 
         if restored > 2 {
             journey.shot("released");

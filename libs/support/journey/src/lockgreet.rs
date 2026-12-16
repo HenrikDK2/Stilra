@@ -7,7 +7,7 @@
 //! journey.until("the lock to cover the output", |j| ..);
 //! ```
 
-use crate::{App, Control, Journey};
+use crate::{App, Control, Frame, Journey, Rect, frame};
 use std::{
     fs,
     io::Read,
@@ -240,6 +240,35 @@ pub fn keyboard_entered(app: &App) -> bool {
         .lines()
         .any(|line| line.contains("<- wl_keyboard@") && line.contains(".enter, "))
 }
+
+/// A prompt drawn as one horizontally centred card holding the keyboard; returns the shown
+/// frame and the card. `idle` is the frame before the prompt.
+pub fn prompt_shown(journey: &mut Journey, app: usize, idle: &Frame) -> (Frame, Rect) {
+    journey.until("the prompt to take the keyboard", |journey| {
+        keyboard_entered(journey.app(app))
+    });
+    let shown = journey.until_frame("the prompt to show", |frame| {
+        frame::differs(frame, idle, WHOLE, 20)
+    });
+    let card = frame::changed(idle, &shown, 2).expect("the prompt drew");
+    let middle = card[0] + card[2] / 2;
+    assert!(
+        (middle - 640).abs() <= 2 && card[2] < 1000,
+        "the prompt is one centred card: {card:?}"
+    );
+
+    (shown, card)
+}
+
+/// Waits until the frame matches `idle` again (the prompt closed).
+pub fn prompt_closed(journey: &mut Journey, idle: &Frame) {
+    journey.until_frame("the prompt to close", |frame| {
+        !frame::differs(frame, idle, WHOLE, 2)
+    });
+}
+
+/// The 1280x800 test output.
+const WHOLE: Rect = [0, 0, 1280, 800];
 
 /// Lines an app printed on stdout that equal `line` exactly (its log mixes stderr in).
 pub fn printed(app: &App, line: &str) -> usize {

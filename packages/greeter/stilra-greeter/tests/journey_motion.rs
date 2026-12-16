@@ -1,5 +1,6 @@
 //! The greeter's entrance: content rises and fades in over the cover, then draws nothing.
-use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::frame::ink;
+use stilra_journey::{Control, Frame, Journey, Meta, Options, frame};
 
 const GREETER_MOTION: Meta = Meta {
     name: "greeter_motion",
@@ -16,12 +17,6 @@ const GREETER_MOTION: Meta = Meta {
 
 /// The card (avatar, name, field) at 800x600.
 const CARD: [i32; 4] = [220, 190, 360, 220];
-
-fn ink(frame: &Frame, area: [i32; 4]) -> usize {
-    let corner = frame.rgb((area[0] + 2) as usize, (area[1] + 2) as usize);
-
-    (area[2] * area[3]) as usize - frame.count(area, corner, 14)
-}
 
 fn commits(journey: &mut Journey, greeter: usize) -> usize {
     journey

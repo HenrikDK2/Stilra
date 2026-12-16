@@ -96,31 +96,6 @@ fn stop(journey: &mut Journey, agent: usize) {
     assert!(journey.until_exit(agent), "the agent exits 0 on SIGTERM");
 }
 
-/// The prompt drawn as one horizontally centred card holding the keyboard; returns the
-/// shown frame and the card.
-fn shown(journey: &mut Journey, agent: usize, idle: &Frame) -> (Frame, Rect) {
-    journey.until("the prompt to take the keyboard", |journey| {
-        lockgreet::keyboard_entered(journey.app(agent))
-    });
-    let shown = journey.until_frame("the prompt to show", |frame| {
-        frame::differs(frame, idle, WHOLE, 20)
-    });
-    let card = frame::changed(idle, &shown, 2).expect("the prompt drew");
-    let middle = card[0] + card[2] / 2;
-    assert!(
-        (middle - 640).abs() <= 2 && card[2] < 1000,
-        "the prompt is one centred card: {card:?}"
-    );
-
-    (shown, card)
-}
-
-fn closed(journey: &mut Journey, idle: &Frame) {
-    journey.until_frame("the prompt to close", |frame| {
-        !frame::differs(frame, idle, WHOLE, 2)
-    });
-}
-
 /// Requests answered without a prompt: a stored secret, SaveSecrets, a locked keyring, and
 /// re-registration after a NetworkManager restart.
 fn quiet(journey: &mut Journey, service: &Service, idle: &Frame) {
@@ -157,7 +132,7 @@ fn cancelled(journey: &mut Journey, service: &Service, agent: usize, idle: &Fram
         let profile = Profile::new("missing").password("edited-secret");
         get_secrets(&mut fakes.peer, &agent, &profile, &["password"], 3)
     });
-    shown(journey, agent, idle);
+    lockgreet::prompt_shown(journey, agent, idle);
     service.run(journey, "the cancellation answers", move |fakes| {
         let agent = fakes.agent().clone();
         let peer = &mut fakes.peer;
@@ -181,7 +156,7 @@ fn no_keyring(journey: &mut Journey, service: &Service, agent: usize, idle: &Fra
             1,
         )
     });
-    shown(journey, agent, idle);
+    lockgreet::prompt_shown(journey, agent, idle);
     journey.text("typed-secret");
     journey.key("Return");
     service.run(journey, "the typed secret", move |fakes| {
@@ -200,7 +175,7 @@ fn duplicate(journey: &mut Journey, service: &Service, agent: usize, idle: &Fram
         keyring::search(peer, "missing", &[], Some(serial), &[])?;
         Ok(serial)
     });
-    shown(journey, agent, idle);
+    lockgreet::prompt_shown(journey, agent, idle);
     let duplicate = service.run(journey, "duplicate and system-only requests", |fakes| {
         let agent = fakes.agent().clone();
         let peer = &mut fakes.peer;
@@ -241,7 +216,7 @@ fn network_secrets() {
             let agent = launch(journey, &service, bus.address());
             step(journey, &service, agent, &idle);
             stop(journey, agent);
-            closed(journey, &idle);
+            lockgreet::prompt_closed(journey, &idle);
         }
     });
 }

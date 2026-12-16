@@ -2,7 +2,8 @@
 //! workspace (selecting switches to it), so `workspace()` reads the selection; the
 //! frame shows whether the overview covers the desktop.
 
-use stilra_journey::{Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, frame};
+use stilra_journey::frame::whole_difference;
+use stilra_journey::{Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options};
 
 const WINDOWS_OVERVIEW_CYCLE: Meta = Meta {
     name: "windows_overview_cycle",
@@ -61,12 +62,6 @@ fn release_super(journey: &mut Journey) {
     journey.frames(2);
 }
 
-fn differs(first: &Frame, second: &Frame) -> u8 {
-    let full = [0, 0, first.width as i32, first.height as i32];
-
-    frame::max_difference(first, second, full)
-}
-
 /// Opens a window on 1-based workspace `number`.
 fn window_on(journey: &mut Journey, number: usize, color: u32) -> wm::testing::ClientId {
     journey.key(&format!("Super+{}", number % 10));
@@ -102,7 +97,7 @@ fn windows_overview_cycle() {
         );
         let overview = settled_frame(journey);
         assert!(
-            differs(&sharp, &overview) > 16,
+            whole_difference(&sharp, &overview) > 16,
             "the overview covers the desktop"
         );
         tap(journey, KEY_TAB);
@@ -114,7 +109,7 @@ fn windows_overview_cycle() {
         assert_eq!(journey.workspace(), 1, "Escape restores the origin, 2");
         let cancelled = settled_frame(journey);
         assert!(
-            differs(&sharp, &cancelled) <= 2,
+            whole_difference(&sharp, &cancelled) <= 2,
             "Escape leaves a sharp desktop"
         );
         release_super(journey);
@@ -134,7 +129,7 @@ fn windows_overview_cycle() {
         let picked = settled_frame(journey);
         tap(journey, KEY_ESC);
         assert!(
-            differs(&picked, &settled_frame(journey)) <= 2,
+            whole_difference(&picked, &settled_frame(journey)) <= 2,
             "the overview closed"
         );
     });

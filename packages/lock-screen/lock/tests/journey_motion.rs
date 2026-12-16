@@ -1,6 +1,7 @@
 //! The lock screen's own motion over an opaque cover: the content rises and fades in, a wrong
 //! password shakes the field, the right one fades the content out, and nothing draws at rest.
-use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame, lockgreet};
+use stilra_journey::frame::ink;
+use stilra_journey::{Control, Frame, Journey, Meta, Options, frame, lockgreet};
 
 const LOCK_MOTION: Meta = Meta {
     name: "lock_motion",
@@ -18,14 +19,6 @@ const LOCK_MOTION: Meta = Meta {
 
 /// The card (avatar, name, field) at 640x552.
 const CARD: [i32; 4] = [207, 183, 225, 186];
-
-/// Pixels of `area` that differ from its own backdrop (sampled at its corner).
-fn ink(frame: &Frame, area: [i32; 4]) -> usize {
-    let corner = frame.rgb((area[0] + 2) as usize, (area[1] + 2) as usize);
-    let total = (area[2] * area[3]) as usize;
-
-    total - frame.count(area, corner, 14)
-}
 
 fn commits(journey: &mut Journey, lock: usize) -> usize {
     journey
