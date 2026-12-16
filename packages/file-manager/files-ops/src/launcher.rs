@@ -4,7 +4,6 @@ use crate::thumb::{Limits, Tile};
 use std::{
     ffi::OsString,
     io::Read,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
 };
 use stilra_desktop::{DesktopEntry, Locale, application_dirs};
@@ -33,29 +32,29 @@ fn read_entry(
     path: &Path,
     target: &Path,
     limit: u64,
-) -> Option<(DesktopEntry, Option<PathBuf>, bool)> {
-    // Check permissions on the same descriptor that supplies Exec.
+) -> Option<(DesktopEntry, Option<PathBuf>)> {
     let file = stilra_sys::fs::open_regular(target).ok()?;
-    let mode = file.metadata().ok()?.permissions().mode();
     let mut text = String::new();
     if file.take(limit + 1).read_to_string(&mut text).ok()? as u64 > limit {
         return None;
     }
     let (entry, directory) = DesktopEntry::parse_launcher(path, &text, &Locale::from_env())?;
-    Some((entry, directory, mode & 0o111 != 0))
+    Some((entry, directory))
 }
 
 impl Launcher {
     pub(crate) fn load(path: &Path) -> Option<Self> {
         let target = path.canonicalize().ok()?;
-        let (entry, directory, executable) = read_entry(path, &target, MAX_ENTRY)?;
+        let (entry, directory) = read_entry(path, &target, MAX_ENTRY)?;
         let argv = entry.launcher_command()?;
         Some(Self {
             id: entry.id,
             argv,
             directory,
             terminal: entry.terminal,
-            trusted: installed(path) || installed(&target) || executable,
+            // The execute bit is not trust: archives and removable or network
+            // volumes mark every file executable.
+            trusted: installed(path) || installed(&target),
         })
     }
 }
@@ -77,7 +76,7 @@ pub(crate) fn icon(
     } else {
         path.to_owned()
     };
-    let (entry, _, _) = read_entry(path, &path_for_read, limits.bytes.min(MAX_ENTRY))?;
+    let (entry, _) = read_entry(path, &path_for_read, limits.bytes.min(MAX_ENTRY))?;
     if entry.hidden {
         return None;
     }
@@ -99,7 +98,7 @@ pub(crate) fn icon(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+    use std::{fs, os::unix::fs::PermissionsExt};
 
     #[test]
     fn copied_launcher_requires_confirmation_and_preserves_arguments() {
@@ -121,8 +120,9 @@ mod tests {
                 path.clone().into_os_string()
             ]
         );
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
-        assert!(Launcher::load(&path).unwrap().trusted);
+        // A copied launcher stays untrusted even with the execute bit set.
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!Launcher::load(&path).unwrap().trusted);
         for invalid in [
             text.replace("Type=Application", "Type=Link"),
             text.replace("Type=Application", ""),

@@ -1,4 +1,5 @@
 //! Exercise the real listing worker, double-click and application launch.
+use std::os::unix::fs::PermissionsExt;
 use stilra_journey::{
     Clock, Control, Journey, Meta, Options, Pixels, files_a, files_b, frame, panel::xdg,
 };
@@ -76,6 +77,8 @@ fn copied_launcher() {
             ),
         )
         .unwrap();
+        // Archives and removable volumes keep or fake the execute bit.
+        std::fs::set_permissions(&entry, std::fs::Permissions::from_mode(0o755)).unwrap();
         let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
         files_a::until_logged(journey, app, "files-idle");
         files_b::settled(journey);
