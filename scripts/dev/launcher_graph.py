@@ -196,12 +196,17 @@ def eligible(state, tool, environment, artifacts, binary, selector_paths):
             if component == "common"
             else {"stilra-tool-common": {"path": "../common"}}
         )
-        if component != "launch":
+        if component in ("dev", "common"):
             expected["regex-lite"] = regex
-        extras = ("target", "build-dependencies", "dev-dependencies")
+        # Test-only helpers: never built by `cargo build -p`, so they cannot change the artifact.
+        testing = {"stilra-tool-common": {"path": "../common", "features": ["testing"]}}
+        extras = ("target", "build-dependencies")
         if (
             manifest.get("dependencies", {}) != expected
-            or manifest.get("features")
+            or manifest.get("dev-dependencies", {})
+            != ({} if component == "common" else testing)
+            or manifest.get("features", {})
+            != ({"testing": []} if component == "common" else {})
             or any(manifest.get(name) for name in extras)
             or manifest.get("package", {}).get("build") is not None
             or os.path.exists(os.path.join(package, "build.rs"))

@@ -29,7 +29,8 @@ with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary
                    if not key.startswith(("CARGO_", "RUSTC", "RUSTFLAGS", "STILRA_"))}
     if "CARGO_HOME" in os.environ:
         environment["CARGO_HOME"] = os.environ["CARGO_HOME"]
-    environment.update(PATH=str(proxy) + os.pathsep + os.environ["PATH"],
+    # Hosts whose default rustup toolchain is not the pin (cloud containers) select it as scripts/dev/cloud-env does.
+    environment.update(RUSTUP_TOOLCHAIN=os.environ.get("RUSTUP_TOOLCHAIN") or (source / "nix/rust-toolchain.toml").read_text().split('channel = "')[1].split('"')[0], PATH=str(proxy) + os.pathsep + os.environ["PATH"],
                        CARGO_NET_OFFLINE="true", LAUNCHER_TEST_LOG=str(log),
                        LAUNCHER_TEST_CARGO=real_cargo)
 
