@@ -34,7 +34,7 @@ Run these from the repository root:
 | Check documentation | `just check-docs` |
 | See all commands | `just --list` |
 
-See [development](docs/development/README.md) and [checks](docs/development/checks.md). Agent worktrees under `.claude/worktrees/` are git-ignored.
+See [development](docs/development/README.md) and [checks](docs/development/checks.md). Agent worktrees under `.claude/worktrees/` are git-ignored; cloud workers pre-allow `send_message`.
 
 ## Profile and stress-test
 

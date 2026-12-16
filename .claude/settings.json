@@ -1,6 +1,9 @@
 {
   "autoCompactEnabled": true,
   "autoCompactWindow": 300000,
+  "permissions": {
+    "allow": ["mcp__claude-code-remote__send_message"]
+  },
   "hooks": {
     "SessionStart": [
       {
