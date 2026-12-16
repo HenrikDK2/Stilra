@@ -5,8 +5,8 @@ Test only: `check-deps.py` rejects normal `stilra-fakes` deps; no product linkin
 
 | Helper | Cases | Protocol behaviour the case needs | Disposition |
 |---|---|---|---|
-| raw X11 clients `x11_activate/buttons/cursor/dri3.py` | windows (x11-activation), xwayland-buttons, xwayland-cursor, xwayland-dri3 | map window with WM_CLASS/PID; `_NET_ACTIVE_WINDOW` client message; core/XI2 raw button/key events; glyph cursors; DRI3 QueryExtension | **ported**: `x11_clients` (`stilra-fakes x11-*`) |
-| udisks2 peer | files-removable, files-ops | `OpenDevice`, mounts, object manager | ported by FK: `udisks` |
+| raw X11 clients `x11_activate/buttons/cursor/dri3.py` | windows (x11-activation), xwayland-buttons, xwayland-cursor, xwayland-dri3 | map window with WM_CLASS/PID; `_NET_ACTIVE_WINDOW` client message; core/XI2 raw button/key events; glyph cursors; DRI3 QueryExtension | **ported**: `x11_clients` (in-process) |
+| udisks2 peer | files-removable, files-ops | `OpenDevice`, mounts, object manager | ported by FK: `udisks` (in-process) |
 | PulseAudio server | volume keys, microphone, panel-dashboard, dock | native protocol sinks, sources, events | ported by FK: `pulse` |
 | greetd socket | greeter-* | JSON login conversation | ported by FK: `greetd` (in-process Rust test) |
 | polkit authority and logind | polkit, shot-surfaces | agent registration, `BeginAuthentication`, `GetSessionByPID` | ported by FK: `polkit` (Rust test) |

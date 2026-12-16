@@ -170,11 +170,6 @@ impl Udisks {
         self.calls.expect(|call| call.member == member)
     }
 
-    /// Like [`Udisks::expect_call`] with no time limit.
-    pub fn take_call(&self, member: &str) -> Call {
-        self.calls.take(|call| call.member == member)
-    }
-
     /// Answer every parked `OpenDevice` with a descriptor of the device file.
     pub fn release_open(&self) {
         self.handle.run(|fake, peer| {
