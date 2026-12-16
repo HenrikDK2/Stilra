@@ -1227,7 +1227,6 @@ dependencies = [
 name = "stilra-sys-vulkan"
 version = "0.1.0"
 dependencies = [
- "stilra-color",
  "stilra-sys",
 ]
 

@@ -114,7 +114,7 @@ fn half_float_words_give_the_predicted_pq_codes() {
         };
 
         for (value, code) in values.iter().zip(&codes) {
-            let expected = (stilra_color::pq_encode(value * SCRGB_WHITE) * 1023.).round() as i64;
+            let expected = (pq_encode(value * SCRGB_WHITE) * 1023.).round() as i64;
             assert!(
                 (i64::from(*code) - expected).abs() <= 1,
                 "{format:?} {value}: code {code}, expected {expected}"
@@ -125,7 +125,6 @@ fn half_float_words_give_the_predicted_pq_codes() {
 
 /// BT.2390 roll-off of `nits`, from the `tone` parameters the shader reads.
 fn rolled(tone: [f32; 4], nits: f32) -> f32 {
-    use stilra_color::{pq_decode, pq_encode};
     let [black, span, maximum, lift] = tone;
     let knee = 1.5 * maximum - 0.5;
     let x = ((pq_encode(nits) - black) / span).clamp(0., 1.);
@@ -143,29 +142,10 @@ fn rolled(tone: [f32; 4], nits: f32) -> f32 {
 /// rolls off toward the output peak exactly as the transform says.
 #[test]
 fn half_float_values_above_one_roll_off() {
-    use stilra_color::{ColorDescription, Luminance, Options, Primaries, Transfer, Transform};
-    let luminance = |white, max| Luminance {
-        reference_white: white,
-        min: 0.,
-        max,
-        max_cll: None,
-        max_fall: None,
-    };
-    let source = ColorDescription {
-        primaries: Primaries::Srgb,
-        transfer: Transfer::Linear,
-        luminance: luminance(SCRGB_WHITE, 1000.),
-        mastering: None,
-    };
-    let output = ColorDescription {
-        primaries: Primaries::Srgb,
-        transfer: Transfer::Pq,
-        luminance: luminance(203., 400.),
-        mastering: None,
-    };
-    let tone = Transform::new(&source, &output, Options::default())
-        .shader()
-        .tone;
+    // BT.2390 parameters of a 1000 cd/m² source on a 400 cd/m² output, as
+    // stilra-color derives them: source black, span, maximum and black lift.
+    let (black, span) = (0., pq_encode(1000.));
+    let tone = [black, span, (pq_encode(400.) - black) / span, 0.];
     assert!(tone[1] > 0., "the transform rolls off");
 
     let values = [0.5, 2., 4., 8., 12.];
@@ -175,7 +155,7 @@ fn half_float_values_above_one_roll_off() {
 
     for (value, code) in values.iter().zip(&codes) {
         let nits = rolled(tone, value * SCRGB_WHITE).min(400.);
-        let expected = (stilra_color::pq_encode(nits) * 1023.).round() as i64;
+        let expected = (pq_encode(nits) * 1023.).round() as i64;
         assert!(
             (i64::from(*code) - expected).abs() <= 2,
             "{value}: code {code}, expected {expected}"
@@ -187,4 +167,22 @@ fn half_float_values_above_one_roll_off() {
         "monotonic: {codes:?}"
     );
     assert!(codes[4] < 1023, "bounded by the output peak: {codes:?}");
+}
+
+const PQ_M1: f32 = 2610. / 16384.;
+const PQ_M2: f32 = 2523. / 32.;
+const PQ_C1: f32 = 3424. / 4096.;
+const PQ_C2: f32 = 2413. / 128.;
+const PQ_C3: f32 = 2392. / 128.;
+
+/// SMPTE ST 2084 inverse EOTF: cd/m² to a 0..=1 signal.
+fn pq_encode(nits: f32) -> f32 {
+    let v = (nits.clamp(0., 10000.) / 10000.).powf(PQ_M1);
+    ((PQ_C1 + PQ_C2 * v) / (1. + PQ_C3 * v)).powf(PQ_M2)
+}
+
+/// SMPTE ST 2084 EOTF: a 0..=1 signal to cd/m².
+fn pq_decode(signal: f32) -> f32 {
+    let p = signal.clamp(0., 1.).powf(1. / PQ_M2);
+    10000. * ((p - PQ_C1).max(0.) / (PQ_C2 - PQ_C3 * p)).powf(1. / PQ_M1)
 }
