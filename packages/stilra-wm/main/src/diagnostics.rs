@@ -46,6 +46,7 @@ pub(crate) fn run(
 }
 
 pub(crate) fn disconnected(client: ClientId, reason: DisconnectReason) {
+    crate::state::lifecycle::quiet::note_disconnect();
     if let DisconnectReason::ProtocolError(error) = reason {
         stilra_log::warn!(
             "protocol",

@@ -16,7 +16,8 @@ impl State {
         // Nonempty dispatch drains destruction callbacks, including disconnected
         // clients. Empty polls can leave server-side destroys queued.
         let lost = std::mem::take(&mut self.resource_destroyed);
-        self.cleanup_resources(count == 0 || lost);
+        let scan = lost || (count == 0 && self.tracked_scan_due());
+        self.cleanup_resources(scan);
         Ok(())
     }
 

@@ -14,7 +14,7 @@ mod init;
 pub(crate) mod layers;
 mod lazy;
 mod lazy_leave;
-mod lifecycle;
+pub(crate) mod lifecycle;
 pub use crate::output::outputs::Output;
 mod id_index;
 mod parents;
@@ -150,6 +150,7 @@ pub struct State {
     pub(crate) unplugged: Vec<Output>,
     pub wl_outputs: Vec<WlOutput>,
     pub(crate) resource_destroyed: bool,
+    pub(crate) quiet_scan: lifecycle::quiet::QuietScan,
     pub(crate) xdg_outputs: Vec<crate::handlers::output::XdgOutput>,
     /// Output scale; layout and clients use `w`, `h` divided by it.
     pub scale: crate::scale::Scale,
