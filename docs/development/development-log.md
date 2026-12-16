@@ -52,7 +52,7 @@ Window frost samples mid-fade.
 
 Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
-Upload profiles preserve mixed routes. Claude settings allow non-force pushes.
+Upload profiles preserve mixed routes. Claude settings allow non-force pushes and defer MCP schemas.
 
 ## CI performance
 
