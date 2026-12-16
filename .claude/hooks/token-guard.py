@@ -33,8 +33,14 @@ LOG_LIMIT = re.compile(
 
 
 def state_path(data):
-    sid = str(data.get("session_id") or "nosession")
-    name = hashlib.sha1(sid.encode()).hexdigest()[:16]
+    """State file per agent context (session, subagent, transcript); None when unidentifiable."""
+    sid = data.get("session_id")
+    if not sid:
+        return None
+    ident = "|".join(
+        str(data.get(k) or "") for k in ("session_id", "agent_id", "transcript_path")
+    )
+    name = hashlib.sha1(ident.encode()).hexdigest()[:16]
     root = os.path.join(tempfile.gettempdir(), f"stilra-claude-{os.getuid()}")
     os.makedirs(root, mode=0o700, exist_ok=True)
     return os.path.join(root, name + ".json")
@@ -94,13 +100,21 @@ def refuse_once(state, key, forever=True):
     return True
 
 
+def is_instruction(path):
+    """Required agent instructions are always readable."""
+    norm = path.replace(os.sep, "/")
+    return os.path.basename(norm) in ("AGENTS.md", "CLAUDE.md") or (
+        "/docs/agents/" in norm and norm.endswith(".md")
+    )
+
+
 def check_read(data, state):
     ti = data.get("tool_input") or {}
     raw = str(ti.get("file_path") or "")
     if not raw or NOT_TEXT.search(raw):
         return None
     path = abspath(data, raw)
-    if not os.path.isfile(path):
+    if not os.path.isfile(path) or is_instruction(path):
         return None
     ranged = ti.get("offset") is not None or ti.get("limit") is not None
     key = json.dumps([path, ti.get("offset"), ti.get("limit")])
@@ -136,7 +150,7 @@ def record_read(data, state):
         for k in [k for k in reads if json.loads(k)[0] == path]:
             del reads[k]
         return
-    if os.path.isfile(path):
+    if os.path.isfile(path) and not is_instruction(path):
         key = json.dumps([path, ti.get("offset"), ti.get("limit")])
         reads[key] = {"stamp": stamp(path), "at": time.strftime("%H:%M:%S")}
 
@@ -202,6 +216,8 @@ def main():
     event = data.get("hook_event_name")
     tool = data.get("tool_name")
     path = state_path(data)
+    if path is None:
+        return 0  # no distinguishing id: fail open
     state = load(path)
     if event == "SessionStart":
         state = {}

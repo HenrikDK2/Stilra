@@ -63,6 +63,40 @@ class TokenGuardTests(unittest.TestCase):
             f.write("// more\n")
         self.assertIsNone(tg.check_read(req, self.state))
 
+    def test_state_keyed_per_agent(self):
+        base = {"session_id": "s1", "transcript_path": "/t/a.jsonl"}
+        main = tg.state_path(base)
+        sub1 = tg.state_path({**base, "agent_id": "a1"})
+        sub2 = tg.state_path({**base, "agent_id": "a2"})
+        self.assertEqual(main, tg.state_path(dict(base)))
+        self.assertEqual(len({main, sub1, sub2}), 3)
+        self.assertIsNone(tg.state_path({"tool_name": "Read"}))
+
+    def test_two_agents_same_file(self):
+        req = self.read(self.small)
+        a, b = {}, {}
+        tg.record_read({**req, "hook_event_name": "PostToolUse"}, a)
+        self.assertIn("REREAD", tg.check_read(req, a))
+        self.assertIsNone(tg.check_read(req, b))
+
+    def test_new_agent_first_read_allowed(self):
+        req = self.read(self.small)
+        self.assertIsNone(tg.check_read(req, {}))
+
+    def test_instructions_always_readable(self):
+        docs = os.path.join(self.dir, "docs", "agents")
+        os.makedirs(docs)
+        paths = [os.path.join(docs, "WORKER.md")]
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            paths.append(os.path.join(self.dir, name))
+        for p in paths:
+            with open(p, "w") as f:
+                f.write("rule\n" * 3000)
+            req = self.read(p)
+            for _ in range(3):
+                tg.record_read({**req, "hook_event_name": "PostToolUse"}, self.state)
+                self.assertIsNone(tg.check_read(req, self.state), p)
+
     def test_grep(self):
         sym = {"tool_input": {"pattern": "RenderState", "output_mode": "content"}}
         self.assertIn("just ctx show RenderState", tg.check_grep(sym, self.state))
