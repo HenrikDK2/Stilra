@@ -3,8 +3,8 @@
 use crate::{Content, State, app_menu::MenuAction, pin::Edit, widgets::Kind};
 use std::path::{Path, PathBuf};
 use stilra_desktop::{AppGroups, Launch};
-use stilra_panel_protocol::panel::wm_panel_v1::EVT_LAUNCH_STARTED_SINCE;
 use stilra_sys::event::Signals;
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::EVT_LAUNCH_STARTED_SINCE;
 use wayland_client::Proxy;
 
 pub enum RailAction {

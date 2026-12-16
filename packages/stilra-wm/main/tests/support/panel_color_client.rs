@@ -5,8 +5,8 @@
 //! sends `set_brightness`, `n ON KELVIN` sends `set_night_light`, `s` only syncs, `x` exits.
 //! Each command prints `synced` once the compositor answered it.
 use std::io::BufRead;
-use stilra_panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
 use stilra_wlclient::ignore_registry;
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
 use wayland_client::{Connection, Dispatch, QueueHandle};
 
 struct Colors;

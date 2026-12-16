@@ -1,6 +1,6 @@
-use stilra_panel_protocol::panel::wm_panel_v1::SessionAction;
 use stilra_raster::IconKind;
 use stilra_ui::{Rect, widgets::Button};
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::SessionAction;
 
 const LOCK: usize = super::CONTROLS.len();
 const POWER: usize = LOCK + 1;

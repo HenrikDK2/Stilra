@@ -70,7 +70,6 @@ libs/
     microbench/      std-only harness of crate benches/ targets (`just bench`): calibration, samples, JSON lines
   protocol/
     x11/             nonblocking connection/packets, EWMH/ICCCM metadata
-    panel-protocol/  wm_panel_v1, activation/launch metadata
     share-protocol/  wm_share_v1, opt-in damage-driven thumbnails
     dbus/            wire client/object server, optional Unix FDs, RTKit; decode memory budget, undecodable messages dropped, replies accepted only from the called peer
     pipewire/        native codec/client-node state machine
@@ -78,13 +77,13 @@ libs/
   toolkit/
     image/           codecs, opaque raster packing, scaling/previews, backdrop blur/slideshows
     raster/          antialiased fill/stroke, rounded rectangles/shadows/icons, premultiplied blits/masks
-    icons/           cached window/freedesktop icons; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header
+    icons/           cached window/freedesktop icons; key-file parser (keyfile) for desktop entries/config/MIME; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header
     svg/             static paths/shapes/gradients/transforms/clips/simple CSS over stilra-raster
     font/            TrueType/OpenType, variable weights, glyph cache/line layout; HarfRust shaping
     ui/              geometry, damage, theme, paint, input, widgets/text
     color/           pure HDR/SDR models/transforms
   services/
-    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-keyfile; data/stilra.desktop stock session entry, data/stilra-session.target systemd graphical user target
+    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-icons keyfile; data/stilra.desktop stock session entry, data/stilra-session.target systemd graphical user target
                      Applications (IDs/menus/MIME); MimeParents (subclasses); MimeGlobs (globs2)
                      AppGroups (bookmarks/windows/detached launches); installed wayland_sessions
                      file_picker (Files requests/results/child lifecycle); Launch/Children (clean env, setsid/activation, capture/reap)
@@ -111,7 +110,6 @@ libs/
     trace/           journey/bench trace, thread profiling, Chrome export/profile control
     test/            test-only sandbox/process cleanup, FD waits, capture fixtures/parser robustness
     json/            ordered JSON, Python-compatible profiler output; strict parse (last duplicate key wins, depth 128, 64-byte numbers, no lone surrogates)
-    keyfile/         shared key-file parser for desktop entries/config/MIME
     fakes/           test-only lib/bin: D-Bus peers (NM/UDisks/polkit/keyring/Pulse/greetd/file chooser), X11 clients
     journey/         test-only tier-1 Rust journeys; private compositor/virtual clock
     journey-boot/    test-only lib; bin journey-boot: real-session greeter/lock/terminal/notifications/profiler/Firefox/dmabuf, gate/ram

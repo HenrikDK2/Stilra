@@ -11,9 +11,9 @@ mod rail;
 pub use popover::{Action, Popover, Tone};
 
 use std::time::{Duration, Instant};
-use stilra_panel_protocol::panel::wm_panel_v1::{CaptureKind, Event, WmPanelV1};
 use stilra_ui::interact::{PointerFeedback, PointerHit};
 use stilra_wlclient::monotonic_ns;
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::{CaptureKind, Event, WmPanelV1};
 use wayland_client::{Proxy, WEnum};
 
 /// First protocol version with capture events and requests.

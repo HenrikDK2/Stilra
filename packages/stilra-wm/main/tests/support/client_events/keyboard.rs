@@ -1,5 +1,5 @@
 use super::*;
-use stilra_panel_protocol::panel::wm_panel_v1 as panel_protocol;
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1 as panel_protocol;
 
 #[derive(Default)]
 pub(crate) struct LayoutProbe {

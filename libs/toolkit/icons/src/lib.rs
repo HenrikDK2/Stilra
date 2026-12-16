@@ -13,6 +13,7 @@ mod file_art;
 mod file_symbols;
 mod hold;
 mod index;
+pub mod keyfile;
 mod load;
 mod lookup;
 mod pixel_icon;

@@ -5,8 +5,8 @@ use crate::popup::Control;
 use panel_media::{AudioCommand, VolumeRounding, volume_percent, volume_raw};
 use panel_system::brightness::Brightness;
 use std::io;
-use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use stilra_pulse::cue;
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use wayland_client::Proxy;
 
 /// Level change of one scroll notch, in percent.

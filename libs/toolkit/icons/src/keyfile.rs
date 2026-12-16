@@ -19,7 +19,7 @@ pub fn group(line: &str) -> Option<&str> {
 /// nor contain `=`. Keys and values are trimmed; the first `=` splits.
 ///
 /// ```text
-/// use stilra_keyfile::{Line, lines};
+/// use stilra_icons::keyfile::{Line, lines};
 ///
 /// let found: Vec<_> = lines("# c\n[A]\nk = v\n").collect();
 /// assert_eq!(found, [Line::Group("A"), Line::Entry { key: "k", value: "v" }]);
@@ -32,7 +32,7 @@ pub fn lines(text: &str) -> impl Iterator<Item = Line<'_>> {
 /// The predicate sees trimmed keys even before the first group.
 ///
 /// ```
-/// use stilra_keyfile::{Line, selected};
+/// use stilra_icons::keyfile::{Line, selected};
 /// let items: Vec<_> = selected("[App]\nName= Café \nName[da]=Kaffe", |key| key == "Name").collect();
 /// assert_eq!(items, [Line::Group("App"), Line::Entry { key: "Name", value: "Café" }]);
 /// ```

@@ -218,8 +218,8 @@ impl Geometry {
 impl crate::Screen {
     /// Handles a `wm_panel_v1` show request: the clock origin opens the calendar popup,
     /// the status origin toggles the dashboard.
-    pub fn show(&mut self, origin: stilra_panel_protocol::panel::wm_panel_v1::Origin) {
-        use stilra_panel_protocol::panel::wm_panel_v1::Origin;
+    pub fn show(&mut self, origin: stilra_wlclient::panel_protocol::panel::wm_panel_v1::Origin) {
+        use stilra_wlclient::panel_protocol::panel::wm_panel_v1::Origin;
 
         match origin {
             Origin::Clock => self.open_calendar(),

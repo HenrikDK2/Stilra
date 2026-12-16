@@ -1,7 +1,7 @@
 //! Dock-preview peek: which window the compositor shows through the windows covering it.
 
 use super::{Detail, Screen, Target};
-use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use wayland_client::Proxy;
 
 #[derive(Default)]

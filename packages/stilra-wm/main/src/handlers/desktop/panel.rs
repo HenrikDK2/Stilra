@@ -8,20 +8,18 @@ use wm_core::keymap::{LOCK_COMMAND, POWER_COMMAND};
 
 // Rebuild the bindings when the XML changes (the scanner does not track it).
 const _: &[u8] =
-    include_bytes!("../../../../../../libs/protocol/panel-protocol/protocols/wm-panel-v1.xml");
+    include_bytes!("../../../../../../libs/protocol/wlclient/protocols/wm-panel-v1.xml");
 
 mod __interfaces {
     use crate::handlers::capture::share::protocol::__interfaces::*;
     use wayland_protocols::xdg::activation::v1::server::__interfaces::*;
     wayland_scanner::generate_interfaces!(
-        "../../../libs/protocol/panel-protocol/protocols/wm-panel-v1.xml"
+        "../../../libs/protocol/wlclient/protocols/wm-panel-v1.xml"
     );
 }
 
 use __interfaces::*;
-wayland_scanner::generate_server_code!(
-    "../../../libs/protocol/panel-protocol/protocols/wm-panel-v1.xml"
-);
+wayland_scanner::generate_server_code!("../../../libs/protocol/wlclient/protocols/wm-panel-v1.xml");
 use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
 
 mod icons;

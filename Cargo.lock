@@ -673,7 +673,6 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-icons",
- "stilra-keyfile",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
@@ -781,7 +780,6 @@ name = "stilra-icons"
 version = "0.1.0"
 dependencies = [
  "stilra-image",
- "stilra-keyfile",
  "stilra-log",
  "stilra-os",
  "stilra-raster",
@@ -854,10 +852,6 @@ version = "0.1.0"
 dependencies = [
  "stilra-microbench",
 ]
-
-[[package]]
-name = "stilra-keyfile"
-version = "0.1.0"
 
 [[package]]
 name = "stilra-keymap"
@@ -940,7 +934,6 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-desktop",
- "stilra-keyfile",
  "stilra-sys",
 ]
 
@@ -968,7 +961,6 @@ dependencies = [
  "stilra-keymap",
  "stilra-log",
  "stilra-notifications",
- "stilra-panel-protocol",
  "stilra-sys",
  "stilra-sys-profiling",
  "stilra-ui",
@@ -1019,7 +1011,6 @@ dependencies = [
  "stilra-log",
  "stilra-notifications",
  "stilra-os",
- "stilra-panel-protocol",
  "stilra-pulse",
  "stilra-raster",
  "stilra-share-protocol",
@@ -1031,17 +1022,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
-]
-
-[[package]]
-name = "stilra-panel-protocol"
-version = "0.1.0"
-dependencies = [
- "stilra-share-protocol",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-scanner",
 ]
 
 [[package]]
@@ -1363,12 +1343,14 @@ version = "0.1.0"
 dependencies = [
  "stilra-keymap",
  "stilra-log",
- "stilra-panel-protocol",
  "stilra-scale",
+ "stilra-share-protocol",
  "stilra-sys",
+ "wayland-backend",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
+ "wayland-scanner",
 ]
 
 [[package]]
@@ -1389,7 +1371,6 @@ dependencies = [
  "stilra-login",
  "stilra-microbench",
  "stilra-os",
- "stilra-panel-protocol",
  "stilra-scale",
  "stilra-share-protocol",
  "stilra-sys",

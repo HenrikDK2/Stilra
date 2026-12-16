@@ -69,6 +69,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod panel_protocol;
 mod private_display;
 pub use private_display::connect_private_display;
 

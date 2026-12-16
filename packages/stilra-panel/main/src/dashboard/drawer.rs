@@ -43,7 +43,7 @@ pub enum View {
 }
 
 pub enum Command {
-    Session(stilra_panel_protocol::panel::wm_panel_v1::SessionAction),
+    Session(stilra_wlclient::panel_protocol::panel::wm_panel_v1::SessionAction),
     Choose(crate::details::Action),
     Reply(u32, String),
     /// Connect to a secured Wi-Fi access point with this password.

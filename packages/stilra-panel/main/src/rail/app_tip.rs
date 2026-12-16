@@ -9,9 +9,9 @@ use crate::{
 
 use std::{io, time::Duration};
 use stilra_app::Timeout;
-use stilra_panel_protocol::panel::wm_panel_v1::REQ_PREVIEW_SINCE;
 use stilra_raster::IconKind;
 use stilra_ui::{Rect, widgets::Tooltip};
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::REQ_PREVIEW_SINCE;
 use wayland_client::Proxy;
 
 /// Hover time before the tooltip opens.

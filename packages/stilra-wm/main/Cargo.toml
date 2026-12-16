@@ -69,7 +69,6 @@ stilra-microbench.workspace = true
 stilra-fakes = { workspace = true }
 stilra-wlclient = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client"] }
-stilra-panel-protocol = { workspace = true }
 stilra-sys-vulkan = { workspace = true, features = ["flow-client"] }
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
 

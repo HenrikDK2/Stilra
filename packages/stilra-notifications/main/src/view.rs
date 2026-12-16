@@ -39,12 +39,12 @@ const STEP_NS: u64 = 33_333_333;
 const FRAME_TIMEOUT_NS: u64 = 120_000_000;
 
 use stilra_app::{Frost, FrostRegion, NamedView, PixelCanvas};
-use stilra_panel_protocol::panel::wm_panel_v1::{self, WmPanelV1};
 use stilra_ui::{
     Rect, Scale, Shapes, Text,
     interact::{Focus, Interact, PointerHit},
     widgets::Widgets,
 };
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::{self, WmPanelV1};
 
 use stilra_wlclient::{
     Globals, LayerHandler, LayerSurface, OutputHandler, Outputs, ScaleHandler, Scaling, Seat, Size,

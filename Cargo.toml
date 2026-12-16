@@ -40,14 +40,12 @@ stilra-login = { path = "libs/services/login" }
 stilra-log = { path = "libs/support/log" }
 stilra-microbench = { path = "libs/platform/microbench" }
 stilra-json = { path = "libs/support/json" }
-stilra-keyfile = { path = "libs/support/keyfile" }
 stilra-journey = { path = "libs/support/journey" }
 stilra-fakes = { path = "libs/support/fakes" }
 stilra-greetd = { path = "libs/services/greetd" }
 stilra-backlight = { path = "libs/services/backlight" }
 stilra-os = { path = "libs/platform/os" }
 stilra-pulse = { path = "libs/services/pulse" }
-stilra-panel-protocol = { path = "libs/protocol/panel-protocol" }
 stilra-pipewire = { path = "libs/protocol/pipewire" }
 stilra-raster = { path = "libs/toolkit/raster" }
 stilra-scale = { path = "libs/platform/scale" }

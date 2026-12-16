@@ -1,7 +1,7 @@
 //! Streaming `index.theme` reader: only the keys icon lookup needs, no per-key allocation.
 
+use crate::keyfile::{self, Line};
 use std::collections::HashMap;
-use stilra_keyfile::{self as keyfile, Line};
 
 /// Keys of one directory section.
 #[derive(Default)]

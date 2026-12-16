@@ -328,7 +328,7 @@ fn edit(content: &str, group: &str, mime: &str, id: &str, insert: bool) -> Strin
     for line in content.lines() {
         let trimmed = line.trim();
 
-        if let Some(section) = stilra_keyfile::group(trimmed) {
+        if let Some(section) = stilra_icons::keyfile::group(trimmed) {
             in_group = section == group;
             let _ = writeln!(result, "{line}");
 

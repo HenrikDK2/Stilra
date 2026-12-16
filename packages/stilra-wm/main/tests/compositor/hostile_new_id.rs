@@ -5,9 +5,9 @@ use std::process::Command;
 use std::time::Duration;
 use stilra_wlclient::{ignore_registry, noop_core};
 
-use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use stilra_share_protocol::client::wm_share_session_v1::{self, WmShareSessionV1};
 use stilra_test::{KillOnDrop, Sandbox, Watchdog};
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     globals::registry_queue_init,

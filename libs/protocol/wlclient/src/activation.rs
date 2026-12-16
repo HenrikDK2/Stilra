@@ -137,7 +137,7 @@ where
 }
 
 #[doc(hidden)]
-pub use stilra_panel_protocol::panel::wm_launch_metadata_v1 as metadata_protocol;
+pub use crate::panel_protocol::panel::wm_launch_metadata_v1 as metadata_protocol;
 
 #[doc(hidden)]
 pub use wayland_protocols::xdg::activation::v1::client::{

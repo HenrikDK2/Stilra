@@ -2,7 +2,7 @@
 
 use std::{os::unix::net::UnixStream, time::Duration};
 use stilra_journey::{Control, Journey};
-use stilra_panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::wl_registry};
 
 pub struct Panel {

@@ -32,7 +32,7 @@ pub(crate) struct State {
     pub(crate) dock_launches: Mailbox<DockLaunch>,
     pub(crate) zerotier: crate::zerotier::Service,
     pub(crate) live: live::Capture,
-    pub(crate) panel: Option<stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1>,
+    pub(crate) panel: Option<stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1>,
     pub(crate) color: services::Color,
     pub(crate) session_actions: drawer::Header,
     pub(crate) resources: crate::resources::Resources,

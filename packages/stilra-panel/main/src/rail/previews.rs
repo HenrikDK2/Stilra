@@ -6,8 +6,8 @@ use crate::{
     popup::Detail,
 };
 
-use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use stilra_share_protocol::thumbnail::Thumbnail;
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1;
 
 use stilra_ui::{
     grid::Step,
