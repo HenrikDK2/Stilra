@@ -53,11 +53,12 @@ prepush:
 health:
     #!/usr/bin/env bash
     set -u
+    log=$(mktemp); trap 'rm -f "$log"' EXIT
     rc=0; out=
     run() {
         local name=$1; shift
-        if "$@" >"$PWD/.health-$$.log" 2>&1; then out+="PASS $name"$'\n'
-        else out+="FAIL $name"$'\n'; rc=1; sed 's/^/  | /' "$PWD/.health-$$.log" | tail -n 15 >&2; fi
+        if "$@" >"$log" 2>&1; then out+="PASS $name"$'\n'
+        else out+="FAIL $name"$'\n'; rc=1; sed 's/^/  | /' "$log" | tail -n 15 >&2; fi
     }
     run fmt cargo fmt --all -- --check
     run opt-lint just opt lint
@@ -65,7 +66,6 @@ health:
     run check-lines just tool check-lines
     run check-agent-context just tool check-agent-context
     run check-build-shape just tool check-build-shape
-    rm -f "$PWD/.health-$$.log"
     printf '%s' "$out"
     exit $rc
 
