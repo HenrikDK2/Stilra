@@ -18,6 +18,8 @@ Two tools measure performance.
 
 `just stress REF` drives the whole desktop at one revision in its own environment. Run it for base and head (`just stress origin/dev`, `just stress HEAD`) and compare end-to-end CPU, memory, frame pacing and wakeups; see [profiling](profiling.md#stress-a-branch).
 
+Measure GPU work with the Mesa software renderer (lavapipe) through `just stress`; report it as lavapipe results, never as physical GPU gains.
+
 ### Crate benchmarks
 
 `just bench CRATE [FILTER] [--base REF] [--head REF|worktree]` builds only `CRATE` and its dependencies, at `origin/dev` and the working tree by default, and prints base and head medians, delta, spread and a verdict. A change counts beyond twice the larger spread (at least 1%). Runs alternate base and head.

@@ -1,4 +1,17 @@
 {
   "autoCompactEnabled": true,
-  "autoCompactWindow": 300000
+  "autoCompactWindow": 300000,
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"$CLAUDE_PROJECT_DIR/docs/agents/OWNER-RULES.md\""
+          }
+        ]
+      }
+    ]
+  }
 }

@@ -6,6 +6,8 @@ Prompts name only the task, base, verify command and push target. Group small sa
 
 Read CI failures only through the failing log excerpt (grep around FAILED). Ignore green CI wakes.
 
+At most 4 agents compile at once; others wait. Local subagents: short reads, relays and local-worktree work. Briefs are self-contained: rules, task, delivery, report of at most 5 lines.
+
 ## Investigation before implementation
 
 Clarify intent, priorities and scope. Workers establish causes, owners, alternatives, constraints, risks and verification criteria before editing. Include authorized fixes and verification in the assignment when clear. Review evidence, resolve priorities and secure approvals. Return scope changes and weak evidence for investigation.
