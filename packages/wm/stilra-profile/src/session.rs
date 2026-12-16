@@ -16,7 +16,7 @@ pub struct Session {
     pub runtime: PathBuf,
     /// The compositor's profile datagram socket (`$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.profile`).
     pub profile: PathBuf,
-    /// This collector's control socket (`stilra-profile status|stop`).
+    /// This collector's control socket (`stilra-profile stop`).
     pub control: PathBuf,
     pub lock: PathBuf,
 }

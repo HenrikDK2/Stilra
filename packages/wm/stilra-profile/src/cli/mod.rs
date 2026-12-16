@@ -15,7 +15,6 @@ pub fn run(argv: &[String]) -> io::Result<u8> {
     match argv.first().map(String::as_str) {
         Some("_rolling") => return rolling_command(argv),
         Some("sandbox") => return crate::sandbox::run(&argv[1..]).map(|_| 0),
-        Some("token-name") => return crate::sandbox::token_names(&argv[1..]),
         _ => {}
     }
 

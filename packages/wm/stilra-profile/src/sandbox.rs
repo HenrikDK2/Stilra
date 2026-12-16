@@ -177,15 +177,3 @@ pub fn run(argv: &[String]) -> io::Result<PathBuf> {
 
     Ok(directory)
 }
-
-/// `stilra-profile token-name TOKEN...`: wm main-loop token names, one per line.
-pub fn token_names(argv: &[String]) -> io::Result<u8> {
-    for text in argv {
-        let token: i128 = text
-            .parse()
-            .map_err(|_| value_error(format!("invalid token: {text}")))?;
-        println!("{}", crate::spanmap::token_name(token));
-    }
-
-    Ok(0)
-}
