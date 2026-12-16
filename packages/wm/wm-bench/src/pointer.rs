@@ -1,13 +1,13 @@
 //! Virtual pointer injection: one command per argument line or per stdin line.
 use super::*;
+use stilra_wlclient::noop_core;
 use wayland_client::protocol::wl_pointer::{Axis, AxisSource, ButtonState};
 use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
     zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1,
 };
 
-delegate_noop!(State: ignore ZwlrVirtualPointerManagerV1);
-delegate_noop!(State: ignore ZwlrVirtualPointerV1);
+noop_core!(State: ZwlrVirtualPointerManagerV1, ZwlrVirtualPointerV1);
 
 const COMMAND_USAGE: &str = concat!(
     "pointer move X Y | button left|middle|right|CODE down|up | drag left|right X Y",

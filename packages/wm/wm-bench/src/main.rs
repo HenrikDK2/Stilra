@@ -24,12 +24,9 @@ use std::{
     os::{fd::AsFd, unix::process::CommandExt},
     process::Command,
 };
+use stilra_wlclient::{ignore_registry, noop_core};
 
-use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop,
-    globals::{GlobalListContents, registry_queue_init},
-    protocol::{wl_registry, wl_seat},
-};
+use wayland_client::{Connection, globals::registry_queue_init, protocol::wl_seat};
 
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1,
@@ -71,21 +68,9 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
 /// Wayland dispatch state for clients that only bind globals and send requests.
 struct State;
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(State);
 
-delegate_noop!(State: ignore wl_seat::WlSeat);
-delegate_noop!(State: ignore ZwpVirtualKeyboardManagerV1);
-delegate_noop!(State: ignore ZwpVirtualKeyboardV1);
+noop_core!(State: wl_seat::WlSeat, ZwpVirtualKeyboardManagerV1, ZwpVirtualKeyboardV1);
 
 /// Write a deterministic `WxH` wallpaper as binary PPM.
 fn make_wallpaper(args: &[String]) -> Result<()> {

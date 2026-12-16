@@ -1,12 +1,12 @@
 use crate::{Result, private_connection, surface::Surface};
+use stilra_wlclient::noop_core;
 use wayland_client::{
-    Proxy, delegate_noop,
+    Proxy,
     globals::registry_queue_init,
     protocol::{wl_compositor::WlCompositor, wl_subcompositor::WlSubcompositor, wl_subsurface},
 };
 
-delegate_noop!(Surface: ignore WlSubcompositor);
-delegate_noop!(Surface: ignore wl_subsurface::WlSubsurface);
+noop_core!(Surface: WlSubcompositor, wl_subsurface::WlSubsurface);
 
 /// Destroy surfaces before committing their requested frame callbacks.
 pub(crate) fn pending_callbacks() -> Result<()> {

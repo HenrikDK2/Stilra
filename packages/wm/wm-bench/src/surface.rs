@@ -1,14 +1,12 @@
 use super::Result;
 use crate::surface_mode::{FirstCallback, Mode, requested_progress_frames, requested_size};
 use std::io::{self, Write};
+use stilra_wlclient::{ignore_registry, noop_core, xdg_ping};
 
 use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop,
-    globals::{GlobalListContents, registry_queue_init},
-    protocol::{
-        wl_buffer, wl_callback, wl_compositor, wl_registry, wl_seat, wl_shm, wl_shm_pool,
-        wl_surface,
-    },
+    Connection, Dispatch, QueueHandle,
+    globals::registry_queue_init,
+    protocol::{wl_buffer, wl_callback, wl_compositor, wl_seat, wl_shm, wl_shm_pool, wl_surface},
 };
 
 use wayland_protocols::wp::tearing_control::v1::client::{
@@ -27,8 +25,7 @@ mod toplevel;
 
 use toplevel::Activation;
 
-delegate_noop!(Surface: ignore WpTearingControlManagerV1);
-delegate_noop!(Surface: ignore WpTearingControlV1);
+noop_core!(Surface: WpTearingControlManagerV1, WpTearingControlV1);
 
 /// Benchmark client state: one surface, its buffers and the mode driving commits.
 pub(crate) struct Surface {
@@ -108,11 +105,10 @@ fn stdin_line_is(expected: &str) -> bool {
     io::stdin().read_line(&mut line).is_ok() && line.trim() == expected
 }
 
-delegate_noop!(Surface: ignore wl_compositor::WlCompositor);
-delegate_noop!(Surface: ignore wl_surface::WlSurface);
-delegate_noop!(Surface: ignore wl_shm::WlShm);
-delegate_noop!(Surface: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(Surface: ignore wl_seat::WlSeat);
+noop_core!(
+    Surface: wl_compositor::WlCompositor, wl_surface::WlSurface, wl_shm::WlShm,
+    wl_shm_pool::WlShmPool, wl_seat::WlSeat
+);
 
 impl Dispatch<wl_buffer::WlBuffer, ()> for Surface {
     fn event(
@@ -135,17 +131,7 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Surface {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Surface {
-    fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
+ignore_registry!(Surface);
 
 impl Dispatch<wl_callback::WlCallback, ()> for Surface {
     fn event(
@@ -204,20 +190,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
     }
 }
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Surface {
-    fn event(
-        _: &mut Self,
-        base: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            base.pong(serial);
-        }
-    }
-}
+xdg_ping!(Surface);
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
     fn event(

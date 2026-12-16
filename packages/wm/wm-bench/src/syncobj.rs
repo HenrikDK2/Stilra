@@ -4,12 +4,11 @@
 //! A rendered slot publishes a GPU completion fence and waits for its release before reuse.
 use std::error::Error;
 use std::os::fd::{AsFd, BorrowedFd};
+use stilra_wlclient::noop_core;
 
 use stilra_sys::event::Poll;
 use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
-use wayland_client::{
-    Dispatch, QueueHandle, delegate_noop, globals::GlobalList, protocol::wl_surface,
-};
+use wayland_client::{Dispatch, QueueHandle, globals::GlobalList, protocol::wl_surface};
 
 use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
     wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1,
@@ -19,9 +18,9 @@ use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
 
 use crate::surface::Surface;
 
-delegate_noop!(Surface: ignore WpLinuxDrmSyncobjManagerV1);
-delegate_noop!(Surface: ignore WpLinuxDrmSyncobjSurfaceV1);
-delegate_noop!(Surface: ignore WpLinuxDrmSyncobjTimelineV1);
+noop_core!(
+    Surface: WpLinuxDrmSyncobjManagerV1, WpLinuxDrmSyncobjSurfaceV1, WpLinuxDrmSyncobjTimelineV1
+);
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 

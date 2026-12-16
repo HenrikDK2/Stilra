@@ -2,7 +2,8 @@
 //! Neither request nor copy a frame.
 
 use super::{Result, State, private_connection};
-use wayland_client::{delegate_noop, globals::registry_queue_init, protocol::wl_output::WlOutput};
+use stilra_wlclient::noop_core;
+use wayland_client::{globals::registry_queue_init, protocol::wl_output::WlOutput};
 use wayland_protocols::ext::image_capture_source::v1::client::{
     ext_image_capture_source_v1::ExtImageCaptureSourceV1,
     ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1,
@@ -12,11 +13,10 @@ use wayland_protocols::ext::image_copy_capture::v1::client::{
     ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
 };
 
-delegate_noop!(State: ignore WlOutput);
-delegate_noop!(State: ignore ExtImageCaptureSourceV1);
-delegate_noop!(State: ignore ExtOutputImageCaptureSourceManagerV1);
-delegate_noop!(State: ignore ExtImageCopyCaptureManagerV1);
-delegate_noop!(State: ignore ExtImageCopyCaptureSessionV1);
+noop_core!(
+    State: WlOutput, ExtImageCaptureSourceV1, ExtOutputImageCaptureSourceManagerV1,
+    ExtImageCopyCaptureManagerV1, ExtImageCopyCaptureSessionV1
+);
 
 pub(super) fn run() -> Result<()> {
     let conn = private_connection()?;
