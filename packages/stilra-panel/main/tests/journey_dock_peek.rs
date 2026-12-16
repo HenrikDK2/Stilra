@@ -114,14 +114,24 @@ fn stacking(journey: &Journey) -> Vec<u32> {
 /// Card centres of the popup of the app at `tile`, once it is drawn. The cards sit
 /// side by side in window order, level with the tile; thumbnails are not
 /// needed to hover them (the harness compositor never feeds the preview streams).
-fn open_popup(journey: &mut Journey, tile: (i32, i32), cards: usize) -> Vec<(i32, i32)> {
-    let before = journey.frame();
+fn open_popup(
+    journey: &mut Journey,
+    rest: &Frame,
+    tile: (i32, i32),
+    cards: usize,
+) -> Vec<(i32, i32)> {
+    // An earlier popup closes on its own once left: opening must not mistake it for this one.
+    let before = journey.until_frame("the earlier popup to close", |f| {
+        stilra_journey::frame::max_difference(f, rest, GRID) <= 2
+    });
     journey.pointer_to(tile.0, tile.1);
     journey.until_frame("the preview popup", |f| {
         stilra_journey::frame::max_difference(f, &before, GRID) > 30
     });
 
-    (0..cards as i32).map(|i| (190 + 226 * i, tile.1 + 7)).collect()
+    (0..cards as i32)
+        .map(|i| (190 + 226 * i, tile.1 + 7))
+        .collect()
 }
 
 #[test]
@@ -160,7 +170,7 @@ fn dock_peek() {
         let point = covered_point(journey, ids[0], &rest_frame);
 
         // Peek the covered window from its preview.
-        let cards = open_popup(journey, TILE_A, 2);
+        let cards = open_popup(journey, &rest_frame, TILE_A, 2);
         let samples = trace(
             journey,
             &ids,
@@ -213,7 +223,7 @@ fn dock_peek() {
         assert_eq!(stacking(journey), order, "leaving restores the stacking");
 
         // An uncovered window: nothing fades.
-        let cards = open_popup(journey, TILE_C, 1);
+        let cards = open_popup(journey, &rest_frame, TILE_C, 1);
         journey.pointer_to(cards[0].0, cards[0].1);
         journey.frames(30);
         assert_eq!(
@@ -225,9 +235,9 @@ fn dock_peek() {
         journey.until("the popup to close", |j| j.animation().settled);
         outside_unchanged(journey, &rest_frame, "hovering the top window");
 
-        sweep(journey, &ids, rest, &order);
+        sweep(journey, &rest_frame, &ids, rest, &order);
         outside_unchanged(journey, &rest_frame, "the fast sweep");
-        click_raises(journey, &ids, rest);
+        click_raises(journey, &rest_frame, &ids, rest);
         assert!(
             journey.app(panel).exited().is_none(),
             "the panel keeps running"
@@ -236,8 +246,8 @@ fn dock_peek() {
 }
 
 /// A fast sweep over the cards leaves nothing faded.
-fn sweep(journey: &mut Journey, ids: &[u32; 4], rest: [u8; 4], order: &[u32]) {
-    let cards = open_popup(journey, TILE_A, 2);
+fn sweep(journey: &mut Journey, rest_frame: &Frame, ids: &[u32; 4], rest: [u8; 4], order: &[u32]) {
+    let cards = open_popup(journey, rest_frame, TILE_A, 2);
     journey.pointer_to(cards[0].0, cards[0].1);
     journey.frames(1);
     journey.pointer_to(cards[1].0, cards[1].1);
@@ -254,8 +264,8 @@ fn sweep(journey: &mut Journey, ids: &[u32; 4], rest: [u8; 4], order: &[u32]) {
 }
 
 /// Clicking a card raises its window without a jump.
-fn click_raises(journey: &mut Journey, ids: &[u32; 4], rest: [u8; 4]) {
-    let cards = open_popup(journey, TILE_A, 2);
+fn click_raises(journey: &mut Journey, rest_frame: &Frame, ids: &[u32; 4], rest: [u8; 4]) {
+    let cards = open_popup(journey, rest_frame, TILE_A, 2);
     journey.pointer_to(cards[0].0, cards[0].1);
     journey.until("the peek", |j| opacities(j, ids)[3] <= FADED);
     let samples = trace(
