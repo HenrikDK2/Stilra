@@ -7,7 +7,7 @@ mod panel;
 use panel::Panel;
 use std::{path::PathBuf, time::Duration};
 use stilra_journey::capture::{self, field};
-use stilra_journey::{Clock, Control, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options};
 
 const HDR_MONITOR: Meta = Meta {
     name: "hdr_monitor",
@@ -22,10 +22,9 @@ const HDR_MONITOR: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hdr_monitor.py hdr_monitor (case hdr-monitor; the reload \
                leaves the config file alone is moot: the fixture has no config file)",
+    ..Meta::DEFAULT
 };
 
 const HDR_BRIGHTNESS: Meta = Meta {
@@ -43,10 +42,9 @@ const HDR_BRIGHTNESS: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hdr_brightness.py hdr_brightness (case hdr-brightness; the \
                preferred image description check stays in Python)",
+    ..Meta::DEFAULT
 };
 
 /// One frame at the harness's 120 Hz.

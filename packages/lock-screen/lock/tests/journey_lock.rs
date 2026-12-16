@@ -8,7 +8,7 @@
 //! for the private desktop the lock must hide.
 
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, frame, lockgreet,
+    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, frame, lockgreet,
 };
 
 const LOCK_PASSWORD: Meta = Meta {
@@ -23,11 +23,10 @@ const LOCK_PASSWORD: Meta = Meta {
         "libs/facade/app/src/lock_views.rs",
         "packages/wm/wm/src/handlers/session/session_lock.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey shell_cases.py lock (steps 'show a masked character on the \
                fractional-scale lock screen', 'keep the password selection cursor until \
                release outside the field', password unlock)",
+    ..Meta::DEFAULT
 };
 
 const LOCK_FINGERPRINT: Meta = Meta {
@@ -36,9 +35,8 @@ const LOCK_FINGERPRINT: Meta = Meta {
            restricted account unlocks, or an approved fingerprint does not unlock",
     doc: "docs/usage/session.md#session-lock",
     paths: &["packages/lock-screen/lock/src/auth.rs"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey lock_policy.py check_fingerprint (case lock)",
+    ..Meta::DEFAULT
 };
 
 const LOCK_TAKEOVER: Meta = Meta {
@@ -51,9 +49,8 @@ const LOCK_TAKEOVER: Meta = Meta {
         "packages/wm/wm/src/handlers/session/session_lock/recovery.rs",
         "packages/lock-screen/lock/src/auth.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey lock_policy.py helper_lifetime (case lock)",
+    ..Meta::DEFAULT
 };
 
 const LOCK_DEVICE_LOSS: Meta = Meta {
@@ -67,10 +64,9 @@ const LOCK_DEVICE_LOSS: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey shell_cases.py lock (step 'show a masked character after \
                Vulkan device loss'; WM_TEST_DEVICE_LOST by the fixture's device-loss hook)",
+    ..Meta::DEFAULT
 };
 
 const LOCK_KEYBIND: Meta = Meta {
@@ -85,10 +81,9 @@ const LOCK_KEYBIND: Meta = Meta {
         "packages/wm/wm-core/src/config",
         "packages/wm/wm-input/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey shell_cases.py lock (step 'lock with Super+L', spawn part; \
                the started lock's own connection needs a listening socket: tier 2)",
+    ..Meta::DEFAULT
 };
 
 const LOCK: &str = env!("CARGO_BIN_EXE_lock");
@@ -160,25 +155,13 @@ fn lock_password() {
         // A selection drag keeps the text cursor until the button is released outside.
         let [x, y, width, height] = FIELD;
         let middle = f64::from(y + height / 2);
-        journey.input(Input::PointerTo {
-            x: f64::from(x + width / 2),
-            y: middle,
-        });
+        journey.pointer_to(x + width / 2, middle);
         journey.until("the text cursor over the field", |journey| {
             lockgreet::cursor_shapes(journey.app(lock)).last() == Some(&lockgreet::SHAPE_TEXT)
         });
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down: true,
-        });
-        journey.input(Input::PointerTo {
-            x: f64::from(x - 97),
-            y: middle,
-        });
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down: false,
-        });
+        journey.button(BUTTON_LEFT, true);
+        journey.pointer_to(x - 97, middle);
+        journey.button(BUTTON_LEFT, false);
         let mut drag = None;
         journey.until("the arrow after the release", |journey| {
             drag = lockgreet::shapes_around_release(&journey.app(lock).log())

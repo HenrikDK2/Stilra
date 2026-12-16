@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use stilra_fakes::x11;
-use stilra_journey::{Control, Frame, Input, Journey, Pixels, Rect};
+use stilra_journey::{Control, Frame, Journey, Pixels, Rect};
 use wm::testing::XDisplay;
 
 /// X server replies and event deliveries are real-time; generous against a loaded host.
@@ -57,15 +57,8 @@ pub fn lines(log: &Path) -> Vec<String> {
 
 pub fn click(journey: &mut Journey, code: u32) {
     for down in [true, false] {
-        journey.input(Input::Button { code, down });
+        journey.button(code, down);
     }
-}
-
-pub fn point(journey: &mut Journey, (x, y): (i32, i32)) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    });
 }
 
 /// A FIFO in the case home; the stand-ins end on its first byte.

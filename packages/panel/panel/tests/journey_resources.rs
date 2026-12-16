@@ -4,7 +4,7 @@
 use std::path::Path;
 use stilra_journey::frame::{self, Rect};
 use stilra_journey::panel::{click, panel_control};
-use stilra_journey::{BUTTON_LEFT, Clock, Frame, Journey, Meta, Options, Pixels};
+use stilra_journey::{BUTTON_LEFT, Frame, Journey, Meta, Options, Pixels};
 
 const PANEL_RESOURCES: Meta = Meta {
     name: "panel_resources",
@@ -12,10 +12,9 @@ const PANEL_RESOURCES: Meta = Meta {
            the wrong number, or does not widen its slot for a wider number",
     doc: "docs/usage/panel.md#system-controls",
     paths: &["packages/panel/panel", "packages/panel/panel-system"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey panel_resources.py (CPU and RAM readings; battery states and \
                 tray service switches need the system-bus fixtures, not ported)",
+    ..Meta::DEFAULT
 };
 
 const CHEVRON: (i32, i32) = (36, 716);

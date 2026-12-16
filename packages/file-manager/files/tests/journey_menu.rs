@@ -4,7 +4,7 @@
 
 use stilra_journey::files_a::{self, pixel};
 use stilra_journey::files_b::{settled, solid_png};
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, frame};
+use stilra_journey::{BUTTON_LEFT, BUTTON_RIGHT, Control, Frame, Journey, Meta, Options, frame};
 
 const INSPECT_MENU: Meta = Meta {
     name: "inspect_menu",
@@ -16,12 +16,10 @@ const INSPECT_MENU: Meta = Meta {
         "packages/file-manager/files/src/app/menu",
         "libs/toolkit/ui/src/widgets/menu",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_views.py inspect_menu (case files-views menu geometry)",
+    ..Meta::DEFAULT
 };
 
-const BUTTON_RIGHT: u32 = 273;
 /// `popover` of the fixture theme, the menu card.
 const CARD: [u8; 3] = [73, 51, 102];
 /// `accent` of the fixture theme.
@@ -89,7 +87,7 @@ fn check_card(shown: &Frame, baseline: &Frame, width: i32) {
 
 /// A hovered row is a neutral tint, inset from the card edge, never the accent.
 fn check_hover(journey: &mut Journey) {
-    journey.input(Input::PointerTo { x: 800.0, y: 206.0 });
+    journey.pointer_to(800.0, 206.0);
     let hover = journey.until_frame("the Cut row hover", |f| color(f, 800, 206) != CARD);
     let tint = color(&hover, 800, 206);
     assert!(
@@ -105,7 +103,7 @@ fn check_hover(journey: &mut Journey) {
 
 /// The submenu is beside the card, fits its rows, has the divider and nothing below it.
 fn check_submenu(journey: &mut Journey, app: usize, baseline: &Frame) -> i32 {
-    journey.input(Input::PointerTo { x: 680.0, y: 166.0 });
+    journey.pointer_to(680.0, 166.0);
     journey.until("the Open With submenu", |j| {
         menu_size(j, app, true, "height").is_some()
     });
@@ -149,21 +147,15 @@ fn inspect_menu() {
             std::fs::write(folder.join("A.png"), solid_png(0xeb15a1)).expect("image");
             let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
             files_a::until_logged(journey, app, "files-idle");
-            journey.input(Input::PointerTo { x: 120.0, y: 380.0 });
+            journey.pointer_to(120.0, 380.0);
             settled(journey);
             let baseline = journey.frame();
 
-            journey.input(Input::PointerTo {
-                x: f64::from(POINTER.0),
-                y: f64::from(POINTER.1),
-            });
+            journey.pointer_to(POINTER.0, POINTER.1);
             journey.frames(1);
 
             for down in [true, false] {
-                journey.input(Input::Button {
-                    code: BUTTON_RIGHT,
-                    down,
-                });
+                journey.button(BUTTON_RIGHT, down);
             }
 
             journey.until("the context menu", |j| {
@@ -178,16 +170,10 @@ fn inspect_menu() {
             // A press on Open With that is cancelled by leaving it neither closes nor reopens the
             // submenu.
             let before = opens(journey, app);
-            journey.input(Input::Button {
-                code: BUTTON_LEFT,
-                down: true,
-            });
+            journey.button(BUTTON_LEFT, true);
             journey.frames(2);
-            journey.input(Input::PointerTo { x: 680.0, y: 120.0 });
-            journey.input(Input::Button {
-                code: BUTTON_LEFT,
-                down: false,
-            });
+            journey.pointer_to(680.0, 120.0);
+            journey.button(BUTTON_LEFT, false);
             settled(journey);
             assert_eq!(
                 color(&journey.frame(), CHILD_COLUMN, top + 4),

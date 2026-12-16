@@ -6,7 +6,7 @@ use stilra_fakes::pulse_answer::Event;
 use stilra_fakes::pulse_state::Mic;
 use stilra_journey::frame::{self, Rect};
 use stilra_journey::panel::{Events, click, panel_control, pulse_socket};
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options, Pixels};
+use stilra_journey::{BUTTON_LEFT, Control, Input, Journey, Meta, Options, Pixels};
 
 const PANEL_SOUND: Meta = Meta {
     name: "panel_sound",
@@ -14,10 +14,9 @@ const PANEL_SOUND: Meta = Meta {
            microphone, or an application's volume or mute never reaches Pulse",
     doc: "docs/usage/panel.md#system-controls",
     paths: &["packages/panel/panel", "libs/services/pulse"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey panel_sound.py (device and application controls against the \
                 Pulse fake; scrolling, tooltips and the media card not ported)",
+    ..Meta::DEFAULT
 };
 
 const SPEAKER: (i32, i32) = (36, 688);
@@ -63,10 +62,7 @@ fn panel_sound() {
         });
 
         // Opposite wheel steps should return to the original 50% volume.
-        journey.input(Input::PointerTo {
-            x: f64::from(SPEAKER.0),
-            y: f64::from(SPEAKER.1),
-        });
+        journey.pointer_to(SPEAKER.0, SPEAKER.1);
         journey.frames(2);
         for (notches, percent) in [(1, 55), (-1, 50)] {
             journey.input(Input::Wheel { notches });
@@ -135,9 +131,8 @@ const PANEL_MIC: Meta = Meta {
         "packages/panel/panel-media",
         "libs/services/pulse",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 #[test]

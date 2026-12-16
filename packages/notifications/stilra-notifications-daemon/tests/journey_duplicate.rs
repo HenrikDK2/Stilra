@@ -1,7 +1,7 @@
 //! A second stilra-notify stands down without disturbing the session's daemon.
 
 use stilra_journey::{
-    Clock, Journey, Meta, Options,
+    Journey, Meta, Options,
     notify::{Desk, HISTORY_NAME, Kind, Note},
 };
 
@@ -15,9 +15,8 @@ const NOTIFICATION_DUPLICATE: Meta = Meta {
         "libs/services/notifications",
         "libs/protocol/dbus",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey notification_duplicate.py (case notification-duplicate)",
+    ..Meta::DEFAULT
 };
 
 #[test]

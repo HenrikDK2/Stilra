@@ -5,7 +5,7 @@
 //! user sees (fullscreen fills the output).
 
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
+    BUTTON_LEFT, BUTTON_RIGHT, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
 };
 
 const WINDOWS_SEND: Meta = Meta {
@@ -17,10 +17,9 @@ const WINDOWS_SEND: Meta = Meta {
         "packages/wm/wm/src/state",
         "packages/wm/wm-core/src/keymap.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey windows.py step 'send the focused foot window through every \
                workspace' (case windows; foot replaced by an in-process test client)",
+    ..Meta::DEFAULT
 };
 
 const WINDOWS_MOVE_RESIZE: Meta = Meta {
@@ -34,14 +33,12 @@ const WINDOWS_MOVE_RESIZE: Meta = Meta {
         "packages/wm/wm/src/input",
         "packages/wm/wm-input/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey windows.py step 'float, move, resize, tile and fullscreen foot' \
                (case windows; foot replaced by an in-process test client; cursor shapes and \
                drag latency stay with tier 2)",
+    ..Meta::DEFAULT
 };
 
-const BUTTON_RIGHT: u32 = 273;
 const COLOR: u32 = 0x20_60_c0;
 
 fn open(journey: &mut Journey) -> [i32; 4] {
@@ -101,20 +98,14 @@ fn drag(journey: &mut Journey, button: u32, from: (i32, i32), path: &[(i32, i32)
 
     journey.send_key(KEY_LEFTMETA, true);
     journey.input(point(from));
-    journey.input(Input::Button {
-        code: button,
-        down: true,
-    });
+    journey.button(button, true);
 
     for &step in path {
         journey.input(point(step));
         journey.frames(1);
     }
 
-    journey.input(Input::Button {
-        code: button,
-        down: false,
-    });
+    journey.button(button, false);
     journey.send_key(KEY_LEFTMETA, false);
     journey.frames(1);
 }

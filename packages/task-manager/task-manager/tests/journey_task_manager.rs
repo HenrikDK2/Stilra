@@ -2,7 +2,7 @@
 
 use std::{env, io, os::unix::fs::symlink, time::Duration};
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, frame,
+    BUTTON_LEFT, BUTTON_RIGHT, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, frame,
     panel::{click, png, write, xdg},
 };
 
@@ -14,14 +14,12 @@ const TASK_MANAGER: Meta = Meta {
            cannot select rows and resize columns",
     doc: "docs/usage/apps.md#task-manager",
     paths: &["packages/task-manager/task-manager"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const KEY_LEFTSHIFT: u32 = 42;
 const APP_ID: &str = "stilra-task-manager";
-const BUTTON_RIGHT: u32 = 273;
 
 /// Two identifiable Linux task names, blocked on private pipes for the whole case.
 fn workers(journey: &mut Journey) {
@@ -94,15 +92,9 @@ fn resize_columns(journey: &mut Journey, [x, y, w, _]: Rect) {
     };
     journey.input(drag(divider));
     journey.frames(2);
-    journey.input(Input::Button {
-        code: BUTTON_LEFT,
-        down: true,
-    });
+    journey.button(BUTTON_LEFT, true);
     journey.input(drag(divider - 50));
-    journey.input(Input::Button {
-        code: BUTTON_LEFT,
-        down: false,
-    });
+    journey.button(BUTTON_LEFT, false);
     journey.until_frame("drag moves the PID column with its divider", |frame| {
         pid(frame).is_some_and(|x| x.abs_diff(original - 50) <= 2)
     });
@@ -210,10 +202,7 @@ fn task_manager_priority() {
         let (left, priority) = (row.0, row.1 + 136);
         let priority_area = [left + 36, priority - 11, 124, 22];
         journey.until_frame("the priority action", |f| label(f, priority_area));
-        journey.input(Input::PointerTo {
-            x: f64::from(left + 170),
-            y: f64::from(priority),
-        });
+        journey.pointer_to(left + 170, priority);
         let choice = |i| [left + 278, priority - 11 + i * 32, 116, 22];
         let menu = journey.until_frame("five priority choices", |f| {
             (0..5).all(|i| label(f, choice(i)))
@@ -224,15 +213,9 @@ fn task_manager_priority() {
         );
         // Cross the gap as a separate movement, then hover Above normal. Keep
         // the cursor clear of the strip checked for the row's hover fill.
-        journey.input(Input::PointerTo {
-            x: f64::from(left + 236),
-            y: f64::from(priority),
-        });
+        journey.pointer_to(left + 236, priority);
         journey.frames(2);
-        journey.input(Input::PointerTo {
-            x: f64::from(left + 320),
-            y: f64::from(priority + 32),
-        });
+        journey.pointer_to(left + 320, priority + 32);
         let hover = [left + 252, priority + 26, 12, 16];
         {
             let frame = journey.until_frame("hover a priority after crossing the menu gap", |f| {

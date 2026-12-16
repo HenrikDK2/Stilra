@@ -8,7 +8,7 @@ use std::path::Path;
 use stilra_journey::files_a;
 use stilra_journey::files_b::{settled, solid_png};
 use stilra_journey::panel::xdg;
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame};
 
 const BROWSE: Meta = Meta {
     name: "browse",
@@ -20,9 +20,8 @@ const BROWSE: Meta = Meta {
         "packages/file-manager/files/src/app/sidebar",
         "packages/file-manager/files/src/app/navigation",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_sidebar.py browse and inspect_sidebar (case files-sidebar)",
+    ..Meta::DEFAULT
 };
 
 /// The thumbnail's colour (`solid_png(0xeb15a1)`).
@@ -146,9 +145,8 @@ const USER_DIRS: Meta = Meta {
         "libs/platform/os/src/xdg.rs",
         "packages/file-manager/files-ops/src/places.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 #[test]
@@ -197,9 +195,8 @@ const COMPLETE: Meta = Meta {
         "packages/file-manager/files/src/app/pathbar",
         "packages/file-manager/files/src/app/input",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 #[test]

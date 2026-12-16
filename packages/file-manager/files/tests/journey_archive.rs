@@ -8,7 +8,7 @@ use std::process::Command;
 
 use stilra_journey::appsmisc::rows::{BODY, BUTTON_RIGHT, ROW_Y, click, compress_dialog};
 use stilra_journey::files_b::settled;
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Control, Journey, Meta, Options, Pixels, frame};
 
 const EXTRACT: Meta = Meta {
     name: "archive_extract",
@@ -20,10 +20,9 @@ const EXTRACT: Meta = Meta {
         "packages/file-manager/files/src/app",
         "packages/file-manager/files-ops/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_cases.py archives (case files-ops): extract and invalid \
                archive error",
+    ..Meta::DEFAULT
 };
 
 const PROGRESS: Meta = Meta {
@@ -35,10 +34,9 @@ const PROGRESS: Meta = Meta {
         "packages/file-manager/files/src/app",
         "packages/file-manager/files-ops/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_cases.py archives (case files-ops): the archive progress \
                pill held by a gated archiver",
+    ..Meta::DEFAULT
 };
 
 fn bsdtar(args: &[&str], folder: &Path) {
@@ -132,15 +130,7 @@ fn archive_extract() {
         });
         // The shared modal leads with Cancel and ends with the primary
         // Retry; Cancel closes it and the queue goes on.
-        let cancel = Input::PointerTo { x: 680.0, y: 460.0 };
-        journey.input(cancel);
-
-        for down in [true, false] {
-            journey.input(Input::Button {
-                code: BUTTON_LEFT,
-                down,
-            });
-        }
+        journey.click(680.0, 460.0);
 
         journey.until_frame("the error dialog to close", |now| {
             frame::max_difference(&before, now, card) <= 20
@@ -199,13 +189,7 @@ fn click_extract_and_trash(journey: &mut Journey, files: usize) {
     journey.shot("archive-menu");
 
     // Centre of the fourth row in the menu anchored at (600, 190).
-    journey.input(Input::PointerTo { x: 700.0, y: 322.0 });
-    for down in [true, false] {
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down,
-        });
-    }
+    journey.click(700.0, 322.0);
 }
 
 /// Holds the archiver until the `gate` fifo is written, signalling `ready` first.

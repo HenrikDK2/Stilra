@@ -7,7 +7,7 @@
 //! one for the handle, two (top and bottom border) for the outline.
 
 use stilra_journey::{
-    Clock, Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
+    BUTTON_RIGHT, Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
 };
 
 const WINDOW_HANDLE_DAMAGE: Meta = Meta {
@@ -22,10 +22,9 @@ const WINDOW_HANDLE_DAMAGE: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_handle_damage.py handle style and glass resize (case \
                window-handle-damage; foot and alacritty replaced by in-process test clients)",
+    ..Meta::DEFAULT
 };
 
 const WINDOW_OUTLINE_DAMAGE: Meta = Meta {
@@ -39,16 +38,14 @@ const WINDOW_OUTLINE_DAMAGE: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_handle_damage.py outline style (case \
                window-handle-damage; foot replaced by in-process test clients)",
+    ..Meta::DEFAULT
 };
 
 const MARK: u32 = 0xfd13b7;
 /// A mark stroke is a run of at least this many mark pixels in one row.
 const LONG: usize = 24;
-const BUTTON_RIGHT: u32 = 273;
 /// Gaps put every tile's top edge on screen, so a handle strip above it can go stale.
 const ANIMATED: &str = "focus-indicator = always\ntheme {\n outline-active = #fd13b7\n}\n\
     gaps {\n inner = 16\n outer = 16\n}\n\
@@ -118,10 +115,7 @@ fn resize(journey: &mut Journey, expected: usize, (mut x, mut y): (i32, i32)) {
 
     journey.send_key(KEY_LEFTMETA, true);
     journey.input(point(x, y));
-    journey.input(Input::Button {
-        code: BUTTON_RIGHT,
-        down: true,
-    });
+    journey.button(BUTTON_RIGHT, true);
 
     for (dx, dy) in RESIZE {
         (x, y) = (x + dx, y + dy);
@@ -129,10 +123,7 @@ fn resize(journey: &mut Journey, expected: usize, (mut x, mut y): (i32, i32)) {
         journey.frames(1);
     }
 
-    journey.input(Input::Button {
-        code: BUTTON_RIGHT,
-        down: false,
-    });
+    journey.button(BUTTON_RIGHT, false);
     journey.send_key(KEY_LEFTMETA, false);
     settled(
         journey,

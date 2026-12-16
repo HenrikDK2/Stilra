@@ -2,7 +2,7 @@
 //! leaves, opens a confirmation for Log out, returns on Cancel, and Escape leaves no mark.
 
 use stilra_journey::frame::{self, Rect};
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Control, Frame, Journey, Meta, Options};
 
 const OSD_POWER_MENU: Meta = Meta {
     name: "osd_power_menu",
@@ -14,10 +14,9 @@ const OSD_POWER_MENU: Meta = Meta {
         "packages/on-screen-display/osd",
         "libs/facade/app/src/overlay",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey shell_cases.py osd 'open and cancel power menu' + \
                pointer_feedback.check_power_menu_feedback (pointer cursor shape not ported)",
+    ..Meta::DEFAULT
 };
 
 const OSD: &str = env!("CARGO_BIN_EXE_osd");
@@ -34,20 +33,6 @@ fn row_point(index: i32) -> (i32, i32) {
 
 fn area((x, y): (i32, i32)) -> Rect {
     [x - 11, y - 10, 22, 20]
-}
-
-fn pointer(journey: &mut Journey, (x, y): (i32, i32)) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    });
-}
-
-fn button(journey: &mut Journey, down: bool) {
-    journey.input(Input::Button {
-        code: BUTTON_LEFT,
-        down,
-    });
 }
 
 fn region_differs(before: &Frame, after: &Frame, rect: Rect, over: u8) -> bool {
@@ -72,30 +57,30 @@ fn settled(journey: &mut Journey, rect: Rect) -> Frame {
 /// Hover tints, a press tints more, leaving drops the press, re-entering shows hover.
 fn button_feedback(journey: &mut Journey, point: (i32, i32)) {
     let rect = area(point);
-    pointer(journey, AWAY);
+    journey.pointer_to(AWAY.0, AWAY.1);
     let before = settled(journey, rect);
 
-    pointer(journey, point);
+    journey.pointer_to(point.0, point.1);
     journey.until_frame(&format!("hover tint at {point:?}"), |f| {
         region_differs(f, &before, rect, 3)
     });
     let hover = settled(journey, rect);
-    button(journey, true);
+    journey.button(BUTTON_LEFT, true);
     journey.until_frame(&format!("press tint at {point:?}"), |f| {
         region_differs(f, &hover, rect, 2)
     });
     let pressed = settled(journey, rect);
-    pointer(journey, AWAY);
+    journey.pointer_to(AWAY.0, AWAY.1);
     journey.until_frame(&format!("press to drop at {point:?}"), |f| {
         !region_differs(f, &before, rect, 3)
     });
-    pointer(journey, point);
+    journey.pointer_to(point.0, point.1);
     let again = journey.until_frame("hover again", |f| !region_differs(f, &hover, rect, 3));
     assert!(
         region_differs(&again, &pressed, rect, 2),
         "re-entering with the button held shows hover, not the press, at {point:?}"
     );
-    button(journey, false);
+    journey.button(BUTTON_LEFT, false);
 }
 
 #[test]
@@ -134,20 +119,19 @@ fn osd_power_menu() {
             );
 
             // Log out asks first; Cancel returns to the list.
-            pointer(journey, AWAY);
+            journey.pointer_to(AWAY.0, AWAY.1);
             journey.frames(1);
             let title = [440, 343, 280, 36];
             let list = journey.frame();
-            pointer(journey, row_point(1));
-            button(journey, true);
-            button(journey, false);
+            let row = row_point(1);
+            journey.pointer_to(row.0, row.1);
+            journey.button(BUTTON_LEFT, true);
+            journey.button(BUTTON_LEFT, false);
             let confirm = journey.until_frame("the Log out confirmation", |f| {
                 region_differs(f, &list, title, 45)
             });
             // Cancel on the shared Modal footer (power/layout.rs `modal().actions()`).
-            pointer(journey, (656, 434));
-            button(journey, true);
-            button(journey, false);
+            journey.click(656, 434);
             journey.until_frame("Cancel to return to the list", |f| {
                 region_differs(f, &confirm, title, 45)
             });

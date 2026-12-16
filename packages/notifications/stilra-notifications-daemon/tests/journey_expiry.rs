@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 use stilra_journey::{
-    Clock, Control, Input, Journey, Meta, Options,
+    Control, Journey, Meta, Options,
     notify::{CRITICAL, Desk, EXPIRED, LOW, NORMAL, Note, Value},
 };
 
@@ -17,9 +17,8 @@ const NOTIFICATION_EXPIRY: Meta = Meta {
         "libs/services/notifications",
         "libs/toolkit/ui",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey notification_expiry.py expiry (case notification-expiry)",
+    ..Meta::DEFAULT
 };
 
 const CONFIG: &str = "notifications {\n timeout-low = 1500\n timeout-normal = 3000\n}\n";
@@ -91,10 +90,7 @@ fn notification_expiry() {
             journey.until("the popup to map", |j| j.layer("notifications").is_some());
             let layer = journey.layer("notifications").expect("the toast layer");
             let [x, y, width, height] = layer.rect.expect("a placed toast");
-            journey.input(Input::PointerTo {
-                x: f64::from(x + width / 2),
-                y: f64::from(y + height / 2),
-            });
+            journey.pointer_to(x + width / 2, y + height / 2);
             // Flush the pointer enter, then a bus round trip: the daemon has seen the
             // pointer before the clock jumps (under load it otherwise expired first).
             journey.frames(1);
@@ -104,7 +100,7 @@ fn notification_expiry() {
             );
             journey.advance(ms(NORMAL_MS * 2));
             assert!(open(&mut desk, journey, paused), "hover holds the popup");
-            journey.input(Input::PointerTo { x: 200.0, y: 600.0 });
+            journey.pointer_to(200.0, 600.0);
             journey.frames(1);
             assert!(
                 open(&mut desk, journey, paused),

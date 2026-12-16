@@ -1,6 +1,6 @@
 //! Check both window surfaces while an open Properties dialog is idle.
 
-use stilra_journey::{Clock, Control, Meta, Options, Pixels, files_a, frame};
+use stilra_journey::{Control, Meta, Options, Pixels, files_a, frame};
 
 const FILES_FROST: Meta = Meta {
     name: "files_frost",
@@ -14,9 +14,8 @@ const FILES_FROST: Meta = Meta {
         "packages/wm/wm/src/render/effects",
         "packages/wm/wm/src/render/gpu/scene.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 #[test]

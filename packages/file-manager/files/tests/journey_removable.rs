@@ -5,9 +5,7 @@
 use stilra_fakes::udisks::Udisks;
 use stilra_journey::appsmisc::{Bus, rows};
 use stilra_journey::files_b::settled;
-use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect,
-};
+use stilra_journey::{BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, Rect};
 
 const REMOVABLE: Meta = Meta {
     name: "removable_drive",
@@ -19,23 +17,15 @@ const REMOVABLE: Meta = Meta {
         "packages/file-manager/files/src/app",
         "libs/services/udisks",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_removable.py capture_removable (case files-ops): device \
                rows, mount, sidebar unmount, Flash write and eject; hover tints and focus \
                rings are not ported",
+    ..Meta::DEFAULT
 };
-
-fn point(journey: &mut Journey, x: f64, y: f64) {
-    journey.input(Input::PointerTo { x, y });
-}
 
 fn click(journey: &mut Journey) {
     for down in [true, false] {
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down,
-        });
+        journey.button(BUTTON_LEFT, down);
     }
 }
 
@@ -93,8 +83,7 @@ fn removable_drive() {
         let [x, y, width, height] = journey.window("files").content.expect("laid out");
         // Home and Trash, Network with Connect, empty Bookmarks, then System and USB.
         let usb = y + 364;
-        point(journey, f64::from(x + 100), f64::from(usb));
-        click(journey);
+        journey.click(x + 100, usb);
         journey.until("UDisks to mount the drive", |_| fake.mounted());
         let listed = "files-listed n=1 ns=";
         journey.until("Files to list the mount point", |j| {
@@ -104,8 +93,7 @@ fn removable_drive() {
         });
         settled(journey);
         // Back to the images to flash the ISO.
-        point(journey, 28.0, 28.0);
-        click(journey);
+        journey.click(28.0, 28.0);
         journey.until("Files to list the images again", |j| {
             j.app(files).log().matches("files-listed n=1 ").count() >= 3
         });
@@ -163,8 +151,7 @@ fn unmount(journey: &mut Journey, files: usize, fake: &Udisks, x: i32, y: i32) {
         !frame.uniform(slot, fill, 8)
     };
     journey.until_frame("the mounted drive's unmount control", unmount_shown);
-    point(journey, f64::from(x), f64::from(y));
-    click(journey);
+    journey.click(x, y);
     fake.expect_call("Unmount");
     journey.until("UDisks to unmount the drive", |_| !fake.mounted());
     journey.until("Files to finish the unmount", |j| {
@@ -179,7 +166,7 @@ fn unmount(journey: &mut Journey, files: usize, fake: &Udisks, x: i32, y: i32) {
         "the unmounted drive keeps its row"
     );
     // Off the sidebar again for the Flash steps.
-    point(journey, 640.0, 400.0);
+    journey.pointer_to(640.0, 400.0);
     settled(journey);
 }
 
@@ -191,11 +178,9 @@ fn begin_write(
     center: (f64, f64),
 ) -> (f64, f64) {
     let primary = (center.0 + 154., center.1 + 123.);
-    point(journey, center.0, center.1 - 30.);
-    click(journey);
+    journey.click(center.0, center.1 - 30.);
     settled(journey);
-    point(journey, primary.0, primary.1);
-    click(journey);
+    journey.click(primary.0, primary.1);
     journey.until("the erase confirmation", |j| {
         j.app(files).log().contains("files-flash-confirm")
     });
@@ -205,8 +190,7 @@ fn begin_write(
 
     // A running write has just one button. The old Back position must be inert.
     settled(journey);
-    point(journey, center.0 + 40., primary.1);
-    click(journey);
+    journey.click(center.0 + 40., primary.1);
     settled(journey);
     fake.release_open();
     primary
@@ -214,8 +198,7 @@ fn begin_write(
 
 /// Eject powers the drive off through UDisks.
 fn eject(journey: &mut Journey, files: usize, fake: &Udisks, primary: (f64, f64)) {
-    point(journey, primary.0, primary.1);
-    click(journey);
+    journey.click(primary.0, primary.1);
     fake.expect_call("PowerOff");
     journey.until("Flash to report the drive ejected", |j| {
         j.app(files).log().contains("files-flash-ejected")

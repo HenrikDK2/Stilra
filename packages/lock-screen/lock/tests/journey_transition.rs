@@ -1,5 +1,5 @@
 //! Exercise both sides of the lock with private content under the prompt.
-use stilra_journey::{Clock, Control, Meta, Options, frame, lockgreet};
+use stilra_journey::{Control, Meta, Options, frame, lockgreet};
 
 const LOCK_TRANSITION: Meta = Meta {
     name: "lock_transition",
@@ -11,9 +11,8 @@ const LOCK_TRANSITION: Meta = Meta {
         "packages/wm/wm/src/render/animation",
         "packages/wm/wm/src/render/gpu/scene.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 #[test]

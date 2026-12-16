@@ -1,7 +1,7 @@
 //! A portal-only shortcut can work locally without giving the requester global input.
 use std::time::Duration;
 use stilra_journey::portalshare::{self, Desk, Kind, Message, Type, Value, options, response};
-use stilra_journey::{Clock, Control, Input, Journey, Meta, Options};
+use stilra_journey::{Control, Input, Journey, Meta, Options};
 
 const FOCUS: Meta = Meta {
     name: "portal_shortcut_focus",
@@ -13,9 +13,8 @@ const FOCUS: Meta = Meta {
         "packages/wm/wm/src/handlers/capture/share",
         "packages/wm/wm/src/input.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 const SCOPE: Meta = Meta {
     name: "portal_shortcut_scope",
@@ -218,15 +217,9 @@ fn portal_shortcut_focus() {
         bind(journey, &mut desk, &session, "CTRL+BTN_SIDE", None);
         journey.client(client).take_input();
         key(journey, 29, true);
-        journey.input(Input::Button {
-            code: 275,
-            down: true,
-        });
+        journey.button(275, true);
         key(journey, 29, false);
-        journey.input(Input::Button {
-            code: 275,
-            down: false,
-        });
+        journey.button(275, false);
         journey.advance(Duration::ZERO);
         assert_eq!(
             journey.client(client).take_input(),

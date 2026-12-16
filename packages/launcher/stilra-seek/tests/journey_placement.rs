@@ -1,6 +1,6 @@
 //! Seek opens a quarter down the output, answers arithmetic, and Escape dismisses it.
 
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame};
 
 const SEEK_PLACEMENT: Meta = Meta {
     name: "seek_placement",
@@ -11,10 +11,9 @@ const SEEK_PLACEMENT: Meta = Meta {
         "packages/launcher/stilra-seek",
         "libs/facade/app/src/overlay",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey seek.py placement (case launcher, step 'open Seek with the \
                default Super+Space shortcut')",
+    ..Meta::DEFAULT
 };
 
 const NAMESPACE: &str = "stilra-seek";

@@ -6,7 +6,7 @@ use stilra_journey::panel::{
     card_flat, card_pixel, mark, open_seek, recording_handler, write, xdg,
 };
 
-use stilra_journey::{Clock, Journey, Meta, Options};
+use stilra_journey::{Journey, Meta, Options};
 
 const SEEK_FOLDERS: Meta = Meta {
     name: "seek_folders",
@@ -14,9 +14,8 @@ const SEEK_FOLDERS: Meta = Meta {
            an extra Steam library, or lists a folder inside an unrelated hidden tree",
     doc: "docs/usage/capture.md#seek",
     paths: &["packages/launcher/stilra-seek", "libs/services/desktop"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey seek_folders.py open_result and hidden-tree steps",
+    ..Meta::DEFAULT
 };
 
 const SEEK_EXE: &str = env!("CARGO_BIN_EXE_stilra-seek");

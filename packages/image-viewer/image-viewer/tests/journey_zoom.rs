@@ -1,6 +1,6 @@
 //! The standalone viewer zooms by key, indicator and Ctrl+wheel, and pans by dragging.
 
-use stilra_journey::{Clock, Control, Frame, Input, Journey, Meta, Options, files_a, files_b};
+use stilra_journey::{Control, Frame, Input, Journey, Meta, Options, files_a, files_b};
 
 const ZOOM: Meta = Meta {
     name: "image_viewer_zoom",
@@ -12,9 +12,8 @@ const ZOOM: Meta = Meta {
         "libs/toolkit/ui/src/widgets/image_view",
         "libs/toolkit/raster",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const APP_ID: &str = "image-viewer";
@@ -120,10 +119,7 @@ fn image_viewer_zoom() {
         files_a::click(journey, indicator.0, indicator.1);
         until_red(journey, "the indicator to return to fit", fitted);
 
-        journey.input(Input::PointerTo {
-            x: f64::from(centre.0),
-            y: f64::from(centre.1),
-        });
+        journey.pointer_to(centre.0, centre.1);
         journey.send_key(LEFT_CTRL, true);
         journey.input(Input::Wheel { notches: 2 });
         journey.send_key(LEFT_CTRL, false);

@@ -1,6 +1,6 @@
 //! Keyboard navigation must move focus without conflating it with selection.
 
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
 
 macro_rules! meta {
     ($id:ident, $name:literal, $risk:literal, $replaces:literal) => {
@@ -9,9 +9,8 @@ macro_rules! meta {
             risk: $risk,
             doc: "docs/usage/files.md#selection-and-views",
             paths: &["packages/file-manager/files/src/app"],
-            clock: Clock::Virtual,
-            full_suite_only: false,
             replaces: $replaces,
+            ..Meta::DEFAULT
         };
     };
 }

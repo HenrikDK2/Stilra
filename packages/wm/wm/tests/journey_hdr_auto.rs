@@ -3,7 +3,7 @@
 //! the hold never switches. `stilra hdr auto|on|off` override the config at runtime.
 
 use std::time::Duration;
-use stilra_journey::{Clock, Control, Journey, Meta, Options, hdr};
+use stilra_journey::{Control, Journey, Meta, Options, hdr};
 
 const HDR_AUTO: Meta = Meta {
     name: "hdr_auto",
@@ -19,11 +19,10 @@ const HDR_AUTO: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hdr_auto.py auto and runtime (case hdr-auto); content leaves \
                by a workspace switch instead of a client exit, `stilra` CLI replaced by the \
                control line protocol",
+    ..Meta::DEFAULT
 };
 
 /// The compositor's hold after the last HDR content left (plan/hdr/auto.rs).

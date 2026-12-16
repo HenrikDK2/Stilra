@@ -1,7 +1,7 @@
 //! A timed toast's countdown bar moves in paced steps, and hovering the toast freezes it.
 
 use stilra_journey::{
-    Clock, Control, Input, Journey, Meta, Options, frame,
+    Control, Journey, Meta, Options, frame,
     notify::{Desk, EXPIRED, Note, Value},
 };
 
@@ -16,10 +16,9 @@ const NOTIFICATION_TIMER: Meta = Meta {
         "libs/services/notifications",
         "libs/protocol/wlclient",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey notification_wakes.py timer (case notification-timer): bar \
                steps and hover pause; wake counts and CPU stay in the profile suite",
+    ..Meta::DEFAULT
 };
 
 const TIMEOUT_MS: u64 = 5000;
@@ -91,10 +90,7 @@ fn notification_timer() {
             // Under the pointer the countdown holds: no frame changes at all.
             let layer = journey.layer("notifications").expect("the toast layer");
             let [x, y, width, height] = layer.rect.expect("a placed toast");
-            journey.input(Input::PointerTo {
-                x: f64::from(x + width / 2),
-                y: f64::from(y + height / 2),
-            });
+            journey.pointer_to(x + width / 2, y + height / 2);
             // Flush the pointer enter, then a bus round trip: the daemon has seen the
             // pointer before the clock moves (under load the bar otherwise kept going).
             journey.frames(1);
@@ -113,7 +109,7 @@ fn notification_timer() {
                 None,
                 "the bar is frozen under the pointer"
             );
-            journey.input(Input::PointerTo { x: 200.0, y: 600.0 });
+            journey.pointer_to(200.0, 600.0);
             journey.advance(ms(TIMEOUT_MS));
             let closed = desk.signal(journey, "NotificationClosed", id);
             assert_eq!(closed[1], Value::U32(EXPIRED));

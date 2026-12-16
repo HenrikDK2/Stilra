@@ -48,6 +48,17 @@ pub struct Meta {
 }
 
 impl Meta {
+    /// Base for a case block (`..Meta::DEFAULT`): virtual clock, per-merge, no replaced step.
+    pub const DEFAULT: Self = Self {
+        name: "",
+        risk: "",
+        doc: "",
+        paths: &[],
+        clock: Clock::Virtual,
+        full_suite_only: false,
+        replaces: "",
+    };
+
     fn json(&self) -> String {
         let mut paths = String::new();
 

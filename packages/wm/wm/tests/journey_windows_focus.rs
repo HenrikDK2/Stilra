@@ -2,7 +2,7 @@
 //! draw, raises the window it lands on, and close acts on the focused window only. With
 //! `focus-indicator = always`, only the focused tile wears the active outline.
 
-use stilra_journey::{Clock, Control, Input, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Control, Journey, Meta, Options, Pixels, frame};
 
 const WINDOWS_FOCUS_PIXELS: Meta = Meta {
     name: "windows_focus_pixels",
@@ -17,11 +17,10 @@ const WINDOWS_FOCUS_PIXELS: Meta = Meta {
         "packages/wm/wm-input/src",
         "packages/wm/wm/src/render",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_focus.py focus_pixels, its OUTLINE/DIVIDER border checks \
                included (case windows; coloured foot terminals replaced by in-process test \
                clients)",
+    ..Meta::DEFAULT
 };
 
 const WINDOWS_FOCUS_DIRECTIONS: Meta = Meta {
@@ -35,11 +34,10 @@ const WINDOWS_FOCUS_DIRECTIONS: Meta = Meta {
         "packages/wm/wm/src/input",
         "packages/wm/wm-input/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_focus.py keyboard_focus step 'move keyboard focus \
                left, right, up and down between real windows' (case windows; GTK4 and Qt6 \
                clients replaced by in-process test clients, their float/retile stays tier 2)",
+    ..Meta::DEFAULT
 };
 
 const RED: u32 = 0xad352b;
@@ -117,14 +115,6 @@ fn rims(journey: &mut Journey, step: &str, focused: &str, other: &str) {
     });
 }
 
-/// Moves the pointer to `(x, y)`.
-fn hover(journey: &mut Journey, (x, y): (i32, i32)) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    });
-}
-
 #[test]
 fn windows_focus_pixels() {
     // The bench setting of Python's windows case: the focused window keeps its outline.
@@ -175,7 +165,7 @@ fn windows_focus_pixels() {
             &[red, blue, blue],
         );
 
-        hover(journey, red_side);
+        journey.pointer_to(red_side.0, red_side.1);
         check(
             journey,
             "hovering red's side",
@@ -183,7 +173,7 @@ fn windows_focus_pixels() {
             &points,
             &[red, red, blue],
         );
-        hover(journey, blue_side);
+        journey.pointer_to(blue_side.0, blue_side.1);
         check(
             journey,
             "hovering blue's side",

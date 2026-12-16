@@ -2,7 +2,7 @@
 //! (mode, zoom, hidden files).
 
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, files_a, frame,
+    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame,
 };
 
 macro_rules! meta {
@@ -12,10 +12,9 @@ macro_rules! meta {
             risk: $risk,
             doc: "docs/usage/files.md#selection-and-views",
             paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
-            clock: Clock::Virtual,
-            full_suite_only: false,
             replaces: "python journey files_details.py resize_sidebar and files_views.py \
                        verify_view_restart (case files-restart)",
+            ..Meta::DEFAULT
         };
     };
 }
@@ -73,30 +72,15 @@ fn restart_sidebar() {
         let frame = journey.until_frame("the sidebar edge to show", |f| edge(f, row).is_some());
         let original = edge(&frame, row).expect("edge");
 
-        journey.input(Input::PointerTo {
-            x: f64::from(original),
-            y: f64::from(row),
-        });
+        journey.pointer_to(original, row);
         files_a::until_logged(journey, app, "files-details-cursor EwResize");
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down: true,
-        });
-        journey.input(Input::PointerTo {
-            x: f64::from(original + 60),
-            y: f64::from(row),
-        });
+        journey.button(BUTTON_LEFT, true);
+        journey.pointer_to(original + 60, row);
         journey.until_frame("the sidebar to resize live", |f| {
             edge(f, row).is_some_and(|x| (x - original - 60).abs() <= 2)
         });
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down: false,
-        });
-        journey.input(Input::PointerTo {
-            x: 1000.0,
-            y: f64::from(row),
-        });
+        journey.button(BUTTON_LEFT, false);
+        journey.pointer_to(1000.0, row);
         files_a::until_logged(journey, app, "files-details-cursor Default");
         close(journey, app);
 

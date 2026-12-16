@@ -1,7 +1,7 @@
 //! Exercise the real listing worker, double-click and application launch.
 use std::os::unix::fs::PermissionsExt;
 use stilra_journey::{
-    Clock, Control, Journey, Meta, Options, Pixels, files_a, files_b, frame, panel::xdg,
+    Control, Journey, Meta, Options, Pixels, files_a, files_b, frame, panel::xdg,
 };
 
 const LAUNCHER: Meta = Meta {
@@ -12,9 +12,8 @@ const LAUNCHER: Meta = Meta {
         "packages/file-manager/files-ops/src/launcher.rs",
         "packages/file-manager/files/src/app/grid",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 #[test]

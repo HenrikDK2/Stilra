@@ -5,7 +5,7 @@
 //! frozen clock: "fades" is `until` hidden, "stays hidden" samples every 100 ms for
 //! 2 s of virtual time, the indicator's 0.9 s display could not slip between samples.
 
-use stilra_journey::{Clock, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame};
+use stilra_journey::{Control, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame};
 
 const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
     name: "windows_indicator_context",
@@ -20,11 +20,10 @@ const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_indicator.py focus_indicator and workspace_switch \
                keyboard and pointer steps (case windows; foot replaced by in-process test \
                clients; swipe and panel-click steps listed as follow-up)",
+    ..Meta::DEFAULT
 };
 
 const WINDOWS_INDICATOR_OFF: Meta = Meta {
@@ -37,10 +36,9 @@ const WINDOWS_INDICATOR_OFF: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_indicator.py step 'show nothing when the focus \
                indicator is disabled' (case windows)",
+    ..Meta::DEFAULT
 };
 
 const WINDOWS_INDICATOR_ALWAYS: Meta = Meta {
@@ -54,10 +52,9 @@ const WINDOWS_INDICATOR_ALWAYS: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_indicator.py step 'keep the active outline on the \
                focused window after a switch in always mode' (case windows)",
+    ..Meta::DEFAULT
 };
 
 const MARK: u32 = 0xfd13b7;
@@ -133,20 +130,6 @@ fn open(journey: &mut Journey, client: wm::testing::ClientId, app_id: &str) {
     });
 }
 
-fn click(journey: &mut Journey, (x, y): (i32, i32)) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    });
-
-    for down in [true, false] {
-        journey.input(Input::Button {
-            code: stilra_journey::BUTTON_LEFT,
-            down,
-        });
-    }
-}
-
 fn center(journey: &Journey, app_id: &str) -> (i32, i32) {
     let [x, y, w, h] = journey.window(app_id).rect.expect("laid out");
 
@@ -171,10 +154,7 @@ fn windows_indicator_context() {
         assert_ne!(left, right, "the indicator follows the focus");
 
         let point = center(journey, &right);
-        journey.input(Input::PointerTo {
-            x: f64::from(point.0),
-            y: f64::from(point.1),
-        });
+        journey.pointer_to(point.0, point.1);
         let moved = appears(
             journey,
             "pointer focus to the right tile to show the indicator",
@@ -184,7 +164,7 @@ fn windows_indicator_context() {
             "pointer focus marks the window under the pointer"
         );
         fades(journey, "the pointer focus indicator to fade");
-        click(journey, point);
+        journey.click(point.0, point.1);
         stays_hidden(journey, "re-clicking the focused window");
 
         journey.send_key(KEY_LEFTMETA, true);
@@ -226,7 +206,8 @@ fn windows_indicator_context() {
         );
         journey.key("Super+2");
         stays_hidden(journey, "switching to a single-window workspace");
-        click(journey, center(journey, "indicator-g"));
+        let (x, y) = center(journey, "indicator-g");
+        journey.click(x, y);
         stays_hidden(journey, "clicking the only window of a workspace");
     });
 }

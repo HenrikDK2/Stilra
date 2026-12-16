@@ -1,7 +1,7 @@
 //! What Files puts on the Wayland clipboard: a copied or cut file reaches other programs
 //! as a `text/uri-list` of its own path, read here by the real `wl-paste`.
 
-use stilra_journey::{Clock, Control, Journey, Meta, Options, Pixels};
+use stilra_journey::{Control, Journey, Meta, Options, Pixels};
 use stilra_journey::{files_a, files_b::settled};
 
 const CLIPBOARD_EXPORT: Meta = Meta {
@@ -13,10 +13,9 @@ const CLIPBOARD_EXPORT: Meta = Meta {
         "packages/file-manager/files/src/app",
         "packages/file-manager/files-ops/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_cases.py operate (case files-ops): the two wl-paste \
                text/uri-list reads after Ctrl+c and Ctrl+x",
+    ..Meta::DEFAULT
 };
 
 /// Runs `wl-paste` for a given MIME type and returns its stdout once it exits.

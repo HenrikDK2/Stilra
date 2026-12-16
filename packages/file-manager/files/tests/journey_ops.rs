@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use stilra_journey::files_b::{settled, solid_png};
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, frame};
 
 const FILE_OPS: Meta = Meta {
     name: "file_ops",
@@ -19,11 +19,10 @@ const FILE_OPS: Meta = Meta {
         "packages/file-manager/files/src/app",
         "packages/file-manager/files-ops/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_cases.py operate (case files-ops): trash, undo, rename, \
                copy, conflict, move; the archive, removable-drive and menu-geometry parts are \
                not ported, see the commit body",
+    ..Meta::DEFAULT
 };
 
 /// A window body right of the sidebar, below the header, in a 1280x800 output.

@@ -5,7 +5,7 @@
 mod window;
 
 use stilra_journey::capture::{self, Sprite};
-use stilra_journey::{Clock, Codes, Control, Input, Journey, Meta, Options};
+use stilra_journey::{Codes, Control, Journey, Meta, Options};
 use window::Window;
 
 const HDR_CURSOR: Meta = Meta {
@@ -22,10 +22,9 @@ const HDR_CURSOR: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hdr_cursor.py hdr_cursor (case hdr-cursor; Seek's text field \
                replaced by an in-process client asking for the text shape)",
+    ..Meta::DEFAULT
 };
 
 const HDR_DITHER: Meta = Meta {
@@ -41,10 +40,9 @@ const HDR_DITHER: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hdr_dither.py hdr_dither (case hdr-dither, Vulkan renderer; \
                the software renderer pass stays in Python)",
+    ..Meta::DEFAULT
 };
 
 /// hdr_sdr_match.py: one code of PQ rounding.
@@ -119,10 +117,7 @@ fn assert_sprite(
 }
 
 fn point(journey: &mut Journey, (x, y): (i32, i32)) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    });
+    journey.pointer_to(x, y);
     journey.frames(1);
 }
 

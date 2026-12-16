@@ -1,6 +1,6 @@
 //! The first Files frame already draws the installed icon theme, never the built-in glyphs.
 use stilra_journey::{
-    Clock, Control, Journey, Meta, Options, Pixels, files_a, frame, icon_theme::install_icon_theme,
+    Control, Journey, Meta, Options, Pixels, files_a, frame, icon_theme::install_icon_theme,
 };
 
 const FIRST_FRAME: Meta = Meta {
@@ -13,9 +13,8 @@ const FIRST_FRAME: Meta = Meta {
         "packages/file-manager/files-ops/src/loader.rs",
         "libs/toolkit/icons/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const FOLDER: u32 = 0xe0206a;

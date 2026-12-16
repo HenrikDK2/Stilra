@@ -1,7 +1,7 @@
 //! A frame committed while its window's workspace is hidden shows when it returns.
 
 use stilra_journey::compositor::{Painter, shows};
-use stilra_journey::{Clock, Control, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options};
 
 const HIDDEN_COMMIT: Meta = Meta {
     name: "hidden_commit",
@@ -14,10 +14,9 @@ const HIDDEN_COMMIT: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hidden_commit.py (case hidden-commit; wm-bench surface step \
                replaced by the in-process stilra_journey::compositor::Painter)",
+    ..Meta::DEFAULT
 };
 
 /// Share of the window's middle that must show the expected pattern.

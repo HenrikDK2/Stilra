@@ -2,8 +2,7 @@
 
 use std::time::Duration;
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, frame,
-    panel::click,
+    BUTTON_LEFT, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, frame, panel::click,
 };
 
 const SCROLLBARS: Meta = Meta {
@@ -11,9 +10,8 @@ const SCROLLBARS: Meta = Meta {
     risk: "scrolling gives no position feedback or leaves a scrollbar on idle processes or charts",
     doc: "docs/usage/apps.md#task-manager",
     paths: &["packages/task-manager/task-manager"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const APP_ID: &str = "stilra-task-manager";
@@ -70,10 +68,7 @@ fn task_manager_scrollbars() {
         click(journey, (x + 70, y + 232), BUTTON_LEFT);
         click(journey, (x + w - 160, y + 26), BUTTON_LEFT);
         let table = journey.until_frame("pause sampling", |f| !live(f));
-        journey.input(Input::PointerTo {
-            x: f64::from(x + 200),
-            y: f64::from(y + 320),
-        });
+        journey.pointer_to(x + 200, y + 320);
         scroll(journey, [x + w - 8, y + 304, 4, h - 344], "processes");
         journey.key("Ctrl+Tab");
         journey.until_frame("CPU chart", |f| {

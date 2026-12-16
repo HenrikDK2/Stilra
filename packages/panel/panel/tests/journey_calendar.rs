@@ -3,7 +3,7 @@
 
 use stilra_journey::frame::{self, Rect};
 use stilra_journey::panel::{click, panel_control};
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels};
+use stilra_journey::{BUTTON_LEFT, Control, Frame, Input, Journey, Meta, Options, Pixels};
 
 const PANEL_CALENDAR: Meta = Meta {
     name: "panel_calendar",
@@ -12,10 +12,9 @@ const PANEL_CALENDAR: Meta = Meta {
            wrong way, or it stays open after a click outside or Escape",
     doc: "docs/usage/panel.md#system-controls",
     paths: &["packages/panel/panel"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey panel_calendar.py (navigation, wheel, keyboard and dismissal; \
                 frost and week-numbering reload not ported)",
+    ..Meta::DEFAULT
 };
 
 const CLOCK: (i32, i32) = (36, 764);
@@ -75,14 +74,14 @@ fn panel_calendar() {
 
         // The wheel over the calendar steps months: down goes forward, up comes back,
         // and a wheel outside the calendar changes nothing.
-        journey.input(Input::PointerTo { x: 246.0, y: 700.0 });
+        journey.pointer_to(246.0, 700.0);
         journey.input(Input::Wheel { notches: -1 });
         journey.until_frame("the wheel to show the next month", |f| {
             same(f, &next, TITLE)
         });
         journey.input(Input::Wheel { notches: 1 });
         journey.until_frame("the wheel to come back", |f| same(f, &open, TITLE));
-        journey.input(Input::PointerTo { x: 700.0, y: 300.0 });
+        journey.pointer_to(700.0, 300.0);
         journey.input(Input::Wheel { notches: -1 });
         journey.frames(30);
         assert!(

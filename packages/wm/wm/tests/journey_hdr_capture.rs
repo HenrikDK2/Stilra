@@ -2,9 +2,7 @@
 //! a window share's display-only indicator. Vulkan composes every frame, each
 //! capture holds its output's encoding and the indicator shows on both outputs.
 
-use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, hdr,
-};
+use stilra_journey::{BUTTON_LEFT, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, hdr};
 
 const HDR_CAPTURE: Meta = Meta {
     name: "hdr_capture",
@@ -19,10 +17,9 @@ const HDR_CAPTURE: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "scripts/journey/suite.py SOFTWARE_CASES hdr-parity (captures of mixed HDR \
                and SDR outputs ran only on the software renderer)",
+    ..Meta::DEFAULT
 };
 
 /// Each output; WM-1 (HDR) is left of WM-2 (SDR).

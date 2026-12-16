@@ -3,7 +3,7 @@
 //! tuned or veiled codes, a frame capture the plain scene, and the capture leaves the
 //! shown frame unchanged.
 
-use stilra_journey::{Clock, Control, Journey, Meta, Options, hdr, hdr::Codes};
+use stilra_journey::{Control, Journey, Meta, Options, hdr, hdr::Codes};
 
 const HDR_MIXED_TUNED: Meta = Meta {
     name: "hdr_mixed_tuned",
@@ -19,9 +19,8 @@ const HDR_MIXED_TUNED: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "none (SDR tuning beside an HDR output ran only on the software renderer)",
+    ..Meta::DEFAULT
 };
 
 /// Each output; WM-1 (HDR) is left of WM-2 (SDR).

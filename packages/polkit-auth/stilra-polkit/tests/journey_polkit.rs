@@ -7,8 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use stilra_dbus::{Kind, Message, testing::TestBus};
 use stilra_fakes::polkit::{Authority, HELPER_SCRIPT};
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, frame,
-    lockgreet,
+    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame, lockgreet,
 };
 
 const POLKIT_DIALOG: Meta = Meta {
@@ -24,10 +23,9 @@ const POLKIT_DIALOG: Meta = Meta {
         "packages/polkit-auth/stilra-polkit/src/view.rs",
         "libs/services/polkit",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey polkit_cases.py polkit (agent steps: register, cancel, \
                authenticate; ssh-askpass, network secrets and keyring prompt not ported)",
+    ..Meta::DEFAULT
 };
 
 /// `accent-soft`, the selection colour the case sets (polkit_cases.py `SELECTION`).
@@ -148,15 +146,7 @@ fn point(rect: Rect) -> (f64, f64) {
 }
 
 fn click(journey: &mut Journey, (x, y): (f64, f64)) {
-    journey.input(Input::PointerTo { x, y });
-    journey.input(Input::Button {
-        code: BUTTON_LEFT,
-        down: true,
-    });
-    journey.input(Input::Button {
-        code: BUTTON_LEFT,
-        down: false,
-    });
+    journey.click(x, y);
 }
 
 /// Both footer buttons drawn whole inside the card (polkit_cases.py `complete_footer`):
@@ -213,24 +203,15 @@ fn cancel(journey: &mut Journey, asks: &Sender<Ask>, events: &Receiver<Event>, i
         assert!(drawn <= 2, "drawn outside the card at {edge:?}: {drawn}");
     }
 
-    journey.input(Input::PointerTo {
-        x: point(CANCEL).0,
-        y: point(CANCEL).1,
-    });
+    journey.pointer_to(point(CANCEL).0, point(CANCEL).1);
     let hovered = journey.until_frame("Cancel hover feedback", |frame| {
         frame::differs(frame, &shown, CANCEL, 3)
     });
-    journey.input(Input::Button {
-        code: BUTTON_LEFT,
-        down: true,
-    });
+    journey.button(BUTTON_LEFT, true);
     journey.until_frame("Cancel press feedback", |frame| {
         frame::differs(frame, &hovered, CANCEL, 2)
     });
-    journey.input(Input::Button {
-        code: BUTTON_LEFT,
-        down: false,
-    });
+    journey.button(BUTTON_LEFT, false);
     let cancelled = answer(journey, events);
     assert_eq!(
         cancelled.error_name.as_deref(),

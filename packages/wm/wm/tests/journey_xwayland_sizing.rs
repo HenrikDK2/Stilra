@@ -5,7 +5,7 @@ mod xwayland;
 
 use std::sync::mpsc;
 use stilra_fakes::x11::X;
-use stilra_journey::{Clock, Control, Journey, Meta, Options, frame};
+use stilra_journey::{Control, Journey, Meta, Options, frame};
 use xwayland::{bounds, serve_until, x_client};
 
 const XWAYLAND_SIZING: Meta = Meta {
@@ -18,9 +18,8 @@ const XWAYLAND_SIZING: Meta = Meta {
         "packages/wm/wm/src/xwayland",
         "packages/wm/wm/src/state/window.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const RED: u32 = 0xff_00_00;
@@ -135,9 +134,8 @@ const XWAYLAND_LATE_HINTS: Meta = Meta {
         "packages/wm/wm/src/xwayland",
         "packages/wm/wm-xwayland/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 fn transient_client(mut x: X, next: mpsc::Receiver<()>) {

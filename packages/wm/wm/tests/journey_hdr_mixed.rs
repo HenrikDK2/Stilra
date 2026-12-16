@@ -3,7 +3,7 @@
 //! SDR codes, a window spanning both converts per output, and Vulkan composes the frame.
 
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, hdr, hdr::Codes,
+    BUTTON_LEFT, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, hdr, hdr::Codes,
 };
 
 const HDR_MIXED: Meta = Meta {
@@ -20,10 +20,9 @@ const HDR_MIXED: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "scripts/journey/suite.py SOFTWARE_CASES hdr-parity (mixed HDR and SDR \
                outputs ran only on the software renderer; no Python case asserted pixels)",
+    ..Meta::DEFAULT
 };
 
 /// Each output; WM-1 (HDR) is left of WM-2 (SDR).

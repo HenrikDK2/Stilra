@@ -6,8 +6,8 @@ mod xwayland;
 
 use std::path::{Path, PathBuf};
 use stilra_fakes::x11_clients as clients;
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Journey, Meta, Options};
-use xwayland::{QUIET, click, lines, point, serve_for, serve_until, x_client};
+use stilra_journey::{BUTTON_LEFT, Control, Journey, Meta, Options};
+use xwayland::{QUIET, click, lines, serve_for, serve_until, x_client};
 
 const XWAYLAND_BUTTONS: Meta = Meta {
     name: "xwayland_buttons",
@@ -20,12 +20,11 @@ const XWAYLAND_BUTTONS: Meta = Meta {
         "packages/wm/wm-input/src",
         "packages/wm/wm-xwayland/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey xwayland_buttons.py step 'an X11 raw-event listener sees \
                side buttons pressed over a native window' (case xwayland-buttons; foot \
                replaced by an in-process test client, the app-rule start by a stand-in \
                thread)",
+    ..Meta::DEFAULT
 };
 
 const XWAYLAND_BUTTONS_HOOK: Meta = Meta {
@@ -39,9 +38,8 @@ const XWAYLAND_BUTTONS_HOOK: Meta = Meta {
         "packages/wm/wm-input/src",
         "packages/wm/wm-xwayland/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey xwayland_buttons.py hook_only (case xwayland-buttons)",
+    ..Meta::DEFAULT
 };
 
 const BTN_RIGHT: u32 = 0x111;
@@ -74,7 +72,7 @@ fn listening(journey: &mut Journey, name: &str, bare: bool) -> PathBuf {
             .iter()
             .any(|w| w.app_id.as_deref() == Some("native"))
     });
-    point(journey, (400, 500));
+    journey.pointer_to(400, 500);
     click(journey, BUTTON_LEFT);
     serve_for(journey, QUIET);
     std::fs::write(&log, "ready\n").expect("reset the log");
@@ -132,9 +130,8 @@ const XWAYLAND_WINE_FOCUS: Meta = Meta {
         "packages/wm/wm/src/xwayland",
         "packages/wm/wm-xwayland/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 fn xword(packet: &[u8; 32], offset: usize) -> u32 {

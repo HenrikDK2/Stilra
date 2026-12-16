@@ -4,7 +4,7 @@
 
 use stilra_journey::frame::{self, Rect};
 use stilra_journey::panel::{click, panel_control, xdg};
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Control, Journey, Meta, Options};
 
 const DOCK_LAUNCH: Meta = Meta {
     name: "dock_launch",
@@ -16,11 +16,10 @@ const DOCK_LAUNCH: Meta = Meta {
         "packages/panel/panel/src/session/desktop",
         "packages/panel/panel/src/rail",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey dock_launch.py no-window launch and the running indicator \
                 (foot replaced by an in-process test client that maps on cue; the real foot \
                 launch held at its map gate and the icon lift stay tier 2)",
+    ..Meta::DEFAULT
 };
 
 const TILE: (i32, i32) = (36, 102);
@@ -30,10 +29,7 @@ const FILL: Rect = [16, 92, 4, 24];
 const EDGE: Rect = [0, 82, 8, 40];
 
 fn hover(journey: &mut Journey) {
-    journey.input(Input::PointerTo {
-        x: f64::from(TILE.0),
-        y: f64::from(TILE.1),
-    });
+    journey.pointer_to(TILE.0, TILE.1);
 }
 
 #[test]
@@ -101,7 +97,7 @@ fn dock_launch() {
         journey.until_frame("the second launch pulse", |f| {
             frame::max_difference(f, &resting, FILL) > 8
         });
-        journey.input(Input::PointerTo { x: 640.0, y: 400.0 });
+        journey.pointer_to(640.0, 400.0);
         let client = journey.add_client();
         journey
             .client(client)

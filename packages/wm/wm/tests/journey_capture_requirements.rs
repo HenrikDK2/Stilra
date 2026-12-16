@@ -8,7 +8,7 @@ mod sources;
 use client::{Frame, Portal};
 use std::time::Duration;
 use stilra_journey::{
-    Clock, Control, Journey, Meta, Options,
+    Control, Journey, Meta, Options,
     compositor::{Painter, pattern, shows},
 };
 use stilra_trace::profile::Snapshot;
@@ -24,9 +24,8 @@ const CAPTURE_REQUIREMENTS: Meta = Meta {
         "packages/wm/wm/src/render/gpu/capture.rs",
         "packages/wm/wm-gpu/src/capture.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "none (explicit window-only/output reader inventory and real portal slot pixels)",
+    ..Meta::DEFAULT
 };
 
 const SIZE: (i32, i32) = (480, 320);

@@ -3,7 +3,7 @@
 
 use stilra_journey::Pixels;
 use stilra_journey::panel::{panel_control, png, xdg};
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Control, Journey, Meta, Options};
 
 const DOCK_DRAG: Meta = Meta {
     name: "dock_drag",
@@ -12,10 +12,9 @@ const DOCK_DRAG: Meta = Meta {
            the dragged tile where it was, or loose user icons disappear",
     doc: "docs/usage/panel.md#dock",
     paths: &["packages/panel/panel", "libs/toolkit/icons"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey dock_drag.py 'reorder a pinned app by dropping into blank rail \
                 space' (drags of Files and browser offers need a data-source client, tier 2)",
+    ..Meta::DEFAULT
 };
 
 const TILES: [(i32, i32); 3] = [(36, 102), (36, 150), (36, 198)];
@@ -26,13 +25,6 @@ fn shows(frame: &stilra_journey::Frame, (x, y): (i32, i32), color: [u8; 3]) -> b
     frame
         .pixels([x - 12, y - 10, 24, 20])
         .any(|(_, _, pixel): (i32, i32, [u8; 3])| stilra_journey::frame::distance(pixel, color) < 8)
-}
-
-fn pointer(journey: &mut Journey, (x, y): (i32, i32)) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    });
 }
 
 /// The pinned ids the panel last saved, from the `dock =` line.
@@ -95,23 +87,20 @@ fn dock_drag() {
         });
 
         // Press the first tile and pull it out: it follows the pointer into the blank rail.
-        pointer(journey, TILES[0]);
+        journey.pointer_to(TILES[0].0, TILES[0].1);
         journey.frames(2);
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down: true,
-        });
-        pointer(journey, (TILES[0].0 + 8, TILES[0].1 + 20));
+        journey.button(BUTTON_LEFT, true);
+        journey.pointer_to(TILES[0].0 + 8, TILES[0].1 + 20);
         journey.frames(6);
-        pointer(journey, (TILES[0].0, TILES[0].1 + 60));
+        journey.pointer_to(TILES[0].0, TILES[0].1 + 60);
         journey.frames(6);
-        pointer(journey, BLANK);
+        journey.pointer_to(BLANK.0, BLANK.1);
         // The panel starts the drag when it handles the motion, after the pointer has
         // moved on: nudge until the drag target shows its gap.
         let mut nudge = 0;
         journey.until("the tile below to move up into the freed slot", |j| {
             nudge = 1 - nudge;
-            pointer(j, (BLANK.0, BLANK.1 + nudge));
+            j.pointer_to(BLANK.0, BLANK.1 + nudge);
             let f = j.frame();
 
             shows(&f, TILES[0], colors[1]) && shows(&f, TILES[1], colors[2])
@@ -123,10 +112,7 @@ fn dock_drag() {
             "nothing is saved before the drop"
         );
 
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down: false,
-        });
+        journey.button(BUTTON_LEFT, false);
         journey.until("the new order to be saved", |_| {
             saved(&config) == ["dd-b", "dd-c", "dd-a"]
         });

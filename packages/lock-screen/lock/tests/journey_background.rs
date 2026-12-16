@@ -1,15 +1,14 @@
 //! Without a wallpaper companion, explicit solid mode still overrides the image.
 use std::fs;
-use stilra_journey::{Clock, Meta, Options, lockgreet};
+use stilra_journey::{Meta, Options, lockgreet};
 
 const LOCK_BACKGROUND: Meta = Meta {
     name: "lock_background",
     risk: "The lock displays a disabled image in place of the requested solid background",
     doc: "docs/usage/session.md#session-lock",
     paths: &["packages/lock-screen/lock/src/background.rs"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 #[test]

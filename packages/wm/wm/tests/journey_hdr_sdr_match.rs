@@ -2,7 +2,7 @@
 //! primaries reach the frame as the PQ codes of `sdr-gamut = native|srgb` at the EDID
 //! white, and the HDR report the bundles carry names every diagnostics field.
 
-use stilra_journey::{Clock, Control, Journey, Meta, Options, hdr};
+use stilra_journey::{Control, Journey, Meta, Options, hdr};
 
 const HDR_SDR_MATCH: Meta = Meta {
     name: "hdr_sdr_match",
@@ -17,11 +17,10 @@ const HDR_SDR_MATCH: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hdr_sdr_match.py and hdr_report.py check (case hdr-sdr-match); \
                the desktop background stands in for the solid wallpaper client; the bundle \
                and crash zips (Python bundler, crash script) are tier 2",
+    ..Meta::DEFAULT
 };
 
 /// 0, .05, .18, .5 and 1 of full scale, then the primaries.

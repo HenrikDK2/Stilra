@@ -1,7 +1,7 @@
 //! The panel's first frame already draws the installed icon theme on its dock tiles.
 use stilra_journey::icon_theme::install_icon_theme;
 use stilra_journey::panel::{panel_control, xdg};
-use stilra_journey::{Clock, Control, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options};
 
 const FIRST_FRAME: Meta = Meta {
     name: "first_frame_icon_theme",
@@ -12,9 +12,8 @@ const FIRST_FRAME: Meta = Meta {
         "packages/panel/panel/src/render/screen",
         "libs/toolkit/icons/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const ICON: u32 = 0xe0206a;

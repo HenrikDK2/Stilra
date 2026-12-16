@@ -10,8 +10,7 @@ use stilra_fakes::bus::Peer;
 use stilra_fakes::exchange::Exchange;
 use stilra_fakes::prompter::{self, CALLBACK, NAME};
 use stilra_journey::{
-    Clock, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame, lockgreet,
-    lockgreet::Worker,
+    Control, Frame, Journey, Meta, Options, Pixels, Rect, frame, lockgreet, lockgreet::Worker,
 };
 
 const KEYRING_PROMPT: Meta = Meta {
@@ -26,9 +25,8 @@ const KEYRING_PROMPT: Meta = Meta {
         "packages/polkit-auth/stilra-polkit/src/keyring.rs",
         "packages/polkit-auth/stilra-polkit/src/keyring",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey keyring_prompt.py (case polkit)",
+    ..Meta::DEFAULT
 };
 
 const WHOLE: Rect = [0, 0, 1280, 800];

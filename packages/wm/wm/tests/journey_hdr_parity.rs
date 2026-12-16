@@ -3,7 +3,7 @@
 //! gamut, then an ICC profile) dim and warm SDR content in HDR mode as in SDR mode.
 
 use std::time::Duration;
-use stilra_journey::{Clock, Control, Journey, Meta, Options, hdr};
+use stilra_journey::{Control, Journey, Meta, Options, hdr};
 
 const HDR_PARITY: Meta = Meta {
     name: "hdr_parity",
@@ -18,10 +18,9 @@ const HDR_PARITY: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hdr_parity.py tagged and tuning (case hdr-parity), Vulkan; the \
                desktop background stands in for the solid wallpaper client",
+    ..Meta::DEFAULT
 };
 
 const SWATCH: [u8; 3] = [200, 40, 90];

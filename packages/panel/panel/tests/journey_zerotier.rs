@@ -1,7 +1,7 @@
 //! Exercise the real panel with an isolated service and no controller directory.
 use std::{fs, os::unix::fs::PermissionsExt};
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Journey, Meta, Options, Pixels,
+    BUTTON_LEFT, Journey, Meta, Options, Pixels,
     panel::{click, panel_control, write},
 };
 
@@ -10,9 +10,8 @@ const ZEROTIER: Meta = Meta {
     risk: "ZeroTier is hidden on an active service, copies the wrong network ID or joins an invalid network",
     doc: "docs/usage/panel.md#zerotier",
     paths: &["packages/panel/panel", "packages/panel/panel-system"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 #[test]
@@ -136,9 +135,8 @@ const NAMES: Meta = Meta {
     risk: "A device rename is lost or sent without being committed, or a member's address cannot be copied",
     doc: "docs/usage/zerotier-names.md#device-names",
     paths: &["packages/panel/panel", "packages/panel/panel-system"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const MEMBERS: &str = r#"{"networkId":"8056c2e21c000001","updatedAt":100,"members":[

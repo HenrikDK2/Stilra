@@ -2,7 +2,7 @@
 //! mode: Vulkan composes every frame, the excluded window shows on the display
 //! but the capture shows what lies under it (the desktop background).
 
-use stilra_journey::{Clock, Control, Journey, Meta, Options, hdr};
+use stilra_journey::{Control, Journey, Meta, Options, hdr};
 
 const CAPTURE_EXCLUDE: Meta = Meta {
     name: "capture_exclude",
@@ -17,9 +17,8 @@ const CAPTURE_EXCLUDE: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "none (exclusions under a frame capture ran only on the software renderer)",
+    ..Meta::DEFAULT
 };
 
 const SIZE: (i32, i32) = (480, 320);

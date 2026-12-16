@@ -1,5 +1,5 @@
 //! The greeter's entrance: content rises and fades in over the cover, then draws nothing.
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame};
 
 const GREETER_MOTION: Meta = Meta {
     name: "greeter_motion",
@@ -10,9 +10,8 @@ const GREETER_MOTION: Meta = Meta {
         "libs/facade/lock-screen/src",
         "libs/toolkit/ui/src/widgets/sign_in",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 /// The card (avatar, name, field) at 800x600.

@@ -3,7 +3,7 @@
 //! nothing that can carry a secret.
 
 use std::{fs, path::PathBuf};
-use stilra_journey::{Clock, Journey, Meta, Options};
+use stilra_journey::{Journey, Meta, Options};
 
 const ISSUE_REPORT: Meta = Meta {
     name: "issue_report",
@@ -18,10 +18,9 @@ const ISSUE_REPORT: Meta = Meta {
         "packages/wm/wm/src/ctl",
         "packages/wm/wm-profile-probe/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "the removed crash-report and log-bundle shell scripts (new \
                cases: neither script had one for the key or the CLI line)",
+    ..Meta::DEFAULT
 };
 
 fn state_logs() -> PathBuf {

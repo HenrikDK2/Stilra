@@ -5,7 +5,7 @@ use stilra_dbus::testing::{ScriptedPeer, TestBus};
 use stilra_dbus::{Kind, Message, Type, Value};
 use stilra_journey::frame::Rect;
 use stilra_journey::panel::panel_control;
-use stilra_journey::{Clock, Frame, Journey, Meta, Options, Pixels};
+use stilra_journey::{Frame, Journey, Meta, Options, Pixels};
 
 const PANEL_TRAY: Meta = Meta {
     name: "panel_tray",
@@ -13,10 +13,9 @@ const PANEL_TRAY: Meta = Meta {
            pixmap, keeps a departed item, or treats a pending tray submenu as a parent",
     doc: "docs/usage/panel.md#tray",
     paths: &["packages/panel/panel", "libs/services/tray"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey panel_tray.py (registration, passive hiding and disconnect; \
                 column layouts, tooltips and tray order not yet ported)",
+    ..Meta::DEFAULT
 };
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";

@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 use stilra_journey::compositor::{Painter, shows};
-use stilra_journey::{Clock, Control, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options};
 
 const DEVICE_LOSS_FOREIGN: Meta = Meta {
     name: "device_loss_foreign",
@@ -18,11 +18,10 @@ const DEVICE_LOSS_FOREIGN: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey device_loss_foreign.py (case device-loss-foreign; wm-bench \
                surface step replaced by stilra_journey::compositor::Painter, \
                WM_TEST_DEVICE_LOST by the fixture's testing-feature hook)",
+    ..Meta::DEFAULT
 };
 
 /// Share of the window's middle that must show the pattern.

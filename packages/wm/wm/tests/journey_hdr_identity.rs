@@ -5,7 +5,7 @@
 //! falls back to sRGB.
 
 use std::time::Duration;
-use stilra_journey::{Clock, Control, Frame, Input, Journey, Meta, Options, hdr, hdr::Comparison};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, hdr, hdr::Comparison};
 
 const HDR_IDENTITY: Meta = Meta {
     name: "hdr_identity",
@@ -19,10 +19,9 @@ const HDR_IDENTITY: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hdr_identity.py identity and unusable_native (case hdr-identity) \
                and python journey hdr_banner.py (case hdr-banner); Vulkan only",
+    ..Meta::DEFAULT
 };
 
 /// Opaque and translucent (premultiplied ARGB) windows, untagged and sRGB-tagged.
@@ -138,10 +137,7 @@ fn unusable_native(journey: &mut Journey) {
     skewed[3] = [0.3032, 0.3145];
     journey.fixture_edid(&hdr::edid(&skewed));
     // Input over plain background ends the dim stage.
-    journey.input(Input::PointerTo {
-        x: 1270.0,
-        y: 790.0,
-    });
+    journey.pointer_to(1270.0, 790.0);
     settle(journey, &text("yes", "native", AWAKE, false), false);
     // The opaque untagged swatch shows its sRGB-path codes, not the native ones.
     let swatch = [200, 40, 90];

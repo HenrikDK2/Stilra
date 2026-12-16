@@ -6,7 +6,7 @@ use stilra_dbus::{Type, Value};
 use stilra_journey::frame::Rect;
 use stilra_journey::notify::{Desk, Note};
 use stilra_journey::panel::{click, panel_control};
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options, Pixels};
+use stilra_journey::{BUTTON_LEFT, Control, Input, Journey, Meta, Options, Pixels};
 use stilra_notifications::Server;
 
 const NOTICE_CARD: Meta = Meta {
@@ -15,9 +15,8 @@ const NOTICE_CARD: Meta = Meta {
            shows no action buttons, or overflowing history hides Clear all and blocks scrolling",
     doc: "docs/usage/panel.md#system-controls",
     paths: &["packages/panel/panel", "packages/panel/panel-media"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey notification_tray.py (entry card; switch alignment not ported)",
+    ..Meta::DEFAULT
 };
 
 const MAGENTA: [u8; 3] = [255, 0, 255];
@@ -153,7 +152,7 @@ fn overflowing_history(journey: &mut Journey, desk: &mut Desk, image: Value) {
     journey.shot_frame("full", &full);
     assert!(bright(&full, footer, 150) > 10, "Clear all is hidden");
 
-    journey.input(Input::PointerTo { x: 220., y: 460. });
+    journey.pointer_to(220., 460.);
     journey.input(Input::Wheel { notches: -1 });
     let scrolled = journey.until_frame("the wheel to move past the image", |f| {
         magenta(f, image_slot) == 0

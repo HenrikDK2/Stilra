@@ -2,7 +2,7 @@
 //! rejects unknown outputs and removed words without changing state, keeps every
 //! `hdr-metadata` value in HDR, and never rewrites the config.
 
-use stilra_journey::{Clock, Journey, Meta, Options, hdr};
+use stilra_journey::{Journey, Meta, Options, hdr};
 
 const HDR_SWITCH: Meta = Meta {
     name: "hdr_switch",
@@ -11,11 +11,10 @@ const HDR_SWITCH: Meta = Meta {
            runtime switch rewrites the user config",
     doc: "docs/usage/display.md#hdr",
     paths: &["packages/wm/wm/src/ctl", "packages/wm/wm-kms/src/plan"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hdr_cases.py switch (case hdr-switch) and \
                python journey hdr_metadata.py (case hdr-metadata); the `stilra` CLI \
                transport is replaced by the control line protocol in process",
+    ..Meta::DEFAULT
 };
 
 /// Words `stilra hdr` no longer takes (hdr_metadata.py `REMOVED`, hdr_cases.py).

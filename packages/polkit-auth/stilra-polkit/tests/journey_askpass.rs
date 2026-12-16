@@ -1,7 +1,7 @@
 //! `stilra-ssh-askpass` against the in-process compositor: the detached OpenSSH credential
 //! and confirmation prompts answer on stdout only when submitted, and leave nothing behind.
 
-use stilra_journey::{Clock, Control, Journey, Meta, Options, frame, lockgreet};
+use stilra_journey::{Control, Journey, Meta, Options, frame, lockgreet};
 
 const SSH_ASKPASS: Meta = Meta {
     name: "ssh_askpass",
@@ -10,9 +10,8 @@ const SSH_ASKPASS: Meta = Meta {
            choosing Confirm, answers after Escape, or leaves its dialog on screen",
     doc: "docs/usage/session.md#polkit-agent",
     paths: &["packages/polkit-auth/stilra-polkit/src/bin/stilra-ssh-askpass.rs"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey polkit_cases.py ssh_askpass (case polkit)",
+    ..Meta::DEFAULT
 };
 
 const WHOLE: [i32; 4] = [0, 0, 1280, 800];

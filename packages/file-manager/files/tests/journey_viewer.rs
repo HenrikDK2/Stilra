@@ -1,8 +1,6 @@
 //! The embedded Files preview switches in place regardless of standalone viewer settings.
 
-use stilra_journey::{
-    Clock, Control, Frame, Input, Journey, Meta, Options, Rect, files_a, files_b,
-};
+use stilra_journey::{Control, Frame, Input, Journey, Meta, Options, Rect, files_a, files_b};
 
 macro_rules! meta {
     ($const:ident, $name:literal, $risk:literal) => {
@@ -11,9 +9,8 @@ macro_rules! meta {
             risk: $risk,
             doc: "docs/usage/files.md#selection-and-views",
             paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
-            clock: Clock::Virtual,
-            full_suite_only: false,
             replaces: "python journey files_viewer_motion.py (cases files-viewer, files-restart)",
+            ..Meta::DEFAULT
         };
     };
 }
@@ -210,10 +207,7 @@ fn viewer_zoom() {
         journey.key("0");
         zoomed(journey, "fit to return", side);
 
-        journey.input(Input::PointerTo {
-            x: f64::from(viewer.center),
-            y: f64::from(viewer.mid),
-        });
+        journey.pointer_to(viewer.center, viewer.mid);
         journey.send_key(LEFT_CTRL, true);
         journey.input(Input::Wheel { notches: 1 });
         journey.send_key(LEFT_CTRL, false);

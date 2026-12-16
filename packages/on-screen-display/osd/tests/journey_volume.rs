@@ -6,7 +6,7 @@ use stilra_fakes::pulse_answer::Event;
 use stilra_fakes::pulse_state::Mic;
 use stilra_journey::frame;
 use stilra_journey::panel::{Events, pulse_socket};
-use stilra_journey::{Clock, Control, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options};
 
 const OSD_VOLUME: Meta = Meta {
     name: "osd_volume",
@@ -17,11 +17,10 @@ const OSD_VOLUME: Meta = Meta {
         "packages/on-screen-display/osd",
         "libs/facade/app/src/overlay",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey shell_cases.py osd 'volume key changes volume and shows the \
                 indicator' (Pulse fake; the golden pixels, Caps Lock and brightness keys not \
                 ported)",
+    ..Meta::DEFAULT
 };
 
 /// The fake's sink starts at half of 65536; one 5 % step, rounded down.

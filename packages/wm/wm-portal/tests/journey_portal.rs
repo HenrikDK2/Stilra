@@ -4,7 +4,7 @@
 //! would from `xdg-desktop-portal` (whose permission store is not Stilra's).
 
 use stilra_journey::portalshare::{self, Desk, Message, Value, options, response};
-use stilra_journey::{Clock, Control, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options};
 
 #[path = "journey_portal/settings.rs"]
 mod settings;
@@ -18,11 +18,10 @@ const SETTINGS: Meta = Meta {
         "packages/wm/wm-portal/src/dbus",
         "libs/services/config/src/theme.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey portal_cases.py portal_requests (case portal, steps 'read dark \
                appearance through the Settings portal', 'hold and release the portal idle \
                inhibitor')",
+    ..Meta::DEFAULT
 };
 
 const ACCESS: Meta = Meta {
@@ -36,11 +35,10 @@ const ACCESS: Meta = Meta {
         "packages/wm/wm-portal/src/screenshot",
         "packages/wm/wm/src/handlers/capture",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey portal_cases.py portal_requests (case portal, steps 'deny a \
                Firefox-style screenshot, then grant it for a different app', 'repeat the \
                screenshot using the remembered app grant')",
+    ..Meta::DEFAULT
 };
 stilra_journey::catalog!(SETTINGS, ACCESS);
 

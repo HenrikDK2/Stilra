@@ -1,6 +1,6 @@
 //! The lock screen's own motion over an opaque cover: the content rises and fades in, a wrong
 //! password shakes the field, the right one fades the content out, and nothing draws at rest.
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, frame, lockgreet};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame, lockgreet};
 
 const LOCK_MOTION: Meta = Meta {
     name: "lock_motion",
@@ -12,9 +12,8 @@ const LOCK_MOTION: Meta = Meta {
         "libs/facade/lock-screen/src",
         "libs/toolkit/ui/src/widgets/sign_in",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 /// The card (avatar, name, field) at 640x552.

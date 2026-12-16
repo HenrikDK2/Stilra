@@ -6,7 +6,7 @@
 //! rectangles are the same formulas over the whole output. Geometry comes from the
 //! compositor's layout; the preview is read from pixels like the Python case did.
 
-use stilra_journey::{Clock, Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, frame};
+use stilra_journey::{Control, Frame, Journey, KEY_LEFTMETA, Meta, Options, frame};
 
 const WINDOWS_TILING_SPLIT: Meta = Meta {
     name: "windows_tiling_split",
@@ -14,10 +14,9 @@ const WINDOWS_TILING_SPLIT: Meta = Meta {
            the only tile with Shift neither previews nor drops back into its full slot",
     doc: "docs/usage/desktop.md#floating",
     paths: &["packages/wm/wm/src/state", "packages/wm/wm-core/src/layout"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_tiling.py normal_default and center_drop (case windows; \
                foot replaced by in-process test clients)",
+    ..Meta::DEFAULT
 };
 
 const WINDOWS_TILING_GAPS: Meta = Meta {
@@ -26,10 +25,9 @@ const WINDOWS_TILING_GAPS: Meta = Meta {
            another tile",
     doc: "docs/usage/desktop.md#floating",
     paths: &["packages/wm/wm-core/src/layout"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_tiling.py tile_gaps (case windows; gaps at start \
                instead of a live reload)",
+    ..Meta::DEFAULT
 };
 
 const WINDOWS_TILING_ZONES: Meta = Meta {
@@ -43,10 +41,9 @@ const WINDOWS_TILING_ZONES: Meta = Meta {
         "packages/wm/wm/src/input",
         "packages/wm/wm-input/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_tiling.py check_zones, repeat_zone_drop and \
                move_after_drop (case windows; foot replaced by an in-process test client)",
+    ..Meta::DEFAULT
 };
 
 const KEY_LEFTSHIFT: u32 = 42;
@@ -73,10 +70,7 @@ fn rect(journey: &Journey, app_id: &str) -> [i32; 4] {
 }
 
 fn to(journey: &mut Journey, (x, y): (i32, i32)) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    });
+    journey.pointer_to(x, y);
     journey.frames(1);
 }
 
@@ -95,18 +89,12 @@ fn grab(journey: &mut Journey, at: (i32, i32), modifier: bool) {
     }
 
     to(journey, at);
-    journey.input(Input::Button {
-        code: stilra_journey::BUTTON_LEFT,
-        down: true,
-    });
+    journey.button(stilra_journey::BUTTON_LEFT, true);
     journey.frames(1);
 }
 
 fn release(journey: &mut Journey, modifier: bool) {
-    journey.input(Input::Button {
-        code: stilra_journey::BUTTON_LEFT,
-        down: false,
-    });
+    journey.button(stilra_journey::BUTTON_LEFT, false);
 
     if modifier {
         journey.send_key(KEY_LEFTMETA, false);

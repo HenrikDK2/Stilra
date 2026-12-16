@@ -3,7 +3,7 @@
 //! On the frozen clock every opening frame is stepped and sampled exactly, so the
 //! intermediate frame Python's `windows` case raced to catch is always observed.
 
-use stilra_journey::{Clock, Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, frame};
+use stilra_journey::{Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, frame};
 
 const WINDOWS_OVERVIEW_OPENING: Meta = Meta {
     name: "windows_overview_opening",
@@ -16,11 +16,10 @@ const WINDOWS_OVERVIEW_OPENING: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_overview.py step 'release Super during the opening fade \
                and clear the whole desktop' (case windows; the flaky 'Super+W showed no \
                intermediate opening frame' race is stepped on the frozen clock)",
+    ..Meta::DEFAULT
 };
 
 const KEY_W: u32 = 17;

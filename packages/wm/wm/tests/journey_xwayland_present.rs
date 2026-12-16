@@ -5,9 +5,9 @@
 mod xwayland;
 
 use stilra_fakes::x11_clients as clients;
-use stilra_journey::{Clock, Control, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Control, Journey, Meta, Options, Pixels, frame};
 use wm::testing::Sprite;
-use xwayland::{fifo, point, release, serve_until, shows, x_client};
+use xwayland::{fifo, release, serve_until, shows, x_client};
 
 const XWAYLAND_CURSOR: Meta = Meta {
     name: "xwayland_cursor",
@@ -20,10 +20,9 @@ const XWAYLAND_CURSOR: Meta = Meta {
         "packages/wm/wm/src/handlers/seat",
         "packages/wm/wm-xwayland/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey xwayland_cursor.py (case xwayland-cursor; the grim cursor \
                capture replaced by the compositor's pointer image)",
+    ..Meta::DEFAULT
 };
 
 const XWAYLAND_DRI3: Meta = Meta {
@@ -32,9 +31,8 @@ const XWAYLAND_DRI3: Meta = Meta {
            node (or hides it with one)",
     doc: "docs/usage/desktop.md#xwayland",
     paths: &["packages/wm/wm/src/xwayland", "packages/wm/wm-xwayland/src"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey xwayland_dri3.py xwayland_dri3 (case xwayland-dri3)",
+    ..Meta::DEFAULT
 };
 
 const XWAYLAND_GLAMOR_FALLBACK: Meta = Meta {
@@ -43,11 +41,10 @@ const XWAYLAND_GLAMOR_FALLBACK: Meta = Meta {
            restarting once with -shm",
     doc: "docs/usage/desktop.md#xwayland",
     paths: &["packages/wm/wm/src/xwayland", "packages/wm/wm-xwayland/src"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey xwayland_dri3.py xwayland_glamor_fallback (case \
                xwayland-glamor-fallback; the PATH stand-in replaced by the fixture's \
                glamor stub, the same script)",
+    ..Meta::DEFAULT
 };
 
 const RED: u32 = 0xff_00_00;
@@ -83,9 +80,9 @@ fn xwayland_cursor() {
             "white parent beside"
         );
 
-        point(journey, outside);
+        journey.pointer_to(outside.0, outside.1);
         let arrow = sprite_until(journey, "the X arrow", |s| s.client && s.ink > 40);
-        point(journey, inside);
+        journey.pointer_to(inside.0, inside.1);
         let hand = sprite_until(journey, "the hand2 glyph", |s| {
             s.client && s.ink > 40 && s.pixels != arrow.pixels
         });
@@ -93,7 +90,7 @@ fn xwayland_cursor() {
             hand.ink, arrow.ink,
             "hand2 is another picture than the arrow"
         );
-        point(journey, outside);
+        journey.pointer_to(outside.0, outside.1);
         sprite_until(journey, "the arrow again", |s| *s == arrow);
         release(&queue);
 
@@ -104,7 +101,7 @@ fn xwayland_cursor() {
             let _ = clients::cursor(x, "journey-x11-bare", &path, true);
         });
         let [x, y, w, h] = shows(journey, "the green bare window", frame::rgb(GREEN));
-        point(journey, (x + w / 2, y + h / 2));
+        journey.pointer_to(x + w / 2, y + h / 2);
         sprite_until(journey, "the themed arrow", |s| s.pixels == themed.pixels);
         release(&queue);
     });

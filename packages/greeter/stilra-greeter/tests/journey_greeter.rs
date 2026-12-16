@@ -13,7 +13,7 @@ use std::{
 
 use stilra_fakes::greetd::{Greetd, Reply, Request};
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, frame,
+    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame,
     lockgreet::{SHAPE_DEFAULT, SHAPE_POINTER, SHAPE_TEXT, Shapes},
 };
 
@@ -29,9 +29,8 @@ const GREETER_CHOICES: Meta = Meta {
         "libs/services/greetd",
         "libs/services/desktop/src/sessions.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey greeter_cases.py greeter_choices (case greeter-choices)",
+    ..Meta::DEFAULT
 };
 
 const USER: &str = "journey";
@@ -143,17 +142,11 @@ impl Pointer {
     }
 
     fn move_to(journey: &mut Journey, (x, y): (i32, i32)) {
-        journey.input(Input::PointerTo {
-            x: f64::from(x),
-            y: f64::from(y),
-        });
+        journey.pointer_to(x, y);
     }
 
     fn button(journey: &mut Journey, down: bool) {
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down,
-        });
+        journey.button(BUTTON_LEFT, down);
     }
 
     fn cursor(&mut self, journey: &mut Journey, shape: u32) {

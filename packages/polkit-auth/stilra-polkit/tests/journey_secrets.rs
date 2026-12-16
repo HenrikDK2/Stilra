@@ -19,7 +19,7 @@ use stilra_fakes::netsecrets::{
 };
 
 use stilra_journey::{
-    Clock, Control, Frame, Journey, Meta, Options, Rect, frame, lockgreet, lockgreet::Worker,
+    Control, Frame, Journey, Meta, Options, Rect, frame, lockgreet, lockgreet::Worker,
 };
 
 const NETWORK_SECRETS: Meta = Meta {
@@ -37,13 +37,12 @@ const NETWORK_SECRETS: Meta = Meta {
         "libs/services/network/src/secret_agent.rs",
         "libs/services/network/src/secret_agent",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey network_secrets.py and vpn_prompt.py unavailable_keyring \
                (case polkit) for plain secrets: register, stored secret, SaveSecrets, locked \
                keyring, duplicate/system-only/Escape, reauthentication cancel, missing \
                keyring, re-register; OpenVPN steps (vpn_form, denied identity, reuse, \
                remembered username, challenges), movable_vpn and pointer feedback not ported",
+    ..Meta::DEFAULT
 };
 
 const WHOLE: Rect = [0, 0, 1280, 800];

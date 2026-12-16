@@ -2,7 +2,7 @@
 //! over blank rail space changes nothing.
 
 use stilra_journey::panel::panel_control;
-use stilra_journey::{Clock, Control, Input, Journey, Meta, Options};
+use stilra_journey::{Control, Input, Journey, Meta, Options};
 
 const PANEL_WHEEL: Meta = Meta {
     name: "panel_wheel",
@@ -10,9 +10,8 @@ const PANEL_WHEEL: Meta = Meta {
            way",
     doc: "docs/usage/panel.md#dock",
     paths: &["packages/panel/panel"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "no Python case: the scroll wheel could not be driven in the Python suite",
+    ..Meta::DEFAULT
 };
 
 const PILL: (f64, f64) = (35.0, 24.0);
@@ -31,18 +30,12 @@ fn panel_wheel() {
         journey.until_frame("the pills", |f| f.rgb(26, 24) != f.rgb(3, 24));
         assert_eq!(journey.workspace(), 0);
 
-        journey.input(Input::PointerTo {
-            x: BLANK.0,
-            y: BLANK.1,
-        });
+        journey.pointer_to(BLANK.0, BLANK.1);
         journey.input(Input::Wheel { notches: -1 });
         journey.frames(30);
         assert_eq!(journey.workspace(), 0, "blank rail space ignores the wheel");
 
-        journey.input(Input::PointerTo {
-            x: PILL.0,
-            y: PILL.1,
-        });
+        journey.pointer_to(PILL.0, PILL.1);
         journey.frames(2);
         journey.input(Input::Wheel { notches: -1 });
         journey.until("the wheel down to go to workspace 2", |j| {

@@ -6,7 +6,7 @@
 //! serves one client, so each request gets a fresh backend.
 
 use stilra_journey::portalshare::{self, Desk, Message, Type, Value, options, response};
-use stilra_journey::{Clock, Control, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options};
 
 use std::path::{Path, PathBuf};
 
@@ -22,10 +22,9 @@ const DIRECTORY: Meta = Meta {
            Return does not enter the folder, or Select Folder answers another path",
     doc: DOC,
     paths: PATHS,
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey file_chooser.py steam_directory (case file-chooser, step \
                'activate Files through the public Steam library directory request')",
+    ..Meta::DEFAULT
 };
 
 const FILTERS: Meta = Meta {
@@ -34,10 +33,9 @@ const FILTERS: Meta = Meta {
            the selection, or drops current_filter from the response",
     doc: DOC,
     paths: PATHS,
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey file_chooser.py filtered_open (case file-chooser, step \
                'return all eligible files through the public chooser')",
+    ..Meta::DEFAULT
 };
 
 const DIRECTORIES: Meta = Meta {
@@ -46,10 +44,9 @@ const DIRECTORIES: Meta = Meta {
            directories",
     doc: DOC,
     paths: PATHS,
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey file_chooser.py multiple_directories (case file-chooser, \
                step 'return multiple selected directories through the public chooser')",
+    ..Meta::DEFAULT
 };
 
 const SAVE: Meta = Meta {
@@ -59,11 +56,10 @@ const SAVE: Meta = Meta {
            confirmation is dismissed",
     doc: DOC,
     paths: PATHS,
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey file_chooser.py download (case file-chooser, step 'save a \
                real Firefox document through native Files'); the test makes the frontend \
                call Firefox would cause, real Firefox stays in the full suite",
+    ..Meta::DEFAULT
 };
 stilra_journey::catalog!(DIRECTORY, FILTERS, DIRECTORIES, SAVE);
 

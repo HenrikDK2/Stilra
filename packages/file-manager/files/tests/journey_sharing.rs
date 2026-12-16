@@ -6,7 +6,7 @@
 use stilra_journey::appsmisc::rows::{BUTTON_RIGHT, ROW_Y, click};
 use stilra_journey::files_a::until_logged;
 use stilra_journey::files_b::settled;
-use stilra_journey::{Clock, Control, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options};
 
 const SHARING: Meta = Meta {
     name: "sharing_popover",
@@ -19,9 +19,8 @@ const SHARING: Meta = Meta {
         "packages/file-manager/files/src/app/network/sharing",
         "packages/file-manager/files-ops/src/devices/local/sharing",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 /// Right-clicks the row and chooses Share on network (above Properties and Trash).

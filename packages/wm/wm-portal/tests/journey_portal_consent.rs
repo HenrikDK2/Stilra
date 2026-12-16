@@ -7,7 +7,7 @@
 
 use stilra_journey::frame::{self, max_difference};
 use stilra_journey::portalshare::{self, Desk};
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, Rect};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, Rect};
 
 const CONSENT: Meta = Meta {
     name: "portal_direct_consent",
@@ -21,10 +21,9 @@ const CONSENT: Meta = Meta {
         "packages/wm/wm/src/capture",
         "packages/wm/wm-capture/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey portal_cases.py direct_consent (case portal, step 'deny direct \
                capture after exercising consent buttons and remember choices')",
+    ..Meta::DEFAULT
 };
 stilra_journey::catalog!(CONSENT);
 

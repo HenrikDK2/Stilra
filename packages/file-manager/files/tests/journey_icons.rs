@@ -2,7 +2,7 @@
 //! take Files down.
 
 use stilra_journey::files_b::{LEAF, dib_icon, pe, resource_tree, solid_png};
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame};
 
 const PE_ICON: Meta = Meta {
     name: "pe_icon",
@@ -10,9 +10,8 @@ const PE_ICON: Meta = Meta {
            cyclic, huge or garbage PE resource tree crashes or hangs Files",
     doc: "docs/usage/files.md#previews",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/image"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_pe_icon.py (case files-pe-icon)",
+    ..Meta::DEFAULT
 };
 
 const PNG_RGB: u32 = 0xeb15a1;

@@ -1,7 +1,7 @@
 //! Files list scrolling: one wheel notch glides whole pixels; a notch burst accelerates,
 //! stays capped, keeps moving forward, and the surface goes quiet afterwards.
 
-use stilra_journey::{Clock, Control, Input, Journey, Meta, Options, files_a};
+use stilra_journey::{Control, Input, Journey, Meta, Options, files_a};
 
 const SCROLL_RETAINED: Meta = Meta {
     name: "scroll_retained",
@@ -9,9 +9,8 @@ const SCROLL_RETAINED: Meta = Meta {
            pixels (repaint, tear or wrong distance)",
     doc: "docs/usage/files.md#selection-and-views",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_scroll.py scroll_retained_rows (case files-scroll)",
+    ..Meta::DEFAULT
 };
 
 const SCROLL_BURST: Meta = Meta {
@@ -20,9 +19,8 @@ const SCROLL_BURST: Meta = Meta {
            the cap, jumps without animating over frames, or keeps drawing after it settled",
     doc: "docs/usage/files.md#selection-and-views",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_scroll_feel.py wheel burst at scale 1 (case files-scroll)",
+    ..Meta::DEFAULT
 };
 
 const NOTCH: i64 = 72;
@@ -45,10 +43,7 @@ fn scroll_retained() {
             let hover = [x + 240, y + 315, 210, 70];
             let initial = journey.until_frame("Files to list its rows", |_| true);
 
-            journey.input(Input::PointerTo {
-                x: f64::from(x + 340),
-                y: f64::from(y + 340),
-            });
+            journey.pointer_to(x + 340, y + 340);
             let before = journey.until_frame("the hovered row to highlight", |f| {
                 !files_a::same(f, hover, &initial, hover)
             });
@@ -75,10 +70,7 @@ fn scroll_burst() {
             let folder = items(journey, "feel", "feel-item", 400);
             let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
             let [x, y, _, _] = journey.window("files").content.expect("laid out");
-            journey.input(Input::PointerTo {
-                x: f64::from(x + 340),
-                y: f64::from(y + 340),
-            });
+            journey.pointer_to(x + 340, y + 340);
             journey.until("Files to paint", |j| {
                 !files_a::scrolls(&j.app(app).log()).is_empty()
             });

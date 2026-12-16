@@ -1,9 +1,7 @@
 //! Native Network location, error and cancellation rendering in the isolated no-bus session.
 //! This checks the UI without contacting an SMB server.
 
-use stilra_journey::{
-    Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, files_a, frame,
-};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
 
 const NETWORK_DIALOG: Meta = Meta {
     name: "network_dialog",
@@ -16,17 +14,13 @@ const NETWORK_DIALOG: Meta = Meta {
         "packages/file-manager/files/src/app/pathbar.rs",
         "packages/file-manager/files/src/app/pathbar",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 /// Park over empty space before each comparison, so hover cannot change it.
 fn park(journey: &mut Journey, [x, y, width, height]: Rect) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x + width - 8),
-        y: f64::from(y + height - 8),
-    });
+    journey.pointer_to(x + width - 8, y + height - 8);
     files_a::settle(journey);
 }
 

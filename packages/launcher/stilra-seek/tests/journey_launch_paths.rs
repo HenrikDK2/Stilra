@@ -5,7 +5,7 @@ use stilra_journey::panel::{
     card_pixel, card_point, mark, open_seek, png, recording_handler, write, xdg,
 };
 
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Frame, Journey, Meta, Options};
 
 const SEEK_LAUNCH_PATHS: Meta = Meta {
     name: "seek_launch_paths",
@@ -13,9 +13,8 @@ const SEEK_LAUNCH_PATHS: Meta = Meta {
            wrong, opens an app folder in an editor, stretches an image result, or opens it with something but the default app",
     doc: "docs/usage/capture.md#seek",
     paths: &["packages/launcher/stilra-seek", "libs/services/desktop"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey seek.py launch_paths (typo + icon, artwork + default app)",
+    ..Meta::DEFAULT
 };
 
 const SEEK_EXE: &str = env!("CARGO_BIN_EXE_stilra-seek");
@@ -87,21 +86,12 @@ fn seek_launch_paths() {
             });
             let (x, y) = card_point(&frame, (460, 98));
             let before_hover = at(&frame, 450, 98);
-            journey.input(Input::PointerTo {
-                x: f64::from(x),
-                y: f64::from(y),
-            });
+            journey.pointer_to(x, y);
             journey.until_frame("the row to show its hover", |f| {
                 at(f, 450, 98) != before_hover
             });
-            journey.input(Input::Button {
-                code: BUTTON_LEFT,
-                down: true,
-            });
-            journey.input(Input::Button {
-                code: BUTTON_LEFT,
-                down: false,
-            });
+            journey.button(BUTTON_LEFT, true);
+            journey.button(BUTTON_LEFT, false);
             assert!(journey.until_exit(seek));
             journey.until("the default image app to run", |_| opened.exists());
             assert_eq!(

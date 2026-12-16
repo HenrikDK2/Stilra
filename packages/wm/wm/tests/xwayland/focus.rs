@@ -1,6 +1,6 @@
 //! A launcher that ignores an early WM_TAKE_FOCUS, then focuses a child.
 
-use super::{BUTTON_LEFT, Control, Journey, click, point, serve_until, x_client, xwayland, xword};
+use super::{BUTTON_LEFT, Control, Journey, click, serve_until, x_client, xwayland, xword};
 use std::sync::mpsc::{Sender, channel};
 use stilra_fakes::x11::X;
 
@@ -115,7 +115,7 @@ pub(super) fn exercise(journey: &mut Journey) {
     };
     let aim = |journey: &mut Journey| {
         let [x, y, w, h] = xwayland::shows(journey, "login", [255, 0, 0]);
-        point(journey, (x + w / 2, y + h / 2));
+        journey.pointer_to(x + w / 2, y + h / 2);
     };
 
     wait(journey, "ignored offer");

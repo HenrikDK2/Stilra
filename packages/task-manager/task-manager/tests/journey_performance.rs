@@ -1,7 +1,7 @@
 //! Performance uses the live history collected while Processes was open.
 
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame, panel::click,
+    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame, panel::click,
 };
 
 const PERFORMANCE: Meta = Meta {
@@ -10,9 +10,8 @@ const PERFORMANCE: Meta = Meta {
            resource or range change, or hides the lower CPU charts from keyboard users",
     doc: "docs/usage/apps.md#task-manager",
     paths: &["packages/task-manager/task-manager"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const APP_ID: &str = "stilra-task-manager";

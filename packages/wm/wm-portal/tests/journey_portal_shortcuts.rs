@@ -3,7 +3,7 @@
 //! editor removes it again (`ShortcutsChanged`).
 
 use stilra_journey::portalshare::{self, Desk, Kind, Message, Type, Value, options, response};
-use stilra_journey::{Clock, Control, Input, Journey, Meta, Options, Rect, frame};
+use stilra_journey::{Control, Journey, Meta, Options, Rect, frame};
 
 const KEY: Meta = Meta {
     name: "portal_shortcut_key",
@@ -15,11 +15,10 @@ const KEY: Meta = Meta {
         "packages/wm/wm-portal-picker/src/bind_ui",
         "packages/wm/wm/src/handlers/capture",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey portal_cases.py bind_shortcut (case portal, steps 'bind and \
                trigger a global shortcut', 'remove the trigger and keep the empty Remove \
                button inert')",
+    ..Meta::DEFAULT
 };
 
 const BUTTON: Meta = Meta {

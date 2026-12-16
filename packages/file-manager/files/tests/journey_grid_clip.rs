@@ -1,6 +1,6 @@
 //! Files Grid view: a selected tile's long name sits whole inside its caption pill.
 
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
 
 const GRID_CLIP: Meta = Meta {
     name: "grid_clip",
@@ -8,9 +8,8 @@ const GRID_CLIP: Meta = Meta {
            line reaches the pill bottom, for the first and the last tile",
     doc: "docs/usage/files.md#selection-and-views",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_grid_clip.py (case files-grid-clip)",
+    ..Meta::DEFAULT
 };
 
 const NAMES: [&str; 2] = [

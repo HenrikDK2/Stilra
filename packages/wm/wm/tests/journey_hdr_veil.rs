@@ -4,7 +4,7 @@
 //! buffer is unveiled) and the captured buffer holds the window's own codes.
 
 use std::time::Duration;
-use stilra_journey::{Clock, Control, Journey, Meta, Options, hdr};
+use stilra_journey::{Control, Journey, Meta, Options, hdr};
 
 const HDR_VEIL: Meta = Meta {
     name: "hdr_veil",
@@ -18,10 +18,9 @@ const HDR_VEIL: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "scripts/journey/suite.py SOFTWARE_CASES capture-veil (a capture under the \
                veil ran only on the software renderer)",
+    ..Meta::DEFAULT
 };
 
 const SIZE: (i32, i32) = (480, 320);

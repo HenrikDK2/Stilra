@@ -4,7 +4,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Control, Meta, Options};
 
 const CAPTURE_REGION: Meta = Meta {
     name: "capture_region",
@@ -16,10 +16,9 @@ const CAPTURE_REGION: Meta = Meta {
         "packages/screenshot/screenshot",
         "packages/screenshot/editor/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey screenshot.py first_drags (case screenshot-region, step 'send \
                first press and drag immediately after each screenshot map')",
+    ..Meta::DEFAULT
 };
 
 /// The Python journey's drag start, in output pixels at scale 1. The end is 700, not
@@ -27,17 +26,6 @@ const CAPTURE_REGION: Meta = Meta {
 /// output (690 / 1279 * 1279), which the editor floors to 689.
 const FROM: (f64, f64) = (230.0, 230.0);
 const TO: (f64, f64) = (700.0, 480.0);
-
-fn pointer(journey: &mut Journey, (x, y): (f64, f64)) {
-    journey.input(Input::PointerTo { x, y });
-}
-
-fn button(journey: &mut Journey, down: bool) {
-    journey.input(Input::Button {
-        code: BUTTON_LEFT,
-        down,
-    });
-}
 
 /// The one PNG in `folder`, once its atomic rename landed.
 fn exported(folder: &Path) -> Option<std::path::PathBuf> {
@@ -68,16 +56,16 @@ fn options() -> Options {
 fn capture_region() {
     stilra_journey::run(&CAPTURE_REGION, options(), |journey| {
         let folder = journey.home().join("Pictures/Screenshots");
-        pointer(journey, FROM);
+        journey.pointer_to(FROM.0, FROM.1);
         let before = journey.frame();
         let editor = journey.launch(env!("CARGO_BIN_EXE_screenshot"), &[]);
 
         journey.until("the screenshot overlay to map", |journey| {
             journey.layer("screenshot").is_some()
         });
-        button(journey, true);
-        pointer(journey, TO);
-        button(journey, false);
+        journey.button(BUTTON_LEFT, true);
+        journey.pointer_to(TO.0, TO.1);
+        journey.button(BUTTON_LEFT, false);
         journey.key("Ctrl+s");
 
         let mut path = None;
@@ -137,9 +125,8 @@ const CAPTURE_HISTORY: Meta = Meta {
            drag loses the mark waiting for Redo",
     doc: "docs/usage/capture.md#screenshots",
     paths: CAPTURE_REGION.paths,
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 #[test]
@@ -147,14 +134,14 @@ fn capture_history() {
     use stilra_journey::{Frame, Pixels, panel::click};
 
     stilra_journey::run(&CAPTURE_HISTORY, options(), |journey| {
-        pointer(journey, FROM);
+        journey.pointer_to(FROM.0, FROM.1);
         journey.launch(env!("CARGO_BIN_EXE_screenshot"), &[]);
         journey.until("the screenshot overlay", |j| {
             j.layer("screenshot").is_some()
         });
-        button(journey, true);
-        pointer(journey, TO);
-        button(journey, false);
+        journey.button(BUTTON_LEFT, true);
+        journey.pointer_to(TO.0, TO.1);
+        journey.button(BUTTON_LEFT, false);
 
         let amber = |f: &Frame, area| {
             f.pixels(area)
@@ -162,10 +149,10 @@ fn capture_history() {
         };
         let rectangle = |f: &Frame| amber(f, [370, 276, 12, 8]);
         click(journey, (436, 752), BUTTON_LEFT); // Rectangle
-        pointer(journey, (320., 280.));
-        button(journey, true);
-        pointer(journey, (480., 390.));
-        button(journey, false);
+        journey.pointer_to(320., 280.);
+        journey.button(BUTTON_LEFT, true);
+        journey.pointer_to(480., 390.);
+        journey.button(BUTTON_LEFT, false);
         journey.until_frame("drawn rectangle", rectangle);
 
         click(journey, (372, 752), BUTTON_LEFT); // Select

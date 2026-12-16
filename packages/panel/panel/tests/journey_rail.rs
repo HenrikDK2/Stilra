@@ -4,7 +4,7 @@
 
 use stilra_journey::frame::{self, Rect};
 use stilra_journey::panel::{click, panel_control};
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels};
+use stilra_journey::{BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels};
 
 const PANEL_RAIL: Meta = Meta {
     name: "panel_rail",
@@ -17,11 +17,10 @@ const PANEL_RAIL: Meta = Meta {
         "packages/panel/panel",
         "packages/wm/wm/src/handlers/desktop/panel",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey panel_cases.py panel_flush, window_after_panel, \
                 workspace_labels, dock menu open/Escape and assert_opaque_menu (backdrop \
                 swap instead of a striped wallpaper) (panel-dashboard)",
+    ..Meta::DEFAULT
 };
 
 const RAIL: i32 = 72;
@@ -120,7 +119,7 @@ fn panel_rail() {
         // Clicking a pill selects its workspace.
         for (target, row) in [(1usize, 1usize), (0, 0)] {
             click(journey, PILLS[target], BUTTON_LEFT);
-            journey.input(Input::PointerTo { x: 400.0, y: 400.0 });
+            journey.pointer_to(400.0, 400.0);
             journey.until(&format!("workspace {} to be active", target + 1), |j| {
                 j.workspace() == target
             });

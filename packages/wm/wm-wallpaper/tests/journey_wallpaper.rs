@@ -2,7 +2,7 @@
 //! background surviving workspace switches.
 
 use std::{fs, path::Path, time::Duration};
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, frame};
 
 const WALLPAPER_SLIDESHOW: Meta = Meta {
     name: "wallpaper_slideshow",
@@ -11,10 +11,9 @@ const WALLPAPER_SLIDESHOW: Meta = Meta {
            transition shows a blend instead of a cut",
     doc: "docs/usage/display.md#appearance",
     paths: &["packages/wm/wm-wallpaper", "libs/toolkit/image"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey visuals.py wallpaper (case wallpaper, slideshow slide and cut \
                steps; the mixed-scale second output stays tier 2)",
+    ..Meta::DEFAULT
 };
 
 const WALLPAPER_CUT: Meta = Meta {
@@ -35,10 +34,9 @@ const WALLPAPER_DEFAULT: Meta = Meta {
            windows, or the background vanishes on an empty workspace or after switching back",
     doc: "docs/usage/display.md#appearance",
     paths: &["packages/wm/wm-wallpaper", "packages/wm/wm/src"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey wallpaper_default.py (case wallpaper-default; the HDR step stays \
                tier 2)",
+    ..Meta::DEFAULT
 };
 
 const BLUE: [u8; 3] = [0x1e, 0x1e, 0x2e];

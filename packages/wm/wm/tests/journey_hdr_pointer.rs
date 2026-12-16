@@ -6,7 +6,7 @@
 //! sprite each output shows the backdrop in its own encoding. White edges over this
 //! dark green backdrop differ by up to 56 codes between the two blends.
 
-use stilra_journey::{Clock, Codes, Control, Input, Journey, Meta, Options, capture, hdr};
+use stilra_journey::{Codes, Journey, Meta, Options, capture, hdr};
 
 const HDR_POINTER: Meta = Meta {
     name: "hdr_pointer",
@@ -21,10 +21,9 @@ const HDR_POINTER: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "scripts/journey/suite.py SOFTWARE_CASES hdr-parity (the pointer in mixed \
                HDR/SDR frames ran only on the software renderer)",
+    ..Meta::DEFAULT
 };
 
 const SIZE: (i32, i32) = (480, 320);
@@ -175,10 +174,7 @@ fn start(journey: &mut Journey, text: &str) -> Codes {
     assert_eq!(journey.configure(text), Vec::<String>::new());
     journey.set_frames_cursor(true);
     journey.until_quiet(std::time::Duration::from_millis(100));
-    journey.input(Input::PointerTo {
-        x: f64::from(SIZE.0 / 3),
-        y: f64::from(SIZE.1 / 3),
-    });
+    journey.pointer_to(SIZE.0 / 3, SIZE.1 / 3);
     journey.frames(2);
     assert!(
         journey.composed_on_gpu(),

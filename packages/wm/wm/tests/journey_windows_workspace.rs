@@ -2,7 +2,7 @@
 //! switch shows the tiled and the floating window where they were, or not at all. On
 //! the frozen clock each frame of the 480 ms animation is stepped and checked.
 
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, Rect, frame};
 
 const WINDOWS_WORKSPACE_SWITCH: Meta = Meta {
     name: "windows_workspace_switch",
@@ -15,10 +15,9 @@ const WINDOWS_WORKSPACE_SWITCH: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_tiling.py workspace_switch_geometry (case windows; \
                foot replaced by in-process test clients)",
+    ..Meta::DEFAULT
 };
 
 const ACTIVE: u32 = 0xfd_13_b7;

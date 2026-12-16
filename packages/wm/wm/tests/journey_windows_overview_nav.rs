@@ -2,7 +2,7 @@
 //! workspace (selecting switches to it), so `workspace()` reads the selection; the
 //! frame shows whether the overview covers the desktop.
 
-use stilra_journey::{Clock, Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, frame};
+use stilra_journey::{Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, frame};
 
 const WINDOWS_OVERVIEW_CYCLE: Meta = Meta {
     name: "windows_overview_cycle",
@@ -16,11 +16,10 @@ const WINDOWS_OVERVIEW_CYCLE: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_overview.py steps 'wrap from workspace 7 to 1, then \
                cancel to workspace 2' and the release that picks the selection (case \
                windows; foot and GTK replaced by in-process test clients)",
+    ..Meta::DEFAULT
 };
 
 const WINDOWS_OVERVIEW_CHANGING: Meta = Meta {
@@ -35,10 +34,9 @@ const WINDOWS_OVERVIEW_CHANGING: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey window_overview.py changing_workspaces (case windows; the \
                card pixels replaced by the selection, the GTK window by a test client)",
+    ..Meta::DEFAULT
 };
 
 const KEY_ESC: u32 = 1;
@@ -196,9 +194,8 @@ const WINDOWS_OVERVIEW_DRAG: Meta = Meta {
         "packages/wm/wm-core/src/config",
         "packages/wm/wm/src/drag.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 #[test]
@@ -214,12 +211,9 @@ fn windows_overview_drag() {
     stilra_journey::run(&WINDOWS_OVERVIEW_DRAG, options, |journey| {
         window_on(journey, 1, 0x30_60_90);
         journey.send_key(KEY_LEFTMETA, true);
-        journey.input(Input::PointerTo { x: 500., y: 380. });
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down: true,
-        });
-        journey.input(Input::PointerTo { x: 530., y: 410. });
+        journey.pointer_to(500., 380.);
+        journey.button(BUTTON_LEFT, true);
+        journey.pointer_to(530., 410.);
         journey.send_key(KEY_LEFTSHIFT, true);
         tap(journey, KEY_TAB);
         assert_eq!(journey.workspace(), 3, "the configured destination");
@@ -229,10 +223,7 @@ fn windows_overview_drag() {
         tap(journey, KEY_TAB);
         assert_eq!(journey.workspace(), 3, "plain Shift+Tab disabled");
         journey.send_key(KEY_LEFTSHIFT, false);
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down: false,
-        });
+        journey.button(BUTTON_LEFT, false);
         journey.frames(1);
         assert_eq!(journey.window("on-1").workspace, Some(3));
     });

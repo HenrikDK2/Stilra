@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 use stilra_journey::{
-    Clock, Control, Frame, Journey, Meta, Options, frame,
+    Control, Frame, Journey, Meta, Options, frame,
     notify::{CLOSED_BY_CALL, Desk, EXPIRED, Note, Row, Value},
 };
 
@@ -17,10 +17,9 @@ const NOTIFICATIONS_DELIVERY: Meta = Meta {
         "libs/services/notifications",
         "libs/toolkit/ui",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey notification_cases.py exercise (case notifications, history and \
                Do Not Disturb steps)",
+    ..Meta::DEFAULT
 };
 
 const NOTIFICATIONS_RELOAD: Meta = Meta {
@@ -29,9 +28,8 @@ const NOTIFICATIONS_RELOAD: Meta = Meta {
            replacement from an excluded app still reaches history",
     doc: "docs/usage/configuration.md#validation-and-reload",
     paths: &["packages/notifications", "libs/services/notifications"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey notification_cases.py exclusions (case notifications)",
+    ..Meta::DEFAULT
 };
 
 const DAEMON: &str = env!("CARGO_BIN_EXE_stilra-notify");

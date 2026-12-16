@@ -1,15 +1,14 @@
 //! Keyboard-only shortcut recorders receive local aliases only while focused.
 
-use stilra_journey::{Clock, Control, Input, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options};
 
 const RECORDER: Meta = Meta {
     name: "recorder_side_buttons",
     risk: "thumb buttons fail to reach a keyboard-only recorder, leak into global key rules, or release in another window",
     doc: "docs/usage/configuration.md#application-rules",
     paths: &["packages/wm/wm/src/input", "packages/wm/wm-core/src/config"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const BTN_SIDE: u32 = 0x113;
@@ -19,10 +18,7 @@ const KEY_F14: u32 = 184;
 
 fn point(journey: &mut Journey, app: &str) {
     let [x, y, width, height] = journey.window(app).rect.expect("mapped");
-    journey.input(Input::PointerTo {
-        x: f64::from(x + width / 2),
-        y: f64::from(y + height / 2),
-    });
+    journey.pointer_to(x + width / 2, y + height / 2);
     journey.frames(1);
 }
 
@@ -47,7 +43,7 @@ fn recorder_side_buttons() {
 
         for (code, key) in [(BTN_SIDE, KEY_F13), (BTN_EXTRA, KEY_F14)] {
             for down in [true, false] {
-                journey.input(Input::Button { code, down });
+                journey.button(code, down);
                 journey.roundtrip(recorder);
                 assert_eq!(journey.client(recorder).take_input(), [(key, down)]);
             }
@@ -55,28 +51,19 @@ fn recorder_side_buttons() {
 
         journey.roundtrip(other);
         assert!(journey.client(other).take_input().is_empty());
-        journey.input(Input::Button {
-            code: BTN_SIDE,
-            down: true,
-        });
+        journey.button(BTN_SIDE, true);
         journey.roundtrip(recorder);
         assert_eq!(journey.client(recorder).take_input(), [(KEY_F13, true)]);
         journey.key("Super+Right");
         assert_eq!(journey.focused(), Some(journey.window("other").id));
         point(journey, "other");
         journey.client(other).take_input();
-        journey.input(Input::Button {
-            code: BTN_SIDE,
-            down: false,
-        });
+        journey.button(BTN_SIDE, false);
         journey.roundtrip(other);
         assert!(journey.client(other).take_input().is_empty());
 
         for down in [true, false] {
-            journey.input(Input::Button {
-                code: BTN_SIDE,
-                down,
-            });
+            journey.button(BTN_SIDE, down);
         }
         journey.roundtrip(other);
         assert_eq!(
@@ -91,7 +78,7 @@ fn recorder_side_buttons() {
         journey.client(recorder).take_input();
         for code in [BTN_SIDE, BTN_EXTRA] {
             for down in [true, false] {
-                journey.input(Input::Button { code, down });
+                journey.button(code, down);
                 journey.roundtrip(recorder);
                 assert_eq!(journey.client(recorder).take_input(), [(code, down)]);
             }

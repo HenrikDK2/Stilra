@@ -39,7 +39,7 @@ fn chord(journey: &mut Journey, code: u32) {
 
 pub(super) fn button(journey: &mut Journey, code: u32) {
     for down in [true, false] {
-        journey.input(Input::Button { code, down });
+        journey.button(code, down);
         journey.advance(std::time::Duration::ZERO);
     }
 }
@@ -140,10 +140,7 @@ pub(super) fn allow_extras(journey: &mut Journey, desk: &mut Desk) {
 pub(super) fn hold_across_modifiers(journey: &mut Journey, desk: &mut Desk) {
     journey.send_key(CTRL, true);
     journey.send_key(42, true);
-    journey.input(Input::Button {
-        code: BTN_EXTRA,
-        down: true,
-    });
+    journey.button(BTN_EXTRA, true);
     let press = signal(journey, desk, "Activated");
     assert_eq!(
         press.body[..2],
@@ -162,10 +159,7 @@ pub(super) fn hold_across_modifiers(journey: &mut Journey, desk: &mut Desk) {
         desk.take(|m| m.interface.as_deref() == Some(SHORTCUTS))
             .is_none()
     );
-    journey.input(Input::Button {
-        code: BTN_EXTRA,
-        down: false,
-    });
+    journey.button(BTN_EXTRA, false);
     let release = signal(journey, desk, "Deactivated");
     assert_eq!(release.body[..2], press.body[..2]);
     journey.send_key(42, false);
@@ -244,10 +238,7 @@ pub(super) fn portal_shortcut_declared() {
         journey.client(client).create_window("recorder", 0x30_20_10);
         journey.frames(2);
         let [x, y, w, h] = journey.window("recorder").rect.unwrap();
-        journey.input(Input::PointerTo {
-            x: f64::from(x + w / 2),
-            y: f64::from(y + h / 2),
-        });
+        journey.pointer_to(x + w / 2, y + h / 2);
         journey.frames(2);
         journey.client(client).take_input();
         let revoke = desk.send(Message::call(

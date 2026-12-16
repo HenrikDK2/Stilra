@@ -1,6 +1,6 @@
 //! Files Grid view: the focused tile overlays its whole name on the selection pill.
 
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, Rect, frame};
 
 const GRID_NAMES: Meta = Meta {
     name: "grid_names",
@@ -8,10 +8,9 @@ const GRID_NAMES: Meta = Meta {
            lines, grows without bound, or draws a selection highlight with no rename",
     doc: "docs/usage/files.md#selection-and-views",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_grid_names.py grid_names up to the rename (case \
                files-trash, step 'show a long grid name in full when selected')",
+    ..Meta::DEFAULT
 };
 
 /// Theme colours of the fixture config (files_fixture.py `fixture_theme`).

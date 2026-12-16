@@ -1,7 +1,7 @@
 //! The first Task Manager frame with process rows already draws the installed icon theme.
 use std::{env, io, os::unix::fs::symlink};
 use stilra_journey::{
-    Clock, Control, Journey, Meta, Options, Pixels, Rect, frame,
+    Control, Journey, Meta, Options, Pixels, Rect, frame,
     icon_theme::install_icon_theme,
     panel::{write, xdg},
 };
@@ -15,9 +15,8 @@ const FIRST_ROWS: Meta = Meta {
         "packages/task-manager/task-manager/src/table",
         "libs/toolkit/icons/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const APP_ID: &str = "stilra-task-manager";

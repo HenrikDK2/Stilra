@@ -3,7 +3,7 @@
 //! On the frozen clock every animation frame is stepped and sampled exactly, so the
 //! intermediate frames Python's `windows` case raced to catch are always observed.
 
-use stilra_journey::{Clock, Control, Journey, Meta, Options, frame};
+use stilra_journey::{Control, Journey, Meta, Options, frame};
 
 const WINDOWS_OPACITY: Meta = Meta {
     name: "windows_opacity",
@@ -15,11 +15,10 @@ const WINDOWS_OPACITY: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey windows.py step 'change foot opacity and check the wallpaper \
                behind it' (case windows; the live config edit is replaced by the config at \
                start, config reload is the config cases' concern)",
+    ..Meta::DEFAULT
 };
 
 const WINDOWS_CLOSE_FADE: Meta = Meta {
@@ -33,10 +32,9 @@ const WINDOWS_CLOSE_FADE: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey windows.py step 'watch foot fade out with the configured close \
                animation' (case windows; foot replaced by an in-process test client)",
+    ..Meta::DEFAULT
 };
 
 const FRONT: u32 = 0xe0_30_20;

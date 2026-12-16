@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use stilra_journey::{
-    Clock, Control, Frame, Journey, Meta, Options, Rect, files_a, frame::Pixels, frame::rgb,
+    Control, Frame, Journey, Meta, Options, Rect, files_a, frame::Pixels, frame::rgb,
 };
 
 macro_rules! meta {
@@ -13,9 +13,8 @@ macro_rules! meta {
             risk: $risk,
             doc: "docs/usage/files.md#selection-and-views",
             paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
-            clock: Clock::Virtual,
-            full_suite_only: false,
             replaces: "python journey files_drag_trash.py trash_cases (case files-trash)",
+            ..Meta::DEFAULT
         };
     };
 }

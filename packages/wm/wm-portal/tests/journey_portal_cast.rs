@@ -7,7 +7,7 @@
 //! frontend, so they stay in the full suite.
 
 use stilra_journey::portalshare::{self, Desk, Message, Value, options, response};
-use stilra_journey::{Clock, Control, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options};
 
 const CAST: Meta = Meta {
     name: "portal_cast_picker_cancel",
@@ -20,10 +20,9 @@ const CAST: Meta = Meta {
         "packages/wm/wm-portal/src/screencast.rs",
         "packages/wm/wm-portal-picker/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey sharing_picker.py cancel_picker and prompt's Escape \
                fallback (case webrtc-share, step 'cancel a fresh picker from its footer')",
+    ..Meta::DEFAULT
 };
 stilra_journey::catalog!(CAST);
 

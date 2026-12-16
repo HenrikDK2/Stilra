@@ -7,7 +7,7 @@
 //! takes, as an oversized cursor on KMS) by Vulkan's display pass, not by the CPU.
 
 use std::time::{Duration, Instant};
-use stilra_journey::{Clock, Control, Input, Journey, Meta, Options, capture};
+use stilra_journey::{Control, Journey, Meta, Options, capture};
 
 const DUMB_BUFFER: Meta = Meta {
     name: "dumb_buffer",
@@ -24,9 +24,8 @@ const DUMB_BUFFER: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const SIZE: (i32, i32) = (480, 320);
@@ -93,10 +92,7 @@ fn sprite_at(journey: &Journey, (x, y): (i32, i32)) -> bool {
 }
 
 fn point(journey: &mut Journey, (x, y): (i32, i32)) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    });
+    journey.pointer_to(x, y);
     journey.frames(2);
 }
 

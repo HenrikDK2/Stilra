@@ -1,7 +1,7 @@
 //! Embedded AppImage icons for every archive layout people download, in Grid and List.
 
 use stilra_journey::appsmisc::{LAYOUTS, appimages};
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame};
 
 const APPIMAGE_ICONS: Meta = Meta {
     name: "appimage_icons",
@@ -10,9 +10,8 @@ const APPIMAGE_ICONS: Meta = Meta {
            40000-file image, or an image that was never made executable",
     doc: "docs/usage/files.md#previews",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/image"],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_appimage_icons.py (case files-appimage-icons)",
+    ..Meta::DEFAULT
 };
 
 /// An icon is a solid block of its colour, far longer than any glyph stroke.

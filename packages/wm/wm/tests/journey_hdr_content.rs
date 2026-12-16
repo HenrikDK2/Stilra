@@ -4,7 +4,7 @@
 //! image description reports SDR white as reference white, re-sent on change.
 
 use std::time::Duration;
-use stilra_journey::{Clock, Control, Journey, Meta, Options, hdr, hdr::Codes};
+use stilra_journey::{Control, Journey, Meta, Options, hdr, hdr::Codes};
 
 const HDR_CONTENT: Meta = Meta {
     name: "hdr_content",
@@ -19,11 +19,10 @@ const HDR_CONTENT: Meta = Meta {
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey hdr_content.py (case hdr-content) and the pq_unstated_peak and \
                white_above_peak steps of python journey hdr_identity.py (case hdr-identity); \
                `color-levels` carries no metadata, so it stands in for `color-patch-direct`",
+    ..Meta::DEFAULT
 };
 
 /// The bench PQ client's patches: 100 and 1000 nits (`color-levels 520 769`).

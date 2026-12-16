@@ -1,6 +1,6 @@
 //! The standalone viewer follows the size the window manager gives it.
 
-use stilra_journey::{Clock, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, files_a};
+use stilra_journey::{BUTTON_RIGHT, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, files_a};
 
 const RESIZE: Meta = Meta {
     name: "image_viewer_resize",
@@ -11,13 +11,11 @@ const RESIZE: Meta = Meta {
         "packages/image-viewer/image-viewer",
         "libs/facade/app/src/overlay",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "",
+    ..Meta::DEFAULT
 };
 
 const APP_ID: &str = "image-viewer";
-const BUTTON_RIGHT: u32 = 273;
 
 fn content(journey: &Journey) -> [i32; 4] {
     journey.window(APP_ID).content.expect("window content")
@@ -32,16 +30,10 @@ fn resize(journey: &mut Journey, from: (i32, i32), to: (i32, i32)) {
 
     journey.send_key(KEY_LEFTMETA, true);
     journey.input(point(from));
-    journey.input(Input::Button {
-        code: BUTTON_RIGHT,
-        down: true,
-    });
+    journey.button(BUTTON_RIGHT, true);
     journey.input(point(to));
     journey.frames(2);
-    journey.input(Input::Button {
-        code: BUTTON_RIGHT,
-        down: false,
-    });
+    journey.button(BUTTON_RIGHT, false);
     journey.send_key(KEY_LEFTMETA, false);
     journey.frames(1);
 }

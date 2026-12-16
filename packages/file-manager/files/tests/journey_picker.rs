@@ -2,7 +2,7 @@
 //! for every mode, driven through window input.
 
 use std::path::PathBuf;
-use stilra_journey::{Clock, Control, Journey, Meta, Options, files_a, frame};
+use stilra_journey::{Control, Journey, Meta, Options, files_a, frame};
 
 macro_rules! meta {
     ($const:ident, $name:literal, $risk:literal) => {
@@ -11,9 +11,8 @@ macro_rules! meta {
             risk: $risk,
             doc: "docs/usage/files.md#selection-and-views",
             paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
-            clock: Clock::Virtual,
-            full_suite_only: false,
             replaces: "python journey files_picker.py (case files-picker)",
+            ..Meta::DEFAULT
         };
     };
 }

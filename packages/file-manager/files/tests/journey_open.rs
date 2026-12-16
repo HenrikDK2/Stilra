@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use stilra_journey::files_a;
 use stilra_journey::files_b::{settled, solid_png};
 use stilra_journey::panel::{recording_handler, write, xdg};
-use stilra_journey::{Clock, Control, Frame, Input, Journey, Meta, Options, frame};
+use stilra_journey::{BUTTON_RIGHT, Control, Frame, Journey, Meta, Options, frame};
 
 const OPEN_DEFAULT: Meta = Meta {
     name: "open_default",
@@ -18,12 +18,10 @@ const OPEN_DEFAULT: Meta = Meta {
         "packages/file-manager/files/src/app/open_with.rs",
         "packages/file-manager/files/src/app/menu",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_launch.py verify_default launch half (case files-launch)",
+    ..Meta::DEFAULT
 };
 
-const BUTTON_RIGHT: u32 = 273;
 const ROW: (f64, f64) = (600.0, 106.0);
 
 /// Waits for the handler to record a path, returns it and clears the record.
@@ -54,14 +52,11 @@ fn count(journey: &mut Journey, app: usize, needle: &str) -> usize {
 fn context_menu(journey: &mut Journey, app: usize) -> Frame {
     let before = journey.frame();
     let menus = count(journey, app, "files-menu-ready");
-    journey.input(Input::PointerTo { x: ROW.0, y: ROW.1 });
+    journey.pointer_to(ROW.0, ROW.1);
     journey.frames(1);
 
     for down in [true, false] {
-        journey.input(Input::Button {
-            code: BUTTON_RIGHT,
-            down,
-        });
+        journey.button(BUTTON_RIGHT, down);
     }
 
     next_line(journey, app, "files-menu-ready", menus);

@@ -10,7 +10,7 @@ use stilra_journey::appsmisc::rows::{ROW_Y, click, compress_dialog};
 use stilra_journey::files_a;
 use stilra_journey::files_b::settled;
 use stilra_journey::frame::Pixels;
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Journey, Meta, Options, frame};
+use stilra_journey::{BUTTON_LEFT, Control, Frame, Journey, Meta, Options, frame};
 
 const COMPRESS_MENU: Meta = Meta {
     name: "compress_menu",
@@ -22,10 +22,9 @@ const COMPRESS_MENU: Meta = Meta {
         "packages/file-manager/files/src/app/ops_ui",
         "packages/file-manager/files-ops/src",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_compress.py exercise up to the archive checks (case \
                files-compress; the easing half is not ported, see the commit body)",
+    ..Meta::DEFAULT
 };
 
 /// Writes the archiver's argv, one per line, into the file named after `-f`.
@@ -183,9 +182,8 @@ const COMPRESS_ENCRYPTED: Meta = Meta {
         "packages/file-manager/files-ops/src/compress",
         "libs/platform/sys/src/process_output.rs",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "new coverage for encrypted ZIP creation",
+    ..Meta::DEFAULT
 };
 
 #[test]

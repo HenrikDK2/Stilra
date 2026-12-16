@@ -2,7 +2,7 @@
 //! focus, and the action reaching the client at integer output scales.
 
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, frame,
+    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, frame,
     notify::{DISMISSED, Desk, Note, Value},
 };
 
@@ -17,10 +17,9 @@ const NOTIFICATION_ACTIONS: Meta = Meta {
         "libs/services/notifications",
         "libs/toolkit/ui",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey notification_cases.py actions_at_integer_scales (case \
                notification-actions) and notification_toast.py native_action",
+    ..Meta::DEFAULT
 };
 
 const ACTIONS_SCALE_2: Meta = Meta {
@@ -29,10 +28,7 @@ const ACTIONS_SCALE_2: Meta = Meta {
 };
 
 fn at(journey: &mut Journey, x: i32, y: i32) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    });
+    journey.pointer_to(x, y);
 }
 
 fn run(meta: &'static Meta, scale: i32) {
@@ -72,16 +68,10 @@ fn run(meta: &'static Meta, scale: i32) {
             journey.until_frame("hover feedback", |frame| {
                 frame::differs(&rest, frame, bounds, 10)
             });
-            journey.input(Input::Button {
-                code: BUTTON_LEFT,
-                down: true,
-            });
+            journey.button(BUTTON_LEFT, true);
             // Drag off the button before releasing: nothing fires, the button rests.
             at(journey, left + px(6), y);
-            journey.input(Input::Button {
-                code: BUTTON_LEFT,
-                down: false,
-            });
+            journey.button(BUTTON_LEFT, false);
             journey.until_frame("the button to rest after a canceled drag", |frame| {
                 !frame::differs(&rest, frame, bounds, 2)
             });

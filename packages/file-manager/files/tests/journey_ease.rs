@@ -5,7 +5,7 @@ use std::os::unix::fs::PermissionsExt;
 
 use stilra_journey::files_a;
 use stilra_journey::files_b::settled;
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels};
+use stilra_journey::{BUTTON_LEFT, BUTTON_RIGHT, Control, Frame, Journey, Meta, Options, Pixels};
 
 const DIALOG_EASE: Meta = Meta {
     name: "dialog_ease",
@@ -16,12 +16,9 @@ const DIALOG_EASE: Meta = Meta {
         "packages/file-manager/files/src/app/ops_ui",
         "libs/toolkit/ui/src/interact",
     ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey files_transitions.py press_ease/dropdown_ease (case files-compress)",
+    ..Meta::DEFAULT
 };
-
-const BUTTON_RIGHT: u32 = 273;
 
 /// Summed channels of a region: any fade of a fill or a ring changes it.
 fn level(frame: &Frame, rect: [i32; 4]) -> u64 {
@@ -153,14 +150,11 @@ fn dialog_ease() {
         let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_files"), &folder, &extra);
         files_a::until_logged(journey, app, "files-idle");
         settled(journey);
-        journey.input(Input::PointerTo { x: 600.0, y: 106.0 });
+        journey.pointer_to(600.0, 106.0);
         journey.frames(1);
 
         for down in [true, false] {
-            journey.input(Input::Button {
-                code: BUTTON_RIGHT,
-                down,
-            });
+            journey.button(BUTTON_RIGHT, down);
         }
 
         files_a::until_logged(journey, app, "files-menu-ready");
@@ -177,7 +171,7 @@ fn dialog_ease() {
         files_a::until_logged(journey, app, "files-compress-dialog");
         settled(journey);
         // Press the primary button (cancelled by releasing outside): its fill eases.
-        journey.input(Input::PointerTo { x: 794.0, y: 494.0 });
+        journey.pointer_to(794.0, 494.0);
         settled(journey);
         let press = eased(
             journey,
@@ -185,18 +179,12 @@ fn dialog_ease() {
             "the pressed button",
             [740, 483, 108, 20],
             |j| {
-                j.input(Input::Button {
-                    code: BUTTON_LEFT,
-                    down: true,
-                });
+                j.button(BUTTON_LEFT, true);
             },
         );
         eprintln!("press {press:?}");
-        journey.input(Input::PointerTo { x: 880.0, y: 600.0 });
-        journey.input(Input::Button {
-            code: BUTTON_LEFT,
-            down: false,
-        });
+        journey.pointer_to(880.0, 600.0);
+        journey.button(BUTTON_LEFT, false);
         settled(journey);
         let trigger = [792, 378, 36, 24];
         let open = eased(

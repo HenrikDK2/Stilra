@@ -7,8 +7,8 @@ mod xwayland;
 use std::io::Read;
 use std::path::PathBuf;
 use stilra_fakes::x11_clipboard as clipboard;
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Journey, Meta, Options};
-use xwayland::{QUIET, click, fifo, lines, point, release, serve_for, serve_until, x_client};
+use stilra_journey::{BUTTON_LEFT, Control, Journey, Meta, Options};
+use xwayland::{QUIET, click, fifo, lines, release, serve_for, serve_until, x_client};
 
 const PATHS: &[&str] = &[
     "packages/wm/wm-xwayland/src",
@@ -23,9 +23,8 @@ const X_TO_WAYLAND: Meta = Meta {
            arrives altered when it pastes",
     doc: "docs/usage/desktop.md#xwayland",
     paths: PATHS,
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "none (X11 clipboard bridge had no case)",
+    ..Meta::DEFAULT
 };
 
 const WAYLAND_TO_X: Meta = Meta {
@@ -34,9 +33,8 @@ const WAYLAND_TO_X: Meta = Meta {
            it",
     doc: "docs/usage/desktop.md#xwayland",
     paths: PATHS,
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "none (X11 clipboard bridge had no case)",
+    ..Meta::DEFAULT
 };
 
 const OWNER_EXIT: Meta = Meta {
@@ -45,9 +43,8 @@ const OWNER_EXIT: Meta = Meta {
            wedges the bridge so later copies no longer paste",
     doc: "docs/usage/desktop.md#xwayland",
     paths: PATHS,
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "none (X11 clipboard bridge had no case)",
+    ..Meta::DEFAULT
 };
 
 /// Text with multibyte characters and a newline, to catch re-encoding and truncation.
@@ -63,7 +60,7 @@ fn focused_client(journey: &mut Journey) -> wm::testing::ClientId {
             .iter()
             .any(|w| w.app_id.as_deref() == Some("native"))
     });
-    point(journey, (400, 500));
+    journey.pointer_to(400, 500);
     click(journey, BUTTON_LEFT);
     serve_for(journey, QUIET);
 
