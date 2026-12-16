@@ -62,11 +62,13 @@ fn joins_pointer_dispatch_only_to_a_subsequent_same_surface_commit() {
         }]
     }];
     let report = crate::attribution::links::analyze_frames(&merged.events, &frames, None);
-    let (status_counts, stages) = crate::attribution::links::input_statistics(&report.inputs);
-    assert_eq!(status_counts["composited"].i(), 1);
-    let stages = &stages;
-    assert_eq!(stages["input_to_dispatch_ns"]["max"].i(), 1000);
-    assert_eq!(stages["delivery_to_commit_ns"]["max"].i(), 2000);
-    assert_eq!(stages["commit_to_ready_ns"]["max"].i(), 1000);
-    assert!(stages["input_to_present_ns"]["max"].is_null());
+    let [row] = &report.inputs[..] else {
+        panic!("one input response expected");
+    };
+    let gap = |start: &str, end: &str| row[end].i() - row[start].i();
+    assert_eq!(row["status"].s(), "composited");
+    assert_eq!(gap("input_ns", "dispatch_ns"), 1000);
+    assert_eq!(gap("delivery_ns", "commit_ns"), 2000);
+    assert_eq!(gap("commit_ns", "ready_ns"), 1000);
+    assert!(row["presented_ns"].is_null());
 }

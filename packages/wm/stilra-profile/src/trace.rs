@@ -98,8 +98,8 @@ impl Export<'_> {
             if name == "surface-applied" {
                 let args = &event["args"];
 
-                if let (Value::Int(surface), Value::Int(commit)) = (&args["arg0"], &args["arg1"]) {
-                    merged.applied.add(*surface, *commit);
+                if let (Value::Int(surface), Value::Int(_)) = (&args["arg0"], &args["arg1"]) {
+                    merged.applied.add(*surface);
                 }
             }
 

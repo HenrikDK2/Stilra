@@ -1,5 +1,4 @@
 use super::*;
-use crate::list;
 
 #[test]
 fn distribution_uses_nearest_rank() {
@@ -14,7 +13,6 @@ fn distribution_uses_nearest_rank() {
     assert_eq!(result["p99"], Value::Int(3));
     assert_eq!(distribution(Vec::new()), Value::Null);
     assert_eq!(key(&Value::Float(2.0)), key(&Value::Int(2)));
-    assert_eq!(json_key(&list![1].items()[0]), "1");
 }
 
 #[test]

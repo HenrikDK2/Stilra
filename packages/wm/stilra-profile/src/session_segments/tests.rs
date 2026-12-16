@@ -88,8 +88,6 @@ fn events_counts_and_summary() {
          (3.0 MiB): nothing before monotonic 500 ns is recorded \
          · frame sections cover only the newest 0.0 s"
     );
-    assert_eq!(summary["events"][0]["name"].s(), "frame");
-    assert_eq!(summary["events"][0]["count"], Value::Int(2));
     assert_eq!(
         summary["lines"][0].s(),
         "  - frame: 2 events (285.8/s), 0.0 ms busy (0.04% of the span)"

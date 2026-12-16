@@ -70,10 +70,8 @@ fn directory(parsed: &Parsed) -> PathBuf {
     host::normalized(Path::new(parsed.positional.as_deref().unwrap_or_default()))
 }
 
-fn options(parsed: &Parsed, duration: Option<f64>, ready: bool) -> Options<'_> {
+fn options(parsed: &Parsed) -> Options<'_> {
     Options {
-        duration,
-        ready,
         perf: parsed.perf,
         workload: parsed.workload.as_deref(),
     }
@@ -82,7 +80,7 @@ fn options(parsed: &Parsed, duration: Option<f64>, ready: bool) -> Options<'_> {
 fn dispatch(parsed: &Parsed) -> io::Result<u8> {
     match parsed.command {
         "_worker" => {
-            record(&Session::new()?, &options(parsed, None, true))?;
+            record(&Session::new()?, &options(parsed))?;
             return Ok(0);
         }
         "report" => {

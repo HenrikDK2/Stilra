@@ -67,7 +67,6 @@ struct Recorder<'a, 'b> {
     output: &'a mut File,
     listener: &'a UnixListener,
     directory: &'a Path,
-    deadline: Option<i64>,
     gpu: GpuState,
     gpu_output: File,
     signals: &'a mut SignalWatch,
@@ -92,8 +91,8 @@ impl Recorder<'_, '_> {
         None
     }
 
-    /// Sample until the deadline, a `stop` client or SIGINT/SIGTERM/SIGHUP.
-    fn run(&mut self, ready: bool) -> io::Result<(Option<UnixStream>, Dict)> {
+    /// Sample until a `stop` client or SIGINT/SIGTERM/SIGHUP.
+    fn run(&mut self) -> io::Result<(Option<UnixStream>, Dict)> {
         let begin = monotonic();
         let cpu_begin = stilra_sys::scheduling::process_cpu_ns() as i64;
         sample(self.sampler, self.output)?;
@@ -103,19 +102,13 @@ impl Recorder<'_, '_> {
         poll.watch(self.listener.as_fd(), LISTENER)?;
         poll.watch(self.signals.as_fd(), SIGNALS)?;
 
-        if ready {
-            println!("{}", self.directory.display());
-            io::stdout().flush()?;
-        }
+        println!("{}", self.directory.display());
+        io::stdout().flush()?;
 
         let mut stop_client = None;
 
         loop {
             let now = monotonic();
-
-            if self.deadline.is_some_and(|deadline| now >= deadline) {
-                break;
-            }
 
             if now >= next_sample {
                 sample(self.sampler, self.output)?;
@@ -128,7 +121,7 @@ impl Recorder<'_, '_> {
                 next_gpu = Some(due + ((now - due) / INTERVAL_NS + 1) * INTERVAL_NS);
             }
 
-            let wake = [Some(next_sample), next_gpu, self.deadline]
+            let wake = [Some(next_sample), next_gpu]
                 .into_iter()
                 .flatten()
                 .min()
@@ -177,12 +170,8 @@ impl Recorder<'_, '_> {
     }
 }
 
-/// Options of one timed or on-demand capture.
+/// Options of one capture, which records until `stilra-profile stop`.
 pub struct Options<'a> {
-    /// Seconds; `None` records until `stilra-profile stop`.
-    pub duration: Option<f64>,
-    /// Print the capture directory once the control socket accepts commands.
-    pub ready: bool,
     pub perf: bool,
     pub workload: Option<&'a str>,
 }
@@ -223,14 +212,11 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
                 output: &mut output,
                 listener: &listener,
                 directory: &directory,
-                deadline: options
-                    .duration
-                    .map(|seconds| monotonic() + (seconds * 1e9) as i64),
                 gpu: GpuState::new(pid),
                 gpu_output,
                 signals: &mut signals,
             }
-            .run(options.ready)
+            .run()
         });
     let _finalization = diagnostics::stage(Stage::Finalization);
     diagnostics::during(Stage::PerfInterrupt, || stacks.interrupt());

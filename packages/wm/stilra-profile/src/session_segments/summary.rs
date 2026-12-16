@@ -1,7 +1,7 @@
 //! What the report says about the whole-session span (`Recording.summary`).
 
 use super::Recording;
-use crate::json::{Dict, Value};
+use crate::json::Value;
 use crate::num;
 use crate::py::str_of;
 
@@ -75,18 +75,6 @@ pub fn summary(recording: &Recording, frames_from_ns: Option<i64>, end_ns: i64) 
         recording.covered,
         recording.skipped,
     );
-    let mut result = Dict::new();
-    result.insert("segments", segments);
-    result.insert("segments_read", read);
-    result.insert("segments_in_trace", covered);
-    result.insert("segments_unreadable", skipped);
-    result.insert("first_ns", or_none(first));
-    result.insert("last_ns", or_none(last));
-    result.insert("span_s", span_s.clone());
-    result.insert("pruned_segments", field("pruned_segments"));
-    result.insert("pruned_bytes", field("pruned_bytes"));
-    result.insert("pruned_before_ns", field("pruned_before_ns"));
-    result.insert("frames_from_ns", or_none(frames_from_ns));
     let mut line = format!(
         "Session span {} s (monotonic {} to {} ns) · {read} of {segments} segments read{}",
         fixed(&span_s, 1),
@@ -148,9 +136,5 @@ pub fn summary(recording: &Recording, frames_from_ns: Option<i64>, end_ns: i64) 
             ))
         })
         .collect();
-    result.insert("events", events);
-    result.insert("line", line);
-    result.insert("lines", lines);
-
-    Value::Dict(result)
+    crate::obj! { "line" => line, "lines" => lines }
 }

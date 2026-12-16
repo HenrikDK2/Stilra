@@ -4,11 +4,11 @@ mod findings;
 mod surfaces;
 
 use crate::events::Applied;
-use crate::json::{Dict, Value, repr_f64};
+use crate::json::{Value, repr_f64};
 use crate::num::cmp;
-use crate::{obj, py};
-use findings::{deadline_findings, stage_findings, timed};
-use std::collections::{BTreeSet, HashMap};
+use crate::obj;
+use findings::{deadline_findings, stage_findings};
+use std::collections::HashMap;
 
 pub(crate) use findings::missed_time;
 pub use surfaces::Source;
@@ -33,17 +33,6 @@ pub fn key(value: &Value) -> Key {
             || Key::Text(crate::json::dumps(other, crate::json::Style::Compact)),
             Key::Int,
         ),
-    }
-}
-
-/// The JSON object key Python's `json.dumps` writes for a dict key `value`.
-pub fn json_key(value: &Value) -> String {
-    match value {
-        Value::Str(text) => text.clone(),
-        Value::Null => "null".into(),
-        Value::Bool(flag) => flag.to_string(),
-        Value::Float(number) => repr_f64(*number),
-        other => py::str_of(other),
     }
 }
 
@@ -112,8 +101,8 @@ pub fn frame_time(frame: &Value) -> Value {
     }
 }
 
-/// Report keys `outputs`, `findings` and `surfaces`.
-pub fn summarize_frames(frames: &[Value], applied: &Applied, duration: f64) -> Dict {
+/// Report key `findings`, plus the `(surface_id, app_id)` rows other sections look names up in.
+pub fn summarize_frames(frames: &[Value], applied: &Applied) -> (Vec<Value>, Value) {
     let mut outputs = Groups::new();
 
     for frame in frames {
@@ -121,44 +110,10 @@ pub fn summarize_frames(frames: &[Value], applied: &Applied, duration: f64) -> D
     }
 
     let mut findings = Vec::new();
-    let mut summary = Dict::new();
 
     for (output, rows) in &outputs.rows {
-        let causes = deadline_findings(output, rows, &mut findings);
-        let names: BTreeSet<&crate::json::Key> = rows
-            .iter()
-            .flat_map(|row| row["stages_ns"].entries().map(|(name, _)| name))
-            .collect();
-        let stages: Dict = names
-            .into_iter()
-            .map(|stage| {
-                (
-                    stage.clone(),
-                    distribution(
-                        rows.iter()
-                            .map(|row| row["stages_ns"][stage.as_str()].clone()),
-                    ),
-                )
-            })
-            .collect();
-        let compose = stages.get("compose").cloned().unwrap_or_default();
-        let missed: i64 = causes.values().map(Value::i).sum();
-        summary.insert(
-            json_key(output),
-            obj! {
-                "frames" => rows.len(),
-                "missed" => missed,
-                "miss_causes" => causes,
-                "frame_ns" => distribution(rows.iter().map(|row| timed(row))),
-                "input_to_photon_ns" => distribution(
-                    rows.iter().map(|row| row["input_to_photon_ns"].clone()),
-                ),
-                "commit_to_photon_ns" => distribution(
-                    rows.iter().map(|row| row["commit_to_photon_ns"].clone()),
-                ),
-                "stages_ns" => stages,
-            },
-        );
+        deadline_findings(output, rows, &mut findings);
+        let compose = distribution(rows.iter().map(|row| row["stages_ns"]["compose"].clone()));
         stage_findings(output, rows, &compose, &mut findings);
     }
 
@@ -174,13 +129,7 @@ pub fn summarize_frames(frames: &[Value], applied: &Applied, duration: f64) -> D
         cmp(&b["score"], &a["score"]).then_with(|| cmp(&count(b), &count(a)))
     });
 
-    let mut result = Dict::new();
-    result.insert("outputs", summary);
-    result.insert("findings", findings);
-    let (surfaces, _) = surfaces::summarize_surfaces(frames, applied, duration);
-    result.insert("surfaces", surfaces);
-
-    result
+    (findings, surfaces::surface_apps(frames, applied))
 }
 
 #[cfg(test)]

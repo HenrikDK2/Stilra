@@ -11,7 +11,6 @@ use crate::events::Analyzer;
 use crate::gpu_jobs;
 use crate::json::{Dict, Value};
 use crate::{num, obj, py};
-use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 
@@ -82,74 +81,6 @@ pub fn gpu_pass(event: &Value) -> bool {
 pub fn observed(event: &Value) -> bool {
     let name = event["name"].s();
     PATHS.contains(&name) || SETUP.contains(&name) || gpu_jobs::is_kind(name) || gpu_pass(event)
-}
-
-fn pass_summary(events: &[crate::events::Event]) -> Value {
-    let mut order: Vec<Vec<(String, i128)>> = Vec::new();
-    let mut index: HashMap<(Option<i128>, Option<i128>), usize> = HashMap::new();
-
-    for event in events.iter().filter(|event| gpu_pass(event)) {
-        let args = &event["args"];
-
-        let stage = match event["name"].s() {
-            "gpu-scene-surface" => "gpu-scene",
-            "gpu-upload-surface" => "gpu-upload",
-            other => other,
-        };
-
-        let slot = *index
-            .entry((event["pid"].as_i128(), args["arg0"].as_i128()))
-            .or_insert_with(|| {
-                order.push(Vec::new());
-                order.len() - 1
-            });
-        let amount = args["arg1"].as_i128().unwrap_or(0);
-
-        match order[slot].iter_mut().find(|(name, _)| name == stage) {
-            Some((_, total)) => *total += amount,
-            None => order[slot].push((stage.to_owned(), amount)),
-        }
-    }
-
-    let complete: Vec<&Vec<(String, i128)>> = order
-        .iter()
-        .filter(|stages| stages.iter().any(|(name, _)| name == "gpu-output"))
-        .collect();
-    let total: i128 = complete
-        .iter()
-        .flat_map(|stages| stages.iter().map(|(_, value)| value))
-        .sum();
-    let mut names: Vec<&str> = complete
-        .iter()
-        .flat_map(|stages| stages.iter().map(|(name, _)| name.as_str()))
-        .collect();
-    names.sort_unstable();
-    names.dedup();
-    let mut out = Dict::new();
-
-    for stage in names {
-        let values: Vec<i128> = complete
-            .iter()
-            .filter_map(|stages| {
-                stages
-                    .iter()
-                    .find(|(name, _)| name == stage)
-                    .map(|(_, value)| *value)
-            })
-            .collect();
-        let mut row = distribution(values.iter().map(|value| Value::from(*value)));
-        let sum: i128 = values.iter().sum();
-
-        let share = if total != 0 {
-            Value::Float((100 * sum) as f64 / total as f64)
-        } else {
-            Value::Int(0)
-        };
-        row.set("share_percent", share);
-        out.insert(stage, row);
-    }
-
-    Value::Dict(out)
 }
 
 fn clock_summary(samples: &[Value], frames: &[Value]) -> Value {
@@ -289,15 +220,11 @@ pub fn summarize(
     surfaces: &Value,
     frames: &[Value],
     clocks: &[Value],
-    seconds: f64,
 ) -> Dict {
-    let costly = clients::client_summary(events, surfaces, seconds);
-    let paths = clients::client_totals(&costly, seconds);
+    let costly = clients::client_summary(events, surfaces);
     let mut out = Dict::new();
-    out.insert("gpu_passes", pass_summary(events));
     out.insert("gpu_job_outliers", gpu_jobs::slow_stages(events));
     out.insert("costly_clients", costly);
-    out.insert("client_paths", paths);
     out.insert("gpu_clocks", clock_summary(clocks, frames));
     out
 }

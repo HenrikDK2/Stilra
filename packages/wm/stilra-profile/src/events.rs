@@ -43,32 +43,22 @@ impl Events {
     }
 }
 
-/// Applied commit generations per surface (`surface-applied` arg0 → set of arg1), keeping the
-/// first-seen surface order like the Python dict.
+/// Surfaces with a `surface-applied` commit (arg0), in first-seen order.
 #[derive(Default, Debug)]
 pub struct Applied {
     order: Vec<i64>,
-    sets: HashMap<i64, HashSet<i64>>,
+    seen: HashSet<i64>,
 }
 
 impl Applied {
-    pub fn add(&mut self, surface: i64, commit: i64) {
-        self.sets
-            .entry(surface)
-            .or_insert_with(|| {
-                self.order.push(surface);
-                HashSet::new()
-            })
-            .insert(commit);
+    pub fn add(&mut self, surface: i64) {
+        if self.seen.insert(surface) {
+            self.order.push(surface);
+        }
     }
 
     /// Surfaces in first-seen order.
     pub fn surfaces(&self) -> impl Iterator<Item = i64> + '_ {
         self.order.iter().copied()
-    }
-
-    /// Python `len(applied.get(surface, ()))`.
-    pub fn count(&self, surface: i64) -> usize {
-        self.sets.get(&surface).map_or(0, HashSet::len)
     }
 }

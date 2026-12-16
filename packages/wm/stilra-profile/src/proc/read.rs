@@ -6,7 +6,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const PROC: &str = "/proc";
-const POWERCAP: &str = "/sys/devices/virtual/powercap";
 
 /// `path.read_text(errors="replace")`, empty on error.
 pub fn read(path: &Path) -> String {
@@ -201,41 +200,7 @@ pub fn details(path: &Path, stat: &Dict) -> Value {
     Value::Dict(row)
 }
 
-/// `POWERCAP.rglob("*:*")`: top-down, entries in directory order, symlinks not followed.
-fn powercap_domains(directory: &Path, found: &mut Vec<PathBuf>) {
-    for path in entries(directory) {
-        if name_of(&path).contains(':') {
-            found.push(path.clone());
-        }
-
-        if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_dir()) {
-            powercap_domains(&path, found);
-        }
-    }
-}
-
-fn energy() -> Dict {
-    let mut found = Vec::new();
-    powercap_domains(Path::new(POWERCAP), &mut found);
-    let mut domains = Dict::new();
-
-    for path in found {
-        if let Some(value) = number(&read(&path.join("energy_uj"))) {
-            domains.insert(
-                name_of(&path),
-                obj! {
-                    "name" => read(&path.join("name")).trim(),
-                    "energy_uj" => value,
-                    "max_energy_range_uj" => number(&read(&path.join("max_energy_range_uj"))),
-                },
-            );
-        }
-    }
-
-    domains
-}
-
-/// Pressure, CPU clocks, load and energy (`system()`).
+/// Pressure, CPU clocks and load (`system()`).
 pub fn system() -> Value {
     let root = Path::new(PROC);
     let pressure = super::memory::pressure(root, &["cpu", "memory", "io"]);
@@ -267,7 +232,6 @@ pub fn system() -> Value {
         "psi" => pressure,
         "cpu_freq_khz" => clocks,
         "load" => load,
-        "energy_domains" => energy(),
         "memory_kib" => memory,
         "vmstat" => swap,
     }

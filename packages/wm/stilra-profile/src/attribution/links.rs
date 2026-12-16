@@ -14,17 +14,6 @@ pub const INPUT_KINDS: [(&str, &str); 3] = [
     ("pointer-button-dispatch", "button"),
     ("pointer-dispatch", "motion"),
 ];
-#[cfg(test)]
-const INPUT_STAGES: [(&str, &str, &str); 8] = [
-    ("input_to_dispatch_ns", "input_ns", "dispatch_ns"),
-    ("dispatch_to_delivery_ns", "dispatch_ns", "delivery_ns"),
-    ("delivery_to_commit_ns", "delivery_ns", "commit_ns"),
-    ("commit_to_ready_ns", "commit_ns", "ready_ns"),
-    ("commit_to_apply_ns", "commit_ns", "applied_ns"),
-    ("apply_to_present_ns", "applied_ns", "presented_ns"),
-    ("dispatch_to_present_ns", "dispatch_ns", "presented_ns"),
-    ("input_to_present_ns", "input_ns", "presented_ns"),
-];
 
 /// Python `absent`: `status` only when every capability's coverage window is complete and
 /// spans `[start, end]`, else `"unknown"`.
@@ -244,65 +233,6 @@ fn input_links(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) 
     rows.sort_by_key(|row| row.get("dispatch_ns").map_or(0, Value::i));
 
     rows.into_iter().map(Value::Dict).collect()
-}
-
-#[cfg(test)]
-pub(crate) fn input_statistics(rows: &[Value]) -> (Value, Value) {
-    use crate::analysis::distribution;
-    use crate::num::{self, cmp};
-
-    let mut stages = Dict::new();
-
-    for (name, start, end) in INPUT_STAGES {
-        let mut measured: Vec<(Value, &Value)> = rows
-            .iter()
-            .filter(|row| {
-                !row[start].is_null() && !row[end].is_null() && num::ge(&row[end], &row[start])
-            })
-            .map(|row| (num::sub(&row[end], &row[start]), row))
-            .collect();
-        let timings = distribution(measured.iter().map(|(ns, _)| ns.clone()));
-
-        let mut stage = match timings {
-            Value::Dict(dict) => dict,
-            _ => ["samples", "p50", "p95", "p99", "max"]
-                .iter()
-                .map(|field| {
-                    (
-                        (*field).to_owned(),
-                        if *field == "samples" {
-                            Value::Int(0)
-                        } else {
-                            Value::Null
-                        },
-                    )
-                })
-                .collect(),
-        };
-
-        measured.sort_by(|a, b| cmp(&b.0, &a.0));
-        let outliers: Vec<Value> = measured
-            .into_iter()
-            .take(3)
-            .map(|(ns, row)| {
-                let mut row = row.clone();
-                row.set("duration_ns", ns);
-                row
-            })
-            .collect();
-        stage.insert("outliers", outliers);
-        stages.insert(name, stage);
-    }
-
-    let mut counts = Dict::new();
-
-    for row in rows {
-        let status = crate::analysis::json_key(&row["status"]);
-        let count = counts.get(&status).map_or(0, Value::i);
-        counts.insert(status, count + 1);
-    }
-
-    (Value::Dict(counts), Value::Dict(stages))
 }
 
 /// Python `analyze_frames`: observed responses; negative outcomes require complete coverage.

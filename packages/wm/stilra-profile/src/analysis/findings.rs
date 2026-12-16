@@ -1,7 +1,7 @@
 //! Per-output deadline and stage findings and the frame-time helpers they rank by.
 
-use super::{distribution, frame_time, json_key};
-use crate::json::{Dict, Value};
+use super::{distribution, frame_time};
+use crate::json::Value;
 use crate::num::{self, cmp};
 use crate::{obj, py};
 use std::cmp::Ordering;
@@ -28,18 +28,7 @@ pub(crate) fn missed_time(frame: &Value) -> Value {
     frame_time(frame)
 }
 
-/// `frame_time(frame) or None`.
-pub(super) fn timed(frame: &Value) -> Value {
-    let time = frame_time(frame);
-
-    if time.truthy() { time } else { Value::Null }
-}
-
-pub(super) fn deadline_findings(
-    output: &Value,
-    rows: &[&Value],
-    findings: &mut Vec<Value>,
-) -> Dict {
+pub(super) fn deadline_findings(output: &Value, rows: &[&Value], findings: &mut Vec<Value>) {
     let mut misses: Vec<(&Value, i64)> = Vec::new();
 
     for row in rows {
@@ -101,11 +90,6 @@ pub(super) fn deadline_findings(
             ),
         });
     }
-
-    misses
-        .into_iter()
-        .map(|(reason, count)| (json_key(reason), Value::Int(count)))
-        .collect()
 }
 
 pub(super) fn stage_findings(

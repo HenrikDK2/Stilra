@@ -66,7 +66,8 @@ pub(super) fn build(
     data.insert("coverage", sources.clone());
     data.insert("dropped_events", dropped);
     data.insert("overwritten_events", overwritten);
-    data.extend(analysis::summarize_frames(frames, &applied, seconds));
+    let (findings, surfaces) = analysis::summarize_frames(frames, &applied);
+    data.insert("findings", findings);
     data.extend(resources::summarize_resources(samples, frames, &ticks));
     let mut data = Value::Dict(data);
     let inputs = Inputs {
@@ -75,6 +76,7 @@ pub(super) fn build(
         capture: &capture,
         session: &session_data,
         events: &events,
+        surfaces: &surfaces,
         seconds,
     };
 
@@ -120,6 +122,7 @@ struct Inputs<'a> {
     capture: &'a Value,
     session: &'a Value,
     events: &'a Events,
+    surfaces: &'a Value,
     seconds: f64,
 }
 
@@ -131,6 +134,7 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
         capture,
         session,
         events,
+        surfaces,
         seconds,
     } = *inputs;
     let gpu_state = directory.join("gpu-state.jsonl");
@@ -140,13 +144,7 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
     } else {
         Vec::new()
     };
-    let gpu = gpu_clients::summarize(
-        events.get("gpu_clients"),
-        &data["surfaces"],
-        frames,
-        &clocks,
-        seconds,
-    );
+    let gpu = gpu_clients::summarize(events.get("gpu_clients"), surfaces, frames, &clocks);
 
     if let Some(dict) = data.as_dict_mut() {
         dict.extend(gpu);
@@ -168,7 +166,7 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
     let mut memory_data = memory::summarize(
         samples,
         events.get("memory"),
-        &data["surfaces"],
+        surfaces,
         &data["idle"]["periods"],
     );
     memory_data.set("idle_budget", memory_tree::load(directory));

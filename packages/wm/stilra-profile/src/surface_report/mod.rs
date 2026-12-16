@@ -67,13 +67,6 @@ impl<K: PartialEq> Counter<K> {
             None => self.entries.push((key, amount)),
         }
     }
-
-    pub fn get(&self, key: &K) -> i128 {
-        self.entries
-            .iter()
-            .find(|(name, _)| name == key)
-            .map_or(0, |(_, total)| *total)
-    }
 }
 
 /// The per-surface builder state of `blank()`.
