@@ -1,6 +1,8 @@
 //! The standalone viewer follows the size the window manager gives it.
 
-use stilra_journey::{BUTTON_RIGHT, Control, Journey, KEY_LEFTMETA, Meta, Options, files_a};
+use stilra_journey::{
+    BUTTON_RIGHT, Control, Desktop, Journey, KEY_LEFTMETA, Meta, Options, files_a,
+};
 
 const RESIZE: Meta = Meta {
     name: "image_viewer_resize",
@@ -54,7 +56,12 @@ fn resized(journey: &mut Journey, window: [i32; 4], by: (i32, i32)) -> [i32; 4] 
 
 #[test]
 fn image_viewer_resize() {
-    stilra_journey::run(&RESIZE, Options::default(), |journey: &mut Journey| {
+    // The card's extent is read against the bare backdrop colour, which a photo wallpaper has not.
+    let options = Options {
+        desktop: Desktop::Own("finds the card edge against a uniform backdrop"),
+        ..Options::default()
+    };
+    stilra_journey::run(&RESIZE, options, |journey: &mut Journey| {
         let picture = journey.home().join("one.png");
         std::fs::write(&picture, files_a::png([231, 103, 27])).expect("fixture image");
         journey.launch(env!("CARGO_BIN_EXE_stilra-image-viewer"), &["one.png"]);

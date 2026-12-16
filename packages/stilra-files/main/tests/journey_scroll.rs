@@ -1,7 +1,7 @@
 //! Files list scrolling: one wheel notch glides whole pixels; a notch burst accelerates,
 //! stays capped, keeps moving forward, and the surface goes quiet afterwards.
 
-use stilra_journey::{Control, Input, Journey, Meta, Options, files_a};
+use stilra_journey::{Control, Desktop, Input, Journey, Meta, Options, files_a};
 
 const SCROLL_RETAINED: Meta = Meta {
     name: "scroll_retained",
@@ -34,7 +34,12 @@ fn items(journey: &Journey, folder: &str, prefix: &str, count: usize) -> std::pa
 fn scroll_retained() {
     stilra_journey::run(
         &SCROLL_RETAINED,
-        Options::default(),
+        Options {
+            // Compares scrolled rows pixel for pixel: the window's translucent glass shows the
+            // backdrop, which a photo wallpaper makes differ between the two row positions.
+            desktop: Desktop::Own("exact shifted-row comparison needs a uniform backdrop"),
+            ..Options::default()
+        },
         |journey: &mut Journey| {
             let folder = items(journey, "scroll", "scroll-item", 60);
             files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");

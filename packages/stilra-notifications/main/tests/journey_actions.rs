@@ -2,7 +2,7 @@
 //! focus, and the action reaching the client at integer output scales.
 
 use stilra_journey::{
-    BUTTON_LEFT, Frame, Journey, Meta, Options, frame,
+    BUTTON_LEFT, Desktop, Frame, Journey, Meta, Options, frame,
     notify::{DISMISSED, Desk, Note, Value},
 };
 
@@ -37,6 +37,8 @@ fn run(meta: &'static Meta, scale: i32) {
         meta,
         Options {
             config,
+            // The toast's rows are found by their difference from the bare backdrop colour.
+            desktop: Desktop::Own("finds the toast against a uniform backdrop"),
             ..Options::default()
         },
         |journey: &mut Journey| {

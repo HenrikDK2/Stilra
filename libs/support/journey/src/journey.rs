@@ -7,7 +7,7 @@
 
 mod settle;
 
-use crate::{App, Frame, Meta, activity::Activity, input, shot};
+use crate::{App, Frame, Meta, activity::Activity, desktop, desktop::Desktop, input, shot};
 use std::{
     ops::{Deref, DerefMut},
     path::PathBuf,
@@ -35,6 +35,9 @@ pub struct Options {
     pub animations: bool,
     /// Headless outputs side by side, each `size` (`WM-1` leftmost).
     pub outputs: usize,
+    /// The desktop around the case: the default config and the standard wallpaper, unless
+    /// the case opts out with a reason (see [`Desktop`]).
+    pub desktop: Desktop,
 }
 
 impl Default for Options {
@@ -45,6 +48,7 @@ impl Default for Options {
             config: String::new(),
             animations: false,
             outputs: 1,
+            desktop: Desktop::Standard,
         }
     }
 }
@@ -54,6 +58,8 @@ pub struct Journey {
     pub meta: &'static Meta,
     fixture: Fixture,
     apps: Vec<App>,
+    /// The standard desktop's wallpaper, kept apart so a case's app indices stay its own.
+    wallpaper: Option<App>,
     root: PathBuf,
     /// One output refresh: what an idle wait advances the clock by.
     frame: Duration,
@@ -66,17 +72,18 @@ pub struct Journey {
 impl Journey {
     pub(crate) fn boot(meta: &'static Meta, root: PathBuf, options: Options) -> Self {
         let frame = Duration::from_secs(1) / options.refresh;
+        let standard = options.desktop.standard();
+        let case_config = options.desktop.config(&options.config);
         let fixture = Fixture::with_options(wm::testing::Options {
             size: options.size,
             refresh: options.refresh,
             outputs: options.outputs,
-            config: if options.config.contains("animations {") {
-                options.config
+            config: if case_config.contains("animations {") {
+                case_config
             } else {
                 format!(
-                    "animations {{\n enabled = {}\n}}\n{}",
+                    "animations {{\n enabled = {}\n}}\n{case_config}",
                     if options.animations { "yes" } else { "no" },
-                    options.config
                 )
             },
         });
@@ -84,15 +91,45 @@ impl Journey {
         // never moves their deadlines; only the harness's settled frame skips do.
         stilra_sys::vclock_control::freeze_shared(true).expect("freeze the apps' clocks");
 
-        Self {
+        let mut journey = Self {
             meta,
             fixture,
             apps: Vec::new(),
+            wallpaper: None,
             root,
             frame,
             step: String::new(),
             busy: Vec::new(),
+        };
+
+        if standard {
+            journey.start_wallpaper();
         }
+
+        journey
+    }
+
+    /// Starts the real wallpaper app on the standard config and waits for its surface, so
+    /// every case begins on the desktop the owner sees.
+    fn start_wallpaper(&mut self) {
+        let exe = desktop::sibling_binary("stilra-wallpaper");
+        let config = desktop::wallpaper_config(&self.root);
+        let config = config.to_str().expect("utf-8 config path");
+        let app = App::spawn(
+            &mut self.fixture,
+            &self.root,
+            exe.to_str().expect("utf-8 path"),
+            &["--config", config],
+            &[],
+            false,
+        );
+        // Waited on like any app, so the clock holds while it loads, then set apart.
+        self.apps.push(app);
+        self.until("the standard wallpaper to map", |journey| {
+            journey.layer("wallpaper").is_some()
+        });
+        self.settle();
+        self.wallpaper = self.apps.pop();
     }
 
     /// Starts a named step of a case that merges several behaviours on one boot.
@@ -356,6 +393,7 @@ impl DerefMut for Journey {
 impl Drop for Journey {
     fn drop(&mut self) {
         self.apps.clear();
+        self.wallpaper = None;
 
         if !std::thread::panicking() {
             let _ = std::fs::remove_dir_all(&self.root);

@@ -7,6 +7,7 @@ mod crates;
 mod crates_scan;
 mod crates_tables;
 mod deps;
+mod desktop;
 mod docs;
 mod docs_anchors;
 mod docs_recipes;
@@ -78,6 +79,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-perf",
         help: "performance anti-patterns (stable sorts, linear lookups, loop allocation and I/O); escape with // perf-ok: reason",
         run: perf_run::run,
+    },
+    Command {
+        name: "check-desktop",
+        help: "journeys that opt out of the standard desktop outside the allowlist",
+        run: desktop::run,
     },
     Command {
         name: "check-unsettled",

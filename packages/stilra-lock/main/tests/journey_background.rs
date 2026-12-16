@@ -1,6 +1,6 @@
 //! Without a wallpaper companion, explicit solid mode still overrides the image.
 use std::fs;
-use stilra_journey::{Meta, Options, lockgreet};
+use stilra_journey::{Desktop, Meta, Options, lockgreet};
 
 const LOCK_BACKGROUND: Meta = Meta {
     name: "lock_background",
@@ -13,7 +13,13 @@ const LOCK_BACKGROUND: Meta = Meta {
 
 #[test]
 fn lock_background() {
-    stilra_journey::run(&LOCK_BACKGROUND, Options::default(), |journey| {
+    let options = Options {
+        desktop: Desktop::Own(
+            "the lock paints the case's own solid wallpaper config; a running wallpaper app would replace it",
+        ),
+        ..Options::default()
+    };
+    stilra_journey::run(&LOCK_BACKGROUND, options, |journey| {
         let config = journey.root().join("config/stilra");
         fs::create_dir_all(&config).expect("config directory");
         fs::write(journey.home().join("red.ppm"), "P3 1 1 255 220 0 0").expect("red image");
@@ -58,6 +64,9 @@ fn lock_current_slide() {
 
     let options = Options {
         size: (800, 600),
+        desktop: Desktop::Own(
+            "the lock shows a wallpaper image the case hands it, which a running wallpaper app would replace",
+        ),
         config: "output {\n scale = 1.2\n}\n".into(),
         ..Options::default()
     };

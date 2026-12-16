@@ -18,6 +18,7 @@ const PURE: &[&str] = &[
     "check-ellipsis",
     "check-vclock",
     "check-unsettled",
+    "check-desktop",
     "check-perf",
     "check-ui-home",
 ];
