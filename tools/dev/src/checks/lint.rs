@@ -96,6 +96,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
         ("virtual clock time", "check-vclock"),
         ("label ellipses", "check-ellipsis"),
         ("test switches", "check-test-switches"),
+        ("build shape", "check-build-shape"),
         ("ui home", "check-ui-home"),
         ("line limit", "check-lines"),
         ("guard rails", "check-guards"),

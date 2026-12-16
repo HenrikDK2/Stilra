@@ -1,6 +1,7 @@
 //! Repository checks (`just lint` runs them): one module per check, each listed in `COMMANDS`.
 
 mod advisories;
+mod build_shape;
 mod cargo_runs;
 mod crates;
 mod crates_scan;
@@ -66,6 +67,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-vclock",
         help: "real-time reads outside the allowlist",
         run: vclock::run,
+    },
+    Command {
+        name: "check-build-shape",
+        help: "build, test and clippy recipes share rustflags, linker, profile and test-switches",
+        run: build_shape::run,
     },
     Command {
         name: "check-advisories",

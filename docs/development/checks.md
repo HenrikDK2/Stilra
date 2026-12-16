@@ -14,6 +14,7 @@ Use the [development shell](README.md). Probe with `just doctor docs`, `journey`
 | `just check-docs` | Documentation and context |
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Documentation coverage |
+| `just tool check-build-shape` | Build, test and Clippy recipes share rustflags, linker, profile and test-switches; `dev-build` stays production-shaped (no test-switches) |
 | `just lint` | Format changed Rust; source checks/scoped Clippy |
 | `just gate --changed` | Lint, affected tests, relevant journeys (CI) |
 | `just gate` | Lint, all test crates, normal journeys (CI) |
