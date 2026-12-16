@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fast pre-push checks (seconds, no crate builds): rustfmt, line limit, ruff on changed Python, docs when changed.
+# Fast pre-push checks for changed paths only: rustfmt, line limit, ruff (check, format, import order) on changed Python,
+# clippy -D warnings on affected crates, stilra-dev tests when tools/dev or tools/common changed, docs when changed.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -20,6 +21,21 @@ just tool check-lines
 if ((${#python[@]})); then
   ruff check --quiet --target-version py311 "${python[@]}"
   ruff check --quiet --select I --target-version py311 "${python[@]}"
+  ruff format --check --quiet --target-version py311 "${python[@]}"
+fi
+
+mapfile -t rust < <(grep -E '\.rs$|(^|/)Cargo\.toml$' <<<"$changed" || true)
+if ((${#rust[@]})); then
+  # Crates from `just affected PATH...` (owners, include readers, reverse dependents; owners only for global inputs).
+  args=$(scripts/dev/stilra-dev affected "${rust[@]}" | sed -n 's/^just test-crates //p')
+  if [[ -n $args ]]; then
+    read -r -a packages <<<"$args"
+    cargo clippy --quiet --locked "${packages[@]}" --all-targets -- -D warnings
+  fi
+fi
+
+if grep -qE '^tools/(dev|common)/' <<<"$changed"; then
+  cargo test --quiet --locked -p stilra-dev
 fi
 
 if [[ -n $docs ]]; then
