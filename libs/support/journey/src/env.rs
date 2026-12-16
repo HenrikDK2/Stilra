@@ -6,6 +6,8 @@
 //! another case (WM_*, STILRA_*, WAYLAND_DISPLAY, D-Bus, config) reaches it. App
 //! children inherit that environment.
 
+mod data;
+
 use std::{
     ffi::OsString,
     fs::DirBuilder,
@@ -26,12 +28,11 @@ const COLD: &str = "STILRA_JOURNEY_COLD_CACHE";
 const LAVAPIPE_THREADS: &str = "2";
 
 /// Variables a case keeps from its parent: tools, libraries, read-only data paths,
-/// the test runner's own settings.
+/// the test runner's own settings. `XDG_DATA_DIRS` is rebuilt by [`data`].
 const KEEP: &[&str] = &[
     "PATH",
     "LD_LIBRARY_PATH",
     "FONTCONFIG_FILE",
-    "XDG_DATA_DIRS",
     "XDG_CONFIG_DIRS",
     "VK_DRIVER_FILES",
     "VK_ICD_FILENAMES",
@@ -122,6 +123,10 @@ fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
         }
     }
 
+    match data::data_dirs(&root) {
+        Ok(dirs) => command.env("XDG_DATA_DIRS", dirs),
+        Err(error) => return error,
+    };
     command.envs(environment.iter().copied());
 
     let at = |dir: &str| root.join(dir);
