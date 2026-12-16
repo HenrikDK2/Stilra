@@ -1,7 +1,9 @@
 """Cases for the Bash PreToolUse guard."""
 
 import importlib.util
+import os
 import unittest
+from unittest import mock
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
@@ -49,6 +51,12 @@ SLEEPS = [
 
 
 class GuardTests(unittest.TestCase):
+    def setUp(self):
+        # The bare-cargo rule only applies outside the dev shell; these cases assume inside.
+        patch = mock.patch.dict(os.environ, {"STILRA_DEV_ENV": "1"})
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_blocked_foreground(self):
         for cmd in BLOCKED:
             self.assertEqual(guard.verdict(cmd, False), guard.HEAVY_MSG, cmd)
