@@ -188,3 +188,10 @@ pub fn text(text: &crate::ui::Text) {
     memory("memory:Glyph cache", text.glyph_bytes(), 0, (0, 0));
     memory("memory:Font cache", text.font_bytes(), 0, (0, 0));
 }
+
+/// Mark the first buffer handed to the compositor, once per process.
+pub fn first_commit() {
+    static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    phase_once("startup:first-commit", &SEEN);
+}

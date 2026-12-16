@@ -1,7 +1,7 @@
 //! Per-phase tables: wall and CPU time, share of the total, and base against head per phase.
 
 use super::Samples;
-use super::phase::{GAP, Phase};
+use super::phase::{GAP, MAPPED, Phase};
 use super::sample::{Run, median_noise};
 use crate::micro::report::{Side, row};
 
@@ -15,7 +15,7 @@ fn names(runs: &[Run]) -> Vec<String> {
         }
     }
 
-    names.sort_by_key(|name| name == GAP);
+    names.sort_by_key(|name| name == GAP || name == MAPPED);
     names
 }
 

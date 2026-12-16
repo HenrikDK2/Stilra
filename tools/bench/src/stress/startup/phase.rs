@@ -12,6 +12,8 @@ use std::path::Path;
 pub(super) const EXEC: &str = "exec+ld.so";
 /// Last row: whatever happens after the final mark until the frame is mapped.
 pub(super) const GAP: &str = "unaccounted";
+/// Last row after the app's first buffer commit: compositor map, composite and scene-dump latency.
+pub(super) const MAPPED: &str = "commit→mapped";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Phase {
@@ -65,10 +67,15 @@ pub(super) fn split(
     let ms = |ns: u64| ns as f64 / 1e6;
     let (mut at, mut cpu, mut count) = (spawned_ns, 0, None::<u64>);
     let mut phases = Vec::new();
+    let committed = marks
+        .iter()
+        .find(|mark| mark.name == "first-commit" && mark.mono_ns <= mapped_ns)
+        .map(|mark| mark.mono_ns);
+    let until = committed.unwrap_or(mapped_ns);
 
     for (index, mark) in marks
         .iter()
-        .filter(|mark| mark.mono_ns <= mapped_ns)
+        .filter(|mark| mark.mono_ns <= until)
         .enumerate()
     {
         let name = if index == 0 { EXEC } else { &mark.name };
@@ -94,7 +101,7 @@ pub(super) fn split(
     }
 
     phases.push(Phase {
-        name: GAP.to_owned(),
+        name: if committed.is_some() { MAPPED } else { GAP }.to_owned(),
         wall_ms: ms(mapped_ns.saturating_sub(at)),
         cpu_ms: ms(total_cpu_ns.saturating_sub(cpu)),
         mega: None,

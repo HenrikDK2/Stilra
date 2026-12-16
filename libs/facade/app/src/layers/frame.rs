@@ -64,6 +64,7 @@ where
             return Ok(false);
         };
         let (damage, animated) = draw(&mut slot);
+        crate::profiling::first_commit();
         slot.present_with(damage, animated, before_commit);
         Ok(true)
     }

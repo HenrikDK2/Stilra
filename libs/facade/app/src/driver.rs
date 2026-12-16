@@ -136,6 +136,7 @@ macro_rules! shell_client {
                         {
                             let next = animated && driver.model.animate();
                             driver.model.paint(frame.size(), frame.pixels().0);
+                            $crate::profiling::first_commit();
                             frame.present_with(SurfaceDamage::Full, next, |_| {});
                             driver.dirty = next;
                         }

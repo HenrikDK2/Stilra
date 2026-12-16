@@ -116,6 +116,7 @@ impl Client {
             frame.update_history(|slot| repair::remember(slot, cards, partial, damage));
         }
         *frame.pixels().1 = Some(Repair::default());
+        stilra_app::profiling::first_commit();
         frame.present_with(stilra_app::buffer_damage(damage, scale), true, |surface| {
             // Damage the moving plot separately so the toolbar between the two
             // bands stays untouched. This request uses surface coordinates.

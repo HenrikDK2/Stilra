@@ -325,8 +325,6 @@ impl<'a> Menu<'a> {
 
             had_focus = focused;
 
-            static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            crate::profiling::phase_once("startup:first-paint", &SEEN);
             let bounds = self.bounds.map(|bounds| bounds(window.size()));
             window.draw_region(bounds, Some((&feedback, now, animating)), |painter, _| {
                 paint(

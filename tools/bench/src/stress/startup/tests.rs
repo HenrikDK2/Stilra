@@ -10,7 +10,7 @@ fn options_default_to_every_app_and_reject_bad_input() {
 
     assert_eq!(
         (options.runs, options.cold_runs, options.apps.len()),
-        (5, 3, APPS.len())
+        (5, 0, APPS.len())
     );
 
     let picked = parse(&args(&[

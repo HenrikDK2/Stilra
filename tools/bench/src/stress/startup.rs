@@ -41,7 +41,7 @@ fn parse(args: &[String]) -> Result<Options> {
         base: None,
         apps: APPS.iter().collect(),
         runs: 5,
-        cold_runs: 3,
+        cold_runs: 0,
         json: false,
     };
     let mut positional = Vec::new();
@@ -63,7 +63,11 @@ fn parse(args: &[String]) -> Result<Options> {
         match word.as_str() {
             "--base" => options.base = Some(value()?.into()),
             "--runs" => options.runs = count(value()?)?,
-            "--cold-runs" => options.cold_runs = count(value()?)?,
+            "--cold-runs" => {
+                options.cold_runs = value()?
+                    .parse()
+                    .map_err(|_| format!("{word} takes a number"))?
+            }
             "--json" => options.json = true,
             "--apps" => {
                 options.apps = value()?

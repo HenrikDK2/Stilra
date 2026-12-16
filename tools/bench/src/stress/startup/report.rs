@@ -65,8 +65,12 @@ pub(super) fn table(
             let cold = column(&lane.cold, |run| Some(run.wall_ms));
 
             lines.push(format!(
-                "{app:<13} {label:<5} {:>9.1} {median:>9.1} {:>6.1}% {:>11.1}",
-                median_noise(&cold).0,
+                "{app:<13} {label:<5} {:>9} {median:>9.1} {:>6.1}% {:>11.1}",
+                if cold.is_empty() {
+                    f64::NAN
+                } else {
+                    median_noise(&cold).0
+                },
                 noise,
                 median_noise(&column(&lane.warm, pick)).0,
             ));
@@ -103,7 +107,7 @@ pub(super) fn table(
     lines.push(
         "cold: fresh session and XDG cache, page cache dropped where permitted; first mapped frame via the headless scene dump; panel and wallpaper = compositor start to their frame".into(),
     );
-    lines.push("phases: time from the previous app-logged mark; unaccounted = last mark to the mapped frame".into());
+    lines.push("phases: time from the previous app-logged mark; commit→mapped = first buffer commit to the mapped frame (compositor and scene-dump latency); unaccounted = last mark to it".into());
 
     if unit == "cpu ms" {
         lines.push(
