@@ -10,10 +10,7 @@ use std::{
 use crate::mountinfo::{Mount, parse};
 
 fn mounted_error(path: &Path) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::Other,
-        format!("{} contains a mounted filesystem", path.display()),
-    )
+    io::Error::other(format!("{} contains a mounted filesystem", path.display()))
 }
 
 /// First mount point strictly inside `root`. Bind mounts share the device of

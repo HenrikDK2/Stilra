@@ -18,11 +18,13 @@ const GROUP_OBJ: u16 = 4;
 pub fn acl_group_mode(mode: u32, acl: &[u8]) -> Option<u32> {
     let entries = acl.strip_prefix(&2u32.to_le_bytes())?;
 
-    if entries.len() % 8 != 0 {
+    let (entries, rest) = entries.as_chunks::<8>();
+
+    if !rest.is_empty() {
         return None;
     }
 
-    let group = entries.chunks_exact(8).find_map(|entry| {
+    let group = entries.iter().find_map(|entry| {
         let tag = u16::from_le_bytes([entry[0], entry[1]]);
         let permission = u16::from_le_bytes([entry[2], entry[3]]);
 
