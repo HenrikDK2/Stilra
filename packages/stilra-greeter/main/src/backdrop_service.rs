@@ -2,7 +2,7 @@
 //! the login screen. It runs as the greeter user, so only the greeter reads what it stores.
 //! Any local account may publish; the peer's credentials name the account.
 
-use std::{fs, io};
+use std::{fs, io, sync::Arc};
 use stilra_image::published;
 
 pub(super) fn run() -> io::Result<()> {
@@ -15,16 +15,12 @@ pub(super) fn run() -> io::Result<()> {
         _ => {}
     }
 
+    published::sweep(&directory);
     let listener = stilra_os::private_socket::bind_public_stream(&socket)?;
     stilra_log::info!("app", path = socket, "backdrop service ready");
-
-    for stream in listener.incoming() {
-        let result = stream.and_then(|stream| published::receive(&stream, &directory));
-
-        if let Err(error) = result {
-            stilra_log::warn!("app", "backdrop refused: {error}");
-        }
-    }
+    let report: published::Report =
+        Arc::new(|error| stilra_log::warn!("app", "backdrop refused: {error}"));
+    published::serve(&listener, &directory, &report);
 
     Ok(())
 }

@@ -26,6 +26,9 @@ use std::{
 use stilra_os::{AtomicWrite, xdg};
 use stilra_sys::{fs::open_regular, peercred};
 
+mod serve;
+pub use serve::{MAX_CLIENTS, Report, serve, sweep};
+
 /// The desktop's background color without a picture, as 0xRRGGBB.
 pub const DEFAULT_COLOR: u32 = 0x001e_1e2e;
 
@@ -175,7 +178,11 @@ impl Read for Bounded<'_> {
 /// Store one frame from a connected peer as `<directory>/<peer uid>/<output>`, replacing the
 /// previous one atomically. The account comes from the peer's credentials, never the message.
 pub fn receive(stream: &UnixStream, directory: &Path) -> io::Result<()> {
-    let uid = peercred::peer_credentials(stream)?.uid;
+    receive_as(stream, directory, peercred::peer_credentials(stream)?.uid)
+}
+
+/// `receive` for an account already named by the peer's credentials.
+fn receive_as(stream: &UnixStream, directory: &Path, uid: u32) -> io::Result<()> {
     stream.set_read_timeout(Some(STEP))?;
     stream.set_write_timeout(Some(STEP))?;
     let mut reader = Bounded {
