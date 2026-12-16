@@ -142,10 +142,6 @@ impl Manager {
         Ok(())
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "quality backlog: extract named steps"
-    )]
     pub fn dispatch(&mut self, host: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
         match self.conn.read() {
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
@@ -154,81 +150,12 @@ impl Manager {
 
         while let Some(packet) = self.conn.next_packet()? {
             match packet {
-                Packet::Ready => {
-                    self.root = self.conn.setup().unwrap().screens[0].root;
-                    self.conn.select_input(self.root, stilra_x11::ROOT_EVENTS)?;
-                    self.owner = self.conn.allocate_id().ok_or(io::ErrorKind::InvalidData)?;
-                    self.conn.create_window(self.owner, self.root)?;
-                    self.conn.select_input(self.owner, 1 << 22)?;
-                    self.open_settings()?;
-                    self.replies
-                        .insert(self.conn.query_extension(b"Composite")?, Reply::Composite);
-                    self.query_root_render()?;
-
-                    for request in Atoms::intern(&mut self.conn) {
-                        let (sequence, index) = request?;
-                        self.replies.insert(sequence, Reply::Atom(index));
-                    }
-                }
-                Packet::Error { sequence, code, .. } => {
-                    if self.root_cursor_error(sequence, code)? {
-                        continue;
-                    }
-
-                    self.focus_error(sequence)?;
-                    let tracked = matches!(
-                        self.replies.remove(&sequence),
-                        Some(
-                            Reply::Atom(_)
-                                | Reply::Composite
-                                | Reply::Fixes
-                                | Reply::Owner
-                                | Reply::SettingsOwner(_)
-                        )
-                    );
-
-                    // Only a failed setup request we were waiting on, or a refused
-                    // redirect, is fatal. Other async errors answer requests that X
-                    // clients can provoke (stale windows, forged atoms); they must not
-                    // drop every X window.
-                    if fatal_error(tracked, code) {
-                        return Err(io::Error::other(format!("X11 error {code}")));
-                    }
-
-                    stilra_log::debug!("xwayland", "ignored X11 error {code} (seq {sequence})");
-                }
+                Packet::Ready => self.on_ready()?,
+                Packet::Error { sequence, code, .. } => self.on_error(sequence, code)?,
                 Packet::Reply(r) => match self.replies.remove(&r.sequence) {
                     Some(Reply::Atom(i)) => {
-                        self.ids[i] = r.id();
-
-                        if i + 1 == self.ids.len() {
-                            let a = Atoms::from_ids(&self.ids).ok_or(io::ErrorKind::InvalidData)?;
-                            self.replies
-                                .insert(a.acquire(&mut self.conn, self.owner, 0)?, Reply::Owner);
-                            a.publish(
-                                &mut self.conn,
-                                self.root,
-                                self.owner,
-                                "wm",
-                                &[
-                                    a.active,
-                                    a.state,
-                                    a.fullscreen,
-                                    a.hidden,
-                                    a.moveresize,
-                                    a.max_horz,
-                                    a.max_vert,
-                                ],
-                            )?;
-                            self.replies
-                                .insert(self.conn.query_extension(b"XFIXES")?, Reply::Fixes);
-                            self.atoms = Some(a);
-                            self.publish_settings(host)?;
-
-                            for e in std::mem::take(&mut self.early_events) {
-                                self.event(e, host, poll)?;
-                            }
-                        }
+                        let id = r.id();
+                        self.atom_interned(i, id, host, poll)?;
                     }
                     Some(Reply::Render) => {
                         let extension = r.extension();
@@ -300,6 +227,97 @@ impl Manager {
                 },
                 Packet::Event(event) if self.atoms.is_none() => self.early_events.push(event),
                 Packet::Event(event) => self.event(event, host, poll)?,
+            }
+        }
+
+        Ok(())
+    }
+
+    fn on_ready(&mut self) -> io::Result<()> {
+        self.root = self.conn.setup().unwrap().screens[0].root;
+        self.conn.select_input(self.root, stilra_x11::ROOT_EVENTS)?;
+        self.owner = self.conn.allocate_id().ok_or(io::ErrorKind::InvalidData)?;
+        self.conn.create_window(self.owner, self.root)?;
+        self.conn.select_input(self.owner, 1 << 22)?;
+        self.open_settings()?;
+        self.replies
+            .insert(self.conn.query_extension(b"Composite")?, Reply::Composite);
+        self.query_root_render()?;
+
+        for request in Atoms::intern(&mut self.conn) {
+            let (sequence, index) = request?;
+            self.replies.insert(sequence, Reply::Atom(index));
+        }
+
+        Ok(())
+    }
+
+    fn on_error(&mut self, sequence: u16, code: u8) -> io::Result<()> {
+        if self.root_cursor_error(sequence, code)? {
+            return Ok(());
+        }
+
+        self.focus_error(sequence)?;
+        let tracked = matches!(
+            self.replies.remove(&sequence),
+            Some(
+                Reply::Atom(_)
+                    | Reply::Composite
+                    | Reply::Fixes
+                    | Reply::Owner
+                    | Reply::SettingsOwner(_)
+            )
+        );
+
+        // Only a failed setup request we were waiting on, or a refused
+        // redirect, is fatal. Other async errors answer requests that X
+        // clients can provoke (stale windows, forged atoms); they must not
+        // drop every X window.
+        if fatal_error(tracked, code) {
+            return Err(io::Error::other(format!("X11 error {code}")));
+        }
+
+        stilra_log::debug!("xwayland", "ignored X11 error {code} (seq {sequence})");
+
+        Ok(())
+    }
+
+    /// Records one interned atom; the last one completes the WM handshake.
+    fn atom_interned(
+        &mut self,
+        i: usize,
+        id: u32,
+        host: &mut impl XwmHost,
+        poll: &Poll,
+    ) -> io::Result<()> {
+        self.ids[i] = id;
+
+        if i + 1 == self.ids.len() {
+            let a = Atoms::from_ids(&self.ids).ok_or(io::ErrorKind::InvalidData)?;
+            self.replies
+                .insert(a.acquire(&mut self.conn, self.owner, 0)?, Reply::Owner);
+            a.publish(
+                &mut self.conn,
+                self.root,
+                self.owner,
+                "wm",
+                &[
+                    a.active,
+                    a.state,
+                    a.fullscreen,
+                    a.hidden,
+                    a.moveresize,
+                    a.max_horz,
+                    a.max_vert,
+                ],
+            )?;
+            self.replies
+                .insert(self.conn.query_extension(b"XFIXES")?, Reply::Fixes);
+            self.atoms = Some(a);
+            self.publish_settings(host)?;
+
+            for e in std::mem::take(&mut self.early_events) {
+                self.event(e, host, poll)?;
             }
         }
 
