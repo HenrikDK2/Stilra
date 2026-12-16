@@ -69,7 +69,8 @@ def check_identities(results):
         ("lock-dependency-resource", "changed reader input\n"),
     ]:
         for package in results[name]["value"]["packages"].values():
-            resource = Path(package["source"]) / "packages/stilra-panel/panel/data/source-fixture.txt"
+            source = Path(package["source"])
+            resource = source / "packages/stilra-panel/panel/data/source-fixture.txt"
             assert resource.read_text() == contents, (name, resource)
     assert_changes(
         results["lock-dependency"]["value"]["packages"],

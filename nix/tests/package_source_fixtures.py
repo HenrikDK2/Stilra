@@ -138,8 +138,8 @@ def create_cases(base, temporary):
         '("../../../stilra-panel/panel/data/source-fixture.txt");',
         "commented-generic-alias": "use std::{/* comment */ include as source_code}; source_code!"
         '("../../../stilra-panel/panel/data/source-fixture.txt");',
-        "commented-path": '#[path /* comment */ = "../../../stilra-panel/panel/data/source-fixture.txt"] '
-        "mod source_fixture;",
+        "commented-path": "#[path /* comment */ = "
+        '"../../../stilra-panel/panel/data/source-fixture.txt"] mod source_fixture;',
         "conditional-path": "#[cfg_attr(all(), path = "
         '"../../../stilra-panel/panel/data/source-fixture.txt")] mod source_fixture;',
     }
@@ -160,7 +160,8 @@ def create_cases(base, temporary):
         append(
             target,
             "packages/stilra-files/files/src/main.rs",
-            '\nmod source_fixture { #![path = "../../../stilra-panel/panel/data"] mod source_fixture; }\n',
+            "\nmod source_fixture { "
+            '#![path = "../../../stilra-panel/panel/data"] mod source_fixture; }\n',
         )
 
     fixture("inner-path", inner_path)
