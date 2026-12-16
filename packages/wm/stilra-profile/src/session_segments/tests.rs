@@ -2,16 +2,14 @@ use super::decode::{NO_DURATION, Record, encode};
 use super::*;
 use crate::json::{Style, dumps};
 use std::fs;
+use stilra_os::file_tree::Stage;
 
-fn scratch(tag: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!(
-        "stilra-profile-segments-{tag}-{}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-
-    path
+fn scratch(tag: &str) -> Stage {
+    Stage::with_prefix(
+        &std::env::temp_dir(),
+        &format!(".stilra-profile-segments-{tag}-"),
+    )
+    .unwrap()
 }
 
 fn sample(name: u32, stamp: u64, duration: u64, counter: u8) -> Record {
@@ -27,7 +25,8 @@ fn sample(name: u32, stamp: u64, duration: u64, counter: u8) -> Record {
 
 #[test]
 fn events_counts_and_summary() {
-    let root = scratch("recording");
+    let stage = scratch("recording");
+    let root = stage.path();
     let segments = root.join(DIRECTORY);
     fs::create_dir_all(&segments).unwrap();
     let first = encode(
@@ -92,12 +91,12 @@ fn events_counts_and_summary() {
         summary["lines"][0].s(),
         "  - frame: 2 events (285.8/s), 0.0 ms busy (0.04% of the span)"
     );
-    let _ = fs::remove_dir_all(&root);
 }
 
 #[test]
 fn unpack_stored_zip() {
-    let root = scratch("zip");
+    let stage = scratch("zip");
+    let root = stage.path();
     let archive = root.join("stilra-report-x.zip");
     zip::write_stored(
         &archive,
@@ -117,12 +116,12 @@ fn unpack_stored_zip() {
         unpack(&archive).unwrap_err().to_string(),
         format!("{} holds no capture.json", archive.display())
     );
-    let _ = fs::remove_dir_all(&root);
 }
 
 #[test]
 fn unpack_deflated_capture_checks_stream_lengths_and_crc() {
-    let root = scratch("deflate");
+    let stage = scratch("deflate");
+    let root = stage.path();
     let archive = root.join("profile.zip");
     let name = "recording/capture.json";
     // Independent zlib raw DEFLATE of "{}".
@@ -164,12 +163,12 @@ fn unpack_deflated_capture_checks_stream_lengths_and_crc() {
         assert!(unpack(&archive).is_err());
         assert!(!root.join("profile-2").exists());
     }
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn unpack_preserves_existing_directory_and_returns_confined_capture() {
-    let root = scratch("safe-zip");
+    let stage = scratch("safe-zip");
+    let root = stage.path();
     let archive = root.join("profile.zip");
     fs::create_dir(root.join("profile")).unwrap();
     let existing = root.join("profile/existing");
@@ -179,5 +178,4 @@ fn unpack_preserves_existing_directory_and_returns_confined_capture() {
     assert_eq!(directory, root.join("profile-2/recording"));
     assert_eq!(fs::read(directory.join("capture.json")).unwrap(), b"{}");
     assert_eq!(fs::read(existing).unwrap(), b"keep");
-    fs::remove_dir_all(root).unwrap();
 }

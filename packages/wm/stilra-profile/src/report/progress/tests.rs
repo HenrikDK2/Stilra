@@ -2,25 +2,29 @@ use super::*;
 use crate::json;
 use std::fs;
 use std::io::{self, Read};
-use std::path::PathBuf;
+use std::path::Path;
 
-struct Directory(PathBuf);
+struct Directory(stilra_os::file_tree::Stage);
 
 impl Directory {
     fn new() -> Self {
-        Self(crate::host::mkdtemp("stilra-report-progress-", &std::env::temp_dir()).unwrap())
+        Self(
+            stilra_os::file_tree::Stage::with_prefix(
+                &std::env::temp_dir(),
+                ".stilra-report-progress-",
+            )
+            .unwrap(),
+        )
+    }
+
+    fn path(&self) -> &Path {
+        self.0.path()
     }
 
     fn snapshot(&self) -> Value {
-        let bytes = fs::read(self.0.join("report-stage.json")).unwrap();
+        let bytes = fs::read(self.path().join("report-stage.json")).unwrap();
         assert!(bytes.len() < 1024);
         json::parse(&bytes).unwrap()
-    }
-}
-
-impl Drop for Directory {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -32,7 +36,7 @@ fn identity() -> Value {
 fn replacement_is_readable_and_preserves_source_item_and_attempt() {
     let directory = Directory::new();
     let identity = identity();
-    let progress = Progress::new(&directory.0, &identity);
+    let progress = Progress::new(directory.path(), &identity);
     let scope = progress.scope();
     scope.run(Stage::Stacks, || {
         let first = directory.snapshot();
@@ -40,7 +44,7 @@ fn replacement_is_readable_and_preserves_source_item_and_attempt() {
         assert_eq!(first["state"].s(), "running");
         assert_eq!(first["source"].s(), "none");
         assert!(first["item_index"].is_null());
-        let mut previous = fs::File::open(directory.0.join("report-stage.json")).unwrap();
+        let mut previous = fs::File::open(directory.path().join("report-stage.json")).unwrap();
 
         scope.source("cpu").item(7).run(Stage::MappedElf, || {
             let active = directory.snapshot();
@@ -67,9 +71,9 @@ fn replacement_is_readable_and_preserves_source_item_and_attempt() {
     assert_eq!(finished["state"].s(), "returned");
     assert_eq!(finished["source"].s(), "none");
     assert!(finished["item_index"].is_null());
-    assert_eq!(fs::read_dir(&directory.0).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
 
-    let another = Progress::new(&directory.0, &identity);
+    let another = Progress::new(directory.path(), &identity);
     another.scope().run(Stage::Stacks, || {
         assert_eq!(
             directory.snapshot()["analyzer_start_ns"],
@@ -82,7 +86,7 @@ fn replacement_is_readable_and_preserves_source_item_and_attempt() {
 fn return_values_and_errors_are_not_diagnostic_status() {
     let directory = Directory::new();
     let identity = identity();
-    let progress = Progress::new(&directory.0, &identity);
+    let progress = Progress::new(directory.path(), &identity);
     let scope = progress.scope();
     assert_eq!(scope.run(Stage::Graphs, || 42), 42);
     let error = scope
@@ -99,11 +103,11 @@ fn return_values_and_errors_are_not_diagnostic_status() {
 fn unavailable_perf_sources_return_the_same_evidence() {
     let directory = Directory::new();
     let identity = identity();
-    let progress = Progress::new(&directory.0, &identity);
+    let progress = Progress::new(directory.path(), &identity);
     let status = obj! { "status" => "unavailable", "reason" => "not recorded" };
     for source in ["cpu", "off_cpu"] {
         let scope = progress.scope().source(source);
-        let (rows, actual) = crate::perf::decode(&directory.0, source, status.clone(), &scope);
+        let (rows, actual) = crate::perf::decode(directory.path(), source, status.clone(), &scope);
         assert!(rows.is_empty());
         assert_eq!(actual, status);
         let snapshot = directory.snapshot();
@@ -116,14 +120,14 @@ fn unavailable_perf_sources_return_the_same_evidence() {
 #[test]
 fn analyzer_error_and_missing_identity_returns_remain_unchanged() {
     let directory = Directory::new();
-    let status = directory.0.join("perf-status.json");
+    let status = directory.path().join("perf-status.json");
     fs::write(&status, b"not-json").unwrap();
     let expected = crate::report::read_json(&status).unwrap_err().to_string();
     let capture = obj! { "capture_id" => identity(), "boot_id" => "boot" };
     let events = crate::events::Analyzer::default();
     let analyze = |capture: &Value| {
         crate::stacks::analyze(
-            &directory.0,
+            directory.path(),
             &events,
             capture,
             &Value::Null,
@@ -139,7 +143,7 @@ fn analyzer_error_and_missing_identity_returns_remain_unchanged() {
     fs::remove_file(status).unwrap();
     assert!(analyze(&obj! { "capture_id" => identity() }).is_ok());
     assert_eq!(directory.snapshot()["state"].s(), "returned");
-    assert!(!directory.0.join("stacks.evidence.json").exists());
+    assert!(!directory.path().join("stacks.evidence.json").exists());
 }
 
 #[test]
@@ -151,7 +155,7 @@ fn untrusted_identifiers_and_source_names_cannot_expand_the_snapshot() {
         Value::from("x".repeat(32)),
         obj! { "environment" => "private" },
     ] {
-        let progress = Progress::new(&directory.0, &identity);
+        let progress = Progress::new(directory.path(), &identity);
         progress
             .scope()
             .source("/private/source")
@@ -169,7 +173,7 @@ fn untrusted_identifiers_and_source_names_cannot_expand_the_snapshot() {
 #[test]
 fn unwritable_output_disables_diagnostics_and_preserves_the_original_error() {
     let directory = Directory::new();
-    let blocked = directory.0.join("blocked");
+    let blocked = directory.path().join("blocked");
     fs::write(&blocked, b"keep").unwrap();
     let identity = identity();
     let progress = Progress::new(&blocked, &identity);
@@ -193,15 +197,15 @@ fn unwritable_output_disables_diagnostics_and_preserves_the_original_error() {
 #[test]
 fn replacement_does_not_follow_a_retained_snapshot_symlink() {
     let directory = Directory::new();
-    let retained = directory.0.join("retained.json");
+    let retained = directory.path().join("retained.json");
     fs::write(&retained, b"untouched").unwrap();
-    let snapshot = directory.0.join("report-stage.json");
+    let snapshot = directory.path().join("report-stage.json");
     std::os::unix::fs::symlink(&retained, &snapshot).unwrap();
     let identity = identity();
-    let progress = Progress::new(&directory.0, &identity);
+    let progress = Progress::new(directory.path(), &identity);
     progress.scope().run(Stage::Stacks, || {});
     assert_eq!(fs::read(&retained).unwrap(), b"untouched");
     assert!(fs::symlink_metadata(snapshot).unwrap().is_file());
     assert_eq!(directory.snapshot()["state"].s(), "returned");
-    assert_eq!(fs::read_dir(&directory.0).unwrap().count(), 2);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
 }

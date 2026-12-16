@@ -1,38 +1,27 @@
 use super::*;
 use std::os::unix::fs::symlink;
-use std::sync::atomic::{AtomicU64, Ordering};
+use stilra_os::file_tree::Stage;
 
-struct Fixture(PathBuf);
+struct Fixture(Stage);
 
 impl Fixture {
     fn new() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "stilra-fdinfo-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(path.join("fd")).unwrap();
-        fs::create_dir_all(path.join("fdinfo")).unwrap();
-        Self(path)
+        let stage = Stage::with_prefix(&std::env::temp_dir(), ".stilra-fdinfo-").unwrap();
+        fs::create_dir_all(stage.path().join("fd")).unwrap();
+        fs::create_dir_all(stage.path().join("fdinfo")).unwrap();
+        Self(stage)
     }
 
     fn fd(&self, number: &str, text: Option<&str>) {
-        symlink("/dev/dri/renderD128", self.0.join("fd").join(number)).unwrap();
+        symlink("/dev/dri/renderD128", self.0.path().join("fd").join(number)).unwrap();
         if let Some(text) = text {
-            fs::write(self.0.join("fdinfo").join(number), text).unwrap();
+            fs::write(self.0.path().join("fdinfo").join(number), text).unwrap();
         }
     }
 
     fn read(&self) -> Observation {
-        let (paths, complete) = descriptors(&self.0);
-        observe(&self.0, &paths, complete)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        let (paths, complete) = descriptors(self.0.path());
+        observe(self.0.path(), &paths, complete)
     }
 }
 
@@ -134,7 +123,7 @@ fn overflow_and_missing_inventory_do_not_become_zero_memory() {
             .is_null()
     );
     assert_eq!(result.coverage["status"].s(), "unavailable");
-    let absent = observe(&fixture.0.join("absent"), &[], false);
+    let absent = observe(&fixture.0.path().join("absent"), &[], false);
     assert_eq!(absent.coverage["status"].s(), "unavailable");
     assert!(
         absent.coverage["reasons"]

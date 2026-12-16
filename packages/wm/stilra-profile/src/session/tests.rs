@@ -1,15 +1,13 @@
 use super::*;
 use std::os::unix::net::UnixListener;
+use stilra_os::file_tree::Stage;
 
-fn runtime(tag: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!(
-        "stilra-profile-session-{tag}-{}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-
-    path
+fn runtime(tag: &str) -> Stage {
+    Stage::with_prefix(
+        &std::env::temp_dir(),
+        &format!(".stilra-profile-session-{tag}-"),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -30,7 +28,8 @@ fn paths_follow_python_naming() {
 
 #[test]
 fn exchange_reads_reply_and_credentials() {
-    let root = runtime("exchange");
+    let stage = runtime("exchange");
+    let root = stage.path();
     let session = Session::with("wl".into(), root.to_string_lossy().into_owned()).unwrap();
     let compositor = UnixDatagram::bind(&session.profile).unwrap();
     let replies = std::thread::spawn(move || {
@@ -57,12 +56,12 @@ fn exchange_reads_reply_and_credentials() {
             .iter()
             .all(|name| !name.starts_with("pf"))
     );
-    let _ = fs::remove_dir_all(&root);
 }
 
 #[test]
 fn lock_control_and_components() {
-    let root = runtime("lock");
+    let stage = runtime("lock");
+    let root = stage.path();
     let session = Session::with("wl".into(), root.to_string_lossy().into_owned()).unwrap();
     let held = session.acquire().unwrap();
     assert_eq!(
@@ -90,5 +89,4 @@ fn lock_control_and_components() {
     let _component = UnixDatagram::bind(root.join("wl.profile.77")).unwrap();
     fs::write(root.join("wl.profile.78"), b"").unwrap();
     assert_eq!(session.components().into_keys().collect::<Vec<_>>(), [77]);
-    let _ = fs::remove_dir_all(&root);
 }

@@ -32,7 +32,7 @@ fn compared(before: Vec<Value>, after: Vec<Value>, complete: bool) -> Value {
     directory.write("memory-stats-1.json", &raw(10, 1, before, complete));
     directory.write("memory-stats-2.json", &raw(220, 2, after, true));
     owners::compare(
-        &directory.0,
+        directory.path(),
         &checkpoint(10, 1),
         &checkpoint(220, 2),
         &capture(),
@@ -157,7 +157,7 @@ fn owner_parser_checks_clock_identity_coverage_and_request_bounds() {
     let directory = Directory::new();
     let mut invalid_id = point;
     invalid_id.set("owner_checkpoint", "../memory-stats-1.json");
-    assert!(owner_input::load(&directory.0, &invalid_id, &capture()).is_err());
+    assert!(owner_input::load(directory.path(), &invalid_id, &capture()).is_err());
 }
 
 #[test]
