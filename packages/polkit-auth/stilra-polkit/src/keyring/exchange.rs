@@ -19,7 +19,7 @@ use sha2::Sha256;
 use std::{fs::File, io, io::Read};
 use zeroize::{Zeroize, Zeroizing};
 
-mod base64;
+use stilra_os::base64;
 
 use stilra_network::secret_agent::Exchange as KeyringExchange;
 const BYTES: usize = 192;

@@ -123,21 +123,6 @@ fn rejects_malformed_messages() {
     }
 }
 
-#[test]
-fn base64_round_trips_and_rejects_bad_padding() {
-    for length in 0..8 {
-        let data: Vec<u8> = (0..length).map(|byte| byte * 37).collect();
-
-        assert_eq!(base64::decode(&base64::encode(&data)).unwrap(), data);
-    }
-
-    assert_eq!(base64::encode(b"Man"), "TWFu");
-    assert_eq!(base64::encode(b"Ma"), "TWE=");
-    assert!(base64::decode("TW=u").is_none());
-    assert!(base64::decode("TWE=TWE=").is_none());
-    assert!(base64::decode("TWE").is_none());
-}
-
 // OpenSSL BN_get_rfc2409_prime_1024, Python pow(2, 5047, p), then
 // cryptography HKDF-SHA256 and AES-CBC. Shared value starts with a zero
 // byte, which the Secret Service requires retaining before derivation.

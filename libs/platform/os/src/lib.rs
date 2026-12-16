@@ -13,6 +13,7 @@
 
 pub mod archive;
 mod atomic;
+pub mod base64;
 pub mod file_tree;
 pub mod file_uri;
 pub mod file_usage;

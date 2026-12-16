@@ -1,4 +1,4 @@
-//! Standard base64 with padding, as GLib writes it.
+//! Standard base64 with padding (RFC 4648), as GLib and PEM write it.
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -53,4 +53,24 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
     }
 
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_round_trips_and_rejects_bad_padding() {
+        for length in 0..8 {
+            let data: Vec<u8> = (0..length).map(|byte| byte * 37).collect();
+
+            assert_eq!(decode(&encode(&data)).unwrap(), data);
+        }
+
+        assert_eq!(encode(b"Man"), "TWFu");
+        assert_eq!(encode(b"Ma"), "TWE=");
+        assert!(decode("TW=u").is_none());
+        assert!(decode("TWE=TWE=").is_none());
+        assert!(decode("TWE").is_none());
+    }
 }
