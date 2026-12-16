@@ -275,10 +275,6 @@ impl Card {
         self.client_cap(DRM_CLIENT_CAP_PLANE_COLOR_PIPELINE)
     }
 
-    pub fn set_master(&self) -> io::Result<()> {
-        self.call(DRM_IOCTL_SET_MASTER, &mut ())
-    }
-
     pub fn drop_master(&self) -> io::Result<()> {
         self.call(DRM_IOCTL_DROP_MASTER, &mut ())
     }

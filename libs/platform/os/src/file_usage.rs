@@ -45,21 +45,6 @@ pub struct Usage {
 }
 
 impl Usage {
-    /// Return a complete directory's logical size, or None after an error or cancellation.
-    pub fn directory_bytes(path: PathBuf, stop: &AtomicBool) -> Option<u64> {
-        if stop.load(Ordering::Relaxed) {
-            return None;
-        }
-
-        let metadata = fs::symlink_metadata(&path).ok().filter(Metadata::is_dir)?;
-        let mut usage = Self::default();
-        let mut folders = Vec::new();
-        usage.add(|| path, &metadata, &mut folders, false);
-        usage.walk(folders, stop, |_| {}, |_| {});
-
-        (!usage.incomplete && !usage.stopped).then_some(usage.bytes)
-    }
-
     /// Scan without following symbolic links. Selected folders are excluded
     /// from the descendant count. Changes report at most ten times per second.
     pub fn scan(
