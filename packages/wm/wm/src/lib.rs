@@ -29,6 +29,16 @@ use render::{animation, effects, gpu};
 use session::{autostart, socket, spawn};
 use state::State;
 
+/// The built-in configuration, as `stilra config default` prints it.
+pub fn default_config() -> &'static str {
+    wm_core::config::DEFAULT_CONFIG
+}
+
+/// Validates the settings file at `path`, else the default location; the errors on failure.
+pub fn check_config(path: Option<std::path::PathBuf>) -> Result<(), Vec<String>> {
+    config::check(path)
+}
+
 /// The compositor process entry: parse arguments, run, map errors to an exit code.
 pub fn main() -> std::process::ExitCode {
     if std::env::args_os().skip(1).eq(["--display-keeper"]) {

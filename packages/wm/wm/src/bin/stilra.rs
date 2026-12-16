@@ -3,6 +3,8 @@
 //! ```text
 //! stilra hdr on|auto|off|toggle [OUTPUT] [--persist]
 //! stilra hdr status [OUTPUT]
+//! stilra config check [PATH]            validate a settings file without a compositor
+//! stilra config default                print the default settings
 //! stilra report [--crash | --profile DIR]   issue-report zip in HOME
 //! stilra shortcuts [manage [APP]]      list apps' global shortcuts; open the trigger editor
 //! ```
@@ -25,6 +27,8 @@ mod shortcuts;
 const USAGE: &str = concat!(
     "usage: stilra hdr on|auto|off|toggle [OUTPUT] [--persist]\n",
     "       stilra hdr status [OUTPUT]\n",
+    "       stilra config check [PATH]\n",
+    "       stilra config default\n",
     "       stilra report [--crash | --profile DIR]\n",
     "       stilra shortcuts [manage [APP]]"
 );
@@ -68,12 +72,27 @@ fn request(line: &str) -> Result<String, String> {
     }
 }
 
+/// `config check [PATH]` and `config default`; they never touch the control socket.
+fn config(args: &[String]) -> Result<(), String> {
+    match args {
+        [word] if word == "default" => {
+            print!("{}", wm::default_config());
+            Ok(())
+        }
+        [word, rest @ ..] if word == "check" && rest.len() <= 1 => {
+            wm::check_config(rest.first().map(PathBuf::from)).map_err(|errors| errors.join("\n"))
+        }
+        _ => Err(USAGE.into()),
+    }
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     match args {
         [hdr, ..] if hdr == "hdr" => {
             println!("{}", request(&args.join(" "))?);
             Ok(())
         }
+        [word, rest @ ..] if word == "config" => config(rest),
         [word, rest @ ..] if word == "report" => report_command::run(rest, request),
         [word, rest @ ..] if word == "shortcuts" => shortcuts::run(rest),
         _ => Err(USAGE.into()),

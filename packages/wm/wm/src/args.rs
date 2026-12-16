@@ -1,6 +1,5 @@
 use crate::{backend, xwayland};
 use std::path::PathBuf;
-use wm_core::config::DEFAULT_CONFIG;
 
 pub struct Options {
     pub trace_events: usize,
@@ -25,7 +24,6 @@ pub struct Options {
     pub render_threads: usize,
     /// Fake plane caps for the headless plane planner (`--planes`).
     pub planes: Option<crate::render::planes::PlaneModel>,
-    pub check: bool,
 }
 
 pub fn pixel_pool(count: usize) -> std::io::Result<Option<stilra_sys::pool::Pool>> {
@@ -90,7 +88,6 @@ impl Options {
             gpu_retry: crate::gpu::lost::Retry::default(),
             render_threads: (cores / 2).clamp(1, 8),
             planes: None,
-            check: false,
         }
     }
 
@@ -208,10 +205,6 @@ impl Options {
         }
 
         if self.greeter.is_some() {
-            if self.check {
-                return Err("--greeter requires headless or kms".into());
-            }
-
             self.xmode = xwayland::Mode::Off;
             self.terminal = Some(String::new());
             self.launcher = Some(String::new());
@@ -223,24 +216,9 @@ impl Options {
 
 pub fn parse() -> ParseResult<Option<Options>> {
     let mut options = Options::defaults();
-    let mut args = std::env::args().skip(1).peekable();
+    let mut args = std::env::args().skip(1);
 
     while let Some(key) = args.next() {
-        if key == "--default-config" {
-            print!("{DEFAULT_CONFIG}");
-            return Ok(None);
-        }
-
-        if matches!(key.as_str(), "--check-config" | "--check") {
-            options.check = true;
-
-            if args.peek().is_some_and(|next| !next.starts_with("--")) {
-                options.config = args.next().map(PathBuf::from);
-            }
-
-            continue;
-        }
-
         if key == "--dry-run" {
             options.kms_options.dry = true;
             continue;

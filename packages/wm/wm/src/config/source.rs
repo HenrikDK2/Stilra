@@ -162,23 +162,25 @@ pub(crate) fn read_config(
     Ok(Loaded { config, keyboard })
 }
 
-/// Loads startup settings or validates them and exits before opening a display.
+/// Loads startup settings, falling back to the defaults when they do not read.
 pub fn load_startup(
     path: Option<&Path>,
     modifier: wm_core::keymap::Mods,
     required: bool,
-    check: bool,
-) -> Option<(Loaded, Vec<String>)> {
+) -> (Loaded, Vec<String>) {
     let loaded = read_config(path, modifier, required);
 
     if let Err(errors) = &loaded {
         stilra_log::warn!("config", "{}", errors.join("\n"));
-
-        if check {
-            stilra_log::flush();
-            std::process::exit(1);
-        }
     }
 
-    (!check).then(|| with_fallback(loaded, modifier))
+    with_fallback(loaded, modifier)
+}
+
+/// `stilra config check [PATH]`: the errors of the settings at `PATH`, else the default file.
+pub fn check(path: Option<PathBuf>) -> Result<(), Vec<String>> {
+    let required = path.is_some();
+    let path = self::path(path, false).map_err(|error| vec![error.to_string()])?;
+
+    read_config(path.as_deref(), wm_core::keymap::Mods::SUPER, required).map(drop)
 }

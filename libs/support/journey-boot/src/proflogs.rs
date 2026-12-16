@@ -294,8 +294,8 @@ fn reload(host: &Host, index: usize) -> io::Result<()> {
             let mut ppm = b"P6\n2 1\n255\n".to_vec();
             ppm.extend([34, 96, 142, 34, 96, 142]);
             fs::write(home.join("blue.ppm"), ppm)?;
-            let baseline = Command::new(host.binaries.join("wm"))
-                .arg("--default-config")
+            let baseline = Command::new(host.binaries.join("stilra"))
+                .args(["config", "default"])
                 .output()?;
             let mut baseline = String::from_utf8_lossy(&baseline.stdout).into_owned();
             baseline +=

@@ -29,7 +29,7 @@ pub(crate) fn run(
         .as_ref()
         .ok()
         .and_then(Option::as_ref)
-        .is_some_and(|options| !options.check && !options.kms_options.dry);
+        .is_some_and(|options| !options.kms_options.dry);
     let _logs = if persistent {
         stilra_log::init_session("wm")
     } else {

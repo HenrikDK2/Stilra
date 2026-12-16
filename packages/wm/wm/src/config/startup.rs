@@ -59,7 +59,7 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
     }
 
     let required = options.config.is_some();
-    let watch_enabled = !options.check && !options.kms_options.dry;
+    let watch_enabled = !options.kms_options.dry;
     let path = source::path(options.config.take(), watch_enabled)?;
     stilra_log::info!("config", path = path, "compositor configuration source");
     let watch = path
@@ -68,11 +68,7 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
         .map(WatchedConfig::open)
         .transpose()?;
 
-    let Some((loaded, errors)) =
-        source::load_startup(path.as_deref(), options.modifier, required, options.check)
-    else {
-        return Ok(None);
-    };
+    let (loaded, errors) = source::load_startup(path.as_deref(), options.modifier, required);
 
     Ok(Some(Startup {
         path,

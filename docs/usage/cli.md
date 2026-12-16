@@ -13,9 +13,9 @@ display-manager setup through the NixOS module.
 
 | Command | Purpose |
 | --- | --- |
-| `wm --check-config` | Validate current settings. |
-| `wm --check-config PATH` | Validate another file. |
-| `wm --default-config` | Print defaults. |
+| `stilra config check` | Validate current settings. |
+| `stilra config check PATH` | Validate another file. |
+| `stilra config default` | Print defaults. |
 
 See [configuration](configuration.md) for file locations, syntax and reload behavior.
 

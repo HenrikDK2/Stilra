@@ -31,7 +31,7 @@ in {
       wm = stilraPackages.compositor;
     };
     xdg.configFile."stilra/config.embedded".source = pkgs.runCommand "stilra-embedded-config" {} ''
-      ${stilraPackages.compositor}/bin/wm --default-config > "$out"
+      ${stilraPackages.compositor}/bin/stilra config default > "$out"
       cat ${../packages/panel/panel/src/config/default.conf} \
           ${../libs/services/config/src/default-theme.conf} \
           ${../packages/wm/wm-wallpaper/src/default.conf} \

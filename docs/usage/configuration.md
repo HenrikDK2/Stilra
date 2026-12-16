@@ -28,7 +28,7 @@ An `output` block applies to every display; `output DP-1` targets one.
 
 ## Defaults
 
-Run `wm --default-config` or read [default.conf](../../packages/wm/wm-core/src/config/default.conf)
+Run `stilra config default` or read [default.conf](../../packages/wm/wm-core/src/config/default.conf)
 for desktop, input and app settings. `@default` keeps a setting's built-in value.
 
 ## Keybinding rules
@@ -59,6 +59,6 @@ only to apps needing them.
 
 ## Validation and reload
 
-`wm --check-config [PATH]` validates settings without starting the desktop.
+`stilra config check [PATH]` validates settings without starting the desktop.
 Valid edits reload automatically; invalid edits preserve working settings.
 An invalid startup configuration falls back to built-in defaults.

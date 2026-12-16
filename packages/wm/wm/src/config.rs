@@ -9,7 +9,7 @@ use wm_core::config::Config;
 mod source;
 pub(crate) mod startup;
 
-pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload, read_config};
+pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload, check, read_config};
 
 pub fn apply_saved(
     reload: &mut Reload,

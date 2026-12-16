@@ -4,6 +4,6 @@ let
   source = pkgs.writeText "stilra-config-source" (serialize settings + extraConfig);
 in
 pkgs.runCommand "stilra-config" {} ''
-  ${wm}/bin/wm --check-config ${source}
+  ${wm}/bin/stilra config check ${source}
   cp ${source} "$out"
 ''

@@ -43,11 +43,11 @@ pub use screenshare::{
 };
 pub use stilra_config::command_words;
 
-/// Built-in configuration printed by `--default-config`.
+/// Built-in configuration printed by `stilra config default`.
 pub const DEFAULT_CONFIG: &str = concat!(
     "# Generated defaults. Edit freely. Delete a line to keep the built-in default.\n",
     "# Settings guide: docs/usage/configuration.md.",
-    " `wm --default-config` prints this file.\n\n",
+    " `stilra config default` prints this file.\n\n",
     include_str!("config/default-layouts.conf"),
     include_str!("config/default.conf")
 );
