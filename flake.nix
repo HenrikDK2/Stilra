@@ -19,15 +19,15 @@
           "stilra-polkit" "desktop" "stilra-greeter" "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager"
         ];
       };
-      packagesAt = revision: buildType: extraRustflags: pkgs: pkgs.callPackage ./nix/packages.nix {
+      packagesAt = revision: buildType: extraRustflags: extraCFlags: pkgs: pkgs.callPackage ./nix/packages.nix {
         rust = (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain.toml;
-        inherit revision buildType extraRustflags;
+        inherit revision buildType extraRustflags extraCFlags;
       };
-      packagesFor = packagesAt (self.rev or self.dirtyRev or "unknown") "release" "";
+      packagesFor = packagesAt (self.rev or self.dirtyRev or "unknown") "release" "" "";
       # The VM test builds with a fixed revision and the vmtest profile (no fat LTO): a commit
       # hash would rebuild every derivation per commit, and fat-LTO release builds take about
       # 17 min on 4 vCPUs. Shipped release binaries stay covered by `just check` and `just build`.
-      testPackages = (packagesAt "vm-test" "vmtest" "" pkgs).packages;
+      testPackages = (packagesAt "vm-test" "vmtest" "" "" pkgs).packages;
       inherit (packagesFor pkgs) rust libraries buildInputs packages appImageReaders;
       inherit (packages) desktop compositor;
 
@@ -151,9 +151,10 @@
       overlays.default = final: _: { stilraPackages = (packagesFor final).packages; };
       # Overlay builder for downstream tuning (for example `-C target-cpu=x86-64-v3`). The flags
       # reach the dependency layer and every component through one RUSTFLAGS value, so
-      # fingerprints stay consistent. Pass plain flags, e.g. "-C target-cpu=x86-64-v3".
-      lib.overlayWith = { extraRustflags ? "" }: final: _: {
-        stilraPackages = (packagesAt (self.rev or self.dirtyRev or "unknown") "release" (if extraRustflags == "" then "" else " " + extraRustflags) final).packages;
+      # fingerprints stay consistent. Pass plain flags, e.g. "-C target-cpu=x86-64-v3". extraCFlags
+      # (e.g. "-march=x86-64-v3") reaches C built by dependencies through NIX_CFLAGS_COMPILE.
+      lib.overlayWith = { extraRustflags ? "", extraCFlags ? "" }: final: _: {
+        stilraPackages = (packagesAt (self.rev or self.dirtyRev or "unknown") "release" (if extraRustflags == "" then "" else " " + extraRustflags) extraCFlags final).packages;
       };
 
       homeManagerModules.stilra = mkModule ./nix/modules/home-manager.nix;

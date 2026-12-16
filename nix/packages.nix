@@ -1,4 +1,4 @@
-{ pkgs, rust, revision ? "unknown", buildType ? "release", extraRustflags ? "" }:
+{ pkgs, rust, revision ? "unknown", buildType ? "release", extraRustflags ? "", extraCFlags ? "" }:
 let
   license = {
     fullName = "PolyForm Noncommercial License 1.0.0";
@@ -55,6 +55,10 @@ let
     RUSTFLAGS = "-C force-frame-pointers=yes" + extraRustflags;
     nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper pkgs.removeReferencesTo pkgs.zstd ];
     buildInputs = buildInputs;
+  } // pkgs.lib.optionalAttrs (extraCFlags != "") {
+    # C compiled by build scripts (the cc crate, e.g. wayland-backend) goes through the Nix
+    # compiler wrapper, which applies NIX_CFLAGS_COMPILE to every invocation.
+    NIX_CFLAGS_COMPILE = extraCFlags;
   };
   # Executables cargo leaves in a profile directory (never build scripts or dependencies).
   profileExecutables = ''find target -mindepth 2 -maxdepth 3 -type f -executable -not -name '*.so' \
