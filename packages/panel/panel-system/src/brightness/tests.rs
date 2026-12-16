@@ -1,36 +1,34 @@
 use super::*;
-use std::{fs, path::PathBuf};
+use std::fs;
 
-struct Fixture(PathBuf);
+struct Fixture(stilra_os::file_tree::Stage);
 
 impl Fixture {
     fn new() -> Self {
-        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let sequence = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "panel-brightness-{}-{sequence}",
-            std::process::id()
-        ));
-        fs::create_dir(&root).unwrap();
-        fs::create_dir(root.join("panel")).unwrap();
+        let stage =
+            stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".panel-brightness-")
+                .unwrap();
+        fs::create_dir(stage.path().join("panel")).unwrap();
 
-        Self(root)
+        Self(stage)
+    }
+
+    fn root(&self) -> &std::path::Path {
+        self.0.path()
     }
 
     fn level(&self, raw: u32) {
-        fs::write(self.0.join("panel/brightness"), raw.to_string()).unwrap();
+        fs::write(self.root().join("panel/brightness"), raw.to_string()).unwrap();
     }
 
     fn light(&self, maximum: u32) -> Backlight {
-        fs::write(self.0.join("panel/max_brightness"), maximum.to_string()).unwrap();
+        fs::write(
+            self.root().join("panel/max_brightness"),
+            maximum.to_string(),
+        )
+        .unwrap();
         self.level(1);
-        discover(&self.0).unwrap()
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        discover(self.root()).unwrap()
     }
 }
 
