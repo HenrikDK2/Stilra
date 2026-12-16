@@ -21,7 +21,12 @@ stilra-os = { workspace = true, optional = true }
 stilra-sys = { workspace = true, optional = true }
 
 [dev-dependencies]
+stilra-microbench.workspace = true
 stilra-test = { workspace = true }
+
+[[bench]]
+name = "tiff"
+harness = false
 
 [[example]]
 name = "wallpaper-kernels"
