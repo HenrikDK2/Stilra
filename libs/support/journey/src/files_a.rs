@@ -55,9 +55,11 @@ fn viewer_path(journey: &Journey) -> String {
     format!("{}:{path}", bin.display())
 }
 
-/// Creates `names` as one-byte files in a new folder `name` under HOME.
+/// Creates `names` as one-byte files in a new folder `name` under HOME, replacing a
+/// folder an earlier step of a merged case left there.
 pub fn folder(journey: &Journey, name: &str, names: &[String]) -> PathBuf {
     let folder = journey.home().join(name);
+    let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir(&folder).expect("fixture folder");
 
     for file in names {
@@ -99,12 +101,13 @@ fn has(log: &[u8], needle: &[u8]) -> bool {
 }
 
 thread_local! {
-    /// Bytes of the (single) app's log already consumed by [`listed`].
-    static CONSUMED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The app whose log [`listed`] last consumed, and the bytes of it consumed; a
+    /// different app (a later step of a merged case) starts from its own beginning.
+    static CONSUMED: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
 }
 
 /// Waits until the app listed `path` with `count` items and presented it, in the log
-/// after what an earlier call consumed (one app per case).
+/// after what an earlier call consumed (per app).
 pub fn listed(journey: &mut Journey, app: usize, path: &Path, count: usize) {
     consume(journey, app, path, &format!("files-listed n={count} "));
 }
@@ -118,7 +121,8 @@ fn consume(journey: &mut Journey, app: usize, path: &Path, entry: &str) {
     let path = format!("path={:?}", path.to_str().expect("utf-8"));
     journey.until(&format!("Files to list {path} ({entry})"), |j| {
         let log = j.app(app).log_bytes();
-        let from = CONSUMED.get().min(log.len());
+        let (last, consumed) = CONSUMED.get();
+        let from = if last == app { consumed.min(log.len()) } else { 0 };
         let text = String::from_utf8_lossy(&log[from..]).into_owned();
         let mut offset = 0;
         let mut found = false;
@@ -129,7 +133,7 @@ fn consume(journey: &mut Journey, app: usize, path: &Path, entry: &str) {
             if !found {
                 found = line.starts_with(entry) && line.contains(&path);
             } else if line.starts_with("files-presented") {
-                CONSUMED.set(from + offset);
+                CONSUMED.set((app, from + offset));
 
                 return true;
             }

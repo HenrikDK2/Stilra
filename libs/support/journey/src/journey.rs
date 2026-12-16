@@ -233,6 +233,20 @@ impl Journey {
         true
     }
 
+    /// Presses `combo` (the apps' close shortcut) and waits until every app still
+    /// running has exited cleanly, so a merged case starts its next step on a bare
+    /// compositor.
+    pub fn close_apps(&mut self, combo: &str) {
+        self.key(combo);
+
+        for index in 0..self.apps.len() {
+            if !self.apps[index].retired {
+                let name = self.apps[index].name.clone();
+                assert!(self.until_exit(index), "{name} exits cleanly on {combo}");
+            }
+        }
+    }
+
     /// Waits until app `index` exits; returns whether it exited successfully.
     pub fn until_exit(&mut self, index: usize) -> bool {
         let name = self.apps[index].name.clone();

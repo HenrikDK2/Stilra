@@ -87,7 +87,7 @@ impl<'a> FilesFixture<'a> {
 
     /// Wait for the Files surface. Directory readiness remains a separate condition.
     pub fn launch(self, journey: &mut Journey, folder: &Path) -> RunningFiles {
-        CONSUMED.set(0);
+        CONSUMED.set((0, 0));
         let config = journey.home().join("files-journey.conf");
         std::fs::write(&config, self.source()).expect("Files config");
         let args = [
