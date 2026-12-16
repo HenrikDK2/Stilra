@@ -2,15 +2,15 @@
 # Offline readiness check. May also run before Just is installed.
 set -eu
 export RUSTUP_AUTO_INSTALL=0
-root=$(cd "$(dirname "$0")/../.." && pwd)
+root=$(cd "$(dirname "$0")/../../.." && pwd)
 cd "$root"
 task=${1-all}
 if (( $# > 1 )) || [[ ! $task =~ ^(all|docs|journey|nix)$ ]]; then
-    echo "usage: scripts/dev/doctor [docs|journey|nix]" >&2
+    echo "usage: tools/scripts/dev/doctor [docs|journey|nix]" >&2
     exit 2
 fi
 if [[ $task != nix ]] && ! command -v nix >/dev/null && [[ -d ${STILRA_CLOUD_TOOLS:-/workspace/.stilra-tools} ]]; then
-    source scripts/dev/cloud-env
+    source tools/scripts/dev/cloud-env
     echo "Native cloud build (Nix gates unavailable)"
 fi
 failed=0
@@ -66,7 +66,7 @@ if [[ $task == all && -n ${just_root:-} ]]; then
     [[ -d ${JOURNEY_FONTS:-} ]] || echo "Gate dependency missing  JOURNEY_FONTS"
     check "Lavapipe library" python3 -c 'import ctypes; ctypes.CDLL("libvulkan_lvp.so")'
     check "Lavapipe manifest" test -r "${native:-}/usr/share/vulkan/icd.d/lvp_icd.json"
-    if scripts/dev/cloud-packages guest --check >/dev/null; then echo 'Guest packages cached'
+    if tools/scripts/dev/cloud-packages guest --check >/dev/null; then echo 'Guest packages cached'
     else echo 'Guest packages cold (agent-guest downloads on demand)'; fi
 fi
 if [[ $task == journey && $failed != 0 ]]; then

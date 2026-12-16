@@ -29,7 +29,7 @@ def locked(directory):
 class Probe:
     def __init__(self, root, target, state, fixture):
         namespace = runpy.run_path(
-            str(Path(root) / "scripts/dev/lib/launcher_cache.py")
+            str(Path(root) / "tools/scripts/dev/lib/launcher_cache.py")
         )
         self.main = namespace["main"]
         self.globals = self.main.__globals__
@@ -62,7 +62,7 @@ class Probe:
         self.inputs.current = self.checked
         self.inputs.read_json = lambda _path: self.saved
         sys.argv = [
-            str(Path(root) / "scripts/dev/lib/launcher_cache.py"),
+            str(Path(root) / "tools/scripts/dev/lib/launcher_cache.py"),
             root,
             "stilra-dev",
         ]

@@ -60,7 +60,7 @@ fn launch(
         assert!(
             std::path::Path::new("/etc/stilra/headless-fixtures").is_file(),
             "environment gap: no /etc/stilra/headless-fixtures marker; run through \
-             `scripts/dev/sandbox env cargo flow-test ...` (or `just test-crates`)"
+             `tools/scripts/dev/sandbox env cargo flow-test ...` (or `just test-crates`)"
         );
         env.push(("STILRA_KEYRING_ANY_CALLER", "1"));
     }

@@ -28,7 +28,7 @@ fn ruff(args: &[&str], files: &[String]) -> Result<()> {
 
 pub fn check() -> Result<()> {
     let files: Vec<String> = sources::source_files(&crate::common::git::working_files(&[
-        "scripts", "packages", "libs", "tools",
+        "packages", "libs", "tools",
     ])?)
     .into_iter()
     .filter(|name| !name.ends_with(".rs"))

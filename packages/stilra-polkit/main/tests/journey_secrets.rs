@@ -5,7 +5,7 @@
 //! cancellation, and a prompt without a keyring. Output scale 1.15, as in the Python case.
 //!
 //! OpenVPN prompts are not covered: the agent finds `nm-openvpn-auth-dialog` only through
-//! the build-time `STILRA_OPENVPN_AUTH_DIALOG`, which `scripts/dev/sandbox` does not pass,
+//! the build-time `STILRA_OPENVPN_AUTH_DIALOG`, which `tools/scripts/dev/sandbox` does not pass,
 //! so every OpenVPN request here answers NoSecrets. The agent's keyring prompter child
 //! inherits the fixture's WAYLAND_SOCKET and keeps a closed prompt mapped until both exit,
 //! so the prompt is checked gone after the agent stops.

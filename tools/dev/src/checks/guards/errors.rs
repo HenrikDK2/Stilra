@@ -1,7 +1,7 @@
 //! Error convention: public functions of product crates do not return `Result<_, String>`.
 //! `io::Result` at I/O edges, typed enums where callers match; `String` only for command-line
 //! argument parsing. Existing offenders are counted per file in
-//! scripts/checks/baselines/error-result-baseline; a count may only go down.
+//! tools/scripts/checks/baselines/error-result-baseline; a count may only go down.
 
 use super::{is_product, rust_sources};
 use crate::common::rx::re;
@@ -9,7 +9,7 @@ use crate::common::{Result, repo};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-const BASELINE: &str = "scripts/checks/baselines/error-result-baseline";
+const BASELINE: &str = "tools/scripts/checks/baselines/error-result-baseline";
 
 fn count_offenders(text: &str) -> usize {
     if !text.contains("String>") {

@@ -264,9 +264,13 @@ fn ignored_build_outputs_do_not_require_documentation() {
 
 #[test]
 fn build_configuration_and_product_assets_require_documentation() {
-    for (index, path) in ["Cargo.toml", "scripts/dev/custom", "packages/demo/icon.png"]
-        .into_iter()
-        .enumerate()
+    for (index, path) in [
+        "Cargo.toml",
+        "tools/scripts/dev/custom",
+        "packages/demo/icon.png",
+    ]
+    .into_iter()
+    .enumerate()
     {
         let repo = Repo::new("main", &format!("config-{index}"));
         repo.write(path, "changed\n");

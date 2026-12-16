@@ -28,13 +28,13 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Build unit test binaries
-        shell: python3 scripts/dev/run --tee ci-flaky-build-unit-tests -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-flaky-build-unit-tests -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c cargo nextest run --locked \
             --cargo-profile flow --features stilra-sys/test-switches --workspace \
             --lib --tests -E 'not binary(~journey_)' --no-run
       - name: Run unit tests five times
-        shell: python3 scripts/dev/run --tee ci-flaky-run-unit-tests -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-flaky-run-unit-tests -- bash --noprofile --norc -euo pipefail {0}
         run: |
           mkdir -p "$RUNNER_TEMP/flaky"
           for run in 1 2 3 4 5; do
@@ -49,7 +49,7 @@ jobs:
           done
       - name: Summarize tests that failed in some runs
         if: always()
-        shell: python3 scripts/dev/run --tee ci-flaky-summarize -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-flaky-summarize -- bash --noprofile --norc -euo pipefail {0}
         run: |
           python3 - <<'PY'
           import collections, os, pathlib, re, sys

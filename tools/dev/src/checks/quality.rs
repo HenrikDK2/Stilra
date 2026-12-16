@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
 
-const BASELINE: &str = "scripts/checks/baselines/quality-baseline";
+const BASELINE: &str = "tools/scripts/checks/baselines/quality-baseline";
 
 pub type Issue = (&'static str, usize);
 
@@ -35,12 +35,10 @@ fn inspect(path: &str) -> Result<Vec<Issue>> {
 }
 
 pub fn rust_sources() -> Result<Vec<String>> {
-    Ok(
-        git::working_files(&["packages", "libs", "scripts", "tools"])?
-            .into_iter()
-            .filter(|name| name.ends_with(".rs") && Path::new(name).is_file())
-            .collect(),
-    )
+    Ok(git::working_files(&["packages", "libs", "tools"])?
+        .into_iter()
+        .filter(|name| name.ends_with(".rs") && Path::new(name).is_file())
+        .collect())
 }
 
 fn read_baseline() -> Result<BTreeMap<(String, String), usize>> {

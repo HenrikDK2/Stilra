@@ -31,7 +31,7 @@ const ENV_PREFIXES: [&str; 15] = [
     "GATE_CPU_SPLIT",
 ];
 
-pub const LINT_COMMAND: [&str; 3] = ["scripts/dev/stilra-dev", "lint", "lint"];
+pub const LINT_COMMAND: [&str; 3] = ["tools/scripts/dev/stilra-dev", "lint", "lint"];
 
 fn git(args: &[&str]) -> Option<String> {
     let out = Command::new("git").args(args).output().ok()?;

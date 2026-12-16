@@ -27,14 +27,14 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Install pinned tooling compiler
-        shell: python3 scripts/dev/run --tee ci-install-pinned-tooling-compiler -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-install-pinned-tooling-compiler -- bash --noprofile --norc -euo pipefail {0}
         run: |
           version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
           test -n "$version"
           rustup toolchain install "$version" --profile minimal --component rustfmt --component clippy
           rustup default "$version"
       - name: Install pinned recipe runner
-        shell: python3 scripts/dev/run --tee ci-install-pinned-recipe-runner -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-install-pinned-recipe-runner -- bash --noprofile --norc -euo pipefail {0}
         run: |
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/just.tar.gz" \
             https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
@@ -43,10 +43,10 @@ jobs:
           tar -xzf "$RUNNER_TEMP/just.tar.gz" -C "$RUNNER_TEMP/stilra-tools" just
           printf '%s\n' "$RUNNER_TEMP/stilra-tools" >> "$GITHUB_PATH"
       - name: Verify tooling and agent contracts
-        shell: python3 scripts/dev/run --tee ci-verify-tooling-and-agent-contracts -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-tooling-and-agent-contracts -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          python3 scripts/checks/review_size_test.py
-          python3 scripts/checks/opt_verify_test.py
+          python3 tools/scripts/checks/review_size_test.py
+          python3 tools/scripts/checks/opt_verify_test.py
           cargo test --locked -p stilra-tool-common
           cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy --test run_metrics --test cargo_runs --test gate_cache
           cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress:: micro::
@@ -67,18 +67,18 @@ jobs:
       - name: Crate size report (non-blocking)
         if: always()
         continue-on-error: true
-        shell: python3 scripts/dev/run --tee ci-crate-line-report -- bash --noprofile --norc -uo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-crate-line-report -- bash --noprofile --norc -uo pipefail {0}
         run: |
           # Base tree at the PR base SHA; the head binary counts both trees.
           git worktree add --detach "$RUNNER_TEMP/base-tree" "$STILRA_BASE_SHA"
-          python3 scripts/checks/crate-line-report.py .target/debug/stilra-dev "$RUNNER_TEMP/base-tree"
+          python3 tools/scripts/checks/crate-line-report.py .target/debug/stilra-dev "$RUNNER_TEMP/base-tree"
       - name: Actions cache usage report (non-blocking)
         if: always()
         continue-on-error: true
-        shell: python3 scripts/dev/run --tee ci-actions-cache-report -- bash --noprofile --norc -uo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-actions-cache-report -- bash --noprofile --norc -uo pipefail {0}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/checks/actions-cache-report.py
+        run: python3 tools/scripts/checks/actions-cache-report.py
       - name: Preserve command costs
         if: always()
         uses: ./.github/actions/command-costs

@@ -14,10 +14,10 @@ proxy CA that sandboxed fetchers do not trust. This script:
 Run once per container before the first `nix develop`. Idempotent; a
 no-op on hosts without the proxy CA. Usage:
 
-    scripts/dev/cloud-nix-prep [installable]   # default: the dev shell
-    scripts/dev/cloud-nix-prep --configure-only  # only write nix.conf (boot, CA not there yet)
+    tools/scripts/dev/cloud-nix-prep [installable]   # default: the dev shell
+    tools/scripts/dev/cloud-nix-prep --configure-only  # only write nix.conf (boot, CA not there yet)
 
-`scripts/dev/dev` runs this automatically when Nix fails to download.
+`tools/scripts/dev/dev` runs this automatically when Nix fails to download.
 """
 
 import json
@@ -51,7 +51,7 @@ extra-sandbox-paths = {CA}
 extra-experimental-features = configurable-impure-env
 impure-env = NIX_GIT_SSL_CAINFO={CA} NIX_SSL_CERT_FILE={CA}
 """
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 STAMP = ROOT / ".target/dev-env/cloud-nix-prep.stamp"
 
 

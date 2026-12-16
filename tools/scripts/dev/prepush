@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Fast pre-push checks for changed paths only: rustfmt (content-hash cached, scripts/dev/fmt-check), line limit, ruff (check, format, import order) on changed Python,
+# Fast pre-push checks for changed paths only: rustfmt (content-hash cached, tools/scripts/dev/fmt-check), line limit, ruff (check, format, import order) on changed Python,
 # clippy -D warnings on affected crates, stilra-dev tests when tools/dev or tools/common changed, docs when changed.
 set -euo pipefail
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$root"
 
 base=$(git merge-base HEAD origin/dev 2>/dev/null || echo origin/dev)
@@ -15,7 +15,7 @@ changed=$({
 mapfile -t python < <(grep -E '\.py$' <<<"$changed" || true)
 docs=$(grep -E '\.md$' <<<"$changed" || true)
 
-scripts/dev/fmt-check
+tools/scripts/dev/fmt-check
 just tool check-lines
 
 if ((${#python[@]})); then
@@ -27,7 +27,7 @@ fi
 mapfile -t rust < <(grep -E '\.rs$|(^|/)Cargo\.toml$' <<<"$changed" || true)
 if ((${#rust[@]})); then
   # Crates from `just affected PATH...` (owners, include readers, reverse dependents; owners only for global inputs).
-  args=$(scripts/dev/stilra-dev affected "${rust[@]}" | sed -n 's/^just test-crates //p')
+  args=$(tools/scripts/dev/stilra-dev affected "${rust[@]}" | sed -n 's/^just test-crates //p')
   if [[ -n $args ]]; then
     read -r -a packages <<<"$args"
     cargo clippy --quiet --locked "${packages[@]}" --all-targets -- -D warnings

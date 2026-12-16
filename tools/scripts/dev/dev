@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run a command inside the Nix dev shell without evaluating the flake per call.
 #
-#     scripts/dev/dev just doctor
-#     scripts/dev/dev cargo flow-test --locked -p stilra-wm
+#     tools/scripts/dev/dev just doctor
+#     tools/scripts/dev/dev cargo flow-test --locked -p stilra-wm
 #
 # The first call (or any call after flake.nix, flake.lock, nix/ or the shell's
 # scripts change) runs `nix print-dev-env` once into .target/dev-env/<key>.sh,
@@ -12,11 +12,11 @@
 set -euo pipefail
 
 stilra_env_origin=$PWD
-root=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+root=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 
 # Already in the shell (nix develop, direnv, or this wrapper): just run.
 if [ -n "${STILRA_DEV_ENV:-}" ] && [ "$#" -gt 0 ]; then
-  source "$root/scripts/dev/shared-cache"
+  source "$root/tools/scripts/dev/shared-cache"
   exec "$@"
 fi
 
@@ -25,18 +25,18 @@ if ! command -v nix >/dev/null; then
     echo 'Nix missing. For native cloud builds set STILRA_CLOUD_TOOLS to the Rust tools directory.' >&2
     exit 1
   fi
-  source "$root/scripts/dev/cloud-env"
-  if [[ $# = 0 ]]; then echo "$root/scripts/dev/cloud-env"; exit 0; fi
+  source "$root/tools/scripts/dev/cloud-env"
+  if [[ $# = 0 ]]; then echo "$root/tools/scripts/dev/cloud-env"; exit 0; fi
   if ! command -v "$1" >/dev/null; then
-    echo "$1 missing. Run scripts/dev/cloud-setup or scripts/dev/doctor." >&2
+    echo "$1 missing. Run tools/scripts/dev/cloud-setup or tools/scripts/dev/doctor." >&2
     exit 127
   fi
-  source "$root/scripts/dev/shared-cache"
+  source "$root/tools/scripts/dev/shared-cache"
   exec "$@"
 fi
 
 stilra_env_flock=$(type -P flock) || {
-  echo 'scripts/dev/dev: flock is required for environment preparation' >&2
+  echo 'tools/scripts/dev/dev: flock is required for environment preparation' >&2
   exit 127
 }
 stilra_env_flock=$(realpath -e -- "$stilra_env_flock")
@@ -89,7 +89,7 @@ stilra_env_pid=
 stilra_env_links() {
   local path=$1 depth=${2:-0} prefix= part rest target
   if ((depth >= 40)); then
-    printf 'scripts/dev/dev: cyclic or excessive input symlink: %s\n' "$path" >&2
+    printf 'tools/scripts/dev/dev: cyclic or excessive input symlink: %s\n' "$path" >&2
     return 1
   fi
   [[ $path = /* ]] || path=$root/$path
@@ -118,7 +118,7 @@ stilra_env_inputs() {
     elif [[ -d $path ]]; then
       printf 'directory\0%s\0' "$path" || return
     else
-      printf 'scripts/dev/dev: unsupported or unreadable input: %s\n' "$path" >&2
+      printf 'tools/scripts/dev/dev: unsupported or unreadable input: %s\n' "$path" >&2
       return 1
     fi
   done || return
@@ -128,14 +128,14 @@ stilra_env_inputs() {
 
 stilra_env_key() {
   local path
-  for path in flake.nix flake.lock scripts/dev/mold-linker; do
+  for path in flake.nix flake.lock tools/scripts/dev/mold-linker; do
     if [[ ! -f $path ]]; then
-      printf 'scripts/dev/dev: required input is not a regular file: %s\n' "$path" >&2
+      printf 'tools/scripts/dev/dev: required input is not a regular file: %s\n' "$path" >&2
       return 1
     fi
   done
   { printf 'stilra-dev-env-v3\0root\0%s\0' "$root" || return
-    stilra_env_inputs flake.nix flake.lock scripts/dev/mold-linker nix || return
+    stilra_env_inputs flake.nix flake.lock tools/scripts/dev/mold-linker nix || return
   } | sha256sum | cut -c1-16
 }
 
@@ -178,7 +178,7 @@ while :; do
       stilra_env_clear_attempt
       ((stilra_env_changes += 1))
       if [ "$stilra_env_changes" -gt 1 ]; then
-        echo 'scripts/dev/dev: Nix inputs keep changing; retry when the checkout is stable' >&2
+        echo 'tools/scripts/dev/dev: Nix inputs keep changing; retry when the checkout is stable' >&2
         exit 1
       fi
       continue
@@ -198,10 +198,10 @@ while :; do
   if grep -qE 'HTTP error 40[0-9]|unable to download|Could not resolve' .target/logs/dev-env.log; then
     if [ -z "$stilra_env_prepped" ]; then
       stilra_env_prepped=1
-      echo "scripts/dev/dev: nix cannot download inputs; running cloud-nix-prep (log .target/logs/cloud-nix-prep.log), then retrying once" >&2
+      echo "tools/scripts/dev/dev: nix cannot download inputs; running cloud-nix-prep (log .target/logs/cloud-nix-prep.log), then retrying once" >&2
       (
         exec {stilra_env_lock}>&-
-        exec "${STILRA_NIX_PREP:-$root/scripts/dev/cloud-nix-prep}"
+        exec "${STILRA_NIX_PREP:-$root/tools/scripts/dev/cloud-nix-prep}"
       ) <&0 >.target/logs/cloud-nix-prep.log 2>&1 &
       stilra_env_pid=$!
       if wait "$stilra_env_pid"; then
@@ -211,10 +211,10 @@ while :; do
       stilra_env_pid=
       tail -n 4 .target/logs/cloud-nix-prep.log | cut -c1-300 >&2
     fi
-    echo "scripts/dev/dev: nix cannot download inputs; inspect .target/logs/dev-env.log and .target/logs/cloud-nix-prep.log" >&2
+    echo "tools/scripts/dev/dev: nix cannot download inputs; inspect .target/logs/dev-env.log and .target/logs/cloud-nix-prep.log" >&2
     exit 1
   fi
-  echo "scripts/dev/dev: nix print-dev-env failed (log .target/logs/dev-env.log); falling back to nix develop" >&2
+  echo "tools/scripts/dev/dev: nix print-dev-env failed (log .target/logs/dev-env.log); falling back to nix develop" >&2
   [ "$#" -gt 0 ] || exit 1
   stilra_env_unlock
   cd "$stilra_env_origin"
@@ -240,6 +240,6 @@ if [[ -n ${NIX_BUILD_TOP:-} && ${NIX_BUILD_TOP##*/} = nix-shell.* ]]; then
   export TEMP=$TMPDIR TEMPDIR=$TMPDIR
   rmdir "$stale" 2>/dev/null || true
 fi
-source "$root/scripts/dev/shared-cache"
+source "$root/tools/scripts/dev/shared-cache"
 cd "$stilra_env_origin"
 exec "$@"

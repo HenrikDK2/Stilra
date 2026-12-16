@@ -14,7 +14,7 @@ Write `tests/journey_*.rs` ([launcher](../../packages/stilra-launcher/main/tests
 - Booted journeys and `just session` screenshots use the default config plus the standard wallpaper ([config](../../tools/fixtures/standard-config)); cases add only functional settings, never appearance.
 - Use [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs); never copy them.
 
-Run only in the sandbox: `just test-crates -p CRATE -- NAME`, or `scripts/dev/sandbox env cargo nextest run --cargo-profile flow --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. Plain `cargo test` collides on `XDG_RUNTIME_DIR`.
+Run only in the sandbox: `just test-crates -p CRATE -- NAME`, or `tools/scripts/dev/sandbox env cargo nextest run --cargo-profile flow --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. Plain `cargo test` collides on `XDG_RUNTIME_DIR`.
 
 - The sandbox clears its environment; pass extra variables as `env` arguments. Fixture variables need `/etc/stilra/headless-fixtures`, which the sandbox provides.
 - Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'` and `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`.
@@ -33,4 +33,4 @@ KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` prove
 
 ## Hardware
 
-Headless tests cannot prove GPU, display or input behavior; live KMS supports one display. Configure [NixOS](../usage/nix.md), then run [`scripts/dev/tty-check`](../../scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT with no graphical session, SysRq (`kernel.sysrq=1`), SSH and a confirmed login from another device. Recovery: `loginctl terminate-session ID` from another TTY or SSH. Checklist: [hardware checks](hardware-checks.md).
+Headless tests cannot prove GPU, display or input behavior; live KMS supports one display. Configure [NixOS](../usage/nix.md), then run [`tools/scripts/dev/tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT with no graphical session, SysRq (`kernel.sysrq=1`), SSH and a confirmed login from another device. Recovery: `loginctl terminate-session ID` from another TTY or SSH. Checklist: [hardware checks](hardware-checks.md).

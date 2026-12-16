@@ -12,7 +12,7 @@
 //! An unmet precondition is recorded as SKIPPED, never as a pass: one
 //! `journey-skip: <case>: needs <capability>: <reason>` line on stderr and, when
 //! `STILRA_JOURNEY_SKIPS` names a file, one JSON line appended to it. CI summaries
-//! count those lines separately (`scripts/checks/journey_skips.py`).
+//! count those lines separately (`tools/scripts/checks/journey_skips.py`).
 //!
 //! Under CI (`CI` set) a precondition the CI image is declared to provide
 //! ([`CI_PROVIDES`], or the comma list in `STILRA_CI_PROVIDES`) must hold: its skip

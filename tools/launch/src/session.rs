@@ -1,4 +1,4 @@
-//! `stilra-launch session`: operate one private headless wm (port of `scripts/dev/session`).
+//! `stilra-launch session`: operate one private headless wm (port of `tools/scripts/dev/session`).
 //!
 //! Without pidfds the process is identified by pid plus its /proc start token, checked before
 //! every signal. `WM_SESSION_DIR` selects another session.

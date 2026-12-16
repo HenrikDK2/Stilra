@@ -54,7 +54,7 @@ class Cache(EnvironmentCase):
         self.assertEqual(self.count("print-dev-env"), 1)
 
     def test_missing_required_input_stops_preparation(self):
-        (self.root / "scripts/dev/mold-linker").unlink()
+        (self.root / "tools/scripts/dev/mold-linker").unlink()
         result = self.invoke()
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.count("print-dev-env"), 0)
@@ -63,14 +63,14 @@ class Cache(EnvironmentCase):
     def test_distinct_worktrees_do_not_reuse_a_shared_cache(self):
         other = self.root / "other-checkout"
         other.mkdir()
-        for directory in ("scripts", "nix"):
+        for directory in ("tools", "nix"):
             shutil.copytree(self.root / directory, other / directory)
         for name in ("flake.nix", "flake.lock"):
             shutil.copy2(self.root / name, other / name)
         (self.root / ".target").mkdir()
         (other / ".target").symlink_to(self.root / ".target", target_is_directory=True)
         first = self.success()
-        second = self.success(script=other / "scripts/dev/dev")
+        second = self.success(script=other / "tools/scripts/dev/dev")
         self.assertNotEqual(Path(first).name, Path(second).name)
         self.assertEqual(self.count("print-dev-env"), 2)
 
@@ -78,10 +78,10 @@ class Cache(EnvironmentCase):
         alias = self.root / "alias"
         alias.symlink_to(self.root, target_is_directory=True)
         first = self.success()
-        self.assertEqual(self.success(script=alias / "scripts/dev/dev"), first)
+        self.assertEqual(self.success(script=alias / "tools/scripts/dev/dev"), first)
         self.assertEqual(self.count("print-dev-env"), 1)
         self.assertEqual(
-            self.success(CWD_COMMAND, script=alias / "scripts/dev/dev"),
+            self.success(CWD_COMMAND, script=alias / "tools/scripts/dev/dev"),
             str(self.origin),
         )
 

@@ -44,7 +44,7 @@ def words(segment):
         if (
             ASSIGN.match(t)
             or t in WRAPPERS
-            or t.endswith("scripts/dev/dev")
+            or t.endswith("tools/scripts/dev/dev")
             or t == "dev"
         ):
             toks = toks[1:]

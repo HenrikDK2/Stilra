@@ -45,9 +45,11 @@ def check(hidden=False, failure=""):
     with tempfile.TemporaryDirectory() as name:
         root = Path(name)
         executable(root / "bin/cargo", COMMAND)
-        executable(root / "scripts/dev/sandbox", COMMAND)
-        shutil.copyfile(REPOSITORY / "scripts/dev/run", root / "scripts/dev/run")
-        (root / "scripts/dev/run").chmod(0o700)
+        executable(root / "tools/scripts/dev/sandbox", COMMAND)
+        shutil.copyfile(
+            REPOSITORY / "tools/scripts/dev/run", root / "tools/scripts/dev/run"
+        )
+        (root / "tools/scripts/dev/run").chmod(0o700)
         args = (
             ["--hidden-workspace"]
             if hidden

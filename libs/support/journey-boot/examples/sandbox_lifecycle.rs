@@ -1,4 +1,4 @@
-//! Host-only lifecycle checks: run outside scripts/dev/sandbox, inside the Nix shell.
+//! Host-only lifecycle checks: run outside tools/scripts/dev/sandbox, inside the Nix shell.
 //! This executable is also the controlled agent inside each real Bubblewrap namespace.
 
 use std::fs;

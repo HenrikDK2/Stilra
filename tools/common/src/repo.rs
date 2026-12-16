@@ -21,7 +21,7 @@ const AGENT_ENTRY_POINTS: &[&str] = &[
     ".claude/settings.json",
 ];
 const ROOT_DIRS: &[&str] = &[
-    ".cargo", ".github", "docs", "libs", "nix", "packages", "scripts", "tools",
+    ".cargo", ".github", "docs", "libs", "nix", "packages", "tools",
 ];
 
 /// Keep tracked files under their owning directory, except tool-discovered root entry points.
@@ -102,7 +102,7 @@ mod tests {
             "tools/bench/src/main.rs",
             "packages/stilra-wm/main/Cargo.toml",
             "libs/toolkit/ui/Cargo.toml",
-            "scripts/dev/dev",
+            "tools/scripts/dev/dev",
         ] {
             assert!(layout_problem(name).is_none(), "{name}");
         }

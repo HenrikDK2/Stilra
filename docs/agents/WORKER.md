@@ -7,7 +7,7 @@ Stay within delegated scope. Never contact users, delegate or accept submissions
 Lead prompts name only the task and the verify command. Assume, unless told otherwise:
 
 - Worktree `/home/user/w/<name>` from `origin/dev`; reuse a warm `/home/user/w/warm-N` (keeps `.target`, sccache on) for sequential tasks. Delete `.target` only when disk is low.
-- `scripts/dev/dev` with `CARGO_BUILD_JOBS=2` and `CARGO_INCREMENTAL=0`.
+- `tools/scripts/dev/dev` with `CARGO_BUILD_JOBS=2` and `CARGO_INCREMENTAL=0`.
 - Startup read: `just agent-context worker --area general`, then `just layout`, `just layout --tests`, `just ctx outline|show` and `just affected`. Avoid broad greps or doc reads.
 - Before every push run `just prepush`. Clean rebases touching no queued crate: push yourself (`git push origin HEAD:dev`, fast-forward only; never force-push). Stacked or conflicting increments: SendMessage the integrator directly and report PUSHED or QUEUED to the lead. The lead does not relay.
 - Commit trailers given by the session.

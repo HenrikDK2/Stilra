@@ -64,7 +64,7 @@ pub fn indexable(path: &str) -> bool {
 
     SOURCE_SUFFIXES.contains(&suffix)
         || name == ".justfile"
-        || (suffix.is_empty() && path.starts_with("scripts/"))
+        || (suffix.is_empty() && path.starts_with("tools/scripts/"))
 }
 
 /// `[A-Za-z_][A-Za-z0-9_]{2,}` words of TEXT.
@@ -315,7 +315,9 @@ mod tests {
 
     #[test]
     fn indexable_paths() {
-        assert!(indexable("scripts/dev/ctx") && indexable("a/b.rs") && indexable(".justfile"));
+        assert!(
+            indexable("tools/scripts/dev/ctx") && indexable("a/b.rs") && indexable(".justfile")
+        );
         assert!(!indexable("Cargo.lock") && !indexable("assets/logo.png"));
     }
 

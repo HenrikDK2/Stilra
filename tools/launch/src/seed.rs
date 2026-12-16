@@ -1,5 +1,5 @@
 //! `stilra-dev seed-target`: seed an empty worktree `.target` from other local Cargo build caches
-//! (port of `scripts/dev/seed-target.py`). Failures only skip the seed; they never fail the shell.
+//! (port of `tools/scripts/dev/seed-target.py`). Failures only skip the seed; they never fail the shell.
 
 use crate::seed_dep_info::{Res, mtime_ns, resolve, set_times};
 use crate::seed_donor::{Context, Packages, copy_donor};

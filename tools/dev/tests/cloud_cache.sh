@@ -5,20 +5,20 @@ repo=$(cd "$(dirname "$0")/../../.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
-mkdir -p scripts/dev nix .cargo
-cp "$repo"/scripts/dev/{cloud-env,mold-linker} scripts/dev/
+mkdir -p tools/scripts/dev nix .cargo
+cp "$repo"/tools/scripts/dev/{cloud-env,mold-linker} tools/scripts/dev/
 cp "$repo"/nix/rust-toolchain.toml nix/
 touch Cargo.lock .cargo/config.toml
-cat >scripts/dev/cloud-packages <<'SH'
+cat >tools/scripts/dev/cloud-packages <<'SH'
 #!/bin/sh
 [ "$*" = "native --check" ] || touch unexpected-download
 exit 1
 SH
-chmod +x scripts/dev/cloud-packages
+chmod +x tools/scripts/dev/cloud-packages
 export STILRA_CLOUD_CACHE="$tmp/cache with spaces" STILRA_CLOUD_TOOLS="$tmp/tools"
 unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR CARGO_BUILD_BUILD_DIR WM_COLD_TARGET
 build_dir() (
-    source scripts/dev/cloud-env
+    source tools/scripts/dev/cloud-env
     printf '%s' "${CARGO_BUILD_BUILD_DIR:-}"
 )
 first=$(build_dir)

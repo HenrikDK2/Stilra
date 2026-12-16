@@ -22,10 +22,16 @@ class EnvironmentCase(LaunchCase):
         super().setUp()
         self.write("flake.nix", "fixture flake\n")
         self.write("flake.lock", "fixture lock\n")
-        self.write("scripts/dev/mold-linker", "fixture linker\n")
+        self.write("tools/scripts/dev/mold-linker", "fixture linker\n")
         self.write("nix/a.nix", "1")
         self.write("nix/b.nix", "23")
-        shutil.copy2(REPO / "scripts/dev/dev", self.root / "scripts/dev/dev")
+        shutil.copy2(
+            REPO / "tools/scripts/dev/dev", self.root / "tools/scripts/dev/dev"
+        )
+        shutil.copy2(
+            REPO / "tools/scripts/dev/shared-cache",
+            self.root / "tools/scripts/dev/shared-cache",
+        )
         (self.root / "bin").mkdir()
         for name in ("nix", "prep"):
             (self.root / "bin" / name).symlink_to(HERE / "fake_nix.py")
@@ -50,7 +56,7 @@ class EnvironmentCase(LaunchCase):
 
     def start(self, args=(), mode="normal", script=None, **extra):
         return self.spawn(
-            [str(script or self.root / "scripts/dev/dev"), *args],
+            [str(script or self.root / "tools/scripts/dev/dev"), *args],
             cwd=self.origin,
             env=self.environment(mode, **extra),
         )

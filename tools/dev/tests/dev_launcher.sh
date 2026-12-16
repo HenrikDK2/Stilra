@@ -29,20 +29,20 @@ with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary
                    if not key.startswith(("CARGO_", "RUSTC", "RUSTFLAGS", "STILRA_"))}
     if "CARGO_HOME" in os.environ:
         environment["CARGO_HOME"] = os.environ["CARGO_HOME"]
-    # Hosts whose default rustup toolchain is not the pin (cloud containers) select it as scripts/dev/cloud-env does.
+    # Hosts whose default rustup toolchain is not the pin (cloud containers) select it as tools/scripts/dev/cloud-env does.
     environment.update(RUSTUP_TOOLCHAIN=os.environ.get("RUSTUP_TOOLCHAIN") or (source / "nix/rust-toolchain.toml").read_text().split('channel = "')[1].split('"')[0], PATH=str(proxy) + os.pathsep + os.environ["PATH"],
                        CARGO_NET_OFFLINE="true", LAUNCHER_TEST_LOG=str(log),
                        LAUNCHER_TEST_CARGO=real_cargo)
 
     def workspace(path):
-        (path / "scripts/dev/lib").mkdir(parents=True)
+        (path / "tools/scripts/dev/lib").mkdir(parents=True)
         (path / ".cargo").mkdir()
         (path / "nix").mkdir()
         for name in ("stilra-dev", "stilra-bench", "stilra-launch", "lib/launcher_cache.py", "lib/launcher_inputs.py", "lib/launcher_graph.py", "lib/launcher_artifacts.py"):
-            shutil.copy2(source / "scripts/dev" / name, path / "scripts/dev" / name)
+            shutil.copy2(source / "tools/scripts/dev" / name, path / "tools/scripts/dev" / name)
         shutil.copy2(source / ".cargo/config.toml", path / ".cargo/config.toml")
         shutil.copy2(source / "nix/rust-toolchain.toml", path / "nix/rust-toolchain.toml")
-        (path / "Cargo.toml").write_text('[workspace]\nmembers = ["tools/*"]\nresolver = "3"\n[workspace.package]\nversion = "0.1.0"\nedition = "2024"\n[workspace.lints.rust]\nunsafe_code = "forbid"\n')
+        (path / "Cargo.toml").write_text('[workspace]\nmembers = ["tools/bench", "tools/common", "tools/dev", "tools/launch", "tools/unrelated"]\nresolver = "3"\n[workspace.package]\nversion = "0.1.0"\nedition = "2024"\n[workspace.lints.rust]\nunsafe_code = "forbid"\n')
         asset = path / "libs/platform/keymap/src/us-de.xkb"
         asset.parent.mkdir(parents=True)
         asset.write_text("keymap-one")
@@ -79,7 +79,7 @@ with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary
     def call(tool="dev", extra=None, args=(), path=root, status=0):
         log.write_text("")
         with timing.launch(tool, log, status) as measurement:
-            result = subprocess.run([str(path / "scripts/dev" / ("stilra-" + tool)), *args],
+            result = subprocess.run([str(path / "tools/scripts/dev" / ("stilra-" + tool)), *args],
                                     cwd=outside, env=environment | (extra or {}), text=True, capture_output=True)
             measurement.exit_code = result.returncode
             assert result.returncode == status, (tool, result.returncode, result.stdout, result.stderr)
@@ -249,7 +249,7 @@ with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary
     timing.group("shared-targets")
     second = base / "second root"
     second.mkdir()
-    for name in ("scripts", "tools", "libs", ".cargo", "nix"):
+    for name in ("tools", "libs", ".cargo", "nix"):
         shutil.copytree(root / name, second / name)
     for name in ("Cargo.toml", "Cargo.lock"):
         shutil.copy2(root / name, second / name)
@@ -286,7 +286,7 @@ with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary
     from concurrent.futures import ThreadPoolExecutor
     def concurrent(path):
         with timing.launch("dev", None, 0) as measurement:
-            result = subprocess.run([str(path / "scripts/dev/stilra-dev")], cwd=outside,
+            result = subprocess.run([str(path / "tools/scripts/dev/stilra-dev")], cwd=outside,
                                     env=environment | shared, text=True, capture_output=True)
             measurement.exit_code = result.returncode
             assert result.returncode == 0, result.stderr

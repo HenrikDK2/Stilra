@@ -15,7 +15,7 @@
 //! - [`greeter_login`]: greeter compositor, greetd login, session boot.
 //!
 //! Cases run from the `journey-boot` binary on the host (dev shell), not under `cargo test`:
-//! the crate test sandbox (`scripts/dev/sandbox`) drops every capability, so a nested bwrap
+//! the crate test sandbox (`tools/scripts/dev/sandbox`) drops every capability, so a nested bwrap
 //! cannot create its namespaces there.
 
 pub mod agent;

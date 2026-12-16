@@ -24,9 +24,9 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
     let repo = Repo::new("test/size", "size");
 
     for name in [
-        "scripts/checks/baselines/crate-size-caps",
-        "scripts/checks/baselines/error-result-baseline",
-        "scripts/checks/baselines/line-limit-exempt",
+        "tools/scripts/checks/baselines/crate-size-caps",
+        "tools/scripts/checks/baselines/error-result-baseline",
+        "tools/scripts/checks/baselines/line-limit-exempt",
         "libs/toolkit/image/tests/images/fixture.png",
         "packages/stilra-wallpaper/main/tests/images/fixture.png",
         "tools/fixtures/wallpaper.png",
@@ -69,7 +69,7 @@ fn quality_checks_names_without_rewriting_formatting() {
     let repo = Repo::new("test/quality", "quality");
     let path = "tools/sample/src/lib.rs";
     let compact = "fn first() {\n}\nfn second() {\n    let x = 1; let y = 2;\n}\n";
-    repo.write("scripts/checks/baselines/quality-baseline", "");
+    repo.write("tools/scripts/checks/baselines/quality-baseline", "");
     repo.write(path, compact);
     repo.commit("quality fixtures");
 
@@ -100,14 +100,14 @@ fn docs_check_keeps_plain_path_references_and_rejects_missing_targets() {
     let repo = Repo::new("test/paths", "paths");
     let path = ["docs", "asset.txt"].join("/");
     repo.write(&path, "asset");
-    repo.write("scripts/tool", &path);
+    repo.write("tools/scripts/tool", &path);
     repo.commit("plain path fixture");
     assert_eq!(check(&repo, &["check-docs"]).code, 0);
 
-    repo.write("scripts/tool", &format!("{path}\n{path}missing"));
+    repo.write("tools/scripts/tool", &format!("{path}\n{path}missing"));
     let run = check(&repo, &["check-docs"]);
     assert_ne!(run.code, 0);
-    assert!(run.stderr.contains("scripts/tool"));
+    assert!(run.stderr.contains("tools/scripts/tool"));
 }
 
 #[test]

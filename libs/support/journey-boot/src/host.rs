@@ -54,9 +54,9 @@ impl Host {
             .filter(|entry| entry.starts_with("/nix/store/"))
             .collect::<Vec<_>>()
             .join(":");
-        let mesa = var("WM_APPS_MESA")
-            .map(PathBuf::from)
-            .ok_or_else(|| io::Error::other("WM_APPS_MESA unset: run inside scripts/dev/dev"))?;
+        let mesa = var("WM_APPS_MESA").map(PathBuf::from).ok_or_else(|| {
+            io::Error::other("WM_APPS_MESA unset: run inside tools/scripts/dev/dev")
+        })?;
         let uid = fs::metadata("/proc/self")?.uid();
         let user = var("USER")
             .and_then(|user| user.into_string().ok())

@@ -48,6 +48,6 @@ jobs:
       - name: Check Python (ruff, as the repository runs it)
         env:
           RUFF_CACHE_DIR: .target/ruff_cache
-        run: scripts/dev/stilra-dev check-python
+        run: tools/scripts/dev/stilra-dev check-python
       - name: Check docs
         run: just check-docs

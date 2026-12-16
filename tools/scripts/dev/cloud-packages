@@ -2,7 +2,7 @@
 # Private Debian 13 amd64 tools. Print the complete immutable installation path.
 set -euo pipefail
 umask 077
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 cache=${STILRA_CLOUD_CACHE:-$PWD/.target/cloud}
 [[ $cache = /* ]] || { echo 'STILRA_CLOUD_CACHE must be absolute' >&2; exit 1; }
 case ${1:-} in
@@ -15,7 +15,7 @@ esac
 [[ $(dpkg --print-architecture) = amd64 && $(cat /etc/debian_version) = 13.* ]]
 shopt -s nullglob
 sources=(/etc/apt/sources.list{,.d/*.list,.d/*.sources})
-key=$( { sha256sum scripts/dev/cloud-packages /etc/debian_version
+key=$( { sha256sum tools/scripts/dev/cloud-packages /etc/debian_version
     for file in "${sources[@]}"; do if [[ -f $file ]]; then sha256sum "$file"; fi; done
 } | sha256sum | cut -c1-20)
 dest=$cache/$1-$key

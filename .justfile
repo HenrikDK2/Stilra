@@ -20,21 +20,21 @@ workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test -
 
 [private]
 workspace-tests:
-    @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" scripts/dev/run workspace-tests -- scripts/dev/sandbox env {{workspace_test}}
+    @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" tools/scripts/dev/run workspace-tests -- tools/scripts/dev/sandbox env {{workspace_test}}
 
 # Quiet nextest for named crates (package, short name or directory): `just test-crates -p stilra-wm -p wlclient`; `--changed` tests the affected crates. Doctests run in `just gate` and `just test`, or here with `--doc`.
 [positional-arguments]
 test-crates +args:
-    @scripts/dev/stilra-dev test-crates --no-doc "$@"
+    @tools/scripts/dev/stilra-dev test-crates --no-doc "$@"
 
 # Targeted crate tests and journeys for a change: `just affected [PATH...]`.
 [positional-arguments]
 affected *paths:
-    @scripts/dev/stilra-dev affected "$@"
+    @tools/scripts/dev/stilra-dev affected "$@"
 
 [private]
 workspace-test-artifacts:
-    @scripts/dev/sandbox env {{workspace_test}} --no-run --message-format=json
+    @tools/scripts/dev/sandbox env {{workspace_test}} --no-run --message-format=json
 
 # Fix spacing and Rust format in changed files, then check policy and scoped Clippy.
 lint:
@@ -44,13 +44,13 @@ lint:
 lint-preflight:
     cargo run -q --locked -p stilra-dev -- lint preflight
 
-# Fast pre-push checks, seconds and no crate builds: rustfmt, line limit, ruff on changed Python, docs when changed. Opt-in hook: `scripts/dev/install-prepush-hook`.
+# Fast pre-push checks, seconds and no crate builds: rustfmt, line limit, ruff on changed Python, docs when changed. Opt-in hook: `tools/scripts/dev/install-prepush-hook`.
 prepush:
-    @scripts/dev/prepush
+    @tools/scripts/dev/prepush
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
-    @env -u STILRA_DEV_BIN scripts/dev/stilra-dev lint docs
+    @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev lint docs
 
 # Words left per capped docs page, fewest first; run before editing a capped page. Optional paths.
 [positional-arguments]
@@ -63,15 +63,15 @@ ui-catalog:
 
 # `opt!` switch sites and their 14-day lifetime: `just opt list`, `just opt lint`.
 opt *args:
-    @scripts/dev/stilra-dev opt "$@"
+    @tools/scripts/dev/stilra-dev opt "$@"
 
 # Run affected tests, journeys and the wm-pixels scenes with every opt! switch on and both branches compared; bisects a failure to its switch. `just opt-verify [--switches a,b] [--no-pixels] [PATH...]`. Never for timing.
 opt-verify *args:
-    @python3 scripts/checks/opt_verify.py {{args}}
+    @python3 tools/scripts/checks/opt_verify.py {{args}}
 
 # Compile cost of a change, base against head in warm lanes (perf instructions; wall time and per-unit timings without perf): `just compile-bench [--base REF] [--head REF] [--profile flow|bench-fast|release] [--touch CRATE]... [--prefixes]`.
 compile-bench *args:
-    @scripts/dev/stilra-bench compile {{args}}
+    @tools/scripts/dev/stilra-bench compile {{args}}
 
 # The repository dev tool (tools/dev): `just tool check-docs`; `just tool` lists its commands.
 [positional-arguments]
@@ -81,11 +81,11 @@ tool *args:
 # Emit scoped guidance; --list/--explain inspect it, --since reuses a same-session manifest.
 [positional-arguments]
 agent-context +args:
-    @env -u STILRA_DEV_BIN scripts/dev/stilra-dev agent-context "$@"
+    @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev agent-context "$@"
 
 [private]
 lint-format:
-    @scripts/dev/fmt-check
+    @tools/scripts/dev/fmt-check
 
 [private]
 lint-clippy:
@@ -97,21 +97,21 @@ check-packages:
 
 # The loop command: build + affected tests (Rust journey cases included) for the current diff; five lines, log .target/logs/verdict.log, exit code = verdict.
 verdict:
-    @scripts/dev/stilra-dev verdict
+    @tools/scripts/dev/stilra-dev verdict
 
 # One gate: lint + tests + journeys in parallel, a summary of at most five lines (logs in .target/logs). `--changed` runs only what the branch touches; `--no-cache` ignores earlier passes of an identical clean tree.
 [positional-arguments]
 [no-exit-message]
 gate *args:
-    @scripts/dev/stilra-dev gate "$@"
+    @tools/scripts/dev/stilra-dev gate "$@"
 
 # The whole suite: the normal gate, then the full-only journeys, then vm-test (one at a time). A vm-test without /dev/kvm ends REDUCED and the summary says so.
 full:
-    @scripts/dev/stilra-dev gate --full --no-cache
+    @tools/scripts/dev/stilra-dev gate --full --no-cache
 
 # Verify formatting, lints, tests and release compilation.
 check:
-    @scripts/dev/stilra-dev check
+    @tools/scripts/dev/stilra-dev check
 
 [private]
 [parallel]
@@ -121,7 +121,7 @@ check-preflight: lint-preflight lint-format check-packages
 [positional-arguments]
 session *args:
     @cargo build --quiet --locked --profile {{bench_profile}} -p stilra-wm --features stilra-sys/test-switches
-    scripts/dev/sandbox scripts/dev/session "$@"
+    tools/scripts/dev/sandbox tools/scripts/dev/session "$@"
 
 # Long mutation run of parser robustness tests. Target: config, wm-config, dbus, pipewire, keymap, icc, image, webp or svg; empty runs all.
 robustness target="" iterations="20000":
@@ -141,7 +141,7 @@ robustness target="" iterations="20000":
         *) echo "unknown target {{target}}" >&2; exit 2 ;;
     esac
     STILRA_ROBUSTNESS_ITERATIONS={{iterations}} \
-        scripts/dev/sandbox cargo flow-test --quiet $packages --test robustness ${filter:-}
+        tools/scripts/dev/sandbox cargo flow-test --quiet $packages --test robustness ${filter:-}
 
 # Tier-2 journey cases: a real session in a private sandbox (`journey-boot gate [--full] [CASE...]`); tier-1 cases run with `just test`/nextest.
 # Repository tools run on the host. Tier 2 needs every session binary and both fixture examples.
@@ -162,7 +162,7 @@ vm-test *cases:
     # Keep the caller's CPU affinity for the VM.
     code=0
     env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$output" LOGFILE=/dev/null \
-        STILRA_VM_JOURNEY_CASES="$*" scripts/dev/run vm-test -- "$driver/bin/nixos-test-driver" -o "$output" || code=$?
+        STILRA_VM_JOURNEY_CASES="$*" tools/scripts/dev/run vm-test -- "$driver/bin/nixos-test-driver" -o "$output" || code=$?
     # Without /dev/kvm only the boot proof runs and the exit code is still 0: say so after the digest.
     grep -h "vm-test REDUCED" "${CARGO_TARGET_DIR:-.target}/logs/vm-test.log" || true
     exit "$code"
@@ -182,7 +182,7 @@ bench *args:
 # persistent worktree and target across commits; `--profile bench-fast` (default release) builds incrementally for iteration.
 [positional-arguments]
 stress reference *args:
-    @scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
+    @tools/scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" bench-stress-ref "$@"
 
 # Desktop stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, cursor bursts, Dashboard, previews,
@@ -240,46 +240,46 @@ bench-stress *args:
         fi
         # --panel-services serves the panel's buses with its fixture example (mixed run only).
         (( ! services )) || [[ $mode != default || $rounds =~ ^[+]?0+$ ]] || bins+=(--example panel-fixtures)
-        scripts/dev/run --tee stress-release-build -- cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" "${packages[@]}" "${bins[@]}"
+        tools/scripts/dev/run --tee stress-release-build -- cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" "${packages[@]}" "${bins[@]}"
     }
     build_stress "$@"
-    scripts/dev/run --tee stress-tool-build -- cargo build --quiet --locked -p stilra-bench
+    tools/scripts/dev/run --tee stress-tool-build -- cargo build --quiet --locked -p stilra-bench
     target=${CARGO_TARGET_DIR:-.target}
-    scripts/dev/run --tail 220 bench-stress -- scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
+    tools/scripts/dev/run --tail 220 bench-stress -- tools/scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
 
 # Print a numbered file or inclusive line range.
 [no-exit-message]
 [positional-arguments]
 read +args:
-    @scripts/dev/read "$@"
+    @tools/scripts/dev/read "$@"
 
 # Check the pinned toolchain and local caches without downloading dependencies.
 [positional-arguments]
 doctor *args:
-    @scripts/dev/doctor "$@"
+    @tools/scripts/dev/doctor "$@"
 
 # Print architecture layout entries matching words, with parents and children.
 [no-exit-message]
 [positional-arguments]
 layout +words:
-    @scripts/dev/layout "$@"
+    @tools/scripts/dev/layout "$@"
 
 # Review branch changes against main, optionally scoped to paths.
 [no-exit-message]
 [positional-arguments]
 review *paths:
-    @scripts/dev/stilra-dev review "$@"
+    @tools/scripts/dev/stilra-dev review "$@"
 
 # Print one section of a Markdown doc by heading text. `file` may be a path or a docs name.
 [positional-arguments]
 section file heading:
-    @./scripts/dev/section "$@"
+    @./tools/scripts/dev/section "$@"
 
-# Deterministic code retrieval: find, show, outline, impact (see scripts/dev/ctx).
+# Deterministic code retrieval: find, show, outline, impact (see tools/scripts/dev/ctx).
 [no-exit-message]
 [positional-arguments]
 ctx +args:
-    @scripts/dev/ctx "$@"
+    @tools/scripts/dev/ctx "$@"
 
 # Explain the Nix source selection and declared runtime inputs of a Rust component.
 [positional-arguments]
@@ -289,21 +289,21 @@ explain-package component:
 # Run the catalog-checked CI desktop smoke cases in the Nix development shell.
 [positional-arguments]
 smoke-de *args:
-    @python3 scripts/checks/de_smoke.py "$@"
+    @python3 tools/scripts/checks/de_smoke.py "$@"
 
 # Report staged Rust changes and preview optional Development-Log trailers.
 [positional-arguments]
 review-size *args:
-    @python3 scripts/checks/review_size.py "$@"
+    @python3 tools/scripts/checks/review_size.py "$@"
 
 # Compare saved stress runs, base against head (2+ runs per side): BASE_DIR... -- HEAD_DIR... [--all].
 [positional-arguments]
 stress-compare *args:
-    @scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
+    @tools/scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" stress-compare "$@"
 
 # Screen opt switches in one batch on a build lane: REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [-- STRESS_ARGS].
 [positional-arguments]
 stress-batch *args:
-    @scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
+    @tools/scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" stress-batch "$@"

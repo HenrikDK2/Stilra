@@ -68,12 +68,17 @@ debug = 0
         )
         self.write(".gitignore", ".target/\n")
         self.main = self.write("src/main.rs", 'fn main() { println!("OLD"); }\n')
-        for relative in ("bin/nix", "scripts/dev/dev", "scripts/dev/cloud-nix-prep"):
+        for relative in (
+            "bin/nix",
+            "tools/scripts/dev/dev",
+            "tools/scripts/dev/cloud-nix-prep",
+        ):
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(HERE / "phase.sh", target)
         shutil.copy2(
-            REPO / "scripts/dev/cloud-setup", self.root / "scripts/dev/cloud-setup"
+            REPO / "tools/scripts/dev/cloud-setup",
+            self.root / "tools/scripts/dev/cloud-setup",
         )
         self.git("init", "-q", "--initial-branch=main")
         self.command(["cargo", "generate-lockfile", "--offline"])
@@ -122,7 +127,7 @@ debug = 0
         self.assertLess(date * 1_000_000_000, reference)
 
     def run_setup(self):
-        self.command(["bash", str(self.root / "scripts/dev/cloud-setup")])
+        self.command(["bash", str(self.root / "tools/scripts/dev/cloud-setup")])
         calls = (self.root / ".target/fixture-phases.log").read_text().splitlines()
         self.assertEqual(sum(call.startswith("dev ") for call in calls), 7)
         self.assertEqual(sum(call.startswith("cloud-nix-prep") for call in calls), 2)

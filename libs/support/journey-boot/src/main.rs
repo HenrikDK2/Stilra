@@ -1,4 +1,4 @@
-//! `journey-boot` runs tier-2 cases on the host (inside `scripts/dev/dev`):
+//! `journey-boot` runs tier-2 cases on the host (inside `tools/scripts/dev/dev`):
 //!
 //! - `journey-boot pilot [--runs N]`: the pilot, N fresh sandboxes, timings per phase.
 //! - `journey-boot lock-idle [--runs N]`: idle lock and unlock, N fresh sandboxes.

@@ -3,7 +3,7 @@
 # it runs in the worktree being pushed. Use --uninstall to remove it.
 set -euo pipefail
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 hook="$(git -C "$root" rev-parse --path-format=absolute --git-path hooks)/pre-push"
 marker="# stilra-prepush"
 
@@ -23,7 +23,7 @@ fi
 mkdir -p "$(dirname "$hook")"
 cat >"$hook" <<'HOOK'
 #!/usr/bin/env bash
-# stilra-prepush: installed by scripts/dev/install-prepush-hook
+# stilra-prepush: installed by tools/scripts/dev/install-prepush-hook
 cd "$(git rev-parse --show-toplevel)" && exec just prepush
 HOOK
 chmod +x "$hook"

@@ -5,8 +5,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/portal-settings.yml'
-      - 'scripts/dev/run'
-      - 'scripts/checks/ci-summary.py'
+      - 'tools/scripts/dev/run'
+      - 'tools/scripts/checks/ci-summary.py'
       - '.cargo/config.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Verify font settings response
-        shell: python3 scripts/dev/run --tee ci-verify-font-settings-response -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-font-settings-response -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           nix develop .#ci --no-write-lock-file -c cargo flow-test --locked -p stilra-portal --lib \
@@ -52,7 +52,7 @@ jobs:
           if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/portal-settings-unit.log"; then exit 1; fi
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/portal-settings-unit.log")" = 1
       - name: Exercise portal settings over the private session bus
-        shell: python3 scripts/dev/run --tee ci-exercise-portal-settings-over-the-private-session-bus -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-exercise-portal-settings-over-the-private-session-bus -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           nix develop .#ci --no-write-lock-file -c bash -euo pipefail -c '

@@ -14,12 +14,12 @@ remain unchanged. Session tests await Polkit prompt readiness before typing.
 
 ## Command measurements
 
-CI measures phases including DMA-BUF setup with `scripts/dev/run --tee NAME -- COMMAND...`. Logs retain live output. Failures and signals propagate.
+CI measures phases including DMA-BUF setup with `tools/scripts/dev/run --tee NAME -- COMMAND...`. Logs retain live output. Failures and signals propagate.
 It preserves `.target/logs/timings.tsv` and appends
 `command-metrics.jsonl` with wall time, child CPU time, largest child RSS, CPU
 availability and the Actions revision.
 
-`python3 scripts/checks/ci-summary.py` renders measurements; agent-policy adds non-blocking crate and cache reports.
+`python3 tools/scripts/checks/ci-summary.py` renders measurements; agent-policy adds non-blocking crate and cache reports.
 The `command-costs-*` artifacts preserve measurements and logs, including failures,
 Cargo compilation durations, test counts, ignores, skips and Nix build output.
 

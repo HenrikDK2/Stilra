@@ -91,7 +91,7 @@ def execute(plan, logs):
     )
     os.environ["JOURNEY_GPU"] = "cpu"
     base = [
-        "scripts/dev/sandbox",
+        "tools/scripts/dev/sandbox",
         "env",
         f"VK_DRIVER_FILES={driver}",
         "CARGO_INCREMENTAL=0",

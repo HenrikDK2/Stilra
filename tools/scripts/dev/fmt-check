@@ -3,7 +3,7 @@
 # rustfmt version or config) changed since the last passing check are run through rustfmt.
 # Same verdict as the full check on any tree; the cache only ever records files that passed.
 set -euo pipefail
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$root"
 exec python3 -I -S - "$@" <<'PY'
 import hashlib, os, subprocess, sys

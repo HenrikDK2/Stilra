@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eu
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 for arg do
     if [[ $arg == --dry-run ]]; then
         exec cargo run --locked --release -p stilra-wm -- --backend kms "$@"

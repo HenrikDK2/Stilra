@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a long command with its output in a log and print a short digest.
 
-    scripts/dev/run [--tee] [--tail N] NAME -- CMD...
+    tools/scripts/dev/run [--tee] [--tail N] NAME -- CMD...
 
 `--tail N` also prints the last N log lines when CMD passes (benchmark results).
 The full output goes to `.target/logs/NAME.log`. Stdout gets the exit code, duration,
@@ -92,7 +92,9 @@ def parse(arguments):
         or arguments[1] != "--"
         or not re.fullmatch(r"[\w.-]+", arguments[0])
     ):
-        raise ValueError("usage: scripts/dev/run [--tee] [--tail N] NAME -- CMD...")
+        raise ValueError(
+            "usage: tools/scripts/dev/run [--tee] [--tail N] NAME -- CMD..."
+        )
 
     return arguments[0], arguments[2:], tail, live
 

@@ -1,4 +1,4 @@
-//! Crates affected by this branch (port of scripts/checks/scope.py and `affected_crates`).
+//! Crates affected by this branch (port of tools/scripts/checks/scope.py and `affected_crates`).
 
 use crate::checks::{scope, verified_references};
 use crate::common::cargo::{self, Package};
@@ -49,11 +49,7 @@ pub(super) fn global_change(change: &str) -> bool {
 
     scope::is_global(path)
         || path.file_name().is_some_and(|name| name == "build.rs")
-        || first.is_some_and(|first| {
-            ["tools", "scripts", ".github"]
-                .iter()
-                .any(|dir| first == *dir)
-        })
+        || first.is_some_and(|first| ["tools", ".github"].iter().any(|dir| first == *dir))
         || path
             .parent()
             .is_some_and(|parent| parent.as_os_str().is_empty())
@@ -195,7 +191,7 @@ mod tests {
 
     #[test]
     fn files_nothing_is_known_to_read_run_everything() {
-        assert_eq!(pick(&["scripts/dev/sandbox"], &[]), None);
+        assert_eq!(pick(&["tools/scripts/dev/sandbox"], &[]), None);
         assert_eq!(pick(&["assets/unused.bin"], &[]), None);
         assert_eq!(pick(&["stray.rs"], &[]), None);
         assert_eq!(pick(&["tools/dev/src/main.rs"], &[]), None);

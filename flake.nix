@@ -65,7 +65,7 @@
           inherit buildInputs;
           packages = with pkgs; [
             rust bubblewrap pkg-config mold sccache just glslang spirv-tools
-            (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
+            (writeShellScriptBin "mold-linker" (builtins.readFile ./tools/scripts/dev/mold-linker))
             dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git python3 ruff
             glibc.getent # Files ownership choices
             mesa zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
@@ -106,14 +106,14 @@
             # Plain cargo build/test links with mold in the dev shell; nix package builds never see this.
             export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=mold-linker
             # A seeded target can have profile directories without a cache tag.
-            if [ -x scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
+            if [ -x tools/scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
                [ ! -e .target/flow ] && [ ! -e .target/debug ]; then
-              scripts/dev/seed-target
+              tools/scripts/dev/seed-target
             elif [ -f .git ] && [ -d .target/flow/build ]; then
               IFS= read -r worktree_gitdir < .git
               worktree_gitdir=''${worktree_gitdir#gitdir: }
               if [ "$worktree_gitdir/HEAD" -nt .target/.seed-head ]; then
-                scripts/dev/seed-target
+                tools/scripts/dev/seed-target
               fi
             fi
             if [[ $- == *i* ]] && [[ -t 1 ]]; then

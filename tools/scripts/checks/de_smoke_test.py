@@ -49,7 +49,7 @@ class SmokeTests(unittest.TestCase):
         calls = []
 
         def capture(command, _log):
-            self.assertEqual(command[:2], ["scripts/dev/sandbox", "env"])
+            self.assertEqual(command[:2], ["tools/scripts/dev/sandbox", "env"])
             self.assertEqual(
                 command[-4:], ["--", "--exact", "--nocapture", "--test-threads=1"]
             )
@@ -94,7 +94,7 @@ class SmokeTests(unittest.TestCase):
         ]:
             self.assertIn(f"      - '{path}/**'", routes.splitlines())
         self.assertIn("files_frost", CASES)
-        self.assertIn("python3 scripts/checks/de_smoke.py", workflow)
+        self.assertIn("python3 tools/scripts/checks/de_smoke.py", workflow)
         self.assertIn("python3 nix/tests/package_scope.py", workflow)
         self.assertEqual(len(CASES), len(set(CASES)))
 

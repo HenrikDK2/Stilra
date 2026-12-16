@@ -307,7 +307,7 @@ mod tests {
             "rust-toolchain",
             ".cargo/config.toml",
             "nix/devshell.nix",
-            "scripts/dev/sandbox",
+            "tools/scripts/dev/sandbox",
             "tools/dev/src/main.rs",
             ".github/workflows/agent-vm.yml",
             "libs/support/json/Cargo.toml",

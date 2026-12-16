@@ -12,7 +12,7 @@
 //!   component  declares a struct or enum next to a `fn paint*(&self, .. Brush|Painter ..)`
 //!              and a hover/pressed/focused bool field (state a ui widget would own).
 //!
-//! scripts/checks/baselines/ui-home-baseline lists what the consolidation left, one
+//! tools/scripts/checks/baselines/ui-home-baseline lists what the consolidation left, one
 //! `path|kind|count|reason` per line. It may only shrink: a new file or a larger count fails,
 //! and an entry whose count dropped or vanished is stale. `--catalog` prints the widgets.
 
@@ -21,7 +21,7 @@ use crate::common::{Result, finish, process, repo};
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 
-const BASELINE: &str = "scripts/checks/baselines/ui-home-baseline";
+const BASELINE: &str = "tools/scripts/checks/baselines/ui-home-baseline";
 const HOME: &str = "libs/toolkit/ui/src/widgets";
 const EXEMPT: &str = "packages/stilra-wm/main/";
 

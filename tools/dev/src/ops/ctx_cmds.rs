@@ -1,7 +1,7 @@
 //! ctx query commands: find, show, outline. Each returns text and an exit code.
 //!
 //! Every symbol line carries `path:start-end`, so the authoritative source is one
-//! `scripts/dev/read path:start-end` (or `ctx show`) away.
+//! `tools/scripts/dev/read path:start-end` (or `ctx show`) away.
 
 use super::ctx_history::CoChange;
 use super::ctx_index::View;
@@ -129,7 +129,7 @@ pub fn show(view: &View, name: &str) -> (String, i32) {
 
         if item.end > end {
             out.push(format!(
-                "  … {} more lines: scripts/dev/read {path}:{}-{}",
+                "  … {} more lines: tools/scripts/dev/read {path}:{}-{}",
                 item.end - end,
                 end + 1,
                 item.end

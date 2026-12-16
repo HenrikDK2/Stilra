@@ -50,7 +50,7 @@ fn run(command: &[String], log: &PathBuf) -> (i32, String) {
 
     let mut text = String::from_utf8_lossy(&std::fs::read(log).unwrap_or_default()).into_owned();
 
-    // `scripts/dev/run` keeps the full output in its own log and prints only a digest.
+    // `tools/scripts/dev/run` keeps the full output in its own log and prints only a digest.
     if let Ok(re) = Regex::new(r"(?m)^log (\S+)$") {
         let names: Vec<String> = re.captures_iter(&text).map(|c| c[1].to_string()).collect();
 
@@ -108,7 +108,7 @@ fn plan() -> Plan {
     }
 
     if changes.iter().all(|path| path.ends_with(".md")) {
-        let lint = ["scripts/dev/stilra-dev", "lint", "docs"];
+        let lint = ["tools/scripts/dev/stilra-dev", "lint", "docs"];
 
         return (
             format!("check-docs ({} md)", changes.len()),

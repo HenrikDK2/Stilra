@@ -89,7 +89,7 @@ fn repo(name: &str) -> TempDir {
     write(root, "apps/user/src/main.rs", USER);
     write(
         root,
-        "scripts/tool.py",
+        "tools/scripts/tool.py",
         "\"\"\"Tool.\"\"\"\n\n\ndef parse_window_state(text):\
             \n    \"\"\"Parse a window state.\"\"\"\n    return text\n",
     );

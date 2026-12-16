@@ -2,11 +2,11 @@
 //!
 //! 1. Every tracked file under docs/ must be reachable by markdown links from README.md or
 //!    docs/README.md, followed transitively. A non-markdown file also counts
-//!    when scripts/, the justfile, packages/, libs/ or a reachable doc names its path (relative
+//!    when tools/scripts/, the justfile, packages/, libs/ or a reachable doc names its path (relative
 //!    to that doc). Delete docs that nothing links to (git keeps history).
 //! 2. No tracked markdown file may contain a broken relative link.
 //! 3. The Nix guide's unfree allow-list matches flake.nix.
-//! 4. Docs paths under docs/ or scripts/ must exist, and `just <recipe>` in Markdown code must
+//! 4. Docs paths under docs/ or tools/scripts/ must exist, and `just <recipe>` in Markdown code must
 //!    name a recipe that .justfile defines (see `docs_recipes`).
 
 use crate::common::rx::{find_unless_preceded, re};
@@ -17,7 +17,7 @@ use std::process::ExitCode;
 
 const ROOT_DOCS: &[&str] = &["README.md", "docs/README.md"];
 /// Directories whose files may name docs by path without linking them.
-const CODE_REFERENCE_ROOTS: &[&str] = &["scripts", "packages", "libs", ".justfile"];
+const CODE_REFERENCE_ROOTS: &[&str] = &["tools/scripts", "packages", "libs", ".justfile"];
 fn read(path: &str) -> Option<String> {
     std::fs::read_to_string(repo::root().join(path)).ok()
 }
@@ -230,11 +230,11 @@ fn unreachable_docs(files: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// `file: path` for every named docs/ path that does not exist, and every named scripts/ path
+/// `file: path` for every named docs/ path that does not exist, and every named tools/scripts/ path
 /// in Markdown. Catches scripts, recipes, comments and docs that still name a doc after a move
 /// or deletion. Wildcards and `<placeholder>` paths are skipped.
 fn dangling_doc_paths(files: &[String]) -> Vec<String> {
-    let pattern = re(r"(?:docs|scripts)/(?:[\w.-]+/)*[\w-]+(?:\.[A-Za-z0-9]+)?");
+    let pattern = re(r"(?:docs|tools/scripts)/(?:[\w.-]+/)*[\w-]+(?:\.[A-Za-z0-9]+)?");
     let mut dangling = BTreeSet::new();
 
     for path in files {
@@ -243,7 +243,7 @@ fn dangling_doc_paths(files: &[String]) -> Vec<String> {
         };
         let markdown = path.ends_with(".md");
 
-        if !text.contains("docs/") && !(markdown && text.contains("scripts/")) {
+        if !text.contains("docs/") && !(markdown && text.contains("tools/scripts/")) {
             continue;
         }
 
@@ -253,7 +253,7 @@ fn dangling_doc_paths(files: &[String]) -> Vec<String> {
             let following = text[hit.end()..].chars().next();
 
             if matches!(following, Some('*' | '<' | '{' | '$'))
-                || (hit.as_str().starts_with("scripts/") && !markdown)
+                || (hit.as_str().starts_with("tools/scripts/") && !markdown)
             {
                 continue;
             }
@@ -275,7 +275,7 @@ fn problems_in(files: &[String]) -> Vec<String> {
     let markdown: Vec<&String> = files.iter().filter(|p| p.ends_with(".md")).collect();
     let sections = [
         section(
-            "paths under docs/ or scripts/ that do not exist (point at the new location):",
+            "paths under docs/ or tools/scripts/ that do not exist (point at the new location):",
             &dangling_doc_paths(files),
         ),
         section(

@@ -27,7 +27,7 @@ def assert_sandbox_log_isolation():
         marker = Path(host_logs) / "wm.log"
         sandbox_marker = Path("/workspace/.target") / marker.relative_to(target)
         result = subprocess.run(
-            ["scripts/dev/sandbox", "/bin/sh", "-ec", 'touch "$1"', "sh", sandbox_marker],
+            ["tools/scripts/dev/sandbox", "/bin/sh", "-ec", 'touch "$1"', "sh", sandbox_marker],
             env=dict(os.environ, STILRA_LOG_DIR=host_logs),
             capture_output=True,
         )

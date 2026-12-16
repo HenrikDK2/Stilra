@@ -178,16 +178,11 @@ def eligible(state, tool, environment, artifacts, binary, selector_paths):
     if (
         workspace.get("patch")
         or workspace.get("replace")
-        or members
-        - {
-            "packages/*/*",
-            "libs/*/*",
-            "tools/*",
-            "tools/bench",
-            "tools/common",
-            "tools/dev",
-            "tools/launch",
-        }
+        or any(
+            member not in {"packages/*/*", "libs/*/*"}
+            and not member.startswith("tools/")
+            for member in members
+        )
         or not any(member.startswith("tools/") for member in members)
     ):
         return False

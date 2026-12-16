@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def bisect(fails, names):
@@ -32,7 +32,7 @@ def bisect(fails, names):
 
 def switch_names():
     out = subprocess.run(
-        [str(ROOT / "scripts/dev/stilra-dev"), "opt", "list"],
+        [str(ROOT / "tools/scripts/dev/stilra-dev"), "opt", "list"],
         capture_output=True,
         text=True,
         check=True,
@@ -42,14 +42,14 @@ def switch_names():
 
 def steps(paths, pixels):
     out = subprocess.run(
-        [str(ROOT / "scripts/dev/stilra-dev"), "affected", *paths],
+        [str(ROOT / "tools/scripts/dev/stilra-dev"), "affected", *paths],
         capture_output=True,
         text=True,
         check=True,
     ).stdout
     found = [shlex.split(line) for line in out.splitlines() if line.startswith("just ")]
     if pixels:
-        found.append(["python3", "scripts/checks/wm-pixels.py", "PIXEL_DIR"])
+        found.append(["python3", "tools/scripts/checks/wm-pixels.py", "PIXEL_DIR"])
     return found
 
 

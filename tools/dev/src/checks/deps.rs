@@ -1,6 +1,6 @@
 //! Fail if a workspace crate depends directly on a non-allowed crate.
 //!
-//! Every locked third-party crate needs an entry in scripts/checks/baselines/dependency-register.toml.
+//! Every locked third-party crate needs an entry in tools/scripts/checks/baselines/dependency-register.toml.
 //! Dependency policy: direct dependencies are workspace crates or wayland-rs crates (name
 //! starts with "wayland-").
 
@@ -36,7 +36,7 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
 /// between test-only crates (the tier-2 harness binary runs the fakes).
 const TEST_ONLY: &[&str] = &["stilra-fakes", "stilra-journey-boot"];
 
-const REGISTER: &str = "scripts/checks/baselines/dependency-register.toml";
+const REGISTER: &str = "tools/scripts/checks/baselines/dependency-register.toml";
 const LOCK: &str = "Cargo.lock";
 const DEPENDENCY_VERDICTS: &[&str] = &["keep", "replace-with-own"];
 const OWN_VERDICTS: &[&str] = &["keep-own", "replace-candidate", "replaced", "undecided"];

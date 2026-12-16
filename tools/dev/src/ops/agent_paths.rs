@@ -175,10 +175,10 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("tools/bench/src/stress/hidden.rs", HIDDEN_WORKSPACE),
     ("tools/bench/src/stress/memory.rs", MEMORY),
     ("tools/launch", TESTING),
-    ("scripts/dev", TOOLING),
-    ("scripts/checks", TOOLING),
+    ("tools/scripts/dev", TOOLING),
+    ("tools/scripts/checks", TOOLING),
     (
-        "scripts/checks/baselines/dependency-register.toml",
+        "tools/scripts/checks/baselines/dependency-register.toml",
         DEPENDENCIES,
     ),
     (".justfile", TOOLING),

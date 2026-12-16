@@ -2,10 +2,10 @@
 # Validate the host tool and execute its Cargo artifact.
 set -euo pipefail
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-if [[ -n ${STILRA_BENCH_BIN:-} ]]; then
-  exec "$STILRA_BENCH_BIN" "$@"
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+if [[ -n ${STILRA_DEV_BIN:-} ]]; then
+  exec "$STILRA_DEV_BIN" "$@"
 fi
 # The launcher attests an unredirected compiler: build host tools without sccache.
 unset RUSTC_WRAPPER CARGO_INCREMENTAL
-exec python3 -I -S "$root/scripts/dev/lib/launcher_cache.py" "$root" stilra-bench "$@"
+exec python3 -I -S "$root/tools/scripts/dev/lib/launcher_cache.py" "$root" stilra-dev "$@"

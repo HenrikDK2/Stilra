@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Print the store path of a flake package without evaluating the flake when nothing changed.
 #
-#     scripts/dev/nix-out look|files-runtime|compositor
+#     tools/scripts/dev/nix-out look|files-runtime|compositor
 #
 # `nix build .#X` costs 1.5 s of evaluation even when the output exists, and much more when
 # the flake inputs must be fetched or built again. The result is kept as a GC-rooted out-link
@@ -11,7 +11,7 @@
 # Exit 1 with no output when the build fails (callers decide whether that is fatal).
 set -euo pipefail
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$root"
 name=${1:?usage: nix-out NAME}
 dir=.target/dev-env/nix-out
