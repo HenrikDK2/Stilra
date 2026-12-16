@@ -33,7 +33,7 @@ pub const PERFORMANCE: &[&str] = &[
     "docs/development/profiling.md",
     DIAGNOSTICS,
 ];
-pub const MEMORY: &[&str] = &["docs/development/memory-profiling.md"];
+pub const MEMORY: &[&str] = &["docs/development/profiling.md"];
 pub const HIDDEN_WORKSPACE: &[&str] = &["docs/development/hidden-workspaces.md"];
 pub const TRACE: &[&str] = &["docs/reference/trace.md", "docs/development/profiling.md"];
 pub const DEPENDENCIES: &[&str] = &["docs/development/architecture.md"];

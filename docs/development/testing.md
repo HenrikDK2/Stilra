@@ -23,14 +23,14 @@ Run only in the sandbox: `just test-crates -p CRATE -- NAME`, or `scripts/dev/sa
 
 ## Harness
 
-Journeys need user namespaces and Bubblewrap, isolating homes, sockets, services and networks. Leases prevent reuse; [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify teardown.
+Journeys need user namespaces and Bubblewrap, isolating homes, sockets, services and networks. Leases prevent reuse; [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify sandbox and fake teardown before release.
 
-Advance virtual time before painting strictly increasing timestamps. Bus [fakes](../../libs/support/fakes/src/polkit.rs) re-own names. Pointer fixtures click content; disconnect fixtures assert EOF and protocol invalidation.
+Advance virtual time before painting strictly increasing timestamps. Bus [fakes](../../libs/support/fakes/src/polkit.rs) re-own names. Disconnect fixtures assert EOF and protocol invalidation. Session readiness checks keep deadlines; `guest/session-diagnostics.json` captures process, DRM and journal state.
 
 ## VM
 
-KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching under `vmtest`. Log: `.target/logs/vm-test.log`.
+KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching under `vmtest`. Log: `.target/logs/vm-test.log`. The [stress VM](../../nix/tests/stress.nix) checks main, HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes: scene identity, client destruction, memory, ZIP contents, timings.
 
 ## Hardware
 
-Headless tests cannot prove GPU, display or input behavior. Harness, VM, stress and hardware details, including the TTY launcher and recovery: [testing hardware](testing-hardware.md).
+Headless tests cannot prove GPU, display or input behavior; live KMS supports one display. Configure [NixOS](../usage/nix.md), then run [`scripts/dev/tty-check`](../../scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT with no graphical session, SysRq (`kernel.sysrq=1`), SSH and a confirmed login from another device. Recovery: `loginctl terminate-session ID` from another TTY or SSH. Checklist: [hardware checks](hardware-checks.md).

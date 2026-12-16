@@ -1,6 +1,6 @@
 # Measure hidden-window retention
 
-Use this workload to compare resources across a complete window lifecycle. Follow [performance methodology](performance.md) and [memory interpretation](memory-profiling.md).
+Use this workload to compare resources across a complete window lifecycle. Follow [performance methodology](performance.md) and [memory](profiling.md#memory).
 
 ## Run
 

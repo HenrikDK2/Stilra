@@ -1,36 +1,30 @@
 # Optimize resource use
 
-Select `--area performance`. Follow [profiling](profiling.md) for evidence limits. Challenge conventional designs with evidence; preserve correctness and responsiveness.
+Select `--area performance`. Follow [profiling](profiling.md) for evidence limits and the [method](../agents/PERFORMANCE.md).
 
-## Desktop scope
+Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-greeter`, `-polkit`, `-screenshot` and their libraries; `stilra-files`, `-image-viewer` and `-task-manager` only on request. Reduce CPU work and wakeups, GPU rendering, VRAM, RAM duplication and retention, idle power, copies and needless synchronization. Justify caches with measurements; check tradeoffs together, including workspace-switch latency.
 
-Desktop (DE) optimization covers `stilra-wm`, `stilra-panel`, `stilra-launcher`, `stilra-notifications`, `stilra-osd`, `stilra-lock`, `stilra-greeter`, `stilra-polkit`, `stilra-screenshot` and their libraries. `stilra-files`, `stilra-image-viewer` and `stilra-task-manager` only on request.
+## Desktop stress
 
-## Priorities
+`just stress REF` drives the whole desktop at one revision ([profiling](profiling.md#stress-a-branch)). Run it for base and head and compare CPU, memory, frame pacing and wakeups. Report lavapipe GPU work as lavapipe, never physical GPU gains.
 
-Reduce CPU work and wakeups, GPU rendering, VRAM, RAM duplication and retention, idle power, copies and needless synchronization. Justify caches with measurements. Check tradeoffs together, including workspace-switch latency.
+## Crate benchmarks
 
-## Tools
-
-Two tools measure performance.
-
-### Desktop stress
-
-`just stress REF` drives the whole desktop at one revision in its own environment. Run it for base and head (`just stress origin/dev`, `just stress HEAD`) and compare end-to-end CPU, memory, frame pacing and wakeups; see [profiling](profiling.md#stress-a-branch).
-
-Measure GPU work with the Mesa software renderer (lavapipe) through `just stress`; report it as lavapipe results, never as physical GPU gains.
-
-### Crate benchmarks
-
-`just bench CRATE [FILTER] [--base REF] [--head REF|worktree]` builds only `CRATE` and its dependencies, at `origin/dev` and the working tree by default, and prints base and head medians, delta, spread and a verdict. A change counts beyond twice the larger spread (at least 1%). Runs alternate base and head.
-
-Benchmarks are `benches/NAME.rs` targets with `harness = false` and the `stilra-microbench` dev-dependency:
+`just bench CRATE [FILTER] [--base REF] [--head REF|worktree]` builds only `CRATE` and its dependencies at `origin/dev` and the working tree by default, and prints medians, delta, spread and a verdict. A change counts beyond twice the larger spread (at least 1%). Benchmarks are `benches/NAME.rs` targets with `harness = false` and the `stilra-microbench` dev-dependency; both sides run the head's sources.
 
 ```rust
 let mut bench = stilra_microbench::Bench::from_args();
 bench.run("parse/events100", || parse(black_box(text)));
 ```
 
-Both sides run the head's benchmark sources. Examples: `stilra-sys-pixels`, `stilra-json`, `stilra-font`.
+## Panel stress
 
-Agent workflow: [performance method](../agents/PERFORMANCE.md).
+`just bench-stress` mixed runs report panel CPU and wakeups per phase. Wakeups are procfs voluntary context switches. `--quick`: 16 windows, 2 workspaces, one round, no perf recording or probes; later flags override. `--only NAME`: `mixed`, `desktop`, `focus`, `panel`, `zerotier` or `notify`. `--no-probes` skips the desktop binding and Firefox focus probes.
+
+Mixed runs with `--rounds` above zero start all service workloads on private buses; hidden, desktop-only and focus-only runs reject them. `--no-services` drops the defaults; add a flag to keep one.
+
+- `--panel-services`: `panel-fixtures` (NetworkManager, BlueZ, MPRIS, UPower, logind); a driver changes scan strengths, battery and tracks every few seconds.
+- `--zerotier`: `stilra-fakes zerotier` cycles the unit state every 1.5 s and rewrites network files behind `systemctl` and `zerotier-cli` stand-ins.
+- `--notify-burst`: `stilra-notify` plus a `gdbus` sender: plain, image, action and urgent toasts, a replacement and a close, then rests 3.5 s. Toasts expire after 3 s, urgent ones stay; all close before settle, so idle measures an empty daemon (about 0.5 wakeups/s).
+
+Fixture CPU is harness work. Compare only runs with matching flags.
