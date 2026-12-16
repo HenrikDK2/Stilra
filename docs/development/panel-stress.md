@@ -13,6 +13,6 @@ Flags combine. All start private system and session buses before the compositor,
 
 - `--panel-services`: `panel-fixtures` (NetworkManager, BlueZ, MPRIS, UPower, logind). A driver calls its hooks every few seconds: scan strengths, battery, track and play/pause. BlueZ serves only its initial state.
 - `--zerotier`: `stilra-fakes zerotier` owns the systemd unit and cycles active, deactivating, inactive, activating with `PropertiesChanged` signals every 1.5 s. It also rewrites the network files (join, configure, deny, leave) behind `systemctl` and `zerotier-cli` stand-ins. The panel reads networks only with its popup open, so the run covers unit events, not member lists.
-- `--notify-burst`: `stilra-notify` plus a `gdbus` sender. Each burst sends plain, image, action and urgent toasts, a replacement and a close, then rests 3.5 s. Toasts expire after 3 s. Clicks and `ActionInvoked` are not driven.
+- `--notify-burst`: `stilra-notify` plus a `gdbus` sender. Each burst sends plain, image, action and urgent toasts, a replacement and a close, then rests 3.5 s. Toasts expire after 3 s; urgent ones stay. The sender stops and closes every toast before the settle phase, so settle and idle measure an empty daemon (about 0.5 wakeups/s, the profiler endpoint). Clicks and `ActionInvoked` are not driven.
 
 The table adds both buses, `panel-fixtures`, `zerotier-fake` and `notifications`. Fixture and fake CPU is harness work, not product cost. Compare only runs with matching flags.

@@ -291,6 +291,10 @@ fn mixed(options: &Options) -> Result<Duration> {
         options.rounds,
     )?);
 
+    if let Some(services) = services.as_mut() {
+        services.quiet_notifications();
+    }
+
     for (name, ms) in workload::no_input(options.rounds) {
         phases.push(measure(name, pid, &mut input, |_| {
             std::thread::sleep(Duration::from_millis(ms));

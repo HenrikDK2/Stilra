@@ -42,6 +42,7 @@ pub(in crate::stress) struct Services {
     flags: [bool; 3],
     procs: Vec<(&'static str, Proc)>,
     drivers: Vec<(Arc<AtomicBool>, JoinHandle<()>)>,
+    notifier: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
 
 impl Services {
@@ -80,6 +81,7 @@ impl Services {
             ],
             procs: Vec::new(),
             drivers: Vec::new(),
+            notifier: None,
         })
     }
 
@@ -119,11 +121,19 @@ impl Services {
             crate::idle_notify::wait_owner(&user)?;
             self.procs.push(("notifications", proc));
             let stop = Arc::new(AtomicBool::new(false));
-            self.drivers
-                .push((stop.clone(), notify::spawn(stop, user.clone())));
+            self.notifier = Some((stop.clone(), notify::spawn(stop, user.clone())));
         }
 
         Ok(())
+    }
+
+    /// End the notification bursts and close what they left, urgent toasts included. The caller
+    /// does this before the no-input phases so they measure a daemon with nothing to show.
+    pub(in crate::stress) fn quiet_notifications(&mut self) {
+        if let Some((stop, thread)) = self.notifier.take() {
+            stop.store(true, Ordering::Relaxed);
+            let _ = thread.join();
+        }
     }
 
     /// Serve the panel fixtures, wait until each answers, then start the update driver.
@@ -181,6 +191,7 @@ impl Services {
 
 impl Drop for Services {
     fn drop(&mut self) {
+        self.quiet_notifications();
         for (stop, _) in &self.drivers {
             stop.store(true, Ordering::Relaxed);
         }
