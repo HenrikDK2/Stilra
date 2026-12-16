@@ -28,12 +28,18 @@ impl State {
     fn cleanup_resources(&mut self, check_tracked: bool) {
         self.color_protocol.cleanup();
         self.idle.cleanup();
-        self.forget_dead_consents();
+        // opt-switch: owner=lead since=2026-12-16
+        if !(stilra_sys::opt!("wm-cleanup-skip-empty") && self.consents_empty()) {
+            self.forget_dead_consents();
+        }
         self.clipboard_cleanup(false);
         self.refresh_virtual_input(crate::handlers::VirtualRefresh::Disconnected);
         self.cursor_cleanup();
         self.activation_cleanup();
-        self.cleanup_foreign_links();
+        // opt-switch: owner=lead since=2026-12-16
+        if !(stilra_sys::opt!("wm-cleanup-skip-empty") && self.foreign_links_empty()) {
+            self.cleanup_foreign_links();
+        }
 
         // The seat, outputs and surfaces all belong to one display.
         let handle = self.surfaces.first().and_then(|s| s.obj.handle().upgrade());

@@ -327,6 +327,10 @@ impl Policy {
         self.gated.retain(|held| held != list);
     }
 
+    pub(crate) fn nothing_gated(&self) -> bool {
+        self.gated.is_empty()
+    }
+
     pub(crate) fn forget_dead_lists(&mut self) {
         self.gated.retain(List::is_alive);
     }
