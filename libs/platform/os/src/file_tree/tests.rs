@@ -127,3 +127,55 @@ fn bind_mounted_content_survives_removal() {
     assert!(result.is_err());
     assert!(shared.join("precious").exists());
 }
+
+fn acl(entries: &[(u16, u16, u32)]) -> Vec<u8> {
+    let mut bytes = 2u32.to_le_bytes().to_vec();
+    for (tag, permission, id) in entries {
+        bytes.extend(tag.to_le_bytes());
+        bytes.extend(permission.to_le_bytes());
+        bytes.extend(id.to_le_bytes());
+    }
+    bytes
+}
+
+const ENTRIES: [(u16, u16, u32); 5] = [
+    (1, 6, u32::MAX),
+    (2, 7, 4242),
+    (4, 4, u32::MAX),
+    (0x10, 7, u32::MAX),
+    (0x20, 0, u32::MAX),
+];
+
+#[test]
+fn lost_acl_gives_the_group_its_own_bits_not_the_mask() {
+    // `ls` shows the mask (rwx) as group bits; the owning group only has r--.
+    assert_eq!(acl_group_mode(0o670, &acl(&ENTRIES)), Some(0o640));
+    assert_eq!(acl_group_mode(0o670, b"junk"), None);
+    assert_eq!(acl_group_mode(0o670, &acl(&ENTRIES[..2])), None);
+}
+
+#[test]
+fn copy_keeps_user_attributes_and_acls_where_supported() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".attr-test-").unwrap();
+    let source = area.path().join("source");
+    fs::write(&source, b"x").unwrap();
+    let file = File::open(&source).unwrap();
+    let user = std::ffi::OsStr::new("user.stilra");
+    let access = std::ffi::OsStr::new(stilra_sys::xattr::ACL_ACCESS);
+    let has_user = stilra_sys::xattr::set(&file, user, b"tag").is_ok();
+    let blob = acl(&ENTRIES);
+    let has_acl = stilra_sys::xattr::set(&file, access, &blob).is_ok();
+    if !has_user && !has_acl {
+        eprintln!("skipped: no extended attributes here");
+        return;
+    }
+    let destination = area.path().join("destination");
+    copy(&source, &destination, &CopyOptions::default(), &|_| Ok(())).unwrap();
+    let copied = File::open(&destination).unwrap();
+    if has_user {
+        assert_eq!(stilra_sys::xattr::get(&copied, user).unwrap(), b"tag");
+    }
+    if has_acl {
+        assert_eq!(stilra_sys::xattr::get(&copied, access).unwrap(), blob);
+    }
+}

@@ -248,7 +248,7 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
             return Err(io::Error::other("Destination changed during copy"));
         }
 
-        self.policy.finish(&output, metadata, true)?;
+        self.policy.finish(&input, &output, metadata, true)?;
         output.metadata()
     }
 
@@ -280,7 +280,7 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
             self.advance,
             self.policy.chunk_bytes(),
         )?;
-        self.policy.finish(&output, metadata, false)?;
+        self.policy.finish(&input, &output, metadata, false)?;
         output.metadata()
     }
 }

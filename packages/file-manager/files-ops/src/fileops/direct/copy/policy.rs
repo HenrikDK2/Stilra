@@ -31,7 +31,13 @@ impl Policy {
         self.options.chunk_bytes()
     }
 
-    pub fn finish(&self, output: &File, metadata: &Metadata, directory: bool) -> io::Result<()> {
+    pub fn finish(
+        &self,
+        input: &File,
+        output: &File,
+        metadata: &Metadata,
+        directory: bool,
+    ) -> io::Result<()> {
         if let (Ok(accessed), Ok(modified)) = (metadata.accessed(), metadata.modified()) {
             let times = FileTimes::new()
                 .set_accessed(accessed)
@@ -41,6 +47,7 @@ impl Policy {
         self.metadata_result(
             output.set_permissions(Permissions::from_mode(metadata.mode() & 0o777)),
         )?;
+        stilra_os::file_tree::copy_attributes(input, output, metadata.mode());
         self.synchronize(directory, || output.sync_all())
     }
 

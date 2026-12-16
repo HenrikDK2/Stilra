@@ -40,4 +40,5 @@ mod vclock;
 #[cfg(feature = "virtual-time-control")]
 pub use vclock::control as vclock_control;
 pub mod vma;
+pub mod xattr;
 pub mod zstd;

@@ -10,7 +10,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod attributes;
 mod remove;
+pub use attributes::{acl_group_mode, copy_attributes};
 
 /// Checks the directory entry itself, including dangling links. Other lookup errors propagate.
 pub fn entry_exists(path: &Path) -> io::Result<bool> {
@@ -210,7 +212,7 @@ pub fn copy(
         return symlink(fs::read_link(source)?, destination);
     }
 
-    let output = if kind.is_dir() {
+    let (input, output) = if kind.is_dir() {
         let input = stilra_sys::fs::open_directory(source)?;
         check_identity(&metadata, &input)?;
         DirBuilder::new().mode(0o700).create(destination)?;
@@ -225,7 +227,7 @@ pub fn copy(
             )?;
         }
 
-        stilra_sys::fs::open_directory(destination)?
+        (input, stilra_sys::fs::open_directory(destination)?)
     } else if kind.is_file() {
         let mut input = stilra_sys::fs::open_regular(source)?;
         check_identity(&metadata, &input)?;
@@ -243,7 +245,7 @@ pub fn copy(
             }
         }
 
-        output
+        (input, output)
     } else {
         return Err(io::Error::new(io::ErrorKind::Unsupported, "Special file"));
     };
@@ -253,6 +255,7 @@ pub fn copy(
         .set_modified(metadata.modified()?);
     output.set_times(times)?;
     output.set_permissions(fs::Permissions::from_mode(metadata.mode() & 0o777))?;
+    copy_attributes(&input, &output, metadata.mode());
 
     if options.sync {
         output.sync_all()?;
