@@ -19,6 +19,15 @@ fn dma_pattern(frame: &Frame, inverted: bool) {
 
 #[test]
 fn sampled_dma_source_waits_for_its_readback_without_downloading_the_output() {
+    // Lavapipe exports LINEAR dma-bufs through udmabuf; CI loads the module.
+    if !stilra_journey::needs(
+        "sampled_dma_source",
+        "udmabuf",
+        stilra_test::needs::check::openable("/dev/udmabuf"),
+    ) {
+        return;
+    }
+
     stilra_journey::run_with_env(
         &CAPTURE_REQUIREMENTS,
         options(),

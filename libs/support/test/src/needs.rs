@@ -32,6 +32,7 @@ pub const CI_PROVIDES: &[&str] = &[
     "udmabuf",
     "render-node",
     "xwayland",
+    "trusted-bsdtar",
 ];
 
 /// Result of a precondition check: `Err` carries why the host lacks it.

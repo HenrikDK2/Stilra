@@ -185,8 +185,37 @@ const COMPRESS_ENCRYPTED: Meta = Meta {
     ..Meta::DEFAULT
 };
 
+/// Whether the bsdtar Files encrypts with passes its trust check. A user namespace
+/// that does not map the `nixbld` group shows `/nix/store` as group `nogroup`, so a
+/// correct store looks group-writable by anyone and every Nix tool is refused.
+fn trusted_bsdtar() -> Result<(), String> {
+    let candidates = match option_env!("STILRA_ZIP_BSDTAR") {
+        Some(path) => vec![path],
+        None => vec![
+            "/usr/bin/bsdtar",
+            "/usr/local/bin/bsdtar",
+            "/run/current-system/sw/bin/bsdtar",
+        ],
+    };
+    let mut refused = Vec::new();
+    for path in candidates {
+        match stilra_os::permissions::verified_tool(Path::new(path)) {
+            Ok(_) => return Ok(()),
+            Err(error) => refused.push(format!("{path}: {error}")),
+        }
+    }
+    Err(format!(
+        "no bsdtar passes the trust check ({}); is the nixbld group mapped?",
+        refused.join("; ")
+    ))
+}
+
 #[test]
 fn compress_encrypted() {
+    if !stilra_journey::needs("compress_encrypted", "trusted-bsdtar", trusted_bsdtar()) {
+        return;
+    }
+
     stilra_journey::run(&COMPRESS_ENCRYPTED, Options::default(), |journey| {
         let home = journey.home();
         let folder = home.join("Compress");
