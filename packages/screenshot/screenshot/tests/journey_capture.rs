@@ -1,16 +1,18 @@
-//! A drag pressed right after the screenshot overlay maps selects that region,
-//! and Ctrl+S exports exactly those output pixels as a private PNG.
+//! A drag pressed right after the screenshot overlay maps selects that region and Ctrl+S
+//! exports exactly those output pixels as a private PNG; then, on the same boot, a second
+//! editor keeps Undo and Redo history across color and effect clicks.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use stilra_journey::{BUTTON_LEFT, Control, Meta, Options};
 
-const CAPTURE_REGION: Meta = Meta {
-    name: "capture_region",
-    risk: "the first drag after the screenshot overlay maps is lost or resized, or Ctrl+S \
+const CAPTURE_EDITOR: Meta = Meta {
+    name: "capture_editor",
+    risk: "the first drag after the screenshot overlay maps is lost or resized, Ctrl+S \
            exports a PNG of the wrong size, overlay pixels instead of the output, or with \
-           loose permissions",
+           loose permissions, choosing a mark's current color consumes Undo, or clicking an \
+           effect without a drag loses the mark waiting for Redo",
     doc: "docs/usage/capture.md#screenshots",
     paths: &[
         "packages/screenshot/screenshot",
@@ -53,8 +55,11 @@ fn options() -> Options {
 }
 
 #[test]
-fn capture_region() {
-    stilra_journey::run(&CAPTURE_REGION, options(), |journey| {
+fn capture_editor() {
+    use stilra_journey::{Frame, Pixels, panel::click};
+
+    stilra_journey::run(&CAPTURE_EDITOR, options(), |journey| {
+        journey.step("region export");
         let folder = journey.home().join("Pictures/Screenshots");
         journey.pointer_to(FROM.0, FROM.1);
         let before = journey.frame();
@@ -116,24 +121,8 @@ fn capture_region() {
             worst.1,
             worst.2
         );
-    });
-}
 
-const CAPTURE_HISTORY: Meta = Meta {
-    name: "capture_history",
-    risk: "choosing a mark's current color consumes Undo, or clicking an effect without a \
-           drag loses the mark waiting for Redo",
-    doc: "docs/usage/capture.md#screenshots",
-    paths: CAPTURE_REGION.paths,
-    replaces: "",
-    ..Meta::DEFAULT
-};
-
-#[test]
-fn capture_history() {
-    use stilra_journey::{Frame, Pixels, panel::click};
-
-    stilra_journey::run(&CAPTURE_HISTORY, options(), |journey| {
+        journey.step("undo and redo history");
         journey.pointer_to(FROM.0, FROM.1);
         journey.launch(env!("CARGO_BIN_EXE_screenshot"), &[]);
         journey.until("the screenshot overlay", |j| {
@@ -172,4 +161,4 @@ fn capture_history() {
     });
 }
 
-stilra_journey::catalog!(CAPTURE_REGION, CAPTURE_HISTORY);
+stilra_journey::catalog!(CAPTURE_EDITOR);
