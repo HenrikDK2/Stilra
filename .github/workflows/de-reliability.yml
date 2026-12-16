@@ -10,7 +10,6 @@ on:
       - 'docs/*.md'
       - 'docs/agents/*.md'
       - 'docs/contracts/*.md'
-      - 'docs/decisions/*.md'
       - 'docs/development/*.md'
       - 'docs/usage/*.md'
   pull_request:

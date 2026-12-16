@@ -4,9 +4,9 @@
 
 `README.md` introduces Stilra. Link each guide from the [docs index](../README.md), directly or through its section.
 
-Under `docs/`, use `usage/` for installation and desktop behavior, `development/` for contributors, `agents/` for agent workflows, `reference/` for machine inputs, `contracts/` for observable guarantees and `decisions/` for rationale and reconsideration. [Vision](../vision.md) records owner-approved principles.
+Under `docs/`, use `usage/` for installation and desktop behavior, `development/` for contributors, `agents/` for agent workflows, `reference/` for machine inputs, `contracts/` for observable guarantees. [Vision](../vision.md) records owner-approved principles.
 
-Give each topic one home. Link [design and approval](design.md) rules instead of repeating them. Distinguish proposals from decisions. Add pages only for distinct tasks.
+Give each topic one home. Link [design](design.md) rules instead of repeating them. Add pages only for distinct tasks. No decision records, design notes or "not implemented" plans. Rationale goes in commit messages; unimplemented work is done, not documented.
 
 ## Style and size
 

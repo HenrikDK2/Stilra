@@ -34,9 +34,9 @@
 
 [AI instructions and workflow](agents/README.md)
 
-## Contracts and decisions
+## Contracts
 
-[Behavior contracts](contracts/README.md) · [Architectural decisions](decisions/README.md)
+[Behavior contracts](contracts/README.md)
 
 ## Reference
 

@@ -21,7 +21,7 @@ Confine unsafe access to designated `sys*` wrappers. Use `stilra-log` for operat
 
 Test harnesses reuse `stilra-test` for child ownership and `stilra-sys` for stable process identities. Lock screen uses `stilra-sys`.
 
-Reuse implementations. [Architectural decisions](../decisions/README.md) record rationale. Record reasons, verdicts and comparisons in the [dependency register](../../scripts/checks/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates require that own code cannot be faster.
+Reuse implementations. Record reasons, verdicts and comparisons in the [dependency register](../../scripts/checks/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates require that own code cannot be faster.
 
 Store preferences in [configuration](../usage/configuration.md) or Home Manager; credentials and temporary state stay with their service.
 
