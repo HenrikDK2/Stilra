@@ -13,3 +13,15 @@ Cover the requested scope. Record benefits, uncertainty, regression coverage and
 ## Continuous optimization
 
 Keep continuous requests active across reports and passing tests. Convergence requires two consecutive complete independent audits of the same unchanged target without actionable findings; any finding or change resets it. Respect stops and scope; report what would unblock external blockers.
+
+## Optimization switches
+
+Guard a new path with `stilra_sys::opt!("name")` beside the old code, tagged `// opt-switch: owner=NAME since=YYYY-MM-DD`; a pure either-or is `opt_pick!("name", new, old)`. Product builds expand to the new path; builds with `test-switches` read `STILRA_OPT` (`all`, `none`, `a,b`, `all,-c`), so one build measures many optimizations: `bench-stress --opt MASK` passes it to wm and clients and notes it in `stress.md`. `profiler.json` lists each site's `opt_switches` hits; a switch with zero hits was not exercised, so its comparison says nothing.
+
+`just opt-verify` runs the affected tests, journeys and wm-pixels scenes with `STILRA_OPT=all STILRA_OPT_VERIFY=all`: `opt_pick!` compares both branches, `opt_verify!("name")` gates digest checks for impure sites. A failure bisects to its switch. Never time with verify on.
+
+Switches expire after 14 days (`just opt lint`, part of `just lint`): remove the old branch and the tag.
+
+## Compile cost
+
+`just compile-bench --base REF --head REF [--profile flow|bench-fast|release] [--touch CRATE]... [--prefixes]` rebuilds in warm lanes with sccache off. Its metric is user instructions of the cargo tree (`perf stat`), so other agents compiling do not disturb it; without perf (cloud) wall time and per-unit timings are shown. `--prefixes` builds each commit of the batch on the previous one to attribute cost per change.
