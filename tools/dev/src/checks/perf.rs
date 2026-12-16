@@ -274,10 +274,10 @@ fn sources() -> Result<Vec<String>> {
         .collect())
 }
 
-pub fn check() -> Result<()> {
+fn scan_files(paths: &[String]) -> Vec<String> {
     let mut issues = Vec::new();
-    for path in sources()? {
-        let Ok(source) = std::fs::read_to_string(repo::root().join(&path)) else {
+    for path in paths {
+        let Ok(source) = std::fs::read_to_string(repo::root().join(path)) else {
             continue;
         };
         for hit in rules(&source).1 {
@@ -286,6 +286,23 @@ pub fn check() -> Result<()> {
             issues.push(finding(&place, hit.id, &hit.problem, hit.fix, DOC));
         }
     }
+    issues
+}
+
+pub fn check() -> Result<()> {
+    let paths = sources()?;
+    let workers = std::thread::available_parallelism().map_or(1, usize::from);
+    let size = paths.len().div_ceil(workers).max(1);
+    let mut issues = Vec::new();
+    std::thread::scope(|scope| {
+        let jobs: Vec<_> = paths
+            .chunks(size)
+            .map(|chunk| scope.spawn(|| scan_files(chunk)))
+            .collect();
+        for job in jobs {
+            issues.extend(job.join().unwrap_or_default());
+        }
+    });
     if issues.is_empty() {
         Ok(())
     } else {
