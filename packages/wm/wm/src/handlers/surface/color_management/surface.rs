@@ -16,6 +16,16 @@ pub struct SurfaceColor {
     current: Option<ColorDescription>,
 }
 
+impl SurfaceColor {
+    #[cfg(test)]
+    pub(crate) fn described_for_test(description: ColorDescription) -> Self {
+        Self {
+            current: Some(description),
+            ..Self::default()
+        }
+    }
+}
+
 pub fn cache(color: &mut Option<Box<SurfaceColor>>) {
     if let Some(c) = color {
         c.cached.cache(&mut c.pending);

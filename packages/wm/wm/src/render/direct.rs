@@ -4,6 +4,7 @@ use crate::handlers::Buffer;
 use crate::handlers::content_type::Kind;
 use crate::trace::Event;
 use std::sync::atomic::Ordering;
+use stilra_color::{ColorDescription, Transfer};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -161,13 +162,25 @@ impl State {
                 .as_ref()
                 .is_none_or(|output| !output.needs_icc_pass())
             && ten_bit == self.render.output_color.is_some()
-            && *self.surface_color(surface)
-                == self
-                    .render
-                    .output_color
-                    .as_ref()
-                    .map(|output| output.description)
-                    .unwrap_or_default()
+            && self.color_reaches_output(surface)
+    }
+
+    /// Whether a buffer in `surface`'s color description is the output's signal as
+    /// it is: the output's own description, or PQ content the compositor would
+    /// convert by the identity (`Transform::is_identity`: same primaries and
+    /// transfer, no tone mapping, no output tuning). The KMS HDR metadata always
+    /// describes the output (`backend/kms/hdr_metadata.rs`), never the client.
+    pub(crate) fn color_reaches_output(&self, surface: &Surface) -> bool {
+        let source = self.surface_color(surface);
+
+        match self.render.output_color.as_deref() {
+            None => *source == ColorDescription::default(),
+            Some(output) => {
+                *source == output.description
+                    || (source.transfer == Transfer::Pq
+                        && output.surface_transform(source, false).is_identity())
+            }
+        }
     }
 
     pub(crate) fn retain_candidate(&self, index: usize) -> bool {
