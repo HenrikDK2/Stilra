@@ -11,7 +11,7 @@ use tiff_fixture::{Compression, Spec, build};
 
 fn main() {
     let mut bench = Bench::from_args();
-    let size = (512, 512);
+    let size = (1024, 384);
     let raw: Vec<u8> = (0..size.0 * size.1 * 3)
         .map(|index| (index % 251 / 3 * 3) as u8)
         .collect();
@@ -30,7 +30,7 @@ fn main() {
         };
         let file = build(&spec, &raw);
 
-        bench.run(&format!("tiff_decode/{name}-512x512"), || {
+        bench.run(&format!("tiff_decode/{name}-1024x384"), || {
             decode(black_box(&file)).unwrap()
         });
     }
