@@ -1,9 +1,11 @@
 mod output;
+mod pending;
 use crate::{
     Message, address, invalid,
     message::{FIXED_HEADER_SIZE, frame},
 };
 use output::Outgoing;
+use pending::Pending;
 
 use std::{
     collections::VecDeque,
@@ -73,6 +75,8 @@ pub struct Connection {
     offset: usize,
     /// Serial for the next sent message. Never zero; wraps from `u32::MAX` to 1.
     next_serial: u32,
+    /// Destinations of calls awaiting replies.
+    pending: Pending,
 }
 
 impl Drop for Connection {
@@ -157,6 +161,7 @@ impl Connection {
             input_fds: Vec::new(),
             offset: 0,
             next_serial: FIRST_SERIAL,
+            pending: Pending::default(),
         };
 
         connection.send(Message::bus("Hello", vec![]))?;
@@ -187,7 +192,8 @@ impl Connection {
                 std::mem::take(&mut self.input_fds),
                 packed_bytes,
             ) {
-                Ok(message) => messages.push(message),
+                Ok(message) if self.pending.accept(&message) => messages.push(message),
+                Ok(_) => {}
                 Err(error) => {
                     self.undecodable += 1;
 
