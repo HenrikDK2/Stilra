@@ -73,14 +73,37 @@ const DEFAULT_LED_ROOT: &str = "/sys/class/leds";
 /// Caps Lock state from the keyboard LED, off when none exists.
 pub fn caps_led() -> bool {
     let root = std::env::var(LED_ROOT_VARIABLE).unwrap_or_else(|_| DEFAULT_LED_ROOT.into());
+
+    caps_led_in(std::path::Path::new(&root))
+}
+
+/// Reads `brightness` only for `::capslock` LEDs; other LEDs cannot change the answer.
+fn caps_led_in(root: &std::path::Path) -> bool {
     let Ok(entries) = std::fs::read_dir(root) else {
         return false;
     };
 
     entries.flatten().any(|entry| {
-        let named = entry.file_name().to_string_lossy().ends_with("::capslock");
-        let lit = std::fs::read_to_string(entry.path().join("brightness"));
-
-        named && lit.is_ok_and(|value| value.trim() != "0")
+        entry.file_name().to_string_lossy().ends_with("::capslock")
+            && std::fs::read_to_string(entry.path().join("brightness"))
+                .is_ok_and(|value| value.trim() != "0")
     })
+}
+
+#[test]
+fn caps_led_reads_only_capslock_leds() {
+    let root = std::env::temp_dir().join(format!("osd-leds-{}", std::process::id()));
+    let led = |name: &str, value: &str| {
+        let dir = root.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("brightness"), value).unwrap();
+    };
+
+    assert!(!caps_led_in(&root));
+    led("input0::numlock", "1\n");
+    led("input0::capslock", "0\n");
+    assert!(!caps_led_in(&root));
+    led("input1::capslock", "1\n");
+    assert!(caps_led_in(&root));
+    std::fs::remove_dir_all(&root).unwrap();
 }
