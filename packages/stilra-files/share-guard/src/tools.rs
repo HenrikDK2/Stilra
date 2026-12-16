@@ -98,13 +98,14 @@ pub fn journal(identifier: &str, message: &str, fields: &[(&str, &str)]) {
 }
 
 fn record(identifier: &str, message: &str, fields: &[(&str, &str)]) -> Option<String> {
+    use std::fmt::Write as _;
     if identifier.contains('\n') || message.contains('\n') {
         return None;
     }
     let mut text = format!("SYSLOG_IDENTIFIER={identifier}\nPRIORITY=5\nMESSAGE={message}\n");
     for (key, value) in fields {
         if !value.contains('\n') {
-            text.push_str(&format!("{key}={value}\n"));
+            _ = writeln!(text, "{key}={value}");
         }
     }
     Some(text)
