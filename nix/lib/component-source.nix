@@ -1,9 +1,8 @@
 { lib, root ? ../../. }:
 let
-  # Registry procedural macros can read arbitrary caller resources. Pin the
-  # reviewed dependency implementations, broadening until any change is audited.
-  auditedLockHash = "4cc3b5061829483b4859946553339304b1ef02897c468073533618c1fde44f52";
-  unreviewedLock = builtins.hashFile "sha256" (root + "/Cargo.lock") != auditedLockHash;
+  # Registry procedural macros can read arbitrary caller resources. The audited
+  # Cargo.lock and reader hashes must match or evaluation fails loudly.
+  audited = import ./audited.nix { inherit root; };
   workspace = (builtins.fromTOML (builtins.readFile (root + "/Cargo.toml"))).workspace;
   join = parent: child: if parent == "" then child else "${parent}/${child}";
   normalize = path:
@@ -98,7 +97,7 @@ let
   targets = lib.mapAttrs (_: targetPaths) members;
   externalTargets = !hasSymlinks
     && lib.any (dir: lib.any (path: !(inside dir path)) targets.${dir}) memberDirs;
-  inputs = import ./source-inputs.nix { inherit lib root normalize inside members; };
+  inputs = import ./source-inputs.nix { inherit lib root normalize inside members audited; };
   fullSource = lib.fileset.toSource {
     inherit root;
     fileset = lib.fileset.unions (map (path: root + "/${path}")
@@ -107,12 +106,11 @@ let
 in
 { crates, resources ? [] }:
 let
-  skipInspection = unreviewedLock || hasSymlinks || externalTargets;
+  skipInspection = assert audited.checked; hasSymlinks || externalTargets;
   selected = if skipInspection then [] else closure crates;
   inspected = if skipInspection then { resources = []; opaque = []; }
     else inputs selected;
-  fallback = lib.optional unreviewedLock "unreviewed Cargo.lock dependency readers"
-    ++ lib.optional hasSymlinks "workspace symlink"
+  fallback = lib.optional hasSymlinks "workspace symlink"
     ++ lib.optional externalTargets "target outside its crate"
     ++ inspected.opaque;
   filtered = fallback == [];

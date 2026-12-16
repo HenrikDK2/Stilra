@@ -14,13 +14,12 @@ literal included resources and installation data. Unrelated targets retain names
 
 Unsupported member globs, unresolved local dependencies, missing member manifests
 or missing declared target sources fail evaluation.
-Filtering requires an audited Cargo.lock hash. Recheck external readers even for workspace-only changes.
-Unreviewed lockfiles retain the workspace.
+Filtering requires audited hashes for Cargo.lock, the revision script and the local
+shader macro ([pinned](../../nix/lib/audited-hashes.nix)). A stale hash fails evaluation
+and `python3 nix/tests/audited_hashes.py` with `FILE audited-hash: …. Fix: …`; it never falls
+back to the full source. Review readers and inputs, then re-pin the hash.
 Symlinks, external targets, unknown includes, workspace procedural macros and
-unreviewed build scripts also broaden sources. The revision script and local
-shader macro have audited hashes; changes remove exemptions. Review readers and inputs
-before updating hashes in [input discovery](../../nix/lib/source-inputs.nix)
-or source selection.
+unreviewed build scripts broaden sources.
 POSIX classes match brackets and braces. Unsupported tokens, renamed includes, inner path attributes and
 conditional attributes beyond existing Debug/PartialEq test derives broaden
 sources without whole-file wildcard backtracking.

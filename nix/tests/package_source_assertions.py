@@ -14,6 +14,12 @@ EXPECTED_FAILURES = {
     "unresolved-dependency",
     "missing-member-manifest",
     "missing-target-source",
+    # A stale audited hash must fail evaluation, never broaden the source.
+    "lockfile",
+    "lock-dependency",
+    "lock-dependency-resource",
+    "build-script",
+    "shader-macro",
 }
 
 
@@ -43,14 +49,9 @@ def check_identities(results):
         "leaf": {"files"},
         "shared": all_names,
         "profile": all_names,
-        "lockfile": all_names,
-        "lock-dependency": all_names,
-        "lock-dependency-resource": all_names,
         "development-config": set(),
         "resource": {"compositor", "portal"},
         "install-data": {"files"},
-        "build-script": users("libs/support/log"),
-        "shader-macro": users("libs/platform/sys-vulkan"),
         "dependency": all_names,
         "dynamic-include": {"files"},
         "external-target": all_names,
@@ -59,23 +60,14 @@ def check_identities(results):
     for name, sources in expected.items():
         assert_changes(baseline, results[name]["value"]["packages"], sources)
         print(f"source identity: {name}: {len(sources)}/{len(all_names)} components changed")
-    for name in ["lockfile", "lock-dependency", "lock-dependency-resource"]:
-        for package in results[name]["value"]["packages"].values():
-            assert not package["scope"]["filtered"], name
-            assert "unreviewed Cargo.lock dependency readers" in package["scope"]["fallback"]
-    for name, contents in [
-        ("lock-dependency", "first reader input\n"),
-        ("lock-dependency-resource", "changed reader input\n"),
+    for name in [
+        "lockfile",
+        "lock-dependency",
+        "lock-dependency-resource",
+        "build-script",
+        "shader-macro",
     ]:
-        for package in results[name]["value"]["packages"].values():
-            source = Path(package["source"])
-            resource = source / "packages/stilra-panel/main/data/source-fixture.txt"
-            assert resource.read_text() == contents, (name, resource)
-    assert_changes(
-        results["lock-dependency"]["value"]["packages"],
-        results["lock-dependency-resource"]["value"]["packages"],
-        all_names,
-    )
+        assert not results[name]["success"], f"stale audited hash did not fail: {name}"
     for name in [
         "commented-include",
         "braced-include",
@@ -111,8 +103,6 @@ def check_identities(results):
         "tools/common" in results["dependency"]["value"]["packages"]["files"]["scope"]["selected"]
     )
     for case, names in [
-        ("build-script", expected["build-script"]),
-        ("shader-macro", expected["shader-macro"]),
         ("dynamic-include", {"files"}),
         ("external-target", all_names),
         ("symlink", all_names),

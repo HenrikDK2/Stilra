@@ -1,4 +1,4 @@
-{ lib, root, normalize, inside, members }:
+{ lib, root, normalize, inside, members, audited }:
 let
   matches = pattern: text: builtins.filter builtins.isList (builtins.split pattern text);
   includeCandidate = ''(include_str|include_bytes|include)[[:space:]]*(!|/[/*])'';
@@ -10,15 +10,10 @@ let
   pathCall = ''#[[:space:]]*[[][[:space:]]*path[[:space:]]*=[[:space:]]*"([^"\\]+)"[[:space:]]*[]]'';
   literal = argument: builtins.match ''[[:space:]]*"([^"\\]+)"[[:space:]]*,?[[:space:]]*'' argument;
   simpleCfgAttr = ''cfg_attr[[:space:]]*[(][[:space:]]*test[[:space:]]*,[[:space:]]*derive[[:space:]]*[(][[:space:]]*Debug[[:space:]]*(,[[:space:]]*PartialEq[[:space:]]*)?[)][[:space:]]*[)]'';
-  # These two dynamic readers were audited: the log script uses the explicit Nix
-  # revision, and the private shader macro embeds only files in its own directory.
-  # Any edit removes the exemption and uses the complete source until re-audited.
-  audited = {
-    "libs/support/log/build.rs" = "e182d377a4a978848e55eb839de22ab8fafaa2a590b6e5ed3a3a777cbe69f010";
-    "libs/platform/sys-vulkan/shaders/mod.rs" = "5b10c1feb34f9104853c8ad7a4f3d55e69fa49045e5f97888307e8cb1356218e";
-  };
-  isAudited = path: audited ? ${path}
-    && builtins.hashFile "sha256" (root + "/${path}") == audited.${path};
+  # Audited dynamic readers (nix/lib/audited-hashes.nix): the log script uses the
+  # explicit Nix revision, the private shader macro embeds only files in its own
+  # directory. A changed file fails evaluation until its hash is re-pinned.
+  isAudited = path: audited.hashes ? ${path} && audited.verify path;
   owners = path: builtins.filter (dir: inside dir path) (builtins.attrNames members);
   inspect = member: path:
     let
