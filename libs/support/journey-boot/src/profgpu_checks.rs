@@ -159,7 +159,7 @@ fn submit_checks(data: &Value, events: &[Value]) -> io::Result<()> {
     })
     .chain(submit)
     .collect();
-    affected.sort_by(f64::total_cmp);
+    affected.sort_unstable_by(f64::total_cmp);
     affected.dedup();
     need(
         affected.len() == 5 && submits.iter().any(|id| !affected.contains(id)),

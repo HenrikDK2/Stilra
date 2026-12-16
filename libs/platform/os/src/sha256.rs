@@ -120,10 +120,7 @@ fn compress(state: &mut [u32; 8], block: &[u8]) {
 
 /// Lowercase hex digest of `data`.
 pub fn hex(data: &[u8]) -> String {
-    digest(data)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::hex::lower(&digest(data))
 }
 
 /// The 32-byte digest of `data`.

@@ -26,7 +26,12 @@ pub fn encode_field(value: &str, delimiters: &[u8]) -> String {
 
 fn encode_bytes(bytes: &[u8], delimiters: &[u8]) -> String {
     let mut escaped = String::with_capacity(bytes.len());
+    encode_bytes_into(&mut escaped, bytes, delimiters);
 
+    escaped
+}
+
+fn encode_bytes_into(escaped: &mut String, bytes: &[u8], delimiters: &[u8]) {
     for &byte in bytes {
         if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) || delimiters.contains(&byte) {
             escaped.push(char::from(byte));
@@ -36,8 +41,6 @@ fn encode_bytes(bytes: &[u8], delimiters: &[u8]) -> String {
             escaped.push(char::from(HEX[usize::from(byte & 15)]));
         }
     }
-
-    escaped
 }
 
 /// Decodes a local file URI, accepting empty authority or localhost.
@@ -87,7 +90,8 @@ pub fn encode_list(paths: &[PathBuf]) -> String {
     let mut list = String::new();
 
     for path in paths {
-        list.push_str(&encode(path));
+        list.push_str("file://");
+        encode_bytes_into(&mut list, path.as_os_str().as_bytes(), b"/");
         list.push_str("\r\n");
     }
 
@@ -123,5 +127,19 @@ mod tests {
             decode_field(&encode_field(name, b"")).as_deref(),
             Some(name)
         );
+    }
+
+    #[test]
+    fn list_matches_per_path_encoding() {
+        let paths = [
+            PathBuf::from("/tmp/a b"),
+            PathBuf::from(OsString::from_vec(b"/x/\xff\n~".to_vec())),
+        ];
+        assert_eq!(
+            encode_list(&paths),
+            "file:///tmp/a%20b\r\nfile:///x/%FF%0A~\r\n"
+        );
+        assert_eq!(encode_list(&[]), "");
+        assert_eq!(decode_list(encode_list(&paths).as_bytes()), paths);
     }
 }

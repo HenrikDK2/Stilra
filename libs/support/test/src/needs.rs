@@ -18,6 +18,7 @@
 //! ([`CI_PROVIDES`], or the comma list in `STILRA_CI_PROVIDES`) must hold: its skip
 //! panics instead, so a broken image cannot hide behind skips.
 
+use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::Path;
 
@@ -97,7 +98,9 @@ fn quote(text: &str) -> String {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
-            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if c.is_control() => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
             c => out.push(c),
         }
     }

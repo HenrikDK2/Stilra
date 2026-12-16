@@ -2,6 +2,7 @@
 //! installed theme's artwork from an app's built-in glyphs by its distinctive colours.
 
 use crate::{files_b::solid_png, panel::xdg};
+use std::fmt::Write as _;
 
 /// The theme Stilra apps load when the config names none.
 const THEME: &str = "Papirus-Dark";
@@ -30,9 +31,10 @@ pub fn install_icon_theme(icons: &[(&str, &str, u32)]) {
     );
 
     for ((directory, context), path) in CONTEXTS.iter().zip(&listed) {
-        index.push_str(&format!(
+        let _ = write!(
+            index,
             "\n[{path}]\nSize=24\nContext={context}\nType=Fixed\n"
-        ));
+        );
         std::fs::create_dir_all(root.join(format!("24x24/{directory}")))
             .expect("create the theme directory");
     }

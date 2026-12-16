@@ -54,8 +54,11 @@ impl Canvas {
                 let pool = anonymous_file_named(c"stilra:shm-probe")?;
                 pool.set_len((OFFSET + span as u64).next_multiple_of(4096))?;
 
+                let mut line = Vec::with_capacity(row);
+
                 for y in 0..HEIGHT as usize {
-                    let line: Vec<u8> = (0..WIDTH as usize).flat_map(|x| pattern(x, y)).collect();
+                    line.clear();
+                    line.extend((0..WIDTH as usize).flat_map(|x| pattern(x, y)));
                     pool.write_all_at(&line, OFFSET + (y * STRIDE) as u64)?;
                 }
 

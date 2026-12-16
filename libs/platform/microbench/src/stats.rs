@@ -26,7 +26,7 @@ pub fn summary(values: &[f64]) -> Summary {
 /// Linear interpolation between the closest ranks.
 fn quantile(values: &[f64], fraction: f64) -> f64 {
     let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
+    sorted.sort_unstable_by(f64::total_cmp);
 
     let Some(last) = sorted.len().checked_sub(1) else {
         return 0.0;

@@ -142,12 +142,20 @@ impl Connection {
     }
 
     fn open(address: &str, negotiate_fds: bool) -> Result<Self> {
+        use std::fmt::Write as _;
+
         let socket = address::connect(address)?;
         socket.set_nonblocking(true)?;
 
         let uid = std::fs::metadata("/proc/self")?.uid().to_string();
-        let hex_uid: String = uid.bytes().map(|byte| format!("{byte:02x}")).collect();
-        let auth_request = format!("\0AUTH EXTERNAL {hex_uid}\r\n").into_bytes();
+        let mut auth_request = String::from("\0AUTH EXTERNAL ");
+
+        for byte in uid.bytes() {
+            let _ = write!(auth_request, "{byte:02x}");
+        }
+
+        auth_request.push_str("\r\n");
+        let auth_request = auth_request.into_bytes();
 
         let mut connection = Self {
             socket,

@@ -7,6 +7,7 @@ use crate::host::Host;
 use crate::proflogs::Case;
 use crate::profperf::{options, session, start, stop, wait_app};
 use crate::profreport::need;
+use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::time::Duration;
@@ -44,9 +45,10 @@ fn gpu_config(shell: &std::path::Path) -> String {
 
     for (name, hex, key) in PROBES {
         let code = key - F1 + 1;
-        config += &format!(
+        let _ = writeln!(
+            config,
             " Mod+F{code} = spawn foot --maximized -a profile-{name} \
-             -o colors-dark.background={hex} -o colors-light.background={hex} {}\n",
+             -o colors-dark.background={hex} -o colors-light.background={hex} {}",
             shell.display()
         );
     }

@@ -18,6 +18,7 @@ pub mod file_tree;
 pub mod file_uri;
 pub mod file_usage;
 pub mod filename;
+mod hex;
 pub mod mountinfo;
 pub mod permissions;
 pub mod private_socket;

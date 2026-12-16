@@ -52,7 +52,7 @@ fn entries(path: &str) -> io::Result<Vec<String>> {
         }
     }
 
-    names.sort();
+    names.sort_unstable();
 
     Ok(names)
 }
