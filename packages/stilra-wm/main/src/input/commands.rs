@@ -51,9 +51,11 @@ impl State {
                     return;
                 }
 
+                let mut ids = crate::state::IdLookups::default();
+
                 for (id, _) in self.model.workspace_windows(workspace) {
-                    if let Some(surface) = self.surfaces.iter_mut().find(|surface| surface.id == id)
-                    {
+                    if let Some(at) = ids.find(&self.surfaces, id) {
+                        let surface = &mut self.surfaces[at];
                         surface.configured = None;
                         surface.resize_serial = None;
                         surface.prefer_size = false;

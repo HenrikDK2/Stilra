@@ -95,6 +95,7 @@ impl State {
     /// inside the grab instead of dismissing the menu chain.
     pub(crate) fn inside_popup_grab(&self, surface: Option<&wl_surface::WlSurface>) -> bool {
         let Some(focused) = self.focused.as_ref().filter(|focused| {
+            // perf-ok: one scan per pointer press.
             self.surfaces.iter().any(|s| {
                 s.obj == **focused && s.popup.as_ref().is_some_and(|p| p.grabbed && !p.dismissed)
             })
@@ -104,6 +105,7 @@ impl State {
         let mut current = surface.cloned();
 
         while let Some(child) = current {
+            // perf-ok: popup chain of one surface, a few hops deep.
             let Some(popup) = self
                 .surfaces
                 .iter()

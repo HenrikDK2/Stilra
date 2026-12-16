@@ -251,6 +251,7 @@ impl State {
     }
 
     pub(super) fn apply_tree_layout(&mut self, tree: &Tree) {
+        // perf-ok: a place request reorders `surfaces`, so an index would go stale each time.
         for layout in &tree.layout {
             let Some(index) = self
                 .surfaces

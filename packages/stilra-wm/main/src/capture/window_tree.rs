@@ -43,7 +43,7 @@ impl Members {
                 continue;
             }
 
-            let Some((x, y)) = position(surfaces, index, root) else {
+            let Some((x, y)) = position_in(surfaces, index, root, &mut parents) else {
                 continue;
             };
 
@@ -121,7 +121,19 @@ pub(super) fn root_of(surfaces: &[Surface], index: usize) -> Option<usize> {
 /// Origin of surface `index`'s image in window coordinates; `None` when it shows nowhere.
 ///
 /// Call only for surfaces whose `root_of` is `root`, so the parent walk terminates.
+// perf-ok: one surface, a chain only for a hidden window; `Members::list` uses `position_in`.
 pub(super) fn position(surfaces: &[Surface], index: usize, root: usize) -> Option<(i32, i32)> {
+    position_in(surfaces, index, root, &mut None)
+}
+
+/// `position` for loops over many surfaces: the hidden-window parent walk shares `parents`,
+/// built on first use.
+fn position_in(
+    surfaces: &[Surface],
+    index: usize,
+    root: usize,
+    parents: &mut Option<SurfaceIndex>,
+) -> Option<(i32, i32)> {
     let surface = &surfaces[index];
 
     if !surface.mapped || surface.image_w <= 0 || surface.image_h <= 0 {
@@ -144,8 +156,10 @@ pub(super) fn position(surfaces: &[Surface], index: usize, root: usize) -> Optio
 
     // Hidden window: subsurfaces keep their offsets; popups need an on-screen parent.
     let sub = surface.sub.as_ref()?;
-    let parent = surfaces.iter().position(|other| other.obj == sub.parent)?;
-    let (x, y) = position(surfaces, parent, root)?;
+    let parent = parents
+        .get_or_insert_with(|| SurfaceIndex::build(surfaces))
+        .parent(surface)?;
+    let (x, y) = position_in(surfaces, parent, root, parents)?;
     let (dx, dy) = sub.offset();
 
     Some((x.saturating_add(dx), y.saturating_add(dy)))

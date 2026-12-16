@@ -92,6 +92,7 @@ impl State {
         let mut found = None;
 
         for _ in 0..self.surfaces.len() {
+            // perf-ok: one hop per nested modal dialog, depth is a few.
             let child = self
                 .surfaces
                 .iter()
@@ -131,6 +132,7 @@ impl State {
                 .map(|sub| &sub.parent)
                 .or_else(|| owner.popup.as_ref().map(|popup| &popup.parent));
 
+            // perf-ok: one chain per candidate surface, only while a modal dialog is mapped.
             let Some(next) = parent.and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj))
             else {
                 break;

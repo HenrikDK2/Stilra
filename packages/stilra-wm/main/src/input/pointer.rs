@@ -326,6 +326,7 @@ impl State {
             let modal_present =
                 *has_modal.get_or_insert_with(|| self.surfaces.iter().any(|o| o.modal && o.mapped));
 
+            // perf-ok: the walk runs only while a modal dialog is mapped, for surfaces under the point.
             if modal_present && self.modal_blocks_pointer(s) {
                 continue;
             }

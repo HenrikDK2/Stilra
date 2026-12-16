@@ -15,6 +15,8 @@ pub(crate) mod copier;
 pub(crate) mod fence;
 #[path = "linux_dmabuf_half.rs"]
 mod half;
+#[path = "linux_dmabuf_held.rs"]
+pub(crate) mod held;
 #[path = "linux_dmabuf_import.rs"]
 mod import;
 #[path = "linux_dmabuf_lease.rs"]
@@ -238,9 +240,11 @@ impl Release {
 
 impl State {
     pub(crate) fn finish_dma_release(&mut self) {
+        let mut held = held::SurfaceHolds::new(&self.surfaces);
+
         for b in self.dma_release.submitted.drain(..) {
             if b.is_alive()
-                && !self.surfaces.iter().any(|s| s.dma.holds(&b))
+                && !held.holds(&b)
                 && !self
                     .dma_release
                     .orphans

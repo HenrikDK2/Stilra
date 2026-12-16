@@ -129,6 +129,7 @@ impl State {
                 }
 
                 if let Some((id, generation)) = stream.source.window() {
+                    // perf-ok: one lookup per active window stream (a few), only while sharing.
                     if let Some(surface) = desktop
                         .surfaces
                         .iter()
@@ -160,6 +161,7 @@ impl State {
                     continue;
                 };
 
+                // perf-ok: one lookup per sharing session (a few), only while sharing.
                 if let Some(surface) = desktop.surfaces.iter().find(|surface| {
                     surface.id == window.surface
                         && surface.map_generation == window.generation

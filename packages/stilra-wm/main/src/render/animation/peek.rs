@@ -109,6 +109,7 @@ impl State {
             .iter()
             .filter(|s| s.stack == 0 && s.stack_root.is_none() && s.rect.is_some())
             .collect();
+        // perf-ok: floating stack of one peeking window; skipped for tiled ones.
         let floating = self.model.stack().filter_map(|id| {
             self.surfaces
                 .iter()
@@ -242,11 +243,13 @@ impl State {
         ids.sort_unstable();
         ids.dedup();
         let mut applied = Vec::new();
+        let mut lookups = crate::state::IdLookups::default();
 
         for id in ids {
-            let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id) else {
+            let Some(at) = lookups.find(&self.surfaces, id) else {
                 continue;
             };
+            let surface = &mut self.surfaces[at];
 
             let tracked = tracks.iter().any(|track| track.id == id);
             let before = drawn(surface);

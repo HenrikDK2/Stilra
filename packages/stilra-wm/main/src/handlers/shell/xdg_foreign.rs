@@ -215,6 +215,7 @@ impl State {
 
     fn clear_foreign_children(&mut self, children: Vec<wl_surface::WlSurface>) {
         for child in children {
+            // perf-ok: children of one dead import, a handful, each also re-parented linearly.
             if let Some(id) = self
                 .surfaces
                 .iter()

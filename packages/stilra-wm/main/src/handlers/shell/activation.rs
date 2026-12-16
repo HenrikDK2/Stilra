@@ -294,6 +294,7 @@ impl State {
         let surfaces = &self.surfaces;
         let before = self.activation.urgent.len();
 
+        // perf-ok: `urgent` holds the few windows demanding attention; an index would cost more.
         self.activation.urgent.retain(|id| {
             surfaces
                 .iter()

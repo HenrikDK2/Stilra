@@ -50,16 +50,18 @@ impl State {
 
     fn advance_tracks(&mut self, now: u64) {
         let mut i = 0;
+        let mut ids = crate::state::IdLookups::default();
 
         while i < self.render.anim.tracks.len() {
             let track = &self.render.anim.tracks[i];
             let (t, done) = track.clock.progress(now);
             let (id, kind, path) = (track.id, track.kind, track.path);
 
-            let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id) else {
+            let Some(at) = ids.find(&self.surfaces, id) else {
                 self.render.anim.tracks.swap_remove(i);
                 continue;
             };
+            let surface = &mut self.surfaces[at];
 
             let swipe = matches!(path, super::Path::Slide { clip: Some(_), .. });
             let finished = done || (!swipe && self.model.fullscreen(id));
@@ -122,16 +124,18 @@ impl State {
 
     fn advance_fades(&mut self, now: u64) {
         let mut i = 0;
+        let mut ids = crate::state::IdLookups::default();
 
         while i < self.render.anim.fades.len() {
             let fade = &self.render.anim.fades[i];
             let (t, done) = fade.clock.progress(now);
             let (id, from, to) = (fade.id, fade.from, fade.to);
 
-            let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id) else {
+            let Some(at) = ids.find(&self.surfaces, id) else {
                 self.render.anim.fades.swap_remove(i);
                 continue;
             };
+            let surface = &mut self.surfaces[at];
 
             let handle = fade.handle;
             let color = mix_color(from, to, t);

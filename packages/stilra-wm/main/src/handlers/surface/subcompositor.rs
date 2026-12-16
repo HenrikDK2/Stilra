@@ -88,6 +88,7 @@ requests!(
                     return;
                 }
 
+                // perf-ok: ancestors of one new subsurface, bounded by MAX_SUBSURFACE_DEPTH.
                 ancestor = s
                     .surfaces
                     .iter()
@@ -162,6 +163,7 @@ impl State {
     pub(super) fn synchronized(&self, obj: &WlSurface) -> bool {
         let mut current = obj;
 
+        // perf-ok: one ancestor walk for one surface, per commit.
         while let Some(sub) = self
             .surfaces
             .iter()

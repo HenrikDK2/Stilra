@@ -68,6 +68,7 @@ impl State {
                 let entrance = if incoming { entrance } else { 0 };
 
                 for (id, rect) in self.model.workspace_windows(workspace) {
+                    // perf-ok: once per gesture start, and the match also depends on `mapped`.
                     let Some(surface) = self.surfaces.iter().find(|s| s.id == id && s.mapped)
                     else {
                         continue;
@@ -99,10 +100,13 @@ impl State {
         let preview = &mut self.render.anim.swipe;
         preview.offset = offset;
 
+        let mut ids = crate::state::IdLookups::default();
+
         for tile in &preview.tiles {
-            let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == tile.id) else {
+            let Some(at) = ids.find(&self.surfaces, tile.id) else {
                 continue;
             };
+            let surface = &mut self.surfaces[at];
 
             let shift = offset + tile.entrance;
             let path = Path::Slide {
@@ -140,10 +144,13 @@ impl State {
             })
             .flatten();
 
+        let mut ids = crate::state::IdLookups::default();
+
         for tile in self.render.anim.swipe.tiles.drain(..) {
-            let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == tile.id) else {
+            let Some(at) = ids.find(&self.surfaces, tile.id) else {
                 continue;
             };
+            let surface = &mut self.surfaces[at];
 
             if let Some(clock) = clock {
                 self.render.anim.tracks.push(Track {

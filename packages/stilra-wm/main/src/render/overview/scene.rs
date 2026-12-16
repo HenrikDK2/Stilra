@@ -80,6 +80,7 @@ impl<'a> Scene<'a> {
         let surfaces = self.desktop.surfaces;
 
         for (id, model_rect, floating) in self.desktop.model.workspace_scene(workspace) {
+            // perf-ok: the loop below already scans every surface per window.
             let Some(root) = surfaces.iter().find(|surface| surface.id == id) else {
                 continue;
             };

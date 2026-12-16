@@ -38,12 +38,11 @@ impl State {
 
         let mut points = std::mem::take(&mut self.dma_release.syncobj.points);
 
+        let mut surface_holds =
+            crate::handlers::linux_dmabuf::held::SurfaceHolds::new(&self.surfaces);
+
         points.retain(|(buffer, point)| {
-            let held = self.dma_release.holds(buffer)
-                || self.surfaces.iter().any(|surface| {
-                    surface.dma.holds(buffer)
-                        || surface.sub.as_ref().is_some_and(|sub| sub.caches(buffer))
-                });
+            let held = self.dma_release.holds(buffer) || surface_holds.holds(buffer);
 
             if !held {
                 signal(Some(buffer), point);

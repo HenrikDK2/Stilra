@@ -251,6 +251,7 @@ impl State {
                 .tool
                 .is_some()
                 .then(|| {
+                    // perf-ok: one lookup per tablet subscription (a handful of clients).
                     let surface = self
                         .surfaces
                         .iter()
