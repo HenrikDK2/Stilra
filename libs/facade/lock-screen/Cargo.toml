@@ -9,7 +9,7 @@ workspace = true
 [dependencies]
 stilra-app = { workspace = true, features = ["ui"] }
 stilra-config.workspace = true
-stilra-image.workspace = true
+stilra-image = { workspace = true, features = ["published"] }
 stilra-login.workspace = true
 stilra-time.workspace = true
 stilra-log.workspace = true

@@ -2,6 +2,7 @@
 
 mod accounts;
 mod auth;
+mod backdrop_service;
 mod choices;
 mod input;
 mod paint;
@@ -310,6 +311,11 @@ fn run_greeter() -> Result<i32> {
 }
 
 fn main() {
+    if std::env::args_os().skip(1).eq(["--backdrop-service"]) {
+        let _logs = stilra_log::init("greeter-backdrop");
+        return stilra_app::command("greeter-backdrop", backdrop_service::run);
+    }
+
     let _logs = stilra_log::init_session("stilra-greeter");
 
     stilra_app::command_status("stilra-greeter", || {

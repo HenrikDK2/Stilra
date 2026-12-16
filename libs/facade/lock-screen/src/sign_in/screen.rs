@@ -26,7 +26,7 @@ pub struct Surface {
 /// Per-output sign-in canvas and wallpaper cache.
 ///
 /// ```ignore
-/// screen.draw(surface, memory, &mut painting, &view, (revision, wallpaper));
+/// screen.draw(surface, memory, &mut painting, &view, (revision, wallpaper, Some("DP-1")));
 /// ```
 #[derive(Default)]
 pub struct Screen {
@@ -70,7 +70,7 @@ impl Screen {
         memory: &mut OutputMemory,
         painting: &mut Painting,
         view: &View,
-        backdrop: (u64, Option<&mut Wallpaper>),
+        backdrop: (u64, Option<&mut Wallpaper>, Option<&str>),
     ) {
         self.draw_rows((surface, None), memory, painting, view, backdrop);
     }
@@ -82,7 +82,7 @@ impl Screen {
         memory: &mut OutputMemory,
         painting: &mut Painting,
         view: &View,
-        backdrop: (u64, Option<&mut Wallpaper>),
+        backdrop: (u64, Option<&mut Wallpaper>, Option<&str>),
     ) {
         self.account_position = view
             .row
@@ -93,7 +93,7 @@ impl Screen {
             scale.physical(size.width as i32) as u32,
             scale.physical(size.height as i32) as u32,
         );
-        let (revision, wallpaper) = backdrop;
+        let (revision, wallpaper, output) = backdrop;
         let theme = &painting.look.theme;
 
         let changed = self.key != (physical, revision);
@@ -102,13 +102,11 @@ impl Screen {
             self.key = (physical, revision);
             let mut base = theme.greeter_background;
             base.alpha = 255;
-            let blurred = wallpaper.and_then(|image| {
+            let size = (physical.width as usize, physical.height as usize);
+            let blurred = wallpaper.and_then(|wallpaper| {
                 BackdropBlur::default()
                     .background(base.premultiplied_argb())
-                    .render(
-                        image.raster(),
-                        (physical.width as usize, physical.height as usize),
-                    )
+                    .render(&*wallpaper.backdrop(output, size)?, size)
                     .ok()
             });
             self.gradient = gradient(physical.height as usize, base, theme.text3);

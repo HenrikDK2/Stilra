@@ -764,6 +764,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-fakes",
  "stilra-greetd",
+ "stilra-image",
  "stilra-journey",
  "stilra-lock-screen",
  "stilra-log",

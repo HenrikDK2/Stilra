@@ -9,7 +9,22 @@ use stilra_lock_screen::{
 };
 use stilra_wlclient::OutputId;
 
+/// The output's name: published backdrops are stored per output name.
+fn output_name(names: &[(OutputId, String)], id: OutputId) -> Option<&str> {
+    names
+        .iter()
+        .find_map(|(output, name)| (*output == id).then_some(name.as_str()))
+}
+
 impl App {
+    fn output_names(&mut self) -> Vec<(OutputId, String)> {
+        self.screens
+            .outputs()
+            .iter()
+            .map(|output| (output.id(), output.name().to_owned()))
+            .collect()
+    }
+
     pub(super) fn paint_sign_in(
         &mut self,
         now_ns: u64,
@@ -17,6 +32,7 @@ impl App {
         keyboard: Option<OutputId>,
         sample: &Sample,
     ) -> Result<bool> {
+        let names = self.output_names();
         let (enabled, count) = self.paint_controls();
         let user = self.other.as_ref().or_else(|| self.users.get(self.user));
         let mut entries = [Account::default(); AccountRow::CAPACITY];
@@ -108,7 +124,7 @@ impl App {
                     memory,
                     painting,
                     &view,
-                    (revision, wallpaper.as_mut()),
+                    (revision, wallpaper.as_mut(), output_name(&names, id)),
                 );
             })?
             != 0;
