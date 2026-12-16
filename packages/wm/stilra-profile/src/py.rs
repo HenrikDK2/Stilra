@@ -67,46 +67,6 @@ pub fn percent(number: f64, digits: usize) -> String {
     format!("{:.digits$}%", number * 100.0)
 }
 
-/// Python `f"{x:.Pg}"` (`P` = 6 for plain `:g`).
-pub fn general(number: f64, precision: usize) -> String {
-    if !number.is_finite() {
-        return repr_f64(number);
-    }
-
-    let precision = precision.max(1);
-
-    if number == 0.0 {
-        return if number.is_sign_negative() {
-            "-0".into()
-        } else {
-            "0".into()
-        };
-    }
-
-    let scientific = format!("{:.*e}", precision - 1, number);
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let exponent: i32 = exponent.parse().unwrap_or(0);
-
-    if exponent < -4 || exponent >= precision as i32 {
-        let mantissa = strip_zeros(mantissa);
-        let sign = if exponent < 0 { '-' } else { '+' };
-
-        return format!("{mantissa}e{sign}{:02}", exponent.abs());
-    }
-
-    let decimals = (precision as i32 - 1 - exponent).max(0) as usize;
-
-    strip_zeros(&format!("{number:.decimals$}")).to_owned()
-}
-
-fn strip_zeros(text: &str) -> &str {
-    if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.')
-    } else {
-        text
-    }
-}
-
 /// Python `str(value)` as an f-string `{value}` renders it.
 pub fn str_of(value: &Value) -> String {
     match value {
@@ -180,10 +140,6 @@ mod tests {
         assert_eq!(comma(-1234), "-1,234");
         assert_eq!(comma_f(1234.56, 1), "1,234.6");
         assert_eq!(percent(0.1234, 1), "12.3%");
-        assert_eq!(general(0.0001234, 4), "0.0001234");
-        assert_eq!(general(1234567.0, 4), "1.235e+06");
-        assert_eq!(general(2.5, 6), "2.5");
-        assert_eq!(general(100.0, 6), "100");
         assert_eq!(round(2.675, 2), 2.67);
         assert_eq!(round0(2.5), 2);
         assert_eq!(round0(3.5), 4);

@@ -1,325 +1,188 @@
-//! The argparse subset `cli.py` uses, with its exact usage, help and error texts.
+//! Command-line parsing: one subcommand, its positional argument and its flags.
 
-use std::collections::BTreeMap;
+pub const USAGE: &str = "usage: stilra-profile COMMAND [ARGS]
 
-pub type Check = fn(&str) -> Result<(), String>;
+Record or analyze a Stilra desktop profile.
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    /// A positional argument (`nargs=None`).
-    Positional,
-    /// `store_true` / `store_false`: the stored value.
-    Flag(bool),
-    /// One value.
-    One,
-    /// `nargs="+"`.
-    Many,
+commands:
+  record DURATION [--perf | --no-perf] [--workload NAME] [--no-zip]
+                     record for DURATION seconds (optional `s` suffix, at most 86400)
+  start [--perf | --no-perf] [--workload NAME]
+                     start recording in the background and print the capture directory
+  stop [--no-zip]    stop recording and print the capture directory
+  status             print the active capture, or `inactive`
+  trim               drop the rolling recording kept so far
+  bundle DIRECTORY   write the upload ZIP of a capture
+  report DIRECTORY   rebuild report.md and report.json of a capture
+";
+
+/// What one subcommand accepts.
+struct Spec {
+    name: &'static str,
+    /// Name of the one required positional argument, if any.
+    positional: Option<&'static str>,
+    /// `--perf`, `--no-perf` and `--workload NAME`.
+    recording: bool,
+    /// `--no-zip`.
+    zip: bool,
 }
 
-pub struct Arg {
-    /// Option strings; a positional has none and is named by `dest`.
-    pub flags: &'static [&'static str],
-    pub dest: &'static str,
-    pub kind: Kind,
-    pub required: bool,
-    pub check: Option<Check>,
-    /// Mutually exclusive group, if any.
-    pub group: Option<u8>,
+const SPECS: [Spec; 8] = [
+    spec("record", Some("DURATION"), true, true),
+    spec("start", None, true, false),
+    spec("stop", None, false, true),
+    spec("status", None, false, false),
+    spec("trim", None, false, false),
+    spec("bundle", Some("DIRECTORY"), false, false),
+    spec("report", Some("DIRECTORY"), false, false),
+    // The detached collector `start` spawns.
+    spec("_worker", None, true, false),
+];
+
+const fn spec(
+    name: &'static str,
+    positional: Option<&'static str>,
+    recording: bool,
+    zip: bool,
+) -> Spec {
+    Spec {
+        name,
+        positional,
+        recording,
+        zip,
+    }
 }
 
-pub struct Spec {
-    pub prog: &'static str,
-    pub usage: &'static str,
-    pub help: &'static str,
-    pub args: &'static [Arg],
-}
-
-/// How argparse ends the process early.
-pub enum Exit {
-    /// `-h`: help on stdout, exit 0.
-    Help(String),
-    /// Usage and `PROG: error: MESSAGE` on stderr, exit 2.
-    Error(String),
-}
-
-pub fn error(usage: &str, prog: &str, message: &str) -> Exit {
-    Exit::Error(format!("{usage}\n{prog}: error: {message}\n"))
-}
-
-#[derive(Default)]
+/// A parsed subcommand line.
+#[derive(Debug, Default, PartialEq)]
 pub struct Parsed {
-    values: BTreeMap<&'static str, Vec<String>>,
-    flags: BTreeMap<&'static str, bool>,
-    pub extras: Vec<String>,
+    pub command: &'static str,
+    pub positional: Option<String>,
+    pub perf: bool,
+    pub workload: Option<String>,
+    pub no_zip: bool,
 }
 
-impl Parsed {
-    pub fn flag(&self, dest: &str) -> bool {
-        self.flags.get(dest).copied().unwrap_or(false)
-    }
-
-    pub fn one(&self, dest: &str) -> Option<&str> {
-        self.values
-            .get(dest)
-            .and_then(|values| values.last())
-            .map(String::as_str)
-    }
-
-    pub fn many(&self, dest: &str) -> &[String] {
-        self.values.get(dest).map_or(&[], Vec::as_slice)
-    }
-}
-
-const HELP: [&str; 2] = ["-h", "--help"];
-
-/// argparse `_negative_number_matcher`: `^-\d+$|^-\d*\.\d+$`.
-fn negative(text: &str) -> bool {
-    let Some(rest) = text.strip_prefix('-') else {
-        return false;
+/// `Ok(None)` asks for the usage text (`-h`, `--help`).
+pub fn parse(argv: &[String]) -> Result<Option<Parsed>, String> {
+    let Some(first) = argv.first() else {
+        return Err("missing command".into());
     };
 
-    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
-
-    match rest.split_once('.') {
-        None => !rest.is_empty() && digits(rest),
-        Some((whole, fraction)) => digits(whole) && !fraction.is_empty() && digits(fraction),
-    }
-}
-
-enum Class {
-    Positional,
-    /// Index into the arguments (`usize::MAX` for `-h`) and an explicit `=value`.
-    Option(usize, Option<String>),
-    Unknown,
-}
-
-fn flags_of(spec: &Spec, index: usize) -> &'static [&'static str] {
-    if index == usize::MAX {
-        &HELP
-    } else {
-        spec.args[index].flags
-    }
-}
-
-fn lookup(spec: &Spec, flag: &str) -> Option<usize> {
-    if HELP.contains(&flag) {
-        return Some(usize::MAX);
+    if is_help(first) {
+        return Ok(None);
     }
 
-    spec.args.iter().position(|arg| arg.flags.contains(&flag))
-}
-
-fn classify(spec: &Spec, text: &str) -> Result<Class, Exit> {
-    if !text.starts_with('-') || text == "-" {
-        return Ok(Class::Positional);
-    }
-
-    if let Some(index) = lookup(spec, text) {
-        return Ok(Class::Option(index, None));
-    }
-
-    let (name, explicit) = match text.split_once('=') {
-        Some((name, value)) => (name, Some(value.to_owned())),
-        None => (text, None),
-    };
-
-    if let Some(index) = lookup(spec, name) {
-        return Ok(Class::Option(index, explicit));
-    }
-
-    if name.starts_with("--") {
-        let mut found: Vec<(usize, &str)> = Vec::new();
-        let all = std::iter::once(usize::MAX).chain(0..spec.args.len());
-
-        for index in all {
-            for flag in flags_of(spec, index) {
-                if flag.starts_with(name) {
-                    found.push((index, flag));
-                }
-            }
-        }
-
-        if found.len() > 1 {
-            let names: Vec<&str> = found.iter().map(|(_, flag)| *flag).collect();
-            let message = format!("ambiguous option: {name} could match {}", names.join(", "));
-            return Err(error(spec.usage, spec.prog, &message));
-        }
-
-        if let Some((index, _)) = found.first() {
-            return Ok(Class::Option(*index, explicit));
-        }
-    }
-
-    if negative(text) || text.contains(' ') {
-        return Ok(Class::Positional);
-    }
-
-    Ok(Class::Unknown)
-}
-
-fn consumable(spec: &Spec, text: &str) -> bool {
-    text != "--" && matches!(classify(spec, text), Ok(Class::Positional))
-}
-
-fn name_of(arg: &Arg) -> String {
-    if arg.flags.is_empty() {
-        arg.dest.to_owned()
-    } else {
-        arg.flags.join("/")
-    }
-}
-
-/// The values of one occurrence of `arg`, consuming following words from `args` at `at`.
-fn take(
-    spec: &Spec,
-    arg: &Arg,
-    explicit: Option<String>,
-    args: &[String],
-    at: &mut usize,
-    parsed: &mut Parsed,
-) -> Result<Vec<String>, Exit> {
-    let name = name_of(arg);
-    let fail = |message: String| error(spec.usage, spec.prog, &message);
-
-    match arg.kind {
-        Kind::Flag(value) => {
-            if let Some(extra) = explicit {
-                return Err(fail(format!(
-                    "argument {name}: ignored explicit argument {}",
-                    crate::py::repr_str(&extra)
-                )));
-            }
-
-            parsed.flags.insert(arg.dest, value);
-            Ok(Vec::new())
-        }
-        Kind::Positional => Ok(explicit.into_iter().collect()),
-        Kind::One => match explicit {
-            Some(value) => Ok(vec![value]),
-            None if *at < args.len() && consumable(spec, &args[*at]) => {
-                *at += 1;
-                Ok(vec![args[*at - 1].clone()])
-            }
-            None => Err(fail(format!("argument {name}: expected one argument"))),
-        },
-        Kind::Many => {
-            // An explicit `=value` is the only value.
-            let greedy = explicit.is_none();
-            let mut values: Vec<String> = explicit.into_iter().collect();
-
-            while greedy && *at < args.len() && consumable(spec, &args[*at]) {
-                values.push(args[*at].clone());
-                *at += 1;
-            }
-
-            if values.is_empty() {
-                return Err(fail(format!(
-                    "argument {name}: expected at least one argument"
-                )));
-            }
-
-            Ok(values)
-        }
-    }
-}
-
-/// argparse's per-value `type` checks and mutually exclusive groups for `spec.args[index]`.
-fn validate(spec: &Spec, index: usize, values: &[String], seen: &[usize]) -> Result<(), Exit> {
-    let arg = &spec.args[index];
-    let name = name_of(arg);
-    let fail = |message: String| error(spec.usage, spec.prog, &message);
-
-    if let Some(check) = arg.check {
-        for value in values {
-            check(value).map_err(|message| fail(format!("argument {name}: {message}")))?;
-        }
-    }
-
-    if !arg.flags.is_empty() {
-        for other in seen {
-            let conflict = &spec.args[*other];
-
-            if *other != index && arg.group.is_some() && conflict.group == arg.group {
-                return Err(fail(format!(
-                    "argument {name}: not allowed with argument {}",
-                    name_of(conflict)
-                )));
-            }
-        }
-    }
-
-    Ok(())
-}
-
-/// `parse_known_args`: unknown options and surplus positionals land in `extras`.
-pub fn parse(spec: &Spec, args: &[String]) -> Result<Parsed, Exit> {
-    let mut parsed = Parsed::default();
-    let mut seen: Vec<usize> = Vec::new();
-    let positionals: Vec<usize> = (0..spec.args.len())
-        .filter(|index| spec.args[*index].kind == Kind::Positional)
-        .collect();
-    let mut next_positional = 0;
-    let mut dashdash = false;
-    let mut at = 0;
-    let fail = |message: String| error(spec.usage, spec.prog, &message);
-
-    while at < args.len() {
-        let text = &args[at];
-        at += 1;
-
-        if text == "--" && !dashdash {
-            dashdash = true;
-            continue;
-        }
-
-        let class = if dashdash {
-            Class::Positional
-        } else {
-            classify(spec, text)?
-        };
-
-        let (index, explicit) = match class {
-            Class::Positional => {
-                let Some(index) = positionals.get(next_positional).copied() else {
-                    parsed.extras.push(text.clone());
-                    continue;
-                };
-
-                next_positional += 1;
-                (index, Some(text.clone()))
-            }
-            Class::Unknown => {
-                parsed.extras.push(text.clone());
-                continue;
-            }
-            Class::Option(usize::MAX, _) => return Err(Exit::Help(spec.help.to_owned())),
-            Class::Option(index, explicit) => (index, explicit),
-        };
-
-        let arg = &spec.args[index];
-        let values = take(spec, arg, explicit, args, &mut at, &mut parsed)?;
-        validate(spec, index, &values, &seen)?;
-        seen.push(index);
-
-        if !values.is_empty() {
-            parsed.values.insert(arg.dest, values);
-        }
-    }
-
-    let missing: Vec<String> = spec
-        .args
+    let spec = SPECS
         .iter()
-        .enumerate()
-        .filter(|(index, arg)| arg.required && !seen.contains(index))
-        .map(|(_, arg)| name_of(arg))
-        .collect();
+        .find(|spec| spec.name == first)
+        .ok_or_else(|| format!("unknown command {first:?}"))?;
+    let mut parsed = Parsed {
+        command: spec.name,
+        ..Parsed::default()
+    };
+    let mut rest = argv[1..].iter();
 
-    if !missing.is_empty() {
-        return Err(fail(format!(
-            "the following arguments are required: {}",
-            missing.join(", ")
-        )));
+    while let Some(word) = rest.next() {
+        if is_help(word) {
+            return Ok(None);
+        }
+
+        let (flag, inline) = match word.split_once('=') {
+            Some((flag, value)) if word.starts_with("--") => (flag, Some(value.to_owned())),
+            _ => (word.as_str(), None),
+        };
+
+        match flag {
+            "--perf" | "--no-perf" if spec.recording && inline.is_none() => {
+                parsed.perf = flag == "--perf";
+            }
+            "--workload" if spec.recording => {
+                let value = inline.or_else(|| rest.next().cloned());
+                parsed.workload = Some(value.ok_or("--workload needs a NAME")?);
+            }
+            "--no-zip" if spec.zip && inline.is_none() => parsed.no_zip = true,
+            _ if word.starts_with('-') && word.len() > 1 => {
+                return Err(format!("{}: unknown option {word}", spec.name));
+            }
+            _ if spec.positional.is_some() && parsed.positional.is_none() => {
+                parsed.positional = Some(word.clone());
+            }
+            _ => return Err(format!("{}: unexpected argument {word:?}", spec.name)),
+        }
     }
 
-    Ok(parsed)
+    if let Some(name) = spec.positional
+        && parsed.positional.is_none()
+    {
+        return Err(format!("{} needs {name}", spec.name));
+    }
+
+    Ok(Some(parsed))
+}
+
+fn is_help(word: &str) -> bool {
+    word == "-h" || word == "--help"
+}
+
+/// Seconds in (0, 86400], with an optional `s` suffix.
+pub fn duration(text: &str) -> Option<f64> {
+    let seconds: f64 = text.strip_suffix('s').unwrap_or(text).trim().parse().ok()?;
+
+    (seconds.is_finite() && seconds > 0.0 && seconds <= 86400.0).then_some(seconds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(line: &str) -> Result<Option<Parsed>, String> {
+        let argv: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+        parse(&argv)
+    }
+
+    #[test]
+    fn subcommands_take_their_flags_and_positional() {
+        let parsed = run("record 30s --perf --workload=idle --no-zip")
+            .unwrap()
+            .unwrap();
+        assert_eq!(parsed.command, "record");
+        assert_eq!(parsed.positional.as_deref(), Some("30s"));
+        assert!(parsed.perf && parsed.no_zip);
+        assert_eq!(parsed.workload.as_deref(), Some("idle"));
+
+        let parsed = run("start --perf --no-perf --workload x").unwrap().unwrap();
+        assert!(!parsed.perf);
+        assert_eq!(parsed.workload.as_deref(), Some("x"));
+        assert_eq!(
+            run("report dir").unwrap().unwrap().positional.as_deref(),
+            Some("dir")
+        );
+        assert_eq!(run("status --help").unwrap(), None);
+        assert_eq!(run("-h").unwrap(), None);
+    }
+
+    #[test]
+    fn invalid_lines_are_errors() {
+        for line in [
+            "",
+            "ab",
+            "record",
+            "stop --perf",
+            "status extra",
+            "report a b",
+            "start --workload",
+        ] {
+            assert!(run(line).is_err(), "{line}");
+        }
+    }
+
+    #[test]
+    fn durations_are_bounded_seconds() {
+        assert_eq!(duration("10s"), Some(10.0));
+        assert_eq!(duration("0.5"), Some(0.5));
+        assert_eq!(duration("0"), None);
+        assert_eq!(duration("nan"), None);
+        assert_eq!(duration("86401"), None);
+    }
 }

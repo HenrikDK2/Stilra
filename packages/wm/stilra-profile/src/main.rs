@@ -1,6 +1,5 @@
-//! `stilra-profile`: record, analyze and compare Stilra desktop profiles.
+//! `stilra-profile`: record and analyze Stilra desktop profiles.
 
-mod ab;
 mod analysis;
 mod attribution;
 mod bundle;
