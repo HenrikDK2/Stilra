@@ -1,14 +1,14 @@
-# Gaming performance
+# Hotspot sweep
 
-Input: two owner captures of one game scene; they stay local, agents get ledger rows. Method: [performance](../PERFORMANCE.md); convergence: [scheduling](../LEAD-scheduling.md). Cloud agents run lavapipe: only owner checkpoints prove GPU, VRAM and latency.
+Input: one or more owner captures of any workload; they stay local, agents get ledger rows. Method: [performance](../PERFORMANCE.md); convergence: [scheduling](../LEAD-scheduling.md). Cloud agents run lavapipe: only owner checkpoints prove GPU, VRAM and latency.
 
 ## Ledger
 
-A sonnet agent ranks both captures into one ledger; the lead reads its summary.
+A sonnet agent ranks the captures into one ledger; the lead reads its summary.
 
 - Row: function, owning file, cost per resource, evidence label.
-- Score: latency ×5, GPU ×4, VRAM ×3, CPU ×2, RAM ×1, others ×1. Rank by the lower capture share.
-- External rows (kernel, driver, game) only get "call it less".
+- Score: latency ×5, GPU ×4, VRAM ×3, CPU ×2, RAM ×1, others ×1. With several captures, rank by the lowest share.
+- External rows (kernel, driver, client) only get "call it less".
 - Status: open, in progress, switch `NAME`, accepted, no action (reason) or later.
 
 Opus checks the top 10 rows against the code, marking design (work should not run, first) or local.
@@ -23,7 +23,7 @@ Rotate after about 5 fixes with a 5-line handoff. A package closes after 3 fixes
 
 ## Owner checkpoint
 
-Every 8–16 pending switches the owner replays the scene twice all-on, twice all-off. A pass accepts all; otherwise halve the set until the culprit is found.
+Every 8–16 pending switches the owner repeats the workload twice all-on, twice all-off. A pass accepts all; otherwise halve the set until the culprit is found.
 
 - Latency, median and slowest 1% (input-to-present and frame pacing), worsens no more than run noise, 2% or 0.1 ms.
 - GPU and VRAM never worsen to save CPU or RAM.
