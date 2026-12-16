@@ -4,6 +4,14 @@ use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+/// The directory of the host's coreutils: fixtures run with a cleared environment, and a
+/// sandbox has no `/bin/mkdir`, so they find their tools through `FIXTURE_TOOLS`.
+fn fixture_tools() -> std::path::PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .find(|dir| dir.join("mkdir").is_file() && dir.join("sleep").is_file())
+        .expect("coreutils (mkdir, sleep) on PATH")
+}
+
 pub struct Sandbox {
     pub root: PathBuf,
     pub repo: PathBuf,
@@ -43,6 +51,7 @@ impl Sandbox {
             .args(["--ignored", "--nocapture"])
             .env_clear()
             .env("PATH", self.root.join("bin"))
+            .env("FIXTURE_TOOLS", fixture_tools())
             .env("SANDBOX_TEST_ROOT", &self.root)
             .env("SANDBOX_CARGO_LOG", self.root.join("cargo.log"))
             .env(

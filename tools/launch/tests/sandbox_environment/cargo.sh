@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+PATH=${FIXTURE_TOOLS:+$FIXTURE_TOOLS:}${PATH-}
 printf '%s\n' "$*" >>"$SANDBOX_CARGO_COMMAND_LOG"
 
 if [ "$1" = --version ]; then
@@ -31,5 +32,5 @@ case " $* " in
 esac
 [ "$status" = 0 ] || exit "$status"
 for component in src cache index; do
-  /bin/mkdir -p "$CARGO_HOME/registry/$component"
+  mkdir -p "$CARGO_HOME/registry/$component"
 done

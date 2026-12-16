@@ -8,6 +8,14 @@ use std::time::{Duration, Instant};
 
 struct Fixture(PathBuf);
 
+/// The directory of the host's coreutils: fixtures run with a cleared environment, and a
+/// sandbox has no `/bin/mkdir`, so they find their tools through `FIXTURE_TOOLS`.
+fn fixture_tools() -> std::path::PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .find(|dir| dir.join("mkdir").is_file() && dir.join("sleep").is_file())
+        .expect("coreutils (mkdir, sleep) on PATH")
+}
+
 impl Fixture {
     fn new() -> Self {
         let root = std::env::temp_dir().join(format!("stilra-stale-state-{}", std::process::id()));
@@ -32,6 +40,7 @@ impl Fixture {
             .args(["session", "start"])
             .current_dir(&self.0)
             .env_clear()
+            .env("FIXTURE_TOOLS", fixture_tools())
             .env("CARGO_TARGET_DIR", self.0.join("target"))
             .env("WM_SESSION_DIR", self.0.join("runtime"))
             .env("SESSION_PUBLICATION_MARKER", self.0.join("spawned"))
