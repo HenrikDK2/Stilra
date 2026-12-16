@@ -20,7 +20,7 @@ Inspect work and renders against the brief, references and contracts. On owner f
 
 ## Reports
 
-The first line of every report is `DONE <sha>`, `BLOCKED <reason>` or `PUSHED <sha>`. Hand-back reports are at most 150 words: status, SHAs, checks (write "pass" when all passed; list only failures), blockers. No tables or examples unless asked.
+The first line of every report is `DONE <sha>`, `BLOCKED <reason>` or `PUSHED <sha>`. Work silently: no narration between tool calls, no progress messages. Message the lead only for PUSHED, DONE or BLOCKED, in at most 5 lines: status, SHAs, failed checks, blockers.
 
 - SUBMITTED once per batch or revision: artifact, tested revision or diff, docs changed, checks, gaps. Label evidence static, simulated, integrated or live.
 - BLOCKED once per distinct issue needing parent input: evidence and recommendation. Update only with decision-changing evidence. Pause only dependent work.
