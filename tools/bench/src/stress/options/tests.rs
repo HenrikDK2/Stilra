@@ -139,3 +139,32 @@ fn workload_flags_are_independent_and_share_the_mixed_run_rules() {
         assert!(options(&["--rounds", "0", flag]).is_err());
     }
 }
+
+#[test]
+fn quick_and_only_expand_to_plain_flags_that_later_flags_override() {
+    let quick = options(&["--quick"]).unwrap();
+    assert_eq!(
+        (
+            quick.mix.windows,
+            quick.mix.firefox,
+            quick.rounds,
+            quick.probes
+        ),
+        (16, 0, 1, false)
+    );
+    assert_eq!(
+        options(&["--quick", "--windows", "30"])
+            .unwrap()
+            .mix
+            .windows,
+        30
+    );
+    assert!(options(&[]).unwrap().probes);
+    assert_eq!(options(&["--only", "desktop"]).unwrap().mode, Mode::Desktop);
+    assert_eq!(options(&["--only", "focus"]).unwrap().mode, Mode::Focus);
+    let notify = options(&["--only", "notify"]).unwrap().workloads;
+    assert!(notify.notify_burst && !notify.zerotier && !notify.panel_services);
+    assert!(!options(&["--only", "mixed"]).unwrap().probes);
+    assert!(options(&["--only", "nothing"]).is_err());
+    assert!(options(&["--only"]).is_err());
+}

@@ -2,6 +2,10 @@
 
 `just bench-stress` mixed runs report CPU and wakeups per phase for the panel, beside the compositor. Wakeups are voluntary context switches from procfs, so threads that exit mid-phase can lower them.
 
+## Quick and single runs
+
+`just bench-stress --quick` runs 16 windows on 2 workspaces, one round, no perf recording and no probe sessions (desktop binding probe, Firefox focus run), for iterating. `--only NAME` runs one part alone: `mixed` (no probes), `desktop`, `focus`, or one service workload (`panel`, `zerotier`, `notify`). `--no-probes` skips the probes on any mixed run. Later flags override `--quick`.
+
 ## Service workloads
 
 Mixed runs with `--rounds` above zero start all three workloads by default. `--no-services` turns the defaults off; combine it with a flag to keep only that workload.

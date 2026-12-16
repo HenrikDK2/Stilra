@@ -198,6 +198,10 @@ fn body(args: &[String]) -> Result<Duration> {
         println!("Spawn-only run excludes desktop and Firefox focus checks.");
         return Ok(elapsed);
     }
+    if !options.probes {
+        println!("Desktop and Firefox probes skipped by --no-probes.");
+        return Ok(elapsed);
+    }
     let desktop = desktop::run(&options.bin, &options.out, options.mix.terminals > 0);
     if options.mix.firefox > 0 {
         firefox::run(&options)?;

@@ -189,6 +189,16 @@ bench-stress *args:
                 --no-perf) shift; continue ;;
                 --panel-services) services=1; shift; continue ;;
                 --no-services) services=0; shift; continue ;;
+                --quick|--no-probes) shift; continue ;;
+                --only)
+                    case ${2-} in
+                        desktop) mode=--desktop-only ;;
+                        focus) mode=--focus-only ;;
+                        panel) services=1 ;;
+                        zerotier|notify|mixed) ;;
+                    esac
+                    (( $# >= 2 )) || break
+                    shift 2; continue ;;
                 --zerotier|--notify-burst) shift; continue ;;
                 --desktop-only|--focus-only|--hidden-workspace) mode=$1; shift; continue ;;
                 --files) files=${2-} ;;

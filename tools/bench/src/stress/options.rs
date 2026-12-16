@@ -5,7 +5,7 @@ mod tests;
 
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
-    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] ",
+    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] [--no-probes] [--quick] [--only NAME] ",
     "[--desktop-only | --focus-only | --hidden-workspace [--render-node /dev/dri/renderD128]] [--out DIR]"
 );
 
@@ -28,6 +28,8 @@ pub(super) struct Options {
     pub(super) scale: String,
     pub(super) perf: bool,
     pub(super) workloads: Workloads,
+    /// Whether the mixed run is followed by the desktop binding probe and the Firefox focus run.
+    pub(super) probes: bool,
     pub(super) out: PathBuf,
 }
 
@@ -77,9 +79,11 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         scale: "1.15".into(),
         perf: true,
         workloads: Workloads::default(),
+        probes: true,
         out: PathBuf::from(".target/stress"),
     };
-    let mut rest = args[1..].iter();
+    let expanded = expand(&args[1..])?;
+    let mut rest = expanded.iter();
     let mut windows_set = false;
     let mut bare = false;
     let mut mixed_flags = Vec::new();
@@ -93,6 +97,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
             "--zerotier" => options.workloads.zerotier = true,
             "--notify-burst" => options.workloads.notify_burst = true,
             "--no-services" => bare = true,
+            "--no-probes" => options.probes = false,
             _ => {
                 let value = rest
                     .next()
@@ -188,4 +193,50 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
         options.rounds = 1;
     }
     Ok(())
+}
+
+/// Name one stage or workload to run alone.
+const ONLY: &str = "mixed, desktop, focus, panel, zerotier or notify";
+
+/// Rewrite `--quick` and `--only NAME` into the plain flags they stand for, in place, so later
+/// flags still override them.
+fn expand(args: &[String]) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    let mut rest = args.iter();
+    while let Some(flag) = rest.next() {
+        let words: &[&str] = match flag.as_str() {
+            // A short, light run to iterate on: under a minute, no probe sessions.
+            "--quick" => &[
+                "--windows",
+                "16",
+                "--workspaces",
+                "2",
+                "--no-perf",
+                "--firefox",
+                "0",
+                "--files",
+                "1",
+                "--terminals",
+                "2",
+                "--rounds",
+                "1",
+                "--no-probes",
+            ],
+            "--only" => match rest.next().map(String::as_str) {
+                Some("mixed") => &["--no-probes"],
+                Some("desktop") => &["--desktop-only"],
+                Some("focus") => &["--focus-only"],
+                Some("panel") => &["--no-probes", "--no-services", "--panel-services"],
+                Some("zerotier") => &["--no-probes", "--no-services", "--zerotier"],
+                Some("notify") => &["--no-probes", "--no-services", "--notify-burst"],
+                _ => return Err(format!("--only takes one of: {ONLY}")),
+            },
+            _ => {
+                out.push(flag.clone());
+                continue;
+            }
+        };
+        out.extend(words.iter().map(|word| (*word).to_owned()));
+    }
+    Ok(out)
 }
