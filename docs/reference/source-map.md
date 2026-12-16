@@ -116,10 +116,10 @@ tools/
   dev/               bin stilra-dev; depends only on stilra-tool-common
     src/checks/      check-* / lint / documentation links
     src/ops/         read/explore/section/layout/ctx, gate/verdict/test-crates/review
+    src/tables/      `tables` command: checked-in keysym and filename-fold generators (just tables)
     tests/           tooling/launcher tests
   common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
-  tables/            bin stilra-tables: checked-in generators; just tables
   bench/             bin stilra-bench: suites/analysis; no stilra-dev dependency on it
 scripts/             thin wrappers; logic in stilra-dev/stilra-bench
   dev/               dev shell, ctx/read/explore/layout wrappers, private session/sandbox, cloud-setup, tty-check
