@@ -3,7 +3,7 @@
 use crate::common::{Result, finish};
 use std::process::ExitCode;
 
-const HINT: &str = "Use just outline or just show, or run just read --all <file>.";
+const HINT: &str = "Use just ctx outline or just ctx show, or run just read --all <file>.";
 const USAGE: &str = "usage: read [--all] FILE [START [END]]";
 const LIMIT: usize = 8000;
 

@@ -245,11 +245,6 @@ layout +words:
 review *paths:
     @scripts/dev/stilra-dev review "$@"
 
-# List declarations with line numbers.
-[positional-arguments]
-outline *files:
-    @./scripts/dev/outline "$@"
-
 # Print one section of a Markdown doc by heading text. `file` may be a path or a docs name.
 [positional-arguments]
 section file heading:
@@ -260,11 +255,6 @@ section file heading:
 [positional-arguments]
 ctx +args:
     @scripts/dev/ctx "$@"
-
-# Print one fn/struct/impl by name, with line numbers.
-[positional-arguments]
-show file name:
-    @./scripts/dev/show "$@"
 
 # Explain the Nix source selection and declared runtime inputs of a Rust component.
 [positional-arguments]

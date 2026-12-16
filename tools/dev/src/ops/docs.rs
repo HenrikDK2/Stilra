@@ -203,7 +203,7 @@ fn section(args: &[String]) -> Result<()> {
     }
 
     Err(format!(
-        "No heading matching '{heading}' in {name} or the other docs. Try `just outline {name}`."
+        "No heading matching '{heading}' in {name} or the other docs. Try `just ctx outline {name}`."
     ))
 }
 
