@@ -122,7 +122,11 @@ fn consume(journey: &mut Journey, app: usize, path: &Path, entry: &str) {
     journey.until(&format!("Files to list {path} ({entry})"), |j| {
         let log = j.app(app).log_bytes();
         let (last, consumed) = CONSUMED.get();
-        let from = if last == app { consumed.min(log.len()) } else { 0 };
+        let from = if last == app {
+            consumed.min(log.len())
+        } else {
+            0
+        };
         let text = String::from_utf8_lossy(&log[from..]).into_owned();
         let mut offset = 0;
         let mut found = false;
