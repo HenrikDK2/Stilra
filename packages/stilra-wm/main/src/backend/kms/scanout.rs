@@ -8,6 +8,7 @@
 //! trace every request that would be committed.
 pub(crate) use wm_kms::scanout::{caps, device, request};
 mod composed;
+pub(super) mod dumb_idle;
 mod import;
 mod refusal;
 mod retirement;

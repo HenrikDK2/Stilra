@@ -101,5 +101,25 @@ impl Session<'_> {
         if let (Some(scanout), Some(device)) = (&mut state.scanout, &mut self.scanout_device) {
             scanout.flipped(device);
         }
+
+        self.release_idle_dumb();
+    }
+
+    /// After two consecutive GPU flips neither dumb buffer is on screen or queued (the
+    /// flip that just landed and the one it replaced both showed GPU targets), so their
+    /// memory goes. A dumb frame, modeset or lost GPU target allocates them again.
+    fn release_idle_dumb(&mut self) {
+        // opt-switch: owner=lead since=2026-12-16
+        if !stilra_sys::opt!("kms-dumb-lazy") {
+            return;
+        }
+
+        let idle = self.shown_gpu && !self.scanned_out && !self.modeset && self.pending.is_none();
+
+        if self.gpu_flips.landed(idle) {
+            for buffer in &mut self.buffers {
+                buffer.release();
+            }
+        }
     }
 }

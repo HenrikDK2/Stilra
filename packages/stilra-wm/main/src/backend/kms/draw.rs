@@ -46,10 +46,7 @@ impl Session<'_> {
             return self.draw(state, None);
         }
 
-        let sdr = [
-            super::Buffer::new(&self.plan, super::plan::FORMAT)?,
-            super::Buffer::new(&self.plan, super::plan::FORMAT)?,
-        ];
+        let sdr = super::Buffer::pair(&self.plan, super::plan::FORMAT)?;
         let old_buffers = std::mem::replace(&mut self.buffers, sdr);
         self.draw(state, None)?;
 
@@ -81,7 +78,7 @@ impl Session<'_> {
         } else {
             &mut self.flip
         };
-        req.set(self.plan.plane, &self.fb, b.fb.id.into())?;
+        req.set(self.plan.plane, &self.fb, b.fb_id().into())?;
         super::scanout::apply(self.scanout_device.as_ref(), s, req)?;
 
         if let Some(prop) = &self.vrr {
@@ -177,8 +174,14 @@ impl Session<'_> {
             s.prepare_present();
             s.dirty.add(s.bounds());
             self.buffers[self.next].damage.add(s.bounds());
-            paint_dumb(&mut self.buffers, self.next, self.cursor, s, true)?;
-            let fb = self.buffers[self.next].fb.id;
+            paint_dumb(
+                &mut self.buffers,
+                self.next,
+                self.cursor,
+                s,
+                (&self.plan, true),
+            )?;
+            let fb = self.buffers[self.next].fb_id();
             req.set(self.plan.plane, &self.fb, fb.into())?;
             commit(req, s)?;
             self.buffers[self.next ^ 1].damage.add(s.bounds());

@@ -5,6 +5,7 @@ pub(crate) mod devices;
 mod diagnostics;
 mod dispatch;
 mod draw;
+mod dumb_gauge;
 pub(crate) mod fake_clock;
 mod flip;
 pub(crate) mod frame_trace;
@@ -41,7 +42,7 @@ use stilra_sys_display::{drm, evdev};
 #[cfg(test)]
 pub(crate) use timing::tests::cursor_state;
 
-pub(crate) use buffer::{DUMB_BYTES, DUMB_PAINTED_BYTES};
+pub(crate) use dumb_gauge::{DUMB_BYTES, DUMB_PAINTED_BYTES};
 pub(crate) use target::Pixels;
 use wm_core::layout::Rect;
 
@@ -112,6 +113,8 @@ pub struct Session<'a> {
     scanned_out: bool,
     /// The last committed frame was a GPU frame (not software, not a client buffer).
     shown_gpu: bool,
+    /// Consecutive GPU page flips that landed; two free the dumb buffers.
+    gpu_flips: scanout::dumb_idle::GpuStreak,
     /// The flip in flight moves only the cursor plane; its scanout queue is untouched.
     cursor_flip: Option<u64>,
     cursor_generation: u64,
@@ -182,6 +185,7 @@ impl<'a> Session<'a> {
             scanout_device: None,
             scanned_out: false,
             shown_gpu: false,
+            gpu_flips: Default::default(),
             cursor_flip: None,
             cursor_generation: 0,
             power: power::Power::default(),
