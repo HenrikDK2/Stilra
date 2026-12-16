@@ -1,6 +1,7 @@
 //! One independently scaled, paced layer view per output.
 mod frame;
 
+#[cfg(feature = "ui")]
 pub(crate) use frame::pixel_buffer;
 use std::collections::BTreeMap;
 
