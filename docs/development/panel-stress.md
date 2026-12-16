@@ -2,15 +2,17 @@
 
 `just bench-stress` mixed runs report CPU and wakeups per phase for the panel, beside the compositor. Wakeups are voluntary context switches from procfs, so threads that exit mid-phase can lower them.
 
-## Feed the panel services
+## Opt-in workloads
 
 ```sh
-just bench-stress --panel-services
-just stress HEAD --runs 1 -- --panel-services
+just bench-stress --panel-services --zerotier --notify-burst
+just stress HEAD --runs 1 -- --panel-services --zerotier --notify-burst
 ```
 
-The flag starts private system and session buses with `panel-fixtures` (NetworkManager, BlueZ, MPRIS, UPower, logind) before the compositor. A driver calls fixture hooks every few seconds: scan strengths, battery changes, track changes and play/pause. BlueZ serves only its initial state.
+Flags combine. All start private system and session buses before the compositor, so each requires the mixed run with `--rounds` above zero. Hidden, desktop-only and focus-only runs reject them. The recipe builds `panel-fixtures` only for `--panel-services`.
 
-The report adds rows for both buses and `panel-fixtures`. Fixture CPU is test harness work, not product cost. Compare only runs with matching flags.
+- `--panel-services`: `panel-fixtures` (NetworkManager, BlueZ, MPRIS, UPower, logind). A driver calls its hooks every few seconds: scan strengths, battery, track and play/pause. BlueZ serves only its initial state.
+- `--zerotier`: `stilra-fakes zerotier` owns the systemd unit and cycles active, deactivating, inactive, activating with `PropertiesChanged` signals every 1.5 s. It also rewrites the network files (join, configure, deny, leave) behind `systemctl` and `zerotier-cli` stand-ins. The panel reads networks only with its popup open, so the run covers unit events, not member lists.
+- `--notify-burst`: `stilra-notify` plus a `gdbus` sender. Each burst sends plain, image, action and urgent toasts, a replacement and a close, then rests 3.5 s. Toasts expire after 3 s. Clicks and `ActionInvoked` are not driven.
 
-Use it with the mixed run and `--rounds` above zero. Hidden, desktop-only and focus-only runs reject it. The recipe builds the fixtures only when requested.
+The table adds both buses, `panel-fixtures`, `zerotier-fake` and `notifications`. Fixture and fake CPU is harness work, not product cost. Compare only runs with matching flags.

@@ -221,7 +221,8 @@ stress reference *args:
 
 # Desktop stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, cursor bursts, Dashboard, previews,
 # Super+W, overlapping retiles, reorders, sends and toggles. Per-phase lag, CPU and frame pacing in .target/stress. The panel and
-# its daemons report CPU and wakeups; `--panel-services` feeds the panel BlueZ, MPRIS, NetworkManager and UPower fixtures.
+# its daemons report CPU and wakeups; `--panel-services` feeds the panel fixtures, `--zerotier` a fake ZeroTier host and
+# `--notify-burst` notification bursts.
 [positional-arguments]
 bench-stress *args:
     #!/usr/bin/env bash
@@ -234,6 +235,7 @@ bench-stress *args:
             case "$1" in
                 --no-perf) shift; continue ;;
                 --panel-services) services=1; shift; continue ;;
+                --zerotier|--notify-burst) shift; continue ;;
                 --desktop-only|--focus-only|--hidden-workspace) mode=$1; shift; continue ;;
                 --files) files=${2-} ;;
                 --rounds) rounds=${2-} ;;

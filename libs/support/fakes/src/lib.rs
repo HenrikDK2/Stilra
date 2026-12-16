@@ -41,3 +41,4 @@ pub mod wl_window;
 pub mod x11;
 pub mod x11_clients;
 pub mod x11_clipboard;
+pub mod zerotier;

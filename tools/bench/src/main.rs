@@ -30,6 +30,7 @@ mod idle_smaps;
 mod ledger;
 mod panel_assets;
 mod planes;
+mod private_bus;
 mod proc;
 mod report;
 mod screenshot;

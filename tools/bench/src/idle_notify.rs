@@ -44,7 +44,7 @@ pub const HEADER: &str = concat!(
     "|---|---|---:|---:|---:|---:|"
 );
 
-fn call(
+pub(crate) fn call(
     address: &str,
     destination: &str,
     path: &str,

@@ -5,7 +5,7 @@ mod tests;
 
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
-    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] ",
+    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] ",
     "[--desktop-only | --focus-only | --hidden-workspace [--render-node /dev/dri/renderD128]] [--out DIR]"
 );
 
@@ -27,8 +27,34 @@ pub(super) struct Options {
     pub(super) size: String,
     pub(super) scale: String,
     pub(super) perf: bool,
-    pub(super) panel_services: bool,
+    pub(super) workloads: Workloads,
     pub(super) out: PathBuf,
+}
+
+/// Opt-in service workloads, all off by default.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Workloads {
+    pub(super) panel_services: bool,
+    pub(super) zerotier: bool,
+    pub(super) notify_burst: bool,
+}
+
+impl Workloads {
+    /// The first flag given, for error messages.
+    fn first(self) -> Option<&'static str> {
+        [
+            (self.panel_services, "--panel-services"),
+            (self.zerotier, "--zerotier"),
+            (self.notify_burst, "--notify-burst"),
+        ]
+        .into_iter()
+        .find_map(|(on, flag)| on.then_some(flag))
+    }
+
+    /// Whether any workload needs the private system and session buses.
+    pub(super) fn any(self) -> bool {
+        self.first().is_some()
+    }
 }
 
 pub(super) fn parse(args: &[String]) -> Result<Options> {
@@ -50,7 +76,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         size: "5120x1440".into(),
         scale: "1.15".into(),
         perf: true,
-        panel_services: false,
+        workloads: Workloads::default(),
         out: PathBuf::from(".target/stress"),
     };
     let mut rest = args[1..].iter();
@@ -62,7 +88,9 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
             "--focus-only" => select(&mut options, Mode::Focus)?,
             "--hidden-workspace" => select(&mut options, Mode::Hidden)?,
             "--no-perf" => options.perf = false,
-            "--panel-services" => options.panel_services = true,
+            "--panel-services" => options.workloads.panel_services = true,
+            "--zerotier" => options.workloads.zerotier = true,
+            "--notify-burst" => options.workloads.notify_burst = true,
             _ => {
                 let value = rest
                     .next()
@@ -120,12 +148,12 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
             return Err("--render-node requires an absolute /dev/dri/renderD<number> path".into());
         }
     }
-    if options.panel_services {
+    if let Some(flag) = options.workloads.first() {
         if options.mode != Mode::Mixed {
-            return Err("--panel-services requires the mixed desktop run".into());
+            return Err(format!("{flag} requires the mixed desktop run"));
         }
         if options.rounds == 0 {
-            return Err("--panel-services requires --rounds greater than zero".into());
+            return Err(format!("{flag} requires --rounds greater than zero"));
         }
     }
     if options.mode == Mode::Hidden {

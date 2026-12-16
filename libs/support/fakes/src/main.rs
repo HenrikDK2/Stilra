@@ -113,6 +113,25 @@ fn wl_window(arguments: &[String]) -> std::io::Result<()> {
     })
 }
 
+/// `zerotier DIR [PERIOD_MS]`: the unit on `DBUS_SYSTEM_BUS_ADDRESS`, state files in DIR.
+fn zerotier(arguments: &[String]) -> std::io::Result<()> {
+    let [directory, rest @ ..] = arguments else {
+        return Err(std::io::Error::other("usage: zerotier DIR [PERIOD_MS]"));
+    };
+    let address = std::env::var("DBUS_SYSTEM_BUS_ADDRESS").map_err(std::io::Error::other)?;
+    let period = rest
+        .first()
+        .map_or(Ok(1500), |text| text.parse())
+        .map_err(std::io::Error::other)?;
+
+    stilra_fakes::zerotier::serve(
+        &address,
+        Path::new(directory),
+        std::time::Duration::from_millis(period),
+        ready,
+    )
+}
+
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
 
@@ -120,12 +139,13 @@ fn main() {
         Some("udisks") => udisks(&arguments[1..]),
         Some("pulse") => pulse(&arguments[1..]),
         Some("stress-dialog") => stress::run(&arguments[1..]),
+        Some("zerotier") => zerotier(&arguments[1..]),
         Some("wl-window") => wl_window(&arguments[1..]),
         Some(client @ ("x11-activate" | "x11-buttons" | "x11-cursor" | "x11-dri3")) => {
             x11(client, &arguments[1..])
         }
         _ => Err(std::io::Error::other(
-            "usage: stilra-fakes udisks|pulse|wl-window|x11-activate|x11-buttons|\
+            "usage: stilra-fakes udisks|pulse|zerotier|wl-window|x11-activate|x11-buttons|\
              x11-cursor|x11-dri3 ...",
         )),
     };

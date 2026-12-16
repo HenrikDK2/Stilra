@@ -26,7 +26,7 @@ Executable lookup and file openers check type; D-Bus decoding is bounded.
 
 Files fixtures configure palette, motion and viewer.
 
-Files resolves effective shortcuts, separates network operations and rejects stale metadata.
+Files resolves effective shortcuts, separates network operations, rejects stale metadata.
 
 Properties reuses application data.
 
@@ -40,9 +40,9 @@ Apps share clipboard readiness, seat setup, key symbols, menu sizing and configu
 
 SSH prompt construction stays separate.
 
-Smoke tests use compiled catalogs. Stress checks launchers, panel CPU. Nix validates components against Cargo metadata.
+Smoke tests use compiled catalogs. Stress checks installed launchers/panel CPU. Nix validates components against Cargo metadata.
 
-Plans explain selection. Doctor probes prerequisites.
+Check plans explain selection. Doctor probes prerequisites.
 
 Launchers serve guidance. Review previews preserve manual logs.
 
