@@ -130,7 +130,8 @@ fn compare(base: &[load::Rows], head: &[load::Rows], all: bool) -> String {
                 r.delta
             ));
         }
-        if all || phase == "all" || word != "neutral" {
+        let shown = word != "neutral" && (process == "wm" || !phase.is_empty() && phase == "all");
+        if all || phase == "all" || shown {
             lines.push(format!(
                 "| {process} | {phase} | {} | {:.3} | {:.3} | {:+.1}% | ±{:.1}% | {word} |",
                 label(metric),

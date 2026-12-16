@@ -25,13 +25,19 @@ fn column(header: &[&str], name: &str) -> Option<usize> {
 pub fn parse(markdown: &str) -> Rows {
     let mut rows = Rows::new();
     let mut header: Vec<&str> = Vec::new();
-    for line in markdown.lines().filter(|l| l.starts_with('|')) {
+    let lines: Vec<&str> = markdown.lines().collect();
+    for (index, line) in lines.iter().enumerate().filter(|(_, l)| l.starts_with('|')) {
         let row = cells(line);
-        if row.first() == Some(&"phase") {
+        let separator = |text: &str| cells(text).iter().all(|c| c.starts_with(['-', ':']));
+        // A header is the row above a separator; any other table clears the previous header.
+        if lines
+            .get(index + 1)
+            .is_some_and(|next| next.starts_with('|') && separator(next))
+        {
             header = row;
             continue;
         }
-        if row.iter().all(|c| c.starts_with(['-', ':'])) || header.is_empty() {
+        if separator(line) || header.first() != Some(&"phase") {
             continue;
         }
         let value = |name: &str| column(&header, name).and_then(|i| number(row.get(i)?));
@@ -67,7 +73,10 @@ mod tests {
     #[test]
     fn wm_and_peer_tables_are_read_by_header() {
         let text = "| phase | wall s | wm CPU s | PSS MiB | probes | lag p50 ms | p95 | max |\n|---|---:|---:|---:|---:|---:|---:|---:|\n| spawn | 6.18 | 3.03 (49.1% core) | 438.5 | 18 | 9.80 | 224.71 | 9 |\n| idle | 2.00 | 1.23 (61.5% core) | 570.6 | 0 | - | - | - |\n\n| phase | process | CPU s | % core | wakeups/s |\n|---|---|---:|---:|---:|\n| spawn | panel | 0.03 | 0.5 | 8.6 |\n";
-        let rows = parse(text);
+        let rows = parse(&format!(
+            "{text}\n| trial | sent |\n|---|---:|\n| cursor | 24 |\n"
+        ));
+        assert!(rows.keys().all(|(_, phase)| phase != "cursor"));
         assert_eq!(rows[&("wm".into(), "spawn".into())]["cpu_s"], 3.03);
         assert_eq!(rows[&("wm".into(), "spawn".into())]["lag_p95_ms"], 224.71);
         assert!(!rows[&("wm".into(), "idle".into())].contains_key("lag_p95_ms"));

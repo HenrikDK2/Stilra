@@ -1,6 +1,7 @@
 //! One capture directory as per-process, per-phase metrics.
 
-use super::table::{self, Rows};
+use super::table;
+pub use super::table::Rows;
 use crate::common::{Result, json::Json};
 use std::collections::HashSet;
 use std::fs;
@@ -52,6 +53,13 @@ fn frame_counts(dir: &Path, windows: &[(String, f64, f64)]) -> Result<Vec<(f64, 
         }
     }
     Ok(counts)
+}
+
+fn max_of(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    }
 }
 
 fn per(rows: &mut Rows, process: &str, phase: &str, metric: &'static str, cpu: f64, count: f64) {
@@ -116,8 +124,8 @@ pub fn capture(dir: &Path) -> Result<Rows> {
                 .unwrap_or(0.0);
             total[1] += wall;
             wakeups += m.get("wakeups_s").unwrap_or(&0.0) * wall;
-            worst_lag = worst_lag.max(m.get("lag_p95_ms").copied());
-            worst_pss = worst_pss.max(m.get("pss_mib").copied());
+            worst_lag = max_of(worst_lag, m.get("lag_p95_ms").copied());
+            worst_pss = max_of(worst_pss, m.get("pss_mib").copied());
         }
         let mut all = std::collections::BTreeMap::from([("cpu_s", total[0])]);
         if let Some(v) = worst_lag {
