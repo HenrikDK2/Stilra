@@ -2,12 +2,9 @@
 
 Run `just explain-package files` for selected crates, resources, fallback reasons,
 declared runtime inputs and installer references. [Packages](../../nix/packages.nix)
-retain separate Cargo invocations and default features, but reuse one dependency layer:
-third-party crates compile once from stub workspace members (each component's own
-features, `feature-unification = package`) and every component restores that target
-directory. The layer is build-only: never push it to a cache. Installed outputs drop every Rust toolchain
-reference (`remove-references-to`), so the toolchain is not part of any runtime closure. This evaluates metadata,
-without building or checking the installed closure.
+retain separate Cargo invocations and default features over one build-only dependency
+layer (never push it to a cache) and drop Rust toolchain references. This evaluates
+metadata, without building or checking the installed closure.
 
 ## Source identity
 
@@ -16,8 +13,8 @@ and the unchanged lockfile. Components receive their normal/build path dependenc
 including optional and target-specific dependencies, complete crate directories,
 literal included resources and installation data. Unrelated targets retain names and fail compilation.
 
-Unsupported member globs, unresolved local dependencies, missing member manifests
-or missing declared target sources fail evaluation.
+Unsupported globs, unresolved dependencies, missing manifests or target sources
+fail evaluation.
 Filtering requires audited hashes for Cargo.lock, the revision script and the local
 shader macro ([pinned](../../nix/lib/audited-hashes.nix)). A stale hash fails evaluation
 and `python3 nix/tests/audited_hashes.py` with `FILE audited-hash: …. Fix: …`; it never falls
@@ -31,9 +28,8 @@ sources without whole-file wildcard backtracking.
 Development `.cargo` configuration stays outside Nix sources;
 packages supply frame pointers and Nix owns the target directory.
 Compiler, flags, native inputs and compile-time environment stay in derivation
-identity. The revision does not: Rust compiles a fixed-width placeholder and a stamp
-step copies the output, writes the revision (and relocates the output path), so a
-commit rebuilds only the stamp. Compile-time paths of sibling components are relinked there.
+identity. The revision does not: a stamp step writes it into the finished output,
+so a commit rebuilds no Rust.
 
 ## Verification
 
@@ -48,9 +44,8 @@ and fallback changes, then verify bytes and independent Cargo graphs.
 Run package/full-session checks for build evidence.
 Nix failures retain error context.
 
-Read `package-source-timing` rows individually. `parent` and `includes_children` identify
-inclusive intervals: never sum parents with descendants. Failure rows preserve
-exceptions without command/environment dumps. Check diagnostics with
+Read `package-source-timing` rows individually: `parent` and `includes_children` mark
+inclusive intervals, never sum them. Check diagnostics with
 `python3 nix/tests/package_source_timing_test.py`.
 
 Measure dependency reuse and VM debug changes while preserving features, paths and diagnostics.
