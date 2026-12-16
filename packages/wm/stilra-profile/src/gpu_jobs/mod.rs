@@ -3,7 +3,7 @@
 mod evidence;
 
 use crate::json::{Dict, Value};
-use crate::py;
+use crate::py::{self, int};
 use std::collections::HashMap;
 
 pub use evidence::write_evidence;
@@ -60,10 +60,6 @@ pub const KINDS: &[&str] = &[
 
 pub fn is_kind(name: &str) -> bool {
     KINDS.binary_search(&name).is_ok()
-}
-
-fn int(value: &Value) -> i128 {
-    value.as_i128().unwrap_or(0)
 }
 
 fn or_none(value: &Value) -> Value {

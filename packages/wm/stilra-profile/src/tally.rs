@@ -1,8 +1,8 @@
 //! Insertion-ordered maps keyed by JSON values, with Python `dict` / `collections.Counter`
 //! semantics (first-insertion order, stable `most_common`).
 
+use crate::diag_stats;
 use crate::json::{Style, Value, write_into};
-use std::collections::HashMap;
 
 /// Hash key of a value used as a Python dict key or tuple: its compact JSON, with integral floats
 /// written as integers (Python `1 == 1.0`).
@@ -38,15 +38,13 @@ fn push_key(out: &mut String, value: &Value) {
 /// Python `dict` keyed by JSON-shaped values, iterated in first-insertion order.
 #[derive(Clone, Debug)]
 pub struct Ordered<V> {
-    index: HashMap<String, usize>,
-    items: Vec<(Value, V)>,
+    rows: diag_stats::Ordered<String, (Value, V)>,
 }
 
 impl<V> Default for Ordered<V> {
     fn default() -> Self {
         Self {
-            index: HashMap::new(),
-            items: Vec::new(),
+            rows: diag_stats::Ordered::default(),
         }
     }
 }
@@ -60,43 +58,29 @@ impl<V> Ordered<V> {
     pub fn entry(&mut self, key: Value, default: impl FnOnce() -> V) -> &mut V {
         let name = key_of(&key);
 
-        let slot = match self.index.get(&name) {
-            Some(slot) => *slot,
-            None => {
-                self.items.push((key, default()));
-                self.index.insert(name, self.items.len() - 1);
-                self.items.len() - 1
-            }
-        };
-
-        &mut self.items[slot].1
+        &mut self.rows.entry(name, || (key, default())).1
     }
 
-    /// Python `d[key] = value`: replace in place or append.
+    /// Python `d[key] = value`: replace in place (keeping the first key) or append.
     pub fn insert(&mut self, key: Value, value: V) {
         let name = key_of(&key);
 
-        match self.index.get(&name) {
-            Some(slot) => self.items[*slot].1 = value,
-            None => {
-                self.items.push((key, value));
-                self.index.insert(name, self.items.len() - 1);
-            }
+        match self.rows.get_mut(&name) {
+            Some(row) => row.1 = value,
+            None => self.rows.insert(name, (key, value)),
         }
     }
 
     pub fn get(&self, key: &Value) -> Option<&V> {
-        self.index
-            .get(&key_of(key))
-            .map(|slot| &self.items[*slot].1)
+        self.rows.get(&key_of(key)).map(|row| &row.1)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Value, &V)> {
-        self.items.iter().map(|(key, value)| (key, value))
+        self.rows.values().map(|(key, value)| (key, value))
     }
 
     pub fn into_items(self) -> Vec<(Value, V)> {
-        self.items
+        self.rows.items.into_iter().map(|(_, row)| row).collect()
     }
 }
 

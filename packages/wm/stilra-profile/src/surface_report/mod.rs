@@ -5,7 +5,7 @@
 mod markdown;
 
 use crate::json::{Dict, Value};
-use crate::py;
+use crate::py::{self, int};
 
 pub use markdown::markdown;
 
@@ -48,10 +48,6 @@ fn fallback(reason: i128) -> String {
         3 => "geometry does not fit the buffer".into(),
         _ => format!("reason {reason}"),
     }
-}
-
-fn int(value: &Value) -> i128 {
-    value.as_i128().unwrap_or(0)
 }
 
 /// Python `Counter` with first-touch key order.

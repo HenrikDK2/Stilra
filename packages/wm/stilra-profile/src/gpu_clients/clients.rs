@@ -3,6 +3,7 @@
 use super::{PATHS, SETUP, gpu_pass};
 use crate::json::{Dict, Value};
 use crate::obj;
+use crate::py::int;
 use crate::surface_report::{self, Blank};
 use std::collections::HashMap;
 
@@ -11,10 +12,6 @@ const GPU_SURFACE: &[&str] = &[
     "gpu-dmabuf-color",
     "gpu-upload-surface",
 ];
-
-fn int(value: &Value) -> i128 {
-    value.as_i128().unwrap_or(0)
-}
 
 fn span_union(intervals: &mut [(i64, i64)]) -> i64 {
     intervals.sort_unstable();

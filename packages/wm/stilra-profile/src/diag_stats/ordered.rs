@@ -24,6 +24,12 @@ impl<K: Hash + Eq + Clone, V> Ordered<K, V> {
         self.index.get(key).map(|&slot| &self.items[slot].1)
     }
 
+    pub fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+        let slot = *self.index.get(key)?;
+
+        Some(&mut self.items[slot].1)
+    }
+
     /// Python `d.setdefault(key, default())` (also `defaultdict[key]`).
     pub fn entry(&mut self, key: K, default: impl FnOnce() -> V) -> &mut V {
         let slot = match self.index.get(&key) {

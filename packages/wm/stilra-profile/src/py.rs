@@ -5,6 +5,11 @@
 
 use crate::json::{Value, repr_f64};
 
+/// Integer value of a JSON value, 0 when it holds none.
+pub fn int(value: &Value) -> i128 {
+    value.as_i128().unwrap_or(0)
+}
+
 /// Python `round(x)`: nearest integer, ties to even.
 pub fn round0(number: f64) -> i64 {
     number.round_ties_even() as i64
