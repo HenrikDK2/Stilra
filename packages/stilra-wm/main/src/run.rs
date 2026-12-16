@@ -17,12 +17,13 @@ pub(crate) mod wake;
     reason = "quality backlog: extract named steps"
 )]
 pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
-    // The greeter compositor handles every keystroke typed at the login screen.
+    gpu::Selection::prepare()?;
+
+    // The greeter compositor handles every keystroke typed at the login screen. This follows
+    // `prepare`, which may re-exec and an exec resets the dumpable flag.
     if options.greeter.is_some() {
         stilra_sys::secret::disable_dumps()?;
     }
-
-    gpu::Selection::prepare()?;
 
     // Best effort: a failure only keeps the inherited soft limit.
     let _ = stilra_sys::file_limit::raise_to_hard();
