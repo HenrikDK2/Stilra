@@ -131,7 +131,8 @@ fn wlr_manager_needs_the_window_list_permission() {
 #[test]
 fn listing_clients_cannot_close_windows() {
     let _w = Watchdog::start("wlr_list_only", Duration::from_secs(120));
-    let mut comp = Compositor::start_config("wlr-list-only", "screenshare {\n direct = allow\n}\n");
+    let mut comp =
+        Compositor::start_config("wlr-list-only", "screenshare {\n direct = allow\n}\n", &[]);
     let (mut sv, mut qv, _win) = titled_window(&comp, "visible-title");
     let spy = spy_and_close(&comp);
     qv.roundtrip(&mut sv).unwrap();

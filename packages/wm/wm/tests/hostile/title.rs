@@ -11,7 +11,11 @@ const LIMIT: usize = 1024;
 #[test]
 fn long_x11_title_is_truncated_for_toplevel_list_clients() {
     let _w = Watchdog::start("x11_title", Duration::from_secs(120));
-    let mut comp = Compositor::start_with("x11-title", &["--xwayland", "on"]);
+    let mut comp = Compositor::start_config(
+        "x11-title",
+        "screenshare {\n direct = allow\n}\n",
+        &["--xwayland", "on"],
+    );
     let ca = comp.connect();
     let (ga, mut qa) = registry_queue_init::<Spy>(&ca).unwrap();
     let _m: wm::ZwlrForeignToplevelManagerV1 = ga.bind(&qa.handle(), 1..=3, ()).unwrap();

@@ -39,8 +39,8 @@ impl Compositor {
     }
 
     /// With `config` as the configuration file.
-    pub fn start_config(label: &str, config: &str) -> Self {
-        Self::launch(label, &[], Some(config))
+    pub fn start_config(label: &str, config: &str, extra: &[&str]) -> Self {
+        Self::launch(label, extra, Some(config))
     }
 
     fn launch(label: &str, extra: &[&str], config: Option<&str>) -> Self {
