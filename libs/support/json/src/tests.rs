@@ -1,6 +1,6 @@
 //! Python parity of the JSON layer: `repr(float)` and `json.dumps` layouts are the report text.
 
-use super::{Style, dumps, parse, parse_split, repr_f64};
+use super::{Style, Value, dumps, parse, parse_split, quote, repr_f64};
 
 #[test]
 fn float_repr_matches_python() {
@@ -145,4 +145,22 @@ fn nesting_up_to_the_depth_limit_parses() {
         "]".repeat(super::MAX_DEPTH + 1)
     );
     assert_eq!(rejected(&over), "nesting too deep");
+}
+
+#[test]
+fn path_walks_keys_and_list_indexes() {
+    let json = parse(br#"{"a":{"b":[1,{"c":"x"}]},"e":[],"n":-2.5e1}"#).unwrap();
+
+    assert_eq!(json.path("a.b.0").as_f64(), Some(1.0));
+    assert_eq!(json.path("a.b.1.c").as_str(), Some("x"));
+    assert_eq!(json.path("n").as_f64(), Some(-25.0));
+    assert!(!json.path("e").truthy() && !json.path("missing.deeper").truthy());
+    assert_eq!(json.path("a.b.9"), &Value::Null);
+    assert_eq!(json.path("a.b.x"), &Value::Null);
+}
+
+#[test]
+fn quote_escapes_quotes_controls_and_non_ascii() {
+    assert_eq!(quote("a\"b\\c\n\u{1}"), r#""a\"b\\c\n\u0001""#);
+    assert_eq!(quote("\u{e9}"), r#""\u00e9""#);
 }

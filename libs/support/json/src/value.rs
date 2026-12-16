@@ -167,6 +167,20 @@ impl Value {
         }
     }
 
+    /// Walk a dotted path: object keys and list indexes (`a.b.0.c`). [`NULL`] when any step is
+    /// missing, so `value.path("a.b").as_f64()` reads a nested number in one call.
+    pub fn path(&self, path: &str) -> &Value {
+        path.split('.').fold(self, |node, step| match node {
+            Value::Dict(dict) => dict.get(step).unwrap_or(&NULL),
+            Value::List(items) => step
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| items.get(index))
+                .unwrap_or(&NULL),
+            _ => &NULL,
+        })
+    }
+
     pub fn has(&self, key: &str) -> bool {
         matches!(self, Value::Dict(dict) if dict.contains_key(key))
     }

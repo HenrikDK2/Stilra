@@ -103,6 +103,14 @@ fn float_json(out: &mut String, number: f64) {
     }
 }
 
+/// `text` as a JSON string literal (see [`write_string`]).
+pub fn quote(text: &str) -> String {
+    let mut out = String::new();
+    write_string(&mut out, text);
+
+    out
+}
+
 /// Python's `ensure_ascii` string encoder.
 pub fn write_string(out: &mut String, text: &str) {
     out.push('"');
