@@ -1,6 +1,6 @@
 # Stilra file sharing: on-demand services, firewall pairs, trusted network
-# fingerprints and router keys, pinning, bans and Samba hardening. Helper calls run as root with PKEXEC_UID, as pkexec
-# would after authorization.
+# fingerprints and router keys, pinning, bans and Samba hardening. Helper calls run as root
+# with PKEXEC_UID, as pkexec would after authorization.
 import re
 
 HELPER = "PKEXEC_UID=1000 /etc/stilra/samba-admin"
@@ -81,7 +81,9 @@ uuid = server.succeed("nmcli -g connection.uuid connection show lan").strip()
 mac = server.succeed("ip -j neigh show 192.168.1.1 | jq -r '.[0].lladdr'").strip()
 change(["Photos", "", "", "private"], ["Photos", anna, "", "private"])
 server.succeed(f"pdbedit -L -v -u {anna} | grep 'Account Flags' | grep -vq D")
-server.succeed("runuser -u alice -- jq -e '.people[0].pending == null' /var/lib/stilra-samba/owners/1000.json")
+server.succeed(
+    "runuser -u alice -- jq -e '.people[0].pending == null' /var/lib/stilra-samba/owners/1000.json"
+)
 
 with subtest("a LAN not marked private is closed"):
     lan.fail(smb(lan, anna, anna_password) + " --timeout=5")
@@ -97,14 +99,18 @@ ALLOWED = "nft list set inet nixos-fw stilra-allow4 | grep -q 192.168.1.0/24"
 
 with subtest("trusting records the fingerprint and pins the router's key"):
     server.wait_until_succeeds(f"jq -e '.private[0].anchor | startswith(\"ssh:\")' {NETWORKS}")
-    server.succeed(f"jq -e '.private[0].fingerprint.routers[0] == \"192.168.1.1 {mac}\"' {NETWORKS}")
+    server.succeed(
+        f"jq -e '.private[0].fingerprint.routers[0] == \"192.168.1.1 {mac}\"' {NETWORKS}"
+    )
     server.succeed(f"jq -e '.private[0].fingerprint.prefixes == [\"192.168.1.0/24\"]' {NETWORKS}")
 
 with subtest("a router with another key keeps shares closed until trusted again"):
     lan.succeed("rm /etc/ssh/ssh_host_* && ssh-keygen -A && systemctl restart sshd")
     server.succeed("nmcli connection down lan && nmcli connection up lan")
     server.wait_until_succeeds(f"! {ALLOWED}")
-    server.wait_until_succeeds("grep -l 'looks different' /run/stilra-share-guard/notify/1000/*.json")
+    server.wait_until_succeeds(
+        "grep -l 'looks different' /run/stilra-share-guard/notify/1000/*.json"
+    )
     lan.fail(smb(lan, anna, anna_password) + " --timeout=5")
     server.succeed("rm -f /run/stilra-share-guard/notify/1000/*.json")
     helper("trust", f"ethernet:{uuid}:{mac}", "Home")
@@ -125,12 +131,15 @@ with subtest("each owner reads only their own people and devices"):
         f" | select(.name == \"lan\") | .shares | index(\"Photos\")' {view}")
     server.succeed(f"runuser -u alice -- jq -e '.devices[\"mac:{mac}\"].seen > 0' {view}")
 
-with subtest("hardening: guests, anonymous, old protocols, NTLMv1 and unencrypted sessions are refused"):
+with subtest(
+    "hardening: guests, anonymous, old protocols, NTLMv1 and unencrypted sessions are refused"
+):
     lan.fail("smbclient -N -L //192.168.1.2")
     lan.fail(smb(lan, "guest", ""))
     for old in ["NT1", "SMB2_10"]:
         lan.fail(smb(lan, anna, anna_password,
-                     extra=f"--option='client max protocol={old}' --option='client min protocol=NT1'"))
+                     extra=f"--option='client max protocol={old}' "
+                           f"--option='client min protocol=NT1'"))
     lan.fail(smb(lan, anna, anna_password, extra="--option='client ntlmv2 auth=no'"))
     lan.fail(smb(lan, anna, anna_password, extra="--option='client smb encrypt=off'"))
 
@@ -185,24 +194,34 @@ with subtest("two lockouts within a day disable the person and ban the sources")
     for _ in range(5):
         lan.fail(smb(lan, anna, "wrong"))
     server.wait_until_succeeds(f"pdbedit -L -v -u {anna} | grep 'Account Flags' | grep -q L")
-    server.wait_until_succeeds("grep -l 'Sign-in paused' /run/stilra-share-guard/notify/1000/*.json")
+    server.wait_until_succeeds(
+        "grep -l 'Sign-in paused' /run/stilra-share-guard/notify/1000/*.json"
+    )
     server.succeed(f"pdbedit -z -c '[]' -u {anna}")
     server.succeed("date -s '+31 minutes'")
     for _ in range(5):
         lan.fail(smb(lan, anna, "wrong"))
     server.wait_until_succeeds("grep -l 'is blocked' /run/stilra-share-guard/notify/1000/*.json")
-    server.succeed(f"jq -e '.[] | select(.account == \"{anna}\") | .disabled' /var/lib/stilra-samba/people.json")
+    server.succeed(
+        f"jq -e '.[] | select(.account == \"{anna}\") | .disabled' "
+        "/var/lib/stilra-samba/people.json"
+    )
     server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.1")
 
 with subtest("brute force with random names blocks, then bans, the source"):
     for index in range(10):
         lan2.fail(smb(lan2, f"user{index}", "wrong"))
     server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
-    server.succeed("nft flush set inet nixos-fw stilra-ban4 && nft flush set inet nixos-fw stilra-banmac")
+    server.succeed(
+        "nft flush set inet nixos-fw stilra-ban4 && "
+        "nft flush set inet nixos-fw stilra-banmac"
+    )
     server.succeed("date -s '+2 hours'")
     for index in range(10):
         lan2.fail(smb(lan2, f"user{index}", "wrong"))
-    server.wait_until_succeeds("jq -e '.banned[] | select(.reason == \"source\")' /var/lib/stilra-samba/bans.json")
+    server.wait_until_succeeds(
+        "jq -e '.banned[] | select(.reason == \"source\")' /var/lib/stilra-samba/bans.json"
+    )
 
 with subtest("bans survive a reboot"):
     server.shutdown()
@@ -212,10 +231,14 @@ with subtest("bans survive a reboot"):
     lan2.fail(smb(lan2, anna, anna_password) + " --timeout=5")
 
 with subtest("a user's listener on ZeroTier's port never gets the token"):
-    server.succeed("mkdir -p /var/lib/zerotier-one && echo secrettoken > /var/lib/zerotier-one/authtoken.secret")
+    server.succeed(
+        "mkdir -p /var/lib/zerotier-one && "
+        "echo secrettoken > /var/lib/zerotier-one/authtoken.secret"
+    )
     server.succeed(
         "systemd-run --uid=alice --unit=fake-zt -p StandardOutput=file:/tmp/zt-seen "
-        "perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalAddr=>q(127.0.0.1:9993),Listen=>1,ReuseAddr=>1); "
+        "perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalAddr=>q(127.0.0.1:9993),"
+        "Listen=>1,ReuseAddr=>1); "
         "$c=$s->accept; $|=1; print scalar <$c>'"
     )
     server.wait_until_succeeds("ss -ltn | grep -q 127.0.0.1:9993")
