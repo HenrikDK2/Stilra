@@ -46,6 +46,7 @@ pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Ve
             _ => continue,
         };
 
+        // perf-ok: small fixed list (config choices)
         if !choices.is_empty() && !choices.contains(&value.text) {
             errors.push(value.unknown(&format!("a wallpaper {key}"), choices));
         }

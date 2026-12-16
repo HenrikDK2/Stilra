@@ -75,6 +75,7 @@ impl Block<'_> {
             .iter()
             .filter_map(|&key| Some((key, *self.fields.get(key)?)))
             .collect();
+        // perf-ok: stable order matters (words on one line keep source order)
         match_words.sort_by_key(|(_, value)| value.line.number);
 
         if self.named {

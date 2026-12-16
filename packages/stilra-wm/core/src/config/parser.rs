@@ -354,6 +354,7 @@ impl<'a> Parser<'a> {
         }
 
         let mut errors = self.errors;
+        // perf-ok: stable order matters (errors at one position keep report order)
         errors.sort_by_key(|diagnostic| (diagnostic.line, diagnostic.column));
 
         if errors.is_empty() {

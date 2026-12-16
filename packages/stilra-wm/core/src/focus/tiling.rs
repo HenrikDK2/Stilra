@@ -45,6 +45,7 @@ impl Workspace {
         // Numbered windows keep slot order once their workspace falls back to the layout.
         let order = self.reservations.is_some().then(|| {
             let mut order: Vec<usize> = (0..count).collect();
+            // perf-ok: stable order matters (equal reservations keep window index order)
             order.sort_by_key(|&i| self.windows[i].reservation.unwrap_or(u8::MAX));
             order
         });

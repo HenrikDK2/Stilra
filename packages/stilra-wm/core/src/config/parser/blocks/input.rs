@@ -33,6 +33,7 @@ impl Block<'_> {
         ];
 
         for (key, value) in self.fields {
+            // perf-ok: small fixed list (const key table)
             let Some(index) = KEYS.iter().position(|name| *name == key) else {
                 errors.push(value.error(format!("Unknown gesture {key}."), KEYS.join(", ")));
                 continue;

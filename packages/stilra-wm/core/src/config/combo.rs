@@ -102,6 +102,7 @@ impl Combo {
         for part in parts {
             let bit = Mods::from_name(part, binding_mod)?;
 
+            // perf-ok: small fixed list (modifier bits)
             if modifiers.contains(bit) {
                 return None;
             }
