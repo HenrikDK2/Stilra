@@ -894,6 +894,7 @@ dependencies = [
  "stilra-image",
  "stilra-log",
  "stilra-login",
+ "stilra-microbench",
  "stilra-os",
  "stilra-sys",
  "stilra-test",

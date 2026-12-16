@@ -10,12 +10,11 @@ use stilra_ui::{Rect, Scale};
 
 /// Linear mix of two opaque pixels by `amount` (0 keeps `base`, 1 keeps `top`).
 pub(crate) fn mix(base: u32, top: u32, amount: u32) -> u32 {
-    let channel = |shift: u32| {
-        let (a, b) = ((base >> shift) & 0xff, (top >> shift) & 0xff);
-        ((a * (256 - amount) + b * amount) >> 8) << shift
-    };
+    // Red and blue share one word and green another, so a channel pair mixes per multiply.
+    let (rb, green) = (0x00ff_00ff, 0x0000_ff00);
+    let pair = |mask: u32| (base & mask) * (256 - amount) + (top & mask) * amount;
 
-    0xff00_0000 | channel(16) | channel(8) | channel(0)
+    0xff00_0000 | ((pair(rb) >> 8) & rb) | ((pair(green) >> 8) & green)
 }
 
 /// Mix each row of `pixels` (`width` wide) from its gradient colour (0) to its own pixels (1).
@@ -79,8 +78,16 @@ pub fn paint_band(
         paint(slice, rows, &layout);
         let amount = (level.clamp(0.0, 1.0) * 256.0) as u32;
 
-        for (pixel, base) in slice.iter_mut().zip(scratch.iter()) {
-            *pixel = mix(*base, *pixel, amount);
+        // Rows the paint left alone (most of a zone) already show the backdrop.
+        for (row, base) in slice
+            .chunks_mut(width.max(1))
+            .zip(scratch.chunks(width.max(1)))
+        {
+            if row != base {
+                for (pixel, base) in row.iter_mut().zip(base) {
+                    *pixel = mix(*base, *pixel, amount);
+                }
+            }
         }
     }
 }

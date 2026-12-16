@@ -20,3 +20,8 @@ stilra-wlclient.workspace = true
 
 [dev-dependencies]
 stilra-test.workspace = true
+stilra-microbench.workspace = true
+
+[[bench]]
+name = "entrance"
+harness = false
