@@ -128,12 +128,14 @@ fn live_schedstat_is_exact_and_exited_threads_use_tick_remainder() {
 }
 
 #[test]
-fn own_process_cpu_grows_below_tick_resolution() {
-    let pid = std::process::id();
-    let first = time(pid).unwrap();
+fn thread_schedstat_grows_below_tick_resolution() {
+    let read =
+        || schedstat_ns(&fs::read_to_string("/proc/thread-self/schedstat").unwrap()).unwrap();
+    let first = read();
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(3) {
         std::hint::black_box(0u64);
     }
-    assert!(time(pid).unwrap() > first);
+    let grown = read() - first;
+    assert!(grown > 0 && grown < 10_000_000, "{grown} ns");
 }
