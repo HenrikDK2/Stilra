@@ -116,7 +116,10 @@ mod tests {
         if found[2].smb != Smb::Silent {
             // An egress proxy or firewall that answers for every address (this repository's
             // cloud container refuses) cannot show the drop the test needs.
-            eprintln!("skipped: this network answers for TEST-NET-1: {:?}", found[2]);
+            eprintln!(
+                "skipped: this network answers for TEST-NET-1: {:?}",
+                found[2]
+            );
             return;
         }
         assert_eq!(found[2].rtt_ms, None);
