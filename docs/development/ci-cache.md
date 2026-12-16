@@ -34,9 +34,7 @@ net savings remain under measurement.
 
 ## Native compilation experiments
 
-Historical trial runs, with their measurements: [cache experiments](ci-cache-experiments.md).
-
-The trial and its exclusive helpers were removed from the merge candidate.
+Earlier native trials (a 136 MB dependency cache and sccache) passed the same pass/ignore checks, but whole-job medians were not faster warm (125s uncached, 133s warm). Runner CPU differences prevented causal comparison. Both were removed with their exclusive helpers.
 Native verification remains uncached. Cross-revision input correctness, net
 resource savings, transfer/storage bytes and aggregate peak memory remain
 unproved. Reconsider caching only with equivalent-workload measurements and
