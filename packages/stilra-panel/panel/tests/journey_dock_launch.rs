@@ -59,7 +59,7 @@ fn dock_launch() {
         .expect("pin the app in the dock");
 
         let panel = journey.launch_env(
-            env!("CARGO_BIN_EXE_panel"),
+            env!("CARGO_BIN_EXE_stilra-panel"),
             &[],
             // The ten-second wait for a window runs in one second.
             &[("WM_TEST_TIME_SCALE", "10")],

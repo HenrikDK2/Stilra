@@ -42,7 +42,7 @@ fn panel_calendar() {
     };
 
     stilra_journey::run(&PANEL_CALENDAR, options, |journey: &mut Journey| {
-        let panel = journey.launch(env!("CARGO_BIN_EXE_panel"), &[]);
+        let panel = journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
         journey.until("the rail", |j| j.layer("panel").is_some());
         let closed = journey.until_frame("the rail clock", |f| {
             f.pixels([8, 740, 56, 48])

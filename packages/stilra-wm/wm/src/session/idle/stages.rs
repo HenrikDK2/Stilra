@@ -82,7 +82,7 @@ impl State {
 
     #[cfg(not(test))]
     fn start_lock_program(&mut self) -> std::io::Result<u32> {
-        self.programs.run_sibling("lock")
+        self.programs.run_sibling("stilra-lock")
     }
 
     /// Tests count lock programs instead of spawning them.

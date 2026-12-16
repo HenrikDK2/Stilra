@@ -147,7 +147,7 @@ fn dialog_ease() {
             "files {{\n folders-first = yes\n archiver = {}\n}}\n",
             archiver.display()
         );
-        let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_files"), &folder, &extra);
+        let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, &extra);
         files_a::until_logged(journey, app, "files-idle");
         settled(journey);
         journey.pointer_to(600.0, 106.0);

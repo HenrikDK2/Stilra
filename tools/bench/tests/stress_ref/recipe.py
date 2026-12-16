@@ -23,15 +23,15 @@ if Path(sys.argv[0]).name == 'cargo' and os.environ.get('RECIPE_FAIL') == phase:
 """
 PACKAGES = [
     "-p",
-    "wm",
+    "stilra-wm",
     "-p",
     "wm-bench",
     "-p",
-    "files",
+    "stilra-files",
     "-p",
     "stilra-profile",
     "-p",
-    "panel",
+    "stilra-panel",
 ]
 
 
@@ -80,9 +80,9 @@ def check(hidden=False, failure=""):
             json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()
         ]
         bins = (
-            ["wm", "wm-bench", "stilra-profile"]
+            ["stilra-wm", "wm-bench", "stilra-profile"]
             if hidden
-            else ["wm", "stilra", "wm-bench", "stilra-profile", "panel"]
+            else ["stilra-wm", "stilra", "wm-bench", "stilra-profile", "stilra-panel"]
         )
         expected = [
             "cargo",

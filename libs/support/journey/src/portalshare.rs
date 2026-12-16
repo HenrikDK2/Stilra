@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! let mut desk = Desk::start(journey);
-//! desk.wm_portal(journey, env!("CARGO_BIN_EXE_wm-portal"));
+//! desk.wm_portal(journey, env!("CARGO_BIN_EXE_stilra-portal"));
 //! let serial = desk.send(Desk::impl_call(SCREENSHOT, "PickColor", body));
 //! desk.until(journey, "the pick overlay", |journey, _| journey.layer("wm-share").is_some());
 //! let reply = desk.reply(journey, serial);

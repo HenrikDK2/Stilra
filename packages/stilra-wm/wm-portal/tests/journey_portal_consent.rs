@@ -123,7 +123,7 @@ fn portal_direct_consent() {
 
     stilra_journey::run(&CONSENT, options, |journey: &mut Journey| {
         let mut desk = Desk::start(journey);
-        desk.wm_portal(journey, env!("CARGO_BIN_EXE_wm-portal"), &[]);
+        desk.wm_portal(journey, env!("CARGO_BIN_EXE_stilra-portal"), &[]);
         let denied = journey.home().join("denied.png");
         let granted = journey.home().join("granted.png");
 

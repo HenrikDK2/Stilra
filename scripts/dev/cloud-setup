@@ -13,7 +13,7 @@
 #   fetch    cargo fetch --locked (fill dependencies for the offline sandbox)
 #   build    flow-build of the workspace (journey binaries) and flow-test --no-run (all test
 #            binaries), inside the sandbox because the build path is part of the fingerprints
-#   verdict  just test-crates -p wm: warms nextest, metadata cache and the wm test binary
+#   verdict  just test-crates -p stilra-wm: warms nextest, metadata cache and the wm test binary
 #   nixout   after nixconf (Nix needs the CA): prebuild the journey look and files-runtime outputs into
 #            scripts/dev/nix-out links so `just journey` skips nix evaluation (compositor is a release build: not prebuilt)
 #   nixconf  last: trust the proxy CA for later Nix calls (written after the steps, because
@@ -75,8 +75,8 @@ if ! command -v nix >/dev/null; then
   step doctor 60 scripts/dev/doctor
   if [[ $failed = 0 ]]; then
     case ${STILRA_CLOUD_WARM:-flow} in
-      flow) step flow 1500 cargo flow-test --locked -p wm --lib --no-run ;;
-      bench-fast|release) step bench 1500 cargo build --locked --profile "$STILRA_CLOUD_WARM" -p wm -p wm-bench ;;
+      flow) step flow 1500 cargo flow-test --locked -p stilra-wm --lib --no-run ;;
+      bench-fast|release) step bench 1500 cargo build --locked --profile "$STILRA_CLOUD_WARM" -p stilra-wm -p wm-bench ;;
       none) ;;
       *) echo 'STILRA_CLOUD_WARM must be flow, bench-fast, release or none' >&2; exit 2 ;;
     esac
@@ -89,7 +89,7 @@ step prep 600 scripts/dev/cloud-nix-prep
 step devenv 600 scripts/dev/dev true
 step fetch 600 fetch
 step build 1500 build
-step verdict 600 scripts/dev/dev just test-crates -p wm
+step verdict 600 scripts/dev/dev just test-crates -p stilra-wm
 step nixconf 60 scripts/dev/cloud-nix-prep --configure-only
 step nixout 1500 nixout
 printf 'cloud-setup total    %ss (log .target/logs/cloud-setup.log)\n' "$(secs "$total_start")"

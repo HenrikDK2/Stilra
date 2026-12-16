@@ -98,7 +98,7 @@ impl Viewer {
 fn open(journey: &mut Journey, transition: &str) -> (Viewer, Frame) {
     let extra = format!("image-viewer {{\n transition = {transition}\n}}\n");
     let folder = folder(journey);
-    let app = files_a::FilesFixture::themed(env!("CARGO_BIN_EXE_files"))
+    let app = files_a::FilesFixture::themed(env!("CARGO_BIN_EXE_stilra-files"))
         .settings(&extra)
         .animated()
         .with_viewer()

@@ -150,7 +150,7 @@ fn portal_cast_stream_pipewire() {
         start_daemons(&mut desk, journey, &run);
         let run_text = run.to_str().expect("utf-8 path");
         let env = [("PIPEWIRE_RUNTIME_DIR", run_text)];
-        desk.wm_portal(journey, env!("CARGO_BIN_EXE_wm-portal"), &env);
+        desk.wm_portal(journey, env!("CARGO_BIN_EXE_stilra-portal"), &env);
 
         let create = vec![Value::String(APP.into()), options(vec![])];
         answer(&mut desk, journey, "CreateSession", create);

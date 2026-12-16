@@ -7,7 +7,7 @@ edition.workspace = true
 workspace = true
 
 [features]
-# Test hooks of the in-process fixture (`wm/testing`); never in product builds.
+# Test hooks of the in-process fixture (`stilra-wm/testing`); never in product builds.
 testing = ["stilra-sys/test-switches"]
 
 [dependencies]

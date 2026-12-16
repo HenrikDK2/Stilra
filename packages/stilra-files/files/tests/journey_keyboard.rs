@@ -34,7 +34,7 @@ fn start(journey: &mut Journey, view: &str) -> Rect {
     let folder = files_a::folder(journey, "Keyboard", &names);
     let app = files_a::launch(
         journey,
-        env!("CARGO_BIN_EXE_files"),
+        env!("CARGO_BIN_EXE_stilra-files"),
         &folder,
         &format!("files {{\n view = {view}\n sidebar-width = 240\n}}\n"),
     );
@@ -200,7 +200,7 @@ fn small_folder(journey: &mut Journey) -> Rect {
     let folder = files_a::folder(journey, "Sort", &names);
     let app = files_a::launch(
         journey,
-        env!("CARGO_BIN_EXE_files"),
+        env!("CARGO_BIN_EXE_stilra-files"),
         &folder,
         "files {\n view = list\n sidebar-width = 240\n list-size = 42\n}\n",
     );

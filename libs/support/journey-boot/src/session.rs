@@ -233,7 +233,7 @@ impl Desktop {
             "greeter",
             &vars,
             &[
-                "wm",
+                "stilra-wm",
                 "--backend",
                 "headless",
                 "--socket",
@@ -290,7 +290,7 @@ impl Desktop {
     pub fn crash_compositor(&mut self, signal: &str) -> io::Result<Exit> {
         let name = self.session_name();
         self.control = None;
-        let killed = self.agent().kill(signal, "wm")?;
+        let killed = self.agent().kill(signal, "stilra-wm")?;
 
         if killed != 1 {
             return Err(io::Error::other(format!(

@@ -2,7 +2,7 @@
 # Run a command inside the Nix dev shell without evaluating the flake per call.
 #
 #     scripts/dev/dev just doctor
-#     scripts/dev/dev cargo flow-test --locked -p wm
+#     scripts/dev/dev cargo flow-test --locked -p stilra-wm
 #
 # The first call (or any call after flake.nix, flake.lock, nix/ or the shell's
 # scripts change) runs `nix print-dev-env` once into .target/dev-env/<key>.sh,

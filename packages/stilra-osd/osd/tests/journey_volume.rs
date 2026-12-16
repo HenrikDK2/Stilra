@@ -40,7 +40,7 @@ fn osd_volume() {
         let mut events = Events::forward(move || fake.next_event());
         journey.freeze_apps(true);
         let before = journey.frame();
-        journey.launch(env!("CARGO_BIN_EXE_osd"), &["volume-up"]);
+        journey.launch(env!("CARGO_BIN_EXE_stilra-osd"), &["volume-up"]);
 
         events.until(journey, "the stepped volume", |e| {
             *e == Event::Volume(FIFTY_FIVE)
@@ -61,7 +61,7 @@ fn osd_volume() {
             ("volume-down", Event::Volume(FIFTY_FIVE)),
             ("mute", Event::SinkMuted(false)),
         ] {
-            let client = journey.launch(env!("CARGO_BIN_EXE_osd"), &[command]);
+            let client = journey.launch(env!("CARGO_BIN_EXE_stilra-osd"), &[command]);
             assert!(journey.until_exit(client), "forward {command}");
             let next = events.until(journey, "the next audio key", |_| true);
             assert_eq!(next, expected, "{command} before sink notification");

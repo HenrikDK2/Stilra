@@ -6,7 +6,7 @@ Use `just layout WORD` for a filtered view, or `just layout --tests WORD` for a 
 packages/<component>/<crate>/
   stilra-wm/         tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
     stilra-session.target  systemd graphical user target
-    wm/              bins: wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
+    wm/              bins: stilra-wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
     wm-core/         config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
     wm-output/       outputs, scale/apply, surface placement/resampling
     wm-effects/      blur grids/regions, paint order, backdrop damage history
@@ -21,13 +21,13 @@ packages/<component>/<crate>/
     wm-xwayland/     Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost
     wm-bench/        bin: stress clients: key/pointer injection, surfaces, portal casts
     stilra-profile/  bin: desktop capture/analysis/offline reports; sandbox, rolling dumps, token names
-    wm-portal/       bin: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings); grants/PipeWire producer/picker
+    wm-portal/       bin stilra-portal: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings); grants/PipeWire producer/picker
     wm-portal-picker/  consent/shortcut overlays; source grants, SlotPixels, trigger parsing/title globs; re-exported by wm-portal
-    wm-wallpaper/    bin wallpaper: layer-shell background, slideshow/transitions
+    wm-wallpaper/    bin stilra-wallpaper: layer-shell background, slideshow/transitions
   stilra-notifications/
     stilra-notifications-daemon/  bin stilra-notify: session notifications/native toasts
   stilra-panel/
-    panel/           bin: layer-shell panel
+    panel/           bin stilra-panel: layer-shell panel
     panel-media/     notification history, player/artwork via stilra-mpris, audio via stilra-pulse
     panel-system/    controls/state via stilra-network, stilra-bluetooth, stilra-upower
   stilra-launcher/
@@ -35,20 +35,20 @@ packages/<component>/<crate>/
   stilra-polkit/
     stilra-polkit/   PolicyKit challenges, NetworkManager secrets, SSH askpass
   stilra-osd/
-    osd/             bin: command/device policy, TimedOverlay indicators, Overlay power menu
+    osd/             bin stilra-osd: command/device policy, TimedOverlay indicators, Overlay power menu
   stilra-greeter/
     stilra-greeter/  greetd login screen
   stilra-lock/
-    lock/            bin: LockViews/Runtime::run_lock; PAM validates unlock/auth/account
+    lock/            bin stilra-lock: LockViews/Runtime::run_lock; PAM validates unlock/auth/account
   stilra-screenshot/
-    screenshot/      bin: still capture/annotation
+    screenshot/      bin stilra-screenshot: still capture/annotation
     editor/          stilra-screenshot-editor: annotations/toolbar/export through stilra-app
   stilra-image-viewer/
-    image-viewer/    bin: still viewer/Files picker; decode/input here, view/layout/paint in stilra-ui
+    image-viewer/    bin stilra-image-viewer: still viewer/Files picker; decode/input here, view/layout/paint in stilra-ui
   stilra-task-manager/
     task-manager/    crate/bin stilra-task-manager: resources/process control
   stilra-files/
-    files/           bins files (manager/native selection), files-portal (activatable FileChooser)
+    files/           bins stilra-files (manager/native selection), stilra-files-portal (activatable FileChooser)
     files-core/      compact listings, views/selection, history/undo/bookmarks, operation names
     files-ops/       loader/operation lanes
     stilra-samba-admin/  polkit helper: Samba shares, share-only people, devices, bans, trusted networks

@@ -42,12 +42,12 @@ fn viewer_path(journey: &Journey) -> String {
     let data = std::env::var_os("XDG_DATA_HOME").expect("case data home");
     let apps = Path::new(&data).join("applications");
     std::fs::create_dir_all(&apps).expect("applications dir");
-    let entry = "[Desktop Entry]\nType=Application\nName=Image Viewer\nExec=image-viewer %f\n\
-                 TryExec=image-viewer\nTerminal=false\nMimeType=image/png;image/jpeg;\n";
+    let entry = "[Desktop Entry]\nType=Application\nName=Image Viewer\nExec=stilra-image-viewer %f\n\
+                 TryExec=stilra-image-viewer\nTerminal=false\nMimeType=image/png;image/jpeg;\n";
     std::fs::write(apps.join("image-viewer.desktop"), entry).expect("desktop entry");
     let bin = journey.home().join(".bin");
     std::fs::create_dir_all(&bin).expect("bin dir");
-    let stub = bin.join("image-viewer");
+    let stub = bin.join("stilra-image-viewer");
     std::fs::write(&stub, "#!/bin/sh\nexit 0\n").expect("stub");
     std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
     let path = std::env::var("PATH").unwrap_or_default();

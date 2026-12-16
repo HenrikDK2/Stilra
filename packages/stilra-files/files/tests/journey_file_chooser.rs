@@ -104,7 +104,7 @@ struct Chooser {
 impl Chooser {
     fn open(journey: &mut Journey, method: &str, title: &str, items: Vec<(&str, Value)>) -> Self {
         let mut desk = Desk::start(journey);
-        let files = env!("CARGO_BIN_EXE_files");
+        let files = env!("CARGO_BIN_EXE_stilra-files");
         let trace = [("WM_FILES_TRACE", "1")];
         desk.spawn(journey, files, &["--file-chooser-portal"], &trace, None);
         desk.until_owner(journey, portalshare::FILES_PORTAL);

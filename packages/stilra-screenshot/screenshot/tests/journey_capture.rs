@@ -63,7 +63,7 @@ fn capture_editor() {
         let folder = journey.home().join("Pictures/Screenshots");
         journey.pointer_to(FROM.0, FROM.1);
         let before = journey.frame();
-        let editor = journey.launch(env!("CARGO_BIN_EXE_screenshot"), &[]);
+        let editor = journey.launch(env!("CARGO_BIN_EXE_stilra-screenshot"), &[]);
 
         journey.until("the screenshot overlay to map", |journey| {
             journey.layer("screenshot").is_some()
@@ -124,7 +124,7 @@ fn capture_editor() {
 
         journey.step("undo and redo history");
         journey.pointer_to(FROM.0, FROM.1);
-        journey.launch(env!("CARGO_BIN_EXE_screenshot"), &[]);
+        journey.launch(env!("CARGO_BIN_EXE_stilra-screenshot"), &[]);
         journey.until("the screenshot overlay", |j| {
             j.layer("screenshot").is_some()
         });

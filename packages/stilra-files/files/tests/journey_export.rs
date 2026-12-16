@@ -52,7 +52,7 @@ fn clipboard_export() {
                 config.to_str().expect("utf-8"),
                 folder.to_str().expect("utf-8"),
             );
-            journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, dir]);
+            journey.launch(env!("CARGO_BIN_EXE_stilra-files"), &["--config", config, dir]);
             journey.until_mapped("files");
             settled(journey);
 
@@ -98,7 +98,7 @@ fn property_copy() {
             "Long parent directory ".repeat(5).trim_end(),
             &["item".into()],
         );
-        let app = files_a::launch(j, env!("CARGO_BIN_EXE_files"), &folder, "");
+        let app = files_a::launch(j, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
         files_a::listed(j, app, &folder, 1);
         j.key("Home");
         j.key("Ctrl+c");

@@ -48,7 +48,7 @@ fn appimage_icons() {
                 config.to_str().expect("utf-8"),
                 folder.to_str().expect("utf-8"),
             );
-            journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, folder]);
+            journey.launch(env!("CARGO_BIN_EXE_stilra-files"), &["--config", config, folder]);
             journey.until_mapped("files");
 
             for (view, label) in [("Ctrl+2", "Grid"), ("Ctrl+1", "List")] {

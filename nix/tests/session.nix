@@ -197,7 +197,7 @@ in pkgs.testers.nixosTest {
         with subtest("display arrives at the greeter"):
             event(r"category=kms msg=waiting for a connected DRM output", "SYSLOG_IDENTIFIER=stilra-greeter")
             machine.succeed("test ! -e /dev/dri/card0")
-            compositor = r"pgrep -u greeter -x '(wm|\.wm-wrapped)'"
+            compositor = r"pgrep -u greeter -x '(stilra-wm|\.stilra-wm-wrap)'"
             pid = machine.succeed(compositor).strip()
             # A non-dumpable process owns its /proc entries as root: no ptrace or core dump of keystrokes.
             machine.succeed(f"test \"$(stat -c %U /proc/{pid})\" = root")
@@ -286,11 +286,13 @@ in pkgs.testers.nixosTest {
             test "$found" = yes
           done
         """))
-        for process in ("wm", "panel", "wm-portal"):
-            machine.succeed(f"pgrep -u alice -x '({process}|\\.{process}-wrapped)'")
+        for process in ("stilra-wm", "stilra-panel", "stilra-portal"):
+            # comm is cut to 15 bytes, which shortens the nix wrapper names.
+            wrapped = f".{process}-wrapped"[:15]
+            machine.succeed(f"pgrep -u alice -x '({process}|\\{wrapped})'")
 
         machine.succeed("systemd-run --user --machine=alice@.host --unit=files-test "
-                        "--setenv=WAYLAND_DEBUG=client ${packages.files}/bin/files")
+                        "--setenv=WAYLAND_DEBUG=client ${packages.files}/bin/stilra-files")
         event(r'xdg_toplevel[@#]\d+\.set_app_id.*"files"', "_SYSTEMD_USER_UNIT=files-test.service")
         event(r"wl_keyboard[@#]\d+\.enter", "_SYSTEMD_USER_UNIT=files-test.service")
         machine.succeed(run + "${pkgs.runtimeShell} -ec " + shlex.quote("""

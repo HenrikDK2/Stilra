@@ -1,5 +1,5 @@
 [package]
-name = "screenshot"
+name = "stilra-screenshot"
 version.workspace = true
 edition.workspace = true
 

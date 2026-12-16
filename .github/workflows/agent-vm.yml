@@ -66,13 +66,13 @@ jobs:
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             cargo fetch --locked
-            cargo flow-build --locked -p image-viewer -p files
+            cargo flow-build --locked -p stilra-image-viewer -p stilra-files
           '
       - name: Exercise shared memory
         if: matrix.suite == 'desktop'
         shell: python3 scripts/dev/run --tee ci-exercise-shared-memory -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          nix develop .#ci --no-write-lock-file -c cargo flow-test --locked -p wm --lib |
+          nix develop .#ci --no-write-lock-file -c cargo flow-test --locked -p stilra-wm --lib |
             tee "$RUNNER_TEMP/shm.log"
           grep -F 'quiet_pools_are_unmapped_one_sweep_after_their_last_read ... ok' \
             "$RUNNER_TEMP/shm.log"
@@ -85,7 +85,7 @@ jobs:
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             cargo test --locked --profile flow -p files-ops network::
             cargo test --locked --profile flow -p files-ops gvfs::
-            cargo test --locked --profile flow -p files --bin files app::network::
+            cargo test --locked --profile flow -p stilra-files --bin stilra-files app::network::
           '
       - name: Drive Files in the private Vulkan compositor
         if: matrix.suite == 'desktop'
@@ -98,7 +98,7 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
+            cargo flow-test --locked -p stilra-files --test journey_viewer viewer_slide -- --exact
           ' | tee "$RUNNER_TEMP/viewer.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 1
       - name: Lint native Files changes
@@ -122,7 +122,7 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p files --test journey_network network_dialog -- --exact
+            cargo flow-test --locked -p stilra-files --test journey_network network_dialog -- --exact
           ' | tee "$RUNNER_TEMP/files-network.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/files-network.log")" = 1
       - name: Lint Files without dependency diagnostics
@@ -130,7 +130,7 @@ jobs:
         shell: python3 scripts/dev/run --tee ci-lint-files-without-dependency-diagnostics -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c cargo clippy --locked --profile flow \
-            -p files -p files-ops --all-targets -- --no-deps -D warnings
+            -p stilra-files -p files-ops --all-targets -- --no-deps -D warnings
       - name: Lint WM changes
         if: ${{ !cancelled() && matrix.suite == 'desktop' && startsWith(github.ref_name, 'agent-vm-wm-') }}
         shell: python3 scripts/dev/run --tee ci-lint-wm-changes -- bash --noprofile --norc -euo pipefail {0}
@@ -189,7 +189,7 @@ jobs:
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
             cargo test --locked --profile flow -p wm-effects --lib
-            cargo test --locked --profile flow -p wm --lib \
+            cargo test --locked --profile flow -p stilra-wm --lib \
               render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering \
               -- --exact --nocapture --test-threads=1
           ' 2>&1 | tee "$RUNNER_TEMP/wm-propagation.log"
@@ -208,26 +208,26 @@ jobs:
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
             cargo test --locked --profile flow -p stilra-sys --lib memory:: -- --nocapture
-            cargo test --locked --profile flow -p wm --lib \
+            cargo test --locked --profile flow -p stilra-wm --lib \
               state::shm_copy::start::recovery_tests -- --include-ignored --nocapture --test-threads=1
-            cargo test --locked --profile flow -p wm --lib \
+            cargo test --locked --profile flow -p stilra-wm --lib \
               render::direct_source::tests -- --nocapture --test-threads=1
-            cargo test --locked --profile flow -p wm --lib \
+            cargo test --locked --profile flow -p stilra-wm --lib \
               truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers \
               -- --nocapture --test-threads=1
             cargo flow-test --locked -p stilra-sys-vulkan --lib \
               vk::effect_pool::tests:: -- --nocapture
             cargo flow-test --locked -p stilra-sys-vulkan --lib \
               vk::commit_pool::tests:: -- --nocapture
-            cargo flow-test --locked -p wm --lib \
+            cargo flow-test --locked -p stilra-wm --lib \
               render::gpu::retention::tests -- --nocapture --test-threads=1
-            cargo flow-test --locked -p wm --lib \
+            cargo flow-test --locked -p stilra-wm --lib \
               state::shm_copy::orphans -- --nocapture --test-threads=1
             cargo flow-test --locked -p wm-gpu --lib capture::tests -- --nocapture
             cargo flow-test --locked -p wm-gpu --test readback -- --nocapture
-            cargo flow-test --locked -p wm --lib \
+            cargo flow-test --locked -p stilra-wm --lib \
               handlers::capture::share::session::tests -- --nocapture --test-threads=1
-            cargo flow-test --locked -p wm --lib \
+            cargo flow-test --locked -p stilra-wm --lib \
               capture::hdr::tests -- --nocapture --test-threads=1
             cargo flow-test --locked -p stilra-sys-vulkan --lib \
               vk::dmabuf_frame::tests -- --nocapture
@@ -252,9 +252,9 @@ jobs:
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
-            cargo flow-build --locked -p wm --example flow-client
+            cargo flow-build --locked -p stilra-wm --example flow-client
             cargo nextest run --locked --cargo-profile flow \
-              --features stilra-sys/test-switches -p wm \
+              --features stilra-sys/test-switches -p stilra-wm \
               --test journeys_display \
               -E 'test(~journey_capture_requirements::) | test(~journey_hdr_capture::) | test(~journey_capture_exclude::)' \
               --no-capture --no-fail-fast

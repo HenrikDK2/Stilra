@@ -13,7 +13,7 @@ use crate::session::{Desktop, Options};
 use std::io;
 use std::time::{Duration, Instant};
 
-const CONFIG: &str = "app files {\n start = files\n}\n";
+const CONFIG: &str = "app files {\n start = stilra-files\n}\n";
 const MAP_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Wall time of one run by phase.
@@ -92,7 +92,7 @@ fn steps(desktop: &mut Desktop, run: &mut Run) -> io::Result<()> {
         )));
     }
 
-    if !desktop.processes("wm").is_empty() {
+    if !desktop.processes("stilra-wm").is_empty() {
         return Err(io::Error::other("a compositor survived the crash"));
     }
 
@@ -115,7 +115,7 @@ fn steps(desktop: &mut Desktop, run: &mut Run) -> io::Result<()> {
     })?;
 
     // The first session's Files died with its compositor: one Files process, not two.
-    let files = desktop.processes("files").len();
+    let files = desktop.processes("stilra-files").len();
 
     if files != 1 {
         return Err(io::Error::other(format!(

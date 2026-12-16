@@ -99,7 +99,7 @@ fn compress_menu() {
                 config.to_str().expect("utf-8"),
                 folder.to_str().expect("utf-8"),
             );
-            journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, dir]);
+            journey.launch(env!("CARGO_BIN_EXE_stilra-files"), &["--config", config, dir]);
             journey.until_mapped("files");
             settled(journey);
 
@@ -204,7 +204,7 @@ fn compress_encrypted() {
         )
         .unwrap();
         journey.launch(
-            env!("CARGO_BIN_EXE_files"),
+            env!("CARGO_BIN_EXE_stilra-files"),
             &[
                 "--config",
                 config.to_str().unwrap(),

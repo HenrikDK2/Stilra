@@ -12,7 +12,7 @@ mod auth;
 mod background;
 use stilra_app::lock_watch as watch;
 
-const USAGE: &str = "lock [--watch [--sleep on|off]]";
+const USAGE: &str = "stilra-lock [--watch [--sleep on|off]]";
 
 /// Reads `--watch` options; `None` for a plain lock.
 fn watch_options(args: &[String]) -> Result<Option<watch::Options>, String> {

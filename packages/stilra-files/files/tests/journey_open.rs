@@ -112,7 +112,7 @@ fn open_default() {
                     alternate.display()
                 ),
             );
-            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
             files_a::until_logged(journey, app, "files-idle");
             settled(journey);
             let want = image.to_str().expect("utf-8").to_owned();
@@ -218,7 +218,7 @@ fn open_associated() {
             );
             let private = system.to_str().unwrap();
             let app = journey.launch_env(
-                env!("CARGO_BIN_EXE_files"),
+                env!("CARGO_BIN_EXE_stilra-files"),
                 &[folder.to_str().unwrap()],
                 &[
                     ("WM_FILES_TRACE", "1"),
@@ -282,7 +282,7 @@ fn open_with_literal_percent() {
                 "[Default Applications]\napplication/pdf=reader.desktop;\n",
             );
 
-            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
             files_a::listed(journey, app, &folder, 1);
             journey.key("Home");
             journey.key("Return");

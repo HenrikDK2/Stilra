@@ -101,10 +101,10 @@ jobs:
           cargo fmt --all -- --check
           python3 scripts/checks/de_smoke_test.py
           python3 nix/tests/package_scope_test.py
-          cargo check --locked -p files -p files-core -p files-ops -p stilra-samba-admin -p stilra-greeter \
-            -p image-viewer -p stilra-seek -p lock -p stilra-notifications-daemon \
-            -p stilra-ui -p wm-portal-picker -p osd -p panel -p panel-media -p panel-system -p stilra-polkit \
-            -p stilra-screenshot-editor -p screenshot -p stilra-task-manager
+          cargo check --locked -p stilra-files -p files-core -p files-ops -p stilra-samba-admin -p stilra-greeter \
+            -p stilra-image-viewer -p stilra-seek -p stilra-lock -p stilra-notifications-daemon \
+            -p stilra-ui -p wm-portal-picker -p stilra-osd -p stilra-panel -p panel-media -p panel-system -p stilra-polkit \
+            -p stilra-screenshot-editor -p stilra-screenshot -p stilra-task-manager
       - name: Verify process, transfer and asset owners
         shell: python3 scripts/dev/run --tee ci-verify-process-transfer-and-asset-owners -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -119,7 +119,7 @@ jobs:
         run: |
           cargo test --locked -p stilra-samba-admin
           cargo test --locked -p files-ops --lib -- fileops:: archiver::
-          cargo test --locked -p files --bin files -- \
+          cargo test --locked -p stilra-files --bin stilra-files -- \
             app::navigation::metadata::tests app::picker::tests app::pathbar::tests
           cargo test --locked -p stilra-seek --bin stilra-seek model::tests
           cargo test --locked -p stilra-screenshot-editor --lib
@@ -130,8 +130,8 @@ jobs:
         run: |
           cargo test --locked -p stilra-ui --lib -- scroll::thumb widgets::scroll_window widgets::notification
           cargo test --locked -p wm-portal-picker --lib pointer::tests::
-          cargo test --locked -p lock --bin lock clock_damage_tracks_displayed_minutes
-          cargo test --locked -p panel --bin panel -- history::tests stationary_pointer
+          cargo test --locked -p stilra-lock --bin stilra-lock clock_damage_tracks_displayed_minutes
+          cargo test --locked -p stilra-panel --bin stilra-panel -- history::tests stationary_pointer
           cargo test --locked -p stilra-task-manager --bin stilra-task-manager -- both_partial_rows tests::graphs::scroll
           cargo test --locked -p stilra-notifications-daemon --bin stilra-notify -- reply:: tab_visits
       - name: Verify authentication and panel services
@@ -153,10 +153,10 @@ jobs:
         run: |
           cargo clippy --locked -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
-            -p stilra-bluetooth -p files-ops -p stilra-samba-admin -p files -p stilra-seek \
-            -p stilra-polkit -p stilra-greeter -p image-viewer -p panel-system -p panel \
+            -p stilra-bluetooth -p files-ops -p stilra-samba-admin -p stilra-files -p stilra-seek \
+            -p stilra-polkit -p stilra-greeter -p stilra-image-viewer -p panel-system -p stilra-panel \
             -p stilra-screenshot-editor -p stilra-task-manager \
-            -p lock -p stilra-notifications-daemon -p wm-portal-picker -p stilra-ui \
+            -p stilra-lock -p stilra-notifications-daemon -p wm-portal-picker -p stilra-ui \
             --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
       - name: Preserve command costs
         if: always()

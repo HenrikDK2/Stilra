@@ -37,7 +37,7 @@ fn scroll_retained() {
         Options::default(),
         |journey: &mut Journey| {
             let folder = items(journey, "scroll", "scroll-item", 60);
-            files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+            files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
             let [x, y, _, _] = journey.content("files");
             let bounds = [x + 240, y + 100, 210, 85];
             let hover = [x + 240, y + 315, 210, 70];
@@ -68,7 +68,7 @@ fn scroll_burst() {
         Options::default(),
         |journey: &mut Journey| {
             let folder = items(journey, "feel", "feel-item", 400);
-            let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+            let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
             let [x, y, _, _] = journey.content("files");
             journey.pointer_to(x + 340, y + 340);
             journey.until("Files to paint", |j| {

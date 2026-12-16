@@ -2,7 +2,7 @@
 //! of AB24 pixels reaches the screen with its channels in order (a blue source must show blue,
 //! not red). Skips, as the Python case did, where the host has no `/dev/udmabuf`; the Vulkan
 //! export variant needs a render node the lavapipe sessions do not have.
-//! Needs `cargo flow-build -p wm --example flow-client`.
+//! Needs `cargo flow-build -p stilra-wm --example flow-client`.
 
 use crate::control::Frame;
 use crate::host::Host;

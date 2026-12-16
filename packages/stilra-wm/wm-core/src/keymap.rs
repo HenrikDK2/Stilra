@@ -72,15 +72,15 @@ impl std::ops::BitOrAssign for Mods {
 
 /// Commands of the built-in `spawn` bindings: the first entries of `Keys::commands`.
 pub const DEFAULT_COMMANDS: [&str; 10] = [
-    "files",
-    "osd power",
-    "osd volume-up",
-    "osd volume-down",
-    "osd mute",
-    "osd mic-mute",
-    "osd brightness-up",
-    "osd brightness-down",
-    "lock",
+    "stilra-files",
+    "stilra-osd power",
+    "stilra-osd volume-up",
+    "stilra-osd volume-down",
+    "stilra-osd mute",
+    "stilra-osd mic-mute",
+    "stilra-osd brightness-up",
+    "stilra-osd brightness-down",
+    "stilra-lock",
     "stilra-task-manager",
 ];
 

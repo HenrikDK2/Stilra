@@ -145,7 +145,7 @@ fn inspect_menu() {
             let folder = journey.home().join("Pics");
             std::fs::create_dir_all(&folder).expect("folder");
             std::fs::write(folder.join("A.png"), solid_png(0xeb15a1)).expect("image");
-            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
             files_a::until_logged(journey, app, "files-idle");
             journey.pointer_to(120.0, 380.0);
             settled(journey);

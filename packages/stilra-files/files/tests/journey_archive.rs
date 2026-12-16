@@ -58,7 +58,7 @@ fn config(home: &Path, extra: &str) -> String {
 
 fn map_files(journey: &mut Journey, config: &str, dir: &Path, env: &[(&str, &str)]) -> usize {
     let dir = dir.to_str().expect("utf-8");
-    let files = journey.launch_env(env!("CARGO_BIN_EXE_files"), &["--config", config, dir], env);
+    let files = journey.launch_env(env!("CARGO_BIN_EXE_stilra-files"), &["--config", config, dir], env);
     journey.until_mapped("files");
     settled(journey);
 

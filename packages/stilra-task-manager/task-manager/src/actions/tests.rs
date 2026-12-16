@@ -25,11 +25,12 @@ fn own_task_manager_and_session_infrastructure_stay_protected() {
         assert!(protected(Key { pid, ..key }, uid, "editor"));
     }
     for name in [
-        "wm",
-        ".wm-wrapped",
-        "lock",
-        "panel",
-        ".panel-wrapped",
+        "stilra-wm",
+        ".stilra-wm-wrap",
+        "stilra-lock",
+        "stilra-panel",
+        ".stilra-panel-w",
+        "stilra-portal",
         ".stilra-session",
         "systemd",
         "dbus-broker",

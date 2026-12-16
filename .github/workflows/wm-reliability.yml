@@ -72,7 +72,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo clippy --locked --profile flow --no-deps \
-            -p wm -p wm-portal -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
+            -p stilra-wm -p stilra-portal -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             --all-targets -- -D warnings \
             2>&1 | tee "$RUNNER_TEMP/wm-clippy.log"
@@ -91,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked --no-fail-fast --lib \
-            -p wm -p wm-portal -p wm-core -p wm-input -p wm-output \
+            -p stilra-wm -p stilra-portal -p wm-core -p wm-input -p wm-output \
             -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session \
             -- --nocapture 2>&1 | tee "$RUNNER_TEMP/wm-reliability.log"
       - name: Preserve native verification logs

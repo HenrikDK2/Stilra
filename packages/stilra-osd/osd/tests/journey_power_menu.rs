@@ -19,7 +19,7 @@ const OSD_POWER_MENU: Meta = Meta {
     ..Meta::DEFAULT
 };
 
-const OSD: &str = env!("CARGO_BIN_EXE_osd");
+const OSD: &str = env!("CARGO_BIN_EXE_stilra-osd");
 /// Card geometry for the 1280x800 output (power/layout.rs): 232x184 popup card, centered,
 /// 32 px rows from y = 320.
 const CENTER: (i32, i32) = (640, 400);

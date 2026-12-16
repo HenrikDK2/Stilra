@@ -61,7 +61,7 @@ fn removable_drive() {
             folder.to_str().expect("utf-8"),
         );
         let files = journey.launch_env(
-            env!("CARGO_BIN_EXE_files"),
+            env!("CARGO_BIN_EXE_stilra-files"),
             &["--config", config, dir],
             &[
                 ("WM_FILES_TRACE", "1"),

@@ -135,7 +135,7 @@ fn dock_peek() {
     };
 
     stilra_journey::run(&DOCK_PEEK, options, |journey: &mut Journey| {
-        let panel = journey.launch(env!("CARGO_BIN_EXE_panel"), &[]);
+        let panel = journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
         journey.until("the dock", |j| j.layer("panel").is_some());
         let client = journey.add_client();
 

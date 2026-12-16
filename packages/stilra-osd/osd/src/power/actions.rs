@@ -9,7 +9,7 @@ use std::{
 use stilra_login::{PowerAction, RequestKind};
 
 /// Program started by Lock; overridden by this environment variable.
-const LOCK_PROGRAM: &str = "lock";
+const LOCK_PROGRAM: &str = "stilra-lock";
 const LOCK_VARIABLE: &str = "OSD_LOCK";
 
 /// Runs `item`. `compositor` is the process that serves the Wayland socket.

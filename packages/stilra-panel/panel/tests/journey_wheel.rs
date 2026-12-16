@@ -25,7 +25,7 @@ fn panel_wheel() {
     };
 
     stilra_journey::run(&PANEL_WHEEL, options, |journey: &mut Journey| {
-        journey.launch(env!("CARGO_BIN_EXE_panel"), &[]);
+        journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
         journey.until("the panel", |j| j.layer("panel").is_some());
         journey.until_frame("the pills", |f| f.rgb(26, 24) != f.rgb(3, 24));
         assert_eq!(journey.workspace(), 0);

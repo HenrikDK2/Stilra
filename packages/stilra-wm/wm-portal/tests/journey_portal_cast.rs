@@ -92,7 +92,7 @@ fn portal_cast_picker_cancel() {
         journey.client(client).create_window("shared", 0x2a_8c_5e);
         journey.until_mapped("shared");
         let mut desk = Desk::start(journey);
-        desk.wm_portal(journey, env!("CARGO_BIN_EXE_wm-portal"), &[]);
+        desk.wm_portal(journey, env!("CARGO_BIN_EXE_stilra-portal"), &[]);
 
         let create = cast_call(
             "CreateSession",

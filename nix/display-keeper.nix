@@ -52,7 +52,7 @@ in {
       before = [ "greetd.service" ];
       serviceConfig = {
         Type = "exec";
-        ExecStart = "${stilraPackages.compositor}/bin/wm --display-keeper";
+        ExecStart = "${stilraPackages.compositor}/bin/stilra-wm --display-keeper";
         Restart = "on-failure";
         RestartSec = 2;
         User = name;

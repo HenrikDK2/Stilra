@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Image Viewer
-Exec=image-viewer %f
-TryExec=image-viewer
+Exec=stilra-image-viewer %f
+TryExec=stilra-image-viewer
 Icon=image-x-generic
 Terminal=false
 Categories=Graphics;Viewer;

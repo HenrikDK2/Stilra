@@ -150,26 +150,35 @@ impl Catalog {
 /// require the matching component, version and bin path from nix/packages.nix.
 /// Failure to read exe (e.g. another UID) never suppresses a process row.
 pub(super) fn packaged_component(path: &Path, comm: &str) -> bool {
-    let name = comm
-        .strip_prefix('.')
-        .and_then(|s| s.strip_suffix("-wrapped"))
-        .unwrap_or(comm);
-    if !matches!(
-        name,
-        "wm" | "panel"
-            | "wallpaper"
-            | "wm-portal"
-            | "osd"
-            | "lock"
-            | "files"
-            | "screenshot"
-            | "image-viewer"
-    ) {
-        return false;
-    }
     let Ok(exe) = fs::read_link(path.join("exe")) else {
         return false;
     };
+    // comm is cut to 15 bytes, so take the full binary name from exe.
+    let Some(binary) = exe
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| name.starts_with(comm))
+    else {
+        return false;
+    };
+    let name = binary
+        .strip_prefix('.')
+        .and_then(|s| s.strip_suffix("-wrapped"))
+        .unwrap_or(binary);
+    if !matches!(
+        name,
+        "stilra-wm"
+            | "stilra-panel"
+            | "stilra-wallpaper"
+            | "stilra-portal"
+            | "stilra-osd"
+            | "stilra-lock"
+            | "stilra-files"
+            | "stilra-screenshot"
+            | "stilra-image-viewer"
+    ) {
+        return false;
+    }
     let Some((hash, package)) = exe
         .to_str()
         .and_then(|s| s.strip_prefix("/nix/store/"))
@@ -181,7 +190,7 @@ pub(super) fn packaged_component(path: &Path, comm: &str) -> bool {
         && hash
             .bytes()
             .all(|b| b"0123456789abcdfghijklmnpqrsvwxyz".contains(&b))
-        && package == format!("{name}-{}/bin/{comm}", env!("CARGO_PKG_VERSION"))
+        && package == format!("{name}-{}/bin/{binary}", env!("CARGO_PKG_VERSION"))
 }
 
 fn background(name: &str) -> Arc<Identity> {

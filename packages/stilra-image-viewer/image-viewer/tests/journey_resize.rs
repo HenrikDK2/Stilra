@@ -57,7 +57,7 @@ fn image_viewer_resize() {
     stilra_journey::run(&RESIZE, Options::default(), |journey: &mut Journey| {
         let picture = journey.home().join("one.png");
         std::fs::write(&picture, files_a::png([231, 103, 27])).expect("fixture image");
-        journey.launch(env!("CARGO_BIN_EXE_image-viewer"), &["one.png"]);
+        journey.launch(env!("CARGO_BIN_EXE_stilra-image-viewer"), &["one.png"]);
         journey.until_mapped(APP_ID);
 
         if !journey.window(APP_ID).floating {

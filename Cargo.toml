@@ -78,7 +78,7 @@ wm-profile-probe = { path = "packages/stilra-wm/wm-profile-probe" }
 wm-profile-report = { path = "packages/stilra-wm/wm-profile-report" }
 wm-xwayland = { path = "packages/stilra-wm/wm-xwayland" }
 wm-portal-picker = { path = "packages/stilra-wm/wm-portal-picker" }
-wm = { path = "packages/stilra-wm/wm" }
+stilra-wm = { path = "packages/stilra-wm/wm" }
 stilra-display = { path = "libs/platform/display" }
 stilra-x11 = { path = "libs/protocol/x11" }
 

@@ -97,8 +97,8 @@ let
   ];
 
   compositor = (component {
-    pname = "wm";
-    crates = [ "wm" ];
+    pname = "stilra-wm";
+    crates = [ "stilra-wm" ];
     inputs = buildInputs;
     resources = [ "libs/services/desktop/data/stilra.desktop" "packages/stilra-wm/stilra-session.target" ];
     passthru.providedSessions = [ "stilra" ];
@@ -106,7 +106,7 @@ let
       install -Dm644 libs/services/desktop/data/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
       install -Dm644 packages/stilra-wm/stilra-session.target "$out/lib/systemd/user/stilra-session.target"
       test -r ${lavapipeIcd}
-      wrapProgram "$out/bin/wm" --run ${cursorEnvironment} --run ${lavapipeEnvironment} \
+      wrapProgram "$out/bin/stilra-wm" --run ${cursorEnvironment} --run ${lavapipeEnvironment} \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \
         --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.libnotify ]} \
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.zstd ]}
@@ -115,13 +115,13 @@ let
         --run ${cursorEnvironment} --run ${profileEnvironment} \
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${sessionIcons}"'
     '';
-  }).overrideAttrs (_: { STILRA_LOCK_RECOVERY = "${lock}/bin/lock"; });
+  }).overrideAttrs (_: { STILRA_LOCK_RECOVERY = "${lock}/bin/stilra-lock"; });
 
-  wallpaper = component { pname = "wallpaper"; crates = [ "wm-wallpaper" ]; };
+  wallpaper = component { pname = "stilra-wallpaper"; crates = [ "stilra-wallpaper" ]; };
 
   portal = component {
-    pname = "wm-portal";
-    crates = [ "wm-portal" ];
+    pname = "stilra-portal";
+    crates = [ "stilra-portal" ];
     # Portal registration (packages/stilra-wm/wm-portal/data, docs/usage/capture.md Screen sharing).
     postInstall = ''
       install -Dm644 packages/stilra-wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
@@ -133,12 +133,12 @@ let
   };
 
   wm = pkgs.symlinkJoin {
-    name = "wm-${version}";
+    name = "stilra-wm-${version}";
     paths = [ compositor wallpaper portal stilra-profile ];
     meta = { inherit license; };
     nativeBuildInputs = [ pkgs.makeWrapper ];
     postBuild = ''
-      wrapProgram "$out/bin/wm" --prefix PATH : "$out/bin"
+      wrapProgram "$out/bin/stilra-wm" --prefix PATH : "$out/bin"
     '';
   };
 
@@ -146,11 +146,11 @@ let
   appImageReaders = [ pkgs.squashfs-tools pkgs.dwarfs pkgs.libarchive ];
 
   panel = component {
-    pname = "panel";
-    crates = [ "panel" ];
+    pname = "stilra-panel";
+    crates = [ "stilra-panel" ];
     # The default icon theme is installed, not part of the source tree.
     postInstall = ''
-      wrapProgram $out/bin/panel \
+      wrapProgram $out/bin/stilra-panel \
         --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share:${panelFonts} \
         --prefix PATH : ${pkgs.lib.makeBinPath appImageReaders}
     '';
@@ -158,15 +158,15 @@ let
 
   # Authenticate and check account status through the host's stilra-lock PAM service.
   lock = (component {
-    pname = "lock";
-    crates = [ "lock" ];
+    pname = "stilra-lock";
+    crates = [ "stilra-lock" ];
   }).overrideAttrs (_: { STILRA_PAMTESTER = pkgs.lib.getExe pkgs.pamtester; });
 
   # On-screen indicators and power menu.
-  osd = component { pname = "osd"; crates = [ "osd" ]; };
+  osd = component { pname = "stilra-osd"; crates = [ "stilra-osd" ]; };
 
   polkit = (component {
-    pname = "polkit";
+    pname = "stilra-polkit";
     crates = [ "stilra-polkit" ];
   }).overrideAttrs (_: {
     STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
@@ -186,8 +186,8 @@ let
   files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
 
   files = (component {
-    pname = "files";
-    crates = [ "files" ];
+    pname = "stilra-files";
+    crates = [ "stilra-files" ];
     passthru.runtimeInputs = filesRuntime;
     postInstall = ''
       data=packages/stilra-files/files/data
@@ -196,9 +196,11 @@ let
       service=org.freedesktop.impl.portal.desktop.files.service
       install -Dm644 "$data/$service" -t "$out/share/dbus-1/services"
       substituteInPlace "$out/share/dbus-1/services/$service" --replace-fail @bindir@ "$out/bin"
-      wrapProgram "$out/bin/files" \
+      wrapProgram "$out/bin/stilra-files" \
         --prefix PATH : ${pkgs.lib.makeBinPath filesRuntime} \
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.inter}/share:${pkgs.noto-fonts}/share"'
+      # Typing `files` still opens the file manager.
+      ln -s stilra-files "$out/bin/files"
     '';
   }).overrideAttrs (_: { STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar"; });
 
@@ -248,11 +250,11 @@ let
     })
   ) {};
 
-  screenshot = component { pname = "screenshot"; crates = [ "screenshot" ]; };
+  screenshot = component { pname = "stilra-screenshot"; crates = [ "stilra-screenshot" ]; };
 
   image-viewer = component {
-    pname = "image-viewer";
-    crates = [ "image-viewer" ];
+    pname = "stilra-image-viewer";
+    crates = [ "stilra-image-viewer" ];
     postInstall = desktopEntry "packages/stilra-image-viewer/image-viewer/data" "image-viewer";
   };
 
@@ -296,7 +298,7 @@ let
   };
 
   notifications = component {
-    pname = "notifications";
+    pname = "stilra-notifications";
     crates = [ "stilra-notifications-daemon" ];
     postInstall = ''
       wrapProgram $out/bin/stilra-notify \

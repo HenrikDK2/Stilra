@@ -55,7 +55,7 @@ pub(super) const HARNESS: &[(&str, &str, &str)] = &[
     ),
     (
         "stilra-journey",
-        "wm",
+        "stilra-wm",
         "tier-1 journey harness drives the in-process compositor fixture",
     ),
     (

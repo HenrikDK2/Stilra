@@ -8,7 +8,7 @@
 //!   for a build without the `testing` feature).
 //! - `journey-boot agent SOCKET LOGS`: the in-sandbox agent (started by the harness).
 //!
-//! Build: `cargo flow-build -p stilra-journey-boot -p wm -p files --features wm/testing --bins`.
+//! Build: `cargo flow-build -p stilra-journey-boot -p stilra-wm -p stilra-files --features stilra-wm/testing --bins`.
 
 use std::path::Path;
 use std::process::ExitCode;

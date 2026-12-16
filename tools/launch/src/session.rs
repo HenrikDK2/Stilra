@@ -136,7 +136,7 @@ impl Session {
         let log = File::create(self.root.join("stderr")).map_err(|e| e.to_string())?;
         let profile = std::env::var("STILRA_BENCH_PROFILE").unwrap_or_else(|_| "bench-fast".into());
         let mut child: Child = self
-            .command(self.target.join(profile).join("wm"))
+            .command(self.target.join(profile).join("stilra-wm"))
             .args(["--backend", "headless"])
             .args(rest)
             .args(["--socket", "wm-session", "--dump"])

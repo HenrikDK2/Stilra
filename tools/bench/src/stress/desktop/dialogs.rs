@@ -22,7 +22,7 @@ impl Desktop<'_> {
             let start = Instant::now();
             let home = self.session.path.display().to_string();
             self.session.spawn(
-                &self.bin.join("files"),
+                &self.bin.join("stilra-files"),
                 &["--picker-v1", mode, &home, "", "0"],
                 &[],
                 QUIET,
@@ -77,7 +77,7 @@ impl Desktop<'_> {
             &[
                 ("WM_TEST_STRESS", &scene::spec()),
                 ("PATH", &path),
-                ("WM_PORTAL", "wm-portal"),
+                ("WM_PORTAL", "stilra-portal"),
                 ("DBUS_SESSION_BUS_ADDRESS", address),
             ],
             None,

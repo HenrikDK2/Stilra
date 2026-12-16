@@ -132,7 +132,7 @@ fn panel_media() {
         let bus = TestBus::start().expect("private session bus");
         let mut host = player(&bus);
         journey.launch_env(
-            env!("CARGO_BIN_EXE_panel"),
+            env!("CARGO_BIN_EXE_stilra-panel"),
             &[],
             &[("DBUS_SESSION_BUS_ADDRESS", bus.address())],
         );

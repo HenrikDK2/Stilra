@@ -90,7 +90,7 @@ class SessionDiagnosticsTests(unittest.TestCase):
             root = Path(temporary)
             process = root / "123"
             process.mkdir()
-            (process / "comm").write_text("wm\n")
+            (process / "comm").write_text("stilra-wm\n")
             (process / "status").write_text("State:\tS (sleeping)\nThreads:\t20\n")
             (process / "environ").write_text("PRIVATE_ENVIRONMENT")
             (process / "cmdline").write_text("PRIVATE_ARGUMENTS")

@@ -61,7 +61,7 @@ fn handle(token: &str) -> Value {
 
 fn start(journey: &mut Journey) -> Desk {
     let mut desk = Desk::start(journey);
-    desk.wm_portal(journey, env!("CARGO_BIN_EXE_wm-portal"), &[]);
+    desk.wm_portal(journey, env!("CARGO_BIN_EXE_stilra-portal"), &[]);
 
     desk
 }

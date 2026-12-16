@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 /// Launch a private Files window with independent appearance, motion and image handling.
 ///
 /// ```ignore
-/// let files = FilesFixture::system(env!("CARGO_BIN_EXE_files")).launch(journey, &folder);
+/// let files = FilesFixture::system(env!("CARGO_BIN_EXE_stilra-files")).launch(journey, &folder);
 /// files.replace_settings("animations = off\nfiles {\n translucent = no\n}\n");
 /// ```
 pub struct FilesFixture<'a> {

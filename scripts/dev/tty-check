@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 for arg do
     if [[ $arg == --dry-run ]]; then
-        exec cargo run --locked --release -p wm -- --backend kms "$@"
+        exec cargo run --locked --release -p stilra-wm -- --backend kms "$@"
     fi
 done
 refuse() { echo "tty-check: $*" >&2; exit 1; }
@@ -24,14 +24,14 @@ except OSError:
 ' || refuse "stdin must be the active foreground text VT in KD_TEXT"
 [[ $(</proc/sys/kernel/sysrq) == 1 ]] || refuse "enable SysRq with sudo sysctl -w kernel.sysrq=1"
 systemctl is-active --quiet sshd || refuse "start sshd and confirm a login from a second device"
-cargo run --locked --release -p wm -- --backend kms --dry-run "$@"
+cargo run --locked --release -p stilra-wm -- --backend kms --dry-run "$@"
 : "${XDG_RUNTIME_DIR:?log in on a free text VT}"
 logdir=$(mktemp -d "$XDG_RUNTIME_DIR/wm-tty.XXXXXXXX")
 echo "Trace and log directory: $logdir"
 export XDG_STATE_HOME="$logdir/state"
 unset STILRA_LOG_DIR
 set +e
-cargo run --locked --release -p wm -- --backend kms --trace "$logdir/trace" "$@" >"$logdir/log" 2>&1
+cargo run --locked --release -p stilra-wm -- --backend kms --trace "$logdir/trace" "$@" >"$logdir/log" 2>&1
 status=$?
 if (( status )); then tail -20 "$logdir/log" >&2; fi
 exit "$status"

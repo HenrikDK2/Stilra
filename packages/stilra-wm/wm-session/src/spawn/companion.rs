@@ -110,7 +110,7 @@ impl Companion {
             .envs(super::SESSION_ENV)
             .env("WAYLAND_DISPLAY", socket);
 
-        let status = if self.name == "lock" {
+        let status = if self.name == "stilra-lock" {
             let (wm, watcher) = UnixStream::pair()?;
             wm.set_nonblocking(true)?;
             launch

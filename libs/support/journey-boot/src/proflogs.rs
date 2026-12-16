@@ -160,7 +160,7 @@ read -r line < /home/journey/gate\nprintf '%s\\n' \"$line\" >&2\necho done > /ho
 fn logs(host: &Host, index: usize) -> io::Result<()> {
     let options = Options {
         name: format!("logs-{index}"),
-        config: format!("app files {{\n start = files {HOME}/folder\n}}\n"),
+        config: format!("app files {{\n start = stilra-files {HOME}/folder\n}}\n"),
         desktop_entries: vec!["packages/stilra-files/files/data/files.desktop".into()],
         env: Vec::new(),
     };
@@ -201,7 +201,7 @@ fn logs(host: &Host, index: usize) -> io::Result<()> {
             control.wait_windows(STEP, |windows| {
                 !windows.iter().any(|window| window.app_id == "files")
             })?;
-            wait_gone(desktop, "files")?;
+            wait_gone(desktop, "stilra-files")?;
             gate.write(&format!("{marker}\n"))?;
             done.read()?;
             let log = fs::read_to_string(

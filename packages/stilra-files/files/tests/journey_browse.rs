@@ -78,7 +78,7 @@ fn browse(journey: &mut Journey) {
     std::fs::create_dir_all(&pictures).expect("folder");
     std::fs::write(pictures.join("shot.png"), solid_png(0xeb15a1)).expect("image");
     let home = journey.home();
-    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &home, "");
     files_a::listed_dir(journey, app, &home);
     settled(journey);
     journey.shot("home");
@@ -159,7 +159,7 @@ XDG_DOWNLOAD_DIR="relative"
 "#,
     )
     .expect("user directories");
-    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &home, "");
     files_a::listed_dir(journey, app, &home);
     settled(journey);
 
@@ -184,7 +184,7 @@ fn complete_directory(journey: &mut Journey) {
     std::fs::create_dir(&folder).expect("folder");
     std::fs::write(home.join("Project notes.txt"), "").expect("file");
     std::fs::write(folder.join("photo.png"), solid_png(0xeb15a1)).expect("image");
-    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &home, "");
     files_a::listed_dir(journey, app, &home);
     journey.key("Ctrl+l");
     journey.key("Ctrl+a");

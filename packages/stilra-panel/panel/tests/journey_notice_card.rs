@@ -61,7 +61,7 @@ fn panel_notice_card() {
         let mut env = desk.env().to_vec();
         env.push(("STILRA_SESSION", "1".to_owned()));
         let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        journey.launch_env(env!("CARGO_BIN_EXE_panel"), &[], &env);
+        journey.launch_env(env!("CARGO_BIN_EXE_stilra-panel"), &[], &env);
         journey.until("the panel", |j| j.layer("panel").is_some());
 
         let pixels = [255, 0, 255, 255]

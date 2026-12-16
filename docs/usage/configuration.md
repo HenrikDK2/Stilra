@@ -38,7 +38,7 @@ Override [shortcuts](shortcuts.md) in `keybinds`; `none` removes a binding:
 ```conf
 keybinds {
     Mod+Return = terminal
-    Mod+E = spawn files
+    Mod+E = spawn stilra-files
     Mod+D = none
 }
 ```

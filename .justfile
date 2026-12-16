@@ -12,7 +12,7 @@ build:
 
 # Build for development using mold.
 build-dev:
-    @cargo dev-build --quiet --locked -p wm
+    @cargo dev-build --quiet --locked -p stilra-wm
 
 test: journey workspace-tests
 
@@ -22,7 +22,7 @@ workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test -
 workspace-tests:
     @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" scripts/dev/run workspace-tests -- scripts/dev/sandbox env {{workspace_test}}
 
-# Quiet nextest for named crates (package, short name or directory): `just test-crates -p wm -p wlclient`; `--changed` tests the affected crates. Doctests run in `just gate` and `just test`, or here with `--doc`.
+# Quiet nextest for named crates (package, short name or directory): `just test-crates -p stilra-wm -p wlclient`; `--changed` tests the affected crates. Doctests run in `just gate` and `just test`, or here with `--doc`.
 [positional-arguments]
 test-crates +args:
     @scripts/dev/stilra-dev test-crates --no-doc "$@"
@@ -120,7 +120,7 @@ check-preflight: lint-preflight lint-format check-packages
 # Start or operate a private headless compositor.
 [positional-arguments]
 session *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm --features stilra-sys/test-switches
+    @cargo build --quiet --locked --profile {{bench_profile}} -p stilra-wm --features stilra-sys/test-switches
     scripts/dev/sandbox scripts/dev/session "$@"
 
 # Long mutation run of parser robustness tests. Target: config, wm-config, dbus, pipewire, keymap, icc, image, webp or svg; empty runs all.
@@ -148,7 +148,7 @@ robustness target="" iterations="20000":
 [positional-arguments]
 journey *cases:
     @cargo flow-build --quiet --locked --workspace --exclude stilra-dev --exclude stilra-bench --exclude stilra-launch \
-        --bins --example panel-fixtures --example flow-client --features wm/testing || exit; \
+        --bins --example panel-fixtures --example flow-client --features stilra-wm/testing || exit; \
     "${CARGO_TARGET_DIR:-.target}/flow/journey-boot" gate "$@"
 
 # Run the guest with real greetd and PAM before pushing.
@@ -220,22 +220,22 @@ bench-stress *args:
             (( $# >= 2 )) || break
             shift 2
         done
-        local bins=(--bin wm --bin stilra --bin wm-bench --bin stilra-profile --bin panel)
-        # Keep -p files for identical feature resolution, even without the executable.
-        local packages=(-p wm -p wm-bench -p files -p stilra-profile -p panel)
+        local bins=(--bin stilra-wm --bin stilra --bin wm-bench --bin stilra-profile --bin stilra-panel)
+        # Keep -p stilra-files for identical feature resolution, even without the executable.
+        local packages=(-p stilra-wm -p wm-bench -p stilra-files -p stilra-profile -p stilra-panel)
         if [[ $mode == --hidden-workspace ]]; then
-            bins=(--bin wm --bin wm-bench --bin stilra-profile)
+            bins=(--bin stilra-wm --bin wm-bench --bin stilra-profile)
         elif [[ $mode == --focus-only ]]; then
             packages+=(-p stilra-task-manager)
             bins+=(--bin stilra-task-manager)
         elif [[ $mode == --desktop-only || ! $rounds =~ ^[+]?0+$ ]]; then
-            packages+=(-p wm-wallpaper -p stilra-seek -p image-viewer -p stilra-task-manager -p lock -p osd
-                       -p screenshot -p stilra-greeter -p stilra-polkit -p stilra-notifications-daemon -p stilra-fakes -p wm-portal)
-            bins+=(--bin files --bin wallpaper --bin stilra-seek --bin image-viewer --bin stilra-task-manager
-                   --bin lock --bin osd --bin screenshot --bin stilra-greeter --bin stilra-ssh-askpass
-                   --bin stilra-notify --bin stilra-fakes --bin stilra-polkit --bin wm-portal)
+            packages+=(-p stilra-wallpaper -p stilra-seek -p stilra-image-viewer -p stilra-task-manager -p stilra-lock -p stilra-osd
+                       -p stilra-screenshot -p stilra-greeter -p stilra-polkit -p stilra-notifications-daemon -p stilra-fakes -p stilra-portal)
+            bins+=(--bin stilra-files --bin stilra-wallpaper --bin stilra-seek --bin stilra-image-viewer --bin stilra-task-manager
+                   --bin stilra-lock --bin stilra-osd --bin stilra-screenshot --bin stilra-greeter --bin stilra-ssh-askpass
+                   --bin stilra-notify --bin stilra-fakes --bin stilra-polkit --bin stilra-portal)
         else
-            [[ $files =~ ^[+]?0+$ ]] || bins+=(--bin files)
+            [[ $files =~ ^[+]?0+$ ]] || bins+=(--bin stilra-files)
         fi
         # --panel-services serves the panel's buses with its fixture example (mixed run only).
         (( ! services )) || [[ $mode != default || $rounds =~ ^[+]?0+$ ]] || bins+=(--example panel-fixtures)

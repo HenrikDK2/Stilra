@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 /// backdrop (a picture made the centre region non-uniform).
 /// Files autostarts so a listed window holds focus; idle lock after 60 s of (virtual) idle,
 /// far beyond the real boot time, so only the clock skip below triggers it.
-const CONFIG: &str = "app files {\n start = files\n}\n\
+const CONFIG: &str = "app files {\n start = stilra-files\n}\n\
 idle {\n dim = off\n lock = 60s\n screen-off = off\n}\noutput {\n scale = 1.2\n}\nwallpaper {\n mode = solid\n}\n";
 /// Physical screen-centre region (1920x1080 output): Files' empty list, the lock's prompt.
 const CENTRE: [usize; 4] = [700, 480, 520, 260];

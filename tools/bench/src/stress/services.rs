@@ -227,7 +227,7 @@ pub(super) fn peers(
     session: &mut Session,
     bin: &Path,
 ) -> Result<super::peers::Peers> {
-    let mut peers: super::peers::Peers = super::peers::child(wm, "panel")
+    let mut peers: super::peers::Peers = super::peers::child(wm, "stilra-panel")
         .map(|pid| ("panel", pid))
         .into_iter()
         .collect();

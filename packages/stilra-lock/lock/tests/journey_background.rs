@@ -25,7 +25,7 @@ fn lock_background() {
         let helper = lockgreet::lock_helper(&journey.home());
         let lock = lockgreet::launch(
             journey,
-            env!("CARGO_BIN_EXE_lock"),
+            env!("CARGO_BIN_EXE_stilra-lock"),
             &lockgreet::lock_env(&helper),
         );
         journey.until("lock drawn", |j| {
@@ -64,7 +64,7 @@ fn lock_current_slide() {
     stilra_journey::run(&LOCK_CURRENT_SLIDE, options, |journey| {
         let helper = lockgreet::lock_helper(&journey.home());
         let env = lockgreet::lock_env(&helper);
-        let lock = env!("CARGO_BIN_EXE_lock");
+        let lock = env!("CARGO_BIN_EXE_stilra-lock");
         let client = journey.add_client();
         journey.client(client).create_window("secret", 0x00ff00);
         journey.until_frame("private green window", |frame| {

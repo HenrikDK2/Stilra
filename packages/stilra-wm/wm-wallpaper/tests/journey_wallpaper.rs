@@ -95,7 +95,7 @@ fn window(journey: &mut Journey) {
 fn launch(journey: &mut Journey, config: &Path) -> usize {
     let config = config.to_str().expect("utf-8 path");
 
-    journey.launch(env!("CARGO_BIN_EXE_wallpaper"), &["--config", config])
+    journey.launch(env!("CARGO_BIN_EXE_stilra-wallpaper"), &["--config", config])
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Files binaries: the file manager, native selection and the files-portal FileChooser.
+//! Files binaries: the file manager, native selection and the stilra-files-portal FileChooser.
 mod app;
 
 use std::{env, io, path::PathBuf};
@@ -46,7 +46,7 @@ fn run() -> std::io::Result<()> {
         // Older activation files still pass this flag. A standalone build of
         // just the UI binary can still host the chooser itself.
         let executable = env::current_exe()?;
-        let error = Command::new(executable.with_file_name("files-portal")).exec();
+        let error = Command::new(executable.with_file_name("stilra-files-portal")).exec();
         if error.kind() == io::ErrorKind::NotFound {
             return stilra_desktop::file_picker::portal::serve(&executable);
         }
@@ -76,7 +76,7 @@ fn run() -> std::io::Result<()> {
             }
             Some("--dbus-activate") => activate = true,
             Some("--help" | "-h") => {
-                println!("Usage: files [--config FILE] [DIRECTORY | --dbus-activate]");
+                println!("Usage: stilra-files [--config FILE] [DIRECTORY | --dbus-activate]");
                 return Ok(());
             }
             _ if path.is_none() => path = Some(PathBuf::from(argument)),

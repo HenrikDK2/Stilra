@@ -84,7 +84,7 @@ fn panel_rail() {
     };
 
     stilra_journey::run(&PANEL_RAIL, options, |journey: &mut Journey| {
-        let panel = journey.launch(env!("CARGO_BIN_EXE_panel"), &[]);
+        let panel = journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
         let layer = journey.until_frame("the pills", |f| selected(f, 0)).width;
         assert!(layer > 0);
 

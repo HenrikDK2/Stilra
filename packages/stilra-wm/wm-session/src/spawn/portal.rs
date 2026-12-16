@@ -13,11 +13,11 @@ use wayland_server::{DisplayHandle, backend::ClientData};
 /// Epoll token of the respawn backoff timer.
 pub const TOKEN: u64 = 13;
 
-const NAME: &str = "wm-portal";
+const NAME: &str = "stilra-portal";
 const FIRST_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
 
-/// The wm-spawned `wm-portal` process and its respawn backoff.
+/// The wm-spawned `stilra-portal` process and its respawn backoff.
 ///
 /// Invariant: the timer is armed only while `pending` is set, so an idle portal costs no wakeups.
 pub struct Portal {
@@ -177,7 +177,7 @@ impl Drop for Portal {
     }
 }
 
-/// `WM_PORTAL` unset: sibling `wm-portal`, else PATH. Empty: disabled. Otherwise its command words.
+/// `WM_PORTAL` unset: sibling `stilra-portal`, else PATH. Empty: disabled. Otherwise its command words.
 fn command() -> Option<Vec<OsString>> {
     let Some(spec) = std::env::var_os("WM_PORTAL") else {
         let sibling = std::env::current_exe().ok()?.with_file_name(NAME);
@@ -217,7 +217,7 @@ impl super::Programs {
         Ok(())
     }
 
-    /// Spawns `wm-portal` now on a private connection; no-op without a portal command.
+    /// Spawns `stilra-portal` now on a private connection; no-op without a portal command.
     pub fn start_portal(&mut self, handle: &mut DisplayHandle) -> std::io::Result<()> {
         let Some(words) = self.portal.words() else {
             return Ok(());

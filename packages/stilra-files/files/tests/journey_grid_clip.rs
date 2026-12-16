@@ -64,7 +64,7 @@ fn grid_clip() {
         let mut names: Vec<String> = NAMES.iter().map(|n| (*n).to_owned()).collect();
         names.extend((0..30).map(|n| format!("t-{n:02}.txt")));
         let folder = files_a::folder(journey, "Zips", &names);
-        files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+        files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
         let [x, y, w, h] = journey.content("files");
         let area = [x + 240, y + 60, (w - 260).min(600), h - 70];
 

@@ -1,5 +1,5 @@
 [package]
-name = "panel"
+name = "stilra-panel"
 version.workspace = true
 edition.workspace = true
 

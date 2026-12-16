@@ -35,7 +35,7 @@ fn replacing_the_portal_frontend_keeps_the_chooser_available_without_running_fil
         .unwrap();
     original.reply(watch);
 
-    let files = Path::new(env!("CARGO_BIN_EXE_files"));
+    let files = Path::new(env!("CARGO_BIN_EXE_stilra-files"));
     let mut command = SERVICE
         .lines()
         .find_map(|line| line.strip_prefix("Exec=@bindir@/"))

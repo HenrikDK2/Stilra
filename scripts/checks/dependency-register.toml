@@ -11,13 +11,13 @@
 
 dependency = [
   # Wayland protocol stack: wire protocol and generated bindings; no own code competes.
-  { name = "wayland-client", use = "direct", by = ["panel", "stilra-app", "stilra-wlclient", "wm", "wm-portal"], reason = "client side Wayland object model and dispatch; own wlclient sits on top", verdict = "keep" },
-  { name = "wayland-server", use = "direct", by = ["wm", "wm-portal", "stilra-share-protocol", "stilra-fakes"], reason = "compositor side Wayland object model and dispatch", verdict = "keep" },
-  { name = "wayland-backend", use = "direct", by = ["wm", "wm-portal", "stilra-panel-protocol", "stilra-share-protocol", "stilra-journey-boot"], reason = "wire transport shared by wayland-client and wayland-server", verdict = "keep" },
-  { name = "wayland-protocols", use = "direct", by = ["wm", "panel", "stilra-wlclient", "stilra-panel-protocol"], reason = "generated bindings of the stable and staging protocols", verdict = "keep" },
-  { name = "wayland-protocols-misc", use = "direct", by = ["wm", "wm-bench"], reason = "generated bindings of misc protocols", verdict = "keep" },
-  { name = "wayland-protocols-wlr", use = "direct", by = ["wm", "panel", "stilra-wlclient"], reason = "generated bindings of wlr protocols", verdict = "keep" },
-  { name = "wayland-scanner", use = "direct", by = ["wm", "wm-portal", "stilra-panel-protocol", "stilra-share-protocol", "stilra-journey-boot"], reason = "generates bindings of the own protocol XML at build time", verdict = "keep" },
+  { name = "wayland-client", use = "direct", by = ["stilra-panel", "stilra-app", "stilra-wlclient", "stilra-wm", "stilra-portal"], reason = "client side Wayland object model and dispatch; own wlclient sits on top", verdict = "keep" },
+  { name = "wayland-server", use = "direct", by = ["stilra-wm", "stilra-portal", "stilra-share-protocol", "stilra-fakes"], reason = "compositor side Wayland object model and dispatch", verdict = "keep" },
+  { name = "wayland-backend", use = "direct", by = ["stilra-wm", "stilra-portal", "stilra-panel-protocol", "stilra-share-protocol", "stilra-journey-boot"], reason = "wire transport shared by wayland-client and wayland-server", verdict = "keep" },
+  { name = "wayland-protocols", use = "direct", by = ["stilra-wm", "stilra-panel", "stilra-wlclient", "stilra-panel-protocol"], reason = "generated bindings of the stable and staging protocols", verdict = "keep" },
+  { name = "wayland-protocols-misc", use = "direct", by = ["stilra-wm", "wm-bench"], reason = "generated bindings of misc protocols", verdict = "keep" },
+  { name = "wayland-protocols-wlr", use = "direct", by = ["stilra-wm", "stilra-panel", "stilra-wlclient"], reason = "generated bindings of wlr protocols", verdict = "keep" },
+  { name = "wayland-scanner", use = "direct", by = ["stilra-wm", "stilra-portal", "stilra-panel-protocol", "stilra-share-protocol", "stilra-journey-boot"], reason = "generates bindings of the own protocol XML at build time", verdict = "keep" },
   { name = "wayland-sys", use = "transitive", by = ["wayland-backend"], reason = "libwayland FFI of wayland-backend", verdict = "keep" },
   { name = "quick-xml", use = "transitive", by = ["wayland-scanner"], reason = "XML reader of the scanner; build time only. RUSTSEC-2026-0194/0195 patched, 0.41.0 unaffected", verdict = "keep" },
   { name = "downcast-rs", use = "transitive", by = ["wayland-backend", "wayland-server"], reason = "trait object downcasts in wayland-backend", verdict = "keep" },

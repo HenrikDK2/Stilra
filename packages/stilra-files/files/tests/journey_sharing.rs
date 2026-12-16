@@ -81,7 +81,7 @@ fn sharing_popover() {
             ("WM_FILES_TEST_SHARING", home.to_str().expect("utf-8")),
         ];
         let app = journey.launch_env(
-            env!("CARGO_BIN_EXE_files"),
+            env!("CARGO_BIN_EXE_stilra-files"),
             &["--config", args[0], args[1]],
             &env,
         );

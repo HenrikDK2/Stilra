@@ -40,4 +40,4 @@ Unfinished `report-stage.json` stages are inconclusive. [Bounded stress](hidden-
 
 Joins require matching identities/clocks. Input timing needs source time, matching surface update and presentation feedback. PipeWire delivery does not prove consumption. Work counts and overlapping pixels do not measure removable GPU time; planned markers do not prove readiness.
 
-Details: [rules](../reference/profiler-rules.md), [trace](../reference/trace.md). Legacy `wm --trace FILE` records monotonic events on exit, not physical latency.
+Details: [rules](../reference/profiler-rules.md), [trace](../reference/trace.md). Legacy `stilra-wm --trace FILE` records monotonic events on exit, not physical latency.

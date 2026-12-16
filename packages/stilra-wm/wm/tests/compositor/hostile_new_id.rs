@@ -31,7 +31,7 @@ struct Compositor {
 impl Compositor {
     fn start(label: &str) -> Self {
         let sandbox = Sandbox::new(label);
-        let mut command = Command::new(env!("CARGO_BIN_EXE_wm"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_stilra-wm"));
         sandbox.apply_xdg(&mut command);
         if label.starts_with("hostile-ime-") {
             let config = sandbox.join("ime-config");

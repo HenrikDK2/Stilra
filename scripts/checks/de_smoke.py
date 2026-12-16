@@ -98,7 +98,16 @@ def execute(plan, logs):
         "CARGO_BUILD_JOBS=2",
     ]
     subprocess.run(
-        [*base, "cargo", "flow-build", "--locked", "-p", "image-viewer", "-p", "files"],
+        [
+            *base,
+            "cargo",
+            "flow-build",
+            "--locked",
+            "-p",
+            "stilra-image-viewer",
+            "-p",
+            "stilra-files",
+        ],
         check=True,
     )
     catalogs = {}

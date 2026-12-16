@@ -63,7 +63,7 @@ fn grid_names() {
         std::fs::write(&config, format!("animations = off\n{THEME}")).expect("config");
         let config = config.to_str().expect("utf-8 path");
         let folder = folder.to_str().expect("utf-8 path");
-        let files = env!("CARGO_BIN_EXE_files");
+        let files = env!("CARGO_BIN_EXE_stilra-files");
         journey.launch(files, &["--config", config, folder]);
         journey.until_mapped("files");
         // The first tile row and the row below it (files_grid_names.py `area`), past the

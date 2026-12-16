@@ -86,7 +86,7 @@ const LOCK_KEYBIND: Meta = Meta {
     ..Meta::DEFAULT
 };
 
-const LOCK: &str = env!("CARGO_BIN_EXE_lock");
+const LOCK: &str = env!("CARGO_BIN_EXE_stilra-lock");
 /// The password field at the default 1280x800 output, scale 1.
 const FIELD: [i32; 4] = [497, 416, 285, 39];
 /// Inside the field, clear of its border: where masks appear.

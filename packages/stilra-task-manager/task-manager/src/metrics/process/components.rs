@@ -34,10 +34,11 @@ fn observation(pid: u32, comm: &str, uid: u32, executable: Option<&str>) -> Proc
 #[test]
 fn stilra_search_identifies_packaged_components_without_hiding_foreign_or_unverifiable_rows() {
     let mut processes = Vec::new();
-    for (index, (name, comm)) in [
-        ("wm", ".wm-wrapped"),
-        ("panel", ".panel-wrapped"),
-        ("wallpaper", "wallpaper"),
+    // Linux cuts comm to 15 bytes; exe keeps the full binary name.
+    for (index, (name, binary, comm)) in [
+        ("stilra-wm", ".stilra-wm-wrapped", ".stilra-wm-wrap"),
+        ("stilra-panel", ".stilra-panel-wrapped", ".stilra-panel-w"),
+        ("stilra-wallpaper", "stilra-wallpaper", "stilra-wallpape"),
     ]
     .into_iter()
     .enumerate()
@@ -45,7 +46,7 @@ fn stilra_search_identifies_packaged_components_without_hiding_foreign_or_unveri
         let pid = 5700 + index as u32;
         let version = env!("CARGO_PKG_VERSION");
         let store = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz";
-        let exe = format!("{store}-{name}-{version}/bin/{comm}");
+        let exe = format!("{store}-{name}-{version}/bin/{binary}");
         processes.push(observation(pid, comm, 1000, Some(&exe)));
         processes.push(observation(pid + 10, comm, 1001, Some(&exe)));
         processes.push(observation(pid + 20, comm, 1001, None));
@@ -59,7 +60,7 @@ fn stilra_search_identifies_packaged_components_without_hiding_foreign_or_unveri
             pid + 40,
             comm,
             1000,
-            Some(&format!("{store}-other-{version}/bin/{comm}")),
+            Some(&format!("{store}-other-{version}/bin/{binary}")),
         ));
     }
     let mut app = App::new(DEFAULT_SIZE);

@@ -41,7 +41,7 @@ fn launch(journey: &mut Journey, helper: &std::path::Path) -> usize {
     // Apps skip their motion in journeys unless told otherwise.
     let mut env = lockgreet::lock_env(helper);
     env.push(("WM_TEST_ANIMATIONS", "on".into()));
-    let lock = lockgreet::launch(journey, env!("CARGO_BIN_EXE_lock"), &env);
+    let lock = lockgreet::launch(journey, env!("CARGO_BIN_EXE_stilra-lock"), &env);
     journey.until("lock drawn", |j| {
         lockgreet::printed(j.app(lock), "drawn") > 0
     });

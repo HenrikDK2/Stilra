@@ -76,7 +76,7 @@ struct Window {
 fn open_trash(journey: &mut Journey) -> (Window, Trash, (i32, i32)) {
     let trash = seed();
     let home = journey.home();
-    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &home, "");
     let content = journey.content("files");
     let [x, y, _, _] = content;
     let sidebar = [x, y + 80, 240, 100];

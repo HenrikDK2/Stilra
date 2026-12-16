@@ -36,7 +36,7 @@ pub struct Session {
 }
 
 impl Session {
-    /// Start `wm` headless at `bin`/wm with `extra` arguments, `env` overrides and optional config.
+    /// Start `stilra-wm` headless at `bin`/stilra-wm with `extra` arguments, `env` overrides and optional config.
     pub fn start(
         bin: &Path,
         extra: &[&str],
@@ -45,7 +45,7 @@ impl Session {
     ) -> Result<Self> {
         let env: Vec<(&str, Option<&str>)> = env.iter().map(|(k, v)| (*k, Some(*v))).collect();
 
-        Self::start_with(bin, &bin.join("wm"), extra, &env, config)
+        Self::start_with(bin, &bin.join("stilra-wm"), extra, &env, config)
     }
 
     /// Like `start`; a `None` value unsets the variable.
@@ -55,7 +55,7 @@ impl Session {
         env: &[(&str, Option<&str>)],
         config: Option<&str>,
     ) -> Result<Self> {
-        Self::start_with(bin, &bin.join("wm"), extra, env, config)
+        Self::start_with(bin, &bin.join("stilra-wm"), extra, env, config)
     }
 
     /// Like `start_env`, with the compositor executable `wm` and helpers from `bin`.

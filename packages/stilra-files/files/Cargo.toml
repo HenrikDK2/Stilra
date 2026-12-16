@@ -1,6 +1,6 @@
 [package]
-name = "files"
-default-run = "files"
+name = "stilra-files"
+default-run = "stilra-files"
 version.workspace = true
 edition.workspace = true
 

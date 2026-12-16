@@ -64,7 +64,7 @@ fn close(journey: &mut Journey, app: usize) {
 
 fn restart_sidebar(journey: &mut Journey) {
     let folder = tree(journey, &["A.txt"]);
-    let exe = env!("CARGO_BIN_EXE_files");
+    let exe = env!("CARGO_BIN_EXE_stilra-files");
     let app = files_a::launch(journey, exe, &folder, "");
     let [_, y, _, h] = journey.content("files");
     let row = y + h / 2;
@@ -99,7 +99,7 @@ fn restart_sidebar(journey: &mut Journey) {
 
 fn restart_view(journey: &mut Journey) {
     let folder = tree(journey, &["01", "02", "03", ".hidden"]);
-    let exe = env!("CARGO_BIN_EXE_files");
+    let exe = env!("CARGO_BIN_EXE_stilra-files");
     let app = files_a::launch(journey, exe, &folder, "");
     let [x, y, w, h] = journey.content("files");
     let area: Rect = [x + 240, y + 56, w - 240, h - 90];

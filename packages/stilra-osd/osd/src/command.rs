@@ -5,10 +5,10 @@ use stilra_app::timed_overlay::Request;
 
 /// Usage text printed for unknown words.
 pub const USAGE: &str = concat!(
-    "usage: osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down\n",
-    "       osd caps [on|off]\n",
-    "       osd layout <name>\n",
-    "       osd power",
+    "usage: stilra-osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down\n",
+    "       stilra-osd caps [on|off]\n",
+    "       stilra-osd layout <name>\n",
+    "       stilra-osd power",
 );
 
 /// One request: an indicator to update, or the power menu.

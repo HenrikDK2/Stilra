@@ -172,7 +172,7 @@ fn portal_shortcut_focus() {
         let owner = journey.window(APP).id;
         assert_eq!(journey.focused(), Some(owner));
         let mut desk = Desk::start(journey);
-        desk.wm_portal(journey, env!("CARGO_BIN_EXE_wm-portal"), &[]);
+        desk.wm_portal(journey, env!("CARGO_BIN_EXE_stilra-portal"), &[]);
         desk.add_match(journey, &format!("type='signal',interface='{SHORTCUTS}'"));
         let session = create(journey, &mut desk);
 
@@ -280,7 +280,7 @@ fn portal_shortcut_scope() {
         journey.client(client).create_window(APP, 0x20_60_c0);
         journey.advance(Duration::from_millis(17));
         let mut desk = Desk::start(journey);
-        desk.wm_portal(journey, env!("CARGO_BIN_EXE_wm-portal"), &[]);
+        desk.wm_portal(journey, env!("CARGO_BIN_EXE_stilra-portal"), &[]);
         let session = create(journey, &mut desk);
 
         // A duplicate ID cannot take two different wm verdicts.

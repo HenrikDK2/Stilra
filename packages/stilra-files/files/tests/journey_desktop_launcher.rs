@@ -34,7 +34,7 @@ fn desktop_launcher(journey: &mut Journey) {
             "[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}\nExec=sh -c \"echo $0-$# > '{}'\" %c %U\n", marker.display()
         )).unwrap();
     }
-    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
     files_a::until_logged(journey, app, "files-idle");
     for view in ["Ctrl+2", "Ctrl+1"] {
         journey.key(view);
@@ -70,7 +70,7 @@ fn copied_launcher(journey: &mut Journey) {
     .unwrap();
     // Archives and removable volumes keep or fake the execute bit.
     std::fs::set_permissions(&entry, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
     files_a::until_logged(journey, app, "files-idle");
     files_b::settled(journey);
     let before = journey.frame();
@@ -102,7 +102,7 @@ fn executable_script(journey: &mut Journey) {
     let script = folder.join("tool.sh");
     std::fs::write(&script, format!("#!/bin/sh\n: > '{}'\n", marker.display())).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
     files_a::until_logged(journey, app, "files-idle");
     files_b::settled(journey);
     let before = journey.frame();

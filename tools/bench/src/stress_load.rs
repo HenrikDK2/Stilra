@@ -160,7 +160,7 @@ impl Launcher {
                 ("firefox".into(), args, env)
             }
             Kind::Files => (
-                self.bin.join("files"),
+                self.bin.join("stilra-files"),
                 vec![self.folder.display().to_string()],
                 Vec::new(),
             ),

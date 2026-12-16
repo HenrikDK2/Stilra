@@ -43,7 +43,7 @@ fn lock_transition() {
         let helper = lockgreet::lock_helper(&journey.home());
         let lock = lockgreet::launch(
             journey,
-            env!("CARGO_BIN_EXE_lock"),
+            env!("CARGO_BIN_EXE_stilra-lock"),
             &lockgreet::lock_env(&helper),
         );
         journey.until("lock drawn", |j| {
@@ -114,7 +114,7 @@ fn lock_interruption() {
         let start = |journey: &mut stilra_journey::Journey| {
             let client = lockgreet::launch(
                 journey,
-                env!("CARGO_BIN_EXE_lock"),
+                env!("CARGO_BIN_EXE_stilra-lock"),
                 &lockgreet::lock_env(&helper),
             );
             journey.until("lock drawn", |j| {
@@ -138,7 +138,7 @@ fn lock_interruption() {
         journey.shot("entry-interrupted");
         // Only the compositor's supervised child may replace a dead owner; a
         // second public lock client is refused while the session stays locked.
-        let printed = lockgreet::prepare_recovery(journey, env!("CARGO_BIN_EXE_lock"));
+        let printed = lockgreet::prepare_recovery(journey, env!("CARGO_BIN_EXE_stilra-lock"));
         journey.app(first).kill();
         journey.frames(2);
         let blank = journey.frame().rgb(120, 120);
@@ -190,7 +190,7 @@ fn lock_output_change() {
         let helper = lockgreet::lock_helper(&journey.home());
         let lock = lockgreet::launch(
             journey,
-            env!("CARGO_BIN_EXE_lock"),
+            env!("CARGO_BIN_EXE_stilra-lock"),
             &lockgreet::lock_env(&helper),
         );
         journey.until("lock drawn", |j| {

@@ -119,7 +119,7 @@ fn network_dialog() {
         Options::default(),
         |journey: &mut Journey| {
             let folder = files_a::folder(journey, "NetworkFixture", &["kept-local.txt".into()]);
-            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
             files_a::listed(journey, app, &folder, 1);
             let content = journey.content("files");
             let [x, y, width, height] = content;
@@ -195,7 +195,7 @@ fn sidebar_network() {
             .expect("bookmark");
         let app = files_a::launch(
             journey,
-            env!("CARGO_BIN_EXE_files"),
+            env!("CARGO_BIN_EXE_stilra-files"),
             &folder,
             "files {\n sidebar-width = 160\n}\n",
         );

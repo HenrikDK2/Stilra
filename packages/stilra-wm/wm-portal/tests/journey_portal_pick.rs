@@ -56,7 +56,7 @@ fn portal_pick_color() {
         let before = journey.frame();
         let expected = before.rgb(point.0 as usize, point.1 as usize);
         let mut desk = Desk::start(journey);
-        desk.wm_portal(journey, env!("CARGO_BIN_EXE_wm-portal"), &[]);
+        desk.wm_portal(journey, env!("CARGO_BIN_EXE_stilra-portal"), &[]);
 
         let serial = desk.send(pick_call("pick"));
         desk.until(journey, "the pick overlay", |journey, _| {

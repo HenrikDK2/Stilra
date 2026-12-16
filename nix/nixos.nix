@@ -111,7 +111,7 @@ in {
         "XDG_DATA_DIRS=${config.services.displayManager.sessionData.desktops}/share:/run/current-system/sw/share:/usr/share"
       ] ++ lib.optional greeter.displayKeeper.enable "STILRA_GREETER_HANDOFF=1"
         ++ lib.optional (greeter.users != []) "STILRA_GREETER_USERS=${lib.concatStringsSep " " greeter.users}" ++ [
-        "${stilraPackages.compositor}/bin/wm"
+        "${stilraPackages.compositor}/bin/stilra-wm"
         "--backend" "kms"
         "--greeter" "${stilraPackages.greeter}/bin/stilra-greeter"
       ]);

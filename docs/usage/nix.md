@@ -16,9 +16,10 @@ The modules use your package set. Allow Stilra's [noncommercial packages](../../
 { lib, ... }:
 {
   nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [
-    "stilra-profile" "stilra-seek" "wm" "wallpaper" "wm-portal" "panel"
-    "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter"
-    "screenshot" "image-viewer" "stilra-task-manager" "stilra-samba-admin"
+    "stilra-profile" "stilra-seek" "stilra-wm" "stilra-wallpaper" "stilra-portal"
+    "stilra-panel" "stilra-notifications" "stilra-lock" "stilra-osd" "stilra-files"
+    "stilra-polkit" "desktop" "stilra-greeter" "stilra-screenshot"
+    "stilra-image-viewer" "stilra-task-manager" "stilra-samba-admin"
     "stilra-share-guard"
   ];
 }

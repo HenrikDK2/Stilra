@@ -1,14 +1,15 @@
 [package]
-name = "wm-portal"
+name = "stilra-portal"
 version.workspace = true
 edition.workspace = true
 
+# The library keeps its short name so `use` paths stay stable.
+[lib]
+name = "wm_portal"
+doctest = false
+
 [lints]
 workspace = true
-
-[[bin]]
-name = "wm-portal"
-path = "src/main.rs"
 
 [dependencies]
 stilra-log.workspace = true
@@ -35,6 +36,3 @@ stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-journey.workspace = true
 stilra-share-protocol = { workspace = true, features = ["server"] }
 wayland-server = "0.31"
-
-[lib]
-doctest = false

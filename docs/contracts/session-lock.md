@@ -1,6 +1,6 @@
 # Session lock
 
-Guarantees of `ext-session-lock-v1` in the compositor and of `lock --watch`.
+Guarantees of `ext-session-lock-v1` in the compositor and of `stilra-lock --watch`.
 Tests: `session_lock::presented_tests`, `session_lock::powered_off_tests`, `kms::timing::lock_tests` and the
 `lock_watch` status tests.
 
@@ -25,13 +25,13 @@ Tests: `session_lock::presented_tests`, `session_lock::powered_off_tests`, `kms:
   scene, never the desktop.
 - While locked, a public `lock` request is refused with `finished`, also after
   the owner died. Only the compositor's supervised replacement may take over;
-  `lock --watch` reports the refusal as already locked.
+  `stilra-lock --watch` reports the refusal as already locked.
 - Locking adds about one composed frame and one refresh before `locked`.
 
 ## Suspend readiness
 
 - The lock screen prints `drawn` only for a frame committed after `locked`.
-  `lock --watch` then releases logind's sleep delay.
+  `stilra-lock --watch` then releases logind's sleep delay.
 - During supervised recovery the compositor reports `D` only once the locked
   scene was presented and a replacement lock surface is mapped.
 - Without either within logind's `InhibitDelayMaxSec`, logind suspends anyway.

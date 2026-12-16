@@ -1,5 +1,5 @@
 [package]
-name = "image-viewer"
+name = "stilra-image-viewer"
 version.workspace = true
 edition.workspace = true
 

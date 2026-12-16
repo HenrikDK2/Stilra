@@ -45,7 +45,7 @@ esac
             fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
         }
         j.launch_env(
-            env!("CARGO_BIN_EXE_panel"),
+            env!("CARGO_BIN_EXE_stilra-panel"),
             &[],
             &[("WM_TEST_PANEL_ZEROTIER", bin.to_str().unwrap())],
         );
@@ -175,7 +175,7 @@ esac
             fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
         }
         j.launch_env(
-            env!("CARGO_BIN_EXE_panel"),
+            env!("CARGO_BIN_EXE_stilra-panel"),
             &[],
             &[("WM_TEST_PANEL_ZEROTIER", bin.to_str().unwrap())],
         );

@@ -27,7 +27,7 @@ fn launcher_metadata_survives_wrapping_and_linux_truncation() {
         "thunderbird",
     );
     install(path, "com.chat.Discord", "Discord", "discord");
-    install(path, "files", "Files", "files");
+    install(path, "files", "Files", "stilra-files %f");
     install(
         path,
         "stilra-task-manager",
@@ -45,7 +45,7 @@ fn launcher_metadata_survives_wrapping_and_linux_truncation() {
         (".firefox-wrappe", "Firefox", "org.mozilla.Firefox"),
         (".thunderbird-wr", "Thunderbird", "org.mozilla.Thunderbird"),
         (".Discord-wrappe", "Discord", "com.chat.Discord"),
-        (".files-wrapped", "Files", "files"),
+        (".stilra-files-w", "Files", "files"),
         ("stilra-task-man", "Task Manager", "stilra-task-manager"),
         ("m-api", "Mail", "org.other.Mail"),
     ] {

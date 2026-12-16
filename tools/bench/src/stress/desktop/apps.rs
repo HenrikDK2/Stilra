@@ -4,9 +4,10 @@ use std::io::BufRead;
 use std::sync::mpsc;
 
 impl Desktop<'_> {
-    fn launch(&mut self, role: &str, args: &[&str]) -> Result<()> {
+    /// Starts `binary` and waits for its surface `role` (app id or layer namespace).
+    fn launch(&mut self, binary: &str, role: &str, args: &[&str]) -> Result<()> {
         let start = Instant::now();
-        self.session.spawn(&self.bin.join(role), args, &[], QUIET)?;
+        self.session.spawn(&self.bin.join(binary), args, &[], QUIET)?;
         self.mapped(role, start)
     }
 
@@ -29,7 +30,7 @@ impl Desktop<'_> {
     }
 
     pub(super) fn apps(&mut self) -> Result<()> {
-        self.launch("wallpaper", &["-m", "solid"])?;
+        self.launch("stilra-wallpaper", "wallpaper", &["-m", "solid"])?;
         for (key, role) in [
             ("Super+Space", "stilra-seek"),
             ("Super+Escape", "osd-power"),
@@ -45,13 +46,13 @@ impl Desktop<'_> {
             ".png",
             b"\x89PNG\r\n\x1a\n",
         )?;
-        self.launch("image-viewer", &[&picture])?;
+        self.launch("stilra-image-viewer", "image-viewer", &[&picture])?;
         self.dismiss("image-viewer")?;
         Ok(())
     }
 
     pub(super) fn shell(&mut self) -> Result<()> {
-        self.launch("stilra-ssh-askpass", &["Fixture prompt"])?;
+        self.launch("stilra-ssh-askpass", "stilra-ssh-askpass", &["Fixture prompt"])?;
         self.dismiss("stilra-ssh-askpass")?;
         let rail = self
             .wait("panel rail", |s| s.panel_width > 0 && s.popup.is_none())?

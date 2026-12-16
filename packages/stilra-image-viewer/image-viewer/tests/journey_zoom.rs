@@ -74,7 +74,7 @@ fn image_viewer_zoom() {
         std::fs::write(home.join("a-halves.png"), halves).expect("fixture image");
         std::fs::write(home.join("b-dusk.png"), files_b::landscape_png(1600, 1067))
             .expect("fixture image");
-        journey.launch(env!("CARGO_BIN_EXE_image-viewer"), &["a-halves.png"]);
+        journey.launch(env!("CARGO_BIN_EXE_stilra-image-viewer"), &["a-halves.png"]);
         journey.until_mapped(APP_ID);
 
         let [x, y, width, _] = journey.content(APP_ID);

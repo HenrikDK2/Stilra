@@ -18,16 +18,17 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 /// Session process names whose PIDs identify builds in the logs.
+/// Linux cuts comm to 15 bytes, so long names appear truncated.
 const STILRA: [&str; 12] = [
-    "wm",
+    "stilra-wm",
     "stilra-session",
-    "panel",
-    "files",
-    "wallpaper",
-    "wm-portal",
-    "osd",
-    "lock",
-    "screenshot",
+    "stilra-panel",
+    "stilra-files",
+    "stilra-wallpape",
+    "stilra-portal",
+    "stilra-osd",
+    "stilra-lock",
+    "stilra-screensh",
     "stilra-greeter",
     "stilra-polkit",
     "lookapp",

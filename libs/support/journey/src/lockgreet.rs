@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! let helper = lockgreet::lock_helper(&journey.home());
-//! let lock = journey.launch_env(env!("CARGO_BIN_EXE_lock"), &[], &lockgreet::lock_env(&helper));
+//! let lock = journey.launch_env(env!("CARGO_BIN_EXE_stilra-lock"), &[], &lockgreet::lock_env(&helper));
 //! journey.until("the lock to cover the output", |j| ..);
 //! ```
 

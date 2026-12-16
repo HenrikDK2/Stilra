@@ -33,7 +33,7 @@ impl Embedded {
         runtime: &mut Runtime<'static, App>,
         animate: bool,
     ) -> std::io::Result<Option<Self>> {
-        if stilra_desktop::executable("image-viewer").is_none() {
+        if stilra_desktop::executable("stilra-image-viewer").is_none() {
             return Ok(None);
         }
 
@@ -56,7 +56,7 @@ impl App {
     pub(super) fn show_viewer(&mut self, path: &Path) -> bool {
         if !supported_path(path)
             || self.viewer.is_none()
-            || stilra_desktop::executable("image-viewer").is_none()
+            || stilra_desktop::executable("stilra-image-viewer").is_none()
         {
             return false;
         }

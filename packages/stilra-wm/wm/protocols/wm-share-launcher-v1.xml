@@ -6,7 +6,7 @@
 
   <interface name="wm_share_launcher_v1" version="1">
     <description summary="start wm-portal on D-Bus activation">
-      Public global, used by wm-portal --ensure (the D-Bus activation fallback).
+      Public global, used by stilra-portal --ensure (the D-Bus activation fallback).
       Grants nothing: the portal process wm spawns gets wm_share_v1 on its own
       private connection.
     </description>

@@ -5,7 +5,7 @@ use stilra_config::{Alpha, Color, DurationError, Units, block_settings, parse_na
 use stilra_image::Mode;
 
 /// Usage line printed for `--help` and after a parse error.
-pub const USAGE: &str = "wallpaper [-o NAME|*] [-i FILE|DIR] \
+pub const USAGE: &str = "stilra-wallpaper [-o NAME|*] [-i FILE|DIR] \
     [-m fill|fit|stretch|center|tile|solid] [-c #rrggbb] [--interval 30s|10m|1h] \
     [--order random|sorted] [--transition none|fade|slide|wipe] [--duration 600ms]";
 

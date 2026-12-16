@@ -45,7 +45,7 @@ fn first_frame(journey: &mut Journey, settings: &str, ready: &[&str]) {
     std::fs::create_dir_all(folder.join("docs")).unwrap();
     std::fs::write(folder.join("note.txt"), b"x").unwrap();
     let blank = journey.frame();
-    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, settings);
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, settings);
     let first = journey.until_frame("the first Files frame", |now| {
         frame::changed(&blank, now, 8).is_some_and(|area| area[2] > 400 && area[3] > 400)
     });

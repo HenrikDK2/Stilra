@@ -68,7 +68,7 @@ def process_state(proc_root=Path("/proc"), uid=None):
         except OSError:
             continue
         comm = read_field(path / "comm", 128)
-        if comm.get("text", "").strip() not in ("wm", ".wm-wrapped"):
+        if comm.get("text", "").strip() not in ("stilra-wm", ".stilra-wm-wrap"):
             continue
         if len(processes) == MAX_PROCESSES:
             return {"processes": processes, "truncated": True}

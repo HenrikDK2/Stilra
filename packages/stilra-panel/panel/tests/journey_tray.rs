@@ -190,7 +190,7 @@ fn panel_tray() {
         let bus = TestBus::start().expect("the tray case needs dbus-daemon");
         let address = bus.address().to_owned();
         journey.launch_env(
-            env!("CARGO_BIN_EXE_panel"),
+            env!("CARGO_BIN_EXE_stilra-panel"),
             &[],
             &[
                 ("DBUS_SESSION_BUS_ADDRESS", &address),

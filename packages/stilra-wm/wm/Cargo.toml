@@ -1,8 +1,12 @@
 [package]
-name = "wm"
-default-run = "wm"
+name = "stilra-wm"
+default-run = "stilra-wm"
 version.workspace = true
 edition.workspace = true
+
+# The library keeps its short name so `use` paths stay stable.
+[lib]
+name = "wm"
 
 [lints]
 workspace = true
@@ -58,7 +62,7 @@ wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 
 [dev-dependencies]
 stilra-image = { workspace = true }
-wm = { path = ".", features = ["testing"] }
+stilra-wm = { path = ".", features = ["testing"] }
 stilra-test = { workspace = true }
 stilra-journey = { workspace = true }
 stilra-microbench.workspace = true

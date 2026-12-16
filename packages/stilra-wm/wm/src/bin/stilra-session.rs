@@ -211,7 +211,7 @@ fn run(
     imported: &[&str],
 ) -> io::Result<ExitStatus> {
     let (ready, notify) = UnixDatagram::pair()?;
-    let wm = std::env::current_exe()?.with_file_name("wm");
+    let wm = std::env::current_exe()?.with_file_name("stilra-wm");
     stilra_log::info!(
         "startup",
         backend = backend,

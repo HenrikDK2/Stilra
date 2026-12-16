@@ -28,7 +28,7 @@ impl Fixture {
         fs::create_dir_all(&profile).unwrap();
         symlink(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/session_publication/wm.sh"),
-            profile.join("wm"),
+            profile.join("stilra-wm"),
         )
         .unwrap();
 

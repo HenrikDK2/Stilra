@@ -52,7 +52,7 @@ fn panel_sound() {
 
         let fake = Pulse::start(&pulse_socket(), config, false).expect("start the Pulse fake");
         let mut events = Events::forward(move || fake.next_event());
-        let panel = journey.launch(env!("CARGO_BIN_EXE_panel"), &[]);
+        let panel = journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
         journey.until("the panel", |j| j.layer("panel").is_some());
         journey.until_frame("the speaker button", |f| {
             f.pixels([24, 676, 24, 24])
@@ -168,7 +168,7 @@ fn panel_microphone_cue() {
             "#!/bin/sh\nprintf '%s\\n' \"${1##*/}\" >> \"$HOME/cues\"\n",
         );
         journey.launch_env(
-            env!("CARGO_BIN_EXE_panel"),
+            env!("CARGO_BIN_EXE_stilra-panel"),
             &[],
             &[("PATH", home.to_str().unwrap())],
         );

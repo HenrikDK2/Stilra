@@ -14,7 +14,7 @@ BLOCKED = [
     "cargo build",
     "cargo test --workspace",
     "cargo clippy --all-targets",
-    "cargo test -p wm",
+    "cargo test -p stilra-wm",
     "cargo check -p stilra-bench",
     "cargo build -p stilra-config --release",
     "cargo build --timings -p stilra-config",

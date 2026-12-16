@@ -67,7 +67,7 @@ jobs:
           nix develop .#ci --no-write-lock-file -c bash -euo pipefail -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo test --locked --profile flow -p wm --lib -- --test-threads=2
+            cargo test --locked --profile flow -p stilra-wm --lib -- --test-threads=2
           '
       - name: Preserve command costs
         if: always()

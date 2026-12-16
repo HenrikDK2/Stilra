@@ -29,7 +29,7 @@ fn main() {
             Ok(wm_portal::ensure_exit_status(appeared))
         }),
         _ => {
-            stilra_log::warn!("app", "usage: wm-portal [--ensure]");
+            stilra_log::warn!("app", "usage: stilra-portal [--ensure]");
             stilra_log::flush();
             std::process::exit(2)
         }

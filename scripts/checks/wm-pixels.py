@@ -19,7 +19,7 @@ COMMAND = [
     "--profile",
     "flow",
     "-p",
-    "wm",
+    "stilra-wm",
     "--lib",
     TEST,
     "--",

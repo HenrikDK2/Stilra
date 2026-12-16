@@ -45,7 +45,7 @@ impl Compositor {
 
     fn launch(label: &str, extra: &[&str], config: Option<&str>) -> Self {
         let sandbox = Sandbox::new(label);
-        let mut command = Command::new(env!("CARGO_BIN_EXE_wm"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_stilra-wm"));
         sandbox.apply_xdg(&mut command);
 
         if let Some(config) = config {

@@ -56,7 +56,7 @@ class SessionFixture:
         self.state = self.runtime / "process.json"
         profile = root / "target/bench-fast"
         profile.mkdir(parents=True)
-        (profile / "wm").symlink_to(Path(__file__).with_name("wm.sh"))
+        (profile / "stilra-wm").symlink_to(Path(__file__).with_name("wm.sh"))
         self.env = {
             "PATH": os.environ["PATH"],
             "CARGO_TARGET_DIR": str(root / "target"),

@@ -6,9 +6,9 @@ fn main() {
 
     // Use this installation's Files wrapper, even when the bus has a different PATH.
     let result = std::env::current_exe()
-        .and_then(|path| stilra_desktop::file_picker::portal::serve(&path.with_file_name("files")));
+        .and_then(|path| stilra_desktop::file_picker::portal::serve(&path.with_file_name("stilra-files")));
     if let Err(error) = result {
-        stilra_log::fatal(format_args!("files-portal: {error}"));
+        stilra_log::fatal(format_args!("stilra-files-portal: {error}"));
         std::process::exit(1);
     }
 }

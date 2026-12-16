@@ -79,7 +79,7 @@ fn panel_resources() {
         cpu(&directory, 0, 100);
         memory(&directory, 99);
         let panel = journey.launch_env(
-            env!("CARGO_BIN_EXE_panel"),
+            env!("CARGO_BIN_EXE_stilra-panel"),
             &[],
             &[
                 ("WM_TEST_PANEL_PROC", &directory.display().to_string()),

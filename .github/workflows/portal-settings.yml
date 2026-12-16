@@ -46,7 +46,7 @@ jobs:
         shell: python3 scripts/dev/run --tee ci-verify-font-settings-response -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
-          nix develop .#ci --no-write-lock-file -c cargo flow-test --locked -p wm-portal --lib \
+          nix develop .#ci --no-write-lock-file -c cargo flow-test --locked -p stilra-portal --lib \
             portal::settings::tests::gtk_read_all_includes_font_defaults -- --exact --nocapture \
             2>&1 | tee "$RUNNER_TEMP/portal-settings-unit.log"
           if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/portal-settings-unit.log"; then exit 1; fi
@@ -61,7 +61,7 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export VK_DRIVER_FILES="${icds[0]}"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
-            cargo flow-test --locked -p wm-portal --test journey_portal \
+            cargo flow-test --locked -p stilra-portal --test journey_portal \
               portal_settings -- --exact --nocapture
           ' 2>&1 | tee "$RUNNER_TEMP/portal-settings-journey.log"
           if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/portal-settings-journey.log"; then exit 1; fi

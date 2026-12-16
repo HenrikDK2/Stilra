@@ -15,9 +15,9 @@ impl Screenshot {
     pub(super) fn new() -> Self {
         let binary = std::env::current_exe()
             .ok()
-            .map(|path| path.with_file_name("screenshot"))
+            .map(|path| path.with_file_name("stilra-screenshot"))
             .filter(|path| is_executable(path))
-            .or_else(|| executable("screenshot"));
+            .or_else(|| executable("stilra-screenshot"));
         Self {
             binary,
             request: None,

@@ -77,7 +77,7 @@ fn dock_drag() {
         let config = settings.join("config");
         std::fs::write(&config, "panel {\n dock = dd-a dd-b dd-c\n}\n").expect("pin three apps");
 
-        let panel = journey.launch(env!("CARGO_BIN_EXE_panel"), &[]);
+        let panel = journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
         journey.until("the panel", |j| j.layer("panel").is_some());
         journey.until_frame("three dock tiles in order", |f| {
             TILES

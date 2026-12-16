@@ -98,7 +98,7 @@ fn shortcut(id: &str, description: &str, preferred: &str) -> Value {
 
 fn boot(journey: &mut Journey) -> Desk {
     let mut desk = Desk::start(journey);
-    desk.wm_portal(journey, env!("CARGO_BIN_EXE_wm-portal"), &[]);
+    desk.wm_portal(journey, env!("CARGO_BIN_EXE_stilra-portal"), &[]);
     desk.add_match(journey, &format!("type='signal',interface='{SHORTCUTS}'"));
     let create = Desk::impl_call(
         SHORTCUTS,
