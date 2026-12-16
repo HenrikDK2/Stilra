@@ -7,5 +7,5 @@
   # The log script uses the explicit Nix revision.
   "libs/support/log/build.rs" = "e182d377a4a978848e55eb839de22ab8fafaa2a590b6e5ed3a3a777cbe69f010";
   # The private shader macro embeds only files in its own directory.
-  "libs/platform/sys-vulkan/shaders/mod.rs" = "5b10c1feb34f9104853c8ad7a4f3d55e69fa49045e5f97888307e8cb1356218e";
+  "libs/platform/sys-vulkan/shaders/mod.rs" = "56a1e84756ce4f5439f6c302bc7f5022a6c9dbabc85a17c0c70116a65039e556";
 }

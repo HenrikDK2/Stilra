@@ -48,14 +48,14 @@ WM row history tracks generations and retries. Delayed comparisons require full 
 
 WM checks callback state, shares retention policy and frosted client bindings. Eligible wallpaper blurs skip intermediate layers.
 
-Window frost samples visible content mid-fade.
+Window frost samples mid-fade.
 
 Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
-Upload profiles preserve mixed routes.
+Upload profiles preserve mixed routes. Claude settings allow non-force pushes.
 
 ## CI performance
 
-Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s (one ABBA, tmpfs).
+Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
 `just opt` forwards arguments; opt tags and docs-sync fixes.
