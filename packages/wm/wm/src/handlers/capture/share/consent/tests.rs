@@ -10,6 +10,8 @@ use std::{
 };
 use wayland_server::Display;
 
+type ExtList = wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
+
 struct ConsentCase {
     display: Display<State>,
     state: State,
@@ -68,12 +70,13 @@ impl ConsentCase {
         id
     }
 
-    fn list(&mut self) -> ExtList {
+    fn list(&mut self) -> List {
         let handle = self.display.handle();
         let list = self
             .client
             .create_resource::<ExtList, _, State>(&handle, 1, ())
             .unwrap();
+        let list = List::Ext(list);
         self.state.gate_list(&self.client, &handle, &list);
         list
     }

@@ -211,7 +211,7 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, WmPanelV1, _>(WmPanelV1::interface().version, ());
 }
 
-fn is_trusted_panel(state: &State, client: &Client) -> bool {
+pub(crate) fn is_trusted_panel(state: &State, client: &Client) -> bool {
     client
         .get_data::<crate::capture::policy::Origin>()
         .is_some_and(|origin| {

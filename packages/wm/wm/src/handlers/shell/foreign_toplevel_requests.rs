@@ -62,7 +62,7 @@ impl Dispatch<ExtHandle, Key> for State {
 impl Dispatch<WlrHandle, Key> for State {
     fn request(
         state: &mut Self,
-        _: &Client,
+        client: &Client,
         _: &WlrHandle,
         req: wlr_handle::Request,
         key: &Key,
@@ -70,6 +70,13 @@ impl Dispatch<WlrHandle, Key> for State {
         _: &mut DataInit<'_, Self>,
     ) {
         use wlr_handle::Request::*;
+
+        // Seeing a window is not control over it: only the panel (or an app with
+        // `panel-control = allow`) may activate, minimize, resize or close windows.
+        if !crate::handlers::desktop::panel::is_trusted_panel(state, client) {
+            return;
+        }
+
         let Some(surface) = state
             .surfaces
             .iter()

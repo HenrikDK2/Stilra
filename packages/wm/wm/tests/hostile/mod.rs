@@ -35,9 +35,25 @@ impl Compositor {
     }
 
     pub fn start_with(label: &str, extra: &[&str]) -> Self {
+        Self::launch(label, extra, None)
+    }
+
+    /// With `config` as the configuration file.
+    pub fn start_config(label: &str, config: &str) -> Self {
+        Self::launch(label, &[], Some(config))
+    }
+
+    fn launch(label: &str, extra: &[&str], config: Option<&str>) -> Self {
         let sandbox = Sandbox::new(label);
         let mut command = Command::new(env!("CARGO_BIN_EXE_wm"));
         sandbox.apply_xdg(&mut command);
+
+        if let Some(config) = config {
+            let path = sandbox.join("wm.conf");
+            std::fs::write(&path, config).unwrap();
+            command.arg("--config").arg(path);
+        }
+
         command
             .args([
                 "--backend",

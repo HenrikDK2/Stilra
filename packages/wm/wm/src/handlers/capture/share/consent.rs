@@ -11,7 +11,7 @@ use super::protocol::{
 use crate::{
     capture::{
         CaptureEvent, Source, StopReason,
-        policy::{ExtList, Origin, Verdict},
+        policy::{List, Origin, Verdict},
     },
     state::State,
     trace::Event,
@@ -22,7 +22,7 @@ use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum}
 /// What waits for an answer.
 pub(crate) enum Held {
     Session(u32),
-    List(ExtList),
+    List(List),
 }
 
 /// One consent dialog: every session and list of one client waiting on it.
@@ -33,7 +33,7 @@ pub(crate) struct Pending {
     /// What the dialog authorizes, independent of its display label.
     permission: Permission,
     sessions: Vec<u32>,
-    lists: Vec<ExtList>,
+    lists: Vec<List>,
 }
 
 impl Pending {
@@ -110,8 +110,8 @@ impl State {
         self.policy.pending.push(pending);
     }
 
-    /// Gate a new ext toplevel list by the direct-capture policy.
-    pub(crate) fn gate_list(&mut self, client: &Client, handle: &DisplayHandle, list: &ExtList) {
+    /// Gate a new toplevel list by the direct-capture policy.
+    pub(crate) fn gate_list(&mut self, client: &Client, handle: &DisplayHandle, list: &List) {
         match self.admit(client) {
             Verdict::Allow => {}
             Verdict::Deny => self.policy.gate(list.clone()),

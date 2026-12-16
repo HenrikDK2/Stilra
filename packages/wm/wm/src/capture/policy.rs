@@ -8,8 +8,10 @@
 pub(crate) mod access;
 mod grants;
 mod identity;
+mod list;
 use grants::{recordable, saved_file, saved_records};
 use identity::{Image, Peer};
+pub(crate) use list::List;
 
 use super::{CaptureEvent, Source, StopReason};
 use crate::{handlers::share::consent::Pending, state::State, trace::Event};
@@ -22,16 +24,12 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use wayland_protocols::ext::foreign_toplevel_list::v1::server as foreign;
 use wayland_server::{
-    Client, Resource,
+    Client,
     backend::{ClientData, ClientId, DisconnectReason},
 };
 
 use wm_core::config::{App, Direct, Remember, Screenshare};
-
-/// A toplevel list global resource.
-pub(crate) type ExtList = foreign::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
 
 /// What a new direct capture request needs.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -204,7 +202,7 @@ pub(crate) struct Policy {
     file: Option<PathBuf>,
     pub(crate) pending: Vec<Pending>,
     /// Lists that stay empty until their client is allowed.
-    gated: Vec<ExtList>,
+    gated: Vec<List>,
 }
 
 impl Policy {
@@ -319,20 +317,20 @@ impl Policy {
         }
     }
 
-    pub(crate) fn gate(&mut self, list: ExtList) {
+    pub(crate) fn gate(&mut self, list: List) {
         self.gated.push(list);
     }
 
-    pub(crate) fn ungate(&mut self, list: &ExtList) {
+    pub(crate) fn ungate(&mut self, list: &List) {
         self.gated.retain(|held| held != list);
     }
 
     pub(crate) fn forget_dead_lists(&mut self) {
-        self.gated.retain(Resource::is_alive);
+        self.gated.retain(List::is_alive);
     }
 
     /// Whether `list` may announce toplevels.
-    pub(crate) fn lists(&self, list: &ExtList) -> bool {
+    pub(crate) fn lists(&self, list: &List) -> bool {
         self.gated.is_empty() || !self.gated.contains(list)
     }
 }

@@ -1,3 +1,4 @@
+use crate::capture::policy::List;
 use crate::handlers::*;
 use crate::state::Surface;
 use std::collections::BTreeMap;
@@ -47,10 +48,10 @@ impl Manager {
 
     /// Whether the direct-capture policy lets this list announce toplevels.
     fn announces(&self, state: &State) -> bool {
-        match self {
-            Self::Ext(list) => state.policy.lists(list),
-            Self::Wlr(_) => true,
-        }
+        state.policy.lists(&match self {
+            Self::Ext(list) => List::Ext(list.clone()),
+            Self::Wlr(list) => List::Wlr(list.clone()),
+        })
     }
 
     fn alive(&self) -> bool {
@@ -190,7 +191,7 @@ impl GlobalDispatch<ext_list::ExtForeignToplevelListV1, ()> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         let list = init.init(new, ());
-        state.gate_list(client, handle, &list);
+        state.gate_list(client, handle, &List::Ext(list.clone()));
         state.subscribe(Manager::Ext(list));
     }
 
@@ -199,9 +200,32 @@ impl GlobalDispatch<ext_list::ExtForeignToplevelListV1, ()> for State {
             && crate::handlers::session::security_context::unrestricted(&client)
     }
 }
-restricted!(wlr_list::ZwlrForeignToplevelManagerV1, |s, list| {
-    s.subscribe(Manager::Wlr(list));
-});
+
+impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, ()> for State {
+    fn bind(
+        state: &mut Self,
+        handle: &DisplayHandle,
+        client: &Client,
+        new: New<wlr_list::ZwlrForeignToplevelManagerV1>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let list = init.init(new, ());
+
+        // The panel lists windows without asking; every other client needs the consent
+        // that `ext_foreign_toplevel_list_v1` needs.
+        if !crate::handlers::desktop::panel::is_trusted_panel(state, client) {
+            state.gate_list(client, handle, &List::Wlr(list.clone()));
+        }
+
+        state.subscribe(Manager::Wlr(list));
+    }
+
+    fn can_view(client: Client, _: &()) -> bool {
+        crate::capture::policy::offers_list(&client)
+            && crate::handlers::session::security_context::unrestricted(&client)
+    }
+}
 
 #[path = "foreign_toplevel_requests.rs"]
 mod requests;

@@ -40,7 +40,8 @@ Revoking a saved permission also cancels a share still starting from that permis
 
 For direct capture requests, an **Allow once** answer covers the exact source
 shown in that request. Windows or displays with matching labels need separate
-answers; listing windows is a separate permission.
+answers. Listing windows, with either toplevel protocol, is a separate
+permission; only the panel may close or move them.
 
 ## Capture settings
 
