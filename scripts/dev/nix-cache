@@ -8,6 +8,7 @@
 # Tarballs live at ${STILRA_NIX_CACHE:-~/.cache/stilra/nix}/<sha256 of flake.lock>/closure.nar.gz,
 # so a changed lock file misses and falls back to normal substitution and builds. An unreadable
 # tarball is discarded and rebuilt. Nix must be on PATH.
+# Import is refused unless the cache, key directory and tarball are owned by the current user, are no symlinks and are not writable by group or others.
 set -euo pipefail
 
 cmd=${1:-}
@@ -28,8 +29,24 @@ realise() {
   nix build --no-link --no-write-lock-file --print-out-paths ".#devShells.$system.default"
 }
 
+# A path is trusted only when it is ours, not a symlink and not writable by group or others.
+trusted() {
+  local owner mode
+  if [ ! -e "$1" ] || [ -L "$1" ]; then
+    echo "nix-cache: refusing $1: missing or a symlink" >&2
+    return 1
+  fi
+  owner=$(stat -c %u -- "$1") && mode=$(stat -c %a -- "$1") || return 1
+  if [ "$owner" != "$(id -u)" ] || [ $(( 8#$mode & 8#022 )) -ne 0 ]; then
+    echo "nix-cache: refusing $1: owned by uid $owner or group/world-writable ($mode)" >&2
+    return 1
+  fi
+}
+
 import_tarball() {
   [ -s "$tarball" ] || return 1
+  # Unsigned NARs are imported straight into the store, so refuse anything another user could have written.
+  trusted "$cache_root" && trusted "$dir" && trusted "$tarball" || return 1
   if gzip -dc -- "$tarball" | nix-store --import >/dev/null; then
     echo "nix-cache: imported $tarball"
   else
@@ -41,9 +58,11 @@ import_tarball() {
 
 export_tarball() {
   local out tmp
+  mkdir -p -m 0700 -- "$cache_root" "$dir"
+  trusted "$cache_root" && trusted "$dir" || return 1
   out=$(realise)
-  mkdir -p -- "$dir"
   tmp=$(mktemp "$dir/.closure.XXXXXX")
+  chmod 0600 -- "$tmp"
   # shellcheck disable=SC2046 # one store path per argument is intended
   if nix-store --export $(nix-store --query --requisites "$out") | gzip -1 >"$tmp"; then
     mv -f -- "$tmp" "$tarball"
