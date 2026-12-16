@@ -81,7 +81,8 @@ fn gapless_handle_tiles_fill_the_output() {
     for app in ["first", "second", "third"] {
         wm.client(client).create_window(app, BLUE);
         wm.advance(FRAME);
-        wm.advance(Duration::from_millis(100));
+        // Past the open animation: the third window is still fading in (85%) at 100 ms.
+        wm.advance(Duration::from_millis(500));
     }
 
     for app in ["first", "second", "third"] {
@@ -193,7 +194,8 @@ fn directional_focus_and_move_follow_stacked_outputs() {
     let mut wm = Fixture::with_options(Options {
         size: (640, 400),
         outputs: 2,
-        config: "output WM-2 {\n position = 0,400\n}\nanimations {\n enabled = no\n}\n".into(),
+        // No gaps: the restored floating position is the output origin plus the saved offset.
+        config: "gaps {\n inner = 0\n outer = 0\n}\noutput WM-2 {\n position = 0,400\n}\nanimations {\n enabled = no\n}\n".into(),
         ..Options::default()
     });
     let chord = |wm: &mut Fixture, keys: &[u32]| {

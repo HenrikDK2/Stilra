@@ -4,6 +4,7 @@ Exit 2 with a stderr reason blocks the call; any other outcome allows it (fail o
 """
 
 import json
+import os
 import re
 import sys
 
@@ -18,6 +19,11 @@ SLEEP_MSG = (
     "Don't poll with sleep: use run_in_background or the Monitor tool "
     "and wait for the notification."
 )
+DEV_MSG = (
+    "Run cargo through the Nix dev shell: tools/scripts/dev/dev cargo ... "
+    "(pinned rustc and Mesa; host toolchains fail Vulkan fixture boot)."
+)
+BARE_CARGO = {"build", "b", "test", "t", "nextest", "clippy", "check", "c", "bench"}
 SPLIT = re.compile(r"&&|\|\||[;|\n&]")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = {"time", "nice", "env", "exec", "command", "sudo"}
@@ -87,7 +93,22 @@ def heavy(segment):
     return False
 
 
+def bare_cargo(segment):
+    """A cargo build/test/clippy run with no dev wrapper, outside the dev shell."""
+    if os.environ.get("STILRA_DEV_ENV"):
+        return False
+    toks = segment.split()
+    while toks and (ASSIGN.match(toks[0]) or toks[0] in WRAPPERS):
+        toks = toks[1:]
+    if len(toks) < 2 or toks[0].rsplit("/", 1)[-1] != "cargo":
+        return False
+    rest = [t for t in toks[1:] if not t.startswith("+")]
+    return bool(rest) and (rest[0] in BARE_CARGO or rest[0].endswith(("-test", "-build")))
+
+
 def verdict(command, background):
+    if any(bare_cargo(s) for s in SPLIT.split(command)):
+        return DEV_MSG
     for m in SLEEP.finditer(command):
         if sleep_seconds(m.group(1)) > 10:
             return SLEEP_MSG

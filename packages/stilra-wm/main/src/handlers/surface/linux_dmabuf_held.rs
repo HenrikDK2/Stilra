@@ -59,3 +59,81 @@ impl<'a> SurfaceHolds<'a> {
         set.contains(&buffer.id())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::handlers::single_pixel_buffer::SolidPixel;
+    use wayland_server::protocol::{wl_subsurface::WlSubsurface, wl_surface::WlSurface};
+
+    /// Buffers held through `dma.current`, a subsurface cache, or nowhere must answer like
+    /// `dma.holds || sub.caches`, on the scanning first query and on the set-backed later ones.
+    #[test]
+    fn answers_match_dma_holds_or_sub_caches() {
+        let (harness, _peer) = crate::testing::PassHarness::new(false);
+        let (display, mut state) = harness.into_parts();
+        let handle = display.handle();
+        let (server, _stream) = std::os::unix::net::UnixStream::pair().unwrap();
+        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let client = handle
+            .clone()
+            .insert_client(server, std::sync::Arc::new(origin))
+            .unwrap();
+        let buffer = |id| {
+            client
+                .create_resource::<WlBuffer, SolidPixel, crate::state::State>(
+                    &handle,
+                    id,
+                    SolidPixel([0; 4]),
+                )
+                .unwrap()
+        };
+        let surface = |id| {
+            client
+                .create_resource::<WlSurface, (), crate::state::State>(&handle, id, ())
+                .unwrap()
+        };
+        let (current, cached, free) = (buffer(1), buffer(2), buffer(3));
+        let (first, second) = (surface(4), surface(5));
+        let role = client
+            .create_resource::<WlSubsurface, WlSurface, crate::state::State>(
+                &handle,
+                6,
+                second.clone(),
+            )
+            .unwrap();
+
+        state.new_surface(first);
+        state.new_surface(second.clone());
+        state.surfaces[0].dma.current = Some(current.clone());
+        state.surfaces[1].sub = Some(Box::new(crate::handlers::Subsurface::caching(
+            role,
+            state.surfaces[0].obj.clone(),
+            cached.clone(),
+        )));
+
+        let expected = |buffer: &WlBuffer| {
+            state.surfaces.iter().any(|s| {
+                s.dma.holds(buffer) || s.sub.as_ref().is_some_and(|sub| sub.caches(buffer))
+            })
+        };
+        let all = [&current, &cached, &free];
+        assert_eq!(all.map(expected), [true, true, false]);
+
+        for query in all {
+            // A fresh instance answers its first query by scanning.
+            assert_eq!(
+                SurfaceHolds::new(&state.surfaces).holds(query),
+                expected(query)
+            );
+        }
+
+        // Later queries come from the set built on the second one.
+        let mut holds = SurfaceHolds::new(&state.surfaces);
+        assert!(holds.holds(&free) == expected(&free));
+
+        for query in all {
+            assert_eq!(holds.holds(query), expected(query));
+        }
+    }
+}

@@ -99,6 +99,15 @@ impl DeviceExtensions {
     fn supports_all(&self, names: &[&CStr]) -> bool {
         names.iter().all(|name| self.supports(name))
     }
+
+    /// The names in `names` this device lacks, for diagnostics.
+    fn missing(&self, names: &[&CStr]) -> Vec<String> {
+        names
+            .iter()
+            .filter(|name| !self.supports(name))
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect()
+    }
 }
 
 /// Runs a Vulkan two-call enumeration: count query, then fill, retrying on `VK_INCOMPLETE`.
@@ -218,11 +227,20 @@ impl Instance {
             (self.functions.enumerate)(self.handle, count, handles)
         })?;
 
+        let mut skipped = Vec::new();
+
         for physical in devices {
             let extensions = self.device_extensions(physical)?;
             let modifiers = extensions.supports(MODIFIERS);
 
             if !extensions.supports_all(&REQUIRED) || (render_node != 0 && !modifiers) {
+                let mut missing = extensions.missing(&REQUIRED);
+
+                if render_node != 0 && !modifiers {
+                    missing.push(MODIFIERS.to_string_lossy().into_owned());
+                }
+
+                skipped.push(missing.join(", "));
                 continue;
             }
 
@@ -261,9 +279,19 @@ impl Instance {
             });
         }
 
+        let hint = if skipped.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; devices lacked: [{}]. A Mesa without these (e.g. apt lavapipe) cannot run \
+                 the compositor: run through the Nix dev shell (tools/scripts/dev/dev <cmd>)",
+                skipped.join("] ["),
+            )
+        };
+
         Err(Error::other(format!(
             "no matching Vulkan 1.2 device with dma-buf and external semaphore fd support \
-             for dev_t {render_node}"
+             for dev_t {render_node}{hint}"
         )))
     }
 
