@@ -302,7 +302,12 @@ impl App {
     pub(in crate::app) fn drag_deadline(&mut self, now: u64) -> Option<u64> {
         let gap = self.sidebar.edits.gap.deadline(now);
 
-        [self.hover_deadline(now), gap].into_iter().flatten().min()
+        let marquee = self.marquee_deadline(now);
+
+        [self.hover_deadline(now), gap, marquee]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     fn hover_deadline(&mut self, now: u64) -> Option<u64> {

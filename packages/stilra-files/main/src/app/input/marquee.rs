@@ -1,5 +1,7 @@
 use std::collections::HashSet;
 
+mod edge;
+
 use files_core::EntryId;
 use stilra_app::{
     ui::{Rect, RegionSelection},
@@ -16,7 +18,11 @@ enum Mode {
 
 pub(super) struct Marquee {
     region: RegionSelection,
+    /// Where the drag began, its y in list content, so scrolling stretches the rectangle.
     start: (i32, i32),
+    /// The whole rectangle in list content, also the part scrolled out of view.
+    content: Rect,
+    scroll_due: Option<u64>,
     before: HashSet<EntryId>,
     mode: Mode,
     active: bool,
@@ -59,8 +65,6 @@ impl App {
             return false;
         }
 
-        let mut region = RegionSelection::new(area);
-        region.press(x, y);
         let modifiers = self.input.mods;
 
         let mode = if modifiers.ctrl() {
@@ -71,8 +75,10 @@ impl App {
             Mode::Replace
         };
         self.input.marquee = Some(Marquee {
-            region,
-            start: (x, y),
+            region: RegionSelection::new(area),
+            start: (x, y + self.list.scroll),
+            content: Rect::default(),
+            scroll_due: None,
             before: self.list.entries.selection().collect(),
             mode,
             active: false,
@@ -93,6 +99,8 @@ impl App {
         }
 
         match event {
+            // The wheel scrolls the list under the drag, which follows in `refresh_marquee`.
+            PointerEvent::Scroll { .. } => return false,
             PointerEvent::Move { x, y } => self.move_marquee(x as i32, y as i32),
             PointerEvent::Button {
                 button: BUTTON_LEFT,
@@ -129,10 +137,20 @@ impl App {
         true
     }
 
+    /// Stretch the rectangle to the pointer again after the list scrolled under it.
+    pub(in crate::app) fn refresh_marquee(&mut self) {
+        if self.input.marquee.is_some() {
+            let (x, y) = self.input.at;
+            self.move_marquee(x, y);
+        }
+    }
+
     fn move_marquee(&mut self, x: i32, y: i32) {
         self.input.at = (x, y);
+        let (view, scroll) = (self.layout.list, self.list.scroll);
+        let bounds = view.area();
         let marquee = self.input.marquee.as_mut().unwrap();
-        let (start_x, start_y) = marquee.start;
+        let (start_x, start_y) = (marquee.start.0, marquee.start.1 - scroll);
 
         if !marquee.active && start_x.abs_diff(x).max(start_y.abs_diff(y)) < 5 {
             return;
@@ -140,27 +158,49 @@ impl App {
 
         if !std::mem::replace(&mut marquee.active, true) && matches!(marquee.mode, Mode::Replace) {
             self.list.entries.clear_selection();
-            self.damage.add(self.layout.list.area());
+            self.damage.add(bounds);
             self.damage.add(self.layout.footer);
         }
 
         let old = marquee.rect().unwrap_or_default();
+        marquee.region = RegionSelection::new(bounds);
+        marquee.region.press(start_x, start_y);
         marquee.region.motion(x, y);
-        let area = marquee.rect().unwrap_or_default();
+        let shown = marquee.rect().unwrap_or_default();
 
-        if old == area {
+        if old != shown {
+            self.damage.add(old.union(shown));
+        }
+
+        let x = x.clamp(bounds.x, bounds.right());
+        let (top, bottom) = (
+            marquee.start.1.min(y + scroll),
+            marquee.start.1.max(y + scroll),
+        );
+        let (left, right) = (start_x.min(x), start_x.max(x));
+        let content = Rect::new(left, top, (right - left).max(1), (bottom - top).max(1));
+        let before = std::mem::replace(&mut marquee.content, content);
+        self.schedule_marquee_scroll(y);
+
+        if before == content {
             return;
         }
 
-        self.damage.add(old.union(area));
+        let marquee = self.input.marquee.as_mut().unwrap();
         marquee.first = None;
-        let view = self.layout.list;
+        let touched = if before.is_empty() {
+            content
+        } else {
+            content.union(before)
+        };
+        let area = content.offset(0, -scroll);
         let entries = &mut self.list.entries;
+        let count = entries.visible().len();
 
-        for index in view.visible(entries.visible().len(), self.list.scroll) {
+        for index in view.visible_in(count, scroll, touched.offset(0, -scroll)) {
             let id = entries.visible()[index];
-            let cell = view.cell(index, self.list.scroll).intersection(view.area());
-            let inside = !area.is_empty() && area.intersects(cell);
+            let cell = view.cell(index, scroll);
+            let inside = area.intersects(cell);
 
             let selected = match marquee.mode {
                 Mode::Replace => inside,
@@ -174,7 +214,10 @@ impl App {
 
             if entries.selected(id) != selected {
                 entries.select(id, true);
-                self.damage.add(cell);
+                let shown = cell.intersection(bounds);
+                if !shown.is_empty() {
+                    self.damage.add(shown);
+                }
                 self.damage.add(self.layout.footer);
             }
         }

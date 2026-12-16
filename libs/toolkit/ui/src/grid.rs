@@ -150,8 +150,8 @@ impl ViewportGrid {
         self.visible_in(count, scroll, self.area)
     }
 
-    /// Includes rows in a clip already intersected with this viewport.
-    pub(crate) fn visible_in(self, count: usize, scroll: i32, clip: Rect) -> Range<usize> {
+    /// Includes rows a surface-local clip touches, also those scrolled out of view.
+    pub fn visible_in(self, count: usize, scroll: i32, clip: Rect) -> Range<usize> {
         if clip.is_empty() || self.cell_width() == 0 {
             return 0..0;
         }

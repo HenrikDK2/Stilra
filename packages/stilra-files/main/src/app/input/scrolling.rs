@@ -36,6 +36,7 @@ impl App {
         if changed {
             let (x, y) = self.input.at;
             self.list.hovered = self.list.hit(self.layout, x, y);
+            self.refresh_marquee();
         }
 
         if let ScrollPaint::Copy { pending } = &mut self.scroll_paint {
