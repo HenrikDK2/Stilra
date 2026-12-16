@@ -82,9 +82,18 @@ fn wait_applied(session: &Session, owns: &dyn Fn(u32) -> bool, what: &str) -> Re
     let file = session.path.join("wm-marks");
     let deadline = Instant::now() + Duration::from_secs(20);
 
+    let mut seen = 0;
+
     loop {
-        if let Some(found) = wm::read(&file, owns) {
-            return Ok(found);
+        // Parse the marks only when the file grew.
+        let len = fs::metadata(&file).map_or(0, |meta| meta.len());
+
+        if len != seen {
+            seen = len;
+
+            if let Some(found) = wm::read(&file, owns) {
+                return Ok(found);
+            }
         }
 
         if Instant::now() > deadline {

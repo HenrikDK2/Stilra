@@ -280,11 +280,22 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        while let Some(mut child) = self.children.pop() {
+        // One `kill` for every group, then reap: a spawn per child costs a process each.
+        let groups: Vec<String> = self
+            .children
+            .iter()
+            .map(|c| format!("-{}", c.id()))
+            .collect();
+
+        if !groups.is_empty() {
             let _ = Command::new("kill")
-                .args(["-KILL", "--", &format!("-{}", child.id())])
+                .args(["-KILL", "--"])
+                .args(&groups)
                 .stderr(Stdio::null())
                 .status();
+        }
+
+        while let Some(mut child) = self.children.pop() {
             let _ = child.wait();
             track(child.id(), false);
         }
