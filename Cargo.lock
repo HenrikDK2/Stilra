@@ -781,6 +781,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-image",
  "stilra-log",
+ "stilra-microbench",
  "stilra-os",
  "stilra-raster",
  "stilra-svg",
