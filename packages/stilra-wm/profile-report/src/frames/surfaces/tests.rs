@@ -42,3 +42,62 @@ fn response_window_includes_boundary_and_rejects_future_device_clock() {
     assert_eq!(future.device_delay, None);
     assert_eq!(response(2, 800_000, 250_000_001).input, None);
 }
+
+fn sample(name: &'static str, timestamp_ns: u64, args: [u64; 4]) -> Sample {
+    Sample {
+        name,
+        timestamp_ns,
+        args,
+        duration_ns: None,
+        thread: 0,
+        counter: false,
+    }
+}
+
+/// Frame 1 lists surface 1, frame 2 omits it, a commit arrives after frame 2 and frame 3 shows it.
+fn hidden_then_shown(hide: bool) -> (String, Commits) {
+    let shown = 1_500_000_000;
+    let samples = [
+        Some(sample("output-frame", 100, [1, 0, 16_000_000, 0])),
+        Some(sample("frame-surface", 100, [1, 0, 1, 1])),
+        Some(sample("output-frame", 200, [2, 0, 16_000_000, 0])),
+        (!hide).then(|| sample("frame-surface", 200, [2, 0, 1, 1])),
+        Some(sample("client-commit", 250, [1, 0, 0, 0])),
+        Some(sample("surface-applied", 251, [1, 2, 250, 0])),
+        Some(sample("output-frame", shown, [3, 0, 16_000_000, 0])),
+        Some(sample("frame-surface", shown, [3, 0, 1, 2])),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>();
+    let apps = BTreeMap::new();
+    let mut surfaces = Surfaces::from_samples(&samples, true, &apps);
+    let mut out = Vec::new();
+    let commits = surfaces
+        .write(&mut out, 3, 0, Some(shown + 1_000_000))
+        .unwrap();
+    (String::from_utf8(out).unwrap(), commits)
+}
+
+#[test]
+fn commit_received_while_hidden_has_no_photon_latency() {
+    let (json, commits) = hidden_then_shown(true);
+    assert!(json.contains(r#""commit_while_hidden":true"#), "{json}");
+    assert!(json.contains(r#""commit_to_photon_ns":null"#), "{json}");
+    assert!(json.contains(r#""hidden_commits":1"#), "{json}");
+    assert_eq!(commits.hidden, 1);
+    assert_eq!(commits.oldest_received, None);
+    assert_eq!(commits.longest_ready, None);
+}
+
+#[test]
+fn commit_received_while_listed_keeps_its_latency() {
+    let (json, commits) = hidden_then_shown(false);
+    assert!(json.contains(r#""commit_while_hidden":false"#), "{json}");
+    assert!(
+        json.contains(r#""commit_to_photon_ns":1500999750"#),
+        "{json}"
+    );
+    assert!(json.contains(r#""hidden_commits":0"#), "{json}");
+    assert_eq!(commits.oldest_received, Some(250));
+}

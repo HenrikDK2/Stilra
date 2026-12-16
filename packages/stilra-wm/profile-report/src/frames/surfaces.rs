@@ -5,6 +5,7 @@ use std::{
 };
 
 use stilra_trace::profile::{Sample, Snapshot};
+use visibility::Visibility;
 
 #[derive(Default)]
 pub(super) struct Commits {
@@ -18,6 +19,8 @@ pub(super) struct Commits {
     pub longest_ready: Option<u64>,
     pub oldest_received: Option<u64>,
     pub oldest_surface: Option<u64>,
+    /// Commits received while their surface was absent from the frames.
+    pub hidden: u64,
 }
 
 pub(super) struct Surfaces<'a> {
@@ -32,6 +35,7 @@ pub(super) struct Surfaces<'a> {
     first_presents: HashMap<u64, (u64, u64, u64)>,
     owners: HashMap<u64, (u64, u64)>,
     xwayland: HashMap<u64, [u64; 4]>,
+    visibility: Visibility,
     app_ids: &'a BTreeMap<u64, String>,
 }
 
@@ -68,6 +72,7 @@ impl<'a> Surfaces<'a> {
         let mut first_presents = HashMap::new();
         let mut owners = HashMap::new();
         let mut xwayland = HashMap::new();
+        let mut visibility = Visibility::default();
         let presents: HashMap<_, _> = samples
             .iter()
             .filter(|sample| sample.name == "page-flip")
@@ -75,6 +80,8 @@ impl<'a> Surfaces<'a> {
             .collect();
 
         for sample in samples {
+            visibility.observe(sample);
+
             match sample.name {
                 "key-dispatch" | "pointer-button-dispatch" | "pointer-dispatch" => {
                     let enabled = if sample.name == "pointer-dispatch" {
@@ -160,6 +167,7 @@ impl<'a> Surfaces<'a> {
             first_presents,
             owners,
             xwayland,
+            visibility,
             app_ids,
         }
     }
@@ -185,6 +193,36 @@ impl<'a> Surfaces<'a> {
         commits.input_dispatch_delay = commits
             .input_dispatch_delay
             .max(self.dispatch_delays.get(&input.dispatch).copied());
+    }
+
+    /// Folds a visible commit into the frame's response times.
+    fn note_commit(
+        &self,
+        commits: &mut Commits,
+        id: u64,
+        (received, applied, previous): (u64, u64, u64),
+    ) {
+        commits.first_applied = Some(
+            commits
+                .first_applied
+                .map_or(applied, |first| first.min(applied)),
+        );
+        commits.last_applied = commits.last_applied.max(Some(applied));
+        commits.last_received = commits.last_received.max(Some(received));
+        commits.buffer_ready = commits
+            .buffer_ready
+            .max(self.ready.get(&(id, received)).copied());
+        commits.longest_ready = commits.longest_ready.max(applied.checked_sub(received));
+
+        if commits
+            .oldest_received
+            .is_none_or(|oldest| received < oldest)
+        {
+            commits.oldest_received = Some(received);
+            commits.oldest_surface = Some(id);
+        }
+
+        self.link_input(commits, id, previous, received);
     }
 
     pub(super) fn write(
@@ -253,38 +291,26 @@ impl<'a> Surfaces<'a> {
             optional(out, commit.map(|&(received, _, _)| received))?;
             out.write_all(br#","commit_applied_ns":"#)?;
             optional(out, commit.map(|&(_, applied, _)| applied))?;
+            let hidden = commit
+                .is_some_and(|&(received, _, _)| self.visibility.hidden(id, output, received));
             let timing = presented_ns
                 .filter(|_| self.presented.insert((id, generation, output)))
-                .zip(commit);
+                .zip(commit)
+                .filter(|_| !hidden);
             let latency =
                 timing.and_then(|(presented, &(received, _, _))| presented.checked_sub(received));
             if let Some(&(received, applied, previous)) =
                 commit.filter(|_| self.rendered.insert((id, generation, output)))
             {
-                commits.first_applied = Some(
-                    commits
-                        .first_applied
-                        .map_or(applied, |first| first.min(applied)),
-                );
-                commits.last_applied = commits.last_applied.max(Some(applied));
-                commits.last_received = commits.last_received.max(Some(received));
-                commits.buffer_ready = commits
-                    .buffer_ready
-                    .max(self.ready.get(&(id, received)).copied());
-                commits.longest_ready = commits.longest_ready.max(applied.checked_sub(received));
-
-                if commits
-                    .oldest_received
-                    .is_none_or(|oldest| received < oldest)
-                {
-                    commits.oldest_received = Some(received);
-                    commits.oldest_surface = Some(id);
+                if hidden {
+                    commits.hidden += 1;
+                } else {
+                    self.note_commit(&mut commits, id, (received, applied, previous));
                 }
-
-                self.link_input(&mut commits, id, previous, received);
             }
 
             longest = longest.max(latency);
+            write!(out, r#","commit_while_hidden":{hidden}"#)?;
             out.write_all(br#","commit_to_photon_ns":"#)?;
             optional(out, latency)?;
             out.write_all(b"}")?;
@@ -292,9 +318,12 @@ impl<'a> Surfaces<'a> {
 
         out.write_all(br#"],"commit_to_photon_ns":"#)?;
         optional(out, longest)?;
+        write!(out, r#","hidden_commits":{}"#, commits.hidden)?;
         Ok(commits)
     }
 }
+
+mod visibility;
 
 #[cfg(test)]
 mod tests;
