@@ -5,6 +5,7 @@ let
     spdxId = "PolyForm-Noncommercial-1.0.0";
     url = "https://polyformproject.org/licenses/noncommercial/1.0.0";
     free = false;
+    redistributable = true;
   };
 
   # The revision never enters compilation: every build compiles a fixed-width
