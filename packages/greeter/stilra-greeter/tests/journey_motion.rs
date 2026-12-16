@@ -36,7 +36,7 @@ fn commits(journey: &mut Journey, greeter: usize) -> usize {
 const WALLPAPER: &[u8] =
     include_bytes!("../../../../libs/toolkit/image/tests/images/2x2-baseline.jpg");
 
-fn run(animations: &str, check: impl FnOnce(&mut Journey, usize)) {
+fn run(animations: &str, wallpaper: bool, check: impl FnOnce(&mut Journey, usize)) {
     let options = Options {
         size: (800, 600),
         ..Options::default()
@@ -55,17 +55,19 @@ fn run(animations: &str, check: impl FnOnce(&mut Journey, usize)) {
             root.join("share").display(),
             std::env::var("XDG_DATA_DIRS").unwrap_or_default()
         );
-        let image = root.join("wallpaper.jpg");
-        std::fs::write(&image, WALLPAPER).expect("wallpaper image");
         let config = root.join("default-config");
-        std::fs::write(
-            &config,
-            format!(
-                "wallpaper {{\n path = {}\n mode = fill\n}}\n",
-                image.display()
-            ),
-        )
-        .expect("wallpaper config");
+        if wallpaper {
+            let image = root.join("wallpaper.jpg");
+            std::fs::write(&image, WALLPAPER).expect("wallpaper image");
+            std::fs::write(
+                &config,
+                format!(
+                    "wallpaper {{\n path = {}\n mode = fill\n}}\n",
+                    image.display()
+                ),
+            )
+            .expect("wallpaper config");
+        }
         let greetd = root.join("greetd").display().to_string();
         journey.freeze_apps(true);
         let greeter = journey.launch_env(
@@ -89,7 +91,7 @@ fn run(animations: &str, check: impl FnOnce(&mut Journey, usize)) {
 
 #[test]
 fn greeter_motion() {
-    run("on", |journey, greeter| {
+    run("on", false, |journey, greeter| {
         journey.frames(2);
         let first = journey.frame();
         journey.shot("enter-start");
@@ -119,7 +121,7 @@ fn backdrop(frame: &Frame) -> [u8; 3] {
 
 #[test]
 fn greeter_crossfade() {
-    run("on", |journey, greeter| {
+    run("on", true, |journey, greeter| {
         let gradient = backdrop(&journey.frame());
         let mut seen = vec![gradient];
         // The wallpaper loads on its own thread; step until it shows, then through the fade.
@@ -161,7 +163,7 @@ fn greeter_crossfade() {
 
 #[test]
 fn greeter_motion_reduced() {
-    run("off", |journey, _| {
+    run("off", false, |journey, _| {
         journey.frames(2);
         let first = journey.frame();
         journey.freeze_apps(false);
