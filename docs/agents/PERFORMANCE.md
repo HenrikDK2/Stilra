@@ -4,7 +4,7 @@ Scope, tools and priorities are in [performance](../development/performance.md);
 
 ## Cycle
 
-Reuse evidence; record revisions and noise. Trace costs to owners, rank by impact, confidence and risk, implement, then compare equivalent measurements for correctness, latency and resource regressions.
+Iterate: measure, fix the top cost, remeasure (median of 5 warm runs). Stop only after 3 consecutive iterations where nothing improves over 5%. Reuse evidence; record revisions and noise. Rank costs by impact, confidence and risk; compare equivalent measurements for correctness, latency and resource regressions.
 
 ## Acceptance
 
@@ -12,11 +12,11 @@ Cover the scope. Record benefits, uncertainty, regression coverage and why you s
 
 ## Continuous optimization
 
-Keep continuous requests active across reports. Convergence requires two consecutive complete independent audits of the same unchanged target without actionable findings; any finding or change resets it. Respect stops and scope; report what would unblock external blockers.
+Keep requests active across reports. Audits converge after two consecutive complete audits of the unchanged target find nothing actionable; findings reset it. Respect stops and scope; report external blockers.
 
 ## Optimization switches
 
-Guard a new path with `stilra_sys::opt!("name")` beside the old code, tagged `// opt-switch: owner=NAME since=YYYY-MM-DD`; a pure either-or is `opt_pick!("name", new, old)`. Product builds expand to the new path; builds with `test-switches` read `STILRA_OPT` (`all`, `none`, `a,b`, `all,-c`), so one build measures many optimizations: `bench-stress --opt MASK` passes it to wm and clients and notes it in `stress.md`. `profiler.json` lists each site's `opt_switches` hits; a switch with zero hits was not exercised, so its comparison says nothing.
+Guard a new path with `stilra_sys::opt!("name")` beside the old code, tagged `// opt-switch: owner=NAME since=YYYY-MM-DD`; a pure either-or is `opt_pick!("name", new, old)`. Product builds expand to the new path; builds with `test-switches` read `STILRA_OPT` (`all`, `none`, `a,b`, `all,-c`); one build measures many: `bench-stress --opt MASK` passes it to wm and clients and notes it in `stress.md`. `profiler.json` lists each site's `opt_switches` hits; a switch with zero hits was not exercised, so its comparison says nothing.
 
 `just opt-verify` runs the affected tests, journeys and wm-pixels scenes with `STILRA_OPT=all STILRA_OPT_VERIFY=all`: `opt_pick!` compares both branches, `opt_verify!("name")` gates digest checks for impure sites. A failure bisects to its switch. Never time with verify on.
 
@@ -28,4 +28,4 @@ Prefer `just bench CRATE [FILTER]` for function-level work; `just stress` only f
 
 ## Compile cost
 
-`just compile-bench --base REF --head REF [--profile flow|bench-fast|release] [--touch CRATE]... [--prefixes]` rebuilds in warm lanes with sccache off. Its metric is user instructions of the cargo tree (`perf stat`); without perf (cloud) wall time and per-unit timings are shown. `--prefixes` attributes cost per commit.
+`just compile-bench --base REF --head REF [--profile flow|bench-fast|release] [--touch CRATE]... [--prefixes]` rebuilds in warm lanes with sccache off. Metric: cargo-tree user instructions (`perf stat`); without perf, wall time and per-unit timings. `--prefixes` attributes cost per commit.

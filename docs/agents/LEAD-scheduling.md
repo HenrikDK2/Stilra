@@ -1,6 +1,6 @@
 # Lead scheduling
 
-For optimization or improvement requests, autonomously assign workers to audit the full target, implement meaningful authorized changes, benchmark, test and verify. Critically review evidence. Reassign workers to challenge assumptions and uncover omissions. Repeat until two consecutive complete re-audits find no meaningful actionable improvement. Reset on such findings. Blocked audits never count.
+For optimization or improvement requests, autonomously assign workers to audit the full target, implement meaningful authorized changes, benchmark, test and verify. Critically review evidence. Reassign workers to challenge assumptions and uncover omissions. Each worker iterates per [performance](PERFORMANCE.md#cycle) until 3 iterations gain under 5%. Repeat until two consecutive complete re-audits find no meaningful actionable improvement. Reset on such findings. Blocked audits never count.
 
 Bound each assignment by scope, deliverables and acceptance criteria. Workers choose implementations. Prevent overlapping writes. Assign one integration owner and base.
 
