@@ -1,15 +1,11 @@
 //! Render pass and pipelines of the HDR output stage (output_stage.rs).
 use super::QuadPipelines;
+use super::constants::{VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_IMAGE_LAYOUT_GENERAL};
 use super::ffi::*;
-use super::texture::VK_IMAGE_LAYOUT_GENERAL;
 use crate::shaders;
 use std::cell::Cell;
 use std::io::Result;
 use std::ptr::null;
-
-/// `VK_FORMAT_A2R10G10B10_UNORM_PACK32`: DRM `XRGB2101010` word layout; mandatory
-/// for color attachments.
-pub(super) const VK_FORMAT_A2R10G10B10_UNORM_PACK32: u32 = 58;
 
 /// One slot for each fixed shader, render pass, layout and blend combination.
 #[derive(Clone, Copy)]

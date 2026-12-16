@@ -1,11 +1,9 @@
+use super::constants::VK_NOT_READY;
 use super::ffi::*;
 use super::{Device, SEMAPHORE_HANDLE_SYNC_FD, check};
 use std::io::{Error, Result};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::ptr::{from_ref, null, null_mut};
-
-/// `VK_NOT_READY`: the fence has not signaled yet.
-const VK_NOT_READY: i32 = 1;
 
 /// `VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT`: the buffer may be pending several times.
 const USAGE_SIMULTANEOUS_USE: u32 = 0x4;

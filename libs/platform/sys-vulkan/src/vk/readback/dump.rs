@@ -1,11 +1,12 @@
 //! Explicit frame dumps use private staging and wait for completion. They
 //! never replace the persistent mappings used by a running capture.
+use super::super::constants::{
+    VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+};
 use super::super::target::Layout;
 use super::super::upload_region::region_copy;
-use super::{
-    BYTES_PER_CODE, Canvas, Staging, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-};
+use super::{BYTES_PER_CODE, Canvas, Staging};
 use std::io::{Error, Result};
 
 impl Canvas {

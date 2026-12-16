@@ -9,6 +9,7 @@ mod canvas;
 mod capture_patch;
 mod command;
 mod commit_copy;
+mod constants;
 pub use commit_copy::TextureReadTiming;
 mod commit_detach;
 mod commit_pool;

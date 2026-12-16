@@ -1,4 +1,8 @@
 use super::commit_pool::CommitCopies;
+use super::constants::{
+    VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+    VK_QUEUE_FAMILY_IGNORED, VK_SUBPASS_CONTENTS_INLINE,
+};
 use super::dmabuf_frame::DmabufFrame;
 use super::effect_pool::EffectImages;
 use super::ffi::*;
@@ -6,10 +10,7 @@ use super::host_pixels::HostPixels;
 use super::output_stage::OutputStage;
 use super::staging::{Staging, UploadRing};
 use super::submission::Submission;
-use super::texture::{
-    Texture, VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
-    VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
-};
+use super::texture::{Texture, color_range, record_image_barrier};
 
 use super::upload::Uploads;
 use super::ycbcr::{Ycbcr, YcbcrPipelines};
@@ -25,9 +26,6 @@ mod retention;
 
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
 type YcbcrKey = (Format, u64, (Ycbcr, bool));
-
-/// `VK_SUBPASS_CONTENTS_INLINE` from vulkan_core.h.
-const VK_SUBPASS_CONTENTS_INLINE: u32 = 0;
 
 /// Pixel coordinates. Viewports may extend beyond the output; scissors must be inside.
 #[derive(Clone, Copy)]

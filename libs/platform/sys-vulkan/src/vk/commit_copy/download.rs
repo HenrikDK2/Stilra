@@ -1,9 +1,10 @@
 //! Synchronous texture download and pending commit overlay.
 mod timing;
-use super::super::texture::{
-    Texture, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
+use super::super::constants::{
+    VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
 };
+use super::super::texture::Texture;
 use super::super::upload_region::region_copy;
 use super::super::{Canvas, ffi::*, host_pixels::HostPixels, staging::Staging};
 use super::{Area, BYTES_PER_PIXEL, Destination};

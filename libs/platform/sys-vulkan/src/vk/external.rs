@@ -8,6 +8,7 @@ use std::rc::Rc;
 use stilra_sys::dmabuf::{Access, export_sync_file, import_sync_file};
 
 mod constants;
+use super::constants::*;
 use constants::*;
 
 mod host;

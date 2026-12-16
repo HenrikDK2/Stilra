@@ -1,3 +1,10 @@
+use super::constants::{
+    VK_ACCESS_TRANSFER_WRITE_BIT, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_ONE,
+    VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_UNDEFINED,
+    VK_IMAGE_TYPE_2D, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT,
+    VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+    VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_QUEUE_FAMILY_IGNORED, VK_SAMPLE_COUNT_1_BIT,
+};
 use super::ffi::*;
 use super::pipelines::{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_IMAGE_VIEW_TYPE_2D};
 use super::{Format, QuadPipelines, check};
@@ -8,45 +15,15 @@ use std::rc::Rc;
 
 mod target;
 
-/// `VkImageType` from vulkan_core.h.
-pub(super) const VK_IMAGE_TYPE_2D: u32 = 1;
-
-/// `VkSampleCountFlagBits` from vulkan_core.h.
-pub(super) const VK_SAMPLE_COUNT_1_BIT: u32 = 1;
-
 // `VkImageLayout` values from vulkan_core.h.
-pub(super) const VK_IMAGE_LAYOUT_UNDEFINED: u32 = 0;
-pub(super) const VK_IMAGE_LAYOUT_GENERAL: u32 = 1;
-pub(super) const VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL: u32 = 2;
-pub(super) const VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL: u32 = 6;
-
-/// `VkImageAspectFlagBits` from vulkan_core.h.
-pub(super) const VK_IMAGE_ASPECT_COLOR_BIT: u32 = 0x1;
 
 // `VkAccessFlagBits` from vulkan_core.h.
-pub(super) const VK_ACCESS_SHADER_READ_BIT: u32 = 0x20;
-pub(super) const VK_ACCESS_TRANSFER_WRITE_BIT: u32 = 0x1000;
-pub(super) const VK_ACCESS_HOST_READ_BIT: u32 = 0x2000;
-pub(super) const VK_ACCESS_MEMORY_READ_BIT: u32 = 0x8000;
-pub(super) const VK_ACCESS_MEMORY_WRITE_BIT: u32 = 0x10000;
 
 // `VkPipelineStageFlagBits` from vulkan_core.h.
-pub(super) const VK_PIPELINE_STAGE_TRANSFER_BIT: u32 = 0x1000;
-pub(super) const VK_PIPELINE_STAGE_HOST_BIT: u32 = 0x4000;
-pub(super) const VK_PIPELINE_STAGE_ALL_COMMANDS_BIT: u32 = 0x10000;
-
-/// `VK_QUEUE_FAMILY_IGNORED` from vulkan_core.h: no queue ownership transfer.
-pub(super) const VK_QUEUE_FAMILY_IGNORED: u32 = u32::MAX;
 
 // `VkImageUsageFlagBits` used by sampled surface textures.
-const VK_IMAGE_USAGE_TRANSFER_SRC_BIT: u32 = 0x1;
-const VK_IMAGE_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
-const VK_IMAGE_USAGE_SAMPLED_BIT: u32 = 0x4;
-const VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT: u32 = 0x10;
 
 // `VkComponentSwizzle` values from vulkan_core.h.
-const VK_COMPONENT_SWIZZLE_IDENTITY: u32 = 0;
-const VK_COMPONENT_SWIZZLE_ONE: u32 = 2;
 
 /// Largest surface texture edge accepted, in pixels.
 pub const MAX_TEXTURE_EDGE: u32 = 8192;

@@ -1,9 +1,6 @@
 //! Import of a packed RGB dma-buf as an image the renderer samples in place.
 use super::*;
 
-/// `VK_IMAGE_USAGE_SAMPLED_BIT`.
-const VK_IMAGE_USAGE_SAMPLED_BIT: u32 = 0x4;
-
 /// Sampled image bound to dma-buf memory. The memory keeps its own reference
 /// to the dma-buf, so the image stays valid after the client closes its fds.
 pub(in crate::vk) struct SampledImage {

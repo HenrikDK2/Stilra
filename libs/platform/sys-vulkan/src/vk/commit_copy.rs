@@ -5,9 +5,9 @@
 //! into the texture, and `read_texture` rebuilds the pixels for the rare reader that
 //! needs them.
 use super::canvas::{Area, Canvas};
+use super::constants::VK_IMAGE_LAYOUT_GENERAL;
 use super::host_pixels::HostPixels;
 use super::staging::Staging;
-use super::texture::VK_IMAGE_LAYOUT_GENERAL;
 
 mod download;
 mod regions;

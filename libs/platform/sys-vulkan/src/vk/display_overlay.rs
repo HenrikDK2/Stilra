@@ -1,5 +1,6 @@
 //! Paint solid display-only rectangles after the capture transfer.
 
+use super::constants::VK_IMAGE_ASPECT_COLOR_BIT;
 use super::{Area, Paint, ffi::*};
 use std::io::{Error, Result};
 
@@ -60,7 +61,7 @@ impl Paint<'_> {
 
     fn clear_rects(&self, rects: &[ClearRect], color: [f32; 4]) {
         let attachment = ClearAttachment {
-            aspect: super::texture::VK_IMAGE_ASPECT_COLOR_BIT,
+            aspect: VK_IMAGE_ASPECT_COLOR_BIT,
             attachment: 0,
             color,
         };

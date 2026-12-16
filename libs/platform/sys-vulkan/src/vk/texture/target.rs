@@ -1,17 +1,15 @@
 //! Surface textures the GPU draws instead of uploading: the SDR shadow of a
 //! sampled HDR dma-buf (`Uploads::convert`).
+use super::super::constants::{
+    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+    VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED,
+};
 use super::super::ffi::*;
 use super::super::{Format, QuadPipelines, check};
-use super::{
-    Texture, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
-    VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
-};
+use super::{Texture, color_range, record_image_barrier};
 use std::io::Result;
 use std::ptr::null;
 use std::rc::Rc;
-
-/// `VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT` from vulkan_core.h.
-const VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT: u32 = 0x100;
 
 impl Texture {
     /// A premultiplied BGRA8 texture that is also a `layer_pass` color attachment.

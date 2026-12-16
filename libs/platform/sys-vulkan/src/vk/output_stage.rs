@@ -5,11 +5,11 @@
 //! frame dumps read. Both images persist, so a frame converts only its damage.
 use super::blur::begin;
 use super::canvas::{Area, Canvas, Paint};
+use super::constants::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
 use super::ffi::*;
 use super::hdr_pipelines::OutputPipeline;
 use super::layers::{EffectImage, Kind, Stage, bind_general_view, point_set};
 use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
-use super::texture::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
 
 use super::QuadPipelines;
 use crate::shaders;
