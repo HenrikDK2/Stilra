@@ -106,6 +106,24 @@ fn manifests_changed(changes: Option<&Changes>) -> bool {
 }
 
 fn preflight(mode: &str, rules: &mut Rules) {
+    let mut tools: Vec<(&str, &[&str])> = vec![
+        ("virtual clock time", &["check-vclock"]),
+        ("label ellipses", &["check-ellipsis"]),
+        ("test switches", &["check-test-switches"]),
+        ("build shape", &["check-build-shape"]),
+        ("ui home", &["check-ui-home"]),
+        ("line limit", &["check-lines"]),
+        ("guard rails", &["check-guards"]),
+        ("opt switch lifetimes", &["opt", "lint"]),
+        ("python style", &["check-python"]),
+        ("docs", &["check-docs"]),
+        ("docs synchronization", &["check-docs-sync"]),
+    ];
+    if mode != "docs" {
+        tools.push(("code quality", &["check-quality"]));
+    }
+    rules.start(&tools);
+
     let changes = changed_files();
     let changes = changes.as_ref();
     let mut packages: Option<Vec<Package>> = None;
@@ -132,23 +150,6 @@ fn preflight(mode: &str, rules: &mut Rules) {
         );
     }
 
-    let mut tools: Vec<(&str, &[&str])> = vec![
-        ("virtual clock time", &["check-vclock"]),
-        ("label ellipses", &["check-ellipsis"]),
-        ("test switches", &["check-test-switches"]),
-        ("build shape", &["check-build-shape"]),
-        ("ui home", &["check-ui-home"]),
-        ("line limit", &["check-lines"]),
-        ("guard rails", &["check-guards"]),
-        ("opt switch lifetimes", &["opt", "lint"]),
-        ("python style", &["check-python"]),
-        ("docs", &["check-docs"]),
-        ("docs synchronization", &["check-docs-sync"]),
-    ];
-    if mode != "docs" {
-        tools.push(("code quality", &["check-quality"]));
-    }
-    rules.start(&tools);
 
     for (name, command) in [
         ("virtual clock time", "check-vclock"),
