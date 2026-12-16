@@ -49,6 +49,26 @@ lint-preflight:
 prepush:
     @tools/scripts/dev/prepush
 
+# Fast static tree health before parallel work, no builds of the tree or tests: fmt, opt lint, docs, line limit, agent context, build shape. Runs all, prints PASS/FAIL per check, fails on any.
+health:
+    #!/usr/bin/env bash
+    set -u
+    rc=0; out=
+    run() {
+        local name=$1; shift
+        if "$@" >"$PWD/.health-$$.log" 2>&1; then out+="PASS $name"$'\n'
+        else out+="FAIL $name"$'\n'; rc=1; sed 's/^/  | /' "$PWD/.health-$$.log" | tail -n 15 >&2; fi
+    }
+    run fmt cargo fmt --all -- --check
+    run opt-lint just opt lint
+    run check-docs just check-docs
+    run check-lines just tool check-lines
+    run check-agent-context just tool check-agent-context
+    run check-build-shape just tool check-build-shape
+    rm -f "$PWD/.health-$$.log"
+    printf '%s' "$out"
+    exit $rc
+
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
     @python3 nix/tests/audited_hashes.py

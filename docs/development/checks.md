@@ -6,7 +6,8 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 
 | Command | Purpose |
 | --- | --- |
-| `just prepush` | Fast pre-push, no builds |
+| `just prepush` | Fast pre-push |
+| `just health` | Static checks |
 | `just smoke-de` | Desktop smoke journeys |
 | `just affected [PATH...]` | Optional test picker for a diff or paths |
 | `just opt lint` | Expire `opt!` switches |
@@ -22,9 +23,9 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
 `(CI)`: PR CI.
-`check-*` skip unchanged (`~/.cache/stilra`); `STILRA_CHECK_CACHE=0` reruns.
+`check-*` skip unchanged; `STILRA_CHECK_CACHE=0` reruns.
 
-Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment, CPU.
+Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment.
 Logs: `.target/logs/`. See [CI measurements](ci-performance.md), [cache decisions](ci-cache.md).
 
 [Testing](testing.md) covers journeys, hardware.
