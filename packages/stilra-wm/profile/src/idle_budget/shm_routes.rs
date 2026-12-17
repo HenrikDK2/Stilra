@@ -6,9 +6,6 @@ use crate::obj;
 use std::collections::HashMap;
 use stilra_sys::shm_route::Cause;
 
-/// Surfaces whose applied commits copied on the CPU fewer times than this are left out.
-const MIN_CPU_COMMITS: i64 = 10;
-
 /// Name of a `shm-route` reason code (`render/gpu/shm_holds/miss.rs::Miss`), the low byte
 /// of arg2; the failing import step and errno above it decode with `Cause::decode`.
 pub fn reason(code: i64) -> &'static str {
@@ -30,7 +27,7 @@ pub fn reason(code: i64) -> &'static str {
 }
 
 /// Per surface: applied commits, how many the GPU copied, buffer bytes, and CPU-copy
-/// reasons of both stages, largest first. Surfaces that are mostly held are omitted.
+/// reasons of both stages, largest first.
 pub fn summarize(routes: &[crate::events::Event], commits: &[crate::events::Event]) -> Value {
     // (surface, applied, held, bytes, [(stage, arg2, count)]); arg2 keeps step and errno.
     type Row = (i64, i64, i64, i64, Vec<(i64, i64, i64)>);
@@ -67,7 +64,6 @@ pub fn summarize(routes: &[crate::events::Event], commits: &[crate::events::Even
         }
     }
 
-    rows.retain(|row| row.1 - row.2 >= MIN_CPU_COMMITS);
     // perf-ok: stable order matters (ties keep input order)
     rows.sort_by_key(|row| std::cmp::Reverse((row.1 - row.2) * row.3));
 
@@ -127,12 +123,21 @@ fn failure(item: &Value) -> String {
     }
 }
 
+/// Rows whose applied commits copied on the CPU at least once; held surfaces stay in the data.
+fn copied(routes: &Value) -> impl Iterator<Item = &Value> {
+    routes
+        .items()
+        .iter()
+        .filter(|row| row["applied"].i() - row["held"].i() > 0)
+}
+
+/// Surfaces listed in the report; report.json keeps every one.
+const SHOWN: usize = 20;
+
 /// One line per surface for a finding: `#13 (pid 7) 285/285 commits of 42 MiB on the
 /// CPU: <reason> 280, ...`.
 pub fn sentence(routes: &Value) -> Option<String> {
-    let lines: Vec<String> = routes
-        .items()
-        .iter()
+    let lines: Vec<String> = copied(routes)
         .take(3)
         .map(|row| {
             let reasons: Vec<String> = row["reasons"]
@@ -167,7 +172,7 @@ pub fn sentence(routes: &Value) -> Option<String> {
 
 /// Report section: every CPU-copied surface with its reasons; empty when none.
 pub fn markdown(routes: &Value) -> Vec<String> {
-    if routes.items().is_empty() {
+    if copied(routes).next().is_none() {
         return Vec::new();
     }
 
@@ -177,7 +182,7 @@ pub fn markdown(routes: &Value) -> Vec<String> {
         "Large shm commits the GPU did not copy from client pages (wm `shm-route`).".to_owned(),
     ];
 
-    for row in routes.items() {
+    for row in copied(routes).take(SHOWN) {
         lines.push(format!(
             "- #{} (pid {}) · {} MiB buffer · {}/{} applied commits on the CPU",
             row["surface"].i(),
@@ -196,6 +201,12 @@ pub fn markdown(routes: &Value) -> Vec<String> {
                 failure(item)
             ));
         }
+    }
+
+    let more = copied(routes).count().saturating_sub(SHOWN);
+
+    if more > 0 {
+        lines.push(format!("- {more} more surfaces in report.json"));
     }
 
     lines
@@ -249,7 +260,12 @@ mod tests {
         let commits = vec![event(r#"{"args": {"arg0": 13, "arg1": 302171}}"#)];
         let summary = summarize(&routes, &commits);
 
-        assert_eq!(summary.items().len(), 1, "held surfaces are left out");
+        assert_eq!(summary.items().len(), 2, "held surfaces stay in the data");
+        assert_eq!(
+            copied(&summary).count(),
+            1,
+            "the report lists CPU copies only"
+        );
         let text = sentence(&summary).unwrap();
         assert!(
             text.contains("#13 (pid 302171) 12/12 commits of 42 MiB"),

@@ -8,7 +8,6 @@ pub(super) const CLOCK: &str = "linux-clock-monotonic";
 pub(super) const MAX_BYTES: u64 = 4 * 1024 * 1024;
 pub(super) const MAX_PHASES: usize = 128;
 pub(super) const MAX_GAUGES: usize = 4096;
-pub(super) const TOP: usize = 8;
 
 pub(super) fn read(directory: &Path, name: &str) -> Result<Value, &'static str> {
     let file = stilra_sys::fs::open_regular(&directory.join(name))

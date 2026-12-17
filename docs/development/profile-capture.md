@@ -23,3 +23,11 @@ Cost: one thread-local compare per allocation; tables sit in static storage and 
 Every capture starts with `profile::start_with(Settings)`: heap sites on, and (switch `profile-capture-spill`) full lanes spilled to disk. The compositor then holds about 4 MiB of events, keeps the whole window in `session-segments/` and decodes the newest 1.3 M into `wm.trace.json`. Dump before stopping: a stop frees the segments.
 
 Without spill the ring keeps the newest 64 MiB (`STILRA_PROFILE_RING_MIB`, at most 256). When events were lost, the hotkey notice warns, `stop` warns on stderr and `report.md` notes `overwritten_events`. `STILRA_PROFILE=1` spills the whole session.
+
+## Symbols
+
+Split debug info is found by build id in `STILRA_DEBUG_DIRS` and `NIX_DEBUG_INFO_DIRS`. A capture from another machine has no mapped files: `STILRA_SYMBOL_MODULES=DIR[:DIR]` supplies same-named binaries built from the commit in `capture.json`. One is used only when at least 98% of the sampled return addresses sit after call instructions in it (a differing build is rejected and noted under problems).
+
+## Full data
+
+`report.json` and `scores.json` keep every entry, with no top-N or share cutoff. `report.md` shows the top rows of each table and says how many more `report.json` holds.

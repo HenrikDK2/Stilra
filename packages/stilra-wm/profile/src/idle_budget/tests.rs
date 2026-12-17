@@ -91,3 +91,19 @@ fn cpu_summary_labels_kernel_share_and_excluded_kernel_samples() {
     let old = data(Value::Null, vec![sample(0)]);
     assert!(text(&old).contains("kernel/user split unavailable"));
 }
+
+#[test]
+fn wakeup_data_keeps_every_source_and_timer_while_the_report_points_to_the_rest() {
+    let sources: Vec<Value> = (0..30)
+        .map(|token| obj! {"token" => token + 1, "name" => format!("src{token}")})
+        .collect();
+    let timers: Vec<Value> = (0..30)
+        .map(|token| obj! {"token" => token + 1, "arms" => token, "file" => "t.rs", "line" => 1})
+        .collect();
+    let data = obj! {"component" => "wm", "pid" => 3, "sources" => sources, "timers" => timers};
+    let report = summarize_wakeups(&data, 1.);
+    assert_eq!(report["sources"].items().len(), 30);
+    assert_eq!(report["timer_sites"].items().len(), 30);
+    let lines = markdown(&obj! {"wakeups" => vec![report]}).join("\n");
+    assert!(lines.contains("10 more in report.json"), "{lines}");
+}

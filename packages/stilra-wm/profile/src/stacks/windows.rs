@@ -119,7 +119,6 @@ pub fn frame_windows(owner: &Dict, frames: &[Value]) -> Vec<Value> {
 
     worst
         .iter()
-        .take(20)
         .filter_map(|(_, frame)| {
             let start = or(&frame["repaint_wake_ns"], &frame["compose_start_ns"]);
             let finish = or(&frame["presented_ns"], &frame["compose_end_ns"]);

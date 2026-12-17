@@ -219,7 +219,6 @@ fn finish(directory: &Path, capture: &Value, sources: &Value, data: &Value) -> i
         let records: Vec<Value> = data["findings"]
             .items()
             .iter()
-            .take(12)
             .map(|row| obj! { "kind" => "frame-finding", "args" => row })
             .collect();
         manifest.insert("records", records);

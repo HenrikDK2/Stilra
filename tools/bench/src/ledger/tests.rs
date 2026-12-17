@@ -223,3 +223,31 @@ fn a_nix_wrapped_wm_keeps_its_rss_and_repo_owners() {
     let text = render::ledger(&[(rows, wm_rss_mib(&report))]);
     assert!(text.contains("200.0 MiB (wm RAM ×4 applies)"), "{text}");
 }
+
+#[test]
+fn lists_longer_than_the_report_summary_are_read_whole() {
+    let dir = TempDir::new("ledger-long");
+    let top: Vec<String> = (0..60)
+        .map(|n| format!(r#"{{"function":"f{n}","file":"/b/packages/stilra-wm/core/src/draw.rs","line":{n},"self_cpu_s":1.0}}"#))
+        .collect();
+    let sources: Vec<String> = (0..15)
+        .map(|n| format!(r#"{{"source":"s{n}","top":[{{"function":"g{n}","file":"","line":0,"self_cpu_s":0.5}}]}}"#))
+        .collect();
+    let report = format!(
+        r#"{{"idle_budget":{{"cpu":[{{"component":"wm","top":[{}],"by_source":[{}]}}]}}}}"#,
+        top.join(","),
+        sources.join(",")
+    );
+    dir.write("l/capture.json", "{}");
+    dir.write("l/scores.json", SCORES);
+    dir.write("l/report.json", report);
+    let cap = collect::open(&dir.join("l").to_string_lossy()).unwrap();
+    let rows = collect::rows(&cap, &repo());
+    let functions = |prefix: &str| {
+        rows.iter()
+            .filter(|r| r.kind == "function" && r.entry.starts_with(prefix))
+            .count()
+    };
+    assert_eq!(functions("f"), 60);
+    assert_eq!(functions("g"), 15);
+}

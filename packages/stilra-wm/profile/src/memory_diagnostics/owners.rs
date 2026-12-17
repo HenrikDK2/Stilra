@@ -1,7 +1,6 @@
 //! Retained owner changes are compared only within one measurement basis.
 
 use super::checkpoint::{measurement, uint};
-use super::input::TOP;
 use super::owner_input::{self, ALLOCATOR, Key, Owner, PROFILER};
 use crate::json::{Dict, Value};
 use crate::obj;
@@ -121,11 +120,9 @@ fn surface_groups(owner: &Owner) -> Value {
         .collect();
     // perf-ok: stable order matters (ties keep input order)
     rows.sort_by_key(|row| std::cmp::Reverse(row["bytes"].as_i128()));
-    let omitted = rows.len().saturating_sub(TOP);
-    rows.truncate(TOP);
     obj! {
         "status" => if owner.complete {"complete"} else {"partial"},
-        "rows" => rows, "groups_omitted" => omitted, "visibility" => "unknown",
+        "rows" => rows, "visibility" => "unknown",
     }
 }
 
@@ -139,13 +136,11 @@ pub(super) fn compare(directory: &Path, before: &Value, after: &Value, capture: 
         .is_some_and(|(first, last)| {
             first.identity == last.identity && first.window.end <= last.window.start
         });
-    let (mut positive, compared, unavailable) =
+    let (positive, compared, unavailable) =
         first.as_ref().ok().zip(last.as_ref().ok()).map_or_else(
             || (Vec::new(), 0, 0),
             |(first, last)| changes(first, last, valid),
         );
-    let omitted = positive.len().saturating_sub(TOP);
-    positive.truncate(TOP);
     let mut surfaces: Vec<_> = last
         .as_ref()
         .ok()
@@ -156,15 +151,13 @@ pub(super) fn compare(directory: &Path, before: &Value, after: &Value, capture: 
         .collect();
     // perf-ok: stable order matters (ties keep input order)
     surfaces.sort_by_key(|row| std::cmp::Reverse(uint(&row["bytes"]).unwrap_or(0)));
-    let surfaces_omitted = surfaces.len().saturating_sub(TOP);
-    surfaces.truncate(TOP);
     obj! {
         "status" => if valid { "observed" } else { "unavailable" },
         "before" => summary(&first), "after" => summary(&last),
         "compared_rows" => compared, "unavailable_deltas" => unavailable,
-        "largest_positive_changes" => positive, "positive_changes_omitted" => omitted,
+        "largest_positive_changes" => positive,
         "current_surface_groups" => last.as_ref().ok().map(surface_groups),
-        "largest_current_surfaces" => surfaces, "current_surface_rows_omitted" => surfaces_omitted,
+        "largest_current_surfaces" => surfaces,
         "scalars" => scalars(first.as_ref().ok(), last.as_ref().ok(), valid),
         "basis" => "Overlapping categories are not summed; allocation and driver bytes are not subtracted from RSS. Changed or unknown surface generations are not compared.",
     }

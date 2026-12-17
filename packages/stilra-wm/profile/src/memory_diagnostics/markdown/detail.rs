@@ -73,7 +73,7 @@ pub(super) fn owners(rows: &[Value], lines: &mut Vec<String>) {
                 retained(&data["scalars"]["profiler"]["resource_sampler_occupied_bytes"], 1_048_576.0)));
         }
     }
-    lines.push("Surface groups count observed gauges by category, basis and lazy state. Counts overlap across gauges. Lazy means texture-only storage. Visibility and physical VRAM remain unknown. JSON keeps up to eight groups, increases and surface rows each per phase with omitted counts. Absence becomes zero only for complete matching checkpoints and supported bases.".into());
+    lines.push("Surface groups count observed gauges by category, basis and lazy state. Counts overlap across gauges. Lazy means texture-only storage. Visibility and physical VRAM remain unknown. This report shows the first three of each; the JSON lists every group, increase and surface row. Absence becomes zero only for complete matching checkpoints and supported bases.".into());
 }
 
 pub(super) fn snapshot(data: &Value, lines: &mut Vec<String>) {

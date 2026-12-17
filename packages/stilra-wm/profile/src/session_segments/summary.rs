@@ -19,7 +19,7 @@ fn or_none(value: Option<i64>) -> Value {
     value.map_or(Value::Null, Value::from)
 }
 
-/// The eight event names with the most busy time over the whole session.
+/// Every event name, most busy time first, over the whole session.
 fn busiest(recording: &Recording, span: &Value) -> Vec<Value> {
     let mut busiest: Vec<&(String, [i128; 2])> = recording.totals.iter().collect();
     // perf-ok: stable order matters (ties keep input order)
@@ -27,7 +27,6 @@ fn busiest(recording: &Recording, span: &Value) -> Vec<Value> {
 
     busiest
         .into_iter()
-        .take(8)
         .map(|(name, [count, busy])| {
             let count = Value::from(*count);
             let busy_value = Value::from(*busy);

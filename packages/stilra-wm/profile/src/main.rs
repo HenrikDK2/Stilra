@@ -53,6 +53,7 @@ mod spanmap;
 mod stack_windows;
 mod stacks;
 mod surface_report;
+mod symbol_modules;
 mod tally;
 mod trace;
 mod trace_counters;

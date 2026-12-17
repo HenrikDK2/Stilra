@@ -1,6 +1,7 @@
 //! Offline symbolization of sampled heap call chains.
 
 use crate::json::Value;
+use crate::symbol_modules::{stand_in, verify};
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
@@ -177,6 +178,24 @@ fn addr2line(path: &str, offsets: &[i128]) -> Option<HashMap<i128, Vec<(String, 
     Some(resolved)
 }
 
+/// The mapped file, or its verified stand-in from `STILRA_SYMBOL_MODULES` when it is gone.
+fn module_file(path: &str, offsets: &[i128]) -> String {
+    if Path::new(path).is_file() {
+        return path.to_owned();
+    }
+
+    let Some(stand_in) = stand_in(path) else {
+        return path.to_owned();
+    };
+    // Offsets are call sites; their return addresses are one past.
+    let returns: Vec<i128> = offsets.iter().map(|offset| offset + 1).collect();
+
+    match verify(&stand_in, &returns) {
+        Ok(()) => stand_in.to_string_lossy().into_owned(),
+        Err(_) => path.to_owned(),
+    }
+}
+
 /// Map runtime return addresses to `[(function, file:line), ...]`; offline, best effort.
 pub fn symbolize(addresses: &[String], modules: &Value) -> Names {
     let mut bases: Vec<(i128, i128, String)> = modules
@@ -227,7 +246,7 @@ pub fn symbolize(addresses: &[String], modules: &Value) -> Names {
 
     for (path, rows) in by_module {
         let offsets: Vec<i128> = rows.iter().map(|(_, offset)| *offset).collect();
-        let Some(resolved) = addr2line(&path, &offsets) else {
+        let Some(resolved) = addr2line(&module_file(&path, &offsets), &offsets) else {
             continue;
         };
 

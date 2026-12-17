@@ -22,7 +22,7 @@ use crate::obj;
 use crate::py::round;
 use crate::spanmap;
 use crate::tally::{Ordered, key_of};
-use cpu::{TOP, summarize_cpu};
+use cpu::summarize_cpu;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -56,14 +56,12 @@ fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
     let sources: Vec<Value> = data["sources"]
         .items()
         .iter()
-        .take(TOP)
         .map(|source| {
             let armed: Vec<Value> = timers
                 .get(&source["token"])
                 .filter(|_| source["token"].truthy())
                 .map_or(&[][..], Vec::as_slice)
                 .iter()
-                .take(4)
                 .map(|timer| {
                     obj! {
                         "file" => &timer["file"],
@@ -87,12 +85,10 @@ fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
     let mut sites = data["timers"].items().to_vec();
     // perf-ok: stable order matters (ties keep input order)
     sites.sort_by_key(|timer| std::cmp::Reverse(timer["arms"].as_i128()));
-    sites.truncate(TOP);
     let unattached: Vec<Value> = timers
         .iter()
         .filter(|(token, _)| !token.truthy())
         .flat_map(|(_, rows)| rows.iter().map(|timer| (*timer).clone()))
-        .take(TOP)
         .collect();
 
     obj! {
@@ -229,7 +225,6 @@ pub fn summarize(directory: &Path, seconds: f64) -> Value {
     let session = load(&directory.join("session.recording.json"));
     problems.sort_unstable();
     problems.dedup();
-    problems.truncate(10);
 
     obj! {
         "session" => if session.truthy() && session["enabled"].truthy() {
