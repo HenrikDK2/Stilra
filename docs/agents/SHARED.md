@@ -14,8 +14,8 @@ Everyone reads [owner rules](OWNER-RULES.md) first.
 
 - Run cargo and just only via `tools/scripts/dev/dev` (pinned rustc).
 - Builds always use all cores; never limit jobs.
-- Vulkan is lavapipe: GPU, VRAM, latency numbers are simulated, not evidence.
-- Stress runs auto-size to host RAM; `-- --quick` if one OOMs.
+- Lavapipe: GPU, VRAM, latency are simulated A/B evidence via sim tools; absolute values need owner calibration.
+- Stress auto-sizes to host RAM; `-- --quick` if one OOMs.
 - bench-stress and stress-batch enable `test-switches`.
 
 ## Rules
@@ -30,7 +30,7 @@ While editing, run targeted checks only. One pre-push rule: `cargo check --all-t
 
 Update [documentation](../development/documentation.md). Max 300 code lines per file; split by concern.
 
-Work quietly; keep intent, scope, blockers, evidence and next steps.
+Work quietly; keep intent, scope, blockers, evidence, next steps.
 
 `tools/scripts/dev/q [-s] CMD` runs CMD, logs all output and prints a bounded view (all if short or failing, else first and last 40 lines); `-s` prints exit code, last 5 lines (100 on failure) and the log path. To wait: run it with `run_in_background`, end the turn, resume on the completion notice.
 
