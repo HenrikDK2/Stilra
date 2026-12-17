@@ -99,10 +99,12 @@ pub fn problems_in(text: &str) -> Vec<String> {
     problems
 }
 
-/// Problems in the register file on disk; a missing file is a problem, an empty register is not.
+/// Problems in the register file on disk. A missing file is skipped like docs_unfree does,
+/// because the docs path check already rejects workflow references to a missing register.
 pub fn problems() -> Vec<String> {
     match std::fs::read_to_string(repo::root().join(REGISTER)) {
         Ok(text) => problems_in(&text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(error) => vec![format!(
             "{REGISTER}: cannot read technique register: {error}"
         )],
