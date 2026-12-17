@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Run a command in the CI dev shell (`.#ci`). The setup action prints the shell environment once
+# per job (`nix print-dev-env`); sourcing it skips a flake evaluation per step. Without that file
+# (print-dev-env failed, or a local run) fall back to `nix develop`.
+set -euo pipefail
+env_file="${STILRA_CI_ENV:-${RUNNER_TEMP:-/nonexistent}/ci-devshell.sh}"
+if [[ -r "$env_file" ]]; then
+  # shellcheck disable=SC1090
+  . "$env_file"
+  exec "$@"
+fi
+exec nix develop .#ci --no-write-lock-file -c "$@"

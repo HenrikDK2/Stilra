@@ -354,7 +354,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      ND: nix develop .#ci --no-write-lock-file -c
+      ND: ${{ github.workspace }}/tools/scripts/dev/nd
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -362,6 +362,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          devshell: 'true'
           cache: flow
           save: 'true'
       - name: Build the flow workspace
@@ -384,7 +385,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      ND: nix develop .#ci --no-write-lock-file -c
+      ND: ${{ github.workspace }}/tools/scripts/dev/nd
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -392,6 +393,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          devshell: 'true'
           cache: flow
       - name: Exercise shared memory
         shell: bash tools/scripts/dev/run --tee ci-exercise-shared-memory -- bash --noprofile --norc -euo pipefail {0}
@@ -462,7 +464,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      ND: nix develop .#ci --no-write-lock-file -c
+      ND: ${{ github.workspace }}/tools/scripts/dev/nd
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -470,6 +472,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          devshell: 'true'
           cache: flow
       - name: Prepare the native DMA-BUF capture device
         shell: bash tools/scripts/dev/run --tee ci-prepare-native-dmabuf -- bash --noprofile --norc -euo pipefail {0}
@@ -596,6 +599,7 @@ jobs:
         with:
           rust: 'true'
           nix: 'true'
+          devshell: 'true'
           apt: libvulkan1 mesa-vulkan-drivers vulkan-tools
           cache: dev
       - name: Verify native input, geometry and socket boundaries
@@ -613,7 +617,7 @@ jobs:
           # apt's Mesa lacks VK_KHR_external_semaphore_fd, which the compositor requires. Place
           # the Nix Mesa where a NixOS host has its driver, the first system ICD directory, so
           # the loader-free open is exercised for real (no VK_DRIVER_FILES override).
-          nix develop .#ci --no-write-lock-file -c bash -euo pipefail -c '
+          "$GITHUB_WORKSPACE/tools/scripts/dev/nd" bash -euo pipefail -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
             test -r "${icds[0]}"
             sudo mkdir -p /run/opengl-driver/share/vulkan
@@ -637,7 +641,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      ND: nix develop .#ci --no-write-lock-file -c
+      ND: ${{ github.workspace }}/tools/scripts/dev/nd
       VK_LOADER_LAYERS_DISABLE: '*'
       LP_NUM_THREADS: '1'
     steps:
@@ -647,6 +651,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          devshell: 'true'
           cache: flow
       - name: Compare exact WM frames in two processes
         shell: bash tools/scripts/dev/run --tee ci-compare-wm-pixels -- bash --noprofile --norc -euo pipefail {0}
@@ -692,7 +697,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      ND: nix develop .#ci --no-write-lock-file -c
+      ND: ${{ github.workspace }}/tools/scripts/dev/nd
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -700,6 +705,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          devshell: 'true'
           cache: flow
       - name: Verify font settings response
         shell: bash tools/scripts/dev/run --tee ci-verify-font-settings-response -- bash --noprofile --norc -euo pipefail {0}
@@ -739,7 +745,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      ND: nix develop .#ci --no-write-lock-file -c
+      ND: ${{ github.workspace }}/tools/scripts/dev/nd
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -748,6 +754,7 @@ jobs:
         with:
           apt: bubblewrap apparmor apparmor-profiles
           nix: 'true'
+          devshell: 'true'
           cache: flow
       - name: Enable the packaged Bubblewrap sandbox
         run: |
@@ -812,7 +819,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      ND: nix develop .#ci --no-write-lock-file -c
+      ND: ${{ github.workspace }}/tools/scripts/dev/nd
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -820,6 +827,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          devshell: 'true'
           cache: flow
       - name: Verify isolated Nix component sources
         shell: bash tools/scripts/dev/run --tee ci-verify-isolated-nix-component-sources -- bash --noprofile --norc -euo pipefail {0}
@@ -852,7 +860,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      ND: nix develop .#ci --no-write-lock-file -c
+      ND: ${{ github.workspace }}/tools/scripts/dev/nd
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -860,6 +868,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          devshell: 'true'
           cache: flow
       - name: Test the repository tools
         shell: bash tools/scripts/dev/run --tee ci-test-repository-tools -- bash --noprofile --norc -euo pipefail {0}
@@ -881,6 +890,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          devshell: 'true'
       # nix-fast-build evaluates and builds in parallel and skips outputs a substituter already
       # has; the full-flake evaluation overlaps the build instead of running before it.
       - name: Evaluate the locked flake and build its package and module checks
@@ -893,7 +903,7 @@ jobs:
           wait "$eval_pid"
       - name: Check advisories
         shell: bash tools/scripts/dev/run --tee ci-check-advisories -- bash --noprofile --norc -euo pipefail {0}
-        run: nix develop .#ci --no-write-lock-file -c "$STILRA_DEV_BIN" check-advisories
+        run: "$GITHUB_WORKSPACE/tools/scripts/dev/nd" "$STILRA_DEV_BIN" check-advisories
       - uses: ./.github/actions/command-costs
         if: always()
         with:
