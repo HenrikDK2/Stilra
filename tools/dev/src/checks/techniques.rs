@@ -71,13 +71,11 @@ pub fn problems_in(text: &str) -> Vec<String> {
     let mut problems = Vec::new();
 
     for entry in &entries {
-        let value = |name: &str| {
-            entry
-                .keys
-                .iter()
-                .find(|(key, _)| key == name)
-                .map(|(_, value)| value.trim())
-        };
+        let mut by_key: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
+        for (key, value) in &entry.keys {
+            by_key.entry(key.as_str()).or_insert_with(|| value.trim());
+        }
+        let value = |name: &str| by_key.get(name).copied();
 
         for name in REQUIRED {
             if value(name).is_none_or(str::is_empty) {

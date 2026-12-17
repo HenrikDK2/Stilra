@@ -120,13 +120,13 @@ pub fn section(
         };
         md.push(format!("| {name} | {net} | {} | {parts} |", v.word));
     }
+    let covered: std::collections::HashSet<_> = list
+        .iter()
+        .filter_map(|(_, key, _)| area_of(key).map(|x| x.id))
+        .collect();
     let missing: Vec<&str> = AREAS
         .iter()
-        .filter(|a| {
-            !list
-                .iter()
-                .any(|(_, key, _)| area_of(key).is_some_and(|x| x.id == a.id))
-        })
+        .filter(|a| !covered.contains(&a.id))
         .map(|a| a.label)
         .collect();
     if !missing.is_empty() {

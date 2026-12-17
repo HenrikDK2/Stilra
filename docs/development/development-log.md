@@ -59,10 +59,10 @@ Upload profiles keep mixed routes. Settings defer MCP schemas.
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
-Gauges: VRAM, scanout, libraries. `just opt` forwards arguments. shm failures trace step, errno; `shm-import-retry`.
+Gauges: VRAM, scanout, libraries. `just opt` forwards args. shm failures trace step, errno; `shm-import-retry`.
 
 Stress reaches unhit switches.
 
-Lint cleanup.
+Lint cleanup, indexed.
 
-`ux` journey drives profiler gauges: input-to-photon, pacing, spans.
+`ux` journey drives gauges: input-to-photon, pacing, spans.
