@@ -191,7 +191,7 @@ fn docs_word_limit_exempts_only_the_named_reference_data_files() {
 }
 
 #[test]
-fn docs_word_limit_is_500_for_workflow_pages_only() {
+fn docs_word_limit_is_800_for_workflow_pages_only() {
     let repo = Repo::new("test/docs-workflow", "docs-workflow");
     let flow = ["docs", "agents", "workflows", "flow.md"].join("/");
     let normal = ["docs", "normal.md"].join("/");
@@ -199,14 +199,14 @@ fn docs_word_limit_is_500_for_workflow_pages_only() {
 
     // Workflow pages live under docs/agents, whose full policy check needs a complete
     // agent fixture; the budget view reports the same per-path limit.
-    repo.write(&flow, &"word ".repeat(451));
+    repo.write(&flow, &"word ".repeat(751));
     let run = check(&repo, &["doc-budget", &flow]);
     assert_eq!(run.code, 0, "{}", run.stderr);
-    assert!(run.stdout.contains(&format!("{flow} 451/500 (49 left)")));
+    assert!(run.stdout.contains(&format!("{flow} 751/800 (49 left)")));
 
-    repo.write(&flow, &"word ".repeat(501));
+    repo.write(&flow, &"word ".repeat(801));
     let run = check(&repo, &["doc-budget", &flow]);
-    assert!(run.stdout.contains(&format!("{flow} 501/500 (1 OVER)")));
+    assert!(run.stdout.contains(&format!("{flow} 801/800 (1 OVER)")));
 
     // Drop the agent tree so check-docs needs no full agent fixture.
     std::fs::remove_dir_all(repo.dir.join("docs/agents")).unwrap();
