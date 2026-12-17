@@ -38,7 +38,7 @@ ZeroTier clips blur, sleeps closed.
 
 Apps share clipboard readiness, seat setup, key symbols, menu sizing, config traversal, rtnetlink, base64.
 
-Smoke tests use compiled catalogs. Fakes replace syncobj and flips. Nix checks components against Cargo metadata.
+Smoke tests use compiled catalogs. Fakes replace syncobj, flips. Nix checks components against Cargo metadata.
 
 WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
@@ -50,7 +50,7 @@ Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
 Upload profiles keep mixed routes. Settings defer MCP schemas.
 
-Profile tools read Nix wrappers; dumps sum smaps rollup.
+Profile tools read Nix wrappers; dumps sum smaps. HDR copies gauged.
 
 ## CI performance
 

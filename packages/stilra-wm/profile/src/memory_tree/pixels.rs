@@ -9,7 +9,8 @@
 use crate::json::{Dict, Value};
 use crate::{num, obj};
 
-const GAUGES: [&str; 8] = [
+const GAUGES: [&str; 9] = [
+    "memory:Surface HDR native image",
     "memory:Surface pixel copy",
     "memory:Surface DMA-BUF fallback image",
     "memory:Surface parked unscaled pixels",

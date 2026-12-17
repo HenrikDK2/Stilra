@@ -82,6 +82,15 @@ pub(super) fn visit(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
             .detail(),
         );
     }
+    if let Some(hdr) = surface.hdr.as_ref() {
+        emit(Gauge::new(
+            "memory:Surface HDR native image",
+            "resident_page_estimate",
+            owner,
+            hdr.raw_resident_bytes(),
+            size,
+        ));
+    }
     borrowed_buffers(surface, emit);
 }
 

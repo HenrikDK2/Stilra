@@ -220,6 +220,7 @@ const CPU_COPIES: &[&str] = &[
     "Surface DMA-BUF fallback image",
     "Surface parked unscaled pixels",
     "Surface CPU reader copy",
+    "Surface HDR native image",
 ];
 
 /// Independent peaks for one process generation and surface.

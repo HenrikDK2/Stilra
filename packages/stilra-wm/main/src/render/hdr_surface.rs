@@ -59,6 +59,11 @@ impl Image {
         (&self.raw, &self.raw_rows, &self.source)
     }
 
+    /// Resident bytes of the native copy, for the memory gauges.
+    pub(crate) fn raw_resident_bytes(&self) -> usize {
+        self.raw.resident_bytes()
+    }
+
     fn swap(&mut self, pixels: &mut PixelStorage, rows: &mut Vec<Option<[u8; 4]>>) {
         std::mem::swap(&mut self.raw, pixels);
         std::mem::swap(&mut self.raw_rows, rows);

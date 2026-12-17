@@ -65,7 +65,7 @@ Rules evaluate the full capture and non-idle episodes ≥1 s.
 | `idle-wakeups` | 2 s idle episode loop wakes/s ≥ `idle_handlers_per_s`, or idle-gap process voluntary switches/s ≥ `idle_process_wakeups_per_s` | wake token source |
 | `frame-callback-rate` | `frame-callbacks`/s ≥ `callback_over_refresh` × refresh | `frame-callbacks` |
 | `commit-storm` | surface commits/s ≥ `storm_over_refresh` × refresh or total ≥ `storm_total_per_s` | `client-commit` |
-| `duplicate-copy` | independent per-process-generation CPU category peaks (sum `Surface pixel copy`, `Surface DMA-BUF fallback image`, `Surface parked unscaled pixels`, `Surface CPU reader copy`) and `Surface Vulkan texture` peak each ≥ `duplicate_min_mib` MiB. Check peak geometry, timing and scaling before inferring duplication | `surface-full-upload` |
+| `duplicate-copy` | independent per-process-generation CPU category peaks (sum `Surface pixel copy`, `Surface DMA-BUF fallback image`, `Surface parked unscaled pixels`, `Surface CPU reader copy`, `Surface HDR native image`) and `Surface Vulkan texture` peak each ≥ `duplicate_min_mib` MiB. Check peak geometry, timing and scaling before inferring duplication | `surface-full-upload` |
 | `memory-growth` | process PSS growth ≥ `growth_min_mib` MiB and ≥ `growth_min_percent` % over ≥ `growth_min_seconds` s | none |
 | `process-cpu` | sampled process (incl. rolling history) core % ≥ `process_cpu_core_percent` over ≥2 s; five busiest included | none |
 | `profiler-overhead` | ring overwrite/drop, collector core % ≥ `collector_cpu_percent`, or retained events/s ≥ `events_per_s` | none |
