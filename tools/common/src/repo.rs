@@ -27,7 +27,6 @@ const ROOT_DIRS: &[&str] = &[
 /// Keep tracked files under their owning directory, except tool-discovered root entry points.
 pub fn layout_problem(name: &str) -> Option<String> {
     let allowed = AGENT_ENTRY_POINTS.contains(&name)
-        || name.starts_with(".claude/hooks/")
         || match name.split_once('/') {
             Some((directory, _)) => ROOT_DIRS.contains(&directory),
             None => ROOT_FILES.contains(&name),
@@ -93,7 +92,6 @@ mod tests {
             "CLAUDE.md",
             ".codex/config.toml",
             ".claude/settings.json",
-            ".claude/hooks/bash-guard.py",
             "Cargo.toml",
             "flake.nix",
             "docs/README.md",

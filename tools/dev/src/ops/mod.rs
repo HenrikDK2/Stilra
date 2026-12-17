@@ -34,6 +34,20 @@ mod gate_cache;
 mod gate_full;
 mod gate_run;
 mod gate_summary;
+mod hook_bash;
+mod hook_bash_rules;
+#[cfg(test)]
+mod hook_bash_tests;
+mod hook_io;
+mod hook_raw;
+mod hook_session;
+#[cfg(test)]
+mod hook_session_tests;
+mod hook_token;
+mod hook_token_state;
+#[cfg(test)]
+mod hook_token_tests;
+mod hook_turn;
 mod layout_tests;
 mod read;
 mod review;
@@ -106,5 +120,25 @@ pub const COMMANDS: &[Command] = &[
         name: "ctx",
         help: "code retrieval: find, show, outline, impact",
         run: ctx::run,
+    },
+    Command {
+        name: "hook-bash",
+        help: "Claude Code Bash PreToolUse hook (stdin JSON): heavy commands, sleep polling, raw reads",
+        run: hook_bash::run,
+    },
+    Command {
+        name: "hook-token",
+        help: "Claude Code token-saving hook (stdin JSON): big reads, rereads, broad greps and agents",
+        run: hook_token::run,
+    },
+    Command {
+        name: "hook-turn",
+        help: "Claude Code PostToolBatch hook (stdin JSON): reminder to batch tool calls",
+        run: hook_turn::run,
+    },
+    Command {
+        name: "hook-session",
+        help: "Claude Code session-status hooks (stdin JSON): pre | post",
+        run: hook_session::run,
     },
 ];

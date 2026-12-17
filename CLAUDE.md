@@ -26,5 +26,5 @@ Mechanical reruns and result collection use `haiku`, the cheapest model.
 ## Claude Code hooks
 
 - A SessionStart compact hook re-injects docs/agents/OWNER-RULES.md.
-- The `PreToolUse` Bash hook `.claude/hooks/bash-guard.py` enforces background runs for heavy commands and blocks `sleep` polling.
-- `.claude/hooks/token-guard.py` (Read, Grep, Agent, Bash PreToolUse; Read/Edit PostToolUse; SessionStart compact resets it) denies once with a cheaper alternative: whole Read or `cat` of a file over 400 lines, unchanged re-reads, bare-symbol content Grep, broad path-less Agent prompts, unbounded `git log`. The identical repeat passes; errors allow. Tests: `python3 -I .claude/hooks/token_guard_test.py`.
+- Hooks are `stilra-dev` subcommands (`hook-bash`, `hook-token`, `hook-turn`, `hook-session`, sources `tools/dev/src/ops/hook_*.rs`) run through `tools/scripts/dev/stilra-dev` from `.claude/settings.json`. The `PreToolUse` Bash hook `stilra-dev hook-bash` enforces background runs for heavy commands and blocks `sleep` polling.
+- `stilra-dev hook-token` (Read, Grep, Agent, Bash PreToolUse; Read/Edit PostToolUse; SessionStart compact resets it) denies once with a cheaper alternative: whole Read or `cat` of a file over 400 lines, unchanged re-reads, bare-symbol content Grep, broad path-less Agent prompts, unbounded `git log`. The identical repeat passes; errors allow. Tests: `tools/scripts/dev/dev cargo nextest run -p stilra-dev hook_`.

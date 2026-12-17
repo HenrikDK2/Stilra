@@ -70,6 +70,64 @@ pub fn split(line: &str) -> Vec<String> {
     words
 }
 
+/// Like `split`, but `None` on an unterminated quote or trailing escape (Python `shlex.split`); `None` on an unterminated quote or escape.
+pub fn split_strict(text: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut started = false;
+    let mut chars = text.chars();
+
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' | '\t' | '\r' | '\n' => {
+                if started {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            '\'' => {
+                started = true;
+                loop {
+                    match chars.next()? {
+                        '\'' => break,
+                        other => word.push(other),
+                    }
+                }
+            }
+            '"' => {
+                started = true;
+                loop {
+                    match chars.next()? {
+                        '"' => break,
+                        '\\' => {
+                            let next = chars.next()?;
+                            if next != '"' && next != '\\' {
+                                word.push('\\');
+                            }
+                            word.push(next);
+                        }
+                        other => word.push(other),
+                    }
+                }
+            }
+            '\\' => {
+                started = true;
+                word.push(chars.next()?);
+            }
+            other => {
+                started = true;
+                word.push(other);
+            }
+        }
+    }
+
+    if started {
+        words.push(word);
+    }
+
+    Some(words)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,5 +137,22 @@ mod tests {
         let words: Vec<String> = ["just", "t", "a b", "it's", ""].map(String::from).to_vec();
         assert_eq!(split(&join(&words)), words);
         assert_eq!(split("a  \"b c\" d\\ e"), ["a", "b c", "d e"]);
+    }
+}
+
+#[cfg(test)]
+mod strict_tests {
+    use super::split_strict as split;
+
+    #[test]
+    fn splits_like_python() {
+        assert_eq!(
+            split(r#"a 'b c' "d \" e" f\ g "" h"#).unwrap(),
+            ["a", "b c", "d \" e", "f g", "", "h"]
+        );
+        assert_eq!(split(r#""a\b""#).unwrap(), [r"a\b"]);
+        assert!(split("a 'b").is_none());
+        assert!(split("a\\").is_none());
+        assert!(split("  ").unwrap().is_empty());
     }
 }
