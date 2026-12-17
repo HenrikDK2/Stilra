@@ -50,10 +50,21 @@ fn follows_call(code: &[u8], at: usize) -> bool {
         || (rex(7) && back(6) == Some(0xff) && matches!(back(5), Some(0x90..=0x97)))
 }
 
+/// Why a stand-in binary was not trusted.
+#[derive(Debug)]
+pub struct Rejected(String);
+
+impl std::fmt::Display for Rejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// `Ok` when the return addresses (virtual addresses just past a call) of the sampled stacks
 /// fit the code of `binary`; the reason otherwise.
-pub fn verify(binary: &Path, returns: &[i128]) -> Result<(), String> {
-    let code = std::fs::read(binary).map_err(|error| format!("unreadable: {error}"))?;
+pub fn verify(binary: &Path, returns: &[i128]) -> Result<(), Rejected> {
+    let code =
+        std::fs::read(binary).map_err(|error| Rejected(format!("unreadable: {error}")))?;
     let segments = load_segments(binary);
     let mut checked = 0_usize;
     let mut agreeing = 0_usize;
@@ -71,15 +82,15 @@ pub fn verify(binary: &Path, returns: &[i128]) -> Result<(), String> {
     }
 
     if checked < MIN_CHECKED {
-        return Err(format!(
+        return Err(Rejected(format!(
             "only {checked} sampled return addresses fall in its code; layout unchecked"
-        ));
+        )));
     }
 
     if (agreeing as f64) < MIN_AGREEING * checked as f64 {
-        return Err(format!(
+        return Err(Rejected(format!(
             "{agreeing} of {checked} sampled return addresses follow a call; layout differs"
-        ));
+        )));
     }
 
     Ok(())
