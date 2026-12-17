@@ -34,7 +34,7 @@ Logs `.target/logs/`, `tool ci-summary`. See [CI sharding](ci-performance.md), [
 
 [Testing](testing.md) covers journeys, hardware. WM reliability uses Nix Mesa.
 
-Agent VM tests Files addresses, discovery, mounts; sessions shard. Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
+Agent VM tests Files addresses, discovery, mounts; sessions shard; the four session-closure shards reach the session job as same-run artifacts (not the Actions cache, whose key embeds the path). Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
 Network journeys capture breadcrumbs, errors, cancellation. DE reliability covers desktop changes (journeys, UI, portal picker), Polkit, panel history,
 1×/2× notifications with `fonts-noto-core` and `fonts-noto-mono`. See [CI triggers](README.md#ci-verification).
 

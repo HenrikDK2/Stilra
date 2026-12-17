@@ -350,7 +350,7 @@ jobs:
           artifact: command-costs-${{ matrix.suite }}
 
   # The session closure is built in four parallel shards (flake checks vmtest-components-*),
-  # each cached under the commit, so no runner compiles all fifteen components in series.
+  # each passed to the session job as an artifact, so no runner compiles all fifteen components in series.
   components:
     strategy:
       fail-fast: false
@@ -383,10 +383,14 @@ jobs:
         shell: python3 tools/scripts/dev/run --tee ci-export-session-components -- bash --noprofile --norc -euo pipefail {0}
         run: tools/scripts/dev/stilra-dev session-store save "$RUNNER_TEMP/components"
       - name: Save session components
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
+          name: session-components-${{ matrix.shard }}
           path: ${{ runner.temp }}/components
-          key: session-components-${{ matrix.shard }}-${{ github.sha }}
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
       - name: Preserve command costs
         if: always()
         uses: ./.github/actions/command-costs
@@ -415,29 +419,25 @@ jobs:
         shell: python3 tools/scripts/dev/run --tee ci-prepare-session-cache -- bash --noprofile --norc -euo pipefail {0}
         run: tools/scripts/dev/stilra-dev session-cache prepare
       - name: Fetch components shard a
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
+          name: session-components-a
           path: ${{ runner.temp }}/components-a
-          key: session-components-a-${{ github.sha }}
-          fail-on-cache-miss: true
       - name: Fetch components shard b
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
+          name: session-components-b
           path: ${{ runner.temp }}/components-b
-          key: session-components-b-${{ github.sha }}
-          fail-on-cache-miss: true
       - name: Fetch components shard c
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
+          name: session-components-c
           path: ${{ runner.temp }}/components-c
-          key: session-components-c-${{ github.sha }}
-          fail-on-cache-miss: true
       - name: Fetch components shard d
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
+          name: session-components-d
           path: ${{ runner.temp }}/components-d
-          key: session-components-d-${{ github.sha }}
-          fail-on-cache-miss: true
       - name: Import session components
         shell: python3 tools/scripts/dev/run --tee ci-import-session-components -- bash --noprofile --norc -euo pipefail {0}
         run: |
