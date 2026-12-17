@@ -112,8 +112,13 @@ def execute(plan, logs):
     )
     catalogs = {}
     failed = []
+    # One shared -p set gives every invocation the same feature unification, so
+    # shared crates such as stilra-wm compile once per job, not once per package.
+    selected = [
+        flag for package in sorted({row[1] for row in plan}) for flag in ("-p", package)
+    ]
     for case, package, target in plan:
-        test = ["cargo", "flow-test", "--locked", "-p", package, "--test", target]
+        test = ["cargo", "flow-test", "--locked", *selected, "--test", target]
         flags = ["--", "--exact", "--nocapture", "--test-threads=1"]
         key = (package, target)
         if key not in catalogs:
