@@ -21,7 +21,7 @@ use crate::render::direct::DirectPresent;
 use std::collections::HashMap;
 use std::io::Result;
 use stilra_sys::event::Timer;
-use stilra_sys::shm_dmabuf::Pending;
+use stilra_sys_dmabuf::shm_dmabuf::Pending;
 use stilra_sys_vulkan::vk::{Canvas, ShmSource, Uploads};
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;

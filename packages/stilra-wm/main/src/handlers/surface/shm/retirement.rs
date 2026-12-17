@@ -1,6 +1,7 @@
 use std::{fs::File, sync::Arc};
 
-use stilra_sys::{memory::Mapping, pool::Background};
+use stilra_sys::memory::Mapping;
+use stilra_sys_dmabuf::pool::Background;
 
 use super::Buffer;
 

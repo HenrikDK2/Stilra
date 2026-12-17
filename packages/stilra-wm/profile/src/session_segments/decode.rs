@@ -56,7 +56,7 @@ pub fn decode(data: &[u8]) -> Option<(Vec<String>, Vec<Record>)> {
     let unpacked;
 
     let data = if data.starts_with(ZSTD_MAGIC) {
-        unpacked = stilra_sys::zstd::decompress(data)?;
+        unpacked = stilra_sys_net::zstd::decompress(data)?;
         &unpacked[..]
     } else {
         data

@@ -22,7 +22,8 @@ use std::{
 use stilra_desktop::MimeGlobs;
 use stilra_image::thumbnail::{Key, Tile};
 use stilra_os::xdg;
-use stilra_sys::{fs::open_regular, process_output::run_timeout, time::monotonic_ns};
+use stilra_sys::{fs::open_regular, time::monotonic_ns};
+use stilra_sys_proc::process_output::run_timeout;
 
 use crate::fileops::Stamp;
 

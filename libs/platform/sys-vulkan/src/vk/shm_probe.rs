@@ -8,8 +8,8 @@ use super::canvas::{Area, Canvas};
 use std::io::{Error, Result};
 use std::os::fd::AsFd;
 use std::os::unix::fs::FileExt;
-use stilra_sys::dmabuf::Udmabuf;
 use stilra_sys::memory::{anonymous_file_named, seal_size};
+use stilra_sys_dmabuf::dmabuf::Udmabuf;
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 64;
@@ -69,7 +69,7 @@ impl Canvas {
         .and_then(|pool| {
             step(
                 "udmabuf",
-                stilra_sys::shm_dmabuf::wrap(device, pool.as_fd(), OFFSET, span as u64),
+                stilra_sys_dmabuf::shm_dmabuf::wrap(device, pool.as_fd(), OFFSET, span as u64),
             )
         })?;
 

@@ -6,7 +6,7 @@
 //! renderer proves the whole path once at creation (`Canvas::probe_shm_source`);
 //! any failure turns the path off for the session and names the failed step.
 //! `STILRA_SHM_IMPORT=0` turns it off without probing.
-use stilra_sys::dmabuf::Udmabuf;
+use stilra_sys_dmabuf::dmabuf::Udmabuf;
 use stilra_sys_vulkan::vk::{Canvas, ProbeFailure};
 
 /// Kill switch: `0` keeps every shm commit on the CPU copy path.
@@ -69,7 +69,7 @@ mod tests {
     use std::io::{Error, ErrorKind};
     use stilra_sys_vulkan::vk::ProbeFailure;
 
-    fn missing() -> std::io::Result<stilra_sys::dmabuf::Udmabuf> {
+    fn missing() -> std::io::Result<stilra_sys_dmabuf::dmabuf::Udmabuf> {
         Err(Error::new(ErrorKind::NotFound, "absent"))
     }
 
@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn a_failed_probe_names_its_step() {
-        let Ok(device) = stilra_sys::dmabuf::Udmabuf::open() else {
+        let Ok(device) = stilra_sys_dmabuf::dmabuf::Udmabuf::open() else {
             eprintln!("skipped: /dev/udmabuf does not open");
             return;
         };

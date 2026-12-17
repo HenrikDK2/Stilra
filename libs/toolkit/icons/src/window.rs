@@ -13,7 +13,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_sys::{fs::open_regular, pool::Background};
+use stilra_sys::fs::open_regular;
+use stilra_sys_dmabuf::pool::Background;
 
 const APP_IMAGE_CACHE: usize = 32;
 const APP_IMAGE_SIDE: u32 = 96;

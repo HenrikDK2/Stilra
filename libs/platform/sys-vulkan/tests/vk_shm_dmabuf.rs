@@ -3,9 +3,9 @@
 //! RADV wants 256-byte multiples (128 on GFX12), which only hardware can show.
 use std::os::fd::AsFd;
 use std::rc::Rc;
-use stilra_sys::dmabuf::Udmabuf;
 use stilra_sys::memory::anonymous_file;
-use stilra_sys::shm_dmabuf::wrap;
+use stilra_sys_dmabuf::dmabuf::Udmabuf;
+use stilra_sys_dmabuf::shm_dmabuf::wrap;
 use stilra_sys_vulkan::vk::external::{ImageSize, Plane};
 use stilra_sys_vulkan::vk::{Canvas, Device, Format, QuadPipelines};
 

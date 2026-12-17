@@ -299,7 +299,7 @@ fn restore_child_mask(command: &mut Command, mask: SignalSet) {
     }
 }
 
-pub(crate) fn unblock_termination_in_child(command: &mut Command) {
+pub fn unblock_termination_in_child(command: &mut Command) {
     const SIG_UNBLOCK: i32 = 1;
     let mut mask = SignalSet::default();
     mask.clear();

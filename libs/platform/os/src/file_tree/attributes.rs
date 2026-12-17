@@ -6,7 +6,7 @@ use std::{
     os::unix::fs::PermissionsExt,
 };
 
-use stilra_sys::xattr::{ACL_ACCESS, ACL_DEFAULT, get, list, set};
+use stilra_sys_net::xattr::{ACL_ACCESS, ACL_DEFAULT, get, list, set};
 
 const GROUP_OBJ: u16 = 4;
 

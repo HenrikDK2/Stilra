@@ -225,7 +225,7 @@ impl Release {
 
         while i < self.orphans.len() {
             if matches!(
-                stilra_sys::dmabuf::sync_file_ready(self.orphans[i].0.completion()),
+                stilra_sys_dmabuf::dmabuf::sync_file_ready(self.orphans[i].0.completion()),
                 Ok(false)
             ) {
                 i += 1;

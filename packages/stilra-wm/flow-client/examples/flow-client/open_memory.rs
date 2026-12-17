@@ -1,8 +1,8 @@
 //! Buffer memory for the open animation client: shm, udmabuf or device images.
 use super::*;
 use std::os::unix::fs::{FileExt, MetadataExt};
-use stilra_sys::dmabuf::Udmabuf;
 use stilra_sys::memory::OutputMemory;
+use stilra_sys_dmabuf::dmabuf::Udmabuf;
 use stilra_sys_vulkan::vk::{
     Device, Format,
     external::producer::{Content, export_image},

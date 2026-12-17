@@ -12,6 +12,7 @@ testing = ["stilra-sys/test-switches"]
 
 [dependencies]
 stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
 wm-core = { workspace = true }
 wayland-server = "0.31"
 # Capture frames are ext-image-copy-capture (staging) and wlr-screencopy objects.

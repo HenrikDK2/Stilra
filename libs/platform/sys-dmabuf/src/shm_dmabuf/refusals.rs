@@ -1,9 +1,9 @@
 //! Every reason a client buffer keeps the CPU copy path.
 use super::{Layout, admit, wrap_image};
 use crate::dmabuf::Udmabuf;
-use crate::memory::anonymous_file;
-use crate::syscall::fcntl;
 use std::os::fd::{AsFd, AsRawFd};
+use stilra_sys::memory::anonymous_file;
+use stilra_sys::syscall::fcntl;
 
 const F_GET_SEALS: i32 = 1034;
 
@@ -70,7 +70,7 @@ fn an_unsealed_pool_is_refused_and_its_seals_stay_untouched() {
     assert_eq!(seals, 0, "the wm never seals a client's file");
 
     // An image that ends past the pool is refused by the kernel.
-    crate::memory::seal_size(&pool).unwrap();
+    stilra_sys::memory::seal_size(&pool).unwrap();
     assert!(wrap_image(&device, pool.as_fd(), &layout(0, 16, 4, 4), 64 << 20).is_ok());
     assert!(wrap_image(&device, pool.as_fd(), &layout(8192, 16, 4, 4), 64 << 20).is_err());
 }

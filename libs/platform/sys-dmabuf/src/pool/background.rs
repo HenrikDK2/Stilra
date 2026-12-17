@@ -13,7 +13,7 @@ use std::{
     thread::{self, Builder, JoinHandle},
 };
 
-use crate::eventfd::EventFd;
+use stilra_sys::eventfd::EventFd;
 
 /// A queued job: runs once on the worker thread and returns its result.
 type Job<T> = Box<dyn FnOnce() -> T + Send>;

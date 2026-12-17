@@ -95,7 +95,13 @@ pub(super) const TOOL_EDGES: &[(&str, &str, &str)] = &[
 pub const SYS_EDGES: &[(&str, &[&str])] = &[
     ("stilra-sys", &[]),
     ("stilra-sys-display", &["stilra-sys"]),
+    ("stilra-sys-dmabuf", &["stilra-sys"]),
+    ("stilra-sys-net", &["stilra-sys"]),
     ("stilra-sys-pixels", &[]),
+    ("stilra-sys-proc", &["stilra-sys"]),
     ("stilra-sys-profiling", &["stilra-sys"]),
-    ("stilra-sys-vulkan", &["stilra-sys"]),
+    (
+        "stilra-sys-vulkan",
+        &["stilra-sys", "stilra-sys-dmabuf", "stilra-sys-proc"],
+    ),
 ];

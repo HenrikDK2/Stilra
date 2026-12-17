@@ -116,7 +116,7 @@ fn rolling_recorder_keeps_only_opaque_key_correlators() {
     let dump = root.join("dump");
     assert!(profile::link_session_segments(&dump).unwrap() > 0);
     let bytes = fs::read(dump.join("session-segments/seg-00000001.seg")).unwrap();
-    let data = stilra_sys::zstd::decompress(&bytes).unwrap_or(bytes);
+    let data = stilra_sys_net::zstd::decompress(&bytes).unwrap_or(bytes);
     assert!(data.starts_with(b"SPS1"));
     let recording = profile::stop();
     let ids: Vec<_> = recording

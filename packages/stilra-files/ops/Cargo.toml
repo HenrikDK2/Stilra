@@ -14,6 +14,7 @@ stilra-image = { workspace = true, features = ["thumbnail-cache", "svg"] }
 stilra-icons.workspace = true
 stilra-os.workspace = true
 stilra-sys.workspace = true
+stilra-sys-proc.workspace = true
 stilra-time.workspace = true
 
 [lints]

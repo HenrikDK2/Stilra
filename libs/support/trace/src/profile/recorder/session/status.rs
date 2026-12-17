@@ -25,7 +25,7 @@ pub fn write_status(mut out: impl Write) -> io::Result<()> {
         MAX_BYTES.load(Relaxed).min(shared.cap_bytes),
         state.disk_bytes,
         state.segments.len(),
-        stilra_sys::zstd::available(),
+        stilra_sys_net::zstd::available(),
         shared.flush_bytes,
     )?;
     write!(

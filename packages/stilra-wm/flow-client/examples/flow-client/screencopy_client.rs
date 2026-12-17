@@ -22,7 +22,8 @@ use wayland_protocols_wlr::screencopy::v1::client::{
     zwlr_screencopy_frame_v1 as frame, zwlr_screencopy_manager_v1 as manager,
 };
 
-use stilra_sys::{dmabuf::Udmabuf, memory::OutputMemory};
+use stilra_sys::memory::OutputMemory;
+use stilra_sys_dmabuf::dmabuf::Udmabuf;
 
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
 

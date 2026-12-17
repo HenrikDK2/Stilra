@@ -12,6 +12,7 @@ stilra-icons = { workspace = true }
 stilra-log = { workspace = true }
 stilra-os = { workspace = true }
 stilra-sys = { workspace = true }
+stilra-sys-proc = { workspace = true }
 
 [dev-dependencies]
 stilra-test = { workspace = true }

@@ -1,7 +1,8 @@
 //! The event sources the worker can lose: interface events and the system bus.
 use std::os::fd::AsFd;
 
-use stilra_sys::{event::Poll, netlink::RouteMonitor};
+use stilra_sys::event::Poll;
+use stilra_sys_net::netlink::RouteMonitor;
 
 use super::{
     super::{

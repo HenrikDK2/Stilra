@@ -89,7 +89,7 @@ const LOCAL_FILE_SYSTEMS: [i64; 10] = [
 ];
 
 /// The `f_type` magic of the filesystem that holds `fd`.
-pub(crate) fn file_system(fd: std::os::fd::BorrowedFd<'_>) -> std::io::Result<i64> {
+pub fn file_system(fd: std::os::fd::BorrowedFd<'_>) -> std::io::Result<i64> {
     let mut status = FileSystemStatus {
         kind: 0,
         rest: [0; 14],

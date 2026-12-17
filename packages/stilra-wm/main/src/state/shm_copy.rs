@@ -34,7 +34,8 @@ use std::{
     },
 };
 
-use stilra_sys::{memory::Mapping, pool::Background};
+use stilra_sys::memory::Mapping;
+use stilra_sys_dmabuf::pool::Background;
 use stilra_sys_vulkan::vk::{DetachedRows, RowsTarget};
 
 use wayland_server::Resource;

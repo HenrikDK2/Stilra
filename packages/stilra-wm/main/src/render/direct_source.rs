@@ -12,10 +12,8 @@ use crate::{
 };
 
 use std::os::fd::AsFd;
-use stilra_sys::{
-    dmabuf::{Access, sync_end, sync_start},
-    memory::Mapping,
-};
+use stilra_sys::memory::Mapping;
+use stilra_sys_dmabuf::dmabuf::{Access, sync_end, sync_start};
 
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 

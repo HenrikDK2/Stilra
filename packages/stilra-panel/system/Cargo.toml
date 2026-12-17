@@ -13,6 +13,8 @@ stilra-announce = { workspace = true }
 stilra-network = { workspace = true }
 stilra-os = { workspace = true }
 stilra-sys = { workspace = true }
+stilra-sys-net = { workspace = true }
+stilra-sys-proc = { workspace = true }
 stilra-bluetooth = { workspace = true }
 stilra-upower = { workspace = true }
 stilra-time = { workspace = true }

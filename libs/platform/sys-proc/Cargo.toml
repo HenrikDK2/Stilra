@@ -1,0 +1,13 @@
+[package]
+name = "stilra-sys-proc"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys = { workspace = true }
+
+[lib]
+doctest = false

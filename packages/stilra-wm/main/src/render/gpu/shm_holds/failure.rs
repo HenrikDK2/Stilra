@@ -1,5 +1,5 @@
 //! What a failed import of a client buffer leads to, and the report of it.
-use stilra_sys::shm_route::{Cause, Counters, Latches, Step, latch, transient};
+use stilra_sys_dmabuf::shm_route::{Cause, Counters, Latches, Step, latch, transient};
 
 /// What one failed import does to its buffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -11,8 +11,8 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
 use super::linux_dmabuf::{Image, fence::gate_passed};
-use stilra_sys::dmabuf::{Access, import_sync_file};
 use stilra_sys_display::drm::syncobj::{PointState, SyncDevice, Timeline};
+use stilra_sys_dmabuf::dmabuf::{Access, import_sync_file};
 use wayland_protocols::wp::linux_drm_syncobj::v1::server::{
     wp_linux_drm_syncobj_manager_v1 as manager, wp_linux_drm_syncobj_surface_v1 as surface,
     wp_linux_drm_syncobj_timeline_v1 as timeline,

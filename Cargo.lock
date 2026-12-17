@@ -236,6 +236,7 @@ dependencies = [
  "stilra-os",
  "stilra-samba-admin",
  "stilra-sys",
+ "stilra-sys-proc",
  "stilra-time",
 ]
 
@@ -410,6 +411,8 @@ dependencies = [
  "stilra-network",
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-net",
+ "stilra-sys-proc",
  "stilra-test",
  "stilra-time",
  "stilra-upower",
@@ -635,6 +638,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-microbench",
  "stilra-sys",
+ "stilra-sys-dmabuf",
  "stilra-sys-pixels",
  "stilra-test",
 ]
@@ -679,6 +683,7 @@ dependencies = [
  "stilra-log",
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-proc",
  "stilra-test",
 ]
 
@@ -807,6 +812,7 @@ dependencies = [
  "stilra-raster",
  "stilra-svg",
  "stilra-sys",
+ "stilra-sys-dmabuf",
 ]
 
 [[package]]
@@ -964,6 +970,7 @@ dependencies = [
  "stilra-dbus",
  "stilra-desktop",
  "stilra-sys",
+ "stilra-sys-net",
 ]
 
 [[package]]
@@ -1005,6 +1012,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-file-uri",
  "stilra-sys",
+ "stilra-sys-net",
 ]
 
 [[package]]
@@ -1131,6 +1139,9 @@ dependencies = [
  "stilra-os",
  "stilra-score",
  "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-net",
+ "stilra-sys-proc",
 ]
 
 [[package]]
@@ -1170,6 +1181,7 @@ dependencies = [
  "stilra-network",
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-proc",
 ]
 
 [[package]]
@@ -1233,6 +1245,8 @@ dependencies = [
  "stilra-os",
  "stilra-samba-admin",
  "stilra-sys",
+ "stilra-sys-net",
+ "stilra-sys-proc",
 ]
 
 [[package]]
@@ -1265,10 +1279,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-sys-dmabuf"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
+
+[[package]]
+name = "stilra-sys-net"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
+
+[[package]]
 name = "stilra-sys-pixels"
 version = "0.1.0"
 dependencies = [
  "stilra-microbench",
+]
+
+[[package]]
+name = "stilra-sys-proc"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
 ]
 
 [[package]]
@@ -1283,6 +1318,8 @@ name = "stilra-sys-vulkan"
 version = "0.1.0"
 dependencies = [
  "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-proc",
 ]
 
 [[package]]
@@ -1296,6 +1333,7 @@ dependencies = [
  "stilra-log",
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-proc",
  "stilra-test",
  "stilra-ui",
 ]
@@ -1327,6 +1365,8 @@ dependencies = [
  "stilra-microbench",
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-net",
+ "stilra-sys-proc",
  "stilra-sys-profiling",
  "stilra-test",
 ]
@@ -1444,7 +1484,10 @@ dependencies = [
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-sys-display",
+ "stilra-sys-dmabuf",
+ "stilra-sys-net",
  "stilra-sys-pixels",
+ "stilra-sys-proc",
  "stilra-sys-profiling",
  "stilra-sys-vulkan",
  "stilra-test",
@@ -1650,6 +1693,7 @@ dependencies = [
  "stilra-keymap",
  "stilra-sys",
  "stilra-sys-display",
+ "stilra-sys-dmabuf",
  "stilra-wlclient",
  "wayland-client",
  "wayland-protocols",
@@ -1662,6 +1706,7 @@ name = "wm-capture"
 version = "0.1.0"
 dependencies = [
  "stilra-sys",
+ "stilra-sys-dmabuf",
  "wayland-protocols",
  "wayland-protocols-wlr",
  "wayland-server",
@@ -1727,6 +1772,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-log",
  "stilra-sys",
+ "stilra-sys-dmabuf",
  "stilra-sys-vulkan",
  "stilra-trace",
  "wm-core",

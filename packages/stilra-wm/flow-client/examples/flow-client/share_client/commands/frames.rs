@@ -114,7 +114,7 @@ impl Driver {
         let mut exporters: Vec<String> = pool
             .dmabufs
             .values()
-            .map(|fd| stilra_sys::dmabuf::exporter_name(fd.as_fd()).unwrap_or_default())
+            .map(|fd| stilra_sys_dmabuf::dmabuf::exporter_name(fd.as_fd()).unwrap_or_default())
             .collect();
         exporters.dedup();
 

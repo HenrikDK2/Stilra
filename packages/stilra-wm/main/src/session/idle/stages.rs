@@ -55,7 +55,7 @@ impl State {
         if stilra_sys::opt!("idle-lib-zap") {
             stilra_sys::opt_active!("idle-lib-zap");
             // Idle stage timer, never the frame path: refaults on the first frame after wake.
-            stilra_sys::clean_maps::release(IDLE_ZAP_MIN_KIB, |_| true);
+            stilra_sys_proc::clean_maps::release(IDLE_ZAP_MIN_KIB, |_| true);
         }
 
         self.trace

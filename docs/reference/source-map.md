@@ -59,9 +59,12 @@ libs/
   platform/
     display/         EDID/CTA/DisplayID, luminance overrides, DRM HDR metadata
     disk-image/      optional xz expansion, cancellable streaming writes, byte-for-byte FD checks
-    sys/             syscalls, event loop/clocks, memory/shared mappings, dmabuf/udmabuf, thread scheduling
+    sys/             syscalls, event loop/clocks, memory/shared mappings, thread scheduling; few modules so edits rebuild little
     sys-display/     DRM/KMS, device discovery/VT, evdev
+    sys-dmabuf/      udmabuf, shm pool, shm-dmabuf import and route (wm, gpu, capture, colors, icons)
+    sys-net/         netlink, dial, socket helpers, xattr, zstd
     sys-pixels/      SIMD color rows (SDR/HDR/PQ/3D LUT), bilinear resampling, capture ARGB blend
+    sys-proc/        child-process output capture, named anonymous maps, map cleaning
     sys-profiling/   perf CPU sampler, heap sampler/allocation probe (largest allocation, live peak)
     sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
     os/              xdg::{expand_path, resolve_path}, AtomicWrite, random bytes/hex, time::scale, Linux CPU/RAM samples

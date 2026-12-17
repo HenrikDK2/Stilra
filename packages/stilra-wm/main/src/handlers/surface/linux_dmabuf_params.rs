@@ -11,7 +11,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use stilra_sys::{dmabuf, memory::Mapping};
+use stilra_sys::memory::Mapping;
+use stilra_sys_dmabuf::dmabuf;
 
 /// Whether DRM `format` is half-float RGB, which only the Vulkan renderer reads.
 pub(crate) fn is_half_float(format: &[u8; 4]) -> bool {

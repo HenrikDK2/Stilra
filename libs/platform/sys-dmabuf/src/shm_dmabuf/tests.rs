@@ -1,11 +1,11 @@
 //! Kernel rules a compositor meets when it wraps a client's wl_shm pool in a udmabuf.
 //! Skips without `/dev/udmabuf`; prints each finding so a VM run doubles as a report.
 use crate::dmabuf::Udmabuf;
-use crate::memory::{Mapping, anonymous_file};
 use std::fs::File;
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd};
 use std::os::unix::fs::FileExt;
+use stilra_sys::memory::{Mapping, anonymous_file};
 
 const PAGE: u64 = 4096;
 const F_ADD_SEALS: i32 = 1033;

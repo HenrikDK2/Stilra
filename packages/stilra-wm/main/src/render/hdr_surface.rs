@@ -17,7 +17,7 @@ use crate::{
 use mirror::{Shadow, mirror};
 use std::cell::{Cell, RefCell};
 use stilra_color::{ColorDescription, Transfer};
-use stilra_sys::pool::Pool;
+use stilra_sys_dmabuf::pool::Pool;
 use wm_core::layout::Rect;
 
 pub(crate) struct Image {

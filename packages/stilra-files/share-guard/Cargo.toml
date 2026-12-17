@@ -11,6 +11,8 @@ stilra-network.workspace = true
 stilra-os.workspace = true
 stilra-samba-admin.workspace = true
 stilra-sys.workspace = true
+stilra-sys-net.workspace = true
+stilra-sys-proc.workspace = true
 
 [lints]
 workspace = true

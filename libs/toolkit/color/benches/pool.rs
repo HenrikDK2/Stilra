@@ -71,7 +71,7 @@ fn main() {
                     continue;
                 }
 
-                let pool = stilra_sys::pool::Pool::new(threads).unwrap();
+                let pool = stilra_sys_dmabuf::pool::Pool::new(threads).unwrap();
                 let rows = &mut out[..FRAME_WIDTH * height];
 
                 bench.run(&format!("pool_{name}/h{height}-t{threads}"), || {

@@ -8,7 +8,7 @@ use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
 };
 
-use crate::syscall::check;
+use stilra_sys::syscall::check;
 
 mod parse;
 pub use parse::{DELAY, LinkEvent, Neighbor, PROBE, REACHABLE, STALE, link_events, neighbors};

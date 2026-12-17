@@ -1,12 +1,12 @@
 //! Linux dma-buf CPU access, implicit fences, and system-memory export.
-use crate::memory::Mapping;
 use std::{
     fs::{self, File, OpenOptions},
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
 };
+use stilra_sys::memory::Mapping;
 
-use crate::syscall::{io_read_write, io_write, ioctl};
+use stilra_sys::syscall::{io_read_write, io_write, ioctl};
 
 unsafe extern "C" {
     fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;

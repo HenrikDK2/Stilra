@@ -9,7 +9,7 @@ use std::{
 };
 use stilra_os::permissions::verified_tool;
 use stilra_samba_admin::Error;
-use stilra_sys::process_output::read_until;
+use stilra_sys_proc::process_output::read_until;
 
 pub(super) const LIMIT: usize = 1024 * 1024;
 

@@ -23,7 +23,7 @@ impl Local {
         };
         let mut command = Command::new("ip");
         command.args(["-o", "address", "show"]).env("LC_ALL", "C");
-        if let Ok((status, bytes)) = stilra_sys::process_output::run_timeout(
+        if let Ok((status, bytes)) = stilra_sys_proc::process_output::run_timeout(
             command,
             Duration::from_secs(1),
             || request.stop.load(Ordering::Relaxed),

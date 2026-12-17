@@ -26,9 +26,9 @@ pub struct Options {
     pub planes: Option<crate::render::planes::PlaneModel>,
 }
 
-pub fn pixel_pool(count: usize) -> std::io::Result<Option<stilra_sys::pool::Pool>> {
+pub fn pixel_pool(count: usize) -> std::io::Result<Option<stilra_sys_dmabuf::pool::Pool>> {
     (count > 1)
-        .then(|| stilra_sys::pool::Pool::new(count))
+        .then(|| stilra_sys_dmabuf::pool::Pool::new(count))
         .transpose()
 }
 

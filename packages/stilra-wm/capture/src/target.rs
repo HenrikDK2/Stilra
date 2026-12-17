@@ -4,7 +4,8 @@ use std::{
     os::fd::{AsFd, BorrowedFd, OwnedFd},
 };
 
-use stilra_sys::{dmabuf, shared_mapping::SharedMapping};
+use stilra_sys::shared_mapping::SharedMapping;
+use stilra_sys_dmabuf::dmabuf;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_core::layout::Rect;
 

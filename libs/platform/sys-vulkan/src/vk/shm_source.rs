@@ -1,6 +1,6 @@
 //! Client wl_shm pages imported as transfer sources.
 //!
-//! A udmabuf over a client buffer (`stilra_sys::shm_dmabuf`) becomes a Vulkan buffer, so
+//! A udmabuf over a client buffer (`stilra_sys_dmabuf::shm_dmabuf`) becomes a Vulkan buffer, so
 //! a commit is one GPU copy of its damage from the client's pages into the surface
 //! texture: no CPU copy and no staging. Buffers have no row pitch rule, unlike
 //! linear images, so any stride that is a multiple of four pixels bytes qualifies.
@@ -13,7 +13,7 @@ use std::io::{Error, Result};
 use std::os::fd::{AsRawFd, BorrowedFd, IntoRawFd};
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
-use stilra_sys::shm_route::{Cause, Step};
+use stilra_sys_dmabuf::shm_route::{Cause, Step};
 
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
 const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
@@ -86,7 +86,7 @@ pub(super) fn vk_errno(code: i32) -> i32 {
 
 /// The failure a test switch injects at `step` (`WM_TEST_SHM_IMPORT_FAULT`); never in shipped builds.
 fn injected(step: Step) -> std::result::Result<(), ShmFailure> {
-    match stilra_sys::shm_route::fault::fault(step) {
+    match stilra_sys_dmabuf::shm_route::fault::fault(step) {
         Some(errno) => Err(fail(step, errno, "injected import fault")),
         None => Ok(()),
     }

@@ -8,7 +8,8 @@ use std::{
 };
 
 use stilra_config::WatchedConfig;
-use stilra_sys::{event::Poll, pool::Background};
+use stilra_sys::event::Poll;
+use stilra_sys_dmabuf::pool::Background;
 use wm_core::config::{Config, DEFAULT_CONFIG};
 
 pub(crate) const RELOAD_TOKEN: u64 = 18;

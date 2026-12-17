@@ -11,7 +11,8 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-use stilra_sys::{process_output::run_timeout, time::monotonic_ns};
+use stilra_sys::time::monotonic_ns;
+use stilra_sys_proc::process_output::run_timeout;
 
 const INTERVAL_NS: u64 = 4_000_000_000;
 const QUERY: &str = "--query-gpu=pci.bus_id,name,utilization.gpu,utilization.memory,memory.used,memory.total,temperature.gpu,clocks.current.graphics,clocks.current.memory,power.draw";

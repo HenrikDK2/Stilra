@@ -11,6 +11,7 @@ stilra-sys-pixels = { workspace = true }
 
 [dev-dependencies]
 stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
 stilra-microbench.workspace = true
 stilra-test = { workspace = true }
 

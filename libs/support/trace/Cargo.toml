@@ -9,6 +9,8 @@ workspace = true
 [dependencies]
 stilra-os.workspace = true
 stilra-sys.workspace = true
+stilra-sys-net.workspace = true
+stilra-sys-proc.workspace = true
 stilra-sys-profiling.workspace = true
 
 [dev-dependencies]

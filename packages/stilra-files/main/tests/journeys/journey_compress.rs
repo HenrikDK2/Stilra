@@ -179,7 +179,7 @@ const COMPRESS_ENCRYPTED: Meta = Meta {
     paths: &[
         "packages/stilra-files/main/src/app/ops_ui/compress",
         "packages/stilra-files/ops/src/compress",
-        "libs/platform/sys/src/process_output.rs",
+        "libs/platform/sys-proc/src/process_output.rs",
     ],
     replaces: "new coverage for encrypted ZIP creation",
     ..Meta::DEFAULT

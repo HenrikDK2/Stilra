@@ -13,6 +13,7 @@ stilra-svg = { workspace = true }
 stilra-os = { workspace = true }
 stilra-log = { workspace = true }
 stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
 
 [dev-dependencies]
 stilra-microbench = { workspace = true }

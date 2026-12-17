@@ -13,7 +13,7 @@ use std::io::Result;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::ptr::null;
 use std::rc::Rc;
-use stilra_sys::dmabuf::{Access, export_sync_file, import_sync_file, sync_file_ready};
+use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, import_sync_file, sync_file_ready};
 
 #[cfg(test)]
 mod tests;

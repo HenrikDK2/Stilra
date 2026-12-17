@@ -7,6 +7,7 @@ edition.workspace = true
 stilra-dbus = { workspace = true, features = ["object-manager"] }
 stilra-desktop = { workspace = true, optional = true }
 stilra-sys.workspace = true
+stilra-sys-net.workspace = true
 
 [features]
 secret-agent = ["dep:stilra-desktop"]

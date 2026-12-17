@@ -15,12 +15,13 @@ pub fn fault(step: Step) -> Option<i32> {
 }
 
 fn spec_text() -> Option<String> {
-    #[cfg(feature = "test-switches")]
-    if let Some(spec) = OVERRIDE.with(|cell| cell.borrow().clone()) {
+    if stilra_sys::test_switch::ENABLED
+        && let Some(spec) = OVERRIDE.with(|cell| cell.borrow().clone())
+    {
         return Some(spec);
     }
 
-    crate::test_string!("WM_TEST_SHM_IMPORT_FAULT")
+    stilra_sys::test_string!("WM_TEST_SHM_IMPORT_FAULT")
 }
 
 /// The errno `spec` names for `step`.
@@ -34,15 +35,15 @@ fn parse(spec: &str, step: Step) -> Option<i32> {
     })
 }
 
-#[cfg(feature = "test-switches")]
 thread_local! {
     static OVERRIDE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Sets (or with `None` clears) this thread's fault spec.
-#[cfg(feature = "test-switches")]
+/// Sets (or with `None` clears) this thread's fault spec; ignored in builds without the test switches.
 pub fn set(spec: Option<&str>) {
-    OVERRIDE.with(|cell| *cell.borrow_mut() = spec.map(str::to_owned));
+    if stilra_sys::test_switch::ENABLED {
+        OVERRIDE.with(|cell| *cell.borrow_mut() = spec.map(str::to_owned));
+    }
 }
 
 #[cfg(test)]
@@ -60,9 +61,11 @@ mod tests {
         assert_eq!(parse("", Step::Bind), None);
     }
 
-    #[cfg(feature = "test-switches")]
     #[test]
     fn the_thread_override_drives_fault() {
+        if !stilra_sys::test_switch::ENABLED {
+            return;
+        }
         assert_eq!(fault(Step::Bind), None);
         set(Some("bind=5"));
         assert_eq!(fault(Step::Bind), Some(5));

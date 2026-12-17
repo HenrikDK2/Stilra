@@ -10,7 +10,7 @@ use std::{
 use stilra_json::{Value, parse};
 use stilra_os::permissions::verified_tool;
 use stilra_share_guard::check::Neighbour;
-use stilra_sys::process_output::run_timeout;
+use stilra_sys_proc::process_output::run_timeout;
 
 pub const SAMBA_CONFIG: &str = "/etc/samba/smb.conf";
 

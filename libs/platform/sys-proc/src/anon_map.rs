@@ -2,9 +2,9 @@
 //!
 //! Address space for the full capacity is reserved up front; pages become resident only as
 //! values are pushed, so resident size tracks use and nothing fragments the malloc heap.
-use crate::syscall::{MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, PROT_WRITE};
 use std::ffi::CStr;
 use std::marker::PhantomData;
+use stilra_sys::syscall::{MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, PROT_WRITE};
 
 /// `MAP_NORESERVE` from `<asm-generic/mman-common.h>`.
 const MAP_NORESERVE: i32 = 0x4000;
@@ -32,7 +32,7 @@ impl<T: Copy> AnonMap<T> {
 
         // SAFETY: a fresh private anonymous mapping; the result is checked.
         let base = unsafe {
-            crate::syscall::mmap(
+            stilra_sys::syscall::mmap(
                 std::ptr::null_mut(),
                 bytes,
                 PROT_READ | PROT_WRITE,
@@ -45,7 +45,7 @@ impl<T: Copy> AnonMap<T> {
             return None;
         }
 
-        crate::vma::name(base, bytes, label);
+        stilra_sys::vma::name(base, bytes, label);
         Some(Self {
             base: base.cast(),
             len: 0,
@@ -83,9 +83,9 @@ impl<T: Copy> AnonMap<T> {
 
 impl<T: Copy> Drop for AnonMap<T> {
     fn drop(&mut self) {
-        crate::vma::unname(self.base.cast());
+        stilra_sys::vma::unname(self.base.cast());
         // SAFETY: `base` and `bytes` are exactly what `mmap` returned; nothing borrows them.
-        unsafe { crate::syscall::munmap(self.base.cast(), self.bytes) };
+        unsafe { stilra_sys::syscall::munmap(self.base.cast(), self.bytes) };
     }
 }
 

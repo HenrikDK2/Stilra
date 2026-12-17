@@ -35,7 +35,7 @@ pub fn is_unix_listener(socket: impl AsFd) -> io::Result<bool> {
         let mut length = size_of::<i32>() as u32;
         // SAFETY: value and length are live writable scalars of the stated sizes;
         // the descriptor is borrowed for the duration of the call.
-        crate::syscall::check(unsafe {
+        stilra_sys::syscall::check(unsafe {
             getsockopt(
                 socket.as_fd().as_raw_fd(),
                 SOL_SOCKET,

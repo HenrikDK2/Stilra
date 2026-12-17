@@ -13,6 +13,9 @@ stilra-json = { workspace = true }
 stilra-os = { workspace = true }
 stilra-score = { workspace = true }
 stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
+stilra-sys-net = { workspace = true }
+stilra-sys-proc = { workspace = true }
 
 [lints]
 workspace = true

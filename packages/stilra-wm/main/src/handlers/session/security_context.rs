@@ -76,7 +76,7 @@ requests!(
             close_fd,
         } = req
         {
-            if !stilra_sys::socket::is_unix_listener(&listen_fd).unwrap_or(false) {
+            if !stilra_sys_net::socket::is_unix_listener(&listen_fd).unwrap_or(false) {
                 init.init(id, Mutex::new(Pending::default()));
                 object.post_error(manager::Error::InvalidListenFd, "invalid listening socket");
                 return;
@@ -164,7 +164,7 @@ impl State {
             return;
         };
 
-        if !stilra_sys::socket::is_unix_listener(&listen).unwrap_or(false) {
+        if !stilra_sys_net::socket::is_unix_listener(&listen).unwrap_or(false) {
             return;
         }
 

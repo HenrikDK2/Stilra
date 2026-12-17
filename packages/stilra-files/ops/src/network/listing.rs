@@ -76,7 +76,7 @@ pub(super) fn run(
         ])
         .arg(location.gvfs_uri().as_ref())
         .env("LC_ALL", "C");
-    let (status, bytes) = stilra_sys::process_output::run_timeout(
+    let (status, bytes) = stilra_sys_proc::process_output::run_timeout(
         command,
         timeout,
         || request.stop.load(Ordering::Relaxed),

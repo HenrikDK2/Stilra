@@ -49,6 +49,9 @@ wm-input = { workspace = true }
 wm-xwayland = { workspace = true }
 stilra-display = { workspace = true }
 stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
+stilra-sys-net = { workspace = true }
+stilra-sys-proc = { workspace = true }
 stilra-sys-display = { workspace = true }
 stilra-sys-pixels = { workspace = true }
 stilra-sys-vulkan = { workspace = true }

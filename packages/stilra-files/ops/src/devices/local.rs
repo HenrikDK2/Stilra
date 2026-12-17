@@ -9,7 +9,8 @@ use std::{
 };
 
 use stilra_os::mountinfo::{self, Filesystem, Mount};
-use stilra_sys::{process_output::run_timeout, time::monotonic_ns};
+use stilra_sys::time::monotonic_ns;
+use stilra_sys_proc::process_output::run_timeout;
 
 use super::visible_point;
 

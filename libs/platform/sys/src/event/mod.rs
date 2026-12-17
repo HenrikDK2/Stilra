@@ -20,7 +20,7 @@ mod watchdog;
 pub use arming::{ArmSite, arm_sites};
 pub use dispatch_cpu::{CpuStats, note_work};
 pub use readable::wait_readable;
-pub(crate) use signal::unblock_termination_in_child;
+pub use signal::unblock_termination_in_child;
 pub use signal::{SignalAction, SignalSet, sigaction};
 pub use signal::{SignalEvent, SignalWatch, Signals, spawn_signal_blocked};
 pub use signal::{install_fault_handlers, terminating};

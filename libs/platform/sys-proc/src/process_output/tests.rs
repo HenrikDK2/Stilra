@@ -127,7 +127,7 @@ fn stop_kills_the_group() {
 #[test]
 fn secret_stdin_is_one_line_and_keeps_group_cancellation() {
     let output = ProcessOutput::default();
-    let mut secret = crate::secret::SecretInput::new(4096);
+    let mut secret = stilra_sys::secret::SecretInput::new(4096);
     let command = || {
         shell("read -r value && [ \"${#value}\" = 6 ] && ! read -r more && echo ready && sleep 30")
     };

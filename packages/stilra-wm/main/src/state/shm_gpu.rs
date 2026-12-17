@@ -2,7 +2,7 @@
 use super::{Rect, State};
 use crate::render::direct::DirectPresent;
 use crate::render::gpu::shm_holds::Miss;
-use stilra_sys::shm_route::Cause;
+use stilra_sys_dmabuf::shm_route::Cause;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
 /// `shm-route` stage of a commit being prepared (arg1).

@@ -15,10 +15,8 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_v1 as manager,
 };
 
-use stilra_sys::{
-    dmabuf::{Access, Udmabuf, export_sync_file, import_sync_file},
-    memory::OutputMemory,
-};
+use stilra_sys::memory::OutputMemory;
+use stilra_sys_dmabuf::dmabuf::{Access, Udmabuf, export_sync_file, import_sync_file};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const XR24: u32 = u32::from_le_bytes(*b"XR24");

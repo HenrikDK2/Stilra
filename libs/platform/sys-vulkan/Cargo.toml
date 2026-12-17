@@ -8,6 +8,8 @@ workspace = true
 
 [dependencies]
 stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
+stilra-sys-proc = { workspace = true }
 
 [features]
 # GPU buffer producer for test and bench clients (vk::external::producer).

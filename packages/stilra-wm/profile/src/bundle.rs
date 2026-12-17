@@ -44,7 +44,7 @@ fn run(argv: &[String]) -> Result<Vec<u8>, String> {
             .join(", ")
     );
 
-    match stilra_sys::process_output::run_timeout(command, TIMEOUT, || false, OUTPUT_LIMIT) {
+    match stilra_sys_proc::process_output::run_timeout(command, TIMEOUT, || false, OUTPUT_LIMIT) {
         Ok((status, stdout)) if status.success() => Ok(stdout),
         Ok((status, _)) => {
             use std::os::unix::process::ExitStatusExt;

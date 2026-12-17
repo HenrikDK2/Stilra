@@ -4,7 +4,7 @@ use crate::handlers::Buffer;
 use crate::render::gpu::shm_holds::failure::{Verdict, judge};
 use crate::render::gpu::shm_holds::miss::Miss;
 use std::cell::RefCell;
-use stilra_sys::shm_route::Cause;
+use stilra_sys_dmabuf::shm_route::Cause;
 use stilra_sys_vulkan::vk::Canvas;
 use wayland_server::backend::ObjectId;
 use wm_profile_report::gauges::shm_routes;

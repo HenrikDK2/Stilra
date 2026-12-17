@@ -2,7 +2,7 @@
 use super::*;
 use crate::testing::scene::Scene;
 use std::cell::Cell;
-use stilra_sys::shm_route::{fault, latch};
+use stilra_sys_dmabuf::shm_route::{fault, latch};
 
 const MS: u64 = 1_000_000;
 

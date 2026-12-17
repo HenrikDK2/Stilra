@@ -18,7 +18,7 @@ use super::{
     rtnl::{self, Seen},
     units,
 };
-use stilra_sys::process_output::run_timeout;
+use stilra_sys_proc::process_output::run_timeout;
 
 const METRICS: &str = "/var/lib/zerotier-one/metrics.prom";
 const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
@@ -98,7 +98,7 @@ impl Client for Local {
         if stilra_sys::test_switch::ENABLED {
             return None;
         }
-        let table = stilra_sys::netlink::dump_neighbors().ok()?;
+        let table = stilra_sys_net::netlink::dump_neighbors().ok()?;
         let indexes: Vec<(u32, &str)> = devices
             .iter()
             .filter_map(|dev| {

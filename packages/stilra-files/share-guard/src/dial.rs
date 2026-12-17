@@ -14,7 +14,7 @@ fn dial(host: &str, port: &str, interface: &str) -> io::Result<()> {
     let address = host.split('%').next().unwrap_or_default();
     let ip: IpAddr = address.parse().map_err(|_| invalid())?;
     let port: u16 = port.parse().map_err(|_| invalid())?;
-    let stream = stilra_sys::dial::connect_on(ip, port, interface, Duration::from_secs(2))?;
+    let stream = stilra_sys_net::dial::connect_on(ip, port, interface, Duration::from_secs(2))?;
     stilra_sys::ancillary::send(io::stdout().as_fd(), &[0], &[stream.as_fd()])?;
     Ok(())
 }

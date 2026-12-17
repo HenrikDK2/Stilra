@@ -82,7 +82,7 @@ pub(super) fn encode(samples: &[&Sample]) -> Vec<u8> {
         out.extend_from_slice(&record);
     }
 
-    stilra_sys::zstd::compress(&out, LEVEL).unwrap_or(out)
+    stilra_sys_net::zstd::compress(&out, LEVEL).unwrap_or(out)
 }
 
 fn intern(name: &str) -> &'static str {
@@ -129,7 +129,7 @@ pub(super) fn decode(file: &[u8]) -> Option<Vec<Sample>> {
     let unpacked;
 
     let data = if file.starts_with(&ZSTD_MAGIC) {
-        unpacked = stilra_sys::zstd::decompress(file)?;
+        unpacked = stilra_sys_net::zstd::decompress(file)?;
         &unpacked[..]
     } else {
         file

@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 stilra-dbus.workspace = true
 stilra-sys = { workspace = true, features = ["test-switches"] }
+stilra-sys-dmabuf = { workspace = true }
 stilra-keymap = { workspace = true }
 stilra-sys-display.workspace = true
 stilra-wlclient.workspace = true

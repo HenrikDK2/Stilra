@@ -104,7 +104,7 @@ impl ProcessOutput {
         // A new session is also a new process group, and leaves no controlling
         // terminal: a helper writing to the tty would otherwise stop on SIGTTOU.
         command.stdin(Stdio::null());
-        crate::inherit::new_session(&mut command);
+        stilra_sys::inherit::new_session(&mut command);
         self.capture(command, line, check)
     }
 
@@ -113,7 +113,7 @@ impl ProcessOutput {
     pub fn run_with_secret(
         &self,
         mut command: Command,
-        secret: &crate::secret::SecretInput,
+        secret: &stilra_sys::secret::SecretInput,
         mut line: impl FnMut(&[u8]),
     ) -> io::Result<ExitStatus> {
         let bytes = secret.text().as_bytes();
@@ -126,7 +126,7 @@ impl ProcessOutput {
         writer.write_all(b"\n")?;
         drop(writer);
         command.stdin(reader);
-        crate::inherit::new_session(&mut command);
+        stilra_sys::inherit::new_session(&mut command);
         self.capture(
             command,
             |bytes| {
@@ -151,13 +151,13 @@ impl ProcessOutput {
         command
             .stdout(Stdio::from(OwnedFd::from(writer.try_clone()?)))
             .stderr(Stdio::from(OwnedFd::from(writer)));
-        crate::event::unblock_termination_in_child(&mut command);
-        crate::file_limit::restore_in_child(&mut command);
+        stilra_sys::event::unblock_termination_in_child(&mut command);
+        stilra_sys::file_limit::restore_in_child(&mut command);
 
         self.check(&mut check)?;
 
         // Keep unprivileged helpers bound even if shutdown wins before group publication.
-        let mut child = crate::inherit::spawn_bound(command)?;
+        let mut child = stilra_sys::inherit::spawn_bound(command)?;
         let pid = child.id();
         {
             let mut group = self.group.lock().unwrap();

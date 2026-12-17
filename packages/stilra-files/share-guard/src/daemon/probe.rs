@@ -5,7 +5,7 @@
 use std::{net::IpAddr, time::Duration};
 use stilra_samba_admin::fingerprint::Anchor;
 use stilra_share_guard::anchor::{self, Method, PROBE_OUTPUT, PROBE_SECS};
-use stilra_sys::process_output::run_timeout;
+use stilra_sys_proc::process_output::run_timeout;
 
 use crate::tools;
 
@@ -160,7 +160,7 @@ fn ssh(router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Anchor> {
 fn refused(router: IpAddr, interface: &str) -> bool {
     let wait = Duration::from_secs(PROBE_SECS);
     [443, 22].into_iter().all(|port| {
-        stilra_sys::dial::connect_on(router, port, interface, wait)
+        stilra_sys_net::dial::connect_on(router, port, interface, wait)
             .is_err_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused)
     })
 }

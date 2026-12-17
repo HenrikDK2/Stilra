@@ -24,8 +24,8 @@ use std::{
 
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
-use stilra_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
 use stilra_sys::event::{Poll, Timer};
+use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
 use stilra_sys_vulkan::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
 

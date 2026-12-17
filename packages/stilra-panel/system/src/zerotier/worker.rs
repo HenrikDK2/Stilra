@@ -11,8 +11,8 @@ use std::{
 use stilra_sys::{
     event::{Poll, Timer},
     eventfd::EventFd,
-    netlink::RouteMonitor,
 };
+use stilra_sys_net::netlink::RouteMonitor;
 
 use sources::{bus_ready, links_ready, sync_links};
 

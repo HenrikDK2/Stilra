@@ -7,7 +7,7 @@
 //! `tiled unsupported` and exits when the device has no single-plane tiled modifier.
 use super::*;
 use std::io::Read;
-use stilra_sys::dmabuf::{Access, import_sync_file};
+use stilra_sys_dmabuf::dmabuf::{Access, import_sync_file};
 
 const SIZE: (u32, u32) = (320, 240);
 

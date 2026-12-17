@@ -5,7 +5,7 @@ use super::{
 };
 use std::ops::Range;
 use std::sync::Mutex;
-use stilra_sys::anon_map::AnonMap;
+use stilra_sys_proc::anon_map::AnonMap;
 
 enum Mapped {
     Wide(AnonMap<Sample>),

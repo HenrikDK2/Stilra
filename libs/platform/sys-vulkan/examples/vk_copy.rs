@@ -10,10 +10,10 @@ use std::os::fd::AsFd;
 use std::os::unix::fs::MetadataExt;
 use std::time::Instant;
 use stilra_sys::{
-    dmabuf::Udmabuf,
     event::{Poll, Timer},
     memory::OutputMemory,
 };
+use stilra_sys_dmabuf::dmabuf::Udmabuf;
 
 use stilra_sys_vulkan::vk::{Device, Format, external::Plane};
 

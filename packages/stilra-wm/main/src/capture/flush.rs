@@ -175,7 +175,7 @@ impl State {
 
         for session in &mut self.capture.sessions {
             let ready = session.fence.as_ref().is_some_and(|fence| {
-                stilra_sys::dmabuf::sync_file_ready(fence.as_fd()).unwrap_or(true)
+                stilra_sys_dmabuf::dmabuf::sync_file_ready(fence.as_fd()).unwrap_or(true)
             });
 
             if let (true, Some(fence)) = (ready, session.fence.take()) {
@@ -185,7 +185,7 @@ impl State {
 
         for stream in &mut self.capture.streams {
             let ready = stream.fence.as_ref().is_some_and(|fence| {
-                stilra_sys::dmabuf::sync_file_ready(fence.as_fd()).unwrap_or(true)
+                stilra_sys_dmabuf::dmabuf::sync_file_ready(fence.as_fd()).unwrap_or(true)
             });
 
             if let (true, Some(fence)) = (ready, stream.fence.take()) {

@@ -10,7 +10,8 @@
 
 use std::{io, os::fd::AsFd};
 
-use stilra_sys::{event::Poll, pool::Background};
+use stilra_sys::event::Poll;
+use stilra_sys_dmabuf::pool::Background;
 
 use super::{StopReason, handoff, pace, pace::StreamWrite, ring::Ring};
 use crate::{state::State, trace::Event};

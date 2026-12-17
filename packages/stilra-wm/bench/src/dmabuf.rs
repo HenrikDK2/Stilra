@@ -6,8 +6,9 @@ use super::Result;
 use std::io::{self, Write};
 use std::os::fd::{AsFd, OwnedFd};
 use std::{fs::File, time::Duration};
-use stilra_sys::{dmabuf::Udmabuf, event::Timer, memory::OutputMemory};
+use stilra_sys::{event::Timer, memory::OutputMemory};
 use stilra_sys_display::drm::syncobj::SyncDevice;
+use stilra_sys_dmabuf::dmabuf::Udmabuf;
 use stilra_wlclient::{ignore_registry, noop_core, xdg_ack, xdg_ping};
 use wayland_client::{
     Connection, Dispatch, QueueHandle,

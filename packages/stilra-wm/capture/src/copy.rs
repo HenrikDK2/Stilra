@@ -11,7 +11,8 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use stilra_sys::{memory::PixelLease, pool::Pool};
+use stilra_sys::memory::PixelLease;
+use stilra_sys_dmabuf::pool::Pool;
 use wm_core::layout::Rect;
 
 /// Pixels per pool job, and per revocation check on the worker; smaller bands

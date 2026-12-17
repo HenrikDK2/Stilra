@@ -9,7 +9,7 @@
 use crate::Mac;
 use std::{io, net::IpAddr};
 use stilra_sys::event::Timer;
-use stilra_sys::netlink;
+use stilra_sys_net::netlink;
 
 /// `ATF_COM`: the kernel completed address resolution for this entry.
 const COMPLETE: u32 = 0x2;

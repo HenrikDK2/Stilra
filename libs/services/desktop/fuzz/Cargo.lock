@@ -207,6 +207,7 @@ dependencies = [
  "stilra-log",
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-proc",
 ]
 
 [[package]]
@@ -218,6 +219,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-file-uri"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-icons"
 version = "0.1.0"
 dependencies = [
@@ -227,6 +232,7 @@ dependencies = [
  "stilra-raster",
  "stilra-svg",
  "stilra-sys",
+ "stilra-sys-dmabuf",
 ]
 
 [[package]]
@@ -250,7 +256,9 @@ dependencies = [
 name = "stilra-os"
 version = "0.1.0"
 dependencies = [
+ "stilra-file-uri",
  "stilra-sys",
+ "stilra-sys-net",
 ]
 
 [[package]]
@@ -274,8 +282,29 @@ name = "stilra-sys"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-sys-dmabuf"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
+
+[[package]]
+name = "stilra-sys-net"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
+
+[[package]]
 name = "stilra-sys-pixels"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-sys-proc"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
 
 [[package]]
 name = "stilra-sys-profiling"
@@ -290,6 +319,8 @@ version = "0.1.0"
 dependencies = [
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-net",
+ "stilra-sys-proc",
  "stilra-sys-profiling",
 ]
 

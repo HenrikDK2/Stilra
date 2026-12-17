@@ -10,6 +10,7 @@ stilra-json.workspace = true
 stilra-network.workspace = true
 stilra-os.workspace = true
 stilra-sys.workspace = true
+stilra-sys-proc.workspace = true
 
 [lints]
 workspace = true

@@ -24,7 +24,8 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_v1 as dmabuf,
 };
 
-use stilra_sys::{dmabuf::Udmabuf, memory::OutputMemory};
+use stilra_sys::memory::OutputMemory;
+use stilra_sys_dmabuf::dmabuf::Udmabuf;
 
 use crate::capture_window as window;
 
@@ -200,9 +201,9 @@ fn allocate(
         // A held write fence from the flow (on stdout) keeps the buffer busy.
         if mode == "capture-dmabuf-fence" {
             let fence = std::io::stdout();
-            stilra_sys::dmabuf::import_sync_file(
+            stilra_sys_dmabuf::dmabuf::import_sync_file(
                 fd.as_fd(),
-                stilra_sys::dmabuf::Access::Write,
+                stilra_sys_dmabuf::dmabuf::Access::Write,
                 fence.as_fd(),
             )?;
         }

@@ -308,6 +308,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-file-uri"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-font"
 version = "0.1.0"
 dependencies = [
@@ -338,7 +342,9 @@ dependencies = [
 name = "stilra-os"
 version = "0.1.0"
 dependencies = [
+ "stilra-file-uri",
  "stilra-sys",
+ "stilra-sys-net",
 ]
 
 [[package]]
@@ -354,8 +360,22 @@ name = "stilra-sys"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-sys-net"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
+
+[[package]]
 name = "stilra-sys-pixels"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-sys-proc"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
 
 [[package]]
 name = "stilra-sys-profiling"
@@ -370,6 +390,8 @@ version = "0.1.0"
 dependencies = [
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-net",
+ "stilra-sys-proc",
  "stilra-sys-profiling",
 ]
 

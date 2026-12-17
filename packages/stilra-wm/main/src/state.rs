@@ -104,7 +104,7 @@ pub struct State {
     pub w: i32,
     pub h: i32,
     pub hdr_active: bool,
-    pub pixel_pool: Option<stilra_sys::pool::Pool>,
+    pub pixel_pool: Option<stilra_sys_dmabuf::pool::Pool>,
     pub(crate) idle: crate::session::idle::Idle,
     /// Renderer state: Vulkan device, colour pipeline, animations, effects.
     pub render: Renderer,

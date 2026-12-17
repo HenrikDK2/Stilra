@@ -9,7 +9,8 @@ use std::{
     },
     process::Command,
 };
-use stilra_sys::{dmabuf::sync_file_ready, eventfd::EventFd};
+use stilra_sys::eventfd::EventFd;
+use stilra_sys_dmabuf::dmabuf::sync_file_ready;
 use stilra_test::{HANG_TIMEOUT, Watchdog};
 
 #[test]

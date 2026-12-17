@@ -10,10 +10,8 @@ use crate::state::Surface;
 use std::os::fd::AsFd;
 use stilra_color::{YuvDecoder, YuvFormat, YuvImage};
 
-use stilra_sys::{
-    dmabuf::{self, Access, sync_end, sync_start},
-    memory::Mapping,
-};
+use stilra_sys::memory::Mapping;
+use stilra_sys_dmabuf::dmabuf::{self, Access, sync_end, sync_start};
 
 use wm_core::layout::Rect;
 

@@ -162,10 +162,10 @@ fn copy_keeps_user_attributes_and_acls_where_supported() {
     fs::write(&source, b"x").unwrap();
     let file = File::open(&source).unwrap();
     let user = std::ffi::OsStr::new("user.stilra");
-    let access = std::ffi::OsStr::new(stilra_sys::xattr::ACL_ACCESS);
-    let has_user = stilra_sys::xattr::set(&file, user, b"tag").is_ok();
+    let access = std::ffi::OsStr::new(stilra_sys_net::xattr::ACL_ACCESS);
+    let has_user = stilra_sys_net::xattr::set(&file, user, b"tag").is_ok();
     let blob = acl(&ENTRIES);
-    let has_acl = stilra_sys::xattr::set(&file, access, &blob).is_ok();
+    let has_acl = stilra_sys_net::xattr::set(&file, access, &blob).is_ok();
     if !has_user && !has_acl {
         eprintln!("skipped: no extended attributes here");
         return;
@@ -174,9 +174,9 @@ fn copy_keeps_user_attributes_and_acls_where_supported() {
     copy(&source, &destination, &CopyOptions::default(), &|_| Ok(())).unwrap();
     let copied = File::open(&destination).unwrap();
     if has_user {
-        assert_eq!(stilra_sys::xattr::get(&copied, user).unwrap(), b"tag");
+        assert_eq!(stilra_sys_net::xattr::get(&copied, user).unwrap(), b"tag");
     }
     if has_acl {
-        assert_eq!(stilra_sys::xattr::get(&copied, access).unwrap(), blob);
+        assert_eq!(stilra_sys_net::xattr::get(&copied, access).unwrap(), blob);
     }
 }

@@ -47,7 +47,7 @@ pub(super) fn release(driver: &str) -> (u64, u64) {
     }
 
     if dontneed {
-        stilra_sys::clean_maps::release(0, |path| {
+        stilra_sys_proc::clean_maps::release(0, |path| {
             path.rsplit('/')
                 .next()
                 .is_some_and(|name| name.starts_with("libLLVM"))

@@ -4,7 +4,7 @@ use super::shm_source::{ShmFailure, vk_errno};
 use super::{QuadPipelines, check};
 use std::io::Error;
 use std::ptr::{null, null_mut};
-use stilra_sys::shm_route::{Cause, Step};
+use stilra_sys_dmabuf::shm_route::{Cause, Step};
 
 /// `VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT`.
 const DEVICE_LOCAL: u32 = 0x1;

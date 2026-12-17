@@ -51,7 +51,7 @@ pub(crate) fn run<T>(
     let tool = command.get_program().to_string_lossy().into_owned();
     command.stdin(input.try_clone().map_err(|error| error.to_string())?);
     let (status, value, diagnostics) =
-        stilra_sys::process_output::read_until(command, until, |stdout| {
+        stilra_sys_proc::process_output::read_until(command, until, |stdout| {
             consume(stdout)?.ok_or_else(|| io::ErrorKind::FileTooLarge.into())
         })
         .map_err(|error| match error.kind() {

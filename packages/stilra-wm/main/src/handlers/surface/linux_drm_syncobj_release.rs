@@ -5,7 +5,7 @@ use crate::state::State;
 
 use std::os::fd::AsFd;
 
-use stilra_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
+use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 /// Release points whose buffer wm may still read.

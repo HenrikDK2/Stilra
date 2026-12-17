@@ -18,7 +18,7 @@ use std::{
     sync::Arc,
 };
 
-use stilra_sys::dmabuf;
+use stilra_sys_dmabuf::dmabuf;
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;

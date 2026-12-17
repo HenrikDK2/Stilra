@@ -92,7 +92,7 @@ fn missing_pages() -> io::Error {
 pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
     let refuse = |reason| io::Error::new(io::ErrorKind::InvalidInput, reason);
 
-    if crate::memory::file_system(pool).map_err(|e| tag(e, Step::Populated))? != TMPFS_MAGIC {
+    if stilra_sys::memory::file_system(pool).map_err(|e| tag(e, Step::Populated))? != TMPFS_MAGIC {
         return Err(refuse("pool is not a shmem file"));
     }
 
@@ -144,10 +144,10 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::populated;
-    use crate::memory::anonymous_file;
     use std::io::{Seek, SeekFrom};
     use std::os::fd::{AsFd, AsRawFd, FromRawFd};
     use std::os::unix::fs::FileExt;
+    use stilra_sys::memory::anonymous_file;
 
     const FALLOC_FL_KEEP_SIZE: i32 = 1;
     const FALLOC_FL_PUNCH_HOLE: i32 = 2;

@@ -7,7 +7,7 @@ use std::{
     },
 };
 
-use stilra_sys::process_output::ProcessOutput;
+use stilra_sys_proc::process_output::ProcessOutput;
 
 /// Worker counters read by the progress sheet while it is visible.
 #[derive(Default)]

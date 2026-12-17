@@ -10,8 +10,8 @@ use super::protocols_client::{Probe, map_window};
 use super::*;
 use std::io::BufRead;
 use std::os::fd::AsFd;
-use stilra_sys::dmabuf::Udmabuf;
 use stilra_sys::memory::OutputMemory;
+use stilra_sys_dmabuf::dmabuf::Udmabuf;
 use stilra_wlclient::noop_core;
 use wayland_client::Proxy;
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{

@@ -15,10 +15,8 @@ use std::{
     },
 };
 
-use stilra_sys::{
-    dmabuf::{self, Udmabuf},
-    shared_mapping::SharedMapping,
-};
+use stilra_sys::shared_mapping::SharedMapping;
+use stilra_sys_dmabuf::dmabuf::{self, Udmabuf};
 
 use wm_core::layout::Rect;
 

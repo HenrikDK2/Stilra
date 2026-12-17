@@ -5,7 +5,7 @@ use std::io::{Error, Result};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
-use stilra_sys::dmabuf::{Access, export_sync_file, import_sync_file};
+use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, import_sync_file};
 
 mod constants;
 use super::constants::*;
@@ -71,7 +71,7 @@ impl Copy {
     /// Keep only the host destination for the next submission. Pending copies
     /// retain all resources until their fence completes.
     pub fn recycle(mut self) -> Option<HostBuffer> {
-        if !stilra_sys::dmabuf::sync_file_ready(self.completion()).ok()? {
+        if !stilra_sys_dmabuf::dmabuf::sync_file_ready(self.completion()).ok()? {
             return None;
         }
 
@@ -97,7 +97,7 @@ impl Copy {
 
     /// Returns None while pending. The device never writes the destination again.
     pub fn pixels(&self) -> Result<Option<&[u8]>> {
-        if !stilra_sys::dmabuf::sync_file_ready(self.completion())? {
+        if !stilra_sys_dmabuf::dmabuf::sync_file_ready(self.completion())? {
             return Ok(None);
         }
 

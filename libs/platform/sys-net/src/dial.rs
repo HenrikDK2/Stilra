@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use crate::syscall::check;
+use stilra_sys::syscall::check;
 
 const AF_INET: i32 = 2;
 const AF_INET6: i32 = 10;
