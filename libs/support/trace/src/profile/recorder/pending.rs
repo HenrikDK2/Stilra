@@ -1,10 +1,14 @@
 //! A recording whose expensive half runs off the control thread.
+use super::lane::Frozen;
 use super::{
     CONTROL, Lane, PRODUCER, Producer, RINGS, Sample, Snapshot, UNREGISTERED_DROPS, enabled,
     visit_lanes, with_local,
 };
 
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering::Relaxed},
+};
 use stilra_sys::time::monotonic_ns;
 
 /// A recording whose expensive half (copying the shared lanes and sorting) is still to run.
@@ -22,6 +26,8 @@ enum PendingState {
     /// Recording was live: local lanes copied, shared lanes still to read.
     Live {
         samples: Vec<Sample>,
+        /// Private-lane events moved out of the lanes at the dump, filtered on finish.
+        frozen: Vec<Arc<Frozen>>,
         // Whole-lane copies are filtered on the dump thread. Intervals
         // backfilled after this prefix belong even outside the window.
         unfiltered: usize,
@@ -74,6 +80,7 @@ impl Pending {
             PendingState::Stopped { snapshot, cutoff } => snapshot.since(cutoff),
             PendingState::Live {
                 mut samples,
+                frozen,
                 unfiltered,
                 started_ns,
                 ended_ns,
@@ -90,24 +97,22 @@ impl Pending {
                 let shared = RINGS.get().into_iter().flatten();
                 // Reserve the observed shared tail together. A producer may finish
                 // an older span meanwhile, so each locked append still checks space.
+                let kept = |at: u64| window.contains(&at);
                 samples.reserve_exact(
                     shared
                         .clone()
-                        .map(|ring| {
-                            ring.samples
-                                .lock()
-                                .unwrap()
-                                .samples
-                                .iter()
-                                .filter(|sample| window.contains(&sample.timestamp_ns))
-                                .count()
-                        })
+                        .map(|ring| ring.samples.lock().unwrap().samples.count_where(kept))
+                        .chain(frozen.iter().map(|chunk| chunk.count_where(kept)))
                         .sum(),
                 );
 
+                for chunk in &frozen {
+                    chunk.append_window(&mut samples, &window);
+                }
+
                 for ring in shared {
                     let lane = ring.samples.lock().unwrap();
-                    append_window(&mut samples, &lane.samples, &window);
+                    lane.samples.append_window(&mut samples, &window);
                 }
 
                 super::session::append_to(&mut samples, &window);
@@ -202,6 +207,7 @@ fn take_private(lanes: &mut [Lane], window: std::ops::Range<u64>) -> Vec<Sample>
 
     for lane in lanes {
         let mut events = lane.samples.take_vec();
+        lane.drain_frozen(&mut events);
         if samples.is_empty() {
             samples = events;
         } else {
@@ -232,37 +238,17 @@ pub(super) fn append_window(
 }
 
 fn copy_private(lanes: &[Lane], window: &std::ops::Range<u64>, defer_filter: bool) -> Vec<Sample> {
-    let mut runs = Vec::with_capacity(lanes.len());
-
-    for lane in lanes {
-        if defer_filter {
-            runs.push(&*lane.samples);
-            continue;
-        }
-
-        let mut tail = &*lane.samples;
-        while let Some(start) = tail
-            .iter()
-            .position(|sample| window.contains(&sample.timestamp_ns))
-        {
-            tail = &tail[start..];
-            let end = tail
-                .iter()
-                .position(|sample| !window.contains(&sample.timestamp_ns))
-                .unwrap_or(tail.len());
-            let (run, rest) = tail.split_at(end);
-            runs.push(run);
-            tail = rest;
-        }
-    }
+    let kept = |at: u64| defer_filter || window.contains(&at);
 
     // A cutoff just after recording began still copies almost the entire ring.
     // Bound that allocation too, and leave one slot for the dump's own interval.
-    // Keep retained runs so a short tail does not scan the discarded prefix twice.
-    let count = runs.iter().map(|run| run.len()).sum::<usize>();
+    let count = lanes
+        .iter()
+        .map(|lane| lane.samples.count_where(kept))
+        .sum::<usize>();
     let mut samples = Vec::with_capacity(count + 1);
-    for run in runs {
-        samples.extend_from_slice(run);
+    for lane in lanes {
+        lane.samples.append_where(&mut samples, kept);
     }
 
     samples
@@ -273,6 +259,7 @@ pub(super) fn collect_local(started_ns: u64, defer_filter: bool) -> Pending {
     let mut samples = Vec::new();
     let mut overwritten = 0usize;
     let mut unfiltered = 0;
+    let mut frozen = Vec::new();
 
     with_local(|lanes| {
         if !enabled() {
@@ -280,7 +267,18 @@ pub(super) fn collect_local(started_ns: u64, defer_filter: bool) -> Pending {
             return;
         }
 
-        let lanes = lanes.borrow();
+        let mut lanes = lanes.borrow_mut();
+        // opt-switch: owner=lead since=2026-12-17
+        if stilra_sys::opt!("profile-dump-freeze") {
+            stilra_sys::opt_active!("profile-dump-freeze");
+            // The lanes' events move into shared chunks the worker reads; nothing is copied here.
+            lanes.iter_mut().for_each(|lane| _ = lane.freeze());
+        }
+
+        frozen = lanes
+            .iter()
+            .flat_map(|lane| lane.frozen.iter().cloned())
+            .collect();
         samples = copy_private(&*lanes, &(started_ns..ended_ns), defer_filter);
         if defer_filter {
             unfiltered = samples.len();
@@ -292,6 +290,7 @@ pub(super) fn collect_local(started_ns: u64, defer_filter: bool) -> Pending {
         _reader: ReadsRings::new(),
         state: PendingState::Live {
             samples,
+            frozen,
             unfiltered,
             started_ns,
             ended_ns,

@@ -9,10 +9,14 @@ use std::sync::{
 use std::thread::{self, ThreadId};
 use stilra_sys::time::monotonic_ns;
 
+mod bytes;
 mod lane;
+mod packed;
 mod pending;
 mod session;
 
+use bytes::live_ring_bytes;
+pub(super) use bytes::ring_bytes;
 pub use pending::{Pending, snapshot_deferred, snapshot_since_deferred};
 pub use session::{
     link_segments as link_session_segments, set_max_bytes as set_session_max_bytes,
@@ -20,8 +24,7 @@ pub use session::{
 };
 
 const LANES: usize = 16;
-/// Storage is acquired as events arrive, so an idle ring costs nothing; 128 MiB holds a 10 s
-/// capture at ~130k events/s (about 96 B per `Sample`).
+/// Storage is acquired as events arrive; 128 MiB holds a 10 s capture at ~130k events/s.
 const DEFAULT_RING_MIB: usize = 128;
 /// Processes without a registered control thread (everything but the wm) record far less.
 const OTHER_RING_MIB: usize = 16;
@@ -86,7 +89,7 @@ impl Drop for SharedProducer {
 
 enum Producer {
     Local {
-        lanes: RefCell<[Lane; 2]>,
+        lanes: Box<RefCell<[Lane; 2]>>,
         thread: usize,
         priority: Priority,
     },
@@ -120,7 +123,7 @@ fn with_local(visit: impl FnOnce(&RefCell<[Lane; 2]>)) {
         assert_eq!(owner, thread::current().id());
         PRODUCER.with(|slot| {
             let producer = slot.get_or_init(|| Producer::Local {
-                lanes: RefCell::new([lane(slots() / 4), lane(slots() / 2)]),
+                lanes: Box::new(RefCell::new([lane(slots() / 4), lane(slots() / 2)])),
                 thread: NEXT_THREAD.fetch_add(1, Relaxed),
                 priority,
             });
@@ -291,30 +294,6 @@ fn visit_lanes(mut visit: impl FnMut(&Lane)) {
         let lane = ring.samples.lock().unwrap();
         visit(&lane);
     }
-}
-
-/// Bytes the lanes may grow to, bytes allocated so far and bytes holding events.
-pub(super) fn ring_bytes() -> (usize, usize, usize) {
-    if !enabled()
-        && let Some(rings) = CONTROL.lock().unwrap().stopped_rings
-    {
-        return rings;
-    }
-
-    live_ring_bytes()
-}
-
-fn live_ring_bytes() -> (usize, usize, usize) {
-    let mut reserved = 0;
-    let mut resident = 0;
-    let mut occupied = 0;
-    visit_lanes(|lane| {
-        reserved += lane.cap * size_of::<Sample>();
-        resident += lane.samples.resident_slots() * size_of::<Sample>();
-        occupied += lane.samples.len() * size_of::<Sample>();
-    });
-
-    (reserved, resident, occupied)
 }
 
 fn collect(started_ns: u64) -> Snapshot {

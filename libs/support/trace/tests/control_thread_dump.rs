@@ -63,7 +63,8 @@ fn deferred_dump_renders_off_the_control_thread() {
     assert_eq!(profile::ring_bytes(), (reserved, 0, 0));
     stilra_trace::instant!("restart");
     assert_eq!(events(&profile::stop()), ["restart"]);
-    assert_eq!(profile::ring_bytes().2, size_of::<profile::Sample>());
+    // One event, stored packed or not.
+    assert!((1..=size_of::<profile::Sample>()).contains(&profile::ring_bytes().2));
     assert_eq!(events(&stopped), events(&deferred));
 
     profile::start();
