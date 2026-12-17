@@ -34,6 +34,12 @@ impl Selection {
                 EARLY.with_borrow_mut(|early| *early = Some((node, device)));
                 Some(outcome)
             }
+            Err(error) if node != 0 => {
+                // `Selection::open` retries the GPU and reports its failure as the warning
+                // that it composes on lavapipe.
+                stilra_log::info!("renderer", node = node, "early Vulkan open failed: {error}");
+                None
+            }
             Err(error) => {
                 stilra_log::warn!("renderer", node = node, "early Vulkan open failed: {error}");
                 None
