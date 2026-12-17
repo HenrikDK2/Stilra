@@ -113,12 +113,12 @@ fn write_png(path: &Path, image: &Image) {
     fs::write(path, png).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use stilra_test::Sandbox;
 
-    #[test]
+    #[stilra_unit::test]
     fn exact_match_retains_evidence() {
         let root = Sandbox::new("pixels");
         let pixel = [1, 2, 3, 4];
@@ -140,7 +140,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn count_pixels_and_mark_alpha_only_change() {
         let root = Sandbox::new("pixels");
         let mut actual = [0; 24];
@@ -163,25 +163,25 @@ mod tests {
         assert_eq!(&image.pixels[4..], &[0xffff00ff; 2]);
     }
 
-    #[test]
+    #[stilra_unit::test]
     #[should_panic(expected = "changed pixels: 1")]
     fn one_byte_is_enough() {
         compare("blue", 1, 1, &[0; 4], &[1, 0, 0, 0], None);
     }
 
-    #[test]
+    #[stilra_unit::test]
     #[should_panic(expected = "actual BGRA length")]
     fn truncated_frame() {
         compare("short", 1, 1, &[0; 4], &[0; 3], None);
     }
 
-    #[test]
+    #[stilra_unit::test]
     #[should_panic(expected = "nonempty BGRA")]
     fn empty_frame() {
         compare("empty", 0, 1, &[], &[], None);
     }
 
-    #[test]
+    #[stilra_unit::test]
     #[should_panic(expected = "create ")]
     fn missing_evidence_fails_even_for_equal_frames() {
         let root = Sandbox::new("pixels");

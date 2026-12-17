@@ -161,17 +161,17 @@ impl RowHistory {
         diff.bands
     }
 
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn epoch(&self) -> u32 {
         self.epoch
     }
 
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn seed(&mut self, hashes: Vec<u64>) {
         self.hashes = hashes;
         self.advance();
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;

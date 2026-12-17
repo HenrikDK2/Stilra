@@ -2,7 +2,7 @@ use super::PassHarness;
 use crate::testing::Client;
 use wm_core::layout::Rect;
 
-#[test]
+#[stilra_unit::test]
 fn activating_visible_tiles_damages_marks_but_raising_floats_repaints_content() {
     let (mut harness, socket) = PassHarness::new(false);
     let mut client = Client::connect(socket).unwrap();

@@ -81,6 +81,6 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "recovery_tests.rs"]
 mod tests;

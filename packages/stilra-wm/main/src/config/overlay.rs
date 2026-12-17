@@ -163,7 +163,7 @@ fn readable_header(header: &str) -> (String, Option<&str>) {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
@@ -181,7 +181,7 @@ mod tests {
         )
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn config_error_banner_draws_text_in_the_banner_colors() {
         let theme = Theme::default();
         let banner = Banner::new(1920, 1080, &[ERROR.to_owned()], &theme);
@@ -203,7 +203,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn config_error_banner_stays_visible_without_fonts() {
         let theme = Theme::default();
         let text =
@@ -219,7 +219,7 @@ mod tests {
         assert!(background > 2000, "background {background}");
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn config_error_banner_survives_tiny_and_many_errors() {
         let theme = Theme::default();
         let many = vec![ERROR.to_owned(); 20];

@@ -49,11 +49,11 @@ fn on_battery_in(supplies: &Path) -> bool {
     has_battery
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn peripheral_and_absent_batteries_do_not_shorten_desktop_idle() {
         let supplies = stilra_test::Sandbox::new("idle-supplies");
         let mouse = supplies.create_dir("hidpp_battery_0");
@@ -70,7 +70,7 @@ mod tests {
         assert!(on_battery_in(supplies.path()));
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn idle_uses_available_system_batteries_when_mains_is_offline() {
         let supplies = stilra_test::Sandbox::new("idle-mixed");
         let primary = supplies.create_dir("BAT0");

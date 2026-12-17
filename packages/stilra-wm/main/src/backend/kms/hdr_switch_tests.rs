@@ -55,7 +55,7 @@ fn configured(state: &mut State) {
     kms::Options::default().start_color(state, None, "kms");
 }
 
-#[test]
+#[stilra_unit::test]
 fn replacement_must_keep_the_active_connector_and_crtc() {
     let active = (12, 7);
     assert!(same_output(active, active).is_ok());
@@ -64,7 +64,7 @@ fn replacement_must_keep_the_active_connector_and_crtc() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_preparation_refusal_preserves_the_active_owner_planes_color_and_readiness() {
     let reason = "preparation rejected";
     let (_display, mut state, _client) = kms::cursor_state();
@@ -116,7 +116,7 @@ fn a_preparation_refusal_preserves_the_active_owner_planes_color_and_readiness()
     assert_eq!(poll.try_wait().unwrap(), Some(kms::INPUT_TOKEN_BASE));
 }
 
-#[test]
+#[stilra_unit::test]
 fn failed_final_disarm_keeps_the_session_and_success_installs_without_reopening_inputs() {
     let (_display, mut state, _client) = kms::cursor_state();
     let poll = Poll::new().unwrap();

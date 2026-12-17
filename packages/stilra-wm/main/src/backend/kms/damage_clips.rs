@@ -124,7 +124,7 @@ impl Clips {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
@@ -132,7 +132,7 @@ mod tests {
         i32::from_ne_bytes(bytes[index * 4..index * 4 + 4].try_into().unwrap())
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn partial_damage_encodes_corner_pairs() {
         let bounds = Rect::new(0, 0, 100, 50);
         let bytes = encode(&[Rect::new(10, 5, 20, 8)], bounds).unwrap();
@@ -141,7 +141,7 @@ mod tests {
         assert_eq!([0, 1, 2, 3].map(|i| word(&bytes, i)), [10, 5, 30, 13]);
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn full_empty_and_many_rects_send_no_clips() {
         let bounds = Rect::new(0, 0, 100, 50);
 

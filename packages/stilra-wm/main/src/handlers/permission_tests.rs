@@ -111,7 +111,7 @@ mod virtual_input {
     };
     noop_core!(Probe: KeyboardManager, Keyboard, PointerManager, Pointer, LockManager, Lock);
 
-    #[test]
+    #[stilra_unit::test]
     fn dropping_virtual_modifiers_uses_current_physical_keys() {
         for initially_held in [true, false] {
             let mut seat = TestSeat::new("virtual-input");
@@ -133,7 +133,7 @@ mod virtual_input {
         }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn revocation_releases_held_virtual_buttons_and_modifiers() {
         use wayland_client::protocol::wl_pointer::ButtonState;
         let mut seat = TestSeat::new("virtual-input");
@@ -158,7 +158,7 @@ mod virtual_input {
         assert!(!seat.state.idle.input_seen);
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn virtual_input_defaults_to_hidden_and_rechecks_held_objects() {
         let ordinary = TestSeat::new("");
         assert!(

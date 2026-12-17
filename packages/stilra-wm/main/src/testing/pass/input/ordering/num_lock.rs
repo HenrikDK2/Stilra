@@ -10,7 +10,7 @@ fn backend(fixture: &mut Fixture, down: bool, led: Option<bool>) {
     fixture.pump();
 }
 
-#[test]
+#[stilra_unit::test]
 fn backend_num_lock_result_follows_the_key_that_changed_it() {
     let mut fixture = Fixture::new();
     events(&mut fixture, 0);
@@ -31,7 +31,7 @@ fn backend_num_lock_result_follows_the_key_that_changed_it() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn queued_num_lock_preserves_its_pre_key_context() {
     let mut fixture = Fixture::new();
     xwayland::pending(&mut fixture);
@@ -53,7 +53,7 @@ fn queued_num_lock_preserves_its_pre_key_context() {
     assert_eq!(mask, NUM_LOCK);
 }
 
-#[test]
+#[stilra_unit::test]
 fn coalesced_led_result_publishes_without_a_key_but_rejected_input_does_not() {
     let mut fixture = Fixture::new();
     let keyboard = fixture.keyboard(0);
@@ -76,7 +76,7 @@ fn coalesced_led_result_publishes_without_a_key_but_rejected_input_does_not() {
     assert_eq!(fixture.harness.state.seat.mods, NUM_LOCK);
 }
 
-#[test]
+#[stilra_unit::test]
 fn standalone_num_lock_notification_is_immediate_during_a_focus_ticket() {
     let mut fixture = Fixture::new();
     xwayland::pending(&mut fixture);

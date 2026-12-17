@@ -18,7 +18,7 @@ fn grabbed(fixture: &mut Fixture, client: usize) -> Vec<Wire> {
     std::mem::take(&mut fixture.peer(client).probe.grab_events)
 }
 
-#[test]
+#[stilra_unit::test]
 fn direct_modifier_edges_precede_their_resulting_masks() {
     let mut fixture = Fixture::new();
     events(&mut fixture, 0);
@@ -35,7 +35,7 @@ fn direct_modifier_edges_precede_their_resulting_masks() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn caps_lock_press_precedes_its_toggle_and_release_does_not_toggle() {
     let mut fixture = Fixture::new();
     events(&mut fixture, 0);
@@ -47,7 +47,7 @@ fn caps_lock_press_precedes_its_toggle_and_release_does_not_toggle() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn ordinary_virtual_and_physical_modifiers_coalesce_in_wire_order() {
     for physical_up_first in [false, true] {
         let mut fixture = Fixture::new();
@@ -80,7 +80,7 @@ fn ordinary_virtual_and_physical_modifiers_coalesce_in_wire_order() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn standalone_virtual_modifiers_publish_without_waiting_for_a_key() {
     let mut fixture = Fixture::new();
     let keyboard = fixture.keyboard(0);
@@ -91,7 +91,7 @@ fn standalone_virtual_modifiers_publish_without_waiting_for_a_key() {
     assert!(fixture.keys(0).is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn focus_enter_keeps_its_immediate_modifier_synchronization() {
     let mut fixture = Fixture::new();
     let other = fixture.add_peer();
@@ -105,7 +105,7 @@ fn focus_enter_keeps_its_immediate_modifier_synchronization() {
     assert_eq!(events(&mut fixture, other), [Modifiers(CLEAR)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn consumed_modifier_binding_still_uses_post_state_and_publishes_it() {
     for pending in [false, true] {
         let mut fixture = Fixture::new();

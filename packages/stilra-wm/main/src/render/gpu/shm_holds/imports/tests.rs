@@ -110,7 +110,7 @@ impl Rig {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn each_buffer_has_its_own_state_from_first_sight_to_import() {
     let mut rig = Rig::new(1);
     let (first, second) = (rig.buffer(0), rig.buffer(0));
@@ -152,7 +152,7 @@ fn each_buffer_has_its_own_state_from_first_sight_to_import() {
     assert_eq!(rig.imports.slots.len(), 2);
 }
 
-#[test]
+#[stilra_unit::test]
 fn forget_drops_the_slot_and_the_clients_charge() {
     let mut rig = Rig::new(1);
     let mut kept = Vec::new();
@@ -180,7 +180,7 @@ fn forget_drops_the_slot_and_the_clients_charge() {
     assert_eq!(rig.imports.slots.len(), 63);
 }
 
-#[test]
+#[stilra_unit::test]
 fn buffers_created_and_destroyed_leave_nothing_behind() {
     let mut rig = Rig::new(1);
 
@@ -204,7 +204,7 @@ fn buffers_created_and_destroyed_leave_nothing_behind() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_hard_failure_refuses_the_buffer_for_good() {
     let mut rig = Rig::new(1);
     let buffer = rig.buffer(0);
@@ -224,7 +224,7 @@ fn a_hard_failure_refuses_the_buffer_for_good() {
     assert_eq!(rig.imports.cause, Cause::new(Step::Allocate, 22));
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_transient_failure_waits_longer_after_each_failure_then_recovers() {
     let mut rig = Rig::new(1);
     let buffer = rig.buffer(0);
@@ -260,7 +260,7 @@ fn a_transient_failure_waits_longer_after_each_failure_then_recovers() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_transient_device_failure_latches_for_every_client_until_it_passes() {
     let mut rig = Rig::new(2);
     let (a, b) = (rig.buffer(0), rig.buffer(1));
@@ -278,7 +278,7 @@ fn a_transient_device_failure_latches_for_every_client_until_it_passes() {
     assert_eq!(rig.import(&b, latch::RETRY_NS + MS), Ok((2, 0)));
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_permanent_device_failure_latches_for_good() {
     let mut rig = Rig::new(2);
     let (a, b) = (rig.buffer(0), rig.buffer(1));
@@ -294,7 +294,7 @@ fn a_permanent_device_failure_latches_for_good() {
 
 /// Client A's buffers fail at every per-buffer step, with every errno, again and again;
 /// client B's first import still goes through the whole way.
-#[test]
+#[stilra_unit::test]
 fn one_clients_failures_never_block_another_client() {
     let mut rig = Rig::new(2);
     let mut now = 0;

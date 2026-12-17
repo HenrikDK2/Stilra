@@ -24,7 +24,7 @@ fn counts(wire: &Wire) -> (usize, usize, usize, usize) {
     )
 }
 
-#[test]
+#[stilra_unit::test]
 fn older_completed_prefix_and_newer_inflight_frame_survive_a_hide() {
     for independent in [false, true] {
         let mut wire = Wire::new();

@@ -79,7 +79,7 @@ fn receiver(version: u32) -> (TestSeat, Pointer) {
     (seat, source)
 }
 
-#[test]
+#[stilra_unit::test]
 fn discrete_scroll_pairs_axis_for_every_pointer_version() {
     let axis = Axis::VerticalScroll;
     for version in [1, 5, 8] {
@@ -103,7 +103,7 @@ fn discrete_scroll_pairs_axis_for_every_pointer_version() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn zero_discrete_scroll_keeps_axis_without_zero_steps() {
     let axis = Axis::HorizontalScroll;
     for version in [5, 8] {
@@ -119,7 +119,7 @@ fn zero_discrete_scroll_keeps_axis_without_zero_steps() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn large_discrete_scroll_preserves_direction_and_axis() {
     let axis = Axis::VerticalScroll;
     for (steps, value) in [(i32::MIN, -25.), (i32::MAX, 25.)] {

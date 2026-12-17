@@ -23,7 +23,7 @@ fn destroy(display: &Display<State>, imports: &mut Imports, buffer: &WlBuffer) {
     imports.destroyed(buffer);
 }
 
-#[test]
+#[stilra_unit::test]
 fn unused_dead_imports_are_released_without_composition() {
     let (display, state, _client) = crate::backend::kms::cursor_state();
     let buffer = buffer(&display, &state, 1);
@@ -41,7 +41,7 @@ fn unused_dead_imports_are_released_without_composition() {
     assert!(imports.destroyed.is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn destroyed_current_and_pending_attachments_outlive_protocol_objects() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let buffer = buffer(&display, &state, 1);
@@ -68,7 +68,7 @@ fn destroyed_current_and_pending_attachments_outlive_protocol_objects() {
     assert!(imports.destroyed.is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_destroyed_queued_attachment_keeps_its_accepted_import_until_retired() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let buffer = buffer(&display, &state, 1);

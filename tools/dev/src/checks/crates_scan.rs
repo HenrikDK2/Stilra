@@ -15,6 +15,10 @@ const UNSAFE_FILES: &[(&str, &str)] = &[
         "test sets the environment before threads start",
     ),
     (
+        "libs/support/unit-macros/src/lib.rs",
+        "unit tests register through `.init_array` (`link_section`), as a libtest harness lists them",
+    ),
+    (
         "tools/launcher/src/sys.rs",
         "rustc-only launcher declares access, openat and unlinkat itself",
     ),

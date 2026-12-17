@@ -163,6 +163,8 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/support/trace/src/profile/resources", MEMORY),
     ("libs/support/trace/src/profile/resources.rs", MEMORY),
     ("libs/support/test", TESTING),
+    ("libs/support/unit", TESTING),
+    ("libs/support/unit-macros", TESTING),
     ("libs/support/fakes", TESTING),
     ("libs/support/journey", TESTING),
     ("libs/support/journey-boot", TESTING),

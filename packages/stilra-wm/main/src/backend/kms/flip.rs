@@ -72,7 +72,7 @@ pub(super) fn rejected(state: &crate::State, error: io::Error) -> Box<dyn std::e
     format!("KMS page flip {seq} rejected ({error})").into()
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
@@ -80,7 +80,7 @@ mod tests {
         io::Error::from_raw_os_error(frame_trace::EBUSY)
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn busy_flip_keeps_the_same_event_and_retries_only_once() {
         let mut retry = Retry::default();
         let mut mode = FlipMode::Vsync;
@@ -103,7 +103,7 @@ mod tests {
         assert_eq!(attempts, [(drm::PAGE_FLIP_EVENT | drm::NONBLOCK, 37); 2]);
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn persistent_busy_and_non_busy_failures_stay_fatal() {
         let mut retry = Retry::default();
         let mut mode = FlipMode::Vsync;
@@ -125,7 +125,7 @@ mod tests {
         assert!(!retry.pending());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn paused_display_cancels_busy_draw_even_if_timer_is_due() {
         let mut retry = Retry::default();
         let mut mode = FlipMode::Vsync;
@@ -138,7 +138,7 @@ mod tests {
         assert!(retry.ready(super::super::Phase::Active, false));
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn redraw_uses_current_frame_after_a_lock_transition() {
         let mut retry = Retry::default();
         let mut mode = FlipMode::Vsync;
@@ -159,7 +159,7 @@ mod tests {
         assert!(!retry.pending());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn busy_async_flip_falls_back_without_disabling_tearing() {
         let mut retry = Retry::default();
         let mut mode = FlipMode::Async;

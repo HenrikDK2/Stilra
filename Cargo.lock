@@ -1423,6 +1423,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-unit"
+version = "0.1.0"
+dependencies = [
+ "stilra-unit-macros",
+]
+
+[[package]]
+name = "stilra-unit-macros"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-upower"
 version = "0.1.0"
 dependencies = [
@@ -1498,6 +1509,7 @@ dependencies = [
  "stilra-time",
  "stilra-trace",
  "stilra-ui-core",
+ "stilra-unit",
  "stilra-wlclient",
  "stilra-wm",
  "stilra-x11",

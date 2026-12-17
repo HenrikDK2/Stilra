@@ -38,9 +38,9 @@ pub(crate) fn report() -> std::io::Result<bool> {
     Ok(true)
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
-    #[test]
+    #[stilra_unit::test]
     fn only_the_greeter_flag_selects_protection() {
         assert!(super::greeter([
             "--backend",

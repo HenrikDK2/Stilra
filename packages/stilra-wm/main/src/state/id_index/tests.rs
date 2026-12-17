@@ -1,6 +1,6 @@
 use super::{IdIndex, IdLookups};
 
-#[test]
+#[stilra_unit::test]
 fn lookups_agree_with_a_front_to_back_scan() {
     let (_display, state, _connection) = crate::testing::pass::subsurface::pair();
     let surfaces = &state.surfaces;

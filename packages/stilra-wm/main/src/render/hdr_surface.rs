@@ -1,6 +1,6 @@
 #[path = "hdr_gpu.rs"]
 mod gpu;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "hdr_gpu_tests.rs"]
 mod gpu_tests;
 #[path = "hdr_mirror.rs"]

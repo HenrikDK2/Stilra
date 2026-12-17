@@ -16,7 +16,7 @@ Files R1 layout 2 centers confirmations; headings move dialogs.
 
 Files R4 manages shares, share-only accounts via worker-side admin approval. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
 
-Login/unlock fades 300/260 ms; disclosures reverse in 100 ms; Dashboard, Task Manager unchanged.
+Login/unlock fades 300/260 ms; disclosures reverse in 100 ms.
 
 [Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases; keeps its frame.
 
@@ -28,7 +28,7 @@ Files startup marks, fused listing, upload bench; tests use the [result cache](t
 
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM. Scroll copies: `damage_surface/scroll.rs`.
 
-Typed executable lookup, openers; D-Bus bounded; releases share a snapshot.
+Typed executable lookup, openers; bounded D-Bus; shared release snapshot.
 
 UI core, sys split.
 
@@ -44,7 +44,7 @@ ZeroTier clips blur, sleeps closed; Rust imports directories.
 
 Apps share clipboard readiness, key symbols, menu sizing, config traversal.
 
-Smoke tests: compiled catalogs; fakes replace syncobj, flips; Nix checks components against Cargo.
+Smoke tests: compiled catalogs; fakes replace syncobj, flips; Nix checks components.
 
 WM row history tracks generations, retries; delayed comparisons need full copies; negative coordinates keep rounding.
 
@@ -56,7 +56,7 @@ Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
 Upload profiles keep mixed routes; Settings defer MCP schemas.
 
-Hardening: fuzz targets, cargo-deny, sanitizers ([hardening](hardening.md)).
+Hardening: fuzzing, cargo-deny, sanitizers ([hardening](hardening.md)).
 
 Nix inventory lists `stilra-vmtest`; `stilra-bench` takes `stilra-fixtures` via workspace.
 
@@ -67,3 +67,5 @@ Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Bat
 Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simulated-display); `ux` feeds input-to-photon, pacing. Hardware-only: `overlay-translucent-blend`, `vrr-cursor-only`; rest in techniques.toml.
 
 KMS `--dry-run` needs VT. `wm-flow-client`, lint.
+
+WM unit tests build once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s.

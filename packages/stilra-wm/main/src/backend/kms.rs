@@ -41,7 +41,7 @@ pub(crate) use start::{Start, dry_run};
 use std::{cell::RefCell, io, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
 use stilra_sys_display::{drm, evdev};
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(crate) use timing::tests::cursor_state;
 
 pub(crate) use dumb_gauge::{DUMB_BYTES, DUMB_PAINTED_BYTES};

@@ -47,5 +47,5 @@ impl IdLookups {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;

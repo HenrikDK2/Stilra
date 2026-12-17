@@ -143,11 +143,11 @@ impl<K: Hash + Eq + Clone> Drop for BufferLease<K> {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn pool_count_is_capped_per_client_and_released() {
         let budget = Arc::new(Budget::<u32>::default());
         let held: Vec<_> = (0..MAX_POOLS)
@@ -160,7 +160,7 @@ mod tests {
         assert!(budget.pool(&1, 1).is_some());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn mapped_bytes_are_capped_and_overflow_safe() {
         let budget = Arc::new(Budget::<u32>::default());
         let fd = budget.pool(&1, 1).unwrap();
@@ -172,7 +172,7 @@ mod tests {
         assert!(fd.map(1).is_some());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn buffers_keep_pool_and_mapping_charged_after_pool_destroy() {
         let budget = Arc::new(Budget::<u32>::default());
         let mut buffers = Vec::new();
@@ -189,7 +189,7 @@ mod tests {
         assert!(budget.pool(&1, 1).is_some());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn live_buffers_are_capped() {
         let budget = Arc::new(Budget::<u32>::default());
         let map = budget.pool(&1, 1).unwrap().map(4096).unwrap();
@@ -200,7 +200,7 @@ mod tests {
         assert!(map.buffer().is_some());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn grown_pool_fits_once_the_old_mapping_is_released() {
         let budget = Arc::new(Budget::<u32>::default());
         let fd = budget.pool(&1, 1).unwrap();
@@ -212,7 +212,7 @@ mod tests {
         assert!(map.is_some());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn repeated_growth_is_not_capped_by_a_lifetime_count() {
         let budget = Arc::new(Budget::<u32>::default());
         let fd = budget.pool(&1, 1).unwrap();
@@ -226,7 +226,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn shared_clients_get_a_larger_quota() {
         let budget = Arc::new(Budget::<u32>::default());
         let fd = budget.pool(&1, SHARED_QUOTA).unwrap();

@@ -81,6 +81,6 @@ fn same_frame(first: &FrameObject, second: &FrameObject) -> bool {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "window_hidden_tests.rs"]
 mod tests;

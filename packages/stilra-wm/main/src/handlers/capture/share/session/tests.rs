@@ -44,7 +44,7 @@ fn window_stream(display: &DisplayHandle, state: &mut State) -> WmShareSessionV1
     object
 }
 
-#[test]
+#[stilra_unit::test]
 fn window_only_delivery_keeps_composition_and_its_source_without_global_cpu_pixels() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let object = window_stream(&display.handle(), &mut state);
@@ -80,7 +80,7 @@ fn window_only_delivery_keeps_composition_and_its_source_without_global_cpu_pixe
     assert_eq!(state.dirty.iter().collect::<Vec<_>>(), [state.bounds()]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn mixed_output_cursor_and_indicator_guards_remain_independent() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     window_stream(&display.handle(), &mut state);
@@ -122,7 +122,7 @@ fn mixed_output_cursor_and_indicator_guards_remain_independent() {
     assert!(!state.capture.blocks_lazy());
 }
 
-#[test]
+#[stilra_unit::test]
 fn remapped_generation_does_not_inherit_the_capture_reader() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     window_stream(&display.handle(), &mut state);
@@ -211,7 +211,7 @@ fn crossing_source_change(change: fn(&mut State), expected: [u8; 4]) {
     assert_card(&state, expected);
 }
 
-#[test]
+#[stilra_unit::test]
 fn private_transition_discards_an_in_flight_window_copy_without_output_pixels() {
     crossing_source_change(
         |state| {
@@ -222,7 +222,7 @@ fn private_transition_discards_an_in_flight_window_copy_without_output_pixels() 
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn remap_discards_an_in_flight_window_copy_without_output_pixels() {
     crossing_source_change(
         |state| {

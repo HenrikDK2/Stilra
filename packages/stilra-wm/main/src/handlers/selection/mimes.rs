@@ -27,11 +27,11 @@ pub(super) fn too_many_devices<R: wayland_server::Resource>(devices: &[R], new: 
         >= MAX_DEVICES
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn list_is_bounded_and_deduplicated() {
         let mut list = Vec::new();
         for n in 0..1000 {

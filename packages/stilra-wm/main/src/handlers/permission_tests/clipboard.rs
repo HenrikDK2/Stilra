@@ -49,7 +49,7 @@ impl Dispatch<WlDataDevice, ()> for Probe {
     ]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn ordinary_client_keeps_focused_paste_without_data_control() {
     let mut seat = TestSeat::new("");
     let q = &seat.queue.handle();
@@ -88,7 +88,7 @@ macro_rules! check_control {
             ]);
         }
 
-        #[test]
+        #[stilra_unit::test]
         fn $test() {
             let ordinary = TestSeat::new("");
             assert!(!ordinary.probe.globals.contains_key($manager::interface().name));
@@ -146,7 +146,7 @@ check_control!(
     wlr_control_requires_approval
 );
 
-#[test]
+#[stilra_unit::test]
 fn managed_png_writer_does_not_subscribe_clear_or_publish_text() {
     use crate::capture::policy::Origin;
     let mut seat = TestSeat::new("");

@@ -131,7 +131,7 @@ impl Cursor {
         self.generation
     }
 
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn is_client(&self) -> bool {
         self.client
     }

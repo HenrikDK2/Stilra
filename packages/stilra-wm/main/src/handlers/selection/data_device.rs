@@ -317,5 +317,5 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod native_text_tests;

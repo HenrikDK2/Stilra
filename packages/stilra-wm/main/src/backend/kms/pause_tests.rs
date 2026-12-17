@@ -2,12 +2,12 @@ use super::disarm;
 use std::io;
 use stilra_sys::event::{Poll, Timer};
 
-#[test]
+#[stilra_unit::test]
 fn inactive_deadline_needs_no_timer_operation() {
     disarm(None, || panic!("an unarmed repaint timer needs no disarm")).unwrap();
 }
 
-#[test]
+#[stilra_unit::test]
 fn replacement_disarm_reports_errors_and_clears_an_armed_timer_on_success() {
     assert!(disarm(Some(1), || Err(io::Error::other("timer rejected"))).is_err());
     let poll = Poll::new().unwrap();

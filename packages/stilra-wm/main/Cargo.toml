@@ -7,6 +7,9 @@ edition.workspace = true
 # The library keeps its short name so `use` paths stay stable.
 [lib]
 name = "wm"
+# Unit tests are `#[stilra_unit::test]` under `unit-tests` and run from `tests/unit`: a libtest
+# target would compile this crate a second time on every edit.
+test = false
 
 [lints]
 workspace = true
@@ -15,11 +18,17 @@ workspace = true
 # In-process compositor fixture for tests (`src/testing`) and the tier-2 control global
 # (`src/handlers/test_control.rs`); never in product builds.
 testing = ["stilra-sys/virtual-time-control", "stilra-sys-display/fake-timeline", "wm-gpu/testing", "wm-kms/testing", "wm-capture/testing", "wm-session/testing", "dep:stilra-wlclient"]
+# Unit tests compiled into the library and run by the `unit` test binary (`stilra-unit`).
+unit-tests = ["testing", "dep:stilra-unit", "dep:stilra-test", "dep:stilra-image", "dep:stilra-score"]
 input-trace = ["wm-core/input-trace", "wm-input/input-trace"]
 
 [dependencies]
 stilra-log.workspace = true
 stilra-wlclient = { workspace = true, optional = true }
+stilra-unit = { workspace = true, optional = true }
+stilra-test = { workspace = true, optional = true }
+stilra-image = { workspace = true, optional = true }
+stilra-score = { workspace = true, optional = true }
 stilra-dbus.workspace = true
 stilra-login.workspace = true
 stilra-color = { workspace = true }
@@ -66,12 +75,17 @@ wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 [dev-dependencies]
 stilra-image = { workspace = true }
 stilra-score = { workspace = true }
-stilra-wm = { path = ".", features = ["testing"] }
+stilra-wm = { path = ".", features = ["testing", "unit-tests"] }
 stilra-test = { workspace = true }
+stilra-unit = { workspace = true }
 stilra-journey = { workspace = true }
 stilra-microbench.workspace = true
 stilra-fakes = { workspace = true }
 stilra-wlclient = { workspace = true }
+
+[[test]]
+name = "unit"
+harness = false
 
 [[bench]]
 name = "motion"

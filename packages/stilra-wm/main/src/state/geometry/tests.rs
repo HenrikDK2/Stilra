@@ -2,7 +2,7 @@ use super::*;
 use std::{os::unix::net::UnixStream, sync::Arc};
 use wayland_server::protocol::wl_surface::WlSurface;
 
-#[test]
+#[stilra_unit::test]
 fn buffer_placement_clamps_only_after_geometry_offsets_are_combined() {
     let (harness, _ordinary) = crate::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();

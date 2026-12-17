@@ -16,7 +16,7 @@ fn empty_cache(area: Rect) -> BlurCaches {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn stale_containment_and_off_cache_damage_do_not_create_extra_passes() {
     let area = Rect::new(10, 20, 80, 60);
     let broad = Rect::new(20, 30, 40, 30);
@@ -33,7 +33,7 @@ fn stale_containment_and_off_cache_damage_do_not_create_extra_passes() {
     assert_eq!(caches.entries[&1].stale, [area]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn stale_pruning_preserves_exact_sparse_coverage() {
     let bounds = Rect::new(0, 0, 96, 48);
     let rects = [
@@ -99,7 +99,7 @@ fn render(
     (canvas.dump().unwrap(), refiltered)
 }
 
-#[test]
+#[stilra_unit::test]
 fn pruned_backdrop_updates_keep_pixels_and_sampling_borders() {
     let Ok(device) = Device::open(0) else {
         eprintln!("skipped: no Vulkan device");

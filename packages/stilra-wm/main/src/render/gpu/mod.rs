@@ -1,7 +1,7 @@
 mod audit;
 mod banner;
 mod callbacks;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(crate) use callbacks::test_client;
 mod capture;
 pub(crate) use capture::CAPTURE;

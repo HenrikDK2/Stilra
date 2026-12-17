@@ -5,7 +5,7 @@ fn client(n: u64) -> Option<u64> {
     Some(n)
 }
 
-#[test]
+#[stilra_unit::test]
 fn client_tokens_never_evict_compositor_tokens() {
     let mut activation = Activation::default();
     let launch = activation.issue(true);
@@ -17,7 +17,7 @@ fn client_tokens_never_evict_compositor_tokens() {
     assert!(activation.redeem(&launch), "the launch token survived");
 }
 
-#[test]
+#[stilra_unit::test]
 fn one_client_holds_a_bounded_number_of_tokens() {
     let mut activation = Activation::default();
     let first = activation.issue_owned(true, client(1));

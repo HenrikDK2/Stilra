@@ -5,7 +5,7 @@ use std::{
     io,
 };
 
-#[test]
+#[stilra_unit::test]
 fn failed_vrr_retains_enabled_and_always_attempts_color() {
     for color_fails in [false, true] {
         let mut enabled = true;
@@ -39,7 +39,7 @@ fn failed_vrr_retains_enabled_and_always_attempts_color() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn subsequent_restoration_retries_each_failed_operation_and_clears_once() {
     let mut enabled = true;
     let mut color = ColorRestore { required: true };
@@ -91,7 +91,7 @@ fn subsequent_restoration_retries_each_failed_operation_and_clears_once() {
     finished_color.unwrap();
 }
 
-#[test]
+#[stilra_unit::test]
 fn color_retry_does_not_repeat_a_successful_vrr_disable() {
     let mut enabled = true;
     let mut color = ColorRestore { required: true };
@@ -112,7 +112,7 @@ fn color_retry_does_not_repeat_a_successful_vrr_disable() {
     retried_color.unwrap();
 }
 
-#[test]
+#[stilra_unit::test]
 fn disabled_vrr_still_allows_color_restoration() {
     let mut enabled = false;
     let mut color = ColorRestore { required: true };

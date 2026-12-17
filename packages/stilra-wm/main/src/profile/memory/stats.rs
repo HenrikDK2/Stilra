@@ -181,5 +181,5 @@ pub(in crate::profile) fn start(
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;

@@ -5,7 +5,7 @@ use crate::state::PixelStorage;
 mod client;
 use client::{BYTES, HEIGHT, WIDTH, Wire};
 
-#[test]
+#[stilra_unit::test]
 fn failed_completion_skips_texture_readback_and_recovers_after_dma_preparation() {
     let mut wire = Wire::new();
     assert_eq!(wire.configures().len(), 1);
@@ -34,7 +34,7 @@ fn failed_completion_skips_texture_readback_and_recovers_after_dma_preparation()
     assert_eq!(wire.configures().len(), 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn failed_replacement_requests_the_same_configure_instead_of_accepting_blank_pixels() {
     let mut wire = Wire::new();
     let previous = wire.configures().pop().unwrap();
@@ -71,7 +71,7 @@ fn failed_replacement_requests_the_same_configure_instead_of_accepting_blank_pix
     assert!(wire.state.surfaces[0].pixels_lost);
 }
 
-#[test]
+#[stilra_unit::test]
 fn confirmed_replacement_keeps_the_healthy_readback_without_requesting_repaint() {
     let mut wire = Wire::new();
     assert_eq!(wire.configures().len(), 1);
@@ -97,7 +97,7 @@ fn confirmed_replacement_keeps_the_healthy_readback_without_requesting_repaint()
     assert_eq!((surface.image_w, surface.image_h), (WIDTH, HEIGHT));
 }
 
-#[test]
+#[stilra_unit::test]
 fn failed_replacement_preserves_already_available_cpu_pixels() {
     let mut wire = Wire::new();
     assert_eq!(wire.configures().len(), 1);

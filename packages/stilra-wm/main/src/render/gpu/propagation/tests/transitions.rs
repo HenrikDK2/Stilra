@@ -2,7 +2,7 @@ use super::equivalence::{Pair, resize};
 use super::*;
 use crate::animation::Visual;
 
-#[test]
+#[stilra_unit::test]
 fn geometry_and_effect_changes_keep_reference_invalidation() {
     for transition in 0..8 {
         with_scene(3, |state| {
@@ -66,7 +66,7 @@ fn exclude_shown_surfaces(state: &mut State) {
     assert!(state.capture.exclude.hides(state.surfaces[1].id));
 }
 
-#[test]
+#[stilra_unit::test]
 fn opaque_barriers_and_non_occluding_variants_match_reference() {
     for variant in 0..4 {
         with_scene(4, |state| {
@@ -103,7 +103,7 @@ fn opaque_barriers_and_non_occluding_variants_match_reference() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn empty_changes_and_scratch_resets_do_not_suppress_later_frames() {
     with_scene(8, |state| {
         resize(state, 128);

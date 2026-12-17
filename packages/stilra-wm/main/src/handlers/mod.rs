@@ -248,5 +248,5 @@ pub use surface::subcompositor::Subsurface;
 pub use selection::data_device::Clipboard;
 pub use shell::xdg_shell::Popup;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod permission_tests;

@@ -5,7 +5,7 @@ use crate::state::State;
 use std::io;
 use stilra_sys_display::drm;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "retirement_tests.rs"]
 mod tests;
 

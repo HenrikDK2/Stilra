@@ -48,7 +48,7 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use crate::render::animation::Settings;
     use crate::state::State;
@@ -62,7 +62,7 @@ mod tests {
         state
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn only_outputs_with_content_skip_the_black_reveal() {
         let mut state = state();
         state.begin_login(&[]);
@@ -87,7 +87,7 @@ mod tests {
         assert!(!state.render.anim.scene_overlay());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn the_first_present_waits_at_most_the_hold_for_a_wallpaper() {
         let mut state = state();
         assert_eq!(state.login_hold(0), None, "no content, no wait");

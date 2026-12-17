@@ -5,7 +5,7 @@ fn gauge(id: u32) -> Gauge {
     Gauge::new("memory:test", "capacity", ("surface", id), 4096, (32, 32))
 }
 
-#[test]
+#[stilra_unit::test]
 fn owner_rows_are_bounded_and_overflow_is_explicit() {
     let mut rows = Rows::default();
     for id in 0..MAX_GAUGES {
@@ -22,7 +22,7 @@ fn owner_rows_are_bounded_and_overflow_is_explicit() {
     assert_eq!(rows.gauges.last().unwrap().owner.1, MAX_GAUGES as u32 - 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn gauge_json_preserves_basis_identity_and_escapes_names() {
     let mut row = Gauge::new(
         "memory:quoted \"name\"",
@@ -49,7 +49,7 @@ fn gauge_json_preserves_basis_identity_and_escapes_names() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn renderer_texture_ids_do_not_claim_absent_surface_generations() {
     let identity = SurfaceIdentity {
         map_generation: 3,
@@ -79,7 +79,7 @@ fn renderer_texture_ids_do_not_claim_absent_surface_generations() {
     assert!(reserved.surface.is_none());
 }
 
-#[test]
+#[stilra_unit::test]
 fn export_keeps_the_captured_window_and_process_generation() {
     let mut rows = Rows::default();
     rows.push(gauge(7));
@@ -112,7 +112,7 @@ fn export_keeps_the_captured_window_and_process_generation() {
     assert!(!text.contains("pss_kib"));
 }
 
-#[test]
+#[stilra_unit::test]
 fn checkpoint_paths_require_unsigned_ids_and_absolute_directories() {
     assert_eq!(
         destination("memory-stats 4 /tmp/checkpoint dir").unwrap(),
@@ -129,7 +129,7 @@ fn checkpoint_paths_require_unsigned_ids_and_absolute_directories() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn owner_observation_does_not_change_compositor_state() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, state) = harness.into_parts();

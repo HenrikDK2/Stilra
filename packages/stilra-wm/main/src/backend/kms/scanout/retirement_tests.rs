@@ -73,7 +73,7 @@ fn complete(
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn replacement_retires_only_owned_framebuffers_after_a_successful_modeset() {
     let (display, state, _client) = crate::backend::kms::cursor_state();
     let client = state.surfaces[1].obj.client().unwrap();
@@ -127,7 +127,7 @@ fn replacement_retires_only_owned_framebuffers_after_a_successful_modeset() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn consecutive_replacements_and_rejected_commits_preserve_every_retirement() {
     let mut device: FakeDevice = "default".parse().unwrap();
     let card = Rc::new(2);
@@ -163,7 +163,7 @@ fn consecutive_replacements_and_rejected_commits_preserve_every_retirement() {
     assert!(owner.upgrade().is_none());
 }
 
-#[test]
+#[stilra_unit::test]
 fn replaced_allocations_keep_their_owners_until_the_matching_modeset_succeeds() {
     struct Allocation {
         _fd: std::fs::File,

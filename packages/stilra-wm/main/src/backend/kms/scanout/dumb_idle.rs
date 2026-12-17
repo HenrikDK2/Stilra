@@ -21,11 +21,11 @@ impl GpuStreak {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::GpuStreak;
 
-    #[test]
+    #[stilra_unit::test]
     fn steady_gpu_flips_release_after_two() {
         let mut streak = GpuStreak::default();
         assert!(!streak.landed(true));
@@ -33,7 +33,7 @@ mod tests {
         assert!(streak.landed(true));
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn a_dumb_or_client_frame_restarts_the_count() {
         let mut streak = GpuStreak::default();
         assert!(!streak.landed(true));
@@ -42,7 +42,7 @@ mod tests {
         assert!(streak.landed(true));
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn a_modeset_reset_needs_two_new_flips() {
         let mut streak = GpuStreak::default();
         streak.landed(true);

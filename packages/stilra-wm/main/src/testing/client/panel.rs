@@ -14,7 +14,7 @@ noop_core!(Handlers: Shell, zwlr_layer_surface_v1::ZwlrLayerSurfaceV1);
 
 const ZONE: i32 = 60;
 
-#[test]
+#[stilra_unit::test]
 fn fullscreen_covers_the_output_and_hides_the_panel_until_it_ends() {
     let (mut harness, socket) = PassHarness::new(false);
     let mut client = Client::connect(socket).unwrap();

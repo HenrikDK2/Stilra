@@ -4,7 +4,7 @@ use super::*;
 mod fixtures;
 use fixtures::{Case, seed, with_bulk, with_sparse};
 
-#[test]
+#[stilra_unit::test]
 fn full_coverage_stops_before_appending_redundant_work() {
     with_bulk(16, |state| {
         let bounds = state.bounds();
@@ -23,7 +23,7 @@ fn full_coverage_stops_before_appending_redundant_work() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn cached_filter_count_can_complete_after_the_scan_budget_shrinks() {
     with_sparse(4, Case::CachedFull, |state| {
         let mut pair = Pair::new(state);
@@ -38,7 +38,7 @@ fn cached_filter_count_can_complete_after_the_scan_budget_shrinks() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn many_initial_sources_match_the_frozen_traversal() {
     for hidden in [false, true] {
         for missing in [false, true] {
@@ -77,7 +77,7 @@ fn many_initial_sources_match_the_frozen_traversal() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn missing_cache_tiles_still_need_cumulative_propagation() {
     for all_missing in [false, true] {
         with_scene(2, |state| {
@@ -109,7 +109,7 @@ fn missing_cache_tiles_still_need_cumulative_propagation() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn an_opaque_barrier_does_not_cover_filters_above_it() {
     with_scene(3, |state| {
         resize(state, 128);
@@ -134,7 +134,7 @@ fn an_opaque_barrier_does_not_cover_filters_above_it() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn initial_filtered_commits_are_not_full_backdrop_coverage() {
     with_scene(2, |state| {
         resize(state, 128);
@@ -150,7 +150,7 @@ fn initial_filtered_commits_are_not_full_backdrop_coverage() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn sparse_partial_and_late_full_events_preserve_exact_outputs() {
     for case in [
         Case::Quiet,

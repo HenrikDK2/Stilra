@@ -2,11 +2,11 @@
 use super::plan::hdr::ConnectorPlan;
 use std::io;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "restore_tests.rs"]
 mod tests;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "restore_output_tests.rs"]
 mod output_tests;
 

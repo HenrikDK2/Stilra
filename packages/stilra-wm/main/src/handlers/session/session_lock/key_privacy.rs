@@ -1,4 +1,4 @@
-#[test]
+#[stilra_unit::test]
 fn key_recordings_are_opaque_even_while_locked() {
     use stilra_trace::profile;
     use wm_session::report;
@@ -63,7 +63,7 @@ fn key_recordings_are_opaque_even_while_locked() {
     assert!(!zip.contains(r#""arg0":101,"arg1":48,"#));
 }
 
-#[test]
+#[stilra_unit::test]
 fn rolling_recorder_keeps_only_opaque_key_correlators() {
     use std::{env, fs, os::fd::AsFd, process::Command};
     use stilra_trace::profile;

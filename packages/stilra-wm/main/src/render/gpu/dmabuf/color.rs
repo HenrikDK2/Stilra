@@ -102,11 +102,11 @@ pub(crate) fn restore_color_pixels(state: &mut State) {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn half_float_is_always_converted_never_scaled() {
         let sdr = ColorDescription::default();
 
@@ -120,7 +120,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn scrgb_is_linear_bt709_with_white_at_80_nits() {
         let scrgb = ColorDescription::scrgb();
 

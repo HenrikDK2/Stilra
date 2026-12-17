@@ -25,7 +25,7 @@ fn turn(peer: &mut LockPeer) {
     peer.pump();
 }
 
-#[test]
+#[stilra_unit::test]
 fn locked_arrives_without_input_while_the_outputs_are_powered_off() {
     let mut peer = dark();
     peer.lock();
@@ -35,7 +35,7 @@ fn locked_arrives_without_input_while_the_outputs_are_powered_off() {
     assert!(!peer.state.idle.outputs_off.is_empty(), "still powered off");
 }
 
-#[test]
+#[stilra_unit::test]
 fn waking_after_a_lock_while_off_repaints_the_locked_scene_only() {
     let mut peer = dark();
     peer.lock();
@@ -56,7 +56,7 @@ fn waking_after_a_lock_while_off_repaints_the_locked_scene_only() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_lock_while_the_black_frame_is_still_pending_waits_for_a_frame() {
     let mut peer = LockPeer::new();
     peer.state.set_all_output_power(false);
@@ -66,7 +66,7 @@ fn a_lock_while_the_black_frame_is_still_pending_waits_for_a_frame() {
     assert_eq!(peer.events.locked, 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_lock_between_the_black_compose_and_its_flip_waits_for_the_flip() {
     let mut peer = LockPeer::new();
     peer.state.set_all_output_power(false);

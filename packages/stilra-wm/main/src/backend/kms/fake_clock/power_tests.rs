@@ -29,7 +29,7 @@ fn blank(state: &mut State, clock: &mut Clock) -> wm_core::layout::Rect {
     canvas
 }
 
-#[test]
+#[stilra_unit::test]
 fn blank_powers_off_after_black_holds_without_flips_and_wakes_with_a_full_frame() {
     let (_display, mut state, mut clock) = fake();
     let timer = Timer::new().unwrap();
@@ -60,7 +60,7 @@ fn blank_powers_off_after_black_holds_without_flips_and_wakes_with_a_full_frame(
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_locked_wake_draws_the_locked_scene_in_full() {
     let (_display, mut state, mut clock) = fake();
     state.session_lock.set_locked(true);

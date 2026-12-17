@@ -25,7 +25,7 @@ use wayland_server::backend::ClientId;
 #[path = "session/retarget.rs"]
 mod retarget;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "session/tests.rs"]
 mod tests;
 

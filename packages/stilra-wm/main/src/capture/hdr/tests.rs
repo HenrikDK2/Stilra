@@ -38,7 +38,7 @@ fn releases(results: &[Finished]) -> usize {
         .count()
 }
 
-#[test]
+#[stilra_unit::test]
 fn inactive_capture_releases_reserved_hdr_capacity_once() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     state.capture.hdr_bytes = Vec::with_capacity(4096);
@@ -55,7 +55,7 @@ fn inactive_capture_releases_reserved_hdr_capacity_once() {
     assert_eq!(releases(&finished(&mut state)), 0);
 }
 
-#[test]
+#[stilra_unit::test]
 fn window_and_cursor_readers_do_not_retain_hdr_scratch() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];
@@ -83,7 +83,7 @@ fn window_and_cursor_readers_do_not_retain_hdr_scratch() {
     assert_eq!(releases(&finished(&mut state)), 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn continuing_sdr_output_reader_keeps_the_complete_hdr_cache() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let mut session = Session::new(1, None, Content::Output { cursor: false });
@@ -106,7 +106,7 @@ fn continuing_sdr_output_reader_keeps_the_complete_hdr_cache() {
     assert_eq!(releases(&finished(&mut state)), 0);
 }
 
-#[test]
+#[stilra_unit::test]
 fn unused_hdr_release_waits_behind_busy_capture_work() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let (started, running) = mpsc::channel();
@@ -137,7 +137,7 @@ fn unused_hdr_release_waits_behind_busy_capture_work() {
     assert_eq!(releases(&results), 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn resumed_readable_hdr_fill_replaces_every_pixel() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let words: Vec<u32> = (0..state.frame_bytes() / 4)

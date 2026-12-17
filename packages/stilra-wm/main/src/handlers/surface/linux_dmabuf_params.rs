@@ -2,7 +2,7 @@ use super::*;
 use params::Error;
 #[path = "linux_dmabuf_params/requests.rs"]
 mod requests;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "linux_dmabuf_params/test_image.rs"]
 mod test_image;
 use std::{

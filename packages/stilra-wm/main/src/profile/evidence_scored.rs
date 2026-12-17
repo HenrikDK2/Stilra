@@ -4,7 +4,7 @@
 use super::evidence;
 use wm_profile_report::frames::gauges::Gauges;
 
-#[test]
+#[stilra_unit::test]
 fn every_profiler_json_gauge_has_an_area() {
     let mut out = Vec::new();
     evidence::overhead(&mut out, (0, 0, 0), 0, 0, &Gauges::default()).unwrap();

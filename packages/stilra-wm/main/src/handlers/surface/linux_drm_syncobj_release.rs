@@ -84,6 +84,6 @@ fn signal(buffer: Option<&WlBuffer>, point: &Point) {
     };
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "linux_drm_syncobj_release_tests.rs"]
 mod tests;

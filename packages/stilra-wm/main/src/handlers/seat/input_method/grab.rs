@@ -163,11 +163,11 @@ impl State {
 
 requests!(grab_object::ZwpInputMethodKeyboardGrabV2);
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::live;
 
-    #[test]
+    #[stilra_unit::test]
     fn grab_is_dead_while_locked_or_without_text_input() {
         assert!(live(false, true));
         assert!(

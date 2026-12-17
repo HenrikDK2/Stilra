@@ -8,7 +8,7 @@ use super::{Visible, cover, pixels};
 use crate::animation::Visual;
 use wm_core::layout::Rect;
 
-#[test]
+#[stilra_unit::test]
 fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
 
@@ -53,7 +53,7 @@ fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
     assert_eq!(visibility.open, [damage]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn adjacent_opaque_surfaces_cover_damage_as_a_union() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let damage = Rect::new(0, 0, 96, 48);
@@ -74,7 +74,7 @@ fn adjacent_opaque_surfaces_cover_damage_as_a_union() {
     assert_eq!(visibility.of(1), [right]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
     use std::rc::Rc;
     use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};

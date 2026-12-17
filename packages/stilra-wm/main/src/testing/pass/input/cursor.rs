@@ -26,7 +26,7 @@ fn request_empty_cursor(fixture: &mut Fixture, index: usize) -> usize {
     slot
 }
 
-#[test]
+#[stilra_unit::test]
 fn cursor_surface_committed_after_lock_is_not_drawn() {
     let mut fixture = Fixture::new();
     let slot = request_empty_cursor(&mut fixture, 0);
@@ -43,7 +43,7 @@ fn cursor_surface_committed_after_lock_is_not_drawn() {
     assert!(!state.cursor.is_client());
 }
 
-#[test]
+#[stilra_unit::test]
 fn cursor_surface_of_a_client_without_pointer_focus_is_not_drawn() {
     let mut fixture = Fixture::new();
     let other = fixture.add_peer();

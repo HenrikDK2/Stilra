@@ -2,7 +2,7 @@ use super::*;
 use std::os::unix::fs::FileExt;
 use stilra_sys::memory::seal_size;
 
-#[test]
+#[stilra_unit::test]
 fn packed_and_pitched_damage_keep_offsets_bands_and_solid_rows() {
     let (_display, state, _client) = crate::backend::kms::cursor_state();
     let client = state.surfaces[1].obj.client().unwrap();
@@ -47,7 +47,7 @@ fn packed_and_pitched_damage_keep_offsets_bands_and_solid_rows() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn packed_damage_rejects_truncation_and_old_view_after_regrowth() {
     let (_display, state, _client) = crate::backend::kms::cursor_state();
     let client = state.surfaces[1].obj.client().unwrap();

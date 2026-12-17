@@ -2,7 +2,7 @@ use super::test_client::{Event::Idled, Pair};
 use stilra_sys::time::monotonic_ns;
 use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_v1::Mode;
 
-#[test]
+#[stilra_unit::test]
 fn quiet_hidden_inhibitor_and_power_observer_teardown_is_pruned() {
     for disconnect in [false, true] {
         let mut pair = Pair::new();
@@ -30,7 +30,7 @@ fn quiet_hidden_inhibitor_and_power_observer_teardown_is_pruned() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_dead_inhibited_watch_is_pruned_without_a_deadline() {
     for disconnect in [false, true] {
         let mut pair = Pair::new();
@@ -53,7 +53,7 @@ fn a_dead_inhibited_watch_is_pruned_without_a_deadline() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn live_hidden_inhibitors_survive_cleanup_and_regain_effect() {
     let mut pair = Pair::new();
     let surface = pair.surface(0, false);
@@ -69,7 +69,7 @@ fn live_hidden_inhibitors_survive_cleanup_and_regain_effect() {
     assert_eq!(pair.state.idle.inhibitors.len(), 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn removing_the_earliest_watch_keeps_the_survivors_wakeup() {
     let mut pair = Pair::new();
     let last_input = monotonic_ns();

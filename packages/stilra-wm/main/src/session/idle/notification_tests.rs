@@ -7,7 +7,7 @@ use super::{
 };
 use stilra_sys::time::monotonic_ns;
 
-#[test]
+#[stilra_unit::test]
 fn notification_minimum_timeout_starts_at_its_creation() {
     for input_only in [false, true] {
         let mut pair = Pair::new();
@@ -26,7 +26,7 @@ fn notification_minimum_timeout_starts_at_its_creation() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn staggered_notifications_keep_independent_creation_deadlines() {
     let mut pair = Pair::new();
     let last_input = monotonic_ns();
@@ -45,7 +45,7 @@ fn staggered_notifications_keep_independent_creation_deadlines() {
     assert_eq!(pair.events(&second), [Idled]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn zero_timeout_notifications_alternate_when_input_resumes() {
     for input_only in [false, true] {
         let mut pair = Pair::new();
@@ -57,7 +57,7 @@ fn zero_timeout_notifications_alternate_when_input_resumes() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn input_restarts_a_nonzero_notification_timeout() {
     for input_only in [false, true] {
         let mut pair = Pair::new();

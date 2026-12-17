@@ -10,11 +10,11 @@ pub(super) fn exit_chord(
     !locked && down && ((ctrl_alt && code == 14) || (code == 18 && mod_shift))
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::exit_chord;
 
-    #[test]
+    #[stilra_unit::test]
     fn locked_session_ignores_exit_chords() {
         assert!(exit_chord(false, true, 14, true, false));
         assert!(exit_chord(false, true, 18, false, true));

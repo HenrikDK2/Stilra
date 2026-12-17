@@ -11,7 +11,7 @@
 #[path = "pace_copy.rs"]
 mod copy;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "pace_tests.rs"]
 mod tests;
 

@@ -3,7 +3,7 @@
 use super::Surface;
 use wm_core::layout::Rect;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 impl Surface {

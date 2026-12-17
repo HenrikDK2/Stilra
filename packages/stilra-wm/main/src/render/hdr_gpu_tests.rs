@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn begin_keeps_converted_images_pixel_less_across_commits() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];

@@ -33,7 +33,7 @@ mod imports;
 use imports::Imports;
 mod miss;
 pub(crate) use miss::Miss;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 /// Poll token of the timer that hands overdue holds to the CPU copy.

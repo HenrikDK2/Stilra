@@ -72,11 +72,11 @@ impl crate::State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn forwards_only_non_primary_buttons_unless_none_or_locked() {
         for keys in [Keys::Rules, Keys::All] {
             assert!(!forwards(keys, 272, false) && !forwards(keys, 273, false));

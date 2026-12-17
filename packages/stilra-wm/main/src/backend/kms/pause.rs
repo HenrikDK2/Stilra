@@ -3,7 +3,7 @@ use super::{Phase, Session, plan::Result};
 use crate::state::State;
 use std::{io, os::fd::AsFd};
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "pause_tests.rs"]
 mod tests;
 

@@ -149,7 +149,7 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use crate::{
         capture::{Content, Session, StopReason, window::Window},
@@ -159,7 +159,7 @@ mod tests {
     };
     use wm_core::layout::Rect;
 
-    #[test]
+    #[stilra_unit::test]
     fn last_window_capture_releases_the_native_scaled_reader_copy() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let surface = &mut state.surfaces[1];

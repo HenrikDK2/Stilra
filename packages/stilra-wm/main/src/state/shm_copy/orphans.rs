@@ -80,7 +80,7 @@ fn before_claim(job: Job) -> Done {
     run(job)
 }
 
-#[test]
+#[stilra_unit::test]
 fn sweep_withdraws_queued_pixels_but_keeps_a_job_popped_before_running() {
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("orphan-queued", before_claim).unwrap());
@@ -129,7 +129,7 @@ fn before_joined(job: Job) -> Done {
     run(job)
 }
 
-#[test]
+#[stilra_unit::test]
 fn sweep_preserves_live_tickets_and_superseded_waiters() {
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("orphan-joined", before_joined).unwrap());
@@ -180,7 +180,7 @@ fn before_completion(job: Job) -> Done {
     done
 }
 
-#[test]
+#[stilra_unit::test]
 fn sweep_keeps_running_bytes_until_completion_is_collected() {
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("orphan-running", before_completion).unwrap());
@@ -212,7 +212,7 @@ fn before_staging(job: Job) -> Done {
     run(job)
 }
 
-#[test]
+#[stilra_unit::test]
 fn sweep_returns_queued_staging_after_releasing_the_worker_target() {
     use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
 

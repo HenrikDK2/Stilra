@@ -88,14 +88,14 @@ impl Policy {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     fn rule(text: &str) -> Policy {
         Policy::parse(text, Mods::SUPER).unwrap()
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn all_modifier_subsets_and_required_bits() {
         for bits in 0..16 {
             let mut modifiers = Mods::NONE;
@@ -123,7 +123,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn overlap_and_reserved_combinations() {
         let a = rule("ctrl+?shift+btn_side");
         assert!(a.overlaps(rule("shift+?ctrl+btn_side")));

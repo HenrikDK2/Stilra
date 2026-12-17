@@ -304,8 +304,8 @@ impl Frame<'_, '_, '_> {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(super) mod propagation_test_support;

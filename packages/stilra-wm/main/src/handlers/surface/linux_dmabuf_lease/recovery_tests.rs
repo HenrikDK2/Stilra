@@ -83,7 +83,7 @@ fn failed_then_blocked(state: &mut State, buffer: &WlBuffer, next: Update<WlBuff
     assert_eq!(state.surfaces[1].dma.queue_len(), 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn an_idle_failed_import_recovers_at_the_next_preparation_without_a_commit() {
     let (_display, mut state, buffer, trace, _client) = fixture();
     state.import_lease(1, &buffer);
@@ -122,7 +122,7 @@ fn an_idle_failed_import_recovers_at_the_next_preparation_without_a_commit() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_running_copy_retains_one_permission_until_it_retires() {
     let (_display, mut state, buffer, _trace, _client) = fixture();
     state.surfaces[1].dma.restoring = true;
@@ -137,7 +137,7 @@ fn a_running_copy_retains_one_permission_until_it_retires() {
     assert!(!state.surfaces[1].dma.placeholder());
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_ready_retry_survives_a_blocked_preserve_across_readiness_passes() {
     let (_display, mut state, buffer, trace, _client) = fixture();
     failed_then_blocked(&mut state, &buffer, Update::Preserve);
@@ -154,7 +154,7 @@ fn a_ready_retry_survives_a_blocked_preserve_across_readiness_passes() {
     assert!(!state.recover_dma_with(1, |_, _, _| panic!("the one attempt already ran")));
 }
 
-#[test]
+#[stilra_unit::test]
 fn immediate_preserve_keeps_the_failed_attachment_until_the_queue_drains() {
     let (_display, mut state, buffer, trace, _client) = fixture();
     queue(
@@ -172,7 +172,7 @@ fn immediate_preserve_keeps_the_failed_attachment_until_the_queue_drains() {
     assert_eq!(lease_attempts(&state, &trace), 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn every_set_or_clear_cancels_the_previous_attachments_permission() {
     for replacement in 0..3 {
         let (display, mut state, current, trace, _client) = fixture();
@@ -197,7 +197,7 @@ fn every_set_or_clear_cancels_the_previous_attachments_permission() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn retiring_the_surface_cancels_pending_recovery_and_queued_state() {
     let (_display, mut state, current, trace, _client) = fixture();
     failed_then_blocked(&mut state, &current, Update::Preserve);
@@ -212,7 +212,7 @@ fn retiring_the_surface_cancels_pending_recovery_and_queued_state() {
     assert_eq!(lease_attempts(&state, &trace), 0);
 }
 
-#[test]
+#[stilra_unit::test]
 fn ready_retry_cannot_be_coalesced_before_its_permission_transfers() {
     let (display, mut state, current, _trace, _client) = fixture();
     let other = buffer(&display, &state);
@@ -227,7 +227,7 @@ fn ready_retry_cannot_be_coalesced_before_its_permission_transfers() {
     assert!(state.surfaces[1].dma.queue.front().unwrap().copy.ready());
 }
 
-#[test]
+#[stilra_unit::test]
 fn failed_image_readback_keeps_the_existing_retry_permission() {
     let (_display, mut state, buffer, _trace, _client) = fixture();
     state.surfaces[1].dma.request_recovery();
@@ -240,7 +240,7 @@ fn failed_image_readback_keeps_the_existing_retry_permission() {
     assert!(!state.surfaces[1].dma.recovery_pending());
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_plane_lease_takes_the_placeholder_and_its_retry_permission() {
     let (_display, mut state, buffer, _trace, _client) = fixture();
     state.surfaces[1].dma.request_recovery();
@@ -258,7 +258,7 @@ fn a_plane_lease_takes_the_placeholder_and_its_retry_permission() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn finishing_a_lease_import_preserves_uncommitted_client_damage() {
     for pending_damage in [None, Some(Rect::new(1, 1, 4, 2))] {
         let (display, mut state, current, _trace, _client) = fixture();
@@ -289,7 +289,7 @@ fn finishing_a_lease_import_preserves_uncommitted_client_damage() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn leaving_a_plane_preserves_uncommitted_client_damage() {
     use crate::render::direct::{DirectPresent, PresentPath};
 

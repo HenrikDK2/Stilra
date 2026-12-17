@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn fake_pointer_removal_retires_its_routed_hold() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();

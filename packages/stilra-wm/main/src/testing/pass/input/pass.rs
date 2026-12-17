@@ -19,7 +19,7 @@ fn configure(fixture: &mut Fixture, target: usize) {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn focused_pass_copy_and_remapped_forwarding_share_first_and_last_edges() {
     for pass_up_first in [false, true] {
         let mut fixture = Fixture::new();
@@ -48,7 +48,7 @@ fn focused_pass_copy_and_remapped_forwarding_share_first_and_last_edges() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn focused_pass_recipient_stays_focused_delivery_after_reload_and_leave() {
     let mut fixture = Fixture::new();
     configure(&mut fixture, 0);
@@ -80,7 +80,7 @@ fn focused_pass_recipient_stays_focused_delivery_after_reload_and_leave() {
     assert_eq!(fixture.keys(other), [(KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn removing_a_focused_pass_recipient_keeps_its_forwarded_hold() {
     let mut fixture = Fixture::new();
     configure(&mut fixture, 0);
@@ -107,7 +107,7 @@ fn removing_a_focused_pass_recipient_keeps_its_forwarded_hold() {
     assert_eq!(fixture.keys(0), [(KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn explicit_background_pass_recipient_keeps_its_original_pair() {
     let mut fixture = Fixture::new();
     let other = fixture.add_peer();

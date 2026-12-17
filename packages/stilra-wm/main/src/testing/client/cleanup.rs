@@ -20,7 +20,7 @@ fn window() -> (Display<State>, State, Client) {
     (display, state, client)
 }
 
-#[test]
+#[stilra_unit::test]
 fn separate_releases_and_role_loss_leave_the_surface_alive() {
     let (mut display, mut state, client) = window();
     let seat = client.handlers.clipboard.seat.as_ref().unwrap();
@@ -48,7 +48,7 @@ fn separate_releases_and_role_loss_leave_the_surface_alive() {
     assert!(state.surfaces.is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn disconnect_and_protocol_error_during_another_clients_request() {
     for protocol_error in [false, true] {
         let (mut display, mut state, client) = window();
@@ -77,7 +77,7 @@ fn disconnect_and_protocol_error_during_another_clients_request() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn server_destroy_is_visible_even_without_a_pending_request() {
     for pending in [false, true] {
         let (mut display, mut state, mut client) = window();

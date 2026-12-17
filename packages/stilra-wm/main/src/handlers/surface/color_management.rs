@@ -73,11 +73,11 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
     }
 });
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::OutputColor;
 
-    #[test]
+    #[stilra_unit::test]
     fn identity_serial_wraps_without_panic() {
         let mut color = OutputColor {
             serial: u32::MAX,

@@ -2,7 +2,7 @@
 use std::io;
 use stilra_sys_display::drm;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "blobs_tests.rs"]
 mod tests;
 

@@ -4,7 +4,7 @@ use super::*;
 
 impl Subsurface {
     /// A subsurface that caches `buffer`, without going through the protocol.
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn caching(
         role: wl_subsurface::WlSubsurface,
         parent: WlSurface,

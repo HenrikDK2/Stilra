@@ -5,7 +5,7 @@ use stilra_sys::memory::Mapping;
 use wm_core::layout::Rect;
 
 pub(crate) mod budget;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod changed;
 mod pool;
 mod retirement;
@@ -277,7 +277,7 @@ impl Dispatch<wl_buffer::WlBuffer, Buffer> for State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 impl Buffer {
     pub(crate) fn test_shm(client: &Client, w: i32, h: i32) -> Self {
         let stride = w as usize * 4;

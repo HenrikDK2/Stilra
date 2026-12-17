@@ -55,7 +55,7 @@ impl Rig {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_release_point_signals_once_the_flip_replaced_its_buffer() {
     let mut rig = Rig::new();
     let first = rig.buffer(1);
@@ -79,7 +79,7 @@ fn a_release_point_signals_once_the_flip_replaced_its_buffer() {
     assert_eq!(rig.fake.signaled(), 2);
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_failed_flip_keeps_the_points_of_buffers_a_later_frame_still_reads() {
     let mut rig = Rig::new();
     let (old, retained) = (rig.buffer(1), rig.buffer(2));
@@ -103,7 +103,7 @@ fn a_failed_flip_keeps_the_points_of_buffers_a_later_frame_still_reads() {
     assert_eq!(rig.fake.log(), [Signal::Cpu(1), Signal::Cpu(2)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_refused_signal_is_not_retried_and_never_panics() {
     let mut rig = Rig::new();
     let (old, shown) = (rig.buffer(1), rig.scene.test_buffer(0));

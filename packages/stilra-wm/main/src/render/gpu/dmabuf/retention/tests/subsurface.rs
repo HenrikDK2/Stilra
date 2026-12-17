@@ -1,7 +1,7 @@
 //! A synchronized child retains cached attachments until its parent applies them.
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn destroyed_subsurface_cached_attachment_survives_until_superseded() {
     let (display, mut state, _connection) = crate::testing::pass::subsurface::pair();
     let buffer = buffer(&display, &state, 1);

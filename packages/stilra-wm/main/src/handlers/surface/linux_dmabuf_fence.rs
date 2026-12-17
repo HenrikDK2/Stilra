@@ -9,7 +9,7 @@ mod ready;
 
 use super::{Image, commit::Commit};
 pub(crate) use acquire::gate_passed;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 use acquire::set_export_supported;
 use acquire::{delayed_acquire, fence_timeout, pending_acquire};
 

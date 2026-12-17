@@ -5,9 +5,9 @@ use crate::effects::{GeometryMode, Grid, History, Scene};
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod reference;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 #[derive(Default)]
@@ -204,6 +204,7 @@ impl Propagation {
                         changes.push((above.id, reach));
                         continue;
                     }
+                    // perf-ok: `full_tiles` holds the few surfaces covering one tile.
                     if self.full_tiles.contains(&above.id) {
                         continue;
                     }

@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn viewport_changes_repaint_every_pixel_of_a_reused_image() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];
@@ -44,7 +44,7 @@ fn viewport_changes_repaint_every_pixel_of_a_reused_image() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn only_unchanged_scaled_targets_preserve_damage() {
     let (mut image, full) = Swapped::target(None, 128, 64);
     assert!(full);
@@ -66,7 +66,7 @@ fn only_unchanged_scaled_targets_preserve_damage() {
     assert_ne!(image.pixels.as_ptr() as usize, pin.address());
 }
 
-#[test]
+#[stilra_unit::test]
 fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];
@@ -143,7 +143,7 @@ fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
     assert_eq!(&state.surfaces[1].pixels[..], &original);
 }
 
-#[test]
+#[stilra_unit::test]
 fn native_color_images_keep_the_buffer_image_for_importers() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];

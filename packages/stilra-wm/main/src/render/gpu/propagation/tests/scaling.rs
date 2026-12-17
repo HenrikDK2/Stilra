@@ -12,7 +12,7 @@ fn distinct_scene(filters: usize, run: impl FnOnce(&mut State, Rect)) {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn larger_distinct_paths_preserve_every_rectangle() {
     distinct_scene(10, |state, damage| {
         let mut pair = Pair::new(state);

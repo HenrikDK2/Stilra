@@ -1,10 +1,10 @@
 //! A compositor `State` with test clients on socket pairs, for tests that need real
 //! `wl_buffer` and `wl_surface` resources, and the `wl_buffer.release` events clients receive.
 use crate::handlers::single_pixel_buffer::SolidPixel;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 use std::io::Read;
 use std::os::unix::net::UnixStream;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 use wayland_server::Resource;
 use wayland_server::protocol::{wl_buffer::WlBuffer, wl_surface::WlSurface};
 use wayland_server::{Client, Display};
@@ -62,7 +62,7 @@ impl Scene {
         self.state.surfaces.len() - 1
     }
 
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn destroy(&self, buffer: &WlBuffer) {
         self.display
             .handle()
@@ -72,7 +72,7 @@ impl Scene {
     }
 
     /// The protocol ids of the `wl_buffer.release` events each client has received.
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn released(&mut self) -> Vec<(usize, u32)> {
         self.display.flush_clients().unwrap();
         let mut out = Vec::new();

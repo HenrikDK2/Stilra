@@ -4,14 +4,14 @@
 //! runs the handlers. Windows are xdg toplevels painted with one opaque shm colour;
 //! each configure is acked and answered with a buffer of the configured size.
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod cleanup;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod icon;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod panel;
 mod seat;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod viewport;
 
 use std::{
@@ -48,15 +48,15 @@ pub struct WindowId(pub usize);
 #[derive(Default)]
 pub struct Handlers {
     input: Vec<(u32, bool)>,
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     axes: Vec<wayland_client::protocol::wl_pointer::Event>,
     compositor: Option<WlCompositor>,
     shm: Option<wl_shm::WlShm>,
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     icons: Option<icon::Manager>,
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     viewporter: Option<viewport::Viewporter>,
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     layer_shell: Option<panel::Shell>,
     wm_base: Option<xdg_wm_base::XdgWmBase>,
     synced: u32,
@@ -245,11 +245,11 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Handlers {
             }
             "wl_shm" => state.shm = Some(registry.bind(name, 1, qh, ())),
             "xdg_wm_base" => state.wm_base = Some(registry.bind(name, version.min(6), qh, ())),
-            #[cfg(test)]
+            #[cfg(feature = "unit-tests")]
             "xdg_toplevel_icon_manager_v1" => state.icons = Some(registry.bind(name, 1, qh, ())),
-            #[cfg(test)]
+            #[cfg(feature = "unit-tests")]
             "wp_viewporter" => state.viewporter = Some(registry.bind(name, 1, qh, ())),
-            #[cfg(test)]
+            #[cfg(feature = "unit-tests")]
             "zwlr_layer_shell_v1" => state.layer_shell = Some(registry.bind(name, 1, qh, ())),
             "wl_seat" => {
                 state.clipboard.seat = Some(registry.bind(name, version.min(5), qh, ()));

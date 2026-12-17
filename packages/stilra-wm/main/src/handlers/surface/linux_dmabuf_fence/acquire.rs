@@ -37,7 +37,7 @@ pub(crate) fn gate_passed() -> bool {
 static NO_EXPORT: AtomicBool = AtomicBool::new(false);
 
 /// Test hook: pretends the kernel can (not) export sync files.
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(super) fn set_export_supported(supported: bool) {
     NO_EXPORT.store(!supported, Ordering::Relaxed);
 }

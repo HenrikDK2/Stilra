@@ -4,7 +4,7 @@ use stilra_sys::memory::Mapping;
 
 /// Copy complete rows, omitting any padding between them in the pool.
 /// The destination length is exactly the damaged rectangle's byte count.
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(crate) fn copy_into(
     map: &Mapping,
     file: &File,
@@ -88,13 +88,13 @@ pub(crate) fn copy_mapping(
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use std::os::unix::fs::FileExt;
     use stilra_sys::memory::{anonymous_file, seal_size};
 
-    #[test]
+    #[stilra_unit::test]
     fn packed_and_pitched_copies_stop_at_the_last_visible_byte() {
         for sealed in [false, true] {
             let file = anonymous_file().unwrap();
@@ -117,7 +117,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn a_truncated_pitched_source_fails_the_copy() {
         let file = anonymous_file().unwrap();
         file.set_len(8192).unwrap();
@@ -129,7 +129,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn guarded_pitched_copies_match_each_source_byte() {
         for width in [4, 31, 4096] {
             for rows in [1, 2, 127, 128, 129, 257] {

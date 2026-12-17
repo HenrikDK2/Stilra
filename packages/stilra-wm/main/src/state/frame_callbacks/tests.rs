@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn hidden_waiter_ids_survive_surface_reordering_and_changed_coverage() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     state.cursor.source = None;

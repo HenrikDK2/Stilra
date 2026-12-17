@@ -103,7 +103,7 @@ fn worst(left: &[u32], right: &[u32]) -> (u32, usize) {
         .unwrap_or((0, 0))
 }
 
-#[test]
+#[stilra_unit::test]
 fn gpu_shadow_matches_the_cpu_conversion() {
     let device = match Device::open(0) {
         Ok(device) => device,
@@ -143,7 +143,7 @@ fn gpu_shadow_matches_the_cpu_conversion() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn linear_light_overlays_leave_a_transparent_shadow() {
     let device = match Device::open(0) {
         Ok(device) => device,
@@ -161,7 +161,7 @@ fn linear_light_overlays_leave_a_transparent_shadow() {
     assert!(drawn.iter().all(|word| *word == 0));
 }
 
-#[test]
+#[stilra_unit::test]
 fn hdr_and_ten_bit_buffers_convert_on_the_gpu() {
     let sdr = ColorDescription::default();
     let gain = Some(Sampling::Gain(1.));

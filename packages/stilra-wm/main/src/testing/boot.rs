@@ -19,10 +19,13 @@ fn stage(what: &str, error: impl std::fmt::Display) -> Box<dyn std::error::Error
 /// Compositor cases share a per-process virtual clock and global statics, so each needs its
 /// own process. Under `cargo test` several cases boot in one process and interfere; fail
 /// loudly on the second boot instead. A single case run alone still works anywhere.
-/// Lib unit tests are exempt (`cfg(test)`).
-#[cfg(not(test))]
+/// Lib unit tests are exempt (`stilra_unit::active`).
 fn require_one_case_per_process() {
     static BOOTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    #[cfg(feature = "unit-tests")]
+    if stilra_unit::active() {
+        return;
+    }
 
     // nextest gives every case its own process, so only other runners can stack cases here.
     if BOOTED.swap(true, std::sync::atomic::Ordering::SeqCst)
@@ -34,9 +37,6 @@ fn require_one_case_per_process() {
         );
     }
 }
-
-#[cfg(test)]
-fn require_one_case_per_process() {}
 
 pub(super) fn boot(options: Options) -> Result<Fixture> {
     require_one_case_per_process();

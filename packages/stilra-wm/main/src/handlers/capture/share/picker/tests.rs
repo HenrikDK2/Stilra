@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn restoration_keeps_focus_order_without_an_open_picker() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let first = state.surfaces[0].obj.clone();

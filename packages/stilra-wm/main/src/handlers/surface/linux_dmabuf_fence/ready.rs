@@ -289,6 +289,6 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "tree_tests.rs"]
 mod tests;

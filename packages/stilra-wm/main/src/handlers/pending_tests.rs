@@ -69,7 +69,7 @@ struct Handler {
     manual: bool,
 }
 
-#[test]
+#[stilra_unit::test]
 fn wl_surface_requests_mark_except_frame_and_commit() {
     let interface = <WlSurface as Resource>::interface();
 
@@ -86,7 +86,7 @@ fn wl_surface_requests_mark_except_frame_and_commit() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn every_request_path_classifies_its_surface() {
     let handlers = handlers();
     assert!(
@@ -143,7 +143,7 @@ fn handlers() -> Vec<Handler> {
     found
 }
 
-#[test]
+#[stilra_unit::test]
 fn scan_counts_tracked_requests_once_at_the_call_site() {
     let source = "
         requests!($($tokens)*, on_destroy = note_resource_loss);

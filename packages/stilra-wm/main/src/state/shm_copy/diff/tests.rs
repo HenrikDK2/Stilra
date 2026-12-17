@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn full_damage_on_alternating_windows_keeps_only_changed_rows() {
     use std::os::unix::fs::FileExt;
 
@@ -34,7 +34,7 @@ fn full_damage_on_alternating_windows_keeps_only_changed_rows() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn paired_rows_hash_as_single_rows() {
     let first: Vec<u8> = (0..4372 * 4 + 3).map(|i| (i * 7 % 251) as u8).collect();
     let second: Vec<u8> = first.iter().rev().copied().collect();
@@ -43,7 +43,7 @@ fn paired_rows_hash_as_single_rows() {
     assert_eq!(hash_pair(&[], &[]), (hash(&[]), hash(&[])));
 }
 
-#[test]
+#[stilra_unit::test]
 fn diff_reads_unsealed_pools_in_place() {
     use std::os::unix::fs::FileExt;
 
@@ -61,7 +61,7 @@ fn diff_reads_unsealed_pools_in_place() {
     assert_eq!(second.bands, Some(vec![Rect::new(0, 3, 8, 1)]));
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_changed_byte_changes_the_row_hash_wherever_it_is() {
     let row: Vec<u8> = (0..4372 * 4).map(|i| (i * 7 % 251) as u8).collect();
     let base = hash(&row);

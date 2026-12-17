@@ -178,7 +178,7 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
@@ -190,7 +190,7 @@ mod tests {
         state
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn login_waits_for_first_new_flip_even_after_a_startup_stall() {
         let mut state = state();
         state.greeter = true;
@@ -218,7 +218,7 @@ mod tests {
         assert!(!state.render.anim.scene_overlay());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn unlock_respects_scrim_speed_and_relock() {
         let mut state = state();
         state.presentation_clock = false;
@@ -245,7 +245,7 @@ mod tests {
         assert!(!state.render.anim.active());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn reduced_motion_never_queues_a_shade() {
         let mut state = state();
         state.render.anim.settings.enabled = false;

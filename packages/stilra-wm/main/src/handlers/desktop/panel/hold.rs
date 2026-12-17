@@ -59,6 +59,6 @@ impl super::Panel {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "hold_tests.rs"]
 mod tests;

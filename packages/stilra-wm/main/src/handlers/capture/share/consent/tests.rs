@@ -91,7 +91,7 @@ impl ConsentCase {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn allow_once_keeps_same_title_windows_and_remapped_sources_held() {
     let first = Source::Toplevel {
         surface: 1,
@@ -117,7 +117,7 @@ fn allow_once_keeps_same_title_windows_and_remapped_sources_held() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn allow_once_keeps_same_label_outputs_held() {
     let mut case = ConsentCase::new();
     let approved = case.capture(Source::Output(1), "Output");
@@ -127,7 +127,7 @@ fn allow_once_keeps_same_label_outputs_held() {
     assert!(case.held(separate), "another output needs its own answer");
 }
 
-#[test]
+#[stilra_unit::test]
 fn allow_once_for_an_untitled_window_does_not_release_the_toplevel_list() {
     let mut case = ConsentCase::new();
     let approved = case.capture(
@@ -146,7 +146,7 @@ fn allow_once_for_an_untitled_window_does_not_release_the_toplevel_list() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn one_answer_releases_repeated_requests_for_the_exact_source() {
     let mut case = ConsentCase::new();
     let source = Source::Toplevel {

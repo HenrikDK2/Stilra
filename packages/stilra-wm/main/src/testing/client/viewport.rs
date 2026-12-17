@@ -10,7 +10,7 @@ use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 pub(super) type Viewporter = wp_viewporter::WpViewporter;
 noop_core!(Handlers: Viewporter, wp_viewport::WpViewport);
 
-#[test]
+#[stilra_unit::test]
 fn magnified_pixel_update_matches_a_complete_repaint() {
     let (mut harness, socket) = PassHarness::new(false);
     let mut client = Client::connect(socket).unwrap();

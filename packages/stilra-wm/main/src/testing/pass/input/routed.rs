@@ -11,7 +11,7 @@ fn button(down: bool) -> Raw {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn unplug_retires_only_the_removed_routed_mouse_and_id_can_be_reused() {
     for first in 0..2 {
         let mut fixture = Fixture::new();
@@ -41,7 +41,7 @@ fn unplug_retires_only_the_removed_routed_mouse_and_id_can_be_reused() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn unplug_does_not_release_a_virtual_pointer_hold() {
     let mut fixture = Fixture::new();
     let id = fixture.harness.state.add_input_device("mouse", Spec::Mouse);
@@ -58,7 +58,7 @@ fn unplug_does_not_release_a_virtual_pointer_hold() {
     assert_eq!(fixture.buttons(0), [(LEFT, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn reset_retires_the_touchpad_decoder_click_before_fresh_input() {
     let mut fixture = Fixture::new();
     let id = fixture.harness.state.add_input_device(
@@ -84,7 +84,7 @@ fn reset_retires_the_touchpad_decoder_click_before_fresh_input() {
     assert_eq!(fixture.harness.state.seat.pointer_focus.buttons_held, 0);
 }
 
-#[test]
+#[stilra_unit::test]
 fn button_scrolling_retires_the_grab_and_ends_the_scroll() {
     for reset in [false, true] {
         let mut fixture = Fixture::new();

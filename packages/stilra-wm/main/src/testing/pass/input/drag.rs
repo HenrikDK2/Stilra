@@ -25,7 +25,7 @@ impl Dispatch<WlDataDevice, ()> for Probe {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn reset_cancels_a_valid_drag_target_before_releasing_its_button() {
     let mut fixture = Fixture::new();
     let peer = fixture.peer(0);

@@ -2,7 +2,7 @@ mod bisect;
 mod capture;
 mod dump;
 mod evidence;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod evidence_scored;
 pub(crate) mod issue;
 mod memory;

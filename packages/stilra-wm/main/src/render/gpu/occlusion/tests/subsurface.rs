@@ -25,7 +25,7 @@ fn covered(state: &State) -> Option<Rect> {
     cover(state, &state.surfaces[1], DAMAGE, &Backdrops::new())
 }
 
-#[test]
+#[stilra_unit::test]
 fn only_static_identity_children_at_full_opacity_cover() {
     let (_display, mut state, _connection) = pair();
     setup(&mut state);
@@ -69,7 +69,7 @@ fn only_static_identity_children_at_full_opacity_cover() {
     assert_eq!(covered(&state), None);
 }
 
-#[test]
+#[stilra_unit::test]
 fn fractional_coverage_requires_the_entire_logical_viewport() {
     let (_display, mut state, _connection) = pair();
     setup(&mut state);
@@ -107,7 +107,7 @@ fn fractional_coverage_requires_the_entire_logical_viewport() {
     assert_eq!(visible(&state, edge), None);
 }
 
-#[test]
+#[stilra_unit::test]
 fn opaque_child_follows_parent_commit() {
     let (_display, mut state, _connection) = pair();
     setup(&mut state);
@@ -123,7 +123,7 @@ fn opaque_child_follows_parent_commit() {
     assert_eq!(covered(&state), None);
 }
 
-#[test]
+#[stilra_unit::test]
 fn detaching_a_child_reveals_its_parent_across_both_damage_clips() {
     let (_display, mut state, _connection) = pair();
     setup(&mut state);
@@ -158,7 +158,7 @@ fn detaching_a_child_reveals_its_parent_across_both_damage_clips() {
     parent_visible(&state, true);
 }
 
-#[test]
+#[stilra_unit::test]
 fn clipping_the_parent_preserves_vulkan_pixels() {
     use std::rc::Rc;
     use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};

@@ -47,7 +47,7 @@ fn rounded_source(surface: &mut Surface) {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn tiled_outline_change_invalidates_an_unchanged_upper_backdrop() {
     with_scene(1, |state| {
         resize(state, 96);
@@ -119,7 +119,7 @@ fn tiled_outline_change_invalidates_an_unchanged_upper_backdrop() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn unused_corner_changes_leave_geometry_and_upper_cache_unchanged() {
     for inert in ["no-border", "transparent", "handle", "tiled"] {
         with_scene(1, |state| {

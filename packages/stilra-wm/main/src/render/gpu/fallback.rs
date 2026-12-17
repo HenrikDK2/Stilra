@@ -6,7 +6,7 @@ use crate::{state::State, trace::Event};
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "fallback/tests.rs"]
 mod tests;
 

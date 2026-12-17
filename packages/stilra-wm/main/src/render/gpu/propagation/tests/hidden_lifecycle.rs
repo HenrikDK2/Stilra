@@ -2,7 +2,7 @@ use super::equivalence::resize;
 use super::*;
 use crate::animation::Visual;
 
-#[test]
+#[stilra_unit::test]
 fn repeated_unplaced_commits_keep_one_nonempty_witness() {
     with_scene(1, |state| {
         let mut propagation = Propagation::default();
@@ -22,7 +22,7 @@ fn repeated_unplaced_commits_keep_one_nonempty_witness() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn unplaced_animated_damage_uses_the_current_drawn_tile() {
     with_scene(1, |state| {
         resize(state, 128);
@@ -52,7 +52,7 @@ fn unplaced_animated_damage_uses_the_current_drawn_tile() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn unplaced_damage_resolves_after_the_tile_changes() {
     with_scene(1, |state| {
         resize(state, 128);
@@ -77,7 +77,7 @@ fn unplaced_damage_resolves_after_the_tile_changes() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn composed_hidden_history_handles_a_later_reveal() {
     for hide_upper in [false, true] {
         with_scene(1, |state| {
@@ -108,7 +108,7 @@ fn composed_hidden_history_handles_a_later_reveal() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn disabled_apply_clears_unplaced_damage_and_keeps_layout_history() {
     with_scene(1, |state| {
         resize(state, 128);
@@ -132,7 +132,7 @@ fn disabled_apply_clears_unplaced_damage_and_keeps_layout_history() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn opacity_only_apply_consumes_unplaced_damage_without_filtering() {
     with_scene(1, |state| {
         resize(state, 128);
@@ -152,7 +152,7 @@ fn opacity_only_apply_consumes_unplaced_damage_without_filtering() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn forgetting_a_pending_removed_source_preserves_upper_invalidation() {
     with_scene(1, |state| {
         resize(state, 128);
@@ -168,7 +168,7 @@ fn forgetting_a_pending_removed_source_preserves_upper_invalidation() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn clear_and_forget_allow_a_new_witness_for_the_same_id() {
     for forget in [false, true] {
         with_scene(1, |state| {
@@ -192,7 +192,7 @@ fn clear_and_forget_allow_a_new_witness_for_the_same_id() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn forgotten_sources_do_not_accumulate_without_composing() {
     with_scene(63, |state| {
         let mut propagation = Propagation::default();

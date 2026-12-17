@@ -22,7 +22,7 @@ impl Queue for Scene {
 /// Buffers held through `dma.current`, a queued commit, a subsurface cache, or nowhere must
 /// answer like `dma.holds || sub.caches` on every query path: the scanning first query, the
 /// set-backed later ones and the shared scratch snapshot.
-#[test]
+#[stilra_unit::test]
 fn answers_match_dma_holds_or_sub_caches() {
     let mut scene = Scene::new(2);
     let (current, cached, free, queued) = (
@@ -122,7 +122,7 @@ fn answers_match_dma_holds_or_sub_caches() {
 }
 
 /// A crowd of buffers does not leave its capacity behind.
-#[test]
+#[stilra_unit::test]
 fn scratch_shrinks_after_a_crowd() {
     let mut scene = Scene::new(1);
     let index = scene.surface(0, 4);
@@ -188,7 +188,7 @@ fn passes(once: bool) -> Vec<Vec<(usize, u32)>> {
     seen
 }
 
-#[test]
+#[stilra_unit::test]
 fn old_and_once_release_the_same_buffers_in_every_pass() {
     let old = passes(false);
     assert_eq!(passes(true), old);
@@ -207,7 +207,7 @@ fn old_and_once_release_the_same_buffers_in_every_pass() {
 }
 
 /// A client that disconnects mid-flip gets no release, neither now nor on a repeat.
-#[test]
+#[stilra_unit::test]
 fn destroyed_client_gets_no_release_and_live_ones_only_one() {
     for once in [false, true] {
         let mut scene = Scene::new(2);

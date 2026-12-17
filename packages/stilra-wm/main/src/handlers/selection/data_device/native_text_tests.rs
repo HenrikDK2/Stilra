@@ -93,7 +93,7 @@ impl ClipboardCase {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn control_text_is_announced_and_sent_to_the_focused_x_client() {
     let mut case = ClipboardCase::new(&["text/plain", "text/plain;charset=utf-8"]);
     assert!(case.state.has_native_text());
@@ -107,14 +107,14 @@ fn control_text_is_announced_and_sent_to_the_focused_x_client() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn control_text_falls_back_to_plain_text() {
     let mut case = ClipboardCase::new(&["text/plain"]);
     assert_eq!(case.send().as_deref(), Some(TEXT));
     assert_eq!(*case.owner.sent.lock().unwrap(), ["text/plain"]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn revoked_or_destroyed_control_text_is_not_exported() {
     for destroyed in [false, true] {
         let mut case = ClipboardCase::new(&["text/plain"]);
@@ -136,7 +136,7 @@ fn revoked_or_destroyed_control_text_is_not_exported() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn native_text_requires_x_focus_before_sending() {
     let mut case = ClipboardCase::new(&["text/plain"]);
     case.state.focused = None;
@@ -144,7 +144,7 @@ fn native_text_requires_x_focus_before_sending() {
     assert!(case.owner.sent.lock().unwrap().is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn x_text_is_not_announced_or_sent_back_to_x() {
     let mut case = ClipboardCase::new(&["text/plain"]);
     State::set_x_text(&mut case.state, Some(Arc::from(TEXT)));
@@ -156,7 +156,7 @@ fn x_text_is_not_announced_or_sent_back_to_x() {
     assert!(case.state.clipboard.writes.is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn ordinary_wayland_text_remains_available_to_x() {
     let mut case = ClipboardCase::new(&["text/plain"]);
     case.state.control_select(None);

@@ -2,7 +2,7 @@ use super::*;
 
 const VALID: [u8; Original::SIZE] = [1, 9, 10, 8, 24, 0, 0, 0, 30, 0, 0, 0, 77, 0, 0, 0];
 
-#[test]
+#[stilra_unit::test]
 fn rejects_stale_future_truncated_and_unbounded_records() {
     let original = Original::parse(VALID).unwrap();
     assert_eq!(original.bytes(), VALID);
@@ -26,7 +26,7 @@ fn rejects_stale_future_truncated_and_unbounded_records() {
     assert!(Original::parse(absent).is_ok());
 }
 
-#[test]
+#[stilra_unit::test]
 fn confirmation_required_before_publication() {
     let neutral = Scanout {
         framebuffer: 44,
@@ -58,7 +58,7 @@ fn confirmation_required_before_publication() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn wrong_peer_or_open_failure_never_publishes() {
     for wrong in [true, false] {
         let (mut client, server) = UnixStream::pair().unwrap();
@@ -77,7 +77,7 @@ fn wrong_peer_or_open_failure_never_publishes() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn sdr_and_automatic_hdr_validate_matching_originals() {
     use stilra_sys_display::drm;
     use wm_kms::plan::hdr::{ConnectorPlan, Request};
@@ -124,7 +124,7 @@ fn sdr_and_automatic_hdr_validate_matching_originals() {
     assert!(Original::from_properties(1, 24, 31, original, &props).is_err());
 }
 
-#[test]
+#[stilra_unit::test]
 fn scanout_requires_both_neutral_framebuffer_and_mode() {
     let neutral = Scanout {
         framebuffer: 44,
@@ -141,7 +141,7 @@ fn scanout_requires_both_neutral_framebuffer_and_mode() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn old_records_still_inherit_and_only_drop_the_content_bit() {
     let neutral = Scanout {
         framebuffer: 44,
@@ -156,7 +156,7 @@ fn old_records_still_inherit_and_only_drop_the_content_bit() {
     assert_eq!(neutral.marked(false), neutral);
 }
 
-#[test]
+#[stilra_unit::test]
 fn the_keeper_publishes_the_content_bit_verbatim() {
     let marked = Scanout {
         framebuffer: 44,
@@ -180,7 +180,7 @@ fn the_keeper_publishes_the_content_bit_verbatim() {
     assert_eq!(saved.map(Scanout::split).map(|v| v.1), Some(true));
 }
 
-#[test]
+#[stilra_unit::test]
 fn skipping_the_reveal_needs_both_content_and_retained() {
     assert!(showing(true, true));
     assert!(!showing(true, false));

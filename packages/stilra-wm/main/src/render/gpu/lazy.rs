@@ -239,11 +239,11 @@ pub(super) fn texture(
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::oversized;
 
-    #[test]
+    #[stilra_unit::test]
     fn only_images_past_the_texture_limit_are_skipped() {
         let limit = stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as i32;
 

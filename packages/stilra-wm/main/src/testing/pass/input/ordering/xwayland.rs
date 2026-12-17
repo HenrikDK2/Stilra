@@ -14,7 +14,7 @@ pub(super) fn pending(fixture: &mut Fixture) {
     fixture.harness.state.x.focus.change(Some(42));
 }
 
-#[test]
+#[stilra_unit::test]
 fn queued_modifier_results_wait_for_their_keys_and_replay_in_order() {
     let mut fixture = Fixture::new();
     pending(&mut fixture);
@@ -48,7 +48,7 @@ fn queued_modifier_results_wait_for_their_keys_and_replay_in_order() {
     assert_eq!(mask, CLEAR);
 }
 
-#[test]
+#[stilra_unit::test]
 fn standalone_override_remains_immediate_while_replay_restores_saved_context() {
     let mut fixture = Fixture::new();
     let keyboard = fixture.keyboard(0);
@@ -73,7 +73,7 @@ fn standalone_override_remains_immediate_while_replay_restores_saved_context() {
     assert_eq!(mask, SHIFTED);
 }
 
-#[test]
+#[stilra_unit::test]
 fn cancelling_an_unseen_modifier_key_restores_current_state_without_a_key() {
     let mut fixture = Fixture::new();
     pending(&mut fixture);
@@ -86,7 +86,7 @@ fn cancelling_an_unseen_modifier_key_restores_current_state_without_a_key() {
     assert!(fixture.keys(0).is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn coalesced_forwarding_owner_cannot_publish_a_still_queued_modifier_result() {
     let mut fixture = Fixture::new();
     pending(&mut fixture);

@@ -31,7 +31,7 @@ pub struct SurfaceColor {
 }
 
 impl SurfaceColor {
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn described_for_test(description: ColorDescription) -> Self {
         Self {
             current: Some(description),

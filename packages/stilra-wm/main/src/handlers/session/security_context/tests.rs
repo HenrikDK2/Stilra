@@ -16,7 +16,7 @@ fn listener() -> UnixListener {
     UnixListener::bind_addr(&address).unwrap()
 }
 
-#[test]
+#[stilra_unit::test]
 fn connected_socket_cannot_be_registered_as_a_listener() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
@@ -34,7 +34,7 @@ fn connected_socket_cannot_be_registered_as_a_listener() {
     assert_eq!(state.dma_poll.try_wait().unwrap(), None);
 }
 
-#[test]
+#[stilra_unit::test]
 fn failed_close_watch_removes_the_listener_watch() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
@@ -52,7 +52,7 @@ fn failed_close_watch_removes_the_listener_watch() {
     assert_eq!(state.dma_poll.try_wait().unwrap(), None);
 }
 
-#[test]
+#[stilra_unit::test]
 fn terminal_accept_error_removes_both_watches() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
@@ -81,7 +81,7 @@ fn terminal_accept_error_removes_both_watches() {
     assert_eq!(state.dma_poll.try_wait().unwrap(), None);
 }
 
-#[test]
+#[stilra_unit::test]
 fn valid_listener_accepts_clients_until_its_close_signal() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();

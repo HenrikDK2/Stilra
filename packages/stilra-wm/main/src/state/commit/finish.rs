@@ -39,11 +39,11 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn first_map_distinguishes_placement_from_launch_feedback() {
         for (window, floating, override_redirect, place, announce) in [
             (None, false, false, false, false),

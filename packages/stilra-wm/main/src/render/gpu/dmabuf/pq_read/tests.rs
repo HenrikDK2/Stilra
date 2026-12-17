@@ -30,7 +30,7 @@ fn bars() -> Vec<u8> {
         .collect()
 }
 
-#[test]
+#[stilra_unit::test]
 fn scrgb_buffers_read_back_as_pq_light() {
     let device = match Device::open(0) {
         Ok(device) => device,

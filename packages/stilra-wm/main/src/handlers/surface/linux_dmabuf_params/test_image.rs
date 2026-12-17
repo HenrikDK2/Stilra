@@ -21,7 +21,7 @@ impl Image {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn mapped_rgba_images_can_be_retained_for_direct_present() {
     use crate::{handlers::staged::Update, state::State};
     use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
@@ -49,7 +49,7 @@ fn mapped_rgba_images_can_be_retained_for_direct_present() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn copied_rgb_preserves_alpha_padding_and_uncopied_pixels() {
     let source = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
     let expected = [3, 2, 1, 4, 5, 6, 7, 8, 11, 10, 9, 12, 13, 14, 15, 16];
@@ -75,7 +75,7 @@ fn copied_rgb_preserves_alpha_padding_and_uncopied_pixels() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn abgr_ten_bit_words_exchange_red_and_blue() {
     for format in [*b"XB30", *b"AB30"] {
         let mut image = Image::unmapped_for_test();

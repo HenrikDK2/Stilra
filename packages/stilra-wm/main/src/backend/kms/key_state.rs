@@ -90,7 +90,7 @@ impl KeyState {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
@@ -103,7 +103,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn extended_keys_resync_without_releasing_another_keyboards_key() {
         let mut held = [0; KEY_COUNT];
         let mut one = KeyState::new(&[0; KEY_COUNT / 8], &mut held);
@@ -127,7 +127,7 @@ mod tests {
         assert!(held.iter().all(|count| *count == 0));
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn out_of_range_controller_and_repeat_records_do_not_enter_the_seat() {
         let mut held = [0; KEY_COUNT];
         let mut keys = KeyState::new(&[0; KEY_COUNT / 8], &mut held);

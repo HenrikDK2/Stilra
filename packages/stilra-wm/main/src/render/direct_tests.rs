@@ -4,7 +4,7 @@ use std::os::unix::fs::FileExt;
 use stilra_color::{ColorDescription, Transfer};
 use wm_core::layout::Rect;
 
-#[test]
+#[stilra_unit::test]
 fn leaving_direct_present_preserves_damage_for_the_next_commit() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let client = state.surfaces[1].obj.client().unwrap();
@@ -51,7 +51,7 @@ fn leaving_direct_present_preserves_damage_for_the_next_commit() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
     use crate::backend::kms::Pixels;
     use crate::render::{hdr_white::Settings, output_color};

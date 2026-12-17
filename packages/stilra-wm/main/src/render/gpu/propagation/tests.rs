@@ -57,7 +57,7 @@ fn commit(propagation: &mut Propagation, state: &mut State, rect: Rect) {
     bottom.damage.clear();
 }
 
-#[test]
+#[stilra_unit::test]
 fn repeated_full_tile_invalidations_do_not_grow_transitively() {
     with_scene(12, |state| {
         let (mut propagation, mut caches) = warm(state);

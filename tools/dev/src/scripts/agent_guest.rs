@@ -117,13 +117,14 @@ fn verdict(work: &Path) -> Result<()> {
 }
 
 fn execute(kind: &str) -> Result<()> {
-    let (package, test) = if kind == "shm" {
-        ("wm", SHM_TEST)
+    // stilra-wm's unit tests run from its `unit` test binary.
+    let (package, select, target, test) = if kind == "shm" {
+        ("stilra-wm", &["--test", "unit"][..], "unit", SHM_TEST)
     } else {
-        ("files-ops", ZIP_TEST)
+        ("files-ops", &["--lib"][..], "files-ops", ZIP_TEST)
     };
     let work = TempWork::new()?;
-    let binary = build_binary(&work.0, package)?;
+    let binary = build_binary(&work.0, package, select, target)?;
     // Only package files persist. Always build a fresh guest with this test executable.
     std::os::unix::fs::symlink(packages()?, work.0.join("local")).map_err(|e| e.to_string())?;
     let image = Image::new(&work.0)?;

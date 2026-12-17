@@ -13,7 +13,7 @@ use stilra_sys_vulkan::{shaders, vk::Uploads};
 
 use super::Sampling;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 /// What a shadow texture holds, besides the buffer contents.

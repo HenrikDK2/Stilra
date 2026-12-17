@@ -183,12 +183,12 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use std::{hint::black_box, os::unix::fs::FileExt};
 
-    #[test]
+    #[stilra_unit::test]
     fn a_source_keeps_its_view_until_a_later_read_attempt() {
         let (display, state, _client) = crate::backend::kms::cursor_state();
         let client = state.surfaces[1].obj.client().unwrap();

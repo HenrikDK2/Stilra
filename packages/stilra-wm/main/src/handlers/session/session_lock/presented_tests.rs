@@ -12,7 +12,7 @@ fn waiting() -> (LockPeer, u64) {
     (peer, queued)
 }
 
-#[test]
+#[stilra_unit::test]
 fn locked_waits_for_the_first_locked_frame_to_be_shown() {
     let (mut peer, queued) = waiting();
     peer.state.lock_frame_shown(queued);
@@ -34,7 +34,7 @@ fn locked_waits_for_the_first_locked_frame_to_be_shown() {
     assert_eq!(peer.events.locked, 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn unlock_before_locked_is_a_protocol_error_and_stays_locked() {
     let (mut peer, _) = waiting();
     peer.lock.as_ref().unwrap().unlock_and_destroy();
@@ -42,7 +42,7 @@ fn unlock_before_locked_is_a_protocol_error_and_stays_locked() {
     assert!(peer.state.session_lock.locked());
 }
 
-#[test]
+#[stilra_unit::test]
 fn output_change_during_the_wait_needs_a_later_frame() {
     let mut peer = LockPeer::new();
     peer.state.add_outputs(1);
@@ -64,7 +64,7 @@ fn output_change_during_the_wait_needs_a_later_frame() {
 
 /// A paused VT presents nothing: the flip of a frame composed before the switch
 /// never arrives, and `locked` waits for the first flip after the VT returns.
-#[test]
+#[stilra_unit::test]
 fn vt_away_defers_locked_until_a_flip_after_return() {
     let (mut peer, _) = waiting();
     let lost = peer.compose();
@@ -80,7 +80,7 @@ fn vt_away_defers_locked_until_a_flip_after_return() {
     assert_eq!(peer.events.locked, 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn client_that_dies_before_locked_leaves_a_blank_lock() {
     let (mut peer, _) = waiting();
     peer.disconnect();

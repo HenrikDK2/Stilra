@@ -33,7 +33,7 @@ fn image(surface: &mut Surface, native: bool) {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn hidden_textures_require_complete_current_cpu_pixels_before_eviction() {
     for native in [false, true] {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
@@ -56,7 +56,7 @@ fn hidden_textures_require_complete_current_cpu_pixels_before_eviction() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn visible_capture_and_sampled_dma_images_are_not_evicted() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     image(&mut state.surfaces[1], false);
@@ -80,7 +80,7 @@ fn visible_capture_and_sampled_dma_images_are_not_evicted() {
     assert!(keep_texture(&state, &state.surfaces[1]));
 }
 
-#[test]
+#[stilra_unit::test]
 fn hidden_cpu_and_native_images_reveal_with_exact_pixels_after_eviction() {
     let device = match Device::open(0) {
         Ok(device) => device,
@@ -148,7 +148,7 @@ fn hidden_cpu_and_native_images_reveal_with_exact_pixels_after_eviction() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn frame_resources_follow_overview_and_cursor_without_becoming_mapped() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let id = state.surfaces[1].id;

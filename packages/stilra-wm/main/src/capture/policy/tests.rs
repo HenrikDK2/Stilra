@@ -1,7 +1,7 @@
 use super::{Origin, Policy, recordable, saved_records};
 use std::os::unix::net::UnixStream;
 
-#[test]
+#[stilra_unit::test]
 fn panel_control_needs_a_matching_rule_and_is_denied_otherwise() {
     let (stream, _peer) = UnixStream::pair().unwrap();
     let mut policy = Policy::load();
@@ -18,7 +18,7 @@ fn panel_control_needs_a_matching_rule_and_is_denied_otherwise() {
     assert!(policy.panel_allowed(&origin, None));
 }
 
-#[test]
+#[stilra_unit::test]
 fn only_complete_representable_grants_round_trip() {
     let exe = "/opt/é ditor";
     assert!(recordable(exe));
@@ -37,7 +37,7 @@ fn only_complete_representable_grants_round_trip() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     use super::{Direct, Verdict};
     use wm_core::config::{App, Remember, Screenshare, ShareSettings};
@@ -84,7 +84,7 @@ fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     assert!(matches!(state.policy.verdict(Some(&origin)), Verdict::Ask));
 }
 
-#[test]
+#[stilra_unit::test]
 fn isolated_capture_peer() {
     use std::{
         io::Read,
@@ -106,7 +106,7 @@ fn isolated_capture_peer() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
     use super::{Direct, Verdict};
     use std::{
@@ -181,7 +181,7 @@ fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
     assert!(matches!(policy.verdict(Some(&second)), Verdict::Ask));
 }
 
-#[test]
+#[stilra_unit::test]
 fn explicit_denials_override_grants_even_through_a_symlink() {
     use wm_core::{
         config::{Config, Direct, Screenshare},
@@ -222,7 +222,7 @@ fn explicit_denials_override_grants_even_through_a_symlink() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn notifications_role_needs_the_launched_pid_and_grants_no_panel_control() {
     let (stream, _peer) = UnixStream::pair().unwrap();
     let policy = Policy::load();

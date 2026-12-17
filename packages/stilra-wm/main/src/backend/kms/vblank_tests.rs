@@ -11,7 +11,7 @@ fn event(cookie: u64) -> FlipEvent {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn replacement_cancels_counts_without_reusing_a_queued_callback_cookie() {
     let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
     let mut vblank = Vblank::default();
@@ -43,7 +43,7 @@ fn replacement_cancels_counts_without_reusing_a_queued_callback_cookie() {
     client.assert_done(&mut display, &[0]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn unsupported_vblank_stays_disabled_across_replacement() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let mut vblank = Vblank::default();
@@ -63,7 +63,7 @@ fn unsupported_vblank_stays_disabled_across_replacement() {
     assert!(!vblank.complete(&event(u64::MAX)));
 }
 
-#[test]
+#[stilra_unit::test]
 fn rejected_vblank_request_preserves_the_next_cookie() {
     let mut vblank = Vblank::default();
     assert!(

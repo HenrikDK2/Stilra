@@ -42,14 +42,14 @@ fn check_independent_change(change: &str) {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn removed_reordered_and_alpha_changed_lower_sources_invalidate_surviving_backdrop() {
     for change in ["removal", "reorder", "alpha-modifier"] {
         check_independent_change(change);
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn replaced_lower_source_invalidates_old_footprint_at_unchanged_upper_slot() {
     with_scene(2, |state| {
         resize(state, 96);

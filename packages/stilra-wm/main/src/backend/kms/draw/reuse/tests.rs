@@ -78,7 +78,7 @@ fn flip(changed: &[&'static str]) -> Vec<Commit> {
     }]
 }
 
-#[test]
+#[stilra_unit::test]
 fn the_same_hdr_configuration_changes_nothing_but_the_frame() {
     for driver in [Driver::Amdgpu, Driver::I915] {
         let device = Fake::new(driver, fake::mode(120), Some(PQ.to_vec()), BT2020);
@@ -88,7 +88,7 @@ fn the_same_hdr_configuration_changes_nothing_but_the_frame() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_renamed_mode_with_equal_timing_is_kept() {
     let device = Fake::new(Driver::Amdgpu, fake::mode(120), Some(PQ.to_vec()), BT2020);
     let mut desired = hdr(120);
@@ -97,7 +97,7 @@ fn a_renamed_mode_with_equal_timing_is_kept() {
     assert_eq!(applied(&device), flip(&["FB_ID"]));
 }
 
-#[test]
+#[stilra_unit::test]
 fn property_only_differences_commit_without_a_modeset() {
     let device = Fake::new(Driver::Amdgpu, fake::mode(120), Some(PQ.to_vec()), BT2020);
     let mut desired = hdr(120);
@@ -108,7 +108,7 @@ fn property_only_differences_commit_without_a_modeset() {
     assert_eq!(applied(&device), flip(&changed));
 }
 
-#[test]
+#[stilra_unit::test]
 fn the_driver_still_decides_when_an_infoframe_change_needs_a_modeset() {
     let device = Fake::new(Driver::I915, fake::mode(120), Some(PQ.to_vec()), BT2020);
     let mut desired = hdr(120);
@@ -117,7 +117,7 @@ fn the_driver_still_decides_when_an_infoframe_change_needs_a_modeset() {
     assert!(applied(&device)[0].modeset);
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_real_mode_change_still_modesets_without_asking() {
     let device = Fake::new(Driver::Amdgpu, fake::mode(60), Some(PQ.to_vec()), BT2020);
     assert!(!first(&device, &hdr(120)));
@@ -127,14 +127,14 @@ fn a_real_mode_change_still_modesets_without_asking() {
     assert_eq!(device.value(drm::COLORSPACE), 9);
 }
 
-#[test]
+#[stilra_unit::test]
 fn entering_hdr_from_a_restored_sdr_console_modesets() {
     let device = Fake::new(Driver::Amdgpu, fake::mode(120), None, SDR);
     assert!(!first(&device, &hdr(120)));
     assert!(applied(&device)[0].modeset);
 }
 
-#[test]
+#[stilra_unit::test]
 fn resuming_or_replacing_an_unchanged_session_keeps_the_link() {
     let device = Fake::new(Driver::Amdgpu, fake::mode(120), None, SDR);
     assert!(!first(&device, &hdr(120)));
@@ -149,7 +149,7 @@ fn resuming_or_replacing_an_unchanged_session_keeps_the_link() {
 /// Greeter to desktop at the same HDR settings. Without the keeper, the greeter's exit
 /// restores the console's SDR values (`Plan::restore_color`) and the desktop must
 /// re-enter HDR: two modesets. A handoff leaves the link as the greeter ran it.
-#[test]
+#[stilra_unit::test]
 fn hdr_login_modesets_only_through_the_restored_console() {
     for handoff in [false, true] {
         let device = Fake::new(Driver::Amdgpu, fake::mode(120), None, SDR);
@@ -172,7 +172,7 @@ fn hdr_login_modesets_only_through_the_restored_console() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn an_inactive_or_rerouted_link_takes_the_modeset_path() {
     for (key, value) in [("ACTIVE", 0), ("CRTC_ID", 0), ("link-status", 1)] {
         let device = Fake::new(Driver::Amdgpu, fake::mode(120), Some(PQ.to_vec()), BT2020);
@@ -190,7 +190,7 @@ fn an_inactive_or_rerouted_link_takes_the_modeset_path() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn blob_identity_is_by_contents_and_missing_data_falls_back() {
     assert!(same_blob(0, 0, |_| unreachable!()));
     assert!(!same_blob(0, 1, |_| unreachable!()));
@@ -200,7 +200,7 @@ fn blob_identity_is_by_contents_and_missing_data_falls_back() {
     assert!(!same_blob(7, 9, |_| Err(io::Error::other("stale"))));
 }
 
-#[test]
+#[stilra_unit::test]
 fn only_a_successful_test_and_flip_skip_the_normal_modeset() {
     for fail in [Some(1), Some(2), None] {
         let mut calls = vec![];

@@ -59,7 +59,8 @@ impl Drop for TempWork {
     }
 }
 
-/// The unit-test executable of `package`'s lib, from Cargo's JSON messages.
+/// The test executable of the target named `package` (dashes as underscores), from Cargo's JSON
+/// messages.
 pub fn select_binary(messages: &str, package: &str) -> Result<String> {
     let name = package.replace('-', "_");
     let mut found = Vec::new();
@@ -84,17 +85,13 @@ pub fn select_binary(messages: &str, package: &str) -> Result<String> {
     }
 }
 
-pub fn build_binary(work: &Path, package: &str) -> Result<String> {
+/// Builds `package`'s test target (`--lib`, or `--test NAME`) and returns the executable of the
+/// target named `target`.
+pub fn build_binary(work: &Path, package: &str, select: &[&str], target: &str) -> Result<String> {
     let output = Command::new("cargo")
-        .args([
-            "test",
-            "--locked",
-            "-p",
-            package,
-            "--lib",
-            "--no-run",
-            "--message-format=json-render-diagnostics",
-        ])
+        .args(["test", "--locked", "-p", package])
+        .args(select)
+        .args(["--no-run", "--message-format=json-render-diagnostics"])
         .stderr(Stdio::inherit())
         .output()
         .map_err(text)?;
@@ -104,7 +101,7 @@ pub fn build_binary(work: &Path, package: &str) -> Result<String> {
         return Err(String::new());
     }
 
-    select_binary(&String::from_utf8_lossy(&output.stdout), package)
+    select_binary(&String::from_utf8_lossy(&output.stdout), target)
 }
 
 /// Libraries `ldd` resolves for `binary`, copied below `guest` at their own paths.

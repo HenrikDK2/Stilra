@@ -144,7 +144,7 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use stilra_sys::memory::anonymous_file;
@@ -164,7 +164,7 @@ mod tests {
         panic!("mapping of {map_len} bytes not found");
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn quiet_pools_are_unmapped_one_sweep_after_their_last_read() {
         // An unusual size identifies this mapping in smaps.
         const LEN: usize = 773 * 4096;
@@ -205,7 +205,7 @@ mod tests {
         assert!(warm.pools.is_empty(), "dead pools leave the list");
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn unread_pool_churn_reuses_tracking_space_without_a_timer() {
         let file = anonymous_file().unwrap();
         file.set_len(4096).unwrap();
@@ -222,7 +222,7 @@ mod tests {
         assert!(warm.pools.len() <= TRACKED_RESERVE);
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn memory_observation_keeps_read_flags_and_pool_owners() {
         let file = anonymous_file().unwrap();
         file.set_len(4096).unwrap();
@@ -240,7 +240,7 @@ mod tests {
         assert!(!warm.armed);
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn sweep_releases_tracking_capacity_after_a_burst() {
         let file = anonymous_file().unwrap();
         file.set_len(4096).unwrap();

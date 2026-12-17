@@ -7,7 +7,7 @@ use wayland_protocols::ext::session_lock::v1::client::{
 
 noop_core!(Probe: Manager, Lock);
 
-#[test]
+#[stilra_unit::test]
 fn focus_leave_and_reset_cannot_donate_a_release_to_new_focus() {
     let mut fixture = Fixture::new();
     fixture.key(KEY, true);
@@ -24,7 +24,7 @@ fn focus_leave_and_reset_cannot_donate_a_release_to_new_focus() {
     assert_eq!(fixture.keys(other), [(KEY, true), (KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn reset_closes_the_press_at_the_still_focused_keyboard() {
     let mut fixture = Fixture::new();
     fixture.key(KEY, true);
@@ -35,7 +35,7 @@ fn reset_closes_the_press_at_the_still_focused_keyboard() {
     assert!(fixture.keys(0).is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn reset_retires_virtual_owners_before_the_next_press() {
     let mut fixture = Fixture::new();
     let keyboard = fixture.keyboard(0);
@@ -51,7 +51,7 @@ fn reset_retires_virtual_owners_before_the_next_press() {
     assert_eq!(fixture.keys(0), [(KEY, true), (KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn reset_restores_virtual_keymap_and_modifiers_but_keeps_lock_toggles() {
     use std::{
         io::Write,
@@ -89,7 +89,7 @@ fn reset_restores_virtual_keymap_and_modifiers_but_keeps_lock_toggles() {
     assert_eq!(fixture.keys(0), [(KEY, true), (KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn lock_focus_cannot_receive_an_old_key_release_during_reset() {
     let mut fixture = Fixture::new();
     fixture.key(KEY, true);

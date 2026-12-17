@@ -87,7 +87,7 @@ impl State {
     }
 
     /// Delivers motion at `local` on the hovered `surface`, at once or coalesced.
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     fn deliver_motion(&mut self, surface: WlSurface, time: u32, local: (f64, f64), at_ns: u64) {
         let now = monotonic_ns();
         match self.hold_deadline(&surface, now) {
@@ -242,18 +242,18 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn interval_is_half_a_frame_within_bounds() {
         assert_eq!(interval(8_335_000), 4_167_500);
         assert_eq!(interval(16_666_667), MAX_INTERVAL_NS);
         assert_eq!(interval(2_000_000), MIN_INTERVAL_NS);
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn leaving_flushes_the_old_position_and_starts_a_fresh_interval() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let old = state.surfaces[0].obj.clone();
@@ -274,7 +274,7 @@ mod tests {
         assert_ne!(state.motion_out.sent_ns, 0);
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn client_batch_only_arms_a_surviving_motion_deadline() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let surface = state.surfaces[0].obj.clone();
@@ -314,7 +314,7 @@ mod tests {
         assert!(state.motion_out.armed);
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn only_a_quiet_interval_sends_at_once() {
         assert!(due(false, 0, 5_000_000, 4_000_000));
         assert!(!due(false, 2_000_000, 5_000_000, 4_000_000));

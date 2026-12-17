@@ -22,7 +22,7 @@ fn configure(fixture: &mut Fixture, target: usize, combo: &str) {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn pass_modifier_uses_pre_state_for_catchup_and_post_state_after_key() {
     let mut fixture = Fixture::new();
     let other = fixture.add_peer();
@@ -54,7 +54,7 @@ fn pass_modifier_uses_pre_state_for_catchup_and_post_state_after_key() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn background_pass_letter_still_sees_the_shift_it_did_not_receive() {
     let mut fixture = Fixture::new();
     let other = fixture.add_peer();

@@ -14,7 +14,7 @@ fn pending(fixture: &mut Fixture) {
     fixture.harness.state.x.focus.change(Some(42));
 }
 
-#[test]
+#[stilra_unit::test]
 fn acknowledged_handover_replays_a_complete_pair() {
     let mut fixture = Fixture::new();
     pending(&mut fixture);
@@ -29,7 +29,7 @@ fn acknowledged_handover_replays_a_complete_pair() {
     assert!(fixture.keys(0).is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn abandoned_handover_and_reset_emit_no_orphan_release() {
     let mut fixture = Fixture::new();
     pending(&mut fixture);
@@ -42,7 +42,7 @@ fn abandoned_handover_and_reset_emit_no_orphan_release() {
     assert!(fixture.keys(other).is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn reset_discards_input_that_is_still_waiting_for_x_focus() {
     let mut fixture = Fixture::new();
     pending(&mut fixture);
@@ -56,7 +56,7 @@ fn reset_discards_input_that_is_still_waiting_for_x_focus() {
     assert_eq!(fixture.keys(0), [(KEY, true), (KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn discarded_queue_does_not_erase_a_previously_delivered_hold() {
     let mut fixture = Fixture::new();
     fixture.key(KEY, true);
@@ -70,7 +70,7 @@ fn discarded_queue_does_not_erase_a_previously_delivered_hold() {
     assert_eq!(fixture.keys(0), [(KEY, true), (KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn overflowing_handover_does_not_record_an_unseen_press() {
     let mut fixture = Fixture::new();
     pending(&mut fixture);
@@ -87,7 +87,7 @@ fn overflowing_handover_does_not_record_an_unseen_press() {
     assert_eq!(fixture.keys(0), [(KEY, true), (KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn discarded_queued_up_closes_a_previously_delivered_press() {
     let mut fixture = Fixture::new();
     fixture.key(KEY, true);
@@ -106,7 +106,7 @@ fn discarded_queued_up_closes_a_previously_delivered_press() {
     assert!(fixture.keys(0).is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn overflow_acknowledgement_closes_delivered_keys_without_resetting_sources() {
     let mut fixture = Fixture::new();
     fixture.key(KEY, true);
@@ -129,7 +129,7 @@ fn overflow_acknowledgement_closes_delivered_keys_without_resetting_sources() {
     assert!(fixture.keys(0).is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn reset_closes_delivered_holds_even_if_their_queued_up_overflowed() {
     let mut fixture = Fixture::new();
     fixture.key(KEY, true);

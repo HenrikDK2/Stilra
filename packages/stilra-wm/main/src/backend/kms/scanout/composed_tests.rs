@@ -81,7 +81,7 @@ pub(in crate::backend::kms::scanout) fn target_history(
     (scanout, framebuffers)
 }
 
-#[test]
+#[stilra_unit::test]
 fn renderer_boundary_clears_target_refusal_and_preserves_retired_framebuffers() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
@@ -119,7 +119,7 @@ fn renderer_boundary_clears_target_refusal_and_preserves_retired_framebuffers() 
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn renderer_boundary_retires_displayed_and_queued_targets_only_after_flip() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
@@ -162,7 +162,7 @@ fn image() -> ScanoutImage {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn double_buffer_holds_two_images_and_never_renders_into_the_shown_one() {
     let mut device = RecordingDevice::new();
     let images = [image(), image()];
@@ -183,7 +183,7 @@ fn double_buffer_holds_two_images_and_never_renders_into_the_shown_one() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn third_image_grows_when_busy_and_is_freed_after_a_quiet_period() {
     let mut device = RecordingDevice::new();
     let images = [image(), image()];
@@ -217,7 +217,7 @@ fn third_image_grows_when_busy_and_is_freed_after_a_quiet_period() {
     assert_eq!(targets.count(), 2);
 }
 
-#[test]
+#[stilra_unit::test]
 fn switch_picks_two_initial_images_or_three() {
     // opt-switch: owner=lead since=2026-12-16
     let expected = if stilra_sys::opt!("scanout-double-buffer") {

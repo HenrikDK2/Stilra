@@ -144,7 +144,7 @@ fn send_callbacks(surface: &mut crate::state::Surface, count: usize, ns: u64) {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(crate) mod tests {
     use super::*;
     use crate::handlers::cursor_surface::Source;
@@ -258,7 +258,7 @@ pub(crate) mod tests {
         (display, state, client)
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn cursor_surface_callbacks_complete_on_kms_flip_and_vblank() {
         let event = FlipEvent {
             sequence: 1,
@@ -296,10 +296,10 @@ pub(crate) mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "timing_early_tests.rs"]
 mod early_tests;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "timing_lock_tests.rs"]
 mod lock_tests;

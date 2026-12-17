@@ -5,7 +5,7 @@ fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect {
     Rect { x, y, w, h }
 }
 
-#[test]
+#[stilra_unit::test]
 fn small_and_ten_bit_images_copy_on_the_cpu() {
     assert!(worth_holding(false, 128, 128));
     assert!(!worth_holding(false, 128, 127));
@@ -15,7 +15,7 @@ fn small_and_ten_bit_images_copy_on_the_cpu() {
     assert!(worth_holding(false, u32::MAX, u32::MAX));
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_buffer_is_imported_on_its_second_commit() {
     use Seen::{Committed, Prepared};
 
@@ -33,7 +33,7 @@ fn a_buffer_is_imported_on_its_second_commit() {
     assert_eq!(Seen::again(Some(Prepared), true), (Committed, true));
 }
 
-#[test]
+#[stilra_unit::test]
 fn long_damage_lists_merge_into_their_bounds() {
     let bounds = rect(0, 0, 100, 100);
     let mut short: Vec<Rect> = (0..DAMAGE_LIMIT as i32).map(|i| rect(i, i, 1, 1)).collect();
@@ -50,7 +50,7 @@ fn long_damage_lists_merge_into_their_bounds() {
     assert_eq!(long, [rect(0, 0, 100, DAMAGE_LIMIT as i32 + 1)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn unwritten_buffers_back_off_to_a_bound() {
     use super::miss::{UNWRITTEN_RETRY_MAX_NS, UNWRITTEN_RETRY_NS, next_backoff};
 

@@ -13,7 +13,7 @@ use std::{io, os::fd::AsFd};
 use stilra_sys::event::Poll;
 use stilra_sys_display::{device::DrmMonitor, drm};
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "power_tests.rs"]
 mod tests;
 
@@ -89,7 +89,7 @@ impl Power {
         self.retry_at = Some(now.saturating_add(RETRY_NS));
     }
 
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn off(&self) -> bool {
         self.off
     }

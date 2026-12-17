@@ -4,7 +4,7 @@ use super::test_client::{
 };
 use wayland_client::protocol::wl_data_device_manager::DndAction;
 
-#[test]
+#[stilra_unit::test]
 fn destination_disconnect_after_drop_cancels_once() {
     for version in [1, 2, 3] {
         let mut pair = Pair::new(3, version);
@@ -18,7 +18,7 @@ fn destination_disconnect_after_drop_cancels_once() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn explicit_modern_offer_destroy_cancels_once() {
     let mut pair = Pair::new(3, 3);
     let offer = pair.start(DndAction::Copy);
@@ -30,7 +30,7 @@ fn explicit_modern_offer_destroy_cancels_once() {
     assert_eq!(pair.events(), [Dropped, Cancelled]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn explicit_legacy_offer_destroy_finishes_once() {
     for version in [1, 2] {
         let mut pair = Pair::new(3, version);
@@ -44,7 +44,7 @@ fn explicit_legacy_offer_destroy_finishes_once() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn successful_finish_cannot_be_cancelled_by_later_disposal() {
     for disconnect in [false, true] {
         let mut pair = Pair::new(3, 3);
@@ -64,7 +64,7 @@ fn successful_finish_cannot_be_cancelled_by_later_disposal() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn hover_and_left_offer_disposal_does_not_finish_the_drag() {
     for left in [false, true] {
         for disconnect in [false, true] {
@@ -88,7 +88,7 @@ fn hover_and_left_offer_disposal_does_not_finish_the_drag() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn ask_dismissal_cancels_for_destroy_and_disconnect() {
     for disconnect in [false, true] {
         let mut pair = Pair::new(3, 3);
@@ -106,7 +106,7 @@ fn ask_dismissal_cancels_for_destroy_and_disconnect() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn ask_can_choose_copy_and_finish_before_disposal() {
     let mut pair = Pair::new(3, 3);
     let offer = pair.start(DndAction::Copy | DndAction::Ask);
@@ -120,7 +120,7 @@ fn ask_can_choose_copy_and_finish_before_disposal() {
     assert_eq!(pair.events(), [Dropped, Finished]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn legacy_sources_do_not_gain_post_drop_terminal_events() {
     for version in [1, 2] {
         let mut pair = Pair::new(version, 3);
@@ -132,7 +132,7 @@ fn legacy_sources_do_not_gain_post_drop_terminal_events() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn legacy_offers_do_not_require_acceptance_to_drop() {
     for version in [1, 2] {
         let mut pair = Pair::new(3, version);
@@ -146,7 +146,7 @@ fn legacy_offers_do_not_require_acceptance_to_drop() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn modern_offers_still_require_acceptance_to_drop() {
     let mut pair = Pair::new(3, 3);
     let offer = pair.start(DndAction::Copy);
@@ -160,7 +160,7 @@ fn modern_offers_still_require_acceptance_to_drop() {
     assert_eq!(pair.events(), [Cancelled]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_failed_drop_cancels_only_modern_sources() {
     for version in [1, 2, 3] {
         let mut pair = Pair::new(version, 3);

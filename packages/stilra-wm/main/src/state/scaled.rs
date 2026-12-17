@@ -326,5 +326,5 @@ fn fill_solid_rows(surface: &mut super::Surface) {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;

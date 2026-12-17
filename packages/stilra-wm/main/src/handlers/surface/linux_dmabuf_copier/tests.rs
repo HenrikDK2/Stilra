@@ -18,7 +18,7 @@ fn candidate(device: &Rc<u8>, feedback: Option<Shared>) -> io::Result<Selected<u
     })
 }
 
-#[test]
+#[stilra_unit::test]
 fn hardware_replacement_reconsiders_a_successfully_opened_linear_copier() {
     let mut copier = Copier::default();
     let fallback = Rc::new(1);
@@ -45,7 +45,7 @@ fn hardware_replacement_reconsiders_a_successfully_opened_linear_copier() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn ordinary_fallback_preparation_preserves_a_healthy_copier() {
     let mut copier = Copier::default();
     let hardware = Rc::new(1);
@@ -65,7 +65,7 @@ fn ordinary_fallback_preparation_preserves_a_healthy_copier() {
     assert_eq!(copier.accepted_formats().last().unwrap().1, 7);
 }
 
-#[test]
+#[stilra_unit::test]
 fn refused_candidate_preserves_selected_device_and_both_feedback_views() {
     let mut copier = Copier::default();
     let hardware = Rc::new(1);
@@ -86,7 +86,7 @@ fn refused_candidate_preserves_selected_device_and_both_feedback_views() {
     ));
 }
 
-#[test]
+#[stilra_unit::test]
 fn linear_reopen_keeps_acceptance_without_readvertising_the_old_table() {
     let mut copier = Copier::default();
     let old = Rc::new(1);
@@ -103,7 +103,7 @@ fn linear_reopen_keeps_acceptance_without_readvertising_the_old_table() {
     assert_eq!(copier.accepted_formats().last().unwrap().1, 7);
 }
 
-#[test]
+#[stilra_unit::test]
 fn late_old_copy_failure_preserves_the_new_selected_device() {
     let mut copier = Copier::default();
     let old = Rc::new(1);
@@ -140,7 +140,7 @@ fn late_old_copy_failure_preserves_the_new_selected_device() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn linear_reopen_sends_consistent_feedback_to_existing_and_new_listeners() {
     let mut wire = Wire::new();
     let old = Rc::new(1);
@@ -162,7 +162,7 @@ fn linear_reopen_sends_consistent_feedback_to_existing_and_new_listeners() {
     assert_eq!(wire.copier().accepted_formats().last().unwrap().1, 7);
 }
 
-#[test]
+#[stilra_unit::test]
 fn successful_selection_updates_live_feedback_and_rejection_sends_nothing() {
     let mut wire = Wire::new();
     let first = Rc::new(1);
@@ -209,7 +209,7 @@ fn offers_half_float(offered: &[(u32, u64)]) -> bool {
         .all(|&(fourcc, _, _)| offered.contains(&(u32::from_le_bytes(fourcc), 7)))
 }
 
-#[test]
+#[stilra_unit::test]
 fn half_float_is_withdrawn_when_the_renderer_device_is_lost_or_replaced() {
     let mut wire = Wire::new();
     let renderer = Rc::new(1);
@@ -238,7 +238,7 @@ fn half_float_is_withdrawn_when_the_renderer_device_is_lost_or_replaced() {
     }));
 }
 
-#[test]
+#[stilra_unit::test]
 fn half_float_returns_with_the_next_vulkan_renderer() {
     let mut wire = Wire::new();
     let first = Rc::new(1);

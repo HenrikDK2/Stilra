@@ -9,7 +9,7 @@ use wayland_protocols::xdg::toplevel_icon::v1::client::{
 pub(super) type Manager = xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1;
 noop_core!(Handlers: Manager, icon::XdgToplevelIconV1);
 
-#[test]
+#[stilra_unit::test]
 fn oversized_square_icon_preserves_previous_and_next_images() {
     // The upstream TIDAL Hi-Fi window icon is 786 px square.
     const LARGE: i32 = 786;
@@ -87,7 +87,7 @@ fn oversized_square_icon_preserves_previous_and_next_images() {
     assert_eq!(error.code, icon::Error::InvalidBuffer as u32);
 }
 
-#[test]
+#[stilra_unit::test]
 fn failed_icon_reads_consume_the_copy_budget() {
     use std::os::fd::AsFd;
     use wayland_client::protocol::wl_shm::Format;

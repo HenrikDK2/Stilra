@@ -76,6 +76,8 @@ stilra-sys-vulkan = { path = "libs/platform/sys-vulkan" }
 stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
 stilra-trace = { path = "libs/support/trace" }
+stilra-unit = { path = "libs/support/unit" }
+stilra-unit-macros = { path = "libs/support/unit-macros" }
 stilra-ui = { path = "libs/toolkit/ui" }
 stilra-ui-core = { path = "libs/toolkit/ui-core" }
 stilra-wlclient = { path = "libs/protocol/wlclient" }

@@ -67,7 +67,7 @@ fn hidden_roundtrip(state: &mut State, with_damage: bool) -> (Rect, Vec<Rect>) {
     (affected, regions)
 }
 
-#[test]
+#[stilra_unit::test]
 fn nonempty_hidden_commit_before_uncomposed_reveal_stales_backdrop() {
     with_scene(1, |state| {
         let (affected, stale) = hidden_roundtrip(state, true);
@@ -78,7 +78,7 @@ fn nonempty_hidden_commit_before_uncomposed_reveal_stales_backdrop() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn empty_hidden_commit_before_uncomposed_reveal_keeps_backdrop_warm() {
     with_scene(1, |state| {
         let (_, stale) = hidden_roundtrip(state, false);

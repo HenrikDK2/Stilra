@@ -7,7 +7,7 @@ use fixture::{Fixture, LIFETIMES, MODES, Mode};
 use protocol::manager::Lifetime;
 use wm_core::layout::Rect;
 
-#[test]
+#[stilra_unit::test]
 fn focus_loss_notifies_without_motion_and_respects_lifetime() {
     for mode in MODES {
         for lifetime in LIFETIMES {
@@ -33,7 +33,7 @@ fn focus_loss_notifies_without_motion_and_respects_lifetime() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn arrangement_retires_empty_content_without_motion() {
     for mode in MODES {
         for lifetime in LIFETIMES {
@@ -63,7 +63,7 @@ fn arrangement_retires_empty_content_without_motion() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn empty_content_waits_for_its_first_activation() {
     for mode in MODES {
         for lifetime in LIFETIMES {
@@ -81,7 +81,7 @@ fn empty_content_waits_for_its_first_activation() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn unmap_retires_a_constraint_without_a_button_grab_or_motion() {
     for mode in MODES {
         for lifetime in LIFETIMES {
@@ -98,7 +98,7 @@ fn unmap_retires_a_constraint_without_a_button_grab_or_motion() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn pointer_leave_retires_once_and_only_persistent_reactivates() {
     for mode in MODES {
         for lifetime in LIFETIMES {
@@ -125,7 +125,7 @@ fn pointer_leave_retires_once_and_only_persistent_reactivates() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn destroyed_constraint_releases_motion_and_allows_a_replacement() {
     for mode in MODES {
         let mut fixture = Fixture::new();
@@ -144,7 +144,7 @@ fn destroyed_constraint_releases_motion_and_allows_a_replacement() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn relative_motion_keeps_its_recipient_when_geometry_is_ineligible() {
     for mode in MODES {
         let mut fixture = Fixture::new();
@@ -165,7 +165,7 @@ fn relative_motion_keeps_its_recipient_when_geometry_is_ineligible() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn unmapped_or_unplaced_surfaces_cannot_activate_a_constraint() {
     for mode in MODES {
         for mapped in [false, true] {
@@ -182,7 +182,7 @@ fn unmapped_or_unplaced_surfaces_cannot_activate_a_constraint() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn ordinary_lock_and_confinement_keep_their_motion_behavior() {
     for mode in MODES {
         let mut fixture = Fixture::new();

@@ -63,12 +63,12 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::ZwlrOutputPowerV1;
 
-    #[test]
+    #[stilra_unit::test]
     fn quiet_scan_follows_disconnects_and_the_safety_sweep() {
         let start = stilra_sys::time::monotonic_ns();
         let mut scan = QuietScan::default();
@@ -82,7 +82,7 @@ mod tests {
         assert!(!scan.due(t, 1), "and only once");
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn state_gate_scans_after_a_disconnect_and_skips_idle_polls() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         assert!(state.tracked_scan_due(), "first poll scans");
@@ -96,7 +96,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn empty_state_has_nothing_to_sweep() {
         let (_display, state, _client) = crate::backend::kms::cursor_state();
         assert!(state.consents_empty());
@@ -104,7 +104,7 @@ mod tests {
         assert!(state.idle.power_objects.is_empty());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn disconnect_still_cleans_tracked_resources() {
         let (display, mut state, _client) = crate::backend::kms::cursor_state();
         let handle = display.handle();

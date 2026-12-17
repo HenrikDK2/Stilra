@@ -49,17 +49,17 @@ fn masked_completion(change: Change) {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn private_discards_pending_pixels_for_every_source() {
     masked_completion(Change::Private);
 }
 
-#[test]
+#[stilra_unit::test]
 fn pause_discards_pending_pixels_for_every_source() {
     masked_completion(Change::Pause);
 }
 
-#[test]
+#[stilra_unit::test]
 fn rapid_private_and_pause_toggles_do_not_revive_pending_pixels() {
     for source in Source::ALL {
         for change in [Change::Private, Change::Pause] {
@@ -79,7 +79,7 @@ fn rapid_private_and_pause_toggles_do_not_revive_pending_pixels() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn lock_discards_pending_pixels_and_delivers_black_for_every_source() {
     for source in Source::ALL {
         for already_private in [false, true] {

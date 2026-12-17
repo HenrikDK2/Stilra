@@ -207,5 +207,5 @@ pub(super) fn paint_area(state: &State, painted: u64, damaged: u64) {
     );
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;

@@ -3,7 +3,7 @@ use super::{Imports, Surface, WlBuffer};
 use crate::state::State;
 use wayland_server::Resource;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 fn held(surfaces: &[Surface], buffer: &WlBuffer) -> bool {

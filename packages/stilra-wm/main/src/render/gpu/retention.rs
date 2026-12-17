@@ -5,7 +5,7 @@ use super::{banner, color, cursor, ghost, hdr, overview};
 use crate::state::{State, Surface};
 use stilra_sys_vulkan::vk::Canvas;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 #[derive(Default)]

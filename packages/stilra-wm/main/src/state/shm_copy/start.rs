@@ -2,7 +2,7 @@
 
 use super::*;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod recovery_tests;
 
 // begin_scaled_import restores the original buffer before import_shm_image

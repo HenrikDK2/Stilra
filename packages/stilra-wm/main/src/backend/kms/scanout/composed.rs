@@ -18,7 +18,7 @@ use wm_profile_report::gauges::scanout;
 
 mod adapt;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "composed_tests.rs"]
 pub(super) mod tests;
 

@@ -14,7 +14,7 @@ fn event(user_data: u64, page_flip: bool) -> FlipEvent {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn locked_follows_the_flip_not_the_commit_or_a_vblank() {
     let mut peer = LockPeer::new();
     let queued = peer.compose();

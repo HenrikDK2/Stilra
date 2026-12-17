@@ -50,7 +50,7 @@ pub mod pass;
 mod release_load;
 pub(crate) mod scene;
 pub use release_load::ReleaseLoad;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(crate) mod peer;
 mod query;
 pub(crate) mod wayland;
@@ -185,3 +185,7 @@ pub enum Input {
         slot: u32,
     },
 }
+
+/// Links this library into the `unit` test binary, whose tests register themselves.
+#[cfg(feature = "unit-tests")]
+pub fn link_unit_tests() {}

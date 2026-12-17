@@ -11,7 +11,7 @@ use stilra_sys::time::monotonic_ns;
 use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_v1::Mode;
 use wayland_server::Resource;
 
-#[test]
+#[stilra_unit::test]
 fn batched_inhibitor_creation_resumes_only_inhibitor_aware_notifications() {
     let mut pair = Pair::new();
     let surface = pair.surface(0, true);
@@ -32,7 +32,7 @@ fn batched_inhibitor_creation_resumes_only_inhibitor_aware_notifications() {
     assert_eq!(pair.state.idle.last_input_ns, last_input);
 }
 
-#[test]
+#[stilra_unit::test]
 fn manual_output_power_does_not_make_an_inhibitor_late() {
     let mut pair = Pair::new();
     let surface = pair.surface(0, true);
@@ -47,7 +47,7 @@ fn manual_output_power_does_not_make_an_inhibitor_late() {
     assert_eq!(pair.power_modes(0), [Mode::On, Mode::Off, Mode::On]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn late_visible_inhibitors_preserve_physical_idle_until_input() {
     for stage in [Stage::Dim, Stage::ScreenOff] {
         for batched in [false, true] {
@@ -89,7 +89,7 @@ fn late_visible_inhibitors_preserve_physical_idle_until_input() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn hidden_inhibitors_created_while_awake_keep_their_eligibility() {
     let mut pair = Pair::new();
     let surface = pair.surface(0, false);
@@ -100,7 +100,7 @@ fn hidden_inhibitors_created_while_awake_keep_their_eligibility() {
     assert_stage(&pair, Stage::Dim, false);
 }
 
-#[test]
+#[stilra_unit::test]
 fn hidden_inhibitors_created_after_idle_wait_across_visibility_changes() {
     let mut pair = Pair::new();
     let surface = pair.surface(0, false);
@@ -116,21 +116,21 @@ fn hidden_inhibitors_created_after_idle_wait_across_visibility_changes() {
     assert_stage(&pair, Stage::Dim, false);
 }
 
-#[test]
+#[stilra_unit::test]
 fn independent_inhibitors_wake_after_physical_idle() {
     for policy in [Policy::Portal, Policy::ScreenSaver, Policy::Fullscreen] {
         independent_wake(policy, false);
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn direct_policy_evaluation_delivers_inhibition_entry_once() {
     for policy in [Policy::Portal, Policy::ScreenSaver, Policy::Fullscreen] {
         independent_wake(policy, true);
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn inhibitor_release_restarts_deadlines_and_preserves_event_alternation() {
     let mut pair = Pair::new();
     let surface = pair.surface(0, true);
@@ -247,7 +247,7 @@ fn independent_wake(policy: Policy, direct: bool) {
     assert_eq!(pair.events(&input_only), [Idled]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn fullscreen_inhibition_follows_placement_across_multiple_windows() {
     let mut pair = Pair::new();
     let first = pair.surface(0, false);

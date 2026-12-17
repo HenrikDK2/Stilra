@@ -4,7 +4,7 @@ use crate::State;
 use std::io;
 use stilra_sys_display::drm::FlipEvent;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "vblank_tests.rs"]
 mod tests;
 

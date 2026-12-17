@@ -15,7 +15,7 @@ use stilra_color::IccProfile;
 use wm_core::config::ColorTuning;
 pub(crate) use wm_kms::sdr_lut::{Caps, Tables};
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "sdr_hardware_tests.rs"]
 mod tests;
 
@@ -40,7 +40,7 @@ pub(crate) struct Pending {
 
 impl SdrHardware {
     /// The CRTC shows the tuning: the GPU tune pass is off.
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn active(&self) -> bool {
         self.active
     }

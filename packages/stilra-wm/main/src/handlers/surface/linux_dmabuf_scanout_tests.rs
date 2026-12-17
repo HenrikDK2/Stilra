@@ -165,7 +165,7 @@ fn request(indices: Option<(Vec<u16>, Vec<u8>)>) -> Probe {
     probe
 }
 
-#[test]
+#[stilra_unit::test]
 fn default_feedback_is_one_general_tranche() {
     let probe = request(None);
 
@@ -176,7 +176,7 @@ fn default_feedback_is_one_general_tranche() {
     assert_eq!(probe.tranches[0].2.len(), FORMATS.len());
 }
 
-#[test]
+#[stilra_unit::test]
 fn scanout_tranche_comes_first_flagged_and_aimed_at_the_display_device() {
     let display = 0x0123_4567_u64.to_ne_bytes().to_vec();
     let probe = request(Some((vec![0, 2], display.clone())));
@@ -189,7 +189,7 @@ fn scanout_tranche_comes_first_flagged_and_aimed_at_the_display_device() {
     assert_eq!(probe.tranches[1].2.len(), FORMATS.len());
 }
 
-#[test]
+#[stilra_unit::test]
 fn candidacy_must_hold_for_the_debounce_before_it_is_sent() {
     let mut counter = Debounce::default();
 

@@ -196,11 +196,11 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn output_bindings_can_outlive_all_surfaces() {
         let (display, mut state, _client) = crate::backend::kms::cursor_state();
         let handle = display.handle();
@@ -233,7 +233,7 @@ mod tests {
         assert!(state.wl_outputs.is_empty());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn losing_a_role_keeps_the_surface_and_callbacks_until_object_destruction() {
         let (display, mut state, _client) = crate::backend::kms::cursor_state();
         let handle = display.handle();
@@ -276,7 +276,7 @@ mod tests {
         assert!(state.surfaces[0].callbacks[0].is_alive());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn null_attachment_and_role_loss_release_scaled_images() {
         use crate::handlers::staged::Update;
         for destroy_role in [false, true] {

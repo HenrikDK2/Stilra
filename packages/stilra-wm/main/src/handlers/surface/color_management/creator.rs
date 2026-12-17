@@ -157,7 +157,7 @@ requests!(
     }
 );
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use params::Request::*;
@@ -186,7 +186,7 @@ mod tests {
         ]
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn mpv_sdr_requests_are_accepted() {
         let mut r = named(T::Gamma22, P::Srgb);
         r.push(SetLuminances {
@@ -197,7 +197,7 @@ mod tests {
         assert!(run(r).is_ok());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn mpv_hdr10_requests_are_accepted() {
         let mut r = named(T::St2084Pq, P::Bt2020);
         r.extend([
@@ -211,7 +211,7 @@ mod tests {
         assert!(run(r).is_ok());
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn mpv_hlg_requests_are_accepted() {
         let mut r = named(T::Hlg, P::Bt2020);
         r.extend([SetMaxCll { max_cll: 1000 }, SetMaxFall { max_fall: 400 }]);
@@ -221,7 +221,7 @@ mod tests {
     /// Light levels outside the mastering range are no error: version 2+ clients are
     /// exempt, and mpv sends them on this version 1 global with no or narrower
     /// mastering metadata.
-    #[test]
+    #[stilra_unit::test]
     fn light_levels_outside_the_mastering_range_are_accepted() {
         let mut above = named(T::St2084Pq, P::Bt2020);
         above.extend([
@@ -243,7 +243,7 @@ mod tests {
         assert!(run(zero).is_ok(), "zero means unknown");
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn invalid_luminance_is_still_rejected() {
         let lum = |min_lum, max_lum, reference_lum| SetLuminances {
             min_lum,

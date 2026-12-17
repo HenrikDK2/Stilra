@@ -55,7 +55,7 @@ fn configure(state: &mut State, random: &mut Random) {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn varied_stacks_preserve_exact_dirty_and_stale_rectangles() {
     for seed in 1..=96 {
         with_scene(6, |state| {

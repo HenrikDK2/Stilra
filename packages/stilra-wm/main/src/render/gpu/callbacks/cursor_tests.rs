@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn unplaced_cursor_uses_primary_cadence_even_with_an_assigned_output() {
     let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
     state.add_outputs(1);
@@ -17,7 +17,7 @@ fn unplaced_cursor_uses_primary_cadence_even_with_an_assigned_output() {
     assert_eq!(state.surfaces[0].committed_callbacks, 0);
 }
 
-#[test]
+#[stilra_unit::test]
 fn cursor_surface_callbacks_complete_in_gpu_callbacks() {
     let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
 
@@ -35,7 +35,7 @@ fn cursor_surface_callbacks_complete_in_gpu_callbacks() {
     client.assert_done(&mut display, &[0]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn cursor_surface_callbacks_complete_without_gpu() {
     let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
 

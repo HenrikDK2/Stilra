@@ -78,6 +78,6 @@ pub(super) fn options(
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "output_kernel_tests.rs"]
 mod tests;

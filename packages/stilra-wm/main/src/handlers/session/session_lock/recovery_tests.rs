@@ -17,7 +17,7 @@ use std::{
 use stilra_sys::time::monotonic_ns;
 use stilra_test::{HANG_TIMEOUT, KillOnDrop, Sandbox, Watchdog};
 
-#[test]
+#[stilra_unit::test]
 fn isolated_socket_peer() {
     let Some(path) = std::env::var_os("ISOLATED_PEER_PATH") else {
         return;
@@ -97,17 +97,17 @@ fn refuse_public(reexec: bool) {
     assert!(state.session_lock.owner.is_none());
 }
 
-#[test]
+#[stilra_unit::test]
 fn ordinary_client_cannot_recover_lock() {
     refuse_public(false);
 }
 
-#[test]
+#[stilra_unit::test]
 fn changing_image_on_an_existing_socket_does_not_authorize_recovery() {
     refuse_public(true);
 }
 
-#[test]
+#[stilra_unit::test]
 fn supervised_unlock_needs_both_request_and_successful_exit() {
     for (request, succeeds) in [(true, false), (false, true), (true, true)] {
         let (display, mut state) = disconnected();
@@ -146,7 +146,7 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn public_lock_cannot_signal_sleep_readiness_or_suppress_retry() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
@@ -174,7 +174,7 @@ fn respawn(state: &mut State, handle: &DisplayHandle) {
     state.recover_lock(handle);
 }
 
-#[test]
+#[stilra_unit::test]
 fn replacement_that_drew_before_crashing_is_replaced_again() {
     let (display, mut state) = disconnected();
     let handle = display.handle();
@@ -195,7 +195,7 @@ fn replacement_that_drew_before_crashing_is_replaced_again() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn quick_crash_loop_of_mapped_replacements_waits_before_the_next_one() {
     let (display, mut state) = disconnected();
     let handle = display.handle();

@@ -33,7 +33,7 @@ fn color(request: Request, bpc: u64) -> ConnectorPlan {
     )
 }
 
-#[test]
+#[stilra_unit::test]
 fn committed_hdr_still_restores_after_sdr_is_prepared_or_refused() {
     let hdr = color(Request::On, 8);
     assert!(hdr.hdr.is_some());
@@ -69,7 +69,7 @@ fn committed_hdr_still_restores_after_sdr_is_prepared_or_refused() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn uncommitted_or_successfully_restored_sdr_needs_no_color_restore() {
     let hdr = color(Request::On, 8);
     let sdr = color(Request::Off, 8);
@@ -88,7 +88,7 @@ fn uncommitted_or_successfully_restored_sdr_needs_no_color_restore() {
         .unwrap();
 }
 
-#[test]
+#[stilra_unit::test]
 fn changed_sdr_and_failed_restoration_keep_the_original_values_owned() {
     let sdr = color(Request::Off, 12);
     assert!(sdr.hdr.is_none());
@@ -109,7 +109,7 @@ fn changed_sdr_and_failed_restoration_keep_the_original_values_owned() {
     assert_eq!(calls, 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn metadata_written_before_a_modeset_preserves_the_restore_obligation() {
     let hdr = color(Request::On, 8);
     let sdr = color(Request::Off, 8);
@@ -139,7 +139,7 @@ fn metadata_written_before_a_modeset_preserves_the_restore_obligation() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn an_inherited_link_is_restored_even_if_the_first_commit_fails() {
     let mut restore = ColorRestore::inherited();
     restore.committed(&color(Request::Off, 8), &Err(io::Error::other("refused")));

@@ -55,7 +55,7 @@ fn floating(state: &mut State) {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn cached_cover_tracks_model_only_floating_raise() {
     for query_while_dirty in [false, true] {
         with_cover(|state| {
@@ -70,7 +70,7 @@ fn cached_cover_tracks_model_only_floating_raise() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn cached_cover_tracks_exact_floating_root_identity() {
     with_cover(|state| {
         floating(state);
@@ -81,7 +81,7 @@ fn cached_cover_tracks_exact_floating_root_identity() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn cached_cover_tracks_rule_opacity_without_a_buffer_commit() {
     with_cover(|state| {
         state.render.effects_enabled = true;
@@ -91,7 +91,7 @@ fn cached_cover_tracks_rule_opacity_without_a_buffer_commit() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn cached_cover_tracks_changed_content_insets() {
     with_cover(|state| {
         let cover = &mut state.surfaces[1];
@@ -109,7 +109,7 @@ fn cached_cover_tracks_changed_content_insets() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn cached_cover_tracks_anchored_buffer_placement() {
     with_cover(|state| {
         let cover = &mut state.surfaces[1];
@@ -124,7 +124,7 @@ fn cached_cover_tracks_anchored_buffer_placement() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn cached_cover_tracks_blanked_output_canvas() {
     with_cover(|state| {
         state.surfaces[1].alpha = true;

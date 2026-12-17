@@ -130,11 +130,11 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use crate::handlers::staged::Update;
 
-    #[test]
+    #[stilra_unit::test]
     fn detach_without_a_renderer_forgets_the_old_texture_hashes() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let surface = &mut state.surfaces[1];

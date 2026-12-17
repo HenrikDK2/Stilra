@@ -6,9 +6,9 @@ mod constraints;
 mod inhibit;
 mod relative;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod geometry_tests;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 use crate::handlers::*;

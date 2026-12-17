@@ -16,7 +16,7 @@ use wayland_protocols::wp::security_context::v1::server::{
     wp_security_context_manager_v1 as manager, wp_security_context_v1 as context,
 };
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 /// First poll token of the listeners; each takes two (listener, close fd).

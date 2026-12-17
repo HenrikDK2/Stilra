@@ -12,7 +12,7 @@ fn counts(wire: &Wire) -> (usize, usize, usize, usize) {
     )
 }
 
-#[test]
+#[stilra_unit::test]
 fn hidden_capture_waits_for_a_completed_display_prefix() {
     let mut wire = Wire::new();
     wire.callback(0, 1);

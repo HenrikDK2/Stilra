@@ -116,6 +116,8 @@ libs/
     log/             session markers, diagnostics/app logs, rotation/crash reports
     trace/           journey/bench trace, thread profiling, Chrome export/profile control
     test/            test-only sandbox/process cleanup, FD waits, capture fixtures/parser robustness
+    unit/            test-only libtest-style harness for unit tests compiled into a lib (stilra-wm `--test unit`)
+    unit-macros/     `#[stilra_unit::test]`: registers a unit test before main
     json/            ordered JSON, Python-compatible profiler output; strict parse (last duplicate key wins, depth 128, 64-byte numbers, no lone surrogates)
     fakes/           test-only lib/bin: D-Bus peers (NM/UDisks/polkit/keyring/Pulse/greetd/file chooser), X11 clients
     journey/         test-only tier-1 Rust journeys; private compositor/virtual clock

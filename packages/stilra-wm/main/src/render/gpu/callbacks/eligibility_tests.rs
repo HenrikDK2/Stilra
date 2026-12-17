@@ -29,13 +29,13 @@ fn cover_layout(wire: &mut Wire) {
     wire.state.dirty.clear();
 }
 
-#[test]
+#[stilra_unit::test]
 fn fully_covered_waiters_do_not_arm_an_output_clock() {
     let wire = covered();
     assert_eq!(wire.state.pending_headless_outputs(), 0);
 }
 
-#[test]
+#[stilra_unit::test]
 fn fully_covered_waiters_do_not_enter_a_gpu_submission() {
     let mut wire = covered();
     submit(&mut wire.state);
@@ -45,7 +45,7 @@ fn fully_covered_waiters_do_not_enter_a_gpu_submission() {
     assert!(wire.events().is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn fully_covered_waiters_do_not_complete_on_an_output_tick() {
     let mut wire = covered();
     wire.state.headless_tick_output(0);
@@ -53,7 +53,7 @@ fn fully_covered_waiters_do_not_complete_on_an_output_tick() {
     assert_eq!(wire.state.surfaces[0].committed_callbacks, 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn an_unplaced_overview_window_keeps_its_callback_clock() {
     let mut wire = Wire::new();
     wire.callback(0, 1);
@@ -77,7 +77,7 @@ fn an_unplaced_overview_window_keeps_its_callback_clock() {
     assert_eq!(wire.events(), [Event::Callback(1)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn overview_keeps_a_covered_placed_window_eligible() {
     let mut wire = covered();
     let id = wire.state.surfaces[0].id;
@@ -95,7 +95,7 @@ fn overview_keeps_a_covered_placed_window_eligible() {
     assert!(wire.state.pending_callbacks());
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_visible_submission_remains_deliverable_after_unplacing() {
     let mut wire = Wire::new();
     wire.callback(0, 1);
@@ -109,7 +109,7 @@ fn a_visible_submission_remains_deliverable_after_unplacing() {
     assert_eq!(wire.state.surfaces[0].committed_callbacks, 0);
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_completed_visible_prefix_does_not_include_new_covered_requests() {
     let mut wire = covered();
     wire.state.surfaces[1].rect = Some(Rect::new(32, 0, 16, 16));
@@ -126,7 +126,7 @@ fn a_completed_visible_prefix_does_not_include_new_covered_requests() {
     assert_eq!(wire.state.pending_headless_outputs(), 0);
 }
 
-#[test]
+#[stilra_unit::test]
 fn partial_and_translucent_cover_keep_callbacks_running() {
     for translucent in [false, true] {
         let mut wire = covered();
@@ -144,7 +144,7 @@ fn partial_and_translucent_cover_keep_callbacks_running() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn covered_callbacks_do_not_throttle_presentation_or_fifo() {
     for composed in [false, true] {
         let mut wire = covered();
@@ -174,7 +174,7 @@ fn covered_callbacks_do_not_throttle_presentation_or_fifo() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn feedback_without_callbacks_still_enters_and_completes_a_submission() {
     let mut wire = Wire::new();
     wire.feedback(0, 1);
@@ -188,7 +188,7 @@ fn feedback_without_callbacks_still_enters_and_completes_a_submission() {
     assert!(!wire.state.surfaces[0].timing.submitted);
 }
 
-#[test]
+#[stilra_unit::test]
 fn output_blanking_holds_callbacks_until_unblanked() {
     let mut wire = Wire::new();
     wire.callback(0, 1);
@@ -207,7 +207,7 @@ fn output_blanking_holds_callbacks_until_unblanked() {
     assert_eq!(wire.events(), [Event::Callback(1)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn output_capture_exclusion_keeps_underlay_callbacks_running() {
     use crate::capture::{Content, Session};
     use wm_core::config::{ExcludeMatch, ExcludeMode, ExcludeRule};
@@ -233,7 +233,7 @@ fn output_capture_exclusion_keeps_underlay_callbacks_running() {
     assert_eq!(wire.events(), [Event::Callback(1)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn each_output_tick_releases_only_its_own_callbacks() {
     let mut wire = Wire::new();
     wire.callback(0, 1);
@@ -257,7 +257,7 @@ fn each_output_tick_releases_only_its_own_callbacks() {
     assert_eq!(wire.state.pending_headless_outputs(), 0);
 }
 
-#[test]
+#[stilra_unit::test]
 fn hiding_resets_timing_but_keeps_captured_and_uncommitted_feedback() {
     let mut wire = Wire::new();
     wire.feedback(0, 1);

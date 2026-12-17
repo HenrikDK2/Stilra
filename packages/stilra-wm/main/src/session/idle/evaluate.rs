@@ -84,7 +84,7 @@ impl State {
         }
     }
 
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(feature = "testing")]
     pub(crate) fn idle_was_inhibited(&self) -> bool {
         self.idle.was_inhibited
     }
@@ -256,12 +256,12 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::super::{NANOS_PER_MILLISECOND, stages, test_client::Pair};
     use std::time::Duration;
 
-    #[test]
+    #[stilra_unit::test]
     fn long_stage_deadline_stays_in_the_future() {
         let mut pair = Pair::new();
         // This is the largest whole-millisecond duration accepted by the config parser.

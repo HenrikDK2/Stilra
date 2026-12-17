@@ -13,7 +13,7 @@ use stilra_sys::eventfd::EventFd;
 use stilra_sys_dmabuf::dmabuf::sync_file_ready;
 use stilra_test::{HANG_TIMEOUT, Watchdog};
 
-#[test]
+#[stilra_unit::test]
 fn explicit_acquire_keeps_an_owned_fence_for_the_request() {
     let fence = EventFd::new(0, false).unwrap();
     let owned = acquire_fence(fence.as_fd(), ShownAcquire::Fence(fence.as_fd()), true)
@@ -26,7 +26,7 @@ fn explicit_acquire_keeps_an_owned_fence_for_the_request() {
     assert!(sync_file_ready(owned.as_fd()).unwrap());
 }
 
-#[test]
+#[stilra_unit::test]
 fn pending_explicit_acquire_is_refused_without_a_plane_fence() {
     let fence = EventFd::new(0, false).unwrap();
     let result = acquire_fence(fence.as_fd(), ShownAcquire::Fence(fence.as_fd()), false);
@@ -36,14 +36,14 @@ fn pending_explicit_acquire_is_refused_without_a_plane_fence() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn completed_explicit_acquire_needs_no_plane_fence() {
     let fence = EventFd::new(1, false).unwrap();
     let result = acquire_fence(fence.as_fd(), ShownAcquire::Fence(fence.as_fd()), false);
     assert!(result.unwrap().is_none());
 }
 
-#[test]
+#[stilra_unit::test]
 fn failed_readiness_is_refused_without_a_plane_fence() {
     let (fence, peer) = UnixStream::pair().unwrap();
     peer.shutdown(std::net::Shutdown::Both).unwrap();
@@ -56,7 +56,7 @@ fn failed_readiness_is_refused_without_a_plane_fence() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn implicit_acquire_keeps_its_export_fallback() {
     let file = File::open("/dev/null").unwrap();
     for accepts_fence in [false, true] {
@@ -68,7 +68,7 @@ fn implicit_acquire_keeps_its_export_fallback() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn explicit_acquire_clone_failure_is_not_reported_as_signaled() {
     const CHILD: &str = "STILRA_SCANOUT_NOFILES_CHILD";
     if std::env::var_os(CHILD).is_none() {

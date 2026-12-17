@@ -1,6 +1,6 @@
 use super::test_client::Pair;
 
-#[test]
+#[stilra_unit::test]
 fn unused_import_is_invalidated_exactly_once() {
     let mut pair = Pair::new();
     let parent = pair.window(0);
@@ -15,7 +15,7 @@ fn unused_import_is_invalidated_exactly_once() {
     assert_eq!(pair.destroyed(1, &import), 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn one_import_parents_multiple_children_until_its_teardown() {
     for unexport in [false, true] {
         let mut pair = Pair::new();
@@ -44,7 +44,7 @@ fn one_import_parents_multiple_children_until_its_teardown() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn destroying_an_old_import_preserves_the_new_parent() {
     for same_parent in [false, true] {
         let mut pair = Pair::new();
@@ -76,7 +76,7 @@ fn destroying_an_old_import_preserves_the_new_parent() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn destroying_an_old_export_preserves_the_new_parent() {
     for same_parent in [false, true] {
         let mut pair = Pair::new();
@@ -101,7 +101,7 @@ fn destroying_an_old_export_preserves_the_new_parent() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn native_parent_override_survives_foreign_teardown() {
     for unexport in [false, true] {
         for clear_parent in [false, true] {
@@ -129,7 +129,7 @@ fn native_parent_override_survives_foreign_teardown() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn exported_surface_loss_invalidates_all_imports_exactly_once() {
     for disconnect in [false, true] {
         let mut pair = Pair::new();
@@ -153,7 +153,7 @@ fn exported_surface_loss_invalidates_all_imports_exactly_once() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn backend_import_retirement_releases_only_its_owned_children() {
     let mut pair = Pair::new();
     let parent = pair.window(0);
@@ -175,7 +175,7 @@ fn backend_import_retirement_releases_only_its_owned_children() {
     assert_eq!(pair.parent(&replaced), None);
 }
 
-#[test]
+#[stilra_unit::test]
 fn child_loss_does_not_end_the_imports_other_relationships() {
     let mut pair = Pair::new();
     let parent = pair.window(0);
@@ -195,7 +195,7 @@ fn child_loss_does_not_end_the_imports_other_relationships() {
     assert_eq!(pair.parent(&second), None);
 }
 
-#[test]
+#[stilra_unit::test]
 fn importer_disconnect_leaves_the_export_reusable() {
     let mut pair = Pair::new();
     let parent = pair.window(0);
@@ -222,7 +222,7 @@ fn importer_disconnect_leaves_the_export_reusable() {
     assert_eq!(pair.destroyed(0, &import), 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_stale_handle_is_invalidated_once_and_cannot_change_parenting() {
     let mut pair = Pair::new();
     let foreign = pair.window(0);
@@ -240,7 +240,7 @@ fn a_stale_handle_is_invalidated_once_and_cannot_change_parenting() {
     assert_eq!(pair.destroyed(1, &import), 1);
 }
 
-#[test]
+#[stilra_unit::test]
 fn role_reuse_detaches_the_previous_foreign_relationship() {
     let mut pair = Pair::new();
     let foreign = pair.window(0);

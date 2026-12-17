@@ -84,11 +84,11 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn callback_prediction_matches_full_finish_and_observes_other_damage() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let obj = state.surfaces[1].obj.clone();

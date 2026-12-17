@@ -39,7 +39,7 @@ fn events(stream: &mut UnixStream) -> Vec<(u32, u16, u32)> {
     found
 }
 
-#[test]
+#[stilra_unit::test]
 fn companion_receives_hold_on_bind_and_on_lock_changes() {
     let (harness, _first) = crate::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
@@ -67,7 +67,7 @@ fn companion_receives_hold_on_bind_and_on_lock_changes() {
     assert_eq!(held, [0, 1, 0]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn unrelated_panel_changes_send_the_companion_nothing() {
     let (harness, _first) = crate::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();

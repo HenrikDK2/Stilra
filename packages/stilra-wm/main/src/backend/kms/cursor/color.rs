@@ -102,7 +102,7 @@ pub(super) fn probes(color: &OutputColor) -> [u32; PROBES.len()] {
     out
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
@@ -110,13 +110,13 @@ mod tests {
         ColorFacts { hdr, mixed, icc }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn hdr_output_takes_the_plane_only_with_the_switch() {
         assert!(facts(true, false, false).plane_allowed(true));
         assert!(!facts(true, false, false).plane_allowed(false));
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn plane_refused_where_the_sprite_cannot_match_the_frame() {
         assert!(
             !facts(true, false, false).plane_allowed(false),
@@ -129,7 +129,7 @@ mod tests {
         assert!(!facts(true, false, true).plane_allowed(true), "ICC grid");
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn sdr_output_keeps_the_plane_whatever_the_switch() {
         assert!(facts(false, false, false).plane_allowed(false));
         assert!(facts(false, true, false).plane_allowed(true));
@@ -146,7 +146,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn sprite_keeps_alpha_and_premultiplies_the_encoded_colour() {
         let opaque_white = 0xffff_ffff;
         let half_white = 0x8080_8080; // premultiplied 50 % white

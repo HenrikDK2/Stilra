@@ -152,11 +152,11 @@ requests!(
     }
 );
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn negative_half_pixel_popup_anchor_uses_output_edges() {
         let scale = crate::scale::Scale::from_120(138);
         let client = stilra_scale::Scale::from_units(138);

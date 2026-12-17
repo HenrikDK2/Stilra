@@ -5,7 +5,7 @@ use wl_surface::WlSurface;
 
 /// Deepest subsurface chain a client may build; every commit walks the tree.
 pub(crate) const MAX_SUBSURFACE_DEPTH: usize = 64;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod caching;
 
 pub struct Subsurface {

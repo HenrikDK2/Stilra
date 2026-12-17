@@ -192,7 +192,7 @@ fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
     due
 }
 
-#[test]
+#[stilra_unit::test]
 fn holds_follow_auto_outputs_across_reorder_override_and_removal() {
     let (_display, mut state, _client) = super::cursor_state();
     state.add_outputs(1);

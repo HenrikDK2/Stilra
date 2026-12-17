@@ -50,7 +50,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Handlers {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        #[cfg(test)]
+        #[cfg(feature = "unit-tests")]
         if matches!(
             event,
             wl_pointer::Event::AxisDiscrete { .. } | wl_pointer::Event::Axis { .. }
@@ -71,8 +71,8 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Handlers {
     }
 }
 
-#[cfg(test)]
-#[test]
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
 fn motion_and_wheel_reach_the_pointer_before_composition() {
     use crate::testing::{Input, PassHarness, input::Devices};
     use std::{os::fd::AsFd, time::Duration};
@@ -146,7 +146,7 @@ fn motion_and_wheel_reach_the_pointer_before_composition() {
     assert!(axes.next().is_none());
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 fn wheel_frame(state: &mut crate::State, id: usize, horizontal: i32, vertical: i32) {
     use stilra_input::{Raw, codes::*};
 

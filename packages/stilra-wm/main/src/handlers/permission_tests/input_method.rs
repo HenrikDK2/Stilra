@@ -47,7 +47,7 @@ impl Dispatch<Grab, ()> for Probe {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn input_method_needs_approval_and_never_grabs_locked_presses() {
     let mut seat = TestSeat::new("");
     let q = &seat.queue.handle();
@@ -99,7 +99,7 @@ fn input_method_needs_approval_and_never_grabs_locked_presses() {
 
 delegate_noop!(Probe: ignore wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2);
 
-#[test]
+#[stilra_unit::test]
 fn revoked_popup_cannot_return_with_a_new_registration() {
     use wm_core::layout::Rect;
     let mut seat = TestSeat::new("input-method");

@@ -13,7 +13,7 @@ pub(super) fn region(horizontal: bool) -> crate::effects::Region {
     region
 }
 
-#[test]
+#[stilra_unit::test]
 fn property_changes_invalidate_upper_cache_without_refiltering_own_backdrop() {
     for change in ["alpha", "region-shape", "enable-region", "disable-region"] {
         with_scene(2, |state| {
@@ -69,7 +69,7 @@ fn property_changes_invalidate_upper_cache_without_refiltering_own_backdrop() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn inactive_region_edits_do_not_invalidate_backdrops() {
     with_scene(2, |state| {
         resize(state, 96);

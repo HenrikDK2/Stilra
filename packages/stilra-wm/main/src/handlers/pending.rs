@@ -65,6 +65,6 @@ fn bound_surface<I: Resource>(object: &I) -> Option<WlSurface> {
         .or_else(|| object.data::<XdgToplevel>().and_then(toplevel_surface))
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "pending_tests.rs"]
 mod tests;

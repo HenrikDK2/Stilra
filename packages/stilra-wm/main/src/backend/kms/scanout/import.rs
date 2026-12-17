@@ -13,7 +13,7 @@ use std::{
 use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "import_tests.rs"]
 mod tests;
 
@@ -67,6 +67,7 @@ impl Imports {
 
         self.entries.retain(|(buffer, fb)| {
             let evict = !buffer.is_alive() || excess > 0;
+            // perf-ok: `queued` and `displayed` hold one request's planes (a handful).
             let shown = queued.contains(fb) || displayed.contains(fb);
 
             if evict && !shown {

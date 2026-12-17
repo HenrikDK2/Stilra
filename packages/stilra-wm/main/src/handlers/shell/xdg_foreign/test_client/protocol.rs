@@ -87,7 +87,7 @@ impl Dispatch<zxdg_imported_v2::ZxdgImportedV2, ()> for Probe {
 
 pub(super) type Peer = crate::testing::peer::Peer<Probe>;
 
-#[test]
+#[stilra_unit::test]
 fn disconnect_closes_transport_with_a_duplicate_descriptor() {
     use std::io::Read;
 

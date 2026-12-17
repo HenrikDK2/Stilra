@@ -2,7 +2,7 @@
 //! Only the render node stays open. No seat, KMS or client fd crosses the socket.
 mod record;
 mod service;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 use record::Original;

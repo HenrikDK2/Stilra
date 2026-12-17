@@ -133,5 +133,5 @@ fn open_fifo(path: &Path) -> io::Result<Option<(File, Node)>> {
         .then(|| (file, metadata.into())))
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;

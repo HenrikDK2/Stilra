@@ -381,6 +381,6 @@ fn copy_region(buffer: &Buffer, map: &Mapping, region: Rect) -> Option<Vec<u8>> 
     .then_some(pixels)
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "corner_key_tests.rs"]
 mod tests;

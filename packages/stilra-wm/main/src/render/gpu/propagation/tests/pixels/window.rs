@@ -241,7 +241,7 @@ fn check_gap(state: &mut State, graphics: &Rc<QuadPipelines>) {
     evidence::assert_pixels("window-live-update", 96, 96, &black.expected(2), &cleared);
 }
 
-#[test]
+#[stilra_unit::test]
 fn direct_wallpaper_requires_one_unobstructed_source() {
     with_scene(2, |state| {
         configure(state);

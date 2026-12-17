@@ -3,7 +3,7 @@ mod candidate;
 mod failed;
 mod seen;
 pub(super) use seen::Seen;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 use super::failure::{Failures, wrap_cause};

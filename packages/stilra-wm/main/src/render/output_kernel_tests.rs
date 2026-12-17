@@ -13,7 +13,7 @@ fn close(got: f32, nits: f32) {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn srgb_red_lands_on_the_bt2020_red_column_at_the_sdr_white() {
     let red = sdr_transform(WHITE, Options::default()).pixel([1., 0., 0.]);
 
@@ -28,7 +28,7 @@ fn srgb_red_lands_on_the_bt2020_red_column_at_the_sdr_white() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn grays_decode_with_gamma_22_not_the_piecewise_curve() {
     let transform = sdr_transform(WHITE, Options::default());
 

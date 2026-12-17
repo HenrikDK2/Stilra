@@ -37,7 +37,7 @@ fn inhibited() -> Fixture {
     fixture
 }
 
-#[test]
+#[stilra_unit::test]
 fn private_mode_still_toggles_under_an_inhibitor() {
     let mut fixture = inhibited();
     assert!(!fixture.harness.state.capture.private);
@@ -47,7 +47,7 @@ fn private_mode_still_toggles_under_an_inhibitor() {
     assert!(!fixture.harness.state.capture.private);
 }
 
-#[test]
+#[stilra_unit::test]
 fn other_shortcuts_stay_inhibited() {
     let mut fixture = inhibited();
     let before = fixture.harness.state.model.active_workspace();
@@ -56,7 +56,7 @@ fn other_shortcuts_stay_inhibited() {
     assert_eq!(fixture.keys(0).len(), 4, "the keys reached the client");
 }
 
-#[test]
+#[stilra_unit::test]
 fn shortcuts_without_an_inhibitor_still_run() {
     let mut fixture = Fixture::new();
     chord(&mut fixture, &[SUPER], TWO);

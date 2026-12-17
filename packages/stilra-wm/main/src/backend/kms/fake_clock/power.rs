@@ -3,7 +3,7 @@
 
 use super::Clock;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "power_tests.rs"]
 mod tests;
 use crate::{backend::kms::power::Step, state::State, trace::Event};
@@ -34,7 +34,7 @@ impl Clock {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn powered_off(&self) -> bool {
         self.power.off()
     }

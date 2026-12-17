@@ -3,7 +3,7 @@
 use crate::testing::PassHarness;
 use wm_core::layout::Rect;
 
-#[test]
+#[stilra_unit::test]
 fn damage_under_a_presented_black_frame_is_dropped_until_unblank() {
     let (harness, _client) = PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
@@ -38,7 +38,7 @@ fn damage_under_a_presented_black_frame_is_dropped_until_unblank() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn an_output_plugged_back_during_screen_off_stays_dark_and_a_removed_one_is_forgotten() {
     let (harness, _client) = PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();

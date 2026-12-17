@@ -171,6 +171,6 @@ impl Copier {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "linux_dmabuf_copier/tests.rs"]
 mod tests;

@@ -2,7 +2,7 @@
 //! copy of the greeter's own last presented picture when that is proven, else black.
 //! The caller immediately drops the session. All other exits restore normally.
 mod neutral;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 pub(super) use neutral::Image;

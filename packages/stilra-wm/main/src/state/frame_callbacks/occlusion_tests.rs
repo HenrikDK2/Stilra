@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn a_missing_paint_root_is_only_hidden_by_a_blanked_output() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     state.cursor.source = None;
@@ -43,7 +43,7 @@ fn a_missing_paint_root_is_only_hidden_by_a_blanked_output() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn indexed_coverage_matches_full_stack_search_across_order_and_visibility() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     state.cursor.source = None;

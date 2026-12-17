@@ -3,7 +3,7 @@
 use super::test_client::Pair;
 use std::time::Duration;
 
-#[test]
+#[stilra_unit::test]
 fn idle_lock_stage_skips_an_already_locked_session() {
     let mut pair = Pair::new();
     pair.state.idle.config.lock = Some(Duration::ZERO);

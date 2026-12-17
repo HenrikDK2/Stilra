@@ -46,7 +46,7 @@ fn none_open(_: &Path) -> bool {
     false
 }
 
-#[test]
+#[stilra_unit::test]
 fn opening_existing_nodes_is_silent() {
     let fixture = Fixture::new("open", &["event3"]);
 
@@ -67,7 +67,7 @@ fn opening_existing_nodes_is_silent() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn created_node_is_openable() {
     let fixture = Fixture::new("create", &[]);
     fs::write(fixture.node("event7"), b"").unwrap();
@@ -78,7 +78,7 @@ fn created_node_is_openable() {
     assert!(!changes.everything);
 }
 
-#[test]
+#[stilra_unit::test]
 fn deleted_node_is_gone_without_scan() {
     let fixture = Fixture::new("delete", &["event3"]);
     fs::remove_file(fixture.node("event3")).unwrap();
@@ -88,7 +88,7 @@ fn deleted_node_is_gone_without_scan() {
     assert!(changes.openable.is_empty(), "removal must not scan sysfs");
 }
 
-#[test]
+#[stilra_unit::test]
 fn renamed_node_is_gone_and_openable() {
     let fixture = Fixture::new("rename", &["event3"]);
     fs::rename(fixture.node("event3"), fixture.node("event4")).unwrap();
@@ -101,7 +101,7 @@ fn renamed_node_is_gone_and_openable() {
     assert_eq!(changes.openable, [fixture.node("event4")]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn replaced_node_is_reopened() {
     let fixture = Fixture::new("replace", &["event3"]);
     let staged = fixture.node(".staged");
@@ -114,7 +114,7 @@ fn replaced_node_is_reopened() {
     assert!(changes.wants(&fixture.node("event3"), none_open));
 }
 
-#[test]
+#[stilra_unit::test]
 fn access_change_opens_closed_nodes_only() {
     let fixture = Fixture::new("access", &["event3"]);
     let node = fixture.node("event3");
@@ -129,7 +129,7 @@ fn access_change_opens_closed_nodes_only() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn other_names_are_ignored() {
     let fixture = Fixture::new("names", &["js0"]);
     fs::write(fixture.node("mouse0"), b"").unwrap();
@@ -139,7 +139,7 @@ fn other_names_are_ignored() {
     assert_eq!(fixture.changes(), Changes::default());
 }
 
-#[test]
+#[stilra_unit::test]
 fn overflow_checks_everything() {
     let fixture = Fixture::new("overflow", &[]);
     let limit: usize = fs::read_to_string("/proc/sys/fs/inotify/max_queued_events")

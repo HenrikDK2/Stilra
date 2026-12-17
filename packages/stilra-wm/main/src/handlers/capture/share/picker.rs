@@ -340,5 +340,5 @@ impl Dispatch<WmSharePickerV1, ()> for State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;

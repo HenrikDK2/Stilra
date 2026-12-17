@@ -18,7 +18,7 @@ fn counts(wire: &Wire) -> (usize, usize, usize, usize) {
     )
 }
 
-#[test]
+#[stilra_unit::test]
 fn abandoned_submission_discards_feedback_without_advancing_presentation() {
     let mut wire = Wire::new();
     commit(&mut wire, 1);
@@ -41,7 +41,7 @@ fn abandoned_submission_discards_feedback_without_advancing_presentation() {
     assert_eq!(counts(&wire), (1, 1, 0, 0));
 }
 
-#[test]
+#[stilra_unit::test]
 fn abandoning_submitted_feedback_preserves_every_newer_stage() {
     let mut wire = Wire::new();
     commit(&mut wire, 1);
@@ -88,7 +88,7 @@ fn abandoning_submitted_feedback_preserves_every_newer_stage() {
     assert_eq!(wire.events(), [Event::Sync(5), Event::Presented(5, 3)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn committed_and_uncommitted_callbacks_survive_until_their_own_pacing_tick() {
     let mut wire = Wire::new();
     commit(&mut wire, 1);
@@ -126,7 +126,7 @@ fn committed_and_uncommitted_callbacks_survive_until_their_own_pacing_tick() {
     assert_eq!(counts(&wire), (0, 0, 0, 0));
 }
 
-#[test]
+#[stilra_unit::test]
 fn confirmed_replacement_finishes_feedback_and_defers_callback_delivery() {
     let mut wire = Wire::new();
     commit(&mut wire, 1);
@@ -145,7 +145,7 @@ fn confirmed_replacement_finishes_feedback_and_defers_callback_delivery() {
     assert!(wire.events().is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_completed_prefix_is_not_replayed_when_a_newer_inflight_frame_fails() {
     let mut wire = Wire::new();
     commit(&mut wire, 1);
@@ -180,7 +180,7 @@ fn a_completed_prefix_is_not_replayed_when_a_newer_inflight_frame_fails() {
     assert_eq!(counts(&wire), (0, 0, 0, 0));
 }
 
-#[test]
+#[stilra_unit::test]
 fn failure_with_no_submitted_feedback_keeps_the_ready_update_and_sequence() {
     let mut wire = Wire::new();
     commit(&mut wire, 1);

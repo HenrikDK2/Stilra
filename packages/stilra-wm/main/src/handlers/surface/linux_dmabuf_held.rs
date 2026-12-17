@@ -134,6 +134,6 @@ impl<'a> SurfaceHolds<'a> {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "linux_dmabuf_held_tests.rs"]
 mod tests;

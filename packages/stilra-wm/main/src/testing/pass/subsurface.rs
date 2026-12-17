@@ -93,7 +93,7 @@ fn connected() -> (Display<State>, State, Connection, Handles) {
     )
 }
 
-#[test]
+#[stilra_unit::test]
 fn frame_only_requests_stay_clean_and_child_regions_wait_for_parent() {
     let (mut display, mut state, connection, handles) = connected();
     let mut dispatch = |state: &mut State| {

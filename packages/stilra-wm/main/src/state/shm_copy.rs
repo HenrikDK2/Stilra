@@ -46,7 +46,7 @@ mod run;
 mod start;
 
 pub(crate) use diff::RowDiff;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(crate) use packed::copy_into;
 pub(crate) use packed::copy_mapping;
 use run::run;
@@ -385,11 +385,11 @@ fn large_damage(damage: impl Iterator<Item = Rect>, bounds: Rect) -> bool {
     })
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn threshold_counts_only_visible_damage_across_rectangles() {
         let bounds = Rect::new(0, 0, 512, 512);
         let outside = Rect::new(512, 0, 512, 512);
@@ -401,8 +401,8 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod cancellation;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod orphans;

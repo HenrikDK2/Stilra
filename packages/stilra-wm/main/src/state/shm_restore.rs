@@ -107,12 +107,12 @@ fn matches_commit(pixels: &[u8], stride: usize, expected: &[u64]) -> bool {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use std::{os::unix::fs::FileExt, sync::Arc};
 
-    #[test]
+    #[stilra_unit::test]
     fn destroyed_buffer_must_still_match_every_committed_row() {
         for changed in [false, true] {
             let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
@@ -170,7 +170,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn detach_releases_recovery_source_and_partial_hashes_never_hold_it() {
         let (display, mut state, _client) = crate::backend::kms::cursor_state();
         let surface = &mut state.surfaces[1];

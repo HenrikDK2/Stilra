@@ -94,7 +94,7 @@ pub struct SessionLock {
 }
 
 impl SessionLock {
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn set_locked(&mut self, locked: bool) {
         self.locked = locked;
     }
@@ -345,12 +345,12 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod key_privacy;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod powered_off_tests;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod presented_tests;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod recovery_tests;

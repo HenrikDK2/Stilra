@@ -24,7 +24,7 @@ fn evening(until: &str) -> NightLight {
         .unwrap()
 }
 
-#[test]
+#[stilra_unit::test]
 fn spring_clock_jump_does_not_delay_seven_am_switch() {
     let zone = new_york();
     let night = evening("07:00");
@@ -37,7 +37,7 @@ fn spring_clock_jump_does_not_delay_seven_am_switch() {
     assert!(!phase_at(&night, end, &zone).on);
 }
 
-#[test]
+#[stilra_unit::test]
 fn fall_clock_jump_reenters_night_before_repeated_end() {
     let night = evening("01:30");
     let zone = new_york();
@@ -49,7 +49,7 @@ fn fall_clock_jump_reenters_night_before_repeated_end() {
     assert!(!phase_at(&night, first + 3600, &zone).on);
 }
 
-#[test]
+#[stilra_unit::test]
 fn solar_schedule_refreshes_once_at_midnight() {
     let zone = new_york();
     let mut night = evening("sunrise");
@@ -79,7 +79,7 @@ fn down() -> Fade {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn fade_wakes_at_step_boundaries_not_every_frame() {
     let (fade, target) = (down(), 3400.);
     let mut now = fade.start_ns;
@@ -102,7 +102,7 @@ fn fade_wakes_at_step_boundaries_not_every_frame() {
     assert_eq!(last, 3400.);
 }
 
-#[test]
+#[stilra_unit::test]
 fn fade_deadline_changes_the_shown_step() {
     let (fade, target) = (down(), 3400.);
     let now = fade.start_ns + 5 * MINUTE_NS;
@@ -113,7 +113,7 @@ fn fade_deadline_changes_the_shown_step() {
     assert_eq!(fade.shown(target, next - 2_000_000), before);
 }
 
-#[test]
+#[stilra_unit::test]
 fn night_fade_requests_no_frames() {
     let (harness, _client) = crate::testing::pass::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
@@ -130,7 +130,7 @@ fn night_fade_requests_no_frames() {
     assert!(!state.dirty.is_empty(), "a step damages the screen");
 }
 
-#[test]
+#[stilra_unit::test]
 fn neutral_night_light_leaves_no_sdr_stage() {
     let (harness, _client) = crate::testing::pass::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();

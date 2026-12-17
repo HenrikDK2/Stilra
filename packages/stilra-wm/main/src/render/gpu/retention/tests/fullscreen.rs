@@ -45,7 +45,7 @@ fn draw(gpu: &mut Renderer, state: &mut State, fullscreen: bool, opacity: u8) ->
     gpu.core.canvas.dump().unwrap()
 }
 
-#[test]
+#[stilra_unit::test]
 fn fullscreen_keeps_texture_only_pixels_across_matte_changes() {
     let Ok(device) = Device::open(0) else {
         eprintln!("skipped: no Vulkan device");

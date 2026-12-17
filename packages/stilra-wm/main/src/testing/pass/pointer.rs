@@ -161,7 +161,7 @@ impl Pair {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn crossing_keeps_the_release_with_the_press_client() {
     let mut pair = Pair::new();
     pair.move_to(0);
@@ -173,7 +173,7 @@ fn crossing_keeps_the_release_with_the_press_client() {
     assert!(pair.over(1));
 }
 
-#[test]
+#[stilra_unit::test]
 fn intermediate_release_keeps_the_grab_until_the_last_button() {
     let mut pair = Pair::new();
     pair.move_to(0);
@@ -190,7 +190,7 @@ fn intermediate_release_keeps_the_grab_until_the_last_button() {
     assert!(pair.over(1));
 }
 
-#[test]
+#[stilra_unit::test]
 fn dead_press_client_cannot_leave_an_orphan_release() {
     let mut pair = Pair::new();
     pair.move_to(0);
@@ -206,7 +206,7 @@ fn dead_press_client_cannot_leave_an_orphan_release() {
     assert_eq!(pair.input(1), [(LEFT, true), (LEFT, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn unmapped_press_surface_cannot_donate_its_release() {
     let mut pair = Pair::new();
     pair.move_to(0);
@@ -226,7 +226,7 @@ fn unmapped_press_surface_cannot_donate_its_release() {
     assert!(pair.input(1).is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn exclusive_takeover_accepts_new_buttons_without_old_releases() {
     let mut pair = Pair::new();
     pair.move_to(0);
@@ -242,7 +242,7 @@ fn exclusive_takeover_accepts_new_buttons_without_old_releases() {
     assert_eq!(pair.input(1), [(RIGHT, true), (RIGHT, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn explicit_leave_cancels_the_old_button_delivery() {
     let mut pair = Pair::new();
     pair.move_to(0);

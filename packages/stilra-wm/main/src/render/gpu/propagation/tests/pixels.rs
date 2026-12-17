@@ -137,7 +137,7 @@ fn check_committed_damage(graphics: &Rc<QuadPipelines>) {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn propagated_cached_pixels_match_complete_refiltering() {
     let Ok(device) = Device::open(0) else {
         eprintln!("skipped: no Vulkan device");

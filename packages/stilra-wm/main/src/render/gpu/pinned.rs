@@ -63,11 +63,11 @@ fn overrides(rows: &[Option<[u8; 4]>], rect: Rect) -> &[Option<[u8; 4]>] {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn only_overrides_inside_the_upload_block_a_packed_copy() {
         let color = Some([7, 19, 31, 127]);
         let rows = [color, None, None, color];

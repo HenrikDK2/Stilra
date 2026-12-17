@@ -200,6 +200,6 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "night_light_tests.rs"]
 mod tests;

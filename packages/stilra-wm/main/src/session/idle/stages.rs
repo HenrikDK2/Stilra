@@ -90,16 +90,14 @@ impl State {
         }
     }
 
-    #[cfg(not(test))]
+    /// Unit tests count lock programs instead of spawning them.
     fn start_lock_program(&mut self) -> std::io::Result<u32> {
+        #[cfg(feature = "unit-tests")]
+        if stilra_unit::active() {
+            self.idle.lock_starts += 1;
+            return Ok(0);
+        }
         self.programs.run_sibling("stilra-lock")
-    }
-
-    /// Tests count lock programs instead of spawning them.
-    #[cfg(test)]
-    fn start_lock_program(&mut self) -> std::io::Result<u32> {
-        self.idle.lock_starts += 1;
-        Ok(0)
     }
 
     pub(crate) fn set_all_output_power(&mut self, on: bool) {

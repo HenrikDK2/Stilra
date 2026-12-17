@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn asynchronous_ime_forwarding_orders_each_stream_without_echoing_itself() {
     let mut fixture = Fixture::new();
     let (ime, keyboard, _input) = fixture.ime();
@@ -31,7 +31,7 @@ fn asynchronous_ime_forwarding_orders_each_stream_without_echoing_itself() {
     assert!(grabbed(&mut fixture, ime).is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn forwarded_modifier_release_keeps_the_other_sources_mask() {
     let mut fixture = Fixture::new();
     let (ime, keyboard, _input) = fixture.ime();
@@ -55,7 +55,7 @@ fn forwarded_modifier_release_keeps_the_other_sources_mask() {
     assert_eq!(events(&mut fixture, 0), [Modifiers(CLEAR)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn reactivated_ime_catches_up_to_the_pre_key_mask() {
     let mut fixture = Fixture::new();
     let (ime, _keyboard, input) = fixture.ime();
@@ -75,7 +75,7 @@ fn reactivated_ime_catches_up_to_the_pre_key_mask() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn inactive_grab_closes_its_modifier_key_before_the_resulting_mask() {
     let mut fixture = Fixture::new();
     let (ime, _keyboard, input) = fixture.ime();

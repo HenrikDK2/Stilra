@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn ime_forwards_the_same_code_without_blocking_its_upstream_release() {
     let mut fixture = Fixture::new();
     let (ime, keyboard, _input) = fixture.ime();
@@ -18,7 +18,7 @@ fn ime_forwards_the_same_code_without_blocking_its_upstream_release() {
     assert!(!fixture.harness.state.seat.pressed[KEY as usize]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn forwarded_release_before_hardware_release_preserves_the_hardware_hold() {
     let mut fixture = Fixture::new();
     let (ime, keyboard, _input) = fixture.ime();
@@ -39,7 +39,7 @@ fn forwarded_release_before_hardware_release_preserves_the_hardware_hold() {
     assert!(fixture.keys(0).is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn forwarding_lane_survives_text_input_deactivation() {
     let mut fixture = Fixture::new();
     let (ime, keyboard, input) = fixture.ime();
@@ -57,7 +57,7 @@ fn forwarding_lane_survives_text_input_deactivation() {
     assert_eq!(fixture.keys(0), [(KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn preexisting_app_hold_and_forwarded_hold_survive_focus_change_independently() {
     let mut fixture = Fixture::new();
     fixture.key(KEY, true);
@@ -79,7 +79,7 @@ fn preexisting_app_hold_and_forwarded_hold_survive_focus_change_independently() 
     assert_eq!(fixture.keys(other), [(KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn same_client_surface_change_allows_a_fresh_forwarded_press() {
     let mut fixture = Fixture::new();
     fixture.key(KEY, true);
@@ -101,7 +101,7 @@ fn same_client_surface_change_allows_a_fresh_forwarded_press() {
     assert_eq!(fixture.keys(0), [(KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn forwarding_resources_coown_remapped_keys() {
     let mut fixture = Fixture::new();
     let (ime, first, _input) = fixture.ime();
@@ -122,7 +122,7 @@ fn forwarding_resources_coown_remapped_keys() {
     assert_eq!(fixture.keys(0), [(30, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn revocation_and_reset_retire_forwarded_delivery_once() {
     for reset in [false, true] {
         let mut fixture = Fixture::new();
@@ -145,7 +145,7 @@ fn revocation_and_reset_retire_forwarded_delivery_once() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn preexisting_and_forwarded_holds_in_one_client_share_one_pair() {
     for first_up in [false, true] {
         let mut fixture = Fixture::new();

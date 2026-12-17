@@ -29,7 +29,7 @@ fn tuned_state() -> (State, Pending) {
     (state, pending)
 }
 
-#[test]
+#[stilra_unit::test]
 fn accepted_tables_stop_the_tune_pass() {
     let (mut state, pending) = tuned_state();
 
@@ -46,7 +46,7 @@ fn accepted_tables_stop_the_tune_pass() {
     assert!(state.render.sdr_hardware.active());
 }
 
-#[test]
+#[stilra_unit::test]
 fn fade_steps_update_the_tables_without_a_test_or_the_shader() {
     let (mut state, pending) = tuned_state();
     applied(&mut state, &pending, Ok(()));
@@ -59,7 +59,7 @@ fn fade_steps_update_the_tables_without_a_test_or_the_shader() {
     assert!(state.render.sdr_output.is_none());
 }
 
-#[test]
+#[stilra_unit::test]
 fn refused_tables_keep_the_shader_until_the_configuration_changes() {
     let (mut state, pending) = tuned_state();
     applied(&mut state, &pending, Err("refused".into()));
@@ -78,7 +78,7 @@ fn refused_tables_keep_the_shader_until_the_configuration_changes() {
     assert!(take_pending(&mut state).is_some_and(|pending| pending.test));
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_neutral_tuning_writes_bypass_tables() {
     let (mut state, pending) = tuned_state();
     applied(&mut state, &pending, Ok(()));
@@ -92,7 +92,7 @@ fn a_neutral_tuning_writes_bypass_tables() {
     assert!(state.render.sdr_output.is_none());
 }
 
-#[test]
+#[stilra_unit::test]
 fn an_unchanged_reload_keeps_the_tables_without_a_test() {
     let (mut state, pending) = tuned_state();
     applied(&mut state, &pending, Ok(()));
@@ -105,7 +105,7 @@ fn an_unchanged_reload_keeps_the_tables_without_a_test() {
     assert!(state.render.sdr_output.is_none());
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_new_session_brings_the_shader_back_until_accepted() {
     let (mut state, pending) = tuned_state();
     applied(&mut state, &pending, Ok(()));
@@ -117,7 +117,7 @@ fn a_new_session_brings_the_shader_back_until_accepted() {
     assert!(take_pending(&mut state).is_some_and(|pending| pending.test));
 }
 
-#[test]
+#[stilra_unit::test]
 fn without_caps_nothing_changes() {
     let mut state = state();
     configure(&mut state, &dimmed(60));
@@ -126,7 +126,7 @@ fn without_caps_nothing_changes() {
     assert!(state.render.sdr_output.is_some());
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_neutral_night_light_clears_the_tables_and_a_tint_brings_them_back() {
     let mut state = state();
     set_caps(&mut state, Some(CAPS));

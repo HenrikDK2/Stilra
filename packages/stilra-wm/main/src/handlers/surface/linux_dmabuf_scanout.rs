@@ -165,6 +165,6 @@ impl Feedback {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "linux_dmabuf_scanout_tests.rs"]
 mod tests;

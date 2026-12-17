@@ -7,9 +7,9 @@ use crate::backend::kms::blobs::Blobs;
 use std::io;
 use stilra_sys_display::drm::{self, AtomicRequest, Properties};
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(in crate::backend::kms) mod fake;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 /// The KMS calls the first commit needs, so a recording device can stand in for a card.

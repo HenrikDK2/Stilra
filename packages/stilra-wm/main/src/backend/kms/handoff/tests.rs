@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use stilra_sys_display::drm::XR30;
 use wm_kms::plan::FORMAT;
 
-#[test]
+#[stilra_unit::test]
 fn only_a_presented_active_plan_can_transfer() {
     assert!(eligible(Phase::Active, true, false));
     assert!(!eligible(Phase::Active, false, false));
@@ -13,7 +13,7 @@ fn only_a_presented_active_plan_can_transfer() {
     assert!(!eligible(Phase::Draining, true, false));
 }
 
-#[test]
+#[stilra_unit::test]
 fn failed_steps_stop_before_transferring_the_restore_obligation() {
     let order = ["prepare", "commit", "close", "confirm"];
     for fail in 0..=order.len() {
@@ -104,7 +104,7 @@ fn device() -> Recording {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn the_copy_matches_the_shown_bytes_and_writes_everything_else_black() {
     let bytes = source();
     for format in [FORMAT, XR30] {
@@ -125,7 +125,7 @@ fn the_copy_matches_the_shown_bytes_and_writes_everything_else_black() {
 /// Spoils one property of the device or the shown image.
 type Spoil = Box<dyn for<'a> Fn(&mut Recording, &mut Image<'a>)>;
 
-#[test]
+#[stilra_unit::test]
 fn any_doubt_hands_off_black() {
     let bytes = source();
     // A stale dma-buf frame, a GPU scanout or the timeout exit offer no source.
@@ -158,7 +158,7 @@ fn any_doubt_hands_off_black() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_copy_over_budget_hands_off_black() {
     let bytes = source();
     let mut device = device();
@@ -173,7 +173,7 @@ fn a_copy_over_budget_hands_off_black() {
     assert!(device.frames[id].is_none());
 }
 
-#[test]
+#[stilra_unit::test]
 fn only_the_presented_ending_may_copy() {
     assert!(copies(Ending::Shown, true));
     assert!(!copies(Ending::TimedOut, true));

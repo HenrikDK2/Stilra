@@ -116,6 +116,6 @@ fn covered(dirty: &wm_core::damage::Damage, canvas: Rect) -> bool {
     dirty.iter().any(|rect| rect.clip(canvas) == canvas)
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "blank_tests.rs"]
 mod tests;

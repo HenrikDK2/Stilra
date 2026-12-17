@@ -1,6 +1,6 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn physical_and_virtual_keys_release_only_their_own_hold() {
     for physical_first in [false, true] {
         for physical_up_first in [false, true] {
@@ -34,7 +34,7 @@ fn physical_and_virtual_keys_release_only_their_own_hold() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn two_virtual_keyboards_keep_overlapping_modifier_holds() {
     for first_up in 0..2 {
         let mut fixture = Fixture::new();
@@ -55,7 +55,7 @@ fn two_virtual_keyboards_keep_overlapping_modifier_holds() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn an_unmatched_backend_release_cannot_release_virtual_input() {
     let mut fixture = Fixture::new();
     let keyboard = fixture.keyboard(0);
@@ -70,7 +70,7 @@ fn an_unmatched_backend_release_cannot_release_virtual_input() {
     assert_eq!(fixture.keys(0), [(SHIFT, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn physical_and_virtual_buttons_share_one_delivery_pair() {
     for physical_up_first in [false, true] {
         let mut fixture = Fixture::new();
@@ -98,7 +98,7 @@ fn physical_and_virtual_buttons_share_one_delivery_pair() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn routed_mice_coalesce_the_same_logical_button() {
     use stilra_input::{Raw, codes::EV_KEY};
     let mut fixture = Fixture::new();
@@ -128,7 +128,7 @@ fn routed_mice_coalesce_the_same_logical_button() {
     assert_eq!(fixture.buttons(0), [(LEFT, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn disconnecting_one_virtual_owner_keeps_the_other_hold() {
     let mut fixture = Fixture::new();
     let one = fixture.keyboard(0);
@@ -147,7 +147,7 @@ fn disconnecting_one_virtual_owner_keeps_the_other_hold() {
     assert_eq!(fixture.keys(0), [(KEY, false)]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn duplicated_and_invalid_source_edges_cannot_create_extra_deliveries() {
     let mut fixture = Fixture::new();
     let keyboard = fixture.keyboard(0);

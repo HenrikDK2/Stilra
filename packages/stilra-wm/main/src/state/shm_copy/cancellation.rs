@@ -52,7 +52,7 @@ fn enqueue(copies: &mut ShmCopies, job: Job) -> Ticket {
     ticket
 }
 
-#[test]
+#[stilra_unit::test]
 fn queued_copy_releases_its_job_before_returning_staging() {
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("blocked-copy", blocked).unwrap());
@@ -86,7 +86,7 @@ fn queued_copy_releases_its_job_before_returning_staging() {
     assert!(copies.records.is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers() {
     use std::os::unix::fs::FileExt;
 

@@ -33,7 +33,7 @@ fn rounded(geometry: Rect, radius: i32) -> impl Fn(i32, i32) -> u8 {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn detection_reads_only_the_probe_blocks() {
     let geometry = Rect::new(24, 16, 900, 600);
 
@@ -78,7 +78,7 @@ fn detection_reads_only_the_probe_blocks() {
 
 /// A probe block sampled from its `buffer_region` alone matches sampling the whole
 /// buffer through a fractional-scale placement.
-#[test]
+#[stilra_unit::test]
 fn placed_region_samples_like_the_whole_buffer() {
     use super::{Placement, Source, buffer_region};
     use crate::output::scale::surface::Transform;
@@ -147,7 +147,7 @@ fn placed_region_samples_like_the_whole_buffer() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn sealed_probe_reads_only_the_requested_alpha_bytes() {
     use std::os::unix::fs::FileExt;
     use stilra_sys::memory::{Mapping, anonymous_file, seal_size};
@@ -181,7 +181,7 @@ fn sealed_probe_reads_only_the_requested_alpha_bytes() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn truncated_unsealed_probe_is_rejected() {
     use stilra_sys::memory::{Mapping, anonymous_file};
     let file = anonymous_file().unwrap();

@@ -37,7 +37,7 @@ pub(crate) struct CursorPixels {
 }
 
 impl CursorPixels {
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn test(image: Image) -> Self {
         Self {
             image: Rc::new(image),

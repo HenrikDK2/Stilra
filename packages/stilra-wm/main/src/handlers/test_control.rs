@@ -335,12 +335,12 @@ fn capture_after(state: &mut State, object: &StilraTestControlV1, passes: u32) {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::matches;
 
     // Risk: a prefix or empty secret unlocking the control global.
-    #[test]
+    #[stilra_unit::test]
     fn secret_must_match_exactly() {
         let secret = b"0123456789abcdef0123456789abcdef";
         assert!(matches(secret, secret));

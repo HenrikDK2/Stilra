@@ -18,7 +18,7 @@ fn early() -> bool {
     stilra_sys::opt!("early-frame-callbacks")
 }
 
-#[test]
+#[stilra_unit::test]
 fn done_is_sent_when_the_frame_is_queued_and_not_again_at_the_flip() {
     let (mut display, mut state, mut client) = cursor_state();
     submit_composed(&mut state);
@@ -41,7 +41,7 @@ fn done_is_sent_when_the_frame_is_queued_and_not_again_at_the_flip() {
     client.assert_done(&mut display, &[0]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_failed_flip_never_sends_and_the_next_frame_sends_once() {
     let (mut display, mut state, mut client) = cursor_state();
 
@@ -56,7 +56,7 @@ fn a_failed_flip_never_sends_and_the_next_frame_sends_once() {
     assert!(state.surfaces[0].callbacks.is_empty());
 }
 
-#[test]
+#[stilra_unit::test]
 fn plain_submit_keeps_the_flip_completion_path() {
     let (mut display, mut state, mut client) = cursor_state();
     submit(&mut state);

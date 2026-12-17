@@ -1,7 +1,7 @@
 use super::*;
 use crate::state::Surface;
 
-#[test]
+#[stilra_unit::test]
 fn unknown_rows_get_one_chance_to_recover_before_dense_backoff() {
     let mut surface = RowHistory::default();
     let tall = Rect::new(0, 0, 1, 8);
@@ -60,7 +60,7 @@ fn unchanged(rows: &RowHistory, buffer: &Buffer, bounds: Rect) -> RowDiff {
     result
 }
 
-#[test]
+#[stilra_unit::test]
 fn late_hash_only_work_cannot_skip_a_copy_after_partial_or_full_invalidation() {
     use std::os::unix::fs::FileExt;
     for full in [false, true] {
@@ -110,7 +110,7 @@ fn late_hash_only_work_cannot_skip_a_copy_after_partial_or_full_invalidation() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn unchanged_hashes_still_supersede_older_copies_and_failed_reads_do_not_commit() {
     with_image(|surface, buffer, bounds| {
         let rows = &mut surface.rows;

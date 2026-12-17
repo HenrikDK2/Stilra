@@ -75,7 +75,7 @@ pub(super) fn resize(state: &mut State, side: i32) {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn missing_cache_entries_do_not_stop_cumulative_halo_propagation() {
     for missing in 0..3 {
         with_scene(2, |state| {
@@ -102,7 +102,7 @@ fn missing_cache_entries_do_not_stop_cumulative_halo_propagation() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn initial_commit_does_not_replace_backdrop_invalidation() {
     with_scene(4, |state| {
         resize(state, 96);
@@ -118,7 +118,7 @@ fn initial_commit_does_not_replace_backdrop_invalidation() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn sparse_changes_preserve_bounded_damage_and_cache_merge_order() {
     with_scene(4, |state| {
         resize(state, 512);
@@ -141,7 +141,7 @@ fn sparse_changes_preserve_bounded_damage_and_cache_merge_order() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn distinct_partial_paths_are_not_coalesced_or_reordered() {
     with_scene(8, |state| {
         resize(state, 4096);
@@ -160,7 +160,7 @@ fn distinct_partial_paths_are_not_coalesced_or_reordered() {
     });
 }
 
-#[test]
+#[stilra_unit::test]
 fn repeated_partial_paths_keep_conservative_halo_and_reference_order() {
     with_scene(8, |state| {
         resize(state, 256);

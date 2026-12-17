@@ -243,7 +243,7 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod test_client;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;

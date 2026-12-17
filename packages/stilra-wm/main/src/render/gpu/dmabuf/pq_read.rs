@@ -12,7 +12,7 @@ use stilra_color::{ColorDescription, Options, Primaries, Transfer, Transform};
 use stilra_sys_vulkan::{shaders, vk::Uploads};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 static PQ_COPY: LazyLock<ColorDescription> = LazyLock::new(|| {

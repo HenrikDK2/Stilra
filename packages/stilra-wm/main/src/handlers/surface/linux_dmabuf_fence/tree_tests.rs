@@ -4,7 +4,7 @@ use super::*;
 mod tree_client;
 use tree_client::TreeCase;
 
-#[test]
+#[stilra_unit::test]
 fn recovery_observes_every_tree_attachment_and_the_final_reordered_layout() {
     let mut case = TreeCase::new();
     let tree = case.state.surfaces[0]
@@ -58,7 +58,7 @@ fn recovery_observes_every_tree_attachment_and_the_final_reordered_layout() {
 
 /// A pending fence holds the queue head; a fence that never signals is dropped once its
 /// timer expires, so the commit applies and the queue cannot grow without bound.
-#[test]
+#[stilra_unit::test]
 fn pending_fence_holds_the_commit_until_it_signals_or_times_out() {
     let mut case = TreeCase::new();
     let pending = Timer::new().unwrap();
@@ -116,7 +116,7 @@ fn pending_fence_holds_the_commit_until_it_signals_or_times_out() {
 /// A commit the copier reads starts its copy only once the fence signaled or timed out:
 /// the copy's submit would otherwise wait on the producer inside the renderer's queue, and
 /// no copy is in flight to block a later buffer replace or surface destroy.
-#[test]
+#[stilra_unit::test]
 fn copy_waits_for_the_fence_and_starts_unfenced_after_the_timeout() {
     let mut case = TreeCase::new();
     let pending = Timer::new().unwrap();
@@ -167,7 +167,7 @@ fn apply_gated(case: &mut TreeCase) {
 /// Once a commit passed its gate with the fence signaled, later write fences on the
 /// buffer are never waited on: the renderer sees a signaled acquire and the copier
 /// (`gate_passed()` gives its `wait_for_writes`) starts without the producer wait.
-#[test]
+#[stilra_unit::test]
 fn fence_attached_after_the_gate_is_not_waited_on() {
     let mut case = TreeCase::new();
     set_export_supported(true);
@@ -201,7 +201,7 @@ fn fence_attached_after_the_gate_is_not_waited_on() {
 
 /// Without `export_sync_file` no gate observed the fence: the renderer keeps waiting on
 /// the implicit fence itself, and the copier waits for writes.
-#[test]
+#[stilra_unit::test]
 fn kernel_without_export_keeps_the_implicit_wait() {
     let mut case = TreeCase::new();
     set_export_supported(false);
@@ -213,7 +213,7 @@ fn kernel_without_export_keeps_the_implicit_wait() {
     assert!(!gate_passed());
 }
 
-#[test]
+#[stilra_unit::test]
 fn commits_queued_together_share_one_timeout_until_it_expires() {
     let poll = Poll::new().unwrap();
     let mut shared = None;

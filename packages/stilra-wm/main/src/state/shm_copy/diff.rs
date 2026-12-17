@@ -208,5 +208,5 @@ fn finish(lanes: [u64; 4], row: &[u8]) -> u64 {
     hash.max(1)
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;

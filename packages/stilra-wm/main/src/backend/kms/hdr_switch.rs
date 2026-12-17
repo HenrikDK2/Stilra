@@ -16,7 +16,7 @@ use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog};
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 #[path = "hdr_switch_tests.rs"]
 mod tests;
 

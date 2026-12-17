@@ -1,13 +1,13 @@
 use super::*;
 
-#[test]
+#[stilra_unit::test]
 fn only_large_savings_pay() {
     assert!(pays((4380, 2504), (2519, 1440)));
     assert!(!pays((1600, 1000), (1200, 750)));
     assert!(!pays((2519, 1440), (4380, 2504)));
 }
 
-#[test]
+#[stilra_unit::test]
 fn fast_commits_stay_busy_until_quiet() {
     let mut downscale = Downscale::default();
     let ms = 1_000_000;
@@ -22,7 +22,7 @@ fn fast_commits_stay_busy_until_quiet() {
     assert!(!downscale.busy(5_100 * ms));
 }
 
-#[test]
+#[stilra_unit::test]
 fn widened_damage_covers_every_changed_physical_pixel() {
     use stilra_sys_vulkan::vk::{Area, downscale_inner};
 

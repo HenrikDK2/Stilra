@@ -13,15 +13,15 @@ pub(crate) mod screensaver;
 mod stages;
 mod veil;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod inhibit_tests;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod lifecycle_tests;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod lock_stage_tests;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod notification_tests;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod test_client;
 
 use std::io;
@@ -104,7 +104,7 @@ pub(crate) struct Idle {
     pub(crate) blank_presented: Vec<u32>,
     pub(crate) power_objects: Vec<power::ZwlrOutputPowerV1>,
     /// Lock programs the idle Lock stage started; tests count instead of spawning.
-    #[cfg(test)]
+    #[cfg(feature = "unit-tests")]
     pub(super) lock_starts: u32,
 }
 
@@ -131,7 +131,7 @@ impl Idle {
             blank_frame: Vec::new(),
             blank_presented: Vec::new(),
             power_objects: Vec::new(),
-            #[cfg(test)]
+            #[cfg(feature = "unit-tests")]
             lock_starts: 0,
         })
     }

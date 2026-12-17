@@ -2,7 +2,7 @@
 use super::confined_position;
 use wm_core::layout::Rect;
 
-#[test]
+#[stilra_unit::test]
 fn confinement_preserves_fractional_points_and_last_pixel_edges() {
     let rect = Rect::new(-20, 10, 40, 30);
     assert_eq!(
@@ -16,7 +16,7 @@ fn confinement_preserves_fractional_points_and_last_pixel_edges() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn integer_boundary_rectangles_keep_their_mathematical_edges() {
     let high = f64::from(i32::MAX);
     let low = f64::from(i32::MIN);
@@ -37,7 +37,7 @@ fn integer_boundary_rectangles_keep_their_mathematical_edges() {
     );
 }
 
-#[test]
+#[stilra_unit::test]
 fn empty_rectangles_have_no_confinement_position() {
     for rect in [
         Rect::new(0, 0, 0, 5),

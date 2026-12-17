@@ -6,15 +6,15 @@ use std::{os::unix::net::UnixStream, sync::Arc, time::Duration};
 use wayland_server::Display;
 use wm_core::{config::Config, keymap::Mods, layout::Rect};
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod activation;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod input;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod pointer;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(crate) mod session_lock;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 pub(crate) mod subsurface;
 
 pub struct PassHarness {
@@ -177,8 +177,8 @@ impl PassHarness {
     }
 }
 
-#[cfg(test)]
-#[test]
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
 fn key_and_button_reach_the_client_before_composition_in_wire_order() {
     use super::Client;
     use wayland_server::protocol::wl_pointer::ButtonState;
@@ -220,8 +220,8 @@ fn key_and_button_reach_the_client_before_composition_in_wire_order() {
     assert_eq!(client.take_input(), [(0x110, false), (30, false)]);
 }
 
-#[cfg(test)]
-#[test]
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
 fn sync_stays_batched_without_damage_or_a_new_serial() {
     let (harness, socket) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();

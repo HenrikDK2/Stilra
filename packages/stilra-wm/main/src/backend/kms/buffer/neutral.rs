@@ -92,11 +92,11 @@ fn black_format(plan: &Plan) -> u32 {
         .map_or(super::super::plan::FORMAT, |hdr| hdr.format)
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::Record;
 
-    #[test]
+    #[stilra_unit::test]
     fn overlays_and_skipped_copies_end_whole_pictures() {
         let mut record = Record::default();
         let base = record.begin(false);

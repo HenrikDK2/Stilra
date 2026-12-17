@@ -11,7 +11,7 @@ use stilra_sys_display::drm;
 const PQ: [u8; 4] = [0, 0, 2, 0];
 const BT2020: (u64, u64) = (9, 10);
 
-#[test]
+#[stilra_unit::test]
 fn power_goes_off_only_after_the_black_frame_settles_and_holds_until_wake() {
     let mut power = Power::default();
     // Still presenting: a lit output, or black with a flip in flight.
@@ -31,7 +31,7 @@ fn power_goes_off_only_after_the_black_frame_settles_and_holds_until_wake() {
     assert_eq!(power.step(false, true, 0), Step::Run);
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_refused_power_off_keeps_black_until_the_next_blank() {
     let mut power = Power::default();
     assert_eq!(power.step(true, true, 0), Step::Off);
@@ -41,7 +41,7 @@ fn a_refused_power_off_keeps_black_until_the_next_blank() {
     assert_eq!(power.step(true, true, 0), Step::Off);
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_wake_without_its_connector_retries_later_or_on_a_uevent() {
     let mut power = Power::default();
     power.powered_off(true);
@@ -99,7 +99,7 @@ fn wake(device: &Fake, route: Route, request: &fake::Request) {
         .unwrap();
 }
 
-#[test]
+#[stilra_unit::test]
 fn screen_off_commits_active_zero_and_keeps_the_programmed_mode() {
     let (device, ..) = lit(true);
     let mode = device.value("MODE_ID");
@@ -113,7 +113,7 @@ fn screen_off_commits_active_zero_and_keeps_the_programmed_mode() {
     assert_eq!(device.value("FB_ID"), 8, "the black frame stays attached");
 }
 
-#[test]
+#[stilra_unit::test]
 fn wake_modesets_active_with_vrr_hdr_and_a_new_frame() {
     let (device, route, mut request) = lit(true);
     set_active(&device, CRTC, fake::id("ACTIVE"), false).unwrap();
@@ -136,7 +136,7 @@ fn wake_modesets_active_with_vrr_hdr_and_a_new_frame() {
     assert_eq!(device.value("FB_ID"), 9);
 }
 
-#[test]
+#[stilra_unit::test]
 fn wake_after_a_standby_hotplug_retrains_a_bad_link() {
     let (device, route, mut request) = lit(false);
     set_active(&device, CRTC, fake::id("ACTIVE"), false).unwrap();

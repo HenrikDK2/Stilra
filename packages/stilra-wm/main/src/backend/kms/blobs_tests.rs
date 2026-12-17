@@ -26,7 +26,7 @@ impl Device for Fake {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn failed_hdr_allocation_releases_the_already_created_mode_blob() {
     let device = Fake {
         refuse_metadata: true,
@@ -37,7 +37,7 @@ fn failed_hdr_allocation_releases_the_already_created_mode_blob() {
     assert_eq!(*device.destroyed.borrow(), [11]);
 }
 
-#[test]
+#[stilra_unit::test]
 fn late_preparation_failure_and_hdr_replacement_release_each_owned_blob_once() {
     let device = Fake::default();
     let fail = || -> io::Result<()> {

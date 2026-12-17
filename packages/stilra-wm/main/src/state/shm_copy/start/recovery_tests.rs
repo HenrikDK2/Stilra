@@ -51,7 +51,7 @@ fn assert_poisoned(map: &Mapping) {
     }));
 }
 
-#[test]
+#[stilra_unit::test]
 fn failed_full_image_worker_recovers_through_inline_buffer_import() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let buffer = pool(&state);
@@ -102,7 +102,7 @@ fn failed_full_image_worker_recovers_through_inline_buffer_import() {
     assert!(state.surfaces[1].pixels.iter().all(|&byte| byte == 83));
 }
 
-#[test]
+#[stilra_unit::test]
 fn background_diff_job_recovers_before_hashing() {
     let (_display, state, _client) = crate::backend::kms::cursor_state();
     let buffer = pool(&state);
@@ -141,7 +141,7 @@ fn background_diff_job_recovers_before_hashing() {
     assert_poisoned(&buffer.map);
 }
 
-#[test]
+#[stilra_unit::test]
 fn newly_faulted_diff_and_copy_view_fails_until_the_next_attempt() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let buffer = pool(&state);
@@ -186,7 +186,7 @@ fn newly_faulted_diff_and_copy_view_fails_until_the_next_attempt() {
     assert_poisoned(&buffer.map);
 }
 
-#[test]
+#[stilra_unit::test]
 #[ignore = "requires native Vulkan external_semaphore_fd and texture readback"]
 fn later_diff_commit_recovers_after_regrowth() {
     use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
@@ -278,7 +278,7 @@ fn later_diff_commit_recovers_after_regrowth() {
     assert_poisoned(&buffer.map);
 }
 
-#[test]
+#[stilra_unit::test]
 fn full_copy_tracks_the_retained_image_across_viewport_changes() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let buffer = pool(&state);

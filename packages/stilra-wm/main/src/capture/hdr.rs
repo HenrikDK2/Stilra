@@ -10,7 +10,7 @@ use super::{Formats, Session};
 use crate::{backend::kms::Pixels, state::State};
 use wayland_server::Resource;
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 impl State {

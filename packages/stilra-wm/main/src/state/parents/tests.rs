@@ -1,6 +1,6 @@
 use super::SurfaceIndex;
 
-#[test]
+#[stilra_unit::test]
 fn a_subsurface_resolves_to_its_parent_as_root() {
     let (_display, state, _connection) = crate::testing::pass::subsurface::pair();
     let surfaces = &state.surfaces;
@@ -16,7 +16,7 @@ fn a_subsurface_resolves_to_its_parent_as_root() {
     assert_eq!(index.tracked_root(surfaces, parent), Some(parent));
 }
 
-#[test]
+#[stilra_unit::test]
 fn an_orphaned_subsurface_is_its_own_root_but_has_no_tracked_root() {
     let (_display, state, _connection) = crate::testing::pass::subsurface::pair();
     let child = state.surfaces.iter().position(|s| s.sub.is_some()).unwrap();

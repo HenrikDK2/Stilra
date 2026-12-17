@@ -322,8 +322,8 @@ impl crate::State {
     }
 }
 
-#[cfg(test)]
-#[test]
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
 fn only_an_explicitly_hidden_pointer_can_move_without_a_frame() {
     let (_display, mut state, _client) = super::cursor_state();
     let surface = state.cursor.source.clone();
