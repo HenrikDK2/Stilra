@@ -67,7 +67,7 @@ fn pending_fence_holds_the_commit_until_it_signals_or_times_out() {
     {
         let head = case.state.surfaces[0].dma.queue.front_mut().unwrap();
         head.fence = Some(pending.as_fd().try_clone_to_owned().unwrap());
-        head.fence_timeout = Some(timeout);
+        head.fence_timeout = Some(std::rc::Rc::new(timeout));
     }
 
     case.state.ready_dma();
@@ -126,7 +126,7 @@ fn copy_waits_for_the_fence_and_starts_unfenced_after_the_timeout() {
         let head = case.state.surfaces[0].dma.queue.front_mut().unwrap();
         head.copy = CopyState::Start;
         head.fence = Some(pending.as_fd().try_clone_to_owned().unwrap());
-        head.fence_timeout = Some(timeout);
+        head.fence_timeout = Some(std::rc::Rc::new(timeout));
     }
 
     case.state.ready_dma();
@@ -211,4 +211,25 @@ fn kernel_without_export_keeps_the_implicit_wait() {
     assert!(!surface.dma.writes_dropped);
     assert!(matches!(surface.shown_acquire(), ShownAcquire::Implicit));
     assert!(!gate_passed());
+}
+
+#[test]
+fn commits_queued_together_share_one_timeout_until_it_expires() {
+    let poll = Poll::new().unwrap();
+    let mut shared = None;
+    let first = acquire::fence_timeout(&poll, &mut shared).unwrap();
+    let second = acquire::fence_timeout(&poll, &mut shared).unwrap();
+
+    assert_eq!(
+        std::rc::Rc::ptr_eq(&first, &second),
+        stilra_sys::opt!("shared-fence-timer")
+    );
+
+    // An expired timeout is never handed to a new commit.
+    first.set(1).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let third = acquire::fence_timeout(&poll, &mut shared).unwrap();
+
+    assert!(!std::rc::Rc::ptr_eq(&first, &third));
+    assert!(!sync_file_ready(third.as_fd()).unwrap());
 }

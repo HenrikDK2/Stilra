@@ -82,6 +82,8 @@ pub struct State {
     pub(crate) policy: crate::capture::policy::Policy,
     pub(crate) dma_poll: std::rc::Rc<stilra_sys::event::Poll>,
     pub(crate) dma_release: crate::handlers::linux_dmabuf::Release,
+    /// The last armed fence timeout, which commits queued shortly after it share (`fence_timeout`).
+    pub(crate) fence_timer: Option<(std::rc::Weak<stilra_sys::event::Timer>, u64)>,
     pub foreign: crate::handlers::foreign_toplevel::Lists,
     pub panel: crate::handlers::panel::Panel,
     pub color_protocol: crate::handlers::color_management::OutputColor,

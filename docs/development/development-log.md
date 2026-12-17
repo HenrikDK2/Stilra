@@ -8,8 +8,6 @@ Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usag
 
 [Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
 
-`opt_active!` counts switch runs.
-
 Create archive R3 shows source, optional size, icon.
 
 Files R1 layout 2 centers confirmations over full-window dimming; dialogs move by heading.
@@ -61,7 +59,7 @@ Bench ledger collect names its binding descriptively.
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
-Gauges: VRAM, scanout, libraries. `just opt` forwards args. shm failures trace step, errno; `shm-import-retry`.
+Gauges: VRAM, scanout, libs. `just opt` forwards args. `shm-import-retry`, `shared-fence-timer`, `evdev-short-read`.
 
 Departures use a set.
 

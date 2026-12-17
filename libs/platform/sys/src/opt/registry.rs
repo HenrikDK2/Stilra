@@ -7,6 +7,7 @@
 pub const KNOWN: &[&str] = &[
     "dma-release-holds-once",
     "early-frame-callbacks",
+    "evdev-short-read",
     "gpu-implicit-fence",
     "hdr-direct-encode",
     "hdr-gpu-skip-swap",
@@ -21,6 +22,7 @@ pub const KNOWN: &[&str] = &[
     "profile-dump-trim",
     "profile-lane-mmap",
     "scanout-double-buffer",
+    "shared-fence-timer",
     "shm-import-retry",
     "vk-global-priority",
     "vk-llvm-dontneed",
