@@ -241,3 +241,14 @@ effect = "simulated, three switches on together vs off, 2 runs each: render-targ
 risk = "more allocate/free cycles of full-size images raise end VRAM and frame cost"
 workload = "just stress, 5120x1440 blur backdrops; simulated on lavapipe"
 notes = "stress has no KMS swapchain: scanout.images is 0 and scanout-double-buffer on/off both show 28.1 MiB tagged scanout, so scanout count (L069) cannot be A/B'd here. Largest simulated holders: shm upload 375-398 MiB, driver/untagged 391-521 MiB, staging peak 153-242 MiB, retired textures 123 MiB. Next: shm texture cache eviction for hidden surfaces, staging cap per frame, each separately."
+
+[[technique]]
+technique = "Queue a profile dump's smaps reads as the dump worker's first job, ahead of the trace copy it runs, instead of reading them on the loop"
+source = "https://docs.kernel.org/filesystems/proc.html"
+date = "2026-12-17"
+versions = "Linux smaps; std::sync::OnceLock"
+status = "accepted"
+switch = "opt!dump-kernel-on-worker"
+effect = "measured loop block 13.19 -> 5.74 ms median (-56%, 8 v 8 same-build stress, no overlap); wm CPU s -5.0% neutral; no vetoes (stress acceptance REJECT only on the 2% CPU gain bar)"
+risk = "the before-copy reads now also see the loop's small lane copy and anything the loop allocates while the worker walks the page tables"
+workload = "profile dump loop block (loop_block_ns)"
