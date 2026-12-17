@@ -9,7 +9,7 @@ const FILES_FROST: Meta = Meta {
     paths: &[
         "packages/stilra-files/main/src/app",
         "libs/facade/app/src/widget_surface.rs",
-        "libs/toolkit/ui/src/widgets/brush.rs",
+        "libs/facade/app/src/frost.rs",
         "libs/toolkit/color/src/theme.rs",
         "packages/stilra-wm/main/src/render/effects",
         "packages/stilra-wm/main/src/render/gpu/scene.rs",

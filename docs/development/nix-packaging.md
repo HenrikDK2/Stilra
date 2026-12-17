@@ -16,10 +16,10 @@ literal included resources and installation data. Unrelated targets retain names
 Unsupported globs, unresolved dependencies, missing manifests or target sources
 fail evaluation.
 Filtering requires audited hashes for Cargo.lock, the revision script and the local
-shader macro ([pinned](../../nix/lib/audited-hashes.nix)). A stale hash fails evaluation
+shader and unit-test macros ([pinned](../../nix/lib/audited-hashes.nix)). A stale hash fails evaluation
 and `stilra-dev check-audited-hashes` with `FILE audited-hash: …. Fix: …`; it never falls
 back to the full source. Review readers and inputs, then re-pin the hash.
-Symlinks, external targets, unknown includes, workspace procedural macros and
+Symlinks, external targets, unknown includes, unaudited workspace procedural macros and
 unreviewed build scripts broaden sources.
 POSIX classes match brackets and braces. Unsupported tokens, renamed includes, inner path attributes and
 conditional attributes beyond existing Debug/PartialEq test derives broaden

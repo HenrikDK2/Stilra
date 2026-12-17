@@ -82,7 +82,8 @@ let
       build = member.manifest.package.build or true;
       script = if builtins.isString build then normalize "${member.dir}/${build}" else "${member.dir}/build.rs";
       dynamicBuild = build != false && builtins.pathExists (root + "/${script}") && !(isAudited script);
-      procMacro = member.manifest.lib.proc-macro or false;
+      libPath = normalize "${member.dir}/${member.manifest.lib.path or "src/lib.rs"}";
+      procMacro = (member.manifest.lib.proc-macro or false) && !(isAudited libPath);
       declared = lib.optional (member.manifest ? lib) member.manifest.lib
         ++ lib.concatMap (kind: member.manifest.${kind} or []) [ "bin" "example" "test" "bench" ];
       unusualTarget = lib.any (target: target ? path && !(lib.hasSuffix ".rs" target.path)) declared;

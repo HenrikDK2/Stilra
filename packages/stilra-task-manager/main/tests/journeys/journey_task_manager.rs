@@ -39,7 +39,7 @@ fn workers(journey: &mut Journey) {
         symlink(&executable, &path).expect("name the worker");
         journey.launch_piped(
             path.to_str().expect("worker path"),
-            &["--exact", "task_manager_worker"],
+            &["--exact", "journey_task_manager::task_manager_worker"],
             &[("STILRA_TASK_MANAGER_WORKER", "pipe")],
         );
     }

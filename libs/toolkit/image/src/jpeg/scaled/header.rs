@@ -17,8 +17,8 @@ const SLOTS: usize = 4;
 
 pub(super) struct Component {
     id: u8,
-    pub(super) h: usize,
-    pub(super) v: usize,
+    pub(super) horizontal: usize,
+    pub(super) vertical: usize,
     pub(super) quant: usize,
     dc: usize,
     ac: usize,
@@ -41,8 +41,18 @@ pub(super) struct Header<'a> {
 
 impl Header<'_> {
     pub(super) fn max_sampling(&self) -> (usize, usize) {
-        let h = self.components.iter().map(|c| c.h).max().unwrap_or(1);
-        let v = self.components.iter().map(|c| c.v).max().unwrap_or(1);
+        let h = self
+            .components
+            .iter()
+            .map(|c| c.horizontal)
+            .max()
+            .unwrap_or(1);
+        let v = self
+            .components
+            .iter()
+            .map(|c| c.vertical)
+            .max()
+            .unwrap_or(1);
         (h, v)
     }
 
@@ -170,8 +180,8 @@ fn frame(header: &mut Header, segment: &mut &[u8]) -> Result<(), Error> {
 
         header.components.push(Component {
             id: *id,
-            h,
-            v,
+            horizontal: h,
+            vertical: v,
             quant: usize::from(*quant),
             dc: 0,
             ac: 0,

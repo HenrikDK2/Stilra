@@ -44,7 +44,7 @@ ZeroTier clips blur, sleeps closed; Rust imports directories.
 
 Apps share clipboard readiness, key symbols, menu sizing, config traversal.
 
-Smoke tests: compiled catalogs; fakes replace syncobj, flips; Nix checks components.
+Smoke: compiled catalogs; fakes replace syncobj, flips; Nix checks components, audits unit macro
 
 WM row history tracks generations, retries; delayed comparisons need full copies; negative coordinates keep rounding.
 

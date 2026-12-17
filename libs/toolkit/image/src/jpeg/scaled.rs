@@ -67,7 +67,13 @@ fn decode_at(header: &Header, luma: usize) -> Result<Image, Error> {
     let (h_max, v_max) = header.max_sampling();
     let single = header.components.len() == 1;
     // A lone component is coded block by block whatever its sampling factors (A.2.2).
-    let factors = |c: &Component| if single { (1, 1) } else { (c.h, c.v) };
+    let factors = |c: &Component| {
+        if single {
+            (1, 1)
+        } else {
+            (c.horizontal, c.vertical)
+        }
+    };
     let (mcu_width, mcu_height) = if single {
         (8, 8)
     } else {
@@ -237,7 +243,7 @@ fn convert(header: &Header, planes: &[Plane], divisor: usize, single: bool) -> I
             .zip(planes)
             .map(|(c, p)| {
                 (0..width)
-                    .map(|x| map(p.block.0, c.h, luma_width, x))
+                    .map(|x| map(p.block.0, c.horizontal, luma_width, x))
                     .collect()
             })
             .collect();
@@ -247,7 +253,7 @@ fn convert(header: &Header, planes: &[Plane], divisor: usize, single: bool) -> I
                 .components
                 .iter()
                 .zip(planes)
-                .map(|(c, p)| &p.samples[map(p.block.1, c.v, luma_height, y) * p.stride..])
+                .map(|(c, p)| &p.samples[map(p.block.1, c.vertical, luma_height, y) * p.stride..])
                 .collect();
 
             pixels.extend((0..width).map(|x| {
