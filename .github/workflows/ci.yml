@@ -361,7 +361,7 @@ jobs:
             cargo flow-test --locked --workspace --no-run
             cargo flow-build --locked --workspace --bins --examples
             cargo build --locked -p stilra-bench --bins
-            cargo dev-build --locked -p stilra-launch
+            cargo build --locked -p stilra-launch
           '
       - uses: ./.github/actions/command-costs
         if: always()
