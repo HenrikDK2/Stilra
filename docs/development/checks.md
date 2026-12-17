@@ -29,10 +29,10 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 `(CI)`: staging push CI. Test stand-ins: Rust `launch-fixture-*`, `bench-fixture-*`.
 `check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns). The dev wrapper rejects unknown `-p`. `session-*`: CI cache.
 
-Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment.
+Cache hits need unchanged HEAD, scope, environment.
 Logs `.target/logs/`, `tool ci-summary`. See [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
 
-[Testing](testing.md) covers journeys, hardware.
+[Testing](testing.md) covers journeys, hardware. WM reliability uses Nix Mesa.
 
 Agent VM tests Files addresses, discovery, mounts; sessions shard. Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
 Network journeys capture breadcrumbs, errors, cancellation. DE reliability covers desktop changes (journeys, UI, portal picker), Polkit, panel history,

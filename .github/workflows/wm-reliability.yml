@@ -39,6 +39,7 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+      - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Install pinned compiler
         shell: python3 tools/scripts/dev/run --tee ci-install-pinned-compiler -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -85,8 +86,20 @@ jobs:
             cargo test --locked -p stilra-input --lib
             cargo test --locked -p stilra-scale
             cargo test --locked -p stilra-sys --lib socket::tests:: -- --nocapture
-            cargo test --locked -p stilra-sys-vulkan --lib -- --nocapture
           } 2>&1 | tee "$RUNNER_TEMP/wm-boundaries.log"
+      - name: Verify Vulkan boundaries on the Nix Mesa
+        shell: python3 tools/scripts/dev/run --tee ci-verify-vulkan-boundaries-on-nix-mesa -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          # apt's Mesa lacks VK_KHR_external_semaphore_fd, which the compositor requires. Place
+          # the Nix Mesa where a NixOS host has its driver, the first system ICD directory, so
+          # the loader-free open is exercised for real (no VK_DRIVER_FILES override).
+          nix develop .#ci --no-write-lock-file -c bash -euo pipefail -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            sudo mkdir -p /run/opengl-driver/share/vulkan
+            sudo ln -sfn "$WM_APPS_MESA/share/vulkan/icd.d" /run/opengl-driver/share/vulkan/icd.d
+            cargo test --locked -p stilra-sys-vulkan --lib -- --nocapture
+          ' 2>&1 | tee -a "$RUNNER_TEMP/wm-boundaries.log"
       - name: Verify compositor and component state transitions
         shell: python3 tools/scripts/dev/run --tee ci-verify-compositor-and-component-state-transitions -- bash --noprofile --norc -euo pipefail {0}
         run: |
