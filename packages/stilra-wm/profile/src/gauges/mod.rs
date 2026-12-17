@@ -36,7 +36,7 @@ fn processes(series: &BTreeMap<Key, Vec<Point>>, ticks: f64) -> Value {
     // perf-ok: stable order matters (ties keep input order)
     rows.sort_by(|left, right| right["score"].f().total_cmp(&left["score"].f()));
     let total: f64 = rows.iter().map(|row| row["score"].f()).sum();
-    let wm = rows.iter().find(|row| row["name"].s() == "stilra-wm");
+    let wm = rows.iter().find(|row| stilra_score::is_wm(row["name"].s()));
 
     obj! {
         "score_total" => round(total, 3),

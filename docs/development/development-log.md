@@ -53,7 +53,7 @@ Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
 Upload profiles keep mixed routes. Settings defer MCP schemas.
 
-Bench ledger collect names its binding descriptively.
+Profile tools and ledger read Nix wrappers.
 
 ## CI performance
 

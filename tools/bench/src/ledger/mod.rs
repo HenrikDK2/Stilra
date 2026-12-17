@@ -2,6 +2,7 @@
 //! optimize ledger, one row per measurable entry of every capture, no cutoff.
 
 mod collect;
+mod items;
 mod owner;
 mod render;
 mod status;
@@ -55,13 +56,18 @@ impl Row {
     }
 }
 
-/// stilra-wm RSS in MiB from `gauges.all.processes.wm` of a `report.json`, PSS when RSS is absent.
+/// stilra-wm RSS in MiB from the `gauges.all.processes` rows of a `report.json` (the row of the
+/// wm in any wrapped spelling, such as `.stilra-wm-wrap`), PSS when RSS is absent or zero.
 pub fn wm_rss_mib(report: &Json) -> Option<f64> {
-    let wm = report.get("gauges").get("all").get("processes").get("wm");
-    let kib = wm
-        .get("rss_kib")
-        .as_f64()
-        .or_else(|| wm.get("pss_kib").as_f64())?;
+    let rows = report.get("gauges").get("all").get("processes");
+    let wm = rows
+        .items()
+        .iter()
+        .find(|row| row.get("name").as_str().is_some_and(stilra_score::is_wm))
+        .unwrap_or_else(|| rows.get("wm"));
+    let kib = ["rss_kib", "pss_kib"]
+        .iter()
+        .find_map(|key| wm.get(key).as_f64().filter(|kib| *kib > 0.0))?;
     Some(kib / 1024.0)
 }
 
@@ -72,12 +78,13 @@ fn ledger(args: &[String]) -> Result<()> {
     if captures.is_empty() {
         return Err("usage: ledger CAPTURE_DIR_OR_ZIP... OUT.md".into());
     }
+    let repo = owner::Repo::scan(crate::common::repo::root());
     let mut all = Vec::new();
     for path in captures {
         let capture = collect::open(path)?;
         let report = std::fs::read_to_string(capture.dir.join("report.json")).unwrap_or_default();
         let rss = wm_rss_mib(&Json::parse(&report).unwrap_or(Json::Null));
-        all.push((collect::rows(&capture), rss));
+        all.push((collect::rows(&capture, &repo), rss));
     }
     std::fs::write(out, render::ledger(&all)).map_err(|e| format!("{out}: {e}"))
 }

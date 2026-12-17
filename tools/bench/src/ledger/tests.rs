@@ -1,6 +1,8 @@
 //! Synthetic captures only; never real owner data.
 
-use super::{collect, render, status};
+use super::owner::Repo;
+use super::{collect, render, status, wm_rss_mib};
+use crate::common::json::Json;
 use crate::common::testing::TempDir;
 use std::fmt::Write as _;
 
@@ -17,6 +19,15 @@ const REPORT: &str = r#"{"gauges":{"all":{"processes":{"wm":{"rss_kib":204800}}}
 "memory":{"heap":{"top":[{"function":"alloc_buf","location":"libs/toolkit/ui/src/buf.rs:9","live_bytes":4096}]}},
 "diagnosis":{"hotspots":{"windows":[{"paths":[{"span":"draw","self_ns":2000000000}]}]}}}"#;
 
+fn repo() -> Repo {
+    Repo::of(&[
+        "packages/stilra-wm/core/src/draw.rs",
+        "packages/stilra-wm/main/src/render/gpu/kms.rs",
+        "packages/stilra-wm/main/src/main.rs",
+        "packages/stilra-files/main/src/main.rs",
+    ])
+}
+
 fn capture(dir: &TempDir, name: &str) -> String {
     dir.write(format!("{name}/capture.json"), "{}");
     dir.write(format!("{name}/scores.json"), SCORES);
@@ -29,7 +40,7 @@ fn build(dir: &TempDir, names: &[&str]) -> String {
         .iter()
         .map(|n| {
             let cap = collect::open(&capture(dir, n)).unwrap();
-            let rows = collect::rows(&cap);
+            let rows = collect::rows(&cap, &repo());
             (rows, Some(200.0))
         })
         .collect();
@@ -123,8 +134,8 @@ fn several_captures_rank_by_the_lowest_share() {
             .replace("\"self_cpu_s\":3.0", "\"self_cpu_s\":0.1"),
     );
     assert!(other.exists());
-    let a = collect::rows(&collect::open(&capture(&dir, "one")).unwrap());
-    let b = collect::rows(&collect::open(&second).unwrap());
+    let a = collect::rows(&collect::open(&capture(&dir, "one")).unwrap(), &repo());
+    let b = collect::rows(&collect::open(&second).unwrap(), &repo());
     let text = render::ledger(&[(a, Some(200.0)), (b, Some(200.0))]);
     assert!(text.contains("captures: 2"));
 }
@@ -137,4 +148,78 @@ fn a_directory_without_scores_asks_for_a_report_rebuild() {
         .err()
         .unwrap();
     assert!(err.contains("stilra-profile report"));
+}
+
+const WRAPPED_SCORES: &str = r#"{"version":1,"captures":["a"],"totals":[3],"rows":[
+{"area":"ram","weight":4,"key":"report:gauges.all.processes.wm.pss_kib","label":".stilra-wm-wrap (7)","values":[125000],"scores":[3.0],"rank_score":3},
+{"area":"other-ram","weight":1,"key":"report:gauges.all.processes.other.pss_kib","label":".stilra-files-w (8)","values":[44000],"scores":[0.4],"rank_score":0.4},
+{"area":"other-ram","weight":1,"key":"report:gauges.all.processes.other.pss_kib","label":"firefox (9)","values":[9000],"scores":[0.1],"rank_score":0.1},
+{"area":"vram","weight":3,"key":"profiler:vram.peak_bytes","label":"profiler","values":[5],"scores":[0.2],"rank_score":0.2}]}"#;
+
+const WRAPPED_REPORT: &str = r#"{"gauges":{"all":{"processes":[
+ {"name":"firefox","pid":9,"rss_kib":900000,"pss_kib":0},
+ {"name":".stilra-wm-wrap","pid":7,"rss_kib":204800,"pss_kib":128000}]}},
+"idle_budget":{"cpu":[{"component":"wm","top":[
+ {"function":".stilra-wm-wrapped+0x805107","file":"","line":0,"self_cpu_s":2.0},
+ {"function":"libc.so.6+0x1","file":"","line":0,"self_cpu_s":1.0}]}]},
+"memory":{"owners":[{"name":".stilra-wm-wrap","pid":7,"source":"Vulkan import","peak":10}],
+ "heap":{"top":[{"function":".stilra-wm-wrapped+0x3a","location":"?","live_bytes":2048}]}},
+"diagnosis":{"hotspots":{"capture":{"work":[
+ {"span":"submit","stage":"compose","entries":["render/gpu/kms.rs::submit"],"count":3,"self_ns":2000000000},
+ {"span":"submit","stage":"compose","entries":["render/gpu/kms.rs::submit"],"count":3,"self_ns":1000000000}]}}}}"#;
+
+#[test]
+fn a_nix_wrapped_wm_keeps_its_rss_and_repo_owners() {
+    let dir = TempDir::new("ledger-wrapped");
+    dir.write("w/capture.json", "{}");
+    dir.write("w/scores.json", WRAPPED_SCORES);
+    dir.write("w/report.json", WRAPPED_REPORT);
+    let cap = collect::open(&dir.join("w").to_string_lossy()).unwrap();
+    let report = Json::parse(WRAPPED_REPORT).unwrap();
+    assert_eq!(
+        wm_rss_mib(&report),
+        Some(200.0),
+        "wm row is found by wrapped name"
+    );
+    let rows = collect::rows(&cap, &repo());
+    let file = |entry: &str| {
+        rows.iter()
+            .find(|r| r.entry.starts_with(entry))
+            .unwrap_or_else(|| panic!("{entry} missing"))
+            .file
+            .clone()
+    };
+    assert_eq!(
+        file("gauges.all.processes.wm.pss_kib"),
+        "packages/stilra-wm"
+    );
+    assert_eq!(file("vram.peak_bytes"), "packages/stilra-wm");
+    assert_eq!(file(".stilra-wm-wrapped+0x805107"), "packages/stilra-wm");
+    assert_eq!(file(".stilra-wm-wrapped+0x3a"), "packages/stilra-wm");
+    assert_eq!(file("libc.so.6+0x1"), "external: client (libc.so.6+0x1)");
+    assert_eq!(
+        file("submit"),
+        "packages/stilra-wm/main/src/render/gpu/kms.rs"
+    );
+    assert_eq!(file("owners: .stilra-wm-wrap"), "packages/stilra-wm");
+    let files = rows
+        .iter()
+        .find(|r| r.process.starts_with("stilra-files"))
+        .unwrap();
+    assert_eq!(files.file, "packages/stilra-files");
+    let firefox = rows
+        .iter()
+        .find(|r| r.process.starts_with("firefox"))
+        .unwrap();
+    assert!(firefox.file.starts_with("external: client"));
+    assert!(rows.iter().all(|r| r.process != ".stilra-wm-wrap"));
+    // Both spans are rows: the repeat is an `[agg]` view, not dropped.
+    assert_eq!(
+        rows.iter()
+            .filter(|r| r.entry.starts_with("submit"))
+            .count(),
+        2
+    );
+    let text = render::ledger(&[(rows, wm_rss_mib(&report))]);
+    assert!(text.contains("200.0 MiB (wm RAM ×4 applies)"), "{text}");
 }
