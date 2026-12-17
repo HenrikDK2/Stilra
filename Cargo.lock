@@ -1757,6 +1757,7 @@ dependencies = [
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-sys-display",
+ "stilra-sys-dmabuf",
  "stilra-sys-vulkan",
  "stilra-test",
  "stilra-wlclient",

@@ -17,6 +17,7 @@ stilra-keymap = { workspace = true }
 stilra-protocols = { workspace = true, features = ["client"] }
 stilra-share-protocol = { workspace = true, features = ["client"] }
 stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
 stilra-sys-display = { workspace = true }
 stilra-sys-vulkan = { workspace = true, features = ["flow-client"] }
 stilra-test = { workspace = true }
