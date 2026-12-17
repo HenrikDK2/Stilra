@@ -165,7 +165,7 @@ impl Walk<'_> {
         let mut children: Vec<PathBuf> = fs::read_dir(path)
             .and_then(|entries| entries.map(|entry| entry.map(|e| e.path())).collect())
             .map_err(|error| io_error(path, &error))?;
-        children.sort();
+        children.sort_unstable();
         let lineage = [ancestors, &[identity]].concat();
 
         for child in children {
