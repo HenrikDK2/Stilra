@@ -14,8 +14,8 @@ t=${STILRA_FETCH_TIMEOUT:-25}
 tmp=$(mktemp "$dest.XXXXXX") || exit 1
 trap 'rm -f "$tmp" "$tmp.nar"' EXIT
 pin=tools-$tool-$key
-# The pin list is public JSON; the store path is the first one after the pin's name.
-path=$(curl -fsSL --max-time 10 "$api/pin" | sed 's/"name":/\n&/g' | grep -F "\"name\":\"$pin\"" | grep -o '/nix/store/[a-z0-9]\{32\}-[^"]*' | head -n 1) || exit 1
+# The pin list is public JSON, one object per pin (createdOn first, name last); take the pin's store path.
+path=$(curl -fsSL --max-time 10 "$api/pin" | sed 's/{"createdOn"/\n&/g' | grep -F "\"name\":\"$pin\"" | grep -o '/nix/store/[a-z0-9]\{32\}-[^"]*' | head -n 1) || exit 1
 [[ -n $path ]] || exit 1
 hash=${path#/nix/store/}; hash=${hash%%-*}
 info=$(curl -fsSL --max-time 10 "$base/$hash.narinfo") || exit 1
