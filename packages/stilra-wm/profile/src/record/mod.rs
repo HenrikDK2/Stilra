@@ -1,6 +1,7 @@
 //! Own sampling, control readiness and export for a single recording.
 
 mod perf;
+mod stop;
 
 use crate::diagnostics::{self, Stage};
 use crate::gpu_state::{GpuState, INTERVAL_NS};
@@ -16,6 +17,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use stilra_sys::event::{Poll, SignalEvent, SignalWatch, wait_readable};
+use stop::Stop;
 
 pub const SAMPLE_NS: i64 = 2_000_000_000;
 const LISTENER: u64 = 0;
@@ -74,14 +76,14 @@ struct Recorder<'a, 'b> {
 
 impl Recorder<'_, '_> {
     /// Serve one control client; returns it when it asked to stop.
-    fn serve(&self, mut client: UnixStream) -> Option<UnixStream> {
+    fn serve(&self, mut client: UnixStream) -> Option<Stop> {
         let _ = client.set_read_timeout(Some(Duration::from_secs(1)));
         let _ = client.set_write_timeout(Some(Duration::from_secs(1)));
-        let mut command = [0; 32];
+        let mut command = [0; 256];
         let length = client.read(&mut command).ok()?;
 
-        if &command[..length] == b"stop" {
-            return Some(client);
+        if command[..length].starts_with(b"stop") {
+            return Stop::parse(&command[..length], client);
         }
 
         let mut reply = self.directory.as_os_str().as_encoded_bytes().to_vec();
@@ -92,7 +94,7 @@ impl Recorder<'_, '_> {
     }
 
     /// Sample until a `stop` client or SIGINT/SIGTERM/SIGHUP.
-    fn run(&mut self) -> io::Result<(Option<UnixStream>, Dict)> {
+    fn run(&mut self) -> io::Result<(Option<Stop>, Dict)> {
         let begin = monotonic();
         let cpu_begin = stilra_sys::scheduling::process_cpu_ns() as i64;
         sample(self.sampler, self.output)?;
@@ -176,7 +178,7 @@ pub struct Options<'a> {
     pub workload: Option<&'a str>,
 }
 
-fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Option<UnixStream>)> {
+fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Option<Stop>)> {
     let _lease = session.acquire()?;
     let listener = stilra_os::private_socket::bind_stream(&session.control)
         .map_err(|error| io::Error::new(error.kind(), host::errno_text(&error)))?;
@@ -226,7 +228,7 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
         dump_memory(session, pid, &directory, "dump")
     })?;
 
-    let (stop_client, mut metadata) = ran?;
+    let (mut stop_client, mut metadata) = ran?;
     diagnostics::during(Stage::PerfClose, || stacks.close());
     drop(output);
     let identity = host::identity()?;
@@ -243,7 +245,6 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
     metadata.insert("mode", "timed");
     metadata.insert("deep_perf", options.perf);
     metadata.insert("dump_memory", dump_memory);
-    metadata.insert("workload", options.workload);
     metadata.insert(
         "diagnostics",
         crate::metadata::build_metadata(&probe.sampled_pids),
@@ -253,6 +254,12 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
         missing(diagnostics::during(Stage::ComponentDumps, || {
             session.finish_components(&endpoints, &directory)
         })),
+    );
+    // The stop client may still be typing; `start --workload` wins over what it sends.
+    let described = stop_client.as_mut().and_then(Stop::workload);
+    metadata.insert(
+        "workload",
+        options.workload.map(str::to_owned).or(described),
     );
     fs::write(
         directory.join("capture.json"),
@@ -281,10 +288,8 @@ pub fn missing(errors: std::collections::BTreeMap<i64, String>) -> Value {
 pub fn record(session: &Session, options: &Options<'_>) -> io::Result<PathBuf> {
     let (directory, stop_client) = capture(session, options)?;
 
-    if let Some(mut client) = stop_client {
-        let mut reply = directory.as_os_str().as_encoded_bytes().to_vec();
-        reply.push(b'\n');
-        let _ = client.write_all(&reply);
+    if let Some(stop) = stop_client {
+        stop.reply(&directory);
     }
 
     Ok(directory)

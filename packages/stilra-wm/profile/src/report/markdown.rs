@@ -42,6 +42,10 @@ fn head(data: &Value, lines: &mut Vec<String>) {
         capture["collector_cpu_percent"].f()
     ));
 
+    if capture["workload"].truthy() {
+        lines.push(format!("Workload: {}", py::str_of(&capture["workload"])));
+    }
+
     if let span @ Value::Dict(_) = &data["session_span"] {
         lines.push(py::str_of(&span["line"]));
         lines.extend(span["lines"].items().iter().map(py::str_of));

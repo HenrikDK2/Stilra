@@ -7,7 +7,9 @@ Record or analyze a Stilra desktop profile.
 commands:
   start [--perf | --no-perf] [--workload NAME]
                      start recording in the background and print the capture directory
-  stop [--no-zip]    stop recording and print the capture directory
+  stop [--no-zip] [--workload NAME]
+                     stop recording and print the capture directory; without NAME it
+                     asks for a one-line workload description (Enter skips)
   trim               drop the rolling recording kept so far
   report DIRECTORY [OTHER]
                      rebuild report.md, report.json and scores.json of a capture;
@@ -100,7 +102,7 @@ pub(super) fn parse(argv: &[String]) -> Result<Option<Parsed>, String> {
             "--perf" | "--no-perf" if spec.recording && inline.is_none() => {
                 parsed.perf = flag == "--perf";
             }
-            "--workload" if spec.recording => {
+            "--workload" if spec.recording || spec.name == "stop" => {
                 let value = inline.or_else(|| rest.next().cloned());
                 parsed.workload = Some(value.ok_or("--workload needs a NAME")?);
             }
@@ -143,6 +145,8 @@ mod tests {
         let parsed = run("stop --no-zip").unwrap().unwrap();
         assert_eq!(parsed.command, "stop");
         assert!(parsed.no_zip);
+        let parsed = run("stop --workload=ten_tabs").unwrap().unwrap();
+        assert_eq!(parsed.workload.as_deref(), Some("ten_tabs"));
 
         let parsed = run("start --perf --no-perf --workload x").unwrap().unwrap();
         assert!(!parsed.perf);

@@ -67,18 +67,21 @@ fn lock_control_and_components() {
     );
     drop(held);
     assert!(session.acquire().is_ok());
-    assert_eq!(session.command("status").unwrap(), None);
+    assert_eq!(session.command_then("status", || None).unwrap(), None);
 
     let listener = UnixListener::bind(&session.control).unwrap();
     let server = std::thread::spawn(move || {
         let (mut client, _) = listener.accept().unwrap();
         let mut command = Vec::new();
         client.read_to_end(&mut command).unwrap();
-        assert_eq!(command, b"status");
+        assert_eq!(command, b"status\nten tabs");
         client.write_all(b"/state/profile\n").unwrap();
     });
     assert_eq!(
-        session.command("status").unwrap().as_deref(),
+        session
+            .command_then("status", || Some("ten tabs".into()))
+            .unwrap()
+            .as_deref(),
         Some("/state/profile")
     );
     server.join().unwrap();

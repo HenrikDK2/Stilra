@@ -21,7 +21,14 @@ fn reason_text(reason: &str) -> Option<&'static str> {
 }
 
 /// Ask the compositor to dump its rolling buffers from `cutoff` into `directory`; report it.
-fn capture(session: &Session, cutoff: i64, trigger: &str, directory: &Path) -> io::Result<()> {
+/// `ask`: the owner pressed the key, so offer the optional workload description.
+fn capture(
+    session: &Session,
+    cutoff: i64,
+    trigger: &str,
+    directory: &Path,
+    ask: bool,
+) -> io::Result<()> {
     let components = session.components();
     let end = stilra_sys::time::monotonic_ns() as i64;
     let expected_pid = session.request("status", None)?;
@@ -53,6 +60,10 @@ fn capture(session: &Session, cutoff: i64, trigger: &str, directory: &Path) -> i
     metadata.insert(
         "missing_component_dumps",
         crate::record::missing(session.finish_components(&components, directory)),
+    );
+    metadata.insert(
+        "workload",
+        ask.then(|| crate::workload::ask(false)).flatten(),
     );
     metadata.insert("duration_ns", end - cutoff);
     metadata.insert("start_mono_ns", cutoff);
@@ -130,7 +141,7 @@ pub fn flight_recorder(session: &Session, reason: &str, cutoff: i64) -> io::Resu
     let saved = (|| {
         let trigger = reason_text(reason)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, crate::py::repr_str(reason)))?;
-        capture(session, cutoff, trigger, &pending)?;
+        capture(session, cutoff, trigger, &pending, manual)?;
 
         if manual {
             fs::rename(&pending, &directory)

@@ -229,6 +229,12 @@ fn finish(directory: &Path, capture: &Value, sources: &Value, data: &Value) -> i
     }
 
     atomic(directory, "report.md", markdown(data).as_bytes())?;
+
+    if capture["workload"].truthy() {
+        let text = format!("workload: {}\n", crate::py::str_of(&capture["workload"]));
+        atomic(directory, "report.txt", text.as_bytes())?;
+    }
+
     let names = [directory.display().to_string()];
     atomic(
         directory,

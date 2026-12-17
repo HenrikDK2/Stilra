@@ -1,6 +1,7 @@
 //! The `stilra-profile` command line: subcommands, flags and exit codes.
 
 mod args;
+mod loss;
 
 use crate::record::{Options, record};
 use crate::session::Session;
@@ -58,6 +59,10 @@ fn rolling_command(argv: &[String]) -> io::Result<u8> {
 fn finish(path: &Path, parsed: &Parsed) {
     println!("{}", path.display());
 
+    if let Some(warning) = loss::warning(path) {
+        eprintln!("{warning}");
+    }
+
     if !parsed.no_zip
         && let Some(archive) = bundle::publish(path)
     {
@@ -104,8 +109,15 @@ fn dispatch(parsed: &Parsed) -> io::Result<u8> {
         "start" => return start(parsed),
         "trim" => println!("{}", session.exchange("trim", None)?.1),
         _ => {
+            // The prompt runs while the collector finalizes, not inside the recorded window.
             let path = session
-                .command("stop")?
+                .command_then("stop", || {
+                    parsed
+                        .workload
+                        .as_deref()
+                        .and_then(crate::workload::clean)
+                        .or_else(|| crate::workload::ask(true))
+                })?
                 .ok_or_else(|| host::value_error("no profile active for this display"))?;
 
             if path.is_empty() {

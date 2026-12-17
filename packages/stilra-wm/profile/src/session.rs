@@ -231,7 +231,13 @@ impl Session {
     }
 
     /// Ask the running collector over its control socket; `None` when none is listening.
-    pub fn command(&self, command: &str) -> io::Result<Option<String>> {
+    /// `late` runs after the command was sent and may return a line the collector uses while
+    /// it is still working (the stop's workload description).
+    pub fn command_then(
+        &self,
+        command: &str,
+        late: impl FnOnce() -> Option<String>,
+    ) -> io::Result<Option<String>> {
         let mut channel = match UnixStream::connect(&self.control) {
             Ok(channel) => channel,
             Err(error)
@@ -247,6 +253,13 @@ impl Session {
         };
 
         channel.write_all(command.as_bytes())?;
+        channel.write_all(b"\n")?;
+        channel.flush()?;
+
+        if let Some(line) = late() {
+            channel.write_all(line.as_bytes())?;
+        }
+
         channel.shutdown(Shutdown::Write)?;
         let mut response = Vec::new();
         channel.read_to_end(&mut response)?;

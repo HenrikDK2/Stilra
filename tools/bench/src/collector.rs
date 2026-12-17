@@ -72,6 +72,8 @@ impl Collector {
 
     fn configured(session: &Session, extra: &[(&str, &str)], cli: Option<PathBuf>) -> Result<Self> {
         let mut env = base_env(&session.path);
+        // Automation never answers the stop's workload question.
+        env.push(("STILRA_PROFILE_NO_PROMPT".to_owned(), Some("1".to_owned())));
         env.extend(
             extra
                 .iter()

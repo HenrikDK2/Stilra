@@ -57,6 +57,7 @@ mod tally;
 mod trace;
 mod trace_counters;
 mod work;
+mod workload;
 
 use std::process::ExitCode;
 
