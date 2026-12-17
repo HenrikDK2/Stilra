@@ -4,7 +4,8 @@
 
 ## Start
 
-1. Owner picks the target (profile captures or the synthetic stress test), the round count, and for captures with rounds > 1 the profile choice: `new` (supply captures each round) or `reuse` (keep existing ones). Unstated: target = supplied captures (stress if none), rounds = 1, profiles = `reuse`.2. Captures: `stilra-profile start --perf`, workload, `stilra-profile stop` (**Super+Shift+F12**). Attach ZIPs from `~/.local/state/stilra/profiles/`.
+1. Owner picks the target (profile captures or the synthetic stress test), the round count, and for captures with rounds > 1 the profile choice: `new` (supply captures each round) or `reuse` (keep existing ones). Unstated: target = supplied captures (stress if none), rounds = 1, profiles = `reuse`.
+2. Captures: `stilra-profile start --perf`, workload, `stilra-profile stop` (**Super+Shift+F12**). Attach ZIPs from `~/.local/state/stilra/profiles/`.
 3. Lead stores ZIPs privately, fills [goal template](#goal-template).
 
 ## Rounds
