@@ -130,6 +130,10 @@ allow_attributes = "deny"
 debug = "line-tables-only"
 split-debuginfo = "unpacked"
 codegen-units = 32
+# No local ThinLTO across the codegen units of optimized crates: one changed unit made it redo
+# most of the 32 stilra-wm objects. wm body edit 11.1 s -> 3.7 s, clean test build 183 s -> 157 s,
+# journeys_display run time unchanged (docs/development/build-speed.md).
+lto = "off"
 
 # Dependencies keep no debuginfo: smaller objects, faster links; workspace crates keep line tables.
 [profile.dev.package."*"]
