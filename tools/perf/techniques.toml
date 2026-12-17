@@ -53,10 +53,11 @@ source = "https://invent.kde.org/plasma/kwin/-/merge_requests/3828"
 date = "2026-12-17"
 versions = "KWin 6.x"
 status = "untested"
-switch = "opt!commit_thread"
+switch = "none"
 effect = "removes main-loop stalls during slow commits (modeset, HDR metadata change); less judder"
 risk = "extra thread wakeup per frame; ordering and error handling complexity"
 workload = "120 Hz HDR with cursor and window moves"
+notes = "2026-12-17 WM F6: not built; planned switch kms-commit-thread. Flips already commit NONBLOCK, so only atomic_check blocks the loop. Modeset, HDR TEST_ONLY probe, cursor-plane and SDR fallbacks, wake_refused and EBUSY retry consume the result synchronously in backend/kms/draw.rs and flip.rs and must stay on the loop. Cloud stress uses --kms-fake clock (commit = timer arm, no /dev/dri), so the real ioctl cannot be measured there; needs an owner capture of frame-atomic durations first"
 
 [[technique]]
 technique = "udmabuf create validation: memfd needs MFD_ALLOW_SEALING + F_SEAL_SHRINK, no F_SEAL_WRITE/F_SEAL_FUTURE_WRITE, offset and size page-aligned, shmem-backed"
