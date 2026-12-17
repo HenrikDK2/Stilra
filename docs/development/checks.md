@@ -28,7 +28,7 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 `check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns) and print `ok`. The dev wrapper rejects unknown `-p`.
 
 Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment.
-Logs: `.target/logs/`. See [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
+Logs: `.target/logs/`. See [CI sharding, pruning](ci-performance.md), [cache decisions](ci-cache.md).
 
 [Testing](testing.md) covers journeys, hardware.
 

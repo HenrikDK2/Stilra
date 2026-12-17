@@ -53,6 +53,10 @@ jobs:
         with:
           primary-key: ${{ steps.session-cache-key.outputs.key }}
           restore-prefixes-first-match: ${{ steps.session-cache-key.outputs.prefix }}
+      - name: Restore substitutable paths pruned from the cache
+        if: matrix.suite == 'session'
+        shell: python3 tools/scripts/dev/run --tee ci-restore-pruned-session-paths -- bash --noprofile --norc -euo pipefail {0}
+        run: python3 tools/scripts/checks/session-prune.py after-restore
       - name: Validate session store before building
         if: matrix.suite == 'session'
         env:
@@ -339,12 +343,21 @@ jobs:
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-retain-session-closure -- bash --noprofile --norc -euo pipefail {0}
         run: python3 tools/scripts/checks/session-cache.py retain
+      # The cache keeps only paths cache.nixos.org lacks; the rest are substituted after the save.
+      - name: Prune substitutable paths before saving
+        if: matrix.suite == 'session'
+        shell: python3 tools/scripts/dev/run --tee ci-prune-session-store -- bash --noprofile --norc -euo pipefail {0}
+        run: python3 tools/scripts/checks/session-prune.py prune
       # Saved before the VM run so a cancelled or failing run still publishes the built closure.
       - name: Save session Nix store
         if: matrix.suite == 'session'
         uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
           primary-key: ${{ steps.session-cache-key.outputs.key }}
+      - name: Substitute pruned paths and verify the driver closure
+        if: matrix.suite == 'session'
+        shell: python3 tools/scripts/dev/run --tee ci-substitute-pruned-session-paths -- bash --noprofile --norc -euo pipefail {0}
+        run: python3 tools/scripts/checks/session-prune.py after-save
       - name: Enable KVM for full VM coverage
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-enable-kvm-for-full-vm-coverage -- bash --noprofile --norc -euo pipefail {0}
