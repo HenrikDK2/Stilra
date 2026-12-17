@@ -40,8 +40,6 @@ SSH prompt construction stays separate.
 
 Smoke tests use compiled catalogs. Nix validates components against Cargo metadata.
 
-Check plans explain selection. Doctor probes prerequisites.
-
 Launchers serve guidance. Review previews preserve manual logs.
 
 WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
@@ -50,7 +48,7 @@ WM checks callback state, shares retention policy and frosted client bindings. E
 
 Window frost samples mid-fade.
 
-Profile stages derive retention from one list; shadow spans; submit excludes record; unobserved causes name the missing evidence.
+Profile stages share one retention list.
 
 Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
