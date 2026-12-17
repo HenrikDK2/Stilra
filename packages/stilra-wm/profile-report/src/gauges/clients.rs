@@ -1,7 +1,7 @@
 //! Peak surface memory per client type (the app id, else the executable name): the highest
 //! sum of its surfaces' bytes in any one `memory:Sample` window of the capture.
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{self, Write},
 };
 
@@ -23,7 +23,7 @@ pub struct Peak {
 /// Peaks per type, largest first. `types` maps surface id to its client type; a surface with
 /// no entry counts as `unknown`.
 pub fn peaks(readings: &[Reading], types: &BTreeMap<u64, String>) -> Vec<Peak> {
-    let mut windows: BTreeMap<(u64, &str), (u64, Vec<u64>)> = BTreeMap::new();
+    let mut windows: BTreeMap<(u64, &str), (u64, BTreeSet<u64>)> = BTreeMap::new();
 
     for reading in readings.iter().filter(|reading| reading.bytes != 0) {
         let client = types
@@ -33,9 +33,7 @@ pub fn peaks(readings: &[Reading], types: &BTreeMap<u64, String>) -> Vec<Peak> {
 
         entry.0 += reading.bytes;
 
-        if !entry.1.contains(&reading.surface) {
-            entry.1.push(reading.surface);
-        }
+        entry.1.insert(reading.surface);
     }
 
     let mut best: BTreeMap<&str, (u64, usize)> = BTreeMap::new();

@@ -45,7 +45,7 @@ Review previews preserve manual logs.
 
 WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
-WM checks callback state, shares retention policy and frosted client bindings. Eligible wallpaper blurs skip intermediate layers.
+WM checks callback state, shares retention policy and frosted client bindings. Wallpaper blurs skip intermediate layers.
 
 Profile stages share one retention list; fence time splits disjointly.
 
