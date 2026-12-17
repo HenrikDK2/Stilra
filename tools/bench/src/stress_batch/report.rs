@@ -3,114 +3,17 @@
 
 use super::alias::ambiguous;
 use super::batch::{Batch, load, observations};
-use super::cells::{Cell, Grid, cell, judged, judged_process, tiers};
-use super::metrics::{Metric, metrics};
-use super::tier::{Tier, overall};
+use super::cells::{Grid, cell, judged_process, tiers};
+use super::hits::Source;
+use super::metrics::metrics;
+use super::pool::load_many;
+use super::tables::{summary, table, unused};
 use crate::common::Result;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub use super::metrics::PRIMARY;
-
-fn pct(x: f64) -> String {
-    format!("{:+.1}%", 100.0 * x)
-}
-
-fn unused(batch: &Batch, name: &str) -> bool {
-    batch.counters && batch.hits.get(name).is_none_or(|h| h.0 == 0.0)
-}
-
-fn table(
-    batch: &Batch,
-    label: &str,
-    cells: &[Option<Cell>],
-    tiers: &[Option<Tier>],
-) -> Vec<String> {
-    let mut md = vec![
-        format!("## {label}"),
-        "| switch | effect | SE | effect % | 95% CI | pairs | paired p | tier |".into(),
-        "|---|---:|---:|---:|---|---:|---:|---|".into(),
-    ];
-    for (i, name) in batch.names.iter().enumerate() {
-        let (Some(c), Some(t)) = (&cells[i], tiers[i]) else {
-            md.push(format!("| {name} | - | - | - | - | - | - | no data |"));
-            continue;
-        };
-        let (lo, hi) = c.est.ci95();
-        let word = if unused(batch, name) {
-            "not exercised"
-        } else {
-            t.word()
-        };
-        let p = c.paired_p.map_or("-".into(), |p| format!("{p:.2}"));
-        md.push(format!(
-            "| {name} | {:+.3} | ±{:.3} | {} | {} to {} | {} | {p} | {word} |",
-            c.off_mean * c.rel(),
-            c.off_mean * c.est.se,
-            pct(c.rel()),
-            pct(lo.exp() - 1.0),
-            pct(hi.exp() - 1.0),
-            c.pairs,
-        ));
-    }
-    md.push(String::new());
-    md
-}
-
-/// One row per switch: judged process, its primary effect with CI, and the overall tier.
-fn summary(
-    batch: &Batch,
-    list: &[Metric],
-    grid: &Grid,
-    tiers: &[Vec<Option<Tier>>],
-) -> Vec<String> {
-    let mut md = vec![
-        "## Switch summary".into(),
-        "| switch | judged on | effect % (95% CI) | paired blocks | tier |".into(),
-        "|---|---|---|---:|---|".into(),
-    ];
-    for (s, name) in batch.names.iter().enumerate() {
-        let target = judged_process(batch, name);
-        let at = |keep: &dyn Fn(&Metric) -> bool| -> Vec<Tier> {
-            (0..list.len())
-                .filter(|m| keep(&list[*m]))
-                .filter_map(|m| tiers[m][s])
-                .collect()
-        };
-        let judged_tiers = at(&|(p, k, _)| judged(p, k, target));
-        let all = at(&|_| true);
-        let main = list
-            .iter()
-            .position(|(p, k, _)| *p == target && PRIMARY.iter().any(|x| x.2 == *k))
-            .or_else(|| (!list.is_empty()).then_some(0))
-            .and_then(|m| grid[m][s].as_ref());
-        let word = if unused(batch, name) {
-            "not exercised"
-        } else if main.is_none() {
-            "no data"
-        } else {
-            overall(&judged_tiers, &all).word()
-        };
-        let (effect, pairs) = main.map_or(("-".into(), 0), |c| {
-            let (lo, hi) = c.est.ci95();
-            (
-                format!(
-                    "{} ({} to {})",
-                    pct(c.rel()),
-                    pct(lo.exp() - 1.0),
-                    pct(hi.exp() - 1.0)
-                ),
-                c.pairs,
-            )
-        });
-        md.push(format!(
-            "| {name} | {target} | {effect} | {pairs} | {word} |"
-        ));
-    }
-    md.push(String::new());
-    md
-}
 
 fn has_primary(batch: &Batch) -> bool {
     batch
@@ -159,14 +62,57 @@ pub fn in_reach(dir: &Path, target_se: f64) -> Result<Vec<(usize, f64)>> {
     Ok(found)
 }
 
-pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
-    let mut batch = load(dir, metric)?;
+/// Why some runs gave no counters: no `profiler.json` at all, or one without `opt_switches`.
+fn counter_notes(batch: &Batch) -> Vec<String> {
+    let list = |source: Source| -> Vec<&str> {
+        batch
+            .uncounted
+            .iter()
+            .filter(|(_, s)| *s == source)
+            .map(|(label, _)| label.as_str())
+            .collect()
+    };
+    let show = |labels: &[&str]| {
+        let head = labels
+            .iter()
+            .take(6)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", ");
+        match labels.len().saturating_sub(6) {
+            0 => head,
+            more => format!("{head} and {more} more"),
+        }
+    };
+    let mut notes = Vec::new();
+    let missing = list(Source::Missing);
+    if !missing.is_empty() {
+        notes.push(format!(
+            "No profiler.json in {}: those captures cannot count switch hits (the run was cut short or the profiler did not write).",
+            show(&missing)
+        ));
+    }
+    let bare = list(Source::NoSwitches);
+    if !bare.is_empty() {
+        notes.push(format!(
+            "profiler.json without opt_switches in {}: the stress build lacked `stilra-sys/test-switches`, so \"not exercised\" cannot be judged there.",
+            show(&bare)
+        ));
+    }
+    notes
+}
+
+/// Write `batch.md` (`batch-pooled.md` when several directories are pooled) into the first
+/// directory and print it.
+pub fn write(dirs: &[PathBuf], metric: Option<&str>) -> Result<()> {
+    let dir = dirs.first().ok_or("no batch directory")?.as_path();
+    let mut batch = load_many(dirs, metric)?;
     let mut note = None;
     if batch.metric == "instructions" && !has_primary(&batch) {
         note = Some(
             "perf instructions were unavailable for these runs; the report falls back to wm+panel CPU s.",
         );
-        batch = load(dir, Some("cpu-s"))?;
+        batch = load_many(dirs, Some("cpu-s"))?;
     }
     let list = metrics(&batch.metric);
     let grid: Grid = list
@@ -179,15 +125,20 @@ pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
         .collect();
     let tier_grid = tiers(&batch, &list, &grid);
     let paired = batch.runs.iter().filter(|r| r.pair.is_some()).count();
+    let pooled = if dirs.len() > 1 {
+        format!(", pooled from {} directories", dirs.len())
+    } else {
+        String::new()
+    };
     let mut md = vec![
         format!(
-            "# Switch batch: {} design, {} of {} runs finished",
+            "# Switch batch: {} design, {} of {} runs finished{pooled}",
             batch.kind,
             batch.runs.len(),
             batch.planned
         ),
         format!(
-            "Primary metric: {}; veto: input lag p95, PSS, RSS. Switches: {}. Effects are on the log scale after clipping outliers (shown as percent of the off side, negative is a gain); screening runs are pooled with paired ABBA blocks. `gain` / `regression`: beyond 2 SE and at least 1%. `likely gain` / `likely regression`: at least 1 SE and every judged metric moving the same way, or a paired p below 0.1. Any regression among the metrics vetoes. Each switch is judged on the process its hit counters are in.",
+            "Primary metric: {}; veto: input lag p95, PSS, RSS. Switches: {}. Effects are on the log scale after clipping outliers (shown as percent of the off side, negative is a gain); screening runs are pooled with paired ABBA blocks. `gain` / `regression`: beyond the 95% t bound (about 2 SE) and at least 1%. `likely gain` / `likely regression`: at least 1 SE and every judged metric moving the same way, or a paired p below 0.1. Any regression among the metrics vetoes. Each switch is judged on the process its hit counters are in. MDE is the minimum detectable effect, about 2 SE: `neutral` means no effect above the MDE was seen, not that there is none.",
             batch.metric,
             batch.names.join(", ")
         ),
@@ -207,9 +158,12 @@ pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
         ));
     }
     md.extend(summary(&batch, &list, &grid, &tier_grid));
+    md.extend(super::hits::section(&batch.names, &batch.tallies));
     for (m, (_, _, label)) in list.iter().enumerate() {
         md.extend(table(&batch, label, &grid[m], &tier_grid[m]));
     }
+    md.extend(super::phase_lag::section(&batch));
+    md.extend(super::timing::section(&batch.times));
     md.extend(note.map(str::to_owned));
     if let Some(from) = batch.folded {
         md.push(format!(
@@ -223,9 +177,7 @@ pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
     {
         md.push("Aliased: a main effect is confounded with an interaction above noise; rerun with --auto-foldover.".into());
     }
-    if !batch.counters {
-        md.push("No hit counters in profiler.json: the stress build lacked `stilra-sys/test-switches`, so \"not exercised\" cannot be judged.".into());
-    }
+    md.extend(counter_notes(&batch));
     let mut files: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (name, (_, file)) in &batch.hits {
         files.entry(file).or_default().push(name);
@@ -236,7 +188,12 @@ pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
             group.join(", ")
         ));
     }
-    fs::write(dir.join("batch.md"), md.join("\n") + "\n").map_err(|e| e.to_string())?;
+    let out = dir.join(if dirs.len() > 1 {
+        "batch-pooled.md"
+    } else {
+        "batch.md"
+    });
+    fs::write(out, md.join("\n") + "\n").map_err(|e| e.to_string())?;
     println!("{}", md.join("\n"));
     Ok(())
 }

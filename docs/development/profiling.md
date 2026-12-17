@@ -18,7 +18,7 @@ just stress HEAD --runs 1 -- --rounds 1
 
 Bare names fetch `origin`; `HEAD`, `refs/...` and known commits use local objects. Default: three release runs in that revision’s Nix environment with lavapipe. Evidence and ZIP: `.target/stress/`; failures stop repetition. Builds are cached in `.target/stilra-stress-build` (2 refs); `STILRA_STRESS_CACHE=0` bypasses.
 
-`--workloads FILE` accepts JSON argument arrays, e.g. `[["--rounds","0"],["--hidden-workspace"]]`; `--runs` repeats each workload, which gets fresh runtime and evidence. Batch schema 2, ordinary schema 1. Forwarded `--` arguments conflict. Nested timings overlap and measure pipeline costs.
+`--workloads FILE` accepts JSON argument arrays, e.g. `[["--rounds","0"],["--hidden-workspace"]]`; `--runs` repeats each workload, which gets fresh runtime and evidence. Batch schema 2, ordinary schema 1. Forwarded `--` arguments conflict. Failed runs record `failure_kind`, keep `wm-log.txt`.
 
 `STILRA_PROFILE_DIAGNOSTICS=1` logs finalization stages and CPU to stderr; bounded hidden runs enable it.
 

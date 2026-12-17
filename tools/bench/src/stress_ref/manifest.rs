@@ -17,6 +17,8 @@ pub(super) struct Run {
     pub harness: bool,
     pub captures: bool,
     pub workload: Option<(usize, Vec<String>)>,
+    /// `oom`, `build`, `no-metrics` or `timeout` when the run left no usable data.
+    pub failure_kind: Option<&'static str>,
 }
 
 pub(super) struct Manifest {
@@ -70,6 +72,7 @@ impl Run {
             harness: false,
             captures: false,
             workload: None,
+            failure_kind: None,
         }
     }
 
@@ -86,6 +89,11 @@ impl Run {
                 Json::Bool(self.error.is_none() && self.status.is_some_and(|s| s.success())),
             ),
             ("error", text(&self.error)),
+            (
+                "failure_kind",
+                self.failure_kind
+                    .map_or(Json::Null, |k| Json::Str(k.into())),
+            ),
             ("seconds", Json::Num(self.seconds)),
             ("console_log", relative("console.log")),
             (

@@ -4,11 +4,13 @@ mod artifacts;
 mod cache;
 mod command;
 mod devenv;
+mod failure;
 mod manifest;
 mod options;
 mod paths;
 mod revision;
 mod timing;
+mod wmlog;
 
 use crate::common::{Result, finish, repo};
 use manifest::{Manifest, Run};
@@ -100,6 +102,13 @@ fn run_one(
             "run {index} evidence copy: {error}"
         )));
     }
+    wmlog::keep(&directory);
+    run.failure_kind = failure::kind(
+        run.status,
+        run.error.as_deref(),
+        &failure::console_tail(&directory.join("console.log")),
+        run.captures,
+    );
     let status = run.status;
     let launch_error = run.error.clone();
     manifest.write(paths)?;
@@ -121,12 +130,29 @@ fn repeat(
     manifest: &mut Manifest,
     work: &mut Work,
 ) -> io::Result<()> {
+    // A batch keeps going past a failed run (its kind is in the manifest) so one OOM does not
+    // discard the rest; the first error is still reported at the end.
+    // Only screening batches (`--opt` workloads) do; plain `--workloads` stops at the first failure.
+    let keep_going = options.batch
+        && options
+            .workloads
+            .iter()
+            .any(|w| w.iter().any(|a| a == "--opt"));
+    let mut first = None;
     for workload_index in 0..options.workloads.len() {
         for _ in 0..options.runs {
-            run_one(paths, options, manifest, work, workload_index)?;
+            let outcome = run_one(paths, options, manifest, work, workload_index);
+            match outcome {
+                Err(error) if !keep_going || work.incomplete => return Err(error),
+                Err(error) => {
+                    eprintln!("stress: {error}; continuing with the next run");
+                    first.get_or_insert(error);
+                }
+                Ok(()) => {}
+            }
         }
     }
-    Ok(())
+    first.map_or(Ok(()), Err)
 }
 
 fn prepare(

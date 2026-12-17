@@ -38,14 +38,17 @@ fn sd(values: &[f64]) -> f64 {
 }
 
 /// Run-to-run sigma and its degrees of freedom: the all-off center runs when there are three or
-/// more, otherwise every run together (larger, so it never claims a gain that noise could explain).
+/// more, otherwise every run together (larger, so it never claims a gain that noise could
+/// explain). The pooled estimate has the residual df of a main-effects fit: one for the mean and
+/// one per switch are spent, so the t-CI and the z rule see the df the sigma really has.
 pub fn sigma_df(obs: &[Obs]) -> (f64, f64) {
     let centers: Vec<f64> = obs.iter().filter(|o| o.center).map(|o| o.value).collect();
     if centers.len() >= 3 {
         (sd(&centers), centers.len() as f64 - 1.0)
     } else {
         let all: Vec<f64> = obs.iter().map(|o| o.value).collect();
-        (sd(&all), all.len() as f64 - 1.0)
+        let fitted = obs.first().map_or(0, |o| o.on.len());
+        (sd(&all), (all.len() as f64 - 1.0 - fitted as f64).max(1.0))
     }
 }
 

@@ -20,6 +20,7 @@ mod stress;
 mod stress_batch;
 mod stress_compare;
 mod stress_load;
+mod stress_probe;
 mod stress_ref;
 mod stress_spans;
 

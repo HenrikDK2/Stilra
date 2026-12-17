@@ -2,6 +2,8 @@
 //! 2 SE and at least 1%); `likely` tiers need at least 1 SE and either every metric moving the
 //! same way or a paired test with p < 0.1.
 
+use super::stats::t95;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Tier {
     Regression,
@@ -26,7 +28,21 @@ impl Tier {
 /// `effect` and `se` share units; `rel` is the relative change (negative is a gain);
 /// `same_way`: every judged metric with data moves with the sign of `effect`; `paired_p` is the
 /// paired test's p value when blocks exist.
+#[cfg(test)]
 pub fn classify(effect: f64, se: f64, rel: f64, same_way: bool, paired_p: Option<f64>) -> Tier {
+    classify_df(effect, se, rel, same_way, paired_p, f64::INFINITY)
+}
+
+/// `classify` with the strict rule at the Student t critical value of `df`, the same bound the
+/// reported 95% CI uses, so "beyond 2 SE" and "CI excludes zero" never disagree.
+pub fn classify_df(
+    effect: f64,
+    se: f64,
+    rel: f64,
+    same_way: bool,
+    paired_p: Option<f64>,
+    df: f64,
+) -> Tier {
     let z = if se > 0.0 {
         effect.abs() / se
     } else if effect == 0.0 {
@@ -34,9 +50,10 @@ pub fn classify(effect: f64, se: f64, rel: f64, same_way: bool, paired_p: Option
     } else {
         f64::INFINITY
     };
+    let strict = if df.is_finite() { t95(df) } else { 2.0 };
     let floor = rel.abs() >= 0.01;
     let pick = |gain, regression| if effect < 0.0 { gain } else { regression };
-    if z > 2.0 && floor {
+    if z > strict && floor {
         pick(Tier::Gain, Tier::Regression)
     } else if z >= 1.0 && floor && (same_way || paired_p.is_some_and(|p| p < 0.1)) {
         pick(Tier::LikelyGain, Tier::LikelyRegression)
@@ -86,6 +103,17 @@ mod tests {
             classify(-0.43, 0.43, -0.034, false, Some(0.04)),
             Tier::LikelyGain
         );
+    }
+
+    #[test]
+    fn the_strict_rule_follows_the_t_critical_value() {
+        // z = 2.1: beyond 2 SE, but the CI of 4 df (t = 2.78) still contains zero.
+        assert_eq!(classify(-0.21, 0.1, -0.05, false, None), Tier::Gain);
+        assert_eq!(
+            classify_df(-0.21, 0.1, -0.05, false, None, 4.0),
+            Tier::Neutral
+        );
+        assert_eq!(classify_df(-0.3, 0.1, -0.05, false, None, 4.0), Tier::Gain);
     }
 
     #[test]
