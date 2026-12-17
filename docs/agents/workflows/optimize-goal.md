@@ -12,12 +12,12 @@ Each pass:
 3. Re-rank open rows: latency x5, GPU x4, VRAM x3, CPU x2, RAM x1 (stilra-wm RAM x4 while RSS > 100 MiB); with several captures rank by lowest share. Tag evidence cloud or owner.
 4. Fix waves: up to 4 compiling workers on the top rows, behind opt! with an owner=lead tag.
 5. Per workload group, one haiku session measures all new switches. Only a confirmed regression rejects a switch; others stay on and are remeasured.
-6. Re-mine the captures for hotspots the fixes exposed; add rows.
+6. Re-mine the captures for hotspots the fixes exposed; every new entry becomes a row, no share cutoff.
 7. If dev has new work and health passes, advance staging, fix CI failures on dev, then let promote-staging merge green staging to main.
 
 Run pass after pass until every condition holds:
-- Every row above noise is landed, rejected with evidence, or waits on owner-only evidence (GPU, VRAM, latency).
-- Two consecutive re-mining passes find no candidate above noise.
+- Every row has a final status: accepted, rejected with evidence, no action with reason, or owner-only evidence (GPU, VRAM, latency).
+- Two consecutive re-mining passes add no new row.
 - stilra-wm RSS is below 100 MiB, or every remaining MiB is attributed outside the repo.
 - Staging is merged to main by promote-staging.
 Owner-only items and running background jobs count as satisfied while waiting. Waiting is not done: end the turn with no text and resume on the job's notification. Then send the final report: gains per row, rejected rows, owner-side actions, next capture checklist.

@@ -17,21 +17,22 @@ Captures stay with the lead.
 
 A sonnet agent ranks captures into one ledger.
 
-- Row: function, owning file, cost per resource, evidence source (`cloud` or `owner`).
-- Score: latency ×5, GPU ×4, VRAM ×3, CPU ×2, RAM ×1, others ×1. With several captures, rank by lowest share.
+- Row: one per measurable entry in every capture: each stack or function with self time, allocation site, GPU pass, latency stage, memory class and wakeup source. Columns: function, owning file, cost per resource, evidence source (`cloud` or `owner`).
+- No top-N and no share cutoff: every entry gets a row.
+- Score: latency ×5, GPU ×4, VRAM ×3, CPU ×2, RAM ×1, others ×1. With several captures, rank by lowest share (ordering only; nothing is dropped).
 - External rows (kernel, driver, client) only get "call it less".
 - Target: stilra-wm RSS below 100 MiB. While a capture shows wm RSS above it, wm RAM rows score ×4 instead of ×1.
-- Status: open, in progress, switch `NAME`, accepted, no action (reason) or later.
+- Status: open, in progress, switch `NAME`, accepted, rejected (with evidence), no action (with reason) or owner-only evidence. Every row ends with one final status.
 
-Haiku verifies the top 10 rows; opus marks each design (work should not run; first) or local.
+Haiku verifies every row, batched; opus marks each design (work should not run; first) or local.
 
 ## Fix waves
 
-The lead splits ranked files into disjoint packages budgeted by share; under-1% packages wait.
+The lead splits ranked files into disjoint packages budgeted by share. Larger packages run first; small packages run after them. None is dropped.
 
 Sonnet workers run the cycle per row. Each fix sits behind `opt!`, passes targeted tests and `just opt-verify`, lands on `dev`. Workers use `just bench`; measurement follows [batch measurement](../PERFORMANCE.md#batch-measurement). The lag p95 veto guards latency. Rows that cannot land in-package go to opus once.
 
-Rotate after ~5 fixes. A package closes after 3 fixes under 1% or its budget; haiku then reviews every remaining function on its stacks once; findings over 1% reopen it.
+Rotate after ~5 fixes. A package closes after 3 fixes or its budget; haiku then reviews every remaining function on its stacks once; any finding reopens it.
 
 ## Owner checkpoint
 
