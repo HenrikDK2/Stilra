@@ -10,6 +10,9 @@ pub(in crate::frames) struct Commits {
     pub last_received: Option<u64>,
     pub buffer_ready: Option<u64>,
     pub input: Option<u64>,
+    /// Kernel arrival and commit receipt of the input behind `input`.
+    pub input_arrival: Option<u64>,
+    pub input_received: Option<u64>,
     /// The device type and dispatch id of the input behind `input`.
     pub input_source: Option<(Device, u64)>,
     pub input_dispatch_delay: Option<u64>,

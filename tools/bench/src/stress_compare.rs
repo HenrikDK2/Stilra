@@ -6,6 +6,7 @@
 //! iterations), or with `--confirm` (full release run) wm and panel CPU per composed frame each
 //! gain at least 2%; no input-lag p95 or PSS regression anywhere.
 
+pub(crate) mod input_trace;
 mod load;
 mod table;
 
@@ -127,17 +128,20 @@ fn verdict(row: &Row) -> &'static str {
     }
 }
 
+/// Compared metrics: the stress table's and the input-trace gauges.
+fn all_metrics() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    METRICS.iter().chain(input_trace::METRICS)
+}
+
 fn label(metric: &str) -> &str {
-    METRICS
-        .iter()
+    all_metrics()
         .find(|(key, _)| *key == metric)
         .map_or(metric, |(_, text)| text)
 }
 
 /// The compared metric `name`, as its static key.
 pub(crate) fn metric_key(name: &str) -> Option<&'static str> {
-    METRICS
-        .iter()
+    all_metrics()
         .find(|(key, _)| *key == name)
         .map(|(key, _)| *key)
 }
@@ -158,7 +162,7 @@ pub(crate) fn compare(
     for (key, b) in &base {
         let Some(h) = head.get(key) else { continue };
         // Internal helpers (`wall_s`) and metrics that are zero on both sides carry no verdict.
-        if !METRICS.iter().any(|(m, _)| *m == key.2) || b.iter().chain(h).all(|v| *v == 0.0) {
+        if !all_metrics().any(|(m, _)| *m == key.2) || b.iter().chain(h).all(|v| *v == 0.0) {
             continue;
         }
         let side = |ns: &Vec<f64>| Side {
@@ -241,7 +245,7 @@ fn noise(paths: &[String]) -> Result<String> {
         "|---|---|---:|---:|---:|---:|".to_owned(),
     ];
     for ((process, phase, metric), values) in &by_key {
-        if phase != "all" || !METRICS.iter().any(|(m, _)| m == metric) {
+        if phase != "all" || !all_metrics().any(|(m, _)| m == metric) {
             continue;
         }
         let n = values.len() as f64;

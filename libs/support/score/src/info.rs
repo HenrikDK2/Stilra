@@ -38,6 +38,19 @@ pub const INFO: &[(&str, &str)] = &[
     ("profiler:gauges.input_to_photon.*.n", "observation count"),
     ("profiler:gauges.input_to_photon.*.p50_ns", "p99 is scored"),
     ("profiler:gauges.input_to_photon.*.p999_ns", "p99 is scored"),
+    ("profiler:gauges.input_trace.end", "simulated trace label"),
+    (
+        "profiler:gauges.input_trace.simulated",
+        "simulated trace label",
+    ),
+    (
+        "profiler:gauges.input_trace.*.end_to_end.*",
+        "simulated trace; input_to_photon is scored",
+    ),
+    (
+        "profiler:gauges.input_trace.*.stages.*.*",
+        "simulated trace; input_to_photon is scored",
+    ),
     ("profiler:gauges.frame_pacing.frames", "observation count"),
     (
         "profiler:gauges.time_to_interactive.*.n",

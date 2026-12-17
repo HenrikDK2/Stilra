@@ -156,6 +156,7 @@ pub fn capture(dir: &Path) -> Result<Rows> {
         );
     }
     instructions(dir, &mut rows);
+    super::input_trace::add(&mut rows, dir);
     work(dir, &mut rows)?;
     Ok(rows)
 }

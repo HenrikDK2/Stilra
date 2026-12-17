@@ -12,6 +12,7 @@ use wayland_client::{
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_wm_base};
 
 mod keyboard;
+mod pointer;
 mod toplevel;
 
 /// Benchmark client state: one surface, its buffers and the mode driving commits.
@@ -33,6 +34,13 @@ pub(crate) struct Surface {
 }
 
 impl Surface {
+    /// An input event: commit new content in echo mode.
+    pub(super) fn echo(&mut self, queue_handle: &QueueHandle<Self>) {
+        if self.mode == Mode::Echo && self.started && !self.waiting_for_release {
+            self.frame(queue_handle);
+        }
+    }
+
     /// Attach the next free buffer and commit, or wait for a release.
     pub(super) fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
         let attached = self
@@ -118,7 +126,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
                 &state.shm,
                 queue_handle,
                 size,
-                state.mode.animates(),
+                state.mode.varies(),
                 Some(&state.buffers.atlas),
             )
             .expect("resize benchmark buffers");
@@ -146,8 +154,9 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let mode = Mode::parse(args.first().map(String::as_str));
 
     seat.get_keyboard(queue_handle, ());
+    seat.get_pointer(queue_handle, ());
 
-    let buffers = crate::buffers::Buffers::new(&shm, queue_handle, size, mode.animates(), None)?;
+    let buffers = crate::buffers::Buffers::new(&shm, queue_handle, size, mode.varies(), None)?;
     let surface = crate::surface_mode::scaled_surface(&compositor, queue_handle, buffer_scale);
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
     let top = xdg_surface.get_toplevel(queue_handle, ());

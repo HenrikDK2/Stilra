@@ -3,6 +3,10 @@
 mod spans;
 #[cfg(test)]
 mod tests;
+mod trace;
+
+pub(super) use trace::Observation;
+pub use trace::STAGES as INPUT_STAGES;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -61,6 +65,7 @@ pub struct Gauges {
     judder: u64,
     outputs: HashMap<u64, Last>,
     spans: BTreeMap<&'static str, Vec<u64>>,
+    trace: trace::Trace,
 }
 
 /// An output's previous present, for the next interval.
@@ -163,6 +168,11 @@ impl Gauges {
         }
     }
 
+    /// Traces one answered input through the compositor's stages.
+    pub(super) fn trace(&mut self, one: &Observation) {
+        self.trace.observe(one);
+    }
+
     /// Adds what needs no frame row: unlinked device types and the spans.
     pub(super) fn finish(&mut self, samples: &[Sample], app_ids: &BTreeMap<u64, String>) {
         let mut presents: Vec<u64> = samples
@@ -247,7 +257,9 @@ impl Gauges {
             }
         }
 
-        out.write_all(b"}}")
+        out.write_all(b"}")?;
+        self.trace.write(out)?;
+        out.write_all(b"}")
     }
 }
 

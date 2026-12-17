@@ -165,6 +165,8 @@ impl<'a> Surfaces<'a> {
 
         if commits.input.is_none_or(|before| arrival > before) {
             commits.input = Some(arrival);
+            commits.input_arrival = input.arrival;
+            commits.input_received = Some(received);
             commits.input_source = Some((input.device, input.dispatch));
         }
 
