@@ -52,7 +52,6 @@ stilra-microbench = { path = "libs/platform/microbench" }
 stilra-json = { path = "libs/support/json" }
 stilra-journey = { path = "libs/support/journey" }
 stilra-fakes = { path = "libs/support/fakes" }
-stilra-fixtures = { path = "libs/support/fixtures" }
 stilra-greetd = { path = "libs/services/greetd" }
 stilra-backlight = { path = "libs/services/backlight" }
 stilra-os = { path = "libs/platform/os" }
