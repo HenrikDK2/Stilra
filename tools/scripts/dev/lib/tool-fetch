@@ -1,19 +1,37 @@
 #!/usr/bin/env bash
-# Download the prebuilt host tool for the current source key: tool-fetch TOOL ROOT DEST. Public release
-# assets, no credentials. Exit 1 when none exists, the host is not linux x86_64, or the download fails.
+# Fetch the prebuilt host tool for the current source key: tool-fetch TOOL ROOT DEST. The binary lives in
+# the public Cachix cache `stilra` (no credentials, no nix needed): the pin `tools-TOOL-KEY` names its
+# store path, the narinfo names the NAR, and a one-file NAR is 128 header bytes + the contents.
+# Exit 1 when no pin exists, the host is not linux x86_64, or the download fails.
 set -uo pipefail
 tool=$1; root=$2; dest=$3
 [[ $(uname -sm) == "Linux x86_64" ]] || exit 1
 key=$("${BASH_SOURCE[0]%/*}/tool-key" "$tool" "$root") || exit 1
-repo=${STILRA_TOOLS_REPO:-henrikdk2/stilra}
-url=${STILRA_TOOLS_URL:-https://github.com/$repo/releases/download}/tools-$key
+cache=${STILRA_CACHIX_CACHE:-stilra}
+api=${STILRA_CACHIX_API:-https://app.cachix.org/api/v1/cache/$cache}
+base=${STILRA_CACHIX_URL:-https://$cache.cachix.org}
+t=${STILRA_FETCH_TIMEOUT:-25}
 tmp=$(mktemp "$dest.XXXXXX") || exit 1
-trap 'rm -f "$tmp" "$tmp.sum"' EXIT
-curl -fsSL --max-time "${STILRA_FETCH_TIMEOUT:-25}" -o "$tmp" "$url/stilra-$tool" || exit 1
-curl -fsSL --max-time 10 -o "$tmp.sum" "$url/stilra-$tool.sha256" || exit 1
-read -r want _ <"$tmp.sum"
-read -r have _ < <(sha256sum "$tmp")
-[[ -n $want && $want == "$have" ]] || exit 1
+trap 'rm -f "$tmp" "$tmp.nar"' EXIT
+pin=tools-$tool-$key
+# The pin list is public JSON; the store path is the first one after the pin's name.
+path=$(curl -fsSL --max-time 10 "$api/pin" | sed 's/"name":/\n&/g' | grep -F "\"name\":\"$pin\"" | grep -o '/nix/store/[a-z0-9]\{32\}-[^"]*' | head -n 1) || exit 1
+[[ -n $path ]] || exit 1
+hash=${path#/nix/store/}; hash=${hash%%-*}
+info=$(curl -fsSL --max-time 10 "$base/$hash.narinfo") || exit 1
+nar=$(sed -n 's/^URL: //p' <<<"$info"); comp=$(sed -n 's/^Compression: //p' <<<"$info")
+size=$(sed -n 's/^NarSize: //p' <<<"$info"); sum=$(sed -n 's/^NarHash: sha256:\(.*\)/\1/p' <<<"$info")
+[[ -n $nar && -n $size && -n $sum ]] || exit 1
+case $comp in xz) dec=(xz -dc) ;; zstd) dec=(zstd -dc) ;; none) dec=(cat) ;; *) exit 1 ;; esac
+curl -fsSL --max-time "$t" "$base/$nar" | "${dec[@]}" >"$tmp.nar" || exit 1
+[[ $(stat -c %s "$tmp.nar") == "$size" ]] || exit 1
+# NarHash is nix-base32 of the sha256; compare via nix when present, else rely on the size and usage checks.
+if command -v nix >/dev/null; then
+  [[ $(nix hash file --type sha256 --base32 --extra-experimental-features nix-command "$tmp.nar" 2>/dev/null) == "$sum" ]] || exit 1
+fi
+# One executable regular file: the contents length sits at bytes 120..127, the contents follow.
+len=$(od -An -t u8 -j 120 -N 8 "$tmp.nar" | tr -d ' ')
+[[ -n $len ]] && tail -c +129 "$tmp.nar" | head -c "$len" >"$tmp" || exit 1
 chmod 755 "$tmp"
 out=$("$tmp" 2>&1 </dev/null) || true
 [[ $out == usage:* ]] || exit 1

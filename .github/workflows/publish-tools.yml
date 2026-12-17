@@ -1,8 +1,9 @@
 name: Publish tools
 
-# Prebuilt host tools for agent sessions: a release `tools-<key>` per source closure (tool-key), so a
-# fresh checkout downloads `stilra-hot` and `stilra-dev` instead of compiling them. Public assets, read
-# without credentials (tools/scripts/dev/lib/tool-fetch). Only GITHUB_TOKEN writes; no other secret.
+# Prebuilt host tools for agent sessions: the binary goes into the public Cachix cache `stilra` and the pin
+# `tools-<tool>-<key>` (key = source closure, tool-key) names it, so a fresh checkout fetches `stilra-hot`
+# and `stilra-dev` instead of compiling them. Sessions read without credentials
+# (tools/scripts/dev/lib/tool-fetch). No GitHub releases or tags; only CACHIX_AUTH_TOKEN writes.
 on:
   workflow_dispatch:
   push:
@@ -14,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_INCREMENTAL: '0'
@@ -28,16 +29,15 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
-      - name: Find the missing releases
+      - name: Find the missing pins
         id: keys
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
+          pins=$(curl -fsSL --max-time 20 https://app.cachix.org/api/v1/cache/stilra/pin || echo '[]')
           missing=()
           for tool in hot dev; do
             key=$(tools/scripts/dev/lib/tool-key "$tool" .)
             echo "$tool=$key" >> "$GITHUB_OUTPUT"
-            gh release view "tools-$key" >/dev/null 2>&1 || missing+=("$tool")
+            grep -qF "\"tools-$tool-$key\"" <<<"$pins" || missing+=("$tool")
           done
           echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup
@@ -46,10 +46,17 @@ jobs:
           rust: 'true'
           tools: 'false'
           cache: dev
-      - name: Build and publish
+      - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
+        if: steps.keys.outputs.missing != ''
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        if: steps.keys.outputs.missing != ''
+        with:
+          name: stilra
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
+      - name: Build, push and pin
         if: steps.keys.outputs.missing != ''
         env:
-          GH_TOKEN: ${{ github.token }}
           MISSING: ${{ steps.keys.outputs.missing }}
           KEY_HOT: ${{ steps.keys.outputs.hot }}
           KEY_DEV: ${{ steps.keys.outputs.dev }}
@@ -58,17 +65,19 @@ jobs:
             cargo build --locked -p "stilra-$tool" --bin "stilra-$tool"
             key=KEY_${tool^^}
             key=${!key}
-            out=$RUNNER_TEMP/publish-$tool
-            mkdir -p "$out"
-            install -m 0755 ".target/debug/stilra-$tool" "$out/stilra-$tool"
-            (cd "$out" && sha256sum "stilra-$tool" > "stilra-$tool.sha256")
-            gh release create "tools-$key" "$out/stilra-$tool" "$out/stilra-$tool.sha256" \
-              --target "$GITHUB_SHA" --title "tools $tool ${key:0:8}" \
-              --notes "Prebuilt $tool tool for source key $key (linux x86_64, debug profile)." || gh release view "tools-$key" >/dev/null
+            # A one-file NAR (executable bit kept) is what tool-fetch unpacks; xz keeps it small and nix-free to read.
+            path=$(nix-store --add ".target/debug/stilra-$tool")
+            cachix push stilra --compression-method xz "$path"
+            cachix pin stilra "tools-$tool-$key" "$path"
           done
-      - name: Prune old releases
+      - name: Prune old pins
+        if: steps.keys.outputs.missing != ''
         env:
-          GH_TOKEN: ${{ github.token }}
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: |
-          gh release list --limit 200 --json tagName,createdAt --jq 'map(select(.tagName | startswith("tools-"))) | sort_by(.createdAt) | reverse | .[40:][] | .tagName' |
-            while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done
+          # Keep the newest 40 per tool; best effort, a failed delete never fails the publish.
+          curl -fsSL https://app.cachix.org/api/v1/cache/stilra/pin |
+            jq -r '[.[] | select(.name | startswith("tools-"))] | group_by(.name | split("-")[1])[] | sort_by(.lastRevision.createdAt // "") | reverse | .[40:][] | .name' |
+            while read -r name; do
+              curl -fsS -X DELETE -H "Authorization: Bearer $CACHIX_AUTH_TOKEN" "https://app.cachix.org/api/v1/cache/stilra/pin/$name" >/dev/null || true
+            done
