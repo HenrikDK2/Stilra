@@ -26,7 +26,7 @@ Files startup marks, fused listing, upload bench; tests use the [result cache](t
 
 [Host-tool launcher](launchers.md#host-tools) is std-only Rust, built by `rustc`. The [nightly pin](checks.md) brought lint fixes.
 
-Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM. Stilra-dev uses stilra-file-uri leaf.
+Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM. Scroll copies: `damage_surface/scroll.rs`.
 
 Typed executable lookup, openers; D-Bus bounded; releases share a snapshot.
 
