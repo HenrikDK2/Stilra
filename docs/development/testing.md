@@ -33,6 +33,10 @@ Virtual time advances and `frame()` samples once app trees idle; `frame_unsettle
 
 Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`. `stilra-fakes` keeps the gcr and keyring fakes behind its `polkit` feature (default on; only stilra-polkit tests need its crypto).
 
+## Result cache
+
+`just test-crates` skips a binary whose inputs (binary, package files, declared `inputs`, `STILRA_*`, `PATH`, toolchain, filter) match an earlier pass; failures and `flaky` tests never cache. Opt in per package: `[package.metadata.stilra-test-cache]` with `unit`, `integration`, `inputs` (`dir/*`: direct files). `--no-cache` runs all. Store: `.target/test-cache/`
+
 ## VM
 
 KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching under `vmtest` with Rust `stilra-vmtest` helpers. Log: `.target/logs/vm-test.log`. The [stress VM](../../nix/tests/stress.nix) checks main, HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes: scene identity, client destruction, memory, ZIP contents, timings.

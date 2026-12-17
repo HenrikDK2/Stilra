@@ -25,5 +25,12 @@ stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-fakes.workspace = true
 stilra-journey.workspace = true
 
+# Cached by `just test-crates`. Outside the crate the tests read the font fixture, and the journeys
+# also launch the prebuilt product binaries in `.target/flow`.
+[package.metadata.stilra-test-cache]
+unit = true
+integration = true
+inputs = ["libs/toolkit/font/tests/fixtures", ".target/flow/*"]
+
 [lints]
 workspace = true

@@ -9,6 +9,7 @@
 use super::scope::{affected_by, branch_changes};
 use super::test_packages::{packages, resolve};
 use super::verdict_base::changes_since_green;
+use super::{test_cache, test_cache_run};
 use crate::common::cargo::Package;
 use crate::common::repo;
 use std::process::{Command, ExitCode};
@@ -74,6 +75,57 @@ fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
 
+/// `-p` scope and nextest filter terms: a set without the feature's package adds it and filters its tests out.
+fn scope_and_terms(selected: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut scope: Vec<String> = selected
+        .iter()
+        .flat_map(|name| ["-p".to_string(), name.clone()])
+        .collect();
+    let mut terms = Vec::new();
+
+    if scope.is_empty() {
+        scope = strings(&["--workspace"]);
+    } else if !selected.iter().any(|s| s == FEATURE_PACKAGE) {
+        scope.extend(strings(&["-p", FEATURE_PACKAGE]));
+        terms.push(format!("not package({FEATURE_PACKAGE})"));
+    }
+
+    (scope, terms)
+}
+
+/// The `cargo nextest list` argv that the cache keys on: the run's scope and filters, JSON out.
+pub(super) fn list_command(
+    selected: &[String],
+    filters: &[String],
+    positional: &[String],
+) -> Vec<String> {
+    let (scope, terms) = scope_and_terms(selected);
+    let mut command = strings(&[
+        "cargo",
+        "nextest",
+        "list",
+        "--cargo-profile",
+        &test_profile(),
+        "--features",
+        "stilra-sys/test-switches",
+        "--config",
+        "target.x86_64-unknown-linux-gnu.linker='mold-linker'",
+        "--locked",
+        "--message-format",
+        "json",
+    ]);
+    command.extend(scope);
+
+    if !terms.is_empty() {
+        command.extend(["-E".to_string(), terms.join(" & ")]);
+    }
+
+    command.extend(filters.iter().cloned());
+    command.extend(positional.iter().cloned());
+
+    command
+}
+
 /// The nextest argv. A `-p` set without the feature's package adds it and filters its tests out.
 fn nextest_command(
     selected: &[String],
@@ -81,19 +133,19 @@ fn nextest_command(
     positional: &[String],
     flags: &[String],
     threads: &str,
+    skipped: &[&str],
 ) -> Vec<String> {
-    let mut scope: Vec<String> = selected
-        .iter()
-        .flat_map(|name| ["-p".to_string(), name.clone()])
-        .collect();
-    let mut extra = Vec::new();
+    let (scope, mut terms) = scope_and_terms(selected);
 
-    if scope.is_empty() {
-        scope = strings(&["--workspace"]);
-    } else if !selected.iter().any(|s| s == FEATURE_PACKAGE) {
-        scope.extend(strings(&["-p", FEATURE_PACKAGE]));
-        extra = strings(&["-E", &format!("not package({FEATURE_PACKAGE})")]);
+    if !skipped.is_empty() {
+        terms.push(test_cache::exclusion(skipped));
     }
+
+    let extra: Vec<String> = if terms.is_empty() {
+        terms
+    } else {
+        vec!["-E".to_string(), terms.join(" & ")]
+    };
 
     let mut command = strings(&[
         "cargo",
@@ -178,7 +230,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
         .is_none_or(|a| a == "--doc");
     let rest_args: Vec<String> = arguments
         .iter()
-        .filter(|a| *a != "--doc" && *a != "--no-doc")
+        .filter(|a| !matches!(a.as_str(), "--doc" | "--no-doc" | "--no-cache"))
         .cloned()
         .collect();
     let (names, changed, rest) = parse(&rest_args);
@@ -241,8 +293,35 @@ pub fn run(arguments: &[String]) -> ExitCode {
         .collect();
     let timeout = std::env::var("FLOW_TEST_TIMEOUT").unwrap_or_else(|_| "1800".into());
     let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
-    let nextest = nextest_command(&selected, filters, &positional, &flags, &threads);
-    let mut code = sandboxed("test-crates", &nextest, &timeout);
+    let cached = (!arguments.iter().any(|a| a == "--no-cache"))
+        .then(|| {
+            let key_arguments = [filters, tail].concat();
+            let list = list_command(&selected, filters, &positional);
+
+            test_cache_run::plan(&list, &key_arguments, &packages)
+        })
+        .flatten();
+    let skipped = cached
+        .as_ref()
+        .map_or(Vec::new(), |plan| plan.skipped_ids());
+
+    if let Some(plan) = cached.as_ref().filter(|plan| plan.hit_any()) {
+        println!("{}", plan.summary());
+    }
+
+    let started = std::time::Instant::now();
+    let mut code = if cached.as_ref().is_some_and(|plan| plan.remaining == 0) {
+        0
+    } else {
+        let nextest = nextest_command(&selected, filters, &positional, &flags, &threads, &skipped);
+
+        sandboxed("test-crates", &nextest, &timeout)
+    };
+
+    if let Some(plan) = &cached {
+        plan.record(code, started.elapsed());
+    }
+
     zero_test_hint();
     let docs: Vec<&String> = packages
         .iter()
@@ -268,41 +347,5 @@ pub fn run(arguments: &[String]) -> ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn package_spellings_parse() {
-        let args = strings(&[
-            "-p",
-            "wm",
-            "-pfiles",
-            "--package=panel",
-            "--changed",
-            "filter",
-            "--",
-            "x",
-        ]);
-        let (names, changed, rest) = parse(&args);
-
-        assert_eq!(names, ["wm", "files", "panel"]);
-        assert!(changed);
-        assert_eq!(rest, ["filter", "--", "x"]);
-    }
-
-    #[test]
-    fn feature_package_is_added_and_filtered() {
-        let command = nextest_command(&strings(&["wm"]), &[], &[], &[], "2");
-        let text = command.join(" ");
-
-        assert!(
-            text.contains("-p wm -p stilra-sys -E not package(stilra-sys)"),
-            "{text}"
-        );
-        assert!(
-            nextest_command(&[], &[], &[], &[], "2")
-                .join(" ")
-                .contains("--workspace")
-        );
-    }
-}
+#[path = "test_crates_tests.rs"]
+mod tests;

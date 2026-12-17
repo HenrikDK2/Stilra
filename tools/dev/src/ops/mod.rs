@@ -58,6 +58,8 @@ mod layout_tests;
 mod read;
 mod review;
 mod scope;
+mod test_cache;
+mod test_cache_run;
 mod test_crates;
 pub(crate) mod test_packages;
 mod util;

@@ -18,7 +18,7 @@ login/unlock fades: 300/260 ms; disclosures reverse over 100 ms. Dashboard, Task
 
 [Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps greeter's frame.
 
-Files startup marks, fused listing, upload bench.
+Files startup marks, fused listing, upload bench; tests use the [result cache](testing.md#result-cache).
 
 ## Maintenance
 
@@ -26,13 +26,13 @@ Files startup marks, fused listing, upload bench.
 
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM. Stilra-dev shares file URI encoding through the stilra-file-uri leaf.
 
-Executable lookup, openers typed; D-Bus bounded; release passes share one snapshot.
+Executable lookup, openers typed; D-Bus bounded; releases share a snapshot.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs.
 
 Files fixtures configure palette, motion, viewer; resolves shortcuts, splits network operations, rejects stale metadata, caps history, heap.
 
-Properties reuses app data. Panel tracks Bluetooth owners, trims heap.
+Properties reuses app data. Panel tracks Bluetooth.
 
 [Trusted networks](../usage/samba.md#trusted-networks) pin router keys.
 
