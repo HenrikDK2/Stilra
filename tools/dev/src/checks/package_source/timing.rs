@@ -48,6 +48,7 @@ pub const PACKAGES: &[&str] = &[
     "stilra-samba-admin",
     "stilra-share-guard",
     "stilra-zerotier-import",
+    "stilra-vmtest",
 ];
 const EXTRA_COMPONENTS: &[&str] = &["all", "original"];
 

@@ -54,6 +54,8 @@ Upload profiles keep mixed routes. Settings defer MCP schemas.
 
 Harden tooling: fuzz targets, cargo-deny, sanitizers ([hardening](hardening.md)).
 
+Nix component inventory lists `stilra-vmtest`; `stilra-bench` takes `stilra-fixtures` through `workspace = true`.
+
 ## CI performance
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
