@@ -2,7 +2,7 @@
 
 Select `--area performance`. Follow [profiling](profiling.md) for evidence limits and the [method](../agents/PERFORMANCE.md).
 
-Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-greeter`, `-polkit`, `-screenshot` and their libraries; `stilra-files`, `-image-viewer` and `-task-manager` only on request. Reduce CPU work and wakeups, GPU rendering, VRAM, RAM duplication and retention, idle power, copies and needless synchronization. Justify caches with measurements; check tradeoffs together, including workspace-switch latency.
+Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-greeter`, `-polkit`, `-screenshot` and their libraries; `stilra-files`, `-image-viewer` and `-task-manager` only on request. Reduce CPU work and wakeups, GPU rendering, VRAM, RAM duplication and retention, copies and needless synchronization. Justify caches with measurements; check tradeoffs together, including workspace-switch latency.
 
 ## Desktop stress
 

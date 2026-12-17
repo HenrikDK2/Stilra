@@ -4,10 +4,10 @@
 
 ## Iterate
 
-- `just stress REF --lane NAME --profile bench-fast -- --quick` builds in a persistent per-name lane. One lane per agent.
+- `just stress REF --lane NAME --profile bench-fast -- --quick` builds in a persistent per-name lane, one per agent.
 - `just stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|instructions|cpu-per-frame] [--auto-foldover] [--target-se PCT] [--max-runs N] [--max-minutes M] -- STRESS_ARGS` screens `opt!` switches: Plackett-Burman in random order, an all-off center run per wave. Default waves repeat the design to at least 16 runs; `--replicates N` sets the wave count. `STRESS_ARGS`: a mixed workload (`--quick`, `--only panel`) or a journey (`--smoke`, `--only hdr|late-fence|shm-refused|idle-wake|scale2|churn`; GPU ones need `--render-node`).
-- Adaptive stage (`--target-se` 3%, 0 disables; budget 64 runs, 90 minutes): switches within 1 to 2 SE get ABBA blocks until resolved or the budget ends; the report prints the budget.
-- `batch.md` pools screening and paired runs per process: wm, panel, total CPU; wm steady-state PSS, RSS, lag (median after warm-up) and worst-phase PSS and lag. Each switch is judged on the process whose hit counters it moves, with a 95% CI. Tiers: `gain` / `regression` (beyond 2 SE and 1%); `likely gain` / `likely regression` (1 SE and all judged metrics the same way, or paired p below 0.1); `neutral`; `not exercised`. A regression vetoes. Tables show the MDE (2 SE); also hits, lag per phase, run times.
+- Adaptive stage (`--target-se` 3%, 0 disables; budget 64 runs, 90 minutes): switches within 1 to 2 SE get ABBA blocks until resolved or the budget ends; the report prints it.
+- `batch.md` pools screening and paired runs per process: wm, panel, total CPU; wm steady-state PSS, RSS, lag (median after warm-up) and worst-phase PSS and lag. Each switch is judged on the process its hit counters move (95% CI). Tiers: `gain` / `regression` (beyond 2 SE and 1%); `likely gain` / `likely regression` (1 SE and all judged metrics agree, or paired p below 0.1); `neutral`; `not exercised`. A regression vetoes. Tables show the MDE (2 SE), hits, lag per phase, run times.
 - Preflight: one quick all-on run; `--no-preflight` skips it.
 - `just stress-batch --analyze DIR...` rewrites or pools reports.
 

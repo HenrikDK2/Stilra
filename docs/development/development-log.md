@@ -14,12 +14,12 @@ Create archive R3 shows source, optional size, icon.
 
 Files R1 layout 2 centers confirmations over full-window dimming; dialogs move by heading.
 
-Files R4 manages shares and share-only accounts through administrator approval on a dedicated worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates the SMB dialog, picker and sidebar.
+Files R4 manages shares and share-only accounts through administrator approval on a worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates the SMB dialog, picker, sidebar.
 
 login/unlock fades last 300/260 ms.
 disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
-[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases. First commits keep matching links.
+[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases. Commits keep matching links.
 
 ## Maintenance
 

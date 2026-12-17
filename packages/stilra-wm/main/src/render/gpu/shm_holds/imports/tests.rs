@@ -148,10 +148,7 @@ fn each_buffer_has_its_own_state_from_first_sight_to_import() {
 
     // A buffer no hold is worth is never imported and keeps no slot.
     let small = rig.buffer(0);
-    assert_eq!(
-        rig.imports.expect(small.0.clone(), None, 0),
-        Err(Miss::Small)
-    );
+    assert_eq!(rig.imports.expect(small.0, None, 0), Err(Miss::Small));
     assert_eq!(rig.imports.slots.len(), 2);
 }
 
@@ -323,19 +320,6 @@ fn one_clients_failures_never_block_another_client() {
 
     now += MS;
     assert_eq!(rig.import(&good, now), Ok((before + 1, 0)));
-}
-
-impl Rig {
-    /// The apply-time import of a buffer whose first sighting already happened.
-    fn import_after_seen(
-        &mut self,
-        buffer: &(ObjectId, (Layout, ClientId)),
-        now: u64,
-    ) -> Result<(u32, usize), Miss> {
-        self.source(buffer, now).ok();
-
-        self.source(buffer, now)
-    }
 }
 
 impl<S> Slot<S> {

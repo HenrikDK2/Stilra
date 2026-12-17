@@ -1,5 +1,7 @@
 //! The udmabuf import of each client buffer, and what bounds them.
 mod failed;
+mod seen;
+pub(super) use seen::Seen;
 #[cfg(test)]
 mod tests;
 
@@ -30,28 +32,6 @@ const LIMITS: Limits = Limits {
     rate: 16,
     rate_window_ns: 1_000_000_000,
 };
-
-/// How often a buffer that is not imported yet was committed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Seen {
-    /// Once, by the preparation of a commit that has not applied yet.
-    Prepared,
-    /// Once or more.
-    Committed,
-}
-
-impl Seen {
-    /// The state after one more sighting, and whether that sighting belongs to a
-    /// second commit, where the buffer is worth an import. A commit is seen when it
-    /// is prepared (`prepare`), when it applies, or both.
-    pub(super) fn again(seen: Option<Self>, prepare: bool) -> (Self, bool) {
-        match (seen, prepare) {
-            (None, true) => (Self::Prepared, false),
-            (None | Some(Self::Prepared), false) => (Self::Committed, false),
-            (Some(Self::Prepared), true) | (Some(Self::Committed), _) => (Self::Committed, true),
-        }
-    }
-}
 
 /// What is known about one `wl_buffer`.
 enum Slot<S> {

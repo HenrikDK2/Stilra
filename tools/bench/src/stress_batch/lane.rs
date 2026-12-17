@@ -23,6 +23,13 @@ fn batch_alive(pid: u32) -> bool {
         .is_ok_and(|cmd| String::from_utf8_lossy(&cmd).contains("stress-batch"))
 }
 
+/// The pid a lane lock names, if the file can be read and parsed.
+fn owner_pid(path: &std::path::Path) -> Option<u32> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|t| t.trim().parse::<u32>().ok())
+}
+
 /// Take the lane, or say which batch has it.
 pub fn acquire(lane: &str) -> Result<Lock> {
     let dir = PathBuf::from(DIR);
@@ -39,9 +46,7 @@ pub fn acquire(lane: &str) -> Result<Lock> {
                 return Ok(Lock(path));
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                let owner = fs::read_to_string(&path)
-                    .ok()
-                    .and_then(|t| t.trim().parse::<u32>().ok());
+                let owner = owner_pid(&path);
                 if let Some(pid) = owner.filter(|p| batch_alive(*p)) {
                     return Err(format!(
                         "lane {lane} is already used by the stress-batch with pid {pid} ({}); wait for it, or pass another --lane NAME",

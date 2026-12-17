@@ -6,7 +6,7 @@ use super::Result;
 use std::io::{self, Write};
 use std::os::fd::{AsFd, OwnedFd};
 use std::{fs::File, time::Duration};
-use stilra_sys::{dmabuf::Udmabuf, memory::OutputMemory};
+use stilra_sys::{dmabuf::Udmabuf, event::Timer, memory::OutputMemory};
 use stilra_sys_display::drm::syncobj::SyncDevice;
 use stilra_wlclient::{ignore_registry, noop_core, xdg_ack, xdg_ping};
 use wayland_client::{
@@ -222,7 +222,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         queue.flush()?;
 
         if let Some((_, acquire, ..)) = &late {
-            std::thread::sleep(Duration::from_millis(LATE_MS));
+            Timer::sleep(Duration::from_millis(LATE_MS))?;
             acquire.signal(n + 1)?;
         }
 
