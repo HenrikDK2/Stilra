@@ -47,7 +47,7 @@ WM row history tracks generations and retries. Delayed comparisons require full 
 
 WM checks callback state, shares retention policy and frosted client bindings. Wallpaper blurs skip intermediate layers.
 
-Profile stages share one retention list; fence time splits disjointly.
+Profile stages share one retention list; captures [spill to disk](profile-capture.md#lost-events).
 
 Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 

@@ -13,11 +13,14 @@ mod bytes;
 mod lane;
 mod packed;
 mod pending;
+mod request;
 mod session;
 
 use bytes::live_ring_bytes;
 pub(super) use bytes::ring_bytes;
 pub use pending::{Pending, snapshot_deferred, snapshot_since_deferred};
+use request::requested;
+pub use request::{lost_events, start, start_with, started_ns};
 pub use session::{
     link_segments as link_session_segments, set_max_bytes as set_session_max_bytes,
     write_status as write_session_status,
@@ -52,6 +55,7 @@ fn ring_budget() -> usize {
         std::env::var("STILRA_PROFILE_RING_MIB")
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
+            .or(requested().ring_mib)
             .filter(|value| (1..=MAX_RING_MIB).contains(value))
             .unwrap_or_else(|| default_ring_mib(CONTROL_THREAD.get().is_some()))
             * MIB
@@ -207,7 +211,7 @@ pub fn enabled() -> bool {
 }
 
 /// Start a fresh recording, reserving storage before enabling writers.
-pub fn start() {
+fn begin() {
     let mut control = CONTROL.lock().unwrap();
     control.snapshot = Snapshot::default();
     control.stopped_rings = None;
@@ -248,7 +252,11 @@ pub fn stop() -> Snapshot {
         super::cpu::stop();
         // Preserve the recording's diagnostics before consuming the private lanes.
         control.stopped_rings = Some(live_ring_bytes());
-        control.snapshot = collect(control.started_ns);
+        control.snapshot = if session::capture::scoped() {
+            pending::collect_local(control.started_ns, false).finish_in_memory()
+        } else {
+            collect(control.started_ns)
+        };
         pending::release_rings();
     }
 

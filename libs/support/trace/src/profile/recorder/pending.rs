@@ -76,6 +76,17 @@ impl Pending {
 
     /// Copy the shared lanes, merge and sort. Safe to call off the control thread.
     pub fn finish(self) -> Snapshot {
+        self.finish_with(true)
+    }
+
+    /// [`finish`](Self::finish) without decoding the segments a spilling recording wrote: the
+    /// snapshot of a stopped capture would otherwise hold the whole window in memory until the
+    /// next start. A dump taken before the stop already carries them.
+    pub(super) fn finish_in_memory(self) -> Snapshot {
+        self.finish_with(false)
+    }
+
+    fn finish_with(self, from_disk: bool) -> Snapshot {
         match self.state {
             PendingState::Stopped { snapshot, cutoff } => snapshot.since(cutoff),
             PendingState::Live {
@@ -115,7 +126,9 @@ impl Pending {
                     lane.samples.append_window(&mut samples, &window);
                 }
 
-                super::session::append_to(&mut samples, &window);
+                if from_disk {
+                    super::session::append_to(&mut samples, &window);
+                }
                 sort_events(&mut samples);
                 // A block sealed while the lanes were copied appears in both places.
                 samples.dedup_by(|b, a| {
@@ -176,6 +189,10 @@ pub(super) fn release_rings() {
         for ring in RINGS.get().into_iter().flatten() {
             ring.samples.lock().unwrap().clear();
         }
+    }
+
+    if READERS.load(Relaxed) == 0 {
+        super::session::capture::end();
     }
 }
 

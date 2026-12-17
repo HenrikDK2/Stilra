@@ -16,8 +16,10 @@ Every recording (start, hotkey, `STILRA_PROFILE=1`) samples live heap call sites
 
 Cost: one thread-local compare per allocation; tables sit in static storage and only touch used pages.
 
-`session.recording.json` is not the heap sampler. It reports the disk-backed whole-session recording.
+`session.recording.json` is not the heap sampler. It reports the disk-backed recording; `{"enabled":false}` there means the events stayed in RAM.
 
 ## Lost events
 
-The compositor ring keeps the newest 128 MiB of events (`STILRA_PROFILE_RING_MIB`, at most 256). When `overwritten_events` in `session.json` is not zero, `stop` warns on stderr and `report.md` notes it. Start the session with `STILRA_PROFILE=1` to spill the whole window to disk instead.
+Every capture starts with `profile::start_with(Settings)`: heap sites on, and (switch `profile-capture-spill`) full lanes spilled to disk. The compositor then holds about 4 MiB of events, keeps the whole window in `session-segments/` and decodes the newest 1.3 M into `wm.trace.json`. Dump before stopping: a stop frees the segments.
+
+Without spill the ring keeps the newest 64 MiB (`STILRA_PROFILE_RING_MIB`, at most 256). When events were lost, the hotkey notice warns, `stop` warns on stderr and `report.md` notes `overwritten_events`. `STILRA_PROFILE=1` spills the whole session.

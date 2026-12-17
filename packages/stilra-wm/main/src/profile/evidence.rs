@@ -6,10 +6,33 @@ use stilra_trace::profile::resources;
 use stilra_trace::profile::{self, json_string};
 use wayland_server::Resource;
 
+/// Ring budget (MiB) when a capture cannot spill to disk; a full ring is reported to the owner.
+const RING_MIB: usize = 64;
+/// Mean live-heap sampling interval of a capture.
+const HEAP_SAMPLE_KIB: usize = 512;
+
+/// How every capture starts: heap sites on, and the whole window kept. Spilling to disk holds
+/// the window with a few MiB of RAM; without it (switch off, or no usable state directory) the
+/// rings hold the newest events and `lost_events` says when they overflow.
+fn settings() -> profile::Settings {
+    // opt-switch: owner=lead since=2026-12-17
+    let spill = stilra_sys::opt!("profile-capture-spill");
+
+    if spill {
+        stilra_sys::opt_active!("profile-capture-spill");
+    }
+
+    profile::Settings {
+        ring_mib: spill.then_some(RING_MIB),
+        spill,
+        heap_sample_kib: Some(HEAP_SAMPLE_KIB),
+    }
+}
+
 /// Start the trace recording and the wm-owned resource sampler together.
 pub(super) fn start_recording() {
     stilra_sys::test_only!(stilra_sys::opt::set_profiling(true));
-    profile::start();
+    profile::start_with(settings());
     resources::start();
     // The loop thread's policy and nice decide how late its wakes run; nice is offset by 20
     // so the unsigned arg holds negative values. Policy is `u64::MAX` when unreadable.

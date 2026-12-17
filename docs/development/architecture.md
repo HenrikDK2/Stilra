@@ -42,6 +42,6 @@ Pair `paint_checked_link` with `checked_link_height` for two-line destinations.
 `ScrollWindow::with_height` handles partial uniform rows. Use `ScrollDriver` for variable layouts. Share `scroll::thumb` geometry for painting and dragging.
 `NotificationCard::reply_with_focus` preserves visible drafts across focus changes.
 Breadcrumbs share measured keyboard and pointer targets after truncation.
-`Icons::preload` and `Hold` cap first-frame theme icon waits at 100 ms.
+`Icons::preload` and `Hold` cap icon waits at 100 ms.
 
-`PropertyRow` and `SettingsGroup::property` expose nonsecret values. `CopyStatus` times `CopyFeedback` after `Clipboard::copy` submission. `Row::leading_insets` and `reserve_right` align columns. `Theme::positive()` and `Theme::error_text()` adapt colors. Panel services share `ServiceCard`.
+Captures spill (`profile-capture-spill`). `PropertyRow` and `SettingsGroup::property` expose values. `CopyStatus` times `CopyFeedback` after `Clipboard::copy` submission. `Row::leading_insets` and `reserve_right` align columns. `Theme::positive()` and `Theme::error_text()` adapt colors. Panel services share `ServiceCard`.

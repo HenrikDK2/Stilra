@@ -9,6 +9,7 @@ mod heap;
 pub mod opt_switches;
 mod recorder;
 pub mod resources;
+mod settings;
 mod startup;
 mod wakeups;
 
@@ -66,10 +67,11 @@ pub use control::{Endpoint, Replier, forward_components};
 pub use exit::{FlushOnExit, flush_on_exit};
 pub use heap::{start_from_environment as start_heap_sampler, write_sites as write_heap_sites};
 pub use recorder::{
-    Pending, Snapshot, enabled, link_session_segments, register_control_thread,
+    Pending, Snapshot, enabled, link_session_segments, lost_events, register_control_thread,
     set_session_max_bytes, snapshot, snapshot_deferred, snapshot_since, snapshot_since_deferred,
-    start, stop, write_session_status,
+    start, start_with, started_ns, stop, write_session_status,
 };
+pub use settings::Settings;
 
 /// One timed observation. Instant events carry up to four numeric arguments.
 ///

@@ -20,6 +20,7 @@ pub const KNOWN: &[&str] = &[
     "kms-lead-tail",
     "lead-excl-client-wait",
     "login-handoff-copy",
+    "profile-capture-spill",
     "profile-dump-freeze",
     "profile-dump-trim",
     "profile-lane-mmap",

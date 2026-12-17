@@ -204,16 +204,16 @@ impl Control {
         if SESSION.load(std::sync::atomic::Ordering::Relaxed) {
             remember_live_app_ids(state);
             state.profile_capture.request_save(0, false);
-            notify(state, "Saving the whole-session profile…");
+            notify(state, &saving_notice("Saving the whole-session profile…"));
         } else if let Some(started) = self.window.take() {
             self.save_window(state, started);
         } else {
             wm_profile_probe::app_ids::clear();
-            stilra_sys_profiling::heap_profile::enable_from_env();
             start_recording();
             wm_gpu::profile_jobs::set_runtime(true);
             let _ = profile::forward_components(&self.path, "start");
-            self.window = Some(stilra_sys::time::monotonic_ns());
+            // The window starts with the recording, so its dump also carries spilled segments.
+            self.window = Some(profile::started_ns());
             let notice = state.seat.keys.profile_notice();
             notify(state, &notice);
         }
@@ -223,7 +223,7 @@ impl Control {
         remember_live_app_ids(state);
         // `stilra-profile _rolling … stop` stops recording once the files are written.
         state.profile_capture.request_save(started, true);
-        notify(state, "Profile captured, saving…");
+        notify(state, &saving_notice("Profile captured, saving…"));
     }
 
     pub(crate) fn stall_next_frame(control: Option<&mut Self>, state: &mut State) {
@@ -239,6 +239,17 @@ impl Control {
                 .map_or(0, |head| head.refresh_period_ns());
             state.profile_capture.frame(now, ns, period, ns > period);
         }
+    }
+}
+
+/// `message`, plus a clear warning when the recording lost events (a full ring or a slow disk).
+fn saving_notice(message: &str) -> String {
+    match profile::lost_events() {
+        0 => message.to_owned(),
+        lost => format!(
+            "{message} Warning: {lost} older events were lost (trace buffer full); \
+             capture a shorter window or raise STILRA_PROFILE_RING_MIB."
+        ),
     }
 }
 
@@ -280,7 +291,6 @@ fn run_command(
         "start" => {
             state.profile_capture.reset_misses();
             wm_profile_probe::app_ids::clear();
-            stilra_sys_profiling::heap_profile::enable_from_env();
             start_recording();
             wm_gpu::profile_jobs::set_runtime(true);
             *test_stall_ns = headless.then(capture::test_stall).flatten();

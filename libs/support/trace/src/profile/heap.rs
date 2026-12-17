@@ -27,6 +27,13 @@ pub fn start_from_environment() {
     }
 }
 
+/// Start (or re-arm) the sampler at `kib` mean interval; `0` leaves it as it is.
+pub(super) fn apply(kib: usize) {
+    if kib != 0 {
+        heap_profile::enable(kib << 10);
+    }
+}
+
 /// Component processes hold little heap and see a short capture, so sample finely (16 KiB mean)
 /// unless `STILRA_HEAP_SAMPLE_KIB` says otherwise; `0` keeps the sampler off.
 fn enable() {

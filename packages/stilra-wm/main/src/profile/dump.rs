@@ -130,9 +130,10 @@ fn dump(
         profile::write_session_status(out)
     });
 
-    // `STILRA_PROFILE=1`: segments already on disk travel in the dump (hard links) so the zip
-    // holds the whole session even where the trace above covers only the newest samples.
-    if cutoff.is_none_or(|from| from == 0) {
+    // Spilled segments already on disk travel in the dump (hard links) so the zip holds the whole
+    // recording even where the trace above covers only the newest samples. A cutoff inside the
+    // recording asks for a shorter window and takes none.
+    if cutoff.is_none_or(|from| from <= profile::started_ns()) {
         let target = directory.clone();
         writer.job(move || profile::link_session_segments(&target).map(drop));
     }
