@@ -357,7 +357,7 @@ in pkgs.testers.nixosTest {
                   test $(( 0x$(cap "$set" "$status") & 0x800000 )) -eq 0
                 done
               done
-              grep -q '^NoNewPrivs:\\t0$' /proc/"$wm"/status
+              grep -q '^NoNewPrivs:[[:space:]]0$' /proc/"$wm"/status
               panel=$(pgrep -u alice -x '(stilra-panel|\\.stilra-panel-w)')
               for set in CapPrm CapEff CapInh CapAmb; do
                 test "$(cap "$set" /proc/"$panel"/status)" = 0000000000000000
