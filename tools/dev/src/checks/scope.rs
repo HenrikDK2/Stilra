@@ -68,12 +68,56 @@ pub fn owner<'a>(path: &Path, directories: &'a Directories) -> Option<&'a Member
         .find_map(|parent| directories.get(parent))
 }
 
-/// A change that affects every crate: a toolchain, lint or workspace file.
+/// A change that affects every crate: a toolchain, lint or workspace file. A member crate's own
+/// `Cargo.toml` (or lint config) only changes that crate, so it seeds its owner instead.
 pub fn is_global(path: &Path) -> bool {
     let name = path.file_name().and_then(|name| name.to_str());
     let first = path.iter().next().and_then(|part| part.to_str());
+    let nested_manifest = name == Some("Cargo.toml") && path.components().count() > 1;
 
-    name.is_some_and(|name| GLOBAL_NAMES.contains(&name)) || matches!(first, Some(".cargo" | "nix"))
+    matches!(first, Some(".cargo" | "nix"))
+        || (!nested_manifest && name.is_some_and(|name| GLOBAL_NAMES.contains(&name)))
+}
+
+/// Reverse dependents one edge out (Cargo and include readers): the crates that call the seeds.
+pub fn direct_dependents(
+    seeds: BTreeSet<String>,
+    packages: &[Package],
+    directories: &Directories,
+    references: &References,
+    mut explain: impl FnMut(&str, &str, &str),
+) -> BTreeSet<String> {
+    let mut affected = seeds.clone();
+    for (name, kind, reader) in reverse_edges(packages, directories, references) {
+        if seeds.contains(name) && affected.insert(reader.to_owned()) {
+            explain(reader, kind, name);
+        }
+    }
+    affected
+}
+
+/// `(dependency, edge kind, reader)` for every Cargo dependency and include edge.
+fn reverse_edges<'a>(
+    packages: &'a [Package],
+    directories: &'a Directories,
+    references: &'a References,
+) -> Vec<(&'a str, &'a str, &'a str)> {
+    let cargo = packages.iter().flat_map(|package| {
+        package.dependencies.iter().map(|dependency| {
+            (
+                dependency.name.as_str(),
+                dependency.kind.as_str(),
+                package.name.as_str(),
+            )
+        })
+    });
+    let includes = references.iter().flat_map(|(file, readers)| {
+        let owner = owner(Path::new(file), directories);
+        readers
+            .iter()
+            .filter_map(move |reader| owner.map(|m| (m.name.as_str(), "include", reader.as_str())))
+    });
+    cargo.chain(includes).collect()
 }
 
 fn seeds(

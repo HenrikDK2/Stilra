@@ -55,7 +55,7 @@ jobs:
           import collections, os, pathlib, re, sys
           root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'flaky'
           ansi = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
-          line = re.compile(r'^\s*(FAIL|TIMEOUT|SIGSEGV|SIGABRT|SIGKILL|ABORT)\s+\[[^\]]*\]\s+(\S.*?)\s*$')
+          line = re.compile(r'^\s*(FAIL|TIMEOUT|SIGSEGV|SIGABRT|SIGKILL|ABORT)\s+\[[^\]]*\]\s+(?:\(\s*\d+/\s*\d+\)\s+)?(\S.*?)\s*$')
           runs = sorted(root.glob('run-*.status'), key=lambda p: int(p.stem.split('-')[1]))
           counts = collections.Counter()
           notes = []

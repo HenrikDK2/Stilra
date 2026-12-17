@@ -42,18 +42,28 @@ pub fn affected_by(changes: &BTreeSet<String>, packages: &[Package]) -> Option<B
     select(changes, packages, &references, repo::root())
 }
 
-/// Shared build, tooling or environment inputs require every test and session journey.
+/// Shared build or environment inputs require every test. A path under `tools/` belongs to its
+/// crate; one no crate owns still widens through the missing-owner rule in [`explain`].
 pub(super) fn global_change(change: &str) -> bool {
     let path = Path::new(change);
     let first = path.components().next().map(|part| part.as_os_str());
 
     scope::is_global(path)
         || path.file_name().is_some_and(|name| name == "build.rs")
-        || first.is_some_and(|first| ["tools", ".github"].iter().any(|dir| first == *dir))
+        || first.is_some_and(|first| first == ".github")
         || path
             .parent()
             .is_some_and(|parent| parent.as_os_str().is_empty())
             && !is_prose(path)
+}
+
+/// Inputs that make the session journeys (tier 2) necessary: everything global, plus any tooling.
+pub(super) fn session_input(change: &str) -> bool {
+    global_change(change)
+        || Path::new(change)
+            .file_name()
+            .is_some_and(|name| name == "Cargo.toml")
+        || change.starts_with("tools/")
 }
 
 /// Crates whose tests the `changes` can alter: the owners of the changed files, the crates
@@ -100,7 +110,8 @@ pub(super) fn explain(
         }
     }
 
-    Ok(scope::dependents(
+    // Unit tests of a crate only see an upstream change through its direct callers.
+    Ok(scope::direct_dependents(
         affected,
         packages,
         &directories,
@@ -161,15 +172,10 @@ mod tests {
     }
 
     #[test]
-    fn leaf_crate_runs_every_reverse_dependency() {
+    fn leaf_crate_runs_its_direct_dependents_only() {
         assert_eq!(
             pick(&["libs/keymap/src/lib.rs"], &[]),
-            Some(vec![
-                "input".into(),
-                "keymap".into(),
-                "osd".into(),
-                "wm".into()
-            ])
+            Some(vec!["input".into(), "keymap".into()])
         );
     }
 
@@ -177,7 +183,7 @@ mod tests {
     fn mid_crate_skips_its_dependencies() {
         assert_eq!(
             pick(&["libs/input/src/map.rs"], &[]),
-            Some(vec!["input".into(), "osd".into(), "wm".into()])
+            Some(vec!["input".into(), "wm".into()])
         );
     }
 
@@ -194,7 +200,7 @@ mod tests {
         assert_eq!(pick(&["tools/scripts/dev/sandbox"], &[]), None);
         assert_eq!(pick(&["assets/unused.bin"], &[]), None);
         assert_eq!(pick(&["stray.rs"], &[]), None);
-        assert_eq!(pick(&["tools/dev/src/main.rs"], &[]), None);
+        assert_eq!(pick(&["tools/scripts/dev/dev"], &[]), None);
         assert_eq!(pick(&["nix/tests/session.nix"], &[]), None);
         assert_eq!(pick(&["libs/colour/build.rs"], &[]), None);
     }
@@ -212,10 +218,13 @@ mod tests {
     }
 
     #[test]
-    fn manifests_and_lockfile_run_everything() {
+    fn workspace_manifests_run_everything_member_manifests_only_their_crate() {
         assert_eq!(pick(&["Cargo.lock"], &[]), None);
         assert_eq!(pick(&["Cargo.toml"], &[]), None);
-        assert_eq!(pick(&["libs/colour/Cargo.toml", "README.md"], &[]), None);
         assert_eq!(pick(&["rust-toolchain.toml"], &[]), None);
+        assert_eq!(
+            pick(&["libs/colour/Cargo.toml", "README.md"], &[]),
+            Some(vec!["colour".into()])
+        );
     }
 }

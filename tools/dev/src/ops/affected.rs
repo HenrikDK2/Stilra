@@ -10,7 +10,7 @@
 use super::gate::journey_needed;
 use super::scope::affected_by;
 use super::test_packages::packages;
-use crate::checks::scope::{changes, directories_at, owner};
+use crate::checks::scope::changes;
 use crate::common::cargo::Package;
 use crate::common::{git, repo};
 use std::collections::BTreeSet;
@@ -141,23 +141,22 @@ fn changed(explicit: &[String]) -> Option<(BTreeSet<String>, String)> {
 
 /// The report lines for `changes`.
 fn report(changes: &BTreeSet<String>, packages: &[Package], root: &Path) -> Vec<String> {
-    let selected = affected_by(changes, packages);
-    let mut notes = Vec::new();
-    let names: BTreeSet<String> = selected.unwrap_or_else(|| {
-        notes.push(
-            "shared build or tooling input: whole workspace; testing owning crates only"
-                .to_string(),
-        );
-        let dirs = directories_at(packages, root);
-        changes
-            .iter()
-            .filter_map(|c| owner(Path::new(c), &dirs))
-            .map(|m| m.name.clone())
-            .collect()
-    });
+    let Some(names) = affected_by(changes, packages) else {
+        // The selector is unsure: widen exactly as `test-crates --changed` does.
+        let found = if journey_needed(&Some(changes.clone())) {
+            "session journeys follow in `just journey`"
+        } else {
+            "no session journeys"
+        };
+        return vec![
+            format!("shared build or tooling input: whole workspace ({found})"),
+            "just test-crates".into(),
+        ];
+    };
+    // perf-ok: `names` is a BTreeSet; the lookup is logarithmic
     let crates: Vec<&Package> = packages
         .iter()
-        .filter(|p| names.contains(&p.name))
+        .filter(|p| names.contains(p.name.as_str()))
         .collect();
     if crates.is_empty() {
         return vec!["no affected crates: nothing to test".into()];
@@ -167,6 +166,7 @@ fn report(changes: &BTreeSet<String>, packages: &[Package], root: &Path) -> Vec<
     } else {
         Vec::new()
     };
+    let mut notes = Vec::new();
     let listed: Vec<&str> = crates.iter().map(|p| p.name.as_str()).collect();
     let count: usize = found.iter().map(|j| j.names.len()).sum();
     notes.push(format!("{} crates, {count} journeys", listed.len()));
