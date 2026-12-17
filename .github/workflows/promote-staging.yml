@@ -23,13 +23,13 @@ permissions:
 
 concurrency:
   group: promote-staging
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   promote:
     name: Promote staging
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 360
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -61,27 +61,41 @@ jobs:
             echo "created PR #$PR"
           fi
 
-          # 3. Gate on check runs for HEAD, excluding this job.
-          checks="$RUNNER_TEMP/checks.tsv"
-          gh api --paginate "repos/$REPO/commits/$HEAD/check-runs?per_page=100" \
-            --jq '.check_runs[] | select(.name != "Promote staging")
-              | [.name, .status, (.conclusion // "-")] | @tsv' > "$checks"
-          if awk -F'\t' '$2 != "completed" { f = 1 } END { exit !f }' "$checks"; then
-            echo "checks still running for $HEAD; a later workflow_run re-triggers"
-            exit 0
-          fi
-          if awk -F'\t' '$3 !~ /^(success|skipped|neutral)$/ { f = 1 } END { exit !f }' "$checks"; then
-            echo "failed checks for $HEAD; PR #$PR stays open"
-            exit 0
-          fi
-          for req in quick policy; do
-            if ! awk -F'\t' -v n="$req" '$1 == n && $3 == "success" { ok = 1 } END { exit !ok }' "$checks"; then
-              echo "required check '$req' missing or not successful; PR #$PR stays open"
+          # 3. Wait for every workflow run on HEAD (this job excluded), then gate.
+          #    Each pass re-reads the staging tip; a newer push takes over.
+          runs="$RUNNER_TEMP/runs.tsv"
+          while true; do
+            current=$(gh api "repos/$REPO/branches/staging" --jq .commit.sha)
+            if [ "$current" != "$HEAD" ]; then
+              echo "staging moved to $current; its run takes over"
+              exit 0
+            fi
+            gh api --paginate "repos/$REPO/actions/runs?head_sha=$HEAD&per_page=100" \
+              --jq '.workflow_runs[] | select(.name != "Promote staging")
+                | [.name, .status, (.conclusion // "-")] | @tsv' > "$runs"
+            if awk -F'\t' '$3 !~ /^(success|skipped|neutral|-)$/ { f = 1 } END { exit !f }' "$runs"; then
+              echo "failed run for $HEAD; PR #$PR stays open"
+              exit 0
+            fi
+            if ! awk -F'\t' '$2 != "completed" { f = 1 } END { exit !f }' "$runs"; then
+              break
+            fi
+            echo "runs still in progress for $HEAD; checking again in 60s"
+            sleep 60
+          done
+          for req in "Dev checks" "Agent policy"; do
+            if ! awk -F'\t' -v n="$req" '$1 == n && $3 == "success" { ok = 1 } END { exit !ok }' "$runs"; then
+              echo "required run '$req' missing or not successful; PR #$PR stays open"
               exit 0
             fi
           done
 
-          # 4. Merge commit only, pinned to the tested HEAD.
+          # 4. Re-read the tip right before merging; merge commit only, pinned to HEAD.
+          current=$(gh api "repos/$REPO/branches/staging" --jq .commit.sha)
+          if [ "$current" != "$HEAD" ]; then
+            echo "staging moved to $current before merge; its run takes over"
+            exit 0
+          fi
           gh api -X PUT "repos/$REPO/pulls/$PR/merge" \
             -f merge_method=merge -f sha="$HEAD" --jq .message
           echo "merged PR #$PR at $HEAD"

@@ -14,8 +14,7 @@ Approved Files R1 layout 2 centers confirmations over full-window dimming; dialo
 
 Approved Files R4 manages shares and share-only accounts through administrator approval on a dedicated worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates the SMB dialog, picker and sidebar.
 
-Approved login/unlock fades last 300/260 ms. Account switches retain 220 ms.
-
+Approved login/unlock fades last 300/260 ms.
 Approved disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
 [Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases. First commits keep matching links.
@@ -23,6 +22,8 @@ Approved disclosures reverse over 100 ms. Dashboard and Task Manager retain timi
 ## Maintenance
 
 Executable lookup, file openers check type; D-Bus decoding bounded; release passes share one snapshot.
+
+[Promote staging](../../.github/workflows/promote-staging.yml) merges staging.
 
 Files fixtures configure palette, motion and viewer.
 
