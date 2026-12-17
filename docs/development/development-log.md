@@ -8,7 +8,7 @@ Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usag
 
 [Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
 
-Create archive R3 shows source, size, icon.
+Archive R3 shows source, size, icon.
 
 Files R1 layout 2 centers confirmations; dialogs move by heading.
 
@@ -18,7 +18,7 @@ login/unlock fades: 300/260 ms; disclosures reverse over 100 ms. Dashboard, Task
 
 [Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps greeter's frame.
 
-Files startup marks, fused stat listing.
+Files startup marks, fused listing, upload bench.
 
 ## Maintenance
 
