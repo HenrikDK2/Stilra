@@ -31,7 +31,7 @@ Virtual time advances and `frame()` samples once app trees idle; `frame_unsettle
 
 ## Stand-ins
 
-Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`.
+Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`. `stilra-fakes` keeps the gcr and keyring fakes behind its `polkit` feature (default on; only stilra-polkit tests need its crypto).
 
 ## VM
 
