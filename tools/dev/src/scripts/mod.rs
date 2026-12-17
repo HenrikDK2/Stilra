@@ -5,6 +5,7 @@ mod cloud_env;
 mod cloud_packages;
 mod cloud_setup;
 mod doctor;
+mod dev_guard;
 mod env_util;
 mod fmt_check;
 mod guest_image;
@@ -21,7 +22,7 @@ mod wait_for;
 use crate::Command;
 
 /// Commands that run in the caller's directory instead of the repository root.
-pub const KEEP_CWD: &[&str] = &["q", "wait-for", "shallow-share"];
+pub const KEEP_CWD: &[&str] = &["q", "wait-for", "shallow-share", "dev-guard"];
 
 pub const COMMANDS: &[Command] = &[
     Command {
@@ -93,6 +94,11 @@ pub const COMMANDS: &[Command] = &[
         name: "install-prepush-hook",
         help: "[--uninstall]: install a git pre-push hook running `just prepush`",
         run: prepush_hook::run,
+    },
+    Command {
+        name: "dev-guard",
+        help: "packages ARG... | zero-tests FILE: loud early errors for cargo runs through the dev wrapper",
+        run: dev_guard::run,
     },
     Command {
         name: "tty-check",
