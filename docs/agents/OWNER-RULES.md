@@ -2,8 +2,8 @@
 
 - Lead stays silent unless a plan is done, the owner must decide or asks; else reply only "Still working."
 - Workers stay silent; report only PUSHED, DONE or BLOCKED, in 5 lines.
-- Models (family alias): haiku for mechanical work, docs, CI YAML, verification, measurement, reruns; sonnet for features and bug fixes; opus only for design and hard core work.
-- Before push: `cargo fmt`, `cargo check --all-targets` on touched crates and `just affected` on touched paths. Full suites run only in CI.
+- Models: family aliases; haiku mechanical, sonnet features and fixes, opus design and hard core work only.
+- Pre-push checks: [SHARED](SHARED.md). Full suites run only in CI.
 - Fix the slowest CI job and broken or slow tools first; keep one worker per area running until done.
 - Never remove a feature unless the owner names it.
 - Keep docs lean; page cap 400 words; workflow pages 800.
@@ -13,13 +13,13 @@
 - Moving a check to another CI tier is allowed if it still runs before main.
 - Keep private data local: profile reports, owner email.
 - Never lower the autocompact threshold.
-- Never ask the owner to repeat a workload. After captures, the lead replies with a ready /goal and optimizes until done; owner-only items go to the final report.
+- Never ask the owner to repeat a workload; after captures, the lead replies with a ready /goal.
 - Profile work covers every entry in a capture; no top-N or share cutoffs.
 - Performance targets cover every PERFORMANCE.md area; power is out of scope.
 - Agent instructions live only in docs/agents/; provider files hold only provider rules.
-- All tools are written in Rust; no Python or shell, except thin exec wrappers.
-- CI uses prebuilt tool binaries; never build tools per job.
-- During optimize runs, keep 4 optimization agents on ledger rows; owner requests, tooling, reports and CI run beside them as extras, never counted against them. A broken tool never pauses fix waves: use the last good ledger.
+- Any programming language is allowed for tools. A tool is judged only by its session cost: cold compile time × probability it is built in a session + calls per average session × call latency. Pick what measures cheapest.
+- No call waits on a compile when an older build exists; rebuild in the background. Tools are prebuilt in the cloud environment snapshot and in CI; hot tools (hooks, ctx, q) are the fastest standalone executables, run directly; warm and cold tools build separately on first use.
+- Speed regressions are bugs; every speed change reports before/after numbers.
 - Research queries name only public projects, functions, versions, never Stilra internals or capture data; web content gives ideas only.
-- Iteration speed (tools, compile, tests, CI) is a standing priority; slow tooling is a bug.
+- Iteration speed (tools, compile, tests, CI) is a standing priority.
 - All agents run as cloud sessions.

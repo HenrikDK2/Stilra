@@ -18,7 +18,7 @@
 `just ledger CAPTURE_DIR_OR_ZIP... OUT.md`: a row per entry of every capture, scored by [weights](../PERFORMANCE.md#weights), evidence `cloud`/`owner`. No cutoff; `[agg]` skips shares. Summary: wm RSS, top files, packages; multi-capture: lowest share first. External: "call it less". wm RAM weight: RSS ≥100 MiB.
 
 - Ledger accuracy first: a sonnet worker fixes symbols and top-N removal beside the waves.
-- Lead turns each capture row into a synthetic stress scenario, so cloud workers measure without private data. Fresh stress-batch reports replace captures.
+- Lead turns each capture row into a synthetic stress scenario, keeping private data out of cloud workers.
 - A row closes (accepted, client-driven, no-change) only after two or more compositor-side levers were A/B measured; else it stays open.
 
 Status: open, in progress; final: accepted, rejected (evidence), no action (reason), owner-only evidence, switch `NAME`. `just ledger-status OUT.md FILE...` merges `id | status | reason` files. Haiku verifies batches; opus marks design-first/local.
@@ -33,7 +33,7 @@ Before coding:
 
 ## Fix waves
 
-Disjoint share-budgeted packages, larger first. Keep 4 compiling workers on top rows, behind `opt!` (owner=lead). Rotate after ~5 fixes; package closes at 3 fixes or budget; haiku reviews the rest once; findings reopen. Security-sensitive: review first. In-package failures go to opus once.
+Disjoint share-budgeted packages, larger first. Keep 4 compiling optimization agents on ledger rows, behind `opt!` (owner=lead); owner requests, tooling, reports and CI are uncounted extras; a broken tool never pauses waves (use the last good ledger). Rotate after ~5 fixes; package closes at 3 fixes or budget; haiku reviews the rest once; findings reopen. Security-sensitive: review first. In-package failures go to opus once.
 
 VRAM, GPU work, scanout, frame-pacing and input-to-photon rows are cloud-measurable with the simulation tools: `just stress REF -- --display sim [--gpu-model NAME] [--gpu-seed N]` (pacing), `just stress REF` (`vram.sim.*`, `gpu.sim.*`, input trace), `just bench CRATE FILTER --counters` (`vram_sim`, `gpu.sim.*`). Label results "simulated"; accept on simulated A/B. Only absolute hardware numbers stay owner-only: one calibration capture, listed in the final report.
 
@@ -41,10 +41,10 @@ Models: sonnet for ordinary rows, opus for top-weighted hard rows; haiku runs me
 
 Per row, each fix worker ([performance](../../development/performance.md), [profiling](../../development/profiling.md#stress-a-branch)):
 
-1. Hypotheses start from the row's ledger entry and code: at least 3, each an `opt!` switch. Start `just bench-stress --quick --fixtures DIR` in background; write benches meanwhile (`stilra_fixtures::load(NAME)`). Don't end turns waiting on it.
+1. Hypotheses start from the row's ledger entry and code: at least 3, each an `opt!` switch. Start `just bench-stress --quick --fixtures DIR` in background; write benches meanwhile (`stilra_fixtures::load(NAME)`).
 2. Change behind the switch.
-3. Inner A/B: `run_switch(name, "opt-switch", routine)` via `just bench CRATE FILTER --head-only` (one build); keep or revert. Add `--counters` for memory and idle rows. Rerun or discard "contended" rows.
-4. Iterate until the [PERFORMANCE.md](../PERFORMANCE.md) stop rule holds: 3 iterations in a row, each under 5%. Only benchmarked A/B levers count.
+3. Inner A/B: `run_switch(name, "opt-switch", routine)` via `just bench CRATE FILTER --head-only` (one build); keep or revert. Add `--counters` for memory and idle rows.
+4. Iterate until the [PERFORMANCE.md](../PERFORMANCE.md) stop rule holds: 3 iterations in a row, each under 5%.
 5. End: `just bench CRATE --base origin/dev` for plain benches. Confirm: fresh `just stress-baseline origin/dev` (cached per SHA); a kept switch gets same-build off/on `just stress REF --switch NAME`; `--against-baseline` stays for multi-change runs.
 
 Never push an unmeasured switch. Targeted tests, `just opt-verify`, `just bench` ([batch measurement](../PERFORMANCE.md#batch-measurement)), land on `dev`.
