@@ -14,7 +14,7 @@ Create archive R3 shows source, optional size, icon.
 
 Files R1 layout 2 centers confirmations over full-window dimming; dialogs move by heading.
 
-Files R4 manages shares and share-only accounts through administrator approval on a worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates the SMB dialog, picker, sidebar.
+Files R4 manages shares and share-only accounts via worker-side administrator approval. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
 
 login/unlock fades last 300/260 ms.
 disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
@@ -41,13 +41,13 @@ ZeroTier clips blur, sleeps closed.
 
 Apps share clipboard readiness, seat setup, key symbols, menu sizing, config traversal, rtnetlink, base64.
 
-Smoke tests use compiled catalogs. Fakes replace syncobj and flips. Nix checks components against Cargo metadata.
+Smoke tests use compiled catalogs. Fakes replace syncobj, flips. Nix checks components against Cargo metadata.
 
 Previews preserve manual logs.
 
-WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
+WM row history tracks generations, retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
-WM checks callback state, shares retention policy and frosted client bindings. Wallpaper blurs skip intermediate layers.
+WM checks callback state, shares retention policy, frosted client bindings. Wallpaper blurs skip intermediate layers.
 
 Profile stages share one retention list; fence time splits disjointly.
 
@@ -55,7 +55,7 @@ Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
 Upload profiles keep mixed routes. Settings defer MCP schemas.
 
-Bench ledger collect names its binding descriptively.
+Bench ledger collect names bindings descriptively.
 
 ## CI performance
 
