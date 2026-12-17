@@ -4,7 +4,7 @@ Scope, tools and priorities: [performance](../development/performance.md). Runs 
 
 ## Cycle
 
-Iterate: measure, fix the top cost, remeasure (median of 5 warm runs). Stop only after 3 consecutive iterations where nothing improves over 5%. Rank costs by impact, confidence and risk; compare equivalent measurements for correctness, latency and resource regressions.
+Iterate: measure, fix costs in score order, remeasure (median of 5 warm runs); every row gets a final status. Stop after 3 consecutive iterations where nothing improves over 5%. Rank costs by impact, confidence and risk; compare equivalent measurements for correctness, latency and resource regressions.
 
 ## Acceptance
 

@@ -10,7 +10,7 @@ Builds and stress runs take minutes. Keep the machine busy and measure only what
 ## Planning
 
 - Before any measurement, write a short ranked list of hypotheses with expected gains.
-- Skip any hypothesis predicted to fall under the noise floor.
+- A hypothesis predicted to fall under the noise floor gets no long run. Its row gets the status "no action: below noise floor" with the prediction recorded, never silently dropped.
 - Push each accepted improvement to `dev` at once, so later work starts from it.
 
 ## Compile time
