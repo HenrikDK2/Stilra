@@ -6,6 +6,7 @@ use crate::host::Host;
 use crate::proflogs::{CASES, FULL_SUITE_ONLY};
 use crate::{appsmisc, greeter_login, lock_idle, proflogs};
 use std::io;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// Cases that have their own runner beside `proflogs::CASES`.
@@ -33,6 +34,64 @@ fn run_one(host: &Host, name: &str) -> io::Result<Duration> {
     }
 }
 
+/// Cases run at once: `JOURNEY_BOOT_JOBS`, else one per two CPUs and per 3 GiB of memory
+/// (each case boots a compositor and its apps), at least one.
+fn jobs() -> usize {
+    if let Some(jobs) = std::env::var("JOURNEY_BOOT_JOBS")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+    {
+        return jobs.max(1);
+    }
+
+    let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+    let gib = std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("MemAvailable:"))
+                .and_then(|rest| rest.split_whitespace().next()?.parse::<usize>().ok())
+        })
+        .map_or(usize::MAX, |kib| kib >> 20);
+
+    (cpus / 2).min(gib / 3).max(1)
+}
+
+/// Runs every case on a bounded pool, printing each result as it ends; the failure count.
+fn run_all(host: &Host, list: &[String]) -> usize {
+    let next = AtomicUsize::new(0);
+    let failed = AtomicUsize::new(0);
+    let workers = jobs().min(list.len().max(1));
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                while let Some(name) = list.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let started = Instant::now();
+
+                    match run_one(host, name) {
+                        Ok(_) => println!(
+                            "journey-boot: {name} ok {} ms",
+                            started.elapsed().as_millis()
+                        ),
+                        Err(error) => {
+                            failed.fetch_add(1, Ordering::Relaxed);
+                            let first = error.to_string();
+                            println!(
+                                "journey-boot: {name} FAILED: {}",
+                                first.lines().next().unwrap_or("")
+                            );
+                            eprintln!("{error}");
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    failed.into_inner()
+}
+
 /// Run `requested` (or the default set); true when every case passed.
 pub fn run(requested: &[String], full: bool) -> io::Result<bool> {
     let mut host = Host::from_env(&std::env::current_dir()?)?;
@@ -44,31 +103,13 @@ pub fn run(requested: &[String], full: bool) -> io::Result<bool> {
     } else {
         requested.to_vec()
     };
-    let mut failed = 0;
-
     for name in &list {
         if !known.contains(&name.as_str()) {
             return Err(io::Error::other(format!("no tier-2 case {name}")));
         }
-
-        let started = Instant::now();
-
-        match run_one(&host, name) {
-            Ok(_) => println!(
-                "journey-boot: {name} ok {} ms",
-                started.elapsed().as_millis()
-            ),
-            Err(error) => {
-                failed += 1;
-                let first = error.to_string();
-                println!(
-                    "journey-boot: {name} FAILED: {}",
-                    first.lines().next().unwrap_or("")
-                );
-                eprintln!("{error}");
-            }
-        }
     }
+
+    let failed = run_all(&host, &list);
 
     println!(
         "journey-boot: {}/{} passed",

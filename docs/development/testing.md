@@ -25,7 +25,7 @@ Sandbox only: `just test-crates -p CRATE -- NAME`, or `tools/scripts/dev/sandbox
 
 ## Harness
 
-Journeys need user namespaces and Bubblewrap, isolating homes, sockets, services and networks. Leases prevent reuse; [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify teardown before release.
+Journeys need user namespaces and Bubblewrap, isolating homes, sockets, services and networks. Leases prevent reuse; the tier-2 gate runs cases in parallel (`JOURNEY_BOOT_JOBS`, default by CPUs and RAM); [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify teardown before release.
 
 Virtual time advances and `frame()` samples once app trees idle; `frame_unsettled(reason)` is allowlisted by `check-unsettled`. Disconnect fixtures assert EOF and protocol invalidation. `guest/session-diagnostics.json` captures process, DRM and journal state.
 
