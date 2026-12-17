@@ -45,6 +45,7 @@ mod fixture;
 mod frame;
 mod hdr;
 mod input;
+mod login;
 pub mod pass;
 mod release_load;
 pub(crate) mod scene;

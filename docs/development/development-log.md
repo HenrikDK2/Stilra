@@ -12,12 +12,12 @@ Create archive R3 shows source, optional size, icon.
 
 Files R1 layout 2 centers confirmations over full-window dimming; dialogs move by heading.
 
-Files R4 manages shares and share-only accounts through administrator approval on a worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates the SMB dialog, picker, sidebar.
+Files R4 manages shares and share-only accounts through administrator approval on a worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
 
-login/unlock fades last 300/260 ms.
-disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
+login/unlock fades: 300/260 ms.
+disclosures reverse over 100 ms. Dashboard, Task Manager retain timing.
 
-[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases. Commits keep matching links.
+[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps the greeter's frame. Commits keep matching links.
 
 ## Maintenance
 
@@ -25,7 +25,7 @@ Launchers cache stilra-score; CI drops stress, shards evals.
 
 Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
 
-[Promote staging](../../.github/workflows/promote-staging.yml) merges open staging→main PRs when CI passes.
+[Promote staging](../../.github/workflows/promote-staging.yml) merges staging→main PRs when CI passes.
 
 Files fixtures configure palette, motion, viewer.
 

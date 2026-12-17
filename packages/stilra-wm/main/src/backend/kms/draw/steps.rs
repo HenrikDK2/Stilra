@@ -21,6 +21,15 @@ impl Session<'_> {
             return Ok(None);
         }
 
+        // The greeter's picture stays on the plane until the wallpaper maps, briefly.
+        if let Some(until) = state.login_hold(stilra_sys::time::monotonic_ns()) {
+            if self.deadline.is_none() {
+                self.timer.set_at(until)?;
+                self.deadline = Some(until);
+            }
+            return Ok(None);
+        }
+
         // Without a flip, the watched render fence must retire the previous
         // GPU work before another frame can use or release its buffers.
         if self.retry_flip.pending()
@@ -134,6 +143,8 @@ impl Session<'_> {
         timing::submit_composed(state);
         self.pending = Some(state.seq);
         self.shown_gpu = gpu;
+        let dumb = !gpu && !self.scanned_out;
+        super::super::buffer::Record::presented(&mut self.buffers, self.next, dumb);
 
         if let Some(scanout) = &mut state.scanout {
             scanout.committed();

@@ -66,6 +66,8 @@ struct App {
     user: usize,
     session: usize,
     starting_session: Option<usize>,
+    /// `Shown` only once the final frame was presented before the exit.
+    ending: stilra_login::greeter::Ending,
     session_labels: Vec<String>,
     menu: Option<usize>,
     suspend: bool,
@@ -203,6 +205,31 @@ fn run() -> Result<i32> {
     run_greeter()
 }
 
+/// The remembered user (else the first) and that user's remembered session.
+fn remembered(
+    users: &[choices::User],
+    remember: &remember::Remember,
+    sessions: &[choices::Session],
+) -> (usize, usize) {
+    let user = users
+        .iter()
+        .position(|user| user.name == remember.last())
+        .unwrap_or(0);
+    let remembered = users
+        .get(user)
+        .and_then(|user| remember.session(&user.name));
+    let session = remembered
+        .and_then(|id| sessions.iter().position(|session| session.id == id))
+        .unwrap_or(0);
+    stilra_log::info!(
+        "session",
+        remembered = remembered,
+        session = sessions[session].id,
+        "session default"
+    );
+    (user, session)
+}
+
 fn run_greeter() -> Result<i32> {
     let handoff = stilra_login::greeter::Notification::inherited();
     let (sessions, session_labels): (Vec<_>, Vec<_>) = choices::sessions().into_iter().unzip();
@@ -232,23 +259,7 @@ fn run_greeter() -> Result<i32> {
 
     let users = choices::users();
     let remember = remember::Remember::load();
-    let user = users
-        .iter()
-        .position(|user| user.name == remember.last())
-        .unwrap_or(0);
-    let session = users
-        .get(user)
-        .and_then(|user| remember.session(&user.name))
-        .and_then(|id| sessions.iter().position(|session| session.id == id))
-        .unwrap_or(0);
-    stilra_log::info!(
-        "session",
-        remembered = users
-            .get(user)
-            .and_then(|user| remember.session(&user.name)),
-        session = sessions[session].id,
-        "session default"
-    );
+    let (user, session) = remembered(&users, &remember, &sessions);
     let user_labels = users
         .iter()
         .map(|user| {
@@ -269,6 +280,7 @@ fn run_greeter() -> Result<i32> {
         clipboard,
         stage: Stage::Locking,
         starting_session: None,
+        ending: stilra_login::greeter::Ending::TimedOut,
         focus: Control::Answer,
         painting: Painting::for_greeter(),
         field_output: None,

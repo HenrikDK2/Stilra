@@ -3,6 +3,7 @@
 
 use super::{Animations, Clock, Motion, Settings};
 use crate::state::State;
+use std::collections::HashSet;
 use std::time::Duration;
 use stilra_color::Rgba;
 use wm_core::layout::Rect;
@@ -88,13 +89,15 @@ impl Animations {
 
 impl State {
     /// The greeter is a separate compositor. Never fade its sign-in UI.
+    /// Outputs still showing the greeter's own picture skip the black fade.
     pub(crate) fn reveal_login(&mut self) {
         if !self.greeter && !self.session_lock.locked() {
+            let content = self.login_content();
             self.reveal_outputs(
                 Rgba::opaque(0, 0, 0),
-                self.render.anim.settings.open,
-                Settings::default().open,
+                (self.render.anim.settings.open, Settings::default().open),
                 300,
+                &content,
             );
         }
     }
@@ -108,15 +111,21 @@ impl State {
         }
         self.reveal_outputs(
             from,
-            self.render.anim.settings.close,
-            Settings::default().close,
+            (self.render.anim.settings.close, Settings::default().close),
             260,
+            &HashSet::new(),
         );
     }
 
     // The configuration stores resolved values. Stock open/close durations
     // select the session defaults, while other durations (including off) win.
-    fn reveal_outputs(&mut self, color: Rgba, mut motion: Motion, default: Motion, ms: u64) {
+    fn reveal_outputs(
+        &mut self,
+        color: Rgba,
+        (mut motion, default): (Motion, Motion),
+        ms: u64,
+        skip: &HashSet<u32>,
+    ) {
         if motion.duration == default.duration {
             motion.duration = Duration::from_millis(ms);
         }
@@ -126,7 +135,7 @@ impl State {
             return;
         };
 
-        for output in &self.outputs {
+        for output in self.outputs.iter().filter(|o| !skip.contains(&o.id)) {
             let rect = output.canvas;
             let mut from = color;
             if let Some(entry) = entries.iter().find(|entry| entry.rect == rect) {

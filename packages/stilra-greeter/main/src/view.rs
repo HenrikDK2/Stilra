@@ -219,7 +219,12 @@ impl App {
         }
 
         if let Stage::Shown(at) = self.stage {
-            if self.screens.presented() || now_ns.saturating_sub(at) >= SHOWN_WAIT_NS {
+            let presented = self.screens.presented();
+            if presented || now_ns.saturating_sub(at) >= SHOWN_WAIT_NS {
+                // Only a presented final frame is known: the timeout's may still show content.
+                if presented {
+                    self.ending = stilra_login::greeter::Ending::Shown;
+                }
                 self.stage = Stage::Exit(0);
                 return Ok(ControlFlow::Break(0));
             }

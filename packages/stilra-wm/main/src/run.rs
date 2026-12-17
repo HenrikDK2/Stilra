@@ -167,8 +167,8 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     let watchdog = args::stall_watchdog(&backend, scale)?;
     let mut kms = backend::kms::devices::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
 
-    if !restricted && let Some(session) = kms.as_mut() {
-        session.inherit_link();
+    if !restricted && kms.as_mut().is_some_and(|session| session.inherit_link()) {
+        s.begin_login(&[s.outputs[0].id]);
     }
     backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
     stilra_trace::profile::instant!("wm-startup", [4, 0, 0, 0]);
@@ -308,12 +308,12 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         s.settle_shm();
     }
 
-    if greeter
+    if let Some(ending) = greeter
         .as_ref()
-        .is_some_and(session::greeter::Greeter::started_stilra)
+        .and_then(session::greeter::Greeter::started_stilra)
         && let Some(session) = kms.as_mut()
     {
-        session.handoff();
+        session.handoff(ending);
     }
 
     drop(greeter);

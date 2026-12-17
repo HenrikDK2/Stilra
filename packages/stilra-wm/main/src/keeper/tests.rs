@@ -140,3 +140,50 @@ fn scanout_requires_both_neutral_framebuffer_and_mode() {
         assert!(Scanout::parse(changed).is_err());
     }
 }
+
+#[test]
+fn old_records_still_inherit_and_only_drop_the_content_bit() {
+    let neutral = Scanout {
+        framebuffer: 44,
+        mode: 43,
+    };
+    // A record written before the bit existed keeps its full, unchanged length.
+    assert_eq!(neutral.bytes().len(), 8);
+    let old = Scanout::parse(neutral.bytes()).unwrap();
+    assert_eq!(old.split(), (neutral, false));
+    let new = Scanout::parse(neutral.marked(true).bytes()).unwrap();
+    assert_eq!(new.split(), (neutral, true));
+    assert_eq!(neutral.marked(false), neutral);
+}
+
+#[test]
+fn the_keeper_publishes_the_content_bit_verbatim() {
+    let marked = Scanout {
+        framebuffer: 44,
+        mode: 43,
+    }
+    .marked(true);
+    let (mut client, server) = UnixStream::pair().unwrap();
+    let thread = std::thread::spawn(move || {
+        let mut saved = None;
+        let result = service::exchange(server, peercred::effective_uid(), Ok, |v| {
+            saved = Some(v.1);
+            Ok(())
+        });
+        (saved, result)
+    });
+    client.write_all(&VALID).unwrap();
+    expect(&mut client, b'R').unwrap();
+    acknowledge(client, marked).unwrap();
+    let (saved, result) = thread.join().unwrap();
+    assert!(result.is_ok());
+    assert_eq!(saved.map(Scanout::split).map(|v| v.1), Some(true));
+}
+
+#[test]
+fn skipping_the_reveal_needs_both_content_and_retained() {
+    assert!(showing(true, true));
+    assert!(!showing(true, false));
+    assert!(!showing(false, true));
+    assert!(!showing(false, false));
+}

@@ -8,6 +8,7 @@ mod advance;
 mod ghost;
 mod hooks;
 pub(crate) mod indicator;
+mod login;
 mod path;
 mod peek;
 mod preview;
@@ -80,6 +81,7 @@ pub struct Animations {
     pub(crate) indicator: indicator::Indicator,
     preview: preview::Preview,
     session: Vec<session::Reveal>,
+    login: login::Login,
     pub(crate) peek: peek::Peek,
     /// Workspace shown at the last arrangement.
     workspace: usize,
