@@ -2,7 +2,9 @@
 //! account secrets or authentication replies are accepted on this command line.
 use std::io::{self, Result};
 use stilra_dbus::{Message, Value};
-use stilra_fakes::{bus::Peer, exchange::Exchange, netsecrets, polkit::Authority, prompter, value};
+#[cfg(feature = "polkit")]
+use stilra_fakes::exchange::Exchange;
+use stilra_fakes::{bus::Peer, netsecrets, polkit::Authority, prompter, value};
 
 pub(super) fn run(args: &[String]) -> Result<()> {
     let runtime = std::env::var("XDG_RUNTIME_DIR").map_err(io::Error::other)?;
@@ -52,6 +54,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             let serial = netsecrets::get_secrets(&mut peer, &agent, &profile, &["password"], 3)?;
             peer.reply_to(serial)?;
         }
+        #[cfg(feature = "polkit")]
         "keyring" => {
             super::ready();
             prompter::wait_owned(&mut peer, prompter::NAME)?;

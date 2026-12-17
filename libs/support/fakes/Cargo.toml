@@ -7,13 +7,19 @@ edition.workspace = true
 name = "stilra-fakes"
 path = "src/main.rs"
 
+[features]
+# The gcr and Secret Service fakes (exchange, keyring): only the polkit agent's journeys and the
+# stress binary need their crypto, so other test crates take the crate without it.
+default = ["polkit"]
+polkit = ["dep:aes", "dep:cbc", "dep:crypto-bigint", "dep:hkdf", "dep:sha2"]
+
 [dependencies]
 # Test peers for gcr and Secret Service only (tools/dev/src/checks/deps.rs).
-aes = { version = "=0.8.4", default-features = false }
-cbc = { version = "=0.1.2", default-features = false, features = ["alloc", "block-padding"] }
-crypto-bigint = { version = "=0.7.12", default-features = false, features = ["alloc", "zeroize"] }
-hkdf = { version = "=0.12.4", default-features = false }
-sha2 = { version = "=0.10.9", default-features = false }
+aes = { version = "=0.8.4", optional = true, default-features = false }
+cbc = { version = "=0.1.2", optional = true, default-features = false, features = ["alloc", "block-padding"] }
+crypto-bigint = { version = "=0.7.12", optional = true, default-features = false, features = ["alloc", "zeroize"] }
+hkdf = { version = "=0.12.4", optional = true, default-features = false }
+sha2 = { version = "=0.10.9", optional = true, default-features = false }
 stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-json.workspace = true
 stilra-sys = { workspace = true, features = ["test-switches"] }
@@ -29,3 +35,11 @@ workspace = true
 
 [lib]
 doctest = false
+
+[[test]]
+name = "exchange"
+required-features = ["polkit"]
+
+[[test]]
+name = "scripted"
+required-features = ["polkit"]

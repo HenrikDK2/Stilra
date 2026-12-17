@@ -22,9 +22,11 @@
 //! [`pulse`], zerotier, stress dialogs and `wl_window` to the stress run.
 
 pub mod bus;
+#[cfg(feature = "polkit")]
 pub mod exchange;
 pub mod filechooser;
 pub mod greetd;
+#[cfg(feature = "polkit")]
 pub mod keyring;
 pub mod netsecrets;
 pub mod polkit;
