@@ -37,4 +37,6 @@ The [stress VM](testing.md) (branch stress, [hidden windows](hidden-workspaces.m
 
 [Hardening checks](hardening.md): fuzzing, sanitizers, advisories.
 
+[Build speed ledger](build-speed.md): measured linker, profile and debug-info options.
+
 Track subprocess-executing tests to avoid parallel `ETXTBSY` failures.
