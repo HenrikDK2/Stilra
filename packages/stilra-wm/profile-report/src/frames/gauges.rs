@@ -70,9 +70,42 @@ struct Last {
     sequence: u64,
 }
 
+/// What a presented frame had pending, so idle gaps are not pacing failures.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Pacing {
+    /// The vblank the plan could achieve for the frame.
+    pub(super) target: Option<u64>,
+    /// When its content became pending; `None` when unknown.
+    pub(super) pending_since: Option<u64>,
+    /// False for a frame with nothing pending (a demand-driven idle repaint).
+    pub(super) content: bool,
+}
+
+impl Pacing {
+    /// A frame whose content was pending since `pending_since`.
+    #[cfg(test)]
+    pub(super) fn pending(target: Option<u64>, pending_since: Option<u64>) -> Self {
+        Self {
+            target,
+            pending_since,
+            content: true,
+        }
+    }
+}
+
 impl Gauges {
-    /// One presented frame of `output`: its interval, skipped vblanks and judder.
-    pub(super) fn present(&mut self, output: u64, refresh: u64, presented: u64, sequence: u64) {
+    /// One presented frame of `output`: its interval, missed vblanks and judder. The interval
+    /// and judder run only between frames whose content waited across the previous present;
+    /// a frame that became pending after it follows an idle gap, which is not a skip. A frame
+    /// is missed only when it had content and presented after its target vblank.
+    pub(super) fn present(
+        &mut self,
+        output: u64,
+        refresh: u64,
+        presented: u64,
+        sequence: u64,
+        pacing: Pacing,
+    ) {
         let last = self.outputs.insert(
             output,
             Last {
@@ -81,13 +114,33 @@ impl Gauges {
                 sequence,
             },
         );
+
+        // Same tolerance as the frame's `missed` flag: DRM timestamps truncate to microseconds.
+        if pacing.content
+            && refresh != 0
+            && let Some(target) = pacing.target
+            && presented > target.saturating_add(refresh / 2)
+        {
+            self.missed += (presented - target + refresh / 2) / refresh;
+        }
+
         let Some(last) = last else { return };
+        let idle_gap =
+            !pacing.content || pacing.pending_since.is_some_and(|at| at > last.presented);
+
+        if idle_gap {
+            return;
+        }
+
         let Some(interval) = presented.checked_sub(last.presented) else {
             return;
         };
 
         self.intervals.push(interval);
-        self.missed += sequence.saturating_sub(last.sequence).saturating_sub(1);
+
+        if pacing.target.is_none() || refresh == 0 {
+            self.missed += sequence.saturating_sub(last.sequence).saturating_sub(1);
+        }
 
         // A change of more than one refresh period between successive intervals is a judder.
         if refresh != 0

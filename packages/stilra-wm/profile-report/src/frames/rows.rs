@@ -44,10 +44,18 @@ impl Rows<'_> {
             .surfaces
             .write(out, frame, output, flip.map(|event| event.args[1]))?;
 
+        if let Some(ready) = commits.longest_ready {
+            stages.add("commit_ready", ready);
+        }
+
+        let pacing = self
+            .timeline
+            .write(out, sample, flip, stages.get("compose"), &commits)?;
+
         if let Some(flip) = flip {
             let presented = flip.args[1];
             self.gauges
-                .present(output, refresh_ns, presented, flip.args[2]);
+                .present(output, refresh_ns, presented, flip.args[2], pacing);
 
             if let Some((device, dispatch)) = commits.input_source
                 && let Some(latency) = commits.input.and_then(|at| presented.checked_sub(at))
@@ -56,12 +64,6 @@ impl Rows<'_> {
             }
         }
 
-        if let Some(ready) = commits.longest_ready {
-            stages.add("commit_ready", ready);
-        }
-
-        self.timeline
-            .write(out, sample, flip, stages.get("compose"), &commits)?;
         out.write_all(br#","stages_ns":{"#)?;
 
         for (index, (name, value)) in STAGES.iter().zip(stages.0).enumerate() {

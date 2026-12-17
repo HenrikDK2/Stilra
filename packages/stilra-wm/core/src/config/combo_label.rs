@@ -47,11 +47,8 @@ impl Combo {
 /// What the profile key's start notice says; without a binding only the CLI stops it.
 pub(super) fn profile_notice(combo: Option<Combo>) -> String {
     match combo {
-        Some(combo) => format!(
-            "Profiling with GPU timing… press {} again to stop and save",
-            combo.label()
-        ),
-        None => "Profiling with GPU timing… run `stilra-profile stop` to stop and save".into(),
+        Some(combo) => format!("Profiling… press {} again to stop and save", combo.label()),
+        None => "Profiling… run `stilra-profile stop` to stop and save".into(),
     }
 }
 
@@ -103,7 +100,7 @@ mod tests {
 
         assert_eq!(
             profile_notice(combo("Mod+Shift+F12")),
-            "Profiling with GPU timing… press Super+Shift+F12 again to stop and save"
+            "Profiling… press Super+Shift+F12 again to stop and save"
         );
         assert!(profile_notice(combo("ctrl+Print")).contains("press Ctrl+Print again"));
         assert!(profile_notice(None).contains("stilra-profile stop"));

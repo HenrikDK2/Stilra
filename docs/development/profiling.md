@@ -39,3 +39,5 @@ Unfinished `report-stage.json` stages are inconclusive. [Bounded stress](hidden-
 Branch stress saves `memory-diagnostics.md` and structured evidence: `stress.phases.json` (phase observations), `memory-stats-*.json` (owner checkpoints) and `memory-diagnostics.json` (comparison, also in `report.json` under `memory.phase_diagnostics`). `memory.drm` in `report.json` has total, shared, resident, active and purgeable [counters](https://docs.kernel.org/gpu/drm-usage-stats.html#memory) per region. Swap evidence: SwapPss, page faults, pressure stall counters; host pressure does not prove WM-caused swapping.
 
 Boundary observations perturb the session; compare matching setups. PSS, buffer capacity, logical image size, resident-page estimates and Vulkan allocations overlap; never add them or subtract them from PSS to infer a leak. Zero heap samples leave retention unknown; missing readings, changed identities and resets invalidate deltas. `owners.current_surface_groups` groups bytes by category, basis and lazy state; check coverage. Requested storage does not prove residency, so GPU peaks need residency counters.
+
+Missed vblanks count only frames with pending content.

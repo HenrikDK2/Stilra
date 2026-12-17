@@ -26,6 +26,9 @@ impl Session<'_> {
     }
 
     fn flip_completed(&mut self, event: &FlipEvent, state: &mut State) {
+        // A flip event we queued retires buffers and paces the next frame: it is work, so the
+        // wakeup `no_work` count (dispatches that reported none) must not include it.
+        stilra_sys::event::note_work();
         super::super::timing::note_flip_event(event);
         self.pending = None;
         state.finish_dma_release();
@@ -68,6 +71,10 @@ impl Session<'_> {
         super::super::timing::complete(state, event, refresh, asynchronous);
     }
 
+    /// The repaint timer fired. The wakeup counter counts every fire of the timer fd; the
+    /// `frame-repaint-wake` span exists only when a deadline was still armed. A fire whose
+    /// deadline was cancelled or reset meanwhile (`cancel_repaint`, a session reset) counts as
+    /// a wakeup with no span and no work, so wakeups >= spans by exactly those stale fires.
     pub(super) fn repaint_wake(&mut self, state: &mut State) -> Result<()> {
         self.timer.consume()?;
 

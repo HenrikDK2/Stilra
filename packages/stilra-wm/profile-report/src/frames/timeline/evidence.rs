@@ -15,7 +15,7 @@ pub(super) struct FrameTimes {
 }
 
 impl FrameTimes {
-    pub(super) fn new(frame: &Frame<'_>, refresh: u64, input: Option<u64>) -> Self {
+    pub(super) fn new(frame: &Frame<'_>, refresh: u64) -> Self {
         let variable = frame.repaint.is_some_and(|repaint| repaint.args[2] != 0);
         let planned = frame
             .wake
@@ -28,12 +28,9 @@ impl FrameTimes {
             .or(frame.armed)
             .map(|event| event.args[1])
             .or_else(|| planned.map(|time| time.saturating_sub(lead)));
-        let target = planned.map(|planned| match input {
-            Some(input) if input < planned && refresh != 0 => {
-                planned - (planned - input - 1) / refresh * refresh
-            }
-            _ => planned,
-        });
+        // The plan's vblank is the achievable target. Resetting it to the first vblank after an
+        // input would blame frames for a vblank that was already impossible.
+        let target = planned;
         let wake = frame.wake.or(frame.repaint).map(|event| event.timestamp_ns);
         let compose_end = frame.compose.map(end);
 
@@ -144,7 +141,11 @@ fn classify(evidence: CauseEvidence) -> Vec<&'static str> {
                 .zip(evidence.wake)
                 .is_some_and(|(deadline, wake)| wake.saturating_sub(deadline) >= overrun));
     let late_compose = after_vblank(evidence.compose_end);
-    let late_gpu = after_vblank(evidence.gpu_earliest);
+    // A fence that signals at the vblank cannot make it: the flip needs it done before.
+    let late_gpu = evidence
+        .planned
+        .zip(evidence.gpu_earliest)
+        .is_some_and(|(planned, fence)| fence >= planned);
     let gpu_overrun = evidence
         .planned
         .zip(evidence.gpu_earliest)
@@ -203,4 +204,64 @@ fn classify(evidence: CauseEvidence) -> Vec<&'static str> {
     }
 
     causes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stilra_trace::profile::Sample;
+
+    fn sample(name: &'static str, timestamp_ns: u64, args: [u64; 4]) -> Sample {
+        Sample {
+            name,
+            timestamp_ns,
+            args,
+            duration_ns: None,
+            thread: 0,
+            counter: false,
+        }
+    }
+
+    fn late(planned: u64, gpu: Option<u64>) -> CauseEvidence {
+        CauseEvidence {
+            planned: Some(planned),
+            deadline: None,
+            target: Some(planned),
+            wake: None,
+            compose_end: Some(planned - 1),
+            gpu_earliest: gpu,
+            atomic_end: None,
+            wake_delay: 0,
+            scheduling: 0,
+            slow_compose: false,
+            rejected: false,
+            idle: false,
+            last_received: None,
+            buffer_ready: None,
+            input_dispatch_delay: None,
+        }
+    }
+
+    #[test]
+    fn a_fence_at_or_after_the_vblank_is_a_gpu_miss() {
+        assert_eq!(classify(late(1_000, Some(1_000))), ["gpu"]);
+        assert_eq!(classify(late(1_000, Some(1_500))), ["gpu"]);
+        assert_eq!(
+            classify(late(1_000, Some(999))),
+            ["unobserved-nothing-late"]
+        );
+        assert_eq!(classify(late(1_000, None)), ["unobserved-no-gpu-time"]);
+    }
+
+    #[test]
+    fn the_target_stays_the_planned_vblank_after_input() {
+        let repaint = sample("frame-repaint", 10, [1, 100_000_000, 0, 1]);
+        let frame = Frame {
+            repaint: Some(&repaint),
+            ..Frame::default()
+        };
+        let times = FrameTimes::new(&frame, 16_000_000);
+        assert_eq!(times.target, Some(100_000_000));
+        assert_eq!(times.target, times.planned);
+    }
 }
