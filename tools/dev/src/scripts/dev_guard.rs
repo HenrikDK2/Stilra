@@ -234,7 +234,7 @@ mod tests {
         assert_eq!(
             problems(&wanted, &known),
             [
-                "error: unknown package stilra-alpa; did you mean stilra-alpha?",
+                "error: unknown package stilra-alpa; did you mean stilra-alpha or stilra-beta?",
                 "error: unknown package zzzz"
             ]
         );
