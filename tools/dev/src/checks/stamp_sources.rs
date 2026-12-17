@@ -8,6 +8,7 @@
 
 use crate::common::{Result, finish, repo};
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -71,7 +72,7 @@ fn stamp(root: &Path, manifest: &Path) -> Result<String> {
             kept += 1;
         }
 
-        text.push_str(&format!("{id}\t{path}\n"));
+        let _ = writeln!(text, "{id}\t{path}");
     }
 
     if let Some(parent) = manifest.parent() {
@@ -115,7 +116,7 @@ mod tests {
 
     #[test]
     fn listing_and_manifest_round_trip() {
-        let listing = b"100644 abc123 0\tsrc/a.rs\0100755 def456 0\ttools/x y\0";
+        let listing = b"100644 abc123 0\tsrc/a.rs\x00100755 def456 0\ttools/x y\0";
         let files = tracked(listing);
 
         assert_eq!(files[0], ("abc123".into(), "src/a.rs".into()));

@@ -259,6 +259,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'true'
+          just: 'true'
           cache: dev
       - name: Test benches and profiling tools
         shell: python3 tools/scripts/dev/run --tee ci-tool-tests -- bash --noprofile --norc -euo pipefail {0}
