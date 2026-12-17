@@ -22,9 +22,9 @@ Files startup marks. Fused stat listing.
 
 ## Maintenance
 
-Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in one build; opt-verify scopes to changed files.
+Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes to diffs.
 
-Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
+Executable lookup, openers typed; D-Bus bounded; release passes share one snapshot.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges staging→main PRs when CI passes.
 
