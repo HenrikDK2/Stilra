@@ -142,6 +142,11 @@ fn check_orientation(scale: JpegScale) {
 
 #[test]
 fn reduced_decode_rounds_sizes_up_and_averages_blocks() {
+    // Exact box averages hold on the full-decode path; the scaled IDCT has its own test.
+    stilra_sys::opt::with_opt("jpeg-dct-scale", false, box_averages);
+}
+
+fn box_averages() {
     for size in SIZES {
         let file = encode(&smooth(size.0, size.1), size, false, (2, 2), None);
         let full = decode(&file).unwrap();

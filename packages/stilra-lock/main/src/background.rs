@@ -32,7 +32,7 @@ pub fn blurred(
         return Backdrop::Solid(color);
     }
 
-    let Some(mut image) = path.as_deref().and_then(load) else {
+    let Some(mut image) = path.as_deref().and_then(|path| load(path, (w, h))) else {
         return Backdrop::Solid(color);
     };
 
@@ -54,14 +54,14 @@ pub fn blurred(
         .unwrap_or(Backdrop::Solid(color))
 }
 
-fn load(path: &Path) -> Option<Image> {
+fn load(path: &Path, fit: (usize, usize)) -> Option<Image> {
     if !path.is_dir() {
-        return wallpaper::still(path);
+        return wallpaper::still_for(path, Some(fit));
     }
 
     // The desktop's last picture, as the login screen shows it.
     if let Some(shown) = stilra_image::shown::latest().filter(|file| file.starts_with(path))
-        && let Some(image) = wallpaper::still(&shown)
+        && let Some(image) = wallpaper::still_for(&shown, Some(fit))
     {
         return Some(image);
     }
@@ -75,7 +75,7 @@ fn load(path: &Path) -> Option<Image> {
         .map(|entry| entry.path())
         .filter(|file| file.is_file())
         .min()?;
-    wallpaper::still(&first)
+    wallpaper::still_for(&first, Some(fit))
 }
 
 fn configured(fallback: u32) -> (Option<PathBuf>, Mode, u32) {

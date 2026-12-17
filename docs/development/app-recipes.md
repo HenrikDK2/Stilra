@@ -21,7 +21,7 @@ Start with [`MenuStack::default()`](../../libs/toolkit/ui/src/widgets/menu/stack
 
 Derive hints from [`app_keymap! { shortcuts … }`](../../packages/stilra-files/main/src/app/bindings.rs) with the same overrides as input.
 
-[Files](../../packages/stilra-files/main/src/app/viewer.rs) uses `ImageView::embedded` for immediate image switches. The [standalone viewer](../../packages/stilra-image-viewer/main/src/main.rs) keeps configured transitions with `ImageView::new`. Both share `ImageLayout`; call `advance` while `animating`, bind pinch with `Seat::bind_pinch` and use `ImageMotion::embedded` for zoom-only glides.
+[Files](../../packages/stilra-files/main/src/app/viewer.rs) uses `ImageView::embedded` for immediate image switches. The [standalone viewer](../../packages/stilra-image-viewer/main/src/main.rs) keeps configured transitions with `ImageView::new`. Both share `ImageLayout`; call `advance` while `animating`, bind pinch with `Seat::bind_pinch` and use `ImageMotion::embedded` for zoom-only glides. Thumbnails, previews and the lock wallpaper ask `JpegScale::for_ratio`; reduced JPEG scales use a scaled inverse DCT (switch `jpeg-dct-scale`).
 
 ## Background work
 

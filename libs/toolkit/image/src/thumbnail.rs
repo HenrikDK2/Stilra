@@ -175,12 +175,7 @@ fn decode_jpeg(
     let (width, height) = oriented(source, orientation);
     let ratio = (width / size.0).min(height / size.1);
 
-    let scale = match ratio {
-        8.. => JpegScale::Eighth,
-        4.. => JpegScale::Quarter,
-        2.. => JpegScale::Half,
-        _ => JpegScale::Full,
-    };
+    let scale = JpegScale::for_ratio(ratio);
 
     crate::decode_jpeg(bytes, scale, 1)
 }

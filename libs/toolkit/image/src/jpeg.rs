@@ -4,6 +4,7 @@
 mod bits;
 mod exif;
 mod options;
+mod scaled;
 pub(crate) use exif::header_dimensions;
 pub(crate) use exif::tiff_orientation;
 pub use exif::{Exif, jpeg_metadata};
@@ -149,6 +150,19 @@ pub(super) fn decode_oriented(
         .or_else(|| jpeg_metadata(source).and_then(|exif| exif.orientation))
         .unwrap_or(1);
 
+    // At half scale the 8x8 chroma transform costs more than full decode plus reduce.
+    let reduced = matches!(scale, JpegScale::Quarter | JpegScale::Eighth);
+    // opt-switch: owner=lead since=2026-12-17
+    let dct_scale = stilra_sys::opt!("jpeg-dct-scale");
+
+    if reduced
+        && dct_scale
+        && let Ok(image) = scaled::decode(source, scale)
+    {
+        stilra_sys::opt_active!("jpeg-dct-scale");
+        return Ok(orient(image, orientation));
+    }
+
     let options = DecoderOptions::default()
         .set_strict_mode(true)
         .set_max_width(header.width)
@@ -173,19 +187,27 @@ pub(super) fn decode_oriented(
 
     let (width, height, pixels) = reduce(&rgb, width, height, scale.divisor());
     drop(rgb);
-    if (2..=8).contains(&orientation) {
-        Ok(crate::orientation::transform(
-            &pixels,
-            (width, height),
-            orientation,
-            |&pixel| pixel,
-        ))
-    } else {
-        Ok(Image {
+    Ok(orient(
+        Image {
             width,
             height,
             pixels,
-        })
+        },
+        orientation,
+    ))
+}
+
+/// Applies EXIF `orientation` to reduced output.
+fn orient(image: Image, orientation: u8) -> Image {
+    if (2..=8).contains(&orientation) {
+        crate::orientation::transform(
+            &image.pixels,
+            (image.width, image.height),
+            orientation,
+            |&pixel| pixel,
+        )
+    } else {
+        image
     }
 }
 

@@ -172,7 +172,7 @@ fn plane(rgb: &[[u8; 3]], size: (usize, usize), channel: usize, factor: (usize, 
 }
 
 /// Everything before the entropy coded data.
-fn headers(size: (usize, usize), planes: &[Plane], exif: Option<&[u8]>) -> Vec<u8> {
+fn headers(size: (usize, usize), planes: &[Plane], exif: Option<&[u8]>, restart: usize) -> Vec<u8> {
     let mut out = vec![0xff, 0xd8];
 
     if let Some(tiff) = exif {
@@ -210,6 +210,11 @@ fn headers(size: (usize, usize), planes: &[Plane], exif: Option<&[u8]>) -> Vec<u
     ac.extend(0..=253u8);
     segment(&mut out, 0xc4, &dc);
     segment(&mut out, 0xc4, &ac);
+
+    if restart > 0 {
+        segment(&mut out, 0xdd, &(restart as u16).to_be_bytes());
+    }
+
     let mut sos = vec![planes.len() as u8];
 
     for i in 0..planes.len() {
@@ -231,6 +236,18 @@ pub fn encode(
     sampling: (usize, usize),
     exif: Option<&[u8]>,
 ) -> Vec<u8> {
+    encode_restart(rgb, size, gray, sampling, exif, 0)
+}
+
+/// [`encode`] with a restart marker every `interval` MCUs (0: none).
+pub fn encode_restart(
+    rgb: &[[u8; 3]],
+    size: (usize, usize),
+    gray: bool,
+    sampling: (usize, usize),
+    exif: Option<&[u8]>,
+    interval: usize,
+) -> Vec<u8> {
     let (hs, vs) = if gray { (1, 1) } else { sampling };
     let mut planes = vec![plane(rgb, size, 0, (1, 1))];
     planes[0].h_factor = hs;
@@ -241,7 +258,7 @@ pub fn encode(
         planes.push(plane(rgb, size, 2, (hs, vs)));
     }
 
-    let mut out = headers(size, &planes, exif);
+    let mut out = headers(size, &planes, exif, interval);
     let mut bits = Bits {
         out: Vec::new(),
         acc: 0,
@@ -249,9 +266,28 @@ pub fn encode(
     };
 
     let mut predictors = vec![0; planes.len()];
+    let columns = size.0.div_ceil(8 * hs);
 
     for my in 0..size.1.div_ceil(8 * vs) {
-        for mx in 0..size.0.div_ceil(8 * hs) {
+        for mx in 0..columns {
+            let mcu = my * columns + mx;
+
+            if interval > 0 && mcu > 0 && mcu.is_multiple_of(interval) {
+                out.extend(
+                    std::mem::replace(
+                        &mut bits,
+                        Bits {
+                            out: Vec::new(),
+                            acc: 0,
+                            count: 0,
+                        },
+                    )
+                    .finish(),
+                );
+                out.extend([0xff, 0xd0 + ((mcu / interval - 1) % 8) as u8]);
+                predictors.fill(0);
+            }
+
             for (i, plane) in planes.iter().enumerate() {
                 for k in 0..plane.h_factor * plane.v_factor {
                     let column = mx * plane.h_factor + k % plane.h_factor;

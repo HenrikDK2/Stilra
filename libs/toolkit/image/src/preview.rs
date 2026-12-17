@@ -33,12 +33,7 @@ impl Preview {
         let decoded = if jpeg {
             let ratio = width.max(height) / edge;
 
-            let scale = match ratio {
-                8.. => JpegScale::Eighth,
-                4.. => JpegScale::Quarter,
-                2.. => JpegScale::Half,
-                _ => JpegScale::Full,
-            };
+            let scale = JpegScale::for_ratio(ratio);
 
             decode_jpeg(bytes, scale, 1)?
         } else {

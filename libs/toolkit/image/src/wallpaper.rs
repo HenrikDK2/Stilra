@@ -160,6 +160,12 @@ fn read(path: &Path) -> Option<Image> {
 /// Limit work on the lock's synchronous fallback path before decoding a
 /// configured still. Live previews never refer the reader to a source path.
 pub fn still(path: &Path) -> Option<Image> {
+    still_for(path, None)
+}
+
+/// [`still`] for an output of `fit` pixels: a JPEG much larger than the output decodes at a
+/// reduced scale that still covers `fit` in either orientation.
+pub fn still_for(path: &Path, fit: Option<(usize, usize)>) -> Option<Image> {
     const MAX_BYTES: u64 = 64 * 1024 * 1024;
     let file = open_regular(&path.canonicalize().ok()?).ok()?;
     if file.metadata().ok()?.len() > MAX_BYTES {
@@ -184,7 +190,14 @@ pub fn still(path: &Path) -> Option<Image> {
     }
     match webp {
         Some(frame) => frame.decode().ok(),
-        None => crate::decode(&bytes).ok(),
+        None => match fit {
+            Some(fit) if bytes.starts_with(crate::JPEG_SOI) => {
+                let ratio = width.min(height) / fit.0.max(fit.1).max(1);
+                let scale = crate::JpegScale::for_ratio(ratio);
+                crate::decode_jpeg(&bytes, scale, 1).ok()
+            }
+            _ => crate::decode(&bytes).ok(),
+        },
     }
 }
 

@@ -8,8 +8,8 @@ workspace = true
 
 [features]
 slideshow = ["published"]
-published = ["dep:stilra-os", "dep:stilra-sys"]
-thumbnail-cache = ["dep:stilra-os", "dep:stilra-sys"]
+published = ["dep:stilra-os"]
+thumbnail-cache = ["dep:stilra-os"]
 svg = ["dep:stilra-svg"]
 
 [dependencies]
@@ -19,14 +19,19 @@ png = { version = "=0.18.1", default-features = false }
 zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std", "x86", "neon"] }
 stilra-svg = { workspace = true, optional = true }
 stilra-os = { workspace = true, optional = true }
-stilra-sys = { workspace = true, optional = true }
+stilra-sys.workspace = true
 
 [dev-dependencies]
-stilra-microbench.workspace = true
+stilra-sys = { workspace = true, features = ["test-switches"] }
+stilra-microbench = { workspace = true, features = ["switches"] }
 stilra-test = { workspace = true }
 
 [[bench]]
 name = "tiff"
+harness = false
+
+[[bench]]
+name = "jpeg"
 harness = false
 
 [[example]]
