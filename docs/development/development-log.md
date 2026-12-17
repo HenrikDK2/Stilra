@@ -8,16 +8,18 @@ Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usag
 
 [Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
 
-Create archive R3 shows source, optional size, icon.
+Create archive R3 shows source, size, icon.
 
-Files R1 layout 2 centers confirmations over full-window dimming; dialogs move by heading.
+Files R1 layout 2 centers confirmations over dimming; dialogs move by heading.
 
 Files R4 manages shares and share-only accounts through administrator approval on a worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
 
 login/unlock fades: 300/260 ms.
 disclosures reverse over 100 ms. Dashboard, Task Manager retain timing.
 
-[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps the greeter's frame. Commits keep matching links.
+[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps greeter's frame. Commits keep matching links.
+
+Files startup marks.
 
 ## Maintenance
 

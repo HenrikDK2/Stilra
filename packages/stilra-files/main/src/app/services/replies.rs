@@ -127,6 +127,7 @@ impl App {
             Loaded::PreparedText(font, mono, text)
                 if self.settings.look.font == font && self.settings.look.mono == mono =>
             {
+                stilra_app::profiling::phase("startup:text-ready");
                 self.services.text_pending = false;
                 self.text = *text;
                 self.details.widths = super::super::list::details_widths(&mut self.text);
@@ -137,6 +138,7 @@ impl App {
                 self.icons_loaded(icons)
             }
             Loaded::Listed(result, watch) => {
+                stilra_app::profiling::phase("startup:listed");
                 self.listed(token, result, watch);
                 self.queue_file_types();
             }
@@ -155,6 +157,7 @@ impl App {
             }
             Loaded::Metadata(rows) => self.update_metadata(token, rows),
             Loaded::Places(places, bookmarks, saved, watched) => {
+                stilra_app::profiling::phase("startup:places-ready");
                 self.services.places_pending = false;
 
                 for watch in &self.sidebar.watched {
