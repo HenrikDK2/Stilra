@@ -33,7 +33,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 
 Logs `.target/logs/`. [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
 
-[Testing](testing.md) covers journeys, hardware.
+[Testing](testing.md) covers journeys (grouped), hardware.
 
 CI tests Files addresses, discovery, mounts; session shards pass as run artifacts. Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
 Network journeys capture breadcrumbs, errors, cancellation. Desktop jobs cover Polkit, panel history,

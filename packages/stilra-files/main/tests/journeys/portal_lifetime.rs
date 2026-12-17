@@ -8,7 +8,7 @@ use stilra_dbus::{
 
 const FRONTEND: &str = "org.freedesktop.portal.Desktop";
 const BACKEND: &str = "org.freedesktop.impl.portal.desktop.files";
-const SERVICE: &str = include_str!("../data/org.freedesktop.impl.portal.desktop.files.service");
+const SERVICE: &str = include_str!("../../data/org.freedesktop.impl.portal.desktop.files.service");
 
 fn close(peer: &mut ScriptedPeer) -> Kind {
     let call = Message::call(

@@ -414,7 +414,7 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p stilra-files --test journey_viewer viewer_slide -- --exact
+            cargo flow-test --locked -p stilra-files --test journeys journey_viewer::viewer_slide -- --exact
           ' | tee "$RUNNER_TEMP/viewer.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 1
       - name: Compress an encrypted archive with the trusted bsdtar
@@ -426,7 +426,7 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p stilra-files --test journey_compress compress_encrypted -- --exact --nocapture 2>&1
+            cargo flow-test --locked -p stilra-files --test journeys journey_compress::compress_encrypted -- --exact --nocapture 2>&1
           ' | tee "$RUNNER_TEMP/compress.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/compress.log")" = 1
           if grep -F 'journey-skip' "$RUNNER_TEMP/compress.log"; then exit 1; fi
@@ -439,7 +439,7 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p stilra-files --test journey_network network_dialog -- --exact
+            cargo flow-test --locked -p stilra-files --test journeys journey_network::network_dialog -- --exact
           ' | tee "$RUNNER_TEMP/files-network.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/files-network.log")" = 1
       - name: Keep Files Network screenshots

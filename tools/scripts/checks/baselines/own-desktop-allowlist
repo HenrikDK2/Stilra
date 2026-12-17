@@ -1,7 +1,7 @@
 # Journey sources that opt out of the standard desktop with Desktop::Own(reason)
 # (check-desktop). Each call names its reason.
 # scroll: exact shifted-row comparison needs a uniform backdrop
-packages/stilra-files/main/tests/journey_scroll.rs
+packages/stilra-files/main/tests/journeys/journey_scroll.rs
 # wallpaper handoff: the case runs, publishes from and restarts the wallpaper itself, then signs in on the greeter
 packages/stilra-greeter/main/tests/journey_handoff.rs
 # resize: finds the card edge against a uniform backdrop

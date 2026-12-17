@@ -30,6 +30,6 @@
 4 single-letter-api packages/stilra-wm/main/tests/support/dmabuf_client.rs
 4 single-letter-api packages/stilra-wm/main/tests/support/effect_client.rs
 1 single-letter-api packages/stilra-wm/main/tests/support/presentation_client.rs
-1 vague-test-name packages/stilra-files/main/tests/journey_browse.rs
+1 vague-test-name packages/stilra-files/main/tests/journeys/journey_browse.rs
 1 vague-test-name packages/stilra-wm/kms/src/plan/hdr/auto.rs
 1 vague-test-name packages/stilra-wm/profile/src/ab/big.rs
