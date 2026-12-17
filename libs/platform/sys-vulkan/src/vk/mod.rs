@@ -68,6 +68,7 @@ mod memory;
 pub use memory::{CanvasMemory, HeapMemory, TextureMemory};
 mod mirror;
 mod pipeline_build;
+mod pipeline_cache;
 mod pipelines;
 mod pq_read;
 mod quad;

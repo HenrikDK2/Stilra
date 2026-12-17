@@ -158,3 +158,14 @@ layout! {
         base_pipeline_index: i32 = 136,
     }
 }
+
+layout! {
+    #[s_type(VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO)]
+    struct PipelineCacheCreateInfo(size 40, align 8) {
+        s_type: u32 = 0,
+        p_next: *const std::ffi::c_void = 8,
+        flags: u32 = 16,
+        initial_data_size: usize = 24,
+        p_initial_data: *const u8 = 32,
+    }
+}

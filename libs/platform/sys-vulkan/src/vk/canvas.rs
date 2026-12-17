@@ -164,6 +164,11 @@ impl Canvas {
         self.commits.complete();
         self.effects.reap_completed();
 
+        // opt-switch: owner=lead since=2026-12-17
+        if stilra_sys::opt!("vk-pipeline-prebuild") {
+            self.target.graphics.prebuild_step();
+        }
+
         Ok(())
     }
 

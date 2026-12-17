@@ -178,7 +178,7 @@ impl QuadPipelines {
         let status = unsafe {
             (self.functions.create_pipelines)(
                 self.device.device,
-                null_mut(),
+                self.cache,
                 1,
                 &info,
                 null(),

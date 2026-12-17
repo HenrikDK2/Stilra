@@ -76,6 +76,12 @@ pub struct QuadPipelines {
     pub(super) float_blur: Handle,
     /// Render pass and pipelines of the HDR output stage.
     pub(super) hdr: HdrPipelines,
+    /// Persistent pipeline cache (`pipeline_cache.rs`); null when off.
+    pub(super) cache: Handle,
+    /// Byte size of the cache when last loaded or saved.
+    pub(super) cache_size: usize,
+    /// Next effect pipeline `prebuild_step` builds.
+    pub(super) prebuilt: std::cell::Cell<usize>,
 }
 
 impl QuadPipelines {
@@ -98,7 +104,12 @@ impl QuadPipelines {
             float_pass: null_mut(),
             float_blur: null_mut(),
             hdr: HdrPipelines::default(),
+            cache: null_mut(),
+            cache_size: 0,
+            prebuilt: std::cell::Cell::new(0),
         };
+        // opt-switch: owner=lead since=2026-12-17
+        state.create_cache();
 
         let attachment = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         state.pass = state.render_pass(VK_FORMAT_B8G8R8A8_UNORM, attachment)?;
@@ -322,6 +333,7 @@ impl QuadPipelines {
 impl Drop for QuadPipelines {
     fn drop(&mut self) {
         let device = self.device.device;
+        self.save_cache();
 
         // SAFETY: state owns every handle, including during partial construction.
         // Destroy functions accept null handles.
@@ -346,6 +358,7 @@ impl Drop for QuadPipelines {
             for pass in [self.pass, self.layer_pass, self.float_pass] {
                 (self.functions.destroy_pass)(device, pass, null());
             }
+            (self.functions.destroy_cache)(device, self.cache, null());
         }
     }
 }

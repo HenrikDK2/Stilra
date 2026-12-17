@@ -23,6 +23,11 @@ dispatch!(GraphicsFns {
         Handle, Handle, u32, *const GraphicsPipelineCreateInfo, Alloc, *mut Handle
     ) -> i32,
     destroy_pipeline: "vkDestroyPipeline"(Handle, Handle, Alloc) -> (),
+    create_cache: "vkCreatePipelineCache"(
+        Handle, *const PipelineCacheCreateInfo, Alloc, *mut Handle
+    ) -> i32,
+    destroy_cache: "vkDestroyPipelineCache"(Handle, Handle, Alloc) -> (),
+    cache_data: "vkGetPipelineCacheData"(Handle, Handle, *mut usize, *mut u8) -> i32,
 
     create_image: "vkCreateImage"(Handle, *const ImageCreateInfo, Alloc, *mut Handle) -> i32,
     destroy_image: "vkDestroyImage"(Handle, Handle, Alloc) -> (),

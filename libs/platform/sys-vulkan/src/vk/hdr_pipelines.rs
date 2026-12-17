@@ -71,6 +71,23 @@ impl QuadPipelines {
         Ok((self.output_pipeline(kind)?, layout))
     }
 
+    /// Builds one of the effect pipelines every desktop frame may need first (blur,
+    /// its float colour pass, shadow) per call, after a frame completed, so none is
+    /// first compiled inside a frame. A failed build is left to its first real use.
+    pub(super) fn prebuild_step(&self) {
+        use OutputPipeline::{Color, Frosted, Shadow};
+        const EFFECTS: [OutputPipeline; 3] = [Frosted, Color, Shadow];
+
+        let next = self.prebuilt.get();
+        let Some(kind) = EFFECTS.get(next) else {
+            return;
+        };
+
+        self.prebuilt.set(next + 1);
+        stilra_sys::opt_active!("vk-pipeline-prebuild");
+        let _ = self.output_pipeline(*kind);
+    }
+
     /// Build only the requested effect or correction. Keep each successful build
     /// on the shared device across canvas resizes, target swaps and mode changes.
     pub(super) fn output_pipeline(&self, kind: OutputPipeline) -> Result<Handle> {
