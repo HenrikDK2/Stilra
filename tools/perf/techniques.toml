@@ -111,24 +111,24 @@ technique = "Packed 56-byte profile lane records with interned names instead of 
 source = "https://www.kernel.org/doc/html/latest/trace/ring-buffer-design.html"
 date = "2026-12-17"
 versions = "stilra-trace lane store"
-status = "accepted"
+status = "rejected"
 switch = "opt!profile-lane-packed"
 effect = "mapped lane pages for 200000 events 17296 KiB to 10944 KiB (-36.7%); time and heap unchanged"
 risk = "name table lock on read"
 workload = "profiled wm session"
-notes = "bench stilra-trace profile_lane, cloud, 1 run; stress confirmation pending"
+notes = "bench stilra-trace profile_lane, cloud. stress --switch, 3 runs: wm+panel CPU +1.5% (below 2% bar), wm PSS +1.7% to +3.4% in two phases: REJECT, no wm RSS gain; lane pages live only while profiling"
 
 [[technique]]
 technique = "Freeze lane chunks into shared read-only chunks at dump so the loop thread copies nothing"
 source = "https://www.kernel.org/doc/html/latest/trace/ring-buffer-map.html"
 date = "2026-12-17"
 versions = "stilra-trace dump"
-status = "accepted"
+status = "rejected"
 switch = "opt!profile-dump-freeze"
 effect = "heap bytes allocated per dump 70404814 to 52804662 (-25.0%); time -1.0% within spread"
 risk = "frozen chunks stay until the budget is refilled"
 workload = "profile dump during session"
-notes = "bench stilra-trace profile_lane, cloud"
+notes = "bench stilra-trace profile_lane, cloud. stress --switch, 3 runs: wm+panel CPU -1.4% (below 2% bar), idle wm PSS +18.6% (baseline spread 2x): REJECT, microbench gain does not reach stress"
 
 [[technique]]
 technique = "glibc arena cap and periodic malloc_trim (already wm-heap-tune and wm-heap-trim-dump)"
