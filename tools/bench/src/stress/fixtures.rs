@@ -186,6 +186,24 @@ mod tests {
     }
 
     #[test]
+    fn every_written_stream_loads_with_the_panel_driver_too() {
+        let (out, files) = (scratch("all-out"), scratch("all-files"));
+        let mut recorder = Recorder::new(&out);
+        recorder.sleep("idle", 3_000);
+        recorder.finish(&files, true).unwrap();
+        for name in ["input", "commits", "wakeups", "files-tree", "panel"] {
+            assert!(out.join(format!("{name}.fix")).is_file(), "{name}");
+            stilra_fixtures::load_from(&out, name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        assert_eq!(
+            stilra_fixtures::load_from(&out, "wakeups").unwrap()[0].kind,
+            "timer"
+        );
+        let _ = fs::remove_dir_all(out);
+        let _ = fs::remove_dir_all(files);
+    }
+
+    #[test]
     fn panel_stream_repeats_the_driver_schedule() {
         let rows = services::panel_records(3_000);
         // Tick 4 (scan) is the first call of the 500 ms driver; six ticks fit in 3 s.

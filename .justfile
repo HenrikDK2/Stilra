@@ -300,6 +300,18 @@ bench-stress *args:
         fi
         # --panel-services serves the panel's buses with its fixture example (mixed run only).
         (( ! services )) || [[ $mode != default || $rounds =~ ^[+]?0+$ ]] || bins+=(--example panel-fixtures)
+        # Fat LTO links peak at several GiB each: size cargo's jobs to available RAM (about 6 GiB per job)
+        # for the shipping profile only. The profile itself is untouched; STILRA_STRESS_BUILD_JOBS overrides.
+        if [[ $STILRA_BENCH_PROFILE == release && -z ${CARGO_BUILD_JOBS-} ]]; then
+            local avail_kib cpus jobs
+            avail_kib=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+            cpus=$(nproc)
+            jobs=${STILRA_STRESS_BUILD_JOBS:-$(( avail_kib / 6291456 ))}
+            (( jobs >= 1 )) || jobs=1
+            (( jobs <= cpus )) || jobs=$cpus
+            export CARGO_BUILD_JOBS=$jobs
+            echo "stress build: $jobs cargo jobs for ${avail_kib} KiB available (fat LTO)"
+        fi
         tools/scripts/dev/run --tee stress-release-build -- cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" "${packages[@]}" "${bins[@]}"
     }
     build_stress "$@"

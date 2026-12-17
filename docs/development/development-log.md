@@ -10,7 +10,7 @@ Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usag
 
 Create archive R3 shows source, size, icon.
 
-Files R1 layout 2 centers confirmations over dimming; dialogs move by heading.
+Files R1 layout 2 centers confirmations; dialogs move by heading.
 
 Files R4 manages shares and share-only accounts through administrator approval on a worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
 
@@ -18,11 +18,11 @@ login/unlock fades: 300/260 ms; disclosures reverse over 100 ms. Dashboard, Task
 
 [Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps greeter's frame.
 
-Files startup marks. Fused stat listing.
+Files startup marks, fused stat listing.
 
 ## Maintenance
 
-Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes to diffs.
+Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM.
 
 Executable lookup, openers typed; D-Bus bounded; release passes share one snapshot.
 
