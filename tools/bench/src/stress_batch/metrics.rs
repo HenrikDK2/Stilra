@@ -52,6 +52,8 @@ const VETO: &[(&str, &str, &str)] = &[
     ("wm", "pss_mib", "wm PSS MiB (worst phase)"),
     ("wm", "pss_steady_mib", "wm PSS MiB (steady median)"),
     ("wm", "rss_steady_mib", "wm RSS MiB (steady median)"),
+    ("wm", "vram_peak_mib", "wm VRAM MiB (peak)"),
+    ("wm", "vram_end_mib", "wm VRAM MiB (end of run)"),
 ];
 
 pub type Metric = (&'static str, &'static str, &'static str);

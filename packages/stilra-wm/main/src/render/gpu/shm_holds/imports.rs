@@ -1,4 +1,5 @@
 //! The udmabuf import of each client buffer, and what bounds them.
+mod candidate;
 mod failed;
 mod seen;
 pub(super) use seen::Seen;
@@ -7,7 +8,6 @@ mod tests;
 
 use super::failure::{Failures, wrap_cause};
 use super::miss::{Miss, UNWRITTEN_RETRY_NS, next_backoff};
-use crate::handlers::Buffer;
 use crate::render::gpu::shm_import::ShmImport;
 use std::collections::HashMap;
 use std::os::fd::AsFd;
@@ -87,24 +87,6 @@ impl<S> Default for Imports<S> {
 }
 
 impl<S: Clone> Imports<S> {
-    /// What a first import of shm buffer `resource` would pin and for whom; None for
-    /// buffers never held. No system call.
-    fn candidate(resource: &WlBuffer) -> Option<(&Buffer, Layout, ClientId)> {
-        let buffer = resource.data::<Buffer>()?;
-        let layout = Layout {
-            offset: buffer.offset as u64,
-            stride: buffer.stride as u64,
-            width: u32::try_from(buffer.w).ok()?,
-            height: u32::try_from(buffer.h).ok()?,
-        };
-
-        if !worth_holding(buffer.ten_bit, layout.width, layout.height) {
-            return None;
-        }
-
-        Some((buffer, layout, resource.client()?.id()))
-    }
-
     /// Whether the commit of `resource` being prepared is expected to be held, so
     /// that no CPU copy starts for it off the loop. Counts the commit as seen.
     pub(super) fn expects(&mut self, resource: &WlBuffer, now: u64) -> bool {
@@ -216,6 +198,7 @@ impl Imports<ShmSource> {
         let buffer = candidate.as_ref().map(|(buffer, ..)| *buffer);
         let keyed = candidate.map(|(_, layout, client)| (layout, client));
 
+        failed::name(buffer, canvas);
         self.import_with(resource.id(), keyed, now, |layout, limit| {
             let buffer = buffer.ok_or((false, Cause::NONE))?;
 

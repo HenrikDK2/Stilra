@@ -45,6 +45,8 @@ impl Composed {
 
         if grown.is_err() {
             canvas.shrink_scanout(index);
+        } else {
+            wm_profile_report::gauges::scanout::grew();
         }
     }
 

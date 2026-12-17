@@ -6,6 +6,8 @@ use std::{
 };
 use stilra_trace::profile::{Snapshot, json_string};
 
+use crate::gauges::clients::{self, Reading};
+
 type Gauges = BTreeMap<(&'static str, u64), [u64; 4]>;
 type Holders = BTreeMap<u64, (Vec<&'static str>, u64)>;
 
@@ -73,12 +75,34 @@ fn surfaces(out: &mut impl Write, holders: &Holders) -> io::Result<()> {
     out.write_all(b"]")
 }
 
+/// Every surface gauge of the capture, numbered by the `memory:Sample` window it was read in.
+fn readings(recording: &Snapshot) -> Vec<Reading> {
+    let mut window = 0;
+    let mut readings = Vec::new();
+
+    for sample in recording.samples() {
+        if sample.name == "memory:Sample" {
+            window += 1;
+        } else if sample.counter && sample.name.starts_with("memory:Surface ") {
+            readings.push(Reading {
+                sample: window,
+                surface: sample.args[1],
+                bytes: sample.args[0],
+            });
+        }
+    }
+
+    readings
+}
+
+/// `client_types` maps a surface id to its client type (app id, else executable).
 pub fn write(
     out: &mut impl Write,
     recording: &Snapshot,
     maps: &ProcessMaps,
     gauges: Option<Window>,
     before_copy: &BeforeCopy,
+    client_types: &BTreeMap<u64, String>,
 ) -> io::Result<()> {
     let latest = latest(recording);
     write!(
@@ -103,6 +127,8 @@ pub fn write(
         kib(&rollup, "Pss_Shmem").unwrap_or(0)
     )?;
     surfaces(out, &holders)?;
+    out.write_all(b",")?;
+    clients::write(out, &clients::peaks(&readings(recording), client_types))?;
     out.write_all(br#","late_heap":"#)?;
     super::process::write_rollup(out, &rollup)?;
     let [kernel, allocator, heap_sites] = super::write_process(out, maps)?;

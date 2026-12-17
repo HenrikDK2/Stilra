@@ -128,6 +128,28 @@ fn optional(out: &mut impl Write, value: Option<u64>) -> io::Result<()> {
     }
 }
 
+/// Surface id to client type: the app id, else the owning executable, else the role.
+pub(super) fn client_types(state: &State) -> std::collections::BTreeMap<u64, String> {
+    state
+        .surfaces
+        .iter()
+        .map(|surface| {
+            let exe = surface
+                .obj
+                .client()
+                .and_then(|client| client.get_data::<Origin>().map(|origin| origin.exe.clone()))
+                .and_then(|exe| exe.rsplit('/').next().map(str::to_owned))
+                .filter(|name| !name.is_empty());
+            let app_id = surface.app_id.clone().filter(|name| !name.is_empty());
+
+            (
+                u64::from(surface.id),
+                app_id.or(exe).unwrap_or_else(|| role(surface)),
+            )
+        })
+        .collect()
+}
+
 /// `surfaces.identity.json`: no titles, only role, app id and owning process.
 pub(super) fn identities(out: &mut impl Write, state: &State) -> io::Result<()> {
     out.write_all(br#"{"surfaces":["#)?;
@@ -225,21 +247,28 @@ pub(super) fn overhead(
         overwritten,
         loop_block_ns
     )?;
-    cpu_sampler(out)?;
+    gauges(out)?;
     opt_switches(out)?;
     writeln!(out, "}}")
 }
 
-/// `,"cpu_sampler":{...}`: whether kernel-mode samples are recorded. `kernel_included` false means
-/// the open was refused (`perf_event_paranoid` > 1 without CAP_PERFMON) or the timer backend runs,
-/// so syscall-heavy threads read low; null means no sampler. Counts only, no sample content.
-fn cpu_sampler(out: &mut impl Write) -> io::Result<()> {
-    let (included, kernel) = profile::cpu_kernel_samples();
-    let included = included.map_or("null", |on| if on { "true" } else { "false" });
-    write!(
-        out,
-        r#","cpu_sampler":{{"kernel_included":{included},"kernel_samples":{kernel}}}"#
-    )
+/// The gauges beside the resource sampler: VRAM from its ring, scanout and shm-route counts,
+/// and the CPU sampler (kernel inclusion, drops and lost samples). Counts only.
+fn gauges(out: &mut impl Write) -> io::Result<()> {
+    use wm_profile_report::gauges::{cpu_sampler, scanout, shm_routes, vram};
+
+    let mut ring = Vec::new();
+    profile::resources::export(&mut ring, 0)?;
+    let samples = vram::parse_samples(&String::from_utf8_lossy(&ring), std::process::id());
+
+    out.write_all(b",")?;
+    vram::write(out, &samples, &[])?;
+    out.write_all(b",")?;
+    scanout::write(out, scanout::read())?;
+    out.write_all(b",")?;
+    shm_routes::write(out, &shm_routes::rows())?;
+    out.write_all(b",")?;
+    cpu_sampler::write(out, profile::cpu_stats().as_ref())
 }
 
 /// `,"opt_switches":[...]`: each `opt!` site entered so far with its state, gate hits and

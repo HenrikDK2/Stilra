@@ -84,6 +84,7 @@ fn dump(
     let rings = profile::ring_bytes();
     let overwritten = pending.overwritten();
     let outputs = output_names(state);
+    let client_types = evidence::client_types(state);
     let app_ids = wm_profile_probe::app_ids::snapshot();
     super::private::create_private_dir(&directory)?;
 
@@ -110,7 +111,14 @@ fn dump(
     });
     let snapshot = Arc::clone(&shared);
     writer.file(directory.join("memory.snapshot.json"), move |out| {
-        evidence::memory_snapshot(out, snapshot.get(), &maps, gauges, &before_copy)
+        evidence::memory_snapshot(
+            out,
+            snapshot.get(),
+            &maps,
+            gauges,
+            &before_copy,
+            &client_types,
+        )
     });
     writer.file(directory.join("wm.wakeups.json"), move |out| {
         profile::write_wakeups(out, "wm", rings)

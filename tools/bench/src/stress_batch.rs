@@ -27,6 +27,7 @@ mod stats;
 mod tables;
 mod tier;
 mod timing;
+mod vram;
 
 use crate::common::json::Json;
 use crate::common::{Result, finish};
