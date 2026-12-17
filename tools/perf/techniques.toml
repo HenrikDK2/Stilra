@@ -10,3 +10,98 @@
 #   switch     opt! switch name, or "none" when not yet implemented
 # Optional: effect (predicted), risk, workload (capture group), notes.
 # Comments are whole lines only; no inline comments.
+
+[[technique]]
+technique = "Dynamic flip deadline: track KMS update duration and adapt commit time after a missed frame"
+source = "https://phoronix.com/news/GNOME-Dynamic-Deadline-Evasion"
+date = "2026-12-17"
+versions = "Mutter 47-48, Linux atomic KMS"
+status = "untested"
+switch = "opt!flip_deadline_adaptive"
+effect = "fewer missed vblanks and less judder at 120 Hz; commit as late as safe"
+risk = "too-late commit causes a full-frame miss; needs a safety margin"
+workload = "120 Hz HDR animation and cursor-move capture"
+notes = "Mutter MR 1620 computes deadline as predicted present time minus vblank duration"
+
+[[technique]]
+technique = "Triple buffering only when GPU is behind, double buffering otherwise"
+source = "https://discourse.ubuntu.com/t/triple-buffering-a-debrief/56314"
+date = "2026-12-17"
+versions = "Mutter 48"
+status = "untested"
+switch = "opt!triple_buffer_on_demand"
+effect = "removes GPU-bound missed vblanks without adding latency in the steady state"
+risk = "one extra frame of latency while active; VRAM for one more scanout image"
+workload = "heavy client plus HDR at 120 Hz"
+notes = "extra scanout image costs VRAM, allocate lazily"
+
+[[technique]]
+technique = "Wait on dma-buf sync_file / OUT_FENCE_PTR fds via epoll (POLLIN, POLLPRI deadline hint) instead of timers"
+source = "https://lkml.iu.edu/2302.3/00184.html"
+date = "2026-12-17"
+versions = "Linux 6.0+ sync_file SET_DEADLINE, atomic OUT_FENCE_PTR"
+status = "untested"
+switch = "opt!fence_epoll_wait"
+effect = "no timer wakeups for fence-to-flip; lower flip latency and fewer wakeups per frame"
+risk = "amdgpu deadline-hint support varies; fall back to timer"
+workload = "idle-with-cursor and 120 Hz video playback"
+notes = "also coalesce page-flip event and libinput fd into one epoll dispatch per frame"
+
+[[technique]]
+technique = "Offload atomic commit to a dedicated thread so the main loop never blocks in the ioctl"
+source = "https://invent.kde.org/plasma/kwin/-/merge_requests/3828"
+date = "2026-12-17"
+versions = "KWin 6.x"
+status = "untested"
+switch = "opt!commit_thread"
+effect = "removes main-loop stalls during slow commits (modeset, HDR metadata change); less judder"
+risk = "extra thread wakeup per frame; ordering and error handling complexity"
+workload = "120 Hz HDR with cursor and window moves"
+
+[[technique]]
+technique = "udmabuf create validation: memfd needs MFD_ALLOW_SEALING + F_SEAL_SHRINK, no F_SEAL_WRITE/F_SEAL_FUTURE_WRITE, offset and size page-aligned, shmem-backed"
+source = "https://sources.debian.org/src/linux/6.18.9-1/drivers/dma-buf/udmabuf.c"
+date = "2026-12-17"
+versions = "Linux 6.1 to 6.18"
+status = "untested"
+switch = "opt!udmabuf_precheck"
+effect = "turns EINVAL failures into a clean fallback, or a fix by sealing and rounding size up; enables zero-copy SHM"
+risk = "client-owned wl_shm pools are not sealed by clients; sealing from the compositor side may be refused or need F_SEAL_SHRINK added by us, and pool size must be page-rounded"
+workload = "SHM-heavy clients (terminal, browser software path)"
+notes = "EBADFD means not shmem-backed, EINVAL means seals or alignment. Log which check fails."
+
+[[technique]]
+technique = "wl_shm zero-copy: udmabuf plus Vulkan dma-buf import, instead of staging copy"
+source = "https://planet.kde.org/xavers-blog-2026-05-06-making-wl_shm-fast/"
+date = "2026-05-06"
+versions = "KWin 6.7-era, Vulkan dma-buf import"
+status = "untested"
+switch = "opt!shm_udmabuf_import"
+effect = "removes one CPU copy and staging buffer per SHM damage upload"
+risk = "udmabuf pages are system memory, GPU reads over PCIe each frame; cache per pool"
+workload = "SHM-heavy clients, large damage"
+notes = "VK_EXT_external_memory_host on an fd-backed pointer is blocked on AMD (wlroots MR 3705 hits ERROR_INVALID_EXTERNAL_HANDLE), so udmabuf is the viable route"
+
+[[technique]]
+technique = "Per-thread trace rings in reserved address space with lazy commit and commit-pointer snapshots"
+source = "https://kernel.org/doc/html/latest/trace/ring-buffer-map.html"
+date = "2026-12-17"
+versions = "Linux tracefs ring-buffer design; mmap MAP_NORESERVE"
+status = "untested"
+switch = "opt!trace_ring_lazy"
+effect = "near-zero resident memory when idle; no writer blocking during snapshot"
+risk = "torn reads at wrap; readers must validate sequence numbers; mapped buffers cannot be resized"
+workload = "idle and long-running session RSS capture"
+notes = "size each ring a power of two, mmap PROT_READ|WRITE with MAP_NORESERVE so pages commit on first write, optional MADV_DONTNEED after snapshot; snapshot copies up to the committed index per ring"
+
+[[technique]]
+technique = "Release scanout and imported-buffer VRAM: dedicated allocations only where driver wants them, drop unused modifier images, free old swapchain images promptly"
+source = "https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_image_drm_format_modifier.html"
+date = "2026-12-17"
+versions = "Vulkan 1.3, Mesa RADV"
+status = "untested"
+switch = "opt!vram_trim_imports"
+effect = "lower VRAM for imported client images and scanout; unmeasured"
+risk = "re-import cost on buffer reuse; scanout needs a DCC-free linear or compatible modifier"
+workload = "many-window VRAM capture"
+notes = "search found no quantified source, treat as hypothesis. Cache imports by dma-buf inode and evict on client buffer destroy"
