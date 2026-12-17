@@ -125,6 +125,8 @@ jobs:
         with:
           rust: 'true'
           nextest: 'true'
+          # The encrypted ZIP tests need a trusted /usr/bin/bsdtar (ci.yml gets it from the Nix dev shell).
+          apt: libarchive-tools
           cache: dev
           save: 'miss'
       - name: Test the affected crates
