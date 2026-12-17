@@ -4,13 +4,11 @@
 
 Choose the model per agent from the task, workers included. Pass the family alias, never a pinned ID or version; never leave it unset.
 
-- `haiku`: automation and mechanical work: scripts, routine checks, formatting, renames, documentation and instruction edits.
-- `sonnet`: everyday work: bug fixes (including finding their cause), small features, well-scoped changes.
-- `opus`: only clearly hard work: cross-component redesigns, architecture, full audits, and bugs a `sonnet` attempt failed to fix.
+- `haiku`: mechanical edits (renames, formatting, reruns, result collection); the brief spells out the exact edit.
+- `sonnet`: everyday work: bug fixes (including finding their cause), small features, build config, measurement, CI and doc work.
+- `opus`: only design, cross-component or architecture work, and research reports.
 
 Pick the lowest level that can do the task. When unsure, use `sonnet`.
-
-Mechanical reruns and result collection use `haiku`, the cheapest model.
 
 ## Claude cloud sessions
 
