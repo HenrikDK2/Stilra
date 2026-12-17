@@ -41,4 +41,6 @@ Require passing checks and approvals on latest revision. Merge by merge commit. 
 
 [Agent VM](../../.github/workflows/agent-vm.yml) runs manually or on `staging` pushes. It verifies desktop behavior, packages, Vulkan and NixOS sessions. The [stress VM](testing.md) (branch stress, [hidden windows](hidden-workspaces.md), memory) is not in CI.
 
+[Hardening checks](hardening.md): fuzzing, sanitizers, advisories.
+
 Track subprocess-executing tests to avoid parallel `ETXTBSY` failures.

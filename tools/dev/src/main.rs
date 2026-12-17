@@ -5,6 +5,7 @@
 //! Shared helpers live in `common`. Exit code 0 is success; a failing command prints to stderr.
 
 mod checks;
+mod harden;
 mod memo;
 mod ops;
 mod scripts;
@@ -17,6 +18,7 @@ pub use stilra_tool_common::Command;
 
 const GROUPS: &[&[Command]] = &[
     checks::COMMANDS,
+    harden::COMMANDS,
     ops::COMMANDS,
     scripts::COMMANDS,
     tables::COMMANDS,

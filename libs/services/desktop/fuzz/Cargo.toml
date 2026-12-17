@@ -1,0 +1,22 @@
+[package]
+name = "stilra-desktop-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+stilra-desktop = { path = ".." }
+
+[[bin]]
+name = "desktop_metadata"
+path = "fuzz_targets/desktop_metadata.rs"
+test = false
+doc = false
+bench = false
+
+# Standalone: the fuzz crate is not a member of the repository workspace.
+[workspace]

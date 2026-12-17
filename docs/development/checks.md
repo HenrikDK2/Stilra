@@ -31,7 +31,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment.
 Logs `.target/logs/`, `tool ci-summary`. See [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
 
-[Testing](testing.md) covers journeys, hardware.
+[Testing](testing.md) covers journeys, hardware; [hardening](hardening.md) fuzzing.
 
 Agent VM tests Files addresses, discovery, mounts.
 Network journeys capture breadcrumbs, errors, cancellation. DE reliability covers desktop changes (journeys, UI, portal picker), Polkit, panel history,

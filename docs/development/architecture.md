@@ -11,17 +11,17 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 | `tools/` | Development commands, benchmarks and launchers |
 | `tools/scripts/`, `nix/`, `.claude/hooks/` | Wrappers, packaging, system integration, agent hooks |
 
-`packages/stilra-wm/main` connects clients, devices and services; `wm-*` crates split subsystems. Rendering uses Vulkan; lavapipe covers software rendering. Locate owners with `just layout WORD` or the [source map](../reference/source-map.md).
+`packages/stilra-wm/main` connects clients, devices and services; `wm-*` crates split subsystems. Rendering uses Vulkan; lavapipe covers software. Locate owners with `just layout WORD` or the [source map](../reference/source-map.md).
 
 ## Contracts
 
 Packages depend on their component and libraries; libraries use their own or lower layers; tools depend only on tools. The [crate check](../../tools/dev/src/checks/crates.rs) defines tiers and test exceptions.
 
-Confine unsafe access to `sys*` wrappers. Use `stilra-log` for operators. Never copy code between components. Gate overrides and virtual clocks behind test switches; exclude them from releases.
+Confine unsafe to `sys*` wrappers. Use `stilra-log` for operators. Never copy code across components. Gate overrides and virtual clocks behind test switches; exclude from releases. Fuzz crates stay standalone ([hardening](hardening.md)).
 
 Test harnesses reuse `stilra-test` for children. `stilra-trace` benches. `stilra-sys` serves identities, bench counters, env writes, lockscreen, compositor `CAP_SYS_NICE`, `user_paths`.
 
-Reuse implementations. Record reasons and verdicts in the [dependency register](../../tools/scripts/checks/baselines/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates need proof own code cannot be faster. Profiles name packages.
+Reuse implementations; record verdicts in the [dependency register](../../tools/scripts/checks/baselines/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates need proof own code cannot be faster. Profiles name packages.
 
 Store preferences in [configuration](../usage/configuration.md) or Home Manager; credentials and temporary state stay with their service.
 

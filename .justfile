@@ -227,6 +227,22 @@ ledger-status *args:
     @cargo build --quiet --locked -p stilra-bench
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" ledger-status "$@"
 
+# Harden workflow: cargo-fuzz one target on the pinned toolchain (`just fuzz` lists targets, `all` runs each). Crashes stay in .target/harden/fuzz/NAME/crashes.
+fuzz *args:
+    @cargo run -q --locked -p stilra-dev -- fuzz {{args}}
+
+# Harden workflow: ASan test run of CRATE when the toolchain ships the runtime, else Miri on its `unsafe` modules; exit 3 when neither exists.
+sanitize crate:
+    @cargo run -q --locked -p stilra-dev -- sanitize {{crate}}
+
+# Harden workflow: cargo-deny advisories, licenses and bans from deny.toml; nonzero on unignored findings. `--db DIR` uses an offline advisory-db snapshot, `--json OUT` keeps diagnostics.
+advisories *args:
+    @cargo run -q --locked -p stilra-dev -- advisories {{args}}
+
+# Harden workflow: merge fuzz crash dirs, sanitizer logs, cargo-deny JSON, nextest JUnit or CI logs and audit files into one findings table. `just harden-ledger OUT.md [INPUT...]`.
+harden-ledger *args:
+    @cargo run -q --locked -p stilra-dev -- harden-ledger {{args}}
+
 # Stress a branch or commit in isolation; keep repeated captures, logs and a ZIP. `--lane NAME` reuses one
 # persistent worktree and target across commits; `--profile bench-fast` (default release) builds incrementally for iteration.
 [positional-arguments]

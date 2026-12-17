@@ -1,0 +1,22 @@
+[package]
+name = "stilra-image-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+stilra-image = { path = "..", features = ["svg"] }
+
+[[bin]]
+name = "image_decode"
+path = "fuzz_targets/image_decode.rs"
+test = false
+doc = false
+bench = false
+
+# Standalone: the fuzz crate is not a member of the repository workspace.
+[workspace]

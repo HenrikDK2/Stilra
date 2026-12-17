@@ -50,7 +50,7 @@ Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
 Upload profiles keep mixed routes. Settings defer MCP schemas.
 
-Profile tools read Nix wrappers; dumps sum smaps. HDR copies gauged.
+Harden tooling: fuzz targets, cargo-deny, sanitizers ([hardening](hardening.md)).
 
 ## CI performance
 

@@ -1,0 +1,26 @@
+# cargo-deny policy for `just advisories`. Ignoring an advisory needs owner approval: report instead.
+# Workspace crates have no license field and inherit path dependencies as wildcards;
+# `stilra-dev advisories` (tools/dev/src/harden/advisories.rs) drops exactly those diagnostics for workspace members.
+[graph]
+all-features = true
+
+[advisories]
+db-path = "~/.cargo/advisory-dbs"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "deny"
+unmaintained = "workspace"
+ignore = []
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-3-Clause", "Zlib", "Unicode-3.0"]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
