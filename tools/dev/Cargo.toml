@@ -19,3 +19,14 @@ workspace = true
 [[bin]]
 name = "stilra-dev"
 path = "src/main.rs"
+
+# Stand-ins for `cloud-packages` and setup's phase commands in the cloud script tests.
+[[bin]]
+name = "dev-fixture-packages"
+path = "tests/fixtures/packages_check.rs"
+test = false
+
+[[bin]]
+name = "dev-fixture-phase"
+path = "tests/fixtures/cloud_phase.rs"
+test = false

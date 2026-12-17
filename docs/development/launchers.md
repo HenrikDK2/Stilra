@@ -20,6 +20,8 @@ Canonical worktree paths isolate caches; aliases share them. Explicit targets st
 
 `seed-target` records revisions and retries incomplete preparation. It skips busy caches, primary checkouts and private targets. Rerun directly if the shell hook misses it.
 
+The cloud scripts (`cloud-env`, `cloud-setup`, `doctor`, `agent-guest` and siblings) wrap `stilra-dev` subcommands. `seed-target` builds `stilra-launch` outside the worktree target.
+
 Native ZIP tests require trusted root-owned `bsdtar` for encryption and PATH for extraction. On non-Nix Debian 13 amd64, `tools/scripts/dev/dev tools/scripts/dev/agent-guest zip` downloads dependencies and tests passwords in offline QEMU without host root or KVM.
 
 ## Sandbox dependencies

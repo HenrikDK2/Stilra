@@ -1,0 +1,101 @@
+//! `shallow-share [DIR]`: share a shallow clone's boundary with the current linked worktree.
+//!
+//! Nix reads a worktree through its private gitdir (`.git/worktrees/<name>`), which has no
+//! `shallow` file, so flake evaluation walks past the boundary and fails with "missing git
+//! object". Copy the common `shallow` file there. Full clones and plain checkouts are untouched.
+//! The dev wrapper runs it before preparing the environment. Always exits 0.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+fn git_path(dir: &str, args: &[&str]) -> Option<PathBuf> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .ok()?;
+    let text = String::from_utf8(output.stdout).ok()?;
+
+    output
+        .status
+        .success()
+        .then(|| PathBuf::from(text.trim_end_matches('\n')))
+}
+
+fn share(dir: &str) -> Option<()> {
+    let gitdir = git_path(dir, &["rev-parse", "--absolute-git-dir"])?;
+    let common = git_path(
+        dir,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    let shallow = common.join("shallow");
+
+    if gitdir == common || !shallow.is_file() {
+        return None;
+    }
+
+    let target: &Path = &gitdir.join("shallow");
+
+    if std::fs::read(target).ok() != std::fs::read(&shallow).ok() {
+        std::fs::copy(&shallow, target).ok()?;
+    }
+
+    Some(())
+}
+
+pub fn run(args: &[String]) -> ExitCode {
+    let _ = share(args.first().map_or(".", String::as_str));
+    ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::testing::TempDir;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{args:?}");
+    }
+
+    #[test]
+    fn a_linked_worktree_receives_the_common_shallow_file() {
+        let temp = TempDir::new("shallow-share");
+        let main = temp.join("main");
+        std::fs::create_dir(&main).unwrap();
+        git(&main, &["init", "-q"]);
+        git(&main, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        let tree = temp.join("tree");
+        git(
+            &main,
+            &["worktree", "add", "-q", "--detach", tree.to_str().unwrap()],
+        );
+        let head = String::from_utf8(
+            Command::new("git")
+                .arg("-C")
+                .arg(&main)
+                .args(["rev-parse", "HEAD"])
+                .output()
+                .unwrap()
+                .stdout,
+        )
+        .unwrap();
+        std::fs::write(main.join(".git/shallow"), &head).unwrap();
+
+        share(tree.to_str().unwrap()).unwrap();
+        let private =
+            git_path(tree.to_str().unwrap(), &["rev-parse", "--absolute-git-dir"]).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(private.join("shallow")).unwrap(),
+            head
+        );
+        assert!(share(main.to_str().unwrap()).is_none());
+    }
+}

@@ -42,7 +42,7 @@ Network journeys capture breadcrumbs, errors, cancellation. DE reliability cover
 
 [Documentation checks](documentation.md#update-and-review) include uncommitted changes.
 [Agent policy](../../.github/workflows/agent-policy.yml) uses pinned `just`.
-Claude Code hooks: `stilra-dev hook-*`. [Context](context.md) selects guidance.
+Claude hooks and cloud scripts are `stilra-dev` commands. [Context](context.md) selects guidance.
 
 ## Build profile
 

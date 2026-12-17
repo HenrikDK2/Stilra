@@ -1,34 +1,14 @@
-# Sourced by dev and cloud-setup in native cloud build environments.
+#!/usr/bin/env bash
+# Source (or `eval "$(cloud-env)"`) in native cloud build environments: stilra-dev prints the exports.
+# Bootstrap: put the cloud Rust toolchain on PATH for the stilra-dev build; its output is the full set.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
-if [[ -n ${STILRA_CLOUD_CACHE:-} && $STILRA_CLOUD_CACHE != /* ]]; then
-    echo 'STILRA_CLOUD_CACHE must be absolute' >&2
-    exit 1
-fi
-tools=${STILRA_CLOUD_TOOLS:-/workspace/.stilra-tools}
-if [[ -x $tools/cargo/bin/rustup ]]; then
-    export CARGO_HOME="${CARGO_HOME:-$tools/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$tools/rustup}"
-    export PATH="$tools/cargo/bin:$PATH"
-fi
-RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/nix/rust-toolchain.toml")
-export RUSTUP_TOOLCHAIN
-just_version=1.59.0
-just_root=${STILRA_CLOUD_CACHE:-$root/.target/cloud}/just-$just_version
-export PATH="$just_root/bin:$PATH:$root/tools/scripts/dev"
-if native=$("$root/tools/scripts/dev/cloud-packages" native --check); then
-    export PATH="$native/usr/bin:$PATH"
-    export LD_LIBRARY_PATH="$native/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    icd=$native/usr/share/vulkan/icd.d/lvp_icd.json
-    if [[ :${VK_ADD_DRIVER_FILES:-}: != *":$icd:"* ]]; then
-        export VK_ADD_DRIVER_FILES="${VK_ADD_DRIVER_FILES:+$VK_ADD_DRIVER_FILES:}$icd"
-    fi
-fi
-# Keep final executables local. Cargo fingerprints handle features and flags.
-if [[ -n ${STILRA_CLOUD_CACHE:-} && -z ${CARGO_BUILD_BUILD_DIR:-}${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-}${WM_COLD_TARGET:-} ]]; then
-    # Keep the canonical worktree identity: Cargo can reuse path-embedded artifacts
-    # across checkouts with matching source timestamps, even with separate final targets.
-    key=$( { uname -m; sha256sum "$root"/{nix/rust-toolchain.toml,Cargo.lock,.cargo/config.toml,tools/scripts/dev/mold-linker}; } |
-        sha256sum | cut -c1-20)
-    export CARGO_BUILD_BUILD_DIR="$STILRA_CLOUD_CACHE/build-$key"
-fi
-# Link with mold when the native package set provides it; CI and release builds keep cc otherwise.
-if command -v mold >/dev/null; then export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=mold-linker; fi
+stilra_cloud_exports=$(
+  tools=${STILRA_CLOUD_TOOLS:-/workspace/.stilra-tools}
+  if [[ -x $tools/cargo/bin/rustup ]]; then
+    export CARGO_HOME="${CARGO_HOME:-$tools/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$tools/rustup}" PATH="$tools/cargo/bin:$PATH"
+  fi
+  RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/nix/rust-toolchain.toml") && export RUSTUP_TOOLCHAIN
+  cd "$root" && exec "$root/tools/scripts/dev/stilra-dev" cloud-env --exports
+)
+eval "$stilra_cloud_exports"
+unset stilra_cloud_exports

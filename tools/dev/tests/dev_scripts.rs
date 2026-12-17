@@ -30,7 +30,8 @@ fn build_dir(dir: &Path, settings: &[(&str, &str)]) -> String {
         ])
         .current_dir(dir)
         .env("STILRA_CLOUD_CACHE", dir.join("cache with spaces"))
-        .env("STILRA_CLOUD_TOOLS", dir.join("tools"));
+        .env("STILRA_CLOUD_TOOLS", dir.join("tools"))
+        .env("STILRA_DEV_BIN", env!("CARGO_BIN_EXE_stilra-dev"));
 
     for name in [
         "CARGO_TARGET_DIR",
@@ -59,7 +60,7 @@ fn cloud_cache_tracks_inputs_and_respects_private_builds() {
     fs::create_dir_all(dir.join("nix")).unwrap();
     fs::create_dir_all(dir.join(".cargo")).unwrap();
 
-    for name in ["cloud-env", "mold-linker"] {
+    for name in ["cloud-env", "mold-linker", "stilra-dev"] {
         let from = root().join("tools/scripts/dev").join(name);
         fs::copy(from, dir.join("tools/scripts/dev").join(name)).unwrap();
     }

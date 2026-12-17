@@ -1,20 +1,64 @@
 //! Ports of the former shell tools under `tools/scripts/dev`.
 
+mod agent_guest;
+mod cloud_env;
+mod cloud_packages;
+mod cloud_setup;
+mod doctor;
+mod env_util;
 mod fmt_check;
+mod guest_image;
 mod nix_out;
 mod prepush;
 mod prepush_hook;
 mod q;
 mod tty_check;
+mod shallow_share;
+mod shared_cache;
 mod wait;
 mod wait_for;
 
 use crate::Command;
 
 /// Commands that run in the caller's directory instead of the repository root.
-pub const KEEP_CWD: &[&str] = &["q", "wait-for"];
+pub const KEEP_CWD: &[&str] = &["q", "wait-for", "shallow-share"];
 
 pub const COMMANDS: &[Command] = &[
+    Command {
+        name: "cloud-env",
+        help: "[--exports]: shell exports for native cloud builds (eval the output)",
+        run: cloud_env::run,
+    },
+    Command {
+        name: "shared-cache",
+        help: "--exports: sccache, ruff cache and parallelism exports for the dev wrapper",
+        run: shared_cache::run,
+    },
+    Command {
+        name: "shallow-share",
+        help: "[DIR]: share a shallow clone's boundary with a linked worktree",
+        run: shallow_share::run,
+    },
+    Command {
+        name: "cloud-packages",
+        help: "native|guest [--check]: private Debian 13 amd64 tools; prints the install path",
+        run: cloud_packages::run,
+    },
+    Command {
+        name: "doctor",
+        help: "[docs|journey|nix]: offline readiness check",
+        run: doctor::run,
+    },
+    Command {
+        name: "cloud-setup",
+        help: "warm a cloud container: fetch, build, test binaries, Nix outputs",
+        run: cloud_setup::run,
+    },
+    Command {
+        name: "agent-guest",
+        help: "shm|zip: focused tests in an offline QEMU guest",
+        run: agent_guest::run,
+    },
     Command {
         name: "q",
         help: "[-s] CMD...: run CMD, log all output, print a bounded view",

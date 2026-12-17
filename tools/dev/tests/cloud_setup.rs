@@ -1,5 +1,6 @@
 //! Actual Cargo freshness after isolated execution of the cloud setup script; no Nix or network.
 
+#[path = "../../launch/tests/launch_case/mod.rs"]
 mod launch_case;
 
 use launch_case::{LaunchCase, find_named, mtime_ns};
@@ -55,6 +56,10 @@ impl SetupCase {
                     .display()
                     .to_string(),
             ),
+            (
+                "STILRA_DEV_BIN",
+                env!("CARGO_BIN_EXE_stilra-dev").to_string(),
+            ),
             ("PATH", format!("{}:{path}", case.path("bin").display())),
         ] {
             env.push((name.into(), value));
@@ -78,11 +83,13 @@ impl SetupCase {
             "tools/scripts/dev/cloud-nix-prep",
         ] {
             let target = case.write(relative, "");
-            fs::copy(env!("CARGO_BIN_EXE_launch-fixture-phase"), &target).unwrap();
+            fs::copy(env!("CARGO_BIN_EXE_dev-fixture-phase"), &target).unwrap();
             fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
         }
-        let setup = case.path("tools/scripts/dev/cloud-setup");
-        fs::copy(here.join("../scripts/dev/cloud-setup"), &setup).unwrap();
+        for name in ["cloud-setup", "stilra-dev"] {
+            let target = case.path("tools/scripts/dev").join(name);
+            fs::copy(here.join("../scripts/dev").join(name), target).unwrap();
+        }
         let stamp = case.path(".target/dev-env/mtimes.stamp");
         let mut this = Self {
             case,
