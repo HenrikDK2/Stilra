@@ -34,8 +34,6 @@ pub const WM_PORTAL: &str = "org.freedesktop.impl.portal.desktop.wm";
 pub const FILES_PORTAL: &str = "org.freedesktop.impl.portal.desktop.files";
 pub const OBJECT: &str = "/org/freedesktop/portal/desktop";
 const DBUS: &str = "org.freedesktop.DBus";
-/// Virtual time one wait may advance before the case fails, as [`Journey::until`].
-const WAIT_LIMIT: Duration = Duration::from_secs(4);
 /// One output refresh at the harness default of 120 Hz.
 const FRAME: Duration = Duration::from_nanos(1_000_000_000 / 120);
 
@@ -254,7 +252,8 @@ impl Desk {
     }
 
     /// Serves the compositor and the bus until `ready` holds (inbox read before each
-    /// check). Fails after [`WAIT_LIMIT`] of virtual time or when a backend exits.
+    /// check). Fails after the wait limit of virtual time ([`crate::limits::wait`]) or
+    /// when a backend exits.
     pub fn until(
         &mut self,
         journey: &mut Journey,
@@ -265,7 +264,7 @@ impl Desk {
         poll.watch(journey.wakeups(), 1)
             .expect("watch the compositor");
         poll.watch(self.bus.as_fd(), 2).expect("watch the bus");
-        let mut waited = Duration::ZERO;
+        let (mut waited, limit) = (Duration::ZERO, crate::limits::wait());
         journey.advance(Duration::ZERO);
 
         loop {
@@ -283,11 +282,11 @@ impl Desk {
                 panic!("waiting for {what}: backend exited: {}", backend.report());
             }
 
-            if waited > WAIT_LIMIT {
+            if waited > limit {
                 let reports: Vec<_> = self.backends.iter_mut().map(Backend::report).collect();
                 let shot = journey.shot("timeout");
                 panic!(
-                    "waiting for {what}: timed out after {WAIT_LIMIT:?}; last frame {}\n{}",
+                    "waiting for {what}: timed out after {limit:?}; last frame {}\n{}",
                     shot.display(),
                     reports.join("\n")
                 );

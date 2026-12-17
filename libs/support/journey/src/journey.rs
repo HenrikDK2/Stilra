@@ -17,11 +17,10 @@ use std::{
 use stilra_sys::event::wait_readable;
 use wm::testing::{Control, Fixture, Input, LayerInfo};
 
-/// Virtual time of quiet frames (no wakeup, no app CPU time) a single wait may
-/// advance before the case fails. Counted in steps, not wall time, so load does not
-/// fail a wait on a starved app; the case watchdog catches a wait that never goes
-/// quiet.
-const WAIT_LIMIT: Duration = Duration::from_secs(4);
+// A wait fails after the wait limit of quiet frames (no wakeup, no app CPU time),
+// `crate::limits::wait`. Counted in steps, not wall time, so load does not fail a wait
+// on a starved app; the case watchdog catches a wait that never goes quiet.
+use crate::limits::wait as wait_limit;
 
 /// Boot settings for one case.
 pub struct Options {
@@ -209,9 +208,11 @@ impl Journey {
     /// overtake work in flight however slow the machine. Fails after [`WAIT_LIMIT`]
     /// worth of quiet frames (no wakeup and no app CPU time: a starved app under load
     /// does not use up the budget), after three times that in all (frames held for a
-    /// working app count too), or when an app exits while waited on.
+    /// working app count too), or when an app exits while waited on. Limits scale with
+    /// `STILRA_JOURNEY_TIMEOUT_SCALE` ([`crate::limits`]).
     pub fn until(&mut self, what: &str, mut ready: impl FnMut(&mut Self) -> bool) {
         let (mut waited, mut total) = (Duration::ZERO, Duration::ZERO);
+        let limit = wait_limit();
         self.fixture.advance(Duration::ZERO);
 
         while !ready(self) {
@@ -227,7 +228,7 @@ impl Journey {
                 );
             }
 
-            if waited > WAIT_LIMIT || total > 3 * WAIT_LIMIT {
+            if waited > limit || total > 3 * limit {
                 let apps: Vec<_> = self.apps.iter_mut().map(App::report).collect();
                 let frame = self.fixture.frame();
                 let shot = self.shot_frame("timeout", &frame);

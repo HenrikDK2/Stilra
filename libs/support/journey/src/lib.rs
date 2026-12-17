@@ -38,6 +38,7 @@ pub mod hdr;
 pub mod icon_theme;
 mod input;
 mod journey;
+mod limits;
 pub mod lockgreet;
 pub mod notify;
 pub mod panel;
@@ -54,9 +55,6 @@ pub use journey::{Journey, Options};
 pub use stilra_test::needs;
 pub use wm::testing::Codes;
 pub use wm::testing::{AnimationState, Control, Fixture, Input, LayerInfo, WindowInfo};
-
-/// Watchdog for a whole case: waits fail on their own well before it.
-const CASE_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Runs `case` against a freshly booted compositor in this process's private
 /// case environment. Case wall time is nextest's per-test duration. Start processes
@@ -88,7 +86,7 @@ pub fn run_with_env(
     let Some(root) = env::ensure(meta.name, environment) else {
         return;
     };
-    let _watchdog = stilra_test::Watchdog::start(meta.name, CASE_LIMIT);
+    let _watchdog = stilra_test::Watchdog::start(meta.name, limits::case());
     let mut journey = Journey::boot(meta, root, options);
     case(&mut journey);
 }

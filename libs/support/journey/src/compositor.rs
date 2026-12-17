@@ -45,8 +45,6 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 const SETTLE_LIMIT: usize = 1_000;
 /// One frame at the harness's default 120 Hz: the clock step of an idle wait.
 const FRAME: Duration = Duration::from_nanos(1_000_000_000 / 120);
-/// Virtual time one wait may advance before the case fails (as `Journey::until`).
-const WAIT_LIMIT: Duration = Duration::from_secs(4);
 
 /// One xdg toplevel painted with [`pattern`] pixels.
 pub struct Painter {
@@ -142,22 +140,22 @@ impl Painter {
 
     /// Serves compositor and painter until `ready` holds. While a compositor wakeup
     /// is pending (a worker thread finished) the clock stays frozen; when none comes
-    /// within one frame of real time the clock advances one frame. Fails after 4 s
-    /// of virtual time.
+    /// within one frame of real time the clock advances one frame. Fails after the
+    /// wait limit of virtual time ([`crate::limits::wait`]).
     pub fn until(
         &mut self,
         journey: &mut Journey,
         what: &str,
         mut ready: impl FnMut(&mut Journey, &Self) -> bool,
     ) {
-        let mut waited = Duration::ZERO;
+        let (mut waited, limit) = (Duration::ZERO, crate::limits::wait());
         self.settle(journey);
 
         while !ready(journey, self) {
-            if waited > WAIT_LIMIT {
+            if waited > limit {
                 let shot = journey.shot("timeout");
                 panic!(
-                    "waiting for {what}: timed out after {WAIT_LIMIT:?}; last frame {}",
+                    "waiting for {what}: timed out after {limit:?}; last frame {}",
                     shot.display()
                 );
             }

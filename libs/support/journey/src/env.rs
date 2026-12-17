@@ -45,6 +45,7 @@ const KEEP: &[&str] = &[
     "RUST_LOG",
     "CARGO_TARGET_DIR",
     "USER",
+    crate::limits::SCALE,
     "LOGNAME",
 ];
 /// Kept by prefix: cargo and nextest describe the running test through these.
