@@ -94,10 +94,8 @@ pub fn temp(dir: &Path, prefix: &str) -> std::io::Result<(PathBuf, File)> {
 pub fn run_command(root: &Path, env: &Env, command: &[String]) -> u8 {
     let cargo = command[0] == "cargo";
     let sub = command.get(1).map_or("", String::as_str);
-    if cargo {
-        if super::dev_guard::unknown_packages(&command[1..]) {
-            return 2;
-        }
+    if cargo && super::dev_guard::unknown_packages(&command[1..]) {
+        return 2;
     }
     if cargo && sub == "nextest" && command.get(2).is_some_and(|arg| arg == "run") {
         return tee(env, command);

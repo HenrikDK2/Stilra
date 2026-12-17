@@ -26,7 +26,7 @@ Before edits or scope changes run `just agent-context ROLE --list PATH...`. Read
 
 Follow [vision](../vision.md), [style](../development/coding-style.md) and contracts. Consolidate checks into journeys. [Share common code](../development/coding-style.md#code-and-ownership) in `libs/`, [new UI from first use](../development/design.md#desktop-consistency).
 
-Agents run no full suites; staging [CI](../development/checks.md) tests everything, never await it. Before push, run `cargo fmt`, `cargo check --all-targets` on touched crates, `just affected [PATH...]` on touched paths, `just check-docs` for docs, and for optimizations `just opt-verify <changed paths>`, reported "unmeasured" (measurement is a separate haiku session per workload group). Never run `just verdict`, `just gate`, `just check`, `just full` or baseline comparisons. `just stress` only for performance evidence. Never chase unrelated test failures. Never weaken checks or raise baselines.
+Agents run no full suites; staging [CI](../development/checks.md) tests everything, never await it. Before push, follow the [pre-push checks](WORKER.md#pre-push). Never chase unrelated test failures. Never weaken checks or raise baselines.
 
 Update [documentation](../development/documentation.md). Max 300 code lines per file; split by concern.
 

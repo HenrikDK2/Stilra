@@ -98,16 +98,15 @@ fn same_stamps(root: &Path, items: &[(String, Stamp)]) -> bool {
     let size = items.len().div_ceil(workers).max(1);
 
     std::thread::scope(|scope| {
-        let handles: Vec<_> = items
-            .chunks(size)
-            .map(|chunk| {
-                scope.spawn(move || {
-                    chunk
-                        .iter()
-                        .all(|(path, stamp)| stamp_of(&root.join(path)) == Some(*stamp))
-                })
-            })
-            .collect();
+        // Spawn every worker before joining the first.
+        let mut handles = Vec::new();
+        for chunk in items.chunks(size) {
+            handles.push(scope.spawn(move || {
+                chunk
+                    .iter()
+                    .all(|(path, stamp)| stamp_of(&root.join(path)) == Some(*stamp))
+            }));
+        }
 
         handles.into_iter().all(|h| h.join().unwrap_or(false))
     })

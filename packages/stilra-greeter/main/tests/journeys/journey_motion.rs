@@ -44,7 +44,7 @@ fn commits(journey: &mut Journey, greeter: usize) -> usize {
 }
 
 const WALLPAPER: &[u8] =
-    include_bytes!("../../../../libs/toolkit/image/tests/images/2x2-baseline.jpg");
+    include_bytes!("../../../../../libs/toolkit/image/tests/images/2x2-baseline.jpg");
 
 fn run(animations: &str, wallpaper: bool, check: impl FnOnce(&mut Journey, usize)) {
     let options = Options {
