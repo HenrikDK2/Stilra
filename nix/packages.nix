@@ -39,7 +39,7 @@ let
     "stilra-wm" "stilra-wallpaper" "stilra-portal" "stilra-panel" "stilra-lock" "stilra-osd"
     "stilra-polkit" "stilra-greeter" "stilra-files" "stilra-samba-admin" "stilra-share-guard"
     "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager" "stilra-seek"
-    "stilra-profile" "stilra-notifications-daemon"
+    "stilra-profile" "stilra-notifications-daemon" "stilra-zerotier-import"
   ];
   # Attributes shared by the dependency layer and every component, so Cargo's
   # fingerprints (profile, flags, toolchain, native inputs) agree and dependency
@@ -376,6 +376,12 @@ let
     }
   ) {};
 
+  # Offline ZeroTier member directory importer for the panel module; std only.
+  stilra-zerotier-import = component {
+    pname = "stilra-zerotier-import";
+    crates = [ "stilra-zerotier-import" ];
+  };
+
   screenshot = component { pname = "stilra-screenshot"; crates = [ "stilra-screenshot" ]; };
 
   image-viewer = component {
@@ -442,7 +448,7 @@ let
 in {
   inherit rust libraries buildInputs appImageReaders;
   packages = components // {
-    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin stilra-share-guard;
+    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin stilra-share-guard stilra-zerotier-import;
     default = desktop;
   };
 }

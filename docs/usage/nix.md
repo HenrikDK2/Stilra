@@ -20,12 +20,12 @@ The modules use your package set. Allow Stilra's [noncommercial packages](../../
     "stilra-panel" "stilra-notifications" "stilra-lock" "stilra-osd" "stilra-files"
     "stilra-polkit" "desktop" "stilra-greeter" "stilra-screenshot"
     "stilra-image-viewer" "stilra-task-manager" "stilra-samba-admin"
-    "stilra-share-guard"
+    "stilra-share-guard" "stilra-zerotier-import"
   ];
 }
 ```
 
-With Home Manager's `useGlobalPkgs`, put this in the NixOS configuration.
+With Home Manager's `useGlobalPkgs`, put this in NixOS configuration.
 
 ## NixOS
 

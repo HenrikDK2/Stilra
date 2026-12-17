@@ -297,7 +297,6 @@ jobs:
         run: |
           python3 nix/tests/audited_hashes_test.py
           python3 nix/tests/package_source_timing_test.py
-          python3 -m unittest nix.tests.zerotier_import_test
           mkdir -p "$RUNNER_TEMP/nix-walk"
           python3 nix/tests/package-source.py --identity-report "$RUNNER_TEMP/nix-walk/identities.json"
       - name: Verify memory profiling contracts

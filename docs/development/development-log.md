@@ -34,9 +34,9 @@ Properties reuses app data. Panel tracks Bluetooth owners, trims heap.
 
 [Trusted networks](../usage/samba.md#trusted-networks) pin router keys.
 
-ZeroTier clips blur, sleeps closed.
+ZeroTier clips blur, sleeps closed; Rust imports directories.
 
-Apps share clipboard readiness, seat setup, key symbols, menu sizing, config traversal, rtnetlink, base64.
+Apps share clipboard readiness, key symbols, menu sizing, config traversal.
 
 Smoke tests use compiled catalogs. Fakes replace syncobj, flips. Nix checks components against Cargo metadata.
 

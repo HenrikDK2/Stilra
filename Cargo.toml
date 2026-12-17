@@ -6,6 +6,7 @@ members = [
     "tools/common",
     "tools/dev",
     "tools/launch",
+    "tools/zerotier-import",
 ]
 # Non-Rust components and registration files.
 exclude = ["packages/stilra-wm/portal/data"]

@@ -121,6 +121,7 @@ tools/
     tests/           tooling/launcher tests
   common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
+  zerotier-import/   bin stilra-zerotier-import: offline ZeroTier member directory importer (std only, NixOS unit)
   bench/             bin stilra-bench: stress, crate benches; no stilra-dev dependency on it
 tools/scripts/             thin wrappers; logic in stilra-dev/stilra-bench
   dev/               dev shell, ctx/read/layout wrappers, private session/sandbox, cloud-setup, tty-check

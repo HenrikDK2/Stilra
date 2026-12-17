@@ -14,7 +14,7 @@
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
-          "stilra-profile" "stilra-seek" "stilra-samba-admin" "stilra-share-guard"
+          "stilra-profile" "stilra-seek" "stilra-samba-admin" "stilra-share-guard" "stilra-zerotier-import"
           "stilra-wm" "stilra-wallpaper" "stilra-portal" "stilra-panel" "stilra-notifications" "stilra-lock" "stilra-osd" "stilra-files"
           "stilra-polkit" "desktop" "stilra-greeter" "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager"
         ];
