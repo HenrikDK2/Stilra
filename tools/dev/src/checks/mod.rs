@@ -51,6 +51,7 @@ mod review_size_json;
 mod review_size_tests;
 mod rustfmt;
 pub(crate) mod scope;
+mod shaders;
 mod sources;
 mod step_summary;
 mod switches;
@@ -175,6 +176,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-quality",
         help: "API/test names against baseline [FILES...|--baseline|--update]",
         run: quality::run,
+    },
+    Command {
+        name: "check-shaders",
+        help: "committed SPIR-V against GLSL sources [--write]",
+        run: shaders::run,
     },
     Command {
         name: "check-python",
