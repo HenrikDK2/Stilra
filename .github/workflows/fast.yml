@@ -70,7 +70,7 @@ jobs:
         with:
           rust: 'true'
           cache: lint
-          save: 'true'
+          save: 'miss'
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Clippy tools and desktop packages
@@ -125,7 +125,7 @@ jobs:
         with:
           rust: 'true'
           cache: dev
-          save: 'true'
+          save: 'miss'
       - name: Test the affected crates
         env:
           BEFORE: ${{ github.event.before }}

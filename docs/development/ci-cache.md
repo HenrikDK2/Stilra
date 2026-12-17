@@ -34,7 +34,8 @@ link roots the driver during garbage collection. Every attempt runs the full liv
 
 Earlier trials of a 136 MB dependency cache and sccache were not faster warm (125s uncached,
 133s warm) and were removed. The `.target` and `~/.cargo` caches are keyed on `Cargo.lock`,
-the toolchain files and the commit, with restore keys for the nearest earlier build. Cargo
+the toolchain files and the commit, with restore keys for the nearest earlier build; the fast
+tier saves one only when none matches its lockfile and toolchain. Cargo
 trusts file times, so `stilra-dev stamp-sources` ages only files whose git blob ids match the
 manifest saved with the cache; changed files stay new and rebuild. The 10 GB repository limit
 evicts the oldest entries; `policy` reports usage. Measure net savings, transfer and storage
