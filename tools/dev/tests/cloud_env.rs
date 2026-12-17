@@ -27,7 +27,8 @@ fn run(fixture: &Path, tree: &Path, script: &str, private: Option<&str>) -> Stri
         .arg(tree)
         .current_dir(fixture)
         .env("STILRA_CLOUD_CACHE", fixture.join("shared cache"))
-        .env("STILRA_CLOUD_TOOLS", fixture.join("no-tools"));
+        .env("STILRA_CLOUD_TOOLS", fixture.join("no-tools"))
+        .env("STILRA_DEV_BIN", env!("CARGO_BIN_EXE_stilra-dev"));
 
     for name in [
         "CARGO_TARGET_DIR",
@@ -61,6 +62,7 @@ fn native_cloud_cache_uses_canonical_worktree_identity() {
     for tree in ["first", "second tree"] {
         for path in [
             "tools/scripts/dev/cloud-env",
+            "tools/scripts/dev/stilra-dev",
             "tools/scripts/dev/mold-linker",
             "nix/rust-toolchain.toml",
             ".cargo/config.toml",
@@ -72,7 +74,7 @@ fn native_cloud_cache_uses_canonical_worktree_identity() {
         }
 
         symlink(
-            env!("CARGO_BIN_EXE_launch-fixture-packages"),
+            env!("CARGO_BIN_EXE_dev-fixture-packages"),
             fixture.join(tree).join("tools/scripts/dev/cloud-packages"),
         )
         .unwrap();

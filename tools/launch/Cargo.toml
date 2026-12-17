@@ -24,15 +24,15 @@ name = "launch-fixture-nix"
 path = "tests/fixtures/fake_nix.rs"
 test = false
 
-# Stand-ins for `cloud-packages` and setup's phase commands in launcher tests.
+# Stand-ins for `cargo` and the launcher in the seed-target wrapper test.
 [[bin]]
-name = "launch-fixture-packages"
-path = "tests/fixtures/packages_check.rs"
+name = "launch-fixture-seed-cargo"
+path = "tests/fixtures/seed_cargo.rs"
 test = false
 
 [[bin]]
-name = "launch-fixture-phase"
-path = "tests/fixtures/cloud_phase.rs"
+name = "launch-fixture-seed-tool"
+path = "tests/fixtures/seed_tool.rs"
 test = false
 
 # Stand-in for `nix`, `nix-store` and `git` in the cloud Nix preparation tests.

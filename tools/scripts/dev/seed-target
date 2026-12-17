@@ -1,26 +1,15 @@
 #!/usr/bin/env bash
 # Seed an empty worktree .target from other local Cargo caches (stilra-launch seed-target).
 # The tool is built outside the worktree .target: building into it would make it non-empty
-# and defeat the seed. Never fails the caller; a missing toolchain only skips the seed.
+# and defeat the seed. stilra-launch skips private targets and primary checkouts itself. Never
+# fails the caller; a missing toolchain only skips the seed.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 tools=${STILRA_TOOLS_TARGET:-${XDG_CACHE_HOME:-$HOME/.cache}/stilra-tools}
 bin=${STILRA_LAUNCH_BIN:-$tools/debug/stilra-launch}
-
 if [ -z "${STILRA_LAUNCH_BIN:-}" ]; then
-  # Rust skips private/cold targets before inspecting the repository.
-  for setting in CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR CARGO_BUILD_BUILD_DIR WM_COLD_TARGET; do
-    [[ -v $setting ]] && exit 0
-  done
-  # Ordinary primary-checkout calls cannot have a donor. Leave other Git layouts
-  # and calls from another directory to the launcher's existing checks.
-  if [[ $PWD = "$root" && -d $root/.git && ! -L $root/.git && ! -e $root/.git/commondir &&
-        -z ${GIT_DIR+x}${GIT_WORK_TREE+x}${GIT_COMMON_DIR+x} ]]; then
-    exit 0
-  fi
   (cd "$root" && CARGO_TARGET_DIR=$tools cargo build --quiet --locked -p stilra-launch) >&2 || {
     echo "Cargo cache seed skipped: stilra-launch did not build" >&2
     exit 0
   }
 fi
-
 exec "$bin" seed-target "$@"

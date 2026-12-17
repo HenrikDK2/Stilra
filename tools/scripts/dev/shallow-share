@@ -1,15 +1,3 @@
 #!/usr/bin/env bash
-# Share a shallow clone's boundary with the current linked worktree.
-#
-# Nix reads a worktree through its private gitdir (.git/worktrees/<name>), which has no
-# `shallow` file, so flake evaluation walks past the boundary and fails with "missing git
-# object". Copy the common `shallow` file there. Full clones and plain checkouts are untouched.
-# Sourced by tools/scripts/dev/dev; also runnable: tools/scripts/dev/shallow-share [DIR].
-stilra_share_shallow() {
-  local dir=${1:-.} gitdir common
-  gitdir=$(git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null) || return 0
-  common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
-  [[ $gitdir != "$common" && -f $common/shallow ]] || return 0
-  cmp -s "$common/shallow" "$gitdir/shallow" 2>/dev/null || cp "$common/shallow" "$gitdir/shallow"
-}
-if [[ ${BASH_SOURCE[0]} = "$0" ]]; then stilra_share_shallow "$@"; fi
+# Share a shallow clone's boundary with the current linked worktree: shallow-share [DIR].
+exec "$(dirname "${BASH_SOURCE[0]}")/stilra-dev" shallow-share "$@"

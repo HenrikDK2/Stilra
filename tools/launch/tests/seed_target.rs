@@ -9,6 +9,46 @@ use std::fs;
 use std::os::unix::fs::symlink;
 
 #[test]
+fn private_targets_and_primary_checkouts_are_not_seeded() {
+    let fixture = Fixture::new(PLAIN);
+    fixture.cargo(&fixture.primary, "build", "flow");
+    let local = fixture.worktree("local", &fixture.head(&fixture.primary));
+    let seed = |root: &std::path::Path, setting: Option<(&str, &str)>| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_stilra-launch"));
+        command.arg("seed-target").current_dir(root);
+
+        for name in [
+            "CARGO_TARGET_DIR",
+            "CARGO_BUILD_TARGET_DIR",
+            "CARGO_BUILD_BUILD_DIR",
+            "WM_COLD_TARGET",
+        ] {
+            command.env_remove(name);
+        }
+
+        if let Some((name, value)) = setting {
+            command.env(name, value);
+        }
+
+        assert!(command.status().unwrap().success());
+    };
+
+    for name in [
+        "CARGO_TARGET_DIR",
+        "CARGO_BUILD_TARGET_DIR",
+        "CARGO_BUILD_BUILD_DIR",
+        "WM_COLD_TARGET",
+    ] {
+        seed(&local, Some((name, "private")));
+        seed(&local, Some((name, "")));
+        assert!(!local.join(".target").exists(), "{name}");
+    }
+
+    seed(&fixture.primary, None);
+    assert!(!fixture.primary.join(".target/.seed-head").exists());
+}
+
+#[test]
 fn busy_local_cargo_preserves_completion_and_retries() {
     let fixture = Fixture::new(PLAIN);
     let (local, _) = fixture.ready_worktrees();
