@@ -67,11 +67,12 @@ mod tests {
     use crate::common::testing::TempDir;
     use std::process::Command;
 
-    const SOURCES: [&str; 4] = [
+    const SOURCES: [&str; 5] = [
         TABLE,
         "Cargo.lock",
         "libs/support/log/build.rs",
         "libs/platform/sys-vulkan/shaders/mod.rs",
+        "libs/support/unit-macros/src/lib.rs",
     ];
 
     fn copy(directory: &TempDir) {
