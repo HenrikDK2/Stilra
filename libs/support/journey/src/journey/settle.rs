@@ -72,23 +72,4 @@ impl<C: Compositor> Journey<C> {
 
         found.expect("the matching frame")
     }
-
-    /// [`Self::until_frame`] without the settle: for motion cases that must catch a
-    /// frame while the app is still moving. `reason` as for [`Self::frame_unsettled`].
-    pub fn until_frame_unsettled(
-        &mut self,
-        reason: &str,
-        what: &str,
-        mut ready: impl FnMut(&Frame) -> bool,
-    ) -> Frame {
-        let mut found = None;
-        self.until(what, |journey| {
-            let frame = journey.frame_unsettled(reason);
-            let done = ready(&frame);
-            found = done.then_some(frame);
-            done
-        });
-
-        found.expect("the matching frame")
-    }
 }

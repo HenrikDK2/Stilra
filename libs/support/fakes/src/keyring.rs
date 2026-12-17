@@ -148,12 +148,6 @@ pub fn stored_password(peer: &mut Peer, answering: u32) -> Result<()> {
     serve_items(peer, answering, "stored", &[("password", "stored-secret")])
 }
 
-/// Serve a keyring holding the remembered password and username.
-pub fn stored_identity(peer: &mut Peer, answering: u32, identity: &str) -> Result<()> {
-    let entries = [("password", "stored-secret"), ("username", identity)];
-    serve_items(peer, answering, "stored", &entries)
-}
-
 fn created_attributes(request: &Message) -> &Value {
     let [properties, ..] = request.body.as_slice() else {
         panic!("CreateItem without properties: {:?}", request.body);

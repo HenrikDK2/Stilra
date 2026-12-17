@@ -1,8 +1,6 @@
 //! Cursor over Struct fields, the shape of every protocol message.
 
-use super::containers::{Array, Choice, Object};
 use super::parse::{skip_padded, split_pod};
-use super::value::{Fraction, Rectangle};
 use super::view::Pod;
 use crate::{Error, Result};
 
@@ -31,11 +29,6 @@ impl<'a> Fields<'a> {
         self.next().ok_or(Error::Malformed("missing struct field"))
     }
 
-    /// Next field as Bool.
-    pub fn next_bool(&mut self) -> Result<bool> {
-        self.next_pod()?.as_bool()
-    }
-
     /// Next field as Id.
     pub fn next_id(&mut self) -> Result<u32> {
         self.next_pod()?.as_id()
@@ -56,16 +49,6 @@ impl<'a> Fields<'a> {
         self.next_pod()?.as_fd()
     }
 
-    /// Next field as Rectangle.
-    pub fn next_rectangle(&mut self) -> Result<Rectangle> {
-        self.next_pod()?.as_rectangle()
-    }
-
-    /// Next field as Fraction.
-    pub fn next_fraction(&mut self) -> Result<Fraction> {
-        self.next_pod()?.as_fraction()
-    }
-
     /// Next field as String.
     pub fn next_string(&mut self) -> Result<&'a str> {
         self.next_pod()?.as_string()
@@ -82,29 +65,9 @@ impl<'a> Fields<'a> {
         pod.as_string().map(Some)
     }
 
-    /// Next field as Bytes.
-    pub fn next_bytes(&mut self) -> Result<&'a [u8]> {
-        self.next_pod()?.as_bytes()
-    }
-
     /// Next field as a nested Struct.
     pub fn next_struct(&mut self) -> Result<Fields<'a>> {
         self.next_pod()?.as_struct()
-    }
-
-    /// Next field as Object.
-    pub fn next_object(&mut self) -> Result<Object<'a>> {
-        self.next_pod()?.as_object()
-    }
-
-    /// Next field as Array.
-    pub fn next_array(&mut self) -> Result<Array<'a>> {
-        self.next_pod()?.as_array()
-    }
-
-    /// Next field as Choice.
-    pub fn next_choice(&mut self) -> Result<Choice<'a>> {
-        self.next_pod()?.as_choice()
     }
 }
 

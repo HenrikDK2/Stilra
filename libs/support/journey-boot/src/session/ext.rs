@@ -2,7 +2,6 @@
 //! signal, wait for the session, read the sandbox namespace.
 
 use super::Desktop;
-use crate::agent_client::Exit;
 use crate::flags;
 use crate::sandbox::Sandbox;
 use std::fs;
@@ -31,14 +30,6 @@ impl Desktop {
         vars.extend_from_slice(env);
 
         self.agent().spawn(name, &vars, argv)
-    }
-
-    /// Wait for the current session to end (the log-out of a desktop run).
-    pub fn session_exit(&mut self, timeout: Duration) -> io::Result<Exit> {
-        let name = self.session_name();
-        self.control = None;
-
-        self.agent().exit(&name, timeout)
     }
 
     /// Signal every sandbox process named `comm`; how many were signalled.

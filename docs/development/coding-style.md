@@ -20,6 +20,7 @@ For UI work, follow the [design rules](design.md), [app API](architecture.md#app
 - Use shared feedback primitives. Check [motion](design.md#motion) at start, midpoint, interruption, reversal and completion. Verify immediate reduced-motion equivalents and no idle frames. Exercise pointer and keyboard input during transitions. Keep authentication boundaries opaque to sensitive content.
 - Share painted geometry and enabled checks across cursor, hover and activation. Preserve press and release semantics. Check stationary pointers after keyboard, focus, layout, scrolling, enablement and overlay changes.
 - `just tool check-ellipsis` fails on literals ending in “…” missing from `tools/scripts/checks/baselines/ellipsis-allowlist`.
+- Warnings, `dead_code` included, fail every workspace build; delete dead code, never allow it. `just tool check-dead-pub` fails on a `pub` fn or type named nowhere else.
 
 ## Changes and verification
 

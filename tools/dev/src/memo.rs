@@ -16,6 +16,7 @@ const PURE: &[&str] = &[
     "check-docs",
     "check-crates",
     "check-ellipsis",
+    "check-dead-pub",
     "check-vclock",
     "check-unsettled",
     "check-desktop",
@@ -25,6 +26,7 @@ const PURE: &[&str] = &[
 /// Checks that print nothing on success: the dispatcher adds one `<name>: ok` line.
 const SILENT: &[&str] = &[
     "check-ellipsis",
+    "check-dead-pub",
     "check-vclock",
     "check-unsettled",
     "check-desktop",

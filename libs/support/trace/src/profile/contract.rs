@@ -3,14 +3,6 @@
 pub const SCHEMA_VERSION: u32 = 1;
 pub const CLOCK_DOMAIN: &str = "linux-clock-monotonic";
 
-/// A point or interval on the capture clock.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Time {
-    pub timestamp_ns: u64,
-    pub duration_ns: Option<u64>,
-    pub uncertainty_ns: Option<u64>,
-}
-
 /// Linux process and thread identity in the collector's PID namespace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Process {

@@ -46,11 +46,6 @@ impl ArchiveFormat {
         }
     }
 
-    /// Whether the format compresses, so a level applies.
-    pub fn compresses(self) -> bool {
-        self != Self::Tar
-    }
-
     pub fn parse(value: &str) -> Option<Self> {
         Self::ALL
             .into_iter()

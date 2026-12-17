@@ -19,25 +19,14 @@ pub const ROOT_EVENTS: u32 =
 /// Core window request opcodes.
 const OPCODE_CREATE_WINDOW: u8 = 1;
 const OPCODE_CHANGE_WINDOW_ATTRIBUTES: u8 = 2;
-const OPCODE_GET_WINDOW_ATTRIBUTES: u8 = 3;
 const OPCODE_DESTROY_WINDOW: u8 = 4;
-const OPCODE_REPARENT_WINDOW: u8 = 7;
 const OPCODE_MAP_WINDOW: u8 = 8;
-const OPCODE_UNMAP_WINDOW: u8 = 10;
 const OPCODE_CONFIGURE_WINDOW: u8 = 12;
-const OPCODE_GET_GEOMETRY: u8 = 14;
 const OPCODE_QUERY_TREE: u8 = 15;
-const OPCODE_GRAB_KEY: u8 = 33;
-const OPCODE_GRAB_SERVER: u8 = 36;
-const OPCODE_UNGRAB_SERVER: u8 = 37;
 const OPCODE_SET_INPUT_FOCUS: u8 = 42;
 const OPCODE_GET_INPUT_FOCUS: u8 = 43;
-const OPCODE_CLEAR_AREA: u8 = 61;
 const OPCODE_KILL_CLIENT: u8 = 113;
 
-/// ChangeWindowAttributes value-mask bits.
-const CW_BACK_PIXEL: u32 = 1 << 1;
-const CW_OVERRIDE_REDIRECT: u32 = 1 << 9;
 const CW_CURSOR: u32 = 1 << 14;
 const CW_EVENT_MASK: u32 = 1 << 11;
 
@@ -48,9 +37,6 @@ const CONFIGURE_MAX_VALUES: usize = 7;
 /// CreateWindow fields: InputOutput class, copied depth and visual.
 const WINDOW_CLASS_INPUT_OUTPUT: u32 = 1;
 const CREATE_WINDOW_SIZE: u32 = 1 | (1 << 16);
-
-/// GrabKey fields: asynchronous pointer and keyboard modes, owner_events false.
-const GRAB_MODE_ASYNC: u32 = 1;
 
 /// SetInputFocus revert_to values.
 const REVERT_TO_NONE: u8 = 0;
@@ -78,31 +64,6 @@ impl PropertyRange {
 }
 
 impl Connection {
-    pub fn grab_key(&mut self, window: u32, key: u8, modifiers: u16) -> Sequence {
-        let modifiers_key_and_pointer_mode =
-            u32::from(modifiers) | (u32::from(key) << 16) | (GRAB_MODE_ASYNC << 24);
-
-        self.request(
-            OPCODE_GRAB_KEY,
-            0,
-            &[window, modifiers_key_and_pointer_mode, GRAB_MODE_ASYNC],
-            &[],
-        )
-    }
-
-    pub fn background_pixel(&mut self, window: u32, pixel: u32) -> Sequence {
-        self.request(
-            OPCODE_CHANGE_WINDOW_ATTRIBUTES,
-            0,
-            &[window, CW_BACK_PIXEL, pixel],
-            &[],
-        )
-    }
-
-    pub fn clear_window(&mut self, window: u32) -> Sequence {
-        self.request(OPCODE_CLEAR_AREA, 0, &[window, 0, 0], &[])
-    }
-
     pub fn select_input(&mut self, window: u32, mask: u32) -> Sequence {
         self.request(
             OPCODE_CHANGE_WINDOW_ATTRIBUTES,
@@ -147,44 +108,12 @@ impl Connection {
         )
     }
 
-    pub fn set_override_redirect(&mut self, window: u32, enabled: bool) -> Sequence {
-        self.request(
-            OPCODE_CHANGE_WINDOW_ATTRIBUTES,
-            0,
-            &[window, CW_OVERRIDE_REDIRECT, enabled.into()],
-            &[],
-        )
-    }
-
-    pub fn reparent_window(&mut self, window: u32, parent: u32, x: i16, y: i16) -> Sequence {
-        let coordinates = u32::from(x as u16) | (u32::from(y as u16) << 16);
-
-        self.request(
-            OPCODE_REPARENT_WINDOW,
-            0,
-            &[window, parent, coordinates],
-            &[],
-        )
-    }
-
     pub fn destroy_window(&mut self, id: u32) -> Sequence {
         self.request(OPCODE_DESTROY_WINDOW, 0, &[id], &[])
     }
 
     pub fn map_window(&mut self, id: u32) -> Sequence {
         self.request(OPCODE_MAP_WINDOW, 0, &[id], &[])
-    }
-
-    pub fn unmap_window(&mut self, id: u32) -> Sequence {
-        self.request(OPCODE_UNMAP_WINDOW, 0, &[id], &[])
-    }
-
-    pub fn get_window_attributes(&mut self, id: u32) -> Sequence {
-        self.request(OPCODE_GET_WINDOW_ATTRIBUTES, 0, &[id], &[])
-    }
-
-    pub fn get_geometry(&mut self, id: u32) -> Sequence {
-        self.request(OPCODE_GET_GEOMETRY, 0, &[id], &[])
     }
 
     pub fn query_tree(&mut self, window: u32) -> Sequence {
@@ -208,14 +137,6 @@ impl Connection {
 
     pub fn kill_client(&mut self, id: u32) -> Sequence {
         self.request(OPCODE_KILL_CLIENT, 0, &[id], &[])
-    }
-
-    pub fn grab_server(&mut self) -> Sequence {
-        self.request(OPCODE_GRAB_SERVER, 0, &[], &[])
-    }
-
-    pub fn ungrab_server(&mut self) -> Sequence {
-        self.request(OPCODE_UNGRAB_SERVER, 0, &[], &[])
     }
 }
 

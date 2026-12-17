@@ -8,7 +8,6 @@ use super::{
     devices::{Device, Entry, Pins},
     people::{Permission, Person},
     result,
-    trust::Trusted,
     view::{self, View},
 };
 use stilra_sys::{inherit, peercred::effective_uid};
@@ -100,11 +99,6 @@ pub fn ban_device(device: Device) -> Result<(), Error> {
     run(&["restrict", "ban", &device.to_string()])
 }
 
-/// Ban any device on every share, with administrator approval.
-pub fn ban_any_device(device: Device) -> Result<(), Error> {
-    run(&["ban", &device.to_string()])
-}
-
 pub fn unban_device(device: Device) -> Result<(), Error> {
     run(&["unban", &device.to_string()])
 }
@@ -131,8 +125,4 @@ pub fn pins() -> Result<Pins, Error> {
 /// Devices refused as new, per person, until Allow or Block.
 pub fn waiting() -> Result<Pins, Error> {
     Ok(view()?.waiting)
-}
-
-pub fn trusted_networks() -> Result<Vec<Trusted>, Error> {
-    Ok(view()?.private)
 }

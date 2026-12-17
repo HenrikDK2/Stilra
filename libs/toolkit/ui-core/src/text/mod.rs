@@ -352,22 +352,6 @@ impl Text {
         }
     }
 
-    /// Like [`Text::draw`], cut with an ellipsis to `width` buffer pixels.
-    pub fn draw_ellipsized(
-        &mut self,
-        canvas: &mut Canvas<'_>,
-        text: &str,
-        style: Style,
-        (at, width): ((i32, i32), i32),
-        rgba: Rgba,
-    ) {
-        let line = Rect::new(0, 0, width, style.px);
-
-        if let Some(label) = self.ellipsized(text, style, line, Scale::ONE) {
-            label.draw_at(canvas, at, rgba);
-        }
-    }
-
     /// Wrapped paragraph of at most `max_lines` inside `area` (buffer pixels);
     /// returns the height used.
     pub fn draw_wrapped(

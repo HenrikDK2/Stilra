@@ -95,6 +95,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
         ("unsettled frames", "check-unsettled"),
         ("own desktop", "check-desktop"),
         ("label ellipses", "check-ellipsis"),
+        ("unused pub items", "check-dead-pub"),
         ("performance patterns", "check-perf"),
         ("test switches", "check-test-switches"),
         ("build shape", "check-build-shape"),

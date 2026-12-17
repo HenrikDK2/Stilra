@@ -274,10 +274,6 @@ impl Card {
     pub fn color_pipeline(&self) -> io::Result<()> {
         self.client_cap(DRM_CLIENT_CAP_PLANE_COLOR_PIPELINE)
     }
-
-    pub fn drop_master(&self) -> io::Result<()> {
-        self.call(DRM_IOCTL_DROP_MASTER, &mut ())
-    }
 }
 
 /// Copy `N` bytes at `offset` out of an unaligned kernel record.

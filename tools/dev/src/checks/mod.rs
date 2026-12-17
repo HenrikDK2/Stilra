@@ -11,6 +11,7 @@ mod crates;
 mod crates_scan;
 mod crates_tables;
 mod de_smoke;
+mod dead_pub;
 mod deps;
 mod desktop;
 mod docs;
@@ -86,6 +87,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-lines",
         help: "300 code-line limit for tracked sources",
         run: lines::run,
+    },
+    Command {
+        name: "check-dead-pub",
+        help: "plain pub items named nowhere else in the workspace",
+        run: dead_pub::run,
     },
     Command {
         name: "check-ellipsis",

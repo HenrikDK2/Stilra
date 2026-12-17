@@ -66,7 +66,7 @@ let
   # Third-party dependencies of every component, compiled once from stub workspace
   # members. Only Cargo.lock, manifests, the toolchain and flags change it. Build-only.
   cargoArtifacts =
-    let source = sourceFor { crates = []; stubBody = "fn main() {}"; };
+    let source = sourceFor { crates = []; stubBody = "fn main() {}"; libStubBody = ""; };
     in platform.buildRustPackage (compileCommon // {
       pname = "stilra-dependencies";
       inherit (source) src postPatch;

@@ -326,14 +326,6 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
         self.pixels().0.copy_pixels(0, pixels);
     }
 
-    /// Copy at most one row's worth of pixels, starting at its left edge.
-    pub fn write_row(&mut self, row: usize, pixels: &[u32]) {
-        let size = self.size();
-        let width = size.width as usize;
-        assert!(row < size.height as usize && pixels.len() <= width);
-        self.pixels().0.copy_pixels(row * width, pixels);
-    }
-
     pub fn present(self, damage: SurfaceDamage) {
         self.present_with(damage, false, |_| {});
     }

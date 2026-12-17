@@ -1,6 +1,5 @@
 //! Test-only daemon encoder: writes daemon-to-client messages with the
-//! field order of the daemon's `*_marshal_*` functions. Also a one-shot
-//! client message encoder.
+//! field order of the daemon's `*_marshal_*` functions.
 
 #![allow(dead_code, reason = "each test file uses a different subset")]
 
@@ -12,9 +11,7 @@ use stilra_pipewire::protocol::opcode::{
     client_event, client_node_event, core_event, registry_event,
 };
 
-use stilra_pipewire::protocol::{
-    ClientMessage, DaemonMessage, Encoder, ID_INVALID, Interface, decode,
-};
+use stilra_pipewire::protocol::{DaemonMessage, ID_INVALID, Interface, decode};
 
 /// Id the tests give the registry and client-node proxies.
 pub const REGISTRY: u32 = 2;
@@ -57,15 +54,6 @@ pub fn message_with_footer(
     builder.finish().unwrap();
 
     end_message(&mut out, start, n_fds).unwrap();
-    out
-}
-
-/// Encodes one client message with a fresh encoder.
-pub fn encode_one(message: &ClientMessage<'_>) -> Vec<u8> {
-    let mut out = Vec::new();
-
-    Encoder::new().encode(&mut out, message).unwrap();
-
     out
 }
 

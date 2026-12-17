@@ -95,6 +95,12 @@ let
       ) declaredPaths;
     in lib.unique (automatic ++ checked);
   targets = lib.mapAttrs (_: targetPaths) members;
+  # Library roots (default or declared); every other target is a binary-like root.
+  libPaths = member:
+    lib.optional (builtins.elem "${member.dir}/src/lib.rs" member.files) "${member.dir}/src/lib.rs"
+    ++ lib.optional (member.manifest ? lib && member.manifest.lib ? path)
+      (normalize (join member.dir member.manifest.lib.path));
+  libTargets = lib.concatMap (dir: libPaths members.${dir}) memberDirs;
   externalTargets = !hasSymlinks
     && lib.any (dir: lib.any (path: !(inside dir path)) targets.${dir}) memberDirs;
   inputs = import ./source-inputs.nix { inherit lib root normalize inside members audited; };
@@ -104,7 +110,8 @@ let
       [ "Cargo.toml" "Cargo.lock" "packages" "libs" "tools" ]);
   };
 in
-{ crates, resources ? [], stubBody ? ''compile_error!("Nix component source omitted a compiled target");'' }:
+{ crates, resources ? [], stubBody ? ''compile_error!("Nix component source omitted a compiled target");''
+, libStubBody ? stubBody }:
 let
   skipInspection = assert audited.checked; hasSymlinks || externalTargets;
   selected = if skipInspection then [] else closure crates;
@@ -128,8 +135,11 @@ in {
   # crate must fail if Cargo unexpectedly compiles it, never become an empty binary.
   postPatch = lib.optionalString (filtered && stubs != []) ''
     mkdir -p -- ${lib.escapeShellArgs (lib.unique (map builtins.dirOf stubs))}
-    for target in ${lib.escapeShellArgs stubs}; do
+    for target in ${lib.escapeShellArgs (builtins.filter (path: !(builtins.elem path libTargets)) stubs)}; do
       printf '%s\n' ${lib.escapeShellArg stubBody} > "$target"
+    done
+    for target in ${lib.escapeShellArgs (builtins.filter (path: builtins.elem path libTargets) stubs)}; do
+      printf '%s\n' ${lib.escapeShellArg libStubBody} > "$target"
     done
   '';
   scope = {

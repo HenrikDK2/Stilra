@@ -163,11 +163,6 @@ impl<'v> Builder<'v> {
         self.choice(ChoiceKind::Range, 0, &[default, min, max]);
     }
 
-    /// Step choice: default, min, max, step.
-    pub fn choice_step<T: Element>(&mut self, default: T, min: T, max: T, step: T) {
-        self.choice(ChoiceKind::Step, 0, &[default, min, max, step]);
-    }
-
     /// Enum choice: `default`, then `alternatives`. SPA convention lists
     /// the default again as the first alternative.
     pub fn choice_enum<T: Element>(&mut self, default: T, alternatives: &[T]) {

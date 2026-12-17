@@ -1,8 +1,4 @@
 //! Helpers shared by every command: repo root, git, cargo metadata, JSON, processes, scanning.
-#![allow(
-    dead_code,
-    reason = "shared helpers are used by the parts as they land"
-)]
 
 pub mod args;
 pub mod cargo;

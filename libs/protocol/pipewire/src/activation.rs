@@ -139,10 +139,6 @@ impl<'a, M: SharedWords + ?Sized> Activation<'a, M> {
         self.load_u64(activation::PREV_SIGNAL_TIME)
     }
 
-    pub fn client_version(&self) -> Result<u32> {
-        self.load_u32(activation::CLIENT_VERSION)
-    }
-
     pub fn server_version(&self) -> Result<u32> {
         self.load_u32(activation::SERVER_VERSION)
     }

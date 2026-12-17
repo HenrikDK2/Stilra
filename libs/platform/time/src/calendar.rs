@@ -132,20 +132,6 @@ impl Date {
         )
     }
 
-    /// `FRI 01`: upper-case weekday abbreviation and zero-padded day.
-    ///
-    /// ```text
-    /// use stilra_time::TimeZone;
-    ///
-    /// let date = TimeZone::utc().local_time(1_609_459_200).date;
-    /// assert_eq!(date.short_date(), "FRI 01");
-    /// ```
-    pub fn short_date(self) -> String {
-        let name = self.weekday_name()[..3].to_uppercase();
-
-        format!("{name} {:02}", self.day)
-    }
-
     /// ISO 8601 `(week_year, week_number)`.
     pub fn iso_week(self) -> (i32, u8) {
         let day = days(self.year, self.month, self.day);

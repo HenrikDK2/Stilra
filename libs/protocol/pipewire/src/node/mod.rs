@@ -166,11 +166,6 @@ impl ClientNode {
         self.events.pop_front()
     }
 
-    /// Whether the node failed and refuses everything.
-    pub fn is_failed(&self) -> bool {
-        self.phase == Phase::Failed
-    }
-
     /// The fixed stream format, once negotiated.
     pub fn negotiated_format(&self) -> Option<NegotiatedFormat> {
         match self.format {

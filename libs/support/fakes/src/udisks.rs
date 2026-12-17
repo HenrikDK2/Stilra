@@ -189,17 +189,6 @@ impl Udisks {
         });
     }
 
-    /// Drop the drive's block interface as an unplug does, emitting `InterfacesRemoved`.
-    pub fn unplug(&self) {
-        self.handle.run(|fake, peer| {
-            for interface in ["org.freedesktop.UDisks2.Block", FILESYSTEM] {
-                if let Some(signal) = fake.objects.remove(BLOCK, interface) {
-                    let _ = peer.send(signal);
-                }
-            }
-        });
-    }
-
     /// Whether the filesystem currently reports a mount point.
     pub fn mounted(&self) -> bool {
         self.handle.run(|fake, _| fake.mounted)

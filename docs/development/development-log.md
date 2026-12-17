@@ -10,9 +10,7 @@ Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usag
 
 [Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
 
-Archive R3: source, size, icon.
-
-Files R1 layout 2 centers confirmations; headings move dialogs.
+Warnings fail every build; `check-dead-pub` fails unused `pub` items; dead code removed.
 
 Files R4 manages shares, share-only accounts via worker-side admin approval. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
 

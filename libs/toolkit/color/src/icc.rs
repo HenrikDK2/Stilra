@@ -103,18 +103,6 @@ impl IccProfile {
         Some((grid.grid[0], grid.nodes.as_chunks::<3>().0))
     }
 
-    /// Corrects display RGB in gamma 2.2 signal space. HDR retains its PQ
-    /// transfer by applying only the multidimensional residual of the ICC LUT.
-    pub fn correct_rgb(&self, rgb: [f32; 3], hdr: bool) -> [f32; 3] {
-        self.pipeline.as_ref().map_or(rgb, |pipeline| {
-            if hdr {
-                pipeline.hdr.sample(rgb)
-            } else {
-                pipeline.sdr.sample(rgb)
-            }
-        })
-    }
-
     /// Correction from gamma 2.2 signal codes to device codes, one table per channel.
     ///
     /// Content is gamma 2.2 encoded; the display answers with the profile's tone

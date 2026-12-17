@@ -117,12 +117,6 @@ impl SdrPqRows {
         self
     }
 
-    /// Dithers at the eight-bit step when the link drops to 8 bpc.
-    pub fn with_depth(mut self, depth: Depth) -> Self {
-        self.depth = depth;
-        self
-    }
-
     /// Converts XRGB8888 words to XRGB2101010 PQ words for pixels starting at the origin.
     pub fn xrgb2101010(&self, src: &[u32], dst: &mut [u32]) {
         self.xrgb2101010_at(src, dst, 0, 0);

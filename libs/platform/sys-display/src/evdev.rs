@@ -95,11 +95,6 @@ impl Device {
         Self::open_access(path, false)
     }
 
-    /// Opens a keyboard for reading input and setting its indicators.
-    pub fn open_with_led_control(path: impl AsRef<Path>) -> io::Result<Self> {
-        Self::open_access(path, true)
-    }
-
     fn open_access(path: impl AsRef<Path>, write: bool) -> io::Result<Self> {
         let file = OpenOptions::new()
             .read(true)

@@ -105,13 +105,7 @@ pub struct Sent {
     pub n_fds: u32,
 }
 
-impl Sent {
-    /// Value the daemon echoes in Core Done for a Sync
-    /// (`SPA_RESULT_RETURN_ASYNC(seq)`).
-    pub fn done_seq(&self) -> i32 {
-        async_seq(self.seq)
-    }
-}
+impl Sent {}
 
 /// Numbers and encodes client messages, header included.
 ///
