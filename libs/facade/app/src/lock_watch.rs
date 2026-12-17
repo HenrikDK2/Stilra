@@ -349,7 +349,10 @@ impl Options {
 
             let token = poll.wait()?;
             if let Some(channel) = &mut status {
-                status::receive(channel, &watcher.screen)?;
+                match status::receive(channel, &watcher.screen) {
+                    Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(()), // compositor closed stdin: logout
+                    result => result?,
+                }
                 watcher.release_sleep();
             }
             match token {
