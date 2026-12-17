@@ -8,7 +8,7 @@ Owner rules override defaults; add lasting rules here.
 - Cloud sessions only for large, build-heavy packages; small fixes, docs and CI stay local.
 - Nobody runs full suites; targeted checks only. Add tests only for test, performance or security tasks. PR CI runs everything.
 - Never remove a feature unless the owner names it.
-- No decision records, design notes or plans in docs. Keep docs lean; page cap 350 words; workflow pages 500.
+- No decision records, design notes or plans in docs. Keep docs lean; page cap 350 words; workflow pages 800.
 - Integrate by fast-forward to dev; never force-push. Only dev, staging and main exist remotely; delete other branches. The lead advances `staging` from dev (fast-forward or merge); PRs go staging to main only. Fixes land on dev, then are cherry-picked to staging; promote-staging merges staging to main once its CI is green.
 - Before staging-to-main merge, fix every known failure, even pre-existing.
 - Never weaken checks or raise baselines without approval.

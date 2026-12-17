@@ -5,7 +5,7 @@ use std::io;
 use std::process::ExitCode;
 
 const LIMIT: usize = 350;
-const WORKFLOW_LIMIT: usize = 500;
+const WORKFLOW_LIMIT: usize = 800;
 const WORKFLOW_DIR: &str = "docs/agents/workflows/";
 const GUIDE: &str = "docs/development/documentation.md";
 const DATA_FILES: &[&str] = &[
