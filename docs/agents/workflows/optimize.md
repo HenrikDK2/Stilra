@@ -4,39 +4,56 @@
 
 ## Start
 
-1. Owner picks the target (profile captures or the synthetic stress test), the round count, and for captures with rounds > 1 the profile choice: `new` (supply captures each round) or `reuse` (keep existing ones). Unstated: target = supplied captures (stress if none), rounds = 1, profiles = `reuse`. The /goal states these defaults; the lead never asks.
-2. Captures: `stilra-profile start --perf`, workload, `stilra-profile stop` (**Super+Shift+F12**). Attach ZIPs from `~/.local/state/stilra/profiles/`; describe workload once.
+1. Owner picks the target (profile captures or the synthetic stress test), the round count, and for captures with rounds > 1 the profile choice: `new` (supply captures each round) or `reuse` (keep existing ones). Unstated: target = supplied captures (stress if none), rounds = 1, profiles = `reuse`. The /goal states these defaults.
+2. Captures: `stilra-profile start --perf`, workload, `stilra-profile stop` (**Super+Shift+F12**). Attach ZIPs from `~/.local/state/stilra/profiles/`.
 3. Lead stores ZIPs privately, fills [goal template](#goal-template).
 
 ## Rounds
 
-- One round optimizes everything the target shows, up to the stop conditions below. The last round ends the goal.
-- Captures, rounds > 1: `new` makes the lead wait silently at each round boundary until the owner attaches captures; `reuse` keeps existing ones.
-- Stress: every round starts with a fresh `just stress REF` on current dev; never reuse results.
+- One round optimizes everything the target shows, up to the stop conditions. The last round ends the goal.
+- Captures, rounds > 1: `new` makes the lead wait silently at each round boundary for owner captures; `reuse` keeps existing ones.
+- Stress: every round starts with a fresh `just stress REF` on current dev; never reuse.
 
 ## Ledger
 
-`just ledger CAPTURE_DIR_OR_ZIP... OUT.md`: a row per entry of every capture, scored by [weights](../PERFORMANCE.md#weights), evidence `cloud`/`owner`. No cutoff; `[agg]` skips shares. Summary: wm RSS, top files, packages; multi-capture: lowest share first. External: "call it less". wm RAM weight: RSS ≥100 MiB. Stress target: fresh stress-batch reports replace captures.
+`just ledger CAPTURE_DIR_OR_ZIP... OUT.md`: a row per entry of every capture, scored by [weights](../PERFORMANCE.md#weights), evidence `cloud`/`owner`. No cutoff; `[agg]` skips shares. Summary: wm RSS, top files, packages; multi-capture: lowest share first. External: "call it less". wm RAM weight: RSS ≥100 MiB.
 
-Status: open, in progress; final: accepted, rejected (evidence), no action (reason), owner-only evidence, switch `NAME`. `just ledger-status OUT.md FILE...` merges `id | status | reason` files, listing offenders. Haiku verifies batches; opus marks design-first/local.
+- Ledger accuracy first: a symbolization worker (sonnet) fixes symbols and top-N removal beside the waves, never pausing them.
+- Lead turns each capture row into a synthetic stress scenario, so cloud workers measure without private data. Fresh stress-batch reports replace captures.
+- A row closes as accepted, client-driven or no-change only after two or more compositor-side levers were measured (e.g. frame-callback throttling, presentation feedback, direct scanout). Otherwise it stays open.
 
-## Fix waves
-
-Disjoint share-budgeted packages, larger first. Keep 4 compiling workers on top rows, behind `opt!` (owner=lead). Sonnet per row: targeted tests, `just opt-verify`, `just bench` ([batch measurement](../PERFORMANCE.md#batch-measurement)), land on `dev`. Lag p95 veto; in-package failures go to opus once.
-
-Rotate after ~5 fixes; package closes at 3 fixes or budget; haiku reviews the rest once; findings reopen. Security-sensitive: review first.
-
-Per workload group, haiku measures new switches; only confirmed regressions reject. Entries become rows.
+Status: open, in progress; final: accepted, rejected (evidence), no action (reason), owner-only evidence, switch `NAME`. `just ledger-status OUT.md FILE...` merges `id | status | reason` files. Haiku verifies batches; opus marks design-first/local.
 
 ## Research
 
-Beside wave one, non-blocking: read-only sonnet, web. Quick pass per cluster; deep research per row if cost external, fix rejected or stalled twice, or no local idea.
+Lead: beside wave one, non-blocking, read-only sonnet, web. Quick pass per cluster; deep research per row if cost external, fix rejected or stalled twice, or no local idea. Upstream bugs: owner. Track researched vs local acceptance.
 
-Check [techniques](../../../tools/perf/techniques.toml) first; queries name stack, cost, versions. Findings: technique, source, date, versions, effect, risk, test; each becomes hypothesis and `opt!` switch. Upstream bugs: owner. Track researched vs local acceptance.
+Before coding:
+
+- Read [techniques](../../../tools/perf/techniques.toml) first, then public projects (wlroots, KWin, Mutter, gamescope, Mesa, kernel docs). Queries name stack, cost, versions.
+- Form at least 3 hypotheses; each becomes an `opt!` switch.
+- Record every technique tried, losers included, in techniques.toml.
+
+## Fix waves
+
+Disjoint share-budgeted packages, larger first. Keep 4 compiling workers on top rows, behind `opt!` (owner=lead). Rotate after ~5 fixes; package closes at 3 fixes or budget; haiku reviews the rest once; findings reopen. Security-sensitive: review first. In-package failures go to opus once.
+
+Models: sonnet for ordinary rows; opus for top-weighted hard rows (KMS pacing, GPU queue wait, client frame cost). Haiku runs separate measurement reruns per workload group; only confirmed regressions reject.
+
+Per row, each fix worker:
+
+1. Reproduce the row in the synthetic stress test (`bench-stress` or `stress-batch`); record a baseline.
+2. Write a hypothesis, then change.
+3. A/B against the baseline; keep or revert.
+4. Iterate until the [PERFORMANCE.md](../PERFORMANCE.md) stop rule holds: 3 iterations in a row, each gaining under 5%.
+
+Never push an unmeasured switch. Reports give before/after numbers. Targeted tests, `just opt-verify`, `just bench` ([batch measurement](../PERFORMANCE.md#batch-measurement)), land on `dev`.
+
+Lead: check any worker idle or "waiting" over 15 minutes and restart it.
 
 ## CI speed
 
-Sonnet cuts staging CI push-to-green: ranks jobs and steps, shards, caches, and times every repo tool each job runs (recipes, scripts, harnesses, VM boot), fixing slow or redundant ones. 10 minutes is a ceiling: iterate per [PERFORMANCE.md](../PERFORMANCE.md) until 3 iterations gain <5%. Removals keep coverage or need owner approval. Report before/after per job and tool.
+Sonnet cuts staging CI push-to-green: ranks jobs and steps, shards, caches, and times every repo tool each job runs, fixing slow or redundant ones. 10 minutes is a ceiling; iterate per the [fix-worker loop](#fix-waves). Removals keep coverage or need owner approval. Report before/after per job and tool.
 
 ## Owner checkpoint
 
