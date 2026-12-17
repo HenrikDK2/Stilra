@@ -46,6 +46,10 @@ struct Repair {
     rows: Rect,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent window state flags"
+)]
 struct Client {
     app: App,
     shell: DesktopShell<Self>,

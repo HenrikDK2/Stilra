@@ -288,7 +288,7 @@ mod tests {
             fs::File::open(path).unwrap().set_modified(old).unwrap();
         }
 
-        let dirs = vec![dir.clone()];
+        let dirs = vec![dir];
         let catalog = Catalog::build(&dirs);
         let parsed = decode(&catalog.blob, &dirs).unwrap();
         assert!(parsed.holds());

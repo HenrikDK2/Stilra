@@ -27,27 +27,35 @@ fn main() {
                 (area, position, position + step * 3),
                 (stride, scale),
                 |pixels, rect| {
-                    let rect = rect.scaled(scale);
-                    for y in rect.y..rect.bottom() {
-                        let row = y as usize * stride + rect.x as usize;
-                        for (i, px) in pixels[row..row + rect.width as usize]
-                            .iter_mut()
-                            .enumerate()
-                        {
-                            // Four dependent blends per pixel: a floor for row drawing
-                            // (real rows add text and icons on top).
-                            let mut v = (i as u32).wrapping_mul(2654435761) ^ y as u32;
-                            for _ in 0..4 {
-                                v = (v & 0x00ff_00ff).wrapping_mul(3).wrapping_add(0x0010_0010)
-                                    >> 2
-                                    | (v & 0xff00_ff00) >> 1;
-                            }
-                            *px = v;
-                        }
-                    }
+                    draw_rows(pixels, rect.scaled(scale), stride);
                 },
             );
             black_box(pixels[stride * 7]);
         });
+    }
+}
+
+/// Four dependent blends per pixel: a floor for row drawing (real rows add text and icons on
+/// top).
+fn draw_rows(pixels: &mut [u32], rect: Rect, stride: usize) {
+    for y in rect.y..rect.bottom() {
+        let row = y as usize * stride + rect.x as usize;
+
+        for (index, pixel) in pixels[row..row + rect.width as usize]
+            .iter_mut()
+            .enumerate()
+        {
+            let mut value = (index as u32).wrapping_mul(2654435761) ^ y as u32;
+
+            for _ in 0..4 {
+                value = (value & 0x00ff_00ff)
+                    .wrapping_mul(3)
+                    .wrapping_add(0x0010_0010)
+                    >> 2
+                    | (value & 0xff00_ff00) >> 1;
+            }
+
+            *pixel = value;
+        }
     }
 }

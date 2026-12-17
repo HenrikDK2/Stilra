@@ -216,8 +216,7 @@ mod tests {
 
         // A new file in a changed directory shows up; unchanged directories replay.
         fs::write(root.join("work/new.txt"), "").unwrap();
-        let (fresh, changed) =
-            FileNames::rewalk(roots.clone(), decode(&stored, &paths).unwrap()).unwrap();
+        let (fresh, changed) = FileNames::rewalk(roots, decode(&stored, &paths).unwrap()).unwrap();
         assert!(changed);
         assert_eq!(listing(&fresh), listing(&walk(&root)));
         assert!(listing(&fresh).iter().any(|(_, name, _)| name == "new.txt"));
