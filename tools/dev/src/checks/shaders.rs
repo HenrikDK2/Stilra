@@ -18,7 +18,7 @@ fn sources(directory: &Path) -> Result<Vec<String>> {
             .filter(|name| Path::new(name).extension().is_some_and(|e| e == extension))
             .collect();
 
-        group.sort();
+        group.sort_unstable();
         names.extend(group);
     }
 
@@ -45,11 +45,23 @@ fn build(directory: &Path, source: &str, output: &Path) -> Result<()> {
 
     tool(
         "glslangValidator",
-        &["--quiet", "--target-env", "vulkan1.0", "-V", source, "-o", &output],
+        &[
+            "--quiet",
+            "--target-env",
+            "vulkan1.0",
+            "-V",
+            source,
+            "-o",
+            &output,
+        ],
         directory,
     )?;
 
-    tool("spirv-val", &["--target-env", "vulkan1.0", &output], directory)
+    tool(
+        "spirv-val",
+        &["--target-env", "vulkan1.0", &output],
+        directory,
+    )
 }
 
 fn compare(directory: &Path, scratch: &Path, source: &str) -> Result<()> {

@@ -19,6 +19,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just check-docs` | Docs, context, caps; pages 400, workflows 800; technique registry (`tools/perf/techniques.toml`) |
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
+| `just tool check-shaders [--write]` | SPIR-V matches GLSL sources |
 | `just tool check-build-shape` | Build, test, Clippy recipes share rustflags, linker, profile, test-switches; `dev-build` has none |
 | `just lint` | Format changed Rust; source checks/scoped Clippy |
 | `just gate --changed` | Lint, affected tests, journeys (CI) |
