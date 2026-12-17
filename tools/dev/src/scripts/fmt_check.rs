@@ -48,8 +48,26 @@ fn hash_files(files: &[String]) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Path and stamp of the first `rustfmt` on PATH.
+fn rustfmt_identity() -> Option<String> {
+    let path = std::env::var_os("PATH")?;
+    let found = std::env::split_paths(&path)
+        .map(|dir| dir.join("rustfmt"))
+        .find(|candidate| candidate.is_file())?;
+    let real = found.canonicalize().unwrap_or(found);
+
+    stamp(&real.display().to_string())
+}
+
+/// Cache key: the rustfmt identity and config. The rustup shim costs ~50 ms to run, so its stamp,
+/// the pinned toolchain and `RUSTUP_TOOLCHAIN` stand for the version; it is asked only without them.
 fn cache_path() -> Result<PathBuf> {
-    let version = process::stdout("rustfmt", &["--version"])?;
+    let toolchain = std::env::var("RUSTUP_TOOLCHAIN").unwrap_or_default();
+    let pinned = std::fs::read("nix/rust-toolchain.toml").unwrap_or_default();
+    let version = match rustfmt_identity() {
+        Some(identity) => [identity.as_bytes(), toolchain.as_bytes(), &pinned].join(&b'\0'),
+        None => process::stdout("rustfmt", &["--version"])?,
+    };
     let mut hash = Sha256::default();
     hash.update(&version);
     hash.update(b"\0");
@@ -66,23 +84,68 @@ fn cache_path() -> Result<PathBuf> {
     Ok(PathBuf::from(target).join(format!("fmt-ok-{}", &hash.hex()[..16])))
 }
 
+/// `path mtime-ns size` of a file: equal stamps mean the file passed before unchanged.
+fn stamp(name: &str) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(name).ok()?;
+
+    Some(format!(
+        "{name}\t{}.{}\t{}",
+        meta.mtime(),
+        meta.mtime_nsec(),
+        meta.len()
+    ))
+}
+
+fn write_atomic(path: &std::path::Path, body: &str) -> Result<()> {
+    let temporary = path.with_extension(format!("tmp{}", std::process::id()));
+    std::fs::write(&temporary, body).map_err(|e| e.to_string())?;
+    std::fs::rename(&temporary, path).map_err(|e| e.to_string())
+}
+
 pub fn check() -> Result<()> {
     let files = tracked_rust_files()?;
     let cache = cache_path()?;
+    let stamps_path = cache.with_extension("stamps");
+    let known_stamps: BTreeSet<String> = std::fs::read_to_string(&stamps_path)
+        .map(|text| text.lines().map(str::to_string).collect())
+        .unwrap_or_default();
+    let stamps: Vec<Option<String>> = files.iter().map(|name| stamp(name)).collect();
+    // Warm path: every stamp passed before, no hashing and no process.
+    let unknown: Vec<usize> = (0..files.len())
+        .filter(|&i| stamps[i].as_ref().is_none_or(|s| !known_stamps.contains(s)))
+        .collect();
+
+    if unknown.is_empty() {
+        return Ok(());
+    }
+
     let known: BTreeSet<String> = std::fs::read_to_string(&cache)
         .map(|text| text.split_whitespace().map(str::to_string).collect())
         .unwrap_or_default();
-    let hashes = hash_files(&files)?;
-    let pending: Vec<(&String, &String)> = files
+    let names: Vec<String> = unknown.iter().map(|&i| files[i].clone()).collect();
+    let hashes = hash_files(&names)?;
+    let pending: Vec<(&String, &String)> = names
         .iter()
         .zip(&hashes)
         .filter(|(_, hash)| !known.contains(*hash))
         .collect();
 
-    if pending.is_empty() {
-        return Ok(());
+    if !pending.is_empty() {
+        run_rustfmt(&pending)?;
     }
 
+    let mut keep: BTreeSet<String> = known;
+    keep.extend(hashes.iter().cloned());
+    let body: Vec<&str> = keep.iter().map(String::as_str).collect();
+    write_atomic(&cache, &format!("{}\n", body.join("\n")))?;
+    let live: BTreeSet<String> = stamps.into_iter().flatten().collect();
+    let body: Vec<&str> = live.iter().map(String::as_str).collect();
+
+    write_atomic(&stamps_path, &format!("{}\n", body.join("\n")))
+}
+
+fn run_rustfmt(pending: &[(&String, &String)]) -> Result<()> {
     let names: Vec<&String> = pending.iter().map(|(name, _)| *name).collect();
     let mut children = Vec::new();
 
@@ -111,13 +174,7 @@ pub fn check() -> Result<()> {
         return Err(String::new());
     }
 
-    let live: BTreeSet<&String> = hashes.iter().collect();
-    let mut keep: BTreeSet<&String> = known.iter().filter(|hash| live.contains(hash)).collect();
-    keep.extend(pending.iter().map(|(_, hash)| *hash));
-    let body: Vec<&str> = keep.iter().map(|hash| hash.as_str()).collect();
-    let temporary = cache.with_extension(format!("tmp{}", std::process::id()));
-    std::fs::write(&temporary, format!("{}\n", body.join("\n"))).map_err(|e| e.to_string())?;
-    std::fs::rename(&temporary, &cache).map_err(|e| e.to_string())
+    Ok(())
 }
 
 pub fn run(_args: &[String]) -> ExitCode {

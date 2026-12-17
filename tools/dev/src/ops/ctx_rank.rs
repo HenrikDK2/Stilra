@@ -169,7 +169,8 @@ pub fn rank(view: &View, text: &str, history: Option<&CoChange>, limit: usize) -
 
     #[expect(clippy::cast_precision_loss, reason = "file counts are small")]
     let total = view.paths.len() as f64;
-    let file_post: Vec<&[(usize, f32)]> = terms.iter().map(|t| view.postings(t)).collect();
+    let owned: Vec<_> = terms.iter().map(|t| view.postings(t)).collect();
+    let file_post: Vec<&[(usize, f32)]> = owned.iter().map(|c| &**c).collect();
     let mut scores = bm25(&file_post, total, &|f| f64::from(view.lens[f]), view.avg, B);
     let sym_post: Vec<Vec<((usize, usize), f32)>> = terms
         .iter()

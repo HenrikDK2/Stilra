@@ -43,11 +43,11 @@ workspace-test-artifacts:
 
 # Fix spacing and Rust format in changed files, then check policy and scoped Clippy.
 lint:
-    cargo run -q --locked -p stilra-dev -- lint lint
+    tools/scripts/dev/stilra-dev lint lint
 
 [private]
 lint-preflight:
-    cargo run -q --locked -p stilra-dev -- lint preflight
+    tools/scripts/dev/stilra-dev lint preflight
 
 # Fast pre-push checks, seconds and no crate builds: rustfmt, line limit, ruff on changed Python, docs when changed. Opt-in hook: `tools/scripts/dev/stilra-dev install-prepush-hook`.
 prepush:
@@ -59,7 +59,7 @@ health:
 
 # Clippy with `-D warnings` only for the crates that own files changed against origin/dev (no dependents).
 lint-touched:
-    @cargo run -q --locked -p stilra-dev -- lint-touched
+    @tools/scripts/dev/stilra-dev lint-touched
 
 # Block until PATH exists and, with PATTERN, matches it (extended regex), or TIMEOUT seconds pass (default 600, exit 124). For run_in_background commands.
 [positional-arguments]
@@ -78,11 +78,11 @@ check-docs:
 # Words left per capped docs page, fewest first; run before editing a capped page. Optional paths.
 [positional-arguments]
 doc-budget *paths:
-    @cargo run -q --locked -p stilra-dev -- doc-budget "$@"
+    @tools/scripts/dev/stilra-dev doc-budget "$@"
 
 # Print the shared UI components (generated from libs/toolkit/ui widgets/mod.rs docs; nothing is committed).
 ui-catalog:
-    cargo run -q --locked -p stilra-dev -- check-ui-home --catalog
+    tools/scripts/dev/stilra-dev check-ui-home --catalog
 
 # `opt!` switch sites and their 14-day lifetime: `just opt list`, `just opt lint`.
 [positional-arguments]
@@ -100,7 +100,7 @@ compile-bench *args:
 # The repository dev tool (tools/dev): `just tool check-docs`; `just tool` lists its commands.
 [positional-arguments]
 tool *args:
-    @cargo run -q --locked -p stilra-dev -- "$@"
+    @tools/scripts/dev/stilra-dev "$@"
 
 # Emit scoped guidance; --list/--explain inspect it, --since reuses a same-session manifest.
 [positional-arguments]
@@ -113,11 +113,11 @@ lint-format:
 
 [private]
 lint-clippy:
-    @cargo run -q --locked -p stilra-dev -- clippy-scoped
+    @tools/scripts/dev/stilra-dev clippy-scoped
 
 # Check each affected workspace binary and library crate with its own default features (all on main).
 check-packages:
-    @cargo run -q --locked -p stilra-dev -- check-packages --scoped
+    @tools/scripts/dev/stilra-dev check-packages --scoped
 
 # The loop command: build + affected tests (Rust journey cases included) for the current diff; five lines, log .target/logs/verdict.log, exit code = verdict.
 verdict:
@@ -193,7 +193,7 @@ vm-test *cases:
 
 # Regenerate or check a checked-in table from data files (dev shell supplies the sources): keysyms | filename-fold [--check].
 tables *args:
-    @cargo run -q --locked -p stilra-dev -- tables {{args}}
+    @tools/scripts/dev/stilra-dev tables {{args}}
 
 # Benchmark one crate's benches/ at two versions side by side, building only that crate:
 # CRATE [FILTER] [--base REF (origin/dev)] [--head REF|worktree (worktree)] [--rounds N] [--json].
@@ -216,19 +216,19 @@ ledger-status *args:
 
 # Harden workflow: cargo-fuzz one target on the pinned toolchain (`just fuzz` lists targets, `all` runs each). Crashes stay in .target/harden/fuzz/NAME/crashes.
 fuzz *args:
-    @cargo run -q --locked -p stilra-dev -- fuzz {{args}}
+    @tools/scripts/dev/stilra-dev fuzz {{args}}
 
 # Harden workflow: ASan test run of CRATE when the toolchain ships the runtime, else Miri on its `unsafe` modules; exit 3 when neither exists.
 sanitize crate:
-    @cargo run -q --locked -p stilra-dev -- sanitize {{crate}}
+    @tools/scripts/dev/stilra-dev sanitize {{crate}}
 
 # Harden workflow: cargo-deny advisories, licenses and bans from deny.toml; nonzero on unignored findings. `--db DIR` uses an offline advisory-db snapshot, `--json OUT` keeps diagnostics.
 advisories *args:
-    @cargo run -q --locked -p stilra-dev -- advisories {{args}}
+    @tools/scripts/dev/stilra-dev advisories {{args}}
 
 # Harden workflow: merge fuzz crash dirs, sanitizer logs, cargo-deny JSON, nextest JUnit or CI logs and audit files into one findings table. `just harden-ledger OUT.md [INPUT...]`.
 harden-ledger *args:
-    @cargo run -q --locked -p stilra-dev -- harden-ledger {{args}}
+    @tools/scripts/dev/stilra-dev harden-ledger {{args}}
 
 # Stress a branch or commit in isolation; keep repeated captures, logs and a ZIP. `--lane NAME` reuses one
 # persistent worktree and target across commits; `--profile bench-fast` (default release) builds incrementally for iteration.
