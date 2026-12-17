@@ -173,7 +173,7 @@ jobs:
       - name: Build every dev-profile test target
         shell: bash tools/scripts/dev/run --tee ci-build-dev -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo test --locked --no-run \
+          cargo test --locked --no-run --timings \
             -p stilra-dev -p stilra-tool-common -p stilra-login -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
             -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons -p stilra-image \
@@ -185,6 +185,17 @@ jobs:
             -p wm-xwayland -p wm-effects -p wm-session -p stilra-input -p stilra-scale \
             --features stilra-app/ui,stilra-app/audio,stilra-network/secret-agent,stilra-image/thumbnail-cache
           cargo build --locked -p stilra-bench --bins
+      # Per-unit compile timings of the test build, for finding where compile time goes.
+      - name: Preserve cargo timings
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: timings-dev-build
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
+          path: .target/cargo-timings/cargo-timing.html
       - uses: ./.github/actions/command-costs
         if: always()
         with:
