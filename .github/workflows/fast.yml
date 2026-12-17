@@ -124,6 +124,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'true'
+          nextest: 'true'
           cache: dev
           save: 'miss'
       - name: Test the affected crates
@@ -145,7 +146,7 @@ jobs:
             exit 0
           fi
           # shellcheck disable=SC2086
-          cargo test --locked $packages --lib --bins
+          cargo nextest run --locked $packages --lib --bins --no-tests=pass
 
   # The one verdict the lead reads: green means every fast check passed for this dev sha.
   fast:

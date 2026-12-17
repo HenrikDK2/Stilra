@@ -6,7 +6,7 @@ distinguish cold and warm runs.
 
 Native CI uses `nix develop .#ci` for build tools and private fixtures.
 The default shell adds browsers, terminals, nested compositors and profilers.
-One workflow, `ci.yml`, has a needs-graph; the critical path targets eight minutes and a docs-only push three.
+`ci.yml` has a needs-graph; the critical path targets eight minutes and a docs-only push three.
 `tools` builds `stilra-dev` once (cached on its sources) and every job downloads it as `STILRA_DEV_BIN`.
 `dev-build`, `lint` and `flow-build` compile once and save `.target`; test jobs restore it and
 `stilra-dev stamp-sources` marks files unchanged since the cached build as old, so Cargo
@@ -15,7 +15,8 @@ The four `components` shards (flake checks `vmtest-components-a` to `-d`, coveri
 stilra components of the driver) start with the run and build only what no binary cache holds;
 Cachix carries outputs to `session`, which substitutes the closure and runs the KVM session.
 `repo-tools` runs tool tests beside flow jobs.
-Jobs use all runner cores. Selected steps use wild (dev profile) or mold; profiles, features, filters stay.
+Tests use nextest, one filterset run per step; doctests `cargo test --doc`.
+Selected steps use wild (dev profile) or mold; profiles, features, filters stay.
 
 ## Command measurements
 
@@ -34,12 +35,12 @@ operation counts and Cargo timings.
 Session reports include bounded runtime-reference fragments. Incomplete collection
 emits a warning and cannot establish a dependency's file-level cause.
 
-Largest child RSS is not simultaneous aggregate memory. Do not sum overlapping wall or CPU times.
+Largest child RSS is not aggregate memory. Never sum overlapping wall or CPU times.
 Obtain queue time and runner minutes from Actions job metadata.
 
 ## Acceptance
 
-Measure cache restoration, preparation and publication as part of the total cost.
+Count cache restoration, preparation and publication in the total cost.
 A cache hit never establishes a passing test. Check source, dependencies, compiler,
 features, flags, build scripts, included resources, branch changes, concurrent
 access and interrupted preparation before accepting reuse.

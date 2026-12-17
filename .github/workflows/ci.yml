@@ -263,16 +263,18 @@ jobs:
         with:
           rust: 'true'
           just: 'true'
+          nextest: 'true'
           cache: dev
       - name: Test benches and profiling tools
         shell: bash tools/scripts/dev/run --tee ci-tool-tests -- bash --noprofile --norc -euo pipefail {0}
         run: |
           # The collector tests run the stilra-bench helper binaries from the target directory.
           cargo build --locked -p stilra-bench --bins
-          cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress:: micro::
-          cargo test --locked -p stilra-bench --bin stilra-bench collector::
-          cargo test --locked -p stilra-bench --test stress_ref
-          cargo test --locked -p stilra-profile -p stilra-trace -p stilra-microbench
+          cargo nextest run --locked -p stilra-bench --bin stilra-bench --test stress_ref -E \
+            'binary(stress_ref) | test(stress_ref::) | test(session::) | test(stress::) | test(micro::)'
+          cargo nextest run --locked -p stilra-bench --bin stilra-bench -E 'test(collector::)'
+          cargo nextest run --locked -p stilra-profile -p stilra-trace -p stilra-microbench
+          cargo test --locked --doc -p stilra-trace -p stilra-microbench
       - uses: ./.github/actions/command-costs
         if: always()
         with:
@@ -292,55 +294,63 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'true'
+          nextest: 'true'
           apt: dbus fonts-noto-core fonts-noto-mono
           cache: dev
       - name: Check the smoke runner and package scope
         shell: bash tools/scripts/dev/run --tee ci-check-desktop-tooling -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo test --locked -p stilra-dev --bin stilra-dev de_smoke::
-          cargo test --locked -p stilra-dev --bin stilra-dev package_scope
+          cargo nextest run --locked -p stilra-dev --bin stilra-dev -E 'test(de_smoke::) | test(package_scope)'
       - name: Verify process, transfer and asset owners
         shell: bash tools/scripts/dev/run --tee ci-verify-process-transfer-and-asset-owners -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo test --locked -p stilra-sys --lib -- process_output:: fs::
-          cargo test --locked -p stilra-os --lib file_tree::tests::
-          cargo test --locked -p stilra-wlclient --lib
-          cargo test --locked -p stilra-app --features ui,audio --lib timed_overlay::
-          cargo test --locked -p stilra-icons --lib
-          cargo test --locked -p stilra-image --features thumbnail-cache --lib thumbnail::disk::tests
+          cargo nextest run --locked --lib \
+            -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons -p stilra-image \
+            --features stilra-app/ui,stilra-app/audio,stilra-image/thumbnail-cache -E '
+              (package(stilra-sys) & (test(process_output::) | test(fs::)))
+              | (package(stilra-os) & test(file_tree::tests::)) | package(stilra-wlclient)
+              | (package(stilra-app) & test(timed_overlay::)) | package(stilra-icons)
+              | (package(stilra-image) & test(thumbnail::disk::tests))'
       - name: Verify desktop workflow recovery
         shell: bash tools/scripts/dev/run --tee ci-verify-desktop-workflow-recovery -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo test --locked -p stilra-samba-admin
-          cargo test --locked -p files-ops --lib -- fileops:: archiver::
-          cargo test --locked -p stilra-files --bin stilra-files -- \
-            app::navigation::metadata::tests app::picker::tests app::pathbar::tests
-          cargo test --locked -p stilra-seek --bin stilra-seek model::tests
-          cargo test --locked -p stilra-screenshot-editor --lib
-          cargo test --locked -p stilra-task-manager --bin stilra-task-manager -- \
-            actions::tests:: runtime::control::tests:: runtime::authorize::tests::
+          cargo nextest run --locked -p stilra-samba-admin -p files-ops -p stilra-files -p stilra-seek \
+            -p stilra-screenshot-editor -p stilra-task-manager -E '
+              package(stilra-samba-admin)
+              | (binary_id(files-ops) & (test(fileops::) | test(archiver::)))
+              | (binary_id(stilra-files::bin/stilra-files) & (test(app::navigation::metadata::tests)
+                | test(app::picker::tests) | test(app::pathbar::tests)))
+              | (binary_id(stilra-seek::bin/stilra-seek) & test(model::tests))
+              | binary_id(stilra-screenshot-editor)
+              | (binary_id(stilra-task-manager::bin/stilra-task-manager) & (test(actions::tests::)
+                | test(runtime::control::tests::) | test(runtime::authorize::tests::)))'
       - name: Verify scrolling, reply focus and lock clock updates
         shell: bash tools/scripts/dev/run --tee ci-verify-scrolling-and-focus -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo test --locked -p stilra-ui -p stilra-ui-core --lib -- scroll::thumb widgets::scroll_window widgets::notification
-          cargo test --locked -p wm-portal-picker --lib pointer::tests::
-          cargo test --locked -p stilra-lock --bin stilra-lock clock_damage_tracks_displayed_minutes
-          cargo test --locked -p stilra-panel --bin stilra-panel -- history::tests stationary_pointer
-          cargo test --locked -p stilra-task-manager --bin stilra-task-manager -- both_partial_rows tests::graphs::scroll
-          cargo test --locked -p stilra-notifications-daemon --bin stilra-notify -- reply:: tab_visits
+          cargo nextest run --locked -p stilra-ui -p stilra-ui-core -p wm-portal-picker -p stilra-lock \
+            -p stilra-panel -p stilra-task-manager -p stilra-notifications-daemon -E '
+              ((binary_id(stilra-ui) | binary_id(stilra-ui-core))
+                & (test(scroll::thumb) | test(widgets::scroll_window) | test(widgets::notification)))
+              | (binary_id(wm-portal-picker) & test(pointer::tests::))
+              | (binary_id(stilra-lock::bin/stilra-lock) & test(clock_damage_tracks_displayed_minutes))
+              | (binary_id(stilra-panel::bin/stilra-panel) & (test(history::tests) | test(stationary_pointer)))
+              | (binary_id(stilra-task-manager::bin/stilra-task-manager)
+                & (test(both_partial_rows) | test(tests::graphs::scroll)))
+              | (binary_id(stilra-notifications-daemon::bin/stilra-notify) & (test(reply::) | test(tab_visits)))'
       - name: Verify authentication and panel services
         shell: bash tools/scripts/dev/run --tee ci-verify-authentication-and-panel-services -- bash --noprofile --norc -euo pipefail {0}
         run: |
           command -v dbus-daemon
-          cargo test --locked -p stilra-polkit-agent --lib registration:: -- --nocapture
-          cargo test --locked -p stilra-network --features secret-agent --lib secret_agent::
-          cargo test --locked -p stilra-greeter --bin stilra-greeter auth::
-          cargo test --locked -p stilra-polkit --bin stilra-polkit keyring::service::tests:: \
-            -- --nocapture 2>&1 | tee "$RUNNER_TEMP/keyring-tests.log"
-          if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/keyring-tests.log"; then exit 1; fi
-          cargo test --locked -p stilra-mpris --lib
-          cargo test --locked -p stilra-bluetooth --lib
-          cargo test --locked -p panel-system --lib
+          cargo nextest run --locked -p stilra-polkit-agent --lib -E 'test(registration::)' --success-output immediate
+          cargo nextest run --locked -p stilra-polkit --bin stilra-polkit -E 'test(keyring::service::tests::)' \
+            --success-output immediate 2>&1 | tee "$RUNNER_TEMP/keyring-tests.log"
+          # nextest counts filtered-out tests as skipped in its Starting and Summary lines.
+          if grep -Ev '^ *(Starting|Summary) ' "$RUNNER_TEMP/keyring-tests.log" | grep -Eiw 'skip|skipped|skipping'; then exit 1; fi
+          cargo nextest run --locked -p stilra-network -p stilra-greeter -p stilra-mpris -p stilra-bluetooth \
+            -p panel-system --features stilra-network/secret-agent -E '
+              (binary_id(stilra-network) & test(secret_agent::))
+              | (binary_id(stilra-greeter::bin/stilra-greeter) & test(auth::))
+              | binary_id(stilra-mpris) | binary_id(stilra-bluetooth) | binary_id(panel-system)'
       - uses: ./.github/actions/command-costs
         if: always()
         with:
@@ -398,15 +408,15 @@ jobs:
       - name: Exercise shared memory
         shell: bash tools/scripts/dev/run --tee ci-exercise-shared-memory -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          $ND cargo flow-test --locked -p stilra-wm --lib | tee "$RUNNER_TEMP/shm.log"
-          grep -F 'quiet_pools_are_unmapped_one_sweep_after_their_last_read ... ok' "$RUNNER_TEMP/shm.log"
+          $ND cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --lib 2>&1 | tee "$RUNNER_TEMP/shm.log"
+          grep -E 'PASS \[.*::quiet_pools_are_unmapped_one_sweep_after_their_last_read$' "$RUNNER_TEMP/shm.log"
       - name: Verify native Files network browsing
         shell: bash tools/scripts/dev/run --tee ci-verify-native-files-network-browsing -- bash --noprofile --norc -euo pipefail {0}
         run: |
           $ND bash -eu -c '
-            cargo test --locked -p files-ops network::
-            cargo test --locked -p files-ops gvfs::
-            cargo test --locked -p stilra-files --bin stilra-files app::network::
+            cargo nextest run --locked -p files-ops -p stilra-files -E "
+              (package(files-ops) & (test(network::) | test(gvfs::)))
+              | (binary_id(stilra-files::bin/stilra-files) & test(app::network::))"
           '
       - name: Drive Files in the private Vulkan compositor
         shell: bash tools/scripts/dev/run --tee ci-drive-files-in-the-private-vulkan-compositor -- bash --noprofile --norc -euo pipefail {0}
@@ -418,9 +428,9 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p stilra-files --test journeys journey_viewer::viewer_slide -- --exact
-          ' | tee "$RUNNER_TEMP/viewer.log"
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 1
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-files --test journeys -E "test(=journey_viewer::viewer_slide)"
+          ' 2>&1 | tee "$RUNNER_TEMP/viewer.log"
+          test "$(grep -Ec '^ *Summary \[.*\] 1 test run: 1 passed' "$RUNNER_TEMP/viewer.log")" = 1
       - name: Compress an encrypted archive with the trusted bsdtar
         shell: bash tools/scripts/dev/run --tee ci-compress-encrypted -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -430,9 +440,9 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p stilra-files --test journeys journey_compress::compress_encrypted -- --exact --nocapture 2>&1
-          ' | tee "$RUNNER_TEMP/compress.log"
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/compress.log")" = 1
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-files --test journeys -E "test(=journey_compress::compress_encrypted)" --no-capture
+          ' 2>&1 | tee "$RUNNER_TEMP/compress.log"
+          test "$(grep -Ec '^ *Summary \[.*\] 1 test run: 1 passed' "$RUNNER_TEMP/compress.log")" = 1
           if grep -F 'journey-skip' "$RUNNER_TEMP/compress.log"; then exit 1; fi
       - name: Drive the Files Network dialog
         shell: bash tools/scripts/dev/run --tee ci-drive-the-files-network-dialog -- bash --noprofile --norc -euo pipefail {0}
@@ -443,9 +453,9 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p stilra-files --test journeys journey_network::network_dialog -- --exact
-          ' | tee "$RUNNER_TEMP/files-network.log"
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/files-network.log")" = 1
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-files --test journeys -E "test(=journey_network::network_dialog)"
+          ' 2>&1 | tee "$RUNNER_TEMP/files-network.log"
+          test "$(grep -Ec '^ *Summary \[.*\] 1 test run: 1 passed' "$RUNNER_TEMP/files-network.log")" = 1
       - name: Keep Files Network screenshots
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -496,12 +506,11 @@ jobs:
             test -r "${icds[0]}"
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
-            cargo flow-test --locked -p stilra-sys-vulkan --lib \
-              vk::effect_pool::tests::memory_breakdown_keeps_retired_cache_allocations_without_reaping \
-              -- --exact --nocapture
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan --lib --no-capture -E \
+              "test(=vk::effect_pool::tests::memory_breakdown_keeps_retired_cache_allocations_without_reaping)"
           ' 2>&1 | tee "$RUNNER_TEMP/memory-owners.log"
           if grep -F 'skipped:' "$RUNNER_TEMP/memory-owners.log"; then exit 1; fi
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/memory-owners.log")" = 1
+          test "$(grep -Ec '^ *Summary \[.*\] 1 test run: 1 passed' "$RUNNER_TEMP/memory-owners.log")" = 1
       - name: Verify cached blur propagation pixels
         shell: bash tools/scripts/dev/run --tee ci-verify-cached-blur-propagation-pixels -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -510,14 +519,13 @@ jobs:
             test -r "${icds[0]}"
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
-            cargo test --locked -p wm-effects --lib
-            cargo test --locked -p stilra-wm --lib \
-              render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering \
-              -- --exact --nocapture --test-threads=1
+            cargo nextest run --locked -p wm-effects --lib
+            cargo nextest run --locked -p stilra-wm --lib --no-capture -E \
+              "test(=render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering)"
           ' 2>&1 | tee "$RUNNER_TEMP/wm-propagation.log"
           if grep -F 'skipped:' "$RUNNER_TEMP/wm-propagation.log"; then exit 1; fi
-          grep -F 'test render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering ... ok' "$RUNNER_TEMP/wm-propagation.log"
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/wm-propagation.log")" = 1
+          grep -E 'PASS \[.* render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering$' "$RUNNER_TEMP/wm-propagation.log"
+          test "$(grep -Ec '^ *Summary \[.*\] 1 test run: 1 passed' "$RUNNER_TEMP/wm-propagation.log")" = 1
       - name: Verify WM copy safety and Vulkan resource reuse
         shell: bash tools/scripts/dev/run --tee ci-verify-wm-copy-safety-and-vulkan-resource-reuse -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -526,36 +534,23 @@ jobs:
             test -r "${icds[0]}"
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
-            cargo test --locked -p stilra-sys --lib memory:: -- --nocapture
-            cargo test --locked -p stilra-wm --lib \
-              state::shm_copy::start::recovery_tests -- --include-ignored --nocapture --test-threads=1
-            cargo test --locked -p stilra-wm --lib \
-              render::direct_source::tests -- --nocapture --test-threads=1
-            cargo test --locked -p stilra-wm --lib \
-              truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers \
-              -- --nocapture --test-threads=1
-            cargo flow-test --locked -p stilra-sys-vulkan --lib \
-              vk::effect_pool::tests:: -- --nocapture
-            cargo flow-test --locked -p stilra-sys-vulkan --lib \
-              vk::commit_pool::tests:: -- --nocapture
-            cargo flow-test --locked -p stilra-wm --lib \
-              render::gpu::retention::tests -- --nocapture --test-threads=1
-            cargo flow-test --locked -p stilra-wm --lib \
-              state::shm_copy::orphans -- --nocapture --test-threads=1
-            cargo flow-test --locked -p wm-gpu --lib capture::tests -- --nocapture
-            cargo flow-test --locked -p wm-gpu --test readback -- --nocapture
-            cargo flow-test --locked -p stilra-wm --lib \
-              handlers::capture::share::session::tests -- --nocapture --test-threads=1
-            cargo flow-test --locked -p stilra-wm --lib \
-              capture::hdr::tests -- --nocapture --test-threads=1
-            cargo flow-test --locked -p stilra-sys-vulkan --lib \
-              vk::dmabuf_frame::tests -- --nocapture
-            cargo flow-test --locked -p stilra-sys-vulkan \
-              --test vk_blit --test vk_blur --test vk_capture \
-              --test vk_commit_copy --test vk_retention -- --nocapture
-            cargo test --locked -p stilra-trace --lib
-            cargo test --locked -p stilra-sys-profiling --lib
-            cargo test --locked -p stilra-profile resources::
+            cargo nextest run --locked -p stilra-sys --lib -E "test(memory::)" --success-output immediate
+            cargo nextest run --locked -p stilra-wm --lib --run-ignored all --no-capture -E \
+              "test(state::shm_copy::start::recovery_tests)"
+            cargo nextest run --locked -p stilra-wm --lib --no-capture -E "test(render::direct_source::tests)
+              | test(truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers)"
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan -p wm-gpu --success-output immediate -E "
+              (binary_id(stilra-sys-vulkan) & (test(vk::effect_pool::tests::) | test(vk::commit_pool::tests::)
+                | test(vk::dmabuf_frame::tests)))
+              | (binary_id(wm-gpu) & test(capture::tests)) | binary_id(wm-gpu::readback)
+              | binary_id(stilra-sys-vulkan::vk_blit) | binary_id(stilra-sys-vulkan::vk_blur)
+              | binary_id(stilra-sys-vulkan::vk_capture) | binary_id(stilra-sys-vulkan::vk_commit_copy)
+              | binary_id(stilra-sys-vulkan::vk_retention)"
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --lib --no-capture -E "
+              test(render::gpu::retention::tests) | test(state::shm_copy::orphans)
+              | test(handlers::capture::share::session::tests) | test(capture::hdr::tests)"
+            cargo nextest run --locked -p stilra-trace -p stilra-sys-profiling --lib
+            cargo nextest run --locked -p stilra-profile -E "test(resources::)"
           ' 2>&1 | tee "$RUNNER_TEMP/wm-resources.log"
           if grep -F 'skipped:' "$RUNNER_TEMP/wm-resources.log"; then exit 1; fi
       - name: Verify native capture pixels and completion
@@ -588,6 +583,7 @@ jobs:
     timeout-minutes: 30
     env:
       RUST_TEST_THREADS: '2'
+      NEXTEST_TEST_THREADS: '2'
       VK_LOADER_LAYERS_DISABLE: '*'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
@@ -598,6 +594,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'true'
+          nextest: 'true'
           nix: 'true'
           devshell: 'true'
           apt: libvulkan1 mesa-vulkan-drivers vulkan-tools
@@ -606,11 +603,9 @@ jobs:
         shell: bash tools/scripts/dev/run --tee ci-verify-native-input-geometry-and-socket-boundaries -- bash --noprofile --norc -euo pipefail {0}
         run: |
           vulkaninfo --summary > "$RUNNER_TEMP/wm-vulkan.log" 2>&1
-          {
-            cargo test --locked -p stilra-input --lib
-            cargo test --locked -p stilra-scale
-            cargo test --locked -p stilra-sys --lib socket::tests:: -- --nocapture
-          } 2>&1 | tee "$RUNNER_TEMP/wm-boundaries.log"
+          cargo nextest run --locked -p stilra-input -p stilra-scale -p stilra-sys --success-output immediate -E \
+            'binary_id(stilra-input) | package(stilra-scale) | (binary_id(stilra-sys) & test(socket::tests::))' \
+            2>&1 | tee "$RUNNER_TEMP/wm-boundaries.log"
       - name: Verify Vulkan boundaries on the Nix Mesa
         shell: bash tools/scripts/dev/run --tee ci-verify-vulkan-boundaries-on-nix-mesa -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -622,15 +617,15 @@ jobs:
             test -r "${icds[0]}"
             sudo mkdir -p /run/opengl-driver/share/vulkan
             sudo ln -sfn "$WM_APPS_MESA/share/vulkan/icd.d" /run/opengl-driver/share/vulkan/icd.d
-            cargo test --locked -p stilra-sys-vulkan --lib -- --nocapture
+            cargo nextest run --locked -p stilra-sys-vulkan --lib --success-output immediate
           ' 2>&1 | tee -a "$RUNNER_TEMP/wm-boundaries.log"
       - name: Verify compositor and component state transitions
         shell: bash tools/scripts/dev/run --tee ci-verify-compositor-and-component-state-transitions -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo test --locked --no-fail-fast --lib \
+          cargo nextest run --locked --no-fail-fast --lib \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-input -p wm-output \
             -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session \
-            -- --nocapture 2>&1 | tee "$RUNNER_TEMP/wm-reliability.log"
+            --success-output immediate 2>&1 | tee "$RUNNER_TEMP/wm-reliability.log"
       - uses: ./.github/actions/command-costs
         if: always()
         with:
@@ -710,11 +705,12 @@ jobs:
       - name: Verify font settings response
         shell: bash tools/scripts/dev/run --tee ci-verify-font-settings-response -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          $ND cargo flow-test --locked -p stilra-portal --lib \
-            portal::settings::tests::gtk_read_all_includes_font_defaults -- --exact --nocapture \
+          $ND cargo nextest run --locked --features stilra-sys/test-switches -p stilra-portal --lib --no-capture \
+            -E 'test(=portal::settings::tests::gtk_read_all_includes_font_defaults)' \
             2>&1 | tee "$RUNNER_TEMP/portal-settings-unit.log"
-          if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/portal-settings-unit.log"; then exit 1; fi
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/portal-settings-unit.log")" = 1
+          # nextest counts filtered-out tests as skipped in its Starting and Summary lines.
+          if grep -Ev '^ *(Starting|Summary) ' "$RUNNER_TEMP/portal-settings-unit.log" | grep -Eiw 'skip|skipped|skipping'; then exit 1; fi
+          test "$(grep -Ec '^ *Summary \[.*\] 1 test run: 1 passed' "$RUNNER_TEMP/portal-settings-unit.log")" = 1
       - name: Exercise portal settings over the private session bus
         shell: bash tools/scripts/dev/run --tee ci-exercise-portal-settings-over-the-private-session-bus -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -724,11 +720,10 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export VK_DRIVER_FILES="${icds[0]}"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
-            cargo flow-test --locked -p stilra-portal --test journey_portal \
-              portal_settings -- --exact --nocapture
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-portal --test journey_portal --no-capture -E "test(=portal_settings)"
           ' 2>&1 | tee "$RUNNER_TEMP/portal-settings-journey.log"
-          if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/portal-settings-journey.log"; then exit 1; fi
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/portal-settings-journey.log")" = 1
+          if grep -Ev '^ *(Starting|Summary) ' "$RUNNER_TEMP/portal-settings-journey.log" | grep -Eiw 'skip|skipped|skipping'; then exit 1; fi
+          test "$(grep -Ec '^ *Summary \[.*\] 1 test run: 1 passed' "$RUNNER_TEMP/portal-settings-journey.log")" = 1
       - uses: ./.github/actions/command-costs
         if: always()
         with:
@@ -789,7 +784,7 @@ jobs:
           mkdir -p "$logs"
 
           if [[ "$SHARD" == 2/* ]]; then
-            cargo flow-test --locked -p stilra-journey-boot --lib
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-journey-boot --lib
             cargo flow-build --locked -p stilra-journey-boot --example sandbox_lifecycle
             .target/debug/examples/sandbox_lifecycle check "$logs/sandbox-lifecycle" \
               2>&1 | tee "$logs/sandbox-lifecycle.log"
@@ -838,14 +833,14 @@ jobs:
         shell: bash tools/scripts/dev/run --tee ci-verify-memory-profiling-contracts -- bash --noprofile --norc -euo pipefail {0}
         run: |
           $ND bash -eu -c '
-            cargo test --locked -p stilra-vmtest
+            cargo nextest run --locked -p stilra-vmtest -p wm-session -E \
+              "package(stilra-vmtest) | (package(wm-session) & test(report::export::tests))"
             # The collector tests run the stilra-bench helper binaries from the target directory.
             cargo build --locked -p stilra-bench --bins
-            cargo test --locked -p stilra-bench --bin stilra-bench -- \
-              proc:: stress::memory:: stress::profile_control::
-            cargo test --locked -p stilra-bench --bin stilra-bench collector::
-            cargo test --locked -p stilra-profile -- --test-threads=1
-            cargo test --locked -p wm-session report::export::tests
+            cargo nextest run --locked -p stilra-bench --bin stilra-bench -E \
+              "test(proc::) | test(stress::memory::) | test(stress::profile_control::)"
+            cargo nextest run --locked -p stilra-bench --bin stilra-bench -E "test(collector::)"
+            cargo nextest run --locked -p stilra-profile -j 1
           '
       - uses: ./.github/actions/command-costs
         if: always()
@@ -872,7 +867,9 @@ jobs:
           cache: flow
       - name: Test the repository tools
         shell: bash tools/scripts/dev/run --tee ci-test-repository-tools -- bash --noprofile --norc -euo pipefail {0}
-        run: $ND cargo test --locked -p stilra-dev -p stilra-tool-common -p stilra-login
+        run: |
+          $ND cargo nextest run --locked -p stilra-dev -p stilra-tool-common -p stilra-login
+          $ND cargo test --locked --doc -p stilra-login
       - uses: ./.github/actions/command-costs
         if: always()
         with:

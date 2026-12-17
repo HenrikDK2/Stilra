@@ -10,6 +10,9 @@ inputs:
   just:
     description: Install the pinned recipe runner.
     default: 'false'
+  nextest:
+    description: Install the pinned test runner (Nix jobs get it from the dev shell).
+    default: 'false'
   apt:
     description: Space-separated apt packages to install.
     default: ''
@@ -65,6 +68,16 @@ runs:
         printf '%s  %s\n' 409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e "$RUNNER_TEMP/just.tar.gz" | sha256sum --check
         mkdir -p "$RUNNER_TEMP/stilra-tools"
         tar -xzf "$RUNNER_TEMP/just.tar.gz" -C "$RUNNER_TEMP/stilra-tools" just
+        printf '%s\n' "$RUNNER_TEMP/stilra-tools" >> "$GITHUB_PATH"
+    - name: Install the pinned test runner
+      if: inputs.nextest == 'true'
+      shell: bash
+      run: |
+        curl --fail --location --retry 3 --output "$RUNNER_TEMP/nextest.tar.gz" \
+          https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.140/cargo-nextest-0.9.140-x86_64-unknown-linux-gnu.tar.gz
+        printf '%s  %s\n' 4ee9aaa0d0171a985a5d0eb735b87355894c1c455972e9674fb9fdbd1387c9a3 "$RUNNER_TEMP/nextest.tar.gz" | sha256sum --check
+        mkdir -p "$RUNNER_TEMP/stilra-tools"
+        tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$RUNNER_TEMP/stilra-tools" cargo-nextest
         printf '%s\n' "$RUNNER_TEMP/stilra-tools" >> "$GITHUB_PATH"
     - name: Install Nix
       if: inputs.nix == 'true'
