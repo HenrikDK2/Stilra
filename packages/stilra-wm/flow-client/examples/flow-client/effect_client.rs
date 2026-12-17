@@ -19,14 +19,21 @@ pub fn patch_mode() -> bool {
 }
 
 pub fn setup_layer(
-    g: &wayland_client::globals::GlobalList,
+    globals: &wayland_client::globals::GlobalList,
     surface: &wl_surface::WlSurface,
-    q: &QueueHandle<Client>,
+    queue_handle: &QueueHandle<Client>,
 ) -> Result<layer::ZwlrLayerSurfaceV1, Box<dyn std::error::Error>> {
-    let shell = g.bind::<shell::ZwlrLayerShellV1, _, _>(q, 1..=4, ())?;
+    let shell = globals.bind::<shell::ZwlrLayerShellV1, _, _>(queue_handle, 1..=4, ())?;
 
     if std::env::args().nth(2).as_deref() == Some("rail") {
-        let role = shell.get_layer_surface(surface, None, shell::Layer::Top, "rail".into(), q, ());
+        let role = shell.get_layer_surface(
+            surface,
+            None,
+            shell::Layer::Top,
+            "rail".into(),
+            queue_handle,
+            (),
+        );
         role.set_size(48, 0);
         role.set_anchor(layer::Anchor::Left | layer::Anchor::Top | layer::Anchor::Bottom);
         role.set_margin(0, 0, 0, 8);
@@ -39,7 +46,7 @@ pub fn setup_layer(
             None,
             shell::Layer::Background,
             "edge".into(),
-            q,
+            queue_handle,
             (),
         );
         role.set_size(320, 240);
@@ -49,7 +56,14 @@ pub fn setup_layer(
             .nth(2)
             .filter(|mode| mode == "notifications")
             .unwrap_or_else(|| "flow".into());
-        let role = shell.get_layer_surface(surface, None, shell::Layer::Overlay, namespace, q, ());
+        let role = shell.get_layer_surface(
+            surface,
+            None,
+            shell::Layer::Overlay,
+            namespace,
+            queue_handle,
+            (),
+        );
         role.set_size(40, 40);
         role.set_keyboard_interactivity(layer::KeyboardInteractivity::Exclusive);
         Ok(role)
@@ -191,11 +205,11 @@ fn alpha(file: &std::fs::File) -> std::io::Result<bool> {
 
 pub fn region(
     comp: &wl_compositor::WlCompositor,
-    s: &wl_surface::WlSurface,
-    q: &QueueHandle<Client>,
+    state: &wl_surface::WlSurface,
+    queue_handle: &QueueHandle<Client>,
 ) {
     if std::env::args().nth(2).as_deref() == Some("fullscreen-initial") {
-        let r = comp.create_region(q, ());
+        let r = comp.create_region(queue_handle, ());
         r.add(0, 0, 160, 240);
         r.add(160, 0, 160, 180);
 
@@ -205,12 +219,12 @@ pub fn region(
             60
         };
         r.add(160, 180, 160, height);
-        s.set_opaque_region(Some(&r));
+        state.set_opaque_region(Some(&r));
         r.destroy();
     } else if std::env::args().nth(2).as_deref() == Some("glass-alpha") {
-        let r = comp.create_region(q, ());
+        let r = comp.create_region(queue_handle, ());
         r.add(160, 0, 160, 240);
-        s.set_opaque_region(Some(&r));
+        state.set_opaque_region(Some(&r));
         r.destroy();
     }
 }

@@ -3,8 +3,8 @@
 const DIGEST_LINES: usize = 40;
 const LINE_WIDTH: usize = 160;
 
-pub fn word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+pub fn word(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
 }
 
 /// Python `\bFAILED\b`: the word FAILED not embedded in a longer word.

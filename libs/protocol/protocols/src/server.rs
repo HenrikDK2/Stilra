@@ -6,7 +6,10 @@ pub mod share {
 
     #[doc(hidden)]
     pub mod __interfaces {
-        #![allow(unused_imports)]
+        #![allow(
+            unused_imports,
+            reason = "scanner-generated interface modules import the whole set"
+        )]
         wayland_scanner::generate_interfaces!("xml/wm-share-v1.xml");
     }
 
@@ -22,7 +25,10 @@ pub mod panel {
 
     #[doc(hidden)]
     pub mod __interfaces {
-        #![allow(unused_imports)]
+        #![allow(
+            unused_imports,
+            reason = "scanner-generated interface modules import the whole set"
+        )]
         use super::super::share::__interfaces::*;
         use wayland_protocols::xdg::activation::v1::server::__interfaces::*;
         wayland_scanner::generate_interfaces!("xml/wm-panel-v1.xml");
@@ -38,7 +44,10 @@ pub mod share_launcher {
 
     #[doc(hidden)]
     pub mod __interfaces {
-        #![allow(unused_imports)]
+        #![allow(
+            unused_imports,
+            reason = "scanner-generated interface modules import the whole set"
+        )]
         wayland_scanner::generate_interfaces!("xml/wm-share-launcher-v1.xml");
     }
 
@@ -53,7 +62,10 @@ pub mod blur {
 
     #[doc(hidden)]
     pub mod __interfaces {
-        #![allow(unused_imports)]
+        #![allow(
+            unused_imports,
+            reason = "scanner-generated interface modules import the whole set"
+        )]
         use wayland_server::protocol::__interfaces::*;
         wayland_scanner::generate_interfaces!("xml/blur.xml");
     }
@@ -68,7 +80,10 @@ pub mod test_control {
 
     #[doc(hidden)]
     pub mod __interfaces {
-        #![allow(unused_imports)]
+        #![allow(
+            unused_imports,
+            reason = "scanner-generated interface modules import the whole set"
+        )]
         wayland_scanner::generate_interfaces!("xml/stilra-test-control-v1.xml");
     }
 

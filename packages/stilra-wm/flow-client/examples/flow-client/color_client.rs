@@ -31,14 +31,14 @@ noop_core!(
 );
 impl Dispatch<repr_manager::WpColorRepresentationManagerV1, ()> for Probe {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &repr_manager::WpColorRepresentationManagerV1,
         event: repr_manager::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        s.representations.push(event);
+        state.representations.push(event);
     }
 }
 noop_core!(
@@ -65,31 +65,31 @@ ignore_registry!(Probe);
 
 impl Dispatch<image::WpImageDescriptionV1, ()> for Probe {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &image::WpImageDescriptionV1,
-        e: image::Event,
+        event: image::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let image::Event::Ready { identity } = e {
-            s.ids.push(identity)
+        if let image::Event::Ready { identity } = event {
+            state.ids.push(identity)
         } else {
-            panic!("unexpected {e:?}")
+            panic!("unexpected {event:?}")
         }
     }
 }
 
 impl Dispatch<info::WpImageDescriptionInfoV1, ()> for Probe {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &info::WpImageDescriptionInfoV1,
-        e: info::Event,
+        event: info::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        s.info.push(e);
+        state.info.push(event);
     }
 }
 

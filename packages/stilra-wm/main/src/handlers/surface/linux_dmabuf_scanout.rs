@@ -149,6 +149,8 @@ impl Feedback {
         formats: &[crate::render::planes::Format],
         accepted: &[([u8; 4], u64, u32)],
     ) -> Vec<u16> {
+        let plane_formats: std::collections::HashSet<([u8; 4], u64)> =
+            formats.iter().map(|f| (f.fourcc, f.modifier)).collect();
         self.formats
             .iter()
             .enumerate()
@@ -156,9 +158,7 @@ impl Feedback {
                 accepted
                     .iter()
                     .any(|&(f, m, _)| (f, m) == (fourcc, modifier))
-                    && formats
-                        .iter()
-                        .any(|f| f.fourcc == fourcc && f.modifier == modifier)
+                    && plane_formats.contains(&(fourcc, modifier))
             })
             .map(|(index, _)| index as u16)
             .collect()

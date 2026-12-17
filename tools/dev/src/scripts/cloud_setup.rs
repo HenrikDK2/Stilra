@@ -30,11 +30,7 @@ fn cmd(words: &[&str]) -> Cmd {
 }
 
 fn dev(words: &[&str]) -> Cmd {
-    [&["tools/scripts/dev/dev"], words]
-        .concat()
-        .iter()
-        .map(|w| (*w).to_string())
-        .collect()
+    cmd(&[&["tools/scripts/dev/dev"], words].concat())
 }
 
 struct Setup {

@@ -220,19 +220,19 @@ mod keyboard;
 pub(super) use keyboard::LayoutProbe;
 
 pub(super) fn point(
-    g: &wayland_client::globals::GlobalList,
-    q: &QueueHandle<Client>,
+    globals: &wayland_client::globals::GlobalList,
+    queue_handle: &QueueHandle<Client>,
     queue: &mut wayland_client::EventQueue<Client>,
-    s: &mut Client,
+    client: &mut Client,
 ) -> Result<(), Box<dyn std::error::Error>> {
     use zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1;
-    let manager = g.bind::<ZwlrVirtualPointerManagerV1, _, _>(q, 1..=1, ())?;
-    let p = manager.create_virtual_pointer(None, q, ());
+    let manager = globals.bind::<ZwlrVirtualPointerManagerV1, _, _>(queue_handle, 1..=1, ())?;
+    let p = manager.create_virtual_pointer(None, queue_handle, ());
     p.motion_absolute(1, 74, 74, 320, 240);
     p.motion_absolute(2, 78, 78, 320, 240);
     p.button(3, 272, wl_pointer::ButtonState::Pressed);
     p.button(4, 272, wl_pointer::ButtonState::Released);
     p.frame();
-    queue.roundtrip(s)?;
+    queue.roundtrip(client)?;
     Ok(())
 }

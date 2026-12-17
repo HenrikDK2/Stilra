@@ -88,12 +88,12 @@ pub(crate) fn offer(state: &mut State, changed: bool) {
     };
 
     let eligible = state.render.output_color.is_none() && !state.mixed_hdr();
-    let stage = state
+    let software = state
         .render
         .sdr_output
         .as_deref()
         .or(hardware.parked.as_deref());
-    let tables = stage
+    let tables = software
         .filter(|_| eligible)
         .filter(|stage| {
             hardware

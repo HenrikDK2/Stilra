@@ -25,15 +25,15 @@ const XR24: u32 = u32::from_le_bytes(*b"XR24");
 delegate_noop!(Client: ignore manager::ZwpLinuxDmabufV1);
 impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Client {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &params::ZwpLinuxBufferParamsV1,
-        e: params::Event,
+        event: params::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        match e {
-            params::Event::Created { buffer } => s.buffer = buffer,
+        match event {
+            params::Event::Created { buffer } => state.buffer = buffer,
             params::Event::Failed => eprintln!("import failed"),
             _ => {}
         }
@@ -47,39 +47,39 @@ impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Client {
 )]
 pub(super) fn exercise(
     mode: &str,
-    s: &mut Client,
-    g: &GlobalList,
+    client: &mut Client,
+    globals: &GlobalList,
     queue: &mut wayland_client::EventQueue<Client>,
     conn: &Connection,
     role: Option<&xdg_toplevel::XdgToplevel>,
 ) -> Result<()> {
     let q = &queue.handle();
-    let manager: manager::ZwpLinuxDmabufV1 = g.bind(q, 4..=4, ())?;
+    let manager: manager::ZwpLinuxDmabufV1 = globals.bind(q, 4..=4, ())?;
 
     if mode.starts_with("dma-syncobj") {
         let context = syncobj::Context {
-            globals: g,
+            globals,
             manager: &manager,
             conn,
         };
 
-        return syncobj::exercise(mode, s, queue, &context);
+        return syncobj::exercise(mode, client, queue, &context);
     }
 
     if matches!(mode, "dma-rgba" | "dma-gpu-rgba") {
-        return rgba::exercise(mode, s, queue, &manager);
+        return rgba::exercise(mode, client, queue, &manager);
     }
 
     if mode.starts_with("dma-gpu") {
-        return gpu::exercise(mode, s, &manager, queue, role);
+        return gpu::exercise(mode, client, &manager, queue, role);
     }
 
     if mode.starts_with("dma-yuv") {
-        return yuv::exercise(mode, s, g, queue, &manager);
+        return yuv::exercise(mode, client, globals, queue, &manager);
     }
 
     if mode == "dma-feedback" {
-        return feedback::exercise(s, &manager, queue);
+        return feedback::exercise(client, &manager, queue);
     }
 
     let size = 320 * 240 * 4;
@@ -89,7 +89,7 @@ pub(super) fn exercise(
         let params = manager.create_params(q, ());
         params.add(mem.as_fd(), 0, 0, 1280, 0, 0);
         params.create_immed(320, 240, XR24, params::Flags::empty(), q, ());
-        assert!(queue.roundtrip(s).is_err());
+        assert!(queue.roundtrip(client).is_err());
         assert_eq!(conn.protocol_error().unwrap().code, 7);
         return Ok(());
     }
@@ -165,7 +165,7 @@ pub(super) fn exercise(
     };
 
     if let Some(code) = error {
-        assert!(queue.roundtrip(s).is_err());
+        assert!(queue.roundtrip(client).is_err());
         let error = conn.protocol_error().unwrap();
         assert_eq!(
             (error.object_interface.as_str(), error.object_id, error.code),
@@ -189,23 +189,23 @@ pub(super) fn exercise(
         // An output-sized opaque dma-buf on a fullscreen window can be presented directly.
         role.ok_or("dma-fullscreen needs a toplevel")?
             .set_fullscreen(None);
-        queue.roundtrip(s)?;
+        queue.roundtrip(client)?;
     }
 
     add(0, 0, stride, 0);
     p.create(320, 240, XR24, flags);
-    queue.roundtrip(s)?;
+    queue.roundtrip(client)?;
     p.destroy();
-    s.surface.attach(Some(&s.buffer), 0, 0);
-    s.surface.damage(0, 0, 320, 240);
-    s.surface.frame(q, ());
-    s.done = false;
-    s.surface.commit();
-    queue.roundtrip(s)?;
+    client.surface.attach(Some(&client.buffer), 0, 0);
+    client.surface.damage(0, 0, 320, 240);
+    client.surface.frame(q, ());
+    client.done = false;
+    client.surface.commit();
+    queue.roundtrip(client)?;
     eprintln!("dma commit");
 
-    while !s.done {
-        queue.blocking_dispatch(s)?;
+    while !client.done {
+        queue.blocking_dispatch(client)?;
     }
 
     eprintln!("dma frame");
@@ -214,7 +214,7 @@ pub(super) fn exercise(
         // Leave both live params and a committed buffer for disconnect cleanup.
         let abandoned = manager.create_params(q, ());
         abandoned.add(fd.as_fd(), 0, 0, stride, 0, 0);
-        queue.roundtrip(s)?;
+        queue.roundtrip(client)?;
         eprintln!("dma live");
         std::io::stdin().read_exact(&mut [0])?;
         return Ok(());
@@ -233,17 +233,17 @@ pub(super) fn exercise(
     if fenced {
         // The replacement's acquire fence stays pending until the flow signals it.
         import_sync_file(next_fd.as_fd(), Access::Write, std::io::stdout().as_fd())?;
-        s.surface.frame(q, ());
-        s.done = false;
+        client.surface.frame(q, ());
+        client.done = false;
     }
 
-    s.surface.attach(Some(&replacement), 0, 0);
-    s.surface.damage(10, 10, 1, 1);
-    s.surface.commit();
-    queue.roundtrip(s)?;
+    client.surface.attach(Some(&replacement), 0, 0);
+    client.surface.damage(10, 10, 1, 1);
+    client.surface.commit();
+    queue.roundtrip(client)?;
 
-    while fenced && !s.done {
-        queue.blocking_dispatch(s)?;
+    while fenced && !client.done {
+        queue.blocking_dispatch(client)?;
     }
 
     eprintln!("dma replaced");
@@ -255,12 +255,12 @@ pub(super) fn exercise(
         alpha_params.add(next_fd.as_fd(), 0, 0, stride, 0, 0);
         let alpha_dma =
             alpha_params.create_immed(320, 240, u32::from_le_bytes(*b"AR24"), flags, q, ());
-        s.surface.attach(Some(&alpha_dma), 0, 0);
-        s.surface.damage(0, 0, 320, 240);
-        s.surface.commit();
-        queue.roundtrip(s)?;
+        client.surface.attach(Some(&alpha_dma), 0, 0);
+        client.surface.damage(0, 0, 320, 240);
+        client.surface.commit();
+        queue.roundtrip(client)?;
 
-        let shm: wl_shm::WlShm = g.bind(q, 1..=1, ())?;
+        let shm: wl_shm::WlShm = globals.bind(q, 1..=1, ())?;
         let (mut shm_pixels, shm_file) = OutputMemory::wayland_pool(size)?;
         shm_pixels.copy(20 * stride as usize, [[1, 2, 3, 255]; 320].as_flattened())?;
         let pool = shm.create_pool(shm_file.as_fd(), size as i32, q, ());
@@ -268,10 +268,10 @@ pub(super) fn exercise(
             pool.create_buffer(0, 320, 240, stride as i32, wl_shm::Format::Argb8888, q, ());
         // Establish a uniform row, then partially replace it using import scratch.
         for width in [320, 1] {
-            s.surface.attach(Some(&alpha_shm), 0, 0);
-            s.surface.damage(0, 20, width, 1);
-            s.surface.commit();
-            queue.roundtrip(s)?;
+            client.surface.attach(Some(&alpha_shm), 0, 0);
+            client.surface.damage(0, 20, width, 1);
+            client.surface.commit();
+            queue.roundtrip(client)?;
         }
 
         eprintln!("shm patch shown");
@@ -280,8 +280,8 @@ pub(super) fn exercise(
 
     replacement.destroy();
     second.destroy();
-    s.surface.attach(None, 0, 0);
-    s.surface.commit();
-    queue.roundtrip(s)?;
+    client.surface.attach(None, 0, 0);
+    client.surface.commit();
+    queue.roundtrip(client)?;
     Ok(())
 }

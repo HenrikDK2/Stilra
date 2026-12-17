@@ -185,7 +185,7 @@ fn timed(
 pub(super) fn run(
     globals: &GlobalList,
     queue: &mut EventQueue<Client>,
-    s: &mut Client,
+    client: &mut Client,
     (_, xdg, top): (
         xdg_wm_base::XdgWmBase,
         xdg_surface::XdgSurface,
@@ -196,8 +196,8 @@ pub(super) fn run(
     let manager = globals.bind::<wp_presentation::WpPresentation, _, _>(&q, 2..=2, ())?;
     let _output = globals.bind::<wl_output::WlOutput, _, _>(&q, 1..=4, ())?;
     // Ack the initial configure and map the surface before requesting feedback.
-    queue.roundtrip(s)?;
-    queue.roundtrip(s)?;
+    queue.roundtrip(client)?;
+    queue.roundtrip(client)?;
 
     let request = |surface: &wl_surface::WlSurface, tag| manager.feedback(surface, &q, tag);
 
@@ -205,23 +205,23 @@ pub(super) fn run(
 
     if mode.as_deref() == Some("fifo") {
         let fifo_manager = globals.bind::<WpFifoManagerV1, _, _>(&q, 1..=1, ())?;
-        let fifo = fifo_manager.get_fifo(&s.surface, &q, ());
+        let fifo = fifo_manager.get_fifo(&client.surface, &q, ());
         fifo.set_barrier();
-        request(&s.surface, 1);
-        s.surface.commit();
+        request(&client.surface, 1);
+        client.surface.commit();
         fifo.wait_barrier();
-        request(&s.surface, 2);
-        s.surface.commit();
+        request(&client.surface, 2);
+        client.surface.commit();
         fifo.destroy();
 
-        while s.presentation_tag != 2 {
-            queue.blocking_dispatch(s)?;
+        while client.presentation_tag != 2 {
+            queue.blocking_dispatch(client)?;
         }
 
-        let replacement = fifo_manager.get_fifo(&s.surface, &q, ());
-        queue.roundtrip(s)?;
+        let replacement = fifo_manager.get_fifo(&client.surface, &q, ());
+        queue.roundtrip(client)?;
         replacement.destroy();
-        queue.roundtrip(s)?;
+        queue.roundtrip(client)?;
 
         return Ok(());
     }
@@ -230,15 +230,15 @@ pub(super) fn run(
         return timed(
             globals,
             queue,
-            s,
+            client,
             &manager,
             mode.as_deref() == Some("timed-tree"),
         );
     }
 
     if mode.as_deref() == Some("disconnect") {
-        request(&s.surface, 9);
-        queue.roundtrip(s)?;
+        request(&client.surface, 9);
+        queue.roundtrip(client)?;
         return Ok(());
     }
 
@@ -246,47 +246,47 @@ pub(super) fn run(
     for tags in [&[1, 2][..], &[3][..]] {
         if tags == [3] {
             top.set_fullscreen(None);
-            queue.roundtrip(s)?;
-            queue.roundtrip(s)?;
+            queue.roundtrip(client)?;
+            queue.roundtrip(client)?;
         }
 
         for tag in tags {
-            request(&s.surface, *tag);
+            request(&client.surface, *tag);
         }
 
-        s.surface.commit();
+        client.surface.commit();
 
-        while s.presentation_tag != *tags.last().unwrap() {
-            queue.blocking_dispatch(s)?;
+        while client.presentation_tag != *tags.last().unwrap() {
+            queue.blocking_dispatch(client)?;
         }
     }
 
     top.unset_fullscreen();
-    queue.roundtrip(s)?;
-    queue.roundtrip(s)?;
-    request(&s.surface, 4);
-    s.surface.commit();
-    request(&s.surface, 5);
-    s.surface.commit();
+    queue.roundtrip(client)?;
+    queue.roundtrip(client)?;
+    request(&client.surface, 4);
+    client.surface.commit();
+    request(&client.surface, 5);
+    client.surface.commit();
 
-    while s.presentation_tag != 5 {
-        queue.blocking_dispatch(s)?;
+    while client.presentation_tag != 5 {
+        queue.blocking_dispatch(client)?;
     }
 
-    request(&s.surface, 6);
-    s.surface.commit();
+    request(&client.surface, 6);
+    client.surface.commit();
     top.destroy();
     xdg.destroy();
-    s.surface.destroy();
-    queue.roundtrip(s)?;
+    client.surface.destroy();
+    queue.roundtrip(client)?;
 
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(&q, 1..=4, ())?;
     let hidden = compositor.create_surface(&q, ());
     request(&hidden, 7);
     hidden.commit();
     // Discard while the hidden surface is alive.
-    queue.roundtrip(s)?;
-    queue.roundtrip(s)?;
+    queue.roundtrip(client)?;
+    queue.roundtrip(client)?;
     hidden.destroy();
     Ok(())
 }

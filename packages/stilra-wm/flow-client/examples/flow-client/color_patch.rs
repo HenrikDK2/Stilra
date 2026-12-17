@@ -22,30 +22,30 @@ xdg_ping!(Probe);
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
     fn event(
-        s: &mut Self,
-        o: &xdg_surface::XdgSurface,
-        e: xdg_surface::Event,
+        state: &mut Self,
+        xdg_surface: &xdg_surface::XdgSurface,
+        event: xdg_surface::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let xdg_surface::Event::Configure { serial } = e {
-            o.ack_configure(serial);
-            s.configured = true;
+        if let xdg_surface::Event::Configure { serial } = event {
+            xdg_surface.ack_configure(serial);
+            state.configured = true;
         }
     }
 }
 
 impl Dispatch<wl_callback::WlCallback, ()> for Probe {
     fn event(
-        s: &mut Self,
+        state: &mut Self,
         _: &wl_callback::WlCallback,
         _: wl_callback::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        s.shown = true;
+        state.shown = true;
     }
 }
 
@@ -57,21 +57,17 @@ impl Dispatch<wl_callback::WlCallback, ()> for Probe {
     clippy::similar_names,
     reason = "quality backlog: distinguish local bindings"
 )]
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
 pub(super) fn run(
     mode: &str,
-    g: GlobalList,
+    globals: GlobalList,
     mut queue: EventQueue<Probe>,
     manager: manager::WpColorManagerV1,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let q = &queue.handle();
     let mut probe = Probe::default();
-    let comp = g.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
-    let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
-    let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
+    let comp = globals.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
+    let shm = globals.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
+    let base = globals.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
     let wl = comp.create_surface(q, ());
     let xdg = base.get_xdg_surface(&wl, q, ());
     let _top = xdg.get_toplevel(q, ());

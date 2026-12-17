@@ -281,16 +281,8 @@ pub fn run(arguments: &[String]) -> ExitCode {
     let split = rest.iter().position(|a| a == "--").unwrap_or(rest.len());
     let (filters, tail) = rest.split_at(split);
     let after: &[String] = tail.get(1..).unwrap_or(&[]);
-    let positional: Vec<String> = after
-        .iter()
-        .filter(|a| !a.starts_with('-'))
-        .cloned()
-        .collect();
-    let flags: Vec<String> = after
-        .iter()
-        .filter(|a| a.starts_with('-'))
-        .cloned()
-        .collect();
+    let (flags, positional): (Vec<String>, Vec<String>) =
+        after.iter().cloned().partition(|a| a.starts_with('-'));
     let timeout = std::env::var("FLOW_TEST_TIMEOUT").unwrap_or_else(|_| "1800".into());
     let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
     let cached = (!arguments.iter().any(|a| a == "--no-cache"))

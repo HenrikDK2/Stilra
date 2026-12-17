@@ -198,9 +198,9 @@ fn follow_temperature(state: &mut State, kelvin: Option<f32>) -> bool {
 
     stilra_sys::opt_active!("sdr-stage-effective");
 
-    let stage = wanted.then(|| Box::new(SdrOutput::new(tuning.clone(), kelvin, profile.clone())));
+    let started = wanted.then(|| Box::new(SdrOutput::new(tuning.clone(), kelvin, profile.clone())));
     super::sdr_hardware::unpark(state);
-    state.render.sdr_output = stage;
+    state.render.sdr_output = started;
     // A started stage goes to the CRTC tables; a dropped one clears them.
     super::sdr_hardware::offer(state, false);
     state.dirty.add(state.bounds());
