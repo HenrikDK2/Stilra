@@ -1,3 +1,5 @@
+#[path = "details/departures.rs"]
+mod departures;
 #[path = "details/notices.rs"]
 pub mod notices;
 #[path = "details/pairing.rs"]
@@ -89,7 +91,7 @@ pub enum LevelTarget {
     Output,
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Row {
     pub label: String,
     pub action: Option<Action>,
@@ -275,11 +277,16 @@ impl Screen {
         });
 
         // Sound devices glide when the default one moves to the top of its list.
+        let animate = content.config.dock_motion == crate::config::DockMotion::Animate
+            && crate::drawer::animated();
         let glide = !switched
             && control == Some(Control::Volume)
             && !self.options.applications()
             && !page_changed;
-        let old_tops = glide.then(|| self.options.keyed_tops());
+        // Notification entries slide in and out, and the others glide over the gap.
+        let moving_notices = !switched && animate && control == Some(Control::Notifications);
+        let old_tops = (glide || moving_notices).then(|| self.options.keyed_tops());
+        let (rows, kept) = self.options.with_departures(rows, kept, moving_notices);
 
         self.options.control = control;
         self.options.rows = rows;

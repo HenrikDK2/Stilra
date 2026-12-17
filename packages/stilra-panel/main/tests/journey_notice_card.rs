@@ -173,6 +173,59 @@ fn overflowing_history(journey: &mut Journey, desk: &mut Desk, image: Value) {
         !desk.snapshot(journey).0,
         "Clear all toggled Do not disturb"
     );
+    motion_in_tray(journey, desk);
+}
+
+/// Entries arrive, leave one at a time and leave together while the tray stays open. Each
+/// motion ends in the same pixels a freshly opened tray shows: no ghost card, no leftover
+/// gap and no frame still pending.
+fn motion_in_tray(journey: &mut Journey, desk: &mut Desk) {
+    let bell = (36, 688);
+    journey.pointer_to(36., 688.);
+    let empty = journey.frame();
+    let ids: Vec<u32> = ["Arrival A", "Arrival B", "Arrival C"]
+        .iter()
+        .map(|summary| desk.notify(journey, Note::new(summary, "Short body").timeout(0)))
+        .collect();
+
+    let three = journey.until_frame("three entries to arrive in the open tray", |f| {
+        stilra_journey::frame::differs(f, &empty, AREA, 20)
+    });
+    journey.shot_frame("arrived", &three);
+    journey.frames(10);
+    assert!(
+        !stilra_journey::frame::differs(&three, &journey.frame(), AREA, 0),
+        "the tray kept moving after the arrivals"
+    );
+
+    desk.history(journey, "Dismiss", vec![Value::U32(ids[1])]);
+    let two = journey.until_frame(
+        "the dismissed entry to leave and the rest to close up",
+        |f| stilra_journey::frame::differs(f, &three, AREA, 20),
+    );
+    journey.shot_frame("removed", &two);
+    journey.frames(10);
+    assert!(
+        !stilra_journey::frame::differs(&two, &journey.frame(), AREA, 0),
+        "the tray kept moving after a removal"
+    );
+
+    click(journey, bell, BUTTON_LEFT);
+    journey.until_frame("the tray to close", |f| {
+        stilra_journey::frame::differs(f, &two, AREA, 20)
+    });
+    click(journey, bell, BUTTON_LEFT);
+    journey.until_frame("a fresh tray to match the animated removal", |f| {
+        !stilra_journey::frame::differs(f, &two, AREA, 8)
+    });
+
+    for id in [ids[0], ids[2]] {
+        desk.history(journey, "Dismiss", vec![Value::U32(id)]);
+    }
+    journey.until_frame("Clear all to leave the tray as empty as before", |f| {
+        !stilra_journey::frame::differs(f, &empty, AREA, 8)
+    });
+    assert!(desk.snapshot(journey).1.is_empty());
 }
 
 stilra_journey::catalog!(NOTICE_CARD);

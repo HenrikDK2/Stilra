@@ -160,7 +160,8 @@ impl Card {
         let continuation = if head < card.first {
             let kind = options.rows[head].kind;
             has_art = matches!(kind, Kind::Notice { has_art: true, .. });
-            notice_rect(card.rect, kind, top, has_art).map(|rect| (head, rect))
+            notice_rect(card.rect, kind, top, has_art)
+                .map(|rect| (head, rect.offset(options.history.presence.shift(head), 0)))
         } else {
             None
         };
@@ -203,6 +204,7 @@ impl Card {
             }
 
             rect.y += options.slide.offset(index);
+            rect.x += options.history.presence.shift(index);
 
             (index, rect)
         });

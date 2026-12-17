@@ -11,9 +11,12 @@ use rows::row_height;
 pub use rows::{Overflow, row_tops};
 #[path = "card/history.rs"]
 mod history;
+#[path = "card/presence.rs"]
+mod presence;
 #[path = "card/window.rs"]
 mod window;
 pub use history::History;
+pub use presence::Presence;
 use window::window;
 
 /// Password or reply field under the selected row.
