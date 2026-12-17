@@ -192,11 +192,18 @@ fn walk(json: &Json, path: &str, process: &str, wm: Option<f64>, out: &mut Vec<R
     }
 }
 
-fn derived(s: &Spec, item: &Json, path: &str, process: &str, wm: Option<f64>, out: &mut Vec<Row>) {
-    let (Some(name), Some(value)) = (text(item, s.name), item.get(s.cost).as_f64()) else {
+fn derived(
+    spec: &Spec,
+    item: &Json,
+    path: &str,
+    process: &str,
+    wm: Option<f64>,
+    out: &mut Vec<Row>,
+) {
+    let (Some(name), Some(value)) = (text(item, spec.name), item.get(spec.cost).as_f64()) else {
         return;
     };
-    let Some(area) = stilra_score::area(s.area) else {
+    let Some(area) = stilra_score::area(spec.area) else {
         return;
     };
     let file = text(item, &["file", "location"]).unwrap_or_default();
@@ -207,16 +214,16 @@ fn derived(s: &Spec, item: &Json, path: &str, process: &str, wm: Option<f64>, ou
     };
     let weight = stilra_score::weight(area, (process == "wm").then_some(wm).flatten());
     let mut row = Row::new(
-        s.kind,
+        spec.kind,
         area,
         name,
         owner::map(&here),
         process.to_owned(),
-        format!("{:.3} {}", value / s.per, s.unit),
+        format!("{:.3} {}", value / spec.per, spec.unit),
     );
-    row.raw = value / s.per;
+    row.raw = value / spec.per;
     row.weight = f64::from(weight);
-    row.agg = s.agg || path.contains("windows") || path.contains("hotspots");
+    row.agg = spec.agg || path.contains("windows") || path.contains("hotspots");
     out.push(row);
 }
 
