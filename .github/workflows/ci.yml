@@ -617,7 +617,7 @@ jobs:
           # apt's Mesa lacks VK_KHR_external_semaphore_fd, which the compositor requires. Place
           # the Nix Mesa where a NixOS host has its driver, the first system ICD directory, so
           # the loader-free open is exercised for real (no VK_DRIVER_FILES override).
-          "$GITHUB_WORKSPACE/tools/scripts/dev/nd" bash -euo pipefail -c '
+          tools/scripts/dev/nd bash -euo pipefail -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
             test -r "${icds[0]}"
             sudo mkdir -p /run/opengl-driver/share/vulkan
@@ -903,7 +903,7 @@ jobs:
           wait "$eval_pid"
       - name: Check advisories
         shell: bash tools/scripts/dev/run --tee ci-check-advisories -- bash --noprofile --norc -euo pipefail {0}
-        run: "$GITHUB_WORKSPACE/tools/scripts/dev/nd" "$STILRA_DEV_BIN" check-advisories
+        run: tools/scripts/dev/nd "$STILRA_DEV_BIN" check-advisories
       - uses: ./.github/actions/command-costs
         if: always()
         with:
