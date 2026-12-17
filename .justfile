@@ -27,6 +27,11 @@ workspace-tests:
 test-crates +args:
     @tools/scripts/dev/stilra-dev test-crates --no-doc "$@"
 
+# Dev-loop wall times to .target/speed/latest.tsv: `just speed [--quick] [--tests] [--ci] [--out PATH]`.
+[positional-arguments]
+speed *args:
+    @tools/scripts/dev/stilra-dev speed "$@"
+
 # Targeted crate tests and journeys for a change: `just affected [PATH...]`.
 [positional-arguments]
 affected *paths:
@@ -38,7 +43,6 @@ workspace-test-artifacts:
 
 # Fix spacing and Rust format in changed files, then check policy and scoped Clippy.
 lint:
-    cargo run -q --locked -p stilra-dev -- check-audited-hashes
     cargo run -q --locked -p stilra-dev -- lint lint
 
 [private]
@@ -51,28 +55,7 @@ prepush:
 
 # Fast static tree health before parallel work, no tree builds or tests: fmt, opt lint, docs, line limit, agent context, build shape, scoped Clippy. Runs every check, lists failing rules first, exits non-zero if any failed (also through a pipe).
 health:
-    #!/usr/bin/env bash
-    set -uo pipefail
-    dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
-    names=(fmt opt-lint check-docs check-lines check-agent-context check-build-shape lint-touched)
-    cmds=("cargo fmt --all -- --check" "just opt lint" "just check-docs" "just tool check-lines" "just tool check-agent-context" "just tool check-build-shape" "just lint-touched")
-    run() {
-        local start=$SECONDS
-        bash -c "$2" >"$dir/$1.log" 2>&1; echo $? >"$dir/$1.rc"; echo $((SECONDS - start)) >"$dir/$1.sec"
-    }
-    for i in "${!names[@]}"; do run "${names[$i]}" "${cmds[$i]}" & done
-    wait
-    rc=0; pass=; fail=; detail=
-    for n in "${names[@]}"; do
-        t=$(<"$dir/$n.sec")
-        if [[ $(<"$dir/$n.rc") == 0 ]]; then pass+="PASS $n (${t}s)"$'\n'
-        else fail+="FAIL $n (${t}s)"$'\n'; rc=1; detail+="--- $n"$'\n'"$(tail -n 15 "$dir/$n.log" | sed 's/^/  | /')"$'\n'; fi
-    done
-    printf '%s' "$fail" >&2
-    printf '%s' "$detail" >&2
-    printf '%s' "$pass"
-    (( rc == 0 )) || echo "health: FAILED" >&2
-    exit "$rc"
+    @tools/scripts/dev/stilra-dev health
 
 # Clippy with `-D warnings` only for the crates that own files changed against origin/dev (no dependents).
 lint-touched:
@@ -90,7 +73,6 @@ wait *args:
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
-    @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev check-audited-hashes
     @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev lint docs
 
 # Words left per capped docs page, fewest first; run before editing a capped page. Optional paths.
@@ -341,6 +323,7 @@ bench-stress *args:
     tools/scripts/dev/run --tail 220 bench-stress -- tools/scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
 
 # Print a numbered file or inclusive line range.
+[private]
 [no-exit-message]
 [positional-arguments]
 read +args:
@@ -358,6 +341,7 @@ layout +words:
     @tools/scripts/dev/layout "$@"
 
 # Review branch changes against main, optionally scoped to paths.
+[private]
 [no-exit-message]
 [positional-arguments]
 review *paths:

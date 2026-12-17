@@ -1,8 +1,6 @@
 name: Promote staging
 
 on:
-  push:
-    branches: [staging]
   workflow_run:
     workflows:
       - CI

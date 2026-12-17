@@ -21,6 +21,7 @@ mod docs_sync;
 mod docs_unfree;
 mod ellipsis;
 mod guards;
+mod health;
 mod journey_skips;
 mod lines;
 mod lint;
@@ -202,6 +203,11 @@ pub const COMMANDS: &[Command] = &[
         name: "package-source",
         help: "real Nix source identities and isolated Cargo graphs [--identities-only] [--identity-report PATH]",
         run: package_source::run_command,
+    },
+    Command {
+        name: "health",
+        help: "fast static tree health in one process: fmt, opt lint, docs, line limit, agent context, build shape, scoped Clippy",
+        run: health::run,
     },
     Command {
         name: "lint",
