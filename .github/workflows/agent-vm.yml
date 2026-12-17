@@ -41,11 +41,11 @@ jobs:
         if: matrix.suite == 'session'
         id: session-cache-key
         shell: python3 tools/scripts/dev/run --tee ci-prepare-session-cache -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 tools/scripts/checks/session-cache.py prepare
+        run: tools/scripts/dev/stilra-dev session-cache prepare
       - name: Record store baseline
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-record-store-baseline -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 tools/scripts/checks/session-store.py baseline
+        run: tools/scripts/dev/stilra-dev session-store baseline
       - name: Fetch session Nix store archive
         if: matrix.suite == 'session'
         id: session-cache-restore
@@ -57,18 +57,18 @@ jobs:
       - name: Import session Nix store
         if: matrix.suite == 'session' && steps.session-cache-restore.outputs.cache-matched-key != ''
         shell: python3 tools/scripts/dev/run --tee ci-import-session-store -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 tools/scripts/checks/session-store.py restore "$RUNNER_TEMP/session-store"
+        run: tools/scripts/dev/stilra-dev session-store restore "$RUNNER_TEMP/session-store"
       - name: Restore substitutable paths pruned from the cache
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-restore-pruned-session-paths -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 tools/scripts/checks/session-prune.py after-restore
+        run: tools/scripts/dev/stilra-dev session-prune after-restore
       - name: Validate session store before building
         if: matrix.suite == 'session'
         env:
           RESTORE_HIT: ${{ steps.session-cache-restore.outputs.cache-hit }}
           RESTORED_KEY: ${{ steps.session-cache-restore.outputs.cache-matched-key }}
         shell: python3 tools/scripts/dev/run --tee ci-validate-session-store -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 tools/scripts/checks/session-cache.py validate
+        run: tools/scripts/dev/stilra-dev session-cache validate
       - name: Evaluate locked flake
         if: matrix.suite != 'tooling'
         shell: python3 tools/scripts/dev/run --tee ci-evaluate-locked-flake -- bash --noprofile --norc -euo pipefail {0}
@@ -346,19 +346,19 @@ jobs:
       - name: Retain and verify the session driver closure
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-retain-session-closure -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 tools/scripts/checks/session-cache.py retain
+        run: tools/scripts/dev/stilra-dev session-cache retain
       # The cache keeps only paths cache.nixos.org lacks; the rest are substituted after the save.
       - name: Prune substitutable paths before saving
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-prune-session-store -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 tools/scripts/checks/session-prune.py prune
+        run: tools/scripts/dev/stilra-dev session-prune prune
       # Saved before the VM run so a cancelled or failing run still publishes the built closure.
       - name: Export session Nix store
         if: matrix.suite == 'session' && steps.session-cache-restore.outputs.cache-hit != 'true'
         shell: python3 tools/scripts/dev/run --tee ci-export-session-store -- bash --noprofile --norc -euo pipefail {0}
         run: |
           rm -rf "$RUNNER_TEMP/session-store"
-          python3 tools/scripts/checks/session-store.py save "$RUNNER_TEMP/session-store"
+          tools/scripts/dev/stilra-dev session-store save "$RUNNER_TEMP/session-store"
       - name: Save session Nix store
         if: matrix.suite == 'session' && steps.session-cache-restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -368,7 +368,7 @@ jobs:
       - name: Substitute pruned paths and verify the driver closure
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-substitute-pruned-session-paths -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 tools/scripts/checks/session-prune.py after-save
+        run: tools/scripts/dev/stilra-dev session-prune after-save
       - name: Enable KVM for full VM coverage
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-enable-kvm-for-full-vm-coverage -- bash --noprofile --norc -euo pipefail {0}
@@ -397,7 +397,7 @@ jobs:
       - name: Explain session runtime references
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-explain-session-references -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 tools/scripts/checks/session-cache.py references
+        run: tools/scripts/dev/stilra-dev session-cache references
       - name: Preserve verification logs and paired measurements
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

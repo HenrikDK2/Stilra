@@ -9,6 +9,7 @@ mod harden;
 mod memo;
 mod ops;
 mod scripts;
+mod session;
 mod tables;
 
 use std::process::ExitCode;
@@ -21,6 +22,7 @@ const GROUPS: &[&[Command]] = &[
     harden::COMMANDS,
     ops::COMMANDS,
     scripts::COMMANDS,
+    session::COMMANDS,
     tables::COMMANDS,
 ];
 

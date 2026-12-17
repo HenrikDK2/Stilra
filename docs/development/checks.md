@@ -8,7 +8,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | --- | --- |
 | `just prepush` | Pre-push (`stilra-dev prepush`) |
 | `tools/scripts/dev/q [-s] CMD` | Logged bounded view |
-| `just health` | Static checks, all run, failures first |
+| `just health` | Static checks, failures first |
 | `just lint-touched` | Clippy on changed crates |
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | Block until file or pattern |
 | `just wait [--max-minutes N] [--until-file PATH]` | Foreground wait, max 10 min, for a staging/dev CI run change, origin move or file |
@@ -27,7 +27,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
 `(CI)`: staging push CI. Test stand-ins: Rust `launch-fixture-*`, `bench-fixture-*`.
-`check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns), print `ok`. The dev wrapper rejects unknown `-p`.
+`check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns), print `ok`. The dev wrapper rejects unknown `-p`. `session-*`: CI cache.
 
 Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment.
 Logs `.target/logs/`, `tool ci-summary`. See [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
