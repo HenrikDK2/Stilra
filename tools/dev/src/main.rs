@@ -10,6 +10,7 @@ mod memo;
 mod ops;
 mod scripts;
 mod session;
+mod speed;
 mod tables;
 
 use std::process::ExitCode;
@@ -23,6 +24,7 @@ const GROUPS: &[&[Command]] = &[
     ops::COMMANDS,
     scripts::COMMANDS,
     session::COMMANDS,
+    speed::COMMANDS,
     tables::COMMANDS,
 ];
 

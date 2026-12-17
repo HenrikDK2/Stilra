@@ -27,6 +27,11 @@ workspace-tests:
 test-crates +args:
     @tools/scripts/dev/stilra-dev test-crates --no-doc "$@"
 
+# Dev-loop wall times to .target/speed/latest.tsv: `just speed [--quick] [--tests] [--ci] [--out PATH]`.
+[positional-arguments]
+speed *args:
+    @tools/scripts/dev/stilra-dev speed "$@"
+
 # Targeted crate tests and journeys for a change: `just affected [PATH...]`.
 [positional-arguments]
 affected *paths:

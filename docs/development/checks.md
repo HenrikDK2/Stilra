@@ -15,6 +15,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just smoke-de` | Desktop smoke journeys (`stilra-dev de-smoke`) |
 | `just affected [PATH...]` | Test picker; same selector as `test-crates --changed` |
 | `just opt lint` | Expire `opt!` switches |
+| `just speed [FLAGS]` | Dev-loop timings |
 | `just verdict` | Affected code (CI) |
 | `just check-docs` | Docs, context, caps; pages 400, workflows 800; technique registry (`tools/perf/techniques.toml`) |
 | `just tool check-agent-context` | Guidance and entrypoints |
@@ -30,13 +31,13 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 `(CI)`: staging push CI.
 `check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns). The dev wrapper rejects unknown `-p`. `session-*`: CI cache.
 
-Logs `.target/logs/`, `tool ci-summary`. See [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
+Logs `.target/logs/`, `tool ci-summary`. [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
 
 [Testing](testing.md) covers journeys, hardware.
 
 CI tests Files addresses, discovery, mounts; session shards pass as run artifacts. Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
-Network journeys capture breadcrumbs, errors, cancellation. The desktop jobs cover Polkit, panel history,
-1×/2× notifications with `fonts-noto-core` and `fonts-noto-mono`. See [CI triggers](README.md#ci-verification).
+Network journeys capture breadcrumbs, errors, cancellation. Desktop jobs cover Polkit, panel history,
+1×/2× notifications, `fonts-noto-core`, `fonts-noto-mono`. [CI triggers](README.md#ci-verification).
 
 ## Documentation
 
@@ -47,7 +48,7 @@ Claude hooks and cloud scripts are `stilra-dev` commands. [Context](context.md) 
 ## Build profile
 
 Build into `.target/`: `just build-dev` or `just build` (release).
-Tests use `flow`, benchmarks `bench-fast`, NixOS tests `vmtest`.
-One compile with stress-batch: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
+Tests `flow`, benchmarks `bench-fast`, NixOS tests `vmtest`.
+Stress-batch compile: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
 VM tests exclude shipping builds.
-[Launcher setup](launchers.md) (`dev_launcher`) covers Nix, artifact identity, worktrees, sandbox dependencies. See [Justfile](../../.justfile) and [profiling](profiling.md).
+[Launcher setup](launchers.md) (`dev_launcher`) covers Nix, artifact identity, worktrees, sandbox dependencies. [Justfile](../../.justfile) and [profiling](profiling.md).
