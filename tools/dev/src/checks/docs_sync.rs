@@ -121,8 +121,11 @@ fn changed_paths(base: &str) -> Result<BTreeSet<String>> {
         .collect()
 }
 
+/// Technique register entries are recorded by the perf tooling; they need no development-log entry.
+const TECHNIQUE_REGISTER: &str = "tools/perf/techniques.toml";
+
 fn needs_documentation(name: &str) -> bool {
-    if name.ends_with(".md") || name.starts_with("docs/") {
+    if name.ends_with(".md") || name.starts_with("docs/") || name == TECHNIQUE_REGISTER {
         return false;
     }
 

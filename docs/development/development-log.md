@@ -14,8 +14,7 @@ Files R1 layout 2 centers confirmations over dimming; dialogs move by heading.
 
 Files R4 manages shares and share-only accounts through administrator approval on a worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
 
-login/unlock fades: 300/260 ms.
-disclosures reverse over 100 ms. Dashboard, Task Manager retain timing.
+login/unlock fades: 300/260 ms; disclosures reverse over 100 ms. Dashboard, Task Manager retain timing.
 
 [Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps greeter's frame.
 
@@ -43,7 +42,7 @@ Smoke tests use compiled catalogs. Fakes replace syncobj and flips. Nix checks c
 
 WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
-WM checks callback state, shares retention policy and frosted client bindings. Wallpaper blurs skip intermediate layers.
+WM checks callbacks, retention policy and frosted bindings. Wallpaper blurs skip intermediate layers.
 
 Profile stages share one retention list; captures [spill to disk](profile-capture.md#lost-events).
 
@@ -57,6 +56,4 @@ Profile tools read Nix wrappers; dumps sum smaps rollup.
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
-Gauges: VRAM, scanout, libs. `just opt` forwards args. `shm-import-retry`, `shared-fence-timer`, `evdev-short-read`.
-
-`ux` drives gauges: input-to-photon, pacing, spans.
+Gauges: VRAM, scanout, libs; `ux` drives them (input-to-photon, pacing, spans). `just opt` forwards args. `shm-import-retry`, `shared-fence-timer`, `evdev-short-read`.
