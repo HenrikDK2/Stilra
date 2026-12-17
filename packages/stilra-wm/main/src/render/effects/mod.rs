@@ -207,6 +207,7 @@ impl State {
     }
 }
 
+#[cfg(feature = "unit-tests")]
 #[stilra_unit::test]
 fn complete_application_windows_fade_the_live_backdrop_as_a_group() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
@@ -247,6 +248,7 @@ fn complete_application_windows_fade_the_live_backdrop_as_a_group() {
     );
 }
 
+#[cfg(feature = "unit-tests")]
 #[stilra_unit::test]
 fn smooth_surfaces_share_the_live_scene_but_only_windows_fade_as_a_group() {
     for mode in [Backdrop::Scene, Backdrop::Smooth, Backdrop::Window] {
