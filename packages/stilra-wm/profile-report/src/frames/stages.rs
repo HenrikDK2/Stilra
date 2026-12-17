@@ -102,11 +102,15 @@ mod tests {
     /// derived source sample. A renamed span otherwise leaves the stage null in every capture.
     #[test]
     fn every_stage_has_an_emitter() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .canonicalize()
+            .unwrap();
         let mut text = String::new();
         collect(&root, &mut text);
         text.retain(|c| !c.is_whitespace());
-        let derived = ["flip", "flip_event", "gpu", "commit_ready"];
+        // `timer_late` is stamped from the `kms-repaint-deadline` number event, not a span.
+        let derived = ["flip", "flip_event", "gpu", "commit_ready", "timer_late"];
         let missing: Vec<_> = STAGES
             .iter()
             .filter(|stage| !derived.contains(stage))
