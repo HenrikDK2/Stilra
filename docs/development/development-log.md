@@ -22,7 +22,7 @@ Files startup marks, fused listing, upload bench.
 
 ## Maintenance
 
-[Host-tool launcher](launchers.md#host-tools) is std-only Rust compiled by plain `rustc`; the Python launcher is gone.
+[Host-tool launcher](launchers.md#host-tools) is std-only Rust built by plain `rustc`. The [nightly pin](checks.md) brought lint fixes.
 
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM. Stilra-dev shares file URI encoding through the stilra-file-uri leaf.
 

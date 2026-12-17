@@ -15,7 +15,7 @@ Write `tests/journey_*.rs` ([launcher](../../packages/stilra-launcher/main/tests
 - Booted journeys and `just session` screenshots use the default config and standard wallpaper ([config](../../tools/fixtures/standard-config)); cases add functional settings only.
 - Use [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs); never copy them.
 
-Sandbox only: `just test-crates -p CRATE -- NAME`, or `tools/scripts/dev/sandbox env cargo nextest run --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. [nextest.toml](../../.config/nextest.toml) kills hung tests and gives journeys two slots. `cargo test` collides on `XDG_RUNTIME_DIR`.
+Sandbox only: `just test-crates -p CRATE -- NAME`, or `tools/scripts/dev/sandbox env cargo nextest run --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. [nextest.toml](../../.config/nextest.toml) kills hangs. `cargo test` collides on `XDG_RUNTIME_DIR`.
 
 - The sandbox clears its environment; pass extra variables as `env` arguments, or read `/etc/stilra/headless-fixtures`.
 - Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'`, `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`.

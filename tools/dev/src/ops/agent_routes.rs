@@ -98,12 +98,13 @@ pub fn for_path(path: &str) -> Vec<&'static str> {
         documents.extend_from_slice(TRACE);
     }
 
-    if !path.starts_with("tools/")
-        && (parts
-            .iter()
-            .any(|part| matches!(*part, "tests" | "testing"))
-            || path.ends_with("_tests.rs")
-            || path.ends_with("/tests.rs"))
+    if path == ".config/nextest.toml"
+        || !path.starts_with("tools/")
+            && (parts
+                .iter()
+                .any(|part| matches!(*part, "tests" | "testing"))
+                || path.ends_with("_tests.rs")
+                || path.ends_with("/tests.rs"))
     {
         documents.extend_from_slice(TESTING);
     }

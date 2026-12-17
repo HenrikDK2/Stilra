@@ -6,8 +6,6 @@ use crate::common::cargo::{self, Package};
 use crate::common::{Result, git, process};
 use std::collections::BTreeSet;
 use std::process::{Command, ExitCode, Stdio};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 /// Clippy over `affected` (None: the whole workspace). Nothing to do for an empty set.
@@ -80,43 +78,6 @@ fn checked(package: &Package) -> bool {
             .is_ok_and(|relative| relative.starts_with("libs"))
 }
 
-fn check_one(name: &str) -> (bool, String) {
-    // Honor Cargo configuration and CARGO_BUILD_JOBS on constrained machines.
-    let args = ["check", "--locked", "--quiet", "-p", name];
-    let output = Command::new("cargo")
-        .args(args)
-        .current_dir(crate::common::repo::root())
-        .stdin(Stdio::null())
-        .output();
-
-    match output {
-        Ok(out) => {
-            let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
-            text.push_str(&String::from_utf8_lossy(&out.stderr));
-            let text = text.trim().to_string();
-
-            let mut report = if text.is_empty() {
-                String::new()
-            } else {
-                format!("{name}:\n{text}")
-            };
-
-            if !out.status.success() {
-                let code = out.status.code().unwrap_or(-1);
-                let line = format!("{name}: cargo check failed ({code})");
-                report = if report.is_empty() {
-                    line
-                } else {
-                    format!("{report}\n{line}")
-                };
-            }
-
-            (out.status.success(), report)
-        }
-        Err(error) => (false, format!("{name}: cargo: {error}")),
-    }
-}
-
 /// `check-packages [--scoped]`: every library and binary crate checked with its own features.
 pub fn run_packages(args: &[String]) -> ExitCode {
     exit(packages(args.iter().any(|arg| arg == "--scoped")))
@@ -139,41 +100,34 @@ fn packages(scoped: bool) -> Result<()> {
         println!("Package checks scoped to {} affected crates", names.len());
     }
 
-    let start = Instant::now();
-    let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let next = AtomicUsize::new(0);
-    let results = Mutex::new(Vec::new());
+    if names.is_empty() {
+        println!("Package checks: nothing to check");
 
-    std::thread::scope(|scope| {
-        for _ in 0..threads {
-            scope.spawn(|| {
-                while let Some(name) = names.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let (ok, report) = check_one(name);
-                    results.lock().unwrap().push((name.clone(), ok, report));
-                }
-            });
-        }
-    });
-
-    let mut results = results.into_inner().unwrap_or_default();
-    results.sort_unstable();
-    let passed = results.iter().filter(|(_, ok, _)| *ok).count();
-
-    for (_, _, report) in &results {
-        if !report.is_empty() {
-            println!("{report}");
-        }
+        return Ok(());
     }
 
+    // One invocation; package unification resolves each crate's features on its own, as
+    // separate `cargo check -p` runs would. `-Z` fails loudly on a Cargo without it.
+    let start = Instant::now();
+    let mut command = Command::new("cargo");
+    command
+        .args(["check", "--locked", "--quiet", "--keep-going"])
+        .args(["-Z", "feature-unification"])
+        .args(names.iter().flat_map(|name| ["-p", name.as_str()]))
+        .env("CARGO_RESOLVER_FEATURE_UNIFICATION", "package")
+        .current_dir(crate::common::repo::root())
+        .stdin(Stdio::null());
+    let ok = command
+        .status()
+        .map_err(|error| format!("check-packages: cargo: {error}"))?
+        .success();
+
     println!(
-        "Package checks: {passed}/{} passed in {:.2}s",
-        results.len(),
+        "Package checks: {} crates {} in {:.2}s",
+        names.len(),
+        if ok { "passed" } else { "FAILED" },
         start.elapsed().as_secs_f64()
     );
 
-    if passed == results.len() {
-        Ok(())
-    } else {
-        Err(String::new())
-    }
+    if ok { Ok(()) } else { Err(String::new()) }
 }

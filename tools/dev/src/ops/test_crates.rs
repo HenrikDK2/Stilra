@@ -222,7 +222,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             Some(crates) => selected = crates.into_iter().collect(),
-            None => selected = Vec::new(),
+            None => selected.clear(),
         }
     }
 

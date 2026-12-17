@@ -21,7 +21,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
 | `just tool check-shaders [--write]` | SPIR-V matches GLSL sources |
-| `just tool check-build-shape` | Build, test, Clippy share `dev`, rustflags, linker; `dev-build` lacks test-switches |
+| `just tool check-build-shape` | Build, test, Clippy share `dev`, rustflags, linker, workspace features |
 | `just lint` | Format changed Rust; source checks/scoped Clippy |
 | `just gate --changed` | Lint, affected tests, journeys (CI) |
 | `just gate` | Lint, all test crates, normal journeys (CI) |

@@ -273,7 +273,8 @@ impl Drop for CroppedSurface {
 /// can have a whole window of scratch pixels that no crop reads again.
 fn hide_scratch(pixels: &mut Vec<u32>, size: Size) {
     if pixels.capacity() > size.width as usize * BAND_ROWS as usize {
-        *pixels = Vec::new();
+        // Free the allocation, not only the contents.
+        drop(std::mem::take(pixels));
     } else {
         pixels.clear();
     }

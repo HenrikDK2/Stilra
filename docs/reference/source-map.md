@@ -128,7 +128,8 @@ tools/scripts/             thin wrappers; logic in stilra-dev/stilra-bench
   checks/            lint baselines/allowlists/caps, dependency register, shader pin; checks implemented in tools/dev
 nix/                 packages, NixOS/Home Manager modules, VM test: nix/tests/session.nix
   sunity-cursors.nix  compositor cursor theme
-  rust-toolchain.toml  pinned Rust toolchain
+  rust-toolchain.toml  pinned nightly for development builds, checks and tests
+  rust-toolchain-release.toml  pinned stable for nix packages, release and VM tests
 docs/                usage guides, contributor guides and exact reference data
   usage/             installation, CLI, configuration and desktop behavior
   development/       build, checks, design, maintenance and scoped agent policies

@@ -81,7 +81,7 @@ fn library(
         .map(|path| py::extension(path.as_bytes().unwrap_or_default()))
         .collect();
     extensions.sort();
-    // Cargo 1.100.1 omits this JSON field and disables incremental for registry sources.
+    // Cargo of the pin omits this JSON field and disables incremental for registry sources.
     let incremental = field(item, "profile")?
         .get("incremental")
         .unwrap_or(&Json::Bool(false));

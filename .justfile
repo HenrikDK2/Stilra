@@ -8,7 +8,7 @@ bench_profile := STILRA_BENCH_PROFILE
 
 # Build the release binaries; harness and bench crates stay out so no test switch unifies in.
 build:
-    @cargo build --quiet --locked --release --workspace --exclude stilra-journey --exclude stilra-journey-boot --exclude stilra-fakes --exclude stilra-test --exclude wm-bench
+    @CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --release --workspace --exclude stilra-journey --exclude stilra-journey-boot --exclude stilra-fakes --exclude stilra-test --exclude wm-bench
 
 # Build for development using mold.
 build-dev:
@@ -144,7 +144,7 @@ check-preflight: lint-preflight lint-format check-packages
 # Start or operate a private headless compositor.
 [positional-arguments]
 session *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p stilra-wm --features stilra-sys/test-switches
+    @CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --profile {{bench_profile}} -p stilra-wm --features stilra-sys/test-switches
     tools/scripts/dev/sandbox tools/scripts/dev/session "$@"
 
 # Long mutation run of parser robustness tests. Target: config, wm-config, dbus, pipewire, keymap, icc, image, webp or svg; empty runs all.
@@ -315,7 +315,7 @@ bench-stress *args:
             export CARGO_BUILD_JOBS=$jobs
             echo "stress build: $jobs cargo jobs for ${avail_kib} KiB available (fat LTO)"
         fi
-        tools/scripts/dev/run --tee stress-release-build -- cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" "${packages[@]}" "${bins[@]}"
+        tools/scripts/dev/run --tee stress-release-build -- env CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" "${packages[@]}" "${bins[@]}"
     }
     build_stress "$@"
     tools/scripts/dev/run --tee stress-tool-build -- cargo build --quiet --locked -p stilra-bench

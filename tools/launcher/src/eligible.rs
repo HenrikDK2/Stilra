@@ -57,24 +57,26 @@ fn config_supported(root: &[u8], selectors: &[Vec<u8>]) -> Result<bool, Error> {
         return Ok(false);
     };
     let settings = config.get("build");
-    Ok(
-        keys_within(Some(&config), &["build", "env", "target", "alias"])
-            && keys_within(settings, &["target-dir", "rustflags"])
-            && settings
-                .and_then(|build| build.get("target-dir"))
-                .and_then(Json::as_bytes)
-                .is_some()
-            && settings.and_then(|build| build.get("rustflags"))
-                == Some(&Json::strs(["-C", "force-frame-pointers=yes"]))
-            && config.get("env")
-                == Some(&parse(
-                    "[CLIPPY_CONF_DIR]\nvalue = \".cargo\"\nrelative = true",
-                ))
-            && config.get("target")
-                == Some(&parse(
-                    "[x86_64-unknown-linux-gnu]\nlinker = \"tools/scripts/dev/mold-linker\"",
-                )),
-    )
+    Ok(keys_within(
+        Some(&config),
+        &["build", "unstable", "resolver", "env", "target", "alias"],
+    ) && keys_within(settings, &["target-dir", "rustflags"])
+        && settings
+            .and_then(|build| build.get("target-dir"))
+            .and_then(Json::as_bytes)
+            .is_some()
+        && settings.and_then(|build| build.get("rustflags"))
+            == Some(&Json::strs(["-C", "force-frame-pointers=yes"]))
+        && config.get("env")
+            == Some(&parse(
+                "[CLIPPY_CONF_DIR]\nvalue = \".cargo\"\nrelative = true",
+            ))
+        && config.get("unstable") == Some(&parse("feature-unification = true"))
+        && config.get("resolver") == Some(&parse("feature-unification = \"workspace\""))
+        && config.get("target")
+            == Some(&parse(
+                "[x86_64-unknown-linux-gnu]\nlinker = \"tools/scripts/dev/mold-linker\"",
+            )))
 }
 
 fn workspace_supported(root: &[u8]) -> Result<bool, Error> {

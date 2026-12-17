@@ -1,4 +1,6 @@
 [toolchain]
-channel = "1.100.1"
+# Development, check and test builds: workspace feature unification needs nightly Cargo.
+# Nix packages, vmtest and release builds use the stable pin in rust-toolchain-release.toml.
+channel = "nightly-2026-12-04"
 profile = "minimal"
 components = ["rustfmt", "clippy", "rust-src"]

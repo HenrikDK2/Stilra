@@ -68,6 +68,7 @@ fn host() -> Host {
 
 fn wm(args: &[String]) -> Command {
     let mut command = Command::new("cargo");
+    command.env("CARGO_RESOLVER_FEATURE_UNIFICATION", "package");
     command
         .args([
             "run",

@@ -354,8 +354,7 @@ fn backdrop_light(
     match backdrop {
         Backdrop::Constant(value) => value.map(|rgb| rgb.map(|channel| _mm256_set1_ps(channel))),
         Backdrop::Row { decode, pixels } => {
-            let words =
-                pixels.map_or_else(|| destination.as_ptr(), |row| row[block * LANES..].as_ptr());
+            let words = pixels.map_or(destination.as_ptr(), |row| row[block * LANES..].as_ptr());
 
             // SAFETY: `words` points at eight readable words: either the
             // current destination block, or this block's offset into `row`,

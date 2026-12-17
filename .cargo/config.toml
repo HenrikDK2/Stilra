@@ -4,6 +4,15 @@ target-dir = ".target"
 # The heap profiler walks frame pointers; release builds already force them (nix/packages.nix).
 rustflags = ["-C", "force-frame-pointers=yes"]
 
+# Development builds resolve features once for the whole workspace (test-only features included),
+# so builds, checks and tests of any crate share units. Release paths and nix set
+# CARGO_RESOLVER_FEATURE_UNIFICATION=package; stable Cargo ignores both tables.
+[unstable]
+feature-unification = true
+
+[resolver]
+feature-unification = "workspace"
+
 [env]
 CLIPPY_CONF_DIR = { value = ".cargo", relative = true }
 
@@ -15,6 +24,6 @@ linker = "tools/scripts/dev/mold-linker"
 [alias]
 # Thin names kept for scripts; journey binaries carry the test switches and the harness virtual
 # clock (stilra-sys `test-switches`).
-dev-build = "build"
+dev-build = "build --features stilra-sys/test-switches"
 flow-build = "build --features stilra-sys/test-switches"
 flow-test = "test --features stilra-sys/test-switches"

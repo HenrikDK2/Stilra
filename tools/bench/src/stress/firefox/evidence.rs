@@ -34,7 +34,7 @@ impl Ticks {
     pub fn since(self, before: Self) -> Option<f64> {
         let machine = self.machine.checked_sub(before.machine)?;
         let wm = self.wm.checked_sub(before.wm)?;
-        (machine > 0).then(|| 100. * wm as f64 / machine as f64)
+        (machine > 0).then_some(100. * wm as f64 / machine as f64)
     }
 }
 

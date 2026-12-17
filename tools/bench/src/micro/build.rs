@@ -24,6 +24,8 @@ pub fn targets(tree: &Tree, package: &str) -> Result<BTreeMap<String, PathBuf>> 
             "--message-format=json-render-diagnostics",
         ])
         .args(["--profile", &profile, "-p", package, "--bench", "*"])
+        // Optimized builds keep per-package features, like shipped binaries.
+        .env("CARGO_RESOLVER_FEATURE_UNIFICATION", "package")
         .stderr(Stdio::inherit());
 
     // A base worktree may need lock entries for the overlaid harness; the head stays locked.

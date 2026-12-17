@@ -104,6 +104,7 @@ pub fn release_binaries(crates: &BTreeSet<String>) -> Result<Vec<PathBuf>> {
     let mut command = std::process::Command::new("cargo");
 
     command.args(["build", "--quiet", "--release", "--locked"]);
+    command.env("CARGO_RESOLVER_FEATURE_UNIFICATION", "package");
 
     for krate in crates {
         command.args(["-p", krate]);

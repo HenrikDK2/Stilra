@@ -238,7 +238,7 @@ impl Reading {
         let load = system::load();
         let rate = |now: Option<u64>, old: Option<u64>| {
             let count = now?.checked_sub(old?)?;
-            (elapsed > 0.0).then(|| count as f64 / elapsed)
+            (elapsed > 0.0).then_some(count as f64 / elapsed)
         };
         let summary = Point {
             cpu: delta.and_then(system::Cpu::usage),
@@ -289,7 +289,7 @@ impl Reading {
             total.and_then(|ticks| percent(counters.ticks.checked_sub(previous.ticks)?, ticks));
         row.disk = counters.bytes.and_then(|bytes| {
             let delta = bytes.checked_sub(previous.bytes?)?;
-            (seconds > 0.0).then(|| delta as f64 / seconds)
+            (seconds > 0.0).then_some(delta as f64 / seconds)
         });
     }
 }

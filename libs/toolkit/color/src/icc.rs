@@ -204,7 +204,7 @@ fn primaries_of(colorants: [[f32; 3]; 3]) -> Result<Primaries, IccError> {
         let [x, y, z] = apply(d50_to_d65, colorant);
         let sum = x + y + z;
 
-        (sum > 0. && sum.is_finite()).then(|| [x / sum, y / sum])
+        (sum > 0. && sum.is_finite()).then_some([x / sum, y / sum])
     };
 
     let [red, green, blue] = colorants.map(chromaticity);

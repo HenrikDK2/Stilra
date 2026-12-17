@@ -77,6 +77,6 @@ mod tests {
     fn every_core_is_used() {
         let lines = exports(8);
 
-        assert!(lines.contains(&"export CARGO_BUILD_JOBS=8".to_string()));
+        assert!(lines.iter().any(|line| line == "export CARGO_BUILD_JOBS=8"));
     }
 }

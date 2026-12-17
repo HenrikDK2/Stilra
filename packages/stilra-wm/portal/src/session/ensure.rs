@@ -175,33 +175,6 @@ fn compositor_gone(error: &(dyn Error + 'static)) -> bool {
     false
 }
 
-#[cfg(test)]
-mod shutdown_tests {
-    use super::*;
-
-    #[test]
-    fn wayland_reset_during_portal_activation_is_shutdown() {
-        let reset = WaylandError::Io(io::ErrorKind::ConnectionReset.into());
-        assert!(compositor_gone(&reset));
-        assert!(compositor_gone(&wayland_client::DispatchError::Backend(
-            reset
-        )));
-        let denied = WaylandError::Io(io::ErrorKind::PermissionDenied.into());
-        assert!(!compositor_gone(&denied));
-    }
-
-    #[test]
-    fn reset_and_closed_sockets_are_shutdown_not_faults() {
-        for kind in [io::ErrorKind::ConnectionReset, io::ErrorKind::BrokenPipe] {
-            assert!(compositor_gone(&io::Error::from(kind)), "{kind:?}");
-        }
-
-        assert!(!compositor_gone(&io::Error::from(
-            io::ErrorKind::PermissionDenied
-        )));
-    }
-}
-
 #[derive(Default)]
 struct Launcher {
     global: Option<WmShareLauncherV1>,
@@ -316,5 +289,32 @@ impl Dispatch<WmShareLauncherV1, ()> for Launcher {
         _: &wayland_client::Connection,
         _: &QueueHandle<Self>,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod shutdown_tests {
+    use super::*;
+
+    #[test]
+    fn wayland_reset_during_portal_activation_is_shutdown() {
+        let reset = WaylandError::Io(io::ErrorKind::ConnectionReset.into());
+        assert!(compositor_gone(&reset));
+        assert!(compositor_gone(&wayland_client::DispatchError::Backend(
+            reset
+        )));
+        let denied = WaylandError::Io(io::ErrorKind::PermissionDenied.into());
+        assert!(!compositor_gone(&denied));
+    }
+
+    #[test]
+    fn reset_and_closed_sockets_are_shutdown_not_faults() {
+        for kind in [io::ErrorKind::ConnectionReset, io::ErrorKind::BrokenPipe] {
+            assert!(compositor_gone(&io::Error::from(kind)), "{kind:?}");
+        }
+
+        assert!(!compositor_gone(&io::Error::from(
+            io::ErrorKind::PermissionDenied
+        )));
     }
 }

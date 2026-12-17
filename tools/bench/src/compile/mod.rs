@@ -148,6 +148,15 @@ impl Lane {
                 options.incremental.clone().unwrap_or_default(),
             ),
             ("CARGO_TARGET_DIR".into(), target.unwrap_or_default()),
+            (
+                "CARGO_RESOLVER_FEATURE_UNIFICATION".into(),
+                if options.profile == "dev" {
+                    "workspace"
+                } else {
+                    "package"
+                }
+                .into(),
+            ),
         ];
         Ok(Lane { tree, env })
     }

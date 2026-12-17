@@ -3,7 +3,7 @@
 use crate::json::Json;
 use crate::{Error, os_error, py};
 
-pub const PIN: &str = "1.100.1";
+pub const PIN: &str = "1.102.0-nightly";
 /// Reviewed workspace libraries a tool may link, keyed by tool: name -> directory.
 pub const LIBRARIES: [(&str, &[(&str, &str)]); 2] = [
     (

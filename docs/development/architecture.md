@@ -17,7 +17,7 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 
 Packages depend on their component and libraries; libraries use their own or lower layers; tools depend only on tools. The [crate check](../../tools/dev/src/checks/crates.rs) defines tiers and test exceptions.
 
-Confine unsafe to `sys*` wrappers. Use `stilra-log` for operators. Never copy code across components. Gate overrides and virtual clocks behind test switches; exclude from releases. Fuzz crates stay standalone ([hardening](hardening.md)).
+Confine unsafe to `sys*` wrappers. Use `stilra-log` for operators. Never copy code across components. Gate overrides and virtual clocks behind test switches; exclude from releases. Fuzz crates stay standalone ([hardening](hardening.md)). Development builds use one `dev` profile (dependencies at opt-level 1) with workspace feature unification on the pinned nightly; releases and Nix packages use the stable pin ([checks](checks.md)).
 
 Test harnesses reuse `stilra-test` for children. `stilra-trace` benches. `stilra-sys` serves identities, bench counters, env writes, lockscreen, compositor `CAP_SYS_NICE`, `user_paths`.
 

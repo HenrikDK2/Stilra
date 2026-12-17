@@ -62,9 +62,17 @@ fn package_checks_keep_features_separate_and_honor_job_limits() {
         .output()
         .unwrap();
     let report = String::from_utf8_lossy(&output.stdout);
+    let errors = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success(), "feature dependency was masked");
-    assert!(report.contains("b-needs: cargo check failed"), "{report}");
-    assert!(report.contains("Package checks: 3/4 passed"), "{report}");
+    assert!(errors.contains("could not compile `b-needs`"), "{errors}");
+    assert!(
+        !errors.contains("could not compile `a-enables`"),
+        "{errors}"
+    );
+    assert!(
+        report.contains("Package checks: 4 crates FAILED"),
+        "{report}"
+    );
     assert_eq!(
         std::fs::read_to_string(repo.dir.join("packages/z-valid/checked-jobs")).unwrap(),
         "1",

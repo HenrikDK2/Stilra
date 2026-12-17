@@ -138,7 +138,7 @@ fn expression(root: &Path, cases: &[&Case], suffix: &str) -> String {
         "let root = /. + {root}; flake = builtins.getFlake {flake}; \
          pkgs = import flake.inputs.nixpkgs {{ system = \"x86_64-linux\"; config.allowUnfree = true; }}; \
          baseRust = (flake.inputs.rust-overlay.lib.mkRustBin {{}} pkgs)\
-           .fromRustupToolchainFile (root + \"/nix/rust-toolchain.toml\"); \
+           .fromRustupToolchainFile (root + \"/nix/rust-toolchain-release.toml\"); \
          inspect = args: import (root + \"/nix/tests/package-source.nix\") ({{ inherit pkgs baseRust; }} // args); \
          cases = {{ {} }}; in {suffix}",
         arguments.join(" ")

@@ -202,17 +202,14 @@ fn native_warm(setup: &mut Setup, exe: &str) -> ExitCode {
             "bench-fast" | "release" => setup.step(
                 "bench",
                 1500,
-                &[cmd(&[
-                    "cargo",
-                    "build",
-                    "--locked",
-                    "--profile",
-                    &warm,
-                    "-p",
-                    "stilra-wm",
-                    "-p",
-                    "wm-bench",
-                ])],
+                // Optimized builds keep per-package features, like shipped binaries.
+                &[format!(
+                    "env CARGO_RESOLVER_FEATURE_UNIFICATION=package \
+                     cargo build --locked --profile {warm} -p stilra-wm -p wm-bench"
+                )
+                .split_whitespace()
+                .map(String::from)
+                .collect()],
             ),
             "none" => {}
             _ => {

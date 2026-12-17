@@ -122,7 +122,7 @@ impl<'a> SettingsTile<'a> {
         if self.flat {
             let tint = self
                 .tint
-                .map_or_else(|| if state.hover { 1. } else { 0. }, |tint| tint[0]);
+                .map_or(if state.hover { 1. } else { 0. }, |tint| tint[0]);
             ink = ink.lerp(theme.accent_text, tint);
         } else {
             brush.painter.fill(area, radius, fill);

@@ -126,7 +126,7 @@ fn parse_disks(text: &str, physical: impl Fn(&str) -> bool) -> BTreeMap<String, 
 
 fn rate(current: u64, previous: u64, seconds: f64) -> Option<f64> {
     let delta = current.checked_sub(previous)?;
-    (seconds > 0.0).then(|| delta as f64 / seconds)
+    (seconds > 0.0).then_some(delta as f64 / seconds)
 }
 
 fn disk_rates(
@@ -174,7 +174,7 @@ fn disk_rates(
     total.write = rows.iter().filter_map(|row| row.write).reduce(f64::add);
     total.activity = rows.iter().filter_map(|row| row.activity).reduce(f64::max);
     total.iops = rows.iter().filter_map(|row| row.iops).reduce(f64::add);
-    total.latency_ms = (operations > 0.0).then(|| duration / operations);
+    total.latency_ms = (operations > 0.0).then_some(duration / operations);
     total.queue = rows
         .iter()
         .filter_map(|row| row.queue)

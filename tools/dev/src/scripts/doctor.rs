@@ -204,10 +204,12 @@ fn main_checks(doctor: &mut Doctor, task: &str, cloud: &[Setting]) {
     let root = repo::root();
     let pin = cloud_env::toolchain(root).unwrap_or_default();
     let version = doctor.output("rustc", &["--version"]);
-    doctor.report(
-        &format!("rustc {pin}"),
-        version.contains(&format!("rustc {pin} ")),
-    );
+    // A nightly pin `nightly-YYYY-MM-DD` prints `-nightly (HASH YYYY-MM-DD)` of the day before.
+    let pinned = match pin.strip_prefix("nightly-") {
+        Some(_) => version.contains("-nightly ("),
+        None => version.contains(&format!("rustc {pin} ")),
+    };
+    doctor.report(&format!("rustc {pin}"), pinned);
     doctor.check("Just recipes", "just", &["--list"]);
 
     if task == "docs" {

@@ -20,6 +20,8 @@ const AGENT_ENTRY_POINTS: &[&str] = &[
     ".codex/config.toml",
     ".claude/settings.json",
 ];
+/// Configuration that a tool finds only at a fixed path (cargo-nextest).
+const TOOL_ENTRY_POINTS: &[&str] = &[".config/nextest.toml"];
 const ROOT_DIRS: &[&str] = &[
     ".cargo", ".github", "docs", "libs", "nix", "packages", "tools",
 ];
@@ -27,6 +29,7 @@ const ROOT_DIRS: &[&str] = &[
 /// Keep tracked files under their owning directory, except tool-discovered root entry points.
 pub fn layout_problem(name: &str) -> Option<String> {
     let allowed = AGENT_ENTRY_POINTS.contains(&name)
+        || TOOL_ENTRY_POINTS.contains(&name)
         || match name.split_once('/') {
             Some((directory, _)) => ROOT_DIRS.contains(&directory),
             None => ROOT_FILES.contains(&name),

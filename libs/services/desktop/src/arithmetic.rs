@@ -107,9 +107,7 @@ impl<'a> Parser<'a> {
                 '-' | '−' => value - operand,
                 '*' | '×' => value * operand,
                 '/' | '÷' => value / operand,
-                '%' => result
-                    .decimal_remainder(&other)
-                    .unwrap_or_else(|| value % operand),
+                '%' => result.decimal_remainder(&other).unwrap_or(value % operand),
                 '^' => value.powf(operand),
                 _ => unreachable!(),
             };

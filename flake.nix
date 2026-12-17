@@ -25,7 +25,7 @@
         ];
       };
       packagesAt = revision: buildType: extraRustflags: extraCFlags: pkgs: pkgs.callPackage ./nix/packages.nix {
-        rust = (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain.toml;
+        rust = (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain-release.toml;
         inherit revision buildType extraRustflags extraCFlags;
       };
       packagesFor = packagesAt (self.rev or self.dirtyRev or "unknown") "release" "" "";
@@ -33,7 +33,9 @@
       # hash would rebuild every derivation per commit, and fat-LTO release builds take about
       # 17 min on 4 vCPUs. Shipped release binaries stay covered by `just check` and `just build`.
       testPackages = (packagesAt "vm-test" "vmtest" "" "" pkgs).packages;
-      inherit (packagesFor pkgs) rust libraries buildInputs packages appImageReaders;
+      inherit (packagesFor pkgs) libraries buildInputs packages appImageReaders;
+      # The dev shell's toolchain (nightly Cargo for workspace feature unification); packages use the stable pin.
+      rust = (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain.toml;
       inherit (packages) desktop compositor;
 
       mkModule = file: { pkgs, ... }: {

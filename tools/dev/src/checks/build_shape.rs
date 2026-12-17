@@ -3,14 +3,19 @@
 //! Cargo fingerprints rustflags, profile and the unified feature set per unit. Builds, tests
 //! and clippy therefore all use the one development profile (`dev`): no alias or clippy run
 //! names another profile, and no `[profile.flow]` remains. The linker is set once for the
-//! target, never per alias. flow-build/flow-test add `stilra-sys/test-switches`; `dev-build`
-//! is the production shape and keeps them off (check-test-switches guards shipped binaries).
+//! target, never per alias. Development builds resolve features for the whole workspace, so
+//! test-only features are on in every one; the aliases name `stilra-sys/test-switches` too, so a
+//! stable Cargo, which ignores the resolver setting, builds the same shape. Release paths set
+//! `CARGO_RESOLVER_FEATURE_UNIFICATION=package` (check-test-switches guards shipped binaries).
 
 use crate::common::{Result, finish, repo};
 use std::process::ExitCode;
 
 const FEATURE: &str = "stilra-sys/test-switches";
-const LINKER: &str = "[target.x86_64-unknown-linux-gnu]\nlinker = \"tools/scripts/dev/mold-linker\"";
+const UNIFY: &str =
+    "[unstable]\nfeature-unification = true\n\n[resolver]\nfeature-unification = \"workspace\"";
+const LINKER: &str =
+    "[target.x86_64-unknown-linux-gnu]\nlinker = \"tools/scripts/dev/mold-linker\"";
 
 fn alias(config: &str, name: &str) -> Result<String> {
     let prefix = format!("{name} = ");
@@ -85,17 +90,19 @@ pub fn check() -> Result<()> {
         || config.contains("[profile.")
         || manifest.contains("[profile.flow")
     {
-        issues.push("builds, tests and clippy share the dev profile: no --profile, no flow profile");
+        issues
+            .push("builds, tests and clippy share the dev profile: no --profile, no flow profile");
     }
 
-    if flag_value(&build, "--features") != Some(FEATURE)
-        || flag_value(&test, "--features") != Some(FEATURE)
+    if aliases
+        .iter()
+        .any(|a| flag_value(a, "--features") != Some(FEATURE))
     {
-        issues.push("flow-build and flow-test must enable stilra-sys/test-switches");
+        issues.push("dev-build, flow-build and flow-test must enable stilra-sys/test-switches");
     }
 
-    if dev.contains(FEATURE) {
-        issues.push("dev-build is the production shape: no test-switches");
+    if !config.contains(UNIFY) {
+        issues.push("development builds unify features workspace-wide ([resolver] in config)");
     }
 
     if issues.is_empty() {

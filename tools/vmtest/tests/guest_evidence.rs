@@ -234,5 +234,5 @@ fn timing_write_failure_does_not_replace_workload_failure() {
     let result: stilra_tool_common::Result<()> =
         phase(&occupied, "failed", None, || Err("workload failed".into()));
 
-    assert_eq!(result.unwrap_err().to_string(), "workload failed");
+    assert_eq!(result.unwrap_err(), "workload failed");
 }
