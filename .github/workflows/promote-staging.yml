@@ -48,17 +48,14 @@ jobs:
             exit 0
           fi
 
-          # 2. Open promotion PR (staging -> main), created when missing.
+          # 2. Find the open promotion PR (staging -> main). Creating PRs is not
+          #    permitted for this token, so the lead opens it; without one, stop.
           owner=${REPO%%/*}
           PR=$(gh api "repos/$REPO/pulls?state=open&base=main&head=$owner:staging" \
             --jq '.[0].number // empty')
           if [ -z "$PR" ]; then
-            commits=$(gh api "repos/$REPO/compare/main...$HEAD" \
-              --jq '.commits[] | "- " + .sha[0:7] + " " + (.commit.message | split("\n")[0])')
-            body=$(printf 'Commits on staging not yet on main (%s):\n\n%s\n' "$HEAD" "$commits")
-            PR=$(gh api -X POST "repos/$REPO/pulls" -f title="Promote staging to main" \
-              -f head=staging -f base=main -f body="$body" --jq .number)
-            echo "created PR #$PR"
+            echo "::notice::no open staging->main PR; the lead opens it"
+            exit 0
           fi
 
           # 3. Wait for every workflow run on HEAD (this job excluded), then gate.

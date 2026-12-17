@@ -23,7 +23,7 @@ Approved disclosures reverse over 100 ms. Dashboard and Task Manager retain timi
 
 Executable lookup, file openers check type; D-Bus decoding bounded; release passes share one snapshot.
 
-[Promote staging](../../.github/workflows/promote-staging.yml) merges staging.
+[Promote staging](../../.github/workflows/promote-staging.yml) merges open staging→main PRs when staging CI passes.
 
 Files fixtures configure palette, motion and viewer.
 
