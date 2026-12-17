@@ -1,6 +1,6 @@
 # Verify WM pixels
 
-[WM pixels](../../.github/workflows/wm-pixels.yml) runs on relevant `staging` pushes and manual dispatch. For CI-only work, use the Actions summary and download the `wm-pixels-<sha>` artifact for the exact revision under review. Check the renderer in the logs and revision in `environment.txt`.
+The `wm-pixels` job of [CI](../../.github/workflows/ci.yml) runs on `staging` pushes and manual dispatch. For CI-only work, use the Actions summary and, after a failure, download the `wm-pixels-<sha>` artifact for the exact revision under review. Check the renderer in the logs and revision in `environment.txt`.
 
 ## Diagnose a mismatch
 

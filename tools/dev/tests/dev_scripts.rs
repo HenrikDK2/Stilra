@@ -101,6 +101,9 @@ fn cloud_cache_tracks_inputs_and_respects_private_builds() {
 fn guard(manifest: &Path, args: &[&str]) -> Output {
     Command::new(root().join("tools/scripts/dev/dev-guard"))
         .args(args)
+        // Run the tool under test: the wrapper otherwise builds stilra-dev in the checkout's
+        // shared target, replacing the test binaries Cargo has yet to run.
+        .env("STILRA_DEV_BIN", env!("CARGO_BIN_EXE_stilra-dev"))
         .env("STILRA_GUARD_MANIFEST", manifest)
         .output()
         .unwrap()

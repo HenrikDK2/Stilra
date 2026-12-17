@@ -1,8 +1,8 @@
 name: Preserve command costs
-description: Render command measurements in the job summary and upload them with the job's logs.
+description: Render command measurements in the job summary; keep them, and the logs on failure, as artifacts.
 inputs:
   artifact:
-    description: Artifact name for the preserved measurements, such as command-costs-wm-pixels.
+    description: Short job name, such as wm-pixels; the artifacts are costs-NAME and, on failure, logs-NAME.
     required: true
 runs:
   using: composite
@@ -10,15 +10,30 @@ runs:
     - name: Summarize command costs
       if: always()
       shell: bash
-      run: tools/scripts/dev/stilra-dev ci-summary
+      run: |
+        # A job that failed before the tools were restored has nothing to summarize.
+        if [[ -n "${STILRA_DEV_BIN:-}" && -x "$STILRA_DEV_BIN" ]]; then
+          "$STILRA_DEV_BIN" ci-summary
+        else
+          tools/scripts/dev/stilra-dev ci-summary
+        fi
     - name: Preserve command measurements
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
-        name: ${{ inputs.artifact }}
-        if-no-files-found: warn
+        name: costs-${{ inputs.artifact }}
+        if-no-files-found: ignore
         include-hidden-files: true
+        retention-days: 3
         path: |
           .target/logs/command-metrics.jsonl
           .target/logs/timings.tsv
-          .target/logs/ci-*.log
+    - name: Preserve command logs
+      if: failure()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: logs-${{ inputs.artifact }}
+        if-no-files-found: ignore
+        include-hidden-files: true
+        retention-days: 7
+        path: .target/logs/ci-*.log

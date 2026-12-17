@@ -12,9 +12,9 @@ Local and container use, not CI: 2.6 GB exceeds Actions limits; PR-writable cach
 
 ## Session Nix trial
 
-Only the Agent VM `components` and `session` jobs use the pinned Nix cache action. Each
-shard saves its closure under a per-shard, per-commit key; the session job restores all four
-and fails on a miss. Derivations determine reusable outputs.
+Each `components` shard hands its closure to the `session` job as an artifact and keeps it in
+an Actions cache keyed on the lock files and `nix/`, so the next push imports the dependency
+layer before building. Derivations determine reusable outputs.
 GitHub ref permissions establish producer trust: key names grant no access.
 
 Require Nix 2.33+, SQLite 3.37+ and a Node24-capable runner. Before building,
@@ -34,10 +34,12 @@ net savings remain under measurement.
 
 ## Native compilation experiments
 
-Earlier native trials (a 136 MB dependency cache and sccache) passed the same pass/ignore checks, but whole-job medians were not faster warm (125s uncached, 133s warm). Runner CPU differences prevented causal comparison. Both were removed with their exclusive helpers.
-Native verification remains uncached. Cross-revision input correctness, net
-resource savings, transfer/storage bytes and aggregate peak memory remain
-unproved. Reconsider caching only with equivalent-workload measurements and
-verified invalidation; preserve real embedded revision identity and required tests.
+Earlier trials of a 136 MB dependency cache and sccache were not faster warm (125s uncached,
+133s warm) and were removed. The `.target` and `~/.cargo` caches are keyed on `Cargo.lock`,
+the toolchain files and the commit, with restore keys for the nearest earlier build. Cargo
+trusts file times, so `stilra-dev stamp-sources` ages only files whose git blob ids match the
+manifest saved with the cache; changed files stay new and rebuild. The 10 GB repository limit
+evicts the oldest entries; `policy` reports usage. Measure net savings, transfer and storage
+bytes with equivalent workloads; preserve embedded revision identity and required tests.
 
 Dev profiles keep line tables only, none for dependencies; the dev shell links with mold.

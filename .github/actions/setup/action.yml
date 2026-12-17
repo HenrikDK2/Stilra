@@ -1,0 +1,114 @@
+name: Set up CI
+description: Pinned toolchain, just, apt packages, Nix, the prebuilt tools and a Cargo target cache.
+inputs:
+  rust:
+    description: Install the pinned toolchain with rustup (not needed inside Nix).
+    default: 'false'
+  components:
+    description: Rustup components to install with the toolchain.
+    default: rustfmt,clippy
+  just:
+    description: Install the pinned recipe runner.
+    default: 'false'
+  apt:
+    description: Space-separated apt packages to install.
+    default: ''
+  nix:
+    description: Install Nix.
+    default: 'false'
+  tools:
+    description: Download the prebuilt tool binaries and export STILRA_DEV_BIN.
+    default: 'true'
+  cache:
+    description: Target cache name (dev or flow); empty for none.
+    default: ''
+  save:
+    description: Save the target cache after the job (the build jobs only).
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned toolchain
+      if: inputs.rust == 'true'
+      shell: bash
+      env:
+        COMPONENTS: ${{ inputs.components }}
+      run: |
+        file=rust-toolchain.toml
+        [[ -f "$file" ]] || file=nix/rust-toolchain.toml
+        version=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$file")
+        test -n "$version"
+        args=()
+        for component in ${COMPONENTS//,/ }; do args+=(--component "$component"); done
+        rustup toolchain install "$version" --profile minimal "${args[@]}"
+        rustup default "$version"
+    - name: Install apt packages
+      if: inputs.apt != ''
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.apt }}
+      run: |
+        sudo find /etc/apt/sources.list.d -mindepth 1 -maxdepth 1 -type f ! -name ubuntu.sources -delete
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends $PACKAGES
+    - name: Install the pinned recipe runner
+      if: inputs.just == 'true'
+      shell: bash
+      run: |
+        curl --fail --location --retry 3 --output "$RUNNER_TEMP/just.tar.gz" \
+          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+        printf '%s  %s\n' 409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e "$RUNNER_TEMP/just.tar.gz" | sha256sum --check
+        mkdir -p "$RUNNER_TEMP/stilra-tools"
+        tar -xzf "$RUNNER_TEMP/just.tar.gz" -C "$RUNNER_TEMP/stilra-tools" just
+        printf '%s\n' "$RUNNER_TEMP/stilra-tools" >> "$GITHUB_PATH"
+    - name: Install Nix
+      if: inputs.nix == 'true'
+      uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
+      with:
+        extra_nix_config: |
+          max-jobs = auto
+    - name: Restore the prebuilt tools
+      if: inputs.tools == 'true'
+      uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+      with:
+        name: tools
+        path: ${{ runner.temp }}/ci-tools
+    - name: Export the prebuilt tools
+      if: inputs.tools == 'true'
+      shell: bash
+      run: |
+        chmod +x "$RUNNER_TEMP"/ci-tools/*
+        {
+          echo "STILRA_DEV_BIN=$RUNNER_TEMP/ci-tools/stilra-dev"
+          echo "STILRA_CI_TOOLS=$RUNNER_TEMP/ci-tools"
+        } >> "$GITHUB_ENV"
+    - name: Save and restore the target cache
+      if: inputs.cache != '' && inputs.save == 'true'
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: |
+          .target
+          ~/.cargo/registry
+          ~/.cargo/git
+        key: ${{ inputs.cache }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml') }}-${{ github.sha }}
+        restore-keys: |
+          ${{ inputs.cache }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml') }}-
+          ${{ inputs.cache }}-
+    - name: Restore the target cache
+      if: inputs.cache != '' && inputs.save != 'true'
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: |
+          .target
+          ~/.cargo/registry
+          ~/.cargo/git
+        key: ${{ inputs.cache }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml') }}-${{ github.sha }}
+        restore-keys: |
+          ${{ inputs.cache }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml') }}-
+          ${{ inputs.cache }}-
+    - name: Mark unchanged sources as built
+      if: inputs.cache != '' && inputs.tools == 'true'
+      shell: bash
+      run: |
+        "$STILRA_DEV_BIN" stamp-sources
+        rm -rf .target/*/incremental

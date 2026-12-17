@@ -53,6 +53,7 @@ mod rustfmt;
 pub(crate) mod scope;
 mod shaders;
 mod sources;
+mod stamp_sources;
 mod step_summary;
 mod switches;
 mod switches_bin;
@@ -246,6 +247,11 @@ pub const COMMANDS: &[Command] = &[
         name: "actions-cache-report",
         help: "non-blocking Actions cache usage per key prefix (GH_TOKEN, GITHUB_REPOSITORY)",
         run: actions_cache_report::run,
+    },
+    Command {
+        name: "stamp-sources",
+        help: "age unchanged tracked files so a restored Cargo target stays fresh (CI)",
+        run: stamp_sources::run,
     },
     Command {
         name: "scope",

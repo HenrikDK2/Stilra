@@ -150,16 +150,13 @@ fn shards_parse_and_cover_the_range() {
 }
 
 fn workflow_text() -> String {
-    std::fs::read_to_string(
-        crate::common::repo::root().join(".github/workflows/de-reliability.yml"),
-    )
-    .unwrap()
+    std::fs::read_to_string(crate::common::repo::root().join(".github/workflows/ci.yml")).unwrap()
 }
 
 #[test]
 fn trigger_coverage() {
     let workflow = workflow_text();
-    // Staging pushes run every path except documentation: no source folder may be ignored.
+    // Staging pushes run every path; only Markdown documentation may skip the code jobs.
     let routes = workflow
         .split("  push:\n")
         .nth(1)
@@ -168,20 +165,18 @@ fn trigger_coverage() {
         .next()
         .unwrap();
     assert!(routes.lines().any(|l| l == "    branches: [staging]"));
-    let ignored: Vec<&str> = routes
-        .split("paths-ignore:\n")
-        .nth(1)
-        .unwrap()
+    assert!(
+        !routes.contains("paths"),
+        "triggers may not filter paths: {routes}"
+    );
+    let docs_only = workflow
         .lines()
-        .filter(|l| l.trim().starts_with("- "))
-        .map(|l| l.trim()[2..].trim().trim_matches('\''))
-        .collect();
-
-    assert!(!ignored.is_empty());
-    assert!(ignored.iter().all(|i| i.ends_with(".md")), "{ignored:?}");
+        .find(|l| l.contains("grep -Eqv"))
+        .expect("the changes job classifies docs-only pushes");
+    assert!(docs_only.contains(r"[^/]+\.md$"), "{docs_only}");
     assert!(CASES.contains(&"files_frost"));
-    assert!(workflow.contains("tools/scripts/dev/stilra-dev de-smoke"));
-    assert!(workflow.contains("-p stilra-dev -- package-scope"));
+    assert!(workflow.contains(r#""$STILRA_DEV_BIN" de-smoke"#));
+    assert!(workflow.contains(r#""$STILRA_DEV_BIN" package-scope"#));
     let unique: std::collections::BTreeSet<_> = CASES.iter().collect();
     assert_eq!(CASES.len(), unique.len());
 }

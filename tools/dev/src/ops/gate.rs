@@ -314,7 +314,7 @@ mod tests {
             "nix/devshell.nix",
             "tools/scripts/dev/sandbox",
             "tools/dev/src/main.rs",
-            ".github/workflows/agent-vm.yml",
+            ".github/workflows/ci.yml",
             "libs/support/json/Cargo.toml",
             "libs/support/json/build.rs",
         ] {

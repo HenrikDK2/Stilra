@@ -130,6 +130,6 @@ fn native_cloud_cache_uses_canonical_worktree_identity() {
         "source \"$1/tools/scripts/dev/cloud-env\"; printf '%s' \"$just_version\"",
         None,
     );
-    let policy = fs::read_to_string(root.join(".github/workflows/agent-policy.yml")).unwrap();
+    let policy = fs::read_to_string(root.join(".github/actions/setup/action.yml")).unwrap();
     assert!(policy.contains(&format!("just/releases/download/{version}/just-{version}-")));
 }
