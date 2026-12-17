@@ -2,14 +2,14 @@ name: Fast tier
 
 # Quick verdict on every push to dev (target under 5 minutes), so a red staging run is caught early.
 # It never replaces a staging check: ci.yml still runs everything before main. The lead advances
-# staging only to a dev sha whose `fast` job is green. A newer dev push cancels the older run.
+# staging only to a dev sha whose `fast` job is green. Runs queue per ref and each finishes; a newer dev push never cancels an older run.
 on:
   push:
     branches: [dev]
 
 concurrency:
   group: fast-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
