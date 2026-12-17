@@ -35,17 +35,17 @@ with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary
                        LAUNCHER_TEST_CARGO=real_cargo)
 
     def workspace(path):
-        (path / "tools/scripts/dev/lib").mkdir(parents=True)
-        (path / ".cargo").mkdir()
-        (path / "nix").mkdir()
+        for directory in ("tools/scripts/dev/lib", ".cargo", "nix"):
+            (path / directory).mkdir(parents=True)
         for name in ("stilra-dev", "stilra-bench", "stilra-launch", "lib/launcher_cache.py", "lib/launcher_inputs.py", "lib/launcher_graph.py", "lib/launcher_artifacts.py"):
             shutil.copy2(source / "tools/scripts/dev" / name, path / "tools/scripts/dev" / name)
         shutil.copy2(source / ".cargo/config.toml", path / ".cargo/config.toml")
         shutil.copy2(source / "nix/rust-toolchain.toml", path / "nix/rust-toolchain.toml")
-        (path / "Cargo.toml").write_text('[workspace]\nmembers = ["tools/bench", "tools/common", "tools/dev", "tools/launch", "tools/unrelated"]\nresolver = "3"\n[workspace.package]\nversion = "0.1.0"\nedition = "2024"\n[workspace.lints.rust]\nunsafe_code = "forbid"\n')
+        (path / "Cargo.toml").write_text('[workspace]\nmembers = ["libs/support/score", "tools/bench", "tools/common", "tools/dev", "tools/launch", "tools/unrelated"]\nresolver = "3"\n[workspace.package]\nversion = "0.1.0"\nedition = "2024"\n[workspace.lints.rust]\nunsafe_code = "forbid"\n')
         asset = path / "libs/platform/keymap/src/us-de.xkb"
         asset.parent.mkdir(parents=True)
         asset.write_text("keymap-one")
+        shutil.copytree(source / "libs/support/score", path / "libs/support/score")
         for tool in ("dev", "bench", "launch", "common"):
             package = path / "tools" / tool
             (package / "src").mkdir(parents=True)

@@ -60,6 +60,31 @@ pub fn verdict(findings: &Findings) -> Result<(), String> {
     Ok(())
 }
 
+/// One line after the all-on preflight run: the switches that never entered (not exercised by
+/// this workload, so a batch could not judge them).
+pub fn zero_hits(run: &Path, names: &[String]) -> String {
+    let Ok(Some((path, _))) = first_capture(run) else {
+        return "stress-batch: preflight left no capture; switch hits unknown".into();
+    };
+    let (source, tallies) = super::hits::read(&path);
+    if source != super::hits::Source::Counted {
+        return format!("stress-batch: preflight capture has no switch counters ({source:?})");
+    }
+    let zero: Vec<&str> = names
+        .iter()
+        .filter(|n| tallies.get(*n).is_none_or(|t| t.on + t.off == 0.0))
+        .map(String::as_str)
+        .collect();
+    if zero.is_empty() {
+        "stress-batch: preflight all-on run: every switch was hit".into()
+    } else {
+        format!(
+            "stress-batch: preflight all-on run: zero-hit switches (not exercised by this workload): {}",
+            zero.join(", ")
+        )
+    }
+}
+
 /// Read the quick run's directory into findings.
 pub fn inspect(run: &Path, finished: bool) -> Findings {
     let log: Vec<String> = ["console.log", "bench-stress.log"]

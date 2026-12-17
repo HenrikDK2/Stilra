@@ -64,6 +64,8 @@ impl QuadPipelines {
         if !stilra_sys::opt!("shm-import-retry") {
             tries.sort_unstable();
             tries.truncate(1);
+        } else {
+            stilra_sys::opt_active!("shm-import-retry");
         }
 
         let mut failure = ShmFailure {

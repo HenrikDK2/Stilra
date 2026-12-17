@@ -181,3 +181,46 @@ fn opt_mask_is_kept_verbatim() {
     );
     assert!(options(&["--opt"]).is_err());
 }
+
+#[test]
+fn journeys_are_named_workloads_and_smoke_is_light() {
+    let smoke = options(&["--smoke"]).unwrap();
+    assert_eq!(smoke.mode, Mode::Journey);
+    assert!(!smoke.perf && smoke.workspaces == 1);
+    for name in [
+        "hdr",
+        "late-fence",
+        "shm-refused",
+        "idle-wake",
+        "scale2",
+        "churn",
+        "ux",
+    ] {
+        let only = options(&["--only", name]).unwrap();
+        assert_eq!(only.mode, Mode::Journey);
+        assert!(options(&["--journey", name]).is_ok());
+    }
+    assert!(options(&["--journey", "nope"]).is_err());
+    assert!(options(&["--journey", "hdr", "--firefox", "1"]).is_err());
+    assert!(options(&["--journey", "hdr", "--panel-services"]).is_err());
+    assert!(options(&["--journey", "hdr", "--render-node", "/dev/dri/renderD128"]).is_ok());
+}
+
+#[test]
+fn stress_journeys_set_outputs_and_scale_and_reject_mixed_flags() {
+    use super::Journey;
+    let o = options(&["--only", "scale-outputs"]).unwrap();
+    assert_eq!(Journey::ScaleOutputs.setup(&o).1, 3);
+    assert_eq!(Journey::ScaleHidpi.setup(&o).0, "1.5");
+    assert_eq!(Journey::ContendCpu.setup(&o), (o.scale.clone(), 1));
+    for name in [
+        "contend-cpu",
+        "contend-io",
+        "contend-mem",
+        "scale-windows",
+        "scale-hdr",
+    ] {
+        assert_eq!(options(&["--only", name]).unwrap().mode, Mode::Journey);
+        assert!(options(&["--journey", name, "--firefox", "1"]).is_err());
+    }
+}

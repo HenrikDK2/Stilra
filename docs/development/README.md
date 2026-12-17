@@ -39,6 +39,6 @@ Require passing checks and approvals on latest revision. Merge by merge commit. 
 
 [Flaky tests](../../.github/workflows/flaky-tests.yml) reruns unit tests nightly on `staging`, non-blocking.
 
-[Agent VM](../../.github/workflows/agent-vm.yml) runs manually or on `staging` pushes. It verifies desktop behavior, packages, Vulkan and NixOS sessions. Four-core KVM guests check branch stress, [hidden windows](hidden-workspaces.md) and memory with seeded sources, realized shell closures and serial Cargo builds.
+[Agent VM](../../.github/workflows/agent-vm.yml) runs manually or on `staging` pushes. It verifies desktop behavior, packages, Vulkan and NixOS sessions. The [stress VM](testing.md) (branch stress, [hidden windows](hidden-workspaces.md), memory) is not in CI.
 
 Track subprocess-executing tests to avoid parallel `ETXTBSY` failures.

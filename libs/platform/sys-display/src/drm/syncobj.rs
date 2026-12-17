@@ -105,9 +105,21 @@ pub enum PointState {
 
 /// One imported or created timeline syncobj; its handle closes on drop.
 pub struct Timeline {
-    device: SyncDevice,
-    handle: u32,
+    backend: Backend,
 }
+
+enum Backend {
+    Kernel {
+        device: SyncDevice,
+        handle: u32,
+    },
+    /// A stand-in for tests (feature `fake-timeline`, never in shipped builds).
+    #[cfg(feature = "fake-timeline")]
+    Fake(std::sync::Arc<fake::State>),
+}
+
+#[cfg(feature = "fake-timeline")]
+pub mod fake;
 
 impl SyncDevice {
     /// The first render node (`/dev/dri/renderD*`, in name order) with timeline syncobjs.
@@ -166,8 +178,10 @@ impl SyncDevice {
 
     fn adopt(&self, handle: u32) -> Timeline {
         Timeline {
-            device: self.clone(),
-            handle,
+            backend: Backend::Kernel {
+                device: self.clone(),
+                handle,
+            },
         }
     }
 
@@ -200,27 +214,45 @@ impl SyncDevice {
 }
 
 impl Timeline {
+    /// The kernel syncobj behind this timeline.
+    fn kernel(&self) -> (&SyncDevice, u32) {
+        match &self.backend {
+            Backend::Kernel { device, handle } => (device, *handle),
+            #[cfg(feature = "fake-timeline")]
+            Backend::Fake(_) => unreachable!("fake timelines answer before any ioctl"),
+        }
+    }
+
     /// Whether `point` signaled; one query ioctl.
     pub fn signaled(&self, point: u64) -> io::Result<bool> {
+        #[cfg(feature = "fake-timeline")]
+        if let Backend::Fake(fake) = &self.backend {
+            return Ok(fake.signaled(point));
+        }
+
+        let (device, handle) = self.kernel();
         let mut value = 0;
-        self.device
-            .array(DRM_IOCTL_SYNCOBJ_QUERY_NR, self.handle, &mut value)?;
+        device.array(DRM_IOCTL_SYNCOBJ_QUERY_NR, handle, &mut value)?;
 
         Ok(value >= point)
     }
 
     /// Where `point` stands; a pending point comes with its fence as a sync_file.
     pub fn state(&self, point: u64) -> io::Result<PointState> {
+        #[cfg(feature = "fake-timeline")]
+        if let Backend::Fake(fake) = &self.backend {
+            return fake.state(point);
+        }
+
         if self.signaled(point)? {
             return Ok(PointState::Signaled);
         }
 
-        let binary = self.device.create()?;
+        let (device, handle) = self.kernel();
+        let binary = device.create()?;
+        let binary_handle = binary.kernel().1;
 
-        match self
-            .device
-            .transfer((self.handle, point), (binary.handle, 0))
-        {
+        match device.transfer((handle, point), (binary_handle, 0)) {
             Ok(()) => {}
             // The kernel finds no fence at or after an unsubmitted point.
             Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
@@ -230,13 +262,13 @@ impl Timeline {
         }
 
         let mut request = Handle {
-            handle: binary.handle,
+            handle: binary_handle,
             flags: SYNC_FILE,
             fd: -1,
             pad: 0,
         };
 
-        self.device
+        device
             .0
             .rw(DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD_NR, &mut request)?;
 
@@ -249,24 +281,28 @@ impl Timeline {
     /// An eventfd the kernel signals once `point` signals, or with `available` once a
     /// fence for it is submitted.
     fn eventfd(&self, point: u64, available: bool) -> io::Result<EventFd> {
+        let (device, handle) = self.kernel();
         let eventfd = EventFd::new(0, false)?;
         let mut request = Eventfd {
-            handle: self.handle,
+            handle,
             flags: if available { WAIT_AVAILABLE } else { 0 },
             point,
             fd: eventfd.as_fd().as_raw_fd(),
             pad: 0,
         };
 
-        self.device
-            .0
-            .rw(DRM_IOCTL_SYNCOBJ_EVENTFD_NR, &mut request)?;
+        device.0.rw(DRM_IOCTL_SYNCOBJ_EVENTFD_NR, &mut request)?;
 
         Ok(eventfd)
     }
 
     /// Register a poll wake for the point and return its lifetime handle.
     pub fn watch_point(&self, point: u64, poll: &Poll, token: u64) -> io::Result<OwnedFd> {
+        #[cfg(feature = "fake-timeline")]
+        if let Backend::Fake(fake) = &self.backend {
+            return fake.watch(point, poll, token);
+        }
+
         let wake = self.eventfd(point, false)?;
         poll.watch(wake.as_fd(), token)?;
 
@@ -275,42 +311,56 @@ impl Timeline {
 
     /// Signals `point` (and every earlier one) from the CPU.
     pub fn signal(&self, point: u64) -> io::Result<()> {
+        #[cfg(feature = "fake-timeline")]
+        if let Backend::Fake(fake) = &self.backend {
+            return fake.signal(point);
+        }
+
+        let (device, handle) = self.kernel();
         let mut value = point;
-        self.device.array(
-            DRM_IOCTL_SYNCOBJ_TIMELINE_SIGNAL_NR,
-            self.handle,
-            &mut value,
-        )
+        device.array(DRM_IOCTL_SYNCOBJ_TIMELINE_SIGNAL_NR, handle, &mut value)
     }
 
     /// Makes `point` signal together with the sync_file `fence`.
     pub fn signal_with(&self, point: u64, fence: BorrowedFd<'_>) -> io::Result<()> {
-        let binary = self.device.create()?;
+        #[cfg(feature = "fake-timeline")]
+        if let Backend::Fake(fake) = &self.backend {
+            return fake.signal_with(point, fence);
+        }
+
+        let (device, handle) = self.kernel();
+        let binary = device.create()?;
+        let binary_handle = binary.kernel().1;
         let mut request = Handle {
-            handle: binary.handle,
+            handle: binary_handle,
             flags: SYNC_FILE,
             fd: fence.as_raw_fd(),
             pad: 0,
         };
 
-        self.device
+        device
             .0
             .rw(DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE_NR, &mut request)?;
 
-        self.device
-            .transfer((binary.handle, 0), (self.handle, point))
+        device.transfer((binary_handle, 0), (handle, point))
     }
 
     /// A `drm_syncobj` file descriptor another process can import.
     pub fn export(&self) -> io::Result<OwnedFd> {
+        #[cfg(feature = "fake-timeline")]
+        if let Backend::Fake(_) = &self.backend {
+            return Err(io::Error::from(io::ErrorKind::Unsupported));
+        }
+
+        let (device, handle) = self.kernel();
         let mut request = Handle {
-            handle: self.handle,
+            handle,
             flags: 0,
             fd: -1,
             pad: 0,
         };
 
-        self.device
+        device
             .0
             .rw(DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD_NR, &mut request)?;
 
@@ -321,12 +371,19 @@ impl Timeline {
 
 impl Drop for Timeline {
     fn drop(&mut self) {
+        #[cfg(feature = "fake-timeline")]
+        let Backend::Kernel { device, handle } = &self.backend else {
+            return;
+        };
+        #[cfg(not(feature = "fake-timeline"))]
+        let Backend::Kernel { device, handle } = &self.backend;
+
         let mut request = Create {
-            handle: self.handle,
+            handle: *handle,
             flags: 0,
         };
 
         // Best effort: a failed destroy only leaks the handle until the device closes.
-        let _ = self.device.0.rw(DRM_IOCTL_SYNCOBJ_DESTROY_NR, &mut request);
+        let _ = device.0.rw(DRM_IOCTL_SYNCOBJ_DESTROY_NR, &mut request);
     }
 }

@@ -63,6 +63,7 @@ impl NativeImages {
 
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("hdr-gpu-skip-swap") && image.is_gpu() {
+            stilra_sys::opt_active!("hdr-gpu-skip-swap");
             return Ok(changed);
         }
 

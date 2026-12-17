@@ -144,6 +144,44 @@ pub fn kernel_samples() -> (Option<bool>, u64) {
     })
 }
 
+/// What the sampler holds: for the `cpu_sampler` section of `profiler.json`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+    pub status: String,
+    pub hz: u64,
+    pub rows: u64,
+    pub stacks: u64,
+    pub dropped_rows: u64,
+    pub lost: u64,
+    pub uncovered_threads: u32,
+    pub kernel_included: Option<bool>,
+    pub kernel_rows: u64,
+    pub running_ns: u64,
+}
+
+/// The sampler's counters; `None` before a sampler was ever started.
+pub fn stats() -> Option<Stats> {
+    let guard = STORE.lock().unwrap();
+    let store = guard.as_ref()?;
+
+    Some(Stats {
+        status: store.status.clone(),
+        hz: store.hz,
+        rows: store.rows.len() as u64,
+        stacks: store.stacks.len() as u64,
+        dropped_rows: store.dropped_rows,
+        lost: store.lost,
+        uncovered_threads: store.uncovered,
+        kernel_included: store.kernel_included,
+        kernel_rows: store.kernel_rows,
+        running_ns: if store.started_ns == 0 {
+            0
+        } else {
+            monotonic_ns().saturating_sub(store.started_ns)
+        },
+    })
+}
+
 /// Move samples the kernel has queued into the store, waiting briefly for the drain thread.
 pub fn flush() {
     let guard = RUNNING.lock().unwrap();

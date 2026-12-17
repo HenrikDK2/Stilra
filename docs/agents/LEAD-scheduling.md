@@ -11,3 +11,7 @@ Reassess on completion, blockage or new evidence. Keep independent work moving. 
 ## Health and cloud briefs
 
 Before fanning out a plan, run one `haiku` health check on fresh `dev` (`just health`); fix failures first. Cloud briefs reference "WORKER.md Cloud brief" and contain only the task, files, constraints and checks; constraints quote [Cloud host facts](SHARED.md#cloud-host-facts) verbatim. Worker briefs forbid stress batches, benchmarks and build-measure-tweak loops. Run one `haiku` measurement batch per landed group, not one session per switch; any problem it shows becomes a new fix.
+
+## Reports and staging
+
+Worker reports are the session's final message; workers never send messages. Per wake: one `list_sessions` children:true limit:20, then the final message via `list_events` kinds ["result"] limit 1 only for sessions whose status_bucket changed. ReadNotifications only when a notice is pending; never poll. Staging: when advancing staging, the lead opens the staging→main PR if none is open; promote-staging merges it when all staging CI is green.

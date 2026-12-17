@@ -83,3 +83,7 @@ fn signal(buffer: Option<&WlBuffer>, point: &Point) {
         None => point.timeline.signal(point.value),
     };
 }
+
+#[cfg(test)]
+#[path = "linux_drm_syncobj_release_tests.rs"]
+mod tests;

@@ -1,11 +1,12 @@
 //! Batch report parts about the runs themselves: why some left no data, and the mix they ran.
 
+use super::batch::Failed;
 use super::cause;
 use std::fs;
 use std::path::Path;
 
-/// Report lines naming each failed run's cause, or the effective mix when all finished.
-pub fn section(dir: &Path, failed: &[usize], finished: usize) -> Vec<String> {
+/// Report lines naming each failed run's kind and cause, or the effective mix when all finished.
+pub fn section(dir: &Path, failed: &[Failed], finished: usize) -> Vec<String> {
     let mut md = Vec::new();
     if finished == 0 {
         md.push(format!("**0 of {} runs finished.**", failed.len()));
@@ -15,10 +16,20 @@ pub fn section(dir: &Path, failed: &[usize], finished: usize) -> Vec<String> {
     }
     if !failed.is_empty() {
         md.push("## Failed runs".into());
-        for n in failed {
+        let pooled = failed.iter().any(|f| f.dir != failed[0].dir);
+        for f in failed {
+            let name = format!("run-{:03}", f.run);
+            let label = match f.dir.file_name() {
+                Some(d) if pooled => format!("{}/{name}", d.to_string_lossy()),
+                _ => name.clone(),
+            };
+            let kind = f
+                .kind
+                .as_deref()
+                .map_or(String::new(), |k| format!("[{k}] "));
             md.push(format!(
-                "- run-{n:03}: {}",
-                cause::of_run(&dir.join(format!("run-{n:03}")))
+                "- {label}: {kind}{}",
+                cause::of_run(&f.dir.join(name))
             ));
         }
     }

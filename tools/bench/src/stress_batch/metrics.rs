@@ -52,6 +52,8 @@ const VETO: &[(&str, &str, &str)] = &[
     ("wm", "pss_mib", "wm PSS MiB (worst phase)"),
     ("wm", "pss_steady_mib", "wm PSS MiB (steady median)"),
     ("wm", "rss_steady_mib", "wm RSS MiB (steady median)"),
+    ("wm", "vram_peak_mib", "wm VRAM MiB (peak)"),
+    ("wm", "vram_end_mib", "wm VRAM MiB (end of run)"),
 ];
 
 pub type Metric = (&'static str, &'static str, &'static str);
@@ -62,6 +64,9 @@ pub fn metrics(metric: &str) -> Vec<Metric> {
         .filter(|(m, ..)| *m == metric)
         .map(|(_, p, k, l)| (*p, *k, *l))
         .chain(VETO.iter().copied())
+        .chain(super::gauges::VETO.iter().copied())
+        .chain(super::owner::veto())
+        .chain(super::contend::VETO.iter().copied())
         .collect()
 }
 
@@ -88,6 +93,12 @@ pub fn add_steady(rows: &mut Rows, capture: &Path) {
     let (mut pss, mut rss, mut lag) = (Vec::new(), Vec::new(), Vec::new());
     for phase in &phases[skip.min(phases.len())..] {
         let name = phase.get("name").as_str().unwrap_or("").to_owned();
+
+        // The static-screen phase measures idle cost; it says nothing of working-set size.
+        if name == "idle" {
+            continue;
+        }
+
         let row = rows.get(&("wm".to_owned(), name));
         pss.extend(row.and_then(|m| m.get("pss_mib")).copied());
         lag.extend(row.and_then(|m| m.get("lag_p95_ms")).copied());

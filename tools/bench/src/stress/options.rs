@@ -1,3 +1,4 @@
+use super::journey::{self, Journey};
 use super::sizing::{self, Explicit, Host, Shape};
 use super::{Mix, PathBuf, Result};
 
@@ -7,7 +8,7 @@ mod tests;
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
     "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] [--no-probes] [--no-fit] [--quick] [--only NAME] [--opt MASK] ",
-    "[--desktop-only | --focus-only | --hidden-workspace [--render-node /dev/dri/renderD128]] [--out DIR]"
+    "[--desktop-only | --focus-only | --hidden-workspace | --journey NAME | --smoke] [--render-node /dev/dri/renderD128] [--out DIR]"
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,10 +17,12 @@ pub(super) enum Mode {
     Desktop,
     Focus,
     Hidden,
+    Journey,
 }
 
 pub(super) struct Options {
     pub(super) mode: Mode,
+    pub(super) journey: Option<Journey>,
     pub(super) render_node: Option<PathBuf>,
     pub(super) bin: PathBuf,
     pub(super) mix: Mix,
@@ -73,6 +76,7 @@ pub(super) fn parse_on(args: &[String], host: Option<Host>) -> Result<Options> {
     let bin = PathBuf::from(args.first().ok_or(USAGE)?);
     let mut options = Options {
         mode: Mode::Mixed,
+        journey: None,
         render_node: None,
         bin: bin
             .canonicalize()
@@ -105,6 +109,12 @@ pub(super) fn parse_on(args: &[String], host: Option<Host>) -> Result<Options> {
             "--desktop-only" => select(&mut options, Mode::Desktop)?,
             "--focus-only" => select(&mut options, Mode::Focus)?,
             "--hidden-workspace" => select(&mut options, Mode::Hidden)?,
+            "--smoke" => {
+                // About ten seconds on one workspace without perf, for batch preflight.
+                select(&mut options, Mode::Journey)?;
+                options.journey = Some(Journey::Smoke);
+                options.perf = false;
+            }
             "--no-perf" => options.perf = false,
             "--panel-services" => options.workloads.panel_services = true,
             "--zerotier" => options.workloads.zerotier = true,
@@ -186,6 +196,12 @@ fn apply_value(
         "--opt" => options.opt = Some(value.to_owned()),
         "--out" => options.out = PathBuf::from(value),
         "--render-node" => options.render_node = Some(PathBuf::from(value)),
+        "--journey" => {
+            let named = Journey::parse(value)
+                .ok_or_else(|| format!("--journey takes one of: {}", journey::NAMES))?;
+            select(options, Mode::Journey)?;
+            options.journey = Some(named);
+        }
         _ => return Err(format!("unknown flag {flag}\n{USAGE}")),
     }
     Ok(())
@@ -200,8 +216,8 @@ fn select(options: &mut Options, mode: Mode) -> Result<()> {
 }
 
 fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> Result<()> {
-    if options.render_node.is_some() && options.mode != Mode::Hidden {
-        return Err("--render-node requires --hidden-workspace".into());
+    if options.render_node.is_some() && !matches!(options.mode, Mode::Hidden | Mode::Journey) {
+        return Err("--render-node requires --hidden-workspace or --journey".into());
     }
     if let Some(node) = &options.render_node {
         let valid = node
@@ -221,6 +237,15 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
         if options.rounds == 0 {
             return Err(format!("{flag} requires --rounds greater than zero"));
         }
+    }
+    if options.mode == Mode::Journey {
+        if !mixed_flags.is_empty() {
+            return Err(format!(
+                "--journey does not accept {}",
+                mixed_flags.join(", ")
+            ));
+        }
+        options.workspaces = 1;
     }
     if options.mode == Mode::Hidden {
         if !mixed_flags.is_empty() {
@@ -247,7 +272,7 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
 }
 
 /// Name one stage or workload to run alone.
-const ONLY: &str = "mixed, desktop, focus, panel, zerotier or notify";
+const ONLY: &str = "mixed, desktop, focus, panel, zerotier, notify, smoke, hdr, late-fence, shm-refused, idle-wake, scale2, churn, ux, contend-cpu, contend-io, contend-mem, scale-windows, scale-outputs, scale-hidpi or scale-hdr";
 
 /// Rewrite `--quick` and `--only NAME` into the plain flags they stand for, in place, so later
 /// flags still override them.
@@ -280,6 +305,10 @@ fn expand(args: &[String]) -> Result<Vec<String>> {
                 Some("panel") => &["--no-probes", "--no-services", "--panel-services"],
                 Some("zerotier") => &["--no-probes", "--no-services", "--zerotier"],
                 Some("notify") => &["--no-probes", "--no-services", "--notify-burst"],
+                Some(name) if Journey::parse(name).is_some() => {
+                    out.extend(["--journey".to_owned(), name.to_owned()]);
+                    continue;
+                }
                 _ => return Err(format!("--only takes one of: {ONLY}")),
             },
             _ => {

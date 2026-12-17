@@ -154,6 +154,24 @@ fn sandboxed(name: &str, command: &[String], timeout: &str) -> i32 {
         .map_or(127, |s| s.code().unwrap_or(-1))
 }
 
+/// nextest passes with `--no-tests pass`, so a filter that matches nothing is silent: say why.
+fn zero_test_hint() {
+    let log = std::env::var("CARGO_TARGET_DIR").unwrap_or_else(|_| ".target".into());
+    let text = std::fs::read_to_string(repo::root().join(log).join("logs/test-crates.log"))
+        .unwrap_or_default();
+
+    if ["Starting 0 tests", "no tests to run", " 0 tests run:"]
+        .iter()
+        .any(|marker| text.contains(marker))
+    {
+        eprintln!(
+            "hint: no tests matched. Filters match the full test path, which uses `::` \
+             (for example `composed::tests`), not `.` or `/`; list candidates with \
+             `cargo nextest list -p PACKAGE`."
+        );
+    }
+}
+
 pub fn run(arguments: &[String]) -> ExitCode {
     let run_docs = arguments
         .iter()
@@ -227,6 +245,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
     let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
     let nextest = nextest_command(&selected, filters, &positional, &flags, &threads);
     let mut code = sandboxed("test-crates", &nextest, &timeout);
+    zero_test_hint();
     let docs: Vec<&String> = packages
         .iter()
         .filter(|p| (selected.is_empty() || selected.contains(&p.name)) && has_doctests(p))

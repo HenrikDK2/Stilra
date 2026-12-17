@@ -137,17 +137,33 @@ impl Est {
         (self.value - half, self.value + half)
     }
 
-    /// Inverse-variance pool of two independent estimates of one effect.
+    /// Whether the 95% CI excludes zero: the same test as `z() > t95(df)`.
+    #[cfg(test)]
+    pub fn significant(&self) -> bool {
+        self.z() > t95(self.df)
+    }
+
+    /// Inverse-variance pool of two independent estimates of one effect, with Satterthwaite
+    /// degrees of freedom, so the t-CI and the strict `z > t95(df)` rule judge the pooled SE.
     pub fn pool(first: Est, second: Est) -> Est {
         let (wa, wb) = (
             1.0 / first.se.max(1e-12).powi(2),
             1.0 / second.se.max(1e-12).powi(2),
         );
+        let total = wa + wb;
+        // Each estimate's share of the pooled variance (1 / total): w_i / total^2.
+        let parts = [(wa, first.df), (wb, second.df)].map(|(w, df)| (w / total.powi(2), df));
+        let squares: f64 = parts.iter().map(|(c, df)| c * c / df.max(1.0)).sum();
         Est {
-            value: (first.value * wa + second.value * wb) / (wa + wb),
-            se: (1.0 / (wa + wb)).sqrt(),
-            df: first.df + second.df,
+            value: (first.value * wa + second.value * wb) / total,
+            se: (1.0 / total).sqrt(),
+            df: (1.0 / total).powi(2) / squares,
         }
+    }
+
+    /// Smallest effect this estimate could detect: about two standard errors.
+    pub fn mde(&self) -> f64 {
+        2.0 * self.se
     }
 }
 
@@ -224,6 +240,19 @@ mod tests {
         };
         let p = Est::pool(a, b);
         assert!((p.value + 0.099).abs() < 0.002 && p.se < a.se);
+        assert!(p.df >= 8.0 && p.df < 16.0, "Satterthwaite df {}", p.df);
+        // Equal estimates add their degrees of freedom; a precise one dominates.
+        let same = Est::pool(a, a);
+        assert!((same.df - 16.0).abs() < 1e-9, "{}", same.df);
+        let rule = |e: Est| (e.significant(), e.ci95().0 > 0.0 || e.ci95().1 < 0.0);
+        for value in [0.05, 0.11, 0.13, 0.2] {
+            let e = Est {
+                value,
+                se: 0.05,
+                df: 6.0,
+            };
+            assert_eq!(rule(e).0, rule(e).1, "z {}", e.z());
+        }
         let (lo, hi) = a.ci95();
         assert!(lo < a.value && hi > a.value);
     }

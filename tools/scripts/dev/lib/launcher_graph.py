@@ -4,6 +4,17 @@ import hashlib
 import os
 
 PIN = "1.100.1"
+# Reviewed workspace libraries a tool may link, keyed by tool: name -> directory.
+LIBRARIES = {"bench": {"score": "libs/support/score"}}
+
+
+def components(tool):
+    """Local packages whose sources build the tool, by name -> repository-relative directory."""
+    return {
+        tool: "tools/" + tool,
+        "common": "tools/common",
+        **LIBRARIES.get(tool, {}),
+    }
 
 
 def default_compiler(environment, selector_paths):
@@ -181,6 +192,7 @@ def eligible(state, tool, environment, artifacts, binary, selector_paths):
         or any(
             member not in {"packages/*/*", "libs/*/*"}
             and not member.startswith("tools/")
+            and not any(member in paths.values() for paths in LIBRARIES.values())
             for member in members
         )
         or not any(member.startswith("tools/") for member in members)
@@ -191,14 +203,26 @@ def eligible(state, tool, environment, artifacts, binary, selector_paths):
         "default-features": False,
         "features": ["std", "string"],
     }
-    for component in (tool, "common"):
-        package = os.path.join(root, "tools", component)
+    libraries = {
+        name: relative
+        for name, relative in state["components"].items()
+        if name not in (tool, "common")
+    }
+    for component, relative in state["components"].items():
+        package = os.path.join(root, relative)
         with open(os.path.join(package, "Cargo.toml"), "rb") as source:
             manifest = tomllib.load(source)
+        library = component in libraries
         expected = (
             {}
-            if component == "common"
-            else {"stilra-tool-common": {"path": "../common"}}
+            if component == "common" or library
+            else {
+                "stilra-tool-common": {"path": "../common"},
+                **{
+                    "stilra-" + name: {"path": os.path.relpath(path, relative)}
+                    for name, path in libraries.items()
+                },
+            }
         )
         if component in ("dev", "common"):
             expected["regex-lite"] = regex
@@ -208,7 +232,7 @@ def eligible(state, tool, environment, artifacts, binary, selector_paths):
         if (
             manifest.get("dependencies", {}) != expected
             or manifest.get("dev-dependencies", {})
-            != ({} if component == "common" else testing)
+            != ({} if component == "common" or library else testing)
             or manifest.get("features", {})
             != ({"testing": []} if component == "common" else {})
             or any(manifest.get(name) for name in extras)
@@ -219,6 +243,7 @@ def eligible(state, tool, environment, artifacts, binary, selector_paths):
             return False
     names = {item["target"]["name"] for item in artifacts}
     expected = {"stilra-" + tool, "stilra_tool_common", "regex_lite"}
+    expected |= {"stilra_" + name for name in libraries}
     if names != expected or any(
         "custom-build" in item["target"]["kind"] for item in artifacts
     ):

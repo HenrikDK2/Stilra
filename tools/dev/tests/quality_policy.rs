@@ -191,6 +191,35 @@ fn docs_word_limit_exempts_only_the_named_reference_data_files() {
 }
 
 #[test]
+fn docs_word_limit_is_500_for_workflow_pages_only() {
+    let repo = Repo::new("test/docs-workflow", "docs-workflow");
+    let flow = ["docs", "agents", "workflows", "flow.md"].join("/");
+    let normal = ["docs", "normal.md"].join("/");
+    repo.write("README.md", &format!("[Normal]({normal})\n"));
+
+    // Workflow pages live under docs/agents, whose full policy check needs a complete
+    // agent fixture; the budget view reports the same per-path limit.
+    repo.write(&flow, &"word ".repeat(451));
+    let run = check(&repo, &["doc-budget", &flow]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert!(run.stdout.contains(&format!("{flow} 451/500 (49 left)")));
+
+    repo.write(&flow, &"word ".repeat(501));
+    let run = check(&repo, &["doc-budget", &flow]);
+    assert!(run.stdout.contains(&format!("{flow} 501/500 (1 OVER)")));
+
+    // Drop the agent tree so check-docs needs no full agent fixture.
+    std::fs::remove_dir_all(repo.dir.join("docs/agents")).unwrap();
+    repo.write(&normal, &"word ".repeat(351));
+    let run = check(&repo, &["check-docs"]);
+    assert_ne!(run.code, 0);
+    assert!(
+        run.stderr
+            .contains(&format!("{normal}: 351 words (limit 350)"))
+    );
+}
+
+#[test]
 fn docs_word_limit_ignores_other_repository_markdown_and_non_markdown() {
     let repo = Repo::new("test/docs-scope", "docs-scope");
     let asset = ["docs", "asset.txt"].join("/");

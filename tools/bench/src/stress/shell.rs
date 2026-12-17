@@ -172,6 +172,11 @@ impl Panel {
                 self.preview(input)
             })?);
         }
+        // Hold a static screen so the report can read idle wakeups and CPU.
+        phases.push(measure("idle", pid, input, |_| {
+            std::thread::sleep(IDLE_HOLD);
+            Ok(())
+        })?);
         Ok(())
     }
 
@@ -261,6 +266,9 @@ impl Panel {
         Ok(())
     }
 }
+
+/// Static-screen phase length: well past the report's two-second idle gap.
+const IDLE_HOLD: Duration = Duration::from_secs(8);
 
 pub(super) fn summary(rows: &mut Vec<String>, phases: &[Phase], events: &[Json]) {
     if let Some(dashboard) = phases.iter().find(|p| p.name == "Dashboard") {

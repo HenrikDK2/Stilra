@@ -2,6 +2,7 @@
 mod buffers;
 mod content;
 mod damage;
+mod dmabuf;
 mod keyboard;
 mod pointer;
 mod portal;
@@ -44,6 +45,7 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
     \x20 stream\n\x20 share-session\n\
     \x20 pointer [move X Y | button left|right down|up | scroll DY | drag left|right X Y]\n\
     \x20 surface [still|animate] [stress]\n\
+    \x20 dmabuf hdr|late\n\
     \x20 portal wait-owner ADDRESS NAME... | cast ADDRESS -- PROGRAM ARGS...\n\
     ";
 
@@ -62,6 +64,7 @@ fn main() -> Result<()> {
         Some("pointer") => pointer::run(command_args),
         Some("key") => keyboard::run(command_args, false),
         Some("surface") => surface::run(command_args),
+        Some("dmabuf") => dmabuf::run(command_args),
         Some("stream") => keyboard::run(&[], true),
         Some("share-session") => share_session::run(),
         Some("portal") => std::process::exit(portal_cli::main(command_args)?),

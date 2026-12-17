@@ -14,6 +14,7 @@ use crate::{
 
 use std::os::fd::{AsRawFd, BorrowedFd};
 use stilra_sys_vulkan::vk::Canvas;
+use wm_profile_report::gauges::scanout;
 
 mod adapt;
 
@@ -272,10 +273,15 @@ impl State {
         let mut acquired = scanout.gpu.targets.as_mut().map(GpuTargets::acquire);
 
         if acquired == Some(None) {
+            scanout::no_free_image();
             scanout.gpu.grow(device, canvas, hdr);
             acquired = scanout.gpu.targets.as_mut().map(GpuTargets::acquire);
         } else {
             scanout.gpu.settle(canvas);
+        }
+
+        if let Some(targets) = &scanout.gpu.targets {
+            scanout::images(targets.count());
         }
 
         if let Some(Some(index)) = acquired {

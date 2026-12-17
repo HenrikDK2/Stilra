@@ -161,6 +161,8 @@ pub fn details(path: &Path, stat: &Dict) -> Value {
     let io_bytes = obj! {
         "read_bytes" => number_of(&io, "read_bytes"),
         "write_bytes" => number_of(&io, "write_bytes"),
+        "syscr" => number_of(&io, "syscr"),
+        "syscw" => number_of(&io, "syscw"),
     };
 
     row.insert("io_bytes", io_bytes);

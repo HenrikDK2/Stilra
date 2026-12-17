@@ -2,29 +2,34 @@
 
 ## Desktop
 
-WM culls occluded draws. Panel skips title-only layouts. Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility, keeping panel and dock blur.
+WM culls occluded draws. Panel skips title-only layouts. [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility, keeping panel, dock blur.
 
-Approved Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares) and [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress** and 272px minimum width.
+Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares), [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress**, 272px minimum width.
 
-[Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd with nix-ld.
+[Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
 
-Approved Create archive R3 shows source, optional size and icon.
+`opt_active!` counts switch runs.
 
-Approved Files R1 layout 2 centers confirmations over full-window dimming; dialogs move by heading.
+Create archive R3 shows source, optional size, icon.
 
-Approved Files R4 manages shares and share-only accounts through administrator approval on a dedicated worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates the SMB dialog, picker and sidebar.
+Files R1 layout 2 centers confirmations over full-window dimming; dialogs move by heading.
 
-Approved login/unlock fades last 300/260 ms. Account switches retain 220 ms.
+Files R4 manages shares and share-only accounts through administrator approval on a worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates the SMB dialog, picker, sidebar.
 
-Approved disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
+login/unlock fades last 300/260 ms.
+disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
-[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases. First commits keep matching links.
+[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases. Commits keep matching links.
 
 ## Maintenance
 
-Executable lookup, file openers check type; D-Bus decoding bounded; release passes share one snapshot.
+Launchers cache stilra-score; CI drops stress.
 
-Files fixtures configure palette, motion and viewer.
+Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
+
+[Promote staging](../../.github/workflows/promote-staging.yml) merges open staging→main PRs when CI passes.
+
+Files fixtures configure palette, motion, viewer.
 
 Files resolves effective shortcuts, separates network operations, rejects stale metadata.
 
@@ -32,23 +37,19 @@ Properties reuses app data. Seek refreshes artwork changes. Panel tracks Bluetoo
 
 [Trusted networks](../usage/samba.md#trusted-networks) pin router keys.
 
-ZeroTier clips disclosure blur, sleeps closed.
+ZeroTier clips blur, sleeps closed.
 
-Apps share clipboard readiness, seat setup, key symbols, menu sizing, configuration traversal, rtnetlink and base64 parsing.
+Apps share clipboard readiness, seat setup, key symbols, menu sizing, config traversal, rtnetlink, base64.
 
-SSH prompt construction stays separate.
+Smoke tests use compiled catalogs. Fakes replace syncobj and flips. Nix checks components against Cargo metadata.
 
-Smoke tests use compiled catalogs. Stress checks installed launchers/panel CPU. Nix validates components against Cargo metadata.
-
-Check plans explain selection. Doctor probes prerequisites.
-
-Launchers serve guidance. Review previews preserve manual logs.
+Previews preserve manual logs.
 
 WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
-WM checks callback state, shares retention policy and frosted client bindings. Eligible wallpaper blurs skip intermediate layers.
+WM checks callback state, shares retention policy and frosted client bindings. Wallpaper blurs skip intermediate layers.
 
-Window frost samples mid-fade.
+Profile stages share one retention list; fence time splits disjointly.
 
 Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
@@ -58,4 +59,10 @@ Upload profiles keep mixed routes. Settings defer MCP schemas.
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
-`just opt` forwards arguments. shm failures trace step, errno; `shm-import-retry`.
+Gauges: VRAM, scanout, libraries. `just opt` forwards args. shm failures trace step, errno; `shm-import-retry`.
+
+Stress reaches unhit switches.
+
+Lint indexed.
+
+`ux` drives gauges: input-to-photon, pacing, spans.

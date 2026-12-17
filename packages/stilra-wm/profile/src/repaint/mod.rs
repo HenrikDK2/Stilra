@@ -102,7 +102,7 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
     for frame in frames.iter_mut() {
         let cause = frame["primary_cause"].s().to_owned();
 
-        if cause != "unobserved" && cause != "deadline-plan" {
+        if !cause.starts_with("unobserved") && cause != "deadline-plan" {
             continue;
         }
 
@@ -130,7 +130,7 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
         };
 
         if let Some((kind, duration)) = blocking_work(&work, &start, &stop) {
-            if cause != "unobserved" {
+            if !cause.starts_with("unobserved") {
                 let mut causes = vec![Value::from(cause.as_str())];
 
                 for previous in frame["contributing_causes"].items() {
@@ -145,7 +145,7 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
 
             frame.set("primary_cause", kind);
             frame.set("cause_span_ns", duration);
-        } else if cause == "unobserved" && !missed && frame["stale_content"].truthy() {
+        } else if cause.starts_with("unobserved") && !missed && frame["stale_content"].truthy() {
             let age = if frame.has("content_age_ns") {
                 frame["content_age_ns"].clone()
             } else {
@@ -153,7 +153,11 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
             };
             frame.set("primary_cause", "stale-content");
             frame.set("cause_span_ns", age);
-        } else if cause == "unobserved" && missed && planned.truthy() && presented.truthy() {
+        } else if cause.starts_with("unobserved")
+            && missed
+            && planned.truthy()
+            && presented.truthy()
+        {
             let submitted = frame["kms_atomic"]
                 .items()
                 .iter()

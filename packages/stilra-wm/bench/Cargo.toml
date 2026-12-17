@@ -7,6 +7,7 @@ edition.workspace = true
 stilra-dbus.workspace = true
 stilra-sys = { workspace = true, features = ["test-switches"] }
 stilra-keymap = { workspace = true }
+stilra-sys-display.workspace = true
 stilra-wlclient.workspace = true
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }

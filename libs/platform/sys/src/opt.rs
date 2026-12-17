@@ -4,8 +4,11 @@
 //! With feature `test-switches` every site resolves once from env `STILRA_OPT` (`all`, `none`,
 //! `a,b` or `all,-c`; unset means `all`) into a static; the cost is one relaxed load and a
 //! branch. Without the feature the macro is `true`, so the old branch is dead code. While
-//! profiling is on each site counts its entries, exported in `profiler.json` as `opt_switches`;
-//! entries before profiling starts (process startup) count separately as `startup`.
+//! profiling is on each site counts its entries (`hits`), exported in `profiler.json` as
+//! `opt_switches`; entries before profiling starts (process startup) count separately as
+//! `startup`. `opt_active!("name")` beside the new path counts that it actually ran (`active`),
+//! which differs from `hits` whenever the gate also needs other conditions to hold.
+//! Every name is listed in [`registry`]; `just opt lint` rejects unknown names.
 //! Sites carry a lifetime (see `just opt lint`): remove the old branch when it expires.
 
 /// Whether switch `name` is on under `spec` (the `STILRA_OPT` text; `None` means all on).
@@ -27,114 +30,29 @@ pub fn resolve(spec: Option<&str>, name: &str) -> bool {
     on
 }
 
+pub mod registry;
 #[cfg(feature = "test-switches")]
-pub use sites::{Report, Site, report, set_profiling};
-
+mod sites;
 #[cfg(feature = "test-switches")]
-mod sites {
-    use std::sync::Mutex;
-    use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
+pub use sites::{Active, Site, report, set_profiling, with_opt};
 
-    static PROFILING: AtomicBool = AtomicBool::new(false);
-    static SITES: Mutex<Vec<&'static Site>> = Mutex::new(Vec::new());
+/// A switch's state and counts, for `profiler.json`. `hits` count evaluations of the gate,
+/// `active` the runs of the new path (`opt_active!`); a row can have either alone.
+pub struct Report {
+    pub name: &'static str,
+    pub file: &'static str,
+    pub line: u32,
+    pub on: bool,
+    pub hits: u64,
+    pub startup: u64,
+    pub active: u64,
+    pub active_startup: u64,
+}
 
-    /// Count site entries from now on (profile recording on) or stop counting.
-    pub fn set_profiling(on: bool) {
-        PROFILING.store(on, Relaxed);
-    }
-
-    /// One `opt!` call site.
-    pub struct Site {
-        name: &'static str,
-        file: &'static str,
-        line: u32,
-        /// 0 unresolved, 1 off, 2 on.
-        state: AtomicU8,
-        /// 0 unresolved, 1 no, 2 verify both branches (`STILRA_OPT_VERIFY`).
-        verify: AtomicU8,
-        hits: AtomicU64,
-        /// Entries before profiling started.
-        startup: AtomicU64,
-    }
-
-    /// A site's state and entry count, for `profiler.json`.
-    pub struct Report {
-        pub name: &'static str,
-        pub file: &'static str,
-        pub line: u32,
-        pub on: bool,
-        pub hits: u64,
-        pub startup: u64,
-    }
-
-    impl Site {
-        pub const fn new(name: &'static str, file: &'static str, line: u32) -> Self {
-            Self {
-                name,
-                file,
-                line,
-                state: AtomicU8::new(0),
-                verify: AtomicU8::new(0),
-                hits: AtomicU64::new(0),
-                startup: AtomicU64::new(0),
-            }
-        }
-
-        #[inline]
-        pub fn get(&'static self) -> bool {
-            let state = match self.state.load(Relaxed) {
-                0 => self.init(),
-                state => state,
-            };
-            if PROFILING.load(Relaxed) {
-                self.hits.fetch_add(1, Relaxed);
-            } else {
-                self.startup.fetch_add(1, Relaxed);
-            }
-            state == 2
-        }
-
-        /// Whether `STILRA_OPT_VERIFY` (`name`, `a,b`, `all`, `all,-c`; unset means none) asks
-        /// for both branches of this site to run and be compared.
-        #[inline]
-        pub fn verify(&'static self) -> bool {
-            let state = match self.verify.load(Relaxed) {
-                0 => {
-                    let spec = std::env::var("STILRA_OPT_VERIFY").ok();
-                    let on = spec.is_some_and(|spec| super::resolve(Some(&spec), self.name));
-                    self.verify.store(1 + u8::from(on), Relaxed);
-                    1 + u8::from(on)
-                }
-                state => state,
-            };
-            state == 2
-        }
-
-        #[cold]
-        fn init(&'static self) -> u8 {
-            let spec = std::env::var("STILRA_OPT").ok();
-            let state = 1 + u8::from(super::resolve(spec.as_deref(), self.name));
-            self.state.store(state, Relaxed);
-            SITES.lock().unwrap_or_else(|e| e.into_inner()).push(self);
-            state
-        }
-    }
-
-    /// Every site entered at least once in this process, in first-entry order.
-    pub fn report() -> Vec<Report> {
-        let sites = SITES.lock().unwrap_or_else(|e| e.into_inner());
-        sites
-            .iter()
-            .map(|s| Report {
-                name: s.name,
-                file: s.file,
-                line: s.line,
-                on: s.state.load(Relaxed) == 2,
-                hits: s.hits.load(Relaxed),
-                startup: s.startup.load(Relaxed),
-            })
-            .collect()
-    }
+/// No counters without `test-switches`.
+#[cfg(not(feature = "test-switches"))]
+pub fn report() -> Vec<Report> {
+    Vec::new()
 }
 
 /// `true` when optimization `$name` (a string literal) is on: always in builds without
@@ -182,6 +100,23 @@ macro_rules! opt_pick {
     ($name:literal, $new:expr, $old:expr) => {
         $new
     };
+}
+
+/// Count that the new path of switch `$name` ran (statement). No-op without `test-switches`.
+#[cfg(feature = "test-switches")]
+#[macro_export]
+macro_rules! opt_active {
+    ($name:literal) => {{
+        static ACTIVE: $crate::opt::Active = $crate::opt::Active::new($name);
+        ACTIVE.count();
+    }};
+}
+
+/// Count that the new path of switch `$name` ran; a no-op here.
+#[cfg(not(feature = "test-switches"))]
+#[macro_export]
+macro_rules! opt_active {
+    ($name:literal) => {};
 }
 
 /// `true` when `STILRA_OPT_VERIFY` names `$name`: for sites that cannot use [`opt_pick!`]
@@ -256,16 +191,50 @@ mod tests {
     #[test]
     fn sites_count_entries_only_while_profiling() {
         let site = || crate::opt!("unit-test-site");
+        let ran = || crate::opt_active!("unit-test-site");
         assert!(site());
         super::set_profiling(true);
         site();
         site();
+        ran();
         super::set_profiling(false);
         site();
+        ran();
+        ran();
         let row = super::report()
             .into_iter()
             .find(|r| r.name == "unit-test-site");
         assert_eq!(row.as_ref().map(|r| r.hits), Some(2));
-        assert_eq!(row.map(|r| r.startup), Some(2));
+        assert_eq!(row.as_ref().map(|r| r.startup), Some(2));
+        // Active counts are separate from hits: 1 while profiling, 2 before it.
+        assert_eq!(row.as_ref().map(|r| r.active), Some(1));
+        assert_eq!(row.map(|r| r.active_startup), Some(2));
+    }
+
+    #[test]
+    fn registry_names_are_unique_and_sorted() {
+        let names = super::registry::KNOWN;
+        assert!(
+            names.windows(2).all(|w| w[0] < w[1]),
+            "sorted, no duplicates"
+        );
+        assert!(super::registry::known("kms-lead-tail"));
+        assert!(!super::registry::known("kms-lead-tial"));
+    }
+
+    #[cfg(feature = "test-switches")]
+    #[test]
+    fn with_opt_forces_one_thread_and_restores() {
+        let gate = || crate::opt!("icon-disk-cache");
+        assert!(gate());
+        super::with_opt("icon-disk-cache", false, || {
+            assert!(!gate());
+            super::with_opt("icon-disk-cache", true, || assert!(gate()));
+            assert!(!gate());
+            assert!(std::thread::spawn(gate).join().unwrap());
+        });
+        assert!(gate());
+        let typo = std::panic::catch_unwind(|| super::with_opt("icon-disk-cahce", true, || ()));
+        assert!(typo.is_err());
     }
 }

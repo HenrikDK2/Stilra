@@ -105,6 +105,14 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
     {
         return Err("--out is reserved for the stress runner".into());
     }
+    if options.batch
+        && options
+            .workloads
+            .iter()
+            .any(|w| w.iter().any(|a| a == "--opt") && crate::stress_probe::probe_only(w))
+    {
+        return Err("a --opt workload cannot use desktop, focus, hidden-workspace or startup modes: they write only a coverage table (no CPU, lag, PSS or switch hits)".into());
+    }
     options
         .runs
         .checked_mul(options.workloads.len())

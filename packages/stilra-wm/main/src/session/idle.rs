@@ -157,6 +157,7 @@ impl Idle {
             && self.inhibitors.is_empty()
             && self.power_objects.is_empty()
         {
+            stilra_sys::opt_active!("wm-cleanup-skip-empty");
             return;
         }
         self.watches.retain(|watch| watch.object.is_alive());

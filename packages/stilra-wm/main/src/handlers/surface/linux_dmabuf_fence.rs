@@ -210,6 +210,7 @@ impl State {
         let gpu_fence = stilra_sys::opt!("gpu-implicit-fence");
 
         if gpu_fence && self.latch_fence_pending(index, &acquire) {
+            stilra_sys::opt_active!("gpu-implicit-fence");
             return Some(acquire);
         }
 

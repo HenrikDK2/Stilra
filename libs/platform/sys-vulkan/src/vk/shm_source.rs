@@ -84,6 +84,14 @@ pub(super) fn vk_errno(code: i32) -> i32 {
     }
 }
 
+/// The failure a test switch injects at `step` (`WM_TEST_SHM_IMPORT_FAULT`); never in shipped builds.
+fn injected(step: Step) -> std::result::Result<(), ShmFailure> {
+    match stilra_sys::shm_route::fault::fault(step) {
+        Some(errno) => Err(fail(step, errno, "injected import fault")),
+        None => Ok(()),
+    }
+}
+
 /// `check` of a Vulkan call of `step`.
 fn vk(code: i32, call: &str, step: Step) -> std::result::Result<(), ShmFailure> {
     check(code, call).map_err(|error| ShmFailure {
@@ -119,6 +127,8 @@ impl Canvas {
 
         let graphics = self.target.graphics.clone();
         let device = &graphics.device;
+
+        injected(Step::VkCaps)?;
 
         if !device.copy_supported {
             return Err(fail(Step::VkCaps, UNSUPPORTED, "no dma-buf import"));
@@ -174,6 +184,8 @@ impl Canvas {
             error,
         })?;
 
+        injected(Step::ImageCreate)?;
+
         // SAFETY: the external memory extensions are enabled with `copy_supported`;
         // the descriptor is live and the outputs are writable storage.
         unsafe {
@@ -192,12 +204,15 @@ impl Canvas {
                 imported.buffer,
                 &mut requirements,
             );
+            injected(Step::FdProps)?;
             vk(
                 (fds.fd_props)(device.device, DMA_BUF, file.as_raw_fd(), &mut types),
                 "vkGetMemoryFdPropertiesKHR",
                 Step::FdProps,
             )?;
         }
+
+        injected(Step::MemoryType)?;
 
         if requirements.size > len {
             return Err(fail(Step::MemoryType, 22, "buffer exceeds dma-buf size"));
@@ -211,8 +226,11 @@ impl Canvas {
 
         requirements.memory_type_bits &= types.memory_type_bits;
         requirements.size = len;
+        injected(Step::Allocate)?;
         imported.memory = graphics.allocate_imported(requirements, from_ref(&import).cast())?;
         let _ = file.into_raw_fd();
+
+        injected(Step::Bind)?;
 
         // SAFETY: compatible imported memory, retained until buffer destruction.
         unsafe {

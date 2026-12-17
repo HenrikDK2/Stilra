@@ -18,11 +18,23 @@ root=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 # log is .target/last.log. Failures print everything but progress lines. Exit code kept.
 # STILRA_DEV_QUIET=0 shows raw cargo output.
 stilra_run() {
-  local sub=${2:-}
+  local sub=${2:-} guard=$root/tools/scripts/dev/dev-guard rc=0 tmp
+  if [[ ${1:-} = cargo ]]; then
+    "$guard" packages "${@:2}" || { rc=$?; [ "$rc" -ne 2 ] || exit 2; }
+  fi
+  if [[ ${1:-} = cargo && $sub = nextest && ${3:-} = run ]]; then
+    tmp=$(mktemp)
+    "$@" 2>&1 | tee "$tmp"
+    rc=${PIPESTATUS[0]}
+    "$guard" zero-tests "$tmp" || true
+    rm -f "$tmp"
+    exit "$rc"
+  fi
   if [[ ${1:-} != cargo || ${STILRA_DEV_QUIET:-1} = 0 || ! $sub =~ ^(build|b|check|c|clippy|doc)$ ]]; then
     exec "$@"
   fi
-  local log=$root/.target/last.log rc=0
+  local log=$root/.target/last.log
+  rc=0
   mkdir -p "$root/.target"
   CARGO_TERM_COLOR=never "$@" >"$log" 2>&1 || rc=$?
   if [ "$rc" -eq 0 ]; then

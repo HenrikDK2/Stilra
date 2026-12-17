@@ -262,7 +262,9 @@ fn write_kernel(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<()> {
         write!(out, r#","base":"{base:#x}","end":"{end:#x}"}}"#)?;
     }
 
-    out.write_all(b"]}")
+    out.write_all(b"],")?;
+    super::libraries::write(out, &vmas)?;
+    out.write_all(b"}")
 }
 
 /// Sampled live heap, by subsystem and by call chain. Frame addresses are runtime

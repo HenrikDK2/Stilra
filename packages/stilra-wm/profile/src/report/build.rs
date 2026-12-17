@@ -5,8 +5,8 @@ use crate::diagnostics::{self, Stage};
 use crate::events::{Analyzer, Events};
 use crate::json::{self, Dict, Style, Value};
 use crate::{
-    analysis, diag_stats, evidence, extras, glance, gpu_clients, idle_budget, idle_motion, memory,
-    memory_components, memory_diagnostics, memory_tree, obj, repaint, resources, trace,
+    analysis, diag_stats, evidence, extras, gauges, glance, gpu_clients, idle_budget, idle_motion,
+    memory, memory_components, memory_diagnostics, memory_tree, obj, repaint, resources, trace,
 };
 
 use std::io;
@@ -163,6 +163,16 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
     data.set("extras", extras::load(directory));
     data.set("idle_budget", idle_budget::summarize(directory, seconds));
     data.set("idle_motion", idle_motion::summarize(events));
+    data.set(
+        "gauges",
+        gauges::summarize(
+            samples,
+            &capture["clock_ticks"],
+            frames,
+            &data["idle"],
+            &data["idle_budget"],
+        ),
+    );
     let mut memory_data = memory::summarize(
         samples,
         events.get("memory"),
@@ -219,6 +229,12 @@ fn finish(directory: &Path, capture: &Value, sources: &Value, data: &Value) -> i
     }
 
     atomic(directory, "report.md", markdown(data).as_bytes())?;
+    let names = [directory.display().to_string()];
+    atomic(
+        directory,
+        "scores.json",
+        crate::scores::table(&[data], &names).as_bytes(),
+    )?;
 
     atomic(directory, "report.json", &pretty(data))
 }

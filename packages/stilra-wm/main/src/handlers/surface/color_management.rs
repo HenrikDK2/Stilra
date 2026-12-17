@@ -137,6 +137,7 @@ impl OutputColor {
             && self.outputs.is_empty()
             && self.feedback.is_empty()
         {
+            stilra_sys::opt_active!("wm-cleanup-skip-empty");
             return;
         }
         // The Wayland backend installs new object data after the request returns.

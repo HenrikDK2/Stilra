@@ -7,6 +7,8 @@ description = "Repository benchmark tool: desktop stress runs, crate benchmark c
 # std only: the tool never pulls the product, and stilra-dev never depends on it.
 [dependencies]
 stilra-tool-common = { path = "../common" }
+# Reviewed edge (TOOL_EDGES): the weights come from the one score module, a std-only leaf.
+stilra-score = { path = "../../libs/support/score" }
 
 [dev-dependencies]
 stilra-tool-common = { path = "../common", features = ["testing"] }

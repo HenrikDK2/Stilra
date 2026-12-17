@@ -2,7 +2,7 @@
 
 ## Roles
 
-Never switch roles, read another role's policy or docs/agents/README.md, or pass lead history to workers. Report missing instructions BLOCKED.
+Never switch roles, read another role's policy or docs/agents/README.md, or pass lead history to workers.
 
 Everyone reads [owner rules](OWNER-RULES.md) first.
 
@@ -12,26 +12,26 @@ Everyone reads [owner rules](OWNER-RULES.md) first.
 
 ## Cloud host facts
 
-- Run cargo and just only via `tools/scripts/dev/dev` (pinned rustc; host rustc fails).
-- Clones are shallow (depth 50).
+- Run cargo and just only via `tools/scripts/dev/dev` (pinned rustc).
 - Builds always use all cores; never limit jobs.
 - Vulkan is lavapipe: GPU, VRAM, latency numbers are simulated, not evidence.
 - Stress runs auto-size to host RAM; `-- --quick` if one OOMs.
-- `bench-stress --opt` and stress-batch already enable `stilra-sys/test-switches`.
-- `--only desktop|focus` yields no metrics.
+- bench-stress and stress-batch enable `test-switches`.
 
 ## Rules
 
-Honor explicit stops; ambiguous cancellation pauses only the nearest disputed task. Clarify with your caller; continue independent work; batch questions.
+Honor explicit stops; ambiguity pauses only the nearest disputed task. Ask your caller in batches; continue independent work.
 
-Before edits or scope changes run `just agent-context ROLE --list PATH...`. Read new and changed sources. Add `--area ui` (visuals) or `--area performance` (optimization). Reuse [context](../development/context.md) via `--since` only within this task. Conflicting guidance blocks dependent work; use `just ctx` or `rg`.
+Before edits or scope changes run `just agent-context ROLE --list PATH...`. Read new and changed sources. Add `--area ui` (visuals) or `--area performance` (optimization). Reuse [context](../development/context.md) via `--since` within this task only.
 
-Coordinate Cargo per target/profile. Follow [vision](../vision.md), [style](../development/coding-style.md) and contracts. Avoid invented requirements. Consolidate checks into journeys. [Share common code](../development/coding-style.md#code-and-ownership) in `libs/`, [new UI from first use](../development/design.md#desktop-consistency).
+Follow [vision](../vision.md), [style](../development/coding-style.md) and contracts. Consolidate checks into journeys. [Share common code](../development/coding-style.md#code-and-ownership) in `libs/`, [new UI from first use](../development/design.md#desktop-consistency).
 
-While editing, run targeted checks only. Before pushing: `cargo check --all-targets` on touched crates, `just tool check-lines`, `just check-docs` for docs. Tests: `just affected [PATH...]` (test or performance tasks only). Never run `just verdict`, `just gate`, `just check`, `just full` or baseline comparisons; [PR CI](../development/checks.md) runs them, never await it. `just stress` only for performance evidence. Never chase unrelated test failures. Fix dev breakage (lint, fmt, check) separately. Never weaken checks or raise baselines.
+While editing, run targeted checks only. One pre-push rule: `cargo check --all-targets` on touched crates, `just health`, and for optimizations `just opt-verify <changed paths>`; report them "unmeasured" (measurement is a separate haiku session per workload group). Tests: `just affected [PATH...]` (test or performance tasks only). Never run `just verdict`, `just gate`, `just check`, `just full` or baseline comparisons; [PR CI](../development/checks.md) runs them, never await it. `just stress` only for performance evidence. Never chase unrelated test failures. Never weaken checks or raise baselines.
 
-Update [documentation](../development/documentation.md). Maximum 300 code lines per file (blanks and full-line comments excluded). Split by concern.
+Update [documentation](../development/documentation.md). Max 300 code lines per file; split by concern.
 
-Work quietly. Distinguish facts, assumptions, decisions, verified results; preserve intent, scope, blockers, evidence, next steps.
+Work quietly; keep intent, scope, blockers, evidence and next steps.
 
-Compact at 300,000 tokens or earlier; restore role, quiet mode and task state without new permissions.
+`tools/scripts/dev/q [-s] CMD` runs CMD, logs all output and prints a bounded view (all if short or failing, else first and last 40 lines); `-s` prints exit code, last 5 lines (100 on failure) and the log path. To wait: run it with `run_in_background`, end the turn, resume on the completion notice.
+
+Compact at 300,000 tokens or earlier; keep role and task state.

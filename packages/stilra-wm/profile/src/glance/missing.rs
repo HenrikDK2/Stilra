@@ -87,6 +87,15 @@ pub fn missing(context: &Context, data: &Value, directory: &Path) -> Vec<Value> 
         ));
     }
 
+    let unemitted = unemitted_stages(context.frames);
+
+    if !unemitted.is_empty() {
+        rows.push((
+            format!("frame stages never emitted: {}", unemitted.join(", ")),
+            "a wm span emit site is missing or renamed (profile-report stages)".into(),
+        ));
+    }
+
     let frames = &data["coverage"]["frames"];
 
     if frames["status"].s() != "complete" {
@@ -103,4 +112,43 @@ pub fn missing(context: &Context, data: &Value, directory: &Path) -> Vec<Value> 
     rows.into_iter()
         .map(|(what, flag)| obj! { "missing" => what, "capture_flag" => flag })
         .collect()
+}
+
+/// Stages whose `stages_ns` value is null in every frame record: nothing emitted them.
+fn unemitted_stages(frames: &[Value]) -> Vec<String> {
+    let mut seen: Vec<(String, bool)> = Vec::new();
+
+    for frame in frames {
+        for (name, value) in frame["stages_ns"].entries() {
+            // perf-ok: small fixed list
+            match seen.iter_mut().find(|(known, _)| known == name.as_str()) {
+                Some((_, filled)) => *filled |= !value.is_null(),
+                None => seen.push((name.to_string(), !value.is_null())),
+            }
+        }
+    }
+
+    seen.into_iter()
+        .filter(|(_, filled)| !filled)
+        .map(|(name, _)| name)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(compose: Value, shadow: Value) -> Value {
+        obj! { "stages_ns" => obj! { "compose" => compose, "shadow" => shadow } }
+    }
+
+    #[test]
+    fn a_stage_null_in_every_frame_is_listed() {
+        let frames = [
+            frame(Value::Int(5), Value::Null),
+            frame(Value::Null, Value::Null),
+        ];
+        assert_eq!(unemitted_stages(&frames), ["shadow"]);
+        assert!(unemitted_stages(&[]).is_empty());
+    }
 }

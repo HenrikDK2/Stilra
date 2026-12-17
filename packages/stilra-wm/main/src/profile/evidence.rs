@@ -27,7 +27,11 @@ pub(super) fn start_recording() {
 pub(super) fn stop_recording() {
     resources::stop();
     profile::stop();
-    stilra_sys::test_only!(stilra_sys::opt::set_profiling(false));
+    stilra_sys_profiling::heap_profile::mark_window_end();
+    stilra_sys::test_only!({
+        stilra_sys::opt::set_profiling(false);
+        stilra_log::info!("opt", "{}", wm_profile_report::opt::live_table("wm"));
+    });
 }
 
 /// Name the event-loop tokens `main` dispatches, so wakeup reports read as sources.
@@ -124,6 +128,28 @@ fn optional(out: &mut impl Write, value: Option<u64>) -> io::Result<()> {
     }
 }
 
+/// Surface id to client type: the app id, else the owning executable, else the role.
+pub(super) fn client_types(state: &State) -> std::collections::BTreeMap<u64, String> {
+    state
+        .surfaces
+        .iter()
+        .map(|surface| {
+            let exe = surface
+                .obj
+                .client()
+                .and_then(|client| client.get_data::<Origin>().map(|origin| origin.exe.clone()))
+                .and_then(|exe| exe.rsplit('/').next().map(str::to_owned))
+                .filter(|name| !name.is_empty());
+            let app_id = surface.app_id.clone().filter(|name| !name.is_empty());
+
+            (
+                u64::from(surface.id),
+                app_id.or(exe).unwrap_or_else(|| role(surface)),
+            )
+        })
+        .collect()
+}
+
 /// `surfaces.identity.json`: no titles, only role, app id and owning process.
 pub(super) fn identities(out: &mut impl Write, state: &State) -> io::Result<()> {
     out.write_all(br#"{"surfaces":["#)?;
@@ -182,6 +208,7 @@ pub(super) fn overhead(
     rings: (usize, usize, usize),
     overwritten: usize,
     loop_block_ns: u64,
+    owner: &wm_profile_report::frames::gauges::Gauges,
 ) -> io::Result<()> {
     let cost = resources::overhead();
     let (reserved, resident, occupied) = rings;
@@ -221,42 +248,37 @@ pub(super) fn overhead(
         overwritten,
         loop_block_ns
     )?;
-    cpu_sampler(out)?;
+    gauges(out)?;
     opt_switches(out)?;
+    owner.write(out)?;
     writeln!(out, "}}")
 }
 
-/// `,"cpu_sampler":{...}`: whether kernel-mode samples are recorded. `kernel_included` false means
-/// the open was refused (`perf_event_paranoid` > 1 without CAP_PERFMON) or the timer backend runs,
-/// so syscall-heavy threads read low; null means no sampler. Counts only, no sample content.
-fn cpu_sampler(out: &mut impl Write) -> io::Result<()> {
-    let (included, kernel) = profile::cpu_kernel_samples();
-    let included = included.map_or("null", |on| if on { "true" } else { "false" });
-    write!(
-        out,
-        r#","cpu_sampler":{{"kernel_included":{included},"kernel_samples":{kernel}}}"#
-    )
+/// The gauges beside the resource sampler: VRAM from its ring, scanout and shm-route counts,
+/// and the CPU sampler (kernel inclusion, drops and lost samples). Counts only.
+fn gauges(out: &mut impl Write) -> io::Result<()> {
+    use wm_profile_report::gauges::{cpu_sampler, scanout, shm_routes, vram};
+
+    let mut ring = Vec::new();
+    profile::resources::export(&mut ring, 0)?;
+    let samples = vram::parse_samples(&String::from_utf8_lossy(&ring), std::process::id());
+
+    out.write_all(b",")?;
+    vram::write(out, &samples, &[])?;
+    out.write_all(b",")?;
+    scanout::write(out, scanout::read())?;
+    out.write_all(b",")?;
+    shm_routes::write(out, &shm_routes::rows())?;
+    out.write_all(b",")?;
+    cpu_sampler::write(out, profile::cpu_stats().as_ref())
 }
 
-/// `,"opt_switches":[...]`: each `opt!` site entered so far with its state and entry count, so
-/// comparisons can say "not exercised". Test-switch builds only.
+/// `,"opt_switches":[...]`: each `opt!` site entered so far with its state, gate hits and
+/// `opt_active!` counts, so comparisons can say "not exercised". Test-switch builds only.
 fn opt_switches(out: &mut impl Write) -> io::Result<()> {
-    stilra_sys::test_only!({
-        out.write_all(br#","opt_switches":["#)?;
-        for (index, site) in stilra_sys::opt::report().iter().enumerate() {
-            let sep = if index == 0 { "" } else { "," };
-            write!(out, r#"{sep}{{"name":"#)?;
-            json_string(out, site.name)?;
-            write!(out, r#","file":"#)?;
-            json_string(out, site.file)?;
-            write!(
-                out,
-                r#","line":{},"on":{},"hits":{},"startup":{}}}"#,
-                site.line, site.on, site.hits, site.startup
-            )?;
-        }
-        out.write_all(b"]")?;
-    });
-    let _ = out;
+    if stilra_sys::test_switch::ENABLED {
+        out.write_all(b",")?;
+        profile::opt_switches::write_array(out)?;
+    }
     Ok(())
 }

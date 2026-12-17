@@ -17,7 +17,7 @@
 
 use super::crates_scan;
 pub use super::crates_tables::SYS_EDGES;
-use super::crates_tables::{COMPONENT_TIERS, HARNESS, TEST_ONLY};
+use super::crates_tables::{COMPONENT_TIERS, HARNESS, TEST_ONLY, TOOL_EDGES};
 use super::report::{CONTRACTS, finding, locate_key};
 use crate::common::cargo::{self, Package};
 use crate::common::json::Json;
@@ -167,6 +167,14 @@ impl<'a> Graph<'a> {
         })
     }
 
+    /// True when `name` depends on no other workspace crate.
+    fn is_leaf(&self, name: &str) -> bool {
+        self.packages[name]
+            .dependencies
+            .iter()
+            .all(|dep| !self.packages.contains_key(dep.name.as_str()))
+    }
+
     fn edge_problems(
         &self,
         name: &str,
@@ -203,6 +211,21 @@ impl<'a> Graph<'a> {
                     .iter()
                     .find(|e| (e.0, e.1) == (name, target))
                     .map(|e| ("test-only", e.2))
+            } else if dep.kind == "normal"
+                && let Some(edge) = TOOL_EDGES.iter().find(|e| (e.0, e.1) == (name, target))
+            {
+                if self.is_leaf(target) {
+                    Some(("tool-edge", edge.2))
+                } else {
+                    problems.push(finding(
+                        &locate_key(manifest, target),
+                        "crate-layer",
+                        &format!("{target} must stay a leaf: it has workspace dependencies"),
+                        "drop its workspace dependencies or remove the TOOL_EDGES entry",
+                        CONTRACTS,
+                    ));
+                    Some(("tool-edge", edge.2))
+                }
             } else if dep.kind == "normal" && self.dev_only(name) {
                 HARNESS
                     .iter()
@@ -245,6 +268,7 @@ impl<'a> Graph<'a> {
             .iter()
             .map(|e| (e.0, e.1))
             .chain(HARNESS.iter().map(|e| (e.0, e.1)))
+            .chain(TOOL_EDGES.iter().map(|e| (e.0, e.1)))
             .map(|(owner, dep)| format!("{owner} -> {dep}"))
             .filter(|key| !used.contains(key))
             .collect();
@@ -252,7 +276,7 @@ impl<'a> Graph<'a> {
         problems.extend(
             stale
                 .into_iter()
-                .map(|key| format!("stale TEST_ONLY/HARNESS entry: {key}")),
+                .map(|key| format!("stale TEST_ONLY/HARNESS/TOOL_EDGES entry: {key}")),
         );
 
         problems

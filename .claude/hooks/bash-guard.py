@@ -23,10 +23,10 @@ HEAVY_MSG = (
     "never cat or Monitor the whole log."
 )
 READ_MSG = (
-    "File has over 150 lines: don't read it whole. Use `just section FILE HEADING`, "
-    "`just ctx show ...`, `just read ...`, or sed -n 'A,Bp' for a range."
+    "File has over 400 lines: don't read it whole. Use the Read tool with offset/limit, "
+    "the Grep tool, `just section FILE HEADING` or `just ctx show ...`."
 )
-LIMIT = 150
+LIMIT = 400
 QUIET_CMDS = {"grep", "rg", "find", "python3", "python", "for", "while"}
 SHELL_META = re.compile(r"[|;&<>`$()\n]|&&")
 SLEEP_MSG = (
@@ -233,8 +233,17 @@ def verdict(command, background, cwd=None):
                 return SLEEP_MSG
         if POLL_LOOP.search(command):
             return SLEEP_MSG
-    if not background and any(heavy(s) for s in SPLIT.split(command)):
-        return HEAVY_MSG
+    if not background:
+        parts = [s for s in SPLIT.split(command) if s.strip()]
+        hv = next((s.strip() for s in parts if heavy(s)), None)
+        if hv and len(parts) > 1:
+            return (
+                f"Heavy segment `{hv}` in a compound command: nothing in this command ran; "
+                "run the light parts separately and the heavy part with run_in_background. "
+                + HEAVY_MSG
+            )
+        if hv:
+            return HEAVY_MSG
     return None
 
 
@@ -254,7 +263,6 @@ def main():
     if new:
         out = {"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": "allow",
             "updatedInput": {**tool_input, "command": new},
         }}
         print(json.dumps(out))

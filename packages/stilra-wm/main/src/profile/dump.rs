@@ -84,6 +84,7 @@ fn dump(
     let rings = profile::ring_bytes();
     let overwritten = pending.overwritten();
     let outputs = output_names(state);
+    let client_types = evidence::client_types(state);
     let app_ids = wm_profile_probe::app_ids::snapshot();
     super::private::create_private_dir(&directory)?;
 
@@ -110,7 +111,14 @@ fn dump(
     });
     let snapshot = Arc::clone(&shared);
     writer.file(directory.join("memory.snapshot.json"), move |out| {
-        evidence::memory_snapshot(out, snapshot.get(), &maps, gauges, &before_copy)
+        evidence::memory_snapshot(
+            out,
+            snapshot.get(),
+            &maps,
+            gauges,
+            &before_copy,
+            &client_types,
+        )
     });
     writer.file(directory.join("wm.wakeups.json"), move |out| {
         profile::write_wakeups(out, "wm", rings)
@@ -145,8 +153,12 @@ fn dump(
 
     // The dump's loop block up to queueing the worker; also in this capture as `dump-block`.
     let block_ns = stilra_sys::time::monotonic_ns().saturating_sub(started_ns);
+    // The owner gauges are a second pass over the same samples, on the worker.
+    let gauge_snapshot = Arc::clone(&shared);
+    let (gauge_outputs, gauge_app_ids) = (outputs.clone(), app_ids.clone());
     writer.file(directory.join("profiler.json"), move |out| {
-        evidence::overhead(out, rings, overwritten, block_ns)
+        let gauges = frames::gauges(gauge_snapshot.get(), &gauge_outputs, &gauge_app_ids)?;
+        evidence::overhead(out, rings, overwritten, block_ns, &gauges)
     });
     let snapshot = Arc::clone(&shared);
     writer.file(directory.join("frames.jsonl"), move |out| {
@@ -158,6 +170,7 @@ fn dump(
         // The dump's snapshot copies and rendered files are the largest transient heap use.
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("wm-heap-trim-dump") {
+            stilra_sys::opt_active!("wm-heap-trim-dump");
             stilra_sys::memory::release_unused_heap();
         }
         replier.send(&match result {

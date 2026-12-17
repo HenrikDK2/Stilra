@@ -17,7 +17,7 @@ Write `tests/journey_*.rs` ([launcher](../../packages/stilra-launcher/main/tests
 Run only in the sandbox: `just test-crates -p CRATE -- NAME`, or `tools/scripts/dev/sandbox env cargo nextest run --cargo-profile flow --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. Plain `cargo test` collides on `XDG_RUNTIME_DIR`.
 
 - The sandbox clears its environment; pass extra variables as `env` arguments. Fixture variables need `/etc/stilra/headless-fixtures`, which the sandbox provides.
-- Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'` and `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`.
+- Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'`, `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`.
 - Scratch paths: `$TMPDIR`, never `/tmp`.
 - Mesa shader cache: `<target>/journey-cache/mesa`; `STILRA_JOURNEY_COLD_CACHE=1` disables it.
 
@@ -25,7 +25,11 @@ Run only in the sandbox: `just test-crates -p CRATE -- NAME`, or `tools/scripts/
 
 Journeys need user namespaces and Bubblewrap, isolating homes, sockets, services and networks. Leases prevent reuse; [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify sandbox and fake teardown before release.
 
-Virtual time advances and `frame()` samples only once all app process trees idle; `frame_unsettled(reason)` is allowlisted by `check-unsettled`. Bus [fakes](../../libs/support/fakes/src/polkit.rs) re-own names. Disconnect fixtures assert EOF and protocol invalidation. Session readiness checks keep deadlines; `guest/session-diagnostics.json` captures process, DRM and journal state.
+Virtual time advances and `frame()` samples once app process trees idle; `frame_unsettled(reason)` is allowlisted by `check-unsettled`. Disconnect fixtures assert EOF and protocol invalidation. `guest/session-diagnostics.json` captures process, DRM and journal state.
+
+## Stand-ins
+
+Test-only fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm release`.
 
 ## VM
 

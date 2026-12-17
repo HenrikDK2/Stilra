@@ -15,16 +15,16 @@ Under `docs/`, use `usage/` for installation and desktop behavior, `development/
 
 ## Style and size
 
-Lead with the action. Use plain, short sentences and descriptive headings. Keep common commands, examples, prerequisites and limitations; link exhaustive details.
+Lead with the action. Use plain, short sentences and descriptive headings. Keep common commands, examples and limitations; link details.
 
-Caps are maximums, not targets: aim for 100–250 words, maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. Preserve formats and consumers. `just doc-budget <path>` shows words left.
+Caps are maximums, not targets: aim for 100–250 words, maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. Pages under `docs/agents/workflows/` cap at 500 words. `just doc-budget <path>` shows words left.
 
 Never cram or invent abbreviations. At the cap, split into an on-demand page; index lines name each section's purpose.
 
 ## Update and review
 
-- Update owning guides alongside every code, build, configuration or test change. Cover each path via source routes. Log internal changes in the [development log](development-log.md).
-- Update references, links, agent routes and consuming tools together. `check-docs` matches the [Nix guide](../usage/nix.md)'s unfree list to `flake.nix`. Verify examples against source. Run `just check-docs` and focused consumer tests.
+- Update owning guides alongside every code, build, configuration or test change. Log internal changes in the [development log](development-log.md).
+- Update references, links, agent routes and consuming tools together. `check-docs` matches the [Nix guide](../usage/nix.md)'s unfree list to `flake.nix`. Run `just check-docs` and focused consumer tests.
 - The lead reviews clarity, duplication, scope, context cost and whether behavior or only internals changed.
 
 ## Preview a review

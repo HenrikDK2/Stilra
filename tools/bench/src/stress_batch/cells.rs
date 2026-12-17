@@ -5,7 +5,7 @@ use super::batch::{Batch, blocks, observations};
 use super::metrics::{Metric, PRIMARY};
 use super::pair;
 use super::stats::{Est, clip_outliers};
-use super::tier::{Tier, classify};
+use super::tier::{Tier, classify_df};
 
 /// One switch on one metric: log-ratio estimate, off-side mean, paired blocks and their p.
 pub struct Cell {
@@ -18,6 +18,11 @@ pub struct Cell {
 impl Cell {
     pub fn rel(&self) -> f64 {
         self.est.value.exp() - 1.0
+    }
+
+    /// Minimum detectable effect (about 2 SE) as a fraction of the off side.
+    pub fn mde(&self) -> f64 {
+        self.est.mde().exp() - 1.0
     }
 }
 
@@ -77,6 +82,10 @@ pub fn judged(metric_process: &str, key: &str, target: &str) -> bool {
     if matches!(key, "pss_mib" | "lag_p95_ms") {
         return false;
     }
+    // Whole-session gauges guard every switch, whichever process it touches.
+    if metric_process == "stilra" {
+        return true;
+    }
     let primary = PRIMARY.iter().any(|(_, _, k, _)| *k == key);
     match target {
         "wm" => matches!(metric_process, "wm" | "wm+panel"),
@@ -103,12 +112,13 @@ pub fn tiers(batch: &Batch, list: &[Metric], grid: &Grid) -> Vec<Vec<Option<Tier
                 .iter()
                 .all(|v| (*v <= 0.0) == (c.est.value <= 0.0) || *v == 0.0);
             let e = c.off_mean * c.rel();
-            out[m][s] = Some(classify(
+            out[m][s] = Some(classify_df(
                 e,
                 c.off_mean * c.est.se,
                 c.rel(),
                 same,
                 c.paired_p,
+                c.est.df,
             ));
         }
     }

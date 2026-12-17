@@ -56,6 +56,7 @@ stilra-pulse = { path = "libs/services/pulse" }
 stilra-pipewire = { path = "libs/protocol/pipewire" }
 stilra-raster = { path = "libs/toolkit/raster" }
 stilra-scale = { path = "libs/platform/scale" }
+stilra-score = { path = "libs/support/score" }
 stilra-share-protocol ={ path = "libs/protocol/share-protocol" }
 stilra-svg = { path = "libs/toolkit/svg" }
 stilra-sys = { path = "libs/platform/sys" }
@@ -184,7 +185,7 @@ debug = 0
 [profile.flow.package."*"]
 opt-level = 1
 
-[profile.flow.package.wm]
+[profile.flow.package.stilra-wm]
 opt-level = 1
 
 [profile.flow.package.wm-gpu]

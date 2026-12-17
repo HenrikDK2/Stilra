@@ -1,104 +1,21 @@
 use super::*;
 use crate::handlers::linux_dmabuf::commit::Commit;
-use crate::handlers::single_pixel_buffer::SolidPixel;
 use crate::handlers::staged::Update;
-use std::io::Read;
-use std::os::unix::net::UnixStream;
+use crate::testing::scene::Scene;
 use wayland_server::protocol::{wl_subsurface::WlSubsurface, wl_surface::WlSurface};
-use wayland_server::{Client, Display};
 
-struct Scene {
-    display: Display<crate::state::State>,
-    state: crate::state::State,
-    clients: Vec<(Client, UnixStream)>,
+/// Queues a commit that attaches a buffer on a surface of the scene.
+trait Queue {
+    fn queue(&mut self, index: usize, buffer: &WlBuffer);
 }
 
-impl Scene {
-    fn new(clients: usize) -> Self {
-        let (harness, _peer) = crate::testing::PassHarness::new(false);
-        let (display, state) = harness.into_parts();
-        let clients = (0..clients)
-            .map(|_| {
-                let (server, stream) = UnixStream::pair().unwrap();
-                stream.set_nonblocking(true).unwrap();
-                let origin = crate::capture::policy::Origin::new(&server, &state.policy);
-                let client = display
-                    .handle()
-                    .insert_client(server, std::sync::Arc::new(origin))
-                    .unwrap();
-                (client, stream)
-            })
-            .collect();
-
-        Self {
-            display,
-            state,
-            clients,
-        }
-    }
-
-    /// A buffer with the next server-allocated id of `client`; the first one of two clients
-    /// shares its protocol id.
-    fn buffer(&self, client: usize) -> WlBuffer {
-        self.clients[client]
-            .0
-            .create_resource::<WlBuffer, SolidPixel, crate::state::State>(
-                &self.display.handle(),
-                1,
-                SolidPixel([0; 4]),
-            )
-            .unwrap()
-    }
-
-    fn surface(&mut self, client: usize, id: u32) -> usize {
-        let surface = self.clients[client]
-            .0
-            .create_resource::<WlSurface, (), crate::state::State>(&self.display.handle(), id, ())
-            .unwrap();
-        self.state.new_surface(surface);
-
-        self.state.surfaces.len() - 1
-    }
-
-    fn destroy(&self, buffer: &WlBuffer) {
-        self.display
-            .handle()
-            .backend_handle()
-            .destroy_object::<crate::state::State>(&buffer.id())
-            .unwrap();
-    }
-
+impl Queue for Scene {
     /// Queues a commit that attaches `buffer` on surface `index`.
     fn queue(&mut self, index: usize, buffer: &WlBuffer) {
         let surface = &mut self.state.surfaces[index];
         let mut commit = Commit::snapshot(surface, None, None, false, false);
         commit.buffer = Update::Set(buffer.clone());
         surface.dma.queue.push_back(commit);
-    }
-
-    /// The protocol ids of the `wl_buffer.release` events each client has received.
-    fn released(&mut self) -> Vec<(usize, u32)> {
-        self.display.flush_clients().unwrap();
-        let mut out = Vec::new();
-
-        for (index, (_, stream)) in self.clients.iter_mut().enumerate() {
-            let mut bytes = Vec::new();
-            let _ = stream.read_to_end(&mut bytes);
-
-            let mut rest = &bytes[..];
-
-            while rest.len() >= 8 {
-                let object = u32::from_ne_bytes(rest[..4].try_into().unwrap());
-                let word = u32::from_ne_bytes(rest[4..8].try_into().unwrap());
-                // Only a release is 8 bytes with opcode 0; other events (delete_id, ...) are skipped.
-                if object != 1 && (word >> 16, word & 0xffff) == (8, 0) {
-                    out.push((index, object));
-                }
-                rest = &rest[(word >> 16) as usize..];
-            }
-        }
-
-        out
     }
 }
 
@@ -109,13 +26,13 @@ impl Scene {
 fn answers_match_dma_holds_or_sub_caches() {
     let mut scene = Scene::new(2);
     let (current, cached, free, queued) = (
-        scene.buffer(0),
-        scene.buffer(0),
-        scene.buffer(0),
-        scene.buffer(0),
+        scene.test_buffer(0),
+        scene.test_buffer(0),
+        scene.test_buffer(0),
+        scene.test_buffer(0),
     );
     // Same protocol ids in a second client: a (id, interface) key would confuse them.
-    let (other_current, other_free) = (scene.buffer(1), scene.buffer(1));
+    let (other_current, other_free) = (scene.test_buffer(1), scene.test_buffer(1));
     let (first, second, third) = (
         scene.surface(0, 4),
         scene.surface(0, 5),
@@ -139,7 +56,7 @@ fn answers_match_dma_holds_or_sub_caches() {
     )));
     scene.queue(third, &queued);
     scene.state.surfaces[third].dma.current = Some(other_current.clone());
-    scene.queue(first, &scene.buffer(1));
+    scene.queue(first, &scene.test_buffer(1));
 
     let all = [
         &current,
@@ -209,7 +126,7 @@ fn answers_match_dma_holds_or_sub_caches() {
 fn scratch_shrinks_after_a_crowd() {
     let mut scene = Scene::new(1);
     let index = scene.surface(0, 4);
-    let buffer = scene.buffer(0);
+    let buffer = scene.test_buffer(0);
     let mut ids = Vec::with_capacity(4096);
     ids.push(buffer.id());
     scene.state.surfaces[index].dma.current = Some(buffer.clone());
@@ -223,14 +140,14 @@ fn scratch_shrinks_after_a_crowd() {
 fn passes(once: bool) -> Vec<Vec<(usize, u32)>> {
     let mut scene = Scene::new(2);
     let (shown, free, queued, retained, gone) = (
-        scene.buffer(0),
-        scene.buffer(0),
-        scene.buffer(0),
-        scene.buffer(0),
-        scene.buffer(0),
+        scene.test_buffer(0),
+        scene.test_buffer(0),
+        scene.test_buffer(0),
+        scene.test_buffer(0),
+        scene.test_buffer(0),
     );
     // Client 1 reuses client 0's ids; only its own buffers may be released for it.
-    let (twin_shown, twin_free) = (scene.buffer(1), scene.buffer(1));
+    let (twin_shown, twin_free) = (scene.test_buffer(1), scene.test_buffer(1));
     let (a, b) = (scene.surface(0, 10), scene.surface(1, 10));
     scene.state.surfaces[a].dma.current = Some(shown.clone());
     scene.state.surfaces[b].dma.current = Some(twin_shown.clone());
@@ -294,7 +211,7 @@ fn old_and_once_release_the_same_buffers_in_every_pass() {
 fn destroyed_client_gets_no_release_and_live_ones_only_one() {
     for once in [false, true] {
         let mut scene = Scene::new(2);
-        let (live, dead) = (scene.buffer(0), scene.buffer(1));
+        let (live, dead) = (scene.test_buffer(0), scene.test_buffer(1));
         scene.state.dma_release.retire(Some(live.clone()));
         scene.state.dma_release.retire(Some(dead.clone()));
         scene.state.dma_release.submit();

@@ -160,6 +160,7 @@ pub(crate) fn set_mode(
     content: bool,
 ) -> Result<(), String> {
     let engaged = mode == HdrMode::Auto && content;
+    wm_profile_report::frames::gauges::request(wm_profile_report::frames::gauges::MODE_CHANGE);
 
     let request = match mode {
         HdrMode::On => Request::On,

@@ -1,0 +1,108 @@
+name: Promote staging
+
+on:
+  push:
+    branches: [staging]
+  workflow_run:
+    workflows:
+      - Agent policy
+      - Agent VM
+      - Dev checks
+      - DE reliability
+      - WM pixels
+      - WM reliability
+      - Portal settings
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+
+concurrency:
+  group: promote-staging
+  cancel-in-progress: true
+
+jobs:
+  promote:
+    name: Promote staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Promote staging to main when CI is green
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 1. Staging tip, and stop when main already contains it.
+          HEAD=$(gh api "repos/$REPO/branches/staging" --jq .commit.sha)
+          status=$(gh api "repos/$REPO/compare/main...$HEAD" --jq .status)
+          if [ "$status" = identical ] || [ "$status" = behind ]; then
+            echo "main already contains $HEAD"
+            exit 0
+          fi
+
+          # 2. Find the open promotion PR (staging -> main). Creating PRs is not
+          #    permitted for this token, so the lead opens it; without one, stop.
+          owner=${REPO%%/*}
+          PR=$(gh api "repos/$REPO/pulls?state=open&base=main&head=$owner:staging" \
+            --jq '.[0].number // empty')
+          if [ -z "$PR" ]; then
+            echo "::notice::no open staging->main PR; the lead opens it"
+            exit 0
+          fi
+
+          # 3. Wait for every workflow run on HEAD (this job excluded), then gate.
+          #    Each pass re-reads the staging tip; a newer push takes over.
+          runs="$RUNNER_TEMP/runs.tsv"
+          while true; do
+            current=$(gh api "repos/$REPO/branches/staging" --jq .commit.sha)
+            if [ "$current" != "$HEAD" ]; then
+              echo "staging moved to $current; its run takes over"
+              exit 0
+            fi
+            gh api --paginate "repos/$REPO/actions/runs?head_sha=$HEAD&per_page=100" \
+              --jq '.workflow_runs[] | select(.name != "Promote staging")
+                | [.name, .status, (.conclusion // "-")] | @tsv' > "$runs"
+            if awk -F'\t' '$3 !~ /^(success|skipped|neutral|-)$/ { f = 1 } END { exit !f }' "$runs"; then
+              echo "failed run for $HEAD; PR #$PR stays open"
+              exit 0
+            fi
+            if ! awk -F'\t' '$2 != "completed" { f = 1 } END { exit !f }' "$runs"; then
+              break
+            fi
+            echo "runs still in progress for $HEAD; checking again in 60s"
+            sleep 60
+          done
+          for req in "Dev checks" "Agent policy"; do
+            if ! awk -F'\t' -v n="$req" '$1 == n && $3 == "success" { ok = 1 } END { exit !ok }' "$runs"; then
+              echo "required run '$req' missing or not successful; PR #$PR stays open"
+              exit 0
+            fi
+          done
+
+          # 4. Re-read the tip right before merging; merge commit only, pinned to HEAD.
+          current=$(gh api "repos/$REPO/branches/staging" --jq .commit.sha)
+          if [ "$current" != "$HEAD" ]; then
+            echo "staging moved to $current before merge; its run takes over"
+            exit 0
+          fi
+          gh api -X PUT "repos/$REPO/pulls/$PR/merge" \
+            -f merge_method=merge -f sha="$HEAD" --jq .message
+          echo "merged PR #$PR at $HEAD"
+
+          # 5. Recreate staging if the merge auto-deleted it.
+          if [ "$(gh api "repos/$REPO" --jq .delete_branch_on_merge)" = true ] \
+            && ! gh api "repos/$REPO/git/ref/heads/staging" > /dev/null 2>&1; then
+            gh api -X POST "repos/$REPO/git/refs" -f ref=refs/heads/staging -f sha="$HEAD" > /dev/null
+            echo "recreated staging at $HEAD"
+          fi
+
+          # 6. Notify the package repo (GITHUB_TOKEN merges do not fire push workflows).
+          gh workflow run notify-package-repo.yml --ref main

@@ -41,6 +41,7 @@ pub(crate) mod scope;
 mod sources;
 mod switches;
 mod switches_bin;
+mod techniques;
 mod uihome;
 mod unsettled;
 mod vclock;
@@ -164,6 +165,11 @@ pub const COMMANDS: &[Command] = &[
         name: "clippy-scoped",
         help: "clippy over the crates the branch affects",
         run: cargo_runs::run_clippy,
+    },
+    Command {
+        name: "lint-touched",
+        help: "clippy -D warnings only for crates owning files changed against origin/dev",
+        run: cargo_runs::run_touched,
     },
     Command {
         name: "scope",

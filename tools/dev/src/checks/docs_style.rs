@@ -5,6 +5,8 @@ use std::io;
 use std::process::ExitCode;
 
 const LIMIT: usize = 350;
+const WORKFLOW_LIMIT: usize = 500;
+const WORKFLOW_DIR: &str = "docs/agents/workflows/";
 const GUIDE: &str = "docs/development/documentation.md";
 const DATA_FILES: &[&str] = &[
     "docs/reference/source-map.md",
@@ -15,6 +17,14 @@ const DATA_FILES: &[&str] = &[
 fn applies(path: &str) -> bool {
     (path == "README.md" || (path.starts_with("docs/") && path.ends_with(".md")))
         && !DATA_FILES.contains(&path)
+}
+
+fn limit_for(path: &str) -> usize {
+    if path.starts_with(WORKFLOW_DIR) {
+        WORKFLOW_LIMIT
+    } else {
+        LIMIT
+    }
 }
 
 fn word_count(path: &str) -> io::Result<Option<usize>> {
@@ -36,13 +46,15 @@ pub fn problems(files: &[String]) -> Vec<String> {
 
     for path in files.iter().filter(|path| applies(path)) {
         match word_count(path) {
-            Ok(Some(words)) if words > LIMIT => problems.push(format!(
-                "{path}: {words} words (limit {LIMIT}); cut {} words; cut text or link to details; \
+            Ok(Some(words)) if words > limit_for(path) => problems.push(format!(
+                "{path}: {words} words (limit {}); cut {} words; cut text or link to details; \
                  do not cram text or split pages solely to evade the cap; see {GUIDE}",
-                words - LIMIT
+                limit_for(path),
+                words - limit_for(path)
             )),
             Err(error) => problems.push(format!(
-                "{path}: cannot read Markdown for the {LIMIT}-word limit: {error}; see {GUIDE}"
+                "{path}: cannot read Markdown for the {}-word limit: {error}; see {GUIDE}",
+                limit_for(path)
             )),
             _ => {}
         }
@@ -61,7 +73,7 @@ fn budget_lines(paths: &[String]) -> Result<Vec<String>> {
 
     for path in files.iter().filter(|path| applies(path)) {
         if let Some(words) = word_count(path).map_err(|error| format!("{path}: {error}"))? {
-            rows.push((LIMIT.saturating_sub(words), words, path));
+            rows.push((limit_for(path).saturating_sub(words), words, path));
         }
     }
 
@@ -69,13 +81,14 @@ fn budget_lines(paths: &[String]) -> Result<Vec<String>> {
     Ok(rows
         .into_iter()
         .map(|(left, words, path)| {
-            let over = words.saturating_sub(LIMIT);
+            let limit = limit_for(path);
+            let over = words.saturating_sub(limit);
             let note = if over > 0 {
                 format!("{over} OVER")
             } else {
                 format!("{left} left")
             };
-            format!("{path} {words}/{LIMIT} ({note})")
+            format!("{path} {words}/{limit} ({note})")
         })
         .collect())
 }

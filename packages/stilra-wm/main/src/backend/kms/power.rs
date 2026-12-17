@@ -244,6 +244,9 @@ impl Session<'_> {
         if let Some(monitor) = &self.uevents
             && monitor.changed()?
         {
+            wm_profile_report::frames::gauges::request(
+                wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
+            );
             self.power.retry_at = None;
         }
 

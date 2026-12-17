@@ -28,6 +28,13 @@ pub(super) fn release(driver: &str) -> (u64, u64) {
         return (0, 0);
     }
 
+    if pageout {
+        stilra_sys::opt_active!("vk-llvm-pageout");
+    }
+    if dontneed {
+        stilra_sys::opt_active!("vk-llvm-dontneed");
+    }
+
     let before = resident_kib();
 
     if pageout && let Ok(maps) = fs::read_to_string("/proc/self/maps") {

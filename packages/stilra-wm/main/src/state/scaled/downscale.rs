@@ -87,10 +87,14 @@ impl State {
         let surface = &mut self.surfaces[index];
         let busy = surface.scaling.downscale.busy(now);
         // opt-switch: owner=lead since=2026-12-16
-        stilra_sys::opt!("wm-downscale-scaled")
+        let scaled = stilra_sys::opt!("wm-downscale-scaled")
             && !busy
             && !surface.captured
-            && pays(buffer, placement.physical)
+            && pays(buffer, placement.physical);
+        if scaled {
+            stilra_sys::opt_active!("wm-downscale-scaled");
+        }
+        scaled
     }
 
     /// Before importing a buffer: keeps, enters or leaves downscaling. A kept

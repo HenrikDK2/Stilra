@@ -244,6 +244,7 @@ impl State {
     pub(crate) fn finish_dma_release(&mut self) {
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("dma-release-holds-once") {
+            stilra_sys::opt_active!("dma-release-holds-once");
             return self.finish_dma_release_once();
         }
 
@@ -297,4 +298,12 @@ impl State {
         self.dma_release.signal_points(&mut held);
         self.dma_release.holds_scratch = scratch;
     }
+}
+
+/// Queues a commit on `surface` that attaches `buffer`, so the surface holds it.
+#[cfg(feature = "testing")]
+pub(crate) fn queue_held(surface: &mut crate::state::Surface, buffer: &wl_buffer::WlBuffer) {
+    let mut commit = commit::Commit::snapshot(surface, None, None, false, false);
+    commit.buffer = crate::handlers::staged::Update::Set(buffer.clone());
+    surface.dma.queue.push_back(commit);
 }

@@ -1,5 +1,6 @@
 use crate::state::State;
 use wm_core::action::Action;
+use wm_profile_report::frames::gauges;
 
 impl State {
     /// Closes the focused toplevel. A focused layer surface (panel, launcher)
@@ -40,6 +41,10 @@ impl State {
 
         match action {
             Action::Terminal | Action::Launcher => {
+                if action == Action::Launcher {
+                    gauges::request(gauges::LAUNCHER);
+                }
+
                 self.launch_program(action == Action::Terminal);
             }
             Action::Spawn(index) => self.spawn_command(index),
@@ -106,6 +111,7 @@ impl State {
                 self.arrange()
             }
             Action::Workspace(i) => {
+                gauges::request(gauges::WORKSPACE_SWITCH);
                 self.switch_workspace(i);
                 self.arrange()
             }

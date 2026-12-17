@@ -50,6 +50,7 @@ pub fn main() -> std::process::ExitCode {
 
     // opt-switch: owner=lead since=2026-12-16
     if stilra_sys::opt!("wm-heap-tune") {
+        stilra_sys::opt_active!("wm-heap-tune");
         stilra_sys::memory::tune_heap(2);
     }
 

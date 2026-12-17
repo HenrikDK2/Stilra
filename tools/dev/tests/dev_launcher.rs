@@ -19,3 +19,13 @@ fn cloud_cache_tracks_inputs_and_respects_private_builds() {
         .unwrap();
     assert!(status.success(), "native cache regression: {status}");
 }
+
+#[test]
+fn guard_rejects_unknown_packages_and_wait_for_blocks_until_done() {
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/dev_guard.sh");
+    let status = std::process::Command::new("bash")
+        .arg(script)
+        .status()
+        .unwrap();
+    assert!(status.success(), "dev guard regression: {status}");
+}

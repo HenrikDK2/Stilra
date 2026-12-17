@@ -5,7 +5,7 @@ import json
 import os
 import stat
 
-VERSION = 5
+VERSION = 6
 REGEX = "0.1.9"
 TOOLS = ("dev", "bench", "launch")
 
@@ -185,7 +185,8 @@ class Inventory:
                 self.file(child)
 
 
-def snapshot(root, tool, environment, compiler=None, previous=None):
+def snapshot(root, tool, environment, compiler=None, previous=None, parts=None):
+    parts = parts or {tool: "tools/" + tool, "common": "tools/common"}
     inventory = Inventory(previous)
     files, directories, absent = (
         inventory.files,
@@ -194,8 +195,8 @@ def snapshot(root, tool, environment, compiler=None, previous=None):
     )
     file, directory, tree = inventory.file, inventory.directory, inventory.tree
     local = {}
-    for component in (tool, "common"):
-        package = os.path.join(root, "tools", component)
+    for component, relative in parts.items():
+        package = os.path.join(root, relative)
         start = set(files)
         directory(package)
         tree(os.path.join(package, "src"))
@@ -210,7 +211,7 @@ def snapshot(root, tool, environment, compiler=None, previous=None):
             first = os.path.join(parent, name)
             if not os.path.isdir(first):
                 continue
-            components = (
+            packages = (
                 [first]
                 if category == "tools"
                 else [
@@ -219,7 +220,7 @@ def snapshot(root, tool, environment, compiler=None, previous=None):
                     if os.path.isdir(os.path.join(first, item))
                 ]
             )
-            for component in components:
+            for component in packages:
                 file(os.path.join(component, "Cargo.toml"))
     for name in (
         "Cargo.toml",
@@ -268,7 +269,7 @@ def snapshot(root, tool, environment, compiler=None, previous=None):
         )
         for name, paths in local.items()
     }
-    codes[tool] = digest([codes[tool], codes["common"]])
+    codes[tool] = digest([codes[name] for name in parts])
     return {
         "version": VERSION,
         "root": root,
@@ -277,6 +278,7 @@ def snapshot(root, tool, environment, compiler=None, previous=None):
         "directories": directories,
         "absent": sorted(set(absent)),
         "codes": codes,
+        "components": parts,
         "compiler": compiler,
         "routes": routes(root, environment),
     }

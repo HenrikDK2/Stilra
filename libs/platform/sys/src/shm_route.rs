@@ -6,6 +6,7 @@
 //! existed hold the bare code, which decodes as step 0 and errno 0.
 use std::io;
 
+pub mod fault;
 pub mod latch;
 pub use latch::{Counters, Latches};
 

@@ -60,32 +60,50 @@ fn merge_base_with(references: &[&str]) -> Result<Option<(String, String)>> {
     Ok(None)
 }
 
-fn default_base() -> Result<String> {
-    let mut found = merge_base_with(&git::MAIN_REFS)?;
+const DEV_REF: &str = "refs/remotes/origin/dev";
 
-    if found.is_none() {
-        // Shallow clones may lack origin/main; fetch it best-effort (offline is fine).
-        let fetched = process::capture(
-            "git",
-            &["fetch", "--quiet", "--depth=200", "origin", "main"],
-        )
-        .is_ok_and(|output| output.status.success());
-        if fetched {
-            found = merge_base_with(&git::MAIN_REFS)?;
+fn is_shallow() -> bool {
+    git::output(&["rev-parse", "--is-shallow-repository"]).is_ok_and(|out| out.trim() == "true")
+}
+
+fn fetch(args: &[&str]) -> bool {
+    let mut full = vec!["fetch", "--quiet"];
+    full.extend_from_slice(args);
+    process::capture("git", &full).is_ok_and(|output| output.status.success())
+}
+
+/// Work targeting dev compares against origin/dev first, then main.
+fn find_base() -> Result<Option<(String, String)>> {
+    let mut order = vec![DEV_REF];
+    order.extend(git::MAIN_REFS.iter().copied());
+    let found = merge_base_with(&order)?;
+    if found.is_some() || !is_shallow() {
+        return Ok(found);
+    }
+
+    // Shallow clone without a common ancestor: deepen (bounded), then unshallow.
+    for args in [
+        &["--deepen=200", "origin", "dev", "main"][..],
+        &["--unshallow", "origin", "dev", "main"][..],
+    ] {
+        if fetch(args)
+            && let Some(found) = merge_base_with(&order)?
+        {
+            return Ok(Some(found));
         }
     }
 
-    if found.is_none() {
-        found = merge_base_with(&["refs/remotes/origin/dev"])?;
-    }
+    Ok(None)
+}
 
-    match found {
+fn default_base() -> Result<String> {
+    match find_base()? {
         Some((base, reference)) => {
             eprintln!("check-docs-sync: base {base} (merge-base with {reference})");
             Ok(base)
         }
         None => Err(concat!(
-            "No common baseline with main, origin/main or origin/dev; rerun check-docs-sync --base REF. ",
+            "No common baseline with origin/dev, main or origin/main; rerun check-docs-sync --base REF. ",
             "Use --base HEAD only to check working-tree changes."
         )
         .to_string()),

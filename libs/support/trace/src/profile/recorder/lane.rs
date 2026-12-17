@@ -42,6 +42,7 @@ impl Lane {
         if self.samples.len() < self.cap {
             // opt-switch: owner=lead since=2026-12-16
             if stilra_sys::opt!("profile-lane-mmap") && self.samples.push_mapped(sample, self.cap) {
+                stilra_sys::opt_active!("profile-lane-mmap");
                 return;
             }
 
@@ -68,6 +69,8 @@ impl Lane {
                 && self.samples.push_mapped(sample, self.cap))
             {
                 self.samples.heap_mut().push(sample);
+            } else {
+                stilra_sys::opt_active!("profile-lane-mmap");
             }
         } else {
             self.samples[self.next] = sample;

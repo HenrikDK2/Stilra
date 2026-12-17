@@ -22,6 +22,21 @@ const PURE: &[&str] = &[
     "check-perf",
     "check-ui-home",
 ];
+/// Checks that print nothing on success: the dispatcher adds one `<name>: ok` line.
+const SILENT: &[&str] = &[
+    "check-ellipsis",
+    "check-vclock",
+    "check-unsettled",
+    "check-desktop",
+    "check-perf",
+    "check-ui-home",
+    "check-build-shape",
+    "check-agent-context",
+    "check-test-switches",
+    "check-python",
+    "check-docs",
+    "check-quality",
+];
 const MAX_ENTRIES: usize = 300;
 
 /// An entry this tool wrote: `<pure check name>-<32 lowercase hex>`.
@@ -144,6 +159,16 @@ fn store(directory: &Path, entry: &Path, key: &str) {
     }
 }
 
+fn ran(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> ExitCode {
+    let code = check(args);
+
+    if code == ExitCode::SUCCESS && args.is_empty() && SILENT.contains(&name) {
+        println!("{name}: ok");
+    }
+
+    code
+}
+
 /// Run `check`, skipping it when the same content already passed.
 pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> ExitCode {
     let bypass = std::env::var("STILRA_CHECK_CACHE").is_ok_and(|v| v == "0");
@@ -151,10 +176,10 @@ pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> Exi
         directory(),
         args.is_empty() && !bypass && PURE.contains(&name),
     ) else {
-        return check(args);
+        return ran(name, args, check);
     };
     let Some(before) = key(&directory) else {
-        return check(args);
+        return ran(name, args, check);
     };
     let entry = directory.join(format!("{name}-{}", &before[..32]));
 
@@ -164,7 +189,7 @@ pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> Exi
         return ExitCode::SUCCESS;
     }
 
-    let code = check(args);
+    let code = ran(name, args, check);
     if code == ExitCode::SUCCESS && key(&directory).as_deref() == Some(&before) {
         store(&directory, &entry, &before);
     }

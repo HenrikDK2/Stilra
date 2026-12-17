@@ -616,6 +616,7 @@ dependencies = [
 name = "stilra-bench"
 version = "0.1.0"
 dependencies = [
+ "stilra-score",
  "stilra-tool-common",
 ]
 
@@ -1102,6 +1103,7 @@ dependencies = [
  "flate2",
  "stilra-json",
  "stilra-os",
+ "stilra-score",
  "stilra-sys",
 ]
 
@@ -1135,6 +1137,10 @@ dependencies = [
 
 [[package]]
 name = "stilra-scale"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-score"
 version = "0.1.0"
 
 [[package]]
@@ -1283,7 +1289,6 @@ dependencies = [
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
- "stilra-log",
  "stilra-os",
  "stilra-sys",
  "stilra-sys-profiling",
@@ -1379,6 +1384,7 @@ dependencies = [
  "stilra-microbench",
  "stilra-os",
  "stilra-scale",
+ "stilra-score",
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-sys-display",
@@ -1584,6 +1590,7 @@ dependencies = [
  "stilra-dbus",
  "stilra-keymap",
  "stilra-sys",
+ "stilra-sys-display",
  "stilra-wlclient",
  "wayland-client",
  "wayland-protocols",
@@ -1724,6 +1731,7 @@ name = "wm-profile-report"
 version = "0.1.0"
 dependencies = [
  "stilra-os",
+ "stilra-score",
  "stilra-sys",
  "stilra-sys-profiling",
  "stilra-trace",

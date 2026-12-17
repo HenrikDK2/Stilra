@@ -24,7 +24,11 @@ pub(super) fn test_acquire(poll: &Poll) -> io::Result<OwnedFd> {
 /// later is its own corruption, and must not stall the shared queue.
 pub(crate) fn gate_passed() -> bool {
     // opt-switch: owner=lead since=2026-12-16
-    stilra_sys::opt!("gpu-implicit-fence") && !NO_EXPORT.load(Ordering::Relaxed)
+    let passed = stilra_sys::opt!("gpu-implicit-fence") && !NO_EXPORT.load(Ordering::Relaxed);
+    if passed {
+        stilra_sys::opt_active!("gpu-implicit-fence");
+    }
+    passed
 }
 
 /// The kernel lacks `export_sync_file` (before 6.0): no gate ever observed a fence, so
@@ -89,6 +93,9 @@ pub(super) fn implicit_fence(
     let Some(image) = image.filter(|image| gpu || image.map.is_some()) else {
         return Ok(None);
     };
+    if gpu && image.map.is_none() {
+        stilra_sys::opt_active!("gpu-implicit-fence");
+    }
 
     let fd = match export_write_fence(image) {
         Ok(fd) => fd,

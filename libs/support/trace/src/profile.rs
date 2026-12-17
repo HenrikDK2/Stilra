@@ -6,13 +6,17 @@ mod control;
 pub mod cpu;
 mod exit;
 mod heap;
+pub mod opt_switches;
 mod recorder;
 pub mod resources;
 mod startup;
 mod wakeups;
 
 pub use chrome::json_string;
-pub use cpu::{kernel_samples as cpu_kernel_samples, write_samples as write_cpu_samples};
+pub use cpu::{
+    Stats as CpuStats, kernel_samples as cpu_kernel_samples, stats as cpu_stats,
+    write_samples as write_cpu_samples,
+};
 pub use wakeups::write_wakeups;
 
 /// Record reserved and occupied ring storage on the profile control thread.

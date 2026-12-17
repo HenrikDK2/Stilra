@@ -1,23 +1,38 @@
 //! `opt!` switch lifetimes: every `stilra_sys::opt!("name")` site carries an owner and a start
 //! date in a `// opt-switch: owner=NAME since=YYYY-MM-DD` comment on its line or the line
-//! above, and expires after 14 days. Then the old branch and the switch go.
+//! above, and expires after 14 days. Then the old branch and the switch go. Sites in tests
+//! (`#[cfg(test)]` modules, `*tests.rs`, `tests/`) need no tag. Every name at every site
+//! (`opt!`, `opt_pick!`, `opt_verify!`, `opt_active!`, `with_opt`) must be in the registry
+//! `libs/platform/sys/src/opt/registry.rs`, and every registry name must have a site.
 //!
 //!   opt list    sites with owner, date and age
-//!   opt lint    fail on untagged and expired sites
+//!   opt lint    report every problem in one run; `ok N switches` when clean
 
 use super::report::finding;
 use crate::common::{Result, finish, process};
+use std::collections::BTreeSet;
 use std::process::ExitCode;
 
 const MAX_DAYS: i64 = 14;
 const DOC: &str = "docs/agents/PERFORMANCE.md";
 const TAG: &str = "opt-switch:";
+const REGISTRY: &str = "libs/platform/sys/src/opt/registry.rs";
+/// Macro openers that name a switch; the first two need an owner tag outside tests.
+const KEYS: [&str; 5] = [
+    "opt!(\"",
+    "opt_pick!(\"",
+    "opt_verify!(\"",
+    "opt_active!(\"",
+    "with_opt(\"",
+];
 
 #[derive(Debug, PartialEq)]
 struct Site {
     file: String,
     line: usize,
     name: String,
+    /// Needs an owner tag: `opt!` or `opt_pick!` outside tests.
+    gate: bool,
     tag: Option<(String, i64)>,
 }
 
@@ -52,19 +67,46 @@ fn tag_of(line: &str) -> Option<(String, i64)> {
     Some((field("owner=")?.to_owned(), days(field("since=")?)?))
 }
 
-fn site_name(line: &str) -> Option<&str> {
-    let start = ["opt!(\"", "opt_pick!(\""]
+/// The switch name on `line` and whether the opener is a gate (`opt!`, `opt_pick!`).
+fn site_name(line: &str) -> Option<(&str, bool)> {
+    if line.trim_start().starts_with("//") {
+        return None;
+    }
+    let (index, at) = KEYS
         .iter()
-        .find_map(|key| line.find(key).map(|at| at + key.len()))?;
-    let end = line[start..].find('"')?;
-    (!line.trim_start().starts_with("//")).then_some(&line[start..start + end])
+        .enumerate()
+        .filter_map(|(i, key)| line.find(key).map(|at| (i, at + key.len())))
+        .min_by_key(|&(_, at)| at)?;
+    let end = line[at..].find('"')?;
+    Some((&line[at..at + end], index < 2))
+}
+
+/// Whether the whole file is test code by its path.
+fn test_file(file: &str) -> bool {
+    let stem = file.rsplit('/').next().unwrap_or(file);
+    stem.trim_end_matches(".rs").ends_with("tests") || file.contains("/tests/")
+}
+
+/// First line index of a `#[cfg(test)] mod` at column 0; everything after counts as test code.
+fn test_from(lines: &[&str]) -> usize {
+    (0..lines.len())
+        .find(|&i| {
+            lines[i] == "#[cfg(test)]"
+                && lines[i + 1..]
+                    .iter()
+                    .take(2)
+                    .any(|l| l.starts_with("mod ") || l.starts_with("pub mod "))
+        })
+        .unwrap_or(usize::MAX)
 }
 
 fn scan(file: &str, text: &str) -> Vec<Site> {
     let lines: Vec<&str> = text.lines().collect();
+    let tests = test_file(file);
+    let from = test_from(&lines);
     let mut sites = Vec::new();
     for (index, line) in lines.iter().enumerate() {
-        let Some(name) = site_name(line) else {
+        let Some((name, gate)) = site_name(line) else {
             continue;
         };
         let tag = (index.saturating_sub(1)..=index)
@@ -74,6 +116,7 @@ fn scan(file: &str, text: &str) -> Vec<Site> {
             file: file.to_owned(),
             line: index + 1,
             name: name.to_owned(),
+            gate: gate && !tests && index < from,
             tag,
         });
     }
@@ -86,10 +129,12 @@ fn sites() -> Result<Vec<Site>> {
         &[
             "grep",
             "-lE",
-            "opt(_pick)?!\\(\"",
+            "(opt(_pick|_verify|_active)?!|with_opt)\\(\"",
             "--",
             "*.rs",
             ":!libs/platform/sys/src/opt.rs",
+            ":!libs/platform/sys/src/opt/",
+            ":!tools/dev/src/checks/opt.rs",
         ],
     )?;
     let mut sites = Vec::new();
@@ -100,11 +145,35 @@ fn sites() -> Result<Vec<Site>> {
     Ok(sites)
 }
 
-fn problems(sites: &[Site], today: i64) -> Vec<String> {
+/// The names listed in the registry source: the quoted lines of its `KNOWN` array.
+fn registry_names(text: &str) -> Vec<String> {
+    let body = text
+        .split_once("pub const KNOWN")
+        .map_or("", |(_, rest)| rest);
+    let body = body.split_once("];").map_or(body, |(list, _)| list);
+    body.lines()
+        .filter_map(|line| line.trim().strip_prefix('"')?.strip_suffix("\","))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn problems(sites: &[Site], registry: &BTreeSet<String>, today: i64) -> Vec<String> {
     let mut out = Vec::new();
     for site in sites {
         // perf-ok: per-item string, count bounded by the input list
         let at = format!("{}:{}", site.file, site.line);
+        if !registry.contains(&site.name) {
+            out.push(finding(
+                &at,
+                "opt-switch-unknown",
+                &format!("switch \"{}\" is not in the registry", site.name),
+                &format!("fix the spelling or add the name to {REGISTRY}"),
+                DOC,
+            ));
+        }
+        if !site.gate {
+            continue;
+        }
         match &site.tag {
             None => out.push(finding(
                 &at,
@@ -127,7 +196,37 @@ fn problems(sites: &[Site], today: i64) -> Vec<String> {
             Some(_) => {}
         }
     }
+    let used: BTreeSet<&str> = sites.iter().map(|s| s.name.as_str()).collect();
+    for name in registry.iter().filter(|n| !used.contains(n.as_str())) {
+        out.push(finding(
+            REGISTRY,
+            "opt-switch-unused",
+            &format!("registry name \"{name}\" has no site"),
+            "remove it from the registry with its last site",
+            DOC,
+        ));
+    }
     out
+}
+
+fn registry() -> Result<BTreeSet<String>> {
+    let text = std::fs::read_to_string(REGISTRY).map_err(|e| format!("{REGISTRY}: {e}"))?;
+    let names = registry_names(&text);
+    if names.is_empty() {
+        return Err(format!("{REGISTRY}: no names found in KNOWN"));
+    }
+    Ok(names.into_iter().collect())
+}
+
+/// Every problem in one run, or `ok N switches`.
+fn lint() -> Result<String> {
+    let registry = registry()?;
+    let found = problems(&sites()?, &registry, today());
+    if found.is_empty() {
+        Ok(format!("ok {} switches", registry.len()))
+    } else {
+        Err(found.join("\n"))
+    }
 }
 
 pub fn run(args: &[String]) -> ExitCode {
@@ -146,14 +245,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 );
             }
         }),
-        Some("lint") => sites().and_then(|sites| {
-            let found = problems(&sites, today());
-            if found.is_empty() {
-                Ok(())
-            } else {
-                Err(found.join("\n"))
-            }
-        }),
+        Some("lint") => lint().map(|ok| println!("{ok}")),
         _ => Err("usage: opt list|lint".into()),
     })
 }
@@ -163,6 +255,10 @@ mod tests {
     use super::*;
 
     const TEXT: &str = "fn f() {\n    // opt-switch: owner=ann since=2026-12-01\n    if stilra_sys::opt!(\"fast\") {}\n    if opt!(\"bare\") {}\n}\n";
+
+    fn names(list: &[&str]) -> BTreeSet<String> {
+        list.iter().map(|n| (*n).to_owned()).collect()
+    }
 
     #[test]
     fn dates_and_tags() {
@@ -180,12 +276,40 @@ mod tests {
     #[test]
     fn expiry_after_fourteen_days() {
         let sites = scan("a.rs", TEXT);
+        let all = names(&["fast", "bare"]);
         let since = days("2026-12-01").unwrap();
-        let fresh = problems(&sites[..1], since + 14);
+        let fresh = problems(&sites[..1], &names(&["fast"]), since + 14);
         assert!(fresh.is_empty());
-        let old = problems(&sites[..1], since + 15);
+        let old = problems(&sites[..1], &names(&["fast"]), since + 15);
         assert!(old[0].starts_with("a.rs:3 opt-switch-expired:"));
         assert!(old[0].contains("Fix: remove the old branch"));
-        assert!(problems(&sites[1..], since)[0].contains("opt-switch-untagged"));
+        assert!(problems(&sites[1..], &all, since)[0].contains("opt-switch-untagged"));
+    }
+
+    #[test]
+    fn unknown_unused_and_all_problems_at_once() {
+        let text = "fn f() {\n    let a = opt!(\"tpyo\");\n    opt_active!(\"fast\");\n}\n";
+        let sites = scan("a.rs", text);
+        let found = problems(&sites, &names(&["fast", "idle"]), 0);
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(found.iter().any(|f| f.contains("opt-switch-unknown")));
+        assert!(found.iter().any(|f| f.contains("opt-switch-untagged")));
+        assert!(found.iter().any(|f| f.contains("opt-switch-unused")));
+    }
+
+    #[test]
+    fn active_and_test_sites_need_no_tag() {
+        let text = "fn f() { opt_active!(\"fast\"); }\n#[cfg(test)]\nmod tests {\n    fn t() { opt!(\"fast\"); }\n    fn u() { with_opt(\"fast\", true, || ()); }\n}\n";
+        let sites = scan("a.rs", text);
+        assert_eq!(sites.len(), 3);
+        assert!(problems(&sites, &names(&["fast"]), 0).is_empty());
+        let in_tests_file = scan("x/a_tests.rs", "fn t() { opt!(\"fast\"); }\n");
+        assert!(problems(&in_tests_file, &names(&["fast"]), 0).is_empty());
+    }
+
+    #[test]
+    fn registry_lines_are_parsed() {
+        let text = "pub const KNOWN: &[&str] = &[\n    \"a\",\n    \"b-c\",\n];\nfn x() { \"z\", }";
+        assert_eq!(registry_names(text), ["a", "b-c"]);
     }
 }

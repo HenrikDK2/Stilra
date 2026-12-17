@@ -1,6 +1,6 @@
 //! Adaptive stage of `stress-batch`.
 
-use super::{Options, adaptive, design, execute, foldover, pair, report};
+use super::{Options, adaptive, design, extend, foldover, pair, report};
 use crate::common::Result;
 use crate::common::json::Json;
 use std::process::{Command, ExitStatus};
@@ -35,8 +35,8 @@ pub fn run(options: &Options, dir: &std::path::Path, mut used: usize) -> Result<
             .iter()
             .flat_map(|s| pair::abba(*s, round, options.names.len()))
             .collect();
-        let (extra, run_status) = execute(options, &rows)?;
-        foldover::append(dir, &extra, &rows, used)?;
+        // The round is in design.json before its first block runs.
+        let run_status = extend(options, dir, &rows, false)?;
         used += rows.len();
         let done = run_status.success();
         status = Some(run_status);

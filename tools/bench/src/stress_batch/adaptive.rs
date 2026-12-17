@@ -12,10 +12,11 @@ pub struct Budget {
     pub max_secs: f64,
 }
 
-/// Within reach: |effect| between 1 and 2 SE and the relative SE above `target` (a fraction).
-pub fn in_reach(est: &Est, target: f64) -> bool {
-    let z = est.z();
-    (1.0..2.0).contains(&z) && est.se > target
+/// Within reach: |effect| between 1 and 2 SE. A precise estimate (SE below `target`, a fraction)
+/// still gets blocks while it sits there: a small effect next to its noise is unresolved, and
+/// only the run and time budget stop the rounds.
+pub fn in_reach(est: &Est, _target: f64) -> bool {
+    (1.0..2.0).contains(&est.z())
 }
 
 /// Which of `reach` (switch, z) fit in the runs and time left, most promising (highest z) first.
@@ -43,8 +44,8 @@ mod tests {
         assert!(!in_reach(&est(-0.01, 0.025), 0.01), "below 1 SE: noise");
         assert!(!in_reach(&est(-0.08, 0.025), 0.01), "beyond 2 SE: resolved");
         assert!(
-            !in_reach(&est(-0.034, 0.025), 0.03),
-            "already as precise as asked"
+            in_reach(&est(-0.034, 0.025), 0.03),
+            "SE below the target does not end the rounds while 1 <= z < 2"
         );
     }
 

@@ -1,8 +1,9 @@
 //! Scoped `cargo clippy` and per-package `cargo check`.
 
-use super::scope::{affected_members, affected_set, branch_changes};
+use super::scope::changes::changed_since;
+use super::scope::{affected_members, affected_set, branch_changes, directories, owner};
 use crate::common::cargo::{self, Package};
-use crate::common::{Result, process};
+use crate::common::{Result, git, process};
 use std::collections::BTreeSet;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Mutex;
@@ -63,6 +64,27 @@ pub fn run_clippy(_args: &[String]) -> ExitCode {
     let affected = affected_set(branch_changes().as_ref());
 
     exit(clippy(affected.as_ref()))
+}
+
+/// `lint-touched`: clippy for only the crates that own files changed against origin/dev.
+pub fn run_touched(_args: &[String]) -> ExitCode {
+    exit(touched())
+}
+
+fn touched() -> Result<()> {
+    let base = git::output(&["merge-base", "origin/dev", "HEAD"])
+        .map_err(|error| format!("lint-touched: no origin/dev to compare with: {error}"))?;
+    let changes = changed_since(&base)?;
+    let dirs = directories(&cargo::packages()?);
+    let names: BTreeSet<String> = changes
+        .iter()
+        .filter_map(|path| owner(path, &dirs).map(|member| member.name.clone()))
+        .collect();
+
+    clippy(Some(&names))?;
+    println!("lint-touched ok ({} crates)", names.len());
+
+    Ok(())
 }
 
 fn checked(package: &Package) -> bool {

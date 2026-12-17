@@ -78,6 +78,7 @@ pub(super) fn draw(
         return Ok(());
     }
 
+    let _shadow = stilra_trace::profile::span!("shadow");
     let fresh = uploads.shadow_target(surface.id, width, height)?;
 
     let drawn = Drawn {

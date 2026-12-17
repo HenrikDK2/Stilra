@@ -9,7 +9,9 @@ commands:
                      start recording in the background and print the capture directory
   stop [--no-zip]    stop recording and print the capture directory
   trim               drop the rolling recording kept so far
-  report DIRECTORY   rebuild report.md and report.json of a capture
+  report DIRECTORY [OTHER]
+                     rebuild report.md, report.json and scores.json of a capture;
+                     with OTHER also scores-pair.json and scores-pair.md ranked by the lower score
 ";
 
 /// What one subcommand accepts.
@@ -21,13 +23,18 @@ struct Spec {
     recording: bool,
     /// `--no-zip`.
     zip: bool,
+    /// A second positional argument is accepted.
+    peer: bool,
 }
 
 const SPECS: [Spec; 5] = [
     spec("start", None, true, false),
     spec("stop", None, false, true),
     spec("trim", None, false, false),
-    spec("report", Some("DIRECTORY"), false, false),
+    Spec {
+        peer: true,
+        ..spec("report", Some("DIRECTORY"), false, false)
+    },
     // The detached collector `start` spawns.
     spec("_worker", None, true, false),
 ];
@@ -43,6 +50,7 @@ const fn spec(
         positional,
         recording,
         zip,
+        peer: false,
     }
 }
 
@@ -51,6 +59,8 @@ const fn spec(
 pub struct Parsed {
     pub command: &'static str,
     pub positional: Option<String>,
+    /// The second capture of `report A B`.
+    pub peer: Option<String>,
     pub perf: bool,
     pub workload: Option<String>,
     pub no_zip: bool,
@@ -101,6 +111,7 @@ pub(super) fn parse(argv: &[String]) -> Result<Option<Parsed>, String> {
             _ if spec.positional.is_some() && parsed.positional.is_none() => {
                 parsed.positional = Some(word.clone());
             }
+            _ if spec.peer && parsed.peer.is_none() => parsed.peer = Some(word.clone()),
             _ => return Err(format!("{}: unexpected argument {word:?}", spec.name)),
         }
     }
@@ -140,6 +151,11 @@ mod tests {
             run("report dir").unwrap().unwrap().positional.as_deref(),
             Some("dir")
         );
+        let pair = run("report a b").unwrap().unwrap();
+        assert_eq!(
+            (pair.positional.as_deref(), pair.peer.as_deref()),
+            (Some("a"), Some("b"))
+        );
         assert_eq!(run("trim --help").unwrap(), None);
         assert_eq!(run("-h").unwrap(), None);
     }
@@ -151,7 +167,7 @@ mod tests {
             "ab",
             "stop --perf",
             "trim extra",
-            "report a b",
+            "report a b c",
             "start --workload",
         ] {
             assert!(run(line).is_err(), "{line}");

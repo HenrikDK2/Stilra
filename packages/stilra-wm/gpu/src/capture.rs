@@ -217,6 +217,10 @@ impl Renderer {
 
         self.capture.client_wait_ns = signalled.and_then(|_| self.canvas.client_wait_ns());
 
+        if let Some(wait) = self.capture.client_wait_ns {
+            stilra_trace::profile::instant!("frame-client-wait", [sequence, wait, 0, 0]);
+        }
+
         if signalled.is_some() {
             self.canvas.reap_completed()?;
         } else {

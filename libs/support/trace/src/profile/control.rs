@@ -265,5 +265,23 @@ fn dump_component(directory: &Path, cutoff: Option<u64>) -> io::Result<()> {
             super::heap::write(&mut out, component)?;
             out.flush()
         })
-        .map_err(|error| io::Error::other(format!("{}: {error}", heap.display())))
+        .map_err(|error| io::Error::other(format!("{}: {error}", heap.display())))?;
+
+    write_opt_switches(directory, component)
+}
+
+/// `<component>-<pid>.opt.json`: the component's `opt_switches` counters (test-switch builds).
+fn write_opt_switches(directory: &Path, component: &str) -> io::Result<()> {
+    if !stilra_sys::test_switch::ENABLED {
+        return Ok(());
+    }
+    let path = directory.join(format!("{component}-{}.opt.json", std::process::id()));
+
+    AtomicWrite::private(&path)
+        .write_with(|file| {
+            let mut out = BufWriter::new(file);
+            super::opt_switches::write_component(&mut out, component)?;
+            out.flush()
+        })
+        .map_err(|error| io::Error::other(format!("{}: {error}", path.display())))
 }

@@ -11,7 +11,11 @@ pub(super) fn submit(state: &mut State) {
 /// carries the commits may do this; cursor-plane and vblank-only submits use `submit`.
 pub(super) fn submit_composed(state: &mut State) {
     // opt-switch: owner=lead since=2026-12-16
-    submit_with(state, stilra_sys::opt!("early-frame-callbacks"));
+    let early = stilra_sys::opt!("early-frame-callbacks");
+    if early {
+        stilra_sys::opt_active!("early-frame-callbacks");
+    }
+    submit_with(state, early);
 }
 
 fn submit_with(state: &mut State, early: bool) {

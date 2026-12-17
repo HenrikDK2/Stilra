@@ -158,7 +158,8 @@ def build(root, tool, environment):
 
 
 def snapshot(root, tool, environment, compiler, previous):
-    state = inputs.snapshot(root, tool, environment, compiler, previous)
+    parts = graph.components(tool)
+    state = inputs.snapshot(root, tool, environment, compiler, previous, parts)
     state["compiler_key"] = artifacts.compiler_key(state, inputs.digest)
     return state
 

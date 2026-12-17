@@ -22,22 +22,60 @@ pub fn rows(runs: &[Run], seed: u64) -> Vec<Run> {
     mirrored
 }
 
-/// Move `extra`'s `run-NNN` directories behind the `planned` runs of `dir` and append their
-/// rows to `design.json`.
-pub fn append(dir: &Path, extra: &Path, rows: &[Run], planned: usize) -> Result<()> {
-    for i in 0..rows.len() {
-        let from = extra.join(format!("run-{:03}", i + 1));
-        if from.is_dir() {
-            fs::rename(&from, dir.join(format!("run-{:03}", planned + i + 1)))
-                .map_err(|e| format!("move {}: {e}", from.display()))?;
-        }
-    }
+/// Append `rows` to `design.json` before they run, so a crash mid-round keeps the plan (the
+/// runs that never finished read as failed). Returns the number of rows planned before.
+pub fn plan(dir: &Path, rows: &[Run]) -> Result<usize> {
+    let mut before = 0;
     edit(dir, |fields| {
         for (key, value) in fields.iter_mut() {
             if key == "runs"
                 && let Json::Arr(list) = value
             {
+                before = list.len();
                 list.extend(rows.iter().map(run_json));
+            }
+        }
+    })?;
+    Ok(before)
+}
+
+/// Move `extra`'s `run-NNN` directories behind the `planned` runs of `dir`, and record each
+/// run's wall time and failure kind from `extra`'s manifest in its design row.
+pub fn adopt(dir: &Path, extra: &Path, count: usize, planned: usize) -> Result<()> {
+    for i in 0..count {
+        let from = extra.join(format!("run-{:03}", i + 1));
+        if from.is_dir() && extra != dir {
+            fs::rename(&from, dir.join(format!("run-{:03}", planned + i + 1)))
+                .map_err(|e| format!("move {}: {e}", from.display()))?;
+        }
+    }
+    note(dir, extra, planned)
+}
+
+/// Copy `seconds` and `failure_kind` of the manifest's runs into design rows `offset..`.
+pub fn note(dir: &Path, manifest_dir: &Path, offset: usize) -> Result<()> {
+    let text = fs::read_to_string(manifest_dir.join("manifest.json")).unwrap_or_default();
+    let Ok(manifest) = Json::parse(&text) else {
+        return Ok(());
+    };
+    edit(dir, |fields| {
+        for (key, value) in fields.iter_mut() {
+            let Json::Arr(list) = value else { continue };
+            if key != "runs" {
+                continue;
+            }
+            for record in manifest.get("runs").items() {
+                let Some(index) = record.get("index").as_f64() else {
+                    continue;
+                };
+                let Some(Json::Obj(row)) = list.get_mut(offset + index as usize - 1) else {
+                    continue;
+                };
+                row.retain(|(k, _)| k != "seconds" && k != "failure_kind");
+                row.push(("seconds".into(), record.get("seconds").clone()));
+                if let Some(kind) = record.get("failure_kind").as_str() {
+                    row.push(("failure_kind".into(), Json::Str(kind.into())));
+                }
             }
         }
     })
@@ -54,12 +92,13 @@ pub fn edit(dir: &Path, change: impl FnOnce(&mut Vec<(String, Json)>)) -> Result
     fs::write(&path, Json::Obj(fields).write()).map_err(|e| e.to_string())
 }
 
-/// `append` for the mirror half; `foldover_from` records where it starts.
-pub fn merge(dir: &Path, extra: &Path, rows: &[Run], planned: usize) -> Result<()> {
-    append(dir, extra, rows, planned)?;
+/// Plan the mirror half in `design.json`; `foldover_from` records where it starts.
+pub fn plan_mirror(dir: &Path, rows: &[Run]) -> Result<usize> {
+    let planned = plan(dir, rows)?;
     edit(dir, |fields| {
         fields.push(("foldover_from".into(), Json::Num(planned as f64)));
-    })
+    })?;
+    Ok(planned)
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! Process memory snapshot: smaps regions, allocator statistics and sample windows.
 
 mod kernel;
+mod libraries;
 mod process;
 mod smaps;
 mod snapshot;

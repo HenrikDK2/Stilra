@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Block until a file exists (and, with PATTERN, contains that extended regex), for use inside
+# run_in_background commands instead of sleep loops.
+#
+#     tools/scripts/dev/wait-for PATH [PATTERN] [TIMEOUT_SECONDS=600]
+#
+# Exit 0 when satisfied, 124 on timeout.
+set -u
+path=${1:?usage: wait-for PATH [PATTERN] [TIMEOUT_SECONDS]}
+pattern=${2:-}
+limit=${3:-600}
+start=$SECONDS
+while :; do
+  if [[ -e $path ]] && { [[ -z $pattern ]] || grep -qE -e "$pattern" -- "$path" 2>/dev/null; }; then
+    echo "wait-for: $path ready after $((SECONDS - start))s"
+    exit 0
+  fi
+  if ((SECONDS - start >= limit)); then
+    echo "wait-for: timed out after ${limit}s waiting for $path${pattern:+ to match $pattern}" >&2
+    exit 124
+  fi
+  sleep 0.2
+done
