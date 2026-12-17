@@ -1,6 +1,6 @@
 //! The scripted steps of each journey.
 
-use super::{Journey, Run};
+use super::{Journey, Run, load};
 use crate::common::Result;
 use crate::stress::Input;
 use std::time::{Duration, Instant};
@@ -29,6 +29,13 @@ impl Run<'_> {
             Journey::Scale2 => self.scale2(),
             Journey::Churn => self.churn(),
             Journey::Ux => self.ux(),
+            Journey::ContendCpu => self.contend(load::Kind::Cpu),
+            Journey::ContendIo => self.contend(load::Kind::Io),
+            Journey::ContendMem => self.contend(load::Kind::Mem),
+            Journey::ScaleWindows => self.scale_windows(),
+            Journey::ScaleOutputs => self.scale_outputs(),
+            Journey::ScaleHidpi => self.scale_hidpi(),
+            Journey::ScaleHdr => self.scale_hdr(),
         }
     }
 

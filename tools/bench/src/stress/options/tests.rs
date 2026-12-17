@@ -205,3 +205,22 @@ fn journeys_are_named_workloads_and_smoke_is_light() {
     assert!(options(&["--journey", "hdr", "--panel-services"]).is_err());
     assert!(options(&["--journey", "hdr", "--render-node", "/dev/dri/renderD128"]).is_ok());
 }
+
+#[test]
+fn stress_journeys_set_outputs_and_scale_and_reject_mixed_flags() {
+    use super::Journey;
+    let o = options(&["--only", "scale-outputs"]).unwrap();
+    assert_eq!(Journey::ScaleOutputs.setup(&o).1, 3);
+    assert_eq!(Journey::ScaleHidpi.setup(&o).0, "1.5");
+    assert_eq!(Journey::ContendCpu.setup(&o), (o.scale.clone(), 1));
+    for name in [
+        "contend-cpu",
+        "contend-io",
+        "contend-mem",
+        "scale-windows",
+        "scale-hdr",
+    ] {
+        assert_eq!(options(&["--only", name]).unwrap().mode, Mode::Journey);
+        assert!(options(&["--journey", name, "--firefox", "1"]).is_err());
+    }
+}

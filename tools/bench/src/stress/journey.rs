@@ -1,7 +1,9 @@
 //! Journeys: short scripted sessions that reach opt switches the mixed run never hits.
 //! Each ends with a mid-run profile dump, so switches hit while dumping show in the final one.
 
+mod load;
 mod scenes;
+mod stress_scenes;
 
 use super::{
     Collector, Input, Kind, Launcher, Options, Phase, Result, Session, measure, memory,
@@ -24,9 +26,16 @@ pub(super) enum Journey {
     Churn,
     /// Workspace switches and launcher requests, for the time-to-interactive spans.
     Ux,
+    ContendCpu,
+    ContendIo,
+    ContendMem,
+    ScaleWindows,
+    ScaleOutputs,
+    ScaleHidpi,
+    ScaleHdr,
 }
 
-const ALL: [(Journey, &str); 8] = [
+const ALL: [(Journey, &str); 15] = [
     (Journey::Smoke, "smoke"),
     (Journey::Hdr, "hdr"),
     (Journey::LateFence, "late-fence"),
@@ -35,11 +44,17 @@ const ALL: [(Journey, &str); 8] = [
     (Journey::Scale2, "scale2"),
     (Journey::Churn, "churn"),
     (Journey::Ux, "ux"),
+    (Journey::ContendCpu, "contend-cpu"),
+    (Journey::ContendIo, "contend-io"),
+    (Journey::ContendMem, "contend-mem"),
+    (Journey::ScaleWindows, "scale-windows"),
+    (Journey::ScaleOutputs, "scale-outputs"),
+    (Journey::ScaleHidpi, "scale-hidpi"),
+    (Journey::ScaleHdr, "scale-hdr"),
 ];
 
 /// The names `--journey` and `--only` accept.
-pub(super) const NAMES: &str =
-    "smoke, hdr, late-fence, shm-refused, idle-wake, scale2, churn or ux";
+pub(super) const NAMES: &str = "smoke, hdr, late-fence, shm-refused, idle-wake, scale2, churn, ux, contend-cpu, contend-io, contend-mem, scale-windows, scale-outputs, scale-hidpi or scale-hdr";
 
 impl Journey {
     pub(super) fn parse(name: &str) -> Option<Self> {
@@ -52,16 +67,37 @@ impl Journey {
 
     /// Why this host cannot run the journey, when it cannot.
     fn unavailable(self, options: &Options) -> Option<String> {
-        let gpu = matches!(self, Self::Hdr | Self::LateFence | Self::ShmRefused);
+        let gpu = matches!(
+            self,
+            Self::Hdr | Self::LateFence | Self::ShmRefused | Self::ScaleHdr
+        );
         if gpu && options.render_node.is_none() {
             return Some("needs --render-node /dev/dri/renderD<N> (Vulkan renderer)".into());
         }
-        let dmabuf = matches!(self, Self::Hdr | Self::LateFence);
+        let dmabuf = matches!(self, Self::Hdr | Self::LateFence | Self::ScaleHdr);
         if dmabuf && !Path::new("/dev/udmabuf").exists() {
             return Some("needs /dev/udmabuf for dma-buf clients".into());
         }
         None
     }
+
+    /// Output scale and headless output count this journey needs, when not the run's own.
+    pub(super) fn setup(self, options: &Options) -> (String, usize) {
+        match self {
+            Self::ScaleOutputs => (options.scale.clone(), 3),
+            Self::ScaleHidpi => ("1.5".into(), 1),
+            _ => (options.scale.clone(), 1),
+        }
+    }
+}
+
+/// Three focus moves each way: the input the phases compare across loads.
+fn focus_taps(input: &mut Input) -> Result<()> {
+    for _ in 0..3 {
+        input.tap("Super+Right", 100)?;
+        input.tap("Super+Left", 100)?;
+    }
+    Ok(())
 }
 
 /// One running journey: the session, its input and the phases measured so far.
@@ -97,13 +133,7 @@ impl Run<'_> {
     }
 
     fn focus(&mut self, name: &'static str) -> Result<()> {
-        self.phase(name, |input, _, _| {
-            for _ in 0..3 {
-                input.tap("Super+Right", 100)?;
-                input.tap("Super+Left", 100)?;
-            }
-            Ok(())
-        })
+        self.phase(name, |input, _, _| focus_taps(input))
     }
 
     /// Launch fillers `from..from + count` and wait until they have mapped.
@@ -166,9 +196,10 @@ pub(super) fn run(options: &Options) -> Result<Duration> {
         println!("bench-stress journey {}: skipped, {reason}", journey.name());
         return Ok(Duration::ZERO);
     }
-    let scale: f64 = options.scale.parse().map_err(|e| format!("--scale: {e}"))?;
+    let (scale_text, outputs) = journey.setup(options);
+    let scale: f64 = scale_text.parse().map_err(|e| format!("--scale: {e}"))?;
     let idle = journey == Journey::IdleWake;
-    let mut config = format!("panel = off\noutput {{\n scale = {}\n}}\n", options.scale);
+    let mut config = format!("panel = off\noutput {{\n scale = {scale_text}\n}}\n");
     if idle {
         config.push_str("idle {\n dim = 3s\n}\n");
     }
@@ -188,7 +219,15 @@ pub(super) fn run(options: &Options) -> Result<Duration> {
         "software"
     };
     let bin = &options.bin;
-    let extra = ["--size", &options.size, "--renderer", renderer];
+    let count = outputs.to_string();
+    let extra = [
+        "--size",
+        &options.size,
+        "--renderer",
+        renderer,
+        "--outputs",
+        &count,
+    ];
     let mut session = Session::start(bin, &extra, &env, Some(&config))?;
     let pid = session.wm_pid;
     let mut input = Input::start(&mut session, bin, &options.size, scale)?;
@@ -200,7 +239,7 @@ pub(super) fn run(options: &Options) -> Result<Duration> {
         "bench-stress journey {}: {} at scale {}",
         journey.name(),
         options.size,
-        options.scale
+        scale_text
     );
     let capture = Instant::now();
     let mut run = Run {
