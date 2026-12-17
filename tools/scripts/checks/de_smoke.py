@@ -155,7 +155,15 @@ def main():
         "--list", action="store_true", help="show source candidates without running"
     )
     parser.add_argument("--logs", type=Path, default=Path(".target/logs/de-smoke"))
+    parser.add_argument(
+        "--shard",
+        default="1/1",
+        help="run plan cases I, I+N, I+2N... as I/N (1-based); all N shards cover every case once",
+    )
     args = parser.parse_args()
+    index, count = (int(part) for part in args.shard.split("/"))
+    if not 1 <= index <= count:
+        raise SystemExit(f"invalid shard {args.shard}")
     metadata = subprocess.check_output(
         [
             "cargo",
@@ -171,7 +179,7 @@ def main():
     for row in plan:
         print(*row)
     if not args.list:
-        execute(plan, args.logs)
+        execute(plan[index - 1 :: count], args.logs)
 
 
 if __name__ == "__main__":

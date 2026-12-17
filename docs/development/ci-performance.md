@@ -6,9 +6,9 @@ distinguish cold and warm runs.
 
 Native CI uses `nix develop .#ci` for build tools and private fixtures.
 The default shell adds browsers, terminals, nested compositors and profilers.
-Branch stress prepares each revision's default
-shell, including Nix's auxiliary interactive Bash outputs. The offline guest
-verifies their runtime closures and rejects ignored Bash realization failures.
+Staging CI keeps jobs under ten minutes: Agent VM runs desktop, packages,
+tooling, nixchecks and session jobs; DE journeys run as four
+`de_smoke.py --shard I/N` jobs covering every case once.
 Selected steps use development's mold linker; profiles, features and filters
 remain unchanged. Session tests await Polkit prompt readiness before typing.
 

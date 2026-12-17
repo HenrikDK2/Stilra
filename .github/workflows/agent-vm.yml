@@ -16,7 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [desktop, packages, session]
+        # Packages is split so no job exceeds the desktop and session paths.
+        suite: [desktop, packages, tooling, nixchecks, session]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
@@ -57,6 +58,7 @@ jobs:
         shell: python3 tools/scripts/dev/run --tee ci-validate-session-store -- bash --noprofile --norc -euo pipefail {0}
         run: python3 tools/scripts/checks/session-cache.py validate
       - name: Evaluate locked flake
+        if: matrix.suite != 'tooling'
         shell: python3 tools/scripts/dev/run --tee ci-evaluate-locked-flake -- bash --noprofile --norc -euo pipefail {0}
         run: nix flake check --no-build --no-write-lock-file
       - name: Build private test environment
@@ -300,7 +302,7 @@ jobs:
       - name: Verify repository tooling and policies
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: mold-linker
-        if: matrix.suite == 'packages'
+        if: matrix.suite == 'tooling'
         shell: python3 tools/scripts/dev/run --tee ci-verify-repository-tooling-and-policies -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
@@ -319,7 +321,7 @@ jobs:
             .target/debug/stilra-dev check-docs
           '
       - name: Build locked package and module checks
-        if: matrix.suite == 'packages'
+        if: matrix.suite == 'nixchecks'
         shell: python3 tools/scripts/dev/run --tee ci-build-locked-package-and-module-checks -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix build --no-link --no-write-lock-file --print-build-logs \
