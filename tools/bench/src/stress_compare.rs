@@ -6,8 +6,8 @@
 //! iterations), or with `--confirm` (full release run) wm and panel CPU per composed frame each
 //! gain at least 2%; no input-lag p95 or PSS regression anywhere.
 
-pub(crate) mod input_trace;
 pub(crate) mod gpu_sim;
+pub(crate) mod input_trace;
 mod load;
 mod table;
 
