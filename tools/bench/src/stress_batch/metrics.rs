@@ -62,6 +62,7 @@ pub fn metrics(metric: &str) -> Vec<Metric> {
         .filter(|(m, ..)| *m == metric)
         .map(|(_, p, k, l)| (*p, *k, *l))
         .chain(VETO.iter().copied())
+        .chain(super::gauges::VETO.iter().copied())
         .collect()
 }
 
@@ -88,6 +89,12 @@ pub fn add_steady(rows: &mut Rows, capture: &Path) {
     let (mut pss, mut rss, mut lag) = (Vec::new(), Vec::new(), Vec::new());
     for phase in &phases[skip.min(phases.len())..] {
         let name = phase.get("name").as_str().unwrap_or("").to_owned();
+
+        // The static-screen phase measures idle cost; it says nothing of working-set size.
+        if name == "idle" {
+            continue;
+        }
+
         let row = rows.get(&("wm".to_owned(), name));
         pss.extend(row.and_then(|m| m.get("pss_mib")).copied());
         lag.extend(row.and_then(|m| m.get("lag_p95_ms")).copied());

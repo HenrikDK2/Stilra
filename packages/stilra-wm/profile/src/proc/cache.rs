@@ -1,0 +1,65 @@
+//! Size of the Stilra cache directory, so the report can show its growth over a capture.
+
+use std::path::{Path, PathBuf};
+
+/// Entries visited at most per sample; a larger tree reads as unavailable, never as partial.
+const LIMIT: usize = 50_000;
+
+/// Total file bytes under `root` without following links; `None` when missing or over `LIMIT`.
+pub fn dir_bytes(root: &Path) -> Option<u64> {
+    std::fs::symlink_metadata(root)
+        .ok()?
+        .is_dir()
+        .then_some(())?;
+    let (mut pending, mut total, mut visited) = (vec![root.to_path_buf()], 0_u64, 0_usize);
+
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory).ok()?.flatten() {
+            visited += 1;
+
+            if visited > LIMIT {
+                return None;
+            }
+
+            let Ok(metadata) = std::fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
+
+            if metadata.is_dir() {
+                pending.push(entry.path());
+            } else if metadata.is_file() {
+                total += metadata.len();
+            }
+        }
+    }
+
+    Some(total)
+}
+
+/// `$XDG_CACHE_HOME/stilra`, else `$HOME/.cache/stilra`.
+pub fn stilra_cache() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".cache")))?;
+
+    Some(base.join("stilra"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sums_nested_files_and_ignores_links_and_missing_roots() {
+        let root = std::env::temp_dir().join(format!("stilra-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("a/b")).unwrap();
+        std::fs::write(root.join("one"), [0_u8; 10]).unwrap();
+        std::fs::write(root.join("a/b/two"), [0_u8; 25]).unwrap();
+        std::os::unix::fs::symlink(root.join("one"), root.join("a/link")).unwrap();
+        assert_eq!(dir_bytes(&root), Some(35));
+        assert_eq!(dir_bytes(&root.join("missing")), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}

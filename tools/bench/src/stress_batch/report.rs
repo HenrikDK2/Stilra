@@ -138,7 +138,7 @@ pub fn write(dirs: &[PathBuf], metric: Option<&str>) -> Result<()> {
             batch.planned
         ),
         format!(
-            "Primary metric: {}; veto: input lag p95, PSS, RSS. Switches: {}. Effects are on the log scale after clipping outliers (shown as percent of the off side, negative is a gain); screening runs are pooled with paired ABBA blocks. `gain` / `regression`: beyond the 95% t bound (about 2 SE) and at least 1%. `likely gain` / `likely regression`: at least 1 SE and every judged metric moving the same way, or a paired p below 0.1. Any regression among the metrics vetoes. Each switch is judged on the process its hit counters are in. MDE is the minimum detectable effect, about 2 SE: `neutral` means no effect above the MDE was seen, not that there is none.",
+            "Primary metric: {}; veto: input lag p95, PSS, RSS, idle wakeups, RSS growth, disk writes, gauge score. Switches: {}. Effects are on the log scale after clipping outliers (shown as percent of the off side, negative is a gain); screening runs are pooled with paired ABBA blocks. `gain` / `regression`: beyond the 95% t bound (about 2 SE) and at least 1%. `likely gain` / `likely regression`: at least 1 SE and every judged metric moving the same way, or a paired p below 0.1. Any regression among the metrics vetoes. Each switch is judged on the process its hit counters are in. MDE is the minimum detectable effect, about 2 SE: `neutral` means no effect above the MDE was seen, not that there is none.",
             batch.metric,
             batch.names.join(", ")
         ),

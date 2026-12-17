@@ -14,6 +14,7 @@ mod events;
 mod evidence;
 mod extras;
 mod flows;
+mod gauges;
 mod glance;
 mod gpu_clients;
 mod gpu_jobs;

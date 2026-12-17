@@ -13,6 +13,7 @@ mod cli;
 mod design;
 mod failures;
 mod foldover;
+mod gauges;
 mod hits;
 mod lane;
 mod metrics;

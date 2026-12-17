@@ -82,6 +82,10 @@ pub fn judged(metric_process: &str, key: &str, target: &str) -> bool {
     if matches!(key, "pss_mib" | "lag_p95_ms") {
         return false;
     }
+    // Whole-session gauges guard every switch, whichever process it touches.
+    if metric_process == "stilra" {
+        return true;
+    }
     let primary = PRIMARY.iter().any(|(_, _, k, _)| *k == key);
     match target {
         "wm" => matches!(metric_process, "wm" | "wm+panel"),

@@ -123,6 +123,10 @@ Row events lack surface and job identifiers. Do not infer discarded jobs, direct
 
 `sample_status` on heap reports distinguishes observed live samples, zero live samples, a disabled sampler and unknown coverage. Zero sampled bytes cannot establish zero allocations.
 
+## Gauges
+
+`gauges` in `report.json` derives from `samples.jsonl` per Stilra process: wakeups/s (context switches of threads alive at both ends), CPU, RSS, PSS, RSS slope, minor and major faults/s, written bytes/hour and write syscalls/s. `idle` covers the longest period without a frame, with poll sources and timer arms per component; `all` covers the capture. `score` adds 1% of a core, 100 MiB PSS, 50 wakeups/s, 10 MiB/h written and 0.1 MiB/min growth, one point each. `cache` is the growth of `~/.cache/stilra`. `client` reports composed frames/s, commits/s per surface, direct-scanout hit rate and copies per frame; the last two read optional `direct_scanout` and `copies` fields of frame surface rows and stay null when absent. `/proc/PID/io` has no fsync counter. The idle stress phase holds a static screen 8 s; stress-batch vetoes on idle wakeups, RSS growth, writes and score.
+
 ## Missing evidence
 
 Coverage includes resource samples (`samples.jsonl`), `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy`, optional stacks, ring loss and frame completeness. Stack capture uses `--perf`; ring capacity uses `STILRA_PROFILE_RING_MIB`.
