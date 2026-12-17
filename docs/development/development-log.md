@@ -19,7 +19,7 @@ disclosures reverse over 100 ms. Dashboard, Task Manager retain timing.
 
 [Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps greeter's frame.
 
-Files startup marks. Font first-face rejected.
+Files startup marks. Fused stat listing.
 
 ## Maintenance
 

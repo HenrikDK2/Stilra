@@ -44,7 +44,15 @@ pub fn metadata(path: PathBuf, names: Vec<OsString>) -> Vec<(OsString, Option<Me
 
 fn read_metadata(file: &mut PathBuf, name: &OsStr) -> Option<Metadata> {
     file.push(name);
-    let result = fs::symlink_metadata(&file).ok().map(|data| Metadata {
+    let result = fs::symlink_metadata(&file)
+        .ok()
+        .map(|data| from_stat(&data));
+    file.pop();
+    result
+}
+
+fn from_stat(data: &fs::Metadata) -> Metadata {
+    Metadata {
         size: data.len(),
         modified: data.modified().ok().and_then(|time| {
             time.duration_since(UNIX_EPOCH)
@@ -52,9 +60,7 @@ fn read_metadata(file: &mut PathBuf, name: &OsStr) -> Option<Metadata> {
                 .and_then(|duration| i64::try_from(duration.as_secs()).ok())
         }),
         kind: kind(data.file_type()),
-    });
-    file.pop();
-    result
+    }
 }
 
 fn kind(file_type: fs::FileType) -> Kind {

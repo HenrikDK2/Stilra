@@ -21,3 +21,10 @@ workspace = true
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-microbench = { workspace = true, features = ["switches"] }
+
+[[bench]]
+name = "listing"
+harness = false

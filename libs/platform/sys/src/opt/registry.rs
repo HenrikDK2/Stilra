@@ -11,6 +11,7 @@ pub const KNOWN: &[&str] = &[
     "evdev-short-read",
     "files-heap-tune",
     "files-history-cap",
+    "files-list-fused-stat",
     "gpu-implicit-fence",
     "hdr-direct-encode",
     "hdr-gpu-skip-swap",

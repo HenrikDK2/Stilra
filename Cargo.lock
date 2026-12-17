@@ -232,6 +232,7 @@ dependencies = [
  "stilra-icons",
  "stilra-image",
  "stilra-log",
+ "stilra-microbench",
  "stilra-os",
  "stilra-samba-admin",
  "stilra-sys",
