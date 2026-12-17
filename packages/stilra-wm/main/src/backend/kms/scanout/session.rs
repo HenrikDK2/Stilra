@@ -113,6 +113,7 @@ impl Session<'_> {
         if !stilra_sys::opt!("kms-dumb-lazy") {
             return;
         }
+        stilra_sys::opt_active!("kms-dumb-lazy");
 
         let idle = self.shown_gpu && !self.scanned_out && !self.modeset && self.pending.is_none();
 

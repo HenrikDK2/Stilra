@@ -120,6 +120,7 @@ impl Pending {
 
                 // opt-switch: owner=lead since=2026-12-16
                 if stilra_sys::opt!("profile-dump-trim") {
+                    stilra_sys::opt_active!("profile-dump-trim");
                     // `into_boxed_slice` may move; free the slack the merge left behind.
                     samples.shrink_to_fit();
                     stilra_sys::memory::release_unused_heap();
@@ -166,6 +167,7 @@ impl Drop for ReadsRings {
 pub(super) fn release_rings() {
     // opt-switch: owner=lead since=2026-12-16
     if stilra_sys::opt!("profile-lane-mmap") && READERS.load(Relaxed) == 0 {
+        stilra_sys::opt_active!("profile-lane-mmap");
         for ring in RINGS.get().into_iter().flatten() {
             ring.samples.lock().unwrap().clear();
         }

@@ -166,6 +166,9 @@ impl Imports {
 
         // opt-switch: owner=lead since=2026-12-16
         let retry = stilra_sys::opt!("shm-import-retry");
+        if retry {
+            stilra_sys::opt_active!("shm-import-retry");
+        }
 
         if let Some(cause) = self.failures.blocked(retry, now) {
             return Err(self.refused(cause));
@@ -239,6 +242,9 @@ impl Imports {
 
         // opt-switch: owner=lead since=2026-12-16
         let retry = stilra_sys::opt!("shm-import-retry");
+        if retry {
+            stilra_sys::opt_active!("shm-import-retry");
+        }
 
         if let Some(cause) = self.failures.blocked(retry, now) {
             return Err(self.refused(cause));

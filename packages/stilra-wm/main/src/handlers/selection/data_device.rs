@@ -281,6 +281,7 @@ impl State {
     pub fn clipboard_cleanup(&mut self, policy_changed: bool) {
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("wm-cleanup-skip-empty") && self.clipboard.is_unused() {
+            stilra_sys::opt_active!("wm-cleanup-skip-empty");
             return;
         }
         // Full executable checks belong on reload and use, never every frame.

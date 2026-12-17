@@ -63,6 +63,7 @@ impl NativeImages {
 
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("hdr-gpu-skip-swap") && image.is_gpu() {
+            stilra_sys::opt_active!("hdr-gpu-skip-swap");
             return Ok(changed);
         }
 
@@ -248,6 +249,9 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     // opt-switch: owner=lead since=2026-12-16
     let direct = stilra_sys::opt!("hdr-direct-encode")
         && super::hdr_direct::encodes_directly(&scene, state, &pq, &shown, icc.is_some());
+    if direct {
+        stilra_sys::opt_active!("hdr-direct-encode");
+    }
     let mut light = if direct {
         paint.light_encoded()?
     } else {

@@ -204,7 +204,7 @@ pub(super) fn attachment(name: &str, segments: bool) -> bool {
         return false;
     };
     match kind {
-        "heap.json" | "trace.json" | "cpu.json" | "wakeups.json" => {
+        "heap.json" | "trace.json" | "cpu.json" | "wakeups.json" | "opt.json" => {
             component(source) || numbered(source)
         }
         "evidence.json" => {

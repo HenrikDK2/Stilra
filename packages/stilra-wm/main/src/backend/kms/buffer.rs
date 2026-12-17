@@ -80,6 +80,7 @@ impl Buffer {
     pub(super) fn pair(plan: &Plan, format: u32) -> Result<[Self; 2]> {
         // opt-switch: owner=lead since=2026-12-16
         let second = if stilra_sys::opt!("kms-dumb-lazy") {
+            stilra_sys::opt_active!("kms-dumb-lazy");
             Self::empty(plan, format)
         } else {
             Self::new(plan, format)?

@@ -14,6 +14,7 @@ const BURST: usize = 8;
 fn floor() -> u64 {
     // opt-switch: owner=lead since=2026-12-16
     if stilra_sys::opt!("kms-lead-floor-1ms") {
+        stilra_sys::opt_active!("kms-lead-floor-1ms");
         SHORT_LEAD_NS
     } else {
         MIN_LEAD_NS
@@ -54,6 +55,7 @@ impl Lead {
         let mut step = DECAY_NS;
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("kms-lead-tail") {
+            stilra_sys::opt_active!("kms-lead-tail");
             step = step.max(self.held.saturating_sub(target) / 4);
         }
         self.held = target.max(self.held.saturating_sub(step));
@@ -197,6 +199,9 @@ impl Timing {
     pub fn gpu_done_after(&mut self, now: u64, client_wait: Option<u64>) {
         // opt-switch: owner=lead since=2026-12-16
         let wait = client_wait.filter(|_| stilra_sys::opt!("lead-excl-client-wait"));
+        if wait.is_some() {
+            stilra_sys::opt_active!("lead-excl-client-wait");
+        }
         let Some(frame) = self.gpu.take() else {
             return;
         };
@@ -244,8 +249,11 @@ impl Timing {
             && timestamp > expected + self.period / 2
         {
             // opt-switch: owner=lead since=2026-12-16
-            let own = !stilra_sys::opt!("kms-lead-tail")
-                || ready.is_none_or(|ready| ready + MARGIN_NS > expected);
+            let tail = stilra_sys::opt!("kms-lead-tail");
+            if tail {
+                stilra_sys::opt_active!("kms-lead-tail");
+            }
+            let own = !tail || ready.is_none_or(|ready| ready + MARGIN_NS > expected);
             if own {
                 self.lead
                     .get_or_insert_with(Lead::new)

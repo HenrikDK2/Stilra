@@ -32,6 +32,8 @@ impl State {
         // opt-switch: owner=lead since=2026-12-16
         if !(stilra_sys::opt!("wm-cleanup-skip-empty") && self.consents_empty()) {
             self.forget_dead_consents();
+        } else {
+            stilra_sys::opt_active!("wm-cleanup-skip-empty");
         }
         self.clipboard_cleanup(false);
         self.refresh_virtual_input(crate::handlers::VirtualRefresh::Disconnected);
@@ -40,6 +42,8 @@ impl State {
         // opt-switch: owner=lead since=2026-12-16
         if !(stilra_sys::opt!("wm-cleanup-skip-empty") && self.foreign_links_empty()) {
             self.cleanup_foreign_links();
+        } else {
+            stilra_sys::opt_active!("wm-cleanup-skip-empty");
         }
 
         // The seat, outputs and surfaces all belong to one display.

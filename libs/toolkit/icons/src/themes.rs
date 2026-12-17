@@ -63,6 +63,7 @@ impl Themes {
                 if !stilra_sys::opt!("icon-disk-cache") {
                     return None;
                 }
+                stilra_sys::opt_active!("icon-disk-cache");
 
                 let requested: Vec<&str> = self.requested.iter().map(String::as_str).collect();
                 let mut disk = Disk::open(&requested, &self.icon_dirs, &self.pixmaps)?;
@@ -148,6 +149,7 @@ impl Themes {
                 .map(|&(name, side)| self.named(name, side))
                 .collect();
         }
+        stilra_sys::opt_active!("icon-parallel-decode");
 
         let mut found = Vec::with_capacity(wanted.len());
         let mut misses = Vec::new();

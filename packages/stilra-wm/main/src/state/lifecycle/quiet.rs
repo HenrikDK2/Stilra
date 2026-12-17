@@ -41,7 +41,11 @@ impl State {
     /// Whether this poll's tracked-object scan runs; always without the switch.
     pub(super) fn tracked_scan_due(&mut self) -> bool {
         // opt-switch: owner=lead since=2026-12-16
-        !stilra_sys::opt!("wm-cleanup-quiet-poll")
+        let quiet = stilra_sys::opt!("wm-cleanup-quiet-poll");
+        if quiet {
+            stilra_sys::opt_active!("wm-cleanup-quiet-poll");
+        }
+        !quiet
             || self.quiet_scan.due(
                 stilra_sys::time::monotonic_ns(),
                 DISCONNECTS.load(Ordering::Relaxed),

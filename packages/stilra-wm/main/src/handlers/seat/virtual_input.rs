@@ -79,6 +79,7 @@ impl State {
             && self.seat.handlers.virtual_input.modifiers.is_none()
             && self.seat.handlers.virtual_input.keymap.is_none()
         {
+            stilra_sys::opt_active!("wm-cleanup-skip-empty");
             return;
         }
         let seen = self.idle.input_seen;

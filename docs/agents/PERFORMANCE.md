@@ -24,7 +24,7 @@ Audits converge after two consecutive complete audits of the unchanged target fi
 
 ## Optimization switches
 
-Guard new paths with `stilra_sys::opt!("name")` beside the old code, tagged `// opt-switch: owner=NAME since=YYYY-MM-DD`; a pure either-or is `opt_pick!("name", new, old)`. Builds with `test-switches` read `STILRA_OPT` (`all`, `none`, `a,b`, `all,-c`); `bench-stress --opt MASK` measures many switches in one build. A switch with zero `profiler.json` `opt_switches` hits was not exercised; its comparison says nothing.
+Guard new paths with `stilra_sys::opt!("name")` beside the old code, tagged `// opt-switch: owner=NAME since=YYYY-MM-DD`; a pure either-or is `opt_pick!("name", new, old)`. Builds with `test-switches` read `STILRA_OPT` (`all`, `none`, `a,b`, `all,-c`); `bench-stress --opt MASK` measures many. Put `opt_active!("name")` on the new path: `opt_switches` report gate `hits` and new-path `active`; zero means not exercised. Names: `opt/registry.rs`; tests: `with_opt`.
 
 `just opt-verify` runs affected tests, journeys and wm-pixels scenes with `STILRA_OPT=all STILRA_OPT_VERIFY=all`; a failure bisects to its switch. Switches expire after 14 days (`just opt lint`): remove the old branch and tag.
 

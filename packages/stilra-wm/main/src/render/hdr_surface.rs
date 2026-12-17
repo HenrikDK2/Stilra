@@ -142,6 +142,7 @@ pub(crate) fn begin(s: &mut Surface) {
     if let Some(h) = &mut s.hdr {
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("hdr-gpu-skip-swap") && h.is_gpu() {
+            stilra_sys::opt_active!("hdr-gpu-skip-swap");
             return;
         }
 

@@ -1,0 +1,37 @@
+//! Every known optimization switch name: the single source for `opt!`, `opt_pick!`,
+//! `opt_verify!`, `opt_active!` and `with_opt`. `just opt lint` fails a site whose name is not
+//! listed here (a misspelling would otherwise read as a switch that never fires) and a listed
+//! name no site uses. Remove a name together with its last site.
+
+/// Known switch names, one per line (`just opt lint` parses these lines).
+pub const KNOWN: &[&str] = &[
+    "dma-release-holds-once",
+    "early-frame-callbacks",
+    "gpu-implicit-fence",
+    "hdr-direct-encode",
+    "hdr-gpu-skip-swap",
+    "icon-disk-cache",
+    "icon-parallel-decode",
+    "idle-lib-zap",
+    "keymap-worker",
+    "kms-dumb-lazy",
+    "kms-lead-floor-1ms",
+    "kms-lead-tail",
+    "lead-excl-client-wait",
+    "profile-dump-trim",
+    "profile-lane-mmap",
+    "scanout-double-buffer",
+    "shm-import-retry",
+    "vk-llvm-dontneed",
+    "vk-llvm-pageout",
+    "wm-cleanup-quiet-poll",
+    "wm-cleanup-skip-empty",
+    "wm-downscale-scaled",
+    "wm-heap-trim-dump",
+    "wm-heap-tune",
+];
+
+/// Whether `name` is a known switch.
+pub fn known(name: &str) -> bool {
+    KNOWN.contains(&name)
+}

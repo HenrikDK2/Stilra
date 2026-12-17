@@ -27,7 +27,10 @@ pub(super) fn start_recording() {
 pub(super) fn stop_recording() {
     resources::stop();
     profile::stop();
-    stilra_sys::test_only!(stilra_sys::opt::set_profiling(false));
+    stilra_sys::test_only!({
+        stilra_sys::opt::set_profiling(false);
+        stilra_log::info!("opt", "{}", wm_profile_report::opt::live_table("wm"));
+    });
 }
 
 /// Name the event-loop tokens `main` dispatches, so wakeup reports read as sources.
@@ -238,25 +241,12 @@ fn cpu_sampler(out: &mut impl Write) -> io::Result<()> {
     )
 }
 
-/// `,"opt_switches":[...]`: each `opt!` site entered so far with its state and entry count, so
-/// comparisons can say "not exercised". Test-switch builds only.
+/// `,"opt_switches":[...]`: each `opt!` site entered so far with its state, gate hits and
+/// `opt_active!` counts, so comparisons can say "not exercised". Test-switch builds only.
 fn opt_switches(out: &mut impl Write) -> io::Result<()> {
-    stilra_sys::test_only!({
-        out.write_all(br#","opt_switches":["#)?;
-        for (index, site) in stilra_sys::opt::report().iter().enumerate() {
-            let sep = if index == 0 { "" } else { "," };
-            write!(out, r#"{sep}{{"name":"#)?;
-            json_string(out, site.name)?;
-            write!(out, r#","file":"#)?;
-            json_string(out, site.file)?;
-            write!(
-                out,
-                r#","line":{},"on":{},"hits":{},"startup":{}}}"#,
-                site.line, site.on, site.hits, site.startup
-            )?;
-        }
-        out.write_all(b"]")?;
-    });
-    let _ = out;
+    if stilra_sys::test_switch::ENABLED {
+        out.write_all(b",")?;
+        profile::opt_switches::write_array(out)?;
+    }
     Ok(())
 }

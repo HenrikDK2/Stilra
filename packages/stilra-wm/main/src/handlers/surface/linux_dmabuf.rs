@@ -244,6 +244,7 @@ impl State {
     pub(crate) fn finish_dma_release(&mut self) {
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("dma-release-holds-once") {
+            stilra_sys::opt_active!("dma-release-holds-once");
             return self.finish_dma_release_once();
         }
 

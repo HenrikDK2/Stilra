@@ -6,6 +6,7 @@ mod control;
 pub mod cpu;
 mod exit;
 mod heap;
+pub mod opt_switches;
 mod recorder;
 pub mod resources;
 mod startup;
