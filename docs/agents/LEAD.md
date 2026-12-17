@@ -6,7 +6,7 @@ Prompts name only task, base, verify command and push target. Group small same-c
 
 Read CI failures through the failing log excerpt (grep FAILED). Ignore green CI wakes.
 
-At most 4 agents compile at once; others wait. Local subagents: short reads, relays and local-worktree work. Briefs are self-contained: rules, task, delivery, report of at most 5 lines.
+At most 4 agents compile at once; others wait. Local subagents: short reads, relays and local-worktree work. Briefs are self-contained: rules, task, delivery (final message only; never send_message), report of at most 5 lines.
 
 ## Investigation before implementation
 
