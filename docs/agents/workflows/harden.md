@@ -4,6 +4,7 @@
 
 ## Start
 
+0. [Audit phase](audit.md) first: opus research per area; findings become ledger rows before any fix worker.
 1. Owner picks TARGET `audit` | `reports` | `all` (default `all`), ROUNDS (default 1) and REPORTS `new` | `reuse`. Unstated: `all`, 1 round, `reuse`.
 2. `new`: owner supplies fresh reports each round; the lead waits for them silently. `reuse`: existing reports in {REPORT_DIR}.
 3. Owner bug reports and crash dumps are private and stored locally in {REPORT_DIR}, like captures. Never commit or upload them. Cloud briefs carry only row id, file, class and cause.
@@ -25,7 +26,7 @@ Severity is the weight in [SECURITY.md](../SECURITY.md#weights).
 
 Sources:
 
-- (a) Agent audit: one reviewer session per area; opus for security-sensitive areas, sonnet otherwise.
+- (a) [Audit phase](audit.md) reports: one opus session per area.
 - (b) Owner reports: every crash, journal error or repro becomes a row.
 - (c) Fresh stress, fuzz and sanitizer runs each round: every panic, crash, leak, UB or timeout, deduplicated by stack.
 - (d) CI: failing, flaky, skipped or ignored tests, and warnings, on dev and staging.
@@ -74,7 +75,7 @@ Each pass:
 2. Read the latest staging CI; fix the slowest job and broken tools first.
 3. Re-rank rows by weights; tag cloud or owner.
 4. Fix waves on top rows; tooling wave and variant hunt beside them.
-5. Re-audit: one reviewer per area; fresh fuzz, sanitize and advisories runs; new rows feed the waves.
+5. Re-audit when ledger runs low or after major change ([audit](audit.md)); fresh fuzz, sanitize and advisories runs; new rows feed the waves.
 6. Dev and health passes: advance staging, fix its CI on dev; promote-staging merges green staging.
 Round end: next round if any; fuzz and stress reruns fresh; `new` waits for reports.
 Run until: every row final or owner-only; two audit/re-mine passes add no sec row of medium or higher; each fuzz target runs 30 CPU-minutes with no new crash; three staging CI runs in a row green; staging merged to main.
