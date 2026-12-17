@@ -909,9 +909,8 @@ jobs:
   # Slow tier: the session closure is built in four parallel shards, then run once in a NixOS VM.
   # Components travel through the stilra Cachix cache (pushed on staging and main): a shard whose
   # outputs are already cached builds nothing, and the session job substitutes the whole closure.
-  # The shards need no repository tools, so they start with the run.
   components:
-    needs: changes
+    needs: [changes, tools]
     if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
@@ -926,7 +925,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
-          tools: 'false'
       # Only derivations missing from every substituter are built; the Cachix action pushes them
       # after the job. Fetching cached outputs here would only be downloaded again by `session`.
       - name: Build session components missing from the binary caches

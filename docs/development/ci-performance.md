@@ -12,7 +12,7 @@ The default shell adds browsers, terminals, nested compositors and profilers.
 `stilra-dev stamp-sources` marks files unchanged since the cached build as old, so Cargo
 rebuilds only changed crates. DE journeys shard four ways (`de-smoke --shard I/N`) without compiling.
 The four `components` shards (flake checks `vmtest-components-a` to `-d`, covering all
-stilra components of the driver) start with the run and build only what no binary cache holds;
+stilra components of the driver) build only what no binary cache holds;
 Cachix carries outputs to `session`, which substitutes the closure and runs the KVM session.
 `repo-tools` runs tool tests beside flow jobs.
 Tests use nextest, one filterset run per step; doctests `cargo test --doc`.
