@@ -197,6 +197,9 @@ pub struct Comparison {
     pub worst: Vec<Mismatch>,
 }
 
+/// An HDR pixel's codes with the SDR codes it must decode to.
+type Key = ([u16; 3], [u8; 3]);
+
 /// Decodes every pixel of `hdr` and compares it with `sdr`.
 pub fn compare(hdr: &Codes, sdr: &Frame, native: bool) -> Comparison {
     assert_eq!(
@@ -207,13 +210,20 @@ pub fn compare(hdr: &Codes, sdr: &Frame, native: bool) -> Comparison {
     let decoder = Decoder::new(native);
     let mut cache = HashMap::new();
     let mut result = Comparison::default();
+    // Neighbouring pixels mostly repeat (flat areas), so the last pair answers them
+    // without hashing.
+    let mut last: Option<(Key, Option<u8>)> = None;
 
     for (index, &codes) in hdr.rgb.iter().enumerate() {
         let (x, y) = (index % hdr.width, index / hdr.width);
         let want = sdr.rgb(x, y);
-        let difference = *cache
-            .entry((codes, want))
-            .or_insert_with(|| decoder.difference(codes, want));
+        let difference = match last {
+            Some((key, difference)) if key == (codes, want) => difference,
+            _ => *cache
+                .entry((codes, want))
+                .or_insert_with(|| decoder.difference(codes, want)),
+        };
+        last = Some(((codes, want), difference));
 
         match difference {
             None => result.quantized += 1,
@@ -318,17 +328,14 @@ impl Journey {
         });
     }
 
-    /// The presented frame as bytes: PQ codes in HDR mode, BGRA in SDR mode.
-    fn shown(&mut self) -> Vec<u8> {
+    /// The presented frame: PQ codes in HDR mode, BGRA in SDR mode. Kept as the frame's
+    /// own samples, so comparing two is a slice compare, not a per-pixel conversion
+    /// (unoptimized, that cost seconds per case).
+    fn shown(&mut self) -> Shown {
         if self.signals_hdr() {
-            let codes = self.codes().rgb;
-            codes
-                .iter()
-                .flatten()
-                .flat_map(|c| c.to_le_bytes())
-                .collect()
+            Shown::Hdr(self.codes().rgb)
         } else {
-            self.frame().bgra
+            Shown::Sdr(self.frame().bgra)
         }
     }
 
@@ -365,6 +372,13 @@ pub fn install_edid(edid: &[u8]) {
     let path = wm::testing::Fixture::config_path().with_file_name("fixture.edid");
     std::fs::create_dir_all(path.parent().expect("config dir")).expect("config dir");
     std::fs::write(path, edid).expect("write fixture.edid");
+}
+
+/// One presented frame as [`Journey::until_quiet`] compares it.
+#[derive(PartialEq)]
+enum Shown {
+    Hdr(Vec<[u16; 3]>),
+    Sdr(Vec<u8>),
 }
 
 /// `<target>/<profile>/examples/flow-client`, built with wm's tests.

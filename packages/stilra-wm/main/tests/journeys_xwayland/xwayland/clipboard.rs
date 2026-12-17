@@ -6,7 +6,7 @@ use super::{QUIET, click, fifo, lines, release, serve_for, serve_until, shows, x
 use std::io::Read;
 use std::path::PathBuf;
 use stilra_fakes::x11_clipboard as clipboard;
-use stilra_journey::{BUTTON_LEFT, Journey};
+use stilra_journey::{BUTTON_LEFT, Control, Journey};
 use wm::testing::{ClientId, XDisplay};
 
 /// Text with multibyte characters and a newline, to catch re-encoding and truncation.
@@ -24,8 +24,21 @@ fn rgb(color: [u8; 3]) -> u32 {
 /// Clicks the middle of the window drawn in `color`, then lets focus settle.
 fn focus(journey: &mut Journey, what: &str, color: [u8; 3]) {
     let [x, y, w, h] = shows(journey, what, color);
-    journey.pointer_to(f64::from(x + w / 2), f64::from(y + h / 2));
+    let (x, y) = (x + w / 2, y + h / 2);
+    journey.pointer_to(f64::from(x), f64::from(y));
     click(journey, BUTTON_LEFT);
+    // Focus follows the click on the compositor's next turn, and a Wayland copy made
+    // before it lands is dropped as coming from an unfocused client: wait for the
+    // topmost Wayland window under the pointer (X11 windows are not listed) to hold it.
+    serve_until(journey, "the click to focus its window", |journey| {
+        let under = journey.windows().into_iter().rev().find(|window| {
+            window.drawn.is_some_and(|[wx, wy, ww, wh]| {
+                (wx..wx + ww).contains(&x) && (wy..wy + wh).contains(&y)
+            })
+        });
+
+        under.is_none_or(|window| journey.focused() == Some(window.id))
+    });
     serve_for(journey, QUIET);
 }
 
@@ -118,6 +131,10 @@ impl Paster {
                 .first()
                 .is_some_and(|line| line == "ready")
         });
+        // The compositor focuses a window when it maps, later than the client's own
+        // "ready": a focus click made before that is overtaken, and a copy by the
+        // clicked client is then dropped as coming from an unfocused one.
+        shows(journey, "the X11 paste window", PASTER);
 
         paster
     }
