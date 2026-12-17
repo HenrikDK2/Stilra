@@ -2,7 +2,7 @@ use super::{FORMATS, Feedback, HALF_FLOAT, Image, Shared, feedback};
 use std::{io, os::fd::AsFd, rc::Rc};
 use stilra_sys_vulkan::vk::{
     Device, Format,
-    external::{Copy, HostBuffer, ImageSize, Plane},
+    external::{Copy, DmabufSource, HostBuffer, ImageSize, Plane},
 };
 
 #[path = "linux_dmabuf_copier/selection.rs"]
@@ -99,13 +99,14 @@ impl Copier {
         previous: Option<HostBuffer>,
         poll: &stilra_sys::event::Poll,
         gpu: Option<&crate::gpu::Renderer>,
+        wait_for_writes: bool,
     ) -> Option<Copy> {
         // Eight-byte pixels have no host reader; the renderer's ten-bit copy serves.
         if image.half_float() {
             return None;
         }
 
-        let copy = self.copy(image, previous, gpu).ok()?;
+        let copy = self.copy(image, previous, gpu, wait_for_writes).ok()?;
         poll.watch(copy.completion(), super::fence::TOKEN).ok()?;
         Some(copy)
     }
@@ -115,6 +116,7 @@ impl Copier {
         image: &Image,
         previous: Option<HostBuffer>,
         gpu: Option<&crate::gpu::Renderer>,
+        wait_for_writes: bool,
     ) -> io::Result<Copy> {
         self.prepare_with(|| Self::open(gpu.map(|g| g.core.device().clone())))?;
 
@@ -141,14 +143,17 @@ impl Copier {
 
         let result = crate::gpu::lost::check(crate::gpu::lost::Point::Copy).and_then(|_| {
             device.copy_dmabuf_reusing(
-                ImageSize {
-                    width: image.width as u32,
-                    height: image.height as u32,
+                DmabufSource {
+                    size: ImageSize {
+                        width: image.width as u32,
+                        height: image.height as u32,
+                    },
+                    format: format(image.format),
+                    modifier: image.modifier,
+                    planes: &planes[..1 + image.metadata.len()],
                 },
-                format(image.format),
-                image.modifier,
-                &planes[..1 + image.metadata.len()],
                 previous,
+                wait_for_writes,
             )
         });
 

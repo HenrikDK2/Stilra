@@ -63,6 +63,11 @@ impl State {
         }
     }
 
+    /// When the client fences the last GPU frame waited on signalled, if any.
+    pub(crate) fn gpu_client_wait(&self) -> Option<u64> {
+        self.render.gpu.as_ref()?.core.capture.client_wait_ns
+    }
+
     pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
         let sequence = self.seq;
 

@@ -189,6 +189,7 @@ impl Uploads<'_> {
         let mut list = list.into_iter();
         let mut parts = Vec::new();
         let mut copies = Vec::new();
+        let mut placed = Vec::new();
         let mut fragmented = false;
         while let Some(pending) = list.next() {
             let area = pending.area;
@@ -208,6 +209,17 @@ impl Uploads<'_> {
                 }
                 regions::Regions::Fragmented => &whole,
             };
+            let regions = if texture.windowed() {
+                placed.clear();
+                placed.extend(regions.iter().filter_map(|&copy| texture.place(copy)));
+                placed.as_slice()
+            } else {
+                regions
+            };
+            if regions.is_empty() {
+                canvas.commits.recycle_for(id, pending.staging);
+                continue;
+            }
 
             canvas.before_upload();
             if fragmented {

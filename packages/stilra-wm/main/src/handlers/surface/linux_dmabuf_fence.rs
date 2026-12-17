@@ -1,3 +1,5 @@
+#[path = "linux_dmabuf_fence/acquire.rs"]
+mod acquire;
 #[path = "linux_dmabuf_fence/coalesce.rs"]
 mod coalesce;
 #[path = "linux_dmabuf_fence/fallback.rs"]
@@ -6,6 +8,10 @@ mod fallback;
 mod ready;
 
 use super::{Image, commit::Commit};
+pub(crate) use acquire::gate_passed;
+#[cfg(test)]
+use acquire::set_export_supported;
+use acquire::{delayed_acquire, fence_timeout, pending_acquire};
 
 use crate::handlers::linux_drm_syncobj::{Acquire, FenceWaiter, ShownAcquire};
 use crate::state::State;
@@ -23,11 +29,16 @@ use stilra_sys::event::{Poll, Timer};
 use stilra_sys_vulkan::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
 
+/// Fenced GPU commits one client may keep queued across its surfaces.
+const FENCED_PER_CLIENT: usize = 128;
+
 #[derive(Default)]
 pub(crate) struct Pending {
     pub(super) queue: VecDeque<Commit>,
     pub(super) fallback: fallback::Fallback,
     pub(super) retain_pixels: bool,
+    /// The shown buffer's write fence timed out: nothing waits on its implicit fence.
+    pub(crate) writes_dropped: bool,
     pub(crate) active_copy: Option<Copy>,
     /// `active_copy` imports the current buffer after it left a plane
     /// (`State::import_lease`); later commits queue behind it.
@@ -68,12 +79,10 @@ impl State {
         };
 
         let surface = &mut self.surfaces[index];
-        let timing = surface.timing.constraint(surface.sub.is_some());
-        let timing_blocked = tree.is_some()
-            || timing
-                .deadline(&surface.timing, surface.rect.is_some())
-                .is_some();
-        let plain = tree.is_none() && !timing.wait && timing.at.is_none();
+        // opt-switch: owner=lead since=2026-12-16
+        let gpu_fence = stilra_sys::opt!("gpu-implicit-fence");
+        let gpu_buffer = is_gpu_buffer(surface);
+        let (timing_blocked, plain) = timing_state(surface, tree.is_some());
 
         let acquire = if timing_blocked {
             acquire
@@ -100,23 +109,16 @@ impl State {
 
         // Vulkan samples a GPU buffer in place when the commit applies now: it waits on
         // a pending acquire fence itself.
-        let gpu_reader =
-            idle && gpu_image.is_none() && image.is_some_and(|image| image.map.is_none());
+        // With `gpu-implicit-fence` the commit waits for the fence instead, so the output
+        // submit never waits on a client's unfinished GPU work.
+        let gpu_reader = idle
+            && gpu_image.is_none()
+            && image.is_some_and(|image| image.map.is_none())
+            && !gpu_fence;
         let (fence, shown) = pending_acquire(acquire, image, &self.dma_poll, gpu_reader);
 
-        let fence = match fence.and_then(|fence| {
-            if stilra_trace::profile::enabled()
-                && self.fake_kms_clock
-                && fence.is_none()
-                && surface.mapped
-                && surface.pending.as_set().is_some()
-                && acquire_delay()
-            {
-                test_acquire(&self.dma_poll).map(Some)
-            } else {
-                Ok(fence)
-            }
-        }) {
+        let fenceable = surface.mapped && surface.pending.as_set().is_some();
+        let fence = match delayed_acquire(fence, self.fake_kms_clock && fenceable, &self.dma_poll) {
             Ok(fence) => fence,
             Err(_) => {
                 surface
@@ -135,31 +137,27 @@ impl State {
         // starts once the point signaled.
         let explicit = !matches!(shown, ShownAcquire::Implicit);
         let explicit_wait = explicit && fence.is_some();
-        let needs_copy = gpu_image.is_some() && (!idle || explicit_wait);
+        // The copy starts once the fence signaled or timed out: its submit shares the
+        // renderer's queue, and a stuck producer fence would stall every later frame.
+        let needs_copy = gpu_image.is_some() && (!idle || fence.is_some());
 
         if idle {
             if let Some(image) = gpu_image {
                 // Pixels behind a plane lease were never imported.
-                surface.dma.retain_pixels = surface.mapped
-                    && !surface.dma.placeholder()
-                    && surface.held.is_none()
-                    && surface.next_color() == *surface.current_color()
-                    && !crate::gpu::dmabuf::samples_current(&self.render.gpu, surface)
-                    && surface.damage.is_empty()
-                    && (surface.image_w, surface.image_h)
-                        == (image.width.min(self.w), image.height.min(self.h))
-                    && surface.pending.as_set() == surface.dma.current.as_ref();
+                surface.dma.retain_pixels =
+                    retains_pixels(surface, &self.render.gpu, image, (self.w, self.h));
                 if surface.dma.retain_pixels {
                     surface.show_acquire(shown);
                     return false;
                 }
 
-                if !explicit_wait {
+                if fence.is_none() {
                     surface.dma.active_copy = self.render.copier.start(
                         image,
                         surface.dma.spare.take(),
                         &self.dma_poll,
                         self.render.gpu.as_ref(),
+                        !gate_passed(),
                     );
                 }
             }
@@ -171,16 +169,27 @@ impl State {
         }
 
         if explicit_wait {
-            let id = surface.id.into();
-            self.trace
-                .push(crate::trace::Event::Number("syncobj-wait", id));
+            let event = crate::trace::Event::Number("syncobj-wait", surface.id.into());
+            self.trace.push(event);
         }
 
         let mut commit = Commit::snapshot(surface, callbacks, fence, needs_copy, explicit);
+        commit.fence_timeout = commit
+            .fence
+            .as_ref()
+            .filter(|_| gpu_buffer && gpu_fence)
+            .and_then(|_| fence_timeout(&self.dma_poll));
         commit.tree = tree.cloned();
         commit.shm_copy = shm_copy;
         commit.timing_blocked |= tree.is_some();
+        let fenced = commit.fence_timeout.is_some();
         commit.enqueue(surface, &mut self.commit_scheduler);
+
+        if fenced && self.fenced_commits(index) > FENCED_PER_CLIENT {
+            self.surfaces[index]
+                .obj
+                .post_error(0u32, "too many fenced commits");
+        }
 
         true
     }
@@ -192,6 +201,15 @@ impl State {
         let unsubmitted = matches!(acquire, Acquire::Unsubmitted(_));
 
         if unsubmitted || !self.latch_for_scanout(index) {
+            return Some(acquire);
+        }
+
+        // A pending fence queues the commit instead: KMS would wait for it with no
+        // timeout, and a stuck fence stalls the plane.
+        // opt-switch: owner=lead since=2026-12-16
+        let gpu_fence = stilra_sys::opt!("gpu-implicit-fence");
+
+        if gpu_fence && self.latch_fence_pending(index, &acquire) {
             return Some(acquire);
         }
 
@@ -238,61 +256,6 @@ impl State {
 
         latch
     }
-}
-
-/// Test switch `WM_TEST_FRAME_PROFILE_DELAY=acquire`: fake-KMS profiles delay the acquire.
-fn acquire_delay() -> bool {
-    stilra_sys::test_var!("WM_TEST_FRAME_PROFILE_DELAY").is_some_and(|v| v == "acquire")
-}
-
-// Use a pollable timer for the fake KMS fixture. The real deferred-commit queue
-// sees the same readiness transitions as it would with a sync file.
-fn test_acquire(poll: &Poll) -> io::Result<OwnedFd> {
-    let timer = Timer::new()?;
-    let fd = timer.as_fd().try_clone_to_owned()?;
-    poll.watch(fd.as_fd(), TOKEN)?;
-    timer.set(20_000_000)?;
-
-    Ok(fd)
-}
-
-/// The implicit write fence of a CPU-readable dma-buf, watched by `poll`, or `None`
-/// once its rendering finished.
-fn pending_acquire(
-    acquire: Acquire,
-    image: Option<&Image>,
-    poll: &Poll,
-    gpu_reader: bool,
-) -> (io::Result<Option<OwnedFd>>, ShownAcquire<OwnedFd>) {
-    let waiter = if gpu_reader {
-        FenceWaiter::Reader
-    } else {
-        FenceWaiter::Compositor
-    };
-
-    match acquire.wait(waiter, poll) {
-        Ok(Some(explicit)) => (Ok(explicit.wait), explicit.shown),
-        Ok(None) => (implicit_fence(image, poll), ShownAcquire::Implicit),
-        Err(error) => (Err(error), ShownAcquire::Implicit),
-    }
-}
-
-fn implicit_fence(
-    image: Option<&Image>,
-    poll: &stilra_sys::event::Poll,
-) -> io::Result<Option<OwnedFd>> {
-    let Some(image) = image.filter(|image| image.map.is_some()) else {
-        return Ok(None);
-    };
-
-    let fd = export_sync_file(image.fd.as_fd(), Access::Read)?;
-
-    if sync_file_ready(fd.as_fd())? {
-        return Ok(None);
-    }
-
-    poll.watch(fd.as_fd(), TOKEN)?;
-    Ok(Some(fd))
 }
 
 impl Pending {
@@ -374,4 +337,42 @@ impl Pending {
             }
         }
     }
+}
+
+/// Whether the pixels behind a plane lease stay: the surface and its image are unchanged.
+fn retains_pixels(
+    surface: &crate::state::Surface,
+    gpu: &Option<crate::gpu::Renderer>,
+    image: &Image,
+    (w, h): (i32, i32),
+) -> bool {
+    surface.mapped
+        && !surface.dma.placeholder()
+        && surface.held.is_none()
+        && surface.next_color() == *surface.current_color()
+        && !crate::gpu::dmabuf::samples_current(gpu, surface)
+        && surface.damage.is_empty()
+        && (surface.image_w, surface.image_h) == (image.width.min(w), image.height.min(h))
+        && surface.pending.as_set() == surface.dma.current.as_ref()
+}
+
+/// Whether the surface's timing holds the commit back (or a subsurface tree does), and
+/// whether the commit is plain: no tree, no timing wait.
+fn timing_state(surface: &crate::state::Surface, tree: bool) -> (bool, bool) {
+    let timing = surface.timing.constraint(surface.sub.is_some());
+    let blocked = tree
+        || timing
+            .deadline(&surface.timing, surface.rect.is_some())
+            .is_some();
+
+    (blocked, !tree && !timing.wait && timing.at.is_none())
+}
+
+/// Whether the surface's pending buffer is a GPU dma-buf (no CPU mapping).
+fn is_gpu_buffer(surface: &crate::state::Surface) -> bool {
+    surface
+        .pending
+        .as_set()
+        .and_then(|buffer| buffer.data::<Image>())
+        .is_some_and(|image| image.map.is_none())
 }

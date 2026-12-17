@@ -122,7 +122,8 @@ fn play(input: &mut Input, workspace: usize, workspaces: usize, round: usize) ->
 fn default_mixed_actions_and_rapid_reversals_fit_eighteen_seconds_of_pacing() {
     // Leave the rest of the minute for launch, input roundtrips, shell checks,
     // trials, idle and reporting. Never truncate a slow run to meet that target.
-    let options = super::parse(&[".".into()]).unwrap();
+    // No host: the pacing budget is for the full mix, not one sized down to this machine.
+    let options = super::parse_on(&[".".into()], None).unwrap();
     let [(_, settle), (_, idle)] = no_input(options.rounds);
     assert!(
         settle > 1600 + 150,

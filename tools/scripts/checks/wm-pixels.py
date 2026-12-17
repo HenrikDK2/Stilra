@@ -176,6 +176,9 @@ def verify(output):
             run(folder)
         except (OSError, ValueError) as error:
             failures.append(f"{folder.name}: {error}")
+            # A failed run leaves no trustworthy case folders; per-case
+            # "missing case directory" lines would only bury the real cause.
+            continue
         extras = {path.name for path in folder.iterdir()} - CASES
         if extras:
             failures.append(f"{folder.name}: unexpected entries {sorted(extras)}")

@@ -4,7 +4,7 @@ use super::{
     visit_lanes, with_local,
 };
 
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use stilra_sys::time::monotonic_ns;
 
 /// A recording whose expensive half (copying the shared lanes and sorting) is still to run.
@@ -13,6 +13,7 @@ use stilra_sys::time::monotonic_ns;
 /// thread and yields exactly the [`Snapshot`] the direct calls would have returned.
 pub struct Pending {
     state: PendingState,
+    _reader: ReadsRings,
     dropped: usize,
     overwritten: usize,
 }
@@ -117,6 +118,13 @@ impl Pending {
                         == (b.timestamp_ns, b.thread, b.name, b.args, b.duration_ns)
                 });
 
+                // opt-switch: owner=lead since=2026-12-16
+                if stilra_sys::opt!("profile-dump-trim") {
+                    // `into_boxed_slice` may move; free the slack the merge left behind.
+                    samples.shrink_to_fit();
+                    stilra_sys::memory::release_unused_heap();
+                }
+
                 Snapshot {
                     samples: std::sync::Arc::new(samples.into_boxed_slice()),
                     dropped: self.dropped,
@@ -126,6 +134,40 @@ impl Pending {
                     copy_ns: copy_ns.saturating_add(monotonic_ns().saturating_sub(begun)),
                 }
             }
+        }
+    }
+}
+
+/// Dumps that may still read the shared lanes; they must outlive a stop.
+static READERS: AtomicUsize = AtomicUsize::new(0);
+
+struct ReadsRings(bool);
+
+impl ReadsRings {
+    fn new() -> Self {
+        READERS.fetch_add(1, Relaxed);
+        Self(true)
+    }
+}
+
+impl Drop for ReadsRings {
+    fn drop(&mut self) {
+        if self.0
+            && READERS.fetch_sub(1, Relaxed) == 1
+            && let Ok(_control) = CONTROL.try_lock()
+            && !enabled()
+        {
+            release_rings();
+        }
+    }
+}
+
+/// After a stop with no dump pending the snapshot owns the samples: unmap the shared lanes.
+pub(super) fn release_rings() {
+    // opt-switch: owner=lead since=2026-12-16
+    if stilra_sys::opt!("profile-lane-mmap") && READERS.load(Relaxed) == 0 {
+        for ring in RINGS.get().into_iter().flatten() {
+            ring.samples.lock().unwrap().clear();
         }
     }
 }
@@ -157,7 +199,7 @@ fn take_private(lanes: &mut [Lane], window: std::ops::Range<u64>) -> Vec<Sample>
     let mut samples = Vec::new();
 
     for lane in lanes {
-        let mut events = std::mem::take(&mut lane.samples);
+        let mut events = lane.samples.take_vec();
         if samples.is_empty() {
             samples = events;
         } else {
@@ -192,11 +234,11 @@ fn copy_private(lanes: &[Lane], window: &std::ops::Range<u64>, defer_filter: boo
 
     for lane in lanes {
         if defer_filter {
-            runs.push(lane.samples.as_slice());
+            runs.push(&*lane.samples);
             continue;
         }
 
-        let mut tail = lane.samples.as_slice();
+        let mut tail = &*lane.samples;
         while let Some(start) = tail
             .iter()
             .position(|sample| window.contains(&sample.timestamp_ns))
@@ -245,6 +287,7 @@ pub(super) fn collect_local(started_ns: u64, defer_filter: bool) -> Pending {
     visit_lanes(|lane| overwritten = overwritten.saturating_add(lane.overwritten));
 
     Pending {
+        _reader: ReadsRings::new(),
         state: PendingState::Live {
             samples,
             unfiltered,
@@ -274,6 +317,7 @@ fn deferred(cutoff: u64) -> Pending {
         collect_local(cutoff.max(control.started_ns), cutoff <= control.started_ns)
     } else {
         Pending {
+            _reader: ReadsRings(false),
             dropped: control.snapshot.dropped,
             overwritten: control.snapshot.overwritten,
             state: PendingState::Stopped {

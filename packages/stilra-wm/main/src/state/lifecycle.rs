@@ -1,4 +1,5 @@
 mod cleanup;
+pub(crate) mod quiet;
 
 use super::*;
 

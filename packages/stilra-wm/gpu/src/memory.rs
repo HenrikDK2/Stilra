@@ -46,7 +46,33 @@ impl Renderer {
             );
         }
 
-        for heap in self.canvas.heap_memory() {
+        let tagged = stilra_sys_vulkan::vk::tagged_memory();
+        let total: usize = tagged.iter().map(|entry| entry.1).sum();
+        for (category, bytes) in tagged {
+            memory(
+                tagged_name(category),
+                "vulkan_allocation",
+                ("tagged", category as u32),
+                bytes,
+                (0, 0),
+                true,
+            );
+        }
+
+        // The largest heap is VRAM on discrete and integrated GPUs; its remainder is driver or untagged.
+        let heaps: Vec<_> = self.canvas.heap_memory().collect();
+        if let Some(top) = heaps.iter().max_by_key(|heap| heap.usage) {
+            memory(
+                "memory:Vulkan driver/untagged",
+                "driver_estimate",
+                ("tagged", u32::MAX),
+                (top.usage as usize).saturating_sub(total),
+                (0, 0),
+                true,
+            );
+        }
+
+        for heap in heaps {
             memory(
                 "memory:Vulkan heap usage",
                 "driver_estimate",
@@ -152,5 +178,18 @@ fn allocation_details(
         ),
     ] {
         memory(name, "capacity", ("process", 0), value, size, false);
+    }
+}
+
+fn tagged_name(category: stilra_sys_vulkan::vk::Category) -> &'static str {
+    use stilra_sys_vulkan::vk::Category::*;
+    match category {
+        Scanout => "memory:Vulkan tagged scanout",
+        ClientImport => "memory:Vulkan tagged client import",
+        ShmUpload => "memory:Vulkan tagged shm upload",
+        RenderTargets => "memory:Vulkan tagged render targets",
+        Staging => "memory:Vulkan tagged staging",
+        Cursor => "memory:Vulkan tagged cursor",
+        Other => "memory:Vulkan tagged other",
     }
 }

@@ -130,6 +130,10 @@ impl State {
                 (image.width, image.height)
             });
         let mask = self.lazy_commit_gate(index, buffer, (buffer.w, buffer.h));
+        // Off-thread copies keep only changed rows; a downscale needs their margin.
+        if surface.scaling.downscale.active {
+            return false;
+        }
 
         let size = if (buffer.w, buffer.h) == image {
             gate::SIZE
@@ -308,6 +312,11 @@ impl State {
             surface.damage.clear();
             bands.iter().for_each(|band| surface.damage.add(*band));
             damages = bands;
+            // The downscale pass needs the texels around each changed row.
+            if surface.scaling.downscale.active {
+                surface.widen_downscale_damage(bounds);
+                damages = surface.damage.iter().collect();
+            }
         }
 
         let mut copy = surface.commit_copy_span(bounds, 0);

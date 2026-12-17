@@ -3,11 +3,22 @@
 //! adds an all-off center run, and every run passes `--opt MASK` to `bench-stress`.
 //! `stress-batch --analyze RESULTS_DIR` redoes the report of a finished batch.
 
+mod adaptive;
 mod alias;
 mod analyze;
+mod batch;
+mod cause;
+mod cells;
 mod design;
+mod failures;
 mod foldover;
+mod metrics;
+mod pair;
+mod preflight;
+mod refine;
 mod report;
+mod stats;
+mod tier;
 
 use crate::common::json::Json;
 use crate::common::{Result, finish};
@@ -16,7 +27,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, ExitCode, Stdio};
 
-const USAGE: &str = "usage: stilra-bench stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|cpu-per-frame|cpu-per-commit|instructions] [--lane NAME] [--seed N] [-- STRESS_ARGS...] | --analyze RESULTS_DIR [--metric M]";
+const USAGE: &str = "usage: stilra-bench stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--target-se PCT] [--max-runs N] [--max-minutes M] [--metric cpu-s|cpu-per-frame|cpu-per-commit|instructions] [--lane NAME] [--seed N] [--no-preflight] [-- STRESS_ARGS...] | --analyze RESULTS_DIR [--metric M]";
 
 struct Options {
     reference: String,
@@ -27,6 +38,10 @@ struct Options {
     lane: String,
     seed: u64,
     auto_foldover: bool,
+    preflight: bool,
+    target_se: f64,
+    max_runs: usize,
+    max_minutes: f64,
     stress_args: Vec<String>,
 }
 
@@ -40,6 +55,10 @@ fn parse(args: &[String]) -> Result<Options> {
         lane: "batch".into(),
         seed: 1,
         auto_foldover: false,
+        preflight: true,
+        target_se: 3.0,
+        max_runs: 64,
+        max_minutes: 90.0,
         stress_args: Vec::new(),
     };
     let mut rest = args.iter();
@@ -70,11 +89,19 @@ fn parse(args: &[String]) -> Result<Options> {
             }
             "--metric" => {
                 o.metric = value()?;
-                if !report::PRIMARY.iter().any(|(m, ..)| *m == o.metric) {
+                if !metrics::PRIMARY.iter().any(|(m, ..)| *m == o.metric) {
                     return Err(format!("unknown metric {:?}\n{USAGE}", o.metric));
                 }
             }
             "--auto-foldover" => o.auto_foldover = true,
+            "--no-preflight" => o.preflight = false,
+            "--target-se" => {
+                o.target_se = value()?.parse().ok().filter(|n| *n >= 0.0).ok_or(USAGE)?;
+            }
+            "--max-runs" => o.max_runs = value()?.parse().map_err(|_| USAGE)?,
+            "--max-minutes" => {
+                o.max_minutes = value()?.parse().ok().filter(|n| *n > 0.0).ok_or(USAGE)?;
+            }
             "--lane" => o.lane = value()?,
             "--seed" => o.seed = value()?.parse().map_err(|_| USAGE)?,
             "--" => {
@@ -91,6 +118,18 @@ fn parse(args: &[String]) -> Result<Options> {
     if o.stress_args.iter().any(|a| a == "--opt" || a == "--out") {
         return Err("the batch owns --opt and --out".into());
     }
+    let args = &o.stress_args;
+    let probe_only = args.iter().any(|a| {
+        matches!(
+            a.as_str(),
+            "--desktop-only" | "--focus-only" | "--hidden-workspace"
+        )
+    }) || args
+        .windows(2)
+        .any(|w| w[0] == "--only" && matches!(w[1].as_str(), "desktop" | "focus"));
+    if probe_only {
+        return Err("desktop, focus and hidden-workspace runs write only a coverage table: no CPU, lag, PSS or switch hits; use a mixed workload such as `-- --quick` or `--only panel`".into());
+    }
     Ok(o)
 }
 
@@ -104,15 +143,7 @@ fn design_json(options: &Options, runs: &[design::Run]) -> Json {
         Kind::Foldover => "foldover",
         Kind::Ofat => "ofat",
     };
-    let rows = runs.iter().map(|r| {
-        Json::Obj(vec![
-            ("center".into(), Json::Bool(r.center)),
-            (
-                "on".into(),
-                Json::Arr(r.on.iter().map(|v| Json::Bool(*v)).collect()),
-            ),
-        ])
-    });
+    let rows = runs.iter().map(design::run_json);
     Json::Obj(vec![
         ("design".into(), Json::Str(kind.into())),
         ("seed".into(), Json::Num(options.seed as f64)),
@@ -136,8 +167,12 @@ fn run_inner(args: &[String]) -> Result<()> {
     let rows = design::build(o.kind, o.names.len(), 1, o.seed)?.len() - 1;
     let waves = o.waves.unwrap_or_else(|| 16_usize.div_ceil(rows).max(1));
     let runs = design::build(o.kind, o.names.len(), waves, o.seed)?;
+    if o.preflight {
+        preflight(&o)?;
+    }
     println!("stress-batch: {} runs on lane {}", runs.len(), o.lane);
     let (dir, mut status) = execute(&o, &runs)?;
+    let mut used = runs.len();
     fs::write(dir.join("design.json"), design_json(&o, &runs).write())
         .map_err(|e| e.to_string())?;
     if o.auto_foldover && o.kind == Kind::Pb && status.success() {
@@ -152,8 +187,12 @@ fn run_inner(args: &[String]) -> Result<()> {
             let mirror = foldover::rows(&runs, o.seed);
             let (extra, second) = execute(&o, &mirror)?;
             foldover::merge(&dir, &extra, &mirror, runs.len())?;
+            used += mirror.len();
             status = second;
         }
+    }
+    if o.target_se > 0.0 && status.success() {
+        status = refine::run(&o, &dir, used)?;
     }
     report::write(&dir, None)?;
     if status.success() {
@@ -165,20 +204,15 @@ fn run_inner(args: &[String]) -> Result<()> {
     }
 }
 
-/// Run `runs` through `bench-stress-ref`; the results directory and the exit status.
-fn execute(
+/// Run the workloads through `bench-stress-ref`; the results directory and the exit status.
+fn launch(
     options: &Options,
-    runs: &[design::Run],
+    workloads: Vec<Vec<String>>,
 ) -> Result<(std::path::PathBuf, std::process::ExitStatus)> {
-    let workloads = runs.iter().map(|r| {
-        let mut a = vec!["--opt".to_owned(), design::mask(&options.names, r)];
-        a.extend(options.stress_args.iter().cloned());
-        a
-    });
     let scratch = std::path::Path::new(".target/stress-batch");
     fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
     let file = scratch.join(format!("workloads-{}.json", std::process::id()));
-    let text = Json::Arr(workloads.map(strings).collect()).write();
+    let text = Json::Arr(workloads.into_iter().map(strings).collect()).write();
     fs::write(&file, text).map_err(|e| e.to_string())?;
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
         .args([
@@ -210,6 +244,28 @@ fn execute(
     let _ = fs::remove_file(&file);
     let dir = results.ok_or("bench-stress-ref reported no results directory")?;
     Ok((dir.into(), status))
+}
+
+/// Run `runs` through `bench-stress-ref`.
+fn execute(
+    options: &Options,
+    runs: &[design::Run],
+) -> Result<(std::path::PathBuf, std::process::ExitStatus)> {
+    let workloads = runs.iter().map(|r| {
+        let mut a = vec!["--opt".to_owned(), design::mask(&options.names, r)];
+        a.extend(options.stress_args.iter().cloned());
+        a
+    });
+    launch(options, workloads.collect())
+}
+
+/// One quick run with every switch on: stop with a single reason before the batch spends its budget.
+fn preflight(options: &Options) -> Result<()> {
+    println!("stress-batch: preflight (build, counters, one quick run)");
+    let quick = ["--opt", "all", "--quick"].map(str::to_owned).to_vec();
+    let (dir, status) = launch(options, vec![quick])?;
+    let found = preflight::inspect(&dir.join("run-001"), status.success());
+    preflight::verdict(&found).inspect(|()| println!("stress-batch: preflight passed"))
 }
 
 pub fn run(args: &[String]) -> ExitCode {

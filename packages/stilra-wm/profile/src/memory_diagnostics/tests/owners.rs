@@ -112,6 +112,25 @@ fn renderer_texture_rows_are_not_current_surface_observations() {
 }
 
 #[test]
+fn owner_parser_accepts_every_owner_kind_the_wm_emits() {
+    let point = checkpoint(10, 1);
+    for kind in [
+        "process",
+        "surface",
+        "capture_stream",
+        "vulkan_heap",
+        "tagged",
+        "effect_cache",
+        "renderer_texture",
+    ] {
+        let mut row = gauge(1);
+        row.set("owner_kind", kind);
+        let parsed = owner_input::parse(&raw(10, 1, vec![row], true), 1, &point, &capture());
+        assert!(parsed.is_ok(), "{kind}");
+    }
+}
+
+#[test]
 fn owner_parser_rejects_unknown_duplicate_malformed_and_oversized_rows() {
     let point = checkpoint(10, 1);
     let read = |rows| owner_input::parse(&raw(10, 1, rows, true), 1, &point, &capture());

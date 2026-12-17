@@ -16,7 +16,7 @@ words are size measures, not model token counts.
 
 Choose precise source paths. Directory selectors include descendant routes and
 can pull in large reference tables. Add `--area ui` for visual or interaction
-work and `--area performance` for optimization; recompute whenever scope changes. Use `just layout WORD`, `just ctx` and
+work and `--area performance` for optimization; recompute whenever scope changes. Use `just layout WORD`, `just ctx` (`show NAME` is the definition lookup, `impact NAME` the callers) and
 `just section FILE HEADING` for further retrieval instead of following every link.
 
 Exact source routes add owning guides without replacing directory guidance;

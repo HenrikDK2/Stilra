@@ -9,6 +9,11 @@ pub(super) struct Tag {
 }
 
 impl Tag {
+    pub(super) const EMPTY: Self = Self {
+        bytes: [0; 24],
+        len: 0,
+    };
+
     pub(super) fn new(text: &[u8]) -> Self {
         let len = text.len().min(24);
         let mut bytes = [0; 24];

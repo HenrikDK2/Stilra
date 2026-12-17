@@ -72,6 +72,15 @@ impl State {
     }
 
     pub(crate) fn refresh_virtual_input(&mut self, reason: Refresh) {
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("wm-cleanup-skip-empty")
+            && self.seat.handlers.ownership.keys.is_empty()
+            && self.seat.handlers.ownership.buttons.is_empty()
+            && self.seat.handlers.virtual_input.modifiers.is_none()
+            && self.seat.handlers.virtual_input.keymap.is_none()
+        {
+            return;
+        }
         let seen = self.idle.input_seen;
         self.retire_sources(0, |source| source.expires(reason));
         let mut held = std::mem::take(&mut self.seat.handlers.virtual_input);

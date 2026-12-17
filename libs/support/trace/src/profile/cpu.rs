@@ -32,12 +32,26 @@ const MAX_STACKS: usize = 30_000;
 /// Poll timeout: how stale the covered thread set may get while nothing burns CPU.
 const REFRESH_MS: i32 = 10_000;
 
+/// Set in `Row::tid_kernel` for a sample taken in kernel mode; thread ids are far below it.
+const KERNEL_BIT: u32 = 1 << 31;
+
 #[derive(Clone, Copy)]
 struct Row {
     time_ns: u64,
-    tid: u32,
+    /// Thread id, with `KERNEL_BIT` for kernel-mode samples (keeps the row at 24 bytes).
+    tid_kernel: u32,
     stack: u32,
     source: u64,
+}
+
+impl Row {
+    fn tid(self) -> u32 {
+        self.tid_kernel & !KERNEL_BIT
+    }
+
+    fn kernel(self) -> bool {
+        self.tid_kernel & KERNEL_BIT != 0
+    }
 }
 
 #[derive(Default)]
@@ -49,6 +63,9 @@ struct Store {
     dropped_rows: u64,
     lost: u64,
     uncovered: u32,
+    /// Whether kernel-mode samples are recorded; `None` before a sampler opens.
+    kernel_included: Option<bool>,
+    kernel_rows: u64,
     hz: u64,
     started_ns: u64,
 }
@@ -120,6 +137,13 @@ pub fn stop() {
     let _ = running.handle.join();
 }
 
+/// Whether kernel-mode samples are recorded (`None` before sampling starts) and how many were taken.
+pub fn kernel_samples() -> (Option<bool>, u64) {
+    STORE.lock().unwrap().as_ref().map_or((None, 0), |store| {
+        (store.kernel_included, store.kernel_rows)
+    })
+}
+
 /// Move samples the kernel has queued into the store, waiting briefly for the drain thread.
 pub fn flush() {
     let guard = RUNNING.lock().unwrap();
@@ -172,6 +196,10 @@ fn run(hz: u64, wake: &EventFd) {
         0,
         sampler.uncovered(),
     );
+
+    if let Some(store) = STORE.lock().unwrap().as_mut() {
+        store.kernel_included = Some(sampler.kernel_included());
+    }
 
     loop {
         sampler.wait(wake.as_fd().as_raw_fd(), REFRESH_MS);
@@ -241,9 +269,10 @@ fn absorb(batch: &mut Vec<stilra_sys_profiling::perf::CpuSample>, lost: u64, unc
             store.dropped_rows += half as u64;
         }
 
+        store.kernel_rows += u64::from(sample.kernel);
         store.rows.push(Row {
             time_ns: sample.time_ns,
-            tid: sample.tid,
+            tid_kernel: sample.tid | if sample.kernel { KERNEL_BIT } else { 0 },
             stack,
             source,
         });

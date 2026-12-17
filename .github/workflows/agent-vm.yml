@@ -2,7 +2,7 @@ name: Agent VM
 on:
   workflow_dispatch:
   push:
-    branches: [WIP, agent-vm, 'agent-vm-*']
+    branches: [staging]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}

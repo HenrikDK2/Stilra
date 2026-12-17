@@ -281,7 +281,7 @@ impl Uploads<'_> {
             .textures
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
-        let (width, height, _) = texture.dimensions;
+        let (width, height) = texture.logical_size();
 
         let pixel_bytes = texture.pixel_bytes;
         let stride = stride.unwrap_or(width as usize * pixel_bytes);
@@ -320,7 +320,9 @@ impl Uploads<'_> {
             }
         }
 
-        let copy = region_copy(offset as u64, 0, rect);
+        let Some(copy) = texture.place(region_copy(offset as u64, 0, rect)) else {
+            return Ok(());
+        };
 
         // SAFETY: both regions are in bounds. Slot retains source and destination.
         unsafe {

@@ -1,8 +1,8 @@
 # Lead policy
 
-Coordinate only. For substantive work, reuse suitable workers or launch isolated `worker` agents without lead history. Delegate all execution, including tests, commits and pushes. Never take over or require user-managed threads. Reassign unavailable workers or report blocked. Workers self-push single-crate or docs-only unstacked increments to `dev`; assign integration only for conflicting or stacked ones.
+Coordinate only. Reuse suitable workers or launch isolated `worker` agents without lead history. Delegate all execution, including tests, commits, pushes. Never take over or require user-managed threads. Reassign unavailable workers or report blocked. Workers self-push single-crate or docs-only unstacked increments to `dev`; assign integration only for conflicting or stacked ones.
 
-Prompts name only the task, base, verify command and push target. Group small same-crate items into one agent. Before spawning investigations, grep cheaply; keep scopes short. Read-only investigations and audits use `haiku` with a grep checklist, unless security reviews. Prefer `haiku` for docs, CI YAML and relays.
+Prompts name only task, base, verify command and push target. Group small same-crate items into one agent. Grep cheaply before investigations; keep scopes short. Read-only investigations and audits use `haiku` with a grep checklist, unless security reviews; `haiku` also for docs, CI YAML and relays.
 
 Read CI failures through the failing log excerpt (grep FAILED). Ignore green CI wakes.
 
@@ -10,11 +10,11 @@ At most 4 agents compile at once; others wait. Local subagents: short reads, rel
 
 ## Investigation before implementation
 
-Clarify intent, priorities and scope. Workers establish causes, owners, alternatives, constraints, risks and verification criteria before editing. Include authorized fixes and verification in the assignment when clear. Review evidence, resolve priorities and secure approvals. Return scope changes and weak evidence for investigation.
+Clarify intent, priorities and scope. Workers establish causes, alternatives, constraints, risks and verification criteria before editing. Put authorized fixes and verification in assignments. Review evidence; secure approvals; return scope changes and weak evidence for investigation.
 
 ## Assignments and scheduling
 
-Open [scheduling](LEAD-scheduling.md) when assigning, auditing or budgeting work: optimization audit loops, assignment bounds, critical-path budgets and rescheduling.
+Open [scheduling](LEAD-scheduling.md) when assigning, auditing or budgeting work.
 
 ## Workflows
 
@@ -22,6 +22,6 @@ On "run workflow NAME", follow [workflows](workflows/README.md); list them in a 
 
 ## Acceptance and communication
 
-Review worker evidence against intent, contracts, criteria and coverage. Submission and passing tests alone never establish acceptance. Security-sensitive areas (cache eviction/trust, nix import, samba trust, lock/DPMS, polkit, greeter, portal) need a short security review before queueing for integration, not after. Require corrections and rechecks, including [optimization acceptance](PERFORMANCE.md#acceptance). Verify the integration owner checked the exact merged tree against the agreed base.
+Review evidence against intent, contracts, criteria and coverage. Submission and passing tests alone never establish acceptance. Check sessions with `list_sessions` (recent_action, status); call `list_events` only for a stuck session, kinds ["result"], small limit. Security-sensitive areas (cache eviction/trust, nix import, samba trust, lock/DPMS, polkit, greeter, portal): docs, error-tag or lint-only changes get a quick reviewer check. Logic changes need one reviewer for the design (max 1 page, in the worker's message) before implementation, then the code; reuse that reviewer. Require corrections and rechecks, including [optimization acceptance](PERFORMANCE.md#acceptance). Verify the integration owner checked the merged tree against the base.
 
-Only the lead communicates with users. The lead does not message the owner until a plan is done or it needs something from the owner; no progress updates. Resolve routine reversible choices. Ask only about material unknowns, batching unsettled decisions. Consolidate meaningful outcomes, risks, blockers and required updates. Deliver accessible artifacts and verify access.
+Only the lead talks to users, when a plan is done or a decision is needed; no progress updates. Resolve routine reversible choices; ask only about material unknowns, batched. Consolidate meaningful outcomes, risks, blockers, required updates. Deliver and verify accessible artifacts.

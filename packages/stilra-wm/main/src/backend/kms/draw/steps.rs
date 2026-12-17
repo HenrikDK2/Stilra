@@ -131,7 +131,7 @@ impl Session<'_> {
 
         self.cursor_moved = false;
         state.trace_frame(Some(state.outputs[0].id), state.seq, true);
-        timing::submit(state);
+        timing::submit_composed(state);
         self.pending = Some(state.seq);
         self.shown_gpu = gpu;
 
@@ -168,7 +168,14 @@ impl Session<'_> {
         state.direct_dmabuf = allow && state.planes.is_some();
         state.prepare_present();
         let gpu = self.scan_out(state, software)?;
-        let vulkan = gpu || paint_dumb(&mut self.buffers, self.next, self.cursor, state, software)?;
+        let vulkan = gpu
+            || paint_dumb(
+                &mut self.buffers,
+                self.next,
+                self.cursor,
+                state,
+                (&self.plan, software),
+            )?;
 
         drop(compose);
 

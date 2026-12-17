@@ -11,6 +11,8 @@ use std::ptr::null;
 #[derive(Clone, Copy)]
 pub(super) enum OutputPipeline {
     Color,
+    /// COLOR and ENCODE fused for opaque sources, straight into the code image.
+    ColorPq,
     Encode,
     Sdr,
     IccSdr,
@@ -29,7 +31,7 @@ pub(super) struct HdrPipelines {
     /// Two sampled images for SDR transforms, ICC output or a client over blur.
     pub(super) two_set_layout: Handle,
     pub(super) display_layout: Handle,
-    pipelines: [Cell<Handle>; 9],
+    pipelines: [Cell<Handle>; 10],
 }
 
 impl HdrPipelines {
@@ -73,7 +75,7 @@ impl QuadPipelines {
     /// on the shared device across canvas resizes, target swaps and mode changes.
     pub(super) fn output_pipeline(&self, kind: OutputPipeline) -> Result<Handle> {
         use OutputPipeline::{
-            Color, Display, Encode, Frosted, IccPq, IccSdr, Sdr, Shadow, ShadowPq,
+            Color, ColorPq, Display, Encode, Frosted, IccPq, IccSdr, Sdr, Shadow, ShadowPq,
         };
 
         let slot = &self.hdr.pipelines[kind as usize];
@@ -85,6 +87,7 @@ impl QuadPipelines {
         let (code, pass, layout, blend) = match kind {
             Frosted => (shaders::FROSTED, self.pass, hdr.two_set_layout, true),
             Color => (shaders::COLOR, self.float_pass, self.layout, true),
+            ColorPq => (shaders::COLOR_PQ, hdr.pass, self.layout, false),
             Encode => (shaders::ENCODE, hdr.pass, self.layout, false),
             Sdr => (shaders::SDR, self.pass, hdr.two_set_layout, true),
             IccSdr => (shaders::ICC, self.pass, hdr.two_set_layout, true),

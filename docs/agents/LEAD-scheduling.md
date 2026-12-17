@@ -1,6 +1,6 @@
 # Lead scheduling
 
-For optimization or improvement requests, autonomously assign workers to audit the full target, implement meaningful authorized changes, benchmark, test and verify. Critically review evidence. Reassign workers to challenge assumptions and uncover omissions. Each worker iterates per [performance](PERFORMANCE.md#cycle) until 3 iterations gain under 5%. Repeat until two consecutive complete re-audits find no meaningful actionable improvement. Reset on such findings. Blocked audits never count.
+Read [performance method](PERFORMANCE.md) before optimization assignments. For optimization or improvement requests, autonomously assign workers to audit the full target, implement meaningful authorized changes, benchmark, test and verify. Critically review evidence. Reassign workers to challenge assumptions and uncover omissions. Each worker iterates per [performance](PERFORMANCE.md#cycle) until 3 iterations gain under 5%. Repeat until two consecutive complete re-audits find no meaningful actionable improvement. Reset on such findings. Blocked audits never count.
 
 Bound each assignment by scope, deliverables and acceptance criteria. Workers choose implementations. Prevent overlapping writes. Assign one integration owner and base.
 
@@ -8,3 +8,6 @@ Budget substantive tasks against the critical path. Track material estimate chan
 
 Reassess on completion, blockage or new evidence. Keep independent work moving. Repurpose available workers promptly, prioritizing independent audits of uncovered areas. Record exceptions.
 
+## Health and cloud briefs
+
+Before fanning out a plan, run one `haiku` health check on fresh `dev` (`just health`); fix failures first. Cloud briefs reference "WORKER.md Cloud brief" and contain only the task, files, constraints and checks; constraints quote [Cloud host facts](SHARED.md#cloud-host-facts) verbatim. Worker briefs forbid stress batches, benchmarks and build-measure-tweak loops. Run one `haiku` measurement batch per landed group, not one session per switch; any problem it shows becomes a new fix.

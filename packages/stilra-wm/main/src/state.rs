@@ -14,7 +14,7 @@ mod init;
 pub(crate) mod layers;
 mod lazy;
 mod lazy_leave;
-mod lifecycle;
+pub(crate) mod lifecycle;
 pub use crate::output::outputs::Output;
 mod id_index;
 mod parents;
@@ -22,6 +22,7 @@ pub(crate) use id_index::IdLookups;
 pub(crate) use parents::SurfaceIndex;
 mod pass;
 mod scaled;
+pub(crate) use scaled::Downscale;
 mod shm;
 pub(crate) mod shm_copy;
 mod shm_gpu;
@@ -150,6 +151,7 @@ pub struct State {
     pub(crate) unplugged: Vec<Output>,
     pub wl_outputs: Vec<WlOutput>,
     pub(crate) resource_destroyed: bool,
+    pub(crate) quiet_scan: lifecycle::quiet::QuietScan,
     pub(crate) xdg_outputs: Vec<crate::handlers::output::XdgOutput>,
     /// Output scale; layout and clients use `w`, `h` divided by it.
     pub scale: crate::scale::Scale,

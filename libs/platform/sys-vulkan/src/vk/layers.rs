@@ -168,7 +168,12 @@ impl EffectImage {
             (functions.image_requirements)(device, self.image, &mut requirements);
         }
 
-        self.memory = self.graphics.allocate_memory(requirements, 0, null())?;
+        self.memory = self.graphics.allocate_memory(
+            requirements,
+            0,
+            null(),
+            super::Category::RenderTargets,
+        )?;
         self.allocation_bytes = requirements.size as usize;
 
         let view = ImageViewCreateInfo {
@@ -273,6 +278,7 @@ impl Drop for EffectImage {
             (functions.destroy_framebuffer)(device, self.framebuffer, null());
             (functions.destroy_view)(device, self.view, null());
             (functions.destroy_image)(device, self.image, null());
+            super::alloc_tag::release(self.memory);
             (functions.free_memory)(device, self.memory, null());
         }
     }

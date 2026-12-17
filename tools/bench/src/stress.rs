@@ -24,6 +24,7 @@ mod profile_control;
 mod scene;
 mod services;
 mod shell;
+mod sizing;
 pub mod startup;
 #[cfg(test)]
 mod tests;
@@ -40,6 +41,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+use options::parse_on;
 use options::{Mode, Options, parse};
 
 /// Keyboard stream and pointer injector, with the timed pointer roundtrips.
@@ -184,6 +187,9 @@ pub fn run(args: &[String]) -> ExitCode {
 
 fn body(args: &[String]) -> Result<Duration> {
     let options = parse(args)?;
+    if let Some(note) = &options.sizing {
+        println!("{note}");
+    }
     slot::claim()?;
     if let Some(mask) = &options.opt {
         crate::env::set_opt(mask);

@@ -13,13 +13,17 @@ fn additional_regions_and_engines_are_explicitly_truncated() {
         "drm-total-vram: 100\n",
         "drm-total-gtt: 200\n",
         "drm-total-cpu: 300\n",
+        "drm-total-a: 1\n",
+        "drm-total-b: 2\n",
         "drm-engine-render: 100 ns\n",
         "drm-engine-copy: 200 ns\n",
         "drm-engine-compute: 300 ns\n",
     ));
     assert_eq!(value(&sample, b"vram", 0), Some(100));
     assert_eq!(value(&sample, b"gtt", 0), Some(200));
-    assert_eq!(value(&sample, b"cpu", 0), None);
+    assert_eq!(value(&sample, b"cpu", 0), Some(300));
+    assert_eq!(value(&sample, b"a", 0), Some(1));
+    assert_eq!(value(&sample, b"b", 0), None);
     assert_ne!(sample.flags & REGION_LIMIT, 0);
     assert_ne!(sample.flags & ENGINE_LIMIT, 0);
     let text = encoded(&sample);
@@ -36,7 +40,7 @@ fn overlong_names_are_rejected_instead_of_colliding_after_truncation() {
     ));
     assert_ne!(sample.flags & NAME_LIMIT, 0);
     assert_eq!(value(&sample, b"vram", 0), Some(300));
-    assert!(sample.regions[1].name.as_bytes().is_empty());
+    assert!(sample.regions[1].name.is_empty());
 }
 
 #[test]

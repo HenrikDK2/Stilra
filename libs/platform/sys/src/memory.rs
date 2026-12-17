@@ -259,6 +259,7 @@ impl OutputMemory {
 mod cached_read_tests;
 mod fade;
 mod guarded;
+mod heap;
 mod mapping;
 mod pixels;
 #[cfg(feature = "test-switches")]
@@ -266,6 +267,7 @@ mod portable;
 mod resident;
 mod scatter;
 
+pub use heap::tune_heap;
 pub(crate) use mapping::file_system;
 pub use mapping::{Mapping, mappable_pool_file, take_pool_read};
 use mapping::{map_shared, rectangle_span};

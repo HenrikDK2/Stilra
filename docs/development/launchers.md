@@ -12,7 +12,7 @@ Validation records worktree, inputs, compiler contents and executable identity. 
 
 `dev` serializes generation and sourcing, checks the GC-root profile, and unlocks before caller execution. Named inputs include symlink targets and contents. Failed or cancelled preparation leaves no environment; changed inputs retry once.
 
-`cloud-nix-prep` serializes preparation. Its version 2 manifest records locked GitHub inputs and archive sources from the full recursive derivation graph, including realized sources. Warm reuse validates all recorded paths. Failed queries, mismatched outputs and changing inputs block completion. Recheck legacy stamps.
+`cloud-nix-prep` serializes preparation. Its version 2 manifest records locked GitHub inputs and archive sources from the full recursive derivation graph, including realized sources. Warm reuse validates all recorded paths. Failed queries, mismatched outputs and changing inputs block completion. `dev` runs `shallow-share`, copying a shallow clone's `shallow` file into linked worktree gitdirs; Nix otherwise fails with missing git objects.
 
 ## Native caches and worktrees
 

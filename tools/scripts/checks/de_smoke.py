@@ -95,7 +95,7 @@ def execute(plan, logs):
         "env",
         f"VK_DRIVER_FILES={driver}",
         "CARGO_INCREMENTAL=0",
-        "CARGO_BUILD_JOBS=2",
+        f"CARGO_BUILD_JOBS={os.cpu_count() or 1}",
     ]
     subprocess.run(
         [

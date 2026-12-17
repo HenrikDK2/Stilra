@@ -2,8 +2,7 @@ name: WM pixels
 on:
   workflow_dispatch:
   push:
-    branches: ['wm-pixels-*']
-  pull_request:
+    branches: [staging]
     paths:
       - '.github/workflows/wm-pixels.yml'
       - 'tools/scripts/checks/wm-pixels.py'

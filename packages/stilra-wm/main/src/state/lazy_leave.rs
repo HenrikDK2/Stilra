@@ -33,11 +33,18 @@ impl State {
             cause
         };
         let surface = &self.surfaces[index];
+        // Mid-import, a downscale target matches neither image.
+        if surface.scaling.downscale.active && surface.native_scaled_image().is_none() {
+            self.lose_downscale(index);
+            return;
+        }
         let _read = storage::read(surface, self.seq, cause);
         let id = surface.id;
-        // A native-scaled texture holds the buffer-size image.
+        let downscaled = surface.downscaled();
+        // A native-scaled texture holds the buffer-size image; a downscale target the physical.
         let (width, height) = surface
             .native_scaled_image()
+            .filter(|_| !downscaled)
             .map_or((surface.image_w, surface.image_h), |image| {
                 (image.width, image.height)
             });
@@ -51,7 +58,21 @@ impl State {
         surface.lazy = false;
         surface.forget_row_hashes();
         surface.solid_rows.iter_mut().for_each(|row| *row = None);
-        surface.restore_pixels(pixels);
+        if downscaled {
+            // The physical image becomes the surface's own; the next buffer imports whole.
+            surface.scaling.other = None;
+            surface.scaling.gpu_pixels = None;
+            surface.scaling.downscale.active = false;
+            let rows = if surface.alpha {
+                surface.image_h.max(0) as usize
+            } else {
+                0
+            };
+            surface.solid_rows.resize(rows, None);
+            surface.pixels = pixels;
+        } else {
+            surface.restore_pixels(pixels);
+        }
         storage::backing(surface, storage::Change::Restore);
     }
 
@@ -60,6 +81,10 @@ impl State {
         let surface = &self.surfaces[index];
 
         if !surface.lazy {
+            return;
+        }
+        if surface.scaling.downscale.active {
+            self.lose_downscale(index);
             return;
         }
 

@@ -1,24 +1,28 @@
 # Stress loop
 
-Fast optimization iterations; method in [performance method](PERFORMANCE.md), waiting rules in [long workloads](LONG-WORKLOADS.md).
+[Method](PERFORMANCE.md), [waiting](LONG-WORKLOADS.md).
 
 ## Iterate
 
-- `just stress REF --lane NAME --profile bench-fast -- --quick` builds in a persistent lane: one worktree and `.target` per lane name, rebuilt incrementally. Warm iterations build in about 1 minute; one lane per agent.
-- `just stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|instructions|cpu-per-frame] [--auto-foldover] -- STRESS_ARGS` screens several `opt!` switches at once: a Plackett-Burman design in random order, an all-off center run per wave, at least 16 runs, `--opt MASK` on every run. `batch.md` gives each switch effect ± SE for the metric (default total wm+panel CPU s) plus the lag p95 and PSS veto metrics, with a verdict (gain, regression, neutral, not exercised). Switches in one file can alias: `--auto-foldover` runs the mirror rows when an interaction above noise confounds a main effect, and merges them into `batch.md`.
-- `just stress-batch --analyze DIR` rewrites the report of a finished batch.
+- `just stress REF --lane NAME --profile bench-fast -- --quick` builds in a persistent per-name lane. One lane per agent.
+- `just stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|instructions|cpu-per-frame] [--auto-foldover] [--target-se PCT] [--max-runs N] [--max-minutes M] -- STRESS_ARGS` screens `opt!` switches: Plackett-Burman in random order, an all-off center run per wave, 16+ runs. `STRESS_ARGS`: a mixed workload (`--quick`, `--only panel`).
+- Adaptive stage (`--target-se` 3%, 0 disables; budget 64 runs, 90 minutes): switches within 1 to 2 SE get ABBA blocks until resolved or the budget ends; the report prints the budget.
+- `batch.md` pools screening and paired runs (robust log ratios) per process: wm, panel, total CPU; wm steady-state PSS, RSS, lag (median after warm-up) and worst-phase PSS and lag. Each switch is judged on the process whose hit counters it moves, with a 95% CI. Tiers: `gain` / `regression` (beyond 2 SE and 1%); `likely gain` / `likely regression` (1 SE and all judged metrics the same way, or paired p below 0.1); `neutral`; `not exercised`. A regression vetoes.
+- Host fit: `bench-stress` shrinks the unset mix toward `--quick` when the host is too small (`--no-fit` disables).
+- Preflight: one quick all-on run stops with one reason; `--no-preflight` skips it. Failed runs get a cause.
+- `just stress-batch --analyze DIR` rewrites a report.
 
 ## Noise
 
-Eight identical quick runs: wm CPU s varies 3.5% (σ), wm CPU per frame 8%, panel CPU per frame 15%, input lag p95 15%, PSS 21%. Per-frame metrics cannot show a 2% gain in quick mode; judge total CPU seconds.
+Quick runs: wm CPU s 3.5% (σ), per-frame CPU 8-15%, lag p95 15%, PSS 21%.
 
 ## Accept
 
-`--metric instructions` and `stress-compare` also count wm and panel user instructions (perf); without perf (cloud) batch falls back to CPU s and says so.
+`--metric instructions` counts user instructions (perf); without perf batch uses CPU s.
 
-Iteration: total wm+panel CPU seconds in `--quick` gain at least 2% with batch R at least 16.
+Iteration: wm+panel CPU seconds in `--quick` gain at least 2%, batch R at least 16.
 
-Confirmation, once per batch: release profile, full workload, 2 runs per side, same machine and session.
+Confirm per batch: release, full workload, 2 runs per side, same session.
 
 ```
 just stress BASE --runs 2
@@ -26,6 +30,6 @@ just stress HEAD --runs 2
 just stress-compare --confirm BASE_DIR -- HEAD_DIR
 ```
 
-`stress-compare` prints per process and phase: CPU, CPU per frame, CPU per commit, wakeups, lag p95, PSS, with verdicts by the micro rule (beyond 2× the larger half-IQR spread, at least 1%). Without `--confirm` it judges wm+panel CPU s; with it, wm and panel CPU per composed frame must each gain at least 2%.
+`stress-compare` prints per process and phase CPU, wakeups, lag p95, PSS, judged beyond 2× the larger half-IQR spread and 1%. `--confirm` needs wm and panel CPU per composed frame each to gain 2%; otherwise it judges wm+panel CPU s.
 
-Input lag p95 or PSS regressions veto in both. Push the batch only on `ACCEPT`.
+Lag p95 or PSS regressions veto. Push only on `ACCEPT`.

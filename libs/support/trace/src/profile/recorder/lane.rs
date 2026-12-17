@@ -1,12 +1,16 @@
 //! One bounded rolling lane of samples.
 use super::Sample;
+pub(in crate::profile::recorder) use store::Store;
+
+#[path = "store.rs"]
+pub(in crate::profile::recorder) mod store;
 
 /// Above this many bytes a lane grows by this much at a time instead of doubling, so the
 /// resident size tracks use rather than jumping to twice what was needed.
 const CHUNK_BYTES: usize = 16 * 1024 * 1024;
 
 pub(super) struct Lane {
-    pub(super) samples: Vec<Sample>,
+    pub(super) samples: Store,
     /// Slots the lane may grow to; storage is acquired as events arrive.
     pub(super) cap: usize,
     pub(super) overwritten: usize,
@@ -18,7 +22,7 @@ pub(super) struct Lane {
 impl Lane {
     pub(super) fn new(capacity: usize) -> Self {
         Self {
-            samples: Vec::new(),
+            samples: Store::default(),
             cap: capacity,
             overwritten: 0,
             next: 0,
@@ -36,9 +40,15 @@ impl Lane {
 
     pub(super) fn push(&mut self, sample: Sample) {
         if self.samples.len() < self.cap {
-            if self.samples.len() == self.samples.capacity() {
+            // opt-switch: owner=lead since=2026-12-16
+            if stilra_sys::opt!("profile-lane-mmap") && self.samples.push_mapped(sample, self.cap) {
+                return;
+            }
+
+            let heap = self.samples.heap_mut();
+            if heap.len() == heap.capacity() {
                 let chunk = CHUNK_BYTES / size_of::<Sample>();
-                let current = self.samples.capacity();
+                let current = heap.capacity();
 
                 let grown = if current < chunk {
                     current * 2
@@ -47,13 +57,18 @@ impl Lane {
                 };
                 // `clamp(256, cap)` panics for a lane smaller than 256 slots.
                 let target = grown.max(256).min(self.cap);
-                self.samples.reserve_exact(target - self.samples.len());
+                heap.reserve_exact(target - heap.len());
             }
 
-            self.samples.push(sample);
+            heap.push(sample);
         } else if self.seal {
-            super::session::submit(std::mem::take(&mut self.samples));
-            self.samples.push(sample);
+            super::session::submit(self.samples.take_vec());
+            // opt-switch: owner=lead since=2026-12-16
+            if !(stilra_sys::opt!("profile-lane-mmap")
+                && self.samples.push_mapped(sample, self.cap))
+            {
+                self.samples.heap_mut().push(sample);
+            }
         } else {
             self.samples[self.next] = sample;
             self.next = (self.next + 1) % self.samples.len();
@@ -63,7 +78,7 @@ impl Lane {
 
     pub(super) fn clear(&mut self) {
         // Release storage so a new recording grows with its own use.
-        self.samples = Vec::new();
+        self.samples = Store::default();
         self.next = 0;
         self.overwritten = 0;
     }

@@ -1,162 +1,115 @@
-//! Reads a finished batch directory (`design.json` plus `run-NNN/`) and writes `batch.md`.
+//! Reads a finished batch directory and writes `batch.md`: per-metric effects with 95% CIs,
+//! paired ABBA evidence, and a tier per switch judged on the process it touches.
 
 use super::alias::ambiguous;
-use super::analyze::{Obs, effect, verdict};
+use super::batch::{Batch, load, observations};
+use super::cells::{Cell, Grid, cell, judged, judged_process, tiers};
+use super::metrics::{Metric, metrics};
+use super::tier::{Tier, overall};
 use crate::common::Result;
-use crate::common::json::Json;
-use crate::stress_compare::first_capture;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-/// Selectable primary metrics: name, process, key, label.
-pub const PRIMARY: &[(&str, &str, &str, &str)] = &[
-    ("cpu-s", "wm+panel", "cpu_s", "wm+panel CPU s"),
-    (
-        "instructions",
-        "wm+panel",
-        "instructions_g",
-        "wm+panel G instructions (user, perf)",
-    ),
-    ("cpu-per-frame", "wm", "cpu_ms_per_frame", "wm CPU ms/frame"),
-    (
-        "cpu-per-frame",
-        "panel",
-        "cpu_ms_per_frame",
-        "panel CPU ms/frame",
-    ),
-    (
-        "cpu-per-commit",
-        "wm",
-        "cpu_ms_per_commit",
-        "wm CPU ms/commit",
-    ),
-    (
-        "cpu-per-commit",
-        "panel",
-        "cpu_ms_per_commit",
-        "panel CPU ms/commit",
-    ),
-];
+pub use super::metrics::PRIMARY;
 
-/// Veto metrics, always reported.
-const VETO: &[(&str, &str, &str)] = &[
-    ("wm", "lag_p95_ms", "wm input lag p95 ms"),
-    ("wm", "pss_mib", "wm PSS MiB"),
-];
-
-/// Per switch: total `opt!` entries over runs where it was on, and the source file.
-type Hits = BTreeMap<String, (f64, String)>;
-
-fn hits(capture: &Path, on: &[String]) -> (bool, Hits) {
-    let text = fs::read_to_string(capture.join("profiler.json")).unwrap_or_default();
-    let Ok(json) = Json::parse(&text) else {
-        return (false, Hits::new());
-    };
-    let sites = json.get("opt_switches").items();
-    let mut map = Hits::new();
-    for site in sites {
-        let name = site.get("name").as_str().unwrap_or("").to_owned();
-        let file = site.get("file").as_str().unwrap_or("").to_owned();
-        let entry = map.entry(name).or_insert((0.0, file));
-        if site.get("on").as_bool() == Some(true) {
-            entry.0 += site.get("hits").as_f64().unwrap_or(0.0);
-        }
-    }
-    map.retain(|name, _| on.contains(name));
-    (!sites.is_empty(), map)
+fn pct(x: f64) -> String {
+    format!("{:+.1}%", 100.0 * x)
 }
 
-/// One finished run: switch states, center flag, metric values by (process, key).
-struct Finished {
-    on: Vec<bool>,
-    center: bool,
-    values: BTreeMap<(&'static str, &'static str), f64>,
+fn unused(batch: &Batch, name: &str) -> bool {
+    batch.counters && batch.hits.get(name).is_none_or(|h| h.0 == 0.0)
 }
 
-struct Batch {
-    names: Vec<String>,
-    kind: String,
-    metric: String,
-    planned: usize,
-    runs: Vec<Finished>,
-    hits: Hits,
-    counters: bool,
-    folded: Option<usize>,
-}
-
-fn value(data: &crate::stress_compare::Rows, process: &str, key: &str) -> Option<f64> {
-    let get = |p: &str| {
-        data.get(&(p.to_owned(), "all".to_owned()))
-            .and_then(|m| m.get(key))
-            .copied()
-    };
-    if process == "wm+panel" {
-        get("wm").zip(get("panel")).map(|(a, b)| a + b)
-    } else {
-        get(process)
-    }
-}
-
-fn load(dir: &Path, metric: Option<&str>) -> Result<Batch> {
-    let text =
-        fs::read_to_string(dir.join("design.json")).map_err(|e| format!("design.json: {e}"))?;
-    let design = Json::parse(&text)?;
-    let names: Vec<String> = design
-        .get("switches")
-        .items()
-        .iter()
-        .filter_map(|n| n.as_str().map(str::to_owned))
-        .collect();
-    let rows = design.get("runs").items();
-    let mut batch = Batch {
-        kind: design.get("design").as_str().unwrap_or("pb").to_owned(),
-        metric: metric
-            .or(design.get("metric").as_str())
-            .unwrap_or("cpu-s")
-            .to_owned(),
-        planned: rows.len(),
-        runs: Vec::new(),
-        hits: Hits::new(),
-        counters: false,
-        folded: design.get("foldover_from").as_f64().map(|n| n as usize),
-        names,
-    };
-    for (i, row) in rows.iter().enumerate() {
-        let on: Vec<bool> = row
-            .get("on")
-            .items()
-            .iter()
-            .map(|v| v.as_bool() == Some(true))
-            .collect();
-        let Ok(Some((path, data))) = first_capture(&dir.join(format!("run-{:03}", i + 1))) else {
+fn table(
+    batch: &Batch,
+    label: &str,
+    cells: &[Option<Cell>],
+    tiers: &[Option<Tier>],
+) -> Vec<String> {
+    let mut md = vec![
+        format!("## {label}"),
+        "| switch | effect | SE | effect % | 95% CI | pairs | paired p | tier |".into(),
+        "|---|---:|---:|---:|---|---:|---:|---|".into(),
+    ];
+    for (i, name) in batch.names.iter().enumerate() {
+        let (Some(c), Some(t)) = (&cells[i], tiers[i]) else {
+            md.push(format!("| {name} | - | - | - | - | - | - | no data |"));
             continue;
         };
-        let mut values = BTreeMap::new();
-        for (process, key, _) in metrics(&batch.metric) {
-            if let Some(v) = value(&data, process, key) {
-                values.insert((process, key), v);
-            }
-        }
-        let active: Vec<String> = batch
-            .names
-            .iter()
-            .zip(&on)
-            .filter(|(_, o)| **o)
-            .map(|(n, _)| n.clone())
-            .collect();
-        let (present, map) = hits(&path, &active);
-        batch.counters |= present;
-        for (name, (count, file)) in map {
-            batch.hits.entry(name).or_insert((0.0, file)).0 += count;
-        }
-        batch.runs.push(Finished {
-            on,
-            center: row.get("center").as_bool() == Some(true),
-            values,
-        });
+        let (lo, hi) = c.est.ci95();
+        let word = if unused(batch, name) {
+            "not exercised"
+        } else {
+            t.word()
+        };
+        let p = c.paired_p.map_or("-".into(), |p| format!("{p:.2}"));
+        md.push(format!(
+            "| {name} | {:+.3} | ±{:.3} | {} | {} to {} | {} | {p} | {word} |",
+            c.off_mean * c.rel(),
+            c.off_mean * c.est.se,
+            pct(c.rel()),
+            pct(lo.exp() - 1.0),
+            pct(hi.exp() - 1.0),
+            c.pairs,
+        ));
     }
-    Ok(batch)
+    md.push(String::new());
+    md
+}
+
+/// One row per switch: judged process, its primary effect with CI, and the overall tier.
+fn summary(
+    batch: &Batch,
+    list: &[Metric],
+    grid: &Grid,
+    tiers: &[Vec<Option<Tier>>],
+) -> Vec<String> {
+    let mut md = vec![
+        "## Switch summary".into(),
+        "| switch | judged on | effect % (95% CI) | paired blocks | tier |".into(),
+        "|---|---|---|---:|---|".into(),
+    ];
+    for (s, name) in batch.names.iter().enumerate() {
+        let target = judged_process(batch, name);
+        let at = |keep: &dyn Fn(&Metric) -> bool| -> Vec<Tier> {
+            (0..list.len())
+                .filter(|m| keep(&list[*m]))
+                .filter_map(|m| tiers[m][s])
+                .collect()
+        };
+        let judged_tiers = at(&|(p, k, _)| judged(p, k, target));
+        let all = at(&|_| true);
+        let main = list
+            .iter()
+            .position(|(p, k, _)| *p == target && PRIMARY.iter().any(|x| x.2 == *k))
+            .or_else(|| (!list.is_empty()).then_some(0))
+            .and_then(|m| grid[m][s].as_ref());
+        let word = if unused(batch, name) {
+            "not exercised"
+        } else if main.is_none() {
+            "no data"
+        } else {
+            overall(&judged_tiers, &all).word()
+        };
+        let (effect, pairs) = main.map_or(("-".into(), 0), |c| {
+            let (lo, hi) = c.est.ci95();
+            (
+                format!(
+                    "{} ({} to {})",
+                    pct(c.rel()),
+                    pct(lo.exp() - 1.0),
+                    pct(hi.exp() - 1.0)
+                ),
+                c.pairs,
+            )
+        });
+        md.push(format!(
+            "| {name} | {target} | {effect} | {pairs} | {word} |"
+        ));
+    }
+    md.push(String::new());
+    md
 }
 
 fn has_primary(batch: &Batch) -> bool {
@@ -164,29 +117,6 @@ fn has_primary(batch: &Batch) -> bool {
         .runs
         .iter()
         .any(|r| r.values.contains_key(&("wm+panel", "instructions_g")))
-}
-
-fn metrics(metric: &str) -> Vec<(&'static str, &'static str, &'static str)> {
-    PRIMARY
-        .iter()
-        .filter(|(m, ..)| *m == metric)
-        .map(|(_, p, k, l)| (*p, *k, *l))
-        .chain(VETO.iter().copied())
-        .collect()
-}
-
-fn observations(batch: &Batch, process: &'static str, key: &'static str) -> Vec<Obs> {
-    batch
-        .runs
-        .iter()
-        .filter_map(|r| {
-            r.values.get(&(process, key)).map(|v| Obs {
-                on: r.on.clone(),
-                center: r.center,
-                value: *v,
-            })
-        })
-        .collect()
 }
 
 /// Switch names whose main effect is confounded with an interaction above noise, per alias.
@@ -203,29 +133,30 @@ pub fn aliases(dir: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
-fn table(batch: &Batch, process: &'static str, key: &'static str, label: &str) -> Vec<String> {
-    let obs = observations(batch, process, key);
-    let mut md = vec![
-        format!("## {label}"),
-        "| switch | effect | SE | effect % | verdict |".into(),
-        "|---|---:|---:|---:|---|".into(),
-    ];
-    for (i, name) in batch.names.iter().enumerate() {
-        let unused = batch.counters && batch.hits.get(name).is_none_or(|h| h.0 == 0.0);
-        let Some(e) = effect(&obs, i, batch.kind == "ofat") else {
-            md.push(format!("| {name} | - | - | - | no data |"));
+/// Switches in reach of resolution (1 to 2 SE on their judged primary metric), with their z.
+pub fn in_reach(dir: &Path, target_se: f64) -> Result<Vec<(usize, f64)>> {
+    let batch = load(dir, None)?;
+    let list = metrics(&batch.metric);
+    let mut found = Vec::new();
+    for (s, name) in batch.names.iter().enumerate() {
+        let target = judged_process(&batch, name);
+        let Some(metric) = list
+            .iter()
+            .find(|(p, k, _)| *p == target && PRIMARY.iter().any(|x| x.2 == *k))
+            .or(list.first())
+        else {
             continue;
         };
-        let word = if unused { "not exercised" } else { verdict(&e) };
-        md.push(format!(
-            "| {name} | {:+.3} | ±{:.3} | {:+.1}% | {word} |",
-            e.effect,
-            e.se,
-            100.0 * e.effect / e.off_mean
-        ));
+        if unused(&batch, name) {
+            continue;
+        }
+        if let Some(c) = cell(&batch, *metric, s)
+            && super::adaptive::in_reach(&c.est, target_se)
+        {
+            found.push((s, c.est.z()));
+        }
     }
-    md.push(String::new());
-    md
+    Ok(found)
 }
 
 pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
@@ -237,6 +168,17 @@ pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
         );
         batch = load(dir, Some("cpu-s"))?;
     }
+    let list = metrics(&batch.metric);
+    let grid: Grid = list
+        .iter()
+        .map(|m| {
+            (0..batch.names.len())
+                .map(|s| cell(&batch, *m, s))
+                .collect()
+        })
+        .collect();
+    let tier_grid = tiers(&batch, &list, &grid);
+    let paired = batch.runs.iter().filter(|r| r.pair.is_some()).count();
     let mut md = vec![
         format!(
             "# Switch batch: {} design, {} of {} runs finished",
@@ -245,14 +187,28 @@ pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
             batch.planned
         ),
         format!(
-            "Primary metric: {}; veto: input lag p95 and PSS. Switches: {}. Effect = mean(on) - mean(off); negative is a gain. A switch counts beyond 2 SE and at least 1%.",
+            "Primary metric: {}; veto: input lag p95, PSS, RSS. Switches: {}. Effects are on the log scale after clipping outliers (shown as percent of the off side, negative is a gain); screening runs are pooled with paired ABBA blocks. `gain` / `regression`: beyond 2 SE and at least 1%. `likely gain` / `likely regression`: at least 1 SE and every judged metric moving the same way, or a paired p below 0.1. Any regression among the metrics vetoes. Each switch is judged on the process its hit counters are in.",
             batch.metric,
             batch.names.join(", ")
         ),
         String::new(),
     ];
-    for (process, key, label) in metrics(&batch.metric) {
-        md.extend(table(&batch, process, key, label));
+    md.extend(super::failures::section(
+        dir,
+        &batch.failed,
+        batch.runs.len(),
+    ));
+    if let Some((target, max_runs, elapsed)) = batch.budget {
+        md.push(format!(
+            "Budget: {} screening + {paired} paired runs of at most {max_runs}; {:.0} s adaptive time; target SE {:.1}%.\n",
+            batch.runs.len() - paired,
+            elapsed,
+            100.0 * target
+        ));
+    }
+    md.extend(summary(&batch, &list, &grid, &tier_grid));
+    for (m, (_, _, label)) in list.iter().enumerate() {
+        md.extend(table(&batch, label, &grid[m], &tier_grid[m]));
     }
     md.extend(note.map(str::to_owned));
     if let Some(from) = batch.folded {
@@ -262,7 +218,7 @@ pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
             batch.planned
         ));
     } else if batch.kind == "pb"
-        && let Some((process, key, _)) = metrics(&batch.metric).first().copied()
+        && let Some((process, key, _)) = list.first().copied()
         && !ambiguous(&observations(&batch, process, key)).is_empty()
     {
         md.push("Aliased: a main effect is confounded with an interaction above noise; rerun with --auto-foldover.".into());

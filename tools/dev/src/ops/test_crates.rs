@@ -62,6 +62,14 @@ fn has_doctests(package: &Package) -> bool {
         })
 }
 
+/// `STILRA_TEST_PROFILE=bench-fast` reuses the stress-batch build; the default is `flow`.
+fn test_profile() -> String {
+    std::env::var("STILRA_TEST_PROFILE")
+        .ok()
+        .filter(|p| matches!(p.as_str(), "flow" | "bench-fast"))
+        .unwrap_or_else(|| "flow".into())
+}
+
 fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
@@ -92,7 +100,7 @@ fn nextest_command(
         "nextest",
         "run",
         "--cargo-profile",
-        "flow",
+        &test_profile(),
         "--features",
         "stilra-sys/test-switches",
         "--config",
@@ -125,8 +133,15 @@ fn nextest_command(
     command
 }
 
+/// Test threads default to every core; agents never limit them.
+fn all_threads() -> String {
+    std::thread::available_parallelism()
+        .map_or(2, |n| n.get())
+        .to_string()
+}
+
 fn sandboxed(name: &str, command: &[String], timeout: &str) -> i32 {
-    let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| "2".into());
+    let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
     let mut wrapped = strings(&["-k", "10", timeout, "tools/scripts/dev/run", name, "--"]);
     wrapped.extend(strings(&["tools/scripts/dev/sandbox", "env"]));
     wrapped.push(format!("RUST_TEST_THREADS={threads}"));
@@ -209,7 +224,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
         .cloned()
         .collect();
     let timeout = std::env::var("FLOW_TEST_TIMEOUT").unwrap_or_else(|_| "1800".into());
-    let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| "2".into());
+    let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
     let nextest = nextest_command(&selected, filters, &positional, &flags, &threads);
     let mut code = sandboxed("test-crates", &nextest, &timeout);
     let docs: Vec<&String> = packages

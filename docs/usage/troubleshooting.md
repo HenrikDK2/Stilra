@@ -7,7 +7,7 @@
 | Desktop will not start | Read `stilra-session.log` and `wm.log`. |
 | Settings do not apply | [Validate configuration](configuration.md#validation-and-reload). |
 | App will not open | Confirm its configured command is installed. |
-| Graphics fail | Check Vulkan and [renderer options](display.md#renderer-selection-and-recovery). |
+| Graphics fail | Check Vulkan and [renderer options](cli.md#renderer-selection-and-recovery). |
 
 ## Logs
 

@@ -46,10 +46,16 @@ pub(super) struct TreeCase {
     pub(super) root: WlSurface,
     pub(super) child: WlSurface,
     pub(super) buffers: [wayland_server::protocol::wl_buffer::WlBuffer; 2],
+    /// Held for the case's life: the kernel-export flag is process-wide.
+    _serial: std::sync::MutexGuard<'static, ()>,
 }
+
+static EXPORT_FLAG: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl TreeCase {
     pub(super) fn new() -> Self {
+        let serial = EXPORT_FLAG.lock().unwrap_or_else(|e| e.into_inner());
+        set_export_supported(true);
         let (harness, socket) = crate::testing::PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
         let connection = Connection::from_socket(socket).unwrap();
@@ -120,6 +126,7 @@ impl TreeCase {
             root,
             child,
             buffers,
+            _serial: serial,
         }
     }
 }

@@ -21,13 +21,23 @@ impl Renderer {
             .get(&surface.id)
             .is_none_or(|(_, damage)| damage.is_empty());
 
-        self.core.canvas.texture_matches(
-            surface.id,
-            width.max(0) as u32,
-            height.max(0) as u32,
-            surface.alpha,
-            linear,
-        ) && (surface.lazy || uploaded)
+        // A downscale target takes buffer-size commits too (`compose::downscale`).
+        let target = surface.scaling.downscale.active
+            && surface.scaling.placement.is_some_and(|placement| {
+                let (width, height) = placement.physical;
+                let size = (width.max(0) as u32, height.max(0) as u32);
+                self.core.canvas.downscale_target_matches(surface.id, size)
+            });
+
+        (target
+            || self.core.canvas.texture_matches(
+                surface.id,
+                width.max(0) as u32,
+                height.max(0) as u32,
+                surface.alpha,
+                linear,
+            ))
+            && (surface.lazy || uploaded)
     }
 
     /// The surface keeps CPU pixels again: free the staging kept for its commits.

@@ -215,6 +215,7 @@ impl Drop for HostBuffer {
         // live and each transferred handle has exactly one owner.
         unsafe {
             (self.destroy)(self.device.device, self.buffer, null());
+            crate::vk::alloc_tag::release(self.memory);
             (self.free)(self.device.device, self.memory, null());
         }
     }

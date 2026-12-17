@@ -2,8 +2,9 @@
 //! KMS shows as primary plane framebuffers.
 //!
 //! Format and modifiers come from the primary plane (`IN_FORMATS`), intersected with
-//! what Vulkan exports for color attachments. Three images rotate per output: one on
-//! screen, one queued behind a flip, one rendering. A frame repaints the damage of
+//! what Vulkan exports for color attachments. Two images rotate per output (one on
+//! screen, one queued or rendering); a third grows only when a frame found both busy
+//! and is freed after a quiet period (`scanout-double-buffer`; otherwise three always). A frame repaints the damage of
 //! every frame since its image was last rendered (buffer age). The plane waits on the
 //! render sync_file through `IN_FENCE_FD`; the CPU never waits on the GPU.
 use super::scanout::Device;
@@ -14,8 +15,20 @@ use std::io;
 use stilra_sys_vulkan::vk::ScanoutImage;
 use wm_core::layout::Rect;
 
-/// Images per output.
+/// Most images per output.
 pub const SWAPCHAIN: usize = 3;
+
+/// Images kept in steady state with `scanout-double-buffer`.
+pub const STEADY: usize = 2;
+
+/// Frames without a busy image before a grown third image is freed.
+const QUIET_FRAMES: u32 = 1200;
+
+/// Images allocated up front.
+pub fn initial() -> usize {
+    // opt-switch: owner=lead since=2026-12-16
+    stilra_sys::opt_pick!("scanout-double-buffer", STEADY, SWAPCHAIN)
+}
 
 /// Composed frame formats, preferred first. The renderer writes opaque pixels, so the
 /// alpha format only serves planes without XR24.
@@ -68,6 +81,8 @@ pub struct GpuTargets {
     last: usize,
     /// A commit happened since the last flip event.
     flip_pending: bool,
+    /// Frames since an image was last missing (grown) or the chain last grew.
+    quiet: u32,
     pub size: Rect,
 }
 
@@ -108,6 +123,7 @@ impl GpuTargets {
             targets,
             last: images.len() - 1,
             flip_pending: false,
+            quiet: 0,
             size,
         })
     }
@@ -126,6 +142,45 @@ impl GpuTargets {
         (1..=count)
             .map(|step| (self.last + step) % count)
             .find(|&index| self.targets[index].usage == Use::Free)
+    }
+
+    /// Imports one more image after `acquire` found every image busy.
+    pub fn grow(
+        &mut self,
+        device: &mut dyn Device,
+        image: &ScanoutImage,
+        fourcc: [u8; 4],
+    ) -> io::Result<()> {
+        let fb = device.add_target(image, fourcc)?;
+
+        self.targets.push(Target {
+            fb,
+            modifier: image.modifier,
+            stale: Self::full(self.size),
+            usage: Use::Free,
+        });
+        self.quiet = 0;
+
+        Ok(())
+    }
+
+    /// Counts a frame that found a free image; after a quiet period frees the last image
+    /// beyond `STEADY` when idle and returns its framebuffer to retire.
+    pub fn settle(&mut self) -> Option<u32> {
+        if self.targets.len() <= STEADY {
+            return None;
+        }
+
+        self.quiet += 1;
+        let last = self.targets.len() - 1;
+
+        if self.quiet < QUIET_FRAMES || self.last == last || self.targets[last].usage != Use::Free {
+            return None;
+        }
+
+        self.quiet = 0;
+
+        self.targets.pop().map(|target| target.fb)
     }
 
     /// Damage the frame rendering into `index` must repaint besides its own.

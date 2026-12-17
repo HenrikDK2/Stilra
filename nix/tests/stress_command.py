@@ -3,7 +3,7 @@
 import re
 
 CACHED_SCRIPT = 'umask 077; source "$1"; shift; exec "$@"'
-DEVENV = "/home/stress/.cache/stilra/stilra-stress-build/devenv"
+DEVENV = "/home/stress/repository/.target/stilra-stress-build/devenv"
 ENV_FILE = re.compile(re.escape(DEVENV) + r"/[0-9a-f]{32}\.sh")
 
 

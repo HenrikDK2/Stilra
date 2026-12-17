@@ -13,7 +13,9 @@ use crate::{
 };
 
 use std::os::fd::{AsRawFd, BorrowedFd};
-use stilra_sys_vulkan::vk::{self, Canvas};
+use stilra_sys_vulkan::vk::Canvas;
+
+mod adapt;
 
 #[cfg(test)]
 #[path = "composed_tests.rs"]
@@ -125,16 +127,9 @@ impl Composed {
         let result = gpu_target::negotiate(&self.primary, self.any_modifier, hdr)
             .ok_or_else(|| std::io::Error::other("no matching output format on the primary plane"))
             .and_then(|(fourcc, modifiers)| {
-                let format = if hdr {
-                    vk::Format::XR30
-                } else if fourcc == *b"XR24" {
-                    vk::Format::XR24
-                } else {
-                    vk::Format::AR24
-                };
-
+                let format = adapt::scanout_format(fourcc, hdr);
                 let allowed = (!modifiers.is_empty()).then_some(modifiers.as_slice());
-                canvas.make_scanout(format, allowed, gpu_target::SWAPCHAIN)?;
+                canvas.make_scanout(format, allowed, gpu_target::initial())?;
 
                 let images = (0..canvas.targets())
                     .map(|index| canvas.export(index))
@@ -273,9 +268,17 @@ impl State {
             );
         }
 
-        if let Some(targets) = &mut scanout.gpu.targets
-            && let Some(index) = targets.acquire()
-        {
+        let hdr = self.render.output_color.is_some();
+        let mut acquired = scanout.gpu.targets.as_mut().map(GpuTargets::acquire);
+
+        if acquired == Some(None) {
+            scanout.gpu.grow(device, canvas, hdr);
+            acquired = scanout.gpu.targets.as_mut().map(GpuTargets::acquire);
+        } else {
+            scanout.gpu.settle(canvas);
+        }
+
+        if let Some(Some(index)) = acquired {
             canvas.select(index);
 
             scanout.gpu.frame = Some(index);

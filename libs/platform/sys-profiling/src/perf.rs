@@ -19,6 +19,8 @@ pub struct CpuSample {
     pub tid: u32,
     /// Innermost user address first; frame-pointer walk of the sampled thread.
     pub frames: Vec<u64>,
+    /// The sample hit while the thread ran kernel code (frames are its user call path).
+    pub kernel: bool,
 }
 
 /// Which backend produces the samples.
@@ -107,6 +109,14 @@ impl CpuSampler {
         match &mut self.backend {
             Backend::Perf(sampler) => sampler.refresh(),
             Backend::Timer(sampler) => sampler.refresh(),
+        }
+    }
+
+    /// Whether kernel-mode samples are recorded; the timer backend only sees user stacks.
+    pub fn kernel_included(&self) -> bool {
+        match &self.backend {
+            Backend::Perf(sampler) => sampler.kernel_included(),
+            Backend::Timer(_) => false,
         }
     }
 

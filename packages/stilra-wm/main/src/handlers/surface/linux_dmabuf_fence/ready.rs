@@ -12,6 +12,18 @@ impl State {
             // A later fence may wake epoll before the head of the queue.
             for commit in &mut surface.dma.queue {
                 if let Some(fd) = &commit.fence {
+                    if commit
+                        .fence_timeout
+                        .as_ref()
+                        .is_some_and(|timer| sync_file_ready(timer.as_fd()).unwrap_or(true))
+                    {
+                        // A never-signaling fence must not hold the surface back.
+                        commit.fence = None;
+                        commit.fence_timeout = None;
+                        commit.acquire.dropped = true;
+                        continue;
+                    }
+
                     match sync_file_ready(fd.as_fd()) {
                         Ok(true) => {
                             stilra_trace::profile::instant!(
@@ -19,6 +31,7 @@ impl State {
                                 [u64::from(surface.id), commit.profile_received_ns, 0, 0]
                             );
                             commit.fence = None;
+                            commit.fence_timeout = None;
                         }
                         Ok(false) => {}
                         Err(_) => {
@@ -175,6 +188,7 @@ impl State {
                 surface.dma.spare.take(),
                 &self.dma_poll,
                 self.render.gpu.as_ref(),
+                !gate_passed() && !head.acquire.dropped,
             );
         }
 
@@ -216,13 +230,20 @@ impl State {
         // flight. Apply the original commit to its original state slots,
         // including the role-less snapshot and buffer release.
         let later_role = commit.roleless.then(|| surface.sub.take()).flatten();
+        let gated = commit
+            .buffer
+            .as_set()
+            .and_then(|buffer| buffer.data::<Image>())
+            .is_some_and(|image| image.map.is_none())
+            && gate_passed();
         commit.swap(surface);
         // Its acquire point signaled before it got here.
-        surface.show_acquire(if commit.explicit {
+        surface.show_acquire(if commit.acquire.explicit {
             ShownAcquire::Signaled
         } else {
             ShownAcquire::Implicit
         });
+        surface.dma.writes_dropped |= gated || commit.acquire.dropped;
         let mut pending_callbacks = surface.callbacks.split_off(surface.committed_callbacks);
         surface.callbacks.append(&mut commit.callbacks);
         let id = surface.id;

@@ -26,8 +26,9 @@ fn maps(out: &mut impl Write, sample: &Sample) -> io::Result<()> {
     let mut first = true;
 
     for engine in &sample.engines {
-        if !engine.name.as_bytes().is_empty() && !engine.invalid {
-            let name = String::from_utf8_lossy(engine.name.as_bytes());
+        if !engine.name.is_empty() && !engine.invalid {
+            let tag = engine.name.tag();
+            let name = String::from_utf8_lossy(tag.as_bytes());
             entry(
                 out,
                 &mut first,
@@ -41,7 +42,8 @@ fn maps(out: &mut impl Write, sample: &Sample) -> io::Result<()> {
     first = true;
 
     for region in &sample.regions {
-        let name = String::from_utf8_lossy(region.name.as_bytes());
+        let tag = region.name.tag();
+        let name = String::from_utf8_lossy(tag.as_bytes());
 
         for (index, category) in CATEGORIES.iter().enumerate() {
             if region.present & !region.invalid & (1 << index) != 0 {
@@ -65,12 +67,13 @@ fn memory(out: &mut impl Write, sample: &Sample) -> io::Result<()> {
     for region in sample
         .regions
         .iter()
-        .filter(|region| !region.name.as_bytes().is_empty())
+        .filter(|region| !region.name.is_empty())
     {
         for (index, category) in CATEGORIES.iter().enumerate() {
             comma(out, &mut first)?;
             out.write_all(br#"{"region":"#)?;
-            json_string(out, &String::from_utf8_lossy(region.name.as_bytes()))?;
+            let tag = region.name.tag();
+            json_string(out, &String::from_utf8_lossy(tag.as_bytes()))?;
             write!(out, r#","category":"{category}","bytes":"#)?;
             let (available, reason) = reason(sample, region, index);
 
@@ -152,7 +155,7 @@ pub(super) fn write(out: &mut impl Write, sample: &Sample) -> io::Result<()> {
         || sample
             .engines
             .iter()
-            .any(|engine| !engine.name.as_bytes().is_empty() && !engine.invalid);
+            .any(|engine| !engine.name.is_empty() && !engine.invalid);
     let status = if available { "partial" } else { "unavailable" };
     write!(
         out,

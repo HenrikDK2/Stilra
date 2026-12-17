@@ -29,17 +29,13 @@ fn commit(reference: &str) -> Result<String> {
     ])
 }
 
-fn default_base() -> Result<String> {
+/// Merge-base of HEAD with the first of `references` that exists and shares history.
+fn merge_base_with(references: &[&str]) -> Result<Option<(String, String)>> {
     let head = commit("HEAD")?;
-    let references = git::output(&[
-        "for-each-ref",
-        "--format=%(refname)",
-        "refs/heads/main",
-        "refs/remotes/origin/main",
-    ])?;
+    let existing = git::output(&["for-each-ref", "--format=%(refname)"])?;
 
-    for reference in git::MAIN_REFS {
-        if !references.lines().any(|name| name == reference) {
+    for reference in references {
+        if !existing.lines().any(|name| name == *reference) {
             continue;
         }
 
@@ -47,7 +43,10 @@ fn default_base() -> Result<String> {
         let output = process::capture("git", &["merge-base", &target, &head])?;
 
         match output.status.code() {
-            Some(0) => return Ok(String::from_utf8_lossy(&output.stdout).trim().to_string()),
+            Some(0) => {
+                let base = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                return Ok(Some((base, (*reference).to_string())));
+            }
             Some(1) => continue,
             _ => {
                 return Err(format!(
@@ -58,11 +57,39 @@ fn default_base() -> Result<String> {
         }
     }
 
-    Err(concat!(
-        "No common baseline with main or origin/main; rerun check-docs-sync --base REF. ",
-        "Use --base HEAD only to check working-tree changes."
-    )
-    .to_string())
+    Ok(None)
+}
+
+fn default_base() -> Result<String> {
+    let mut found = merge_base_with(&git::MAIN_REFS)?;
+
+    if found.is_none() {
+        // Shallow clones may lack origin/main; fetch it best-effort (offline is fine).
+        let fetched = process::capture(
+            "git",
+            &["fetch", "--quiet", "--depth=200", "origin", "main"],
+        )
+        .is_ok_and(|output| output.status.success());
+        if fetched {
+            found = merge_base_with(&git::MAIN_REFS)?;
+        }
+    }
+
+    if found.is_none() {
+        found = merge_base_with(&["refs/remotes/origin/dev"])?;
+    }
+
+    match found {
+        Some((base, reference)) => {
+            eprintln!("check-docs-sync: base {base} (merge-base with {reference})");
+            Ok(base)
+        }
+        None => Err(concat!(
+            "No common baseline with main, origin/main or origin/dev; rerun check-docs-sync --base REF. ",
+            "Use --base HEAD only to check working-tree changes."
+        )
+        .to_string()),
+    }
 }
 
 fn changed_paths(base: &str) -> Result<BTreeSet<String>> {

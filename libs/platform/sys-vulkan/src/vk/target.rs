@@ -210,7 +210,9 @@ impl OutputTarget {
         };
 
         let chain = from_ref(&dedicated).cast();
-        self.memory = self.graphics.allocate_memory(requirements, 0, chain)?;
+        self.memory =
+            self.graphics
+                .allocate_memory(requirements, 0, chain, super::Category::Scanout)?;
         self.allocation_bytes = requirements.size as usize;
 
         // SAFETY: the dedicated allocation was sized and typed from this image's
@@ -305,8 +307,9 @@ impl QuadPipelines {
         requirements: MemoryRequirements,
         flags: u32,
         chain: *const std::ffi::c_void,
+        category: super::Category,
     ) -> Result<Handle> {
-        self.allocate_memory_preferred(requirements, flags, flags, chain)
+        self.allocate_memory_preferred(requirements, flags, flags, chain, category)
     }
 
     /// Pick the first compatible type with the preferred flags, then try the required flags.
@@ -316,6 +319,7 @@ impl QuadPipelines {
         required: u32,
         preferred: u32,
         chain: *const std::ffi::c_void,
+        category: super::Category,
     ) -> Result<Handle> {
         let device = &self.device;
         let mut properties = PhysicalDeviceMemoryProperties::default();
@@ -352,6 +356,7 @@ impl QuadPipelines {
                 "vkAllocateMemory",
             )?
         };
+        super::alloc_tag::record(memory, category, requirements.size);
         Ok(memory)
     }
 }
@@ -367,6 +372,7 @@ impl Drop for OutputTarget {
             (functions.destroy_framebuffer)(device, self.framebuffer, null());
             (functions.destroy_view)(device, self.view, null());
             (functions.destroy_image)(device, self.image, null());
+            super::alloc_tag::release(self.memory);
             (functions.free_memory)(device, self.memory, null());
         }
     }

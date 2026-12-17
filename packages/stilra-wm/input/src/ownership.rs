@@ -57,6 +57,10 @@ impl<S: Clone + Eq, L: Copy + Eq> Owners<S, L> {
     }
 
     /// Snapshot sources before retiring them through the normal delivery paths.
+    pub fn is_empty(&self) -> bool {
+        self.held.is_empty()
+    }
+
     pub fn matching(&self, mut matches: impl FnMut(&S) -> bool) -> Vec<(u32, S)> {
         self.held
             .iter()

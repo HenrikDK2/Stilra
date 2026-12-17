@@ -4,7 +4,7 @@
 //! When composition needs the surface again, the copier imports the buffer: the device
 //! waits on the client's fence, and its completion fd wakes the event loop
 //! (`State::ready_dma`). The main thread never blocks on either.
-use super::Image;
+use super::{Image, fence::gate_passed};
 use crate::{
     state::{PixelStorage, State},
     trace::Event,
@@ -49,10 +49,11 @@ impl State {
         }
 
         let spare = surface.dma.spare.take();
+        let wait = !surface.dma.writes_dropped && !gate_passed();
         surface.dma.active_copy =
             self.render
                 .copier
-                .start(image, spare, &self.dma_poll, self.render.gpu.as_ref());
+                .start(image, spare, &self.dma_poll, self.render.gpu.as_ref(), wait);
         surface.dma.restoring = surface.dma.active_copy.is_some();
 
         let id = surface.id.into();
@@ -69,10 +70,13 @@ impl State {
     pub(crate) fn read_lease(&mut self, buffer: &WlBuffer) -> Option<Vec<u8>> {
         let image = buffer.data::<Image>()?;
         let poll = stilra_sys::event::Poll::new().ok()?;
-        let copy = self
-            .render
-            .copier
-            .start(image, None, &poll, self.render.gpu.as_ref())?;
+        let copy = self.render.copier.start(
+            image,
+            None,
+            &poll,
+            self.render.gpu.as_ref(),
+            !gate_passed(),
+        )?;
         poll.wait().ok()?;
 
         let mut pixels = copy.pixels().ok()??.to_vec();

@@ -1,3 +1,4 @@
+use super::dumb_gauge::DumbGauge;
 use super::{Pixels, Plan, plan::Result};
 use crate::{
     render::{Damage, direct::DirectPresent},
@@ -6,7 +7,6 @@ use crate::{
 
 use crate::backend::sprite::{blend_row, blend_xr30_row, expand_xr30, sprite_rect};
 
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use stilra_sys_display::drm;
 use wm_core::layout::Rect;
 
@@ -38,56 +38,19 @@ impl Drop for OwnedFramebuffer {
     }
 }
 
-/// Bytes of mapped KMS dumb buffers alive in this process (profiler memory gauge).
-pub(crate) static DUMB_BYTES: AtomicUsize = AtomicUsize::new(0);
-
-/// Bytes of the dumb buffers painted at least once. A driver backs a dumb buffer with
-/// pages when it is first written or scanned out, so buffers that only stand by for a
-/// lost or refused GPU frame count in `DUMB_BYTES` but not here.
-pub(crate) static DUMB_PAINTED_BYTES: AtomicUsize = AtomicUsize::new(0);
-
-/// Counts one dumb buffer's size in `DUMB_BYTES` while it lives, and in
-/// `DUMB_PAINTED_BYTES` from its first paint.
-struct DumbGauge {
-    bytes: usize,
-    painted: bool,
-}
-
-impl DumbGauge {
-    fn new(bytes: u64) -> Self {
-        let bytes = bytes as usize;
-        DUMB_BYTES.fetch_add(bytes, Relaxed);
-
-        Self {
-            bytes,
-            painted: false,
-        }
-    }
-
-    fn painted(&mut self) {
-        if !std::mem::replace(&mut self.painted, true) {
-            DUMB_PAINTED_BYTES.fetch_add(self.bytes, Relaxed);
-        }
-    }
-}
-
-impl Drop for DumbGauge {
-    fn drop(&mut self) {
-        DUMB_BYTES.fetch_sub(self.bytes, Relaxed);
-
-        if self.painted {
-            DUMB_PAINTED_BYTES.fetch_sub(self.bytes, Relaxed);
-        }
-    }
+/// The DRM allocation behind a [`Buffer`]; absent while the buffer is released.
+struct Live {
+    fb: OwnedFramebuffer,
+    pitch: usize,
+    target: Pixels,
+    gauge: DumbGauge,
 }
 
 pub(super) struct Buffer {
-    pub(super) fb: OwnedFramebuffer,
-    pitch: usize,
+    live: Option<Live>,
     format: u32,
-    target: Pixels,
+    bounds: Rect,
     pub(super) damage: Damage,
-    gauge: DumbGauge,
 }
 
 impl Buffer {
@@ -98,15 +61,63 @@ impl Buffer {
             .hdr
             .as_ref()
             .map_or(super::plan::FORMAT, |hdr| hdr.format);
-        let mut buffer = Self::new(plan, format)?;
-        let Pixels::Scanout { map, .. } = &mut buffer.target else {
+        let mut live = Self::new(plan, format)?.live.take().expect("eager buffer");
+        let Pixels::Scanout { map, .. } = &mut live.target else {
             unreachable!()
         };
         map.bytes_mut().fill(0);
-        Ok(buffer.fb)
+        Ok(live.fb)
     }
 
     pub(super) fn new(plan: &Plan, format: u32) -> Result<Self> {
+        let mut buffer = Self::empty(plan, format);
+        buffer.ensure(plan)?;
+        Ok(buffer)
+    }
+
+    /// The two scanout buffers. Slot 1 waits until a dumb frame needs it when
+    /// `kms-dumb-lazy` is on; slot 0 stays eager because the modeset request needs it.
+    pub(super) fn pair(plan: &Plan, format: u32) -> Result<[Self; 2]> {
+        // opt-switch: owner=lead since=2026-12-16
+        let second = if stilra_sys::opt!("kms-dumb-lazy") {
+            Self::empty(plan, format)
+        } else {
+            Self::new(plan, format)?
+        };
+
+        Ok([Self::new(plan, format)?, second])
+    }
+
+    fn empty(plan: &Plan, format: u32) -> Self {
+        let (w, h) = (i32::from(plan.mode.hdisplay), i32::from(plan.mode.vdisplay));
+
+        Self {
+            live: None,
+            format,
+            bounds: Rect::new(0, 0, w, h),
+            damage: Damage::new(w, h),
+        }
+    }
+
+    /// The framebuffer id, 0 while released (a GPU frame replaces it on the plane).
+    pub(super) fn fb_id(&self) -> u32 {
+        self.live.as_ref().map_or(0, |live| live.fb.id)
+    }
+
+    /// Frees the allocation; the next `ensure` repaints it whole. Call only when no
+    /// request or flip shows or queues this framebuffer.
+    pub(super) fn release(&mut self) {
+        if self.live.take().is_some() {
+            self.damage.add(self.bounds);
+        }
+    }
+
+    /// Allocates the buffer when released, damaged whole.
+    pub(super) fn ensure(&mut self, plan: &Plan) -> Result<()> {
+        if self.live.is_some() {
+            return Ok(());
+        }
+
         let (w, h) = (u32::from(plan.mode.hdisplay), u32::from(plan.mode.vdisplay));
         let dumb = plan.card.create_dumb(w, h, 32)?;
         let pitch = dumb.pitch();
@@ -120,7 +131,7 @@ impl Buffer {
             drm::Framebuffer {
                 width: w,
                 height: h,
-                pixel_format: format,
+                pixel_format: self.format,
                 handles: [dumb.handle(), 0, 0, 0],
                 pitches: [pitch, 0, 0, 0],
                 ..Default::default()
@@ -129,18 +140,23 @@ impl Buffer {
         let mut damage = Damage::new(w as i32, h as i32);
         damage.add(Rect::new(0, 0, w as i32, h as i32));
 
-        Ok(Self {
+        self.live = Some(Live {
             gauge: DumbGauge::new(dumb.size()),
             fb,
-            format,
             pitch: pitch as usize,
             target: Pixels::Scanout {
                 map: dumb.into_mapping()?,
                 width: w as usize,
                 stride: pitch as usize / 4,
             },
-            damage,
-        })
+        });
+        self.damage = damage;
+
+        Ok(())
+    }
+
+    fn live(&mut self) -> &mut Live {
+        self.live.as_mut().expect("dumb buffer ensured before use")
     }
 
     pub(super) fn matches_output(&self, state: &State) -> bool {
@@ -151,32 +167,32 @@ impl Buffer {
     /// Copies this buffer's damage from the Vulkan frame's mirror (`State::gpu_compose_dumb`
     /// composed it, cursor and indicator included); returns the pixels copied.
     pub(super) fn paint_mirror(&mut self, gpu: &crate::gpu::Renderer) -> Result<u64> {
-        self.gauge.painted();
-        let Pixels::Scanout { map, .. } = &mut self.target else {
+        let (live, damage) = (self.live.as_mut().expect("ensured"), &mut self.damage);
+        live.gauge.painted();
+        let Pixels::Scanout { map, .. } = &mut live.target else {
             unreachable!()
         };
 
         let mut target = crate::gpu::DumbTarget {
             bytes: map.bytes_mut(),
-            pitch: self.pitch,
+            pitch: live.pitch,
             ten_bit: self.format == drm::XR30,
         };
 
-        let copied = gpu.core.copy_mirror(&mut target, self.damage.iter())?;
-        self.damage.clear();
+        let copied = gpu.core.copy_mirror(&mut target, damage.iter())?;
+        damage.clear();
 
         Ok(copied)
     }
 
     fn paint_indicator(&mut self, state: &State) {
+        let format = self.format;
+        let live = self.live();
         for &strip in &state.capture.indicator.strips {
-            let pixel = strip.pixel(
-                state.render.output_color.is_some(),
-                self.format == drm::XR30,
-            );
+            let pixel = strip.pixel(state.render.output_color.is_some(), format == drm::XR30);
 
             for (offset, width) in strip.rows(state.bounds(), state.w) {
-                self.target[offset..offset + width].fill(pixel);
+                live.target[offset..offset + width].fill(pixel);
             }
         }
     }
@@ -187,7 +203,10 @@ impl Buffer {
     /// pixels for this frame, and the next frame composes the surface once the Vulkan
     /// import lands (`State::restore_lease`).
     fn copy_dmabuf(&mut self, frame: &DirectPresent) {
-        let Pixels::Scanout { map, .. } = &mut self.target else {
+        let Self { live, damage, .. } = self;
+        let live = live.as_mut().expect("ensured");
+        let pitch = live.pitch;
+        let Pixels::Scanout { map, .. } = &mut live.target else {
             unreachable!()
         };
 
@@ -197,12 +216,12 @@ impl Buffer {
 
         let bytes = map.bytes_mut();
 
-        for r in self.damage.iter() {
-            let start = r.y as usize * self.pitch + r.x as usize * 4;
+        for r in damage.iter() {
+            let start = r.y as usize * pitch + r.x as usize * 4;
             let width = r.w as usize * 4;
             let origin = (r.x as usize, r.y as usize);
 
-            if !source.copy_rows(origin, &mut bytes[start..], self.pitch, width, r.h as usize) {
+            if !source.copy_rows(origin, &mut bytes[start..], pitch, width, r.h as usize) {
                 frame.fault();
                 break;
             }
@@ -219,16 +238,19 @@ impl Buffer {
             frame.fault();
             return;
         };
-        let Pixels::Scanout { map, .. } = &mut self.target else {
+        let Self { live, damage, .. } = self;
+        let live = live.as_mut().expect("ensured");
+        let pitch = live.pitch;
+        let Pixels::Scanout { map, .. } = &mut live.target else {
             unreachable!()
         };
 
-        for rect in self.damage.iter() {
+        for rect in damage.iter() {
             let x = rect.x as usize * 4;
             let y = rect.y as usize;
             let width = rect.w as usize * 4;
-            let rows = map.bytes_mut()[y * self.pitch..]
-                .chunks_exact_mut(self.pitch)
+            let rows = map.bytes_mut()[y * pitch..]
+                .chunks_exact_mut(pitch)
                 .take(rect.h as usize)
                 .map(|row| [&mut row[x..x + width], &mut [][..], &mut [][..]]);
             if !source.scatter_rows(
@@ -247,7 +269,7 @@ impl Buffer {
     /// Copies the presented client buffer in, then draws the veil, share indicator and
     /// `cursor` sprite over it (no plane carries them).
     pub(super) fn paint(&mut self, s: &mut State, cursor: Option<Rect>) -> Result<()> {
-        self.gauge.painted();
+        self.live().gauge.painted();
         let Some(frame) = &s.presented else {
             return Err("a dumb buffer copies only a presented client buffer".into());
         };
@@ -279,7 +301,7 @@ impl Buffer {
         for y in shown.y..shown.y + shown.h {
             // Logical scanline index; the target maps it through its pitch.
             let start = (y * s.w + shown.x) as usize;
-            let pixels = &mut self.target[start..start + shown.w as usize];
+            let pixels = &mut self.live().target[start..start + shown.w as usize];
             let row = (y - sprite.y) as usize;
             let column = (shown.x - sprite.x) as usize;
 
@@ -309,16 +331,24 @@ impl Buffer {
     fn shade(&mut self, state: &State) {
         use crate::session::idle::{shade_rgb, shade_xr30};
 
-        for damage in self.damage.iter() {
+        let Self {
+            live,
+            damage,
+            format,
+            ..
+        } = self;
+        let live = live.as_mut().expect("ensured");
+
+        for damage in damage.iter() {
             for (area, alpha) in state.veil_areas(damage) {
                 for y in area.y..area.y + area.h {
                     let start = (y * state.w + area.x) as usize;
                     let end = start + area.w as usize;
 
-                    if self.format == drm::XR30 {
-                        shade_xr30(&mut self.target[start..end], alpha);
-                    } else if let Pixels::Scanout { map, .. } = &mut self.target {
-                        let start = y as usize * self.pitch + area.x as usize * 4;
+                    if *format == drm::XR30 {
+                        shade_xr30(&mut live.target[start..end], alpha);
+                    } else if let Pixels::Scanout { map, .. } = &mut live.target {
+                        let start = y as usize * live.pitch + area.x as usize * 4;
                         shade_rgb(
                             &mut map.bytes_mut()[start..start + area.w as usize * 4],
                             alpha,

@@ -1,10 +1,14 @@
 //! The udmabuf import of each client buffer, and what bounds them.
+mod failed;
+
+use super::failure::{Failures, wrap_cause};
 use super::miss::{Miss, UNWRITTEN_RETRY_NS, next_backoff};
 use crate::handlers::Buffer;
 use crate::render::gpu::shm_import::ShmImport;
 use std::collections::HashMap;
 use std::os::fd::AsFd;
 use stilra_sys::shm_dmabuf::{self, Budget, CLIENT_PIN_LIMIT, Layout, Limits, TOTAL_PIN_LIMIT};
+use stilra_sys::shm_route::{Cause, Step};
 use stilra_sys_vulkan::vk::{Canvas, ShmSource};
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
@@ -57,8 +61,15 @@ enum Slot {
         /// Pinned bytes, charged to `client`.
         len: u64,
     },
-    /// The kernel or the device refused it; it copies on the CPU for good.
-    Refused,
+    /// The kernel or the device refused it, for this reason; it copies on the CPU for good.
+    Refused(Cause),
+    /// A transient errno stopped its import (`shm-import-retry`): tried again from
+    /// `retry_at`, waiting longer after each failure.
+    Backoff {
+        retry_at: u64,
+        backoff: u64,
+        cause: Cause,
+    },
     /// Some of its pages did not exist yet (the client had not drawn them): it is
     /// tried again from `retry_at`, waiting longer after each refusal.
     Unwritten {
@@ -74,6 +85,9 @@ pub(super) struct Imports {
     limit: u64,
     /// Why the last `expects` or `source` answered no (`shm-route` trace).
     pub(super) miss: Option<Miss>,
+    /// The step and errno behind a `Miss::Refused` answer.
+    cause: Cause,
+    failures: Failures,
 }
 
 impl Default for Imports {
@@ -83,6 +97,8 @@ impl Default for Imports {
             budget: Budget::new(LIMITS),
             limit: shm_dmabuf::size_limit(),
             miss: None,
+            cause: Cause::NONE,
+            failures: Failures::default(),
         }
     }
 }
@@ -115,12 +131,31 @@ impl Imports {
         answer.is_ok()
     }
 
+    /// The step and errno of the last `Miss::Refused` answer; none for other answers.
+    pub(super) fn cause(&self) -> Cause {
+        if self.miss == Some(Miss::Refused) {
+            self.cause
+        } else {
+            Cause::NONE
+        }
+    }
+
+    fn refused(&mut self, cause: Cause) -> Miss {
+        self.cause = cause;
+
+        Miss::Refused
+    }
+
     fn expect(&mut self, resource: &WlBuffer, now: u64) -> Result<(), Miss> {
         let key = resource.id();
 
         let (seen, retrying) = match self.slots.get(&key) {
             Some(Slot::Imported { .. }) => return Ok(()),
-            Some(Slot::Refused) => return Err(Miss::Refused),
+            Some(Slot::Refused(cause)) => return Err(self.refused(*cause)),
+            Some(Slot::Backoff {
+                retry_at, cause, ..
+            }) if now < *retry_at => return Err(self.refused(*cause)),
+            Some(Slot::Backoff { .. }) => (Some(Seen::Committed), true),
             Some(Slot::Unwritten { retry_at, .. }) if now < *retry_at => {
                 return Err(Miss::Unwritten);
             }
@@ -128,6 +163,13 @@ impl Imports {
             Some(Slot::Seen(seen)) => (Some(*seen), false),
             None => (None, false),
         };
+
+        // opt-switch: owner=lead since=2026-12-16
+        let retry = stilra_sys::opt!("shm-import-retry");
+
+        if let Some(cause) = self.failures.blocked(retry, now) {
+            return Err(self.refused(cause));
+        }
 
         let (_, layout, client) = Self::candidate(resource).ok_or(Miss::Small)?;
         let (seen, import) = Seen::again(seen, true);
@@ -175,14 +217,18 @@ impl Imports {
         now: u64,
     ) -> Result<(ShmSource, usize), Miss> {
         let ShmImport::Udmabuf(device) = import else {
-            return Err(Miss::Refused);
+            return Err(self.refused(Cause::new(Step::CopyRoute, 0)));
         };
 
         let key = resource.id();
 
         let (seen, backoff) = match self.slots.get(&key) {
             Some(Slot::Imported { source, offset, .. }) => return Ok((source.clone(), *offset)),
-            Some(Slot::Refused) => return Err(Miss::Refused),
+            Some(Slot::Refused(cause)) => return Err(self.refused(*cause)),
+            Some(Slot::Backoff {
+                retry_at, cause, ..
+            }) if now < *retry_at => return Err(self.refused(*cause)),
+            Some(Slot::Backoff { backoff, .. }) => (Some(Seen::Committed), Some(*backoff)),
             Some(Slot::Unwritten { retry_at, .. }) if now < *retry_at => {
                 return Err(Miss::Unwritten);
             }
@@ -190,6 +236,13 @@ impl Imports {
             Some(Slot::Seen(seen)) => (Some(*seen), None),
             None => (None, None),
         };
+
+        // opt-switch: owner=lead since=2026-12-16
+        let retry = stilra_sys::opt!("shm-import-retry");
+
+        if let Some(cause) = self.failures.blocked(retry, now) {
+            return Err(self.refused(cause));
+        }
 
         let (buffer, layout, client) = Self::candidate(resource).ok_or(Miss::Small)?;
         let (seen, import) = Seen::again(seen, false);
@@ -203,7 +256,7 @@ impl Imports {
         }
 
         let Ok((_, len)) = shm_dmabuf::admit(&layout, self.limit) else {
-            self.slots.insert(key, Slot::Refused);
+            self.slots.insert(key, Slot::Refused(Cause::NONE));
 
             return Err(Miss::Layout);
         };
@@ -231,8 +284,11 @@ impl Imports {
         }
 
         let imported = shm_dmabuf::wrap_image(device, buffer.file.as_fd(), &layout, self.limit)
+            .map_err(|error| (shm_dmabuf::unwritten(&error), wrap_cause(&error)))
             .and_then(|range| {
-                let source = canvas.import_shm_source(range.dmabuf.as_fd(), range.len)?;
+                let source = canvas
+                    .import_shm_step(range.dmabuf.as_fd(), range.len)
+                    .map_err(|failure| (false, failure.cause))?;
 
                 Ok((source, range.offset as usize, range.len))
             });
@@ -240,7 +296,7 @@ impl Imports {
         let (source, offset, len) = match imported {
             Ok(imported) => imported,
             // The client may still draw the missing pages: try again later.
-            Err(error) if shm_dmabuf::unwritten(&error) => {
+            Err((true, _)) => {
                 let backoff = backoff.map_or(UNWRITTEN_RETRY_NS, next_backoff);
                 self.slots.insert(
                     key,
@@ -252,18 +308,14 @@ impl Imports {
 
                 return Err(Miss::Unwritten);
             }
-            Err(error) => {
-                stilra_log::info!(
-                    "shm",
-                    "shm buffer {}x{} copies on the CPU: import refused: {error}",
-                    layout.width,
-                    layout.height
-                );
-                self.slots.insert(key, Slot::Refused);
+            Err((false, cause)) => {
+                let size = (layout.width, layout.height, len);
 
-                return Err(Miss::Refused);
+                return Err(self.import_failed(key, cause, (retry, backoff), size, now));
             }
         };
+
+        self.failures.succeeded(retry);
 
         if !self.budget.charge(&client, len) {
             return Err(Miss::Limits);

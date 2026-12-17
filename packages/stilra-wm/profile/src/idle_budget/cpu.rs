@@ -130,6 +130,31 @@ fn merged(ordered: &[(&Value, &Bucket)]) -> Bucket {
     overall
 }
 
+/// Count one sample's resolved frames, leaf first, into its source bucket.
+fn tally(bucket: &mut Bucket, frames: Vec<&Value>) {
+    bucket.samples += 1;
+
+    if let Some(leaf) = frames.first() {
+        bucket.own_frames.add((*leaf).clone(), 1);
+        let own = frames.iter().find(|frame| is_ours(frame[1].s()));
+
+        if let Some(own) = own.filter(|own| key_of(own) != key_of(leaf)) {
+            bucket
+                .own
+                .entry((*leaf).clone(), Counter::new)
+                .add((*own).clone(), 1);
+        }
+    }
+
+    let mut distinct = HashSet::new();
+
+    for frame in frames {
+        if distinct.insert(key_of(frame)) {
+            bucket.total.add(frame.clone(), 1);
+        }
+    }
+}
+
 /// Python `summarize_cpu(data, names, duration_s, problems)`.
 pub fn summarize_cpu(
     data: &Value,
@@ -147,6 +172,7 @@ pub fn summarize_cpu(
     let component = data["component"].s();
     let unknown = vec![crate::list!["?", "", 0]];
     let mut sources: Ordered<Bucket> = Ordered::new();
+    let mut kernel = 0_i64;
 
     for sample in data["samples"].items() {
         let (tid, token) = (&sample[1], &sample[3]);
@@ -180,28 +206,8 @@ pub fn summarize_cpu(
             frames.extend(table.get(&address).unwrap_or(&unknown));
         }
 
-        let bucket = sources.entry(label.into(), Bucket::default);
-        bucket.samples += 1;
-
-        if let Some(leaf) = frames.first() {
-            bucket.own_frames.add((*leaf).clone(), 1);
-            let own = frames.iter().find(|frame| is_ours(frame[1].s()));
-
-            if let Some(own) = own.filter(|own| key_of(own) != key_of(leaf)) {
-                bucket
-                    .own
-                    .entry((*leaf).clone(), Counter::new)
-                    .add((*own).clone(), 1);
-            }
-        }
-
-        let mut distinct = HashSet::new();
-
-        for frame in frames {
-            if distinct.insert(key_of(frame)) {
-                bucket.total.add(frame.clone(), 1);
-            }
-        }
+        kernel += i64::from(sample[4].as_i64() == Some(1));
+        tally(sources.entry(label.into(), Bucket::default), frames);
     }
 
     let mut ordered: Vec<(&Value, &Bucket)> = sources.iter().collect();
@@ -237,6 +243,17 @@ pub fn summarize_cpu(
     }
 
     summary.insert("samples", overall.samples);
+    // Absent in captures from before kernel sampling: the split is then unknown.
+    summary.insert("kernel_included", data["kernel_included"].clone());
+    summary.insert("kernel_samples", kernel);
+    summary.insert(
+        "kernel_percent",
+        if overall.samples != 0 {
+            Value::Float(round(100.0 * kernel as f64 / samples, 1))
+        } else {
+            Value::Null
+        },
+    );
     summary.insert("cpu_s", round(samples / hz, 3));
     summary.insert("cpu_percent", percent);
     summary.insert("lost", data["lost"].clone());

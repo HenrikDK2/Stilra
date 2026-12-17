@@ -16,7 +16,7 @@ build-dev:
 
 test: journey workspace-tests
 
-workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test --quiet --locked --workspace'
+workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-$(nproc)}" cargo flow-test --quiet --locked --workspace'
 
 [private]
 workspace-tests:
@@ -49,6 +49,26 @@ lint-preflight:
 prepush:
     @tools/scripts/dev/prepush
 
+# Fast static tree health before parallel work, no builds of the tree or tests: fmt, opt lint, docs, line limit, agent context, build shape. Runs all, prints PASS/FAIL per check, fails on any.
+health:
+    #!/usr/bin/env bash
+    set -u
+    log=$(mktemp); trap 'rm -f "$log"' EXIT
+    rc=0; out=
+    run() {
+        local name=$1; shift
+        if "$@" >"$log" 2>&1; then out+="PASS $name"$'\n'
+        else out+="FAIL $name"$'\n'; rc=1; sed 's/^/  | /' "$log" | tail -n 15 >&2; fi
+    }
+    run fmt cargo fmt --all -- --check
+    run opt-lint just opt lint
+    run check-docs just check-docs
+    run check-lines just tool check-lines
+    run check-agent-context just tool check-agent-context
+    run check-build-shape just tool check-build-shape
+    printf '%s' "$out"
+    exit $rc
+
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
     @python3 nix/tests/audited_hashes.py
@@ -64,6 +84,7 @@ ui-catalog:
     cargo run -q --locked -p stilra-dev -- check-ui-home --catalog
 
 # `opt!` switch sites and their 14-day lifetime: `just opt list`, `just opt lint`.
+[positional-arguments]
 opt *args:
     @tools/scripts/dev/stilra-dev opt "$@"
 

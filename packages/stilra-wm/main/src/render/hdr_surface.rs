@@ -1,5 +1,8 @@
 #[path = "hdr_gpu.rs"]
 mod gpu;
+#[cfg(test)]
+#[path = "hdr_gpu_tests.rs"]
+mod gpu_tests;
 #[path = "hdr_mirror.rs"]
 mod mirror;
 #[path = "hdr_pixels.rs"]
@@ -137,6 +140,11 @@ pub(crate) fn import(s: &mut State, index: usize) {
 // Restore the native image before shm applies possibly partial damage.
 pub(crate) fn begin(s: &mut Surface) {
     if let Some(h) = &mut s.hdr {
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("hdr-gpu-skip-swap") && h.is_gpu() {
+            return;
+        }
+
         h.swap(&mut s.pixels, &mut s.solid_rows);
     }
 }

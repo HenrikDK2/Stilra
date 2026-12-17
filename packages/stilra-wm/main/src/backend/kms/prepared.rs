@@ -22,7 +22,7 @@ impl Prepared {
             .hdr
             .as_ref()
             .map_or(super::plan::FORMAT, |h| h.format);
-        let buffers = [Buffer::new(&plan, format)?, Buffer::new(&plan, format)?];
+        let buffers = Buffer::pair(&plan, format)?;
         let blobs = Blobs::new(
             card.clone(),
             &plan.mode,
@@ -53,7 +53,7 @@ impl Prepared {
             let value = match key.as_str() {
                 "MODE_ID" => blobs.mode().into(),
                 "HDR_OUTPUT_METADATA" => blobs.hdr().into(),
-                "FB_ID" => buffers[0].fb.id.into(),
+                "FB_ID" => buffers[0].fb_id().into(),
                 _ => *value,
             };
             initial.set(*obj, &prop, value)?;
@@ -150,6 +150,7 @@ impl Session<'_> {
         self.scanout_device = None;
         self.scanned_out = false;
         self.shown_gpu = false;
+        self.gpu_flips.reset();
         self.cursor_flip = None;
         self.cursor_generation = 0;
         // The actual color/VRR obligations, card watch, input owners, vblank allocator

@@ -84,15 +84,16 @@ class SmokeTests(unittest.TestCase):
 
     def test_trigger_coverage(self):
         workflow = Path(".github/workflows/de-reliability.yml").read_text()
-        routes = workflow.split("  pull_request:\n", 1)[1].split("\nconcurrency:", 1)[0]
-        for path in [
-            "libs/toolkit/color",
-            "libs/toolkit/font",
-            "libs/platform/sys-vulkan",
-            "packages/stilra-files",
-            "packages/stilra-wm/main",
-        ]:
-            self.assertIn(f"      - '{path}/**'", routes.splitlines())
+        # Staging pushes run every path except documentation: no source folder may be ignored.
+        routes = workflow.split("  push:\n", 1)[1].split("\nconcurrency:", 1)[0]
+        self.assertIn("    branches: [staging]", routes.splitlines())
+        ignored = [
+            line.strip()[2:].strip("'")
+            for line in routes.split("paths-ignore:\n", 1)[1].splitlines()
+            if line.strip().startswith("- ")
+        ]
+        self.assertTrue(ignored)
+        self.assertTrue(all(i.endswith(".md") for i in ignored), ignored)
         self.assertIn("files_frost", CASES)
         self.assertIn("python3 tools/scripts/checks/de_smoke.py", workflow)
         self.assertIn("python3 nix/tests/package_scope.py", workflow)

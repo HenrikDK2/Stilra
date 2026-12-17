@@ -2,15 +2,27 @@ use stilra_sys_display::drm::FlipEvent;
 
 const INITIAL_LEAD_NS: u64 = 4_000_000;
 const MIN_LEAD_NS: u64 = 2_000_000;
+const SHORT_LEAD_NS: u64 = 1_000_000;
 const MARGIN_NS: u64 = 500_000;
 const MISS_BUMP_NS: u64 = 1_000_000;
 const DECAY_NS: u64 = 100_000;
 const WINDOW: usize = 64;
 const BURST: usize = 8;
 
+/// The repaint-lead floor. Measured demand plus margin is about 1 ms, so the
+/// 2 ms floor binds on every frame. Misses still widen the lead above it.
+fn floor() -> u64 {
+    // opt-switch: owner=lead since=2026-12-16
+    if stilra_sys::opt!("kms-lead-floor-1ms") {
+        SHORT_LEAD_NS
+    } else {
+        MIN_LEAD_NS
+    }
+}
+
 /// Leave at least 30% of the period for new commits unless the floor wins.
 fn cap(period: u64) -> u64 {
-    (period / 10 * 7).max(MIN_LEAD_NS)
+    (period / 10 * 7).max(floor())
 }
 
 /// Recent frame demand as an adaptive repaint lead. A sample is the time from the
@@ -33,11 +45,18 @@ impl Lead {
         }
     }
 
-    /// Rises at once, decays by `DECAY_NS` per frame.
+    /// Rises at once, decays by `DECAY_NS` per frame, or with `kms-lead-tail` by a
+    /// quarter of the excess over the target (at least `DECAY_NS`).
     fn push(&mut self, demand: u64, period: u64) {
         self.replace(self.next, demand);
         self.next = (self.next + 1) % WINDOW;
-        self.held = self.target(period).max(self.held.saturating_sub(DECAY_NS));
+        let target = self.target(period);
+        let mut step = DECAY_NS;
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("kms-lead-tail") {
+            step = step.max(self.held.saturating_sub(target) / 4);
+        }
+        self.held = target.max(self.held.saturating_sub(step));
     }
 
     /// A late flip and its measured demand describe one frame. Counting both
@@ -81,11 +100,11 @@ impl Lead {
         let age = (self.next + WINDOW - 1 - peak) % WINDOW;
         self.samples[if age < BURST { peak } else { repeated }]
             .saturating_add(MARGIN_NS)
-            .clamp(MIN_LEAD_NS, cap(period))
+            .clamp(floor(), cap(period))
     }
 
     fn get(&self, period: u64) -> u64 {
-        self.held.clamp(MIN_LEAD_NS, cap(period))
+        self.held.clamp(floor(), cap(period))
     }
 }
 
@@ -97,6 +116,9 @@ pub struct Timing {
     lead: Option<Lead>,
     armed: Option<u64>,
     expected: Option<u64>,
+    /// When the compositor's own work for the current frame was done, client
+    /// waits excluded. `None` while unknown (no measurement, or a lost fence).
+    ready: Option<u64>,
     /// When the repaint timer was serviced for `armed`.
     woke: u64,
     /// A GPU frame whose render fence has not been reported yet.
@@ -119,6 +141,7 @@ impl Timing {
             lead: None,
             armed: None,
             expected: None,
+            ready: None,
             woke: 0,
             gpu: None,
         }
@@ -134,6 +157,7 @@ impl Timing {
     pub fn wake(&mut self, deadline: u64) {
         self.armed = Some(deadline);
         self.expected = Some(self.next_vblank(deadline));
+        self.ready = None;
     }
 
     /// The timer was serviced at `now`, after the deadline it was set for.
@@ -167,11 +191,28 @@ impl Timing {
         }
     }
 
+    /// As `gpu_done`, but the time the frame sat waiting for clients' unfinished
+    /// writes (`client_wait`: when the last such fence signalled) is not demand:
+    /// a slow game frame must not lengthen the lead of every later frame.
+    pub fn gpu_done_after(&mut self, now: u64, client_wait: Option<u64>) {
+        // opt-switch: owner=lead since=2026-12-16
+        let wait = client_wait.filter(|_| stilra_sys::opt!("lead-excl-client-wait"));
+        let Some(frame) = self.gpu.take() else {
+            return;
+        };
+        let ready = match wait {
+            Some(signal) => now - signal.clamp(frame.done, now).saturating_sub(frame.done),
+            None => now,
+        };
+        self.demand(frame.deadline, frame.woke, frame.done, ready);
+    }
+
     /// The repaint was a cursor-plane commit: nothing was composed to measure.
     pub fn cursor_only(&mut self) {
         self.armed = None;
         self.gpu = None;
         self.expected = None;
+        self.ready = None;
     }
 
     /// Records one frame's demand, split into wake delay, compose and GPU time.
@@ -183,22 +224,33 @@ impl Timing {
             "frame-demand",
             [deadline, woke - deadline, composed - woke, ready - composed]
         );
+        self.ready = Some(ready);
         self.sample(ready - deadline);
     }
 
-    /// A flip landing a refresh late means the lead was too short, whatever we measured.
+    /// A flip landing a refresh late means the lead was too short, whatever we
+    /// measured. With `kms-lead-tail` only a frame whose own compose or GPU time
+    /// ran up to the vblank counts; a frame the compositor finished in time was
+    /// held back by a client or a buffer that was not ready.
     pub fn flip_landed(&mut self, timestamp: u64) {
-        // The fence report never arrived (it signals before the flip); keep the CPU part.
-        if let Some(frame) = self.gpu.take() {
+        // The fence report never arrived (it signals before the flip); keep the CPU
+        // part. The GPU time is unknown, so the frame still counts as self-caused.
+        let lost_fence = self.gpu.take().inspect(|frame| {
             self.demand(frame.deadline, frame.woke, frame.done, frame.done);
-        }
+        });
+        let ready = self.ready.take().filter(|_| lost_fence.is_none());
 
         if let Some(expected) = self.expected.take()
             && timestamp > expected + self.period / 2
         {
-            self.lead
-                .get_or_insert_with(Lead::new)
-                .late_flip(self.period);
+            // opt-switch: owner=lead since=2026-12-16
+            let own = !stilra_sys::opt!("kms-lead-tail")
+                || ready.is_none_or(|ready| ready + MARGIN_NS > expected);
+            if own {
+                self.lead
+                    .get_or_insert_with(Lead::new)
+                    .late_flip(self.period);
+            }
         }
     }
 

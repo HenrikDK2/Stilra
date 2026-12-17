@@ -27,6 +27,7 @@ use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 use wm_core::layout::Rect;
 
+mod failure;
 mod hooks;
 mod imports;
 use imports::Imports;
@@ -120,6 +121,12 @@ impl Holds {
         drop(self.pending.entry(id).or_default().commit(held, damage, 0));
 
         outcome.map(drop)
+    }
+
+    /// Bounding box of texture `id`'s held damage.
+    pub(super) fn bounds(&mut self, id: u32) -> Option<Rect> {
+        let damage = self.pending.get_mut(&id)?.damage_mut();
+        damage.iter().copied().reduce(Rect::union)
     }
 
     pub(super) fn holds(&self, id: u32) -> bool {

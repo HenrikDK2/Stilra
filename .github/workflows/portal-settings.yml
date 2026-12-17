@@ -2,7 +2,8 @@ name: Portal settings
 
 on:
   workflow_dispatch:
-  pull_request:
+  push:
+    branches: [staging]
     paths:
       - '.github/workflows/portal-settings.yml'
       - 'tools/scripts/dev/run'

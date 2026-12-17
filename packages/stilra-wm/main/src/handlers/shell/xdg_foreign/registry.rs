@@ -24,6 +24,12 @@ pub struct Registry {
 }
 
 impl Registry {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.exports.is_empty() && self.imports.is_empty()
+    }
+}
+
+impl Registry {
     /// A new foreign/native parent or role replaces the previous foreign owner.
     pub(crate) fn forget_child(&mut self, child: &wl_surface::WlSurface) {
         for import in &mut self.imports {

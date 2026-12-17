@@ -1,16 +1,18 @@
 //! Bounded DRM observations; region summaries deliberately aggregate device/client identity.
 mod export;
 mod inventory;
+mod name;
 mod parse;
 #[cfg(test)]
 mod tests;
 
 use super::procfs::{self, Tag};
+use name::Name;
 use std::io::{self, Write};
 
 const FDS: usize = 32;
 const CLIENTS: usize = 16;
-const REGIONS: usize = 2;
+const REGIONS: usize = 4;
 const ENGINES: usize = 2;
 const FDINFO_BYTES: usize = 4096;
 const SCANNED_FDS: usize = 512;
@@ -54,14 +56,14 @@ const REASONS: &[(&str, u16)] = &[
 
 #[derive(Clone, Copy, Default)]
 struct Engine {
-    name: Tag,
+    name: Name,
     value: u64,
     invalid: bool,
 }
 
 #[derive(Clone, Copy, Default)]
 struct Region {
-    name: Tag,
+    name: Name,
     values: [u64; 5],
     present: u8,
     invalid: u8,
@@ -152,7 +154,7 @@ impl Collector {
         for region in other
             .regions
             .iter()
-            .filter(|region| !region.name.as_bytes().is_empty())
+            .filter(|region| !region.name.is_empty())
         {
             let slot = self
                 .sample
@@ -163,7 +165,7 @@ impl Collector {
                     self.sample
                         .regions
                         .iter()
-                        .position(|known| known.name.as_bytes().is_empty())
+                        .position(|known| known.name.is_empty())
                 });
             let Some(slot) = slot else {
                 self.sample.flags |= REGION_LIMIT;
@@ -171,7 +173,7 @@ impl Collector {
             };
             let target = &mut self.sample.regions[slot];
 
-            if target.name.as_bytes().is_empty() {
+            if target.name.is_empty() {
                 target.name = region.name;
                 target.partial = if previous == 0 { 0 } else { ALL_CATEGORIES };
             }
@@ -197,7 +199,7 @@ impl Collector {
         for engine in other
             .engines
             .iter()
-            .filter(|engine| !engine.name.as_bytes().is_empty())
+            .filter(|engine| !engine.name.is_empty())
         {
             let slot = self
                 .sample
@@ -208,7 +210,7 @@ impl Collector {
                     self.sample
                         .engines
                         .iter()
-                        .position(|known| known.name.as_bytes().is_empty())
+                        .position(|known| known.name.is_empty())
                 });
             let Some(slot) = slot else {
                 self.sample.flags |= ENGINE_LIMIT;

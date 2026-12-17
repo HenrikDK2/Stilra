@@ -1,5 +1,5 @@
 //! The dumb buffer of a frame no plane scans out from Vulkan.
-use super::super::plan::Result;
+use super::super::plan::{Plan, Result};
 use crate::{state::State, trace::Event};
 
 /// Fills `buffers[next]`: Vulkan composes and its mirror is copied in (only the copy
@@ -10,8 +10,11 @@ pub(super) fn paint_dumb(
     next: usize,
     cursor: wm_core::layout::Rect,
     state: &mut State,
-    software_cursor: bool,
+    (plan, software_cursor): (&Plan, bool),
 ) -> Result<bool> {
+    // A released buffer comes back, damaged whole, before its first paint.
+    buffers[next].ensure(plan)?;
+
     if state.presented.is_none() {
         let Some(damage) = state.gpu_compose_dumb(software_cursor) else {
             return Err("no renderer to compose the dumb buffer".into());

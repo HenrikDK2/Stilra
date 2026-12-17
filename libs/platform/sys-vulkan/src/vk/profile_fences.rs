@@ -78,6 +78,24 @@ pub(super) struct Dependency {
 }
 
 impl super::Canvas {
+    /// When the last client write fence this frame waited on signalled; `None`
+    /// when none was pending or one is unreadable. Not profiler-gated: pacing.
+    /// ```
+    /// # fn pace(canvas: &stilra_sys_vulkan::vk::Canvas) {
+    /// println!("{:?}", canvas.client_wait_ns());
+    /// # }
+    /// ```
+    pub fn client_wait_ns(&self) -> Option<u64> {
+        use std::os::fd::AsFd;
+
+        self.dmabufs
+            .client_waits
+            .iter()
+            .map(|fd| fence_signal_ns(fd.as_fd()))
+            .try_fold(0, |latest: u64, signal| signal.map(|s| latest.max(s)))
+            .filter(|latest| *latest != 0)
+    }
+
     /// Drain the observed dependencies of the last submitted frame.
     /// ```
     /// # fn report(canvas: &mut stilra_sys_vulkan::vk::Canvas) {

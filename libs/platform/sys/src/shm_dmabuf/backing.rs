@@ -10,6 +10,7 @@
 //! pages exist, and so do pages a client reserved with `posix_fallocate`
 //! (libwayland's `os_create_anonymous_file`, GTK) and has not written yet, which
 //! `SEEK_DATA` reports as holes. Kernels without `cachestat` use `SEEK_DATA`/`SEEK_HOLE`.
+use crate::shm_route::{Step, tag};
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
@@ -91,7 +92,7 @@ fn missing_pages() -> io::Error {
 pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
     let refuse = |reason| io::Error::new(io::ErrorKind::InvalidInput, reason);
 
-    if crate::memory::file_system(pool)? != TMPFS_MAGIC {
+    if crate::memory::file_system(pool).map_err(|e| tag(e, Step::Populated))? != TMPFS_MAGIC {
         return Err(refuse("pool is not a shmem file"));
     }
 
@@ -99,8 +100,12 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
         .checked_add(len)
         .and_then(|end| i64::try_from(end).ok())
         .ok_or_else(|| refuse("range overflows"))?;
-    let own = File::open(format!("/proc/self/fd/{}", pool.as_raw_fd()))?;
-    let size = own.metadata()?.len();
+    let own = File::open(format!("/proc/self/fd/{}", pool.as_raw_fd()))
+        .map_err(|error| tag(error, Step::Reopen))?;
+    let size = own
+        .metadata()
+        .map_err(|error| tag(error, Step::Populated))?
+        .len();
 
     // Pages kept past the end of the file belong to no buffer. The page holding the
     // last byte does: pools sized `stride * height` rarely end on a page boundary.
@@ -109,7 +114,7 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
     }
 
     if let Some(existing) = existing_pages(own.as_raw_fd(), start, len) {
-        return if existing? >= len.div_ceil(PAGE) {
+        return if existing.map_err(|error| tag(error, Step::Cachestat))? >= len.div_ceil(PAGE) {
             Ok(())
         } else {
             Err(missing_pages())
@@ -122,7 +127,7 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
         let found = unsafe { lseek(own.as_raw_fd(), start, whence) };
 
         if found < 0 {
-            Err(io::Error::last_os_error())
+            Err(tag(io::Error::last_os_error(), Step::Populated))
         } else {
             Ok(found)
         }

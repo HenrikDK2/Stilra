@@ -4,7 +4,8 @@
 //! With feature `test-switches` every site resolves once from env `STILRA_OPT` (`all`, `none`,
 //! `a,b` or `all,-c`; unset means `all`) into a static; the cost is one relaxed load and a
 //! branch. Without the feature the macro is `true`, so the old branch is dead code. While
-//! profiling is on each site counts its entries, exported in `profiler.json` as `opt_switches`.
+//! profiling is on each site counts its entries, exported in `profiler.json` as `opt_switches`;
+//! entries before profiling starts (process startup) count separately as `startup`.
 //! Sites carry a lifetime (see `just opt lint`): remove the old branch when it expires.
 
 /// Whether switch `name` is on under `spec` (the `STILRA_OPT` text; `None` means all on).
@@ -52,6 +53,8 @@ mod sites {
         /// 0 unresolved, 1 no, 2 verify both branches (`STILRA_OPT_VERIFY`).
         verify: AtomicU8,
         hits: AtomicU64,
+        /// Entries before profiling started.
+        startup: AtomicU64,
     }
 
     /// A site's state and entry count, for `profiler.json`.
@@ -61,6 +64,7 @@ mod sites {
         pub line: u32,
         pub on: bool,
         pub hits: u64,
+        pub startup: u64,
     }
 
     impl Site {
@@ -72,6 +76,7 @@ mod sites {
                 state: AtomicU8::new(0),
                 verify: AtomicU8::new(0),
                 hits: AtomicU64::new(0),
+                startup: AtomicU64::new(0),
             }
         }
 
@@ -83,6 +88,8 @@ mod sites {
             };
             if PROFILING.load(Relaxed) {
                 self.hits.fetch_add(1, Relaxed);
+            } else {
+                self.startup.fetch_add(1, Relaxed);
             }
             state == 2
         }
@@ -124,6 +131,7 @@ mod sites {
                 line: s.line,
                 on: s.state.load(Relaxed) == 2,
                 hits: s.hits.load(Relaxed),
+                startup: s.startup.load(Relaxed),
             })
             .collect()
     }
@@ -257,6 +265,7 @@ mod tests {
         let row = super::report()
             .into_iter()
             .find(|r| r.name == "unit-test-site");
-        assert_eq!(row.map(|r| r.hits), Some(2));
+        assert_eq!(row.as_ref().map(|r| r.hits), Some(2));
+        assert_eq!(row.map(|r| r.startup), Some(2));
     }
 }

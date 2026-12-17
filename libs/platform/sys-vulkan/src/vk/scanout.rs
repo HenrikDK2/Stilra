@@ -92,6 +92,49 @@ impl Canvas {
         Ok(())
     }
 
+    /// Appends one more exportable image of `format` to a scanout swapchain; its first
+    /// frame repaints the whole output. Returns the new image's index.
+    pub fn grow_scanout(&mut self, format: Format, allowed: Option<&[u64]>) -> Result<usize> {
+        if self.targets() == 0 {
+            return Err(Error::other("no scanout swapchain to grow"));
+        }
+
+        let Extent2D { width, height } = self.target.extent;
+        let image = OutputTarget::with_modifiers(
+            self.target.graphics.clone(),
+            width,
+            height,
+            format,
+            allowed,
+        )?;
+
+        if self.pq_chain.is_empty() {
+            self.chain.push(Some(image));
+        } else {
+            self.pq_chain.push(image);
+        }
+
+        Ok(self.targets() - 1)
+    }
+
+    /// Frees the last swapchain image when the caller knows KMS no longer shows it and
+    /// at least `keep` images remain. Returns whether one was freed.
+    pub fn shrink_scanout(&mut self, keep: usize) -> bool {
+        let last = self.targets().saturating_sub(1);
+
+        if self.targets() <= keep.max(1) || last == self.current {
+            return false;
+        }
+
+        if self.pq_chain.is_empty() {
+            self.chain.pop();
+        } else {
+            self.pq_chain.pop();
+        }
+
+        true
+    }
+
     /// Swapchain images; zero for a single headless target.
     pub fn targets(&self) -> usize {
         self.chain.len().max(self.pq_chain.len())

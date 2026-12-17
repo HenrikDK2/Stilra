@@ -1,11 +1,11 @@
-use super::{Mode, parse};
+use super::{Mode, parse_on};
 
 fn options(flags: &[&str]) -> Result<super::Options, String> {
     let args: Vec<_> = std::iter::once(".")
         .chain(flags.iter().copied())
         .map(str::to_owned)
         .collect();
-    parse(&args)
+    parse_on(&args, None)
 }
 
 #[test]

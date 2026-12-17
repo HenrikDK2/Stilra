@@ -20,11 +20,11 @@ fn key(worktree: &Path) -> Option<String> {
 }
 
 /// A bash script that enters the dev shell, generated on first use; `None` means use `nix develop`.
-pub(super) fn script(worktree: &Path) -> Option<PathBuf> {
+pub(super) fn script(root: &Path, worktree: &Path) -> Option<PathBuf> {
     if cache::disabled() {
         return None;
     }
-    let directory = cache::base()?.join("devenv");
+    let directory = cache::base(root)?.join("devenv");
     let path = directory.join(format!("{}.sh", key(worktree)?));
     if path.is_file() {
         return Some(path);

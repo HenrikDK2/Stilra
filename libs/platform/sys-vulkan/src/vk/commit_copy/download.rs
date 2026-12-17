@@ -1,4 +1,5 @@
 //! Synchronous texture download and pending commit overlay.
+mod resample;
 mod timing;
 use super::super::constants::{
     VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
@@ -8,6 +9,7 @@ use super::super::texture::Texture;
 use super::super::upload_region::region_copy;
 use super::super::{Canvas, ffi::*, host_pixels::HostPixels, staging::Staging};
 use super::{Area, BYTES_PER_PIXEL, Destination};
+use resample::Layout;
 use std::io::{Error, Result};
 use std::rc::Rc;
 use stilra_sys::memory::PixelMemory;
@@ -55,11 +57,11 @@ impl Canvas {
         );
 
         if let Some(host) = imported {
-            let width = texture.dimensions.0;
+            let layout = Layout::of(&texture);
             self.download_texture(texture, Destination::Pages(host), observer)?;
             observer.measure(
                 |t| &mut t.overlay,
-                || self.overlay_commits(id, width, &mut pixels),
+                || self.overlay_commits(id, layout, &mut pixels),
             );
         } else {
             self.read_staging(id, &mut pixels, observer)?;
@@ -76,7 +78,7 @@ impl Canvas {
 
     fn read_staging(&mut self, id: u32, out: &mut [u8], observer: &mut impl Observe) -> Result<()> {
         let texture = self.read_source(id, out.len())?;
-        let width = texture.dimensions.0;
+        let layout = Layout::of(&texture);
         self.slot.wait()?;
         let staging = observer.measure(
             |t| &mut t.staging,
@@ -92,7 +94,7 @@ impl Canvas {
         if let Destination::Staging(result) = self.download_texture(texture, staging, observer)? {
             observer.measure(|t| &mut t.copy, || out.copy_from_slice(result.dump_bytes()));
         }
-        observer.measure(|t| &mut t.overlay, || self.overlay_commits(id, width, out));
+        observer.measure(|t| &mut t.overlay, || self.overlay_commits(id, layout, out));
         Ok(())
     }
 
@@ -147,9 +149,14 @@ impl Canvas {
         Ok(target)
     }
 
-    fn overlay_commits(&self, id: u32, width: u32, out: &mut [u8]) {
+    fn overlay_commits(&self, id: u32, layout: Layout, out: &mut [u8]) {
+        let width = layout.size.0;
         for pending in self.commits.pending.get(&id).into_iter().flatten() {
             let area = pending.area;
+            if let Some(buffer) = layout.downscaled {
+                resample::overlay(area, pending.staging.dump_bytes(), buffer, layout.size, out);
+                continue;
+            }
             let row = area.width as usize * BYTES_PER_PIXEL;
             let source = pending.staging.dump_bytes();
 

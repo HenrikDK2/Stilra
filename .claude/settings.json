@@ -1,6 +1,13 @@
 {
   "autoCompactEnabled": true,
   "autoCompactWindow": 300000,
+  "permissions": {
+    "allow": [
+      "mcp__claude-code-remote__send_message",
+      "Bash(git push origin HEAD:dev)",
+      "Bash(git push -u origin HEAD:dev)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -9,6 +16,10 @@
           {
             "type": "command",
             "command": "cat \"$CLAUDE_PROJECT_DIR/docs/agents/OWNER-RULES.md\""
+          },
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/token-guard.py\""
           }
         ]
       },
@@ -31,7 +42,58 @@
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/bash-guard.py\""
           }
         ]
+      },
+      {
+        "matcher": "Read|Grep|Agent|Task|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/token-guard.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__claude-code-remote__list_events",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-status.py\" pre"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/token-guard.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__claude-code-remote__list_events|mcp__claude-code-remote__list_sessions",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-status.py\" post"
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/turn-guard.py\""
+          }
+        ]
       }
     ]
+  },
+  "env": {
+    "ENABLE_TOOL_SEARCH": "true"
   }
 }

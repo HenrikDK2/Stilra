@@ -36,13 +36,27 @@ impl State {
             return;
         }
 
-        let mut points = std::mem::take(&mut self.dma_release.syncobj.points);
-
         let mut surface_holds =
             crate::handlers::linux_dmabuf::held::SurfaceHolds::new(&self.surfaces);
 
+        self.dma_release.signal_points(&mut surface_holds);
+    }
+}
+
+impl crate::handlers::linux_dmabuf::Release {
+    /// Signals the points of buffers neither this release state nor `surface_holds` holds.
+    pub(crate) fn signal_points(
+        &mut self,
+        surface_holds: &mut impl crate::handlers::linux_dmabuf::held::Held,
+    ) {
+        if self.syncobj.points.is_empty() {
+            return;
+        }
+
+        let mut points = std::mem::take(&mut self.syncobj.points);
+
         points.retain(|(buffer, point)| {
-            let held = self.dma_release.holds(buffer) || surface_holds.holds(buffer);
+            let held = self.holds(buffer) || surface_holds.holds(buffer);
 
             if !held {
                 signal(Some(buffer), point);
@@ -51,7 +65,7 @@ impl State {
             held
         });
 
-        self.dma_release.syncobj.points = points;
+        self.syncobj.points = points;
     }
 }
 

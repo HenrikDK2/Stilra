@@ -3,6 +3,20 @@ use stilra_sys_display::drm::FlipEvent;
 pub(super) use wm_kms::timing::{Timing, note_flip_event, timestamp};
 
 pub(super) fn submit(state: &mut State) {
+    submit_with(state, false);
+}
+
+/// A composed frame was queued: its content is latched, so with `early-frame-callbacks`
+/// the visible surfaces get `done` now instead of at the flip. Only the frame that
+/// carries the commits may do this; cursor-plane and vblank-only submits use `submit`.
+pub(super) fn submit_composed(state: &mut State) {
+    // opt-switch: owner=lead since=2026-12-16
+    submit_with(state, stilra_sys::opt!("early-frame-callbacks"));
+}
+
+fn submit_with(state: &mut State, early: bool) {
+    let now = stilra_sys::time::monotonic_ns();
+    let seq = state.seq;
     state.dma_release.submit();
     state.submit_feedback();
     let overview = state.render.anim.overview.visible();
@@ -11,11 +25,19 @@ pub(super) fn submit(state: &mut State) {
 
     for surface in &mut state.surfaces {
         let pointer = cursor == Some(&surface.obj);
-        surface.submitted_callbacks = if surface.callback_visible(&hidden, overview, pointer) {
-            surface.committed_callbacks
+        if !surface.callback_visible(&hidden, overview, pointer) {
+            surface.submitted_callbacks = surface.vblank_callbacks;
+        } else if early {
+            // Everything committed so far was composed into this frame. Later
+            // commits wait for the next one; the flip then finds nothing to resend.
+            let count = surface.committed_callbacks;
+            let _callbacks = stilra_trace::profile::span!("kms-frame-callbacks", [seq, 0, 0, 0]);
+            send_callbacks(surface, count, now);
+            surface.vblank_callbacks = 0;
+            surface.submitted_callbacks = 0;
         } else {
-            surface.vblank_callbacks
-        };
+            surface.submitted_callbacks = surface.committed_callbacks;
+        }
     }
 
     state.occlusion.recycle(hidden);
@@ -104,6 +126,8 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
         frame.complete(surface, &state.wl_outputs, &mut state.trace);
         let count = std::mem::take(&mut surface.submitted_callbacks);
         surface.vblank_callbacks = 0;
+        let _callbacks =
+            stilra_trace::profile::span!("kms-frame-callbacks", [event.user_data, 0, 0, 0]);
         send_callbacks(surface, count, ns);
     }
 }
@@ -267,6 +291,10 @@ pub(crate) mod tests {
         client.assert_done(&mut display, &[0]);
     }
 }
+
+#[cfg(test)]
+#[path = "timing_early_tests.rs"]
+mod early_tests;
 
 #[cfg(test)]
 #[path = "timing_lock_tests.rs"]

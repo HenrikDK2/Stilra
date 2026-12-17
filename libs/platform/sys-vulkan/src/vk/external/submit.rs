@@ -232,6 +232,7 @@ impl Drop for Work {
                 .into_iter()
                 .chain(self.plane_mem)
             {
+                crate::vk::alloc_tag::release(memory);
                 (self.functions.free)(dev.device, memory, null());
             }
         }

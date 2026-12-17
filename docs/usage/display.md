@@ -19,10 +19,10 @@ output {
 
 ## HDR
 
-HDR requires display, GPU and driver support, else Stilra uses SDR.
-Physical HDR and direct scanout still need [hardware testing](../development/testing.md).
+HDR needs display, GPU and driver support, else SDR.
+Physical HDR and scanout need [hardware testing](../development/testing.md).
 [HDR commands](cli.md#desktop-commands) inspect or change modes.
-Failed HDR preparation reports errors, preserving session and input resources.
+Failed HDR preparation reports errors and preserves the session.
 
 ## Color management
 
@@ -32,7 +32,7 @@ Wayland apps can supply color descriptions.
 ## Animations
 
 `animations` sets transition speed and duration; `animations = off` disables them.
-Stilra respects reduced motion.
+Reduced motion is respected.
 
 ## Appearance
 
@@ -53,20 +53,16 @@ In `files`, `translucent = no` disables glass for Files and Properties.
 Unreadable PNG, JPEG or WebP images use placeholders or solid colors.
 Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
 
-Restart GTK apps after portal updates for grayscale smoothing and slight hinting at fractional scales.
+Restart GTK apps after portal updates for grayscale smoothing at fractional scales.
 
 ## Renderer selection and recovery
 
-Vulkan uses DRM/KMS on desktop GPUs and Mesa lavapipe in memory for headless tests.
-`stilra-wm --renderer software` selects slower software rendering for diagnosis.
-
-GPU recovery requires lavapipe from the system Mesa.
-Renderer replacement retries unchanged GPU buffers. Failed completion uses source
-restoration or repaint requests for texture-only images.
+Renderer options, profiles and GPU recovery are in [CLI](cli.md#renderer-selection-and-recovery).
 
 ## Updates and app buffers
 
-Hidden windows normally receive frames only for captures and previews.
+Hidden windows receive frames only for captures and previews.
+KMS sends frame callbacks once a flip queues content; repaint lead floor: 1 ms. A late flip widens the lead only when the compositor's own compose or GPU time caused it, not a late client or buffer, and the lead decays proportionally back to the floor.
 Vulkan samples supported GPU buffers in place, converting HDR and ten-bit content.
 Shared-memory buffers import directly
 where supported and copy automatically otherwise.

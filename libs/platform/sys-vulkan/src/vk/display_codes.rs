@@ -110,6 +110,7 @@ impl Paint<'_> {
             .hdr
             .as_ref()
             .ok_or_else(|| Error::other("display codes without an output stage"))?;
+        // Encoded light has no light image; only CODES sprites read it.
         let (frame, light) = (stage.frame_set(), stage.light_set());
 
         let pipeline = graphics.output_pipeline(OutputPipeline::Display)?;
@@ -129,6 +130,9 @@ impl Paint<'_> {
                     veil,
                     over_codes,
                 } => {
+                    if over_codes && light.is_none() {
+                        return Err(Error::other("sprite over codes without the light image"));
+                    }
                     let set = self.texture_set(texture)?;
                     (viewport, clip, set, veil, if over_codes { 2. } else { 1. })
                 }
@@ -141,7 +145,7 @@ impl Paint<'_> {
             let mut push = *transform;
             push.rows[0][3] = f32::from(veil);
             push.rows[1][3] = mode;
-            let sets = [frame, light, sprite];
+            let sets = [frame, light.unwrap_or(frame), sprite];
             self.set_area(viewport, clip)?;
 
             // SAFETY: the sets sample the canvas target and the light image (both in

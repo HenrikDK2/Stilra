@@ -83,6 +83,7 @@ impl State {
             unplugged: Vec::new(),
             wl_outputs: vec![],
             resource_destroyed: true,
+            quiet_scan: Default::default(),
             xdg_outputs: vec![],
             scale: crate::scale::Scale::ONE,
             scaling: Default::default(),

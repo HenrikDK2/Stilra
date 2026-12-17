@@ -32,6 +32,10 @@ impl Parts<'_> {
         if !shown || state.overlay_shows(surf.id) || lazy::without_texture(surf) {
             // A textured-only surface has no pixels to defer with: its commits go to
             // the texture now, so staging does not hold them while it is hidden.
+            if surf.lazy && surf.mapped && surf.downscaled() && !lazy::without_texture(surf) {
+                let alpha = texture_alpha(surf, state.render.effects_enabled);
+                return self.downscale(uploads, surf, alpha);
+            }
             if surf.lazy && surf.mapped && !lazy::without_texture(surf) {
                 upload_commits(uploads, self.damage, self.holds, surf.id)?;
             }
@@ -55,6 +59,10 @@ impl Parts<'_> {
         {
             self.damage.remove(&surf.id);
             return Ok(());
+        }
+
+        if surf.downscaled() {
+            return self.downscale(uploads, surf, alpha);
         }
 
         let native = surf.native_scaled_image();

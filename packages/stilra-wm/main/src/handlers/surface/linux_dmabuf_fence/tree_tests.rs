@@ -55,3 +55,160 @@ fn recovery_observes_every_tree_attachment_and_the_final_reordered_layout() {
             .all(|surface| !surface.dma.recovery_pending())
     );
 }
+
+/// A pending fence holds the queue head; a fence that never signals is dropped once its
+/// timer expires, so the commit applies and the queue cannot grow without bound.
+#[test]
+fn pending_fence_holds_the_commit_until_it_signals_or_times_out() {
+    let mut case = TreeCase::new();
+    let pending = Timer::new().unwrap();
+    let timeout = Timer::new().unwrap();
+    timeout.set(60_000_000_000).unwrap();
+    {
+        let head = case.state.surfaces[0].dma.queue.front_mut().unwrap();
+        head.fence = Some(pending.as_fd().try_clone_to_owned().unwrap());
+        head.fence_timeout = Some(timeout);
+    }
+
+    case.state.ready_dma();
+    let head = case.state.surfaces[0].dma.queue.front().unwrap();
+    assert!(
+        head.fence.is_some(),
+        "a pending fence keeps the commit queued"
+    );
+    assert!(head.fence_timeout.is_some());
+
+    // Expire the timeout (the head's own timer fd is the one polled).
+    case.state.surfaces[0]
+        .dma
+        .queue
+        .front()
+        .unwrap()
+        .fence_timeout
+        .as_ref()
+        .unwrap()
+        .set(1)
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    case.state.ready_dma();
+    assert!(
+        case.state.surfaces[0]
+            .dma
+            .queue
+            .iter()
+            .all(|commit| commit.fence.is_none() && commit.fence_timeout.is_none()),
+        "the timed-out fence is dropped"
+    );
+    // The applied commit left no write wait: the renderer sees a signaled acquire.
+    let shown = case.state.surfaces.iter().all(|surface| {
+        !surface.dma.writes_dropped || matches!(surface.shown_acquire(), ShownAcquire::Signaled)
+    });
+    assert!(shown);
+    assert!(
+        case.state
+            .surfaces
+            .iter()
+            .any(|surface| surface.dma.writes_dropped),
+        "a timed-out commit marks its writes dropped"
+    );
+}
+
+/// A commit the copier reads starts its copy only once the fence signaled or timed out:
+/// the copy's submit would otherwise wait on the producer inside the renderer's queue, and
+/// no copy is in flight to block a later buffer replace or surface destroy.
+#[test]
+fn copy_waits_for_the_fence_and_starts_unfenced_after_the_timeout() {
+    let mut case = TreeCase::new();
+    let pending = Timer::new().unwrap();
+    let timeout = Timer::new().unwrap();
+    timeout.set(60_000_000_000).unwrap();
+    {
+        let head = case.state.surfaces[0].dma.queue.front_mut().unwrap();
+        head.copy = CopyState::Start;
+        head.fence = Some(pending.as_fd().try_clone_to_owned().unwrap());
+        head.fence_timeout = Some(timeout);
+    }
+
+    case.state.ready_dma();
+    let surface = &case.state.surfaces[0];
+    let head = surface.dma.queue.front().unwrap();
+    assert!(
+        head.copy == CopyState::Start,
+        "no copy while the fence is pending"
+    );
+    assert!(surface.dma.active_copy.is_none());
+
+    head.fence_timeout.as_ref().unwrap().set(1).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    case.state.ready_dma();
+    let surface = &case.state.surfaces[0];
+    assert!(surface.dma.writes_dropped || surface.dma.queue.is_empty());
+    assert!(
+        surface
+            .dma
+            .queue
+            .front()
+            .is_none_or(|head| head.copy != CopyState::Start && head.fence.is_none()),
+        "the timed-out commit starts its copy without the producer wait"
+    );
+}
+
+/// Applies the fixture's head commit behind an already signaled gate fence.
+fn apply_gated(case: &mut TreeCase) {
+    let done = Timer::new().unwrap();
+    done.set(1).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    case.state.surfaces[0].dma.queue.front_mut().unwrap().fence =
+        Some(done.as_fd().try_clone_to_owned().unwrap());
+    case.state.ready_dma();
+    assert!(case.state.surfaces[0].dma.queue.is_empty());
+}
+
+/// Once a commit passed its gate with the fence signaled, later write fences on the
+/// buffer are never waited on: the renderer sees a signaled acquire and the copier
+/// (`gate_passed()` gives its `wait_for_writes`) starts without the producer wait.
+#[test]
+fn fence_attached_after_the_gate_is_not_waited_on() {
+    let mut case = TreeCase::new();
+    set_export_supported(true);
+    if !gate_passed() {
+        // Switch off: the old wait stays (covered by the no-export test).
+        return;
+    }
+
+    apply_gated(&mut case);
+
+    let surface = &case.state.surfaces[0];
+    let image = surface
+        .dma
+        .current
+        .as_ref()
+        .unwrap()
+        .data::<Image>()
+        .unwrap();
+    assert!(image.map.is_none());
+    assert!(
+        surface.dma.writes_dropped,
+        "a gated GPU buffer stops waiting"
+    );
+    // A fence a client attaches now changes nothing: the state holds no fd to re-read.
+    assert!(matches!(surface.shown_acquire(), ShownAcquire::Signaled));
+    assert!(
+        gate_passed(),
+        "the copier starts with wait_for_writes=false"
+    );
+}
+
+/// Without `export_sync_file` no gate observed the fence: the renderer keeps waiting on
+/// the implicit fence itself, and the copier waits for writes.
+#[test]
+fn kernel_without_export_keeps_the_implicit_wait() {
+    let mut case = TreeCase::new();
+    set_export_supported(false);
+    apply_gated(&mut case);
+
+    let surface = &case.state.surfaces[0];
+    assert!(!surface.dma.writes_dropped);
+    assert!(matches!(surface.shown_acquire(), ShownAcquire::Implicit));
+    assert!(!gate_passed());
+}

@@ -14,6 +14,9 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 mod target;
+mod window;
+
+use window::Window;
 
 // `VkImageLayout` values from vulkan_core.h.
 
@@ -55,6 +58,10 @@ pub(super) struct Texture {
     pub format: u32,
     pub linear: bool,
     pub pixel_bytes: usize,
+    /// Set on partial downscale sources; see `window`.
+    window: Option<Window>,
+    /// Buffer size a downscale target resamples (`vk::Downscale`).
+    downscaled: Cell<Option<(u32, u32)>>,
 }
 
 impl Texture {
@@ -100,6 +107,8 @@ impl Texture {
             format: format.raw(),
             linear,
             pixel_bytes: format.planes()[0].bytes as usize,
+            window: None,
+            downscaled: Cell::new(None),
         })
     }
 
@@ -143,7 +152,16 @@ impl Texture {
             (functions.image_requirements)(device, self.image, &mut requirements);
         }
 
-        self.memory = self.graphics.allocate_memory(requirements, 0, null())?;
+        self.memory = self.graphics.allocate_memory(
+            requirements,
+            0,
+            null(),
+            if self.attachment {
+                super::Category::RenderTargets
+            } else {
+                super::Category::ShmUpload
+            },
+        )?;
         self.allocation_bytes = requirements.size as usize;
 
         // Without alpha, sample alpha as ONE so XRGB content is opaque.
@@ -331,6 +349,7 @@ impl Drop for Texture {
             (functions.destroy_framebuffer)(device, self.framebuffer, null());
             (functions.destroy_view)(device, self.view, null());
             (functions.destroy_image)(device, self.image, null());
+            super::alloc_tag::release(self.memory);
             (functions.free_memory)(device, self.memory, null());
         }
     }

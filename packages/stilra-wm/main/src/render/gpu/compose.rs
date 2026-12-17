@@ -1,3 +1,4 @@
+mod downscale;
 mod surface;
 
 use super::profile_jobs::{self, Job};

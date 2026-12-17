@@ -189,6 +189,7 @@ impl TimerSampler {
                     time_ns: entry.time_ns,
                     tid: thread.tid,
                     frames: entry.frames[..(entry.len as usize).min(DEPTH)].to_vec(),
+                    kernel: false,
                 });
                 tail = tail.wrapping_add(1);
             }

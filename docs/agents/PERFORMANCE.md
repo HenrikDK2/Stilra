@@ -1,6 +1,6 @@
 # Performance method
 
-Scope, tools and priorities are in [performance](../development/performance.md); runs follow [long workloads](LONG-WORKLOADS.md) and the [stress loop](STRESS-LOOP.md).
+Scope, tools and priorities: [performance](../development/performance.md). Runs follow [long workloads](LONG-WORKLOADS.md) and the [stress loop](STRESS-LOOP.md).
 
 ## Cycle
 
@@ -10,26 +10,32 @@ Iterate: measure, fix the top cost, remeasure (median of 5 warm runs). Stop only
 
 Cover the scope. Record benefits, uncertainty, regression coverage and why you stopped. Classify remaining costs as unavoidable, external, accepted or future. No physical GPU gains from software rendering or fixtures.
 
+## Evidence sources
+
+Each ledger or optimization row records its source: `cloud` (CPU, RAM) or `owner` (GPU, VRAM, latency; needs an owner capture). Spend cloud measurement time on cloud rows; owner rows ship with tests and wait for the next capture.
+
+## Batch measurement
+
+Implementation workers prove correctness only. Measure once per workload group, in a separate session covering all new switches together. Workers run `stress-batch` only for measurement tasks.
+
 ## Continuous optimization
 
 Audits converge after two consecutive complete audits of the unchanged target find nothing actionable; findings reset it. Respect stops and scope; report external blockers.
 
 ## Optimization switches
 
-Guard a new path with `stilra_sys::opt!("name")` beside the old code, tagged `// opt-switch: owner=NAME since=YYYY-MM-DD`; a pure either-or is `opt_pick!("name", new, old)`. Product builds expand to the new path; builds with `test-switches` read `STILRA_OPT` (`all`, `none`, `a,b`, `all,-c`); one build measures many: `bench-stress --opt MASK` passes it to wm and clients and notes it in `stress.md`. `profiler.json` lists each site's `opt_switches` hits; a switch with zero hits was not exercised, so its comparison says nothing.
+Guard new paths with `stilra_sys::opt!("name")` beside the old code, tagged `// opt-switch: owner=NAME since=YYYY-MM-DD`; a pure either-or is `opt_pick!("name", new, old)`. Builds with `test-switches` read `STILRA_OPT` (`all`, `none`, `a,b`, `all,-c`); `bench-stress --opt MASK` measures many switches in one build. A switch with zero `profiler.json` `opt_switches` hits was not exercised; its comparison says nothing.
 
-`just opt-verify` runs the affected tests, journeys and wm-pixels scenes with `STILRA_OPT=all STILRA_OPT_VERIFY=all`: `opt_pick!` compares both branches, `opt_verify!("name")` gates digest checks for impure sites. A failure bisects to its switch.
-
-Switches expire after 14 days (`just opt lint`, part of `just lint`): remove the old branch and the tag.
+`just opt-verify` runs affected tests, journeys and wm-pixels scenes with `STILRA_OPT=all STILRA_OPT_VERIFY=all`; a failure bisects to its switch. Switches expire after 14 days (`just opt lint`): remove the old branch and tag.
 
 ## Function iteration
 
-Prefer `just bench CRATE [FILTER]` for function-level work; `just stress` only for whole-system evidence and the per-batch confirmation. Keep warm edit-to-verdict under 5 s (image 3.8 s). `bench.run_pair(name, old, new)` keeps an `old_` copy in one bench binary. Two-revision mode caches its base.
+Prefer `just bench CRATE [FILTER]`; `just stress` only for whole-system evidence. Keep warm edit-to-verdict under 5 s.
 
 ## Compile cost
 
-`just compile-bench --base REF --head REF [--profile flow|bench-fast|release] [--touch CRATE]... [--prefixes]` rebuilds in warm lanes with sccache off. Metric: cargo-tree user instructions (`perf stat`); without perf, wall time and per-unit timings. `--prefixes` attributes cost per commit.
+`just compile-bench --base REF --head REF [--profile P] [--touch CRATE] [--prefixes]` rebuilds in warm lanes with sccache off. Metric: user instructions (`perf stat`), else wall time; `--prefixes` attributes cost per commit.
 
 ## Static check
 
-`just tool check-perf` flags common anti-patterns and names each fix; mark a reviewed exception `// perf-ok: reason`.
+`just tool check-perf` flags anti-patterns; mark a reviewed exception `// perf-ok: reason`.

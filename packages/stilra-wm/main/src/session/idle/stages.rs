@@ -11,6 +11,9 @@ use crate::{state::State, trace::Event};
 
 pub(super) const COUNT: usize = 4;
 
+/// Smallest resident clean file mapping (radv, the wm text, large shared libs) released on idle.
+const IDLE_ZAP_MIN_KIB: u64 = 256;
+
 /// The `idle { }` stages in the order they run.
 #[derive(Clone, Copy)]
 pub(super) enum Stage {
@@ -48,6 +51,12 @@ impl Stage {
 
 impl State {
     pub(super) fn run_idle_stage(&mut self, stage: Stage, now: u64) {
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("idle-lib-zap") {
+            // Idle stage timer, never the frame path: refaults on the first frame after wake.
+            stilra_sys::clean_maps::release(IDLE_ZAP_MIN_KIB, |_| true);
+        }
+
         self.trace
             .push(Event::Text(format!("idle {}", stage.name()).into()));
 

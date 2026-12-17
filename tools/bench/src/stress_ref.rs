@@ -39,7 +39,7 @@ fn run_one(
     let name = format!("run-{index:03}");
     let directory = paths.directory.join(&name);
     fs::create_dir(&directory)?;
-    let environment = devenv::script(&paths.worktree);
+    let environment = devenv::script(&paths.root, &paths.worktree);
     let mut command = command::stress(
         &paths.worktree,
         args,

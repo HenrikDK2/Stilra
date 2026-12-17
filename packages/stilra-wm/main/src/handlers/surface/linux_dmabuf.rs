@@ -188,6 +188,8 @@ pub(crate) struct Release {
     submitted_shm: Vec<crate::render::direct::DirectPresent>,
     orphans: Vec<(stilra_sys_vulkan::vk::external::Copy, wl_buffer::WlBuffer)>,
     pub(crate) syncobj: super::linux_drm_syncobj::Releases,
+    /// Scratch for `held::Snapshot`; cleared at the start of every release pass.
+    holds_scratch: Vec<wayland_server::backend::ObjectId>,
 }
 
 impl Release {
@@ -240,6 +242,15 @@ impl Release {
 
 impl State {
     pub(crate) fn finish_dma_release(&mut self) {
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("dma-release-holds-once") {
+            return self.finish_dma_release_once();
+        }
+
+        self.finish_dma_release_old();
+    }
+
+    fn finish_dma_release_old(&mut self) {
         let mut held = held::SurfaceHolds::new(&self.surfaces);
 
         for b in self.dma_release.submitted.drain(..) {
@@ -262,5 +273,28 @@ impl State {
 
         self.dma_release.submitted_shm.clear();
         self.signal_release_points();
+    }
+
+    /// `finish_dma_release` with one surface snapshot shared by the buffer and syncobj
+    /// passes. Nothing mutates the surfaces or release state between its build and last query.
+    fn finish_dma_release_once(&mut self) {
+        let mut scratch = std::mem::take(&mut self.dma_release.holds_scratch);
+        let mut held = held::Snapshot::new(&self.surfaces, &mut scratch);
+
+        for b in self.dma_release.submitted.drain(..) {
+            if b.is_alive()
+                && !held::Held::holds(&mut held, &b)
+                // perf-ok: small bounded `orphans`; linear scan beats building an index
+                && !self.dma_release.orphans.iter().any(|(_, buffer)| buffer == &b)
+                // perf-ok: small bounded `next`; linear scan beats building an index
+                && !self.dma_release.next.contains(&b)
+            {
+                b.release()
+            }
+        }
+
+        self.dma_release.submitted_shm.clear();
+        self.dma_release.signal_points(&mut held);
+        self.dma_release.holds_scratch = scratch;
     }
 }

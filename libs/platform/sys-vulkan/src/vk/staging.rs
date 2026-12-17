@@ -243,6 +243,7 @@ impl Staging {
             HOST_VISIBLE_COHERENT,
             preferred,
             null(),
+            super::Category::Staging,
         )?;
 
         let mut ptr = null_mut();
@@ -333,6 +334,7 @@ impl Drop for Staging {
             }
 
             (functions.destroy_buffer)(dev, self.buffer, null());
+            super::alloc_tag::release(self.memory);
             (functions.free_memory)(dev, self.memory, null());
         }
     }

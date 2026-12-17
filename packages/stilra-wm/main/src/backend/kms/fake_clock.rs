@@ -245,7 +245,11 @@ impl Clock {
         }
 
         self.enabled = enabled;
-        timing::submit(state);
+        if full_frame {
+            timing::submit_composed(state);
+        } else {
+            timing::submit(state);
+        }
 
         if state.gpu_busy() {
             // The GPU frame's demand completes when its fence is seen in `draw`.
