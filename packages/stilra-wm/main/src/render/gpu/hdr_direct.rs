@@ -38,7 +38,11 @@ pub(super) fn encodes_directly(
         )
     });
 
-    !icc && !over_codes && !pq.iter().any(|&damage| blends(scene, state, damage))
+    let direct = !icc && !over_codes && !pq.iter().any(|&damage| blends(scene, state, damage));
+    if direct {
+        stilra_sys::opt_active!("hdr-direct-encode");
+    }
+    direct
 }
 
 /// Whether an "over" image, which blends by coverage, shows inside `damage`.

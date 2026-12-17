@@ -30,25 +30,20 @@ pub fn table(process: &str, rows: &[Row<'_>]) -> String {
 }
 
 /// The table for this process's live counters (no rows without `test-switches`).
-#[allow(unused_assignments, unused_mut)]
 pub fn live_table(process: &str) -> String {
-    let mut text = table(process, &[]);
-    stilra_sys::test_only!({
-        let report = stilra_sys::opt::report();
-        let rows: Vec<Row<'_>> = report
-            .iter()
-            .map(|r| Row {
-                name: r.name,
-                on: r.on,
-                hits: r.hits,
-                startup: r.startup,
-                active: r.active,
-                active_startup: r.active_startup,
-            })
-            .collect();
-        text = table(process, &rows);
-    });
-    text
+    let report = stilra_sys::opt::report();
+    let rows: Vec<Row<'_>> = report
+        .iter()
+        .map(|r| Row {
+            name: r.name,
+            on: r.on,
+            hits: r.hits,
+            startup: r.startup,
+            active: r.active,
+            active_startup: r.active_startup,
+        })
+        .collect();
+    table(process, &rows)
 }
 
 #[cfg(test)]

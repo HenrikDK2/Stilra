@@ -34,7 +34,26 @@ pub mod registry;
 #[cfg(feature = "test-switches")]
 mod sites;
 #[cfg(feature = "test-switches")]
-pub use sites::{Active, Report, Site, report, set_profiling, with_opt};
+pub use sites::{Active, Site, report, set_profiling, with_opt};
+
+/// A switch's state and counts, for `profiler.json`. `hits` count evaluations of the gate,
+/// `active` the runs of the new path (`opt_active!`); a row can have either alone.
+pub struct Report {
+    pub name: &'static str,
+    pub file: &'static str,
+    pub line: u32,
+    pub on: bool,
+    pub hits: u64,
+    pub startup: u64,
+    pub active: u64,
+    pub active_startup: u64,
+}
+
+/// No counters without `test-switches`.
+#[cfg(not(feature = "test-switches"))]
+pub fn report() -> Vec<Report> {
+    Vec::new()
+}
 
 /// `true` when optimization `$name` (a string literal) is on: always in builds without
 /// `test-switches`, else per `STILRA_OPT`.

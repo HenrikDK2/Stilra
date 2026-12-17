@@ -203,62 +203,6 @@ impl<'a> StageBuilder<'a> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sample(
-        name: &'static str,
-        timestamp_ns: u64,
-        duration_ns: Option<u64>,
-        args: [u64; 4],
-    ) -> Sample {
-        Sample {
-            name,
-            timestamp_ns,
-            duration_ns,
-            args,
-            thread: 0,
-            counter: false,
-        }
-    }
-
-    #[test]
-    fn normal_compose_and_flip_stamp_flip_event_and_frame_callbacks() {
-        let samples = [
-            sample("compose", 90, Some(10), [0; 4]),
-            sample("output-frame", 100, None, [7, 0, 16_000_000, 1]),
-            sample("page-flip", 1_000, None, [7, 900, 3, 0]),
-            sample("kms-frame-callbacks", 1_000, Some(40), [7, 0, 0, 0]),
-        ];
-        let mut builder = StageBuilder::new(&samples);
-        let mut stamped = None;
-
-        for sample in &samples {
-            match builder.frame(sample, &HashMap::new()) {
-                Some((_, stages)) => stamped = Some(stages),
-                None => builder.observe(sample),
-            }
-        }
-
-        let stages = stamped.unwrap();
-        assert_eq!(stages.get("flip_event"), Some(100));
-        assert_eq!(stages.get("frame_callbacks"), Some(40));
-    }
-
-    #[test]
-    fn kernel_stamp_after_the_read_still_stamps_flip_event() {
-        let samples = [
-            sample("output-frame", 100, None, [7, 0, 16_000_000, 1]),
-            sample("page-flip", 1_000, None, [7, 1_200, 3, 0]),
-        ];
-        let mut builder = StageBuilder::new(&samples);
-        let (_, stages) = builder.frame(&samples[0], &HashMap::new()).unwrap();
-        assert_eq!(stages.get("flip_event"), Some(0));
-        assert_eq!(stages.get("frame_callbacks"), None);
-    }
-}
-
 struct Rows<'a> {
     outputs: &'a [(u64, String)],
     surfaces: Surfaces<'a>,
@@ -327,5 +271,61 @@ fn optional(out: &mut impl Write, value: Option<u64>) -> io::Result<()> {
     match value {
         Some(value) => write!(out, "{value}"),
         None => out.write_all(b"null"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(
+        name: &'static str,
+        timestamp_ns: u64,
+        duration_ns: Option<u64>,
+        args: [u64; 4],
+    ) -> Sample {
+        Sample {
+            name,
+            timestamp_ns,
+            duration_ns,
+            args,
+            thread: 0,
+            counter: false,
+        }
+    }
+
+    #[test]
+    fn normal_compose_and_flip_stamp_flip_event_and_frame_callbacks() {
+        let samples = [
+            sample("compose", 90, Some(10), [0; 4]),
+            sample("output-frame", 100, None, [7, 0, 16_000_000, 1]),
+            sample("page-flip", 1_000, None, [7, 900, 3, 0]),
+            sample("kms-frame-callbacks", 1_000, Some(40), [7, 0, 0, 0]),
+        ];
+        let mut builder = StageBuilder::new(&samples);
+        let mut stamped = None;
+
+        for sample in &samples {
+            match builder.frame(sample, &HashMap::new()) {
+                Some((_, stages)) => stamped = Some(stages),
+                None => builder.observe(sample),
+            }
+        }
+
+        let stages = stamped.unwrap();
+        assert_eq!(stages.get("flip_event"), Some(100));
+        assert_eq!(stages.get("frame_callbacks"), Some(40));
+    }
+
+    #[test]
+    fn kernel_stamp_after_the_read_still_stamps_flip_event() {
+        let samples = [
+            sample("output-frame", 100, None, [7, 0, 16_000_000, 1]),
+            sample("page-flip", 1_000, None, [7, 1_200, 3, 0]),
+        ];
+        let mut builder = StageBuilder::new(&samples);
+        let (_, stages) = builder.frame(&samples[0], &HashMap::new()).unwrap();
+        assert_eq!(stages.get("flip_event"), Some(0));
+        assert_eq!(stages.get("frame_callbacks"), None);
     }
 }

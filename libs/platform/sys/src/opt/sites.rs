@@ -1,6 +1,8 @@
 //! Site counters and test overrides of the `test-switches` build.
 
+use super::Report;
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
@@ -19,17 +21,20 @@ pub fn set_profiling(on: bool) {
     PROFILING.store(on, Relaxed);
 }
 
+/// Ends a [`with_opt`] scope, also on panic.
+struct Scope;
+
+impl Drop for Scope {
+    fn drop(&mut self) {
+        FORCED.with(|forced| forced.borrow_mut().pop());
+        OVERRIDES.fetch_sub(1, Relaxed);
+    }
+}
+
 /// Run `f` with switch `name` forced `on` on this thread, whatever `STILRA_OPT` says.
 /// Panics when `name` is not in the registry, so a misspelled test fails loudly.
 pub fn with_opt<R>(name: &'static str, on: bool, f: impl FnOnce() -> R) -> R {
     assert!(super::registry::known(name), "unknown opt switch {name:?}");
-    struct Scope;
-    impl Drop for Scope {
-        fn drop(&mut self) {
-            FORCED.with(|forced| forced.borrow_mut().pop());
-            OVERRIDES.fetch_sub(1, Relaxed);
-        }
-    }
     FORCED.with(|forced| forced.borrow_mut().push((name, on)));
     OVERRIDES.fetch_add(1, Relaxed);
     let _scope = Scope;
@@ -51,7 +56,7 @@ fn forced(name: &str) -> Option<bool> {
 }
 
 fn from_env(name: &str) -> bool {
-    let spec = std::env::var("STILRA_OPT").ok();
+    let spec = crate::test_string!("STILRA_OPT");
     super::resolve(spec.as_deref(), name)
 }
 
@@ -75,19 +80,6 @@ pub struct Active {
     registered: AtomicBool,
     count: AtomicU64,
     startup: AtomicU64,
-}
-
-/// A switch's state and counts, for `profiler.json`. `hits` count evaluations of the gate,
-/// `active` the runs of the new path (`opt_active!`); a row can have either alone.
-pub struct Report {
-    pub name: &'static str,
-    pub file: &'static str,
-    pub line: u32,
-    pub on: bool,
-    pub hits: u64,
-    pub startup: u64,
-    pub active: u64,
-    pub active_startup: u64,
 }
 
 impl Site {
@@ -126,7 +118,7 @@ impl Site {
     pub fn verify(&'static self) -> bool {
         let state = match self.verify.load(Relaxed) {
             0 => {
-                let spec = std::env::var("STILRA_OPT_VERIFY").ok();
+                let spec = crate::test_string!("STILRA_OPT_VERIFY");
                 let on = spec.is_some_and(|spec| super::resolve(Some(&spec), self.name));
                 self.verify.store(1 + u8::from(on), Relaxed);
                 1 + u8::from(on)
@@ -191,8 +183,9 @@ pub fn report() -> Vec<Report> {
             })
     };
     let mut rows: Vec<Report> = Vec::with_capacity(sites.len() + actives.len());
+    let mut seen: HashSet<&str> = HashSet::new();
     for site in sites.iter() {
-        let first = !rows.iter().any(|r| r.name == site.name);
+        let first = seen.insert(site.name);
         let (active, active_startup) = if first { active_of(site.name) } else { (0, 0) };
         rows.push(Report {
             name: site.name,
@@ -206,7 +199,7 @@ pub fn report() -> Vec<Report> {
         });
     }
     for active in actives.iter() {
-        if rows.iter().any(|r| r.name == active.name) {
+        if !seen.insert(active.name) {
             continue;
         }
         let (count, startup) = active_of(active.name);
