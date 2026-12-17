@@ -166,6 +166,11 @@ pub const COMMANDS: &[Command] = &[
         run: cargo_runs::run_clippy,
     },
     Command {
+        name: "lint-touched",
+        help: "clippy -D warnings only for crates owning files changed against origin/dev",
+        run: cargo_runs::run_touched,
+    },
+    Command {
         name: "scope",
         help: "branch scope for scripts: changes|affected (exit 3: whole workspace)",
         run: scope::run,

@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Loud, early errors for cargo invocations made through the dev wrapper.
+
+    dev-guard packages ARG...   fail on an unknown -p/--package name, suggesting close ones
+    dev-guard zero-tests FILE   print a hint when nextest output shows no test matched
+
+Package names come from `cargo metadata --no-deps`, cached next to Cargo.lock's mtime.
+STILRA_GUARD_MANIFEST selects another workspace manifest (used by tests).
+"""
+
+import difflib
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+ZERO = re.compile(
+    r"no tests to run|Starting 0 tests|\b0 tests run\b|0 tests, 0 binaries"
+)
+HINT = (
+    "hint: no tests matched. nextest filters match the full test path, which uses `::` "
+    "(for example `composed::tests`), not `.` or `/`; check the package with -p and "
+    "list candidates with `cargo nextest list -p PACKAGE`."
+)
+
+
+def manifest():
+    given = os.environ.get("STILRA_GUARD_MANIFEST")
+    if given:
+        return pathlib.Path(given)
+    return pathlib.Path(__file__).resolve().parents[3] / "Cargo.toml"
+
+
+def names(path):
+    """Workspace package names, cached until Cargo.lock or the manifest changes."""
+    cache = path.parent / ".target/dev-env/package-names"
+    stamps = [
+        p.stat().st_mtime for p in (path, path.with_name("Cargo.lock")) if p.exists()
+    ]
+    newest = max(stamps, default=0)
+
+    try:
+        if cache.stat().st_mtime >= newest:
+            return cache.read_text().split()
+    except OSError:
+        pass
+
+    out = subprocess.run(
+        [
+            "cargo",
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--offline",
+            "--manifest-path",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    if out.returncode != 0:
+        return []
+
+    found = sorted({p["name"] for p in json.loads(out.stdout)["packages"]})
+
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text("\n".join(found) + "\n")
+    except OSError:
+        pass
+
+    return found
+
+
+def requested(args):
+    """Package specs after cargo's own `-p`, `-pNAME`, `--package NAME`, `--package=NAME`."""
+    found, items = [], iter(args)
+
+    for arg in items:
+        if arg == "--":
+            break
+        if arg in ("-p", "--package"):
+            found.append(next(items, ""))
+        elif arg.startswith("--package="):
+            found.append(arg.split("=", 1)[1])
+        elif arg.startswith("-p") and len(arg) > 2 and not arg.startswith("--"):
+            found.append(arg[2:])
+
+    return found
+
+
+def packages(args):
+    wanted = requested(args)
+
+    if not wanted:
+        return 0
+
+    known = names(manifest())
+
+    if not known:
+        return 0
+
+    bad = 0
+
+    for spec in wanted:
+        name = spec.split("@", 1)[0]
+
+        if not name or any(c in name for c in "*?[") or name in known:
+            continue
+
+        close = difflib.get_close_matches(name, known, n=3, cutoff=0.5)
+        guess = f"; did you mean {' or '.join(close)}?" if close else ""
+        print(f"error: unknown package {name}{guess}", file=sys.stderr)
+        bad = 2
+
+    return bad
+
+
+def zero_tests(path):
+    try:
+        text = pathlib.Path(path).read_text(errors="replace")
+    except OSError:
+        return 0
+
+    if ZERO.search(text):
+        print(HINT, file=sys.stderr)
+
+    return 0
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[0] == "packages":
+        return packages(argv[1:])
+    if len(argv) == 2 and argv[0] == "zero-tests":
+        return zero_tests(argv[1])
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

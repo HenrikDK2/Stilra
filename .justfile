@@ -49,16 +49,16 @@ lint-preflight:
 prepush:
     @tools/scripts/dev/prepush
 
-# Fast static tree health before parallel work, no builds of the tree or tests: fmt, opt lint, docs, line limit, agent context, build shape. Runs all, prints PASS/FAIL per check, fails on any.
+# Fast static tree health before parallel work, no tree builds or tests: fmt, opt lint, docs, line limit, agent context, build shape, scoped Clippy. Runs every check, lists failing rules first, exits non-zero if any failed (also through a pipe).
 health:
     #!/usr/bin/env bash
-    set -u
+    set -uo pipefail
     log=$(mktemp); trap 'rm -f "$log"' EXIT
-    rc=0; out=
+    rc=0; pass=; fail=; detail=
     run() {
         local name=$1; shift
-        if "$@" >"$log" 2>&1; then out+="PASS $name"$'\n'
-        else out+="FAIL $name"$'\n'; rc=1; sed 's/^/  | /' "$log" | tail -n 15 >&2; fi
+        if "$@" >"$log" 2>&1; then pass+="PASS $name"$'\n'
+        else fail+="FAIL $name"$'\n'; rc=1; detail+="--- $name"$'\n'"$(tail -n 15 "$log" | sed 's/^/  | /')"$'\n'; fi
     }
     run fmt cargo fmt --all -- --check
     run opt-lint just opt lint
@@ -66,8 +66,21 @@ health:
     run check-lines just tool check-lines
     run check-agent-context just tool check-agent-context
     run check-build-shape just tool check-build-shape
-    printf '%s' "$out"
-    exit $rc
+    run lint-touched just lint-touched
+    printf '%s' "$fail" >&2
+    printf '%s' "$detail" >&2
+    printf '%s' "$pass"
+    (( rc == 0 )) || echo "health: FAILED" >&2
+    exit "$rc"
+
+# Clippy with `-D warnings` only for the crates that own files changed against origin/dev (no dependents).
+lint-touched:
+    @cargo run -q --locked -p stilra-dev -- lint-touched
+
+# Block until PATH exists and, with PATTERN, matches it (extended regex), or TIMEOUT seconds pass (default 600, exit 124). For run_in_background commands.
+[positional-arguments]
+wait-for path pattern="" timeout="600":
+    @tools/scripts/dev/wait-for "$@"
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
