@@ -6,6 +6,7 @@
 //! another case (WM_*, STILRA_*, WAYLAND_DISPLAY, D-Bus, config) reaches it. App
 //! children inherit that environment.
 
+mod clock;
 mod data;
 
 use std::{
@@ -60,7 +61,7 @@ pub(crate) fn ensure(name: &str, environment: &[(&str, &str)]) -> Option<PathBuf
     }
 
     if let Some(test) = shared_process_test() {
-        isolate(&test);
+        isolate(&test, environment);
         return None;
     }
 
@@ -82,7 +83,7 @@ fn shared_process_test() -> Option<String> {
 
 /// Runs `test` alone in a child process of this binary, which enters its own root, and
 /// relays its output to this test's captured output.
-fn isolate(test: &str) {
+fn isolate(test: &str, environment: &[(&str, &str)]) {
     let exe = std::env::current_exe().expect("journey: locate the test binary");
     let output = Command::new(exe)
         .args([
@@ -92,6 +93,7 @@ fn isolate(test: &str) {
             "--test-threads=1",
             "--nocapture",
         ])
+        .envs(environment.iter().copied())
         .output()
         .expect("journey: run the case in its own process");
     print!("{}", String::from_utf8_lossy(&output.stdout));
@@ -193,6 +195,10 @@ fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
 
     if std::env::var_os("LP_NUM_THREADS").is_none() {
         command.env("LP_NUM_THREADS", LAVAPIPE_THREADS);
+    }
+
+    if let Err(error) = clock::page(&root, &mut command) {
+        return error;
     }
 
     shader_cache(&mut command, &exe);

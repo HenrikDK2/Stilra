@@ -1,5 +1,5 @@
 //! In-process control of the virtual clock (feature `virtual-time-control`; wm's
-//! `testing` fixture only, never in product or journey builds).
+//! `testing` fixture and the journey harness, never in product builds).
 //!
 //! A test process that owns its clock page [`freeze`]s it before the first timer is armed:
 //! from then on only [`advance`] moves virtual time, so a case sees exactly the time it

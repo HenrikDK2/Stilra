@@ -54,11 +54,6 @@ pub(super) const HARNESS: &[(&str, &str, &str)] = &[
         "journey harness decodes captured frames",
     ),
     (
-        "stilra-journey",
-        "stilra-wm",
-        "tier-1 journey harness drives the in-process compositor fixture",
-    ),
-    (
         "stilra-journey-boot",
         "stilra-dbus",
         "boot harness starts the session bus",

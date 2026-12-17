@@ -14,7 +14,7 @@
 //! inside a dispatch u32,
 //! earliest deadline u64 (0 = none).
 //!
-//! Feature `virtual-time-control` (wm's `testing` fixture, never in product or journey
+//! Feature `virtual-time-control` (wm's `testing` fixture and the journey harness, never in product
 //! builds) adds [`control`]: an in-process caller freezes the clock, so only its skips move
 //! virtual time, and skips synchronously.
 use std::{

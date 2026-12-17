@@ -24,13 +24,13 @@ Files fused listing, parallel thumbnails, upload bench; tests use the [result ca
 
 ## Maintenance
 
-[Host-tool launcher](launchers.md#host-tools) is std-only Rust, built by `rustc`. The [nightly pin](checks.md) brought lint fixes.
+[Host-tool launcher](launchers.md#host-tools) is std-only Rust, built by `rustc`. [Nightly pin](checks.md) brought lint fixes.
 
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll copies: `damage_surface/scroll.rs`.
 
 Typed executable lookup, openers; bounded D-Bus; shared release snapshot.
 
-UI core, sys split.
+UI core, sys split; `journey-wm` journeys.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs.
 
@@ -42,7 +42,7 @@ Properties reuses app data; panel tracks Bluetooth.
 
 ZeroTier clips blur, sleeps closed; Rust imports directories.
 
-Apps share clipboard readiness, key symbols, menu sizing, config traversal.
+Apps share clipboard readiness, key symbols, menu sizing, configs.
 
 Smoke: compiled catalogs; fakes replace syncobj, flips; Nix checks components, audits unit macro
 

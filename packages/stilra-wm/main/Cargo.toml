@@ -17,7 +17,7 @@ workspace = true
 [features]
 # In-process compositor fixture for tests (`src/testing`) and the tier-2 control global
 # (`src/handlers/test_control.rs`); never in product builds.
-testing = ["stilra-sys/virtual-time-control", "stilra-sys-display/fake-timeline", "wm-gpu/testing", "wm-kms/testing", "wm-capture/testing", "wm-session/testing", "dep:stilra-wlclient"]
+testing = ["stilra-sys/virtual-time-control", "stilra-sys-display/fake-timeline", "wm-gpu/testing", "wm-kms/testing", "wm-capture/testing", "wm-session/testing", "dep:stilra-wlclient", "dep:stilra-wm-control"]
 # Unit tests compiled into the library and run by the `unit` test binary (`stilra-unit`).
 unit-tests = ["testing", "dep:stilra-unit", "dep:stilra-test", "dep:stilra-image", "dep:stilra-score"]
 input-trace = ["wm-core/input-trace", "wm-input/input-trace"]
@@ -29,6 +29,7 @@ stilra-unit = { workspace = true, optional = true }
 stilra-test = { workspace = true, optional = true }
 stilra-image = { workspace = true, optional = true }
 stilra-score = { workspace = true, optional = true }
+stilra-wm-control = { workspace = true, optional = true }
 stilra-dbus.workspace = true
 stilra-login.workspace = true
 stilra-color = { workspace = true }
@@ -78,7 +79,7 @@ stilra-score = { workspace = true }
 stilra-wm = { path = ".", features = ["testing", "unit-tests"] }
 stilra-test = { workspace = true }
 stilra-unit = { workspace = true }
-stilra-journey = { workspace = true }
+stilra-journey = { package = "wm-journey", path = "../journey" }
 stilra-microbench.workspace = true
 stilra-fakes = { workspace = true }
 stilra-wlclient = { workspace = true }

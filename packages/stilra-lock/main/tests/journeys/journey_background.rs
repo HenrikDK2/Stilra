@@ -115,7 +115,7 @@ fn lock_current_slide() {
             height: 1,
             pixels: vec![0xff0000dc],
         };
-        let _shown = Preview::prepare(std::process::id(), output, &image)
+        let _shown = Preview::prepare(journey.pid(), output, &image)
             .and_then(Preview::present)
             .expect("publish blue wallpaper");
         let second = lockgreet::launch(journey, lock, &env);

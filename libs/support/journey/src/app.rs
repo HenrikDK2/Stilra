@@ -12,7 +12,7 @@ use std::{
     process::{Child, ChildStdin, Command, ExitStatus, Stdio},
 };
 
-use wm::testing::Fixture;
+use stilra_wm_control::Compositor;
 
 /// A running app; killed when dropped.
 pub struct App {
@@ -27,7 +27,7 @@ pub struct App {
 
 impl App {
     pub(crate) fn spawn(
-        fixture: &mut Fixture,
+        fixture: &mut impl Compositor,
         root: &Path,
         exe: &str,
         args: &[&str],

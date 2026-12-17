@@ -862,7 +862,7 @@ dependencies = [
  "stilra-json",
  "stilra-sys",
  "stilra-test",
- "stilra-wm",
+ "stilra-wm-control",
  "wayland-client",
  "wayland-protocols",
 ]
@@ -1121,7 +1121,6 @@ dependencies = [
  "stilra-dbus",
  "stilra-desktop",
  "stilra-image",
- "stilra-journey",
  "stilra-log",
  "stilra-os",
  "stilra-pipewire",
@@ -1134,6 +1133,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-server",
+ "wm-journey",
  "wm-portal-picker",
 ]
 
@@ -1490,7 +1490,6 @@ dependencies = [
  "stilra-fakes",
  "stilra-image",
  "stilra-input",
- "stilra-journey",
  "stilra-keymap",
  "stilra-log",
  "stilra-login",
@@ -1515,6 +1514,7 @@ dependencies = [
  "stilra-unit",
  "stilra-wlclient",
  "stilra-wm",
+ "stilra-wm-control",
  "stilra-x11",
  "wayland-backend",
  "wayland-client",
@@ -1528,12 +1528,20 @@ dependencies = [
  "wm-effects",
  "wm-gpu",
  "wm-input",
+ "wm-journey",
  "wm-kms",
  "wm-output",
  "wm-profile-probe",
  "wm-profile-report",
  "wm-session",
  "wm-xwayland",
+]
+
+[[package]]
+name = "stilra-wm-control"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
 ]
 
 [[package]]
@@ -1811,6 +1819,16 @@ dependencies = [
  "wayland-server",
  "wm-core",
  "wm-output",
+]
+
+[[package]]
+name = "wm-journey"
+version = "0.1.0"
+dependencies = [
+ "stilra-journey",
+ "stilra-sys",
+ "stilra-wm",
+ "stilra-wm-control",
 ]
 
 [[package]]

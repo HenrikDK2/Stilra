@@ -1,7 +1,8 @@
 //! Key names and text as evdev codes on the default US layout, and pointer input.
 
 use crate::Journey;
-use wm::testing::{Control, Input};
+use stilra_wm_control::Compositor;
+use stilra_wm_control::Input;
 
 pub(crate) const LEFTCTRL: u32 = 29;
 pub(crate) const LEFTSHIFT: u32 = 42;
@@ -111,7 +112,7 @@ fn digit(byte: u8) -> u32 {
     }
 }
 
-impl Journey {
+impl<C: Compositor> Journey<C> {
     /// Moves the pointer to `(x, y)` in output pixels.
     pub fn pointer_to(&mut self, x: impl Into<f64>, y: impl Into<f64>) {
         self.input(Input::PointerTo {

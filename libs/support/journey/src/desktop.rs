@@ -55,7 +55,7 @@ impl Desktop {
 const WALLPAPER: &str = "stilra-wallpaper";
 
 /// The cargo profile folder above the test executable (`<target>/<profile>`).
-fn profile_dir(exe: &Path) -> PathBuf {
+pub(crate) fn profile_dir(exe: &Path) -> PathBuf {
     exe.ancestors()
         .skip(1)
         .find(|dir| dir.join("build").is_dir() && dir.file_name().is_some_and(|n| n != "build"))

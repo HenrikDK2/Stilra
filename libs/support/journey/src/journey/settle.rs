@@ -7,9 +7,9 @@ use super::{Journey, wait_limit};
 use crate::Frame;
 use std::time::Duration;
 use stilra_sys::event::wait_readable;
-use wm::testing::Control;
+use stilra_wm_control::Compositor;
 
-impl Journey {
+impl<C: Compositor> Journey<C> {
     /// Serves with the clock frozen until a frame of real time passes with no wakeup and
     /// no app thread running or using CPU. No virtual time passes. Panics, naming the
     /// threads still busy, when the apps never go quiet within three times

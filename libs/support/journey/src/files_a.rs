@@ -4,8 +4,9 @@
 mod fixture;
 pub use fixture::{FilesFixture, RunningFiles};
 
-use crate::{Control, Frame, Journey, Pixels, Rect, frame};
+use crate::{Frame, Journey, Pixels, Rect, frame};
 use std::path::{Path, PathBuf};
+use stilra_wm_control::Compositor;
 
 /// Theme colours of the Python fixture config (files_fixture.py `fixture_theme`).
 pub const THEME: &str = "theme {\n popover = #493366\n accent = #1266aa\n accent-soft = #2b527d\n \
@@ -15,7 +16,12 @@ pub const PILL: u32 = 0x2b527d;
 
 /// Starts Files (`exe`) on `folder` with `extra` config text plus the fixture theme, and
 /// waits for its window. Returns the app index.
-pub fn launch(journey: &mut Journey, exe: &str, folder: &Path, extra: &str) -> usize {
+pub fn launch<C: Compositor>(
+    journey: &mut Journey<C>,
+    exe: &str,
+    folder: &Path,
+    extra: &str,
+) -> usize {
     FilesFixture::themed(exe)
         .settings(extra)
         .launch(journey, folder)
@@ -24,7 +30,12 @@ pub fn launch(journey: &mut Journey, exe: &str, folder: &Path, extra: &str) -> u
 
 /// Legacy animated fixture, including its installed viewer handler. For motion
 /// alone use [FilesFixture::animated] without [FilesFixture::with_viewer].
-pub fn launch_animated(journey: &mut Journey, exe: &str, folder: &Path, extra: &str) -> usize {
+pub fn launch_animated<C: Compositor>(
+    journey: &mut Journey<C>,
+    exe: &str,
+    folder: &Path,
+    extra: &str,
+) -> usize {
     FilesFixture::themed(exe)
         .settings(extra)
         .animated()
@@ -36,7 +47,7 @@ pub fn launch_animated(journey: &mut Journey, exe: &str, folder: &Path, extra: &
 /// Makes the Image Viewer an installed handler (its desktop entry in the private data
 /// home, a stub `stilra-image-viewer` on PATH) so Files opens images in its embedded viewer;
 /// returns the PATH for the app.
-fn viewer_path(journey: &Journey) -> String {
+fn viewer_path<C: Compositor>(journey: &Journey<C>) -> String {
     use std::os::unix::fs::PermissionsExt;
 
     let data = std::env::var_os("XDG_DATA_HOME").expect("case data home");
@@ -57,7 +68,7 @@ fn viewer_path(journey: &Journey) -> String {
 
 /// Creates `names` as one-byte files in a new folder `name` under HOME, replacing a
 /// folder an earlier step of a merged case left there.
-pub fn folder(journey: &Journey, name: &str, names: &[String]) -> PathBuf {
+pub fn folder<C: Compositor>(journey: &Journey<C>, name: &str, names: &[String]) -> PathBuf {
     let folder = journey.home().join(name);
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir(&folder).expect("fixture folder");
@@ -71,8 +82,8 @@ pub fn folder(journey: &Journey, name: &str, names: &[String]) -> PathBuf {
 
 /// Starts the native picker (`files --picker-v1 MODE FOLDER NAME 0 [PNG/JPEG filters]`)
 /// with tracing on and waits for its window.
-pub fn launch_picker(
-    journey: &mut Journey,
+pub fn launch_picker<C: Compositor>(
+    journey: &mut Journey<C>,
     exe: &str,
     mode: &str,
     folder: &Path,
@@ -108,16 +119,16 @@ thread_local! {
 
 /// Waits until the app listed `path` with `count` items and presented it, in the log
 /// after what an earlier call consumed (per app).
-pub fn listed(journey: &mut Journey, app: usize, path: &Path, count: usize) {
+pub fn listed<C: Compositor>(journey: &mut Journey<C>, app: usize, path: &Path, count: usize) {
     consume(journey, app, path, &format!("files-listed n={count} "));
 }
 
 /// [`listed`] for any item count.
-pub fn listed_dir(journey: &mut Journey, app: usize, path: &Path) {
+pub fn listed_dir<C: Compositor>(journey: &mut Journey<C>, app: usize, path: &Path) {
     consume(journey, app, path, "files-listed ");
 }
 
-fn consume(journey: &mut Journey, app: usize, path: &Path, entry: &str) {
+fn consume<C: Compositor>(journey: &mut Journey<C>, app: usize, path: &Path, entry: &str) {
     let path = format!("path={:?}", path.to_str().expect("utf-8"));
     journey.until(&format!("Files to list {path} ({entry})"), |j| {
         let log = j.app(app).log_bytes();
@@ -168,23 +179,23 @@ pub fn first_run(frame: &Frame, rect: Rect, color: [u8; 3], run: usize) -> Optio
 }
 
 /// Whether the app log contains `line`.
-pub fn logged(journey: &mut Journey, app: usize, line: &str) -> bool {
+pub fn logged<C: Compositor>(journey: &mut Journey<C>, app: usize, line: &str) -> bool {
     String::from_utf8_lossy(&journey.app(app).log_bytes()).contains(line)
 }
 
 /// Waits until the app log holds `line`.
-pub fn until_logged(journey: &mut Journey, app: usize, line: &str) {
+pub fn until_logged<C: Compositor>(journey: &mut Journey<C>, app: usize, line: &str) {
     journey.until(&format!("Files to log {line:?}"), |j| logged(j, app, line));
 }
 
 /// Waits until the shown frame stops changing for three consecutive vsyncs (the app
 /// finished reacting to earlier input).
-pub fn settle(journey: &mut Journey) {
+pub fn settle<C: Compositor>(journey: &mut Journey<C>) {
     settled_frame(journey);
 }
 
 /// Returns the last frame observed by the same wait as [`settle`].
-pub fn settled_frame(journey: &mut Journey) -> Frame {
+pub fn settled_frame<C: Compositor>(journey: &mut Journey<C>) -> Frame {
     let mut last: Option<Frame> = None;
     let mut still = 0;
     journey.until("the window to stop changing", |j| {
@@ -201,7 +212,7 @@ pub fn settled_frame(journey: &mut Journey) -> Frame {
 
 /// Waits for the picker to exit and checks what it wrote to stdout: the NUL-terminated
 /// `paths`, nothing else on a cancel.
-pub fn picked(journey: &mut Journey, app: usize, paths: &[Vec<u8>]) {
+pub fn picked<C: Compositor>(journey: &mut Journey<C>, app: usize, paths: &[Vec<u8>]) {
     assert!(journey.until_exit(app), "the picker exits cleanly");
     let log = journey.app(app).log_bytes();
     let nuls = log.iter().filter(|&&byte| byte == 0).count();
@@ -218,12 +229,12 @@ pub fn picked(journey: &mut Journey, app: usize, paths: &[Vec<u8>]) {
 }
 
 /// A left click at `(x, y)`: move, press, release (the app sees them in order).
-pub fn click(journey: &mut Journey, x: i32, y: i32) {
+pub fn click<C: Compositor>(journey: &mut Journey<C>, x: i32, y: i32) {
     drag(journey, (x, y), (x, y));
 }
 
 /// Press at `from`, move with the left button held and release at `to`.
-pub fn drag(journey: &mut Journey, from: (i32, i32), to: (i32, i32)) {
+pub fn drag<C: Compositor>(journey: &mut Journey<C>, from: (i32, i32), to: (i32, i32)) {
     use crate::{BUTTON_LEFT, Input};
     let point = |(x, y)| Input::PointerTo {
         x: f64::from(x),
@@ -304,8 +315,8 @@ const IDLE_TICKS: u32 = 30;
 /// starved app (busy or using CPU) is never cut short. Returns whether it answered.
 /// Apps read real time plus skips, so real time spent here moves their motion too:
 /// return as soon as the answer is in.
-pub fn tick(journey: &mut Journey, app: usize) -> bool {
-    let acks = |j: &mut Journey| {
+pub fn tick<C: Compositor>(journey: &mut Journey<C>, app: usize) -> bool {
+    let acks = |j: &mut Journey<C>| {
         j.app(app)
             .log()
             .lines()
@@ -334,8 +345,8 @@ pub fn tick(journey: &mut Journey, app: usize) -> bool {
 
 /// Like `until_frame`, one vsync at a time with the app answering each (for motion).
 /// Bounded by vsyncs, never by real time.
-pub fn until_motion(
-    journey: &mut Journey,
+pub fn until_motion<C: Compositor>(
+    journey: &mut Journey<C>,
     app: usize,
     what: &str,
     mut ready: impl FnMut(&Frame) -> bool,

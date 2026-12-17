@@ -11,5 +11,5 @@ workspace = true
 # virtual clock. Enabled by `cargo flow-build`/`flow-test`, `just test-crates` and the harness
 # crates; never in a shipped package, whose binaries carry none of the switch names.
 test-switches = []
-# In-process control of the virtual clock (freeze, synchronous skips): wm `testing` only.
+# Control of the virtual clock (freeze, synchronous skips): wm `testing` and the journey harness.
 virtual-time-control = ["test-switches"]

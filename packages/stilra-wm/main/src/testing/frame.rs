@@ -1,29 +1,7 @@
 //! The presented frame as 8-bit pixels, copied from memory (no file, no encode).
 
+use super::Frame;
 use crate::State;
-
-/// One output frame, `width * height` pixels in BGRA byte order.
-pub struct Frame {
-    pub width: usize,
-    pub height: usize,
-    pub bgra: Vec<u8>,
-}
-
-impl Frame {
-    /// `[red, green, blue]` at `(column, row)`.
-    pub fn rgb(&self, column: usize, row: usize) -> [u8; 3] {
-        assert!(
-            column < self.width && row < self.height,
-            "pixel ({column}, {row}) outside frame"
-        );
-        let at = (row * self.width + column) * 4;
-        let [blue, green, red, _] = self.bgra[at..at + 4] else {
-            unreachable!()
-        };
-
-        [red, green, blue]
-    }
-}
 
 /// Reads the latest composed frame the way `backend::headless::dump` does for an
 /// untransformed SDR output (a directly presented client buffer, else GPU readback, else

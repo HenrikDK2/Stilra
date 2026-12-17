@@ -306,8 +306,13 @@ pub fn run(arguments: &[String]) -> ExitCode {
         0
     } else {
         let nextest = nextest_command(&selected, filters, &positional, &flags, &threads, &skipped);
+        let host = journey::prebuild(&packages, &selected, arguments, &timeout);
 
-        sandboxed("test-crates", &nextest, &timeout)
+        if host == 0 {
+            sandboxed("test-crates", &nextest, &timeout)
+        } else {
+            host
+        }
     };
 
     if let Some(plan) = &cached {
@@ -337,6 +342,9 @@ pub fn run(arguments: &[String]) -> ExitCode {
 
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
+
+#[path = "test_crates_journey.rs"]
+mod journey;
 
 #[cfg(test)]
 #[path = "test_crates_tests.rs"]

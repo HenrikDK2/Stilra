@@ -34,6 +34,8 @@ fn callers() -> Result<BTreeSet<String>> {
         ":!libs/support/journey/src/journey.rs",
         ":!libs/support/journey/src/journey/settle.rs",
         ":!packages/stilra-wm/main/src/testing/**",
+        // The journey-wm host forwards a client's already settled `Journey::frame`.
+        ":!packages/stilra-wm/journey/src/host.rs",
     ];
     let output = process::capture("git", &args)?;
 

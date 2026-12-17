@@ -1,9 +1,9 @@
 //! Window lookups shared by journey cases.
 
 use crate::Journey;
-use wm::testing::Control;
+use stilra_wm_control::Compositor;
 
-impl Journey {
+impl<C: Compositor> Journey<C> {
     /// Waits until a window with `app_id` is mapped and laid out.
     pub fn until_mapped(&mut self, app_id: &str) {
         self.until(&format!("{app_id} to map"), |journey| {

@@ -7,9 +7,9 @@ edition.workspace = true
 stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-json.workspace = true
 stilra-image = { workspace = true }
-stilra-sys = { workspace = true, features = ["test-switches"] }
+stilra-sys = { workspace = true, features = ["virtual-time-control"] }
 stilra-test = { workspace = true }
-stilra-wm = { workspace = true, features = ["testing"] }
+stilra-wm-control.workspace = true
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client"] }
 

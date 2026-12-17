@@ -2,7 +2,7 @@
 //! (real Stilra apps on a socket pair), the readiness descriptor to block on while
 //! they work, and the mapped layer surfaces they create.
 
-use super::Fixture;
+use super::{Fixture, LayerInfo};
 use std::{
     os::{
         fd::{AsFd, BorrowedFd},
@@ -10,15 +10,6 @@ use std::{
     },
     sync::Arc,
 };
-
-/// A mapped layer surface (launcher, panel, notification), in output pixels.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LayerInfo {
-    pub id: u32,
-    pub namespace: String,
-    /// `[x, y, w, h]` once the compositor placed it.
-    pub rect: Option<[i32; 4]>,
-}
 
 impl Fixture {
     /// Record compositor events in this isolated case until the caller stops it.

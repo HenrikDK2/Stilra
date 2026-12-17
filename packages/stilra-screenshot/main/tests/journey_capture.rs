@@ -43,10 +43,10 @@ fn exported(folder: &Path) -> Option<std::path::PathBuf> {
 }
 
 fn options() -> Options {
-    // Print hands wm's own trusted socket to the editor. The harness creates the
-    // editor's socket pair in this process, so its connect-time origin is this test
-    // binary: the documented `share-direct` app rule names that executable instead.
-    let exe = std::env::current_exe().expect("test binary path");
+    // Print hands wm's own trusted socket to the editor. The compositor's process
+    // creates the editor's socket pair, so its connect-time origin is that executable:
+    // the documented `share-direct` app rule names it instead.
+    let exe = stilra_journey::compositor_exe();
     let name = exe.to_string_lossy();
     Options {
         config: format!("app {name} {{\n share-direct = allow\n}}\n"),

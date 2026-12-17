@@ -1,7 +1,7 @@
 //! The in-process [`Control`]: compositor `State`, display, clients and the loop that
 //! serves them. Nothing blocks except a due timer the kernel is about to fire.
 
-use super::{AnimationState, Client, Control, Frame, Input, WindowInfo};
+use super::{AnimationState, Client, Control, Frame, Input, Options, WindowInfo};
 use super::{boot, clock, frame, hdr, input, query};
 use crate::{State, backend, run::wake};
 use std::{io, rc::Rc, time::Duration};
@@ -16,27 +16,6 @@ const DUE_WAIT_MS: i32 = 1;
 const DUE_WAIT_LIMIT: usize = 2_000;
 
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-
-/// Boot settings; [`Default`] is one 1920x1080 output at 120 Hz with animations off.
-pub struct Options {
-    pub size: (i32, i32),
-    pub refresh: u32,
-    /// Compositor config text (the product's syntax).
-    pub config: String,
-    /// Headless outputs side by side, each `size`; names `WM-1`, `WM-2`, ...
-    pub outputs: usize,
-}
-
-impl Default for Options {
-    fn default() -> Self {
-        Self {
-            size: (1920, 1080),
-            refresh: 120,
-            config: "animations {\n enabled = no\n}\n".into(),
-            outputs: 1,
-        }
-    }
-}
 
 /// Index of a client in the fixture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

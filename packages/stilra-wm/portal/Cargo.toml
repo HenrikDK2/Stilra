@@ -33,6 +33,6 @@ wayland-backend = "0.3"
 
 [dev-dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }
-stilra-journey.workspace = true
+stilra-journey = { package = "wm-journey", path = "../journey" }
 stilra-share-protocol = { workspace = true, features = ["server"] }
 wayland-server = "0.31"

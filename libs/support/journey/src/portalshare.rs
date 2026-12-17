@@ -16,7 +16,7 @@
 //! while the compositor or the bus has input, and advances one frame after at most
 //! one frame of real time when both are idle, as [`Journey::until`] does for apps.
 
-use crate::{Control, Input, Journey};
+use crate::{Compositor, Input, Journey};
 use std::{
     fs::File,
     os::fd::AsFd,
@@ -79,7 +79,7 @@ pub struct Desk {
 
 impl Desk {
     /// Starts a private bus and takes the frontend name on it.
-    pub fn start(journey: &Journey) -> Self {
+    pub fn start<C: Compositor>(journey: &Journey<C>) -> Self {
         let daemon = TestBus::start().expect("dbus-daemon in the dev shell");
         let bus = Connection::connect_with_fds(daemon.address()).expect("connect the bus");
         let mut desk = Self {
@@ -124,7 +124,12 @@ impl Desk {
 
     /// Starts `wm-portal` on wm's private portal connection, as wm spawns it, and
     /// waits until it owns its bus name. `env` adds variables (`WM_TEST_*`).
-    pub fn wm_portal(&mut self, journey: &mut Journey, exe: &str, env: &[(&str, &str)]) {
+    pub fn wm_portal<C: Compositor>(
+        &mut self,
+        journey: &mut Journey<C>,
+        exe: &str,
+        env: &[(&str, &str)],
+    ) {
         let socket = journey.connect_portal();
         self.spawn(journey, exe, &[], env, Some(socket));
         self.until_owner(journey, WM_PORTAL);
@@ -132,17 +137,15 @@ impl Desk {
 
     /// Starts a backend process on the bus. With `socket`, it gets that compositor
     /// connection as `WAYLAND_SOCKET`; otherwise it gets an ordinary client socket.
-    pub fn spawn(
+    pub fn spawn<C: Compositor>(
         &mut self,
-        journey: &mut Journey,
+        journey: &mut Journey<C>,
         exe: &str,
         args: &[&str],
         env: &[(&str, &str)],
         socket: Option<std::os::unix::net::UnixStream>,
     ) {
-        let name = std::path::Path::new(exe)
-            .file_name()
-            .map_or_else(|| exe.to_owned(), |n| n.to_string_lossy().into_owned());
+        let name = exe.rsplit('/').next().unwrap_or(exe).to_owned();
         let socket = socket.unwrap_or_else(|| journey.connect_external());
         let mut command = Command::new(exe);
         command
@@ -153,9 +156,8 @@ impl Desk {
             .current_dir(journey.home());
         let number =
             stilra_sys::inherit::descriptor(&mut command, &socket).expect("pass the socket");
-        let log = self
-            .root
-            .join(format!("{name}-{}.log", self.backends.len()));
+        let index = self.backends.len();
+        let log = self.root.join(format!("{name}-{index}.log"));
         let output = File::create(&log).expect("create the backend log");
         command
             .env("WAYLAND_SOCKET", number.to_string())
@@ -168,7 +170,7 @@ impl Desk {
     }
 
     /// Waits until `name` has an owner on the bus.
-    pub fn until_owner(&mut self, journey: &mut Journey, name: &str) {
+    pub fn until_owner<C: Compositor>(&mut self, journey: &mut Journey<C>, name: &str) {
         let mut asked: Option<u32> = None;
         self.until(journey, &format!("{name} on the bus"), |_, desk| {
             if let Some(serial) = asked
@@ -210,7 +212,7 @@ impl Desk {
     }
 
     /// Subscribes to signals matching `rule` (a D-Bus match rule).
-    pub fn add_match(&mut self, journey: &mut Journey, rule: &str) {
+    pub fn add_match<C: Compositor>(&mut self, journey: &mut Journey<C>, rule: &str) {
         let serial = self.bus.add_match(rule).expect("add match");
         self.reply(journey, serial);
     }
@@ -229,16 +231,16 @@ impl Desk {
     }
 
     /// Serves until the reply to `serial` arrives (method return or error).
-    pub fn reply(&mut self, journey: &mut Journey, serial: u32) -> Message {
+    pub fn reply<C: Compositor>(&mut self, journey: &mut Journey<C>, serial: u32) -> Message {
         self.until_message(journey, &format!("the reply to call {serial}"), |m| {
             m.reply_serial == Some(serial)
         })
     }
 
     /// Serves until a message `matches` accepts arrives, and returns it.
-    pub fn until_message(
+    pub fn until_message<C: Compositor>(
         &mut self,
-        journey: &mut Journey,
+        journey: &mut Journey<C>,
         what: &str,
         matches: impl Fn(&Message) -> bool,
     ) -> Message {
@@ -254,11 +256,11 @@ impl Desk {
     /// Serves the compositor and the bus until `ready` holds (inbox read before each
     /// check). Fails after the wait limit of virtual time ([`crate::limits::wait`]) or
     /// when a backend exits.
-    pub fn until(
+    pub fn until<C: Compositor>(
         &mut self,
-        journey: &mut Journey,
+        journey: &mut Journey<C>,
         what: &str,
-        mut ready: impl FnMut(&mut Journey, &mut Self) -> bool,
+        mut ready: impl FnMut(&mut Journey<C>, &mut Self) -> bool,
     ) {
         let poll = Poll::new().expect("epoll");
         poll.watch(journey.wakeups(), 1)
@@ -300,9 +302,9 @@ impl Desk {
     }
 
     /// Serves until a presented frame satisfies `ready`, and returns it.
-    pub fn until_frame(
+    pub fn until_frame<C: Compositor>(
         &mut self,
-        journey: &mut Journey,
+        journey: &mut Journey<C>,
         what: &str,
         mut ready: impl FnMut(&crate::Frame) -> bool,
     ) -> crate::Frame {
@@ -319,13 +321,13 @@ impl Desk {
 
     /// Runs `step`, then serves until `rect` differs from how it looked before by more
     /// than `tolerance` in some channel; returns the new frame.
-    pub fn until_changed(
+    pub fn until_changed<C: Compositor>(
         &mut self,
-        journey: &mut Journey,
+        journey: &mut Journey<C>,
         what: &str,
         rect: crate::Rect,
         tolerance: u8,
-        step: impl FnOnce(&mut Journey),
+        step: impl FnOnce(&mut Journey<C>),
     ) -> crate::Frame {
         let before = journey.frame();
         step(journey);
@@ -349,7 +351,7 @@ impl Desk {
 }
 
 /// Moves the pointer to output pixel `(x, y)`, then settles.
-pub fn point(journey: &mut Journey, x: i32, y: i32) {
+pub fn point<C: Compositor>(journey: &mut Journey<C>, x: i32, y: i32) {
     journey.input(Input::PointerTo {
         x: f64::from(x),
         y: f64::from(y),
@@ -358,7 +360,7 @@ pub fn point(journey: &mut Journey, x: i32, y: i32) {
 }
 
 /// A left click at output pixel `(x, y)`.
-pub fn click(journey: &mut Journey, x: i32, y: i32) {
+pub fn click<C: Compositor>(journey: &mut Journey<C>, x: i32, y: i32) {
     point(journey, x, y);
     journey.input(Input::Button {
         code: crate::BUTTON_LEFT,

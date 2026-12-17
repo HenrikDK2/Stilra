@@ -13,7 +13,7 @@
 //! waits for them the way `Journey::until` waits for child apps, so a commit applies
 //! at the virtual time it was sent.
 //!
-//! [`connect_external`]: wm::testing::Fixture::connect_external
+//! [`connect_external`]: crate::Compositor::connect_external
 
 mod pattern;
 
@@ -25,9 +25,9 @@ use std::{
     os::fd::AsFd,
     time::Duration,
 };
+use stilra_wm_control::Compositor;
 
 use stilra_sys::event::wait_readable;
-use wm::testing::Control;
 
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle,
@@ -75,7 +75,7 @@ struct State {
 impl Painter {
     /// Connects, creates a toplevel `app_id` painted with `seed`, and waits for it
     /// to map.
-    pub fn open(journey: &mut Journey, app_id: &str, seed: u8) -> Self {
+    pub fn open<C: Compositor>(journey: &mut Journey<C>, app_id: &str, seed: u8) -> Self {
         let stream = journey.connect_external();
         stream.set_nonblocking(true).expect("nonblocking painter");
         let connection = Connection::from_socket(stream).expect("painter connection");
@@ -120,7 +120,7 @@ impl Painter {
     }
 
     /// Commits one new frame painted with `seed` at the current size, then settles.
-    pub fn paint(&mut self, journey: &mut Journey, seed: u8) {
+    pub fn paint<C: Compositor>(&mut self, journey: &mut Journey<C>, seed: u8) {
         let qh = self.queue.handle();
         self.state.seed = seed;
         self.state.size = None;
@@ -142,11 +142,11 @@ impl Painter {
     /// is pending (a worker thread finished) the clock stays frozen; when none comes
     /// within one frame of real time the clock advances one frame. Fails after the
     /// wait limit of virtual time ([`crate::limits::wait`]).
-    pub fn until(
+    pub fn until<C: Compositor>(
         &mut self,
-        journey: &mut Journey,
+        journey: &mut Journey<C>,
         what: &str,
-        mut ready: impl FnMut(&mut Journey, &Self) -> bool,
+        mut ready: impl FnMut(&mut Journey<C>, &Self) -> bool,
     ) {
         let (mut waited, limit) = (Duration::ZERO, crate::limits::wait());
         self.settle(journey);
@@ -169,7 +169,7 @@ impl Painter {
     }
 
     /// Serves compositor and painter until a `wl_display.sync` round trip completes.
-    pub fn settle(&mut self, journey: &mut Journey) {
+    pub fn settle<C: Compositor>(&mut self, journey: &mut Journey<C>) {
         self.syncs += 1;
         let sync = self.syncs;
         self.connection.display().sync(&self.queue.handle(), sync);

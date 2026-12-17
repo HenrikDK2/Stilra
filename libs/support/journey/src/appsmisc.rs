@@ -201,8 +201,8 @@ impl Drop for Bus {
 /// Pointer and dialog helpers for Files list rows (1280x800 output, list view, scale 1).
 pub mod rows {
     use crate::files_b::settled;
-    use crate::{Control, Frame, Journey, frame};
-    use wm::testing::Input;
+    use crate::{Frame, Journey, frame};
+    use stilra_wm_control::{Compositor, Input};
 
     pub const BUTTON_RIGHT: u32 = 273;
     /// The window body right of the sidebar and below the header.
@@ -212,7 +212,7 @@ pub mod rows {
     pub const ROW_Y: [f64; 3] = [106.0, 148.0, 190.0];
 
     /// Moves the pointer to row column height `y` and presses `button` (events stay ordered).
-    pub fn click(journey: &mut Journey, y: f64, button: u32) {
+    pub fn click<C: Compositor>(journey: &mut Journey<C>, y: f64, button: u32) {
         journey.input(Input::PointerTo { x: ROW_X, y });
 
         for down in [true, false] {
@@ -221,12 +221,12 @@ pub mod rows {
     }
 
     /// A frame that differs from `before` anywhere in the window body.
-    pub fn redraw(journey: &mut Journey, what: &str, before: &Frame) -> Frame {
+    pub fn redraw<C: Compositor>(journey: &mut Journey<C>, what: &str, before: &Frame) -> Frame {
         journey.until_frame(what, |now| frame::max_difference(before, now, BODY) > 20)
     }
 
     /// Open Compress on a file or folder row and wait for the primary button.
-    pub fn compress_dialog(journey: &mut Journey, y: f64, folder: bool) {
+    pub fn compress_dialog<C: Compositor>(journey: &mut Journey<C>, y: f64, folder: bool) {
         use crate::frame::Pixels;
         journey.input(Input::PointerTo { x: ROW_X, y });
         let plain = journey.frame();

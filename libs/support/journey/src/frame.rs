@@ -3,7 +3,7 @@
 //! Tolerances are per channel (0-255) and calibrated on lavapipe: exact colours for
 //! flat fills, a few steps where filtering, blending or text anti-aliasing applies.
 
-pub use wm::testing::Frame;
+pub use stilra_wm_control::Frame;
 
 /// `[x, y, w, h]` in output pixels.
 pub type Rect = [i32; 4];

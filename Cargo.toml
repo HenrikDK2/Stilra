@@ -52,6 +52,7 @@ stilra-log = { path = "libs/support/log" }
 stilra-microbench = { path = "libs/platform/microbench" }
 stilra-json = { path = "libs/support/json" }
 stilra-journey = { path = "libs/support/journey" }
+stilra-wm-control = { path = "libs/support/wm-control" }
 stilra-fakes = { path = "libs/support/fakes", default-features = false }
 stilra-greetd = { path = "libs/services/greetd" }
 stilra-backlight = { path = "libs/services/backlight" }
@@ -193,6 +194,10 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.stilra-image]
+opt-level = 1
+
+# Journey frames and HDR codes cross `journey-wm`'s process boundary through this codec.
+[profile.dev.package.stilra-wm-control]
 opt-level = 1
 
 [profile.dev.package.stilra-ui]

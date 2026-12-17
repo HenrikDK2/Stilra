@@ -7,22 +7,21 @@
 
 ## Journeys
 
-Write `tests/journey_*.rs`. Crates group them in `tests/journeys/main.rs` (or `tests/<group>/main.rs`): one `mod` per file, one link per group, cases `file::case`. Assert results with bound waits; wait for a click's focus and a window's map first.
+Write `tests/journey_*.rs`, grouped in `tests/journeys/main.rs` (or `tests/<group>/main.rs`): one `mod` per file, one link per group, cases `file::case`. Assert with bound waits; await a click's focus and a window's map first.
 
-- Prefer extending journeys; new ones need a different app, boot mode, fixture or clearer failure.
-- Merge same-app, same-setup journeys, keeping all assertions, risks, docs, paths.
-- Booted journeys and `just session` screenshots use the default [config](../../tools/fixtures/standard-config) and standard wallpaper; cases add functional settings only.
+- Extend journeys; a new one needs a different app, boot mode, fixture or clearer failure. Merge same-app, same-setup ones, keeping all assertions, risks, docs, paths.
+- Booted journeys and `just session` screenshots use the default [config](../../tools/fixtures/standard-config) and wallpaper; cases add only functional settings.
 - Use [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs); never copy them.
 - Sandbox only: `tools/scripts/dev/sandbox env cargo nextest run --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. [nextest.toml](../../.config/nextest.toml) kills hangs; `cargo test` collides on `XDG_RUNTIME_DIR`.
-- Sandbox clears its environment: pass variables as `env` arguments or read `/etc/stilra/headless-fixtures`.
-- Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'`, `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`. Mesa cache `<target>/journey-cache/mesa` (`STILRA_JOURNEY_COLD_CACHE=1` disables). `STILRA_JOURNEY_TIMEOUT_SCALE` scales failure limits.
+- Sandbox clears the environment: pass `env` arguments or read `/etc/stilra/headless-fixtures`.
+- Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'`, `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`. Mesa cache `<target>/journey-cache/mesa` (`STILRA_JOURNEY_COLD_CACHE=1` disables). `STILRA_JOURNEY_TIMEOUT_SCALE` scales limits.
 - Scratch: `$TMPDIR`, never `/tmp`. Launch fixtures are Rust ([helpers](../../tools/launch/tests/launch_case/mod.rs)).
 
 ## Harness
 
-Journeys need user namespaces and Bubblewrap (isolated homes, sockets, services, networks). Leases prevent reuse; the tier-2 gate runs cases in parallel (`JOURNEY_BOOT_JOBS`, default by CPUs and RAM); [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify teardown.
+Journeys need user namespaces and Bubblewrap (isolated homes, sockets, services, networks). Leases prevent reuse; the tier-2 gate parallelises cases (`JOURNEY_BOOT_JOBS`, default from CPUs/RAM); [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify teardown.
 
-Virtual time advances; `frame()` samples once app trees idle. `frame_unsettled(reason)` needs a `check-unsettled` entry. Disconnect fixtures assert EOF and protocol invalidation. `guest/session-diagnostics.json` captures process, DRM and journal state.
+App journeys run wm as [`journey-wm`](../../packages/stilra-wm/journey/src/host.rs), built per run; wm's own, in process. Virtual time advances; `frame()` samples once app trees idle. `frame_unsettled(reason)` needs a `check-unsettled` entry. Disconnect fixtures assert EOF and protocol invalidation. `guest/session-diagnostics.json` captures process, DRM and journal state.
 
 Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`. `stilra-fakes` gates gcr and keyring fakes behind `polkit` (default on).
 
@@ -34,4 +33,4 @@ KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` prove
 
 ## Hardware
 
-Headless tests cannot prove GPU, display or input behavior; live KMS is single-display. Configure [NixOS](../usage/nix.md), then run [`tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT, no graphical session, SysRq (`kernel.sysrq=1`), SSH and a confirmed login from another device. Recovery: `loginctl terminate-session ID` from another TTY/SSH. Checklist: [hardware checks](hardware-checks.md).
+Headless tests cannot prove GPU, display or input; live KMS is single-display. Configure [NixOS](../usage/nix.md), then run [`tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT, no graphical session, SysRq (`kernel.sysrq=1`), SSH and a confirmed login from another device. Recovery: `loginctl terminate-session ID` from SSH or another TTY. Checklist: [hardware checks](hardware-checks.md).

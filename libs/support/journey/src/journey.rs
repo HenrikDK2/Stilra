@@ -1,13 +1,16 @@
-//! One case: the in-process compositor, its clients and apps, input, waits, frames.
+//! One case: the compositor, its clients and apps, input, waits, frames.
 //!
-//! Compositor state and raw input come from [`wm::testing::Control`], reached through
-//! `Deref` to the [`Fixture`]: `journey.window("files")`, `journey.focused()`,
-//! `journey.animation()`, `journey.input(Input::Button { .. })`. This type adds only
-//! what a case needs on top: apps, waits, key combos and text, layers and shots.
+//! Compositor state and raw input come from [`Control`], reached through `Deref` to the
+//! compositor (the [`Remote`] `journey-wm` process for app cases, wm's in-process fixture
+//! for wm's own): `journey.window("files")`, `journey.focused()`, `journey.animation()`,
+//! `journey.input(Input::Button { .. })`. This type adds only what a case needs on top:
+//! apps, waits, key combos and text, layers and shots.
 
 mod settle;
 
-use crate::{App, Frame, Meta, activity::Activity, desktop, desktop::Desktop, input, shot};
+use crate::{
+    App, Frame, Meta, activity::Activity, desktop, desktop::Desktop, input, remote::Remote, shot,
+};
 use std::{
     ops::{Deref, DerefMut},
     path::PathBuf,
@@ -15,7 +18,7 @@ use std::{
 };
 
 use stilra_sys::event::wait_readable;
-use wm::testing::{Control, Fixture, Input, LayerInfo};
+use stilra_wm_control::{Compositor, Input, LayerInfo};
 
 // A wait fails after the wait limit of quiet frames (no wakeup, no app CPU time),
 // `crate::limits::wait`. Counted in steps, not wall time, so load does not fail a wait
@@ -53,9 +56,9 @@ impl Default for Options {
 }
 
 /// The running case, handed to the case body by [`run`](crate::run).
-pub struct Journey {
+pub struct Journey<C: Compositor = Remote> {
     pub meta: &'static Meta,
-    fixture: Fixture,
+    fixture: C,
     apps: Vec<App>,
     /// The standard desktop's wallpaper, kept apart so a case's app indices stay its own.
     wallpaper: Option<App>,
@@ -68,12 +71,12 @@ pub struct Journey {
     busy: Vec<String>,
 }
 
-impl Journey {
+impl<C: Compositor> Journey<C> {
     pub(crate) fn boot(meta: &'static Meta, root: PathBuf, options: Options) -> Self {
         let frame = Duration::from_secs(1) / options.refresh;
         let standard = options.desktop.standard();
         let case_config = options.desktop.config(&options.config);
-        let fixture = Fixture::with_options(wm::testing::Options {
+        let fixture = C::boot(stilra_wm_control::Options {
             size: options.size,
             refresh: options.refresh,
             outputs: options.outputs,
@@ -377,21 +380,21 @@ impl Journey {
     }
 }
 
-impl Deref for Journey {
-    type Target = Fixture;
+impl<C: Compositor> Deref for Journey<C> {
+    type Target = C;
 
-    fn deref(&self) -> &Fixture {
+    fn deref(&self) -> &C {
         &self.fixture
     }
 }
 
-impl DerefMut for Journey {
-    fn deref_mut(&mut self) -> &mut Fixture {
+impl<C: Compositor> DerefMut for Journey<C> {
+    fn deref_mut(&mut self) -> &mut C {
         &mut self.fixture
     }
 }
 
-impl Drop for Journey {
+impl<C: Compositor> Drop for Journey<C> {
     fn drop(&mut self) {
         self.apps.clear();
         self.wallpaper = None;

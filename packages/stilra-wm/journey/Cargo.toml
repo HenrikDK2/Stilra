@@ -1,0 +1,24 @@
+[package]
+name = "wm-journey"
+version.workspace = true
+edition.workspace = true
+
+# wm's own journeys (the harness with the compositor in process) and `journey-wm`, the
+# compositor process the app crates' journeys drive (stilra-journey's `Remote`).
+[lib]
+doctest = false
+
+[[bin]]
+name = "journey-wm"
+path = "src/host.rs"
+test = false
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-journey.workspace = true
+# Direct so `--features stilra-sys/test-switches` (cargo flow-build) can name it.
+stilra-sys.workspace = true
+stilra-wm = { workspace = true, features = ["testing"] }
+stilra-wm-control.workspace = true

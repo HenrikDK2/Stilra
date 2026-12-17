@@ -1,8 +1,9 @@
 //! Helpers the PPD port cases share: Seek's card geometry and result rows, and the
 //! desktop-entry stand-ins that record what an app was asked to open.
 
-use crate::{Control, Frame, Input, Journey, Pixels, frame};
+use crate::{Frame, Input, Journey, Pixels, frame};
 use std::path::{Path, PathBuf};
+use stilra_wm_control::Compositor;
 
 /// Seek's layer namespace.
 pub const SEEK: &str = "stilra-seek";
@@ -67,7 +68,7 @@ pub fn png(path: &Path, width: usize, height: usize, colors: &[[u8; 3]]) {
 }
 
 /// Moves the pointer to `(x, y)` and presses and releases `button` (evdev code).
-pub fn click(journey: &mut Journey, (x, y): (i32, i32), button: u32) {
+pub fn click<C: Compositor>(journey: &mut Journey<C>, (x, y): (i32, i32), button: u32) {
     journey.input(Input::PointerTo {
         x: f64::from(x),
         y: f64::from(y),
@@ -85,10 +86,10 @@ pub fn click(journey: &mut Journey, (x, y): (i32, i32), button: u32) {
 }
 
 /// Config text letting the real panel act as the launched panel. Test apps connect
-/// over a socket pair made by this process, so the compositor sees this test binary
-/// as their executable: the rule names it.
+/// over a socket pair the compositor's process makes, so it sees
+/// [`compositor_exe`](crate::compositor_exe) as their executable: the rule names it.
 pub fn panel_control() -> String {
-    let exe = std::env::current_exe().expect("the test binary path");
+    let exe = crate::compositor_exe();
     let name = exe.to_string_lossy();
 
     format!("\napp {name} {{\n panel-control = allow\n}}\n")
@@ -130,7 +131,12 @@ impl<T: Send + 'static> Events<T> {
     }
 
     /// Serves until an event accepted by `matches` arrived; earlier others are kept.
-    pub fn until(&mut self, journey: &mut Journey, what: &str, matches: impl Fn(&T) -> bool) -> T {
+    pub fn until<C: Compositor>(
+        &mut self,
+        journey: &mut Journey<C>,
+        what: &str,
+        matches: impl Fn(&T) -> bool,
+    ) -> T {
         let mut found = None;
         journey.until(what, |_| {
             self.held.extend(self.receiver.try_iter());
@@ -157,7 +163,7 @@ impl<T: Send + 'static> Events<T> {
 /// Installs a desktop entry `name` whose handler records its first argument in
 /// `opened` (atomically, so a reader never sees half a path), and makes it the
 /// default for `mime`. Returns the `opened` path.
-pub fn recording_handler(journey: &Journey, name: &str, mime: &str) -> PathBuf {
+pub fn recording_handler<C: Compositor>(journey: &Journey<C>, name: &str, mime: &str) -> PathBuf {
     let dir = journey.home().join("handlers");
     let handler = write(
         &dir,
@@ -186,7 +192,7 @@ pub fn recording_handler(journey: &Journey, name: &str, mime: &str) -> PathBuf {
 
 /// Launches Seek (`exe` is `env!("CARGO_BIN_EXE_stilra-seek")`), waits until its card
 /// is drawn, and returns the app index.
-pub fn open_seek(journey: &mut Journey, exe: &str) -> usize {
+pub fn open_seek<C: Compositor>(journey: &mut Journey<C>, exe: &str) -> usize {
     let before = journey.frame();
     let seek = journey.launch(exe, &[]);
     journey.until("Seek to map its layer", |j| j.layer(SEEK).is_some());

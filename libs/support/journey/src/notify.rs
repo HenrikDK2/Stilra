@@ -15,6 +15,7 @@ use stilra_dbus::{
     Type,
     testing::{ScriptedPeer, TestBus},
 };
+use stilra_wm_control::Compositor;
 
 pub const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -119,7 +120,12 @@ impl Desk {
 
     /// Starts `stilra-notify` on the bus with `config` and waits until it serves the
     /// public name. Returns the app index.
-    pub fn daemon(&mut self, journey: &mut Journey, exe: &str, config: &str) -> usize {
+    pub fn daemon<C: Compositor>(
+        &mut self,
+        journey: &mut Journey<C>,
+        exe: &str,
+        config: &str,
+    ) -> usize {
         let path = journey.root().join("notify.conf");
         std::fs::write(&path, config).expect("write the notification config");
         let address = self.address().to_owned();
@@ -169,9 +175,9 @@ impl Desk {
     }
 
     /// Serves the case until `ready` holds on this desk (inbox pumped before each check).
-    pub fn until(
+    pub fn until<C: Compositor>(
         &mut self,
-        journey: &mut Journey,
+        journey: &mut Journey<C>,
         what: &str,
         mut ready: impl FnMut(&mut Self) -> bool,
     ) {
@@ -189,9 +195,9 @@ impl Desk {
     }
 
     /// Calls `member` and serves the case until the reply arrives.
-    pub fn call(
+    pub fn call<C: Compositor>(
         &mut self,
-        journey: &mut Journey,
+        journey: &mut Journey<C>,
         (destination, path, interface): (&str, &str, &str),
         member: &str,
         body: Vec<Value>,
@@ -207,7 +213,7 @@ impl Desk {
     }
 
     /// `Notify`; returns the notification id.
-    pub fn notify(&mut self, journey: &mut Journey, note: Note) -> u32 {
+    pub fn notify<C: Compositor>(&mut self, journey: &mut Journey<C>, note: Note) -> u32 {
         let strings = |items: Vec<String>| {
             Value::Array(
                 Type::Basic('s'),
@@ -244,7 +250,12 @@ impl Desk {
     }
 
     /// A method of `org.stilra.Notifications` (`SetDnd`, `Dismiss`, ...).
-    pub fn history(&mut self, journey: &mut Journey, member: &str, body: Vec<Value>) -> Message {
+    pub fn history<C: Compositor>(
+        &mut self,
+        journey: &mut Journey<C>,
+        member: &str,
+        body: Vec<Value>,
+    ) -> Message {
         self.call(
             journey,
             (HISTORY_NAME, HISTORY_PATH, HISTORY_NAME),
@@ -254,7 +265,7 @@ impl Desk {
     }
 
     /// `CloseNotification` on the public interface.
-    pub fn close(&mut self, journey: &mut Journey, id: u32) {
+    pub fn close<C: Compositor>(&mut self, journey: &mut Journey<C>, id: u32) {
         self.call(
             journey,
             (NAME, PATH, NAME),
@@ -264,7 +275,7 @@ impl Desk {
     }
 
     /// Do-not-disturb flag and rows, in history order.
-    pub fn snapshot(&mut self, journey: &mut Journey) -> (bool, Vec<Row>) {
+    pub fn snapshot<C: Compositor>(&mut self, journey: &mut Journey<C>) -> (bool, Vec<Row>) {
         let reply = self.history(journey, "Snapshot", vec![]);
         let [Value::Bool(dnd), Value::Array(_, rows)] = &reply.body[..] else {
             panic!("Snapshot answered {:?}", reply.body)
@@ -300,7 +311,12 @@ impl Desk {
     }
 
     /// Serves until signal `member` for notification `id` arrives; returns its body.
-    pub fn signal(&mut self, journey: &mut Journey, member: &str, id: u32) -> Vec<Value> {
+    pub fn signal<C: Compositor>(
+        &mut self,
+        journey: &mut Journey<C>,
+        member: &str,
+        id: u32,
+    ) -> Vec<Value> {
         let mut found = None;
         self.until(journey, &format!("{member} for {id}"), |desk| {
             found = desk.take(|message| {
@@ -321,7 +337,7 @@ impl Desk {
     }
 
     /// Serves until a broadcast signal `member` (any body) arrives.
-    pub fn broadcast(&mut self, journey: &mut Journey, member: &str) {
+    pub fn broadcast<C: Compositor>(&mut self, journey: &mut Journey<C>, member: &str) {
         self.until(journey, &format!("the {member} broadcast"), |desk| {
             desk.take(|message| {
                 message.kind == Kind::Signal && message.member.as_deref() == Some(member)
@@ -331,7 +347,11 @@ impl Desk {
     }
 
     /// Edits the daemon's config file in place (the daemon watches it and reloads).
-    pub fn edit_config(&mut self, journey: &Journey, edit: impl FnOnce(String) -> String) {
+    pub fn edit_config<C: Compositor>(
+        &mut self,
+        journey: &Journey<C>,
+        edit: impl FnOnce(String) -> String,
+    ) {
         let path = journey.root().join("notify.conf");
         let text = std::fs::read_to_string(&path).expect("read the config");
         std::fs::write(&path, edit(text)).expect("write the config");

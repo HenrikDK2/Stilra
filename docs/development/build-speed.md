@@ -19,6 +19,6 @@ Incremental `cargo flow-test -p CRATE --no-run` after appending a comment to the
 
 Linking: `tools/scripts/dev/mold-linker` uses wild for `target/debug` outputs when on PATH, else mold, else `cc`. Run `just speed` after changing it.
 
-`wm-session` and `wm-flow-client` are separate crates, so a `stilra-wm` body edit rebuilds only `stilra-wm` and `stilra-journey`.
+`wm-session` and `wm-flow-client` are separate crates, so a `stilra-wm` body edit rebuilds only `stilra-wm`, `wm-journey` and wm's tests, never app journeys.
 
 Per-unit timings: CI `dev-build` uploads `timings-dev-build` (`--timings` HTML, 7 days).

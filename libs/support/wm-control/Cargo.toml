@@ -1,0 +1,13 @@
+[package]
+name = "stilra-wm-control"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-sys.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

@@ -12,9 +12,9 @@ mod color;
 use crate::{Frame, Journey};
 use color::{Matrix, apply, invert, matrix};
 use std::{collections::HashMap, path::PathBuf};
-use wm::testing::Control;
+use stilra_wm_control::Compositor;
 
-pub use wm::testing::Codes;
+pub use stilra_wm_control::Codes;
 
 /// `[[x, y]; 4]`: red, green, blue, white chromaticities.
 pub type Primaries = [[f64; 2]; 4];
@@ -267,7 +267,7 @@ pub fn brightest(codes: &Codes, grid: usize) -> u16 {
         .unwrap_or(0)
 }
 
-impl Journey {
+impl<C: Compositor> Journey<C> {
     /// Installs `edid` as the fixture display; the next reload reads it.
     pub fn fixture_edid(&mut self, edid: &[u8]) {
         install_edid(edid);
@@ -275,7 +275,7 @@ impl Journey {
 
     /// Writes `text` as the user config and reloads it; returns the config errors.
     pub fn configure(&mut self, text: &str) -> Vec<String> {
-        let path = wm::testing::Fixture::config_path();
+        let path = config_path();
         std::fs::create_dir_all(path.parent().expect("config dir")).expect("config dir");
         std::fs::write(&path, text).expect("write the config");
         let errors = self.reload_config();
@@ -367,9 +367,18 @@ impl Journey {
     }
 }
 
+/// The compositor's user config file (`wm::testing::Fixture::config_path`), in the case's
+/// private config home.
+fn config_path() -> std::path::PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .expect("XDG_CONFIG_HOME in the case environment")
+        .join("stilra/config")
+}
+
 /// Writes `edid` as the fixture display the headless backend reads (boot and reload).
 pub fn install_edid(edid: &[u8]) {
-    let path = wm::testing::Fixture::config_path().with_file_name("fixture.edid");
+    let path = config_path().with_file_name("fixture.edid");
     std::fs::create_dir_all(path.parent().expect("config dir")).expect("config dir");
     std::fs::write(path, edid).expect("write fixture.edid");
 }

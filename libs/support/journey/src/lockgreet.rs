@@ -7,7 +7,7 @@
 //! journey.until("the lock to cover the output", |j| ..);
 //! ```
 
-use crate::{App, Control, Frame, Journey, Rect, frame};
+use crate::{App, Frame, Journey, Rect, frame};
 use std::{
     fs,
     io::Read,
@@ -16,6 +16,7 @@ use std::{
     process::Command,
     sync::mpsc::{self, Receiver},
 };
+use stilra_wm_control::{Compositor, LockRecovery};
 
 /// The PAM conversation the lock runs (`lock_policy.py` `write_helper`): one transaction of
 /// both PAM operations for service `stilra-lock`. Grants password `journey`, or an empty
@@ -61,7 +62,11 @@ pub fn lock_env(helper: &Path) -> Vec<(&'static str, String)> {
 }
 
 /// [`Journey::launch_env`] with owned values.
-pub fn launch(journey: &mut Journey, exe: &str, env: &[(&'static str, String)]) -> usize {
+pub fn launch<C: Compositor>(
+    journey: &mut Journey<C>,
+    exe: &str,
+    env: &[(&'static str, String)],
+) -> usize {
     let env: Vec<(&str, &str)> = env
         .iter()
         .map(|(key, value)| (*key, value.as_str()))
@@ -72,17 +77,24 @@ pub fn launch(journey: &mut Journey, exe: &str, env: &[(&'static str, String)]) 
 
 /// Prepare the replacement before terminating the original lock. Its child
 /// and Wayland socket stay with the supervisor. Read its ordinary status lines.
-pub fn prepare_recovery(journey: &mut Journey, exe: &str) -> impl Fn(&str) -> bool + use<> {
+pub fn prepare_recovery<C: Compositor>(
+    journey: &mut Journey<C>,
+    exe: &str,
+) -> impl Fn(&str) -> bool + use<C> {
     let home = journey.home();
     let helper = lock_helper(&home);
     let log = home.join("recovery.log");
-    let mut command = Command::new(exe);
-    command
-        .envs(lock_env(&helper))
-        .env_remove("WAYLAND_DEBUG")
-        .stderr(std::fs::File::create(home.join("recovery.stderr")).unwrap())
-        .stdout(std::fs::File::create(&log).unwrap());
-    journey.set_lock_recovery(command);
+    journey.set_lock_recovery(LockRecovery {
+        program: exe.into(),
+        args: Vec::new(),
+        env: lock_env(&helper)
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect(),
+        env_remove: vec!["WAYLAND_DEBUG".to_owned()],
+        stdout: Some(log.clone()),
+        stderr: Some(home.join("recovery.stderr")),
+    });
     move |event| {
         fs::read_to_string(&log)
             .unwrap()
@@ -93,16 +105,17 @@ pub fn prepare_recovery(journey: &mut Journey, exe: &str) -> impl Fn(&str) -> bo
 
 /// Record the whole authentication conversation. Each key transition must
 /// reach the lock client with an opaque ID matching its compositor dispatch.
-pub fn record_keys(journey: &Journey) -> impl FnOnce(&mut Journey, usize) + use<> {
-    let stop = journey.record_profile();
+pub fn record_keys<C: Compositor>(
+    journey: &Journey<C>,
+) -> impl FnOnce(&mut Journey<C>, usize) + use<C> {
+    journey.start_profile();
     move |journey, events| {
         // The profiler uses a half-open interval. A successful unlock can
         // finish in the same virtual instant as the final keystroke.
         journey.advance(std::time::Duration::from_nanos(1));
-        let recording = stop();
+        let samples = journey.stop_profile();
         let ids = |name| {
-            recording
-                .samples()
+            samples
                 .iter()
                 .filter(|s| s.name == name)
                 .map(|s| s.args[1])
@@ -243,7 +256,11 @@ pub fn keyboard_entered(app: &App) -> bool {
 
 /// A prompt drawn as one horizontally centred card holding the keyboard; returns the shown
 /// frame and the card. `idle` is the frame before the prompt.
-pub fn prompt_shown(journey: &mut Journey, app: usize, idle: &Frame) -> (Frame, Rect) {
+pub fn prompt_shown<C: Compositor>(
+    journey: &mut Journey<C>,
+    app: usize,
+    idle: &Frame,
+) -> (Frame, Rect) {
     journey.until("the prompt to take the keyboard", |journey| {
         keyboard_entered(journey.app(app))
     });
@@ -261,7 +278,7 @@ pub fn prompt_shown(journey: &mut Journey, app: usize, idle: &Frame) -> (Frame, 
 }
 
 /// Waits until the frame matches `idle` again (the prompt closed).
-pub fn prompt_closed(journey: &mut Journey, idle: &Frame) {
+pub fn prompt_closed<C: Compositor>(journey: &mut Journey<C>, idle: &Frame) {
     journey.until_frame("the prompt to close", |frame| {
         !frame::differs(frame, idle, WHOLE, 2)
     });
@@ -304,9 +321,9 @@ impl<S: Send + 'static> Worker<S> {
     }
 
     /// Run `job` on the fake's thread and wait, on the journey clock, for its result.
-    pub fn run(
+    pub fn run<C: Compositor>(
         &self,
-        journey: &mut Journey,
+        journey: &mut Journey<C>,
         what: &str,
         job: impl FnOnce(&mut S) -> std::io::Result<u32> + Send + 'static,
     ) -> u32 {
