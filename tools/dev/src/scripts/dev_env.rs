@@ -72,16 +72,7 @@ fn main(root: &Path, command: &[String]) -> u8 {
         return cloud(&bash, env, root, command);
     }
     let origin = std::env::current_dir().unwrap_or_else(|_| root.to_path_buf());
-    let share = root.join("tools/scripts/dev/shallow-share");
-    if share.is_file() {
-        let _ = Command::new(&bash)
-            .arg(&share)
-            .arg(root)
-            .current_dir(root)
-            .env_clear()
-            .envs(&env)
-            .status();
-    }
+    super::shallow_share::share(&root.display().to_string());
     let prepared = match super::dev_prepare::prepare(root, &env) {
         Ok(prepared) => prepared,
         Err(super::dev_prepare::Stop::Exit(code)) => return code,
@@ -106,13 +97,21 @@ fn main(root: &Path, command: &[String]) -> u8 {
         .unwrap_or_else(|| "/tmp".into());
     let code = "set -eo pipefail\nsource \"$1\" >/dev/null";
     let file = OsStr::new(&prepared.file);
-    let mut shell = match sourced(&bash, &env, root, code, &[file]) {
-        Ok(shell) => shell,
-        Err(code) => return code,
+    let remembered = super::dev_cache::load(root, &prepared.file, &env);
+    let shell = match remembered {
+        Some(shell) => shell,
+        None => {
+            let mut shell = match sourced(&bash, &env, root, code, &[file]) {
+                Ok(shell) => shell,
+                Err(code) => return code,
+            };
+            shell.insert("STILRA_DEV_ENV".into(), file.into());
+            build_top(&mut shell, &before);
+            super::dev_cache::store(root, &prepared.file, &env, &shell);
+            shell
+        }
     };
-    shell.insert("STILRA_DEV_ENV".into(), file.into());
     drop(prepared);
-    build_top(&mut shell, &before);
     let mut shell = match shared_cache(&bash, &shell, root) {
         Ok(shell) => shell,
         Err(code) => return code,
@@ -160,11 +159,22 @@ fn cloud(bash: &Path, env: Env, root: &Path, command: &[String]) -> u8 {
     }
 }
 
-/// `shared-cache`'s exports (sccache opt-in, job counts, ruff cache).
-fn shared_cache(bash: &Path, env: &Env, root: &Path) -> Result<Env, u8> {
-    let code = "set -euo pipefail\nroot=$1\nsource \"$1/tools/scripts/dev/shared-cache\"";
-    let cwd = std::env::current_dir().unwrap_or_else(|_| root.to_path_buf());
-    sourced(bash, env, &cwd, code, &[root.as_os_str()])
+/// `shared-cache`'s settings (sccache opt-in, job counts, ruff cache) applied in-process.
+fn shared_cache(_bash: &Path, env: &Env, root: &Path) -> Result<Env, u8> {
+    let get = |name: &str| {
+        env.get(OsStr::new(name))
+            .and_then(|value| value.to_str())
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
+    let jobs = std::thread::available_parallelism().map_or(1, usize::from);
+    let mut shell = env.clone();
+
+    for (name, value) in super::shared_cache::settings(&get, root, jobs) {
+        shell.insert(name.into(), value.into());
+    }
+
+    Ok(shell)
 }
 
 /// The environment after `bash` runs `code` in `cwd`, read back through `dev --env0`.

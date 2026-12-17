@@ -206,18 +206,7 @@ fn explain(args: &[String]) -> Result<()> {
         return Ok(());
     }
 
-    let metadata = {
-        let flags = [
-            "metadata",
-            "--locked",
-            "--offline",
-            "--format-version",
-            "1",
-            "--no-deps",
-        ];
-        let bytes = crate::common::process::stdout("cargo", &flags)?;
-        Json::parse(&String::from_utf8_lossy(&bytes))?
-    };
+    let metadata = crate::common::cargo::metadata()?;
     let mut lines = Vec::new();
     let result = check(&selection, &metadata, &mut lines);
 

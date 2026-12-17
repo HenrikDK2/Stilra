@@ -4,6 +4,7 @@ mod agent_guest;
 mod cloud_env;
 mod cloud_packages;
 mod cloud_setup;
+mod dev_cache;
 mod dev_env;
 mod dev_guard;
 mod dev_key;

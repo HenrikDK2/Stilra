@@ -6,50 +6,65 @@
 //! it. The ruff cache stays out of the repository root. Build and test parallelism is always every
 //! core: an inherited `CARGO_BUILD_JOBS` is overridden and test thread counts below it are raised.
 
-use super::env_util::{export, find_in, is_set, var};
+use super::env_util::{export, find_in, var};
 use crate::common::repo;
 use std::process::ExitCode;
 
-pub fn exports(jobs: usize) -> Vec<String> {
-    let mut lines = Vec::new();
-    let path = std::env::var("PATH").unwrap_or_default();
+/// The settings as `(name, value)` pairs, read through `get` (empty counts as unset) so the dev
+/// wrapper can apply them to a child environment without a shell.
+pub fn settings(
+    get: &dyn Fn(&str) -> Option<String>,
+    root: &std::path::Path,
+    jobs: usize,
+) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut put = |name: &str, value: String| out.push((name.to_string(), value));
+    let path = get("PATH").unwrap_or_default();
 
-    if var("STILRA_SCCACHE").as_deref() == Some("1")
+    if get("STILRA_SCCACHE").as_deref() == Some("1")
         && find_in(&path, "sccache").is_some()
-        && !is_set("RUSTC_WRAPPER")
+        && get("RUSTC_WRAPPER").is_none()
     {
-        lines.push(export("RUSTC_WRAPPER", "sccache"));
-        lines.push(export("CARGO_INCREMENTAL", "0"));
-        let cache = var("XDG_CACHE_HOME")
-            .or_else(|| var("HOME").map(|home| format!("{home}/.cache")))
+        put("RUSTC_WRAPPER", "sccache".into());
+        put("CARGO_INCREMENTAL", "0".into());
+        let cache = get("XDG_CACHE_HOME")
+            .or_else(|| get("HOME").map(|home| format!("{home}/.cache")))
             .unwrap_or_else(|| "/.cache".into());
-        lines.push(export(
+        put(
             "SCCACHE_DIR",
-            &var("SCCACHE_DIR").unwrap_or(format!("{cache}/sccache")),
-        ));
-        lines.push(export(
+            get("SCCACHE_DIR").unwrap_or(format!("{cache}/sccache")),
+        );
+        put(
             "SCCACHE_CACHE_SIZE",
-            &var("SCCACHE_CACHE_SIZE").unwrap_or_else(|| "20G".into()),
-        ));
+            get("SCCACHE_CACHE_SIZE").unwrap_or_else(|| "20G".into()),
+        );
     }
 
-    let ruff = var("RUFF_CACHE_DIR")
-        .unwrap_or_else(|| format!("{}/.target/ruff_cache", repo::root().display()));
-    lines.push(export("RUFF_CACHE_DIR", &ruff));
-    lines.push(export("CARGO_BUILD_JOBS", &jobs.to_string()));
+    put(
+        "RUFF_CACHE_DIR",
+        get("RUFF_CACHE_DIR").unwrap_or_else(|| format!("{}/.target/ruff_cache", root.display())),
+    );
+    put("CARGO_BUILD_JOBS", jobs.to_string());
 
     for name in ["NEXTEST_TEST_THREADS", "RUST_TEST_THREADS"] {
-        let low = var(name).is_some_and(|value| {
+        let low = get(name).is_some_and(|value| {
             value.bytes().all(|b| b.is_ascii_digit())
                 && value.parse::<usize>().is_ok_and(|count| count < jobs)
         });
 
         if low {
-            lines.push(export(name, &jobs.to_string()));
+            put(name, jobs.to_string());
         }
     }
 
-    lines
+    out
+}
+
+pub fn exports(jobs: usize) -> Vec<String> {
+    settings(&var, repo::root(), jobs)
+        .iter()
+        .map(|(name, value)| export(name, value))
+        .collect()
 }
 
 pub fn run(args: &[String]) -> ExitCode {

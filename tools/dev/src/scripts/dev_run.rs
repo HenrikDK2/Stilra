@@ -91,27 +91,16 @@ pub fn temp(dir: &Path, prefix: &str) -> std::io::Result<(PathBuf, File)> {
     }
 }
 
-fn guard(root: &Path, env: &Env, args: &[&OsStr]) -> Option<ExitStatus> {
-    Command::new(root.join("tools/scripts/dev/dev-guard"))
-        .args(args)
-        .env_clear()
-        .envs(env)
-        .status()
-        .ok()
-}
-
 pub fn run_command(root: &Path, env: &Env, command: &[String]) -> u8 {
     let cargo = command[0] == "cargo";
     let sub = command.get(1).map_or("", String::as_str);
     if cargo {
-        let mut args = vec![OsStr::new("packages")];
-        args.extend(command[1..].iter().map(OsStr::new));
-        if guard(root, env, &args).and_then(|status| status.code()) == Some(2) {
+        if super::dev_guard::unknown_packages(&command[1..]) {
             return 2;
         }
     }
     if cargo && sub == "nextest" && command.get(2).is_some_and(|arg| arg == "run") {
-        return tee(root, env, command);
+        return tee(env, command);
     }
     let raw = env
         .get(OsStr::new("STILRA_DEV_QUIET"))
@@ -130,7 +119,7 @@ fn spawn_failed(program: &OsStr, error: &std::io::Error) -> u8 {
 }
 
 /// `cargo nextest run 2>&1 | tee`, then the zero-tests hint; the exit code is cargo's.
-fn tee(root: &Path, env: &Env, command: &[String]) -> u8 {
+fn tee(env: &Env, command: &[String]) -> u8 {
     let tmp_dir = env
         .get(OsStr::new("TMPDIR"))
         .filter(|dir| !dir.is_empty())
@@ -170,7 +159,7 @@ fn tee(root: &Path, env: &Env, command: &[String]) -> u8 {
         let _ = copy.write_all(&buffer[..count]);
     }
     let code = child.wait().map_or(1, status_code);
-    let _ = guard(root, env, &[OsStr::new("zero-tests"), path.as_os_str()]);
+    let _ = super::dev_guard::zero_tests(&path.display().to_string());
     let _ = std::fs::remove_file(&path);
     code
 }

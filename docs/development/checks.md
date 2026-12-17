@@ -11,13 +11,13 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just health` | One process; failures first |
 | `just lint-touched` | Clippy on changed crates |
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | Block until file or pattern |
-| `just wait [--max-minutes N] [--until-file PATH]` | Foreground wait (max 10 min) for CI, origin or file change |
+| `just wait [--max-minutes N] [--until-file PATH]` | Wait (max 10 min) for CI, origin or file change |
 | `just smoke-de` | Desktop smoke journeys (`stilra-dev de-smoke`) |
 | `just affected [PATH...]` | Test picker; same selector as `test-crates --changed` |
 | `just opt lint` | Expire `opt!` switches |
 | `just speed [FLAGS]` | Dev-loop timings; `--session` costs each tool |
 | `just verdict` | Affected code (CI) |
-| `just check-docs` | Hashes, docs, caps; pages 400, workflows 800; techniques (`tools/perf/techniques.toml`) |
+| `just check-docs` | Hashes, docs, caps; pages 400, workflows 800; `tools/perf/techniques.toml` |
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
 | `just tool check-shaders [--write]` | SPIR-V matches GLSL sources |
@@ -29,7 +29,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
 `(CI)`: staging push CI.
-`check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns). The dev wrapper rejects unknown `-p`. `session-*`: CI cache.
+`check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns). The dev wrapper rejects unknown `-p`; env and metadata are cached. `session-*`: CI cache.
 
 Logs `.target/logs/`, `tool ci-summary`. [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
 
@@ -42,7 +42,7 @@ Network journeys capture breadcrumbs, errors, cancellation. Desktop jobs cover P
 ## Documentation
 
 [Documentation checks](documentation.md#update-and-review) include uncommitted changes.
-The [CI setup action](../../.github/actions/setup/action.yml) installs pinned `just`.
+The [CI setup action](../../.github/actions/setup/action.yml) installs `just`.
 Hooks, cloud scripts and recipes run the cached `stilra-dev`. [Context](context.md) selects guidance.
 
 ## Build profile

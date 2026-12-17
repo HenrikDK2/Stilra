@@ -6,32 +6,27 @@
 //! The dev wrapper runs it before preparing the environment. Always exits 0.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
-fn git_path(dir: &str, args: &[&str]) -> Option<PathBuf> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .ok()?;
-    let text = String::from_utf8(output.stdout).ok()?;
+/// The private gitdir of a linked worktree at `dir` and the common gitdir, read from the files
+/// git itself writes (`.git` as a `gitdir:` pointer, `commondir`); `None` for a plain checkout.
+fn linked(dir: &Path) -> Option<(PathBuf, PathBuf)> {
+    let pointer = std::fs::read_to_string(dir.join(".git")).ok()?;
+    let gitdir = dir.join(pointer.strip_prefix("gitdir:")?.trim());
+    let common = std::fs::read_to_string(gitdir.join("commondir")).ok()?;
 
-    output
-        .status
-        .success()
-        .then(|| PathBuf::from(text.trim_end_matches('\n')))
+    Some((
+        gitdir.clone(),
+        gitdir.join(common.trim()).canonicalize().ok()?,
+    ))
 }
 
-fn share(dir: &str) -> Option<()> {
-    let gitdir = git_path(dir, &["rev-parse", "--absolute-git-dir"])?;
-    let common = git_path(
-        dir,
-        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    )?;
+/// Copy the common `shallow` file into the worktree's private gitdir; `None` when nothing applies.
+pub fn share(dir: &str) -> Option<()> {
+    let (gitdir, common) = linked(Path::new(dir))?;
     let shallow = common.join("shallow");
 
-    if gitdir == common || !shallow.is_file() {
+    if !shallow.is_file() {
         return None;
     }
 
@@ -53,6 +48,7 @@ pub fn run(args: &[String]) -> ExitCode {
 mod tests {
     use super::*;
     use crate::common::testing::TempDir;
+    use std::process::Command;
 
     fn git(dir: &Path, args: &[&str]) {
         let status = Command::new("git")
@@ -90,8 +86,7 @@ mod tests {
         std::fs::write(main.join(".git/shallow"), &head).unwrap();
 
         share(tree.to_str().unwrap()).unwrap();
-        let private =
-            git_path(tree.to_str().unwrap(), &["rev-parse", "--absolute-git-dir"]).unwrap();
+        let private = linked(&tree).unwrap().0;
         assert_eq!(
             std::fs::read_to_string(private.join("shallow")).unwrap(),
             head

@@ -104,7 +104,7 @@ fn guard(manifest: &Path, args: &[&str]) -> Output {
         // Run the tool under test: the wrapper otherwise builds stilra-dev in the checkout's
         // shared target, replacing the test binaries Cargo has yet to run.
         .env("STILRA_DEV_BIN", env!("CARGO_BIN_EXE_stilra-dev"))
-        .env("STILRA_GUARD_MANIFEST", manifest)
+        .current_dir(manifest.parent().unwrap())
         .output()
         .unwrap()
 }
@@ -141,6 +141,7 @@ fn guard_rejects_unknown_packages_and_wait_for_blocks_until_done() {
         fs::write(workspace.join(name).join("src/lib.rs"), "").unwrap();
     }
 
+    fs::create_dir_all(workspace.join(".git")).unwrap();
     let _ = Command::new("cargo")
         .args(["generate-lockfile", "--offline"])
         .current_dir(&workspace)
