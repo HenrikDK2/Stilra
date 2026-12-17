@@ -35,7 +35,11 @@ pub fn follow(lines: &Receiver<Vec<u8>>, pattern: &Regex, limit: Duration) -> Ou
         };
 
         match lines.recv_timeout(left) {
-            Ok(line) if pattern.is_match(&String::from_utf8_lossy(&line)) => {
+            // `$` anchors at the end of the text: the line's newline must not count.
+            Ok(line)
+                if pattern
+                    .is_match(String::from_utf8_lossy(&line).trim_end_matches(['\n', '\r'])) =>
+            {
                 return Outcome::Matched;
             }
             Ok(_) => {}

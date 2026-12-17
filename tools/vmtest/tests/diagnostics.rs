@@ -44,6 +44,20 @@ fn success_performs_only_the_original_wait() {
 }
 
 #[test]
+fn end_anchored_pattern_matches_a_newline_terminated_line() {
+    let pattern = Regex::new(r"category=renderer msg=failed for dev_t \d+; composing$").unwrap();
+
+    assert_eq!(
+        follow(
+            &lines(&["category=renderer msg=failed for dev_t 57984; composing"]),
+            &pattern,
+            Duration::from_secs(5)
+        ),
+        Outcome::Matched
+    );
+}
+
+#[test]
 fn end_of_journal_and_expiry_are_distinct() {
     let pattern = Regex::new("never").unwrap();
     let (sender, open) = mpsc::channel::<Vec<u8>>();
