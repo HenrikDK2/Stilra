@@ -69,10 +69,8 @@ fn dump(
     };
 
     let started_ns = stilra_sys::time::monotonic_ns();
-    let gauges = memory::sample(state);
-    let before_copy = memory::BeforeCopy::read();
-    // Bracket kernel observations before any trace copy; they are sequential reads.
-    let maps = memory::ProcessMaps::read();
+    // Bracket kernel observations before any trace copy; helpers may read them beside the gauges.
+    let (gauges, before_copy, maps) = memory::observe(|| memory::sample(state));
     remember_live_app_ids(state);
 
     // Loop thread: copy only what lives here (private lanes, `State` fields, app ids).

@@ -154,6 +154,15 @@ impl ProcessMaps {
             window: Window::since(start),
         }
     }
+
+    /// Whether smaps was read.
+    pub fn is_read(&self) -> bool {
+        !self.smaps.is_empty()
+    }
+
+    pub(super) fn text(&self) -> (&str, Window) {
+        (&self.smaps, self.window)
+    }
 }
 
 /// `"kernel":{...}`: Rss/Pss per mapping class plus the largest unattributed anonymous

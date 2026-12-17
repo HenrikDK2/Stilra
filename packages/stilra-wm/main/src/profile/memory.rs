@@ -3,9 +3,7 @@ mod stats;
 mod surfaces;
 
 pub(super) use stats::start as start_stats;
-pub(in crate::profile) use wm_profile_report::memory::{
-    BeforeCopy, ProcessMaps, Window, write_snapshot,
-};
+pub(in crate::profile) use wm_profile_report::memory::{Window, observe, write_snapshot};
 
 use gauges::Gauge;
 use stilra_sys_profiling::heap_profile::SamplingAllocator;

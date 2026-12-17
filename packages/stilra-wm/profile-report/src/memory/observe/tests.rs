@@ -1,0 +1,59 @@
+use super::observe;
+use crate::memory::{BeforeCopy, process::Window};
+
+fn heap(before: &BeforeCopy) -> String {
+    let mut out = Vec::new();
+    before.write(&mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    let start = text.find(r#""heap":"#).unwrap();
+    let end = text.find(r#","allocator""#).unwrap();
+    text[start..end].to_owned()
+}
+
+#[test]
+fn gauges_run_once_and_every_read_finishes() {
+    let mut runs = 0;
+    let (value, _before, maps) = observe(|| {
+        runs += 1;
+        7
+    });
+    assert_eq!((value, runs), (7, 1));
+    assert!(maps.is_read(), "smaps was read");
+}
+
+#[test]
+fn rollup_from_smaps_sums_every_mapping_and_keeps_missing_fields_unknown() {
+    let smaps = concat!(
+        "55d0-55e0 r-xp 00000000 08:01 42 /usr/bin/wm\n",
+        "Rss:                  12 kB\nPss:                   6 kB\nPss_Anon:              0 kB\n",
+        "Swap:                  0 kB\nVmFlags: rd ex\n",
+        "7f00-7f10 rw-p 00000000 00:00 0 \n",
+        "Rss:                  30 kB\nPss:                  30 kB\nPss_Anon:             30 kB\n",
+        "Swap:                  4 kB\nVmFlags: rd wr\n",
+    );
+    let mut before = BeforeCopy::read_without_rollup();
+    before.rollup_from_smaps(smaps, Window::since(0));
+    assert_eq!(
+        heap(&before),
+        concat!(
+            r#""heap":{"rss_kib":42,"pss_kib":36,"pss_anon_kib":30,"pss_file_kib":null,"#,
+            r#""pss_shmem_kib":null,"swap_kib":4,"swap_pss_kib":null}"#
+        )
+    );
+}
+
+#[test]
+fn rollup_from_live_smaps_matches_the_kernel_rollup() {
+    let maps = crate::memory::ProcessMaps::read();
+    let (text, window) = maps.text();
+    let mut summed = BeforeCopy::read_without_rollup();
+    summed.rollup_from_smaps(text, window);
+    let read = BeforeCopy::read();
+    let rss = |before: &BeforeCopy| {
+        let heap = heap(before);
+        let value = heap.split(r#""rss_kib":"#).nth(1).unwrap();
+        value.split(',').next().unwrap().parse::<i64>().unwrap()
+    };
+    // Test threads allocate between the reads; allow a few MiB of drift.
+    assert!((rss(&summed) - rss(&read)).abs() < 8 << 10);
+}

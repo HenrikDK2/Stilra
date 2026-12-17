@@ -139,6 +139,7 @@ status = "untested"
 switch = "opt!wm-heap-tune"
 notes = "existing switches; not re-measured here"
 
+[[technique]]
 technique = "Load only the first font face on the first-label path; hand the rest of the chain to the font worker on the first missing glyph"
 source = "https://docs.rs/harfrust"
 date = "2026-12-17"
@@ -149,3 +150,35 @@ effect = "predicted: fewer font reads before the first frame of files and panel"
 risk = "a glyph missing from the first face draws late until the worker adopts the chain"
 workload = "files open, first label by family name, fixture fonts, quiet-host bench unavailable"
 notes = "first-label/body 910 to 811 us (-10.8%, spread 10.4%), mono +2.1% (spread 14.9%), both inside noise on a loaded host; first label costs under 1 ms, so font loading is not the 28 ms of warm open. Switch removed. Next: profile the open path beyond fonts."
+
+[[technique]]
+technique = "Derive smaps_rollup totals by summing the per-mapping smaps already read, instead of a second page-table walk"
+source = "https://docs.kernel.org/filesystems/proc.html"
+date = "2026-12-17"
+versions = "Linux 4.14+ smaps_rollup"
+status = "accepted"
+switch = "opt!dump-rollup-from-smaps"
+effect = "measured 3.72 -> 2.02 ms (-45.7%) kernel reads in the dump_reads bench (384 MiB resident); removes ~3.6 ms of a 13.6 ms dump loop block in the quick stress"
+risk = "per-mapping Pss rounds down, so Pss totals may read up to 1 KiB per mapping lower"
+workload = "profile dump loop block (loop_block_ns)"
+
+[[technique]]
+technique = "Read /proc/self/smaps and smaps_rollup on scoped helper threads beside the loop's gauge walk"
+source = "https://doc.rust-lang.org/std/thread/fn.scope.html"
+date = "2026-12-17"
+versions = "Rust 1.63+ scoped threads"
+status = "rejected"
+switch = "none"
+effect = "measured no change (+8.5% +-16.8% maps, +1.7% rollup): the 0.3 ms gauge walk cannot hide a 2-4 ms page-table walk; reverted"
+risk = "two extra thread spawns per dump; both page-table walks contend on mmap_lock"
+workload = "profile dump loop block (loop_block_ns)"
+
+[[technique]]
+technique = "Read /proc/self/smaps into a buffer sized from the previous read instead of read_to_string's growing probes"
+source = "https://docs.kernel.org/filesystems/seq_file.html"
+date = "2026-12-17"
+versions = "Linux seq_file"
+status = "rejected"
+switch = "none"
+effect = "measured syscalls 16 -> 8 but wall time -1.8% +-4.3% (no change); kernel walk dominates; reverted"
+workload = "profile dump loop block (loop_block_ns)"
