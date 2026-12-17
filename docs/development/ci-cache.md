@@ -12,9 +12,9 @@ Local and container use, not CI: 2.6 GB exceeds Actions limits; PR-writable cach
 
 ## Session Nix trial
 
-Only the Agent VM session job uses the pinned Nix cache action. Its key combines
-driver derivation, branch, platform, installed Nix version and policy epoch;
-fallbacks stay within that branch prefix. Derivations determine reusable outputs.
+Only the Agent VM `components` and `session` jobs use the pinned Nix cache action. Each
+shard saves its closure under a per-shard, per-commit key; the session job restores all four
+and fails on a miss. Derivations determine reusable outputs.
 GitHub ref permissions establish producer trust: key names grant no access.
 
 Require Nix 2.33+, SQLite 3.37+ and a Node24-capable runner. Before building,
@@ -22,10 +22,10 @@ validate database integrity and every store path's content. This detects
 corruption, not a producer controlling both contents and hashes. Failure blocks
 dependent work.
 
-Every attempt runs the full live KVM session. Cache the driver and dependencies;
+Every attempt runs the full live KVM session. Cache built components only;
 exclude workspace receipts, pass markers, VM disks and credentials. An output
-link roots the driver during garbage collection. After successful live proof,
-check closure identity, database integrity and recursive contents before saving.
+link roots the driver during garbage collection. The session job checks closure
+identity, database integrity and recursive contents after importing.
 
 `session-cache.json` records sizes/timings/references; action logs supply compressed bytes
 and transfers. Require actual fresh-runner restoration: save warnings can conceal

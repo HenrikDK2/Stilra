@@ -7,8 +7,11 @@ distinguish cold and warm runs.
 Native CI uses `nix develop .#ci` for build tools and private fixtures.
 The default shell adds browsers, terminals, nested compositors and profilers.
 Staging jobs target ten minutes: Agent VM splits desktop, packages,
-tooling, nixchecks, session; DE journeys shard four ways (`de-smoke --shard I/N`) compiling once per job.
-Session caches prune stores, then ship `file://` NARs (`session-store`).
+tooling, nixchecks, and a session pipeline; DE journeys shard four ways (`de-smoke --shard I/N`) compiling once per job.
+The session pipeline builds the component closure in four parallel `components` shards
+(flake checks `vmtest-components-a` to `-d`, which must cover every stilra component of the
+driver), ships each as a `file://` NAR (`session-store`) cached under the commit, and the
+`session` job imports them, builds the small driver and runs the KVM session.
 Selected steps use mold; profiles, features, filters stay. Session tests await Polkit prompt readiness before typing.
 
 ## Command measurements
