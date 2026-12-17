@@ -29,7 +29,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
 `(CI)`: staging push CI; promote-staging fast-forwards main to staging.
-Fast tier ([fast.yml](../../.github/workflows/fast.yml), each dev push, newer cancels): fmt, Clippy, docs, policy, affected unit tests; staging still runs all.
+Fast tier ([fast.yml](../../.github/workflows/fast.yml), each dev push): fmt, Clippy, docs, policy, affected unit tests; staging still runs all.
 `check-*` skip unchanged.
 
 Logs `.target/logs/`. [CI sharding](ci-performance.md), [caches](ci-cache.md).
