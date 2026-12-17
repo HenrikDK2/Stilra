@@ -56,7 +56,7 @@ def check(source, root, base, call, environment, real_cargo, timing):
     def concurrent(path):
         with timing.launch("dev", None, 0) as measurement:
             result = subprocess.run([str(path / "tools/scripts/dev/stilra-dev")], cwd=outside,
-                                    env=environment | shared, text=True, capture_output=True)
+                                    env=environment | shared, text=True, capture_output=True, check=False)
             measurement.exit_code = result.returncode
             assert result.returncode == 0, result.stderr
             assert "manifest=" + str(path / "tools/dev") in result.stdout, result.stdout
