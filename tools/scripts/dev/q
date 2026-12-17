@@ -18,10 +18,10 @@ if [ "$summary" = 1 ]; then
   echo "log: $log"
 elif [ "$bad" = 1 ] || [ "$n" -le 80 ]; then
   cat "$log"
-  [ "$n" -gt 80 ] && echo "[q] full output above; log: $log"
+  [ "$n" -gt 80 ] && echo "[q: full output shown, log at $log]"
 else
   head -n 40 "$log"
-  echo "[q] ... $((n - 80)) lines omitted; full log: $log ..."
+  echo "[q: $((n - 80)) lines cut, full log at $log]"
   tail -n 40 "$log"
 fi
 exit "$rc"

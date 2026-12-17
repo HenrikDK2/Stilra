@@ -61,6 +61,28 @@ def command_words(segment):
     return toks
 
 
+Q_LOG = re.compile(r"/tmp/q-[A-Za-z0-9]+\.log")
+
+
+def q_log_read(args):
+    """head/tail -n N (or -N) on q log files only."""
+    files = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "-n" and i + 1 < len(args) and re.fullmatch(r"[+-]?\d+", args[i + 1]):
+            i += 2
+            continue
+        if re.fullmatch(r"-n[+-]?\d+|-\d+", a):
+            i += 1
+            continue
+        if a.startswith("-"):
+            return False
+        files.append(a)
+        i += 1
+    return bool(files) and all(Q_LOG.fullmatch(f) for f in files)
+
+
 def raw_read(segment):
     """True when the segment itself starts a raw read command."""
     if "tools/scripts/dev/q" in segment:
@@ -69,6 +91,8 @@ def raw_read(segment):
     if not toks:
         return False
     cmd, args = os.path.basename(toks[0]), toks[1:]
+    if cmd in ("head", "tail") and q_log_read(args):
+        return False
     if cmd in ALWAYS:
         return True
     if cmd == "cat":

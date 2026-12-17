@@ -80,8 +80,8 @@ def find_hint(path):
     if path.endswith(".rs"):
         return f"`just ctx outline {q}` then `just ctx show NAME` (or `just ctx find TERMS`), "
     if path.endswith(".md"):
-        return f'`just section {q} "Heading"` (or `rg -n "^#" {q}`), '
-    return f"`rg -n PATTERN {q}`, "
+        return f'`just section {q} "Heading"` (or the Grep tool), '
+    return "the Grep tool for a pattern, "
 
 
 def abspath(data, raw):
@@ -200,7 +200,7 @@ def check_bash(data, state):
             if lines > BIG_LINES and refuse_once(state, "bigcat:" + path):
                 return (
                     f"BIG CAT: {m.group(2)} has {lines} lines. {find_hint(m.group(2))}"
-                    f"or `sed -n 'A,Bp' {m.group(2)}`. Need it all: repeat the same command once."
+                    f"or Read with offset/limit. Need it all: repeat the same command once."
                 )
     if (
         GIT_LOG.match(cmd)

@@ -128,7 +128,28 @@ class GuardTests(unittest.TestCase):
 
     def test_blocked_foreground(self):
         for cmd in BLOCKED:
-            self.assertEqual(guard.verdict(cmd, False), guard.HEAVY_MSG, cmd)
+            self.assertTrue(guard.verdict(cmd, False).endswith(guard.HEAVY_MSG), cmd)
+
+    def test_compound_names_segment(self):
+        msg = guard.verdict("echo hi; cargo check", False)
+        self.assertIn("`cargo check`", msg)
+        self.assertIn("nothing in this command ran", msg)
+        self.assertEqual(guard.verdict("cargo build", False), guard.HEAVY_MSG)
+
+    def test_q_log_head_tail(self):
+        for cmd in ("head -n 20 /tmp/q-abc123.log", "tail -n 5 /tmp/q-abc123.log", "tail -20 /tmp/q-x1.log"):
+            self.assertIsNone(guard.verdict(cmd, False), cmd)
+        for cmd in ("head -n 20 /tmp/other.log", "tail -n 5 a.rs /tmp/q-x1.log", "tail -f /tmp/q-x1.log"):
+            self.assertEqual(guard.verdict(cmd, False), guard.RAW_MSG, cmd)
+
+    def test_rewrite_has_no_decision(self):
+        payload = {"tool_name": "Bash", "tool_input": {"command": "git fetch origin"}}
+        out = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(payload))), mock.patch("sys.stdout", out):
+            self.assertEqual(guard.main(), 0)
+        hso = json.loads(out.getvalue())["hookSpecificOutput"]
+        self.assertNotIn("permissionDecision", hso)
+        self.assertEqual(hso["updatedInput"]["command"], "git fetch -q origin")
 
     def test_background_allows_heavy(self):
         for cmd in BLOCKED:
@@ -173,7 +194,7 @@ class GuardTests(unittest.TestCase):
 
     def test_whole_file_reads(self):
         with tempfile.TemporaryDirectory() as d:
-            for name, n in (("big.txt", 200), ("small.txt", 20)):
+            for name, n in (("big.txt", 450), ("small.txt", 20)):
                 with open(os.path.join(d, name), "w") as f:
                     f.write("x\n" * n)
             for cmd in ("cat big.txt", "sed -n p big.txt", "sed -n '1,$p' big.txt",
