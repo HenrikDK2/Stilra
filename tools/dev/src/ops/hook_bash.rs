@@ -2,11 +2,12 @@
 //! no sleep polling, no raw code reads, quieter rewrites. Exit 2 blocks; anything else allows.
 
 use super::hook_bash_rules::{bare_cargo, heavy, limits_jobs, poll_loop, sleeps_over};
-use super::hook_io::{Outcome, cwd_of, serve, specific, truthy};
+use super::hook_fix::{fix_command, q_wrap, updated};
+use super::hook_io::{Outcome, cwd_of, serve, truthy};
 use super::hook_raw::{RAW_MSG, raw_read_in};
 use crate::common::json::Json;
 use crate::common::rx::re;
-use crate::common::{repo, shlex};
+use crate::common::shlex;
 use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
@@ -22,7 +23,7 @@ and wait for the notification.";
 pub const DEV_MSG: &str = "Run cargo through the Nix dev shell: tools/scripts/dev/dev cargo ... \
 (pinned rustc and Mesa; host toolchains fail Vulkan fixture boot).";
 pub const JOBS_MSG: &str = "Builds always use all cores; do not limit jobs.";
-const LIMIT: usize = 400;
+pub const LIMIT: usize = 400;
 const QUIET_CMDS: &[&str] = &["grep", "rg", "find", "python3", "python", "for", "while"];
 const QUIET: &[&str] = &[
     "--full",
@@ -47,7 +48,7 @@ fn split(command: &str) -> Vec<&str> {
     re(SPLIT).split(command).collect()
 }
 
-fn line_count(path: &str, cwd: &Path) -> usize {
+pub fn line_count(path: &str, cwd: &Path) -> usize {
     let path = match path.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with('/') => {
             std::env::var("HOME").map_or_else(|_| path.to_string(), |home| format!("{home}{rest}"))
@@ -99,21 +100,29 @@ pub fn whole_read(segment: &str, cwd: &Path) -> bool {
 }
 
 /// The reason to block `command`, or `None` to allow it.
+#[cfg(test)]
 pub fn verdict(command: &str, background: bool, cwd: &Path, in_dev_env: bool) -> Option<String> {
+    raw_verdict(command, background, cwd).or_else(|| other_verdict(command, background, in_dev_env))
+}
+
+/// Raw reads and whole reads: a denial only when `fix_command` cannot rewrite them.
+pub fn raw_verdict(command: &str, background: bool, cwd: &Path) -> Option<String> {
     if raw_read_in(command) {
         return Some(RAW_MSG.to_string());
     }
 
+    let piped = re(r"\|\s*(head|tail|wc|grep|rg|sed|awk)\b").is_match(command);
+
+    (!background && !piped && split(command).iter().any(|s| whole_read(s, cwd)))
+        .then(|| READ_MSG.to_string())
+}
+
+/// Job limits, bare cargo, sleep polling and heavy commands: never rewritable.
+pub fn other_verdict(command: &str, background: bool, in_dev_env: bool) -> Option<String> {
     let segments = split(command);
 
     if segments.iter().any(|s| limits_jobs(s)) {
         return Some(JOBS_MSG.to_string());
-    }
-
-    let piped = re(r"\|\s*(head|tail|wc|grep|rg|sed|awk)\b").is_match(command);
-
-    if !background && !piped && segments.iter().any(|s| whole_read(s, cwd)) {
-        return Some(READ_MSG.to_string());
     }
 
     if segments.iter().any(|s| bare_cargo(s, in_dev_env)) {
@@ -215,15 +224,7 @@ pub fn rewrite(command: &str, cwd: &Path, background: bool) -> Option<String> {
 
     let first = command.split_whitespace().next()?;
 
-    QUIET_CMDS.contains(&first).then(|| {
-        let q = repo::normalize(&repo::root().join("tools/scripts/dev/q"));
-
-        format!(
-            "{} bash -c {}",
-            shlex::quote(&q.to_string_lossy()),
-            shlex::quote(command)
-        )
-    })
+    QUIET_CMDS.contains(&first).then(|| q_wrap(command))
 }
 
 /// The hook's full response for one stdin document.
@@ -241,25 +242,22 @@ pub fn respond(input: &str, in_dev_env: bool) -> Outcome {
     let background = truthy(tool_input.get("run_in_background"));
     let cwd = cwd_of(&data);
 
-    if let Some(reason) = verdict(command, background, &cwd, in_dev_env) {
+    if let Some(reason) = other_verdict(command, background, in_dev_env) {
         return Outcome::block(&reason);
     }
 
-    let Some(new) = rewrite(command, &cwd, background) else {
-        return Outcome::allow();
-    };
-
-    let mut fields = tool_input.fields().to_vec();
-
-    match fields.iter_mut().find(|(k, _)| k == "command") {
-        Some(slot) => slot.1 = Json::Str(new),
-        None => fields.push(("command".to_string(), Json::Str(new))),
+    if let Some(reason) = raw_verdict(command, background, &cwd) {
+        return fix_command(tool_input, &cwd).unwrap_or_else(|| Outcome::block(&reason));
     }
 
-    Outcome::json(&specific(
-        "PreToolUse",
-        vec![("updatedInput", Json::Obj(fields))],
-    ))
+    match rewrite(command, &cwd, background) {
+        Some(new) => updated(
+            tool_input,
+            vec![("command", Json::Str(new))],
+            "command rewritten to a quieter equivalent.",
+        ),
+        None => Outcome::allow(),
+    }
 }
 
 pub fn run(_args: &[String]) -> ExitCode {

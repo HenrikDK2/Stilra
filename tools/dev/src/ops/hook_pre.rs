@@ -17,7 +17,11 @@ pub fn respond(input: &str, in_dev_env: bool, root: &Path) -> Outcome {
 
     let token = hook_token::respond(input, root);
 
-    if token.code != 0 { token } else { bash }
+    if token.code != 0 || !token.out.is_empty() {
+        token
+    } else {
+        bash
+    }
 }
 
 pub fn run(_args: &[String]) -> ExitCode {

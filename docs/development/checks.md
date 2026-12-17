@@ -43,7 +43,7 @@ Network journeys capture breadcrumbs, errors, cancellation. Desktop jobs cover P
 
 [Documentation checks](documentation.md#update-and-review) include uncommitted changes.
 The [CI setup action](../../.github/actions/setup/action.yml) installs `just`.
-Hooks, cloud scripts and recipes run the cached `stilra-dev`. [Context](context.md) selects guidance.
+[Hooks](../../CLAUDE.md#claude-code-hooks), cloud scripts and recipes run the cached `stilra-dev`. [Context](context.md) selects guidance.
 
 ## Build profile
 

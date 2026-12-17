@@ -4,7 +4,8 @@
 //! any error allows the call. Ideas adapted from nesaminua/claude-code-lsp-enforcement-kit
 //! (MIT, (c) its authors): refuse-once big whole-file Read, unchanged re-read dedupe, hints.
 
-use super::hook_io::{Outcome, cwd_of, field, serve, truthy};
+use super::hook_fix::{fix_grep, fix_read};
+use super::hook_io::{Outcome, cwd_of, field, serve};
 use super::hook_token_state::{State, state_path};
 use crate::common::json::Json;
 use crate::common::repo;
@@ -13,7 +14,6 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const BIG_LINES: usize = 400;
 const BIG_BYTES: u64 = 12_000;
 const MAX_SCAN: u64 = 4_000_000;
 const BROAD: &str = r"(?i)\b(explore|investigate|search (the )?(whole|entire)|entire (code ?base|repo)|whole (code ?base|repo)|find all|look through|survey)\b";
@@ -21,7 +21,7 @@ const PATHISH: &str = r"[\w.-]+/[\w./-]+|\b\w+\.(rs|md|py|nix|toml|sh|json)\b";
 const LOG_LIMIT: &str =
     r"\s-\d+|\s-n\s*\d+|--max-count|--oneline\s+-|\|\s*(head|tail|wc)\b|--since|--stat\s+-1";
 
-fn not_text(path: &str) -> bool {
+pub fn not_text(path: &str) -> bool {
     re(r"(?i)\.(png|jpe?g|gif|webp|bmp|ico|pdf|ipynb|svg)$").is_match(path)
 }
 
@@ -46,7 +46,7 @@ pub fn stamp(path: &Path) -> Option<String> {
     ))
 }
 
-fn find_hint(path: &str) -> String {
+pub fn find_hint(path: &str) -> String {
     if path.ends_with(".rs") {
         format!("`just ctx outline {path}` then `just ctx show NAME` (or `just ctx find TERMS`), ")
     } else if path.ends_with(".md") {
@@ -98,21 +98,8 @@ pub fn check_read(data: &Json, state: &mut State) -> Option<String> {
         return None;
     }
 
-    let ranged = *input.get("offset") != Json::Null || *input.get("limit") != Json::Null;
     let key = read_key(&path, input);
     let name = base_name(&path);
-
-    if !ranged {
-        let lines = line_count(&path);
-
-        if lines > BIG_LINES && state.refuse_once(&format!("big:{}", path.display()), true) {
-            return Some(format!(
-                "BIG READ: {name} has {lines} lines. Find the part first: {}then Read with \
-offset/limit. Need the whole file: repeat the same Read once.",
-                find_hint(raw)
-            ));
-        }
-    }
 
     let seen = state.reads.get(&key)?.clone();
 
@@ -170,27 +157,6 @@ fn now() -> String {
     )
 }
 
-pub fn check_grep(data: &Json, state: &mut State) -> Option<String> {
-    let input = data.get("tool_input");
-    let pattern = input.get("pattern").as_str().unwrap_or("");
-    let narrowed = ["glob", "type", "path", "head_limit"]
-        .iter()
-        .any(|k| truthy(input.get(k)));
-
-    if re(r"^[A-Za-z_][A-Za-z0-9_:]{2,}$").is_match(pattern)
-        && input.get("output_mode").as_str() == Some("content")
-        && !narrowed
-        && state.refuse_once(&format!("grep:{pattern}"), true)
-    {
-        return Some(format!(
-            "SYMBOL GREP: for a Rust definition or callers use `just ctx show {pattern}` / `just ctx impact {pattern}` \
-(source plus callers, ranked, small). To grep anyway, add path/glob/head_limit or repeat the same call once."
-        ));
-    }
-
-    None
-}
-
 pub fn check_agent(data: &Json, state: &mut State) -> Option<String> {
     let prompt = data.get("tool_input").get("prompt").as_str().unwrap_or("");
     let head: String = prompt.chars().take(80).collect();
@@ -212,23 +178,6 @@ Prompt is intentional: repeat the same call once."
 
 pub fn check_bash(data: &Json, state: &mut State) -> Option<String> {
     let cmd = data.get("tool_input").get("command").as_str().unwrap_or("");
-
-    if let Some(c) = re(r"^\s*(cat|bat|less|more)\s+(?:-\w+\s+)*([^\s|;&<>]+)\s*$").captures(cmd) {
-        let path = abspath(data, &c[2]);
-        let lines = if path.is_file() && !not_text(&path.to_string_lossy()) {
-            line_count(&path)
-        } else {
-            0
-        };
-
-        if lines > BIG_LINES && state.refuse_once(&format!("bigcat:{}", path.display()), true) {
-            return Some(format!(
-                "BIG CAT: {} has {lines} lines. {}or Read with offset/limit. Need it all: repeat the same command once.",
-                &c[2],
-                find_hint(&c[2])
-            ));
-        }
-    }
 
     if re(r"^\s*git\s+log\b").is_match(cmd)
         && !re(LOG_LIMIT).is_match(cmd)
@@ -256,9 +205,18 @@ pub fn respond(input: &str, root: &Path) -> Outcome {
         Some("SessionStart") => state = State::default(),
         Some("PostToolUse") => record_read(&data, &mut state),
         _ => {
+            let fix = match data.get("tool_name").as_str() {
+                Some("Read") => fix_read(&data),
+                Some("Grep") => fix_grep(&data),
+                _ => None,
+            };
+
+            if let Some(fix) = fix {
+                return fix;
+            }
+
             let reason = match data.get("tool_name").as_str() {
                 Some("Read") => check_read(&data, &mut state),
-                Some("Grep") => check_grep(&data, &mut state),
                 Some("Agent" | "Task") => check_agent(&data, &mut state),
                 Some("Bash") => check_bash(&data, &mut state),
                 _ => None,

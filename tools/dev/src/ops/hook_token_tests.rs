@@ -1,6 +1,7 @@
 //! Cases for the token-saving hook (port of the former token_guard_test.py).
 
-use super::hook_token::{check_agent, check_bash, check_grep, check_read, record_read, respond};
+use super::hook_fix::{fix_grep, fix_read};
+use super::hook_token::{check_agent, check_bash, check_read, record_read, respond};
 use super::hook_token_state::{State, state_path};
 use crate::common::json::Json;
 use std::path::PathBuf;
@@ -48,30 +49,34 @@ fn as_tool(mut data: Json, tool: &str) -> Json {
 }
 
 #[test]
-fn big_read_is_refused_once() {
+fn big_read_is_capped_not_refused() {
     let f = fixture("big");
-    let mut s = State::default();
-    let req = read(&f, &f.big, "");
+    let out = fix_read(&read(&f, &f.big, "")).unwrap();
+    assert_eq!(out.code, 0);
     assert!(
-        check_read(&req, &mut s)
-            .unwrap()
-            .contains("just ctx outline")
+        out.out.contains(r#""permissionDecision":"allow""#),
+        "{}",
+        out.out
     );
-    assert!(check_read(&req, &mut s).is_none());
-    assert!(check_read(&req, &mut s).is_none());
-    assert!(
-        check_read(
-            &read(&f, &f.big, r#","offset":1,"limit":50"#),
-            &mut State::default()
-        )
-        .is_none()
-    );
-    assert!(check_read(&read(&f, &f.small, ""), &mut State::default()).is_none());
+    assert!(out.out.contains(r#""limit":400"#), "{}", out.out);
+    assert!(out.out.contains("just ctx outline"), "{}", out.out);
+    assert!(check_read(&read(&f, &f.big, ""), &mut State::default()).is_none());
+
+    for extra in [
+        r#","offset":1,"limit":50"#,
+        r#","limit":900"#,
+        r#","offset":5"#,
+    ] {
+        assert!(fix_read(&read(&f, &f.big, extra)).is_none(), "{extra}");
+    }
+
+    assert!(fix_read(&read(&f, &f.small, "")).is_none());
     let md = f.dir.join("a.md");
     std::fs::write(&md, "text\n".repeat(3000)).unwrap();
     assert!(
-        check_read(&read(&f, &md, ""), &mut State::default())
+        fix_read(&read(&f, &md, ""))
             .unwrap()
+            .out
             .contains("just section")
     );
 }
@@ -137,12 +142,9 @@ fn grep_agent_and_bash() {
     let f = fixture("misc");
     let mut s = State::default();
     let sym = j(r#"{"tool_input":{"pattern":"RenderState","output_mode":"content"}}"#);
-    assert!(
-        check_grep(&sym, &mut s)
-            .unwrap()
-            .contains("just ctx show RenderState")
-    );
-    assert!(check_grep(&sym, &mut s).is_none());
+    let capped = fix_grep(&sym).unwrap().out;
+    assert!(capped.contains(r#""head_limit":40"#), "{capped}");
+    assert!(capped.contains("just ctx show RenderState"), "{capped}");
 
     for ti in [
         r#"{"pattern":"a b","output_mode":"content"}"#,
@@ -150,7 +152,7 @@ fn grep_agent_and_bash() {
         r#"{"pattern":"RenderStateX","output_mode":"files_with_matches"}"#,
     ] {
         assert!(
-            check_grep(&j(&format!(r#"{{"tool_input":{ti}}}"#)), &mut s).is_none(),
+            fix_grep(&j(&format!(r#"{{"tool_input":{ti}}}"#))).is_none(),
             "{ti}"
         );
     }
@@ -170,7 +172,6 @@ fn grep_agent_and_bash() {
         ))
     };
     let cat = bash(&format!("cat {}", f.big.display()));
-    assert!(check_bash(&cat, &mut s).unwrap().contains("BIG CAT"));
     assert!(check_bash(&cat, &mut s).is_none());
 
     for cmd in [
@@ -190,7 +191,7 @@ fn grep_agent_and_bash() {
 }
 
 #[test]
-fn hook_round_trip_blocks_once_and_session_start_resets() {
+fn hook_round_trip_rewrites_big_read_and_session_start_resets() {
     let f = fixture("rt");
     let doc = |event: &str| {
         let file = quoted(&f.big);
@@ -199,11 +200,15 @@ fn hook_round_trip_blocks_once_and_session_start_resets() {
             r#"{{"session_id":"rt","hook_event_name":"{event}","tool_name":"Read","tool_input":{{"file_path":{file}}}}}"#
         )
     };
-    let first = respond(&doc("PreToolUse"), &f.dir);
-    assert_eq!(first.code, 2);
-    assert!(first.err.contains("BIG READ"));
-    assert_eq!(respond(&doc("PreToolUse"), &f.dir).code, 0);
-    assert_eq!(respond(&doc("SessionStart"), &f.dir).code, 0);
-    assert_eq!(respond(&doc("PreToolUse"), &f.dir).code, 2);
+
+    for event in ["PreToolUse", "PreToolUse", "SessionStart"] {
+        let out = respond(&doc(event), &f.dir);
+        assert_eq!(out.code, 0);
+        assert_eq!(out.out.contains(r#""limit":400"#), event == "PreToolUse");
+    }
+
+    let log = r#"{"session_id":"rt","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git log"}}"#;
+    assert_eq!(respond(log, &f.dir).code, 2);
+    assert_eq!(respond(log, &f.dir).code, 0);
     assert_eq!(respond("garbage", &f.dir).code, 0);
 }

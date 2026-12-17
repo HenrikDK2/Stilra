@@ -69,7 +69,7 @@ const SLEEPS: &[&str] = &[
     "cd x && sleep 11",
     "while true; do ls; sleep 2; done",
 ];
-const RAW_BLOCKED: &[&str] = &[
+pub const RAW_BLOCKED: &[&str] = &[
     "grep -n \"x\" -r dir | head -3; sed -n 80,140p file.rs",
     "grep -rn foo src | head",
     "rg foo src",
@@ -210,13 +210,18 @@ fn main_forms() {
 }
 
 #[test]
-fn rewrite_has_no_decision() {
+fn rewrites_allow_with_context() {
     let out = respond(
         r#"{"tool_name":"Bash","tool_input":{"command":"git fetch origin"}}"#,
         true,
     );
     assert_eq!(out.code, 0);
-    assert!(!out.out.contains("permissionDecision"));
+    assert!(
+        out.out.contains(r#""permissionDecision":"allow""#),
+        "{}",
+        out.out
+    );
+    assert!(out.out.contains("additionalContext"), "{}", out.out);
     assert!(
         out.out
             .contains(r#""updatedInput":{"command":"git fetch -q origin"}"#),
