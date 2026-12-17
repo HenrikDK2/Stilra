@@ -9,7 +9,7 @@ Follow docs/agents/. Captures: {CAPTURES}. Ledger: {LEDGER}. Never ask the owner
 Each pass:
 1. Read the ledger; integrate finished work; act on BLOCKED reports.
 2. Haiku runs `just health` on fresh dev; fix failures before fanning out.
-3. Re-rank open rows: latency x5, GPU x4, VRAM x3, CPU x2, RAM x1 (stilra-wm RAM x4 while RSS > 100 MiB); with several captures rank by lowest share. Tag evidence cloud or owner.
+3. Re-rank open rows by all areas' weights in docs/agents/PERFORMANCE.md (Weights); with several captures rank by lowest share. Tag evidence cloud or owner.
 4. Fix waves: up to 4 compiling workers on the top rows, behind opt! with an owner=lead tag.
 5. Per workload group, one haiku session measures all new switches. Only a confirmed regression rejects a switch; others stay on and are remeasured.
 6. Re-mine the captures for hotspots the fixes exposed; every new entry becomes a row, no share cutoff.

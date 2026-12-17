@@ -19,9 +19,9 @@ A sonnet agent ranks captures into one ledger.
 
 - Row: one per measurable entry in every capture: each stack or function with self time, allocation site, GPU pass, latency stage, memory class and wakeup source. Columns: function, owning file, cost per resource, evidence source (`cloud` or `owner`).
 - No top-N and no share cutoff: every entry gets a row.
-- Score: latency ×5, GPU ×4, VRAM ×3, CPU ×2, RAM ×1, others ×1. With several captures, rank by lowest share (ordering only; nothing is dropped).
+- Score: every area's weight in [weights](../PERFORMANCE.md#weights). With several captures, rank by lowest share (ordering only; nothing is dropped).
 - External rows (kernel, driver, client) only get "call it less".
-- Target: stilra-wm RSS below 100 MiB. While a capture shows wm RSS above it, wm RAM rows score ×4 instead of ×1.
+- Target: stilra-wm RSS below 100 MiB; the wm RAM weight applies while it is above.
 - Status: open, in progress, switch `NAME`, accepted, rejected (with evidence), no action (with reason) or owner-only evidence. Every row ends with one final status.
 
 Haiku verifies every row, batched; opus marks each design (work should not run; first) or local.

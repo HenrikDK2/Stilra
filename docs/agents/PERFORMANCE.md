@@ -1,41 +1,35 @@
 # Performance method
 
-Scope, tools and priorities: [performance](../development/performance.md). Runs follow [long workloads](LONG-WORKLOADS.md) and the [stress loop](STRESS-LOOP.md).
+Links: [performance](../development/performance.md), [long workloads](LONG-WORKLOADS.md), [stress loop](STRESS-LOOP.md).
+
+## Weights
+
+All areas score: latency ×5, GPU ×4, VRAM ×3, CPU ×2, RAM ×1; stilra-wm RAM ×4 while RSS exceeds 100 MiB. Input-to-photon ×5, frame pacing (p99, p99.9, vblanks, judder) ×5, contention latency ×5, time to interactive ×4, client impact ×4, transitions ×3, idle cost ×3, memory growth ×2, other processes CPU ×2 RAM ×1, disk I/O ×1. Scale: base metrics. Power out of scope.
 
 ## Cycle
 
-Iterate: measure, fix costs in score order, remeasure (median of 5 warm runs); every row gets a final status. Stop after 3 consecutive iterations where nothing improves over 5%. Rank costs by impact, confidence and risk; compare equivalent measurements for correctness, latency and resource regressions.
+Iterate: measure, fix costs in score order, remeasure (5 warm-run median); every row gets a final status. Stop after 3 consecutive iterations where none improves over 5%. Rank by impact, confidence, risk; compare equivalent measurements for correctness, latency, resource regressions.
 
 ## Acceptance
 
-Cover the scope. Record benefits, uncertainty, regression coverage and why you stopped. Classify remaining costs as unavoidable, external, accepted or future. No physical GPU gains from software rendering or fixtures.
+Cover the scope. Record benefits, uncertainty, regression coverage, why you stopped. Classify leftovers as unavoidable, external, accepted or future. No physical GPU gains from software rendering or fixtures.
 
 ## Evidence sources
 
-Each ledger or optimization row records its source: `cloud` (CPU, RAM) or `owner` (GPU, VRAM, latency; needs an owner capture). Spend cloud measurement time on cloud rows; owner rows ship with tests and wait for the next capture.
+Rows record `cloud` (CPU, RAM, others) or `owner` (GPU, VRAM, input-to-photon, transitions, client impact; needs a capture). Owner rows ship with tests, await the next capture; cloud rows get cloud time.
 
 ## Batch measurement
 
-Implementation workers prove correctness only (SHARED pre-push rule). A separate haiku session per workload group measures all new switches together; `stress-batch` runs only there.
+Workers prove correctness only. A separate haiku session per workload group measures all new switches; `stress-batch` runs only there.
 
 ## Continuous optimization
 
-Audits converge after two consecutive complete audits of the unchanged target find nothing actionable; findings reset it. Respect stops and scope; report external blockers.
+Audits converge after two consecutive complete audits of an unchanged target find nothing actionable; findings reset. Respect stops, scope; report external blockers.
 
 ## Optimization switches
 
-Guard new paths with `stilra_sys::opt!("name")` beside the old code, tagged `// opt-switch: owner=NAME since=YYYY-MM-DD`; a pure either-or is `opt_pick!("name", new, old)`. Builds with `test-switches` read `STILRA_OPT` (`all`, `none`, `a,b`, `all,-c`); `bench-stress --opt MASK` measures many. Put `opt_active!("name")` on the new path: `opt_switches` report gate `hits` and new-path `active`; zero means not exercised. Names: `opt/registry.rs`; tests: `with_opt`.
+Guard new paths with `stilra_sys::opt!("name")` beside old code, tagged `// opt-switch: owner=NAME since=YYYY-MM-DD`; either-or uses `opt_pick!("name", new, old)`. `test-switches` builds read `STILRA_OPT`; `bench-stress --opt MASK` measures many. Mark new paths `opt_active!("name")`; zero `hits` or `active` means unexercised. `just opt-verify` runs affected tests, journeys, wm-pixels under `STILRA_OPT=all STILRA_OPT_VERIFY=all`; failures bisect to a switch. Switches expire after 14 days (`just opt lint`): remove old branch, tag.
 
-`just opt-verify` runs affected tests, journeys and wm-pixels scenes with `STILRA_OPT=all STILRA_OPT_VERIFY=all`; a failure bisects to its switch. Switches expire after 14 days (`just opt lint`): remove the old branch and tag.
+## Tools
 
-## Function iteration
-
-Prefer `just bench CRATE [FILTER]`; `just stress` only for whole-system evidence. Keep warm edit-to-verdict under 5 s.
-
-## Compile cost
-
-`just compile-bench --base REF --head REF [--profile P] [--touch CRATE] [--prefixes]` rebuilds in warm lanes with sccache off. Metric: user instructions (`perf stat`), else wall time; `--prefixes` attributes cost per commit.
-
-## Static check
-
-`just tool check-perf` flags anti-patterns; mark a reviewed exception `// perf-ok: reason`.
+Prefer `just bench CRATE [FILTER]`; `just stress` only for whole-system evidence; keep warm edit-to-verdict under 5 s. `just compile-bench --base REF --head REF [--prefixes]` rebuilds in warm lanes, sccache off; metric user instructions (`perf stat`), else wall time; `--prefixes` attributes per commit. `just tool check-perf` flags anti-patterns; mark reviewed exceptions `// perf-ok: reason`.
