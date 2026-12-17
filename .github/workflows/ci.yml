@@ -568,7 +568,7 @@ jobs:
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
-            cargo flow-build --locked -p stilra-wm --example flow-client
+            cargo flow-build --locked -p wm-flow-client --example flow-client
             cargo nextest run --locked \
               --features stilra-sys/test-switches -p stilra-wm \
               --test journeys_display \

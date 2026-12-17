@@ -88,8 +88,8 @@ fn concurrent(fx: &mut Fixture, second: &Path, shared: &super::support::Env) {
     let (root, outside) = (fx.root.clone(), fx.outside.clone());
     let launch = |path: &Path| {
         let out = exec(
-            path.join("tools/scripts/dev/stilra-dev"),
-            &[] as &[&str],
+            path.join("tools/scripts/dev/lib/launcher"),
+            &[path.display().to_string(), "stilra-dev".into()],
             &outside,
             &env,
         );

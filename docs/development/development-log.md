@@ -26,7 +26,7 @@ Files fused listing, parallel thumbnails, upload bench; tests use the [result ca
 
 [Host-tool launcher](launchers.md#host-tools) is std-only Rust, built by `rustc`. The [nightly pin](checks.md) brought lint fixes.
 
-Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM. Scroll copies: `damage_surface/scroll.rs`.
+Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll copies: `damage_surface/scroll.rs`.
 
 Typed executable lookup, openers; bounded D-Bus; shared release snapshot.
 
@@ -66,6 +66,6 @@ Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Bat
 
 Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simulated-display); `ux` feeds input-to-photon, pacing. Hardware-only: `overlay-translucent-blend`, `vrr-cursor-only`; rest in techniques.toml.
 
-KMS `--dry-run` needs VT. `wm-flow-client`, lint.
+KMS `--dry-run` needs VT. `wm-flow-client` CI, lint.
 
 WM unit tests build once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s.

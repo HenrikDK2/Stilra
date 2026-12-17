@@ -92,12 +92,27 @@ impl Call<'_> {
     pub fn run(self) -> Launch {
         let fixture = self.fixture;
         fs::write(&fixture.log, "").unwrap();
-        let program = self
-            .path
-            .join("tools/scripts/dev")
-            .join(format!("stilra-{}", self.tool));
+        // Builds go through the launcher itself: the `stilra-dev` wrapper runs an older build
+        // instead of waiting for a compile. Only the executable override is the wrapper's.
+        let wrapper = self
+            .extra
+            .contains_key(&format!("STILRA_{}_BIN", self.tool.to_uppercase()));
+        let (program, args) = if wrapper {
+            let program = self.path.join("tools/scripts/dev");
+            (
+                program.join(format!("stilra-{}", self.tool)),
+                self.args.clone(),
+            )
+        } else {
+            let mut args = vec![
+                self.path.display().to_string(),
+                format!("stilra-{}", self.tool),
+            ];
+            args.extend(self.args.clone());
+            (self.path.join("tools/scripts/dev/lib/launcher"), args)
+        };
         let env = merged(&fixture.env, &self.extra);
-        let out = exec(&program, &self.args, &fixture.outside, &env);
+        let out = exec(&program, &args, &fixture.outside, &env);
         assert_eq!(
             out.code, self.status,
             "{} {}\n{}\n{}",

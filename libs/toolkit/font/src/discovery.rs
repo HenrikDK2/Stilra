@@ -1,5 +1,7 @@
 mod cache;
+mod live;
 mod names;
+mod roots;
 
 use crate::{
     Font,
@@ -11,30 +13,20 @@ use names::{
 };
 
 use cache::{DirStamp, Record, Snapshot};
-use std::env;
+use live::shared_font;
+use roots::font_roots;
 use stilra_os::xdg;
-use stilra_sys::file_map::{FileMap, FileStamp};
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
-
-/// NixOS fontconfig cache listing font store paths.
-const NIXOS_FONT_CONFIG: &str = "/etc/fonts/conf.d/00-nixos-cache.conf";
 
 /// Cache file below the cache home; bump the version when the format changes.
 const CACHE_FILE: &str = "stilra/font-index-v3";
-
-/// Font roots of the NixOS system and default profiles.
-const SYSTEM_PROFILE_ROOTS: [&str; 3] = [
-    "/run/current-system/sw/share/X11/fonts",
-    "/run/current-system/sw/share/fonts",
-    "/nix/var/nix/profiles/default/share/fonts",
-];
 
 /// Font files by path, with their family and style names.
 pub struct FontIndex {
@@ -169,124 +161,6 @@ impl FontIndex {
     }
 }
 
-/// Faces of one thread by path, with the file version a mapped face was made from.
-type Live = HashMap<PathBuf, (Option<FileStamp>, Weak<Font>)>;
-
-thread_local! {
-    static LIVE: std::cell::RefCell<Live> = Default::default();
-}
-
-/// Independent text caches on one UI thread often use the same font. Keep
-/// only weak references: reloading a replaced file must never return the
-/// previous face, so each discovery checks the file's stamp (mapped) or bytes (read).
-fn shared_font(path: &Path) -> Option<Arc<Font>> {
-    // opt-switch: owner=lead since=2026-12-17
-    if stilra_sys::opt!("font-mmap-files")
-        && let Some(font) = mapped_font(path)
-    {
-        return font;
-    }
-
-    let bytes = fs::read(path).ok()?;
-    LIVE.with_borrow_mut(|faces| {
-        if let Some((_, font)) = faces.get(path)
-            && let Some(font) = font.upgrade()
-            && font.data[..] == bytes
-        {
-            return Some(font);
-        }
-
-        let font = Arc::new(Font::parse_owned(bytes)?);
-        remember(faces, path, None, &font);
-        Some(font)
-    })
-}
-
-/// The face of `path` mapped read-only and shared while its file stamp holds; the outer
-/// `None` when the file cannot be mapped and must be read instead.
-fn mapped_font(path: &Path) -> Option<Option<Arc<Font>>> {
-    let file = fs::File::open(path).ok()?;
-    let stamp = FileStamp::of(&file).ok()?;
-    let live = LIVE.with_borrow(|faces| {
-        let (known, font) = faces.get(path)?;
-        (*known == Some(stamp)).then(|| font.upgrade()).flatten()
-    });
-
-    if live.is_some() {
-        stilra_sys::opt_active!("font-mmap-files");
-        return Some(live);
-    }
-
-    let map = FileMap::open(&file).ok()?;
-    stilra_sys::opt_active!("font-mmap-files");
-    let Some(font) = Font::parse_mapped(map).map(Arc::new) else {
-        return Some(None);
-    };
-    LIVE.with_borrow_mut(|faces| remember(faces, path, Some(stamp), &font));
-
-    Some(Some(font))
-}
-
-fn remember(faces: &mut Live, path: &Path, stamp: Option<FileStamp>, font: &Arc<Font>) {
-    faces.retain(|_, (_, face)| face.strong_count() > 0);
-    faces.insert(path.to_owned(), (stamp, Arc::downgrade(font)));
-}
-
-/// User, XDG, NixOS and profile font directories, in search order.
-fn font_roots(home: Option<&Path>) -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-
-    if let Some(home) = home {
-        roots.push(home.join(".local/share/fonts"));
-        roots.push(home.join(".nix-profile/share/fonts"));
-        roots.push(home.join(".local/state/nix/profiles/profile/share/fonts"));
-    }
-
-    if let Some(data_home) = xdg::data_home() {
-        roots.push(data_home.join("fonts"));
-    }
-
-    roots.extend(nixos_store_roots());
-
-    // Wrappers add icon and MIME paths to XDG_DATA_DIRS. Only real font
-    // directories should change the shared cache key between applications.
-    roots.extend(
-        xdg::data_dirs()
-            .into_iter()
-            .map(|dir| dir.join("fonts"))
-            .filter(|root| root.is_dir()),
-    );
-    roots.extend(SYSTEM_PROFILE_ROOTS.map(PathBuf::from));
-
-    if let Some(profiles) = env::var_os("NIX_PROFILES") {
-        roots.extend(
-            profiles
-                .to_string_lossy()
-                .split_whitespace()
-                .map(|profile| Path::new(profile).join("share/fonts")),
-        );
-    }
-
-    roots
-}
-
-/// NixOS can expose system fonts only through its generated list of store
-/// roots, without linking them into the system profile.
-fn nixos_store_roots() -> Vec<PathBuf> {
-    let Ok(config) = fs::read_to_string(NIXOS_FONT_CONFIG) else {
-        return Vec::new();
-    };
-
-    config
-        .split("<dir>")
-        .skip(1)
-        .filter_map(|directory| directory.split_once("</dir>"))
-        .map(|(path, _)| path)
-        .filter(|path| path.starts_with("/nix/store/"))
-        .map(|path| PathBuf::from(path).join("share/fonts"))
-        .collect()
-}
-
 /// Walk `roots` and read the names of every font file once per inode.
 ///
 /// One stat per directory entry that can matter replaces canonicalizing every
@@ -410,53 +284,4 @@ fn style_rank(candidate: &str, wanted: &str) -> u8 {
     } else {
         2
     }
-}
-
-#[test]
-fn live_faces_require_matching_bytes_and_expire_with_their_owners() {
-    for mapped in [false, true] {
-        stilra_sys::opt::with_opt("font-mmap-files", mapped, live_faces_follow_the_file);
-    }
-}
-
-#[cfg(test)]
-fn live_faces_follow_the_file() {
-    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".font-").unwrap();
-    let path = dir.path().join("font.ttf");
-    let mut bytes = include_bytes!("../tests/fixtures/NotoSans.ttf").to_vec();
-    fs::write(&path, &bytes).unwrap();
-
-    let first = shared_font(&path).unwrap();
-    let original = Arc::downgrade(&first);
-    assert!(Arc::ptr_eq(&first, &shared_font(&path).unwrap()));
-    drop(first);
-    assert!(original.upgrade().is_none());
-
-    // An installer replaces the file with a new inode; the old face keeps its bytes.
-    let old = shared_font(&path).unwrap();
-    let old_bytes = old.data[..].to_vec();
-    *bytes.last_mut().unwrap() ^= 1;
-    let staged = dir.path().join("font.new");
-    fs::write(&staged, &bytes).unwrap();
-    fs::rename(&staged, &path).unwrap();
-    let changed = shared_font(&path).unwrap();
-    assert!(!Arc::ptr_eq(&old, &changed));
-    assert_eq!(changed.data[..], bytes);
-    assert_eq!(old.data[..], old_bytes);
-    drop(old);
-
-    // A rewrite in place, seen through its size or modification time.
-    let rewritten = shared_font(&path).unwrap();
-    *bytes.last_mut().unwrap() ^= 1;
-    let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
-    file.write_all_at(&bytes, 0).unwrap();
-    file.set_modified(UNIX_EPOCH + std::time::Duration::from_secs(1_000_000))
-        .unwrap();
-    drop(file);
-    let again = shared_font(&path).unwrap();
-    assert!(!Arc::ptr_eq(&rewritten, &again));
-    assert_eq!(again.data[..], bytes);
-
-    fs::remove_file(&path).unwrap();
-    assert!(shared_font(&path).is_none());
 }
