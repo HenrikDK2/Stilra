@@ -131,27 +131,7 @@ fn dump(
         profile::write_session_status(out)
     });
 
-    // Spilled segments already on disk travel in the dump (hard links) so the zip holds the whole
-    // recording even where the trace above covers only the newest samples. A cutoff inside the
-    // recording asks for a shorter window and takes none.
-    if cutoff.is_none_or(|from| from <= profile::started_ns()) {
-        let target = directory.clone();
-        writer.job(move || profile::link_session_segments(&target).map(drop));
-    }
-
-    // The sampler ring (last 30 s) with its per-tick cost. A timed record's collector owns
-    // `samples.jsonl` (created before the dump, still open): keep its rows untouched and write
-    // ours next to it.
-    let from = cutoff.unwrap_or(0);
-
-    let name = if cutoff.is_none() && directory.join("samples.jsonl").exists() {
-        "profiler.samples.jsonl"
-    } else {
-        "samples.jsonl"
-    };
-    writer.file(directory.join(name), move |out| {
-        profile::resources::export(out, from)
-    });
+    queue_recordings(&writer, &directory, cutoff);
 
     // The dump's loop block up to queueing the worker; also in this capture as `dump-block`.
     let block_ns = stilra_sys::time::monotonic_ns().saturating_sub(started_ns);
@@ -182,6 +162,31 @@ fn dump(
     });
 
     Ok(directory)
+}
+
+/// Session segments and the sampler ring, written by the worker.
+fn queue_recordings(writer: &offload::Writer, directory: &Path, cutoff: Option<u64>) {
+    // Spilled segments already on disk travel in the dump (hard links) so the zip holds the whole
+    // recording even where the trace above covers only the newest samples. A cutoff inside the
+    // recording asks for a shorter window and takes none.
+    if cutoff.is_none_or(|from| from <= profile::started_ns()) {
+        let target = directory.to_owned();
+        writer.job(move || profile::link_session_segments(&target).map(drop));
+    }
+
+    // The sampler ring (last 30 s) with its per-tick cost. A timed record's collector owns
+    // `samples.jsonl` (created before the dump, still open): keep its rows untouched and write
+    // ours next to it.
+    let from = cutoff.unwrap_or(0);
+
+    let name = if cutoff.is_none() && directory.join("samples.jsonl").exists() {
+        "profiler.samples.jsonl"
+    } else {
+        "samples.jsonl"
+    };
+    writer.file(directory.join(name), move |out| {
+        profile::resources::export(out, from)
+    });
 }
 
 /// Output ids and names, copied on the loop thread so the render needs no `State`.
