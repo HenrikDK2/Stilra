@@ -11,11 +11,11 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just health` | One process; failures first |
 | `just lint-touched` | Clippy on changed crates |
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | Block until file or pattern |
-| `just wait [--max-minutes N] [--until-file PATH]` | Foreground wait, max 10 min, for a staging/dev CI run change, origin move or file |
+| `just wait [--max-minutes N] [--until-file PATH]` | Foreground wait (max 10 min) for CI, origin or file change |
 | `just smoke-de` | Desktop smoke journeys (`stilra-dev de-smoke`) |
 | `just affected [PATH...]` | Test picker; same selector as `test-crates --changed` |
 | `just opt lint` | Expire `opt!` switches |
-| `just speed [FLAGS]` | Dev-loop timings |
+| `just speed [FLAGS]` | Dev-loop timings; `--session` costs each tool |
 | `just verdict` | Affected code (CI) |
 | `just check-docs` | Hashes, docs, caps; pages 400, workflows 800; techniques (`tools/perf/techniques.toml`) |
 | `just tool check-agent-context` | Guidance and entrypoints |
