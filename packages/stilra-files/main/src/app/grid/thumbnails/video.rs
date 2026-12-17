@@ -69,6 +69,7 @@ impl App {
 
         let generation = thumbs.video.current();
         let request = Request {
+            slot: 0,
             path: self.navigation.history.path().join(name),
             size: thumbs.size,
             limits,
@@ -79,7 +80,11 @@ impl App {
 
         if self.lanes.video(request) {
             thumbs.video.jobs.pop_front();
-            thumbs.video.pending = Some(Job { id, generation });
+            thumbs.video.pending = Some(Job {
+                id,
+                generation,
+                slot: 0,
+            });
             thumbs.flush = super::Flush::Dirty;
         }
     }

@@ -218,7 +218,9 @@ dependencies = [
 name = "files-core"
 version = "0.1.0"
 dependencies = [
+ "stilra-microbench",
  "stilra-os",
+ "stilra-sys",
 ]
 
 [[package]]

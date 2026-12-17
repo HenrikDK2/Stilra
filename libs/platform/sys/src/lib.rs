@@ -32,6 +32,7 @@ pub mod scheduling;
 pub mod secret;
 pub mod shared_mapping;
 mod socket_message;
+pub mod stat_at;
 pub mod syscall;
 pub mod test_switch;
 pub mod time;

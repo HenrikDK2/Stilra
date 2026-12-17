@@ -53,6 +53,8 @@ pub enum Reply {
     Property(u64, PropertyReply),
     FolderSize(Option<u64>),
     Video(crate::thumb::Result),
+    /// An image tile from the parallel decoder lane of the request's slot.
+    Tile(usize, crate::thumb::Result),
     Icons(Loaded),
 }
 
@@ -110,6 +112,8 @@ pub struct Lanes {
     thumbnails: Arc<Mutex<Thumbnails>>,
     /// One idle-priority worker, so decoder processes never compete with image tiles.
     video: Lane<crate::thumb::Request>,
+    /// Parallel image decoders; empty unless `files-thumb-parallel` is on.
+    decoders: Vec<Lane<crate::thumb::Request>>,
     /// Theme artwork for the first view runs beside the listing, never queued behind it.
     /// Symbols and file types have a thread each, so neither waits for the other.
     icons: Lane<IconTask>,
@@ -150,6 +154,23 @@ impl Lanes {
             })?
         };
 
+        // opt-switch: owner=lead since=2026-12-17
+        let decoders = if stilra_sys::opt!("files-thumb-parallel") {
+            (0..thumbnail_workers())
+                .map(|_| {
+                    let shared = Arc::clone(&thumbnails);
+                    let mut decoder = crate::thumb::Decoder::default();
+                    workers.lane("files-thumb", 2, move |request: crate::thumb::Request| {
+                        stilra_sys::opt_active!("files-thumb-parallel");
+                        let slot = request.slot;
+                        Reply::Tile(slot, decoder.load(request, &shared))
+                    })
+                })
+                .collect::<io::Result<Vec<_>>>()?
+        } else {
+            Vec::new()
+        };
+
         let icons = workers.lane("files-icons", 8, |task: IconTask| Reply::Icons(task.run()))?;
         let types = workers.lane("files-types", 64, |task: IconTask| Reply::Icons(task.run()))?;
         let primary = open_loader(&workers, &watch, &thumbnails, 0)?;
@@ -167,6 +188,7 @@ impl Lanes {
                 loaders,
                 thumbnails,
                 video,
+                decoders,
                 icons,
                 types,
             },
@@ -185,6 +207,18 @@ impl Lanes {
         request.mark("service:files-submit", priority as u64);
         self.loaders
             .submit(token, device, priority as usize, (task, request))
+    }
+
+    /// Image tiles that may decode at once; zero routes them through the loader lanes.
+    pub fn tile_slots(&self) -> usize {
+        self.decoders.len()
+    }
+
+    /// Queue an image tile on decoder lane `request.slot`. Cancel by bumping its generation.
+    pub fn tile(&self, request: crate::thumb::Request) -> bool {
+        self.decoders
+            .get(request.slot)
+            .is_some_and(|lane| lane.submit(request).is_ok())
     }
 
     /// Load theme artwork on its own thread.
@@ -267,4 +301,10 @@ fn open_loader(
             result: task.run(request, &watch, &thumbnails),
         }
     })
+}
+
+/// Decoder threads for image tiles: one fewer than the cores, between one and four.
+pub(crate) fn thumbnail_workers() -> usize {
+    let cores = std::thread::available_parallelism().map_or(2, usize::from);
+    cores.saturating_sub(1).clamp(1, 4)
 }

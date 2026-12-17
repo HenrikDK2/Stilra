@@ -20,7 +20,7 @@ Login/unlock fades 300/260 ms; disclosures reverse in 100 ms.
 
 [Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases; keeps its frame.
 
-Files startup marks, fused listing, upload bench; tests use the [result cache](testing.md#result-cache).
+Files startup marks, fused listing, parallel thumbnails, one metadata sort, upload bench; tests use the [result cache](testing.md#result-cache).
 
 ## Maintenance
 

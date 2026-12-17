@@ -80,6 +80,7 @@ impl Fixture {
 fn asked(path: PathBuf, scope: Scope) -> (Request, Arc<AtomicU64>) {
     let active = Arc::new(AtomicU64::new(1));
     let request = Request {
+        slot: 0,
         path,
         size: (8, 8),
         limits: Limits {

@@ -175,3 +175,39 @@ fn indexed_order_matches_full_sort_across_metadata_and_filters() {
         }
     }
 }
+
+#[test]
+fn one_final_sort_matches_a_sort_after_every_metadata_batch() {
+    let sort = Sort {
+        column: Column::Modified,
+        descending: false,
+        folders_first: true,
+    };
+    let build = |every_batch: bool| {
+        let mut listing = Entries::default();
+        let ids: Vec<_> = (0..40)
+            .map(|index| {
+                let kind = if index % 7 == 0 {
+                    Kind::Directory
+                } else {
+                    Kind::File
+                };
+                listing.push(format!("n{index}").as_ref(), kind).unwrap()
+            })
+            .collect();
+        listing.view(sort, true, "");
+        for (batch, chunk) in ids.chunks(8).enumerate() {
+            for (position, id) in chunk.iter().enumerate() {
+                // Ties on size and time are broken by name.
+                let stamp = i64::try_from((batch * 8 + position) % 5).unwrap();
+                listing.set_metadata(*id, stamp as u64 % 3, Some(stamp));
+            }
+            if every_batch {
+                listing.view(sort, true, "");
+            }
+        }
+        listing.view(sort, true, "");
+        listing.visible().to_vec()
+    };
+    assert_eq!(build(true), build(false));
+}

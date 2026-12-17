@@ -14,13 +14,18 @@ use stilra_sys::time::monotonic_ns;
 
 mod decoder;
 mod md5;
+mod parallel;
 mod shared;
 mod video;
 
+pub(crate) use parallel::Decoder;
+pub use parallel::decode_all;
 pub(crate) use video::Worker as VideoWorker;
 pub use video::video_mime;
 
 pub struct Request {
+    /// Which parallel decoder lane the app sent it to, echoed in the reply. Zero otherwise.
+    pub slot: usize,
     pub path: PathBuf,
     pub size: (usize, usize),
     pub limits: Limits,
@@ -56,10 +61,38 @@ struct Policy {
     allowed: bool,
 }
 
-/// Shared by the loader lanes. The app submits one tile at a time.
+/// Per-thread memory of which folder the last request passed the scope rules for.
+#[derive(Default)]
+pub(crate) struct Admission {
+    policy: Option<Policy>,
+}
+
+impl Admission {
+    /// Whether the request's folder may be thumbnailed under its scope rules.
+    pub(crate) fn admit(&mut self, request: &Request) -> bool {
+        let directory = request.path.parent().unwrap_or(Path::new("/"));
+
+        if !self.policy.as_ref().is_some_and(|policy| {
+            policy.directory == directory
+                && policy.scope == request.limits.scope
+                && policy.revision == request.policy_revision
+        }) {
+            self.policy = Some(Policy {
+                directory: directory.to_owned(),
+                scope: request.limits.scope,
+                revision: request.policy_revision,
+                allowed: allowed(directory, request.limits.scope),
+            });
+        }
+
+        self.policy.as_ref().is_some_and(|policy| policy.allowed)
+    }
+}
+
+/// Shared by the loader lanes. Holds the disk cache, which has one writer.
 #[derive(Default)]
 pub(crate) struct Loader {
-    policy: Option<Policy>,
+    admission: Admission,
     icons: Option<stilra_icons::IconLookup>,
     artwork: Lookup,
     disk: Option<Option<DiskCache>>,
@@ -119,25 +152,10 @@ impl Loader {
 
     /// Whether the request's folder may be thumbnailed under its scope rules.
     pub(crate) fn admit(&mut self, request: &Request) -> bool {
-        let directory = request.path.parent().unwrap_or(Path::new("/"));
-
-        if !self.policy.as_ref().is_some_and(|policy| {
-            policy.directory == directory
-                && policy.scope == request.limits.scope
-                && policy.revision == request.policy_revision
-        }) {
-            self.policy = Some(Policy {
-                directory: directory.to_owned(),
-                scope: request.limits.scope,
-                revision: request.policy_revision,
-                allowed: allowed(directory, request.limits.scope),
-            });
-        }
-
-        self.policy.as_ref().is_some_and(|policy| policy.allowed)
+        self.admission.admit(request)
     }
 
-    fn disk(&mut self) -> Option<&mut DiskCache> {
+    pub(super) fn disk(&mut self) -> Option<&mut DiskCache> {
         Self::open_cache(&mut self.disk)
     }
 

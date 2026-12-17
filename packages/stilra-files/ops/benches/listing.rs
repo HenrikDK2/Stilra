@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
-use files_ops::listing::{Sizing, list_sized};
+use std::ffi::OsString;
+
+use files_ops::listing::{Sizing, list, list_sized, metadata};
 use stilra_microbench::{Bench, black_box};
 
 fn folder(files: usize) -> PathBuf {
@@ -34,6 +36,19 @@ fn main() {
     bench.run_switch("list-sized/5000", "files-list-fused-stat", || {
         black_box(list_sized(black_box(&large), &sizing))
     });
+
+    for (label, dir) in [("200", &small), ("5000", &large)] {
+        let names: Vec<OsString> = {
+            let entries = list(dir).expect("list");
+            entries
+                .all()
+                .filter_map(|id| entries.name(id).map(OsString::from))
+                .collect()
+        };
+        bench.run_switch(&format!("metadata/{label}"), "files-meta-stat-at", || {
+            black_box(metadata(dir.clone(), names.clone()))
+        });
+    }
 
     for dir in [small, large] {
         let _ = std::fs::remove_dir_all(dir.ancestors().nth(4).expect("fixture root"));

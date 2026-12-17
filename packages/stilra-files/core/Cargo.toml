@@ -11,3 +11,11 @@ workspace = true
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-microbench = { workspace = true, features = ["switches"] }
+stilra-sys.workspace = true
+
+[[bench]]
+name = "metadata_batches"
+harness = false

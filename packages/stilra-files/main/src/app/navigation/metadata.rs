@@ -159,8 +159,14 @@ impl App {
             .layout
             .list
             .visible(entries.visible().len(), self.list.scroll);
-        let mut reorder =
-            change || matches!(self.settings.sort.column, Column::Size | Column::Modified);
+        // opt-switch: owner=lead since=2026-12-17
+        // The initial scan keeps the listing order until its last batch lands, then sorts once.
+        let scanning = stilra_sys::opt!("files-sort-once") && self.navigation.metadata.is_some();
+        if scanning {
+            stilra_sys::opt_active!("files-sort-once");
+        }
+        let mut reorder = change
+            || (!scanning && matches!(self.settings.sort.column, Column::Size | Column::Modified));
         for (name, data) in rows {
             let id = entries.find(&name);
 

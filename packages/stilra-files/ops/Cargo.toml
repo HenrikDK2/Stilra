@@ -29,3 +29,7 @@ stilra-microbench = { workspace = true, features = ["switches"] }
 [[bench]]
 name = "listing"
 harness = false
+
+[[bench]]
+name = "thumbs"
+harness = false

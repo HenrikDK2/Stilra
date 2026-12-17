@@ -129,7 +129,11 @@ mod tests {
         assert!(!executable(&thumbs));
         thumbs.programs.insert(id, 0);
         assert!(thumbs.has_previews() && executable(&thumbs));
-        thumbs.pending = Some(Job { id, generation: 0 });
+        thumbs.pending = vec![Job {
+            id,
+            generation: 0,
+            slot: 0,
+        }];
         thumbs.invalidate(id);
         assert_ne!(thumbs.generation.load(Ordering::Relaxed), 0);
         assert!(!thumbs.has_previews() && !executable(&thumbs));

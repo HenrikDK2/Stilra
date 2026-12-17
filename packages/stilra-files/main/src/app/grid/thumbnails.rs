@@ -35,6 +35,8 @@ struct View {
 struct Job {
     id: EntryId,
     generation: u64,
+    /// Decoder lane of a parallel request; zero through the loader lanes.
+    slot: usize,
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -45,7 +47,8 @@ enum Flush {
     Queued,
 }
 
-/// Viewport owns the wanted set. At most one thumbnail request is in the lanes.
+/// Viewport owns the wanted set. One thumbnail request is in the lanes, or one per decoder
+/// lane with `files-thumb-parallel`.
 #[derive(Default)]
 pub(in super::super) struct Thumbnails {
     pub tiles: TileCache<EntryId>,
@@ -53,7 +56,7 @@ pub(in super::super) struct Thumbnails {
     programs: HashMap<EntryId, usize>,
     view: Option<View>,
     jobs: VecDeque<(EntryId, Priority)>,
-    pending: Option<Job>,
+    pending: Vec<Job>,
     video: Video,
     generation: Arc<AtomicU64>,
     size: (usize, usize),
@@ -84,9 +87,7 @@ impl Thumbnails {
         self.programs.remove(&id);
         self.replan();
 
-        if let Some(job) = &self.pending
-            && job.id == id
-        {
+        if self.pending.iter().any(|job| job.id == id) {
             self.cancel_pending();
         }
 
@@ -113,9 +114,9 @@ impl Thumbnails {
     }
 
     fn cancel_pending(&self) {
-        if let Some(job) = &self.pending
-            && job.generation == self.generation.load(Ordering::Relaxed)
-        {
+        let current = self.generation.load(Ordering::Relaxed);
+
+        if self.pending.iter().any(|job| job.generation == current) {
             self.generation.fetch_add(1, Ordering::Relaxed);
         }
     }
@@ -138,55 +139,80 @@ impl App {
 
         self.plan_thumbnails(now);
         self.queue_video();
-        let thumbs = &mut self.thumbnails;
 
-        if thumbs.pending.is_some() || thumbs.flush == Flush::Queued {
-            return;
-        }
+        let slots = self.lanes.tile_slots();
+        let limit = slots.max(1);
 
-        if !matches!(thumbs.jobs.front(), Some((_, Priority::Visible)))
-            && let Some(start) = thumbs.fill_start
-        {
-            if self.window.awaiting_frame || !self.damage.is_empty() {
+        loop {
+            let thumbs = &mut self.thumbnails;
+
+            if thumbs.pending.len() >= limit || thumbs.flush == Flush::Queued {
                 return;
             }
 
-            thumbs.fill_start = None;
-            self.trace.emit(format_args!(
-                "files-thumbnails-filled ns={}",
-                now.saturating_sub(start)
-            ));
-        }
+            if !matches!(thumbs.jobs.front(), Some((_, Priority::Visible)))
+                && let Some(start) = thumbs.fill_start
+            {
+                // Prefetch waits for the visible tiles still decoding.
+                if !thumbs.pending.is_empty()
+                    || self.window.awaiting_frame
+                    || !self.damage.is_empty()
+                {
+                    return;
+                }
 
-        let Some(&(id, priority)) = thumbs.jobs.front() else {
-            self.flush_thumbnails();
-            return;
-        };
+                thumbs.fill_start = None;
+                self.trace.emit(format_args!(
+                    "files-thumbnails-filled ns={}",
+                    now.saturating_sub(start)
+                ));
+            }
 
-        let Some(name) = self.list.entries.name(id) else {
-            thumbs.replan();
-            return;
-        };
+            let Some(&(id, priority)) = thumbs.jobs.front() else {
+                self.flush_thumbnails();
+                return;
+            };
 
-        let directory = self.navigation.history.path();
-        let generation = thumbs.generation.load(Ordering::Relaxed);
-        let queued = self.lanes.load(
-            TILE_TOKEN,
-            self.mounts.device(directory),
-            priority,
-            Task::Thumbnail(Request {
+            let Some(name) = self.list.entries.name(id) else {
+                thumbs.replan();
+                return;
+            };
+
+            let slot = (0..limit)
+                .find(|slot| thumbs.pending.iter().all(|job| job.slot != *slot))
+                .unwrap_or(0);
+            let directory = self.navigation.history.path();
+            let generation = thumbs.generation.load(Ordering::Relaxed);
+            let request = Request {
+                slot,
                 path: directory.join(name),
                 size: thumbs.size,
                 limits,
                 policy_revision: thumbs.revision,
                 generation,
                 active_generation: thumbs.generation.clone(),
-            }),
-        );
+            };
+            let queued = if slots > 0 {
+                self.lanes.tile(request)
+            } else {
+                self.lanes.load(
+                    TILE_TOKEN,
+                    self.mounts.device(directory),
+                    priority,
+                    Task::Thumbnail(request),
+                )
+            };
 
-        if queued {
+            if !queued {
+                return;
+            }
+
             thumbs.jobs.pop_front();
-            thumbs.pending = Some(Job { id, generation });
+            thumbs.pending.push(Job {
+                id,
+                generation,
+                slot,
+            });
             thumbs.flush = Flush::Dirty;
         }
     }
@@ -259,8 +285,8 @@ impl App {
 
                 if thumbs
                     .pending
-                    .as_ref()
-                    .is_some_and(|job| job.id == id && job.generation == generation)
+                    .iter()
+                    .any(|job| job.id == id && job.generation == generation)
                 {
                     pending_wanted = true;
                 } else if video && thumbs.video.running(id) {
@@ -295,11 +321,17 @@ impl App {
         thumbs.view = Some(view);
     }
 
-    pub fn thumbnail_reply(&mut self, result: Result) {
+    /// A reply from the loader lanes, where one request is in flight, or from decoder `slot`.
+    pub fn thumbnail_reply(&mut self, slot: Option<usize>, result: Result) {
         let thumbs = &mut self.thumbnails;
-        let Some(job) = thumbs.pending.take() else {
+        let Some(index) = thumbs
+            .pending
+            .iter()
+            .position(|job| slot.is_none_or(|slot| job.slot == slot))
+        else {
             return;
         };
+        let job = thumbs.pending.remove(index);
 
         if job.generation == thumbs.generation.load(Ordering::Relaxed) {
             self.tile_ready(job.id, result);
@@ -308,7 +340,7 @@ impl App {
 
     fn flush_thumbnails(&mut self) {
         if self.thumbnails.flush == Flush::Dirty
-            && self.thumbnails.pending.is_none()
+            && self.thumbnails.pending.is_empty()
             && self.thumbnails.video.pending.is_none()
             && self
                 .lanes
