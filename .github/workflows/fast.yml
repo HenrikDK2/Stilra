@@ -147,8 +147,12 @@ jobs:
             echo "No per-crate selection (whole workspace or nothing affected): staging runs the tests."
             exit 0
           fi
+          # Unit tests only: integration binaries (stilra-wm `compositor`) need lavapipe, which this
+          # runner lacks. stilra-wm's unit tests are its `unit` binary. A filter, not `--lib`,
+          # keeps bin-only packages valid.
           # shellcheck disable=SC2086
-          cargo nextest run --locked $packages -E 'not binary(~journey_)' --no-tests=pass
+          cargo nextest run --locked $packages --no-tests=pass \
+            -E 'kind(lib) | kind(proc-macro) | kind(bin) | binary_id(stilra-wm::unit)'
 
   # The one verdict the lead reads: green means every fast check passed for this dev sha.
   fast:
