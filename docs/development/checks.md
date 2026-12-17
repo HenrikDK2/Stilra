@@ -21,7 +21,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
 | `just tool check-shaders [--write]` | SPIR-V matches GLSL sources |
-| `just tool check-build-shape` | Build, test, Clippy share `dev`, rustflags, linker, workspace features |
+| `just tool check-build-shape` | Build, test, Clippy share `dev`, rustflags, linker, features |
 | `just lint` | Format changed Rust; source checks/scoped Clippy |
 | `just gate --changed` | Lint, affected tests, journeys (CI) |
 | `just gate` | Lint, all test crates, normal journeys (CI) |
@@ -29,15 +29,15 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
 `(CI)`: staging CI; promote-staging fast-forwards main.
-Fast tier ([fast.yml](../../.github/workflows/fast.yml), each dev push): fmt, Clippy, docs, policy, affected units, lint cache saved per lockfile; staging runs all.
+Fast tier ([fast.yml](../../.github/workflows/fast.yml), each dev push): fmt, Clippy, docs, policy, affected units, lint cache saved per lockfile; staging: all.
 `check-*` skip unchanged.
 
-Logs `.target/logs/`. [CI sharding](ci-performance.md), [caches](ci-cache.md).
+Logs `.target/logs/`. [Sharding](ci-performance.md), [caches](ci-cache.md).
 
 [Testing](testing.md): journeys, hardware.
 
 CI tests Files addresses, discovery, mounts; session shards pass through Cachix.
-Desktop jobs cover Polkit, panel history, notifications; repo-tools `stilra-dev`, `stilra-hot`. [CI triggers](README.md#ci-verification).
+Desktop jobs cover Polkit, panel history, notifications with dev-build features; repo-tools `stilra-dev`, `stilra-hot`. [CI triggers](README.md#ci-verification).
 
 ## Documentation
 

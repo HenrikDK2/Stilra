@@ -20,6 +20,9 @@ env:
   CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
   CARGO_INCREMENTAL: '0'
   CARGO_TERM_COLOR: never
+  # dev-build's test features; dev-cache test steps pass them (adding -p stilra-network where Cargo
+  # needs it) so they reuse its binaries instead of recompiling the crates whose features differ.
+  DEV_FEATURES: stilra-app/ui,stilra-app/audio,stilra-network/secret-agent,stilra-image/thumbnail-cache
 
 jobs:
   # Decides whether code jobs run. A push is docs-only when every file changed since the last
@@ -183,7 +186,7 @@ jobs:
             -p stilra-greeter -p stilra-polkit -p stilra-mpris -p stilra-bluetooth -p panel-system \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-input -p wm-output -p wm-capture -p wm-kms \
             -p wm-xwayland -p wm-effects -p wm-session -p stilra-input -p stilra-scale \
-            --features stilra-app/ui,stilra-app/audio,stilra-network/secret-agent,stilra-image/thumbnail-cache
+            --features "$DEV_FEATURES"
           cargo build --locked -p stilra-bench --bins
       # Per-unit compile timings of the test build, for finding where compile time goes.
       - name: Preserve cargo timings
@@ -306,7 +309,7 @@ jobs:
         run: |
           cargo nextest run --locked --lib \
             -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons -p stilra-image \
-            --features stilra-app/ui,stilra-app/audio,stilra-image/thumbnail-cache -E '
+            --features "$DEV_FEATURES" -E '
               (package(stilra-sys) & (test(process_output::) | test(fs::)))
               | (package(stilra-os) & test(file_tree::tests::)) | package(stilra-wlclient)
               | (package(stilra-app) & test(timed_overlay::)) | package(stilra-icons)
@@ -315,7 +318,7 @@ jobs:
         shell: bash tools/scripts/dev/run --tee ci-verify-desktop-workflow-recovery -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo nextest run --locked -p stilra-samba-admin -p files-ops -p stilra-files -p stilra-seek \
-            -p stilra-screenshot-editor -p stilra-task-manager -E '
+            -p stilra-screenshot-editor -p stilra-task-manager --features "$DEV_FEATURES" -E '
               package(stilra-samba-admin)
               | (binary_id(files-ops) & (test(fileops::) | test(archiver::)))
               | (binary_id(stilra-files::bin/stilra-files) & (test(app::navigation::metadata::tests)
@@ -328,7 +331,8 @@ jobs:
         shell: bash tools/scripts/dev/run --tee ci-verify-scrolling-and-focus -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo nextest run --locked -p stilra-ui -p stilra-ui-core -p wm-portal-picker -p stilra-lock \
-            -p stilra-panel -p stilra-task-manager -p stilra-notifications-daemon -E '
+            -p stilra-panel -p stilra-task-manager -p stilra-notifications-daemon -p stilra-network \
+            --features "$DEV_FEATURES" -E '
               ((binary_id(stilra-ui) | binary_id(stilra-ui-core))
                 & (test(scroll::thumb) | test(widgets::scroll_window) | test(widgets::notification)))
               | (binary_id(wm-portal-picker) & test(pointer::tests::))
@@ -343,11 +347,12 @@ jobs:
           command -v dbus-daemon
           cargo nextest run --locked -p stilra-polkit-agent --lib -E 'test(registration::)' --success-output immediate
           cargo nextest run --locked -p stilra-polkit --bin stilra-polkit -E 'test(keyring::service::tests::)' \
+            --features stilra-app/ui,stilra-app/audio,stilra-network/secret-agent \
             --success-output immediate 2>&1 | tee "$RUNNER_TEMP/keyring-tests.log"
           # nextest counts filtered-out tests as skipped in its Starting and Summary lines.
           if grep -Ev '^ *(Starting|Summary) ' "$RUNNER_TEMP/keyring-tests.log" | grep -Eiw 'skip|skipped|skipping'; then exit 1; fi
           cargo nextest run --locked -p stilra-network -p stilra-greeter -p stilra-mpris -p stilra-bluetooth \
-            -p panel-system --features stilra-network/secret-agent -E '
+            -p panel-system --features "$DEV_FEATURES" -E '
               (binary_id(stilra-network) & test(secret_agent::))
               | (binary_id(stilra-greeter::bin/stilra-greeter) & test(auth::))
               | binary_id(stilra-mpris) | binary_id(stilra-bluetooth) | binary_id(panel-system)'
@@ -624,7 +629,8 @@ jobs:
         run: |
           cargo nextest run --locked --no-fail-fast --lib \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-input -p wm-output \
-            -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session \
+            -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session -p stilra-network \
+            --features "$DEV_FEATURES" -E 'not package(stilra-network)' \
             --success-output immediate 2>&1 | tee "$RUNNER_TEMP/wm-reliability.log"
       - uses: ./.github/actions/command-costs
         if: always()
