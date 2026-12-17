@@ -80,7 +80,8 @@ libs/
     icons/           cached window/freedesktop icons; key-file parser (keyfile) for desktop entries/config/MIME; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header; themed rasters shared across apps in a private per-user disk cache (disk)
     svg/             static paths/shapes/gradients/transforms/clips/simple CSS over stilra-raster
     font/            TrueType/OpenType, variable weights, glyph cache/line layout; HarfRust shaping
-    ui/              geometry, damage, theme, paint, input, widgets/text
+    ui/              widget library over stilra-ui-core (re-exported)
+    ui-core/         geometry, damage, theme, paint, text, input, scroll, text edit, Brush/Banner/workspace grid; all stilra-wm links (no widgets)
     color/           pure HDR/SDR models/transforms
   services/
     desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-icons keyfile; data/stilra.desktop stock session entry, data/stilra-session.target systemd graphical user target

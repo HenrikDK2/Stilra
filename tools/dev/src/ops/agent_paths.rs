@@ -103,6 +103,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/main/src/diagnostics", &[DIAGNOSTICS]),
     ("packages/stilra-wm/main/src/diagnostics.rs", &[DIAGNOSTICS]),
     ("libs/toolkit/ui", UI),
+    ("libs/toolkit/ui-core", UI),
     ("libs/facade/app", UI),
     ("libs/facade/lock-screen", UI_SESSION),
     ("libs/toolkit/font", UI_RENDERING),

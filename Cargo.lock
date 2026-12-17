@@ -1346,6 +1346,20 @@ dependencies = [
  "stilra-raster",
  "stilra-scale",
  "stilra-trace",
+ "stilra-ui-core",
+]
+
+[[package]]
+name = "stilra-ui-core"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-font",
+ "stilra-icons",
+ "stilra-log",
+ "stilra-raster",
+ "stilra-scale",
+ "stilra-trace",
 ]
 
 [[package]]
@@ -1421,7 +1435,7 @@ dependencies = [
  "stilra-test",
  "stilra-time",
  "stilra-trace",
- "stilra-ui",
+ "stilra-ui-core",
  "stilra-wlclient",
  "stilra-wm",
  "stilra-x11",

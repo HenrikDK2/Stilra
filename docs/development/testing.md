@@ -44,3 +44,5 @@ KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` prove
 ## Hardware
 
 Headless tests cannot prove GPU, display or input behavior; live KMS supports one display. Configure [NixOS](../usage/nix.md), then run [`tools/scripts/dev/tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT with no graphical session, SysRq (`kernel.sysrq=1`), SSH and a confirmed login from another device. Recovery: `loginctl terminate-session ID` from another TTY or SSH. Checklist: [hardware checks](hardware-checks.md).
+
+Compositor depends on `stilra-ui-core` alone: widget edits leave `flow-test -p stilra-wm` at 0.1 s (was 9 s).

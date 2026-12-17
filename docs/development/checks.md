@@ -50,5 +50,5 @@ The [CI setup action](../../.github/actions/setup/action.yml) installs `just`.
 Build into `.target/`: `just build-dev` or `just build` (release).
 Builds, checks, tests use `dev`; benchmarks `bench-fast`, NixOS tests `vmtest`.
 Stress-batch compile: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
-VM tests exclude shipping builds.
+VM tests exclude shipping builds. Widget edits skip `stilra-wm`.
 [Launcher setup](launchers.md) (`dev_launcher`) covers Nix, artifact identity, worktrees, sandbox dependencies. [Justfile](../../.justfile) and [profiling](profiling.md).

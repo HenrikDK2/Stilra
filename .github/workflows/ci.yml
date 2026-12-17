@@ -178,7 +178,7 @@ jobs:
             -p stilra-trace -p stilra-microbench \
             -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons -p stilra-image \
             -p stilra-network -p stilra-samba-admin -p files-ops -p stilra-files -p stilra-seek \
-            -p stilra-screenshot-editor -p stilra-task-manager -p stilra-ui -p wm-portal-picker \
+            -p stilra-screenshot-editor -p stilra-task-manager -p stilra-ui -p stilra-ui-core -p wm-portal-picker \
             -p stilra-lock -p stilra-panel -p stilra-notifications-daemon -p stilra-polkit-agent \
             -p stilra-greeter -p stilra-polkit -p stilra-mpris -p stilra-bluetooth -p panel-system \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-input -p wm-output -p wm-capture -p wm-kms \
@@ -213,7 +213,7 @@ jobs:
         run: |
           cargo check --locked -p stilra-files -p files-core -p files-ops -p stilra-samba-admin -p stilra-greeter \
             -p stilra-image-viewer -p stilra-seek -p stilra-lock -p stilra-notifications-daemon \
-            -p stilra-ui -p wm-portal-picker -p stilra-osd -p stilra-panel -p panel-media -p panel-system -p stilra-polkit \
+            -p stilra-ui -p stilra-ui-core -p wm-portal-picker -p stilra-osd -p stilra-panel -p panel-media -p panel-system -p stilra-polkit \
             -p stilra-screenshot-editor -p stilra-screenshot -p stilra-task-manager
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
@@ -222,7 +222,7 @@ jobs:
             -p stilra-bluetooth -p files-ops -p stilra-samba-admin -p stilra-files -p stilra-seek \
             -p stilra-polkit -p stilra-greeter -p stilra-image-viewer -p panel-system -p stilra-panel \
             -p stilra-screenshot-editor -p stilra-task-manager \
-            -p stilra-lock -p stilra-notifications-daemon -p wm-portal-picker -p stilra-ui \
+            -p stilra-lock -p stilra-notifications-daemon -p wm-portal-picker -p stilra-ui -p stilra-ui-core \
             --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
       - name: Clippy the compositor
         shell: tools/scripts/dev/run --tee ci-clippy-wm -- bash --noprofile --norc -euo pipefail {0}
@@ -311,7 +311,7 @@ jobs:
       - name: Verify scrolling, reply focus and lock clock updates
         shell: tools/scripts/dev/run --tee ci-verify-scrolling-and-focus -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo test --locked -p stilra-ui --lib -- scroll::thumb widgets::scroll_window widgets::notification
+          cargo test --locked -p stilra-ui -p stilra-ui-core --lib -- scroll::thumb widgets::scroll_window widgets::notification
           cargo test --locked -p wm-portal-picker --lib pointer::tests::
           cargo test --locked -p stilra-lock --bin stilra-lock clock_damage_tracks_displayed_minutes
           cargo test --locked -p stilra-panel --bin stilra-panel -- history::tests stationary_pointer

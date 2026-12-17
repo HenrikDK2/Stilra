@@ -1,6 +1,6 @@
 use super::{Cards, Rect};
 use crate::state::State;
-use stilra_ui::{Painter, Shapes, Text, Theme};
+use stilra_ui_core::{Painter, Shapes, Text, Theme};
 use wm_core::focus::WORKSPACES;
 
 #[derive(Default)]
@@ -104,7 +104,7 @@ impl State {
                 cards,
                 states,
                 enabled: overview.enabled,
-                theme: colors.map(stilra_ui::Rgba::to_u32),
+                theme: colors.map(stilra_ui_core::Rgba::to_u32),
             },
             theme,
         );

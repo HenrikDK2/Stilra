@@ -28,6 +28,8 @@ Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixt
 
 Executable lookup, openers typed; D-Bus bounded; releases share a snapshot.
 
+UI split: stilra-wm skips widgets.
+
 [Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs.
 
 Files fixtures configure palette, motion, viewer; resolves shortcuts, splits network operations, rejects stale metadata, caps history, heap.
@@ -62,6 +64,6 @@ Nix component inventory lists `stilra-vmtest`; `stilra-bench` takes `stilra-fixt
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
-Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simulated-display); `ux` feeds (input-to-photon, pacing). `opt` forwards args. `shm-import-retry`, `shared-fence-timer`, `evdev-short-read`. Stress recipe tests: Rust.
+Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simulated-display); `ux` feeds (input-to-photon, pacing). `opt` forwards args. `shm-import-retry`, `shared-fence-timer`, `evdev-short-read`.
 
 KMS `--dry-run` needs a text VT.

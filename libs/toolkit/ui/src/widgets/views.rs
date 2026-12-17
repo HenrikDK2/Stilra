@@ -8,12 +8,6 @@ mod grid;
 mod item;
 mod selection;
 
-pub use caption::PAD as CAPTION_PAD;
-pub(crate) use caption::paint_line as paint_caption_line;
-pub(crate) use caption::paint_pill;
-pub use caption::{COLLAPSED_LINES, INSET as CAPTION_INSET, LINE as CAPTION_LINE};
-pub use caption::{STYLE as CAPTION_STYLE, overhang as caption_overhang, wrap_lines};
-
 pub use columns::{
     ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_dividers, column_headers,
 };

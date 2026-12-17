@@ -21,9 +21,7 @@
 
 mod avatar;
 mod badge;
-mod banner;
 mod breadcrumb;
-mod brush;
 mod button;
 mod calendar_day;
 mod capacity;
@@ -79,26 +77,20 @@ pub mod sign_in;
 mod slider;
 mod sparkline;
 mod status_chip;
-mod text_field;
 mod toggle;
 mod toolbar;
 mod tooltip;
 mod views;
 #[cfg(feature = "icons")]
 mod window_previews;
-mod workspace_overview;
 mod workspace_preview;
 
 /// Round user picture with an initials fallback.
 pub use avatar::Avatar;
 /// Small count or text pill on an icon corner.
 pub use badge::Badge;
-/// Inline status banner with tone, icon and lines.
-pub use banner::{Banner, BannerColors, BannerLayout, BannerLine, Tone};
 /// Path crumbs with truncation and hit areas.
 pub use breadcrumb::{Breadcrumb, Crumb};
-/// Painter bundle (text, theme, shapes) every widget paints with.
-pub use brush::{Brush, Widgets};
 /// Push button in primary, secondary and plain kinds.
 pub use button::{BUTTON, Button, Kind};
 /// Calendar day cell with a today accent and selection outline.
@@ -140,6 +132,10 @@ pub use dropdown::{Dropdown, DropdownSearch};
 pub use form::{FormNotice, LabeledInput, OperationProgress};
 /// Magnifier with pixel grid and color readout.
 pub use loupe::{CELLS, Loupe};
+/// Single-line text input with caret and selection.
+pub use stilra_ui_core::widgets::TextField;
+pub use stilra_ui_core::widgets::{Banner, BannerColors, BannerLayout, BannerLine, Tone};
+pub use stilra_ui_core::widgets::{Brush, Widgets, WorkspaceGrid};
 
 /// Modal surface geometry and shared dialog text styles.
 pub use modal::{Modal, ModalDrag};
@@ -200,8 +196,6 @@ pub use slider::Slider;
 pub use sparkline::{Sparkline, SparklineStrip, SparklineTrend};
 /// Compact live-status chip with dot, caption and count.
 pub use status_chip::StatusChip;
-/// Single-line text input with caret and selection.
-pub use text_field::TextField;
 /// On/off switch.
 pub use toggle::Toggle;
 /// Icon toolbar row.
@@ -213,17 +207,13 @@ pub use views::{
     ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_dividers, column_headers,
 };
 
-/// Caption metrics shared by grid and list views.
-pub use views::{CAPTION_INSET, CAPTION_LINE, CAPTION_PAD, CAPTION_STYLE, COLLAPSED_LINES};
+pub(crate) use stilra_ui_core::widgets::paint_pill;
+pub use stilra_ui_core::widgets::{CAPTION_INSET, CAPTION_LINE, CAPTION_PAD, CAPTION_STYLE};
+pub use stilra_ui_core::widgets::{COLLAPSED_LINES, caption_overhang, wrap_lines};
 /// Grid and list views with item selection, click and preview types.
 pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListView};
-/// Caption wrapping helpers.
-pub use views::{caption_overhang, wrap_lines};
-pub(crate) use views::{paint_caption_line, paint_pill};
 #[cfg(feature = "icons")]
 /// Window preview strip with close and select actions.
 pub use window_previews::{PreviewAction, WindowPreviews};
-/// Workspace overview grid.
-pub use workspace_overview::WorkspaceGrid;
 /// Miniature workspace with window outlines.
 pub use workspace_preview::WorkspacePreview;

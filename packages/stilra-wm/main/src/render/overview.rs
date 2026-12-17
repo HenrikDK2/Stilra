@@ -13,7 +13,7 @@ pub(super) fn blur_mix(amount: f32) -> f32 {
     (amount * 3.2).min(1.0)
 }
 
-use stilra_ui::{Rect as UiRect, interact::Interact, widgets::WorkspaceGrid};
+use stilra_ui_core::{Rect as UiRect, interact::Interact, widgets::WorkspaceGrid};
 use wm_core::{focus::WORKSPACES, layout::Rect};
 
 use crate::state::State;

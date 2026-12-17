@@ -8,9 +8,10 @@ workspace = true
 
 [features]
 # Freedesktop theme icons through `stilra-icons` (PNG/SVG decoding, theme lookup).
-icons = ["dep:stilra-icons"]
+icons = ["stilra-ui-core/icons", "dep:stilra-icons"]
 
 [dependencies]
+stilra-ui-core.workspace = true
 stilra-trace.workspace = true
 stilra-color = { workspace = true }
 stilra-font = { workspace = true }

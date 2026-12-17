@@ -72,6 +72,7 @@ stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
 stilra-trace = { path = "libs/support/trace" }
 stilra-ui = { path = "libs/toolkit/ui" }
+stilra-ui-core = { path = "libs/toolkit/ui-core" }
 stilra-wlclient = { path = "libs/protocol/wlclient" }
 panel-media = { path = "packages/stilra-panel/media" }
 panel-system = { path = "packages/stilra-panel/system" }

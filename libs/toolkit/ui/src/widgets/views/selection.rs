@@ -189,7 +189,7 @@ impl ItemSelection {
 
         if self.opacity > 0.0 {
             let pill = text.place(width + 10, text.height.min(18), 0.5, 0.5);
-            super::caption::paint_pill(brush.painter, brush.theme, pill, self.opacity);
+            crate::widgets::paint_pill(brush.painter, brush.theme, pill, self.opacity);
         }
 
         label.draw(&mut brush.painter.canvas, text, ink, scale);
@@ -206,19 +206,5 @@ fn fade(color: Rgba, opacity: f32) -> Rgba {
     Rgba {
         alpha: (f32::from(color.alpha) * opacity).round() as u8,
         ..color
-    }
-}
-
-impl Brush<'_, '_> {
-    /// Draw a keyboard cursor inside a list or grid viewport without changing selection.
-    pub fn item_focus(&mut self, rect: Rect, viewport: Rect) {
-        let original = self.painter.clip();
-        let clip = original.intersection(viewport);
-
-        if !clip.is_empty() && rect.intersects(clip) {
-            self.painter.set_clip(clip);
-            self.painter.ring(rect, 8, 1, self.theme.focus);
-            self.painter.set_clip(original);
-        }
     }
 }

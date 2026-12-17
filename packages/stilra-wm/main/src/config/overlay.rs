@@ -1,5 +1,5 @@
-use stilra_ui::widgets::{Banner as Card, BannerColors, BannerLine, Tone};
-use stilra_ui::{Painter, Scale, Shapes, Text, Theme};
+use stilra_ui_core::widgets::{Banner as Card, BannerColors, BannerLine, Tone};
+use stilra_ui_core::{Painter, Scale, Shapes, Text, Theme};
 use wm_core::layout::Rect;
 
 pub struct Banner {
@@ -77,7 +77,7 @@ impl Banner {
 
         let mut argb = vec![0u32; (bw * bh) as usize];
         let mut shapes = Shapes::default();
-        let region = stilra_ui::Rect::new(0, 0, bw, bh);
+        let region = stilra_ui_core::Rect::new(0, 0, bw, bh);
         let mut painter = Painter::in_region(&mut argb, region, 1, &mut shapes);
         layout.paint(&mut painter, &mut text, colors);
 
