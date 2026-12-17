@@ -27,6 +27,7 @@ mod profile_control;
 mod scene;
 mod services;
 mod shell;
+mod sim_display;
 mod sizing;
 pub mod startup;
 #[cfg(test)]
@@ -152,6 +153,21 @@ fn idle(pid: u32, input: &mut Input, rounds: usize, phases: &mut Vec<Phase>) -> 
     Ok(())
 }
 
+/// Print the stress plan header.
+fn announce(options: &Options, plan: &[Kind], fillers: usize) {
+    println!(
+        "bench-stress: {} windows ({} firefox, {} files, {} terminals, {fillers} fillers) on {} \
+         workspaces, {} at scale {}",
+        plan.len(),
+        options.mix.firefox,
+        options.mix.files,
+        options.mix.terminals,
+        options.workspaces,
+        options.size,
+        options.scale
+    );
+}
+
 fn mixed(options: &Options) -> Result<Duration> {
     let scale: f64 = options.scale.parse().map_err(|e| format!("--scale: {e}"))?;
     let mut config = format!("output {{\n scale = {}\n}}\n", options.scale);
@@ -171,17 +187,7 @@ fn mixed(options: &Options) -> Result<Duration> {
     let mut launcher = Launcher::new(&session, bin)?;
     let plan = options.mix.plan();
     let fillers = plan.iter().filter(|k| matches!(k, Kind::Filler(_))).count();
-    println!(
-        "bench-stress: {} windows ({} firefox, {} files, {} terminals, {fillers} fillers) on {} \
-         workspaces, {} at scale {}",
-        plan.len(),
-        options.mix.firefox,
-        options.mix.files,
-        options.mix.terminals,
-        options.workspaces,
-        options.size,
-        options.scale
-    );
+    announce(options, &plan, fillers);
     let cli = Some(bin.join("stilra-profile"));
     let mut collector = Collector::start(&session, &[], options.perf, cli)?.without_archive();
     input.memory = Some(memory::Context::new(pid, &session.path, &collector.folder));
@@ -234,6 +240,8 @@ fn mixed(options: &Options) -> Result<Duration> {
             workspaces.min(plan.len()),
         )?;
         workload::animations(pid, &mut input, options.rounds, &mut phases)?;
+        let mut rig = (&mut launcher, &mut session);
+        workload::echo(pid, &mut input, &mut rig, options.rounds, &mut phases)?;
     }
     phases.push(workload::actions(
         pid,

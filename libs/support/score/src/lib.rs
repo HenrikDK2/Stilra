@@ -20,6 +20,27 @@ pub use table::{AREAS, Key};
 pub const WM_RAM_WEIGHT: u32 = 4;
 pub const WM_RAM_RSS_MIB: f64 = 100.0;
 
+/// The Stilra binary behind a process name. Nix `wrapProgram` renames `X` to `.X-wrapped`
+/// (older wrappers `.X-wrap`), and Linux cuts a comm to 15 bytes, so `.stilra-wm-wrapped` also
+/// reads `.stilra-wm-wrapp` or `.stilra-files-w`. Only dotted names lose the suffix.
+pub fn binary(name: &str) -> &str {
+    let Some(dotted) = name.strip_prefix('.') else {
+        return name;
+    };
+    for (at, _) in dotted.match_indices("-w") {
+        // `-w` through `-wrapped`: a cut or whole wrapper suffix; `-wrap` is the shortest whole.
+        if at > 0 && "-wrapped".starts_with(&dotted[at..]) {
+            return &dotted[..at];
+        }
+    }
+    dotted
+}
+
+/// Whether a process or component name is stilra-wm (`wm`, `stilra-wm`, `.stilra-wm-wrap`).
+pub fn is_wm(name: &str) -> bool {
+    matches!(binary(name), "wm" | "stilra-wm")
+}
+
 /// One scored area.
 pub struct Area {
     pub id: &'static str,
@@ -73,6 +94,24 @@ pub fn weights_line() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wrapped_and_truncated_names_resolve_to_the_binary() {
+        for (name, binary_name) in [
+            (".stilra-wm-wrapped", "stilra-wm"),
+            (".stilra-wm-wrap", "stilra-wm"),
+            (".stilra-files-w", "stilra-files"),
+            (".stilra-panel-wrapp", "stilra-panel"),
+            (".firefox-wrappe", "firefox"),
+            ("stilra-wm", "stilra-wm"),
+            ("stilra-wallpape", "stilra-wallpape"),
+            ("wm", "wm"),
+        ] {
+            assert_eq!(binary(name), binary_name, "{name}");
+        }
+        assert!(is_wm(".stilra-wm-wrap") && is_wm("wm") && is_wm("stilra-wm"));
+        assert!(!is_wm(".stilra-files-w") && !is_wm("stilra-wm2"));
+    }
 
     #[test]
     fn performance_doc_quotes_the_weights_of_the_table() {

@@ -12,6 +12,7 @@ use std::{
     },
 };
 
+pub(super) mod capture;
 mod segment;
 mod status;
 
@@ -120,9 +121,10 @@ fn remove_stale(root: &Path) {
     }
 }
 
-/// Switch to disk-backed recording when `STILRA_PROFILE=1`. Call before the lanes exist.
+/// Switch to disk-backed recording when `STILRA_PROFILE=1` or the settings ask. Call before the
+/// lanes exist.
 pub(super) fn prepare(control_thread: bool) -> bool {
-    if std::env::var("STILRA_PROFILE").as_deref() != Ok("1") {
+    if !capture::wanted() {
         return false;
     }
 

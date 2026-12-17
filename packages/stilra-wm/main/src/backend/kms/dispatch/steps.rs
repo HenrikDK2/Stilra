@@ -98,6 +98,8 @@ impl Session<'_> {
 
     pub(super) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
         let mut batch = [evdev::InputEvent::default(); 32];
+        // opt-switch: owner=lead since=2026-12-17
+        let short_read = stilra_sys::opt!("evdev-short-read");
 
         loop {
             let Some(d) = self.inputs.get_mut(slot).and_then(Option::as_mut) else {
@@ -121,10 +123,25 @@ impl Session<'_> {
                 }
             };
 
+            // A read that did not fill the buffer drained the queue: the level-triggered
+            // poll wakes again for later events, so the read that would only fail is spared.
+            let drained = short_read && count < batch.len();
+
+            if drained {
+                stilra_sys::opt_active!("evdev-short-read");
+            }
+
             // Idle devices report SYN-only or zero-delta batches; they change nothing.
             if !d.keys.dropped() && is_noop(&batch[..count]) {
+                if drained {
+                    return Ok(());
+                }
+
                 continue;
             }
+
+            // The batch is delivered; pointer motion applies in a later coalesced frame.
+            stilra_sys::event::note_work();
 
             let device = self.inputs[slot].as_ref().unwrap();
             let routed = device.routed.is_some();
@@ -137,12 +154,21 @@ impl Session<'_> {
                 }
 
                 self.route_records(slot, &batch[..count], state);
+
+                if drained {
+                    return Ok(());
+                }
+
                 continue;
             }
             for event in &batch[..count] {
                 if self.input_event(slot, event, routed, state)? {
                     return Ok(());
                 }
+            }
+
+            if drained {
+                return Ok(());
             }
         }
     }

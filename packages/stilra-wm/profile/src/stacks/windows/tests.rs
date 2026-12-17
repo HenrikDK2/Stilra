@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn frame_windows_keep_top_twenty_stable_ties_and_endpoint_fallbacks() {
+fn frame_windows_keep_every_frame_stable_ties_and_endpoint_fallbacks() {
     let mut frames: Vec<_> = (0..24)
         .map(|frame| {
             obj! {
@@ -20,7 +20,7 @@ fn frame_windows_keep_top_twenty_stable_ties_and_endpoint_fallbacks() {
     owner.insert("process_start_ticks", 9);
     let windows = frame_windows(&owner, &frames);
     let ids: Vec<_> = windows.iter().map(|row| row["frame_id"].i()).collect();
-    assert_eq!(ids, [1, 0].into_iter().chain(2..20).collect::<Vec<_>>());
+    assert_eq!(ids, [1, 0].into_iter().chain(2..24).collect::<Vec<_>>());
     assert_eq!(
         windows[0],
         obj! {

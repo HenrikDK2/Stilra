@@ -154,7 +154,10 @@ impl<'a> Sampler<'a> {
             processes.push(row);
             let name = stat.get("name").and_then(Value::as_str).unwrap_or("");
 
-            if pid == self.wm_pid || endpoints.contains_key(&pid) || STILRA.contains(&name) {
+            if pid == self.wm_pid
+                || endpoints.contains_key(&pid)
+                || STILRA.contains(&stilra_score::binary(name))
+            {
                 self.sampled_pids.insert(name_of(path));
             }
 

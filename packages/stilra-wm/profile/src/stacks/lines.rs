@@ -4,6 +4,9 @@ use crate::json::Value;
 use crate::perf::splitlines;
 use crate::py::str_of;
 
+/// Windows listed here; stacks.evidence.json keeps every window.
+const WINDOWS_SHOWN: usize = 20;
+
 fn chain(frames: &Value) -> String {
     frames
         .items()
@@ -31,7 +34,7 @@ fn stack_lines(document: &Value) -> Vec<String> {
 
     let summary = &document["summary"];
 
-    for row in summary["windows"].items() {
+    for row in summary["windows"].items().iter().take(WINDOWS_SHOWN) {
         let window = &row["window"];
         let label = format!(
             "{} frame {} input {}",
@@ -59,6 +62,15 @@ fn stack_lines(document: &Value) -> Vec<String> {
                 str_of(&thread["unit"]),
             ));
         }
+    }
+
+    let windows = summary["windows"].items().len();
+
+    if windows > WINDOWS_SHOWN {
+        lines.push(format!(
+            "- {} more windows in stacks.evidence.json",
+            windows - WINDOWS_SHOWN
+        ));
     }
 
     for row in summary["submit_sites"].items().iter().take(20) {

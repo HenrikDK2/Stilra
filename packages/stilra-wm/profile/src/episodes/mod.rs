@@ -97,7 +97,6 @@ pub fn describe(context: &Context, episode: &Episode) -> Dict {
 
     let top: Vec<Value> = commits
         .iter()
-        .take(5)
         .map(|(surface, row)| {
             let mut identity = context.identify(**surface);
             identity.set("commits", row.count);

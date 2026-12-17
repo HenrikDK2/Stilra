@@ -28,6 +28,11 @@ impl LatencyPriority {
 
     /// Allow minimum round-robin priority only when explicitly requested.
     pub fn request_with_realtime(realtime: bool) -> Self {
+        // The compositor drops CAP_SYS_NICE before any D-Bus or rtkit path; never run with it.
+        if stilra_sys::privilege::nice() == stilra_sys::privilege::Nice::Held {
+            return Self::Unchanged;
+        }
+
         if let Ok(mut bus) = Connection::system() {
             let tid = scheduling::thread_id();
 

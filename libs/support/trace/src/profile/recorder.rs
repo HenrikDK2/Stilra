@@ -9,19 +9,25 @@ use std::sync::{
 use std::thread::{self, ThreadId};
 use stilra_sys::time::monotonic_ns;
 
+mod bytes;
 mod lane;
+mod packed;
 mod pending;
+mod request;
 mod session;
 
+use bytes::live_ring_bytes;
+pub(super) use bytes::ring_bytes;
 pub use pending::{Pending, snapshot_deferred, snapshot_since_deferred};
+use request::requested;
+pub use request::{lost_events, start, start_with, started_ns};
 pub use session::{
     link_segments as link_session_segments, set_max_bytes as set_session_max_bytes,
     write_status as write_session_status,
 };
 
 const LANES: usize = 16;
-/// Storage is acquired as events arrive, so an idle ring costs nothing; 128 MiB holds a 10 s
-/// capture at ~130k events/s (about 96 B per `Sample`).
+/// Storage is acquired as events arrive; 128 MiB holds a 10 s capture at ~130k events/s.
 const DEFAULT_RING_MIB: usize = 128;
 /// Processes without a registered control thread (everything but the wm) record far less.
 const OTHER_RING_MIB: usize = 16;
@@ -49,6 +55,7 @@ fn ring_budget() -> usize {
         std::env::var("STILRA_PROFILE_RING_MIB")
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
+            .or(requested().ring_mib)
             .filter(|value| (1..=MAX_RING_MIB).contains(value))
             .unwrap_or_else(|| default_ring_mib(CONTROL_THREAD.get().is_some()))
             * MIB
@@ -86,7 +93,7 @@ impl Drop for SharedProducer {
 
 enum Producer {
     Local {
-        lanes: RefCell<[Lane; 2]>,
+        lanes: Box<RefCell<[Lane; 2]>>,
         thread: usize,
         priority: Priority,
     },
@@ -120,7 +127,7 @@ fn with_local(visit: impl FnOnce(&RefCell<[Lane; 2]>)) {
         assert_eq!(owner, thread::current().id());
         PRODUCER.with(|slot| {
             let producer = slot.get_or_init(|| Producer::Local {
-                lanes: RefCell::new([lane(slots() / 4), lane(slots() / 2)]),
+                lanes: Box::new(RefCell::new([lane(slots() / 4), lane(slots() / 2)])),
                 thread: NEXT_THREAD.fetch_add(1, Relaxed),
                 priority,
             });
@@ -204,7 +211,7 @@ pub fn enabled() -> bool {
 }
 
 /// Start a fresh recording, reserving storage before enabling writers.
-pub fn start() {
+fn begin() {
     let mut control = CONTROL.lock().unwrap();
     control.snapshot = Snapshot::default();
     control.stopped_rings = None;
@@ -245,7 +252,11 @@ pub fn stop() -> Snapshot {
         super::cpu::stop();
         // Preserve the recording's diagnostics before consuming the private lanes.
         control.stopped_rings = Some(live_ring_bytes());
-        control.snapshot = collect(control.started_ns);
+        control.snapshot = if session::capture::scoped() {
+            pending::collect_local(control.started_ns, false).finish_in_memory()
+        } else {
+            collect(control.started_ns)
+        };
         pending::release_rings();
     }
 
@@ -291,30 +302,6 @@ fn visit_lanes(mut visit: impl FnMut(&Lane)) {
         let lane = ring.samples.lock().unwrap();
         visit(&lane);
     }
-}
-
-/// Bytes the lanes may grow to, bytes allocated so far and bytes holding events.
-pub(super) fn ring_bytes() -> (usize, usize, usize) {
-    if !enabled()
-        && let Some(rings) = CONTROL.lock().unwrap().stopped_rings
-    {
-        return rings;
-    }
-
-    live_ring_bytes()
-}
-
-fn live_ring_bytes() -> (usize, usize, usize) {
-    let mut reserved = 0;
-    let mut resident = 0;
-    let mut occupied = 0;
-    visit_lanes(|lane| {
-        reserved += lane.cap * size_of::<Sample>();
-        resident += lane.samples.resident_slots() * size_of::<Sample>();
-        occupied += lane.samples.len() * size_of::<Sample>();
-    });
-
-    (reserved, resident, occupied)
 }
 
 fn collect(started_ns: u64) -> Snapshot {

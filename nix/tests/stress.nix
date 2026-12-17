@@ -1,15 +1,7 @@
-{ pkgs, seed }:
+{ pkgs, seed, vmtest }:
 let
   storePaths = builtins.filter (path: path != "")
     (pkgs.lib.splitString "\n" (builtins.readFile "${seed}/store-paths"));
-  scripts = pkgs.runCommand "stilra-stress-test-scripts" { } ''
-    mkdir -p "$out"
-    cp ${./stress.py} "$out/stress.py"
-    cp ${./stress_command.py} "$out/stress_command.py"
-    cp ${./stress_memory.py} "$out/stress_memory.py"
-    cp ${./stress_timing.py} "$out/stress_timing.py"
-    cp ${./stress_worktree.py} "$out/stress_worktree.py"
-  '';
 in pkgs.testers.nixosTest {
   name = "stilra-stress";
   nodes.machine = { lib, ... }: {
@@ -19,7 +11,7 @@ in pkgs.testers.nixosTest {
       substituters = lib.mkForce [ ];
       flake-registry = "";
     };
-    environment.systemPackages = [ pkgs.git pkgs.python3 ];
+    environment.systemPackages = [ pkgs.git vmtest pkgs.unzip ];
     users.users.stress = { isNormalUser = true; uid = 1000; };
     documentation.man.enable = false;
     virtualisation = {
@@ -51,7 +43,7 @@ in pkgs.testers.nixosTest {
     try:
         output = machine.succeed(
             "runuser -u stress -- env XDG_RUNTIME_DIR=/run/user/1000 "
-            "python3 ${scripts}/stress.py ${seed}", timeout=timedelta(minutes=90)
+            "${vmtest}/bin/stilra-vmtest stress ${seed}", timeout=timedelta(minutes=90)
         )
         print(output)
     finally:

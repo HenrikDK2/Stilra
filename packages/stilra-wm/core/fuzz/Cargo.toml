@@ -1,0 +1,22 @@
+[package]
+name = "wm-core-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+wm-core = { path = ".." }
+
+[[bin]]
+name = "wm_config"
+path = "fuzz_targets/wm_config.rs"
+test = false
+doc = false
+bench = false
+
+# Standalone: the fuzz crate is not a member of the repository workspace.
+[workspace]

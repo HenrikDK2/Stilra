@@ -24,6 +24,8 @@ pub enum Kind {
     Files,
     Terminal,
     Filler(usize),
+    /// A client that redraws on key and pointer input, for the input trace.
+    Echo,
 }
 
 impl Mix {
@@ -171,6 +173,7 @@ impl Launcher {
             ),
             Kind::Terminal => ("foot".into(), Vec::new(), Vec::new()),
             Kind::Filler(index) => filler(&self.bin, index),
+            Kind::Echo => echo(&self.bin),
         };
 
         let mut proc = session.spawn(&program, &args, &env, quiet)?;
@@ -178,7 +181,7 @@ impl Launcher {
         // Drain both streams even if focus never arrives. Only a synthetic client
         // speaks this protocol. Its keyboard enter proves that it has mapped.
         if let Some(mut out) = proc.stdout.take() {
-            let ready = matches!(kind, Kind::Filler(_)).then(|| {
+            let ready = matches!(kind, Kind::Filler(_) | Kind::Echo).then(|| {
                 let (tx, rx) = mpsc::channel();
                 self.pending.push(rx);
                 tx
@@ -211,6 +214,7 @@ pub fn commit_shape(kind: Kind) -> [String; 5] {
         Kind::Firefox => ("firefox", "auto", 1, "page", false),
         Kind::Files => ("files", "auto", 1, "list", false),
         Kind::Terminal => ("foot", "auto", 1, "terminal", false),
+        Kind::Echo => ("echo", "900x700", 1, "terminal", false),
         Kind::Filler(i) => (
             "filler",
             SIZES[i % SIZES.len()],
@@ -231,6 +235,18 @@ pub fn commit_shape(kind: Kind) -> [String; 5] {
         &u8::from(shadow).to_string(),
     ]
     .map(str::to_owned)
+}
+
+/// `wm-bench surface echo`: commits for every key press and pointer motion or button.
+fn echo(bin: &Path) -> (PathBuf, Vec<String>, Vec<(String, String)>) {
+    (
+        bin.join("wm-bench"),
+        ["surface", "echo", "stress"].map(str::to_owned).into(),
+        vec![
+            ("WM_BENCH_SIZE".to_owned(), "900x700".to_owned()),
+            ("WM_BENCH_CONTENT".to_owned(), "terminal".to_owned()),
+        ],
+    )
 }
 
 /// `wm-bench surface` filler `index`: sizes vary, scale-2 buffers on the fractional output.

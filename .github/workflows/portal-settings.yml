@@ -7,7 +7,7 @@ on:
     paths:
       - '.github/workflows/portal-settings.yml'
       - 'tools/scripts/dev/run'
-      - 'tools/scripts/checks/ci-summary.py'
+      - 'tools/dev/src/checks/ci_summary.rs'
       - '.cargo/config.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'

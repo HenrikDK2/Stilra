@@ -23,6 +23,9 @@ const SOCKET: &str = "/run/stilra-display-keeper/keeper.sock";
 const ORIGINAL: &str = "/run/stilra-display-keeper/original";
 const LIMIT: Duration = Duration::from_millis(150);
 const HOLD: Duration = Duration::from_secs(5);
+/// DRM ids stay below 2^31, so the record's mode id carries this spare bit:
+/// the neutral framebuffer holds the greeter's last presented picture.
+const CONTENT: u32 = 1 << 31;
 
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid display handoff")
@@ -91,6 +94,17 @@ impl Scanout {
         }
         Ok(Self { framebuffer, mode })
     }
+
+    fn marked(self, content: bool) -> Self {
+        let mode = self.mode | if content { CONTENT } else { 0 };
+        Self { mode, ..self }
+    }
+
+    /// The scanout to compare with the plane, and the content bit bound to it.
+    fn split(self) -> (Self, bool) {
+        let mode = self.mode & !CONTENT;
+        (Self { mode, ..self }, self.mode & CONTENT != 0)
+    }
 }
 
 /// Bound even a connect stalled on a full Unix socket backlog.
@@ -138,12 +152,13 @@ fn expect(socket: &mut UnixStream, expected: u8) -> io::Result<()> {
 
 impl Held {
     /// Publish only once the neutral frame is ready for the next master.
-    pub(crate) fn confirm(self, id: u32) -> io::Result<()> {
+    /// `content` marks a frame copied from the greeter's own presented picture.
+    pub(crate) fn confirm(self, id: u32, content: bool) -> io::Result<()> {
         let active = Scanout::active(&self.card, self.crtc, self.plane)?;
-        if active.framebuffer != id {
+        if active.framebuffer != id || active.mode & CONTENT != 0 {
             return Err(invalid());
         }
-        acknowledge(self.socket, active)
+        acknowledge(self.socket, active.marked(content))
     }
 }
 
@@ -155,20 +170,24 @@ fn acknowledge(mut socket: UnixStream, active: Scanout) -> io::Result<()> {
 /// Takes over the greeter's rollback obligation for the matching connector.
 /// `retained` reports whether the neutral frame survived; the first commit
 /// keeps the live link either way when the kernel needs no modeset.
-pub(crate) fn inherit(plan: &mut Plan) -> bool {
-    let Ok((original, neutral)) = lookup() else {
-        return false;
-    };
-    if original.apply(plan).is_err() {
-        return false;
-    }
+/// `Some(true)` only when that same frame still shows the greeter's picture.
+pub(crate) fn inherit(plan: &mut Plan) -> Option<bool> {
+    let (original, recorded) = lookup().ok()?;
+    original.apply(plan).ok()?;
+    let (neutral, content) = recorded.split();
     let retained = Scanout::active(&plan.card, plan.crtc, plan.plane).ok() == Some(neutral);
     stilra_log::info!(
         "kms",
         retained = retained,
+        content = content,
         "inherited display rollback settings"
     );
-    true
+    Some(showing(retained, content))
+}
+
+/// The session may skip its black reveal only over the greeter's own picture.
+fn showing(retained: bool, content: bool) -> bool {
+    retained && content
 }
 
 fn lookup() -> io::Result<(Original, Scanout)> {

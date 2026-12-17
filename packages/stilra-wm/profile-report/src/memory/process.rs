@@ -58,17 +58,48 @@ pub struct BeforeCopy {
 impl BeforeCopy {
     pub fn read() -> Self {
         let start = monotonic_ns();
-        let pid = std::process::id();
-        let process_start_ticks = wm_profile_probe::surfaces::owner_start_ticks(pid);
-        let allocator = heap_profile::allocator_stats();
+        let mut before = Self::read_without_rollup();
         let text = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+        before.rollup = ROLLUP.map(|(_, key)| kib(&text, key));
+        before.window = Window::since(start);
+        before
+    }
+
+    /// Identity and allocator totals only; [`BeforeCopy::rollup_from_smaps`] adds the rollup.
+    pub(super) fn read_without_rollup() -> Self {
+        let start = monotonic_ns();
+        let pid = std::process::id();
         Self {
             pid,
-            process_start_ticks,
+            process_start_ticks: wm_profile_probe::surfaces::owner_start_ticks(pid),
+            allocator: heap_profile::allocator_stats(),
             window: Window::since(start),
-            rollup: ROLLUP.map(|(_, key)| kib(&text, key)),
-            allocator,
+            rollup: [None; ROLLUP.len()],
         }
+    }
+
+    /// The rollup as the sum of every mapping in `smaps`, which is what `smaps_rollup` reports
+    /// (per-mapping Pss rounds down, so Pss totals may read up to 1 KiB per mapping lower).
+    /// Saves the second page-table walk; the window becomes the smaps read's.
+    pub(super) fn rollup_from_smaps(&mut self, smaps: &str, window: Window) {
+        let mut sums = [None::<u64>; ROLLUP.len()];
+        for line in smaps.lines() {
+            let Some((key, rest)) = line.split_once(':') else {
+                continue;
+            };
+            let Some(slot) = ROLLUP.iter().position(|(_, name)| *name == key) else {
+                continue;
+            };
+            if let Some(value) = rest
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse::<u64>().ok())
+            {
+                sums[slot] = Some(sums[slot].unwrap_or(0) + value);
+            }
+        }
+        self.rollup = sums;
+        self.window = window;
     }
 
     pub fn write_identity(&self, out: &mut impl Write) -> io::Result<()> {

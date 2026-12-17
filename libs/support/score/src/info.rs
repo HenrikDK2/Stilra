@@ -20,6 +20,14 @@ pub const INFO: &[(&str, &str)] = &[
     ("profiler:vram.samples", "observation count"),
     ("profiler:vram.phases.name", "label"),
     ("profiler:vram.phases.samples", "observation count"),
+    (
+        "profiler:vram.sim.*",
+        "simulated allocation accounting, unscored until confirmed on owner hardware",
+    ),
+    (
+        "profiler:vram.sim.tags.*.*",
+        "simulated allocation accounting per use",
+    ),
     ("profiler:shm_routes.step", "label"),
     ("profiler:shm_routes.errno", "label"),
     ("profiler:shm_routes.width", "buffer shape"),
@@ -30,7 +38,33 @@ pub const INFO: &[(&str, &str)] = &[
     ("profiler:gauges.input_to_photon.*.n", "observation count"),
     ("profiler:gauges.input_to_photon.*.p50_ns", "p99 is scored"),
     ("profiler:gauges.input_to_photon.*.p999_ns", "p99 is scored"),
+    ("profiler:gauges.input_trace.end", "simulated trace label"),
+    (
+        "profiler:gauges.input_trace.simulated",
+        "simulated trace label",
+    ),
+    (
+        "profiler:gauges.input_trace.*.end_to_end.*",
+        "simulated trace; input_to_photon is scored",
+    ),
+    (
+        "profiler:gauges.input_trace.*.stages.*.*",
+        "simulated trace; input_to_photon is scored",
+    ),
     ("profiler:gauges.frame_pacing.frames", "observation count"),
+    ("profiler:gauges.frame_pacing.p50_ns", "p99 is scored"),
+    (
+        "profiler:gauges.simulated_display.frames",
+        "observation count",
+    ),
+    (
+        "profiler:gauges.simulated_display.host_late_frames",
+        "host overran the GPU model",
+    ),
+    (
+        "profiler:gauges.simulated_display.render_start_slack.*",
+        "simulated schedule context",
+    ),
     (
         "profiler:gauges.time_to_interactive.*.n",
         "observation count",

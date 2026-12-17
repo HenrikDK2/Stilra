@@ -17,6 +17,7 @@ pub mod slot;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod toml;
+pub mod zlib;
 
 /// Command failure: the message goes to stderr, the exit code is 1.
 pub type Result<T> = std::result::Result<T, String>;

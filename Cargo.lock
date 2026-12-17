@@ -232,6 +232,7 @@ dependencies = [
  "stilra-icons",
  "stilra-image",
  "stilra-log",
+ "stilra-microbench",
  "stilra-os",
  "stilra-samba-admin",
  "stilra-sys",
@@ -876,6 +877,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-launcher"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-lock"
 version = "0.1.0"
 dependencies = [
@@ -929,6 +934,9 @@ dependencies = [
 [[package]]
 name = "stilra-microbench"
 version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
 
 [[package]]
 name = "stilra-mpris"
@@ -1294,6 +1302,7 @@ dependencies = [
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
+ "stilra-microbench",
  "stilra-os",
  "stilra-sys",
  "stilra-sys-profiling",
@@ -1338,6 +1347,13 @@ name = "stilra-upower"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+]
+
+[[package]]
+name = "stilra-vmtest"
+version = "0.1.0"
+dependencies = [
+ "stilra-tool-common",
 ]
 
 [[package]]
@@ -1426,6 +1442,10 @@ dependencies = [
 
 [[package]]
 name = "stilra-x11"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-zerotier-import"
 version = "0.1.0"
 
 [[package]]
@@ -1735,6 +1755,7 @@ dependencies = [
 name = "wm-profile-report"
 version = "0.1.0"
 dependencies = [
+ "stilra-microbench",
  "stilra-os",
  "stilra-score",
  "stilra-sys",

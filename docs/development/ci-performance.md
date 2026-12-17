@@ -7,10 +7,12 @@ distinguish cold and warm runs.
 Native CI uses `nix develop .#ci` for build tools and private fixtures.
 The default shell adds browsers, terminals, nested compositors and profilers.
 Staging jobs target ten minutes: Agent VM splits desktop, packages,
-tooling, nixchecks, session; DE journeys shard four ways (`de_smoke.py --shard I/N`) compiling once per job.
-Session caches pruned stores early.
-Selected steps use development's mold linker; profiles, features and filters
-remain unchanged. Session tests await Polkit prompt readiness before typing.
+tooling, nixchecks, and a session pipeline; DE journeys shard four ways (`de-smoke --shard I/N`) compiling once per job.
+The session pipeline builds the component closure in four parallel `components` shards
+(flake checks `vmtest-components-a` to `-d`, which must cover every stilra component of the
+driver), ships each as a `file://` NAR (`session-store`) cached under the commit, and the
+`session` job imports them, builds the small driver and runs the KVM session.
+Selected steps use mold; profiles, features, filters stay. Session tests await Polkit prompt readiness before typing.
 
 ## Command measurements
 
@@ -19,7 +21,7 @@ It preserves `.target/logs/timings.tsv` and appends
 `command-metrics.jsonl` with wall time, child CPU time, largest child RSS, CPU
 availability and the Actions revision.
 
-`python3 tools/scripts/checks/ci-summary.py` renders measurements; agent-policy adds non-blocking crate and cache reports.
+`stilra-dev ci-summary` renders measurements; agent-policy adds non-blocking crate and cache reports.
 The `command-costs-*` artifacts preserve measurements and logs, including failures,
 Cargo compilation durations, test counts, ignores, skips and Nix build output.
 

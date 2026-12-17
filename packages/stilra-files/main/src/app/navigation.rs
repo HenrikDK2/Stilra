@@ -18,6 +18,8 @@ use stilra_sys::{
 use super::App;
 
 const BATCH: usize = 512;
+/// Back and forward entries kept per window.
+const HISTORY_LIMIT: usize = 256;
 
 #[derive(Clone, Copy)]
 pub(super) enum Direction {
@@ -105,7 +107,14 @@ impl Navigation {
         }
 
         match pending.direction {
-            Direction::Visit => self.history.visit(pending.path),
+            Direction::Visit => {
+                self.history.visit(pending.path);
+                // opt-switch: owner=lead since=2026-12-17
+                if stilra_sys::opt!("files-history-cap") {
+                    stilra_sys::opt_active!("files-history-cap");
+                    self.history.trim(HISTORY_LIMIT);
+                }
+            }
             Direction::Back => self.history.go_back(),
             Direction::Forward => self.history.go_forward(),
             Direction::Reload => {}

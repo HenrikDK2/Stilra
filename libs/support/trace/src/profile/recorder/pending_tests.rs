@@ -48,7 +48,7 @@ fn stopping_consumes_only_private_storage_and_keeps_wrapped_lane_order() {
     let stopped = take_private(&mut lanes, 5..10);
     assert_eq!(ids(&stopped), [2, 1, 3]);
     assert_eq!(lanes[0].overwritten, 1);
-    assert!(lanes.iter().all(|lane| lane.samples.resident_slots() == 0));
+    assert!(lanes.iter().all(|lane| lane.samples.resident_bytes() == 0));
 }
 
 #[test]
@@ -57,6 +57,7 @@ fn stopped_cutoffs_keep_ties_in_order_and_share_only_untrimmed_storage() {
         _reader: ReadsRings(false),
         state: PendingState::Live {
             unfiltered: 0,
+            frozen: Vec::new(),
             samples: vec![sample(7, 3), sample(2, 1), sample(7, 2), sample(9, 4)],
             started_ns: 1,
             ended_ns: 10,
@@ -127,7 +128,7 @@ fn empty_windows_reserve_only_the_backfill_slot() {
     lanes[0].push(sample(4, 0));
     lanes[0].push(sample(10, 1));
     let mut copied = copy_private(&lanes, &(5..10), false);
-    append_window(&mut copied, &lanes[0].samples, &(5..10));
+    lanes[0].samples.append_window(&mut copied, &(5..10));
     assert!(copied.is_empty());
     assert_eq!(copied.capacity(), 1);
 }

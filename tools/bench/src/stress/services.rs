@@ -234,10 +234,15 @@ pub(super) fn session(
         .any()
         .then(|| Services::buses(options))
         .transpose()?;
-    let buses: Vec<_> = services.iter().flat_map(Services::env).collect();
+    let mut buses: Vec<_> = services.iter().flat_map(Services::env).collect();
+    let mut args = vec!["--size", &options.size];
+    if let Some(display) = &options.display {
+        buses.extend(display.env());
+        args.extend(super::sim_display::ARGS);
+    }
     let mut env = env.to_vec();
     env.extend(buses.iter().map(|(name, value)| (*name, value.as_str())));
-    let session = Session::start(&options.bin, &["--size", &options.size], &env, Some(config))?;
+    let session = Session::start(&options.bin, &args, &env, Some(config))?;
 
     Ok((session, services))
 }

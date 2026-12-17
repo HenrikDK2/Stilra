@@ -141,6 +141,19 @@ impl<'a> Timeline<'a> {
         Self { frames }
     }
 
+    /// Compose start, render-submit end (the headless composite stands in) and whether the
+    /// frame came from the headless or fake-KMS path, for the input trace.
+    pub(super) fn render(&self, frame: u64) -> (Option<u64>, Option<u64>, bool) {
+        let Some(frame) = self.frames.get(&frame) else {
+            return (None, None, false);
+        };
+        (
+            frame.compose.map(|event| event.timestamp_ns),
+            frame.gpu_submit.map(end).or(frame.headless_composited),
+            frame.headless_composited.is_some() || frame.fake_kms,
+        )
+    }
+
     pub(super) fn write(
         &self,
         out: &mut impl Write,

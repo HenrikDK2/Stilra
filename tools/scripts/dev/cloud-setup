@@ -15,7 +15,7 @@
 #            binaries), inside the sandbox because the build path is part of the fingerprints
 #   verdict  just test-crates -p stilra-wm: warms nextest, metadata cache and the wm test binary
 #   nixout   after nixconf (Nix needs the CA): prebuild the journey look and files-runtime outputs into
-#            tools/scripts/dev/nix-out links so `just journey` skips nix evaluation (compositor is a release build: not prebuilt)
+#            stilra-dev nix-out links so `just journey` skips nix evaluation (compositor is a release build: not prebuilt)
 #   nixconf  last: trust the proxy CA for later Nix calls (written after the steps, because
 #            a CA path that does not exist yet breaks Nix at boot)
 # Safe to rerun; inspect the logged per-step timings.
@@ -47,7 +47,7 @@ step() {
 }
 
 nixout() {
-  tools/scripts/dev/dev tools/scripts/dev/nix-out look && tools/scripts/dev/dev tools/scripts/dev/nix-out files-runtime
+  tools/scripts/dev/dev tools/scripts/dev/stilra-dev nix-out look && tools/scripts/dev/dev tools/scripts/dev/stilra-dev nix-out files-runtime
 }
 
 fetch() {

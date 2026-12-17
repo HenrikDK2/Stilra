@@ -56,6 +56,7 @@ impl App {
     pub(super) fn icons_loaded(&mut self, loaded: Loaded) {
         match loaded {
             Loaded::FileSymbols(symbols) => {
+                stilra_app::profiling::phase("startup:symbols-ready");
                 self.services.first_icons.arrived();
                 self.window.shapes.add_file_symbols(symbols);
 

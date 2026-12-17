@@ -39,7 +39,7 @@ let
     "stilra-wm" "stilra-wallpaper" "stilra-portal" "stilra-panel" "stilra-lock" "stilra-osd"
     "stilra-polkit" "stilra-greeter" "stilra-files" "stilra-samba-admin" "stilra-share-guard"
     "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager" "stilra-seek"
-    "stilra-profile" "stilra-notifications-daemon"
+    "stilra-profile" "stilra-notifications-daemon" "stilra-zerotier-import" "stilra-vmtest"
   ];
   # Attributes shared by the dependency layer and every component, so Cargo's
   # fingerprints (profile, flags, toolchain, native inputs) agree and dependency
@@ -224,13 +224,19 @@ let
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.zstd ]}
       # `stilra config check` compiles named keyboard layouts with xkbcli.
       wrapProgram "$out/bin/stilra" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon ]}
+      # The NixOS capability wrapper execs the unwrapped compositor with an AT_SECURE-cleaned
+      # environment: the session passes its PATH and cursor settings, the binary records
+      # its libraries (STILRA_VULKAN_LOADER, STILRA_ZSTD_LIBRARY).
       wrapProgram "$out/bin/stilra-session" \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd pkgs.libnotify ]} \
         --run ${cursorEnvironment} --run ${profileEnvironment} \
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${sessionIcons}"'
     '';
     # Compiled against the revision-independent lock; the stamp swaps in the stamped one.
     compile.STILRA_LOCK_RECOVERY = "${lock.unstamped}/bin/stilra-lock";
+    compile.STILRA_VULKAN_LOADER = "${pkgs.vulkan-loader}/lib/libvulkan.so.1";
+    compile.STILRA_ZSTD_LIBRARY = "${pkgs.zstd.out}/lib/libzstd.so.1";
     relink = [ { from = "${lock.unstamped}"; to = "${lock}"; } ];
   };
 
@@ -350,6 +356,9 @@ let
     }
   ) {};
 
+  # NixOS VM test helpers: journal waits, failure diagnostics, log guard and stress verification.
+  stilra-vmtest = component { pname = "stilra-vmtest"; crates = [ "stilra-vmtest" ]; };
+
   # Root service and Samba connection check for the opt-in sharing module.
   stilra-share-guard = pkgs.lib.makeOverridable ({ samba ? pkgs.samba }:
     let bin = "${pkgs.lib.getBin samba}/bin";
@@ -369,6 +378,12 @@ let
       };
     }
   ) {};
+
+  # Offline ZeroTier member directory importer for the panel module; std only.
+  stilra-zerotier-import = component {
+    pname = "stilra-zerotier-import";
+    crates = [ "stilra-zerotier-import" ];
+  };
 
   screenshot = component { pname = "stilra-screenshot"; crates = [ "stilra-screenshot" ]; };
 
@@ -436,7 +451,6 @@ let
 in {
   inherit rust libraries buildInputs appImageReaders;
   packages = components // {
-    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin stilra-share-guard;
-    default = desktop;
+    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin stilra-share-guard stilra-zerotier-import stilra-vmtest;
   };
 }

@@ -5,7 +5,6 @@ use crate::json::{Dict, Value};
 use crate::{num, obj};
 use std::collections::{BTreeSet, HashMap};
 
-const TOP_SITES: usize = 20;
 const FRAMES_SHOWN: usize = 4;
 
 fn merge_site(
@@ -104,7 +103,6 @@ pub fn heap_sites(heap: &Value, modules: Option<&Value>) -> Option<Value> {
             .partial_cmp(&-right["live_bytes"].f())
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    merged.truncate(TOP_SITES);
     let or = |key: &str, fallback: Value| {
         if heap.has(key) {
             heap[key].clone()

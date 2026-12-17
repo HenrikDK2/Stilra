@@ -1,27 +1,2 @@
 #!/usr/bin/env bash
-# q [-s] CMD...: run CMD, save full output to a log, print a bounded view.
-# Default: all output when short or on failure (exit != 0, error, FAILED, panic),
-# else first 40 + last 40 lines. -s (summary, for background runs): exit code,
-# last 5 lines (last 100 on failure) and the log path. Exit code is CMD's.
-summary=0
-[ "${1:-}" = "-s" ] && { summary=1; shift; }
-[ $# -gt 0 ] || { echo "usage: q [-s] CMD..." >&2; exit 64; }
-log=$(mktemp /tmp/q-XXXXXX.log)
-"$@" >"$log" 2>&1
-rc=$?
-n=$(wc -l <"$log")
-bad=0
-{ [ "$rc" -ne 0 ] || grep -qE 'error|FAILED|panic' "$log"; } && bad=1
-if [ "$summary" = 1 ]; then
-  echo "exit $rc"
-  if [ "$rc" -ne 0 ]; then tail -n 100 "$log"; else tail -n 5 "$log"; fi
-  echo "log: $log"
-elif [ "$bad" = 1 ] || [ "$n" -le 80 ]; then
-  cat "$log"
-  [ "$n" -gt 80 ] && echo "[q: full output shown, log at $log]"
-else
-  head -n 40 "$log"
-  echo "[q: $((n - 80)) lines cut, full log at $log]"
-  tail -n 40 "$log"
-fi
-exit "$rc"
+exec "$(dirname "${BASH_SOURCE[0]}")/stilra-dev" q "$@"

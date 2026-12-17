@@ -46,6 +46,11 @@ fn head(data: &Value, lines: &mut Vec<String>) {
         lines.push(format!("Workload: {}", py::str_of(&capture["workload"])));
     }
 
+    lines.push(
+        "This report shows the top rows of each table. report.json and scores.json hold every entry."
+            .into(),
+    );
+
     if let span @ Value::Dict(_) = &data["session_span"] {
         lines.push(py::str_of(&span["line"]));
         lines.extend(span["lines"].items().iter().map(py::str_of));

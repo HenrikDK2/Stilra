@@ -5,6 +5,17 @@ use crate::json::Value;
 use crate::py::str_of;
 
 const MIB: f64 = 1_048_576.0;
+/// Rows of each list shown here; report.json keeps every row.
+const SHOWN: usize = 20;
+const SOURCES_SHOWN: usize = 12;
+const ARMED_SHOWN: usize = 4;
+
+/// Pointer to the rows of `total` that a list left out.
+fn more(lines: &mut Vec<String>, indent: &str, total: usize, shown: usize) {
+    if total > shown {
+        lines.push(format!("{indent}- {} more in report.json", total - shown));
+    }
+}
 
 fn place(row: &Value) -> String {
     if row["file"].truthy() {
@@ -79,7 +90,7 @@ fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
 
     lines.push(kernel_line(cpu));
 
-    for row in cpu["top"].items() {
+    for row in cpu["top"].items().iter().take(SHOWN) {
         lines.push(format!(
             "  - {} s self · {} total · {} · {}{}",
             str_of(&row["self_cpu_s"]),
@@ -89,10 +100,11 @@ fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
             from(row),
         ));
     }
+    more(lines, "  ", cpu["top"].items().len(), SHOWN);
 
     if !cpu["inclusive"].items().is_empty() {
         lines.push("  - Inclusive stack counts overlap. Each frame counts once per sample.".into());
-        for row in cpu["inclusive"].items() {
+        for row in cpu["inclusive"].items().iter().take(SHOWN) {
             lines.push(format!(
                 "    - {}/{} stacks · {} self · {} · {}",
                 str_of(&row["total_samples"]),
@@ -102,9 +114,10 @@ fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
                 place(row)
             ));
         }
+        more(lines, "    ", cpu["inclusive"].items().len(), SHOWN);
     }
 
-    for source in cpu["by_source"].items() {
+    for source in cpu["by_source"].items().iter().take(SOURCES_SHOWN) {
         lines.push(format!(
             "  - source {}: {} s",
             str_of(&source["source"]),
@@ -120,7 +133,9 @@ fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
                 from(row)
             ));
         }
+        more(lines, "    ", source["top"].items().len(), 5);
     }
+    more(lines, "  ", cpu["by_source"].items().len(), SOURCES_SHOWN);
 }
 
 fn wake_lines(lines: &mut Vec<String>, wake: &Value) {
@@ -130,10 +145,11 @@ fn wake_lines(lines: &mut Vec<String>, wake: &Value) {
         str_of(&wake["pid"])
     ));
 
-    for source in wake["sources"].items() {
+    for source in wake["sources"].items().iter().take(SHOWN) {
         let sites: Vec<String> = source["armed_at"]
             .items()
             .iter()
+            .take(ARMED_SHOWN)
             .map(|site| {
                 format!(
                     "{}:{} ×{} (min {} ms)",
@@ -164,6 +180,7 @@ fn wake_lines(lines: &mut Vec<String>, wake: &Value) {
         ));
         lines.extend(idle_dispatch::markdown(&source["dispatch"]));
     }
+    more(lines, "  ", wake["sources"].items().len(), SHOWN);
 }
 
 /// Report lines of the idle budget; empty without one.

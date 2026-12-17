@@ -180,7 +180,7 @@ fn owner_parser_checks_clock_identity_coverage_and_request_bounds() {
 }
 
 #[test]
-fn top_owner_output_is_bounded_and_reports_omitted_rows() {
+fn owner_output_keeps_every_row() {
     let rows = (0..20)
         .map(|id| {
             let mut row = gauge(id + 10);
@@ -189,10 +189,8 @@ fn top_owner_output_is_bounded_and_reports_omitted_rows() {
         })
         .collect();
     let result = compared(vec![], rows, true);
-    assert_eq!(result["largest_positive_changes"].items().len(), input::TOP);
-    assert_eq!(result["positive_changes_omitted"], Value::Int(12));
-    assert_eq!(result["largest_current_surfaces"].items().len(), input::TOP);
-    assert_eq!(result["current_surface_rows_omitted"], Value::Int(12));
+    assert_eq!(result["largest_positive_changes"].items().len(), 20);
+    assert_eq!(result["largest_current_surfaces"].items().len(), 20);
 }
 
 #[test]

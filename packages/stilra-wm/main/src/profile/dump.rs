@@ -69,10 +69,9 @@ fn dump(
     };
 
     let started_ns = stilra_sys::time::monotonic_ns();
-    let gauges = memory::sample(state);
-    let before_copy = memory::BeforeCopy::read();
-    // Bracket kernel observations before any trace copy; they are sequential reads.
-    let maps = memory::ProcessMaps::read();
+    // Kernel observations before any trace copy: here, or the worker's first job.
+    let writer = offload::Writer::start()?;
+    let (gauges, kernel) = memory::observe_queued(&writer, || memory::sample(state));
     remember_live_app_ids(state);
 
     // Loop thread: copy only what lives here (private lanes, `State` fields, app ids).
@@ -90,7 +89,6 @@ fn dump(
 
     // Small renders that need `State` stay on the loop thread, with blocking yields so a
     // realtime budget is never exhausted; everything proportional to the ring runs on the worker.
-    let writer = offload::Writer::start()?;
     writer.rendered(directory.join("session.json"), |out| {
         session::metadata(out, state, &pending)
     })?;
@@ -111,12 +109,15 @@ fn dump(
     });
     let snapshot = Arc::clone(&shared);
     writer.file(directory.join("memory.snapshot.json"), move |out| {
+        let (before_copy, maps) = kernel
+            .get()
+            .ok_or_else(|| io::Error::other("no kernel reads"))?;
         evidence::memory_snapshot(
             out,
             snapshot.get(),
-            &maps,
+            maps,
             gauges,
-            &before_copy,
+            before_copy,
             &client_types,
         )
     });
@@ -130,26 +131,7 @@ fn dump(
         profile::write_session_status(out)
     });
 
-    // `STILRA_PROFILE=1`: segments already on disk travel in the dump (hard links) so the zip
-    // holds the whole session even where the trace above covers only the newest samples.
-    if cutoff.is_none_or(|from| from == 0) {
-        let target = directory.clone();
-        writer.job(move || profile::link_session_segments(&target).map(drop));
-    }
-
-    // The sampler ring (last 30 s) with its per-tick cost. A timed record's collector owns
-    // `samples.jsonl` (created before the dump, still open): keep its rows untouched and write
-    // ours next to it.
-    let from = cutoff.unwrap_or(0);
-
-    let name = if cutoff.is_none() && directory.join("samples.jsonl").exists() {
-        "profiler.samples.jsonl"
-    } else {
-        "samples.jsonl"
-    };
-    writer.file(directory.join(name), move |out| {
-        profile::resources::export(out, from)
-    });
+    queue_recordings(&writer, &directory, cutoff);
 
     // The dump's loop block up to queueing the worker; also in this capture as `dump-block`.
     let block_ns = stilra_sys::time::monotonic_ns().saturating_sub(started_ns);
@@ -180,6 +162,31 @@ fn dump(
     });
 
     Ok(directory)
+}
+
+/// Session segments and the sampler ring, written by the worker.
+fn queue_recordings(writer: &offload::Writer, directory: &Path, cutoff: Option<u64>) {
+    // Spilled segments already on disk travel in the dump (hard links) so the zip holds the whole
+    // recording even where the trace above covers only the newest samples. A cutoff inside the
+    // recording asks for a shorter window and takes none.
+    if cutoff.is_none_or(|from| from <= profile::started_ns()) {
+        let target = directory.to_owned();
+        writer.job(move || profile::link_session_segments(&target).map(drop));
+    }
+
+    // The sampler ring (last 30 s) with its per-tick cost. A timed record's collector owns
+    // `samples.jsonl` (created before the dump, still open): keep its rows untouched and write
+    // ours next to it.
+    let from = cutoff.unwrap_or(0);
+
+    let name = if cutoff.is_none() && directory.join("samples.jsonl").exists() {
+        "profiler.samples.jsonl"
+    } else {
+        "samples.jsonl"
+    };
+    writer.file(directory.join(name), move |out| {
+        profile::resources::export(out, from)
+    });
 }
 
 /// Output ids and names, copied on the loop thread so the render needs no `State`.

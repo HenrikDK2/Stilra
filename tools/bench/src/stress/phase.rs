@@ -259,6 +259,7 @@ pub(super) fn report(
         Err(_) => &[],
     };
     let mut rows = diagnostics(&kept, phases, events);
+    rows.extend(super::sim_display::summary(&kept));
     if missing > 0 {
         rows.push(format!(
             "WARNING: {missing} planned windows unconfirmed by the panel at startup."

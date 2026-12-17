@@ -220,7 +220,7 @@ pub(super) fn run(options: &Options) -> Result<Duration> {
     };
     let bin = &options.bin;
     let count = outputs.to_string();
-    let extra = [
+    let mut extra = vec![
         "--size",
         &options.size,
         "--renderer",
@@ -228,6 +228,11 @@ pub(super) fn run(options: &Options) -> Result<Duration> {
         "--outputs",
         &count,
     ];
+    let display = options.display.as_ref().map(|display| display.env());
+    if let Some(sim) = &display {
+        extra.extend(super::sim_display::ARGS);
+        env.extend(sim.iter().map(|(name, value)| (*name, value.as_str())));
+    }
     let mut session = Session::start(bin, &extra, &env, Some(&config))?;
     let pid = session.wm_pid;
     let mut input = Input::start(&mut session, bin, &options.size, scale)?;

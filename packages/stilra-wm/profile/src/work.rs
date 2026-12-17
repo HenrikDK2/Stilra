@@ -1,4 +1,5 @@
 //! Aggregate retained observations as the merge streams them, without another event list.
+mod gpu_sim;
 mod pixels;
 mod services;
 mod shm;
@@ -70,6 +71,7 @@ impl Costs {
                     arg("arg1"),
                 );
             }
+            "gpu-sim" | "gpu-sim-data" | "gpu-sim-cost" => self.gpu_sim(event, name),
             "scene-cover" => {
                 self.add(event, "visibility", "damaged", "px", arg("arg0"));
                 self.add(
@@ -169,12 +171,13 @@ pub fn markdown(data: &Value) -> Vec<String> {
     let mut lines = vec![
         String::new(),
         "## Work by path".into(),
-        "Retained observations only. Missing paths are unobserved. Areas count repeated draws. Wall time includes waits. See work_costs in report.json for all paths and peak timestamps.".into(),
+        "Retained observations only. Missing paths are unobserved. Areas count repeated draws. gpu sim rows are simulated (lavapipe), unconfirmed on owner hardware. Wall time includes waits. See work_costs in report.json for all paths and peak timestamps.".into(),
     ];
     for group in [
         "startup",
         "visibility",
         "scene",
+        "gpu sim",
         "HDR",
         "scaling",
         "texture",

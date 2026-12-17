@@ -88,3 +88,7 @@ harness = false
 [[bench]]
 name = "release"
 harness = false
+
+[[bench]]
+name = "upload"
+harness = false

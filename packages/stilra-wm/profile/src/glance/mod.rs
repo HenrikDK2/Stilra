@@ -125,7 +125,7 @@ fn process_cpu(context: &Context, begin: i64, end: i64) -> Value {
     // perf-ok: stable order matters (ties keep input order)
     rows.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
-    Value::List(rows.into_iter().take(6).map(|row| row.1).collect())
+    Value::List(rows.into_iter().map(|row| row.1).collect())
 }
 
 fn first_max<'a>(rows: impl Iterator<Item = &'a Dict>) -> Option<&'a Dict> {

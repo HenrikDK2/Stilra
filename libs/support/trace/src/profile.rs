@@ -6,9 +6,11 @@ mod control;
 pub mod cpu;
 mod exit;
 mod heap;
+mod modules;
 pub mod opt_switches;
 mod recorder;
 pub mod resources;
+mod settings;
 mod startup;
 mod wakeups;
 
@@ -17,6 +19,7 @@ pub use cpu::{
     Stats as CpuStats, kernel_samples as cpu_kernel_samples, stats as cpu_stats,
     write_samples as write_cpu_samples,
 };
+pub use modules::{Mapping, elf_build_id, write_build_ids, write_modules};
 pub use wakeups::write_wakeups;
 
 /// Record reserved and occupied ring storage on the profile control thread.
@@ -66,10 +69,11 @@ pub use control::{Endpoint, Replier, forward_components};
 pub use exit::{FlushOnExit, flush_on_exit};
 pub use heap::{start_from_environment as start_heap_sampler, write_sites as write_heap_sites};
 pub use recorder::{
-    Pending, Snapshot, enabled, link_session_segments, register_control_thread,
+    Pending, Snapshot, enabled, link_session_segments, lost_events, register_control_thread,
     set_session_max_bytes, snapshot, snapshot_deferred, snapshot_since, snapshot_since_deferred,
-    start, stop, write_session_status,
+    start, start_with, started_ns, stop, write_session_status,
 };
+pub use settings::Settings;
 
 /// One timed observation. Instant events carry up to four numeric arguments.
 ///

@@ -19,7 +19,9 @@ Start from a local TTY:
 stilra-session
 ```
 
-The [NixOS module](nix.md#nixos) adds **Stilra** to your display manager.
+The [NixOS module](nix.md#nixos) adds **Stilra** to your display manager, and a
+`stilra-wm` wrapper with `CAP_SYS_NICE` for a
+[high-priority GPU queue](cli.md#renderer-selection-and-recovery), runnable by `users` only; the greeter never uses it. The [session VM test](../../nix/tests/session.nix) checks it never opens user Vulkan loader or Mesa files.
 [Home Manager](nix.md#home-manager) manages personal settings and components.
 
 ## Before login

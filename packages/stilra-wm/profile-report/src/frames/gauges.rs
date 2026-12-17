@@ -1,8 +1,13 @@
 //! Owner gauges for `profiler.json`: input-to-photon per device type, frame pacing, time to
 //! interactive and session transitions. Built from the same samples as `frames.jsonl`.
+mod sim;
 mod spans;
 #[cfg(test)]
 mod tests;
+mod trace;
+
+pub(super) use trace::Observation;
+pub use trace::STAGES as INPUT_STAGES;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -61,6 +66,8 @@ pub struct Gauges {
     judder: u64,
     outputs: HashMap<u64, Last>,
     spans: BTreeMap<&'static str, Vec<u64>>,
+    trace: trace::Trace,
+    sim: sim::Sim,
 }
 
 /// An output's previous present, for the next interval.
@@ -163,6 +170,11 @@ impl Gauges {
         }
     }
 
+    /// Traces one answered input through the compositor's stages.
+    pub(super) fn trace(&mut self, one: &Observation) {
+        self.trace.observe(one);
+    }
+
     /// Adds what needs no frame row: unlinked device types and the spans.
     pub(super) fn finish(&mut self, samples: &[Sample], app_ids: &BTreeMap<u64, String>) {
         let mut presents: Vec<u64> = samples
@@ -187,6 +199,7 @@ impl Gauges {
         }
 
         self.spans = spans::resolve(samples, &presents, app_ids);
+        self.sim = sim::Sim::resolve(samples);
     }
 
     pub fn input_latencies(&self, device: Device) -> &[u64] {
@@ -203,6 +216,11 @@ impl Gauges {
 
     pub fn judder(&self) -> u64 {
         self.judder
+    }
+
+    /// Frames the simulated display's GPU model timed; zero on a real display.
+    pub fn simulated_frames(&self) -> usize {
+        self.sim.frames()
     }
 
     pub fn frame_time(&self, fraction: f64) -> Option<u64> {
@@ -225,14 +243,16 @@ impl Gauges {
         sorted.sort_unstable();
         write!(
             out,
-            r#"}},"frame_pacing":{{"frames":{},"missed_vblanks":{},"judder":{},"p99_ns":"#,
+            r#"}},"frame_pacing":{{"frames":{},"missed_vblanks":{},"judder":{}"#,
             sorted.len(),
             self.missed,
             self.judder
         )?;
-        optional(out, percentile(&sorted, 0.99))?;
-        out.write_all(br#","p999_ns":"#)?;
-        optional(out, percentile(&sorted, 0.999))?;
+        for (key, fraction) in [("p50_ns", 0.5), ("p99_ns", 0.99), ("p999_ns", 0.999)] {
+            write!(out, ",\"{key}\":")?;
+            optional(out, percentile(&sorted, fraction))?;
+        }
+        self.sim.write(out)?;
 
         for (key, names) in [
             ("time_to_interactive", INTERACTIVE),
@@ -247,7 +267,9 @@ impl Gauges {
             }
         }
 
-        out.write_all(b"}}")
+        out.write_all(b"}")?;
+        self.trace.write(out)?;
+        out.write_all(b"}")
     }
 }
 

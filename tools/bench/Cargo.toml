@@ -21,3 +21,19 @@ workspace = true
 [[bin]]
 name = "stilra-bench"
 path = "src/main.rs"
+
+# Test stand-ins for external tools; used only through CARGO_BIN_EXE_* by tests/stress_ref.
+[[bin]]
+name = "bench-fixture-nix"
+path = "tests/fixtures/fake_nix.rs"
+test = false
+
+[[bin]]
+name = "bench-fixture-just"
+path = "tests/fixtures/fake_just.rs"
+test = false
+
+[[bin]]
+name = "bench-fixture-fail-archive"
+path = "tests/fixtures/fail_archive.rs"
+test = false

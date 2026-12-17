@@ -1,3 +1,7 @@
+mod neutral;
+
+pub(super) use neutral::Record;
+
 use super::dumb_gauge::DumbGauge;
 use super::{Pixels, Plan, plan::Result};
 use crate::{
@@ -51,24 +55,10 @@ pub(super) struct Buffer {
     format: u32,
     bounds: Rect,
     pub(super) damage: Damage,
+    neutral: Record,
 }
 
 impl Buffer {
-    /// Never reuse a greeter allocation. Clear padding and any page tail too.
-    pub(super) fn black(plan: &Plan) -> Result<OwnedFramebuffer> {
-        let format = plan
-            .color
-            .hdr
-            .as_ref()
-            .map_or(super::plan::FORMAT, |hdr| hdr.format);
-        let mut live = Self::new(plan, format)?.live.take().expect("eager buffer");
-        let Pixels::Scanout { map, .. } = &mut live.target else {
-            unreachable!()
-        };
-        map.bytes_mut().fill(0);
-        Ok(live.fb)
-    }
-
     pub(super) fn new(plan: &Plan, format: u32) -> Result<Self> {
         let mut buffer = Self::empty(plan, format);
         buffer.ensure(plan)?;
@@ -97,6 +87,7 @@ impl Buffer {
             format,
             bounds: Rect::new(0, 0, w, h),
             damage: Damage::new(w, h),
+            neutral: Record::default(),
         }
     }
 
@@ -111,6 +102,7 @@ impl Buffer {
         if self.live.take().is_some() {
             self.damage.add(self.bounds);
         }
+        self.neutral = Record::default();
     }
 
     /// Allocates the buffer when released, damaged whole.
@@ -167,7 +159,12 @@ impl Buffer {
 
     /// Copies this buffer's damage from the Vulkan frame's mirror (`State::gpu_compose_dumb`
     /// composed it, cursor and indicator included); returns the pixels copied.
-    pub(super) fn paint_mirror(&mut self, gpu: &crate::gpu::Renderer) -> Result<u64> {
+    pub(super) fn paint_mirror(
+        &mut self,
+        gpu: &crate::gpu::Renderer,
+        overlays: bool,
+    ) -> Result<u64> {
+        let base = self.neutral.begin(self.covered());
         let (live, damage) = (self.live.as_mut().expect("ensured"), &mut self.damage);
         live.gauge.painted();
         let Pixels::Scanout { map, .. } = &mut live.target else {
@@ -182,6 +179,7 @@ impl Buffer {
 
         let copied = gpu.core.copy_mirror(&mut target, damage.iter())?;
         damage.clear();
+        self.neutral.end(base, true, overlays);
 
         Ok(copied)
     }
@@ -203,7 +201,7 @@ impl Buffer {
     /// clears it otherwise). A GPU dma-buf has no CPU view: the buffer keeps its old
     /// pixels for this frame, and the next frame composes the surface once the Vulkan
     /// import lands (`State::restore_lease`).
-    fn copy_dmabuf(&mut self, frame: &DirectPresent) {
+    fn copy_dmabuf(&mut self, frame: &DirectPresent) -> bool {
         let Self { live, damage, .. } = self;
         let live = live.as_mut().expect("ensured");
         let pitch = live.pitch;
@@ -212,7 +210,7 @@ impl Buffer {
         };
 
         let Some(source) = frame.source() else {
-            return;
+            return damage.is_empty();
         };
 
         let bytes = map.bytes_mut();
@@ -224,20 +222,21 @@ impl Buffer {
 
             if !source.copy_rows(origin, &mut bytes[start..], pitch, width, r.h as usize) {
                 frame.fault();
-                break;
+                return false;
             }
         }
+        true
     }
 
-    fn copy_shm(&mut self, frame: &DirectPresent) {
+    fn copy_shm(&mut self, frame: &DirectPresent) -> bool {
         if self.damage.is_empty() {
-            return;
+            return true;
         }
 
         let buffer = frame.shm();
         let Ok(source) = buffer.read_mapping() else {
             frame.fault();
-            return;
+            return false;
         };
         let Self { live, damage, .. } = self;
         let live = live.as_mut().expect("ensured");
@@ -262,9 +261,10 @@ impl Buffer {
                 rows,
             ) {
                 frame.fault();
-                break;
+                return false;
             }
         }
+        true
     }
 
     /// Copies the presented client buffer in, then draws the veil, share indicator and
@@ -275,11 +275,15 @@ impl Buffer {
             return Err("a dumb buffer copies only a presented client buffer".into());
         };
 
-        if !frame.is_shm() {
-            self.copy_dmabuf(frame);
+        let base = self.neutral.begin(self.covered());
+        let complete = if !frame.is_shm() {
+            self.copy_dmabuf(frame)
         } else {
-            self.copy_shm(frame);
-        }
+            self.copy_shm(frame)
+        };
+        let indicator = !s.capture.indicator.strips.is_empty();
+        self.neutral
+            .end(base, complete, indicator || cursor.is_some());
 
         if s.veil_active() {
             self.shade(s);

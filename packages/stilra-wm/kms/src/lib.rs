@@ -2,13 +2,15 @@
 //! (HDR signalling, VRR, rotation, gamma/CTM encoding, dry-run reports), the device-free
 //! plane planner ([`planes`]), plane caps and atomic plane requests with TEST_ONLY
 //! validation ([`scanout`]), GPU scanout target bookkeeping ([`gpu_target`]), vblank
-//! timing ([`timing`]) and the per-monitor state file ([`persist`]). No `wm` types and no
+//! timing ([`timing`]), the simulated display's GPU time ([`gpu_model`]) and the per-monitor
+//! state file ([`persist`]). No `wm` types and no
 //! `State`: the root's KMS session (`wm::backend::kms::Session`) drives these with plain
 //! data and keeps the State glue (frame submission, presentation callbacks, cursor,
 //! input devices, hotplug).
 
 #![forbid(unsafe_code)]
 
+pub mod gpu_model;
 pub mod gpu_target;
 pub mod persist;
 pub mod phase;

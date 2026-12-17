@@ -4,7 +4,7 @@
 
 ## Host tools
 
-`stilra-dev`, `stilra-bench` and `stilra-launch` execute Cargo's selected artifact, including custom targets. Nonempty `STILRA_*_BIN` overrides bypass preparation. `just check-docs` and `just agent-context` always validate, ignoring overrides.
+`stilra-dev`, `stilra-bench` and `stilra-launch` execute Cargo's selected artifact, including custom targets. Nonempty `STILRA_*_BIN` overrides bypass preparation. The validator is the std-only [launcher](../../tools/launcher) crate: `tools/scripts/dev/lib/launcher` compiles it with plain `rustc` into `~/.cache/stilra-launcher` (or `$XDG_CACHE_HOME`), keyed by the SHA-256 of its sources. `just check-docs` and `just agent-context` always validate, ignoring overrides.
 
 Validation records worktree, inputs, compiler contents and executable identity. Warm runs scan the inventory once, locked. Only supported pinned graphs and configurations skip Cargo. Unsupported compiler or dependency reuse stops validation. Rebuild only untrusted development artifacts, preserving releases.
 

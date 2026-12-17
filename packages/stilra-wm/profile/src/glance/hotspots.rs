@@ -39,7 +39,6 @@ impl Cost {
 fn ranked(mut rows: Vec<Value>) -> Vec<Value> {
     // perf-ok: stable order matters (ties keep input order)
     rows.sort_by_key(|row| std::cmp::Reverse(row["self_ns"].as_i128()));
-    rows.truncate(8);
     rows
 }
 
@@ -77,7 +76,6 @@ fn window(context: &Context, start: i64, end: i64) -> Value {
     owners.sort_by_key(|(_, cost)| std::cmp::Reverse(cost.total));
     let surfaces: Vec<_> = owners
         .into_iter()
-        .take(8)
         .map(|((name, id), cost)| {
             let mut row = cost.row(name);
             row.set("owner", context.identify(id));

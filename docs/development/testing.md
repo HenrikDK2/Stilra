@@ -1,8 +1,8 @@
 # Testing
 
-- `just test-crates -p PACKAGE -- TEST_NAME`: package tests/journeys.
-- `just journey [CASE]`: session tests.
-- `just journey --full`: extended cases.
+- `just test-crates -p PACKAGE -- TEST_NAME`: tests/journeys.
+- `just journey [CASE]`: session tests; `--full`: extended.
+- `just tool journey-skips LOG`: skips.
 - `just vm-test`: session integration.
 
 ## Journeys
@@ -12,14 +12,15 @@ Write `tests/journey_*.rs` ([launcher](../../packages/stilra-launcher/main/tests
 - Prefer extending journeys; new ones need a different app, boot mode, fixture or clearer failure.
 - Merge same-app, same-setup journeys, keeping every assertion, risk, doc and path.
 - Wait for a click's focus and a window's map before acting.
-- Booted journeys and `just session` screenshots use the default config and standard wallpaper ([config](../../tools/fixtures/standard-config)); cases add only functional settings.
+- Booted journeys and `just session` screenshots use the default config and standard wallpaper ([config](../../tools/fixtures/standard-config)); cases add functional settings only.
 - Use [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs); never copy them.
 
-Run only in the sandbox: `just test-crates -p CRATE -- NAME`, or `tools/scripts/dev/sandbox env cargo nextest run --cargo-profile flow --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. Plain `cargo test` collides on `XDG_RUNTIME_DIR`.
+Sandbox only: `just test-crates -p CRATE -- NAME`, or `tools/scripts/dev/sandbox env cargo nextest run --cargo-profile flow --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. `cargo test` collides on `XDG_RUNTIME_DIR`.
 
-- The sandbox clears its environment; pass extra variables as `env` arguments. The sandbox provides `/etc/stilra/headless-fixtures` for fixture variables.
+- The sandbox clears its environment; pass extra variables as `env` arguments, or read `/etc/stilra/headless-fixtures`.
 - Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'`, `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`.
 - Scratch paths: `$TMPDIR`, never `/tmp`.
+- Launch tool fixtures are Rust ([helpers](../../tools/launch/tests/launch_case/mod.rs)).
 - Mesa shader cache: `<target>/journey-cache/mesa`; `STILRA_JOURNEY_COLD_CACHE=1` disables it.
 
 ## Harness
@@ -30,11 +31,11 @@ Virtual time advances and `frame()` samples once app trees idle; `frame_unsettle
 
 ## Stand-ins
 
-Test-only fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm release`.
+Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`.
 
 ## VM
 
-KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching under `vmtest`. Log: `.target/logs/vm-test.log`. The [stress VM](../../nix/tests/stress.nix) checks main, HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes: scene identity, client destruction, memory, ZIP contents, timings.
+KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching under `vmtest` with Rust `stilra-vmtest` helpers. Log: `.target/logs/vm-test.log`. The [stress VM](../../nix/tests/stress.nix) checks main, HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes: scene identity, client destruction, memory, ZIP contents, timings.
 
 ## Hardware
 

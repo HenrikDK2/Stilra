@@ -114,6 +114,10 @@ pub fn markdown(rows: &Value) -> Vec<String> {
                 lines.push(format!("    - Example callers · {}", callers.join(" ← ")));
             }
         }
+        let more = heap["top"].items().len().saturating_sub(TOP_SITES);
+        if more > 0 {
+            lines.push(format!("  - {more} more heap sites in report.json."));
+        }
     }
 
     lines

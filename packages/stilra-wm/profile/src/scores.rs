@@ -58,7 +58,7 @@ fn processes(gauges: &Value, out: &mut Vec<Entry>) {
 
     for section in ["all", "idle"] {
         for row in gauges[section]["processes"].items() {
-            let wm = row["name"].s() == "stilra-wm";
+            let wm = stilra_score::is_wm(row["name"].s());
             let role = if wm { "wm" } else { "other" };
             label.clear();
             let _ = write!(label, "{} ({})", row["name"].s(), row["pid"].i());
@@ -93,7 +93,7 @@ pub fn entries(data: &Value) -> Vec<Entry> {
     let rss = gauges["all"]["processes"]
         .items()
         .iter()
-        .find(|row| row["name"].s() == "stilra-wm")
+        .find(|row| stilra_score::is_wm(row["name"].s()))
         .map(|row| row["rss_kib"].f() / RSS_MIB);
     walk(
         "profiler:",

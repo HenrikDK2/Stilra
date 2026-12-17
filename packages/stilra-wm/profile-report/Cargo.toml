@@ -14,7 +14,12 @@ stilra-trace.workspace = true
 wm-profile-probe = { workspace = true }
 
 [dev-dependencies]
+stilra-microbench = { workspace = true, features = ["switches"] }
 stilra-score = { workspace = true }
+
+[[bench]]
+name = "dump_reads"
+harness = false
 
 [lib]
 doctest = false

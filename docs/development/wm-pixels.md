@@ -8,7 +8,7 @@ In each `comparisons/run-*/<case>/`, compare `expected.png` and `actual.png`. Ma
 
 The [scenes](../../packages/stilra-wm/main/src/render/gpu/propagation/tests/pixels.rs) use fixed geometry and synthetic content. CPU references check overlap, clipping and exposed colors. At 1.15× scale, window glass follows wallpaper changes behind an opaque app while ignoring its changing white capsule. Switching to live blur reveals the capsule. Gaps between blurred segments keep sharp edges. The others compare retained frames against fresh renders after damage, blur, visibility, outline, animation or stacking changes. A deliberately omitted invalidation must produce a difference.
 
-For new scenarios, supply an independent expected result where possible, prove a visible change, call `assert_pixels` and register the case and dimensions in the [runner](../../tools/scripts/checks/wm-pixels.py). Never regenerate expectations from the candidate. Keep exact comparisons and review intended visual changes with the owner. Shared rendering defects can affect both GPU passes. These checks cannot establish physical display behavior.
+For new scenarios, supply an independent expected result where possible, prove a visible change, call `assert_pixels` and register the case and dimensions in the [runner](../../tools/dev/src/checks/wm_pixels/mod.rs). Never regenerate expectations from the candidate. Keep exact comparisons and review intended visual changes with the owner. Shared rendering defects can affect both GPU passes. These checks cannot establish physical display behavior.
 
 ## Reproduce
 
@@ -18,5 +18,5 @@ CI uses `nix develop .#ci` for both the comparisons and the full WM library test
 icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
 export VK_DRIVER_FILES="${icds[0]}" VK_LOADER_LAYERS_DISABLE='*'
 export LP_NUM_THREADS=1
-python3 tools/scripts/checks/wm-pixels.py "$(mktemp -d)"
+tools/scripts/dev/stilra-dev wm-pixels "$(mktemp -d)"
 ```

@@ -196,11 +196,14 @@ impl<'a> Session<'a> {
     }
 
     /// A matched greeter handoff passes on the console's saved connector values:
-    /// restore them even if the desktop fails before presenting.
-    pub(crate) fn inherit_link(&mut self) {
-        if crate::keeper::inherit(&mut self.plan) {
+    /// restore them even if the desktop fails before presenting. `true` when the
+    /// greeter's own last frame is still on this output.
+    pub(crate) fn inherit_link(&mut self) -> bool {
+        let content = crate::keeper::inherit(&mut self.plan);
+        if content.is_some() {
             self.restore_color = restore::ColorRestore::inherited();
         }
+        content == Some(true) && handoff::copy_enabled()
     }
 
     fn restore_output(&mut self) -> io::Result<()> {

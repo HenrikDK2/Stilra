@@ -1,24 +1,6 @@
 { pkgs, packages, module }:
 let
-  # Read past records and then follow new ones without a polling race.
-  journalEvent = pkgs.writeScript "wait-journal-event" ''
-    #!${pkgs.python3}/bin/python3
-    import re
-    import subprocess
-    import sys
-
-    pattern, *filters = sys.argv[1:]
-    reader = subprocess.Popen(
-        ["journalctl", "--boot", "--follow", "--lines=all", "--output=cat", *filters],
-        stdout=subprocess.PIPE, text=True,
-    )
-    try:
-        if not any(re.search(pattern, line) for line in reader.stdout):
-            raise SystemExit("journal ended before " + pattern)
-    finally:
-        reader.terminate()
-        reader.wait()
-  '';
+  vmtest = "${packages.stilra-vmtest}/bin/stilra-vmtest";
   alternate = pkgs.writeTextFile {
     name = "weston-test-session";
     destination = "/share/wayland-sessions/test-weston.desktop";
@@ -64,13 +46,6 @@ let
   '';
 in pkgs.testers.nixosTest {
   name = "stilra-session";
-  extraPythonPackages = python: [
-    (python.toPythonModule (pkgs.runCommand "journey-log-guard" { } ''
-      install -Dm644 ${./log_guard.py} "$out/${python.python.sitePackages}/log_guard.py"
-      install -Dm644 ${./directory_events.py} "$out/${python.python.sitePackages}/directory_events.py"
-      install -Dm644 ${./session_diagnostics.py} "$out/${python.python.sitePackages}/session_diagnostics.py"
-    ''))
-  ];
   nodes.machine = { config, lib, ... }: {
     imports = [ module ];
     nixpkgs.overlays = [ (_: _: { stilraPackages = packages; }) ];
@@ -115,22 +90,81 @@ in pkgs.testers.nixosTest {
   };
 
   testScript = ''
+    import json
     import os
+    import queue
     import re
     import shlex
+    import signal
+    import subprocess
+    import threading
     from datetime import timedelta
-    from directory_events import CREATE, MODIFY, DirectoryEvents
-    from log_guard import LogGuard
-    from session_diagnostics import wait_for_event
+
+    class LogGuard:
+        """Interrupt a blocked interaction when a private desktop log reports a problem.
+
+        The scanning runs in `stilra-vmtest log-guard`; a failure it reports interrupts the
+        driver with SIGUSR1, and `begin` and the end of the `with` block report their own.
+        """
+
+        def __init__(self, *directories):
+            self.directories = directories
+            self.replies = queue.Queue()
+            self.failure = None
+
+        def __enter__(self):
+            self.process = subprocess.Popen(
+                ["${vmtest}", "log-guard", *map(str, self.directories)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            )
+            self.previous = signal.signal(signal.SIGUSR1, self.interrupt)
+            threading.Thread(target=self.read, daemon=True).start()
+            return self
+
+        def interrupt(self, *_):
+            raise RuntimeError(self.failure)
+
+        def read(self):
+            for line in self.process.stdout:
+                kind, _, text = line.rstrip("\n").partition(" ")
+                if kind == "fail":
+                    self.failure = text
+                    os.kill(os.getpid(), signal.SIGUSR1)
+                else:
+                    self.replies.put((kind, text))
+            self.replies.put(("eof", "log guard exited"))
+
+        def request(self, line):
+            self.process.stdin.write(line + "\n")
+            self.process.stdin.flush()
+            kind, text = self.replies.get()
+            if kind != "ok":
+                raise RuntimeError(text)
+
+        def begin(self, name, rules=()):
+            """Rules are (category, full message regex, reason or bug reference[, "Error"]).
+
+            Rules excuse warnings; an error is excused only when its rule names "Error".
+            """
+            self.request("begin " + json.dumps({"name": name, "rules": [list(rule) for rule in rules]}))
+
+        def __exit__(self, *exc):
+            try:
+                self.request("stop " + ("clean" if exc[0] is None else "abort"))
+            finally:
+                self.process.stdin.close()
+                self.process.wait()
+                signal.signal(signal.SIGUSR1, self.previous)
 
     def event(pattern, *filters):
         if not any("=" in item and not item.startswith("--") for item in filters):
             filters += ("SYSLOG_IDENTIFIER=stilra-session",)
 
-        wait_for_event(
-            machine, pattern, filters, "${journalEvent}",
-            ("${pkgs.python3}/bin/python3", "${./session_diagnostics.py}"),
+        status, output = machine.execute(
+            "${vmtest} wait-event " + shlex.join((pattern, *filters)),
+            timeout=timedelta(minutes=3),
         )
+        assert status == 0, f"missing journal event {pattern}:\n{output}"
 
     def after_now():
         cursor = machine.succeed("journalctl -n1 --show-cursor -o cat | sed -n 's/^-- cursor: //p'").strip()
@@ -259,11 +293,8 @@ in pkgs.testers.nixosTest {
             ])
             machine.send_chars("wrong\n")
             event(r"category=auth .*denied=true .*msg=greetd reply", "SYSLOG_IDENTIFIER=stilra-greeter")
-            relay = logs / "session.log"
-            with DirectoryEvents(logs, CREATE | MODIFY) as watch:
-                changes = watch.names(timeout=90)
-                while not relay.exists() or "denied=true msg=greetd reply\n" not in relay.read_text():
-                    assert next(changes, None) is not None, "log relay missed PAM rejection"
+            relay = subprocess.run(["${vmtest}", "wait-text", str(logs / "session.log"), "denied=true msg=greetd reply\n"])
+            assert relay.returncode == 0, "log relay missed PAM rejection"
             guard.begin("accept correct password", kms_rules)
             machine.send_chars("test\n")
             event(r"category=session msg=greetd accepted session start", "SYSLOG_IDENTIFIER=stilra-greeter")
@@ -305,6 +336,129 @@ in pkgs.testers.nixosTest {
             # comm is cut to 15 bytes, which shortens the nix wrapper names.
             wrapped = f".{process}-wrapped"[:15]
             machine.succeed(f"pgrep -u alice -x '({process}|\\{wrapped})'")
+
+        with subtest("session compositor holds CAP_SYS_NICE only until before its clients"):
+            # Log fields are Debug-formatted: strings appear quoted.
+            event(r'category=startup .*binary="/run/wrappers/bin/stilra-wm" variant="wrapper" msg=starting compositor')
+            event(r'category=privilege .*cap_prm="0x800000" .*cap_amb="0x800000" no_new_privs=false msg=capabilities at start')
+            event(r'category=privilege state="dropped" .*msg=CAP_SYS_NICE dropped')
+            # Decision: the bounding set stays unchanged (the wrapper grants no CAP_SETPCAP).
+            event(r'category=privilege state="dropped" .*bounding="unchanged" msg=CAP_SYS_NICE dropped')
+            event(r'category=privilege .*cap_prm="0x0" cap_eff="0x0" cap_inh="0x0" cap_amb="0x0" cap_bnd="0x[0-9a-f]+" msg=capabilities after drop')
+            event(r'category=renderer .*global_priority="\w+" .*msg=Vulkan device selected')
+            machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
+              cap() { sed -n "s/^$1:\\t//p" "$2"; }
+              wm=$(pgrep -u alice -x '(stilra-wm|\\.stilra-wm-wrap)')
+              for status in /proc/"$wm"/task/*/status; do
+                for set in CapPrm CapEff CapInh CapAmb; do
+                  test $(( 0x$(cap "$set" "$status") & 0x800000 )) -eq 0
+                done
+              done
+              grep -q '^NoNewPrivs:\\t0$' /proc/"$wm"/status
+              panel=$(pgrep -u alice -x '(stilra-panel|\\.stilra-panel-w)')
+              for set in CapPrm CapEff CapInh CapAmb; do
+                test "$(cap "$set" /proc/"$panel"/status)" = 0000000000000000
+              done
+              # Bounding set unchanged: still holds CAP_SYS_NICE, as any user process's does.
+              for status in /proc/"$wm"/task/*/status; do
+                test $(( 0x$(cap CapBnd "$status") & 0x800000 )) -ne 0
+                test "$(cap CapBnd "$status")" = "$(cap CapBnd /proc/"$panel"/status)"
+              done
+            """))
+
+        with subtest("only root and the users group may run the capability wrapper"):
+            machine.succeed("stat -c '%U:%G %A' /run/wrappers/bin/stilra-wm | grep -qx 'root:users -r-x--x---'")
+            machine.succeed("runuser -u alice -- test -x /run/wrappers/bin/stilra-wm")
+            machine.fail("runuser -u greeter -- test -x /run/wrappers/bin/stilra-wm")
+
+        with subtest("a loader override drops CAP_SYS_NICE before the device opens"):
+            machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
+              runtime=$(mktemp -d)
+              chown alice "$runtime"
+              chmod 700 "$runtime"
+              printf '%s' '{"file_format_version":"1.0.0","ICD":{"library_path":"/tmp/bogus/libvulkan_bogus.so","api_version":"1.3.0"}}' \\
+                > /tmp/bogus_icd.json
+              chmod 644 /tmp/bogus_icd.json
+              runuser -u alice -- env -i HOME=/home/alice XDG_RUNTIME_DIR="$runtime" \\
+                VK_DRIVER_FILES=/tmp/bogus_icd.json ${pkgs.coreutils}/bin/timeout 20 \\
+                /run/wrappers/bin/stilra-wm --backend headless --socket wm-env-test > /tmp/wm-env.log 2>&1 || true
+            """))
+            lines = machine.succeed("cat /tmp/wm-env.log").splitlines()
+
+            def first(pattern):
+                found = [i for i, line in enumerate(lines) if re.search(pattern, line)]
+                return found[0] if found else None
+
+            # The wrapper did grant it; startup dropped it before any Vulkan device existed.
+            granted = first(r'category=privilege .*cap_prm="0x800000" .*msg=capabilities at start')
+            dropped = first(r'category=privilege state="dropped" reason="environment" '
+                            r'variable="VK_DRIVER_FILES" msg=dropped: environment')
+            clean = first(r'category=privilege .*cap_prm="0x0" cap_eff="0x0" cap_inh="0x0" cap_amb="0x0" .*msg=capabilities after drop')
+            device = first(r'Vulkan device selected|early Vulkan open')
+            assert None not in (granted, dropped, clean), "\n".join(lines)
+            assert device is None or dropped < device, "\n".join(lines)
+            assert first(r'global_priority="granted"') is None, "\n".join(lines)
+
+        with subtest("user loader files and Mesa user paths are never opened while CAP_SYS_NICE is held"):
+            machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
+              home=/tmp/wm-home
+              mkdir -p "$home/.local/share/vulkan/icd.d" "$home/.config/vulkan/loader_settings.d" "$home/.cache"
+              printf '%s' '{"file_format_version":"1.0.0","ICD":{"library_path":"/tmp/evil/libvulkan_evil.so","api_version":"1.3.0"}}' \\
+                > "$home/.local/share/vulkan/icd.d/evil.json"
+              printf '%s' '{"file_format_version":"1.0.0","settings":{"layers":[{"control":"on","name":"VK_LAYER_evil","path":"/tmp/evil/layer.json","treat_as_implicit_manifest":true}]}}' \\
+                > "$home/.config/vulkan/loader_settings.d/vk_loader_settings.json"
+              printf '%s' '<driconf><device><application name="all"><option name="evil" value="1"/></application></device></driconf>' \\
+                > "$home/.drirc"
+              chown -R alice "$home"
+              # Planted in the watched real home too, so an open there is seen and fails the subtest.
+              mkdir -p /home/alice/.cache/mesa_shader_cache
+              printf '%s' '<driconf/>' > /home/alice/.drirc
+              chown -R alice /home/alice/.drirc /home/alice/.cache
+            """))
+            machine.succeed("systemd-run --unit=wm-home-watch ${pkgs.inotify-tools}/bin/inotifywait -m -r "
+                            "-e open,create --format '%w%f %e' -o /tmp/wm-home.events /tmp/wm-home /home/alice")
+            machine.wait_until_succeeds("journalctl -u wm-home-watch | grep -q 'Watches established'")
+            machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
+              home=/tmp/wm-home
+              runtime=$(mktemp -d)
+              chown alice "$runtime"
+              chmod 700 "$runtime"
+              runuser -u alice -- env -i HOME="$home" XDG_RUNTIME_DIR="$runtime" \\
+                XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \\
+                ${pkgs.coreutils}/bin/timeout 20 \\
+                /run/wrappers/bin/stilra-wm --backend headless --socket wm-user-test > /tmp/wm-user.log 2>&1 || true
+            """))
+            # The watcher must see a read of the planted files, or the check below proves nothing.
+            machine.succeed("runuser -u alice -- cat /tmp/wm-home/.drirc > /dev/null")
+            machine.wait_until_succeeds(r"grep -q '\.drirc OPEN' /tmp/wm-home.events")
+            machine.succeed("systemctl stop wm-home-watch")
+            lines = machine.succeed("cat /tmp/wm-user.log").splitlines()
+            events = machine.succeed("cat /tmp/wm-home.events").splitlines()
+            evidence = "\n".join(lines + events)
+
+            def first(pattern):
+                found = [i for i, line in enumerate(lines) if re.search(pattern, line)]
+                return found[0] if found else None
+
+            granted = first(r'category=privilege .*cap_prm="0x800000" .*msg=capabilities at start')
+            early = first(r'category=renderer .*loader="icd" .*msg=early Vulkan open')
+            dropped = first(r'category=privilege state="dropped" .*msg=CAP_SYS_NICE dropped')
+            assert None not in (granted, early, dropped) and granted < early < dropped, evidence
+            # The renderer reuses the early device, so no loader runs in this process at all:
+            # any open of these paths before the manual read above was the compositor's.
+            assert first(r'loader="icd" .*msg=Vulkan device selected') is not None, evidence
+            manual = next(i for i, e in enumerate(events) if re.search(r'^/tmp/wm-home/\.drirc OPEN', e))
+            # HOME is unset during the privileged open, so Mesa may fall back to the passwd home
+            # (/home/alice/.cache/mesa_shader_cache, /home/alice/.drirc): watched too.
+            planted = [e for e in events[:manual] if re.search(r'/vulkan|\.drirc|mesa_shader_cache', e)]
+            assert not planted, evidence
+
+        with subtest("greeter compositor, started without the wrapper, opens the default queue"):
+            greeter_log = "SYSLOG_IDENTIFIER=stilra-greeter"
+            event(r'category=privilege .*cap_prm="0x0" .*cap_amb="0x0" .*msg=capabilities at start', greeter_log)
+            event(r'category=privilege state="missing" msg=CAP_SYS_NICE missing', greeter_log)
+            event(r'category=renderer .*global_priority="(missing|unsupported)" .*msg=Vulkan device selected',
+                  greeter_log)
 
         machine.succeed("systemd-run --user --machine=alice@.host --unit=files-test "
                         "--setenv=WAYLAND_DEBUG=client ${packages.files}/bin/stilra-files")

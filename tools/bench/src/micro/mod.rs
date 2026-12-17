@@ -1,27 +1,36 @@
-//! `bench CRATE [FILTER] [--base REF] [--head REF|worktree] [--rounds N] [--json]`: build one
-//! crate's `benches/` targets at two versions and compare them side by side.
+//! `bench CRATE [FILTER] [--base REF] [--head REF|worktree] [--head-only] [--rounds N] [--json]
+//! [--counters] [--pin auto|off|CPUS]`: build one crate's `benches/` targets and compare two
+//! versions side by side.
 //!
 //! Only the crate and its dependencies build, with the `bench-fast` profile (the
 //! `STILRA_BENCH_PROFILE` of `just stress`). The base defaults to `origin/dev` and builds in a
 //! detached worktree under `.target/b/` with its own persistent target directory, so reruns
 //! are incremental; the head defaults to the working tree and the normal target directory. Both
 //! sides run the head's benchmark sources (see [`tree`]). Runs interleave base and head
-//! (ABBA per round) at one iteration count per benchmark to cancel drift.
+//! (ABBA per round) at one iteration count per benchmark to cancel drift. Benchmarks with two
+//! arms in one binary (`Bench::run_pair`, `run_switch`) need no base: with `--head-only` only
+//! those run and no base worktree is built. [`guard`] pins the processes to one CPU and reruns
+//! rounds that ran beside other work; `--counters` adds allocation, context-switch and syscall
+//! verdicts ([`metrics`]).
 
 mod build;
 mod cache;
+mod guard;
 mod measure;
+mod metrics;
 pub(crate) mod report;
 pub(crate) mod tree;
 
 use crate::common::{Result, cargo};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 use tree::Tree;
 
-const USAGE: &str = "usage: bench CRATE [FILTER] [--base REF] [--head REF|worktree] [--rounds N] [--budget-ms N] [--json]";
+const USAGE: &str = "usage: bench CRATE [FILTER] [--base REF] [--head REF|worktree] [--head-only] \
+                     [--rounds N] [--budget-ms N] [--json] [--counters] [--pin auto|off|CPUS]";
 
 struct Options {
     package: String,
@@ -31,6 +40,10 @@ struct Options {
     rounds: usize,
     budget_ms: u64,
     json: bool,
+    /// Only benchmarks with both arms in the head binary; no base build.
+    head_only: bool,
+    counters: bool,
+    pin: guard::Pin,
 }
 
 pub fn run(args: &[String]) -> ExitCode {
@@ -54,6 +67,9 @@ fn parse(args: &[String]) -> Result<Options> {
         rounds: 20,
         budget_ms: 1000,
         json: false,
+        head_only: false,
+        counters: false,
+        pin: guard::Pin::Auto,
     };
 
     while let Some(word) = words.next() {
@@ -80,6 +96,9 @@ fn parse(args: &[String]) -> Result<Options> {
                     .map_err(|_| "--budget-ms takes milliseconds")?;
             }
             "--json" => options.json = true,
+            "--head-only" => options.head_only = true,
+            "--counters" => options.counters = true,
+            "--pin" => options.pin = guard::parse_pin(&value()?)?,
             "-h" | "--help" => return Err(USAGE.into()),
             flag if flag.starts_with('-') => return Err(format!("unknown option {flag}\n{USAGE}")),
             _ => positional.push(word.clone()),
@@ -141,39 +160,73 @@ fn compare(options: &Options) -> Result<()> {
     let head_targets = build::targets(&head, &package)?;
     let built = started.elapsed();
     let mut jobs = Vec::new();
+    let mut skipped = Vec::new();
 
     for (target, head_exe) in &head_targets {
         for item in measure::list(head_exe, options.filter.as_deref())? {
-            jobs.push((target.clone(), head_exe.clone(), item));
+            if options.head_only && !item.arms() {
+                skipped.push(item.name);
+            } else {
+                jobs.push((target.clone(), head_exe.clone(), item));
+            }
         }
+    }
+
+    if !skipped.is_empty() {
+        eprintln!(
+            "bench: --head-only skips plain benchmarks (compare them with --base): {}",
+            skipped.join(", ")
+        );
     }
 
     if jobs.is_empty() {
         return Err("no benchmark matches".into());
     }
 
-    // Pairs compare two functions of the head binary; the base builds only for the rest.
-    let base_targets = if jobs.iter().all(|(_, _, item)| item.pair) {
+    // Pairs and switches compare two arms of the head binary; the base builds only for the rest.
+    let base_targets = if jobs.iter().all(|(_, _, item)| item.arms()) {
         BTreeMap::new()
     } else {
         base_targets(options, &package, &directory, &head)?
     };
+    let host = guard::Guard::new(&options.pin);
+    let mut extra: Vec<String> = options
+        .counters
+        .then(|| "--counters".to_owned())
+        .into_iter()
+        .collect();
+
+    if let Some(cpus) = host.pin_argument() {
+        extra.extend(["--pin".to_owned(), cpus]);
+    }
+
     let plan = measure::Plan {
         max_rounds: options.rounds,
         budget: Duration::from_millis(options.budget_ms),
+        extra,
     };
     let mut rows = Vec::new();
 
     for (target, head_exe, item) in &jobs {
-        let base_exe = if item.pair {
+        let base_exe = if item.arms() {
             head_exe
         } else {
             base_targets
                 .get(target)
                 .ok_or(format!("bench target {target} missing at base"))?
         };
-        let sides = measure::measure(item, [base_exe, head_exe], &plan)?;
-        rows.push(report::row(&item.name, &sides));
+        let measured = measure::measure(item, [base_exe, head_exe], &plan, &host)?;
+        let mut row = report::row(&item.name, &measured.sides);
+        row.arms = item.arm_names();
+        row.contended = measured.host.contended;
+        row.note = measured.host.note();
+        row.metrics = metrics::compare(&measured.sides);
+
+        if measured.reruns > 0 {
+            let _ = write!(row.note, ", {} contended rounds reran", measured.reruns);
+        }
+
+        rows.push(row);
     }
 
     println!(
@@ -242,8 +295,23 @@ mod tests {
         assert_eq!((options.head, options.rounds), (None, 2));
         let options = parse(&words("json --head worktree --base HEAD~1")).unwrap();
         assert_eq!((options.head, options.base.as_str()), (None, "HEAD~1"));
-        for line in ["", "a b c", "json --rounds 0", "json --fast"] {
+        for line in [
+            "",
+            "a b c",
+            "json --rounds 0",
+            "json --fast",
+            "json --pin x",
+        ] {
             assert!(parse(&words(line)).is_err(), "{line}");
         }
+    }
+
+    #[test]
+    fn head_only_counters_and_pin_parse() {
+        let plain = parse(&words("json")).unwrap();
+        assert!(!plain.head_only && !plain.counters && plain.pin == guard::Pin::Auto);
+        let options = parse(&words("json --head-only --counters --pin 3")).unwrap();
+        assert!(options.head_only && options.counters);
+        assert_eq!(options.pin, guard::Pin::List(vec![3]));
     }
 }

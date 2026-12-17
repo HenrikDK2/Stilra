@@ -1,14 +1,262 @@
-//! Command measurement must preserve output, failures and concurrent records.
+//! Command measurement must preserve output, failures, signals and concurrent records.
 
-#[test]
-fn command_measurements_preserve_execution_contracts() {
-    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run_metrics.py");
-    let status = std::process::Command::new("python3")
-        .arg(script)
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+use stilra_tool_common::json::Json;
+use stilra_tool_common::testing::TempDir;
+
+fn run_script() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/dev/run")
+}
+
+fn command(target: &Path, flags: &[&str], name: &str, program: &str) -> Command {
+    let mut run = Command::new(run_script());
+    run.env("CARGO_TARGET_DIR", target)
+        .args(flags)
+        .args([name, "--", "sh", "-c", program]);
+
+    run
+}
+
+fn invoke(target: &Path, name: &str, program: &str, flags: &[&str]) -> Output {
+    command(target, flags, name, program).output().unwrap()
+}
+
+fn rows(target: &Path) -> Vec<Json> {
+    let text = std::fs::read_to_string(target.join("logs/command-metrics.jsonl")).unwrap();
+
+    text.lines()
+        .map(|line| Json::parse(line).unwrap())
+        .collect()
+}
+
+fn exit_code(row: &Json) -> i64 {
+    row.get("exit_code").as_f64().unwrap() as i64
+}
+
+fn wait_within(child: &mut Child, seconds: u64) -> std::process::ExitStatus {
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            return status;
+        }
+
+        assert!(Instant::now() < deadline, "run did not exit in {seconds}s");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn signal(child: &Child, name: &str) {
+    let status = Command::new("kill")
+        .arg(format!("-{name}"))
+        .arg(child.id().to_string())
         .status()
         .unwrap();
-    assert!(
-        status.success(),
-        "command measurement regressions: {status}"
+    assert!(status.success());
+}
+
+/// Start `run --tee` and wait for the child's first output line, `ready`.
+fn start_ready(
+    target: &Path,
+    name: &str,
+    program: &str,
+) -> (Child, BufReader<std::process::ChildStdout>) {
+    let mut run = command(target, &["--tee"], name, program);
+    let mut child = run
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    out.read_line(&mut line).unwrap();
+    assert_eq!(line, "ready\n");
+
+    (child, out)
+}
+
+#[test]
+fn live_output_is_not_duplicated_and_failure_propagates() {
+    let marker = "test result: ok. 1 passed; 0 failed; 0 ignored;";
+    let dir = TempDir::new("stilra-metrics");
+    let result = invoke(
+        dir.path(),
+        "failure",
+        &format!("echo '{marker}'; exit 23"),
+        &["--tee"],
     );
+
+    assert_eq!(result.status.code(), Some(23), "{result:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout)
+            .matches(marker)
+            .count(),
+        1
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("logs/failure.log")).unwrap(),
+        format!("{marker}\n")
+    );
+    assert_eq!(exit_code(&rows(dir.path())[0]), 23);
+}
+
+#[test]
+fn normal_digest_and_tail_remain_available() {
+    let dir = TempDir::new("stilra-metrics");
+    let result = invoke(
+        dir.path(),
+        "tail",
+        "echo first; echo last",
+        &["--tail", "1"],
+    );
+    let stdout = String::from_utf8_lossy(&result.stdout);
+
+    assert_eq!(result.status.code(), Some(0), "{result:?}");
+    assert!(
+        stdout.contains("last\n") && !stdout.contains("first\n"),
+        "{stdout}"
+    );
+    assert_eq!(exit_code(&rows(dir.path())[0]), 0);
+}
+
+#[test]
+fn signals_and_launch_errors_are_not_successes() {
+    let dir = TempDir::new("stilra-metrics");
+    let result = invoke(dir.path(), "signal", "kill -TERM $$", &["--tee"]);
+    assert_eq!(result.status.code(), Some(143), "{result:?}");
+
+    let absent = dir.join("absent");
+    let missing = Command::new(run_script())
+        .env("CARGO_TARGET_DIR", dir.path())
+        .args(["missing", "--"])
+        .arg(absent)
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(127));
+
+    let codes: Vec<i64> = rows(dir.path()).iter().map(exit_code).collect();
+    assert_eq!(codes, [-15, 127]);
+}
+
+#[test]
+fn parallel_records_are_complete_and_summarizable() {
+    let dir = TempDir::new("stilra-metrics");
+    let results: Vec<Output> = std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+
+        for index in 0..8 {
+            let target = dir.path();
+            handles.push(scope.spawn(move || {
+                invoke(target, &format!("child-{index}"), "echo ready", &["--tee"])
+            }));
+        }
+
+        handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .collect()
+    });
+    assert!(results.iter().all(|result| result.status.success()));
+
+    let found = rows(dir.path());
+    let mut phases: Vec<&str> = found
+        .iter()
+        .map(|row| row.get("phase").as_str().unwrap())
+        .collect();
+    phases.sort_unstable();
+    let mut expected: Vec<String> = (0..8).map(|index| format!("child-{index}")).collect();
+    expected.sort_unstable();
+    assert_eq!(phases, expected);
+    assert!(found.iter().all(|row| {
+        row.get("wall_seconds").as_f64().unwrap() > 0.0
+            && row.get("child_peak_rss_kib").as_f64().unwrap() > 0.0
+    }));
+
+    let summary = dir.join("summary.md");
+    let result = Command::new(env!("CARGO_BIN_EXE_stilra-dev"))
+        .arg("ci-summary")
+        .arg(dir.join("logs/command-metrics.jsonl"))
+        .env("GITHUB_STEP_SUMMARY", &summary)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(std::fs::read(&summary).unwrap(), result.stdout);
+    assert!(String::from_utf8_lossy(&result.stdout).contains("not simultaneous aggregate memory"));
+}
+
+#[test]
+fn closed_live_pipe_keeps_the_complete_log_and_child_status() {
+    let dir = TempDir::new("stilra-metrics");
+    let program = "head -c 262144 /dev/zero | tr '\\0' x; exit 23";
+    let mut run = command(dir.path(), &["--tee"], "pipe", program);
+    let mut child = run
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+
+    assert_eq!(wait_within(&mut child, 10).code(), Some(23));
+    let mut errors = Vec::new();
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_end(&mut errors)
+        .unwrap();
+    assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&errors));
+    assert_eq!(
+        std::fs::read(dir.join("logs/pipe.log")).unwrap(),
+        vec![b'x'; 262_144]
+    );
+    assert_eq!(exit_code(&rows(dir.path())[0]), 23);
+}
+
+/// A grandchild that records the signal it receives; the parent shell waits for it.
+fn cancellable(marker: &Path) -> String {
+    let marker = marker.display();
+
+    format!(
+        "trap 'exit 0' INT TERM; \
+         (trap 'printf 2 > {marker}; exit 0' INT; trap 'printf 15 > {marker}; exit 0' TERM; \
+          echo ready; sleep 30) | {{ read line; echo \"$line\"; sleep 30; }}"
+    )
+}
+
+#[test]
+fn cancellation_reaches_and_reaps_the_process_group() {
+    for (name, number) in [("INT", 2), ("TERM", 15)] {
+        let dir = TempDir::new("stilra-metrics");
+        let marker = dir.join(format!("cancel-{name}"));
+        let (mut child, _out) =
+            start_ready(dir.path(), &format!("cancel-{name}"), &cancellable(&marker));
+
+        signal(&child, name);
+        let status = wait_within(&mut child, 10);
+
+        assert_eq!(status.code(), Some(128 + number), "{name}");
+        assert_eq!(
+            std::fs::read_to_string(&marker).unwrap(),
+            number.to_string()
+        );
+        assert_eq!(
+            exit_code(rows(dir.path()).last().unwrap()),
+            -i64::from(number)
+        );
+    }
+}
+
+#[test]
+fn cancellation_escalates_when_the_child_ignores_termination() {
+    let dir = TempDir::new("stilra-metrics");
+    let (mut child, _out) =
+        start_ready(dir.path(), "ignored", "trap '' TERM; echo ready; sleep 30");
+
+    signal(&child, "TERM");
+
+    assert_eq!(wait_within(&mut child, 8).code(), Some(137));
+    assert_eq!(exit_code(&rows(dir.path())[0]), -9);
 }

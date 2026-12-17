@@ -9,6 +9,8 @@ use std::{
     process::{Child, Command, ExitCode, ExitStatus, Stdio},
 };
 
+#[path = "stilra-session/compositor.rs"]
+mod compositor;
 #[path = "stilra-session/crash_bundle.rs"]
 mod crash_bundle;
 #[path = "stilra-session/exit_cause.rs"]
@@ -16,6 +18,7 @@ mod exit_cause;
 #[path = "stilra-session/teardown.rs"]
 mod teardown;
 
+use compositor::Compositor;
 use stilra_login::Accounts;
 use stilra_sys::event::{Poll, SignalEvent, SignalWatch};
 use teardown::{helper_command, teardown};
@@ -211,17 +214,18 @@ fn run(
     imported: &[&str],
 ) -> io::Result<ExitStatus> {
     let (ready, notify) = UnixDatagram::pair()?;
-    let wm = std::env::current_exe()?.with_file_name("stilra-wm");
+    let wm = Compositor::resolve()?;
     stilra_log::info!(
         "startup",
         backend = backend,
         display = display,
-        binary = wm,
+        binary = wm.path.display(),
+        variant = wm.variant(),
         "starting compositor"
     );
     stilra_log::flush();
 
-    let mut compositor = Command::new(wm);
+    let mut compositor = Command::new(&wm.path);
     compositor
         .args(["--backend", backend, "--socket", display])
         .stdin(Stdio::from(OwnedFd::from(notify)))
@@ -257,7 +261,7 @@ fn run(
 
     signals.restore_in_child(&mut compositor);
 
-    let mut child = compositor.spawn()?;
+    let mut child = compositor.spawn().map_err(|error| wm.failed(error))?;
     drop(compositor);
     let startup = receive_display(signals, &ready, &mut child).and_then(|x11| {
         let Some(x11) = x11 else { return Ok(false) };

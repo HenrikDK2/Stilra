@@ -8,7 +8,6 @@ use crate::spanmap;
 use crate::tally::{Counter, Ordered, key_of};
 use std::collections::{HashMap, HashSet};
 
-pub const TOP: usize = 20;
 const FOREIGN: [&str; 5] = [
     "/rustc/",
     "/nix/store/",
@@ -40,7 +39,7 @@ fn thread_cpu(threads: &Value) -> Vec<Value> {
         .collect();
     // perf-ok: stable order matters (ties keep input order)
     rows.sort_by(|left, right| right.1.total_cmp(&left.1));
-    let rows = rows.into_iter().filter(|row| row.1 != 0.0).take(TOP);
+    let rows = rows.into_iter().filter(|row| row.1 != 0.0);
 
     rows.map(|(name, seconds)| obj! { "thread" => name, "cpu_s" => seconds })
         .collect()
@@ -74,12 +73,11 @@ struct Bucket {
     own: Ordered<Counter>,
 }
 
-fn rows(bucket: &Bucket, hz: f64, limit: usize) -> Vec<Value> {
+fn rows(bucket: &Bucket, hz: f64) -> Vec<Value> {
     let ranked = bucket.own_frames.most_common();
 
     ranked
         .into_iter()
-        .take(limit)
         .map(|(frame, count)| {
             obj! {
                 "function" => &frame[0],
@@ -100,7 +98,6 @@ fn inclusive(bucket: &Bucket) -> Vec<Value> {
         .total
         .most_common()
         .into_iter()
-        .take(TOP)
         .map(|(frame, count)| {
             obj! {
                 "function" => &frame[0], "file" => &frame[1], "line" => &frame[2],
@@ -226,13 +223,12 @@ pub fn summarize_cpu(
     };
     let by_source: Vec<Value> = ordered
         .iter()
-        .take(12)
         .map(|(label, bucket)| {
             obj! {
                 "source" => *label,
                 "samples" => bucket.samples,
                 "cpu_s" => round(bucket.samples as f64 / hz, 3),
-                "top" => rows(bucket, hz, 10),
+                "top" => rows(bucket, hz),
             }
         })
         .collect();
@@ -260,7 +256,7 @@ pub fn summarize_cpu(
     summary.insert("uncovered_threads", data["uncovered_threads"].clone());
     summary.insert("thread_cpu", thread_cpu(threads));
     summary.insert("dropped_rows", data["dropped_rows"].clone());
-    summary.insert("top", rows(&overall, hz, TOP));
+    summary.insert("top", rows(&overall, hz));
     summary.insert("by_source", by_source);
     summary.insert("inclusive", inclusive(&overall));
     Value::Dict(summary)

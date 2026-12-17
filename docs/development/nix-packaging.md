@@ -17,7 +17,7 @@ Unsupported globs, unresolved dependencies, missing manifests or target sources
 fail evaluation.
 Filtering requires audited hashes for Cargo.lock, the revision script and the local
 shader macro ([pinned](../../nix/lib/audited-hashes.nix)). A stale hash fails evaluation
-and `python3 nix/tests/audited_hashes.py` with `FILE audited-hash: …. Fix: …`; it never falls
+and `stilra-dev check-audited-hashes` with `FILE audited-hash: …. Fix: …`; it never falls
 back to the full source. Review readers and inputs, then re-pin the hash.
 Symlinks, external targets, unknown includes, workspace procedural macros and
 unreviewed build scripts broaden sources.
@@ -33,19 +33,18 @@ so a commit rebuilds no Rust.
 
 ## Verification
 
-With Nix, `python3 nix/tests/package_scope.py` checks filtered components against
-locked Cargo metadata. For full verification, run `python3 nix/tests/package-source.py`;
+With Nix, `stilra-dev package-scope` checks filtered components against
+locked Cargo metadata. For full verification, run `stilra-dev package-source`;
 `--identity-report PATH` saves validated identities, excluding graph/build proof.
-[Fixtures](../../nix/tests/package_source_fixtures.py) share one snapshot listing.
+[Fixtures](../../tools/dev/src/checks/package_source/fixtures.rs) share one snapshot listing.
 Edits replace hardlinks. New crates require fresh directories. Graph checks copy writable trees once.
-[Assertions](../../nix/tests/package_source_assertions.py) compare exact Nix source/derivation
+[Assertions](../../tools/dev/src/checks/package_source/assertions.rs) compare exact Nix source/derivation
 paths across leaf/shared-source, dependency, build, resource, compiler, flag
 and fallback changes, then verify bytes and independent Cargo graphs.
 Run package/full-session checks for build evidence.
-Nix failures retain error context.
 
 Read `package-source-timing` rows individually: `parent` and `includes_children` mark
 inclusive intervals, never sum them. Check diagnostics with
-`python3 nix/tests/package_source_timing_test.py`.
+`cargo test -p stilra-dev -- package_source`.
 
 Measure dependency reuse and VM debug changes while preserving features, paths and diagnostics.

@@ -27,7 +27,8 @@ pub(super) fn paint_dumb(
         }
 
         let gpu = state.render.gpu.as_ref().expect("composed on Vulkan");
-        let copied = buffers[next].paint_mirror(gpu)?;
+        let overlays = software_cursor || !state.capture.indicator.strips.is_empty();
+        let copied = buffers[next].paint_mirror(gpu, overlays)?;
         state.trace.push(Event::Number("dumb-copy-px", copied));
 
         return Ok(true);

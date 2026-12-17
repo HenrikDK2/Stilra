@@ -2,33 +2,34 @@
 
 Select `--area performance`. Follow [profiling](profiling.md) and the [method](../agents/PERFORMANCE.md).
 
-Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-greeter`, `-polkit`, `-screenshot` and their libraries; `stilra-files`, `-image-viewer`, `-task-manager` only on request. Reduce CPU work, wakeups, GPU rendering, VRAM, RAM duplication and retention, copies and needless synchronization. Justify caches with measurements; weigh workspace-switch latency.
+Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-greeter`, `-polkit`, `-screenshot` and libraries; `stilra-files`, `-image-viewer`, `-task-manager` on request. Reduce CPU, wakeups, GPU, VRAM, RAM duplication, copies, synchronization. Measure caches.
 
 ## Desktop stress
 
-`just stress REF` drives the desktop at one revision; compare base and head ([profiling](profiling.md#stress-a-branch)). App launch: [startup](startup.md).
+`just stress REF` drives the desktop at one revision ([profiling](profiling.md#stress-a-branch)). `--switch A,B` alternates runs with the switches off and on. `vram.sim.*` gauges count device allocations exactly (simulated on lavapipe, unscored). [Startup](startup.md).
+
+`input echo` drives `wm-bench surface echo`. `gauges.input_trace`: keyboard and mouse p50/p99 per stage and end to end; without a flip it ends at render submit; headless is simulated.
 
 ## Crate benchmarks
 
-`just bench CRATE [FILTER] [--base REF] [--head REF|worktree]` builds `CRATE` at `origin/dev` and the working tree, printing medians, delta, spread, verdict. A change needs twice the larger spread (min 1%). Benchmarks are `benches/NAME.rs` targets (`harness = false`, `stilra-microbench` dev-dependency) running the head's sources. `Bench::run_pair` compares two functions.
+`just bench CRATE [FILTER]` compares `origin/dev` with the working tree; a change needs twice the larger spread (min 1%). Targets: `benches/NAME.rs` (`harness = false`).
 
-```rust
-let mut bench = stilra_microbench::Bench::from_args();
-bench.run("parse/events100", || parse(black_box(text)));
-```
+Inner loops: `run_pair(name, old, new)` or `run_switch(name, "opt-switch", routine)` (feature `switches`) interleave both arms; `--head-only` runs only those. Rejected: `tools/perf/techniques.toml`.
+
+`--counters` adds verdicts for allocations, bytes, peak bytes (`CountingAlloc`), context switches and syscalls. `vram_sim` needs `stilra_sys_vulkan::vk::register_bench_probe()`. Benches add `gpu.sim.*` via `vk::sim_counters::register_bench()` ([gauges](../reference/trace.md#gpu-sim)). `--pin auto|off|CPUS` pins; contended rounds rerun.
 
 ## Panel stress
 
-`just bench-stress` mixed runs report panel CPU and wakeups per phase. `--quick`: 16 windows, 2 workspaces, one round, no perf or probes; later flags override. `--only NAME`: `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify` or a journey (also `contend-cpu|io|mem`: bounded CPU, file-copy, memory load under focus input; `scale-windows|outputs|hidpi|hdr`: 60 windows, 3 outputs, scale 1.5, HDR; [stress loop](../agents/STRESS-LOOP.md)); `--smoke`: one in 10 s. `--no-probes` skips desktop and Firefox probes. `stress-batch` scores `contend-*` runs as veto metrics (wm lag under load, slowdown against baseline) and `scale-*` runs by lag at scale, plus frame pacing and input-to-photon gauges.
+`just bench-stress` mixed runs report panel CPU and wakeups per phase. `--quick`: a small run. `--only NAME`: `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify` or a journey (also `contend-cpu|io|mem` load; `scale-windows|outputs|hidpi|hdr`: 60 windows, 3 outputs, scale 1.5, HDR; [stress loop](../agents/STRESS-LOOP.md)); `--smoke`: one in 10 s. `stress-batch` scores `contend-*` runs as veto metrics, `scale-*` runs by lag, plus frame pacing and input-to-photon gauges.
 
-Mixed runs with `--rounds` above zero start all service workloads on private buses; other modes reject them. `--no-services` drops defaults; add a flag to keep one.
+Mixed runs with rounds start service workloads on private buses (`--no-services` drops them): `--panel-services` (`panel-fixtures`), `--zerotier` (`stilra-fakes zerotier`) and `--notify-burst` (`stilra-notify` toasts).
 
-- `--panel-services`: `panel-fixtures` (NetworkManager, BlueZ, MPRIS, UPower, logind), varied by a driver.
-- `--zerotier`: `stilra-fakes zerotier` cycles unit state every 1.5 s and rewrites network files.
-- `--notify-burst`: `stilra-notify` plus a `gdbus` sender: plain, image, action and urgent toasts, a replacement and a close, then rests 3.5 s.
+Owner gauges: [trace format](../reference/trace.md).
 
-Fixture CPU is harness work; compare matching flags. Owner gauges: [trace format](../reference/trace.md).
+## Simulated display
+
+`--display sim` runs the real scheduling, deadlines and commits on a headless 120 Hz vblank clock, GPU time from a seeded model: `--gpu-model under|near|bursty|fixed:MS|counters[:SCALE]|FILE` (`pNN MS` percentiles or per-frame `MS`), `--gpu-seed N`. `stress.md` and `stress-batch` (`sim_*`) report simulated missed vblanks, judder, frame time p50/p99/p99.9 and render-start slack. `just stress REF` takes it after `--`.
 
 ## Bench fixtures
 
-`just bench-stress --quick --fixtures DIR` (mixed run) records `input`, `commits`, `wakeups`, `files-tree` and `panel` streams as `DIR/NAME.fix` text ([format](../../libs/support/fixtures/src/lib.rs)). Benches dev-depend on `stilra-fixtures` and call `stilra_fixtures::load("commits")`, reading `$STILRA_FIXTURES` or `.target/fixtures`.
+`just bench-stress --quick --fixtures DIR` records `input`, `commits`, `wakeups`, `files-tree` and `panel` streams as `DIR/NAME.fix` ([format](../../libs/support/fixtures/src/lib.rs)). `stilra_fixtures::load("commits")` reads `$STILRA_FIXTURES` or `.target/fixtures`.

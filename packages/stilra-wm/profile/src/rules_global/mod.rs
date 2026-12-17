@@ -109,7 +109,7 @@ fn idle_wakeups(
         .filter_map(|(episode, value)| idle_episode(context, episode, value))
         .collect();
 
-    for row in data["idle"]["sources"].items().iter().take(5) {
+    for row in data["idle"]["sources"].items() {
         let rate = &row["wakeups_per_s"];
 
         if rate.f() >= IDLE_PROCESS_WAKEUPS_PER_S {
@@ -220,6 +220,7 @@ const CPU_COPIES: &[&str] = &[
     "Surface DMA-BUF fallback image",
     "Surface parked unscaled pixels",
     "Surface CPU reader copy",
+    "Surface HDR native image",
 ];
 
 /// Independent peaks for one process generation and surface.

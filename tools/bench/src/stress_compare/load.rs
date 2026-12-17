@@ -156,6 +156,7 @@ pub fn capture(dir: &Path) -> Result<Rows> {
         );
     }
     instructions(dir, &mut rows);
+    super::input_trace::add(&mut rows, dir);
     work(dir, &mut rows)?;
     Ok(rows)
 }
@@ -175,7 +176,14 @@ fn work(dir: &Path, rows: &mut Rows) -> Result<()> {
         return Ok(());
     };
     let costs = Json::parse(&text)?;
+    let wall: f64 = rows
+        .iter()
+        .filter(|((process, phase), _)| process == "wm" && phase != "all")
+        .filter_map(|(_, m)| m.get("wall_s"))
+        .sum();
+    let rates = super::gpu_sim::rates(&costs, wall);
     let entry = rows.entry(("work".into(), "all".into())).or_default();
+    entry.extend(rates);
     for (group, metric) in WORK {
         let total: f64 = costs
             .get("work_costs")

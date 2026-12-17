@@ -160,7 +160,7 @@ impl super::App {
             && let Some(index) = self.starting_session
             && self.sessions[index].is_stilra()
         {
-            notification.started_stilra();
+            notification.started_stilra(self.ending);
         }
     }
 }

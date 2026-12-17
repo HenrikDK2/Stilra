@@ -23,6 +23,9 @@ pub(super) const COPY_EXTENSIONS: [&CStr; 2] = [
 /// Imports client-independent pixel pages as transfer sources.
 pub(super) const HOST_IMPORT: &CStr = c"VK_EXT_external_memory_host";
 
+/// Queue global priority, promoted from the EXT variant; both share struct layout and values.
+const GLOBAL_PRIORITY: [&CStr; 2] = [c"VK_KHR_global_priority", c"VK_EXT_global_priority"];
+
 /// Extension needed to match a device against a render node `dev_t`.
 const DRM_PROPERTIES_EXTENSION: &CStr = c"VK_EXT_physical_device_drm";
 
@@ -46,8 +49,8 @@ const QUEUE_GRAPHICS_AND_COMPUTE: u32 = 0x1 | 0x2;
 
 /// Loaded Vulkan library and instance. Owns the loader until the instance is destroyed.
 pub(super) struct Instance {
-    _lib: Library,
-    _driver: Option<Library>,
+    pub(super) _lib: Library,
+    pub(super) _driver: Option<Library>,
     pub(super) handle: Handle,
     pub(super) get: GetProc,
     /// Instance-level function table, also used by other `vk` modules.
@@ -65,6 +68,8 @@ pub(super) struct SelectedDevice {
     pub copy_supported: bool,
     /// `HOST_IMPORT` exists, so surface pixel pages can back transfer buffers.
     pub host_import: bool,
+    /// The global-priority extension this device exposes, if any.
+    pub global_priority: Option<&'static CStr>,
     pub physical: Handle,
     pub memory_budget: Option<super::memory::BudgetQuery>,
     /// First queue family with both graphics and compute support.
@@ -266,6 +271,9 @@ impl Instance {
                     && semaphore_features & SEMAPHORE_FEATURE_IMPORTABLE != 0
                     && extensions.supports_all(&COPY_EXTENSIONS),
                 host_import: extensions.supports(HOST_IMPORT),
+                global_priority: GLOBAL_PRIORITY
+                    .into_iter()
+                    .find(|name| extensions.supports(name)),
                 physical,
                 memory_budget: extensions
                     .supports(super::memory::BUDGET_EXTENSION)

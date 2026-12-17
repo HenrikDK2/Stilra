@@ -30,6 +30,7 @@ fn side(values: &[f64]) -> Side {
     Side {
         iters: 0,
         ns: values.to_vec(),
+        ..Side::default()
     }
 }
 

@@ -15,14 +15,6 @@ pub(super) enum Delay {
     TestOnly,
 }
 
-/// `WM_TEST_GPU_LATENCY_MS`: render time of each full fake frame, in milliseconds.
-pub(super) fn gpu_latency_from_env() -> Option<std::time::Duration> {
-    stilra_sys::test_string!("WM_TEST_GPU_LATENCY_MS")
-        .and_then(|value| value.parse::<u64>().ok())
-        .filter(|millis| *millis != 0)
-        .map(std::time::Duration::from_millis)
-}
-
 impl Delay {
     pub(super) fn from_env() -> Option<Self> {
         match stilra_sys::test_string!("WM_TEST_FRAME_PROFILE_DELAY").as_deref() {
@@ -104,12 +96,9 @@ impl Clock {
     }
 
     pub(super) fn test_gpu_ready(&mut self, sequence: u64, timer: &Timer) -> io::Result<()> {
-        if self.gpu_latency.is_some() {
+        if self.sim_ready(sequence, timer)? {
             // The simulated render fence signalled: the same evidence a real frame emits.
-            let now = monotonic_ns();
-            stilra_trace::profile::instant!("frame-fence-signalled", [sequence, now, 0, 0]);
-            self.timing.gpu_done(now);
-            return frame_trace::atomic(sequence, false, || self.arm_flip(timer, true, now));
+            return Ok(());
         }
 
         stilra_trace::profile::instant!("frame-test-gpu-done", [sequence, 0, 0, 0]);

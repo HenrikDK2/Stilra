@@ -1,0 +1,22 @@
+[package]
+name = "stilra-vmtest"
+version.workspace = true
+edition.workspace = true
+description = "NixOS VM test helpers run in the guest or beside the driver: journal waits, failure diagnostics, log guard, log problems, stress verification."
+
+# std only plus the shared tool helpers: the guest build never pulls the product.
+[dependencies]
+stilra-tool-common = { path = "../common" }
+
+[dev-dependencies]
+stilra-tool-common = { path = "../common", features = ["testing"] }
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "stilra-vmtest"
+path = "src/main.rs"

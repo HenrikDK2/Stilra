@@ -2,67 +2,62 @@
 
 ## Desktop
 
-WM culls occluded draws. Panel skips title-only layouts. [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility, keeping panel, dock blur.
+WM culls occluded draws, VRAM. Panel skips title-only layouts. [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility, keeping panel, dock blur.
 
 Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares), [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress**, 272px minimum width.
 
 [Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
 
-`opt_active!` counts switch runs.
+Archive R3 shows source, size, icon.
 
-Create archive R3 shows source, optional size, icon.
+Files R1 layout 2 centers confirmations; dialogs move by heading.
 
-Files R1 layout 2 centers confirmations over full-window dimming; dialogs move by heading.
+Files R4 manages shares and share-only accounts through administrator approval on a worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
 
-Files R4 manages shares and share-only accounts via worker-side administrator approval. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
+login/unlock fades: 300/260 ms; disclosures reverse over 100 ms. Dashboard, Task Manager retain timing.
 
-login/unlock fades last 300/260 ms.
-disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
+[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps greeter's frame.
 
-[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases. Commits keep matching links.
+Files startup marks, fused listing, upload bench.
 
 ## Maintenance
 
-Launchers cache stilra-score; stress caches baselines.
+[Host-tool launcher](launchers.md#host-tools) is std-only Rust compiled by plain `rustc`; the Python launcher is gone.
 
-Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
+Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM.
 
-[Promote staging](../../.github/workflows/promote-staging.yml) merges open staging→main PRs when CI passes.
+Executable lookup, openers typed; D-Bus bounded; release passes share one snapshot.
 
-Files fixtures configure palette, motion, viewer.
+[Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs.
 
-Files resolves effective shortcuts, separates network operations, rejects stale metadata.
+Files fixtures configure palette, motion, viewer; resolves shortcuts, splits network operations, rejects stale metadata, caps history, heap.
 
-Properties reuses app data. Seek refreshes artwork changes. Panel tracks Bluetooth owners.
+Properties reuses app data. Panel tracks Bluetooth owners, trims heap.
 
 [Trusted networks](../usage/samba.md#trusted-networks) pin router keys.
 
-ZeroTier clips blur, sleeps closed.
+ZeroTier clips blur, sleeps closed; Rust imports directories.
 
-Apps share clipboard readiness, seat setup, key symbols, menu sizing, config traversal, rtnetlink, base64.
+Apps share clipboard readiness, key symbols, menu sizing, config traversal.
 
-Smoke tests use compiled catalogs. Fakes replace syncobj, flips. Nix checks components with Cargo.
+Smoke tests use compiled catalogs. Fakes replace syncobj, flips. Nix checks components against Cargo metadata.
 
-Previews keep logs.
+WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
-WM row history tracks generations, retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
+WM checks callbacks, retention policy and frosted bindings. Wallpaper blurs skip intermediate layers.
 
-WM checks callback state, shares retention policy, frosted client bindings. Wallpaper blurs skip intermediate layers.
-
-Profile stages share one retention list; fence time splits disjointly.
+Profile stages share one retention list; dump worker reads smaps; captures [spill to disk](profile-capture.md#lost-events).
 
 Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
 Upload profiles keep mixed routes. Settings defer MCP schemas.
 
-Bench ledger collect names bindings descriptively.
+Harden tooling: fuzz targets, cargo-deny, sanitizers ([hardening](hardening.md)).
 
 ## CI performance
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
-Gauges: VRAM, scanout, libraries. `just opt` forwards args. shm failures trace step, errno; `shm-import-retry`.
+Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simulated-display); `ux` feeds (input-to-photon, pacing). `opt` forwards args. `shm-import-retry`, `shared-fence-timer`, `evdev-short-read`. Stress recipe tests: Rust.
 
-Departures drop leavers through a set.
-
-`ux` drives gauges: input-to-photon, pacing, spans.
+KMS `--dry-run` needs a text VT.

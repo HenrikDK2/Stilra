@@ -125,7 +125,7 @@ pub(super) struct Commit {
     pub(super) fence: Option<OwnedFd>,
     /// Expires when a GPU buffer's fence stays pending too long: the commit then applies
     /// without it (`defer_dma`).
-    pub(super) fence_timeout: Option<stilra_sys::event::Timer>,
+    pub(super) fence_timeout: Option<std::rc::Rc<stilra_sys::event::Timer>>,
     /// The shm damage copy running off the event loop (`state/shm_copy.rs`).
     pub(super) shm_copy: Option<crate::state::shm_copy::Ticket>,
     pub(super) acquire: AcquireFlags,

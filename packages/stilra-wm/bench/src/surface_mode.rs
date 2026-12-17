@@ -18,18 +18,27 @@ pub(crate) enum Mode {
     Still,
     /// Commit a new frame on every frame callback.
     Animate,
+    /// Commit a new frame for every key press and pointer motion or button, so input
+    /// latency can be traced to a client commit that reflects it.
+    Echo,
 }
 
 impl Mode {
     pub(crate) fn parse(name: Option<&str>) -> Self {
         match name {
             Some("animate") => Self::Animate,
+            Some("echo") => Self::Echo,
             _ => Self::Still,
         }
     }
 
     pub(crate) fn animates(self) -> bool {
         self == Self::Animate
+    }
+
+    /// Whether each commit shows new content.
+    pub(crate) fn varies(self) -> bool {
+        self != Self::Still
     }
 }
 

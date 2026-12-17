@@ -192,7 +192,7 @@ const ROUTES: &[(&str, &[&str])] = &[
         &["docs/development/nix-packaging.md"],
     ),
     (
-        "nix/tests/package-source.py",
+        "tools/dev/src/checks/package_source",
         &["docs/development/nix-packaging.md"],
     ),
     ("flake.nix", NIX),

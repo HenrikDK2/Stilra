@@ -25,6 +25,7 @@ impl State {
             policy: crate::capture::policy::Policy::load(),
             dma_poll: std::rc::Rc::new(stilra_sys::event::Poll::new()?),
             dma_release: Default::default(),
+            fence_timer: None,
             panel: Default::default(),
             x: Default::default(),
             hover: Default::default(),

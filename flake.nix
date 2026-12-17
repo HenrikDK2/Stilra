@@ -14,9 +14,9 @@
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
-          "stilra-profile" "stilra-seek" "stilra-samba-admin" "stilra-share-guard"
+          "stilra-profile" "stilra-seek" "stilra-samba-admin" "stilra-share-guard" "stilra-zerotier-import"
           "stilra-wm" "stilra-wallpaper" "stilra-portal" "stilra-panel" "stilra-notifications" "stilra-lock" "stilra-osd" "stilra-files"
-          "stilra-polkit" "desktop" "stilra-greeter" "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager"
+          "stilra-polkit" "stilra-vmtest" "desktop" "stilra-greeter" "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager"
         ];
       };
       packagesAt = revision: buildType: extraRustflags: extraCFlags: pkgs: pkgs.callPackage ./nix/packages.nix {
@@ -160,7 +160,20 @@
       homeManagerModules.stilra = mkModule ./nix/modules/home-manager.nix;
       nixosModules.stilra = mkModule ./nix/modules/nixos.nix;
 
-      checks.${system} = {
+      # The session driver compiles every component on one 4-core runner. CI builds these
+      # shards on parallel runners first and imports their outputs (stamped output and debug
+      # output, so the stamp derivation is complete) before the driver build, which then only
+      # assembles the VM. The shards together are exactly the components the session VM installs.
+      checks.${system} = let
+        shard = names: pkgs.linkFarm "vmtest-components" (nixpkgs.lib.concatMap (name: [
+          { inherit name; path = testPackages.${name}; }
+          { name = "${name}-debug"; path = testPackages.${name}.debug; }
+        ]) names);
+      in {
+        vmtest-components-a = shard [ "lock" "compositor" "stilra-profile" "osd" "portal" ];
+        vmtest-components-b = shard [ "files" "polkit" "greeter" ];
+        vmtest-components-c = shard [ "panel" "notifications" "image-viewer" "wallpaper" ];
+        vmtest-components-d = shard [ "screenshot" "stilra-seek" "stilra-task-manager" "stilra-vmtest" ];
         session = import ./nix/tests/session.nix {
           inherit pkgs;
           packages = testPackages;

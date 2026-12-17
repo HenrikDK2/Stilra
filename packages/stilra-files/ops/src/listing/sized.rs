@@ -19,6 +19,12 @@ pub struct Sizing {
 /// only while the folder's modification time is unchanged. Other folders stay unmeasured
 /// for the folder-size worker, which fills them in after the listing is shown.
 pub fn list_sized(path: &Path, sizing: &Sizing) -> io::Result<Entries> {
+    // opt-switch: owner=lead since=2026-12-17
+    if stilra_sys::opt!("files-list-fused-stat") {
+        stilra_sys::opt_active!("files-list-fused-stat");
+        return list_fused(path, sizing);
+    }
+
     let mut entries = super::list(path)?;
     // Keep only IDs across updates. Names stay in the listing's byte arena.
     let mut ids = Vec::with_capacity(entries.len());
@@ -42,6 +48,40 @@ pub fn list_sized(path: &Path, sizing: &Sizing) -> io::Result<Entries> {
         entries.set_metadata(id, data.size, data.modified);
 
         if let Some(&(bytes, modified)) = known
+            && modified == data.modified
+        {
+            entries.set_directory_size(id, Some(bytes));
+        }
+    }
+
+    Ok(entries)
+}
+
+/// One pass: each directory entry's metadata comes from `fstatat` on the open directory
+/// (std's `DirEntry::metadata`, no symlink follow) instead of a second walk of the full
+/// path per entry.
+fn list_fused(path: &Path, sizing: &Sizing) -> io::Result<Entries> {
+    let mut entries = Entries::default();
+
+    for item in std::fs::read_dir(path)? {
+        let item = item?;
+        let name = item.file_name();
+
+        let Ok(data) = item.metadata() else {
+            if let Ok(file_type) = item.file_type() {
+                entries.push(&name, super::kind(file_type));
+            }
+            continue;
+        };
+        let data = super::from_stat(&data);
+        let Some(id) = entries.push(&name, data.kind) else {
+            continue;
+        };
+
+        entries.set_metadata(id, data.size, data.modified);
+
+        if data.kind.is_directory()
+            && let Some(&(bytes, modified)) = sizing.known.get(name.as_os_str())
             && modified == data.modified
         {
             entries.set_directory_size(id, Some(bytes));

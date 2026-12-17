@@ -178,7 +178,7 @@ impl State {
             .fence
             .as_ref()
             .filter(|_| gpu_buffer && gpu_fence)
-            .and_then(|_| fence_timeout(&self.dma_poll));
+            .and_then(|_| fence_timeout(&self.dma_poll, &mut self.fence_timer));
         commit.tree = tree.cloned();
         commit.shm_copy = shm_copy;
         commit.timing_blocked |= tree.is_some();

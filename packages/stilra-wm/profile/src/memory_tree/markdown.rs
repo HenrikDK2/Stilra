@@ -5,6 +5,9 @@ use crate::json::Value;
 use crate::num;
 use crate::py::str_of;
 
+/// Call sites shown here; report.json keeps every site.
+const SITES_SHOWN: usize = 20;
+
 fn heading(data: &Value, lines: &mut Vec<String>) {
     let total = &data["wm_pss_kib"];
     lines.extend([
@@ -158,7 +161,7 @@ fn heap_lines(data: &Value, lines: &mut Vec<String>) {
     );
     lines.extend([String::new(), "Top call sites by live bytes".into()]);
 
-    for row in heap["top"].items() {
+    for row in heap["top"].items().iter().take(SITES_SHOWN) {
         let status = if row["unresolved"].truthy() {
             "unresolved · "
         } else {
@@ -181,6 +184,14 @@ fn heap_lines(data: &Value, lines: &mut Vec<String>) {
             let frames: Vec<String> = frames.items().iter().map(str_of).collect();
             lines.push(format!("  - via {}", frames.join(" ← ")));
         }
+    }
+    let total = heap["top"].items().len();
+
+    if total > SITES_SHOWN {
+        lines.push(format!(
+            "- {} more call sites in report.json",
+            total - SITES_SHOWN
+        ));
     }
 }
 

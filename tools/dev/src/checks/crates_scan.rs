@@ -9,10 +9,16 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Files outside the sys crates allowed to opt out of `unsafe_code`: path, reason.
-const UNSAFE_FILES: &[(&str, &str)] = &[(
-    "libs/support/trace/tests/session_disk.rs",
-    "test sets the environment before threads start",
-)];
+const UNSAFE_FILES: &[(&str, &str)] = &[
+    (
+        "libs/support/trace/tests/session_disk.rs",
+        "test sets the environment before threads start",
+    ),
+    (
+        "tools/launcher/src/sys.rs",
+        "rustc-only launcher declares access, openat and unlinkat itself",
+    ),
+];
 const SOURCE_MAP: &str = "docs/reference/source-map.md";
 const FILE_URI_OWNER: &str = "libs/platform/os/src/file_uri.rs";
 

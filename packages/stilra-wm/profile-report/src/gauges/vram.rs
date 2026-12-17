@@ -84,6 +84,17 @@ pub fn per_phase(windows: &[Window<'_>], samples: &[(i64, u64)]) -> Vec<Phase> {
 
 /// `"vram":{"peak_bytes":…,"end_bytes":…,"samples":…,"phases":[…]}`; unknown is null.
 pub fn write(out: &mut impl Write, samples: &[(i64, u64)], phases: &[Phase]) -> io::Result<()> {
+    write_with_sim(out, samples, phases, b"")
+}
+
+/// [`write`] plus `,"sim":{…}` from `sim` (the renderer's exact allocation accounting, marked
+/// simulated; leaves are `vram.sim.*`). An empty `sim` adds nothing.
+pub fn write_with_sim(
+    out: &mut impl Write,
+    samples: &[(i64, u64)],
+    phases: &[Phase],
+    sim: &[u8],
+) -> io::Result<()> {
     let value = |bytes: Option<u64>| bytes.map_or("null".to_owned(), |bytes| bytes.to_string());
     let peak = samples.iter().map(|(_, bytes)| *bytes).max();
     let end = samples.last().map(|(_, bytes)| *bytes);
@@ -112,7 +123,12 @@ pub fn write(out: &mut impl Write, samples: &[(i64, u64)], phases: &[Phase]) -> 
         )?;
     }
 
-    out.write_all(b"]}")
+    out.write_all(b"]")?;
+    if !sim.is_empty() {
+        out.write_all(b",")?;
+        out.write_all(sim)?;
+    }
+    out.write_all(b"}")
 }
 
 #[cfg(test)]
@@ -173,5 +189,15 @@ mod tests {
 
         assert!(text.starts_with(r#""vram":{"peak_bytes":4000,"end_bytes":2500,"samples":3"#));
         assert!(text.contains(r#"{"name":"idle","peak_bytes":null,"end_bytes":null,"samples":0}"#));
+    }
+
+    #[test]
+    fn sim_gauges_nest_inside_the_vram_object() {
+        let mut out = Vec::new();
+        write_with_sim(&mut out, &[], &[], br#""sim":{"simulated":true}"#).unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            r#""vram":{"peak_bytes":null,"end_bytes":null,"samples":0,"phases":[],"sim":{"simulated":true}}"#
+        );
     }
 }

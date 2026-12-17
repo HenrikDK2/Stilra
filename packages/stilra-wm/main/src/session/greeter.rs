@@ -8,7 +8,7 @@ use std::{
     sync::Arc,
 };
 
-use stilra_login::greeter::Handoff;
+use stilra_login::greeter::{Ending, Handoff};
 use stilra_sys::{event::Signals, inherit::descriptor};
 use wayland_server::{DisplayHandle, backend::ClientData};
 
@@ -42,7 +42,7 @@ impl ClientData for Peer {
 pub struct Greeter {
     child: Child,
     handoff: Option<Handoff>,
-    started_stilra: bool,
+    started_stilra: Option<Ending>,
 }
 
 impl Greeter {
@@ -72,14 +72,15 @@ impl Greeter {
         let child = Self {
             child: command.spawn()?,
             handoff,
-            started_stilra: false,
+            started_stilra: None,
         };
         display.insert_client(server, Arc::new(Peer))?;
 
         Ok(child)
     }
 
-    pub fn started_stilra(&self) -> bool {
+    /// The accepted Stilra sign-in and how its final frame left the screen.
+    pub fn started_stilra(&self) -> Option<Ending> {
         self.started_stilra
     }
 
@@ -89,7 +90,7 @@ impl Greeter {
                 self.started_stilra = self
                     .handoff
                     .take()
-                    .is_some_and(|handoff| handoff.accepted(status));
+                    .and_then(|handoff| handoff.accepted(status));
                 Ok(true)
             }
             Some(status) => Err(io::Error::other(format!(

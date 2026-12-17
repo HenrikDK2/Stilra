@@ -5,12 +5,11 @@ use crate::json::Value;
 use crate::list;
 use crate::perf::{checked_debug, command, debug_roots, elf_id, parse_address, splitlines};
 use crate::perf_symbols::{hex_lines, load_segments, virtual_address};
+use crate::symbol_modules::{stand_in, verify};
 use crate::tally::{Counter, Ordered};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::Path;
-
-const MAX_ADDRESSES: usize = 150_000;
 
 /// `(function, file, line)` as the tuple value the idle budget counts.
 fn frame(function: &str, file: &str, line: i64) -> Value {
@@ -21,9 +20,54 @@ fn frame(function: &str, file: &str, line: i64) -> Value {
 fn symbolize(
     path: &str,
     offsets: &[i128],
+    returns: &[i128],
     problems: &mut Vec<String>,
 ) -> HashMap<i128, Vec<Value>> {
-    let module = Path::new(path);
+    let recorded = Path::new(path);
+    let module = if recorded.is_file() {
+        recorded
+    } else if let Some(stand_in) = stand_in(path) {
+        // File offsets of the call sites (`returns` holds the address before the return).
+        let after: Vec<i128> = returns.iter().map(|offset| offset + 1).collect();
+        let sites = virtual_addresses(&stand_in, &after);
+
+        match verify(&stand_in, &sites) {
+            Ok(()) => {
+                problems.push(format!(
+                    "{path}: gone; symbolized with {} (call sites match)",
+                    stand_in.display()
+                ));
+                return symbolize_file(&stand_in, offsets, problems);
+            }
+            Err(reason) => {
+                problems.push(format!(
+                    "{path}: stand-in {} rejected: {reason}",
+                    stand_in.display()
+                ));
+                recorded
+            }
+        }
+    } else {
+        recorded
+    };
+    symbolize_file(module, offsets, problems)
+}
+
+fn virtual_addresses(binary: &Path, offsets: &[i128]) -> Vec<i128> {
+    let segments = load_segments(binary);
+    offsets
+        .iter()
+        .filter_map(|offset| virtual_address(&segments, *offset))
+        .collect()
+}
+
+fn symbolize_file(
+    module: &Path,
+    offsets: &[i128],
+    problems: &mut Vec<String>,
+) -> HashMap<i128, Vec<Value>> {
+    let path = module.to_string_lossy().into_owned();
+    let path = path.as_str();
     let build_id = elf_id(module);
     let mut debug = None;
 
@@ -79,13 +123,6 @@ fn symbolize(
         return HashMap::new();
     }
 
-    if debug.is_none() {
-        let build_id = build_id.as_deref().unwrap_or("None");
-        problems.push(format!(
-            "{path}: no split debug info for build-id {build_id}; names only"
-        ));
-    }
-
     let mut names: HashMap<i128, Vec<Value>> = HashMap::new();
     let mut lines = splitlines(&result.stdout).into_iter();
     let mut offset = None;
@@ -113,6 +150,15 @@ fn symbolize(
                 number,
             ));
         }
+    }
+
+    let has_lines = names.values().flatten().any(|row| !row[1].s().is_empty());
+
+    if debug.is_none() && !has_lines {
+        let build_id = build_id.as_deref().unwrap_or("None");
+        problems.push(format!(
+            "{path}: no split debug info for build-id {build_id}; names only"
+        ));
     }
 
     names
@@ -154,6 +200,7 @@ pub fn resolve(data: &Value, problems: &mut Vec<String>) -> HashMap<i128, Vec<Va
     let module = Module::new(&data["maps"]);
     let stacks = data["stacks"].items();
     let mut wanted = Counter::new();
+    let mut calls = HashSet::new();
 
     for row in data["samples"].items() {
         let Some(stack) = row[2]
@@ -166,16 +213,19 @@ pub fn resolve(data: &Value, problems: &mut Vec<String>) -> HashMap<i128, Vec<Va
 
         for (depth, address) in stack.items().iter().enumerate() {
             let address = address.as_i128().unwrap_or(0);
-            wanted.add(
-                Value::from(if depth > 0 { address - 1 } else { address }),
-                1,
-            );
+            let address = if depth > 0 { address - 1 } else { address };
+            wanted.add(Value::from(address), 1);
+
+            if depth > 0 {
+                calls.insert(address);
+            }
         }
     }
 
     let mut grouped: Ordered<Ordered<i128>> = Ordered::new();
+    let mut returns: HashMap<String, Vec<i128>> = HashMap::new();
 
-    for (address, _) in wanted.most_common().into_iter().take(MAX_ADDRESSES) {
+    for (address, _) in wanted.most_common() {
         let address = address.as_i128().unwrap_or(0);
 
         if let Some((path, offset)) = module.locate(address)
@@ -184,6 +234,10 @@ pub fn resolve(data: &Value, problems: &mut Vec<String>) -> HashMap<i128, Vec<Va
             grouped
                 .entry(path.into(), Ordered::new)
                 .insert(Value::from(offset), address);
+
+            if calls.contains(&address) {
+                returns.entry(path.to_owned()).or_default().push(offset);
+            }
         }
     }
 
@@ -195,7 +249,8 @@ pub fn resolve(data: &Value, problems: &mut Vec<String>) -> HashMap<i128, Vec<Va
             .iter()
             .map(|(offset, _)| offset.as_i128().unwrap_or(0))
             .collect();
-        let mut names = symbolize(path, &keys, problems);
+        let calls = returns.get(path).map_or(&[][..], Vec::as_slice);
+        let mut names = symbolize(path, &keys, calls, problems);
         let name = Path::new(path)
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned());

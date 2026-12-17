@@ -12,6 +12,37 @@ const REVERSALS: [&str; 4] = [
     "Super+Shift+Left",
 ];
 
+/// Input traced to a client that commits on every event: keys, then a pointer sweep over the
+/// echo client. `profiler.json` turns them into per-stage input latency gauges.
+pub(super) fn echo(
+    pid: u32,
+    input: &mut Input,
+    (launcher, session): &mut (
+        &mut crate::stress_load::Launcher,
+        &mut crate::session::Session,
+    ),
+    rounds: usize,
+    phases: &mut Vec<Phase>,
+) -> Result<()> {
+    launcher.launch(session, crate::stress_load::Kind::Echo)?;
+    launcher.wait_for_fillers();
+    phases.push(measure("input echo", pid, input, |input| {
+        let (w, h) = input.size;
+        for _ in 0..rounds.max(1) {
+            for letter in ["a", "s", "d", "f", "g", "h", "j", "k"] {
+                input.tap(letter, 25)?;
+            }
+            for step in 0..24 {
+                let (column, row) = (step % 8, step / 8);
+                input.point(w * (2 * column + 1) / 16, h * (2 * row + 1) / 6)?;
+                std::thread::sleep(Duration::from_millis(16));
+            }
+        }
+        Ok(())
+    })?);
+    Ok(())
+}
+
 pub(super) fn animations(
     pid: u32,
     input: &mut Input,

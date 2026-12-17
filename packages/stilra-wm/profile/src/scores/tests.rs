@@ -44,6 +44,25 @@ fn entries_cover_processes_cache_clients_and_profiler() {
 }
 
 #[test]
+fn a_nix_wrapped_wm_scores_as_wm_with_its_rss_weight() {
+    let text = r#"{"gauges":{"all":{"processes":[
+        {"name":".stilra-wm-wrap","pid":1,"rss_kib":204800,"pss_kib":102400},
+        {"name":".stilra-files-w","pid":2,"rss_kib":1,"pss_kib":1024}]}},
+      "extras":{"profiler":{"scanout":{"direct":3}},"memory_snapshot":null}}"#;
+    let found = entries(&json::parse(text.as_bytes()).unwrap());
+    let pss = found
+        .iter()
+        .find(|entry| entry.key == "report:gauges.all.processes.wm.pss_kib")
+        .expect("wrapped wm row is a wm row");
+    assert_eq!(pss.weight, 4, "wm RAM x4 from the wrapped wm RSS");
+    assert!(
+        found
+            .iter()
+            .any(|entry| entry.key == "report:gauges.all.processes.other.pss_kib")
+    );
+}
+
+#[test]
 fn markdown_lists_every_entry_and_the_table_is_json() {
     let data = capture(10.0);
     let text = lines(&data).join("\n");

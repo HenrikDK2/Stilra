@@ -47,8 +47,8 @@ jobs:
         shell: python3 tools/scripts/dev/run --tee ci-check-desktop-packages -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo fmt --all -- --check
-          python3 tools/scripts/checks/de_smoke_test.py
-          python3 nix/tests/package_scope_test.py
+          cargo test --locked -p stilra-dev --bin stilra-dev de_smoke::
+          cargo test --locked -p stilra-dev --bin stilra-dev package_scope
           cargo check --locked -p stilra-files -p files-core -p files-ops -p stilra-samba-admin -p stilra-greeter \
             -p stilra-image-viewer -p stilra-seek -p stilra-lock -p stilra-notifications-daemon \
             -p stilra-ui -p wm-portal-picker -p stilra-osd -p stilra-panel -p panel-media -p panel-system -p stilra-polkit \
@@ -150,7 +150,7 @@ jobs:
           ln -s /usr/bin/bwrap "$host_tools/bwrap"
           export PATH="$host_tools:$PATH"
           test "$(readlink -f "$(command -v bwrap)")" = /usr/bin/bwrap
-          python3 nix/tests/package_scope.py
+          cargo run -q --locked -p stilra-dev -- package-scope
           cargo fetch --locked
           cargo dev-build --locked -p stilra-launch
           # One checkout per job. Keep its launcher outside the sandbox-writable target
@@ -174,7 +174,7 @@ jobs:
               2>&1 | tee "$logs/sandbox-lifecycle.log"
           fi
 
-          python3 tools/scripts/checks/de_smoke.py --shard "$SHARD" --logs "$logs"
+          tools/scripts/dev/stilra-dev de-smoke --shard "$SHARD" --logs "$logs"
           SH
       - name: Preserve desktop journey evidence
         if: always()

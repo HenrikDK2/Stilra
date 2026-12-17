@@ -101,6 +101,18 @@ fn read_value<T: Default>(file: &File, request: usize) -> io::Result<T> {
     Ok(value)
 }
 
+/// Refusal text of `Console::check`; `tty-check` relays it unchanged.
+const NOT_TEXT_VT: &str = "stdin must be the active foreground text VT in KD_TEXT";
+
+/// Accepts the `KDGETMODE` value of a console that is not yet taken over.
+fn text_display(display: i32) -> io::Result<()> {
+    if display == KD_TEXT {
+        Ok(())
+    } else {
+        Err(io::Error::other(NOT_TEXT_VT))
+    }
+}
+
 /// Whether the calling process group owns the terminal of `file`.
 fn in_foreground_group(file: &File) -> bool {
     // SAFETY: tcgetpgrp takes a live descriptor and getpgrp no arguments.
@@ -201,8 +213,12 @@ impl Console {
         Ok(file)
     }
 
+    /// Dry-run preflight: stdin is the active foreground text VT, still in `KD_TEXT`.
     pub fn check() -> io::Result<()> {
-        Self::foreground().map(drop)
+        Self::foreground()
+            .and_then(|file| read_value(&file, KDGETMODE))
+            .and_then(text_display)
+            .map_err(|_| io::Error::other(NOT_TEXT_VT))
     }
 
     /// Take over the console: save its state, install restore hooks, then
@@ -309,5 +325,23 @@ impl Drop for Console {
     fn drop(&mut self) {
         self.0.restore();
         ARMED.store(false, Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_text_mode_passes_the_preflight() {
+        assert!(text_display(KD_TEXT).is_ok());
+        assert!(text_display(KD_GRAPHICS).is_err());
+    }
+
+    #[test]
+    fn preflight_refuses_with_the_tty_check_message_off_console() {
+        if let Err(error) = Console::check() {
+            assert_eq!(error.to_string(), NOT_TEXT_VT);
+        }
     }
 }

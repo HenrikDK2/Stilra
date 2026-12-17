@@ -2,7 +2,13 @@ use std::io::{self, Write};
 
 use stilra_trace::profile::{Sample, json_string};
 
-use super::{STAGES, Stages, gauges::Gauges, optional, surfaces::Surfaces, timeline::Timeline};
+use super::{
+    STAGES, Stages,
+    gauges::{Gauges, Observation},
+    optional,
+    surfaces::{Commits, Surfaces},
+    timeline::Timeline,
+};
 
 pub(super) struct Rows<'a> {
     pub(super) outputs: &'a [(u64, String)],
@@ -64,6 +70,7 @@ impl Rows<'_> {
             }
         }
 
+        self.trace_input(frame, &commits, flip);
         out.write_all(br#","stages_ns":{"#)?;
 
         for (index, (name, value)) in STAGES.iter().zip(stages.0).enumerate() {
@@ -80,5 +87,28 @@ impl Rows<'_> {
             r#"}},"miss_reason":{}}}"#,
             stages.miss_reason(refresh_ns)
         )
+    }
+}
+
+impl Rows<'_> {
+    /// Feeds the input trace with the input a frame answers, ending at its flip or render submit.
+    fn trace_input(&mut self, frame: u64, commits: &Commits, flip: Option<&Sample>) {
+        let Some((device, dispatch)) = commits.input_source else {
+            return;
+        };
+        let Some(received) = commits.input_received else {
+            return;
+        };
+        let (compose, submit_end, simulated) = self.timeline.render(frame);
+        self.gauges.trace(&Observation {
+            device,
+            dispatch,
+            arrival: commits.input_arrival,
+            received,
+            compose,
+            submit_end,
+            present: flip.map(|event| event.args[1]),
+            simulated,
+        });
     }
 }

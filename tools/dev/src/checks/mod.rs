@@ -1,11 +1,16 @@
 //! Repository checks (`just lint` runs them): one module per check, each listed in `COMMANDS`.
 
+mod actions_cache_report;
 mod advisories;
+mod audited_hashes;
 mod build_shape;
 mod cargo_runs;
+mod ci_summary;
+mod crate_line_report;
 mod crates;
 mod crates_scan;
 mod crates_tables;
+mod de_smoke;
 mod deps;
 mod desktop;
 mod docs;
@@ -16,9 +21,13 @@ mod docs_sync;
 mod docs_unfree;
 mod ellipsis;
 mod guards;
+mod journey_skips;
 mod lines;
 mod lint;
 mod opt;
+mod opt_verify;
+mod package_scope;
+mod package_source;
 mod perf;
 mod perf_cache;
 mod perf_decl;
@@ -36,15 +45,21 @@ mod quality;
 mod quality_api;
 mod quality_mask;
 mod report;
+mod review_size;
+mod review_size_json;
+#[cfg(test)]
+mod review_size_tests;
 mod rustfmt;
 pub(crate) mod scope;
 mod sources;
+mod step_summary;
 mod switches;
 mod switches_bin;
 mod techniques;
 mod uihome;
 mod unsettled;
 mod vclock;
+mod wm_pixels;
 
 pub(crate) use crates::verified_references;
 
@@ -142,6 +157,21 @@ pub const COMMANDS: &[Command] = &[
         run: opt::run,
     },
     Command {
+        name: "opt-verify",
+        help: "affected tests and wm-pixels with opt! switches on, both branches compared; bisects a failure [--switches A,B|--all-switches] [--no-pixels] [--profile F] [PATH...]",
+        run: opt_verify::run,
+    },
+    Command {
+        name: "de-smoke",
+        help: "reviewed desktop smoke cases after a journey-catalog check [--list] [--logs DIR] [--shard I/N]",
+        run: de_smoke::run,
+    },
+    Command {
+        name: "wm-pixels",
+        help: "WM pixel comparison, twice under the CI Vulkan environment: OUTPUT_DIR",
+        run: wm_pixels::run,
+    },
+    Command {
         name: "check-quality",
         help: "API/test names against baseline [FILES...|--baseline|--update]",
         run: quality::run,
@@ -150,6 +180,21 @@ pub const COMMANDS: &[Command] = &[
         name: "check-python",
         help: "ruff check and format check of Python sources",
         run: pystyle::run,
+    },
+    Command {
+        name: "check-audited-hashes",
+        help: "every audited Nix source file still matches its pinned sha256",
+        run: audited_hashes::run,
+    },
+    Command {
+        name: "package-scope",
+        help: "Nix component scope vs locked Cargo metadata (needs nix) [COMPONENT: print its scope]",
+        run: package_scope::run,
+    },
+    Command {
+        name: "package-source",
+        help: "real Nix source identities and isolated Cargo graphs [--identities-only] [--identity-report PATH]",
+        run: package_source::run_command,
     },
     Command {
         name: "lint",
@@ -170,6 +215,31 @@ pub const COMMANDS: &[Command] = &[
         name: "lint-touched",
         help: "clippy -D warnings only for crates owning files changed against origin/dev",
         run: cargo_runs::run_touched,
+    },
+    Command {
+        name: "journey-skips",
+        help: "count journey skips in logs or stdin [--fail-on-skip] [LOG...]",
+        run: journey_skips::run,
+    },
+    Command {
+        name: "review-size",
+        help: "staged Rust changes and Development-Log trailers as JSON [--base REF] [--message-file F]",
+        run: review_size::run,
+    },
+    Command {
+        name: "ci-summary",
+        help: "Markdown table of measured command costs [command-metrics.jsonl]",
+        run: ci_summary::run,
+    },
+    Command {
+        name: "crate-line-report",
+        help: "non-blocking crate size table, head versus base [TOOL [BASE_ROOT]]",
+        run: crate_line_report::run,
+    },
+    Command {
+        name: "actions-cache-report",
+        help: "non-blocking Actions cache usage per key prefix (GH_TOKEN, GITHUB_REPOSITORY)",
+        run: actions_cache_report::run,
     },
     Command {
         name: "scope",

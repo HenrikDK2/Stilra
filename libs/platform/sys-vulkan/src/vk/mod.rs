@@ -3,7 +3,10 @@
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
 mod alloc_tag;
-pub use alloc_tag::{Category, tagged_memory};
+pub use alloc_tag::{
+    Category, SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies,
+    register_bench_probe, reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
+};
 mod blur;
 mod blur_kernel;
 mod blur_passes;
@@ -50,11 +53,17 @@ pub mod external;
 mod fence_budget;
 mod ffi;
 use fence_budget::FenceBudget;
+mod device_extensions;
 mod format;
+mod global_priority;
+pub use global_priority::Outcome as GlobalPriority;
 mod instance;
+mod instance_icd;
 mod llvm_trim;
 mod loader;
+mod loader_env;
 mod loader_select;
+pub use loader_env::privileged_env_blocker;
 mod memory;
 pub use memory::{CanvasMemory, HeapMemory, TextureMemory};
 mod mirror;
@@ -70,6 +79,7 @@ mod downscale;
 mod scanout;
 mod sdr;
 mod shadow;
+pub mod sim_counters;
 pub use downscale::{Downscale, DownscaleSource, inner as downscale_inner};
 pub use scanout::ScanoutImage;
 mod target;
@@ -134,6 +144,7 @@ pub struct Device {
     name: String,
     driver: String,
     loader: String,
+    global_priority: GlobalPriority,
 }
 
 impl Device {
@@ -150,6 +161,12 @@ impl Device {
     /// # Ok(()) }
     /// ```
     pub fn open_with_profile_wait(render_node: DevT, profile_wait: bool) -> Result<Self> {
+        // While CAP_SYS_NICE is held, never the loader and never its enumeration: both read
+        // user-writable files. The renderer opens normally after the drop.
+        if stilra_sys::privilege::nice() == stilra_sys::privilege::Nice::Held {
+            return Self::open_without_loader(render_node, profile_wait);
+        }
+
         let reason = match loader::Library::driver(render_node) {
             Ok(driver) => match Instance::open(Some(driver))
                 .and_then(|instance| Self::open_on(instance, render_node, profile_wait))
@@ -171,12 +188,24 @@ impl Device {
         Ok(device)
     }
 
+    /// Opens the device on its system ICD alone (`Instance::open_icd`); fails rather than
+    /// enumerate when no system manifest maps to it.
+    fn open_without_loader(render_node: DevT, profile_wait: bool) -> Result<Self> {
+        let driver = loader::Library::driver(render_node).map_err(std::io::Error::other)?;
+        let mut device = Self::open_on(Instance::open_icd(driver)?, render_node, profile_wait)?;
+        device.loader = "icd".into();
+        device.release_llvm();
+
+        Ok(device)
+    }
+
     /// Pages out `libLLVM` that a non-lavapipe driver keeps resident but never runs.
     fn release_llvm(&self) {
         llvm_trim::release(&self.driver);
     }
 
-    /// `direct` when only the matching driver was loaded, else `enumerated: <reason>`.
+    /// `direct` when only the matching driver was loaded, `icd` when it was used without the
+    /// loader (`CAP_SYS_NICE` held), else `enumerated: <reason>`.
     pub fn loader(&self) -> &str {
         &self.loader
     }
@@ -185,30 +214,9 @@ impl Device {
         let selected = instance.select_device(render_node)?;
 
         let priority = 1.0;
-        let queue = DeviceQueueCreateInfo {
-            queue_family_index: selected.family,
-            queue_count: 1,
-            p_queue_priorities: &priority,
-            ..Default::default()
-        };
-
-        let mut extensions = instance::REQUIRED.map(|name| name.as_ptr()).to_vec();
-
-        if selected.modifiers {
-            extensions.push(instance::MODIFIERS.as_ptr());
-        }
-
-        if selected.copy_supported {
-            extensions.extend(instance::COPY_EXTENSIONS.map(|name| name.as_ptr()));
-        } else if selected.host_import {
-            extensions.push(instance::HOST_IMPORT.as_ptr());
-        }
-
         let calibrated =
             selected.calibrated_timestamps && instance.supports_calibration(selected.physical);
-        if calibrated {
-            extensions.push(timestamps::CALIBRATED.as_ptr());
-        }
+        let extensions = device_extensions::enabled(&selected, calibrated);
 
         // Y'CbCr sampling is optional: without it those buffers take the host copy.
         let mut timeline = TimelineFeatures::default();
@@ -237,29 +245,41 @@ impl Device {
             ..Default::default()
         };
 
-        let info = DeviceCreateInfo {
-            p_next: if ycbcr_supported || timeline.timeline_semaphore != 0 {
-                from_ref(&enable).cast()
-            } else {
-                null()
-            },
-            queue_create_info_count: 1,
-            p_queue_create_infos: &queue,
-            enabled_extension_count: extensions.len() as u32,
-            pp_enabled_extension_names: extensions.as_ptr(),
-            ..Default::default()
-        };
-
         let mut device = null_mut();
+        let skipped = global_priority::skipped(selected.global_priority);
 
-        // SAFETY: select_device verified family and extensions. All creation inputs
-        // live through the call.
-        unsafe {
-            check(
-                (instance.functions.create)(selected.physical, &info, null(), &mut device),
-                "vkCreateDevice",
-            )?;
-        }
+        let (code, global_priority) = global_priority::create(skipped, |chain| {
+            let queue = DeviceQueueCreateInfo {
+                p_next: chain.map_or(null(), |chain| from_ref(chain).cast()),
+                queue_family_index: selected.family,
+                queue_count: 1,
+                p_queue_priorities: &priority,
+                ..Default::default()
+            };
+            let mut enabled = extensions.clone();
+
+            if let (Some(name), Some(_)) = (selected.global_priority, chain) {
+                enabled.push(name.as_ptr());
+            }
+
+            let info = DeviceCreateInfo {
+                p_next: if ycbcr_supported || timeline.timeline_semaphore != 0 {
+                    from_ref(&enable).cast()
+                } else {
+                    null()
+                },
+                queue_create_info_count: 1,
+                p_queue_create_infos: &queue,
+                enabled_extension_count: enabled.len() as u32,
+                pp_enabled_extension_names: enabled.as_ptr(),
+                ..Default::default()
+            };
+
+            // SAFETY: select_device verified family and extensions. All creation inputs
+            // live through the call.
+            unsafe { (instance.functions.create)(selected.physical, &info, null(), &mut device) }
+        });
+        check(code, "vkCreateDevice")?;
 
         let functions =
             DeviceFns::load(instance.functions.device_proc, device).inspect_err(|_| {
@@ -293,6 +313,7 @@ impl Device {
             name: selected.name,
             driver: selected.driver,
             loader: "direct".into(),
+            global_priority,
         };
 
         if selected.modifiers {
@@ -315,6 +336,11 @@ impl Device {
     /// Driver name reported by the driver.
     pub fn driver(&self) -> &str {
         &self.driver
+    }
+
+    /// Whether the queue was created with a HIGH global priority.
+    pub fn global_priority(&self) -> GlobalPriority {
+        self.global_priority
     }
 }
 

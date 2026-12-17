@@ -144,8 +144,18 @@ fn repeat(
             .iter()
             .any(|w| w.iter().any(|a| a == "--opt"));
     let mut first = None;
-    for workload_index in 0..options.workloads.len() {
-        for _ in 0..options.runs {
+    // `--switch` alternates off/on so drift hits both sides alike; otherwise one workload at a time.
+    let order: Vec<usize> = if options.switch.is_some() {
+        (0..options.runs)
+            .flat_map(|_| 0..options.workloads.len())
+            .collect()
+    } else {
+        (0..options.workloads.len())
+            .flat_map(|w| std::iter::repeat_n(w, options.runs))
+            .collect()
+    };
+    {
+        for workload_index in order {
             let outcome = run_one(paths, options, manifest, work, workload_index);
             match outcome {
                 Err(error) if !keep_going || work.incomplete => return Err(error),
@@ -158,6 +168,10 @@ fn repeat(
         }
     }
     first.map_or(Ok(()), Err)
+}
+
+fn runs_done(manifest: &Manifest) -> usize {
+    manifest.runs.len()
 }
 
 fn prepare(
@@ -278,6 +292,11 @@ fn run_inner(args: &[String]) -> Result<()> {
     });
     match ran {
         Err(error) => manifest.error = Some(error.to_string()),
+        Ok(()) if options.switch.is_some() => {
+            if let Err(error) = baseline::switch_table(&paths, runs_done(&manifest)) {
+                manifest.error = Some(error);
+            }
+        }
         Ok(()) if !work.skip && options.baseline != Baseline::Off => {
             let revision = manifest.revision.as_deref().unwrap_or_default();
             let runs = manifest.runs.len();

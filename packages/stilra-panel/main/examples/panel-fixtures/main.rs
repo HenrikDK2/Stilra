@@ -113,6 +113,11 @@ fn connect(service: &dyn Service) -> Result<Connection, Box<dyn std::error::Erro
     })
 }
 
+fn bus_closed(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
+    matches!(error.kind(), UnexpectedEof | ConnectionReset | BrokenPipe)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let poll = Poll::new()?;
@@ -146,9 +151,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let token = poll.wait()? as usize;
         let peer = &mut peers[token];
-        peer.bus.flush()?;
+        // The harness stops the buses before the fixtures: a closed bus is a normal exit.
+        let read = peer.bus.flush().and_then(|()| peer.bus.poll_read());
+        let messages = match read {
+            Ok(messages) => messages,
+            Err(error) if bus_closed(&error) => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
 
-        for message in peer.bus.poll_read()? {
+        for message in messages {
             let own_reply = message.kind == Kind::Return
                 && message.reply_serial.is_some()
                 && message.reply_serial == peer.name_request;

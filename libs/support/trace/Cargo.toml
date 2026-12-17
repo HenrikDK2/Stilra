@@ -13,3 +13,11 @@ stilra-sys-profiling.workspace = true
 
 [dev-dependencies]
 stilra-test = { workspace = true }
+
+[dev-dependencies.stilra-microbench]
+workspace = true
+features = ["switches"]
+
+[[bench]]
+name = "profile_lane"
+harness = false

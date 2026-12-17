@@ -17,3 +17,20 @@ workspace = true
 [[bin]]
 name = "stilra-launch"
 path = "src/main.rs"
+
+# Stand-in for `nix` in the developer-wrapper tests.
+[[bin]]
+name = "launch-fixture-nix"
+path = "tests/fixtures/fake_nix.rs"
+test = false
+
+# Stand-ins for `cloud-packages` and setup's phase commands in launcher tests.
+[[bin]]
+name = "launch-fixture-packages"
+path = "tests/fixtures/packages_check.rs"
+test = false
+
+[[bin]]
+name = "launch-fixture-phase"
+path = "tests/fixtures/cloud_phase.rs"
+test = false

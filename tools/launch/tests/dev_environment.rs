@@ -1,19 +1,14 @@
-//! Developer environment cache publication and failure handling without a Nix installation.
+//! Command-count and state tests of the developer wrapper, not measurements of real Nix startup.
 
-#[test]
-fn environment_preparation_preserves_inputs_and_retries() {
-    let script =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/dev_environment/cases.py");
-    let output = std::process::Command::new("python3")
-        .arg(script)
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .output()
-        .expect("run developer environment fixtures");
+mod launch_case;
 
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
+#[path = "dev_environment/cache.rs"]
+mod cache;
+#[path = "dev_environment/concurrency.rs"]
+mod concurrency;
+#[path = "dev_environment/failure.rs"]
+mod failure;
+#[path = "dev_environment/inputs.rs"]
+mod inputs;
+#[path = "dev_environment/support.rs"]
+mod support;

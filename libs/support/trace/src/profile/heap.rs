@@ -27,6 +27,13 @@ pub fn start_from_environment() {
     }
 }
 
+/// Start (or re-arm) the sampler at `kib` mean interval; `0` leaves it as it is.
+pub(super) fn apply(kib: usize) {
+    if kib != 0 {
+        heap_profile::enable(kib << 10);
+    }
+}
+
 /// Component processes hold little heap and see a short capture, so sample finely (16 KiB mean)
 /// unless `STILRA_HEAP_SAMPLE_KIB` says otherwise; `0` keeps the sampler off.
 fn enable() {
@@ -134,54 +141,23 @@ pub fn write_sites(
     out.write_all(b"]}")
 }
 
-/// Load base and end of every file-backed mapping in this process.
+/// Load base, executable base, end and build id of every file-backed mapping in this process.
 fn write_modules(out: &mut impl Write) -> io::Result<()> {
     let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
-    let mut bases: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
-
-    for line in maps.lines() {
+    let mappings = maps.lines().filter_map(|line| {
         let mut fields = line.splitn(6, char::is_whitespace);
-        let (Some(range), Some(_), Some(offset)) = (fields.next(), fields.next(), fields.next())
-        else {
-            continue;
-        };
+        let (range, perms, offset) = (fields.next()?, fields.next()?, fields.next()?);
         let path = fields.nth(2).map_or("", str::trim);
-        let Some((start, end)) = range.split_once('-') else {
-            continue;
-        };
+        let (start, end) = range.split_once('-')?;
 
-        let (Ok(start), Ok(end), Ok(offset)) = (
-            u64::from_str_radix(start, 16),
-            u64::from_str_radix(end, 16),
-            u64::from_str_radix(offset, 16),
-        ) else {
-            continue;
-        };
+        Some(super::Mapping {
+            start: u64::from_str_radix(start, 16).ok()?,
+            end: u64::from_str_radix(end, 16).ok()?,
+            offset: u64::from_str_radix(offset, 16).ok()?,
+            executable: perms.contains('x'),
+            path,
+        })
+    });
 
-        if !path.starts_with('/') {
-            continue;
-        }
-
-        let entry = bases.entry(path).or_insert((u64::MAX, 0));
-
-        if offset == 0 {
-            entry.0 = entry.0.min(start);
-        }
-
-        entry.1 = entry.1.max(end);
-    }
-
-    bases.retain(|_, (base, _)| *base != u64::MAX);
-
-    for (position, (path, (base, end))) in bases.iter().enumerate() {
-        if position != 0 {
-            out.write_all(b",")?;
-        }
-
-        out.write_all(br#"{"path":"#)?;
-        json_string(out, path)?;
-        write!(out, r#","base":"{base:#x}","end":"{end:#x}"}}"#)?;
-    }
-
-    Ok(())
+    super::write_modules(out, mappings)
 }

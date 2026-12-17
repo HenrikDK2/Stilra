@@ -144,6 +144,13 @@ fn code_with_changed_project_documentation_is_accepted() {
 }
 
 #[test]
+fn technique_register_changes_need_no_development_log_entry() {
+    let repo = Repo::new("main", "technique-register");
+    repo.write("tools/perf/techniques.toml", "[[technique]]\nid = \"x\"\n");
+    assert_eq!(check(&repo, &[]).code, 0);
+}
+
+#[test]
 fn documentation_only_changes_need_no_extra_companion() {
     let repo = Repo::new("main", "docs");
     repo.write("AGENTS.md", "Read the role policy.\n");

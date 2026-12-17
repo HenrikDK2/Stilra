@@ -150,6 +150,10 @@ pub const AREAS: &[Area] = &[
             lo("profiler:gauges.frame_pacing.p999_ns", FRAME_NS),
             lo("profiler:gauges.frame_pacing.missed_vblanks", 1.0),
             lo("profiler:gauges.frame_pacing.judder", 1.0),
+            lo("batch:sim_frame_p99_ms", FRAME_MS),
+            lo("batch:sim_frame_p999_ms", FRAME_MS),
+            lo("batch:sim_missed_vblanks_p1", 1.0),
+            lo("batch:sim_judder_p1", 1.0),
         ],
     ),
     area(

@@ -7,6 +7,7 @@ mod power;
 mod profile_test;
 mod refresh;
 mod seat;
+mod sim_gpu;
 
 use super::{Options, Phase, plan::vrr, timing};
 use pause::note_pause;
@@ -45,9 +46,9 @@ pub(crate) struct Clock {
     cursor_generation: u64,
     drag_stall: Option<Duration>,
     profile_test: Option<profile_test::Delay>,
-    /// Simulated render time of every full frame (`WM_TEST_GPU_LATENCY_MS`): the fence
-    /// signals this long after submit, so lead, demand and cursor-only frames are exercisable.
-    gpu_latency: Option<Duration>,
+    /// The simulated display's GPU time per full frame (`sim_gpu`), so lead, demand, misses
+    /// and cursor-only frames are exercisable without a device.
+    sim: Option<sim_gpu::Sim>,
     /// CRTC power as a real session would commit it; `kms-power` traces each change.
     power: super::power::Power,
 }
@@ -80,7 +81,7 @@ pub(super) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
             .filter(|millis| *millis != 0)
             .map(Duration::from_millis),
         profile_test: profile_test::Delay::from_env(),
-        gpu_latency: profile_test::gpu_latency_from_env(),
+        sim: sim_gpu::Sim::from_env(refresh_mhz),
         power: super::power::Power::default(),
     })
 }
@@ -149,6 +150,9 @@ impl Clock {
             // The fake loop sees the render fence here, where a KMS loop sees `CAPTURE`.
             if state.render.gpu.is_some() {
                 let now = monotonic_ns();
+                if self.sim_wait(state.seq, timer, now, true)? {
+                    return Ok(());
+                }
                 stilra_trace::profile::instant!("frame-fence-signalled", [state.seq, now, 0, 0]);
                 self.timing.gpu_done(now);
             }
@@ -211,6 +215,7 @@ impl Clock {
         flip: bool,
         enabled: bool,
     ) -> io::Result<()> {
+        let start = monotonic_ns();
         let mut full_frame = false;
 
         if flip {
@@ -251,9 +256,14 @@ impl Clock {
             timing::submit(state);
         }
 
+        let now = monotonic_ns();
+        if full_frame {
+            self.sim_frame(start, now);
+        }
+
         if state.gpu_busy() {
             // The GPU frame's demand completes when its fence is seen in `draw`.
-            self.timing.compose_done(monotonic_ns());
+            self.timing.compose_done(now);
             self.wake = Some(Wake::Fence);
             return Ok(());
         }
@@ -261,23 +271,21 @@ impl Clock {
         if full_frame && state.render.gpu.is_some() {
             // The renderer finished inside compose (lavapipe): the fence was already signalled
             // when first observed, which is now.
-            let now = monotonic_ns();
-            stilra_trace::profile::instant!("frame-fence-signalled", [state.seq, now, 0, 0]);
             self.timing.compose_done(now);
+            if self.sim_wait(state.seq, timer, now, true)? {
+                return Ok(());
+            }
+            stilra_trace::profile::instant!("frame-fence-signalled", [state.seq, now, 0, 0]);
             self.timing.gpu_done(now);
         }
 
-        // Only the software fake has no real fence: a GPU renderer signals its own, and
-        // faking a second one here hung the vulkan fake clock.
-        if let Some(latency) = self.gpu_latency
-            && full_frame
+        // A software frame has no fence: like a GPU frame, its demand is recorded when the
+        // simulated one signals.
+        if full_frame
             && state.render.gpu.is_none()
+            && self.sim_wait(state.seq, timer, now, false)?
         {
-            // Like a real GPU frame: demand is recorded when the render fence signals.
-            let now = monotonic_ns();
             self.timing.compose_done(now);
-            timer.set_at(now + latency.as_nanos() as u64)?;
-            self.wake = Some(Wake::TestGpu(state.seq));
             return Ok(());
         }
 

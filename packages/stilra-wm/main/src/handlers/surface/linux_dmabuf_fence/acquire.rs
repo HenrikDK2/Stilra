@@ -1,6 +1,7 @@
 //! Acquire fences of deferred dma-buf commits.
 
 use super::*;
+use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Test switch `WM_TEST_FRAME_PROFILE_DELAY=acquire`: fake-KMS profiles delay the acquire.
@@ -76,9 +77,37 @@ pub(super) fn pending_acquire(
 /// A fence still pending after this long is dropped: the commit applies as if it had none.
 const FENCE_TIMEOUT_NS: u64 = 1_000_000_000;
 
-pub(super) fn fence_timeout(poll: &Poll) -> Option<Timer> {
-    let timer = Timer::registered(poll, TOKEN).ok()?;
+/// Commits queued within this long of an armed timeout share it, so none waits less than
+/// `FENCE_TIMEOUT_NS - SHARE_WINDOW_NS`.
+const SHARE_WINDOW_NS: u64 = 100_000_000;
+
+/// The timeout of a commit queued now: a timer armed less than `SHARE_WINDOW_NS` ago and not
+/// expired is shared (one timerfd, epoll registration and arming per window, not per commit).
+pub(super) fn fence_timeout(
+    poll: &Poll,
+    shared: &mut Option<(Weak<Timer>, u64)>,
+) -> Option<Rc<Timer>> {
+    // opt-switch: owner=lead since=2026-12-17
+    let share = stilra_sys::opt!("shared-fence-timer");
+    let now = stilra_sys::time::monotonic_ns();
+
+    if share
+        && let Some((timer, armed)) = shared.as_ref()
+        && now.saturating_sub(*armed) < SHARE_WINDOW_NS
+        && let Some(timer) = timer.upgrade()
+        && !sync_file_ready(timer.as_fd()).unwrap_or(true)
+    {
+        stilra_sys::opt_active!("shared-fence-timer");
+
+        return Some(timer);
+    }
+
+    let timer = Rc::new(Timer::registered(poll, TOKEN).ok()?);
     timer.set(FENCE_TIMEOUT_NS).ok()?;
+
+    if share {
+        *shared = Some((Rc::downgrade(&timer), now));
+    }
 
     Some(timer)
 }

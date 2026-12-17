@@ -38,35 +38,36 @@ workspace-test-artifacts:
 
 # Fix spacing and Rust format in changed files, then check policy and scoped Clippy.
 lint:
-    @python3 nix/tests/audited_hashes.py
+    cargo run -q --locked -p stilra-dev -- check-audited-hashes
     cargo run -q --locked -p stilra-dev -- lint lint
 
 [private]
 lint-preflight:
     cargo run -q --locked -p stilra-dev -- lint preflight
 
-# Fast pre-push checks, seconds and no crate builds: rustfmt, line limit, ruff on changed Python, docs when changed. Opt-in hook: `tools/scripts/dev/install-prepush-hook`.
+# Fast pre-push checks, seconds and no crate builds: rustfmt, line limit, ruff on changed Python, docs when changed. Opt-in hook: `tools/scripts/dev/stilra-dev install-prepush-hook`.
 prepush:
-    @tools/scripts/dev/prepush
+    @tools/scripts/dev/stilra-dev prepush
 
 # Fast static tree health before parallel work, no tree builds or tests: fmt, opt lint, docs, line limit, agent context, build shape, scoped Clippy. Runs every check, lists failing rules first, exits non-zero if any failed (also through a pipe).
 health:
     #!/usr/bin/env bash
     set -uo pipefail
-    log=$(mktemp); trap 'rm -f "$log"' EXIT
-    rc=0; pass=; fail=; detail=
+    dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
+    names=(fmt opt-lint check-docs check-lines check-agent-context check-build-shape lint-touched)
+    cmds=("cargo fmt --all -- --check" "just opt lint" "just check-docs" "just tool check-lines" "just tool check-agent-context" "just tool check-build-shape" "just lint-touched")
     run() {
-        local name=$1; shift
-        if "$@" >"$log" 2>&1; then pass+="PASS $name"$'\n'
-        else fail+="FAIL $name"$'\n'; rc=1; detail+="--- $name"$'\n'"$(tail -n 15 "$log" | sed 's/^/  | /')"$'\n'; fi
+        local start=$SECONDS
+        bash -c "$2" >"$dir/$1.log" 2>&1; echo $? >"$dir/$1.rc"; echo $((SECONDS - start)) >"$dir/$1.sec"
     }
-    run fmt cargo fmt --all -- --check
-    run opt-lint just opt lint
-    run check-docs just check-docs
-    run check-lines just tool check-lines
-    run check-agent-context just tool check-agent-context
-    run check-build-shape just tool check-build-shape
-    run lint-touched just lint-touched
+    for i in "${!names[@]}"; do run "${names[$i]}" "${cmds[$i]}" & done
+    wait
+    rc=0; pass=; fail=; detail=
+    for n in "${names[@]}"; do
+        t=$(<"$dir/$n.sec")
+        if [[ $(<"$dir/$n.rc") == 0 ]]; then pass+="PASS $n (${t}s)"$'\n'
+        else fail+="FAIL $n (${t}s)"$'\n'; rc=1; detail+="--- $n"$'\n'"$(tail -n 15 "$dir/$n.log" | sed 's/^/  | /')"$'\n'; fi
+    done
     printf '%s' "$fail" >&2
     printf '%s' "$detail" >&2
     printf '%s' "$pass"
@@ -80,11 +81,16 @@ lint-touched:
 # Block until PATH exists and, with PATTERN, matches it (extended regex), or TIMEOUT seconds pass (default 600, exit 124). For run_in_background commands.
 [positional-arguments]
 wait-for path pattern="" timeout="600":
-    @tools/scripts/dev/wait-for "$@"
+    @tools/scripts/dev/stilra-dev wait-for "$@"
+
+# Foreground wait (max 10 min, the one approved blocking wait) until a staging/dev CI run changes, origin/dev or origin/staging moves, or --until-file appears: `just wait [--max-minutes N] [--until-file PATH]`.
+[positional-arguments]
+wait *args:
+    @tools/scripts/dev/stilra-dev wait "$@"
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
-    @python3 nix/tests/audited_hashes.py
+    @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev check-audited-hashes
     @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev lint docs
 
 # Words left per capped docs page, fewest first; run before editing a capped page. Optional paths.
@@ -101,9 +107,9 @@ ui-catalog:
 opt *args:
     @tools/scripts/dev/stilra-dev opt "$@"
 
-# Run affected tests, journeys and the wm-pixels scenes with every opt! switch on and both branches compared; bisects a failure to its switch. `just opt-verify [--switches a,b] [--no-pixels] [PATH...]`. Never for timing.
+# Run affected tests, journeys and the wm-pixels scenes with every opt! switch on and both branches compared; bisects a failure to its switch. `just opt-verify [--switches a,b | --all-switches] [--no-pixels] [PATH...]` (default: switches in changed files). Never for timing.
 opt-verify *args:
-    @python3 tools/scripts/checks/opt_verify.py {{args}}
+    @tools/scripts/dev/stilra-dev opt-verify {{args}}
 
 # Compile cost of a change, base against head in warm lanes (perf instructions; wall time and per-unit timings without perf): `just compile-bench [--base REF] [--head REF] [--profile flow|bench-fast|release] [--touch CRATE]... [--prefixes]`.
 compile-bench *args:
@@ -121,7 +127,7 @@ agent-context +args:
 
 [private]
 lint-format:
-    @tools/scripts/dev/fmt-check
+    @tools/scripts/dev/stilra-dev fmt-check
 
 [private]
 lint-clippy:
@@ -226,6 +232,22 @@ ledger-status *args:
     @cargo build --quiet --locked -p stilra-bench
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" ledger-status "$@"
 
+# Harden workflow: cargo-fuzz one target on the pinned toolchain (`just fuzz` lists targets, `all` runs each). Crashes stay in .target/harden/fuzz/NAME/crashes.
+fuzz *args:
+    @cargo run -q --locked -p stilra-dev -- fuzz {{args}}
+
+# Harden workflow: ASan test run of CRATE when the toolchain ships the runtime, else Miri on its `unsafe` modules; exit 3 when neither exists.
+sanitize crate:
+    @cargo run -q --locked -p stilra-dev -- sanitize {{crate}}
+
+# Harden workflow: cargo-deny advisories, licenses and bans from deny.toml; nonzero on unignored findings. `--db DIR` uses an offline advisory-db snapshot, `--json OUT` keeps diagnostics.
+advisories *args:
+    @cargo run -q --locked -p stilra-dev -- advisories {{args}}
+
+# Harden workflow: merge fuzz crash dirs, sanitizer logs, cargo-deny JSON, nextest JUnit or CI logs and audit files into one findings table. `just harden-ledger OUT.md [INPUT...]`.
+harden-ledger *args:
+    @cargo run -q --locked -p stilra-dev -- harden-ledger {{args}}
+
 # Stress a branch or commit in isolation; keep repeated captures, logs and a ZIP. `--lane NAME` reuses one
 # persistent worktree and target across commits; `--profile bench-fast` (default release) builds incrementally for iteration.
 [positional-arguments]
@@ -299,6 +321,18 @@ bench-stress *args:
         fi
         # --panel-services serves the panel's buses with its fixture example (mixed run only).
         (( ! services )) || [[ $mode != default || $rounds =~ ^[+]?0+$ ]] || bins+=(--example panel-fixtures)
+        # Fat LTO links peak at several GiB each: size cargo's jobs to available RAM (about 6 GiB per job)
+        # for the shipping profile only. The profile itself is untouched; STILRA_STRESS_BUILD_JOBS overrides.
+        if [[ $STILRA_BENCH_PROFILE == release && -z ${CARGO_BUILD_JOBS-} ]]; then
+            local avail_kib cpus jobs
+            avail_kib=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+            cpus=$(nproc)
+            jobs=${STILRA_STRESS_BUILD_JOBS:-$(( avail_kib / 6291456 ))}
+            (( jobs >= 1 )) || jobs=1
+            (( jobs <= cpus )) || jobs=$cpus
+            export CARGO_BUILD_JOBS=$jobs
+            echo "stress build: $jobs cargo jobs for ${avail_kib} KiB available (fat LTO)"
+        fi
         tools/scripts/dev/run --tee stress-release-build -- cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" "${packages[@]}" "${bins[@]}"
     }
     build_stress "$@"
@@ -343,17 +377,17 @@ ctx +args:
 # Explain the Nix source selection and declared runtime inputs of a Rust component.
 [positional-arguments]
 explain-package component:
-    @python3 nix/tests/package_scope.py "$1"
+    @tools/scripts/dev/stilra-dev package-scope "$1"
 
 # Run the catalog-checked CI desktop smoke cases in the Nix development shell.
 [positional-arguments]
 smoke-de *args:
-    @python3 tools/scripts/checks/de_smoke.py "$@"
+    @tools/scripts/dev/stilra-dev de-smoke "$@"
 
 # Report staged Rust changes and preview optional Development-Log trailers.
 [positional-arguments]
 review-size *args:
-    @python3 tools/scripts/checks/review_size.py "$@"
+    @tools/scripts/dev/stilra-dev review-size "$@"
 
 # Compare saved stress runs, base against head (2+ runs per side): BASE_DIR... -- HEAD_DIR... [--all].
 [positional-arguments]
