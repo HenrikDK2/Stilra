@@ -1,5 +1,7 @@
 //! The udmabuf import of each client buffer, and what bounds them.
 mod failed;
+#[cfg(test)]
+mod tests;
 
 use super::failure::{Failures, wrap_cause};
 use super::miss::{Miss, UNWRITTEN_RETRY_NS, next_backoff};
@@ -52,10 +54,10 @@ impl Seen {
 }
 
 /// What is known about one `wl_buffer`.
-enum Slot {
+enum Slot<S> {
     Seen(Seen),
     Imported {
-        source: ShmSource,
+        source: S,
         offset: usize,
         client: ClientId,
         /// Pinned bytes, charged to `client`.
@@ -78,8 +80,9 @@ enum Slot {
     },
 }
 
-pub(super) struct Imports {
-    slots: HashMap<ObjectId, Slot>,
+/// `S` is the import a hit returns; tests stand a plain value in for the Vulkan buffer.
+pub(super) struct Imports<S = ShmSource> {
+    slots: HashMap<ObjectId, Slot<S>>,
     budget: Budget<ClientId>,
     /// Largest dma-buf the udmabuf driver creates.
     limit: u64,
@@ -90,7 +93,7 @@ pub(super) struct Imports {
     failures: Failures,
 }
 
-impl Default for Imports {
+impl<S> Default for Imports<S> {
     fn default() -> Self {
         Self {
             slots: HashMap::new(),
@@ -103,7 +106,7 @@ impl Default for Imports {
     }
 }
 
-impl Imports {
+impl<S: Clone> Imports<S> {
     /// What a first import of shm buffer `resource` would pin and for whom; None for
     /// buffers never held. No system call.
     fn candidate(resource: &WlBuffer) -> Option<(&Buffer, Layout, ClientId)> {
@@ -125,7 +128,8 @@ impl Imports {
     /// Whether the commit of `resource` being prepared is expected to be held, so
     /// that no CPU copy starts for it off the loop. Counts the commit as seen.
     pub(super) fn expects(&mut self, resource: &WlBuffer, now: u64) -> bool {
-        let answer = self.expect(resource, now);
+        let candidate = Self::candidate(resource).map(|(_, layout, client)| (layout, client));
+        let answer = self.expect(resource.id(), candidate, now);
         self.miss = answer.err();
 
         answer.is_ok()
@@ -146,9 +150,12 @@ impl Imports {
         Miss::Refused
     }
 
-    fn expect(&mut self, resource: &WlBuffer, now: u64) -> Result<(), Miss> {
-        let key = resource.id();
-
+    pub(super) fn expect(
+        &mut self,
+        key: ObjectId,
+        candidate: Option<(Layout, ClientId)>,
+        now: u64,
+    ) -> Result<(), Miss> {
         let (seen, retrying) = match self.slots.get(&key) {
             Some(Slot::Imported { .. }) => return Ok(()),
             Some(Slot::Refused(cause)) => return Err(self.refused(*cause)),
@@ -174,7 +181,7 @@ impl Imports {
             return Err(self.refused(cause));
         }
 
-        let (_, layout, client) = Self::candidate(resource).ok_or(Miss::Small)?;
+        let (layout, client) = candidate.ok_or(Miss::Small)?;
         let (seen, import) = Seen::again(seen, true);
 
         // A retry keeps its backoff until it succeeds.
@@ -195,7 +202,9 @@ impl Imports {
             Err(Miss::Limits)
         }
     }
+}
 
+impl Imports<ShmSource> {
     /// The import of shm buffer `resource`, whose commit is applying: made on the
     /// buffer's second commit. None when the buffer is refused, seen for the first
     /// time, or its client is at a limit.
@@ -223,8 +232,37 @@ impl Imports {
             return Err(self.refused(Cause::new(Step::CopyRoute, 0)));
         };
 
-        let key = resource.id();
+        let candidate = Self::candidate(resource);
+        let buffer = candidate.as_ref().map(|(buffer, ..)| *buffer);
+        let keyed = candidate.map(|(_, layout, client)| (layout, client));
 
+        self.import_with(resource.id(), keyed, now, |layout, limit| {
+            let buffer = buffer.ok_or((false, Cause::NONE))?;
+
+            shm_dmabuf::wrap_image(device, buffer.file.as_fd(), layout, limit)
+                .map_err(|error| (shm_dmabuf::unwritten(&error), wrap_cause(&error)))
+                .and_then(|range| {
+                    let source = canvas
+                        .import_shm_step(range.dmabuf.as_fd(), range.len)
+                        .map_err(|failure| (false, failure.cause))?;
+
+                    Ok((source, range.offset as usize, range.len))
+                })
+        })
+    }
+}
+
+impl<S: Clone> Imports<S> {
+    /// The import of the buffer `key`: the decisions of [`Self::source`] with the import
+    /// itself, `attempt(layout, limit)`, handed in. It fails with whether the pages were
+    /// not written yet, and the failing cause.
+    pub(super) fn import_with(
+        &mut self,
+        key: ObjectId,
+        candidate: Option<(Layout, ClientId)>,
+        now: u64,
+        attempt: impl FnOnce(&Layout, u64) -> Result<(S, usize, u64), (bool, Cause)>,
+    ) -> Result<(S, usize), Miss> {
         let (seen, backoff) = match self.slots.get(&key) {
             Some(Slot::Imported { source, offset, .. }) => return Ok((source.clone(), *offset)),
             Some(Slot::Refused(cause)) => return Err(self.refused(*cause)),
@@ -250,7 +288,7 @@ impl Imports {
             return Err(self.refused(cause));
         }
 
-        let (buffer, layout, client) = Self::candidate(resource).ok_or(Miss::Small)?;
+        let (layout, client) = candidate.ok_or(Miss::Small)?;
         let (seen, import) = Seen::again(seen, false);
 
         if backoff.is_none() {
@@ -289,15 +327,7 @@ impl Imports {
             }
         }
 
-        let imported = shm_dmabuf::wrap_image(device, buffer.file.as_fd(), &layout, self.limit)
-            .map_err(|error| (shm_dmabuf::unwritten(&error), wrap_cause(&error)))
-            .and_then(|range| {
-                let source = canvas
-                    .import_shm_step(range.dmabuf.as_fd(), range.len)
-                    .map_err(|failure| (false, failure.cause))?;
-
-                Ok((source, range.offset as usize, range.len))
-            });
+        let imported = attempt(&layout, self.limit);
 
         let (source, offset, len) = match imported {
             Ok(imported) => imported,
