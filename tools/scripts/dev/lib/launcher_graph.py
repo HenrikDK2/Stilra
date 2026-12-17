@@ -5,7 +5,9 @@ import os
 
 PIN = "1.100.1"
 # Reviewed workspace libraries a tool may link, keyed by tool: name -> directory.
-LIBRARIES = {"bench": {"score": "libs/support/score"}}
+LIBRARIES = {
+    "bench": {"score": "libs/support/score", "fixtures": "libs/support/fixtures"}
+}
 
 
 def components(tool):
