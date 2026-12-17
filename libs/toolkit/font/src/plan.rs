@@ -55,9 +55,7 @@ thread_local! {
 
 /// A cleared buffer kept per thread; give it back with [`put_buffer`].
 pub(crate) fn take_buffer() -> harfrust::Buffer {
-    let mut buffer = BUFFER
-        .with_borrow_mut(Option::take)
-        .unwrap_or_else(harfrust::Buffer::new);
+    let mut buffer = BUFFER.with_borrow_mut(Option::take).unwrap_or_default();
     buffer.clear();
 
     buffer
