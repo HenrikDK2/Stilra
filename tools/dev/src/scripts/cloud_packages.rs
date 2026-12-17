@@ -74,7 +74,7 @@ fn sources() -> Vec<PathBuf> {
             .map(|entry| entry.path())
             .filter(|path| path.extension().is_some_and(|e| e == extension))
             .collect();
-        part.sort();
+        part.sort_unstable();
         found.extend(part);
     }
 
@@ -117,7 +117,7 @@ fn backports_list(sources: &[PathBuf]) -> Vec<String> {
                 .map(|head| format!("{head} trixie-backports main"))
         })
         .collect();
-    lines.sort();
+    lines.sort_unstable();
     lines.dedup();
     lines
 }
@@ -241,7 +241,7 @@ fn download(mode: &str, cache: &Path, dest: &Path) -> Outcome<()> {
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|e| e == "deb"))
         .collect();
-    debs.sort();
+    debs.sort_unstable();
 
     for deb in debs {
         let args = [

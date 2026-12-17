@@ -1,5 +1,6 @@
 [package]
 name = "stilra-dev"
+default-run = "stilra-dev"
 version.workspace = true
 edition.workspace = true
 description = "Repository development tools: checks, gates, tests, reviews and source navigation."

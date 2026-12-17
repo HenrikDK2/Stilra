@@ -6,14 +6,14 @@ Stay in scope; never contact users.
 
 Prompts name task and verify command; else assume:
 
-- Worktree `/home/user/w/<name>` from `origin/dev`. Reuse `warm-N` sequentially. Delete `.target` only when disk is low.
+- Worktree `/home/user/w/<name>` from `origin/dev`. Reuse `warm-N` sequentially. All local workers share one build directory: `CARGO_TARGET_DIR=/home/user/w/.shared-target`.
 - Cargo and just: `tools/scripts/dev/dev`.
-- Startup: `just agent-context worker --area general`, `just layout [--tests]`, `just ctx outline|show`, `just affected`. Code: Grep, Read, Glob; q for pipelines. Rust tests: `cargo nextest run -p <pkg>` or `just test-crates -p <pkg>`, never `cargo test`.
+- Startup: `just agent-context worker --area general`, `just layout [--tests]`, `just ctx outline|show`. Code: Grep, Read, Glob; q for pipelines. Write tests when the task needs them; never run them.
 - Pre-push: SHARED rule. Clean rebase touching no queued crate: push `HEAD:dev` yourself. Stacked or conflicting: don't push; report QUEUED.
 - Session commit trailers. Clean rebases touching none of your files: skip rechecks.
 - Never check out, reset or move the lead's branch.
 - Long builds: [long workloads](LONG-WORKLOADS.md). Background jobs: `q -s CMD` per SHARED; start all independent ones (baseline, bench-stress, stress --switch) together, end the turn once, wait for all. Never end a turn just to say one runs. After closing a row, `/compact` before the next.
-- Implementation workers stop after targeted tests and push; never stress batches, benchmarks or measure-tweak loops, except optimization fix workers ([optimize](workflows/optimize.md)).
+- Implementation workers stop after basic checks and push; never stress batches, benchmarks or measure-tweak loops, except optimization fix workers ([optimize](workflows/optimize.md)).
 - Opus workers do design, hypotheses, code; reruns, stress runs and bench collection go to a haiku subagent (Agent tool, `model: haiku`) returning only the table.
 - Optimization: read [performance method](PERFORMANCE.md) first. Security-sensitive: design (≤1 page) reviewed before coding.
 - No `just`? `cargo install just --locked`; report unrun checks.
@@ -22,7 +22,7 @@ On owner feedback: fix shared cause, check siblings, add regression.
 
 ## Cloud brief
 
-Read SHARED (incl. Cloud host facts), OWNER-RULES, WORKER, PERFORMANCE; dev wrapper; fresh `origin/dev` plus `git fetch origin main`; targeted checks, then pre-push; `git push origin HEAD:dev` (fast-forward only); brief's commit trailer. Report only in FINAL MESSAGE; never send_message or prompt-capable tools.
+Read SHARED (incl. Cloud host facts), OWNER-RULES, WORKER, PERFORMANCE; dev wrapper; fresh `origin/dev` plus `git fetch origin main`; basic checks only; `git push origin HEAD:dev` (fast-forward only); brief's commit trailer. Report only in FINAL MESSAGE; never send_message or prompt-capable tools.
 
 ## Reports
 

@@ -3,12 +3,22 @@ use crate::env::base_env;
 use crate::fixture_io::Scratch;
 use std::fs;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
 mod diagnostics;
 mod failures;
+
+/// The fixture collector: the profile directory above this unit-test binary holds it.
+fn fixture() -> PathBuf {
+    let name = "bench-fixture-profile-collector";
+    let exe = std::env::current_exe().unwrap();
+    let mut found = exe.ancestors().skip(1).map(|dir| dir.join(name));
+    found
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| panic!("{name} missing: build stilra-bench's bins"))
+}
 
 struct Fixture {
     scratch: Scratch,
@@ -41,8 +51,7 @@ impl Fixture {
         env.push(("COLLECTOR_TEST_WORKER".into(), Some(self.worker.into())));
         env.push(("COLLECTOR_TEST_STOP".into(), Some(self.stop.into())));
         let mut collector = Collector {
-            command: Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("src/collector/tests/profile-fixture.sh"),
+            command: fixture(),
             env,
             folder: Default::default(),
             stopped: true,

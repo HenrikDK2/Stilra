@@ -66,11 +66,11 @@ Fill {TARGET}, {ROUNDS}, {PROFILES} (new or reuse), {CAPTURES} (private, never c
 /goal Optimize Stilra from {TARGET} of {DATE}, {ROUNDS} round(s), profiles {PROFILES}. Follow docs/agents/. Captures: {CAPTURES}. Ledger: {LEDGER}. Never ask the owner for input.
 Each pass:
 1. Read ledger (stress: the round's reports); integrate finished work; act on BLOCKED.
-2. Haiku: `just health` on fresh dev; fix first.
+2. Read latest staging CI; fix the slowest job and broken tools first.
 3. Re-rank rows by weights; tag cloud or owner.
 4. Fix waves on top rows; research, CI speed beside them.
 5. Measure switches; re-mine (Fix waves).
-6. Dev and health passes: advance staging, fix its CI on dev; promote-staging merges green staging.
+6. Advance staging, fix its CI on dev; promote-staging merges green staging.
 Round end: next round if any; `new` waits for captures.
 Run until: every row final or owner-only (hardware calibration); two re-mining passes add no row; stilra-wm RSS below 100 MiB or rest attributed outside repo; three staging CI runs in a row ≤10 minutes; CI speed converged; staging merged to main.
 Owner-only items and running jobs count as satisfied; resume on notification. Final report: gains, rejected rows, owner actions, next checklist.

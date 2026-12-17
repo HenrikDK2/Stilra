@@ -53,7 +53,7 @@ mod read;
 mod review;
 mod scope;
 mod test_crates;
-mod test_packages;
+pub(crate) mod test_packages;
 mod util;
 mod verdict;
 mod verdict_base;

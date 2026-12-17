@@ -4,6 +4,12 @@ mod agent_guest;
 mod cloud_env;
 mod cloud_packages;
 mod cloud_setup;
+mod dev_env;
+mod dev_guard;
+mod dev_key;
+mod dev_prepare;
+mod dev_reap;
+mod dev_run;
 mod doctor;
 mod env_util;
 mod fmt_check;
@@ -12,16 +18,16 @@ mod nix_out;
 mod prepush;
 mod prepush_hook;
 mod q;
-mod tty_check;
 mod shallow_share;
 mod shared_cache;
+mod tty_check;
 mod wait;
 mod wait_for;
 
 use crate::Command;
 
 /// Commands that run in the caller's directory instead of the repository root.
-pub const KEEP_CWD: &[&str] = &["q", "wait-for", "shallow-share"];
+pub const KEEP_CWD: &[&str] = &["dev", "q", "wait-for", "shallow-share", "dev-guard"];
 
 pub const COMMANDS: &[Command] = &[
     Command {
@@ -60,6 +66,11 @@ pub const COMMANDS: &[Command] = &[
         run: agent_guest::run,
     },
     Command {
+        name: "dev",
+        help: "[--root ROOT] [CMD...]: run CMD in the cached Nix dev shell (no CMD: print the env file)",
+        run: dev_env::run,
+    },
+    Command {
         name: "q",
         help: "[-s] CMD...: run CMD, log all output, print a bounded view",
         run: q::run,
@@ -93,6 +104,11 @@ pub const COMMANDS: &[Command] = &[
         name: "install-prepush-hook",
         help: "[--uninstall]: install a git pre-push hook running `just prepush`",
         run: prepush_hook::run,
+    },
+    Command {
+        name: "dev-guard",
+        help: "packages ARG... | zero-tests FILE: loud early errors for cargo runs through the dev wrapper",
+        run: dev_guard::run,
     },
     Command {
         name: "tty-check",
