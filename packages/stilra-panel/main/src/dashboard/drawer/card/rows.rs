@@ -214,7 +214,7 @@ impl Card {
 
 /// Tallest list part of the card shown for `options`.
 pub(super) fn list_limit(options: &Options) -> i32 {
-    if options.control == Some(Control::Volume) && !options.applications() {
+    if options.control == Some(Control::Volume) {
         DEVICES_LIST_MAX
     } else if options.control == Some(Control::Notifications) {
         NOTICES_MAX
@@ -239,6 +239,20 @@ mod tests {
             secured: false,
             note: Cow::Borrowed(""),
         }
+    }
+
+    #[test]
+    fn volume_card_height_ignores_tab_and_content() {
+        let mut devices = Options::default();
+        devices.control = Some(Control::Volume);
+        let mut apps = Options::default();
+        apps.control = Some(Control::Volume);
+        apps.audio = crate::details::AudioPage::Applications;
+        apps.rows = vec![make_row(Kind::Line)];
+        let empty = Card::height(&devices);
+        assert_eq!(empty, Card::height(&apps));
+        apps.rows.clear();
+        assert_eq!(empty, Card::height(&apps));
     }
 
     #[test]

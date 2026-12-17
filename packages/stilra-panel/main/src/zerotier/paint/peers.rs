@@ -1,7 +1,7 @@
 //! The live member list: resolved names with their source, presence, and a
 //! copyable address on each row.
 use super::{Brush, Hit, Page, View, members::FIRST};
-use panel_system::zerotier::{Network, Peer, Peers, Presence};
+use panel_system::zerotier::{Network, Peer, Peers, Presence, Source};
 use stilra_ui::widgets::{DeviceRow, Presence as Dot};
 
 fn dot(presence: Presence) -> Dot {
@@ -52,8 +52,13 @@ impl View {
         }
         let slot = FIRST as usize + index;
         let address = peer.addresses.first().map(String::as_str);
+        let source = if peer.name.source == Source::Nickname {
+            ""
+        } else {
+            peer.name.source.label()
+        };
         let row = DeviceRow::new(rect, &peer.name.text, 200 + index % 24)
-            .source(peer.name.source.label())
+            .source(source)
             .address(address)
             .presence(dot(peer.presence))
             .feedback(self.feedback.for_row(slot));

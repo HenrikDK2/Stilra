@@ -112,7 +112,7 @@ impl Row {
 }
 
 #[derive(Default)]
-enum AudioPage {
+pub(crate) enum AudioPage {
     #[default]
     Devices,
     Applications,
@@ -144,7 +144,7 @@ pub struct Options {
     pub focus: CardFocus,
     /// Height of the Devices card most recently shown in this Sound popover.
     pub audio_device_height: i32,
-    audio: AudioPage,
+    pub(crate) audio: AudioPage,
     next_audio: Option<AudioPage>,
     /// Rows that changed place and still glide to it.
     pub slide: slide::Slide,

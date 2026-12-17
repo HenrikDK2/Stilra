@@ -152,7 +152,8 @@ impl Card {
         let list = if options.rows.is_empty() { EMPTY } else { list };
 
         if options.control == Some(Control::Volume) {
-            AUDIO_HEADER + list + entry + ServiceCard::BOTTOM
+            // Both tabs share one height; lists scroll inside it.
+            AUDIO_HEADER + rows::list_limit(options) + entry + ServiceCard::BOTTOM
         } else {
             ServiceCard::height(list + entry)
         }
@@ -208,7 +209,11 @@ impl Card {
 
     /// The line under the header that says the list is empty.
     pub fn empty(&self) -> Rect {
-        self.inset(self.list_viewport().y, EMPTY)
+        let area = self.list_viewport();
+        if self.control == Some(Control::Volume) {
+            return self.inset(area.y + (area.height - EMPTY).max(0) / 2, EMPTY);
+        }
+        self.inset(area.y, EMPTY)
     }
 
     /// The text entry under the selected row while a prompt is open.
