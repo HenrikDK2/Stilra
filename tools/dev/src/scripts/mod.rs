@@ -5,6 +5,7 @@ mod nix_out;
 mod prepush;
 mod prepush_hook;
 mod q;
+mod wait;
 mod wait_for;
 
 use crate::Command;
@@ -22,6 +23,11 @@ pub const COMMANDS: &[Command] = &[
         name: "wait-for",
         help: "PATH [PATTERN] [TIMEOUT_SECONDS=600]: block until the file exists and matches",
         run: wait_for::run,
+    },
+    Command {
+        name: "wait",
+        help: "[--max-minutes N] [--until-file PATH]: foreground wait for a CI run, origin move or file (max 10 min)",
+        run: wait::run,
     },
     Command {
         name: "nix-out",

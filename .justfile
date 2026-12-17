@@ -83,6 +83,11 @@ lint-touched:
 wait-for path pattern="" timeout="600":
     @tools/scripts/dev/stilra-dev wait-for "$@"
 
+# Foreground wait (max 10 min, the one approved blocking wait) until a staging/dev CI run changes, origin/dev or origin/staging moves, or --until-file appears: `just wait [--max-minutes N] [--until-file PATH]`.
+[positional-arguments]
+wait *args:
+    @tools/scripts/dev/stilra-dev wait "$@"
+
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
     @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev check-audited-hashes

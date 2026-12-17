@@ -59,6 +59,9 @@ const ALLOWED: &[&str] = &[
     "cargo fmt",
     "sleep 5",
     "ls && sleep 10",
+    "just wait",
+    "just wait --max-minutes 10 --until-file /tmp/done",
+    "tools/scripts/dev/stilra-dev wait --max-minutes 5",
 ];
 const SLEEPS: &[&str] = &[
     "sleep 30",
