@@ -149,6 +149,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/services/dbusmenu", UI_PANEL),
     ("libs/services/notifications", UI_SURFACES),
     ("libs/support/json", GENERAL),
+    ("libs/support/score", GENERAL),
     ("libs/support/log", &[DIAGNOSTICS]),
     ("libs/support/trace", TRACE),
     ("libs/support/trace/src/profile/resources", MEMORY),

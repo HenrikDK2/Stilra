@@ -1,0 +1,12 @@
+[package]
+name = "stilra-score"
+version.workspace = true
+edition.workspace = true
+description = "Performance score areas, weights and gauge keys: the one table the profile report and stress-batch share."
+
+# std only: the repository tools link it without pulling the product.
+[lints]
+workspace = true
+
+[lib]
+doctest = false

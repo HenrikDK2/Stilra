@@ -2,6 +2,8 @@ mod bisect;
 mod capture;
 mod dump;
 mod evidence;
+#[cfg(test)]
+mod evidence_scored;
 pub(crate) mod issue;
 mod memory;
 pub(crate) mod motion;

@@ -84,7 +84,14 @@ fn dispatch(parsed: &Parsed) -> io::Result<u8> {
         }
         "report" => {
             let path = directory(parsed);
-            crate::report::report(&path, None)?;
+            let data = crate::report::report(&path, None)?;
+
+            if let Some(peer) = &parsed.peer {
+                let peer = host::normalized(Path::new(peer));
+                let other = crate::report::report(&peer, None)?;
+                crate::scores::write_pair(&path, &peer, &data, &other)?;
+            }
+
             println!("{}", path.display());
             return Ok(0);
         }

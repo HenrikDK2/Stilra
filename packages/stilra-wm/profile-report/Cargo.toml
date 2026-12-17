@@ -13,5 +13,8 @@ stilra-sys-profiling = { workspace = true }
 stilra-trace.workspace = true
 wm-profile-probe = { workspace = true }
 
+[dev-dependencies]
+stilra-score = { workspace = true }
+
 [lib]
 doctest = false

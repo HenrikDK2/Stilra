@@ -62,6 +62,7 @@ wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 
 [dev-dependencies]
 stilra-image = { workspace = true }
+stilra-score = { workspace = true }
 stilra-wm = { path = ".", features = ["testing"] }
 stilra-test = { workspace = true }
 stilra-journey = { workspace = true }

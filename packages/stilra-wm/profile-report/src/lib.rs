@@ -9,3 +9,6 @@ pub mod opt;
 pub mod private;
 pub mod retention;
 pub mod trim;
+
+#[cfg(test)]
+mod scored;

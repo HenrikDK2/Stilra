@@ -4,7 +4,7 @@ Links: [performance](../development/performance.md), [long workloads](LONG-WORKL
 
 ## Weights
 
-All areas score: latency ×5, GPU ×4, VRAM ×3, CPU ×2, RAM ×1; stilra-wm RAM ×4 while RSS exceeds 100 MiB. Input-to-photon ×5, frame pacing (p99, p99.9, vblanks, judder) ×5, contention latency ×5, time to interactive ×4, client impact ×4, transitions ×3, idle cost ×3, memory growth ×2, other processes CPU ×2 RAM ×1, disk I/O ×1. Scale: base metrics. Power out of scope.
+Source `libs/support/score` (test-checked). All areas score: latency ×5, GPU ×4, VRAM ×3, CPU ×2, RAM ×1, input-to-photon ×5, frame pacing ×5, contention latency ×5, time to interactive ×4, client impact ×4, transitions ×3, idle cost ×3, memory growth ×2, other-process CPU ×2, other-process RAM ×1, disk I/O ×1, stilra-wm RAM ×4 while RSS exceeds 100 MiB. Scale: base metrics. Power out of scope.
 
 ## Cycle
 

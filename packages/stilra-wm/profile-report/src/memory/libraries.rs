@@ -125,4 +125,18 @@ Pss:                   4 kB
             r#""libraries":[{"path":"/usr/lib/libvulkan.so.1","mappings":2,"size_kib":32,"rss_kib":20,"pss_kib":10}"#
         ));
     }
+
+    #[test]
+    fn every_library_key_has_a_score_area() {
+        let mut out = Vec::new();
+        write(&mut out, &parse(SMAPS)).unwrap();
+        let text = format!("{{{}}}", String::from_utf8(out).unwrap());
+        let keys = stilra_score::leaf_paths("snapshot", &text);
+
+        assert_eq!(keys.len(), 5);
+        assert_eq!(
+            stilra_score::unscored(keys.iter().map(String::as_str)),
+            Vec::<&str>::new()
+        );
+    }
 }

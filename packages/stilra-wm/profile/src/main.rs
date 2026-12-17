@@ -45,6 +45,7 @@ mod rule_text;
 mod rules;
 mod rules_global;
 mod sandbox;
+mod scores;
 mod services;
 mod session;
 mod session_segments;

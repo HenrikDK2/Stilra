@@ -229,6 +229,12 @@ fn finish(directory: &Path, capture: &Value, sources: &Value, data: &Value) -> i
     }
 
     atomic(directory, "report.md", markdown(data).as_bytes())?;
+    let names = [directory.display().to_string()];
+    atomic(
+        directory,
+        "scores.json",
+        crate::scores::table(&[data], &names).as_bytes(),
+    )?;
 
     atomic(directory, "report.json", &pretty(data))
 }
