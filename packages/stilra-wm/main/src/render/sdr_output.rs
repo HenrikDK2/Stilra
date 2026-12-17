@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use stilra_color::{IccGrid, IccProfile, IccSdr, Rows, Transform};
 use wm_kms::sdr::read_profile;
-pub(crate) use wm_kms::sdr::{needed, transform};
+pub(crate) use wm_kms::sdr::{needed, needed_now, transform};
 
 use wm_core::config::ColorTuning;
 
@@ -86,13 +86,23 @@ fn independent_codes(rows: &Rows, correction: Option<&[[u8; 256]; 3]>) -> Option
 pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
     if state.render.output_color.is_some() && !state.mixed_hdr() {
         state.render.sdr_output = None;
+        state.render.sdr_source = None;
 
         return;
     }
 
     let profile = read_profile(tuning);
+    // opt-switch: owner=lead since=2026-12-17
+    let effective = stilra_sys::opt!("sdr-stage-effective");
 
-    if !needed(tuning, &profile) {
+    let wanted = if effective {
+        state.render.sdr_source = Some((tuning.clone(), profile.clone()));
+        needed_now(tuning, &profile, state.night_temperature().is_some())
+    } else {
+        needed(tuning, &profile)
+    };
+
+    if !wanted {
         if state.render.sdr_output.take().is_some() {
             state.dirty.add(state.bounds());
         }
@@ -119,6 +129,11 @@ pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
 
 /// Applies the night light color temperature and repaints the output.
 pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
+    // opt-switch: owner=lead since=2026-12-17
+    if stilra_sys::opt!("sdr-stage-effective") && follow_temperature(state, kelvin) {
+        return;
+    }
+
     let Some(output) = &mut state.render.sdr_output else {
         return;
     };
@@ -133,4 +148,27 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
     }
 
     state.dirty.add(state.bounds());
+}
+
+/// Starts the stage when the night light leaves neutral and drops it when it
+/// returns, so a configured but neutral night light keeps direct scanout, overlays
+/// and cursor-only flips. An identity stage shows the same pixels as none, so the
+/// switch is seamless. `true` when the stage was started or dropped.
+fn follow_temperature(state: &mut State, kelvin: Option<f32>) -> bool {
+    let Some((tuning, profile)) = &state.render.sdr_source else {
+        return false;
+    };
+    let wanted = needed_now(tuning, profile, kelvin.is_some());
+
+    if wanted == state.render.sdr_output.is_some() {
+        return false;
+    }
+
+    stilra_sys::opt_active!("sdr-stage-effective");
+
+    state.render.sdr_output =
+        wanted.then(|| Box::new(SdrOutput::new(tuning.clone(), kelvin, profile.clone())));
+    state.dirty.add(state.bounds());
+
+    true
 }

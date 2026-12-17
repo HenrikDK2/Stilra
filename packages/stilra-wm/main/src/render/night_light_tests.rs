@@ -129,3 +129,31 @@ fn night_fade_requests_no_frames() {
     assert_eq!(state.render.night.kelvin, down().shown(3400., now));
     assert!(!state.dirty.is_empty(), "a step damages the screen");
 }
+
+#[test]
+fn neutral_night_light_leaves_no_sdr_stage() {
+    let (harness, _client) = crate::testing::pass::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    let mut tuning = state
+        .render
+        .sdr_source
+        .take()
+        .map_or_else(Default::default, |s| s.0);
+    tuning.night = Some(evening("07:00"));
+
+    crate::render::sdr_output::configure(&mut state, &tuning);
+    assert!(state.render.sdr_output.is_none(), "configured but neutral");
+
+    state.set_night_kelvin(3400.);
+    assert!(
+        state.render.sdr_output.is_some(),
+        "night light shows a tint"
+    );
+
+    state.set_night_kelvin(NEUTRAL_KELVIN);
+    assert!(
+        state.render.sdr_output.is_none(),
+        "back to neutral drops the stage"
+    );
+    assert!(!state.dirty.is_empty());
+}

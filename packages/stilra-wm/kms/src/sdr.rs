@@ -28,6 +28,12 @@ pub fn needed(tuning: &ColorTuning, profile: &Option<IccProfile>) -> bool {
     tuning.brightness < 100 || tuning.night.is_some() || profile.is_some()
 }
 
+/// The stage changes pixels now: like [`needed`], but the night light counts
+/// only while it shows a temperature (`night_shown`), not merely configured.
+pub fn needed_now(tuning: &ColorTuning, profile: &Option<IccProfile>, night_shown: bool) -> bool {
+    tuning.brightness < 100 || night_shown || profile.is_some()
+}
+
 /// Content (gamma 2.2 sRGB) to output transform of the tuning.
 pub fn transform(
     tuning: &ColorTuning,

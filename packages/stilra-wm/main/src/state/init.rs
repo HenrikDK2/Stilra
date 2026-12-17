@@ -113,6 +113,7 @@ fn renderer() -> io::Result<super::Renderer> {
         gpu_recovery: None,
         copier: Default::default(),
         sdr_output: None,
+        sdr_source: None,
         output_color: None,
         color_control: Default::default(),
         anim: Default::default(),
