@@ -150,6 +150,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/services/notifications", UI_SURFACES),
     ("libs/support/json", GENERAL),
     ("libs/support/score", GENERAL),
+    ("libs/platform/file-uri", GENERAL),
     ("libs/support/fixtures", PERFORMANCE),
     ("libs/support/log", &[DIAGNOSTICS]),
     ("libs/support/trace", TRACE),

@@ -20,7 +20,7 @@ const UNSAFE_FILES: &[(&str, &str)] = &[
     ),
 ];
 const SOURCE_MAP: &str = "docs/reference/source-map.md";
-const FILE_URI_OWNER: &str = "libs/platform/os/src/file_uri.rs";
+const FILE_URI_OWNER: &str = "libs/platform/file-uri/src/lib.rs";
 
 fn unsafe_opt_out(text: &str) -> bool {
     ["#[", "#!["].iter().any(|open| {

@@ -4,9 +4,10 @@ version.workspace = true
 edition.workspace = true
 description = "Repository development tools: checks, gates, tests, reviews and source navigation."
 
-# std only, and no workspace crate: the tool builds in seconds and never pulls the product.
+# std only, and no workspace crate but pure leaves: the tool builds in seconds and never pulls the product.
 [dependencies]
 stilra-tool-common = { path = "../common" }
+stilra-file-uri = { path = "../../libs/platform/file-uri" }
 regex-lite = { version = "=0.1.9", default-features = false, features = ["std", "string"] }
 
 [dev-dependencies]

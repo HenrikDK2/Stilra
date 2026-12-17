@@ -15,7 +15,7 @@ pub mod archive;
 mod atomic;
 pub mod base64;
 pub mod file_tree;
-pub mod file_uri;
+pub use stilra_file_uri as file_uri;
 pub mod file_usage;
 pub mod filename;
 mod hex;

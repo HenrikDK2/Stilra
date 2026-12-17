@@ -687,6 +687,7 @@ name = "stilra-dev"
 version = "0.1.0"
 dependencies = [
  "regex-lite",
+ "stilra-file-uri",
  "stilra-tool-common",
 ]
 
@@ -718,6 +719,10 @@ dependencies = [
  "wayland-protocols",
  "wayland-server",
 ]
+
+[[package]]
+name = "stilra-file-uri"
+version = "0.1.0"
 
 [[package]]
 name = "stilra-files"
@@ -991,6 +996,7 @@ dependencies = [
 name = "stilra-os"
 version = "0.1.0"
 dependencies = [
+ "stilra-file-uri",
  "stilra-sys",
 ]
 

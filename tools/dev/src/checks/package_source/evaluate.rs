@@ -59,6 +59,10 @@ pub fn evaluate_identities(base: &Path, cases: &[Case]) -> Result<Json> {
         .filter(|subset| subset.len() > 1)
         .collect();
     let parts: Vec<Result<Json>> = std::thread::scope(|scope| {
+        #[expect(
+            clippy::needless_collect,
+            reason = "perf-ok: every shard starts before the first join"
+        )]
         let running: Vec<_> = shards
             .iter()
             .map(|subset| scope.spawn(|| evaluate(base, subset)))

@@ -23,7 +23,10 @@ fn paths() -> Result<BTreeSet<String>> {
 }
 
 fn nix_copy(direction: &str, directory: &str, names: &[String], sudo: bool) -> Result<bool> {
-    let uri = format!("file://{directory}?compression=none&write-nar-listing=0");
+    let uri = format!(
+        "{}?compression=none&write-nar-listing=0",
+        stilra_file_uri::encode(Path::new(directory))
+    );
     let path = format!(
         "PATH={}",
         std::env::var("PATH").map_err(|_| "PATH is not set")?

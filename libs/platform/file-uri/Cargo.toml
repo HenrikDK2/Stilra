@@ -1,0 +1,12 @@
+[package]
+name = "stilra-file-uri"
+version.workspace = true
+edition.workspace = true
+description = "Local filesystem URI encoding and decoding: the one owner the repository tools and os share."
+
+# std only: the repository tools link it without pulling the product.
+[lints]
+workspace = true
+
+[lib]
+doctest = false

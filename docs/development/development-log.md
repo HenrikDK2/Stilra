@@ -24,7 +24,7 @@ Files startup marks, fused listing, upload bench.
 
 [Host-tool launcher](launchers.md#host-tools) is std-only Rust compiled by plain `rustc`; the Python launcher is gone.
 
-Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM.
+Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM. Stilra-dev shares file URI encoding through the stilra-file-uri leaf.
 
 Executable lookup, openers typed; D-Bus bounded; release passes share one snapshot.
 
