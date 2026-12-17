@@ -6,7 +6,7 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 
 | Command | Purpose |
 | --- | --- |
-| `just prepush` | Fast pre-push |
+| `just prepush` | Pre-push |
 | `just health` | Static checks, all run, failures first |
 | `just lint-touched` | Clippy on changed crates |
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | Block until file or pattern |
@@ -14,7 +14,7 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just affected [PATH...]` | Test picker for diffs or paths |
 | `just opt lint` | Expire `opt!` switches |
 | `just verdict` | Affected code (CI) |
-| `just check-docs` | Docs, context; workflows 800; optional technique register (`tools/perf/techniques.toml`) |
+| `just check-docs` | Docs, context; workflows 800; owner rules 400; technique register (`tools/perf/techniques.toml`) |
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Documentation coverage |
 | `just tool check-build-shape` | Build, test, Clippy recipes share rustflags, linker, profile, test-switches; `dev-build` has none |
@@ -28,7 +28,7 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 `check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns) and print `ok`. The dev wrapper rejects unknown `-p`.
 
 Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment.
-Logs: `.target/logs/`. See [CI sharding, pruning](ci-performance.md), [cache decisions](ci-cache.md).
+Logs: `.target/logs/`. See [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
 
 [Testing](testing.md) covers journeys, hardware.
 

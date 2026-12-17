@@ -7,6 +7,8 @@ use std::process::ExitCode;
 const LIMIT: usize = 350;
 const WORKFLOW_LIMIT: usize = 800;
 const WORKFLOW_DIR: &str = "docs/agents/workflows/";
+const OWNER_RULES: &str = "docs/agents/OWNER-RULES.md";
+const OWNER_RULES_LIMIT: usize = 400;
 const GUIDE: &str = "docs/development/documentation.md";
 const DATA_FILES: &[&str] = &[
     "docs/reference/source-map.md",
@@ -22,6 +24,8 @@ fn applies(path: &str) -> bool {
 fn limit_for(path: &str) -> usize {
     if path.starts_with(WORKFLOW_DIR) {
         WORKFLOW_LIMIT
+    } else if path == OWNER_RULES {
+        OWNER_RULES_LIMIT
     } else {
         LIMIT
     }

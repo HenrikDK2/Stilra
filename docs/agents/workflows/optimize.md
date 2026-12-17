@@ -22,7 +22,7 @@ Status: open, in progress; final: accepted, rejected (evidence), no action (reas
 
 ## Fix waves
 
-Disjoint share-budgeted packages, larger first. Up to 4 compiling workers, top rows, behind `opt!` (owner=lead). Sonnet per row: targeted tests, `just opt-verify`, `just bench` ([batch measurement](../PERFORMANCE.md#batch-measurement)), land on `dev`. Lag p95 veto; in-package failures go to opus once.
+Disjoint share-budgeted packages, larger first. Keep 4 compiling workers on top rows, behind `opt!` (owner=lead). Sonnet per row: targeted tests, `just opt-verify`, `just bench` ([batch measurement](../PERFORMANCE.md#batch-measurement)), land on `dev`. Lag p95 veto; in-package failures go to opus once.
 
 Rotate after ~5 fixes; package closes at 3 fixes or budget; haiku reviews the rest once; findings reopen. Security-sensitive: review first.
 
