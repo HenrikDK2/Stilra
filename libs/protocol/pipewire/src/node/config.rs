@@ -197,6 +197,7 @@ impl Settings {
     }
 
     /// Validates and replaces the size and format constraints together.
+    #[cfg(feature = "node-link")]
     pub fn set_video_offer(
         &mut self,
         stream_size: Rectangle,

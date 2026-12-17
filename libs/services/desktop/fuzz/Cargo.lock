@@ -208,6 +208,7 @@ dependencies = [
  "stilra-os",
  "stilra-sys",
  "stilra-sys-proc",
+ "stilra-trace",
 ]
 
 [[package]]
@@ -241,6 +242,7 @@ version = "0.1.0"
 dependencies = [
  "image-webp",
  "png",
+ "stilra-sys",
  "stilra-trace",
  "zune-jpeg",
 ]

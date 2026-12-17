@@ -9,8 +9,10 @@ use super::event::NegotiatedFormat;
 use super::params::FormatState;
 use super::send::errno;
 use super::{ClientNode, Event, Outbox};
+#[cfg(feature = "node-link")]
+use crate::pod::Rectangle;
 use crate::pod::ids::{format, media_subtype, media_type, param, prop_flag};
-use crate::pod::{ChoiceKind, Fraction, Object, Pod, Rectangle, Type};
+use crate::pod::{ChoiceKind, Fraction, Object, Pod, Type};
 use crate::{Error, Result};
 
 /// The modifier prop of a Format.
@@ -95,6 +97,7 @@ impl ClientNode {
 
     /// Replaces the video offer. The current format stays until the daemon
     /// renegotiates.
+    #[cfg(feature = "node-link")]
     pub(crate) fn set_video_offer(
         &mut self,
         stream_size: Rectangle,

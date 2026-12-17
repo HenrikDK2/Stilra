@@ -201,6 +201,7 @@ dependencies = [
  "image-webp",
  "png",
  "stilra-svg",
+ "stilra-sys",
  "stilra-trace",
  "zune-jpeg",
 ]
