@@ -37,8 +37,8 @@ def artifacts_match(owner, identity):
 
 def ownership(state, tool, artifacts, owners, digest, identity):
     local = {
-        os.path.join(state["root"], "tools", name, "Cargo.toml"): name
-        for name in (tool, "common")
+        os.path.join(state["root"], relative, "Cargo.toml"): name
+        for name, relative in state["components"].items()
     }
     dirty = set()
     for item in artifacts:
@@ -67,7 +67,7 @@ def ownership(state, tool, artifacts, owners, digest, identity):
             if name:
                 dirty.add(
                     "stilra-tool-common" if name == "common" else "stilra-" + name
-                )
+                )  # tool or reviewed library (stilra-score)
             elif item["target"]["name"] == "regex_lite" and os.path.dirname(
                 manifest
             ) in state.get("registry", []):

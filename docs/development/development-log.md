@@ -23,7 +23,7 @@ disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
 ## Maintenance
 
-Scoring.
+Launchers cache stilra-score.
 
 Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
 
@@ -37,13 +37,13 @@ Properties reuses app data. Seek refreshes artwork changes. Panel tracks Bluetoo
 
 [Trusted networks](../usage/samba.md#trusted-networks) pin router keys.
 
-ZeroTier clips disclosure blur, sleeps closed.
+ZeroTier clips blur, sleeps closed.
 
 Apps share clipboard readiness, seat setup, key symbols, menu sizing, config traversal, rtnetlink, base64.
 
 Smoke tests use compiled catalogs. Fakes replace syncobj and flips. Nix checks components against Cargo metadata.
 
-Review previews preserve manual logs.
+Previews preserve manual logs.
 
 WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
