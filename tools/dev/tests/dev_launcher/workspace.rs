@@ -4,7 +4,7 @@ use super::support::{Fixture, copy_tree, exec, read};
 use std::fs;
 use std::path::Path;
 
-const MEMBERS: &str = "\"libs/support/fixtures\", \"libs/support/score\", \"tools/bench\", \
+const MEMBERS: &str = "\"libs/platform/file-uri\", \"libs/support/fixtures\", \"libs/support/score\", \"tools/bench\", \
     \"tools/common\", \"tools/dev\", \"tools/launch\", \"tools/unrelated\"";
 
 fn tool_source(tool: &str) -> String {
@@ -75,6 +75,10 @@ impl Fixture {
         copy_tree(
             &source.join("libs/support/fixtures"),
             &path.join("libs/support/fixtures"),
+        );
+        copy_tree(
+            &source.join("libs/platform/file-uri"),
+            &path.join("libs/platform/file-uri"),
         );
         for tool in ["dev", "bench", "launch", "common"] {
             let package = path.join("tools").join(tool);

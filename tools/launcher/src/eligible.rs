@@ -203,7 +203,11 @@ fn units_supported(tool: &str, state: &Json, artifacts: &[Json]) -> Result<bool,
     ];
     for (name, _) in field(state, "components")?.as_obj().unwrap_or_default() {
         if *name != tool.as_bytes() && name != b"common" {
-            expected.push(Json::str([b"stilra_", &name[..]].concat()));
+            let library: Vec<u8> = name
+                .iter()
+                .map(|&b| if b == b'-' { b'_' } else { b })
+                .collect();
+            expected.push(Json::str([b"stilra_", &library[..]].concat()));
         }
     }
     let (built, wanted): (HashSet<&[u8]>, HashSet<&[u8]>) = (

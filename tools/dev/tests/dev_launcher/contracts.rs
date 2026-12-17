@@ -15,7 +15,12 @@ pub fn launch_contracts(fx: &mut Fixture) {
         assert_eq!(first.field("cwd"), outside);
         assert_eq!(first.field("args"), r#"["two words", "", "*", "--flag"]"#);
         assert_eq!(first.count("build"), 1, "{:?}", first.commands);
-        assert!(flag(&stamp_of(&root.join(".target"), tool), "eligible"));
+        let saved = stamp_of(&root.join(".target"), tool);
+        assert!(
+            flag(&saved, "eligible"),
+            "{tool} not eligible: {}",
+            saved.write()
+        );
         assert!(
             fx.call(tool).run().commands.is_empty(),
             "warm launch must not invoke Cargo"
