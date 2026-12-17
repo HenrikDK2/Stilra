@@ -26,7 +26,7 @@ Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixt
 
 Executable lookup, openers typed; D-Bus bounded; release passes share one snapshot.
 
-[Promote staging](../../.github/workflows/promote-staging.yml) merges staging→main PRs when CI passes.
+[Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs.
 
 Files fixtures configure palette, motion, viewer; resolves shortcuts, splits network operations, rejects stale metadata, caps history, heap.
 
@@ -56,4 +56,4 @@ Profile tools read Nix wrappers; dumps sum smaps rollup.
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
-Gauges: VRAM, scanout, input trace, GPU sim; `ux` feeds (input-to-photon, pacing). `opt` forwards args. `shm-import-retry`, `shared-fence-timer`, `evdev-short-read`.
+Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simulated-display); `ux` feeds (input-to-photon, pacing). `opt` forwards args. `shm-import-retry`, `shared-fence-timer`, `evdev-short-read`.

@@ -238,3 +238,37 @@ fn stress_journeys_set_outputs_and_scale_and_reject_mixed_flags() {
         assert!(options(&["--journey", name, "--firefox", "1"]).is_err());
     }
 }
+
+#[test]
+fn the_simulated_display_takes_a_seeded_gpu_model() {
+    use super::Display;
+    let sim = |model: &str, seed| {
+        Some(Display {
+            model: model.into(),
+            seed,
+        })
+    };
+    assert_eq!(options(&[]).unwrap().display, None);
+    assert_eq!(
+        options(&["--display", "sim"]).unwrap().display,
+        sim("under", 1)
+    );
+    let flags = [
+        "--gpu-seed",
+        "7",
+        "--display",
+        "sim",
+        "--gpu-model",
+        "bursty",
+    ];
+    assert_eq!(options(&flags).unwrap().display, sim("bursty", 7));
+    assert!(
+        options(&["--journey", "smoke", "--display", "sim"])
+            .unwrap()
+            .display
+            .is_some()
+    );
+    assert!(options(&["--display", "kms"]).is_err());
+    assert!(options(&["--gpu-model", "near"]).is_err());
+    assert!(options(&["--hidden-workspace", "--display", "sim"]).is_err());
+}

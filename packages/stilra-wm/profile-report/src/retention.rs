@@ -22,6 +22,8 @@ pub fn priority(name: &str) -> bool {
                 | "cursor-path"
                 | "cursor-refused"
                 | "frame-test-gpu-done"
+                | "sim-gpu-frame"
+                | "sim-gpu-late"
                 | "frame-planes"
                 | "frame-direct"
                 | "frame-atomic"

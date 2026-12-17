@@ -198,12 +198,29 @@ fn the_json_has_every_gauge_and_nulls_for_the_unobserved() {
     for needle in [
         r#""mouse":{"n":1,"p50_ns":2000,"p99_ns":2000,"p999_ns":2000}"#,
         r#""keyboard":{"n":0,"p50_ns":null"#,
-        r#""frame_pacing":{"frames":0,"missed_vblanks":0,"judder":0,"p99_ns":null,"p999_ns":null"#,
+        r#""frame_pacing":{"frames":0,"missed_vblanks":0,"judder":0,"p50_ns":null,"p99_ns":null,"p999_ns":null}"#,
+        r#""simulated_display":{"frames":0,"host_late_frames":0,"render_start_slack":{"p50_ns":null,"p01_ns":null}}"#,
         r#""launcher-open":{"n":0"#,
         r#""mode-change":{"n":0"#,
     ] {
         assert!(text.contains(needle), "{needle} in {text}");
     }
+}
+
+#[test]
+fn simulated_frames_give_render_start_slack_and_host_late_frames() {
+    let mut samples: Vec<_> = (1..=100)
+        .map(|n| sample("sim-gpu-frame", n, [n, 10_000, 0, 10_000 + n * 1_000]))
+        .collect();
+    samples.push(sample("sim-gpu-late", 0, [7, 1, 2, 0]));
+    let mut out = Vec::new();
+    let gauges = gauges(&samples, &BTreeMap::new());
+    gauges.write(&mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+
+    assert_eq!(gauges.simulated_frames(), 100);
+    let want = r#""simulated_display":{"frames":100,"host_late_frames":1,"render_start_slack":{"p50_ns":50000,"p01_ns":1000}}"#;
+    assert!(text.contains(want), "{text}");
 }
 
 #[test]

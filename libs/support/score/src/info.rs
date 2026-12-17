@@ -52,6 +52,19 @@ pub const INFO: &[(&str, &str)] = &[
         "simulated trace; input_to_photon is scored",
     ),
     ("profiler:gauges.frame_pacing.frames", "observation count"),
+    ("profiler:gauges.frame_pacing.p50_ns", "p99 is scored"),
+    (
+        "profiler:gauges.simulated_display.frames",
+        "observation count",
+    ),
+    (
+        "profiler:gauges.simulated_display.host_late_frames",
+        "host overran the GPU model",
+    ),
+    (
+        "profiler:gauges.simulated_display.render_start_slack.*",
+        "simulated schedule context",
+    ),
     (
         "profiler:gauges.time_to_interactive.*.n",
         "observation count",

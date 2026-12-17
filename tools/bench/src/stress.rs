@@ -27,6 +27,7 @@ mod profile_control;
 mod scene;
 mod services;
 mod shell;
+mod sim_display;
 mod sizing;
 pub mod startup;
 #[cfg(test)]

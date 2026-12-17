@@ -1,5 +1,6 @@
 //! Owner gauges of `profiler.json` as batch veto metrics: input-to-photon per device type, frame
-//! pacing, time to interactive and session transitions. Lower is better for every one.
+//! pacing, time to interactive and session transitions. Lower is better for every one. A
+//! simulated-display capture (`stress --display sim`) reports its frame pacing as `sim_*` keys.
 
 use crate::common::json::Json;
 use crate::stress_compare::Rows;
@@ -129,9 +130,36 @@ const ROWS: &[Row] = &[
     ),
 ];
 
+/// Frame pacing of a simulated-display capture: real key, simulated key, label.
+const SIMULATED: &[(&str, &str, &str)] = &[
+    (
+        "frame_p99_ms",
+        "sim_frame_p99_ms",
+        "wm frame time p99 ms (simulated)",
+    ),
+    (
+        "frame_p999_ms",
+        "sim_frame_p999_ms",
+        "wm frame time p99.9 ms (simulated)",
+    ),
+    (
+        "missed_vblanks_p1",
+        "sim_missed_vblanks_p1",
+        "wm missed vblanks (+1, simulated)",
+    ),
+    (
+        "judder_p1",
+        "sim_judder_p1",
+        "wm judder count (+1, simulated)",
+    ),
+];
+
 /// The veto metrics these gauges add: process, key, label.
 pub fn veto() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
-    ROWS.iter().map(|(key, label, ..)| ("wm", *key, *label))
+    let simulated = SIMULATED.iter().map(|(_, key, label)| ("wm", *key, *label));
+    ROWS.iter()
+        .map(|(key, label, ..)| ("wm", *key, *label))
+        .chain(simulated)
 }
 
 /// Add the wm gauges of a capture's `profiler.json` to the `all` row. An unobserved gauge (null,
@@ -141,8 +169,17 @@ pub fn add(rows: &mut Rows, capture: &Path) {
     let Ok(json) = Json::parse(&text) else { return };
     let gauges = json.get("gauges");
     let entry = rows.entry(("wm".into(), "all".into())).or_default();
+    let simulated = gauges
+        .get("simulated_display")
+        .get("frames")
+        .as_f64()
+        .is_some_and(|frames| frames > 0.0);
 
     for (key, _, path, unit) in ROWS {
+        let key = match SIMULATED.iter().find(|(real, ..)| real == key) {
+            Some((_, sim, _)) if simulated => sim,
+            _ => key,
+        };
         let leaf = path.iter().fold(gauges, |json, step| json.get(step));
         let Some(value) = leaf.as_f64() else { continue };
         let value = match unit {
@@ -192,6 +229,18 @@ mod tests {
     }
 
     #[test]
+    fn a_simulated_display_reports_its_pacing_apart() {
+        let rows = rows_of(
+            r#"{"gauges":{"frame_pacing":{"frames":9,"missed_vblanks":2,"judder":0,"p99_ns":9000000},
+            "simulated_display":{"frames":9}}}"#,
+        );
+        let all = &rows[&("wm".to_owned(), "all".to_owned())];
+        assert_eq!(all["sim_frame_p99_ms"], 9.0);
+        assert_eq!(all["sim_missed_vblanks_p1"], 3.0);
+        assert!(!all.contains_key("frame_p99_ms") && !all.contains_key("missed_vblanks_p1"));
+    }
+
+    #[test]
     fn a_capture_without_gauges_adds_nothing() {
         assert!(
             rows_of(r#"{"loop_block_ns":1}"#)
@@ -202,7 +251,7 @@ mod tests {
 
     #[test]
     fn every_gauge_is_a_veto_metric() {
-        assert_eq!(veto().count(), ROWS.len());
+        assert_eq!(veto().count(), ROWS.len() + SIMULATED.len());
         assert!(veto().all(|(process, ..)| process == "wm"));
     }
 }

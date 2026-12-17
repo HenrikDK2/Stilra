@@ -1,14 +1,17 @@
 use super::journey::{self, Journey};
+use super::sim_display::{self, Display};
 use super::sizing::{self, Explicit, Host, Shape};
 use super::{Mix, PathBuf, Result};
+use expand::expand;
 
+mod expand;
 #[cfg(test)]
 mod tests;
 
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
     "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] [--no-probes] [--no-fit] [--quick] [--only NAME] [--opt MASK] ",
-    "[--desktop-only | --focus-only | --hidden-workspace | --journey NAME | --smoke] [--render-node /dev/dri/renderD128] [--fixtures DIR] [--out DIR]"
+    "[--desktop-only | --focus-only | --hidden-workspace | --journey NAME | --smoke] [--render-node /dev/dri/renderD128] [--display sim [--gpu-model NAME] [--gpu-seed N]] [--fixtures DIR] [--out DIR]"
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +44,8 @@ pub(super) struct Options {
     pub(super) out: PathBuf,
     /// Where a mixed run records bench fixtures (`stilra-fixtures`), when asked.
     pub(super) fixtures: Option<PathBuf>,
+    /// `--display sim`: the simulated display and its GPU model, for the mixed run or a journey.
+    pub(super) display: Option<Display>,
 }
 
 /// Opt-in service workloads, all off by default.
@@ -100,6 +105,7 @@ pub(super) fn parse_on(args: &[String], host: Option<Host>) -> Result<Options> {
         sizing: None,
         out: PathBuf::from(".target/stress"),
         fixtures: None,
+        display: None,
     };
     let expanded = expand(&args[1..])?;
     let mut rest = expanded.iter();
@@ -107,6 +113,7 @@ pub(super) fn parse_on(args: &[String], host: Option<Host>) -> Result<Options> {
     let mut fit = true;
     let mut explicit = Explicit::default();
     let mut mixed_flags = Vec::new();
+    let mut sim = sim_display::Flags::default();
     while let Some(flag) = rest.next() {
         match flag.as_str() {
             "--desktop-only" => select(&mut options, Mode::Desktop)?,
@@ -135,11 +142,14 @@ pub(super) fn parse_on(args: &[String], host: Option<Host>) -> Result<Options> {
                 ) {
                     mixed_flags.push(flag.as_str());
                 }
-                apply_value(&mut options, &mut explicit, flag, value)?;
+                if !sim.take(flag, value)? {
+                    apply_value(&mut options, &mut explicit, flag, value)?;
+                }
             }
         }
     }
     let windows_set = explicit.has(Explicit::WINDOWS);
+    options.display = sim.display()?;
     validate(&mut options, windows_set, &mixed_flags)?;
     if let (true, Mode::Mixed, Some(host)) = (fit, options.mode, host) {
         let want = Shape::of(&options.mix, options.workspaces);
@@ -234,6 +244,9 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
             return Err("--render-node requires an absolute /dev/dri/renderD<number> path".into());
         }
     }
+    if options.display.is_some() && !matches!(options.mode, Mode::Mixed | Mode::Journey) {
+        return Err("--display sim requires the mixed run or --journey".into());
+    }
     if options.fixtures.is_some() && options.mode != Mode::Mixed {
         return Err("--fixtures requires the mixed desktop run".into());
     }
@@ -276,54 +289,4 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
         options.rounds = 1;
     }
     Ok(())
-}
-
-/// Name one stage or workload to run alone.
-const ONLY: &str = "mixed, desktop, focus, panel, zerotier, notify, smoke, hdr, late-fence, shm-refused, idle-wake, scale2, churn, ux, contend-cpu, contend-io, contend-mem, scale-windows, scale-outputs, scale-hidpi or scale-hdr";
-
-/// Rewrite `--quick` and `--only NAME` into the plain flags they stand for, in place, so later
-/// flags still override them.
-fn expand(args: &[String]) -> Result<Vec<String>> {
-    let mut out = Vec::new();
-    let mut rest = args.iter();
-    while let Some(flag) = rest.next() {
-        let words: &[&str] = match flag.as_str() {
-            // A short, light run to iterate on: under a minute, no probe sessions.
-            "--quick" => &[
-                "--windows",
-                "16",
-                "--workspaces",
-                "2",
-                "--no-perf",
-                "--firefox",
-                "0",
-                "--files",
-                "1",
-                "--terminals",
-                "2",
-                "--rounds",
-                "1",
-                "--no-probes",
-            ],
-            "--only" => match rest.next().map(String::as_str) {
-                Some("mixed") => &["--no-probes"],
-                Some("desktop") => &["--desktop-only"],
-                Some("focus") => &["--focus-only"],
-                Some("panel") => &["--no-probes", "--no-services", "--panel-services"],
-                Some("zerotier") => &["--no-probes", "--no-services", "--zerotier"],
-                Some("notify") => &["--no-probes", "--no-services", "--notify-burst"],
-                Some(name) if Journey::parse(name).is_some() => {
-                    out.extend(["--journey".to_owned(), name.to_owned()]);
-                    continue;
-                }
-                _ => return Err(format!("--only takes one of: {ONLY}")),
-            },
-            _ => {
-                out.push(flag.clone());
-                continue;
-            }
-        };
-        out.extend(words.iter().map(|word| (*word).to_owned()));
-    }
-    Ok(out)
 }
