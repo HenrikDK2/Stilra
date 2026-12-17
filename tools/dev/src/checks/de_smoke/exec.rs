@@ -109,6 +109,7 @@ fn catalog(
     root: &Path,
     base: &[String],
     test: &[String],
+    prefix: &str,
     log: &Path,
 ) -> Result<Vec<Json>> {
     let temp = root
@@ -120,7 +121,7 @@ fn catalog(
     let mut command = base.to_vec();
     command.push(format!("STILRA_JOURNEY_CATALOG={}", inside.display()));
     command.extend_from_slice(test);
-    command.push("journey_catalog".into());
+    command.push(format!("{prefix}journey_catalog"));
     command.extend(words(&FLAGS));
     let rows = if runner.run(&command, log) {
         std::fs::read_to_string(&path)
@@ -175,12 +176,21 @@ pub fn execute(
             test.extend(words(&["-p", selected]));
         }
 
-        test.extend(words(&["--test", target]));
+        // `journeys/<module>` is a module of the `journeys` test binary: its test names are
+        // prefixed with the module path.
+        let (binary, prefix) = match target.split_once('/') {
+            Some((binary, module)) => (binary, format!("{module}::")),
+            None => (target.as_str(), String::new()),
+        };
+        test.extend(words(&["--test", binary]));
         let key = (package.clone(), target.clone());
 
         if !catalogs.contains_key(&key) {
-            let log = logs.join(format!("{package}-{target}-catalog.log"));
-            let rows = catalog(runner, root, &base, &test, &log)?;
+            let log = logs.join(format!(
+                "{package}-{}-catalog.log",
+                target.replace('/', "-")
+            ));
+            let rows = catalog(runner, root, &base, &test, &prefix, &log)?;
             catalogs.insert(key.clone(), rows);
         }
 
@@ -192,7 +202,7 @@ pub fn execute(
 
         let mut command = base.clone();
         command.extend_from_slice(&test);
-        command.push(case.clone());
+        command.push(format!("{prefix}{case}"));
         command.extend(words(&FLAGS));
 
         if !runner.run(&command, &logs.join(format!("{case}.log"))) {

@@ -3,6 +3,7 @@
 use crate::common::{Result, json::Json};
 use regex_lite::Regex;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 pub const CASES: [&str; 17] = [
     "osd_volume",
@@ -42,24 +43,50 @@ pub fn resolve(metadata: &Json, cases: &[&str]) -> Result<Vec<Row>> {
                 .iter()
                 .any(|k| k.as_str() == Some("test"));
 
-            if !is_test || !name.starts_with("journey_") {
+            if !is_test {
                 continue;
             }
 
             let src = target.get("src_path").as_str().unwrap_or_default();
-            let text = std::fs::read_to_string(src).map_err(|e| format!("{src}: {e}"))?;
+            // One journey file per test binary, or a `journeys` binary whose modules are the
+            // `journey_*.rs` files beside its main.rs, named `journeys/<module>` in the plan.
+            let mut sources = Vec::new();
 
-            for found in function.captures_iter(&text) {
-                let Some(&case) = known.get(&found[1]) else {
-                    continue;
-                };
-                let owner = (
-                    package.get("name").as_str().unwrap_or_default().to_owned(),
-                    name.to_owned(),
-                );
+            if name.starts_with("journey_") {
+                sources.push((src.to_owned(), name.to_owned()));
+            } else if name == "journeys" {
+                let dir = Path::new(src).parent().unwrap_or(Path::new("."));
+                let entries =
+                    std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
 
-                if owners.insert(case, owner).is_some() {
-                    return Err(format!("ambiguous journey: {case}"));
+                for entry in entries.flatten() {
+                    let file = entry.path();
+                    let stem = file
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or_default();
+
+                    if stem.starts_with("journey_") && file.extension().is_some_and(|e| e == "rs") {
+                        sources.push((file.display().to_string(), format!("{name}/{stem}")));
+                    }
+                }
+            }
+
+            for (path, target_name) in sources {
+                let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+
+                for found in function.captures_iter(&text) {
+                    let Some(&case) = known.get(&found[1]) else {
+                        continue;
+                    };
+                    let owner = (
+                        package.get("name").as_str().unwrap_or_default().to_owned(),
+                        target_name.clone(),
+                    );
+
+                    if owners.insert(case, owner).is_some() {
+                        return Err(format!("ambiguous journey: {case}"));
+                    }
                 }
             }
         }
