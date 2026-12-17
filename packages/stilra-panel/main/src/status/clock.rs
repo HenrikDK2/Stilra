@@ -8,5 +8,13 @@ impl crate::State {
         }
 
         self.live.tick();
+
+        // opt-switch: owner=lead since=2026-12-17
+        if stilra_sys::opt!("panel-minute-heap-trim")
+            && self.screens.iter().all(|(_, s)| s.drawer.is_none())
+        {
+            stilra_sys::opt_active!("panel-minute-heap-trim");
+            stilra_sys::memory::release_unused_heap();
+        }
     }
 }

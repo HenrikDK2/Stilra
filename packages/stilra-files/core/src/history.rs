@@ -43,6 +43,17 @@ impl History {
         }
     }
 
+    /// Keeps at most `limit` entries, dropping the oldest; the current position moves with them.
+    pub fn trim(&mut self, limit: usize) {
+        let excess = self.paths.len().saturating_sub(limit.max(1));
+        let excess = excess.min(self.current);
+        if excess > 0 {
+            self.paths.drain(..excess);
+            self.current -= excess;
+            self.paths.shrink_to(self.paths.len());
+        }
+    }
+
     pub fn go_back(&mut self) {
         if self.current > 0 {
             self.current -= 1;
@@ -53,5 +64,27 @@ impl History {
         if self.current + 1 < self.paths.len() {
             self.current += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trim_drops_oldest_and_keeps_position() {
+        let mut history = History::new("/0".into());
+        for index in 1..10 {
+            history.visit(format!("/{index}").into());
+        }
+        history.trim(4);
+        assert_eq!(history.path(), Path::new("/9"));
+        assert_eq!(history.back(), Some(Path::new("/8")));
+        history.go_back();
+        history.go_back();
+        history.go_back();
+        assert_eq!(history.path(), Path::new("/6"));
+        assert_eq!(history.back(), None);
+        assert_eq!(history.forward(), Some(Path::new("/7")));
     }
 }

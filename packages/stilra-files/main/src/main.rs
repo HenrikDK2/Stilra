@@ -29,6 +29,12 @@ fn main() {
         std::process::exit(1);
     }
 
+    // opt-switch: owner=lead since=2026-12-17
+    if stilra_sys::opt!("files-heap-tune") {
+        stilra_sys::opt_active!("files-heap-tune");
+        stilra_sys::memory::tune_heap(2);
+    }
+
     let _logs = stilra_log::init("files");
 
     stilra_app::command("files", || stilra_app::profiling::on_exit("files", run));

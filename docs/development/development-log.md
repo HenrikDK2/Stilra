@@ -27,11 +27,9 @@ Executable lookup, openers check type; D-Bus decoding bounded; release passes sh
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges staging→main PRs when CI passes.
 
-Files fixtures configure palette, motion, viewer.
+Files fixtures configure palette, motion, viewer; resolves shortcuts, splits network operations, rejects stale metadata, caps history, heap.
 
-Files resolves effective shortcuts, separates network operations, rejects stale metadata.
-
-Properties reuses app data. Seek refreshes artwork changes. Panel tracks Bluetooth owners.
+Properties reuses app data. Panel tracks Bluetooth owners, trims heap.
 
 [Trusted networks](../usage/samba.md#trusted-networks) pin router keys.
 
