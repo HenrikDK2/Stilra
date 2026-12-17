@@ -26,6 +26,16 @@ fn an_archive_offers_properties_like_any_file() {
     );
 }
 
+/// A bundled font alone: measurement never depends on installed system fonts or on
+/// background fallback discovery, which made widths vary between runs.
+fn fixture_text() -> stilra_app::ui::Text {
+    let font = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../libs/toolkit/font/tests/fixtures/NotoSans.ttf"
+    );
+    stilra_app::ui::Text::new(font, font).without_fallback_discovery()
+}
+
 fn folder(shift: bool, sharing: Option<bool>) -> super::super::MenuData {
     super::super::MenuData {
         kind: MenuKind::Folder { sharing, shift },
@@ -149,8 +159,9 @@ fn item_menu_width_preserves_the_card_and_fits_the_window() {
 /// background menu at 1x is 8 narrower since only digits take tabular figures.
 #[test]
 fn context_menu_widths_stay_where_they_were() {
-    use stilra_app::ui::{Scale, Text, widgets::Menu};
-    let mut text = Text::new("Inter", "monospace");
+    // Widths below are measured with the bundled fixture font (see `fixture_text`).
+    use stilra_app::ui::{Scale, widgets::Menu};
+    let mut text = fixture_text();
     let mut width = |kind: MenuKind, scale: Scale, listed: bool| {
         let mut menu = folder(false, Some(false));
         menu.kind = kind;
@@ -173,7 +184,7 @@ fn context_menu_widths_stay_where_they_were() {
     };
 
     for (scale, items, background, applications, loading) in [
-        (Scale::ONE, 280, 248, 184, 160),
+        (Scale::ONE, 280, 256, 184, 160),
         (Scale::from_units(138), 288, 256, 192, 168),
         (Scale::from_integer(2), 280, 248, 184, 160),
     ] {
@@ -259,9 +270,9 @@ fn files_and_archives_keep_one_removal_action_after_properties() {
 #[test]
 fn reloaded_keys_change_hints_and_measurement_without_changing_commands() {
     use crate::app::theme::Settings;
-    use stilra_app::ui::{Scale, Text, widgets::Menu};
+    use stilra_app::ui::{Scale, widgets::Menu};
     let mut menu = folder(true, None);
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = fixture_text();
     let mut width = |rows: &Rows<'_>| {
         Menu::popup_size(&mut text, Scale::ONE, rows.len(), |index| rows.at(index).1).0
     };
