@@ -306,6 +306,35 @@ in pkgs.testers.nixosTest {
             wrapped = f".{process}-wrapped"[:15]
             machine.succeed(f"pgrep -u alice -x '({process}|\\{wrapped})'")
 
+        with subtest("session compositor holds CAP_SYS_NICE only until before its clients"):
+            # Log fields are Debug-formatted: strings appear quoted.
+            event(r'category=startup .*binary="/run/wrappers/bin/stilra-wm" variant="wrapper" msg=starting compositor')
+            event(r'category=privilege .*cap_prm="0x800000" .*cap_amb="0x800000" no_new_privs=false msg=capabilities at start')
+            event(r'category=privilege state="dropped" .*msg=CAP_SYS_NICE dropped')
+            event(r'category=privilege .*cap_prm="0x0" cap_eff="0x0" cap_inh="0x0" cap_amb="0x0" msg=capabilities after drop')
+            event(r'category=renderer .*global_priority="\w+" .*msg=Vulkan device selected')
+            machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
+              cap() { sed -n "s/^$1:\\t//p" "$2"; }
+              wm=$(pgrep -u alice -x '(stilra-wm|\\.stilra-wm-wrap)')
+              for status in /proc/"$wm"/task/*/status; do
+                for set in CapPrm CapEff CapInh CapAmb; do
+                  test $(( 0x$(cap "$set" "$status") & 0x800000 )) -eq 0
+                done
+              done
+              grep -q '^NoNewPrivs:\\t0$' /proc/"$wm"/status
+              panel=$(pgrep -u alice -x '(stilra-panel|\\.stilra-panel-w)')
+              for set in CapPrm CapEff CapInh CapAmb; do
+                test "$(cap "$set" /proc/"$panel"/status)" = 0000000000000000
+              done
+            """))
+
+        with subtest("greeter compositor, started without the wrapper, opens the default queue"):
+            greeter_log = "SYSLOG_IDENTIFIER=stilra-greeter"
+            event(r'category=privilege .*cap_prm="0x0" .*cap_amb="0x0" .*msg=capabilities at start', greeter_log)
+            event(r'category=privilege state="missing" msg=CAP_SYS_NICE missing', greeter_log)
+            event(r'category=renderer .*global_priority="(missing|unsupported)" .*msg=Vulkan device selected',
+                  greeter_log)
+
         machine.succeed("systemd-run --user --machine=alice@.host --unit=files-test "
                         "--setenv=WAYLAND_DEBUG=client ${packages.files}/bin/stilra-files")
         event(r'xdg_toplevel[@#]\d+\.set_app_id.*"files"', "_SYSTEMD_USER_UNIT=files-test.service")

@@ -224,13 +224,19 @@ let
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.zstd ]}
       # `stilra config check` compiles named keyboard layouts with xkbcli.
       wrapProgram "$out/bin/stilra" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon ]}
+      # The NixOS capability wrapper execs the unwrapped compositor with an AT_SECURE-cleaned
+      # environment: the session passes its PATH and cursor settings, the binary records
+      # its libraries (STILRA_VULKAN_LOADER, STILRA_ZSTD_LIBRARY).
       wrapProgram "$out/bin/stilra-session" \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd pkgs.libnotify ]} \
         --run ${cursorEnvironment} --run ${profileEnvironment} \
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${sessionIcons}"'
     '';
     # Compiled against the revision-independent lock; the stamp swaps in the stamped one.
     compile.STILRA_LOCK_RECOVERY = "${lock.unstamped}/bin/stilra-lock";
+    compile.STILRA_VULKAN_LOADER = "${pkgs.vulkan-loader}/lib/libvulkan.so.1";
+    compile.STILRA_ZSTD_LIBRARY = "${pkgs.zstd.out}/lib/libzstd.so.1";
     relink = [ { from = "${lock.unstamped}"; to = "${lock}"; } ];
   };
 

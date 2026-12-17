@@ -10,6 +10,7 @@
 pub mod capture;
 pub mod coalesce;
 pub mod dumb;
+mod early;
 pub mod lost;
 mod memory;
 pub mod options;

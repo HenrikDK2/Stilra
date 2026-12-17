@@ -3,6 +3,8 @@ let
   cfg = config.programs.stilra;
   greeter = config.services.stilra.greeter;
   greeterKeyring = cfg.enable && cfg.components.polkit && config.services.gnome.gnome-keyring.enable;
+  # The greeter's compositor: the store binary, never the CAP_SYS_NICE wrapper.
+  greeterCompositor = "${stilraPackages.compositor}/bin/stilra-wm";
 in {
   imports = [ ./options.nix ./zerotier.nix ./samba.nix ./display-keeper.nix ./greeter-backdrop.nix ];
 
@@ -44,6 +46,16 @@ in {
       owner = lib.mkDefault "root";
       group = lib.mkDefault "root";
       setuid = lib.mkDefault true;
+    };
+    # The desktop session's compositor gets CAP_SYS_NICE for its HIGH-priority Vulkan queue
+    # and drops it on every thread before any client starts. stilra-session execs this
+    # constant path; no other binary gets a capability.
+    security.wrappers.stilra-wm = {
+      source = "${stilraPackages.compositor}/bin/.stilra-wm-wrapped";
+      capabilities = "cap_sys_nice+p";
+      setuid = false;
+      owner = "root";
+      group = "root";
     };
     security.pam.services.stilra-lock = lib.mkIf cfg.components.lock {};
     services.displayManager.sessionPackages = [ stilraPackages.compositor ];
@@ -113,7 +125,7 @@ in {
         "XDG_DATA_DIRS=${config.services.displayManager.sessionData.desktops}/share:/run/current-system/sw/share:/usr/share"
       ] ++ lib.optional greeter.displayKeeper.enable "STILRA_GREETER_HANDOFF=1"
         ++ lib.optional (greeter.users != []) "STILRA_GREETER_USERS=${lib.concatStringsSep " " greeter.users}" ++ [
-        "${stilraPackages.compositor}/bin/stilra-wm"
+        greeterCompositor
         "--backend" "kms"
         "--greeter" "${stilraPackages.greeter}/bin/stilra-greeter"
       ]);

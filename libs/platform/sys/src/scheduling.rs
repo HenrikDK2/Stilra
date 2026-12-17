@@ -216,7 +216,12 @@ pub fn take_demotion() -> Option<Demotion> {
 }
 
 /// Raise a normal thread's priority without changing its scheduler or its children.
+/// Refuses while `CAP_SYS_NICE` is held, which would let it pass `RLIMIT_NICE`.
 pub fn raise_nice(priority: i32) -> bool {
+    if crate::privilege::nice() == crate::privilege::Nice::Held {
+        return false;
+    }
+
     // SAFETY: PID zero selects the calling thread for these Linux scheduler APIs.
     let policy = unsafe { sched_getscheduler(0) };
 

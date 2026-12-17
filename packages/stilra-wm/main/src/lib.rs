@@ -13,6 +13,7 @@ mod handlers;
 mod input;
 mod keeper;
 mod output;
+mod privilege;
 mod profile;
 mod render;
 mod run;
@@ -54,7 +55,21 @@ pub fn main() -> std::process::ExitCode {
         stilra_sys::memory::tune_heap(2);
     }
 
-    if std::env::args_os().skip(1).eq(["--display-keeper"]) {
+    let keeper = std::env::args_os().skip(1).eq(["--display-keeper"]);
+
+    // May re-exec; ambient capabilities survive that exec, so this comes before `startup`.
+    if !keeper && let Err(error) = gpu::Selection::prepare() {
+        stilra_log::fatal(format_args!("cannot disable Vulkan layers: {error}"));
+        return std::process::ExitCode::FAILURE;
+    }
+
+    // Still single-threaded: see `privilege`.
+    if let Err(error) = privilege::startup(!keeper) {
+        stilra_log::fatal(format_args!("cannot restrict capabilities: {error}"));
+        return std::process::ExitCode::FAILURE;
+    }
+
+    if keeper {
         return keeper::serve();
     }
     diagnostics::run(run::run)

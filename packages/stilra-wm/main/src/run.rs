@@ -1,7 +1,7 @@
 //! The product event loop: boot from command-line options, then serve until exit.
 
 use crate::{
-    Parts, State, args, autostart, backend, config, ctl, diagnostics, gpu, handlers, input_devices,
+    Parts, State, args, autostart, backend, config, ctl, diagnostics, handlers, input_devices,
     profile, session, socket, spawn, trace, xwayland,
 };
 
@@ -17,9 +17,6 @@ pub(crate) mod wake;
     reason = "quality backlog: extract named steps"
 )]
 pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
-    // May re-exec; `main` makes the new image non-dumpable again before reaching here.
-    gpu::Selection::prepare()?;
-
     #[cfg(feature = "testing")]
     if crate::dumps::report()? {
         return Ok(());
@@ -32,6 +29,8 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     let signals = stilra_sys::event::Signals::with_shutdown_deadline(
         std::time::Duration::from_secs(2) / scale,
     )?;
+    // Before config, companions, clients, D-Bus and rtkit: none of them may see CAP_SYS_NICE.
+    crate::privilege::open_and_drop(options.renderer, &options.backend)?;
     let Some(config::startup::Startup {
         path: config_path,
         watch,

@@ -41,6 +41,12 @@ Vulkan scans out two images per output (a third while flips lag) on DRM/KMS.
 `stilra-wm --renderer software` selects slow software rendering for diagnosis.
 Profiles tag Vulkan allocations by category; `driver/untagged` is the remainder.
 
+On NixOS, `stilra-session` starts `/run/wrappers/bin/stilra-wm`, which holds `CAP_SYS_NICE`
+only to create the startup device with a HIGH-priority queue, then drops it on every thread
+before any client starts. The greeter, other launches and later devices (GPU reset, hotplug,
+VT switch) use the default priority; the `vk-global-priority` profile phase and the
+`privilege` log record `granted`, `denied`, `missing` or `dropped`.
+
 GPU recovery requires lavapipe from the system Mesa.
 Renderer replacement retries unchanged GPU buffers. Failed completion restores sources
 or requests repaints for texture-only images.

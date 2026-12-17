@@ -12,6 +12,11 @@ fn greeter<A: AsRef<OsStr>>(args: impl IntoIterator<Item = A>) -> bool {
     args.into_iter().any(|arg| arg.as_ref() == "--greeter")
 }
 
+/// Whether this process image is the greeter compositor.
+pub(crate) fn is_greeter() -> bool {
+    greeter(std::env::args_os().skip(1))
+}
+
 /// Makes this process image non-dumpable when it is the greeter compositor.
 pub(crate) fn protect() -> std::io::Result<()> {
     if greeter(std::env::args_os().skip(1)) {

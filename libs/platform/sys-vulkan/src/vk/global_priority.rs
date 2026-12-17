@@ -2,9 +2,12 @@
 //!
 //! Under client load the compositor's GPU jobs wait in the gfx queue behind client work;
 //! a HIGH queue is scheduled ahead of it. amdgpu needs `CAP_SYS_NICE` for HIGH on a render
-//! node and otherwise fails device creation with `VK_ERROR_NOT_PERMITTED_KHR`.
+//! node and otherwise fails device creation with `VK_ERROR_NOT_PERMITTED_KHR`. The request
+//! is made only while the process holds it (`stilra_sys::privilege`), raised into effective
+//! for that one `vkCreateDevice`; without it, or once dropped, the device keeps the default.
 use super::ffi::DeviceQueueGlobalPriorityCreateInfo;
 use std::ffi::CStr;
+use stilra_sys::privilege::Nice;
 
 /// `VK_QUEUE_GLOBAL_PRIORITY_HIGH_KHR`.
 const PRIORITY_HIGH: u32 = 512;
@@ -21,6 +24,10 @@ pub enum Outcome {
     /// Device creation failed with the request (`VkResult` code, usually
     /// `VK_ERROR_NOT_PERMITTED_KHR`); the device was created with the default priority.
     Denied(i32),
+    /// The process never had `CAP_SYS_NICE` (no wrapper): the default queue, unrequested.
+    Missing,
+    /// `CAP_SYS_NICE` was already dropped (a recreated device): the default queue.
+    Dropped,
 }
 
 impl Outcome {
@@ -31,33 +38,52 @@ impl Outcome {
             Self::Unsupported => "unsupported",
             Self::Granted => "granted",
             Self::Denied(_) => "denied",
+            Self::Missing => "missing",
+            Self::Dropped => "dropped",
         }
     }
 
-    /// Numeric tag for profiler captures: 0 off, 1 unsupported, 2 granted, 3 denied.
+    /// Numeric tag for profiler captures: 0 off, 1 unsupported, 2 granted, 3 denied,
+    /// 4 missing, 5 dropped.
     pub fn tag(self) -> u64 {
         match self {
             Self::Off => 0,
             Self::Unsupported => 1,
             Self::Granted => 2,
             Self::Denied(_) => 3,
+            Self::Missing => 4,
+            Self::Dropped => 5,
         }
+    }
+
+    /// Whether HIGH was wanted and the queue fell back to the default priority.
+    pub fn fell_back(self) -> bool {
+        matches!(self, Self::Denied(_) | Self::Missing | Self::Dropped)
     }
 }
 
 /// Why no HIGH priority is requested, or `None` to request it.
 pub(super) fn skipped(extension: Option<&CStr>) -> Option<Outcome> {
-    if extension.is_none() {
-        return Some(Outcome::Unsupported);
-    }
-
     // opt-switch: owner=lead since=2026-12-17
-    if !stilra_sys::opt!("vk-global-priority") {
-        return Some(Outcome::Off);
+    let switch = extension.is_some() && stilra_sys::opt!("vk-global-priority");
+    let skipped = decide(extension.is_some(), switch, stilra_sys::privilege::nice());
+
+    if skipped.is_none() {
+        stilra_sys::opt_active!("vk-global-priority");
     }
 
-    stilra_sys::opt_active!("vk-global-priority");
-    None
+    skipped
+}
+
+/// [`skipped`] from the extension, the switch and the capability state.
+fn decide(extension: bool, switch: bool, nice: Nice) -> Option<Outcome> {
+    match (extension, switch, nice) {
+        (false, _, _) => Some(Outcome::Unsupported),
+        (_, false, _) => Some(Outcome::Off),
+        (_, _, Nice::Missing) => Some(Outcome::Missing),
+        (_, _, Nice::Dropped) => Some(Outcome::Dropped),
+        (_, _, Nice::Held) => None,
+    }
 }
 
 /// Creates the device through `attempt`, first with a HIGH global priority chained to the
@@ -75,7 +101,8 @@ pub(super) fn create(
         global_priority: PRIORITY_HIGH,
         ..Default::default()
     };
-    let result = attempt(Some(&high));
+    // CAP_SYS_NICE is effective on this thread for this one call only.
+    let result = stilra_sys::privilege::with_nice(|| attempt(Some(&high)));
 
     if result == 0 {
         return (result, Outcome::Granted);

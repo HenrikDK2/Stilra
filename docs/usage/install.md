@@ -19,7 +19,9 @@ Start from a local TTY:
 stilra-session
 ```
 
-The [NixOS module](nix.md#nixos) adds **Stilra** to your display manager.
+The [NixOS module](nix.md#nixos) adds **Stilra** to your display manager, and a
+`stilra-wm` wrapper with `CAP_SYS_NICE` for a
+[high-priority GPU queue](cli.md#renderer-selection-and-recovery); the greeter never uses it.
 [Home Manager](nix.md#home-manager) manages personal settings and components.
 
 ## Before login

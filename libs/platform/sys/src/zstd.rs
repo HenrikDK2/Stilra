@@ -38,7 +38,16 @@ fn symbol(lib: Ptr, name: &CStr) -> Option<Ptr> {
 
 fn load() -> Option<Library> {
     // SAFETY: NUL-terminated name; the handle is kept for the process lifetime.
-    let lib = unsafe { dlopen(c"libzstd.so.1".as_ptr(), RTLD_NOW) };
+    let mut lib = unsafe { dlopen(c"libzstd.so.1".as_ptr(), RTLD_NOW) };
+
+    // The NixOS capability wrapper strips LD_LIBRARY_PATH; the package records the path.
+    if lib.is_null()
+        && let Some(path) = option_env!("STILRA_ZSTD_LIBRARY")
+        && let Ok(path) = std::ffi::CString::new(path)
+    {
+        // SAFETY: as above.
+        lib = unsafe { dlopen(path.as_ptr(), RTLD_NOW) };
+    }
 
     if lib.is_null() {
         return None;

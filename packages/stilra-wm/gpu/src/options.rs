@@ -91,7 +91,7 @@ pub fn device_number() -> Result<u64> {
 impl Selection {
     /// Whether the GPU is tried first; lavapipe always composes otherwise. `auto`
     /// tries it on a real display (KMS), virtual outputs compose on lavapipe.
-    fn wants_gpu(self, backend: &str) -> bool {
+    pub(crate) fn wants_gpu(self, backend: &str) -> bool {
         self == Self::Vulkan || (self == Self::Auto && backend == "kms")
     }
 
@@ -110,6 +110,12 @@ impl Selection {
     /// Opens the renderer: the GPU, else lavapipe. Fails when lavapipe fails too:
     /// there is no other way to compose.
     pub fn open(&self, backend: &str, size: (i32, i32)) -> Result<Renderer> {
+        let renderer = self.open_any(backend, size);
+        crate::early::discard();
+        renderer
+    }
+
+    fn open_any(&self, backend: &str, size: (i32, i32)) -> Result<Renderer> {
         if !matches!(backend, "headless" | "kms") {
             return Err(Error::other("unknown Vulkan output backend"));
         }
@@ -148,25 +154,49 @@ impl Selection {
 
     /// Opens the GPU: `WM_VK_RENDER_NODE` (`0` is lavapipe), else the render node.
     pub fn open_vulkan(backend: &str, size: (i32, i32)) -> Result<Renderer> {
+        Self::open_node(Self::gpu_node(backend)?, backend, size)
+    }
+
+    /// The GPU's node: `WM_VK_RENDER_NODE` (`0` is lavapipe), else the render node.
+    pub(crate) fn gpu_node(backend: &str) -> Result<u64> {
         #[cfg(feature = "testing")]
         if gpu_absent() {
             return Err(Error::other("no GPU (test)"));
         }
 
-        let node = match std::env::var_os("WM_VK_RENDER_NODE") {
+        Ok(match std::env::var_os("WM_VK_RENDER_NODE") {
             Some(value) if value == "0" => 0, // lavapipe
             Some(path) => std::fs::metadata(path)?.rdev(),
             None if backend == "headless" => device_number()?,
             None => std::fs::metadata("/dev/dri/renderD128")?.rdev(),
-        };
+        })
+    }
 
-        Self::open_node(node, backend, size)
+    /// Whether the device enables the profiler's dependency probes.
+    pub(crate) fn probes(backend: &str) -> bool {
+        backend == "headless"
+            && stilra_sys::test_string!("WM_TEST_GPU_PROFILE").as_deref() == Some("1")
     }
 
     pub fn open_node(node: u64, backend: &str, size: (i32, i32)) -> Result<Renderer> {
-        let probes = backend == "headless"
-            && stilra_sys::test_string!("WM_TEST_GPU_PROFILE").as_deref() == Some("1");
-        let device = Rc::new(Device::open_with_profile_wait(node, probes)?);
+        let probes = Self::probes(backend);
+        let device = match crate::early::take(node) {
+            Some(device) => device,
+            None => Device::open_with_profile_wait(node, probes)?,
+        };
+        let device = Rc::new(device);
+        let priority = device.global_priority();
+
+        if priority.fell_back() {
+            // Every device after the startup one (GPU reset, hotplug, VT switch) lands here.
+            stilra_log::info!(
+                "renderer",
+                global_priority = priority.as_str(),
+                backend = backend,
+                "Vulkan queue falls back to the default priority"
+            );
+        }
+
         stilra_log::info!(
             "renderer",
             renderer = "vulkan",

@@ -52,7 +52,21 @@ let
     (evaluate true extra).services.stilra.greeter.users true)).success;
   command = builtins.unsafeDiscardStringContext enabled.services.greetd.settings.default_session.command;
   contains = needle: pkgs.lib.hasInfix (builtins.unsafeDiscardStringContext needle) command;
+  wrapper = enabled.security.wrappers.stilra-wm;
+  capable = system: builtins.attrNames
+    (pkgs.lib.filterAttrs (_: w: (w.capabilities or "") != "") system.security.wrappers);
+  # nixpkgs' own wrappers for what the greeter enables (gnome-keyring's cap_ipc_lock).
+  baseline = evaluate false { services.gnome.gnome-keyring.enable = true; };
 in
+# Only the session compositor gains a capability, and only CAP_SYS_NICE, never setuid.
+assert pkgs.lib.subtractLists (capable baseline) (capable enabled) == [ "stilra-wm" ];
+assert wrapper.capabilities == "cap_sys_nice+p" && !wrapper.setuid && !wrapper.setgid;
+assert wrapper.owner == "root" && wrapper.group == "root";
+assert builtins.unsafeDiscardStringContext wrapper.source
+  == "${builtins.unsafeDiscardStringContext packages.compositor}/bin/.stilra-wm-wrapped";
+# The greeter compositor keeps the store path; file capabilities need NoNewPrivileges off.
+assert !(contains "/run/wrappers");
+assert !(enabled.systemd.services.greetd.serviceConfig.NoNewPrivileges or false);
 assert keeps enabled && consoleOnly enabled && contains "STILRA_GREETER_HANDOFF=1";
 assert enabled.systemd.services ? stilra-display-keeper;
 assert untouched optOut && !(optOut.users.users ? stilra-display-keeper);
