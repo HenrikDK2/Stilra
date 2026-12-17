@@ -5,6 +5,7 @@ mod nix_out;
 mod prepush;
 mod prepush_hook;
 mod q;
+mod tty_check;
 mod wait;
 mod wait_for;
 
@@ -48,5 +49,10 @@ pub const COMMANDS: &[Command] = &[
         name: "install-prepush-hook",
         help: "[--uninstall]: install a git pre-push hook running `just prepush`",
         run: prepush_hook::run,
+    },
+    Command {
+        name: "tty-check",
+        help: "live KMS check from a text VT: refusals, `--dry-run`, then a traced run [wm args]",
+        run: tty_check::run,
     },
 ];

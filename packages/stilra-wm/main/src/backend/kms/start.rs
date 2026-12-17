@@ -166,6 +166,8 @@ impl Start for Options {
 /// open, or with `--kms-snapshot` the plan of a saved device.
 pub fn dry_run(opts: &Options, renderer: crate::gpu::Selection) -> Result<()> {
     let Some(dir) = &opts.snapshot else {
+        // A live dry run is the preflight of `tty-check`: refuse off the foreground text VT.
+        stilra_sys_display::device::vt::Console::check()?;
         let plan = Plan::discover(opts, |path| Card::open(path, false))?
             .ok_or("no matching connected output")?;
         let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());

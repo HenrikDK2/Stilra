@@ -124,7 +124,7 @@ tools/
   zerotier-import/   bin stilra-zerotier-import: offline ZeroTier member directory importer (std only, NixOS unit)
   bench/             bin stilra-bench: stress, crate benches; no stilra-dev dependency on it
 tools/scripts/             thin wrappers; logic in stilra-dev/stilra-bench
-  dev/               dev shell, ctx/read/layout wrappers, private session/sandbox, cloud-setup, tty-check
+  dev/               dev shell, ctx/read/layout wrappers, private session/sandbox, cloud-setup, tty-check (wrapper of `stilra-dev tty-check`)
   checks/            lint baselines/allowlists/caps, dependency register, shader pin; checks implemented in tools/dev
 nix/                 packages, NixOS/Home Manager modules, VM test: nix/tests/session.nix
   sunity-cursors.nix  compositor cursor theme
