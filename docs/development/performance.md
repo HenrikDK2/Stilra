@@ -6,7 +6,7 @@ Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-
 
 ## Desktop stress
 
-`just stress REF` drives the desktop at one revision ([profiling](profiling.md#stress-a-branch)). `--switch A,B` (`--runs` 2+) alternates runs with those switches off and on, printing the `--against-baseline` table. Gauges `vram.sim.*` (live, peak, per-tag bytes) count every device allocation exactly; simulated on lavapipe, unscored. [Startup](startup.md).
+`just stress REF` drives the desktop at one revision ([profiling](profiling.md#stress-a-branch)). `--switch A,B` alternates runs with those switches off and on, printing the `--against-baseline` table. Gauges `vram.sim.*` (live, peak, per-tag bytes) count every device allocation exactly; simulated on lavapipe, unscored. [Startup](startup.md).
 
 `input echo` drives `wm-bench surface echo`. `gauges.input_trace`: keyboard and mouse p50/p99 per stage and end to end; without a flip it ends at render submit; headless is simulated.
 
