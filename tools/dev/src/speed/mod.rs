@@ -28,6 +28,7 @@ pub const COMMANDS: &[Command] = &[Command {
 
 const DEFAULT_OUT: &str = ".target/speed/latest.tsv";
 
+#[expect(clippy::struct_excessive_bools, reason = "one flag per CLI switch")]
 struct Options {
     quick: bool,
     tests: bool,

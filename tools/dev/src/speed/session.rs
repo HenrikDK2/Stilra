@@ -68,7 +68,7 @@ fn cold_dev() -> Result<f64, String> {
     let copy = repo::root().join(".target/speed/stilra-dev-run");
     let io = |e: std::io::Error| format!("{}: {e}", copy.display());
 
-    std::fs::create_dir_all(copy.parent().unwrap_or(&repo::root())).map_err(io)?;
+    std::fs::create_dir_all(copy.parent().unwrap_or(repo::root())).map_err(io)?;
     std::fs::copy(std::env::current_exe().map_err(io)?, &copy).map_err(io)?;
     let run = |args: &[&str]| {
         let mut command = tools::dev(args);
