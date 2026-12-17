@@ -1,6 +1,6 @@
 # Build and checks
 
-Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
+Use [development shell](README.md). Probe: `just doctor docs|journey|nix`. Every `just` recipe runs `stilra-dev` through `tools/scripts/dev/stilra-dev` (cached binary, background rebuild), never `cargo run`.
 
 ## Checks
 
