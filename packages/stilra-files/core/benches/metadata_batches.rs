@@ -25,6 +25,7 @@ fn scan(entries: &mut Entries, sort: Sort) -> Vec<u64> {
     let ids: Vec<_> = entries.all().collect();
     entries.view(sort, true, "");
     let batches = ids.chunks(BATCH).len();
+    // opt-switch: owner=lead since=2026-12-17
     let once = stilra_sys::opt!("files-sort-once");
     let mut times = Vec::with_capacity(batches);
 

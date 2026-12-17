@@ -112,6 +112,7 @@ pub fn decode_all(
     let shared = Mutex::new(Loader::default());
     let made = |result: Result| matches!(result, Result::Finished(Some(_)));
 
+    // opt-switch: owner=lead since=2026-12-17
     if !stilra_sys::opt!("files-thumb-parallel") {
         let mut count = 0;
         for path in paths {
