@@ -34,3 +34,9 @@ test = false
 name = "launch-fixture-phase"
 path = "tests/fixtures/cloud_phase.rs"
 test = false
+
+# Stand-in for `nix`, `nix-store` and `git` in the cloud Nix preparation tests.
+[[bin]]
+name = "launch-fixture-prep-nix"
+path = "tests/fixtures/prep_nix.rs"
+test = false
