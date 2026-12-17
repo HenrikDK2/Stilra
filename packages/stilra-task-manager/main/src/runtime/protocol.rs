@@ -171,6 +171,12 @@ impl XdgHandler for Client {
     fn xdg_configure(&mut self, _: (), config: Configure) {
         // The protocol layer acknowledged this configure. Activation alone
         // does not change any widgets in the client.
+        let suspended = config.states.contains(wl::xdg::State::Suspended);
+        if self.suspended && !suspended && self.next_sample.is_some() {
+            // Prime-sample on resume: the table is stale by however long it was hidden.
+            self.next_sample = Some(0);
+        }
+        self.suspended = suspended;
         let maximized = config.states.contains(wl::xdg::State::Maximized);
         self.dirty |= !self.configured || maximized != self.title.maximized;
         self.title.maximized = maximized;

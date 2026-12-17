@@ -52,6 +52,7 @@ pub const KNOWN: &[&str] = &[
     "wm-downscale-scaled",
     "wm-heap-trim-dump",
     "wm-heap-tune",
+    "xdg-suspended-state",
 ];
 
 /// Whether `name` is a known switch.

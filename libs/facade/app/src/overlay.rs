@@ -308,7 +308,8 @@ impl Overlay {
                 title,
                 dialog,
             } => {
-                let shell: XdgWmBase = globals.bind(&queue, 1)?;
+                let shell: XdgWmBase =
+                    globals.bind_range(&queue, crate::desktop_shell::xdg_wm_base_versions())?;
                 app.dialog = Some(dialog);
                 let builder = Window::builder().app_id(name).title(title);
                 let builder = match dialog.min {

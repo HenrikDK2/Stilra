@@ -38,6 +38,18 @@ pub struct DesktopShell<D> {
     scaling: Scaling,
 }
 
+/// `xdg_wm_base` versions to bind. Version 6 makes the compositor tell windows they are
+/// `suspended` (minimized or fully hidden) so they can stop drawing and sampling.
+pub(crate) fn xdg_wm_base_versions() -> std::ops::RangeInclusive<u32> {
+    // opt-switch: owner=lead since=2026-12-17
+    if stilra_sys::opt!("xdg-suspended-state") {
+        stilra_sys::opt_active!("xdg-suspended-state");
+        1..=6
+    } else {
+        1..=1
+    }
+}
+
 impl<D: 'static> DesktopShell<D> {
     /// Bind the standard interactive seat before installing clipboard listeners.
     /// Requires seat v3 and caps negotiation at v8. Use [Seat::builder] for
@@ -71,7 +83,7 @@ impl<D: 'static> DesktopShell<D> {
             + Dispatch<WpViewporter, ()>,
     {
         let compositor = globals.bind(&queue, 4)?;
-        let wm_base = globals.bind(&queue, 1)?;
+        let wm_base = globals.bind_range(&queue, xdg_wm_base_versions())?;
         let shm = globals.bind(&queue, 1)?;
         let scaling = Scaling::bind(globals, &queue);
 

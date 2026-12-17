@@ -66,6 +66,8 @@ struct Client {
     changes: Lane<(Action, Vec<stilra_task_manager::Selection>, usize)>,
     commands: command::Reader,
     next_sample: Option<u64>,
+    /// The compositor reports the window minimized or fully hidden: no sampling, no drawing.
+    suspended: bool,
     title: protocol::Titlebar,
     configured: bool,
     dirty: bool,
@@ -137,6 +139,7 @@ pub fn run() -> io::Result<()> {
         changes,
         commands,
         next_sample: None,
+        suspended: false,
         title: protocol::Titlebar::default(),
         configured: false,
         dirty: true,
@@ -155,6 +158,13 @@ impl Client {
             && self.app.pressed == Hit::None
             && self.app.pending.is_none()
             && (!self.app.paused || self.app.loading)
+    }
+
+    /// Sampling is parked while the window is suspended; resuming samples at once.
+    fn can_sample(&self) -> bool {
+        // opt-switch: owner=lead since=2026-12-17
+        let parked = self.suspended && stilra_sys::opt!("xdg-suspended-state");
+        self.can_refresh() && !parked
     }
 
     fn receive(&mut self, reply: io::Result<Snapshot>) {
@@ -214,7 +224,7 @@ impl Client {
         let now = monotonic_ns();
         wl::seat::dispatch_repeats(self, now);
         self.dirty |= self.commands.request(&mut self.app);
-        if self.can_refresh() && self.next_sample.is_some_and(|due| due <= now) {
+        if self.can_sample() && self.next_sample.is_some_and(|due| due <= now) {
             submit(&self.sample)?;
             self.next_sample = None;
         }
@@ -243,7 +253,7 @@ impl Client {
         let due = [
             self.next_graph
                 .filter(|&due| due > now && self.target.ready()),
-            self.next_sample.filter(|_| self.can_refresh()),
+            self.next_sample.filter(|_| self.can_sample()),
             self.seat.next_repeat(),
             self.app.notice_until,
             self.app.dialog.as_ref().and_then(|d| d.copy.deadline()),
