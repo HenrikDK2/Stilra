@@ -125,6 +125,7 @@ in pkgs.testers.nixosTest {
             raise RuntimeError(self.failure)
 
         def read(self):
+            assert self.process.stdout is not None
             for line in self.process.stdout:
                 kind, _, text = line.rstrip("\n").partition(" ")
                 if kind == "fail":
@@ -135,6 +136,7 @@ in pkgs.testers.nixosTest {
             self.replies.put(("eof", "log guard exited"))
 
         def request(self, line):
+            assert self.process.stdin is not None
             self.process.stdin.write(line + "\n")
             self.process.stdin.flush()
             kind, text = self.replies.get()
@@ -152,6 +154,7 @@ in pkgs.testers.nixosTest {
             try:
                 self.request("stop " + ("clean" if exc[0] is None else "abort"))
             finally:
+                assert self.process.stdin is not None
                 self.process.stdin.close()
                 self.process.wait()
                 signal.signal(signal.SIGUSR1, self.previous)
