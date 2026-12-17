@@ -410,6 +410,10 @@ in pkgs.testers.nixosTest {
               printf '%s' '<driconf><device><application name="all"><option name="evil" value="1"/></application></device></driconf>' \\
                 > "$home/.drirc"
               chown -R alice "$home"
+              # Planted in the watched real home too, so an open there is seen and fails the subtest.
+              mkdir -p /home/alice/.cache/mesa_shader_cache
+              printf '%s' '<driconf/>' > /home/alice/.drirc
+              chown -R alice /home/alice/.drirc /home/alice/.cache
             """))
             machine.succeed("systemd-run --unit=wm-home-watch ${pkgs.inotify-tools}/bin/inotifywait -m -r "
                             "-e open,create --format '%w%f %e' -o /tmp/wm-home.events /tmp/wm-home /home/alice")

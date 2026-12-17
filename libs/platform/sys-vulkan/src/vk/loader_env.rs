@@ -4,7 +4,8 @@
 //!
 //! The check is family-wide rather than a list of known variables: any `VK_*` (loader,
 //! driver, layer and settings overrides), any Mesa, RADV, AMD, Intel, NVK, llvmpipe,
-//! Gallium, GBM, EGL/GLX vendor or DRI variable (driver overrides, search paths, debug and
+//! Gallium, GBM, EGL/GLX vendor, DRI, NVIDIA or Nouveau variable (`__GL_`, `__NV_`,
+//! `NOUVEAU_`, `NAK_`; driver overrides, search paths, debug and
 //! cache paths) and any `LD_*` blocks. The only exception is the layer switch-off that
 //! the compositor sets itself before startup, `VK_LOADER_LAYERS_DISABLE=*`.
 
