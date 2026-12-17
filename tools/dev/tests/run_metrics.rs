@@ -216,13 +216,20 @@ fn closed_live_pipe_keeps_the_complete_log_and_child_status() {
 }
 
 /// A grandchild that records the signal it receives; the parent shell waits for it.
+///
+/// The grandchild waits on a background `sleep` instead of running it in the foreground: a shell
+/// defers a trap until the foreground command ends, so a signal arriving between `echo ready` and
+/// the `sleep` starting would otherwise be held for the full 30 seconds. `wait` returns at once,
+/// and the trap reaps the (SIGINT-ignoring, because asynchronous) sleep itself.
 fn cancellable(marker: &Path) -> String {
     let marker = marker.display();
 
     format!(
         "trap 'exit 0' INT TERM; \
-         (trap 'printf 2 > {marker}; exit 0' INT; trap 'printf 15 > {marker}; exit 0' TERM; \
-          echo ready; sleep 30) | {{ read line; echo \"$line\"; sleep 30; }}"
+         (sleep 30 & nap=$!; \
+          trap 'printf 2 > {marker}; kill $nap; exit 0' INT; \
+          trap 'printf 15 > {marker}; kill $nap; exit 0' TERM; \
+          echo ready; wait $nap) | {{ read line; echo \"$line\"; sleep 30; }}"
     )
 }
 
