@@ -66,4 +66,4 @@ Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Bat
 
 Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simulated-display); `ux` feeds (input-to-photon, pacing). `opt` forwards args. `shm-import-retry`, `shared-fence-timer`, `evdev-short-read`.
 
-KMS `--dry-run` needs a text VT.
+KMS `--dry-run` needs a text VT. `wm-flow-client`.

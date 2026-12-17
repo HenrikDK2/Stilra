@@ -36,7 +36,7 @@ let
   # Every crate a component builds. The dependency layer compiles all of them as
   # empty stubs, so third-party crates compile once for all components.
   workspaceCrates = [
-    "stilra-wm" "stilra-wallpaper" "stilra-portal" "stilra-panel" "stilra-lock" "stilra-osd"
+    "stilra-wm" "wm-session" "stilra-wallpaper" "stilra-portal" "stilra-panel" "stilra-lock" "stilra-osd"
     "stilra-polkit" "stilra-greeter" "stilra-files" "stilra-samba-admin" "stilra-share-guard"
     "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager" "stilra-seek"
     "stilra-profile" "stilra-notifications-daemon" "stilra-zerotier-import" "stilra-vmtest"
@@ -211,7 +211,7 @@ let
 
   compositor = component {
     pname = "stilra-wm";
-    crates = [ "stilra-wm" ];
+    crates = [ "stilra-wm" "wm-session" ];
     inputs = buildInputs;
     resources = [ "libs/services/desktop/data/stilra.desktop" "libs/services/desktop/data/stilra-session.target" ];
     passthru.providedSessions = [ "stilra" ];

@@ -69,18 +69,10 @@ stilra-journey = { workspace = true }
 stilra-microbench.workspace = true
 stilra-fakes = { workspace = true }
 stilra-wlclient = { workspace = true }
-stilra-share-protocol = { workspace = true, features = ["client"] }
-stilra-protocols = { workspace = true, features = ["client"] }
-stilra-sys-vulkan = { workspace = true, features = ["flow-client"] }
-wayland-protocols-misc = { version = "0.3", features = ["client"] }
 
 [[bench]]
 name = "motion"
 harness = false
-
-[[example]]
-name = "flow-client"
-path = "tests/support/client.rs"
 
 [[bench]]
 name = "animation"

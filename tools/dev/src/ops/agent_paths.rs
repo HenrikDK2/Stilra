@@ -38,6 +38,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/portal-picker", UI_CAPTURE),
     ("packages/stilra-wm/portal", UI_CAPTURE),
     ("packages/stilra-wallpaper/main", UI_RENDERING),
+    ("packages/stilra-wm/flow-client", &[WINDOWING]),
     ("packages/stilra-wm/core", &[WINDOWING]),
     ("packages/stilra-wm/core/src/keymap.rs", INPUT),
     ("packages/stilra-wm/core/src/pixels.rs", RENDERING),

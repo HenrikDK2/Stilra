@@ -15,3 +15,5 @@ Incremental `cargo flow-test -p CRATE --no-run` after appending a comment to the
 Comment-only edits skip most codegen, so these times bound the link and front-end cost.
 
 Linking: `tools/scripts/dev/mold-linker` uses wild for outputs under `target/debug` when `wild` is on PATH (nix dev shell; cloud-setup installs it from crates.io), else mold, else `cc`. Run `just speed` after changing it.
+
+The `stilra-session` launcher (`wm-session`) and the journey client example (`wm-flow-client`) are their own crates, so a `stilra-wm` body edit rebuilds only `stilra-wm` and `stilra-journey`.

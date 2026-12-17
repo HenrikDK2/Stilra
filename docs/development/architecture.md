@@ -11,7 +11,7 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 | `tools/` | Development commands, benchmarks and launchers |
 | `tools/scripts/`, `nix/` | Thin wrappers over `stilra-dev`, packaging, system integration |
 
-`packages/stilra-wm/main` connects clients, devices and services; `wm-*` crates split subsystems. Rendering uses Vulkan; lavapipe covers software. Locate owners with `just layout WORD` or the [source map](../reference/source-map.md).
+`packages/stilra-wm/main` connects clients, devices, services; `wm-*` crates split subsystems, session, flow-client. Rendering uses Vulkan; lavapipe covers software. Locate owners with `just layout WORD` or [source map](../reference/source-map.md).
 
 ## Contracts
 

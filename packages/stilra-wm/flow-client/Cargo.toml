@@ -1,0 +1,28 @@
+[package]
+name = "wm-flow-client"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+# The solid-color client the interaction flows and journeys drive; built beside the compositor
+# (`cargo flow-build --workspace --example flow-client`) so a compositor edit does not rebuild it.
+[[example]]
+name = "flow-client"
+path = "examples/flow-client/client.rs"
+
+[dependencies]
+stilra-keymap = { workspace = true }
+stilra-protocols = { workspace = true, features = ["client"] }
+stilra-share-protocol = { workspace = true, features = ["client"] }
+stilra-sys = { workspace = true }
+stilra-sys-display = { workspace = true }
+stilra-sys-vulkan = { workspace = true, features = ["flow-client"] }
+stilra-test = { workspace = true }
+stilra-wlclient = { workspace = true }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+

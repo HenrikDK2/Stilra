@@ -1696,6 +1696,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-flow-client"
+version = "0.1.0"
+dependencies = [
+ "stilra-keymap",
+ "stilra-protocols",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-vulkan",
+ "stilra-test",
+ "stilra-wlclient",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
 name = "wm-gpu"
 version = "0.1.0"
 dependencies = [
@@ -1797,6 +1815,7 @@ dependencies = [
  "flate2",
  "stilra-desktop",
  "stilra-log",
+ "stilra-login",
  "stilra-os",
  "stilra-sys",
  "wayland-server",

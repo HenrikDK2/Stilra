@@ -5,7 +5,9 @@ Use `just layout WORD` for a filtered view, or `just layout --tests WORD` for a 
 ```text
 packages/<component>/<crate>/
   stilra-wm/         tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
-    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
+    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts)
+    session/         wm-session: bin stilra-session (launcher)
+    flow-client/     wm-flow-client: example flow-client (journey Wayland client)
     core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
     output/          outputs, scale/apply, surface placement/resampling
     effects/         blur grids/regions, paint order, backdrop damage history
