@@ -34,21 +34,21 @@ Fast tier ([fast.yml](../../.github/workflows/fast.yml), each dev push): fmt, Cl
 
 Logs `.target/logs/`. [CI sharding](ci-performance.md), [caches](ci-cache.md).
 
-[Testing](testing.md) covers grouped journeys, hardware.
+[Testing](testing.md): journeys, hardware.
 
 CI tests Files addresses, discovery, mounts; session shards pass through Cachix.
-Desktop jobs cover Polkit, panel history, notifications. [CI triggers](README.md#ci-verification).
+Desktop jobs cover Polkit, panel history, notifications; repo-tools `stilra-dev`, `stilra-hot`. [CI triggers](README.md#ci-verification).
 
 ## Documentation
 
-[Documentation checks](documentation.md#update-and-review) include uncommitted changes.
+[Documentation checks](documentation.md#update-and-review) include uncommitted work.
 The [CI setup action](../../.github/actions/setup/action.yml) installs `just`.
 [Hooks](../../CLAUDE.md#claude-code-hooks) (bounded cat/sed reads), cloud scripts, recipes run the cached `stilra-dev`; `dev/run` digests logs. [Context](context.md) selects guidance.
 
 ## Build profile
 
 Build into `.target/`: `just build-dev` or `just build` (release).
-Builds, checks, tests use `dev`; benchmarks `bench-fast`, NixOS tests `vmtest`.
+Builds, checks, tests use `dev`; benchmarks `bench-fast`, NixOS `vmtest`.
 Stress-batch compile: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
 VM tests exclude shipping builds.
 [Launcher setup](launchers.md) (`dev_launcher`) covers Nix, artifact identity, worktrees, sandbox dependencies. [Justfile](../../.justfile) and [profiling](profiling.md).

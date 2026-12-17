@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn multi_is_bounded_to_eight_kib() {
-        let path = format!("{}/src/ops/read.rs:1-200", env!("CARGO_MANIFEST_DIR"));
+        let path = format!("{}/src/read.rs:1-200", env!("CARGO_MANIFEST_DIR"));
         let error = multi(&vec![path; 40]).unwrap_err();
 
         assert!(error.contains("8 KiB"), "{error}");

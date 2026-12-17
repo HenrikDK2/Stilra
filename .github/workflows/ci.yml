@@ -868,7 +868,7 @@ jobs:
       - name: Test the repository tools
         shell: bash tools/scripts/dev/run --tee ci-test-repository-tools -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          $ND cargo nextest run --locked -p stilra-dev -p stilra-tool-common -p stilra-login
+          $ND cargo nextest run --locked -p stilra-dev -p stilra-hot -p stilra-tool-common -p stilra-login
           $ND cargo test --locked --doc -p stilra-login
       - uses: ./.github/actions/command-costs
         if: always()

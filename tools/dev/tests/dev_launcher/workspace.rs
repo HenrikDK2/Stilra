@@ -40,6 +40,9 @@ impl Fixture {
             "stilra-bench",
             "stilra-launch",
             "lib/launcher",
+            // Without lib/tool-fetch the wrapper skips the prebuilt download and builds offline.
+            "lib/tool-run",
+            "mold-linker",
         ] {
             fs::copy(
                 source.join("tools/scripts/dev").join(name),

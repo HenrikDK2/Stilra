@@ -3,7 +3,7 @@
 #[path = "../../launch/tests/launch_case/mod.rs"]
 mod launch_case;
 
-use launch_case::{LaunchCase, find_named, mtime_ns};
+use launch_case::{LaunchCase, mtime_ns};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -149,7 +149,7 @@ impl SetupCase {
         let second = self.commit("changed NEW", date);
         assert_ne!(second, self.first_head);
         assert_eq!(self.git(&["status", "--porcelain"], &[]), "");
-        let references = find_named(&self.case.path(".target"), "invoked.timestamp");
+        let references = build_stamps(&self.case.path(".target"));
         assert!(!references.is_empty());
         let reference = references.iter().map(|p| mtime_ns(p)).max().unwrap();
         assert!(mtime_ns(&self.main) > reference);
@@ -252,4 +252,19 @@ fn unchanged_warm_artifact_stays_fresh() {
     let case = SetupCase::new();
     case.run_setup();
     case.assert_build("OLD", true);
+}
+
+/// Cargo's per-unit build stamps: `.fingerprint/*/invoked.timestamp`, or
+/// `build/*/*/fingerprint/*.timestamp` in the nightly build-dir layout.
+fn build_stamps(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(build_stamps(&path));
+        } else if path.extension().is_some_and(|e| e == "timestamp") {
+            found.push(path);
+        }
+    }
+    found
 }
