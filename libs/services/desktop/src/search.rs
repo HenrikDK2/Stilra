@@ -4,19 +4,23 @@ use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
     path::PathBuf,
-    sync::{Arc, Condvar, Mutex},
+    sync::{Arc, Condvar, Mutex, atomic::AtomicBool},
     thread,
 };
 
 use stilra_sys::eventfd::EventFd;
 
-use crate::{Applications, DesktopEntry};
+use crate::DesktopEntry;
 
+mod app_cache;
+mod cache;
+mod file_cache;
 mod files;
 mod rank;
 mod steam;
 mod typo;
 mod usage;
+mod warm;
 
 use rank::{Query, Ranked};
 use usage::Scores;
@@ -60,6 +64,8 @@ pub struct Search {
 
 #[derive(Default)]
 struct Shared {
+    /// `launcher-index-cache`, read on the thread that starts the search.
+    persisted: bool,
     state: Mutex<State>,
     ready: Condvar,
 }
@@ -68,6 +74,10 @@ struct Shared {
 struct State {
     generation: u64,
     query: Option<String>,
+    /// The latest query, to run again when a persisted index is replaced by a fresher one.
+    last: String,
+    apps_update: Option<Vec<DesktopEntry>>,
+    files_update: Option<files::FileNames>,
     reply: Option<Matches>,
     stopped: bool,
 }
@@ -75,14 +85,19 @@ struct State {
 impl Search {
     /// Keep up to `limit` application and file matches each.
     pub fn start(limit: usize) -> io::Result<Self> {
-        let shared = Arc::new(Shared::default());
+        // opt-switch: owner=lead since=2026-12-17
+        let persisted = stilra_sys::opt!("launcher-index-cache");
+        let shared = Arc::new(Shared {
+            persisted,
+            ..Shared::default()
+        });
         let wake = EventFd::new(0, false)?;
         let worker = shared.clone();
         let signal = wake.try_clone()?;
 
         thread::Builder::new()
             .name("desktop-search".into())
-            .spawn(move || worker.run(&signal, limit))?;
+            .spawn(move || Shared::run(&worker, &signal, limit))?;
 
         Ok(Self { shared, wake })
     }
@@ -91,7 +106,8 @@ impl Search {
     pub fn query(&self, query: &str) -> u64 {
         let mut state = self.shared.state.lock().unwrap();
         state.generation += 1;
-        state.query = Some(query.trim().to_lowercase());
+        state.last = query.trim().to_lowercase();
+        state.query = Some(state.last.clone());
         state.reply = None;
         self.shared.ready.notify_one();
 
@@ -147,16 +163,35 @@ impl Shared {
         }
     }
 
-    fn run(&self, wake: &EventFd, limit: usize) {
-        let applications = Applications::installed();
-        let apps: Vec<_> = applications
-            .visible_commands()
-            .map(|app| (app.name.to_lowercase(), app.id.to_lowercase(), app))
-            .collect();
+    /// Install an index the checker found stale and run the latest query again on it.
+    fn refresh(&self, apps: Option<Vec<DesktopEntry>>, files: Option<files::FileNames>) {
+        let mut state = self.state.lock().unwrap();
+        state.apps_update = apps.or(state.apps_update.take());
+        state.files_update = files.or(state.files_update.take());
+
+        if state.query.is_none() && !state.last.is_empty() {
+            state.query = Some(state.last.clone());
+        }
+
+        self.ready.notify_one();
+    }
+
+    fn take_updates(&self) -> (Option<Vec<DesktopEntry>>, Option<files::FileNames>) {
+        let mut state = self.state.lock().unwrap();
+
+        (state.apps_update.take(), state.files_update.take())
+    }
+
+    fn run(self: &Arc<Self>, wake: &EventFd, limit: usize) {
+        let mut apps = searchable(warm::applications(self));
         let mut files = None;
         let scores = Scores::load();
 
         while let Some((generation, query)) = self.next_query() {
+            let (new_apps, new_files) = self.take_updates();
+            apps = new_apps.map_or(apps, searchable);
+            files = new_files.or(files);
+
             if query.is_empty() || limit == 0 {
                 continue;
             }
@@ -171,7 +206,7 @@ impl Shared {
 
             let mut ranked = Ranked::new(limit, &scores);
             ranked.recent(&query);
-            let files = files.get_or_insert_with(files::FileNames::new);
+            let files = files.get_or_insert_with(|| warm::files(self));
             let mut cursor = 0;
             let mut published = Vec::new();
 
@@ -189,9 +224,11 @@ impl Shared {
                     published.clear();
                     published.extend(ranked.paths().cloned());
                     self.publish(wake, snapshot(generation, &apps, &published, more));
+                    first_file_published(&published);
                 }
 
                 if !more {
+                    files.save_once();
                     break;
                 }
             }
@@ -199,8 +236,25 @@ impl Shared {
     }
 }
 
+fn first_file_published(files: &[PathMatch]) {
+    static SEEN: AtomicBool = AtomicBool::new(false);
+
+    if !files.is_empty() {
+        stilra_trace::profile::phase_once("startup:first-file-result", &SEEN);
+    }
+}
+
+type Searchable = Vec<(String, String, DesktopEntry)>;
+
+fn searchable(entries: Vec<DesktopEntry>) -> Searchable {
+    entries
+        .into_iter()
+        .map(|app| (app.name.to_lowercase(), app.id.to_lowercase(), app))
+        .collect()
+}
+
 fn app_matches(
-    apps: &[(String, String, &DesktopEntry)],
+    apps: &[(String, String, DesktopEntry)],
     query: &Query<'_>,
     scores: &Scores,
     limit: usize,
@@ -210,7 +264,7 @@ fn app_matches(
         .filter_map(|(name, id, app)| {
             let rank = query.app(name, id)?;
             let activity = std::cmp::Reverse(scores.get(Usage::App(&app.id)));
-            Some(((rank, activity), name, id, *app))
+            Some(((rank, activity), name, id, app))
         })
         .collect();
     ranked.sort_unstable_by(|a, b| (&a.0, a.1, a.2).cmp(&(&b.0, b.1, b.2)));

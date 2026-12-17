@@ -79,6 +79,11 @@ impl Applications {
         }
     }
 
+    /// Every `.desktop` file found by the scan, shadowed ones included.
+    pub(crate) fn desktop_paths(&self) -> impl Iterator<Item = &Path> {
+        self.files.iter().map(|file| file.path.as_path())
+    }
+
     /// The entry for a window's `app_id`: exact file name, then case-insensitive, then
     /// reverse-DNS suffix (`org.x.Name`), then `StartupWMClass` and `Exec` basename.
     pub fn find(&self, app_id: &str) -> Option<DesktopEntry> {

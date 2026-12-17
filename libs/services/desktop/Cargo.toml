@@ -13,6 +13,15 @@ stilra-log = { workspace = true }
 stilra-os = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-proc = { workspace = true }
+stilra-trace = { workspace = true }
 
 [dev-dependencies]
 stilra-test = { workspace = true }
+
+[dev-dependencies.stilra-microbench]
+workspace = true
+features = ["switches"]
+
+[[bench]]
+name = "search"
+harness = false

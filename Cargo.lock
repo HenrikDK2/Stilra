@@ -683,10 +683,12 @@ dependencies = [
  "stilra-dbus",
  "stilra-icons",
  "stilra-log",
+ "stilra-microbench",
  "stilra-os",
  "stilra-sys",
  "stilra-sys-proc",
  "stilra-test",
+ "stilra-trace",
 ]
 
 [[package]]

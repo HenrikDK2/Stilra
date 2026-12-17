@@ -28,6 +28,7 @@ pub const KNOWN: &[&str] = &[
     "kms-hw-gamma",
     "kms-lead-floor-1ms",
     "kms-lead-tail",
+    "launcher-index-cache",
     "lead-excl-client-wait",
     "login-handoff-copy",
     "panel-minute-heap-trim",

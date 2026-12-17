@@ -24,4 +24,6 @@ The total ends when the compositor applies the first commit (an event, not a pol
 
 With `--base`, each phase prints `base -> head` with a verdict. `--json` prints raw samples.
 
+The launcher also marks `startup:first-file-result` (first query answered with a file); it needs a typed query, so the bench never reaches it. `just bench stilra-desktop search` times start to apps, first file and full walk with `launcher-index-cache` off and on.
+
 Add a mark where a step begins.
