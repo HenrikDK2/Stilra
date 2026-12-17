@@ -109,7 +109,10 @@ pub struct Timeline {
 }
 
 enum Backend {
-    Kernel { device: SyncDevice, handle: u32 },
+    Kernel {
+        device: SyncDevice,
+        handle: u32,
+    },
     /// A stand-in for tests (feature `fake-timeline`, never in shipped builds).
     #[cfg(feature = "fake-timeline")]
     Fake(std::sync::Arc<fake::State>),

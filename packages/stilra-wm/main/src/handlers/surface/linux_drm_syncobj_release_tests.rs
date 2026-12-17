@@ -2,8 +2,8 @@
 use super::*;
 use crate::testing::scene::Scene;
 use std::sync::Arc;
-use stilra_sys_display::drm::syncobj::fake::{Fake, Signal};
 use stilra_sys_display::drm::syncobj::Timeline;
+use stilra_sys_display::drm::syncobj::fake::{Fake, Signal};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
 /// A scene with one surface and a fake timeline; buffers take their points from it.

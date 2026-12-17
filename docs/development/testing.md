@@ -27,6 +27,10 @@ Journeys need user namespaces and Bubblewrap, isolating homes, sockets, services
 
 Virtual time advances and `frame()` samples only once all app process trees idle; `frame_unsettled(reason)` is allowlisted by `check-unsettled`. Bus [fakes](../../libs/support/fakes/src/polkit.rs) re-own names. Disconnect fixtures assert EOF and protocol invalidation. Session readiness checks keep deadlines; `guest/session-diagnostics.json` captures process, DRM and journal state.
 
+## Hardware stand-ins
+
+Test-only seams, off in shipped builds: `Timeline::fake()` (`stilra-sys-display/fake-timeline`, enabled by wm `testing`) records release-point signals; `Imports<S>` in `shm_holds` takes a fake importer, and `WM_TEST_SHM_IMPORT_FAULT=step=errno[,...]` (`test-switches`) fails Vulkan import steps; `FakeDisplay` in the wm-kms timing tests lands flips after a settable delay; `testing::scene::Scene` gives real `wl_buffer`s. `just bench wm release` times `finish_dma_release` with 50 surfaces holding 2000 buffers each.
+
 ## VM
 
 KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching under `vmtest`. Log: `.target/logs/vm-test.log`. The [stress VM](../../nix/tests/stress.nix) checks main, HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes: scene identity, client destruction, memory, ZIP contents, timings.
