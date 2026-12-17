@@ -19,13 +19,13 @@ bench.run("parse/events100", || parse(black_box(text)));
 
 ## Panel stress
 
-`just bench-stress` mixed runs report panel CPU and wakeups per phase. Wakeups are procfs voluntary context switches. `--quick`: 16 windows, 2 workspaces, one round, no perf recording or probes; later flags override. `--only NAME`: `mixed`, `desktop`, `focus`, `panel`, `zerotier` or `notify`. `--no-probes` skips the desktop binding and Firefox focus probes.
+`just bench-stress` mixed runs report panel CPU and wakeups per phase. Wakeups are procfs voluntary context switches. `--quick`: 16 windows, 2 workspaces, one round, no perf or probes; later flags override. `--only NAME`: `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify` or a journey ([stress loop](../agents/STRESS-LOOP.md)); `--smoke` runs one in 10 s. `--no-probes` skips the desktop and Firefox probes.
 
-Mixed runs with `--rounds` above zero start all service workloads on private buses; hidden, desktop-only and focus-only runs reject them. `--no-services` drops the defaults; add a flag to keep one.
+Mixed runs with `--rounds` above zero start all service workloads on private buses; other modes reject them. `--no-services` drops the defaults; add a flag to keep one.
 
 - `--panel-services`: `panel-fixtures` (NetworkManager, BlueZ, MPRIS, UPower, logind); a driver varies them.
 - `--zerotier`: `stilra-fakes zerotier` cycles the unit state every 1.5 s and rewrites network files behind stand-ins.
-- `--notify-burst`: `stilra-notify` plus a `gdbus` sender: plain, image, action and urgent toasts, a replacement and a close, then rests 3.5 s. Toasts expire after 3 s, urgent ones stay; all close before settle, so idle measures an empty daemon (about 0.5 wakeups/s).
+- `--notify-burst`: `stilra-notify` plus a `gdbus` sender: plain, image, action and urgent toasts, a replacement and a close, then rests 3.5 s. Toasts expire after 3 s, urgent ones stay; all close before settle (idle: about 0.5 wakeups/s).
 
 Fixture CPU is harness work; compare matching flags.
 

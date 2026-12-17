@@ -132,8 +132,14 @@ impl Buffers {
         let factory = SlotBuffers::new(shm, &file, layout, 2, queue_handle)?;
         let mut slots = Vec::new();
 
+        // `WM_BENCH_SHM_SPARSE=1` leaves the pool unpopulated, so the compositor refuses its
+        // GPU import and copies on the CPU.
+        let sparse = env::var("WM_BENCH_SHM_SPARSE").as_deref() == Ok("1");
+
         for slot_index in 0..2 {
-            file.write_all_at(&initial, (slot_index * buffer_bytes) as u64)?;
+            if !sparse {
+                file.write_all_at(&initial, (slot_index * buffer_bytes) as u64)?;
+            }
             slots.push(factory.buffer(slot_index));
         }
 

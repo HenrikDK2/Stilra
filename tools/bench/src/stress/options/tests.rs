@@ -181,3 +181,26 @@ fn opt_mask_is_kept_verbatim() {
     );
     assert!(options(&["--opt"]).is_err());
 }
+
+#[test]
+fn journeys_are_named_workloads_and_smoke_is_light() {
+    let smoke = options(&["--smoke"]).unwrap();
+    assert_eq!(smoke.mode, Mode::Journey);
+    assert!(!smoke.perf && smoke.workspaces == 1);
+    for name in [
+        "hdr",
+        "late-fence",
+        "shm-refused",
+        "idle-wake",
+        "scale2",
+        "churn",
+    ] {
+        let only = options(&["--only", name]).unwrap();
+        assert_eq!(only.mode, Mode::Journey);
+        assert!(options(&["--journey", name]).is_ok());
+    }
+    assert!(options(&["--journey", "nope"]).is_err());
+    assert!(options(&["--journey", "hdr", "--firefox", "1"]).is_err());
+    assert!(options(&["--journey", "hdr", "--panel-services"]).is_err());
+    assert!(options(&["--journey", "hdr", "--render-node", "/dev/dri/renderD128"]).is_ok());
+}

@@ -1584,6 +1584,7 @@ dependencies = [
  "stilra-dbus",
  "stilra-keymap",
  "stilra-sys",
+ "stilra-sys-display",
  "stilra-wlclient",
  "wayland-client",
  "wayland-protocols",

@@ -246,11 +246,14 @@ bench-stress *args:
                         focus) mode=--focus-only ;;
                         panel) services=1 ;;
                         zerotier|notify|mixed) ;;
+                        *) mode=--hidden-workspace ;;
                     esac
                     (( $# >= 2 )) || break
                     shift 2; continue ;;
                 --zerotier|--notify-burst) shift; continue ;;
                 --desktop-only|--focus-only|--hidden-workspace) mode=$1; shift; continue ;;
+                --smoke) mode=--hidden-workspace; shift; continue ;;
+                --journey) mode=--hidden-workspace ;;
                 --opt) switches=(--features stilra-sys/test-switches) ;;
                 --files) files=${2-} ;;
                 --rounds) rounds=${2-} ;;

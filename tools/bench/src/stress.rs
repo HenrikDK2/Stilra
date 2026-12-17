@@ -15,6 +15,7 @@ mod evidence;
 mod firefox;
 mod hidden;
 pub(crate) mod instructions;
+mod journey;
 mod memory;
 mod oom;
 mod options;
@@ -197,6 +198,9 @@ fn body(args: &[String]) -> Result<Duration> {
     std::fs::create_dir_all(&options.out).map_err(|e| e.to_string())?;
     if options.mode == Mode::Hidden {
         return hidden::run(&options);
+    }
+    if options.mode == Mode::Journey {
+        return journey::run(&options);
     }
     if options.mode == Mode::Focus {
         let start = Instant::now();
