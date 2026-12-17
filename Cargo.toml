@@ -184,7 +184,7 @@ debug = 0
 [profile.flow.package."*"]
 opt-level = 1
 
-[profile.flow.package.wm]
+[profile.flow.package.stilra-wm]
 opt-level = 1
 
 [profile.flow.package.wm-gpu]
