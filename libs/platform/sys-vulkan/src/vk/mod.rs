@@ -3,7 +3,10 @@
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
 mod alloc_tag;
-pub use alloc_tag::{Category, tagged_memory};
+pub use alloc_tag::{
+    Category, SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies,
+    register_bench_probe, reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
+};
 mod blur;
 mod blur_kernel;
 mod blur_passes;

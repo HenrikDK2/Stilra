@@ -20,6 +20,14 @@ pub const INFO: &[(&str, &str)] = &[
     ("profiler:vram.samples", "observation count"),
     ("profiler:vram.phases.name", "label"),
     ("profiler:vram.phases.samples", "observation count"),
+    (
+        "profiler:vram.sim.*",
+        "simulated allocation accounting, unscored until confirmed on owner hardware",
+    ),
+    (
+        "profiler:vram.sim.tags.*.*",
+        "simulated allocation accounting per use",
+    ),
     ("profiler:shm_routes.step", "label"),
     ("profiler:shm_routes.errno", "label"),
     ("profiler:shm_routes.width", "buffer shape"),

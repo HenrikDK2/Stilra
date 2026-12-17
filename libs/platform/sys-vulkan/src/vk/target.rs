@@ -356,7 +356,7 @@ impl QuadPipelines {
                 "vkAllocateMemory",
             )?
         };
-        super::alloc_tag::record(memory, category, requirements.size);
+        super::alloc_tag::record(memory, category, &requirements);
         Ok(memory)
     }
 }

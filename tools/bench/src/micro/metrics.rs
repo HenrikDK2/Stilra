@@ -5,12 +5,14 @@ use super::report::{Side, summary};
 use crate::common::json::Json;
 
 /// Report order and the smallest absolute change per iteration worth a verdict.
-const METRICS: [(&str, f64); 5] = [
+const METRICS: [(&str, f64); 6] = [
     ("allocs", 0.05),
     ("bytes", 1.0),
     ("peak", 1.0),
     ("vcsw", 0.005),
     ("syscalls", 0.05),
+    // Simulated device-memory bytes (software driver on cloud hosts).
+    ("vram_sim", 1.0),
 ];
 
 pub struct Metric {

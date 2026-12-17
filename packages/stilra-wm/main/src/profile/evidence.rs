@@ -287,7 +287,9 @@ fn gauges(out: &mut impl Write) -> io::Result<()> {
     let samples = vram::parse_samples(&String::from_utf8_lossy(&ring), std::process::id());
 
     out.write_all(b",")?;
-    vram::write(out, &samples, &[])?;
+    let mut sim = Vec::new();
+    stilra_sys_vulkan::vk::write_memory_gauges(&mut sim)?;
+    vram::write_with_sim(out, &samples, &[], &sim)?;
     out.write_all(b",")?;
     scanout::write(out, scanout::read())?;
     out.write_all(b",")?;

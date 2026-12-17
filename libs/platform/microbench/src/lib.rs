@@ -248,14 +248,19 @@ fn sample(routine: &mut impl FnMut(), iters: u64, meter: &Meter) -> Batch {
     let elapsed = start.elapsed();
     let after = meter.snapshot();
     let mut peak = 0;
+    let mut vram = None;
 
     if meter.full() {
         stilra_sys::bench_host::reset_peak();
+        stilra_sys::bench_host::reset_vram_peak();
         routine();
         peak = stilra_sys::bench_host::peak_bytes();
+        vram = stilra_sys::bench_host::vram_peak_bytes();
     }
 
-    (elapsed, meter.reading(before, after, iters, peak))
+    let mut reading = meter.reading(before, after, iters, peak);
+    reading.vram = vram.map(|bytes| bytes as f64);
+    (elapsed, reading)
 }
 
 /// Warm up for `--warmup-ms`, doubling the batch, then size a batch to `--sample-ms`.

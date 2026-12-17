@@ -89,7 +89,7 @@ impl QuadPipelines {
 
             match check(code, "vkAllocateMemory") {
                 Ok(()) => {
-                    super::alloc_tag::record(memory, super::Category::ShmUpload, requirements.size);
+                    super::alloc_tag::record(memory, super::Category::ShmUpload, &requirements);
                     return Ok(memory);
                 }
                 Err(error) => {

@@ -86,6 +86,29 @@ pub fn peak_bytes() -> u64 {
     PEAK.load(Relaxed).max(0) as u64
 }
 
+/// Resets and reads a simulated VRAM peak; see [`register_vram_probe`].
+type VramProbe = (fn(), fn() -> u64);
+
+static VRAM: std::sync::OnceLock<VramProbe> = std::sync::OnceLock::new();
+
+/// Let a bench report VRAM: `reset` restarts the device-memory peak, `peak` returns the bytes
+/// held above the start since. Benches of crates that allocate Vulkan memory call this once
+/// (e.g. with `stilra_sys_vulkan::vk::{reset_memory_peak, memory_peak_growth}`); with
+/// `--counters` the harness then adds a `vram_sim` metric. Figures are simulated on cloud hosts.
+pub fn register_vram_probe(reset: fn(), peak: fn() -> u64) {
+    let _ = VRAM.set((reset, peak));
+}
+
+/// Restart the registered VRAM peak; false when no probe is registered.
+pub fn reset_vram_peak() -> bool {
+    VRAM.get().map(|(reset, _)| reset()).is_some()
+}
+
+/// VRAM bytes held above the start since [`reset_vram_peak`], when a probe is registered.
+pub fn vram_peak_bytes() -> Option<u64> {
+    VRAM.get().map(|(_, peak)| peak())
+}
+
 const RUSAGE_SELF: i32 = 0;
 
 /// `struct rusage` on 64-bit Linux: two timevals, then fourteen longs.

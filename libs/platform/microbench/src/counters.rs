@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use stilra_sys::bench_host as host;
 
 /// Metric names, in report order.
-pub const METRICS: [&str; 5] = ["allocs", "bytes", "peak", "vcsw", "syscalls"];
+pub const METRICS: [&str; 6] = ["allocs", "bytes", "peak", "vcsw", "syscalls", "vram_sim"];
 
 /// Counters at one instant.
 #[derive(Clone, Copy, Default)]
@@ -31,6 +31,8 @@ pub struct Reading {
     pub peak: f64,
     pub vcsw: f64,
     pub syscalls: Option<f64>,
+    /// Simulated VRAM bytes one extra call held at peak, when a probe is registered.
+    pub vram: Option<f64>,
     /// The scheduler took the CPU away during the sample.
     pub preempted: bool,
 }
@@ -85,6 +87,7 @@ impl Meter {
             peak: peak as f64,
             vcsw: per(after.vcsw - before.vcsw),
             syscalls,
+            vram: None,
             preempted: after.invol > before.invol,
         }
     }
@@ -135,6 +138,7 @@ impl Series {
                 "bytes" => Some(reading.bytes),
                 "peak" => Some(reading.peak),
                 "vcsw" => Some(reading.vcsw),
+                "vram_sim" => reading.vram,
                 _ => reading.syscalls,
             })
             .collect()
@@ -205,6 +209,23 @@ mod tests {
         assert_eq!((reading.vcsw, reading.syscalls), (0.2, Some(1.0)));
         assert!(reading.preempted);
         assert!(!meter.reading(after, after, 10, 0).preempted);
+    }
+
+    #[test]
+    fn vram_is_reported_only_when_a_probe_measured_it() {
+        let mut series = Series::default();
+        series.push(Reading::default());
+        assert!(!series.text().contains("vram_sim"));
+        series.push(Reading {
+            vram: Some(4096.0),
+            ..Reading::default()
+        });
+        assert!(
+            series.text().contains("vram_sim 4096.00"),
+            "{}",
+            series.text()
+        );
+        assert!(series.json("", true).contains("\"vram_sim\":[4096.0000]"));
     }
 
     #[test]
