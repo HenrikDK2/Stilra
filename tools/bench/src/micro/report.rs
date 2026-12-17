@@ -4,14 +4,32 @@
 //! relative to the median. A change counts only beyond the noise threshold: twice the larger
 //! spread of the two sides, and never under 1%.
 
+use super::metrics::{self, Metric};
 use crate::common::Result;
 use crate::common::json::Json;
+use std::collections::BTreeMap;
 
 /// Samples of one benchmark on one side.
 #[derive(Default, Debug)]
 pub struct Side {
     pub iters: u64,
     pub ns: Vec<f64>,
+    /// `--counters` values per sample, by metric name.
+    pub counters: BTreeMap<String, Vec<f64>>,
+    /// Samples the scheduler interrupted.
+    pub preempted: u64,
+}
+
+impl Side {
+    pub fn extend(&mut self, other: Side) {
+        self.iters = other.iters;
+        self.ns.extend(other.ns);
+        self.preempted += other.preempted;
+
+        for (name, values) in other.counters {
+            self.counters.entry(name).or_default().extend(values);
+        }
+    }
 }
 
 pub struct Row {
@@ -24,6 +42,49 @@ pub struct Row {
     pub spread: f64,
     pub threshold: f64,
     pub verdict: &'static str,
+    /// Arm names of a pair or switch (`off`, `on`); the sides of plain benchmarks are base/head.
+    pub arms: Option<[String; 2]>,
+    /// Host load disturbed the measurement; see `note`.
+    pub contended: bool,
+    pub note: String,
+    pub metrics: Vec<Metric>,
+}
+
+impl Row {
+    /// The name, with the arm names of a pair or switch.
+    fn label(&self) -> String {
+        match &self.arms {
+            Some([first, second]) => format!("{} [{first}→{second}]", self.name),
+            None => self.name.clone(),
+        }
+    }
+
+    fn verdict_text(&self) -> String {
+        if self.contended {
+            format!("{} (contended)", self.verdict)
+        } else {
+            self.verdict.into()
+        }
+    }
+}
+
+/// Counters and scheduler interruptions of a bench line's member `{prefix}counters`.
+fn parse_extras(json: &Json, prefix: &str) -> (BTreeMap<String, Vec<f64>>, u64) {
+    let counters = json
+        .get(&format!("{prefix}counters"))
+        .fields()
+        .iter()
+        .map(|(name, values)| {
+            let values = values.items().iter().filter_map(Json::as_f64).collect();
+            (name.clone(), values)
+        })
+        .collect();
+    let preempted = json
+        .get(&format!("{prefix}preempted"))
+        .as_f64()
+        .unwrap_or(0.0) as u64;
+
+    (counters, preempted)
 }
 
 /// One `--json` line of a bench target.
@@ -44,7 +105,14 @@ pub fn parse_line(line: &str) -> Result<Side> {
         return Err(format!("bench output {line:?} has no samples"));
     }
 
-    Ok(Side { iters, ns })
+    let (counters, preempted) = parse_extras(&json, "");
+
+    Ok(Side {
+        iters,
+        ns,
+        counters,
+        preempted,
+    })
 }
 
 /// The `"old"` samples of a `Bench::run_pair` line.
@@ -57,7 +125,14 @@ pub fn parse_old(line: &str) -> Option<Side> {
         .filter_map(Json::as_f64)
         .collect();
 
-    (!ns.is_empty()).then_some(Side { iters: 0, ns })
+    let (counters, preempted) = parse_extras(&json, "old_");
+
+    (!ns.is_empty()).then_some(Side {
+        iters: 0,
+        ns,
+        counters,
+        preempted,
+    })
 }
 
 fn quantile(values: &[f64], fraction: f64) -> f64 {
@@ -70,7 +145,7 @@ fn quantile(values: &[f64], fraction: f64) -> f64 {
 }
 
 /// Median and relative half-IQR.
-fn summary(values: &[f64]) -> (f64, f64) {
+pub(super) fn summary(values: &[f64]) -> (f64, f64) {
     let median = quantile(values, 0.5);
     let half_iqr = (quantile(values, 0.75) - quantile(values, 0.25)) / 2.0;
 
@@ -97,6 +172,10 @@ pub fn row(name: &str, [base, head]: &[Side; 2]) -> Row {
         spread,
         threshold,
         verdict,
+        arms: None,
+        contended: false,
+        note: String::new(),
+        metrics: Vec::new(),
     }
 }
 
@@ -119,7 +198,7 @@ fn time(ns: f64) -> String {
 pub fn table(rows: &[Row]) -> String {
     let width = rows
         .iter()
-        .map(|row| row.name.chars().count())
+        .map(|row| row.label().chars().count())
         .max()
         .unwrap_or(0)
         .max(9);
@@ -131,18 +210,27 @@ pub fn table(rows: &[Row]) -> String {
     for row in rows {
         lines.push(format!(
             "{:<width$}  {:>10}  {:>10}  {:>+7.1}%  {:>6}  {}",
-            row.name,
+            row.label(),
             time(row.base),
             time(row.head),
             row.delta,
             format!("±{:.1}%", row.spread),
-            row.verdict,
+            row.verdict_text(),
         ));
     }
 
     lines.push(
         "medians of ns per iteration; a change counts beyond 2x the larger spread (min 1%)".into(),
     );
+
+    for row in rows.iter().filter(|row| !row.metrics.is_empty()) {
+        lines.extend(metrics::lines(&row.label(), &row.metrics));
+    }
+
+    for row in rows.iter().filter(|row| row.contended) {
+        lines.push(format!("contended: {}: {}", row.name, row.note));
+    }
+
     lines.join("\n")
 }
 
@@ -158,6 +246,19 @@ pub fn json(rows: &[Row]) -> String {
                 ("spread_percent".into(), Json::Num(row.spread)),
                 ("threshold_percent".into(), Json::Num(row.threshold)),
                 ("verdict".into(), Json::Str(row.verdict.into())),
+                ("contended".into(), Json::Bool(row.contended)),
+                ("host".into(), Json::Str(row.note.clone())),
+                ("counters".into(), metrics::json(&row.metrics)),
+                (
+                    "arms".into(),
+                    Json::Arr(
+                        row.arms
+                            .iter()
+                            .flatten()
+                            .map(|arm| Json::Str(arm.clone()))
+                            .collect(),
+                    ),
+                ),
             ])
             .write()
         })
@@ -174,6 +275,7 @@ mod tests {
         Side {
             iters: 1,
             ns: ns.to_vec(),
+            ..Side::default()
         }
     }
 

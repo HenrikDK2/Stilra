@@ -93,6 +93,7 @@ fn compare(head: &[Run], base: &[Run], kind: &str) -> Vec<String> {
     let side = |runs: &[Run], name: &str| Side {
         iters: 0,
         ns: values(runs, name, wall),
+        ..Side::default()
     };
 
     names(head)

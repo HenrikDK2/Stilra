@@ -164,6 +164,7 @@ pub(crate) fn compare(
         let side = |ns: &Vec<f64>| Side {
             iters: 1,
             ns: ns.clone(),
+            ..Side::default()
         };
         let r = row(key.2, &[side(b), side(h)]);
         let word = verdict(&r);

@@ -13,6 +13,9 @@ use std::process::Command;
 /// The harness every bench target links.
 const HARNESS: &str = "libs/platform/microbench";
 const HARNESS_DEPENDENCY: &str = "stilra-microbench";
+/// The sys module the harness needs; trees older than it get it copied in.
+const HOST_MODULE: &str = "libs/platform/sys/src/bench_host.rs";
+const SYS_LIB: &str = "libs/platform/sys/src/lib.rs";
 
 pub struct Tree {
     /// Repository checkout cargo runs in.
@@ -85,6 +88,7 @@ impl Tree {
     /// targets and the harness dependency if this tree's manifest predates them.
     pub fn overlay(&self, from: &Tree, crate_dir: &Path) -> Result<()> {
         copy_dir(&from.root.join(HARNESS), &self.root.join(HARNESS))?;
+        self.overlay_host_module(from)?;
         let benches = crate_dir.join("benches");
         let target = self.root.join(&benches);
         let _ = fs::remove_dir_all(&target);
@@ -103,6 +107,35 @@ impl Tree {
 
         Ok(())
     }
+}
+
+impl Tree {
+    /// The harness links `stilra_sys::bench_host`; give an older tree's sys crate that module.
+    fn overlay_host_module(&self, from: &Tree) -> Result<()> {
+        let source = from.root.join(HOST_MODULE);
+        let sys = self.root.join(SYS_LIB);
+        let lib =
+            fs::read_to_string(&sys).map_err(|error| format!("{}: {error}", sys.display()))?;
+
+        if let Some(patched) = with_host_module(&lib) {
+            fs::copy(&source, self.root.join(HOST_MODULE))
+                .map_err(|error| format!("{}: {error}", source.display()))?;
+            fs::write(&sys, patched).map_err(|error| error.to_string())?;
+        }
+
+        Ok(())
+    }
+}
+
+/// `lib` with `pub mod bench_host;` declared, or `None` when it already is.
+fn with_host_module(lib: &str) -> Option<String> {
+    if lib.contains("mod bench_host;") {
+        return None;
+    }
+
+    let at = lib.find("pub mod anon_map;")?;
+
+    Some(format!("{}pub mod bench_host;\n{}", &lib[..at], &lib[at..]))
 }
 
 /// `ours` plus the `[[bench]]` blocks of `theirs` it lacks and, when missing, the harness as a
@@ -171,6 +204,16 @@ mod tests {
     use super::*;
 
     const HEAD: &str = "[package]\nname = \"x\"\n\n[dev-dependencies]\nstilra-microbench.workspace = true\n\n[[bench]]\nname = \"pixels\"\nharness = false\n";
+
+    #[test]
+    fn old_sys_libs_gain_the_host_module_once() {
+        let patched = with_host_module("pub mod ancillary;\npub mod anon_map;\n").unwrap();
+        assert_eq!(
+            patched,
+            "pub mod ancillary;\npub mod bench_host;\npub mod anon_map;\n"
+        );
+        assert_eq!(with_host_module(&patched), None);
+    }
 
     #[test]
     fn old_manifests_gain_the_harness_and_bench_targets() {

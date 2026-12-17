@@ -929,6 +929,9 @@ dependencies = [
 [[package]]
 name = "stilra-microbench"
 version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
 
 [[package]]
 name = "stilra-mpris"

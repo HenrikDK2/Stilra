@@ -4,5 +4,12 @@ version.workspace = true
 edition.workspace = true
 description = "Std-only microbenchmark harness for crate `benches/` targets run by `just bench`."
 
+[features]
+# `Bench::run_switch`: forces `stilra_sys::opt!` switches per arm (enables sys `test-switches`).
+switches = ["stilra-sys/test-switches"]
+
+[dependencies]
+stilra-sys.workspace = true
+
 [lints]
 workspace = true

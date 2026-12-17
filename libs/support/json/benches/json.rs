@@ -1,7 +1,12 @@
-//! Parsing and writing profile-sized JSON. Run side by side with `just bench stilra-json`.
+//! Parsing and writing profile-sized JSON. Run side by side with `just bench stilra-json`; the
+//! `style` pair needs no base build (`just bench stilra-json style --head-only --counters`).
 
 use stilra_json::{Style, dumps, parse};
-use stilra_microbench::{Bench, black_box};
+use stilra_microbench::{Bench, CountingAlloc, black_box};
+
+/// Lets `--counters` count allocations.
+#[global_allocator]
+static ALLOCATOR: CountingAlloc = CountingAlloc;
 
 /// `count` objects like the profiler's event records: strings, integers, floats, a list.
 fn document(count: usize) -> String {
@@ -34,5 +39,10 @@ fn main() {
         bench.run(&format!("dumps/events{count}"), || {
             dumps(black_box(&value), Style::Compact)
         });
+        bench.run_pair(
+            &format!("style/events{count}"),
+            || dumps(black_box(&value), Style::Indent),
+            || dumps(black_box(&value), Style::Compact),
+        );
     }
 }

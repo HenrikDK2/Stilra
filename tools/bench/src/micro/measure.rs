@@ -1,5 +1,6 @@
 //! Run one benchmark on both sides until its verdict is settled or the budget is spent.
 
+use super::guard::{self, Guard};
 use super::report::{self, Side};
 use crate::common::Result;
 use std::path::Path;
@@ -11,16 +12,50 @@ const MIN_ROUNDS: usize = 4;
 const SAMPLES: usize = 5;
 /// Warm-up of the calibration run; each timed run warms once more at the fixed count.
 const WARMUP_MS: &str = "30";
+/// A round with this many interrupted samples on one side ran beside other work.
+const PREEMPTED_SAMPLES: u64 = 2;
+/// Reruns of contended rounds per benchmark; later contended rounds are kept and marked.
+const MAX_RERUNS: usize = 6;
 
 pub struct Plan {
     pub max_rounds: usize,
     pub budget: Duration,
+    /// Arguments for every benchmark process: `--counters`, `--pin CPUS`.
+    pub extra: Vec<String>,
+}
+
+/// How a benchmark's two sides come about.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Kind {
+    /// Two builds of the same function (base and head executable).
+    Plain,
+    /// `Bench::run_pair`: both arms inside the head binary.
+    Pair,
+    /// `Bench::run_switch`: one routine, the named `opt!` switch off then on.
+    Switch(String),
 }
 
 pub struct Listed {
     pub name: String,
-    /// Old and new are two functions of this one binary (`Bench::run_pair`).
-    pub pair: bool,
+    pub kind: Kind,
+}
+
+impl Listed {
+    /// Both sides run in the head binary.
+    pub fn arms(&self) -> bool {
+        self.kind != Kind::Plain
+    }
+
+    /// Arm names for the report; plain benchmarks have base and head.
+    pub fn arm_names(&self) -> Option<[String; 2]> {
+        let names = match self.kind {
+            Kind::Plain => return None,
+            Kind::Pair => ["old", "new"],
+            Kind::Switch(_) => ["off", "on"],
+        };
+
+        Some(names.map(str::to_owned))
+    }
 }
 
 pub fn list(exe: &Path, filter: Option<&str>) -> Result<Vec<Listed>> {
@@ -32,42 +67,107 @@ pub fn list(exe: &Path, filter: Option<&str>) -> Result<Vec<Listed>> {
         .filter(|line| !line.is_empty())
         .map(|line| {
             let (name, kind) = line.split_once('\t').unwrap_or((line, ""));
+            let kind = match kind {
+                "" => Kind::Plain,
+                switch if switch.starts_with("switch:") => Kind::Switch(switch[7..].to_owned()),
+                _ => Kind::Pair,
+            };
+
             Listed {
                 name: name.to_owned(),
-                pair: kind == "pair",
+                kind,
             }
         })
         .collect())
 }
 
-/// Calibrate once on the base, then alternate base and head at that iteration count. A pair
-/// runs both sides interleaved inside `exes[1]`, so one process per round.
-pub fn measure(item: &Listed, exes: [&Path; 2], plan: &Plan) -> Result<[Side; 2]> {
-    let start = Instant::now();
+pub struct Measured {
+    pub sides: [Side; 2],
+    pub host: guard::Report,
+    /// Contended rounds measured again.
+    pub reruns: usize,
+}
+
+/// Calibrate once on the base, then alternate base and head at that iteration count. Arms run
+/// interleaved inside `exes[1]`, one process per round. Rounds beside other work rerun.
+pub fn measure(item: &Listed, exes: [&Path; 2], plan: &Plan, guard: &Guard) -> Result<Measured> {
+    let before = guard.mark();
     let name = item.name.as_str();
-    let calibration = run(exes[0], name, None, 1)?;
+    let calibration = run(exes[0], name, None, 1, &plan.extra)?;
     let iters = calibration.0.iters.to_string();
+    let (sides, reruns, contended_rounds) = collect(plan, name, |round| {
+        one_round(item, exes, name, &iters, round, plan)
+    })?;
+    let mut host = guard.report(&before, &guard.mark());
+    host.contended |= contended_rounds > 0;
+
+    Ok(Measured {
+        sides,
+        host,
+        reruns,
+    })
+}
+
+/// Rounds until the verdict settles; a contended round reruns (bounded) instead of counting.
+fn collect(
+    plan: &Plan,
+    name: &str,
+    mut next: impl FnMut(usize) -> Result<[Side; 2]>,
+) -> Result<([Side; 2], usize, usize)> {
+    let start = Instant::now();
     let mut sides = [Side::default(), Side::default()];
+    let (mut round, mut reruns, mut contended) = (0, 0, 0);
 
-    for round in 0..plan.max_rounds {
-        if item.pair {
-            let (new, old) = run(exes[1], name, Some(&iters), SAMPLES)?;
-            sides[0].ns.extend(old.unwrap_or_default().ns);
-            sides[0].iters = new.iters;
-            sides[1].ns.extend(new.ns);
-            sides[1].iters = new.iters;
-        } else {
-            let order = if round % 2 == 0 { [0, 1] } else { [1, 0] };
+    while round < plan.max_rounds {
+        let got = next(round)?;
 
-            for side in order {
-                let (sample, _) = run(exes[side], name, Some(&iters), SAMPLES)?;
-                sides[side].ns.extend(sample.ns);
-                sides[side].iters = sample.iters;
+        if got.iter().any(|side| side.preempted >= PREEMPTED_SAMPLES) {
+            if reruns < MAX_RERUNS {
+                reruns += 1;
+                continue;
             }
+
+            contended += 1;
         }
 
-        if round + 1 >= MIN_ROUNDS && (settled(name, &sides) || start.elapsed() >= plan.budget) {
+        for (side, part) in sides.iter_mut().zip(got) {
+            side.extend(part);
+        }
+
+        round += 1;
+
+        if round >= MIN_ROUNDS && (settled(name, &sides) || start.elapsed() >= plan.budget) {
             break;
+        }
+    }
+
+    Ok((sides, reruns, contended))
+}
+
+fn one_round(
+    item: &Listed,
+    exes: [&Path; 2],
+    name: &str,
+    iters: &str,
+    round: usize,
+    plan: &Plan,
+) -> Result<[Side; 2]> {
+    let mut sides = [Side::default(), Side::default()];
+
+    if item.arms() {
+        let (new, old) = run(exes[1], name, Some(iters), SAMPLES, &plan.extra)?;
+        sides[0] = old.unwrap_or_default();
+        sides[0].iters = new.iters;
+        sides[1] = new;
+    } else {
+        let order = if round.is_multiple_of(2) {
+            [0, 1]
+        } else {
+            [1, 0]
+        };
+
+        for side in order {
+            sides[side] = run(exes[side], name, Some(iters), SAMPLES, &plan.extra)?.0;
         }
     }
 
@@ -92,7 +192,7 @@ fn settled(name: &str, sides: &[Side; 2]) -> bool {
         })
 }
 
-/// The first and second half of the samples of both sides.
+/// The first and second half of the timing samples of both sides.
 fn halves(sides: &[Side; 2]) -> [[Side; 2]; 2] {
     let part = |second: bool| {
         sides.each_ref().map(|side| {
@@ -106,6 +206,7 @@ fn halves(sides: &[Side; 2]) -> [[Side; 2]; 2] {
             Side {
                 iters: side.iters,
                 ns: ns.to_vec(),
+                ..Side::default()
             }
         })
     };
@@ -119,6 +220,7 @@ fn run(
     name: &str,
     iters: Option<&str>,
     samples: usize,
+    extra: &[String],
 ) -> Result<(Side, Option<Side>)> {
     let samples = samples.to_string();
     let mut args = vec![name, "--exact", "--json", "--samples", &samples];
@@ -128,6 +230,7 @@ fn run(
         None => args.extend(["--warmup-ms", WARMUP_MS]),
     }
 
+    args.extend(extra.iter().map(String::as_str));
     let text = output(exe, &args)?;
     let line = text.lines().next().unwrap_or_default();
 
@@ -159,6 +262,15 @@ mod tests {
         Side {
             iters: 1,
             ns: ns.to_vec(),
+            ..Side::default()
+        }
+    }
+
+    fn plan() -> Plan {
+        Plan {
+            max_rounds: 4,
+            budget: Duration::from_secs(60),
+            extra: Vec::new(),
         }
     }
 
@@ -173,5 +285,45 @@ mod tests {
     fn a_steady_difference_and_a_steady_tie_settle() {
         assert!(settled("x", &[side(&[100.0; 8]), side(&[150.0; 8])]));
         assert!(settled("x", &[side(&[100.0; 8]), side(&[100.0; 8])]));
+    }
+
+    #[test]
+    fn contended_rounds_rerun_without_counting() {
+        let mut calls = 0;
+        let (sides, reruns, contended) = collect(&plan(), "x", |_| {
+            calls += 1;
+            let mut noisy = side(&[100.0]);
+            noisy.preempted = if calls <= 2 { PREEMPTED_SAMPLES } else { 0 };
+            Ok([side(&[100.0]), noisy])
+        })
+        .unwrap();
+        assert_eq!((reruns, contended, calls), (2, 0, 6));
+        assert_eq!(sides[1].ns.len(), 4, "reruns add no samples");
+    }
+
+    #[test]
+    fn reruns_are_bounded_and_later_contended_rounds_are_kept() {
+        let (sides, reruns, contended) = collect(&plan(), "x", |_| {
+            let mut noisy = side(&[100.0]);
+            noisy.preempted = 5;
+            Ok([side(&[100.0]), noisy])
+        })
+        .unwrap();
+        assert_eq!((reruns, contended, sides[0].ns.len()), (MAX_RERUNS, 4, 4));
+    }
+
+    #[test]
+    fn listings_name_the_kind() {
+        let item = |kind| Listed {
+            name: "n".into(),
+            kind,
+        };
+        assert!(!item(Kind::Plain).arms() && item(Kind::Plain).arm_names().is_none());
+        assert_eq!(
+            item(Kind::Pair).arm_names(),
+            Some(["old".into(), "new".into()])
+        );
+        let switch = item(Kind::Switch("x".into()));
+        assert_eq!(switch.arm_names(), Some(["off".into(), "on".into()]));
     }
 }

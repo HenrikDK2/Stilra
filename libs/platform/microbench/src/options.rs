@@ -14,9 +14,13 @@ impl fmt::Display for UsageError {
 }
 
 pub const USAGE: &str = "usage: BENCH [FILTER] [--exact] [--list] [--json] [--iters N] \
-                         [--samples N] [--sample-ms N] [--warmup-ms N]";
+                         [--samples N] [--sample-ms N] [--warmup-ms N] [--counters] [--pin CPUS]";
 
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent command-line flags"
+)]
 pub struct Options {
     /// Substring of the names to run; the whole name with `exact`.
     pub filter: Option<String>,
@@ -28,6 +32,10 @@ pub struct Options {
     pub samples: usize,
     pub sample: Duration,
     pub warmup: Duration,
+    /// Also count allocations, context switches and syscalls per iteration.
+    pub counters: bool,
+    /// CPUs to pin the process to (`2`, `2,3`, `2-5`).
+    pub pin: Option<Vec<usize>>,
 }
 
 impl Default for Options {
@@ -41,6 +49,8 @@ impl Default for Options {
             samples: 15,
             sample: Duration::from_millis(10),
             warmup: Duration::from_millis(100),
+            counters: false,
+            pin: None,
         }
     }
 }
@@ -62,6 +72,13 @@ impl Options {
                 "--exact" => options.exact = true,
                 "--list" => options.list = true,
                 "--json" => options.json = true,
+                "--counters" => options.counters = true,
+                "--pin" => {
+                    let list = rest.next().map(String::as_str).unwrap_or_default();
+                    options.pin = Some(parse_cpus(list).ok_or_else(|| {
+                        UsageError("--pin takes CPU numbers like 2, 2,3 or 2-5".into())
+                    })?);
+                }
                 // `cargo bench` passes `--bench` to every target.
                 "--bench" => {}
                 "--iters" => options.iters = Some(number(arg)?),
@@ -88,6 +105,27 @@ impl Options {
     }
 }
 
+/// CPU numbers of `2,4-6`, ascending; `None` when empty or malformed.
+fn parse_cpus(text: &str) -> Option<Vec<usize>> {
+    let mut cpus = Vec::new();
+
+    for part in text.split(',') {
+        let (head, tail) = part.split_once('-').unwrap_or((part, part));
+        let (first, last): (usize, usize) = (head.parse().ok()?, tail.parse().ok()?);
+
+        if first > last || last >= 1024 {
+            return None;
+        }
+
+        cpus.extend(first..=last);
+    }
+
+    cpus.sort_unstable();
+    cpus.dedup();
+
+    Some(cpus)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,8 +146,24 @@ mod tests {
 
     #[test]
     fn bad_arguments_are_rejected() {
-        for line in ["--iters 0", "--samples", "--fast", "a b"] {
+        for line in [
+            "--iters 0",
+            "--samples",
+            "--fast",
+            "a b",
+            "--pin",
+            "--pin 3-1",
+            "--pin x",
+        ] {
             assert!(parse(line).is_err(), "{line}");
         }
+    }
+
+    #[test]
+    fn counters_and_pin_options_parse() {
+        let options = parse("--counters --pin 5,2-3").unwrap();
+        assert!(options.counters);
+        assert_eq!(options.pin, Some(vec![2, 3, 5]));
+        assert!(!parse("x").unwrap().counters);
     }
 }

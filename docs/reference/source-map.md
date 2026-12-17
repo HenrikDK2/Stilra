@@ -67,7 +67,7 @@ libs/
     time/            TZif TimeZone, LocalTime::now, Date/MonthSelection, clock/filename formats
     input/           pointing-device logic; no I/O
     keymap/          xkbcli layout compilation; XKB v1 evdev/modifiers to keysym/text
-    microbench/      std-only harness of crate benches/ targets (`just bench`): calibration, samples, JSON lines
+    microbench/      std-only harness of crate benches/ targets (`just bench`): calibration, samples, pair/switch arms, counters, CPU pinning, JSON lines
   protocol/
     x11/             nonblocking connection/packets, EWMH/ICCCM metadata
     share-protocol/  wm_share_v1, opt-in damage-driven thumbnails
