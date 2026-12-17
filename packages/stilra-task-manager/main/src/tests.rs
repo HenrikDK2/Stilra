@@ -221,7 +221,7 @@ fn unavailable_per_process_network_does_not_leave_an_empty_column_or_detail() {
 fn both_sides_allow_pointer_travel_across_the_priority_gap() {
     use stilra_app::{ui::Text, wl::PointerEvent};
     let mut app = fixture();
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     for x in [20, 1100] {
         app.open_menu(2, x, 350);
         let menu = app.menu.as_ref().unwrap();

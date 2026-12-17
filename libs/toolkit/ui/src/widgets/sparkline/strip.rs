@@ -88,7 +88,7 @@ mod tests {
     fn scrolling_back_after_fractional_steps_retains_the_original_coverage() {
         let mut line = Sparkline::default();
         let scale = Scale::from_units(138);
-        let mut text = Text::new("Inter", "Noto Sans Mono");
+        let mut text = Text::hermetic();
         let theme = Theme::default();
         let mut shapes = Shapes::default();
         let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);

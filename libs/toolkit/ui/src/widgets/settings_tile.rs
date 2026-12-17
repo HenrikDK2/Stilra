@@ -293,7 +293,7 @@ fn tile_chevrons_keep_hover_inside_the_square_control() {
     use crate::{Scale, Shapes, Text, Theme, Widgets};
 
     let theme = Theme::default();
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     for units in [120, 138, 240] {
         let scale = Scale::from_units(units);
         for (wide, width, height) in [(false, 190, 52), (true, 388, 48)] {

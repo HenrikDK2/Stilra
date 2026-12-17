@@ -77,7 +77,7 @@ impl Sweep<'_> {
 }
 
 fn check(range: usize, elapsed: u64, gap: bool) {
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut sweep = Sweep {

@@ -141,7 +141,7 @@ fn masked_fields_capture_input_and_reject_mismatch_at_minimum_size() {
     assert_eq!(click(&mut edit, layout, geometry.actions[1]), None);
     let mut ops = Operations::default();
     ops.compress = Some(edit);
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     for units in [120, 138, 240] {
         let scale = Scale::from_units(units);
         let bounds = layout.full.scaled(scale).raster();
@@ -172,7 +172,7 @@ fn masked_fields_capture_input_and_reject_mismatch_at_minimum_size() {
 
 #[test]
 fn archive_subtitle_keeps_the_size_beside_an_open_format_menu() {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let layout = Layout::initial(Size::new(640, 600), 264, Default::default(), None, None);
     let mut edit = edit();
     edit.menu = true;

@@ -104,7 +104,7 @@ fn save_editor_uses_shared_press_drag_and_release() {
         None,
         Some(Mode::SaveFile),
     );
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let theme = Theme::default();
     let mut shapes = Shapes::default();
     let mut pixels = vec![0; 420 * 420];

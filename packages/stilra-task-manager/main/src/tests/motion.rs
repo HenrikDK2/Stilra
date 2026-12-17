@@ -216,7 +216,7 @@ fn reduced_motion_scroll_indicator_hides_on_one_deadline_for_wheel_finger_and_ke
         ui::Text,
         wl::seat::{PointerEvent, ScrollSource},
     };
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     for graph in [false, true] {
         let mut app = fixture();
         if graph {

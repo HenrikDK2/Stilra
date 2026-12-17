@@ -140,7 +140,7 @@ fn render(app: &mut App, text: &mut Text, scale: Scale) {
 #[test]
 fn command_scroll_reaches_both_edges_after_wrap_resize_and_page_changes() {
     let (_child, key) = child(&"WideWord".repeat(512));
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let small = Size::new(480, 380);
     for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
         let mut app = fixture();
@@ -196,7 +196,7 @@ fn command_scroll_reaches_both_edges_after_wrap_resize_and_page_changes() {
 
 #[test]
 fn property_copy_uses_the_full_display_value_and_never_the_wrapped_command() {
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
         let mut app = fixture();
         app.select(0, key::NONE);

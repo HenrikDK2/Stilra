@@ -40,7 +40,7 @@ fn render(state: &State, scale: Scale) {
     let area = Rect::new(0, 0, 568, 648);
     let bounds = area.scaled(scale);
     let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(
         &mut pixels,
         area,

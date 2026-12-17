@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn graph_repaint_matches_full_frame_after_resize_and_popup_input() {
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
@@ -55,7 +55,7 @@ fn hover_and_last_graph_tick_repair_nonadjacent_rows() {
     let mut app = crate::tests::fixture();
     app.motion = Motion::new(EASE_NS);
     app.resize(Size::new(700, 600));
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
@@ -114,7 +114,7 @@ fn hover_and_last_graph_tick_repair_nonadjacent_rows() {
 
 #[test]
 fn uniform_backdrop_preserves_glass_tooltip_and_partial_pixels() {
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let mut theme = Theme::default();
     theme.popover.alpha = 146;
@@ -156,7 +156,7 @@ fn uniform_backdrop_preserves_glass_tooltip_and_partial_pixels() {
 
 #[test]
 fn task_window_uses_one_layer_of_the_application_tint() {
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let mut theme = Theme::default();
     let mut app = crate::tests::fixture();

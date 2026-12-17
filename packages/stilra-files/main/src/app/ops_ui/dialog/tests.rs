@@ -11,7 +11,7 @@ fn narrow() -> Layout {
 #[test]
 fn trash_shades_window_chrome_and_hits_cancel_over_sidebar() {
     let layout = narrow();
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut ops = Operations::default();
     ops.sheet = true;
     ops.confirmation = Some(Dialog::empty_trash());
@@ -72,7 +72,7 @@ fn destructive_confirmations_start_on_cancel_and_require_a_deliberate_choice() {
 #[test]
 fn permission_actions_and_checkbox_fit_the_minimum_window() {
     let layout = narrow();
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut ops = Operations::default();
     ops.sheet = true;
     ops.dialog = Some(Dialog::error(

@@ -17,7 +17,7 @@ fn notification_card_art_image_and_app_icon_invoke_callbacks() {
     let mut pixels = vec![0u32; (area.width * area.height) as usize];
     let mut shapes = Shapes::default();
     let theme = Theme::default();
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
 
     let image_slot = Cell::new(None);
     let app_icon_slot = Cell::new(None);
@@ -60,7 +60,7 @@ fn notification_card_no_art_renders_inline_bell_glyph_beside_app_name() {
     let mut pixels = vec![0u32; (area.width * area.height) as usize];
     let mut shapes = Shapes::default();
     let theme = Theme::default();
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
 
     Widgets::new(&mut text, &theme, &mut shapes).draw(
         &mut pixels,
@@ -100,7 +100,7 @@ fn notification_source_does_not_advertise_the_delivery_tool() {
 fn notification_dismiss_space_keeps_long_senders_clear_of_the_close_button() {
     let area = Rect::new(0, 0, 204, 76);
     let content = area.inset(12);
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     for units in [120, 138, 240] {
         let scale = Scale::from_units(units);
         let bounds = area.scaled(scale);
@@ -130,7 +130,7 @@ fn reply_focus_matches_the_shared_field_and_defaults_to_focused() {
     let area = Rect::new(0, 0, 320, 100);
     let field = Rect::new(12, 56, 296, 32);
     let edit = TextEdit::new("draft".into(), 0);
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut render = |focused: Option<bool>, standalone: bool| {

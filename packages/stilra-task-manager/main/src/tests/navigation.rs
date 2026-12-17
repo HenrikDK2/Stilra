@@ -6,7 +6,7 @@ use stilra_app::{
 
 #[test]
 fn divider_drag_clamps_even_outside_the_window_and_never_sorts() {
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     for width in [480, 690, 861, 1120] {
         let mut app = fixture();
         app.resize(Size::new(width, 600));
@@ -68,7 +68,7 @@ fn replacing_a_process_cannot_extend_a_stale_range_or_move_focus_off_screen() {
 #[test]
 fn disabled_submenu_neighbor_cannot_activate_a_hidden_priority() {
     let mut app = fixture();
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     app.open_menu(0, 100, 100);
     focus_menu(&mut app, Item::Priority);
     press(&mut app, key::RIGHT, key::NONE);
@@ -117,7 +117,7 @@ fn hidden_header_focus_after_resize_stays_in_the_table() {
 #[test]
 fn expanding_name_past_a_narrow_pid_retains_width_after_resizing_and_resets_on_double_click() {
     let mut app = fixture();
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let original = app.layout.columns;
     let x = f64::from(app.layout.dividers()[1].unwrap());
     let y = f64::from(app.layout.header.center().1);

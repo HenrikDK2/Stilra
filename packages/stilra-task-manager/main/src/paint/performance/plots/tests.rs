@@ -21,7 +21,7 @@ fn logical_cpu_lines_match_the_labeled_scale_with_no_rule_below_zero() {
     app.performance.offset = app.charts().max_scroll;
     let charts = app.charts();
     let cores = &charts.sections[1];
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);

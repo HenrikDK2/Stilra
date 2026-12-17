@@ -170,7 +170,7 @@ fn parent_context_menu_selects_only_its_members_open_or_closed() {
         ui::Text,
         wl::{BUTTON_RIGHT, PointerEvent},
     };
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut app = nested();
     app.select(1, key::NONE);
     let (x, y) = app.layout.row(0).center();

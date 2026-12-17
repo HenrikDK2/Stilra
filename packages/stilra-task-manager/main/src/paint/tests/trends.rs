@@ -33,7 +33,7 @@ fn append(app: &mut App, second: u64, cpu: Option<f64>) {
 }
 
 fn plot(app: &mut App, scale: Scale) -> Vec<u32> {
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let cards = app.layout.cards;
@@ -155,7 +155,7 @@ fn a_measured_peak_moves_steadily_even_when_the_clock_skips_a_frame() {
     app.switch(Hit::Performance);
     app.animate(0);
     let area = app.charts().hero;
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
@@ -216,7 +216,7 @@ fn refresh_jitter_leaves_a_full_flat_trace_steady_at_the_left_edge() {
     app.animate(SECOND * 2);
     let area = app.charts().hero;
     let mut pixels = vec![0; (area.width * area.height) as usize];
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     Widgets::new(&mut text, &theme, &mut shapes).draw(&mut pixels, area, Scale::ONE, |brush| {

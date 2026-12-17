@@ -48,7 +48,7 @@ fn readings(count: u64) -> App {
 
 fn assert_filled(app: &App, count: u64, progress: f64) {
     let data = app.performance.dashboard.as_ref().unwrap();
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
@@ -135,7 +135,7 @@ fn sensors_start_independently_and_keep_missing_intervals() {
     assert_eq!(data.main.axis(60, 2.).span, 10.);
 
     let area = Charts::plot(charts.sections[0].cell(0));
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut pixels = vec![0; (area.width * area.height) as usize];

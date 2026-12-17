@@ -268,7 +268,7 @@ impl ConfirmDialog {
 fn confirmation_preserves_the_body_gap_when_the_filename_wraps() {
     use crate::{Scale, Shapes, Theme, Widgets};
 
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let title = "Replace existing file?";
     let body = "client report final revised before publication.pdf";
     let dialog = ConfirmDialog::new().destructive();

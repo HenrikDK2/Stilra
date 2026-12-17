@@ -3,7 +3,7 @@ use stilra_ui::{Scale, Shapes, Text, Theme, Widgets};
 
 #[test]
 fn resized_header_focus_covers_dividers_without_touching_label_or_sort_arrow() {
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
@@ -44,7 +44,7 @@ fn resized_header_focus_covers_dividers_without_touching_label_or_sort_arrow() {
 
 #[test]
 fn every_heading_starts_at_its_data_column_after_resizing() {
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
@@ -85,7 +85,7 @@ fn both_partial_rows_are_painted_and_clickable_between_scroll_stops() {
     assert_eq!(list.height, 464);
     assert_eq!(layout.row(11).intersection(list).height, 13);
     app.selection.insert(app.row(11).key);
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);

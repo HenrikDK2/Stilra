@@ -49,7 +49,7 @@ mod tests {
     fn home_and_root_clicks_match_drop_targets() {
         let home = Path::new("/users/me");
         let mut bar = PathBar::default();
-        let mut text = Text::new("Inter", "monospace");
+        let mut text = Text::hermetic();
         let area = Rect::new(0, 0, 800, 32);
         for (path, expected) in [
             ("/users/me", vec![home]),

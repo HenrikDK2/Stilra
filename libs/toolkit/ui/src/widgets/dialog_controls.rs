@@ -268,7 +268,7 @@ pub(super) fn trailing_actions(row: Rect, gap: i32, [cancel, submit]: [i32; 2]) 
 fn narrow_credential_heading_grows_for_a_wrapped_title() {
     use crate::{Scale, Shapes, Text, Theme, Widgets};
 
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let area = Rect::new(0, 0, 400, 100);
     let mut pixels = vec![0; (area.width * area.height) as usize];
     Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(

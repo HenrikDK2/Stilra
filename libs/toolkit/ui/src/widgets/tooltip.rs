@@ -170,7 +170,7 @@ impl<'a> Tooltip<'a> {
 fn wrapped_reveal_preserves_the_whole_bubble() {
     use crate::{Scale, Shapes, Text, Theme, Widgets};
 
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     for units in [120, 138, 240] {
         let scale = Scale::from_units(units);
         let area = Rect::new(0, 0, 224, 172);

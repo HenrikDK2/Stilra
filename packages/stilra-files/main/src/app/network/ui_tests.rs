@@ -275,7 +275,7 @@ fn unchanged_discovery_does_not_snap_a_partly_visible_row_during_drag() {
 #[test]
 fn heading_drag_keeps_network_actions_and_credentials_aligned() {
     let mut network = listing(1, "smb://server/");
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let bounds = Rect::new(0, 0, 1080, 780).offset(-128, 66);
     for authentication in [false, true] {
         let dialog = network.active.browse_mut().unwrap();

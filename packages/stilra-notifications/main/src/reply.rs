@@ -227,7 +227,7 @@ fn a_painted_editor_and_selection_drag_win_over_default_actions() {
         ..Default::default()
     };
 
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     for units in [120, 138, 240] {
         let scale = Scale::from_units(units);
         let size = area.scaled(scale);

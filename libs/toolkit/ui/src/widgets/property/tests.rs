@@ -15,7 +15,7 @@ fn render(row: PropertyRow<'_>, text: &mut Text, state: State, scale: Scale) -> 
 
 #[test]
 fn property_copy_affordance_and_result_leave_values_in_place() {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     for width in [284, 364] {
         let area = Rect::new(0, 0, width, 36);
         for row in [
@@ -36,7 +36,7 @@ fn property_copy_affordance_and_result_leave_values_in_place() {
 
 #[test]
 fn property_targets_stay_inside_short_rows_and_settings_value_columns() {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let path = "/home/person/Desktop/Projects/sample-document.txt";
     let area = Rect::new(11, 5, 240, 100);
     let group = SettingsGroup::new(area, 1);
@@ -118,7 +118,7 @@ fn settings_property_keeps_full_path_and_separate_button_target() {
     let group = SettingsGroup::new(area, 1).pointer_tint(0.7);
     let path = "/home/person/Projects/An unusually long path/Documents/results";
     let row = group.property(0, "Folder", path, 12).path().button("Open");
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let target = row.target(&mut text);
     let button = group.button(0);
     assert_eq!(target.right() + 8, button.x);

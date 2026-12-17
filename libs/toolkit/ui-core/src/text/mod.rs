@@ -129,6 +129,17 @@ impl Text {
         }
     }
 
+    /// Text over the bundled NotoSans test fixture alone, for tests whose measurements
+    /// must not depend on the fonts a machine has installed or indexed.
+    pub fn hermetic() -> Self {
+        let font = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../font/tests/fixtures/NotoSans.ttf"
+        );
+
+        Self::new(font, font).without_fallback_discovery()
+    }
+
     /// Uses an explicit font file alone: glyphs it lacks draw as its missing
     /// glyph instead of triggering a scan of the system's fonts (tens of ms
     /// once). Family names still resolve through discovery.

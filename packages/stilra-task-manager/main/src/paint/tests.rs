@@ -11,7 +11,7 @@ fn action_labels_fit_including_physical_glyph_margins() {
         ("Details", full.details, compact.details),
         ("End process", full.end, compact.end),
     ];
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
         for (label, area, small) in labels {
             let (icon, caption, style) = action_content(&mut text, scale, area, label);
@@ -31,7 +31,7 @@ fn action_labels_fit_including_physical_glyph_margins() {
 
 #[test]
 fn card_readings_keep_their_units_at_intermediate_widths() {
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
         for (width, size, value, unit) in [
             (72, 14, "999.4", "MB/s"),
@@ -58,7 +58,7 @@ fn logical_processor_heading_clears_the_pinned_toolbar_at_the_scroll_limit() {
     use crate::metrics::DetailPoint;
     use std::sync::Arc;
     use stilra_ui::{Shapes, Widgets};
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
@@ -120,7 +120,7 @@ fn compact_timeline_titles_and_axes_fit_above_the_footer_at_end() {
 #[test]
 fn scrolling_shows_a_temporary_overlay_without_reflow_in_both_views() {
     use stilra_ui::{Shapes, Widgets};
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
@@ -178,7 +178,7 @@ mod trends;
 #[test]
 fn hover_damage_covers_changed_pixels_and_restores_the_previous_row() {
     use stilra_ui::{Shapes, Widgets};
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     for units in [120, 138, 240] {
         let scale = Scale::from_units(units);
         let mut app = crate::tests::fixture();

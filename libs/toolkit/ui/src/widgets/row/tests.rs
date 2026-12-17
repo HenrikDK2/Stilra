@@ -4,7 +4,7 @@ use crate::{Scale, Shapes, Text, Theme, Widgets};
 #[test]
 fn choice_column_insets_preserve_full_row_feedback_and_trailing_icon() {
     let area = Rect::new(0, 0, 308, 36);
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);

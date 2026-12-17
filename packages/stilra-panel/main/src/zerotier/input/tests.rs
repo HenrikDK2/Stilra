@@ -218,7 +218,7 @@ fn vpn_and_zerotier_share_switch_and_first_row_placement() {
     let mut pixels = vec![0; 420 * 200];
     let mut shapes = Shapes::default();
     let mut painter = Painter::new(&mut pixels, (420, 200), 1, &mut shapes);
-    let mut text = Text::new("sans", "monospace");
+    let mut text = Text::hermetic();
     for width in [308, 388] {
         let area = Rect::new(10, 12, width, Card::height(&vpn));
         let card = Card::new(area, &vpn, true);
@@ -275,7 +275,7 @@ fn popup_frost_follows_reveal_and_clears_on_close() {
     let body = Rect::new(8, 3, 388, view.height(&data));
     let partial = Rect::new(4, 17, 194, 58);
     let mut shapes = Shapes::default();
-    let mut text = Text::new("sans", "monospace");
+    let mut text = Text::hermetic();
     for visible in [body, partial, Rect::default(), partial, body] {
         let mut pixels = vec![0; 420 * 200];
         shapes.begin_frost(true);

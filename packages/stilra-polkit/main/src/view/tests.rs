@@ -33,7 +33,7 @@ fn render(dialog: &Dialog, feedback: &PointerFeedback<usize>) -> Layout {
     let size = size(dialog);
     let mut pixels = vec![0; (size.width * size.height) as usize];
     let mut shapes = Shapes::default();
-    let mut text = Text::new("sans", "monospace");
+    let mut text = Text::hermetic();
     let mut painter = Painter::new(
         &mut pixels,
         (size.width as i32, size.height as i32),

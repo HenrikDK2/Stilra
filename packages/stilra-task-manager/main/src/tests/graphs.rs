@@ -52,7 +52,7 @@ fn graph_time_ranges_hover_keyboard_and_pause_use_actual_timestamps() {
     let mut app = fixture();
     history(&mut app);
     app.switch(Hit::Performance);
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     for (range, seconds) in [60, 300, 900].into_iter().enumerate() {
         let charts = app.charts();
         let (x, y) = charts.ranges[range].center();
@@ -93,7 +93,7 @@ fn graph_time_ranges_hover_keyboard_and_pause_use_actual_timestamps() {
 fn controls_reach_every_resource_and_last_processor_fits_at_all_sizes() {
     let mut app = fixture();
     history(&mut app);
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let button = |pressed, x: i32, y: i32| PointerEvent::Button {
         button: BUTTON_LEFT,
         pressed,
@@ -164,7 +164,7 @@ fn summary_cards_open_matching_graphs_and_return_to_filtered_scrolled_processes(
     app.reveal(15);
     let initial = app.scroll.first();
     assert!(initial > 0);
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     for (metric, area) in Metric::ALL.into_iter().zip(app.layout.cards) {
         assert!(!area.is_empty());
         let (x, y) = area.center();
@@ -207,7 +207,7 @@ fn summary_cards_open_matching_graphs_and_return_to_filtered_scrolled_processes(
 #[test]
 fn resource_targets_and_search_stay_put_and_return_to_the_filtered_table() {
     let mut app = fixture();
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     for (width, height) in [(480, 380), (690, 530), (860, 650), (1120, 776)] {
         app.resize(Size::new(width, height));
         app.filter = 1;

@@ -15,7 +15,7 @@ fn paint(row: DeviceRow<'_>, text: &mut Text, state: State) -> (Rect, Vec<u32>) 
 
 #[test]
 fn the_address_is_the_only_copy_target_and_stays_clear_of_the_chevron() {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     for width in [284, 364] {
         let rect = Rect::new(0, 0, width, 36);
         let row = DeviceRow::new(rect, "ANNS-PC", 0).source("NetBIOS");
@@ -32,7 +32,7 @@ fn the_address_is_the_only_copy_target_and_stays_clear_of_the_chevron() {
 
 #[test]
 fn an_unknown_address_offers_no_copy_and_empty_text_counts_as_unknown() {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let rect = Rect::new(0, 0, 308, 36);
     for address in [None, Some("")] {
         let row = DeviceRow::new(rect, "4a2f9c", 3).address(address);
@@ -48,7 +48,7 @@ fn an_unknown_address_offers_no_copy_and_empty_text_counts_as_unknown() {
 
 #[test]
 fn presence_dots_differ_and_a_long_name_still_paints_its_source() {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let rect = Rect::new(0, 0, 308, 36);
     let render = |presence, name, source, text: &mut Text| {
         let row = DeviceRow::new(rect, name, 0)

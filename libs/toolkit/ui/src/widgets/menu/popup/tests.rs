@@ -35,7 +35,7 @@ fn a_separator_under_the_pointer_highlights_no_row() {
 fn section_rules_are_one_device_pixel_at_every_row_origin() {
     use crate::{Shapes, Theme, Widgets};
 
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let bounds = Rect::new(0, 0, 40, 24);
     for units in [120, 138, 240] {
         let scale = Scale::from_units(units);
@@ -65,7 +65,7 @@ fn embedded_popup_and_measured_popup_share_rows_and_focus() {
         PopupItem::new("Details").section(),
         PopupItem::new("Priority").submenu_left().section(),
     ];
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let (width, height) = Menu::popup_size(&mut text, Scale::ONE, rows.len(), |i| rows[i]);
     assert_eq!(height, Menu::popup_height(&rows));
     let area = Rect::new(0, 0, width, height);
@@ -85,7 +85,7 @@ fn embedded_popup_and_measured_popup_share_rows_and_focus() {
 fn only_frosted_popup_surfaces_request_rounded_backdrop_blur() {
     use crate::{Shapes, Theme, Widgets};
 
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let area = Rect::new(0, 0, 112, 56);
     for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
         let bounds = area.scaled(scale);

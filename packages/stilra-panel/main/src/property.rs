@@ -146,7 +146,7 @@ mod tests {
         let mut pixels = vec![0; 320 * 120];
         let mut shapes = Shapes::default();
         let mut painter = Painter::new(&mut pixels, (320, 120), 1, &mut shapes);
-        let mut text = Text::new("sans", "monospace");
+        let mut text = Text::hermetic();
         let theme = Theme::default();
         options.paint_property(&mut painter.widgets(&mut text, &theme), 0, rect, None);
         assert_eq!(card.hit(options, rect.x + 10, y), None);

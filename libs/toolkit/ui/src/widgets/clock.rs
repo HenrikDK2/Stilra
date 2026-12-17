@@ -108,7 +108,7 @@ impl<'a> Clock<'a> {
 fn tile_digits_have_balanced_outer_padding_and_keep_a_clear_gap() {
     use crate::{Scale, Shapes, Text, Theme, Widgets};
 
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let theme = Theme::default();
     let mut shapes = Shapes::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);

@@ -59,7 +59,7 @@ fn row(view: &ImageView, units: u32) -> Vec<u32> {
     let scale = Scale::from_units(units);
     let area = Rect::new(0, 0, 920, 688);
     let (width, height) = (scale.physical(920) as usize, scale.physical(688) as usize);
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut pixels = vec![0; width * height];

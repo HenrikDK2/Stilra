@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn spike_and_missing_samples_survive_non_square_rasterization() {
         let mut line = Sparkline::default();
-        let mut text = Text::new("Inter", "Noto Sans Mono");
+        let mut text = Text::hermetic();
         let theme = Theme::default();
         let mut shapes = Shapes::default();
         for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {

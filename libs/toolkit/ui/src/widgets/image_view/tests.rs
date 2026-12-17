@@ -100,7 +100,7 @@ fn slide_preserves_both_aspect_ratios_and_damage_clip() {
     let mut pixels = vec![0; 296 * 296];
     let mut shapes = Shapes::default();
     let theme = Theme::default();
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     Widgets::new(&mut text, &theme, &mut shapes).draw(
         &mut pixels,
         area,
@@ -208,7 +208,7 @@ fn preview_navigation_and_close_use_the_header_hit_areas() {
 #[test]
 fn preview_keeps_native_pixels_centered_until_the_next_picture_is_ready() {
     let mut source = Source(TransitionStyle::Slide);
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);

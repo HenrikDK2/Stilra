@@ -3,7 +3,7 @@ use crate::{Scale, Shapes, Text, Theme, Widgets};
 
 #[test]
 fn focused_tabs_leave_a_clear_gap_above_the_continuous_divider() {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let tabs = [
         (Rect::new(8, 8, 120, 32), "Devices"),
         (Rect::new(136, 8, 120, 32), "Applications"),
@@ -35,7 +35,7 @@ fn focused_tabs_leave_a_clear_gap_above_the_continuous_divider() {
 #[test]
 fn animated_pills_keep_focus_and_distinguish_hover_from_press() {
     let area = Rect::new(0, 0, 120, 44);
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let theme = Theme::default();
     let mut render = |selection: Option<f32>, selected: bool, focus: bool, tint: f32| {
         let mut pixels = vec![0; (area.width * area.height) as usize];

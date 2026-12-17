@@ -46,7 +46,7 @@ impl MenuRows for Rows {
 
 #[test]
 fn empty_root_measures_without_requesting_a_row() {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut stack = MenuStack::default();
     let size = stack.size(&mut text, Scale::ONE, &Rows(&[]));
     assert_eq!(
@@ -57,7 +57,7 @@ fn empty_root_measures_without_requesting_a_row() {
 
 #[test]
 fn only_open_children_use_their_parent_anchor() {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut stack = MenuStack::default();
     let rows = Rows(&["One", "Two", "Three"]);
     stack.open(2, Menu::popup());
@@ -80,7 +80,7 @@ fn only_open_children_use_their_parent_anchor() {
 
 #[test]
 fn reused_stack_remeasures_rows_and_fractional_scale() {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut stack = MenuStack::default();
     let mut previous = None;
     for (rows, scale) in [
@@ -119,7 +119,7 @@ fn changed_parent_rows_reposition_children_and_allow_missing_anchor() {
             item
         }
     }
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut stack = MenuStack::default();
     stack.open(1, Menu::popup());
     stack.size(&mut text, Scale::ONE, &Parent(false));
@@ -143,7 +143,7 @@ fn replacement_retargets_without_inheriting_press() {
         }
     }
 
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut stack = MenuStack::default();
     let rows = Choice(true);
     stack.size_at(&mut text, Scale::ONE, &rows, 1);

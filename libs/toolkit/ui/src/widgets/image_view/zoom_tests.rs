@@ -317,7 +317,7 @@ fn a_zoomed_picture_is_drawn_from_its_native_pixels() {
     let layout = layout();
     key(&mut view, &mut source, 0x31, false);
     let area = Rect::new(0, 0, 920, 688);
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
     let mut pixels = vec![0; 920 * 688];

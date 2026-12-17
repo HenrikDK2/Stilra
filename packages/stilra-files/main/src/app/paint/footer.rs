@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn disk_reading_fits_at_output_scale() {
-        let mut text = Text::new("Inter", "monospace");
+        let mut text = Text::hermetic();
         let area = Rect::new(0, 0, 1254, 30);
         for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
             for label in [
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn narrow_footer_keeps_gauge_and_text_inside_insets() {
-        let mut text = Text::new("Inter", "monospace");
+        let mut text = Text::hermetic();
         let label = "Backup volume · 987.3 GB free of 1.0 TB";
         for width in [180, 320, 420] {
             let area = Rect::new(0, 0, width, 30);

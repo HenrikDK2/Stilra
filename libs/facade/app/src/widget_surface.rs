@@ -140,7 +140,7 @@ fn window_color_matches_window_paint_and_frost_silhouette() {
         wl::Scale,
     };
 
-    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let mut theme = Theme::default();
     let full = Rect::new(0, 0, 107, 69);

@@ -67,7 +67,7 @@ pub(super) fn opened(current: Option<Export>) -> Sharing {
 }
 
 pub(super) fn key(sharing: &mut Sharing, sym: u32) -> Option<Effect> {
-    let mut text = Text::new("Inter", "monospace");
+    let mut text = Text::hermetic();
     let event = KeyEvent {
         key: 0,
         sym,
@@ -86,11 +86,7 @@ pub(super) fn submitted(effect: Option<Effect>) -> Action {
 }
 
 pub(super) fn render(sharing: &Sharing) {
-    let (mut text, theme, mut shapes) = (
-        Text::new("Inter", "monospace"),
-        Theme::default(),
-        Shapes::default(),
-    );
+    let (mut text, theme, mut shapes) = (Text::hermetic(), Theme::default(), Shapes::default());
     for scale in [Scale::ONE, Scale::from_integer(2)] {
         let raster = BOUNDS.scaled(scale).raster();
         let mut pixels = vec![0; (raster.width * raster.height) as usize];
