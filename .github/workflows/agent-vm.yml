@@ -295,10 +295,11 @@ jobs:
         if: matrix.suite == 'packages'
         shell: python3 tools/scripts/dev/run --tee ci-verify-isolated-nix-component-sources -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          python3 nix/tests/audited_hashes_test.py
-          python3 nix/tests/package_source_timing_test.py
           mkdir -p "$RUNNER_TEMP/nix-walk"
-          python3 nix/tests/package-source.py --identity-report "$RUNNER_TEMP/nix-walk/identities.json"
+          nix develop .#ci --no-write-lock-file -c bash -eu -c '
+            cargo test --locked -p stilra-dev -- audited_hashes package_source
+            cargo run -q --locked -p stilra-dev -- package-source --identity-report "$RUNNER_TEMP/nix-walk/identities.json"
+          '
       - name: Verify memory profiling contracts
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: mold-linker

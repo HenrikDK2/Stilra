@@ -2,6 +2,7 @@
 
 mod actions_cache_report;
 mod advisories;
+mod audited_hashes;
 mod build_shape;
 mod cargo_runs;
 mod ci_summary;
@@ -25,6 +26,8 @@ mod lines;
 mod lint;
 mod opt;
 mod opt_verify;
+mod package_scope;
+mod package_source;
 mod perf;
 mod perf_cache;
 mod perf_decl;
@@ -177,6 +180,21 @@ pub const COMMANDS: &[Command] = &[
         name: "check-python",
         help: "ruff check and format check of Python sources",
         run: pystyle::run,
+    },
+    Command {
+        name: "check-audited-hashes",
+        help: "every audited Nix source file still matches its pinned sha256",
+        run: audited_hashes::run,
+    },
+    Command {
+        name: "package-scope",
+        help: "Nix component scope vs locked Cargo metadata (needs nix) [COMPONENT: print its scope]",
+        run: package_scope::run,
+    },
+    Command {
+        name: "package-source",
+        help: "real Nix source identities and isolated Cargo graphs [--identities-only] [--identity-report PATH]",
+        run: package_source::run_command,
     },
     Command {
         name: "lint",

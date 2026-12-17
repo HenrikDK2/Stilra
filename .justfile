@@ -38,7 +38,7 @@ workspace-test-artifacts:
 
 # Fix spacing and Rust format in changed files, then check policy and scoped Clippy.
 lint:
-    @python3 nix/tests/audited_hashes.py
+    cargo run -q --locked -p stilra-dev -- check-audited-hashes
     cargo run -q --locked -p stilra-dev -- lint lint
 
 [private]
@@ -85,7 +85,7 @@ wait-for path pattern="" timeout="600":
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
-    @python3 nix/tests/audited_hashes.py
+    @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev check-audited-hashes
     @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev lint docs
 
 # Words left per capped docs page, fewest first; run before editing a capped page. Optional paths.
@@ -372,7 +372,7 @@ ctx +args:
 # Explain the Nix source selection and declared runtime inputs of a Rust component.
 [positional-arguments]
 explain-package component:
-    @python3 nix/tests/package_scope.py "$1"
+    @tools/scripts/dev/stilra-dev package-scope "$1"
 
 # Run the catalog-checked CI desktop smoke cases in the Nix development shell.
 [positional-arguments]

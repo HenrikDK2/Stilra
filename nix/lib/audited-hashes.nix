@@ -1,5 +1,5 @@
 # Reviewed files whose exact bytes keep Nix source filtering enabled. A stale hash
-# fails evaluation (see audited.nix) and `nix/tests/audited_hashes.py`: review the
+# fails evaluation (see audited.nix) and `stilra-dev check-audited-hashes`: review the
 # change to the file, then re-pin its hash here. Keep one `"path" = "sha256";` per line.
 {
   # Registry procedural macros can read arbitrary caller resources.
