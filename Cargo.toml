@@ -168,6 +168,9 @@ opt-level = 1
 [profile.dev.package.stilra-ui]
 opt-level = 1
 
+[profile.dev.package.stilra-ui-core]
+opt-level = 1
+
 [profile.dev.package.stilra-font]
 opt-level = 1
 

@@ -28,7 +28,7 @@ Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixt
 
 Executable lookup, openers typed; D-Bus bounded; releases share a snapshot.
 
-UI split: stilra-wm skips widgets.
+ui-core split.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs.
 
