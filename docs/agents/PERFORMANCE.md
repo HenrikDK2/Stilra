@@ -16,7 +16,7 @@ Cover the scope. Record benefits, uncertainty, regression coverage, why you stop
 
 ## Evidence sources
 
-Rows record `cloud` (CPU, RAM, others) or `owner` (GPU, VRAM, input-to-photon, transitions, client impact; needs a capture). Owner rows ship with tests, await the next capture; cloud rows get cloud time.
+Rows record `cloud` (CPU, RAM; GPU, VRAM, pacing, latency as `simulated`) or `owner` (hardware absolutes, transitions, client impact; needs a capture). Owner rows ship with tests and await captures.
 
 ## Batch measurement
 
