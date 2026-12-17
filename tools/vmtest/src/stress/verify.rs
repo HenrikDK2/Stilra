@@ -289,6 +289,17 @@ pub fn verify(
     revision: &str,
     workloads: &[Vec<&str>],
 ) -> Result<()> {
+    verify_with(directory, reference, revision, workloads, verify_run)
+}
+
+/// `verify` with the per-run evidence check supplied by the caller.
+pub fn verify_with(
+    directory: &Path,
+    reference: &str,
+    revision: &str,
+    workloads: &[Vec<&str>],
+    mut run_check: impl FnMut(&Path, &str, &str, &[&str], &Json) -> Result<Vec<PathBuf>>,
+) -> Result<()> {
     let manifest = parse_file(&directory.join("manifest.json"))?;
     check_manifest(&manifest, reference, revision, workloads)?;
     let expected = expected_workloads(workloads);
@@ -311,7 +322,7 @@ pub fn verify(
         label.clear();
         let _ = write!(label, "{reference}:{index}");
         artifacts.extend(phase(results, "verify-workload", Some(&label), || {
-            verify_run(directory, reference, revision, workload, run)
+            run_check(directory, reference, revision, workload, run)
         })?);
     }
 
