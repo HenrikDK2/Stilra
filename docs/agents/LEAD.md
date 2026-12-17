@@ -6,7 +6,7 @@ Prompts name only task, base, verify command and push target. Group small same-c
 
 Read CI failures through the failing log excerpt (grep FAILED). Ignore green CI wakes.
 
-Max 4 local compiles, optimization first; side work and cloud sessions (own CPUs) don't count. Build-heavy work goes to cloud sessions; local workers share one build directory. Keep one worker per area running until its work is done; restart a vanished one at once. Local subagents: short reads, relays and local-worktree work. Briefs are self-contained: rules, task, delivery (final message only; never send_message), report of at most 5 lines.
+Max 4 local compiles, optimization first; side work and cloud sessions (own CPUs) don't count. All agents run as cloud sessions (own CPUs). Keep one worker per area running until its work is done; restart a vanished one at once. Briefs are self-contained: rules, task, delivery (final message only; never send_message), report of at most 5 lines.
 
 ## Investigation before implementation
 
