@@ -2,6 +2,8 @@
 
 ## Desktop
 
+Hermetic fonts.
+
 WM R-opt: SDR stage follows the shown night tint; persistent Vulkan pipeline cache, effect pipelines built after frames; dumb-buffer `FB_DAMAGE_CLIPS`; CRTC `GAMMA_LUT` tuning ([switches](../../libs/platform/sys/src/opt/registry.rs)).
 
 WM culls occluded draws, VRAM. Panel skips title-only layouts. [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility, keeping panel, dock blur.

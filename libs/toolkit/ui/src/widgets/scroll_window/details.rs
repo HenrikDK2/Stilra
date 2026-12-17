@@ -255,7 +255,7 @@ mod tests {
         let mut text = Text::hermetic();
         for repeats in [8, 320] {
             let value = format!("{} --tail", "WWW你好🔅:\\x80 pWg\"/mmm".repeat(repeats));
-            let mut list = DetailList::prepare(&value, 400, || Text::hermetic());
+            let mut list = DetailList::prepare(&value, 400, Text::hermetic);
             let fields = [("Description".into(), value)];
             let value = &fields[0].1;
             for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
