@@ -140,7 +140,23 @@ lto = "off"
 debug = 0
 opt-level = 1
 
-# The dev tool (tools/dev) runs unoptimized; its regex engine must not make lint slow.
+# Proc-macro and build-script crates run at build time only; the `*` rule above would build them
+# at level 1 (docs/development/build-speed.md).
+[profile.dev.package.syn]
+opt-level = 0
+
+[profile.dev.package.proc-macro2]
+opt-level = 0
+
+[profile.dev.package.quote]
+opt-level = 0
+
+[profile.dev.package.serde_derive]
+opt-level = 0
+
+[profile.dev.package.wayland-scanner]
+opt-level = 0
+
 [profile.dev.package.regex-lite]
 opt-level = 2
 
