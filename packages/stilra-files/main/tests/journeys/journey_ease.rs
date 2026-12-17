@@ -14,7 +14,7 @@ const DIALOG_EASE: Meta = Meta {
     doc: "docs/usage/files.md#opening-files",
     paths: &[
         "packages/stilra-files/main/src/app/ops_ui",
-        "libs/toolkit/ui/src/interact",
+        "libs/toolkit/ui-core/src/interact",
     ],
     replaces: "python journey files_transitions.py press_ease/dropdown_ease (case files-compress)",
     ..Meta::DEFAULT
