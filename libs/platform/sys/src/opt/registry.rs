@@ -14,6 +14,7 @@ pub const KNOWN: &[&str] = &[
     "files-heap-tune",
     "files-history-cap",
     "files-list-fused-stat",
+    "font-shape-plan-cache",
     "gpu-implicit-fence",
     "hdr-direct-encode",
     "hdr-gpu-skip-swap",

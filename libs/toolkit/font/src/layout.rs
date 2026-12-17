@@ -1,4 +1,4 @@
-use crate::{Face, emoji, text_units};
+use crate::{Face, emoji, plan, text_units};
 
 const ELLIPSIS: &str = "…";
 
@@ -114,17 +114,28 @@ impl<'a> Layout<'a> {
         let scale = face.scale() / SUBUNITS;
         let shaper = harfrust::ShaperFont::new(&face.instance)
             .with_scale(face.font.units as i32 * SUBUNITS as i32);
-        let mut buffer = harfrust::Buffer::new();
+        // opt-switch: owner=lead since=2026-12-17
+        let cached = stilra_sys::opt!("font-shape-plan-cache");
+        let mut buffer = if cached {
+            plan::take_buffer()
+        } else {
+            harfrust::Buffer::new()
+        };
         buffer.push_str(run);
         buffer.guess_segment_properties();
         buffer.set_direction(harfrust::Direction::LeftToRight);
 
         let color = face.font.color.is_some();
         let features = (!color).then(|| face.run_features(run));
-        let options = match &features {
-            Some(features) => harfrust::ShapeOptions::new().features(features),
-            None => harfrust::ShapeOptions::new(),
-        };
+        let features: &[harfrust::Feature] = features.as_deref().unwrap_or(&[]);
+        let plan = cached.then(|| {
+            stilra_sys::opt_active!("font-shape-plan-cache");
+            face.plans
+                .get(&face.instance, buffer.script(), buffer.language(), features)
+        });
+        let options = harfrust::ShapeOptions::new()
+            .features(features)
+            .plan(plan.as_deref());
         let ok = harfrust::shape(&shaper, &mut buffer, options).is_ok();
         let (infos, positions) = (buffer.glyph_infos(), buffer.glyph_positions());
         let mut width = 0.;
@@ -158,7 +169,15 @@ impl<'a> Layout<'a> {
                 });
             }
 
+            if cached {
+                plan::put_buffer(buffer);
+            }
+
             return width;
+        }
+
+        if cached {
+            plan::put_buffer(buffer);
         }
 
         // Substitutions changed the glyph count: lay out unshaped glyphs.

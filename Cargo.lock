@@ -759,6 +759,7 @@ dependencies = [
  "stilra-microbench",
  "stilra-os",
  "stilra-raster",
+ "stilra-sys",
 ]
 
 [[package]]

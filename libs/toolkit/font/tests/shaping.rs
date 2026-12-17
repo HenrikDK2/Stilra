@@ -161,3 +161,38 @@ fn invisible_breaks_stay_hidden_after_accent_composition_changes_the_glyph_count
         }
     }
 }
+
+/// The plan and buffer cache never changes what is shaped: glyphs, pen positions and
+/// advances match bit for bit with the cache off, on its first use and on reuse.
+#[test]
+fn shape_plan_cache_keeps_glyph_output() {
+    let font = Font::parse(FONT).unwrap();
+    let texts = [
+        "AVATAR To Ty Yo WAVE",
+        "Files  Downloads/ report-final (2).pdf",
+        "1,234.56 0123456789 1111 8888",
+        "12:34 5:06 7",
+        "Привет мир Ελληνικά",
+        "fi fl ffi ae\u{ad}ro\u{200b}x",
+    ];
+
+    for (px, weight, tabular) in [(14., 400, false), (14., 700, true), (24., 500, true)] {
+        let layout = layout(&font, px, weight, tabular);
+        let shape =
+            |on, text| stilra_sys::opt::with_opt("font-shape-plan-cache", on, || layout.line(text));
+
+        for text in texts {
+            let old = shape(false, text);
+            for _ in 0..2 {
+                let new = shape(true, text);
+                assert_eq!(old.width.to_bits(), new.width.to_bits(), "{text}");
+                assert_eq!(old.glyphs.len(), new.glyphs.len(), "{text}");
+                for (old, new) in old.glyphs.iter().zip(&new.glyphs) {
+                    assert_eq!((old.face, old.id), (new.face, new.id), "{text}");
+                    assert_eq!(old.x.to_bits(), new.x.to_bits(), "{text}");
+                    assert_eq!(old.advance.to_bits(), new.advance.to_bits(), "{text}");
+                }
+            }
+        }
+    }
+}

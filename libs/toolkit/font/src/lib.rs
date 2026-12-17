@@ -8,6 +8,7 @@ mod glyph_cache;
 mod gvar;
 mod layout;
 mod outline;
+mod plan;
 mod read;
 mod variation;
 

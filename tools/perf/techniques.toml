@@ -287,3 +287,14 @@ effect = "no tune pass per frame; direct scanout, overlays and cursor-only flips
 risk = "driver LUT precision and size; SoCs without GAMMA_LUT; a 1D table plus matrix cannot express gamut compression, so ICC profiles mostly keep the shader"
 workload = "night light or dimmed SDR output with video or cursor motion"
 notes = "TEST_ONLY on configuration change only; fade steps ride normal commits; tables accepted only within one 8-bit code of the shader on gray ramp and a color grid; 4096-entry linear-domain gamma misses dark codes by about one code, so CTM paths rarely pass; sim display via WM_TEST_KMS_GAMMA_LUT"
+
+[[technique]]
+technique = "Cache one shape plan per face (script, direction, language, features, variation location) and reuse a thread-local shaping buffer, instead of building both for every run"
+source = "https://docs.rs/harfrust/0.16.2/harfrust/struct.ShapePlan.html"
+date = "2026-12-17"
+versions = "harfrust 0.16.2"
+status = "accepted"
+switch = "opt!font-shape-plan-cache"
+effect = "measured shape/label 5.3 -> 3.2 us (-40%, medians of 3 runs, spread 0.6-9%), simulated host; glyph output bit-identical (test shape_plan_cache_keeps_glyph_output)"
+risk = "a stale plan for a changed face; plans live in the face, so a new face starts empty; tabular runs add a plan per digit-group count, capped at 16"
+workload = "just bench stilra-font shape (label, 14 px)"
