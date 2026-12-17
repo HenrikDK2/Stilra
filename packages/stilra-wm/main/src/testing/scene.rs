@@ -59,6 +59,7 @@ impl Scene {
         self.state.surfaces.len() - 1
     }
 
+    #[cfg(test)]
     pub(crate) fn destroy(&self, buffer: &WlBuffer) {
         self.display
             .handle()
@@ -68,6 +69,7 @@ impl Scene {
     }
 
     /// The protocol ids of the `wl_buffer.release` events each client has received.
+    #[cfg(test)]
     pub(crate) fn released(&mut self) -> Vec<(usize, u32)> {
         self.display.flush_clients().unwrap();
         let mut out = Vec::new();
