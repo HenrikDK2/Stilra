@@ -1,6 +1,7 @@
 //! Repeat a selected commit's existing release stress workload in an isolated worktree.
 
 mod artifacts;
+mod baseline;
 mod cache;
 mod command;
 mod devenv;
@@ -14,7 +15,7 @@ mod wmlog;
 
 use crate::common::{Result, finish, repo};
 use manifest::{Manifest, Run};
-use options::Options;
+use options::{Baseline, Options};
 use paths::Paths;
 use std::fs;
 use std::io;
@@ -25,6 +26,10 @@ use std::time::Instant;
 struct Work {
     created: bool,
     incomplete: bool,
+    /// A stored baseline already covers this commit: nothing to build or run.
+    skip: bool,
+    /// The `origin/dev` baseline a `--against-baseline` run compares to.
+    base: Option<baseline::Stored>,
 }
 
 fn run_one(
@@ -166,6 +171,10 @@ fn prepare(
     manifest.revision = Some(revision.clone());
     paths.pin(&revision)?;
     manifest.write(paths)?;
+    work.skip = baseline::prepare(paths, options, &revision, &mut work.base)?;
+    if work.skip {
+        return Ok(());
+    }
     println!(
         "stress: {} at {revision}; {}{}, {} runs, private runtime umask 077",
         options.reference,
@@ -261,8 +270,24 @@ fn run_inner(args: &[String]) -> Result<()> {
     let started = Instant::now();
     let prepared = prepare(&mut paths, &options, &mut manifest, &mut work);
     timing::record(&paths, "prepare", None, started, prepared.is_ok());
-    if let Err(error) = prepared.and_then(|()| repeat(&paths, &options, &mut manifest, &mut work)) {
-        manifest.error = Some(error.to_string());
+    let ran = prepared.and_then(|()| {
+        if work.skip {
+            return Ok(());
+        }
+        repeat(&paths, &options, &mut manifest, &mut work)
+    });
+    match ran {
+        Err(error) => manifest.error = Some(error.to_string()),
+        Ok(()) if !work.skip && options.baseline != Baseline::Off => {
+            let revision = manifest.revision.as_deref().unwrap_or_default();
+            let runs = manifest.runs.len();
+            if let Err(error) =
+                baseline::conclude(&paths, &options, revision, runs, work.base.as_ref())
+            {
+                manifest.error = Some(error);
+            }
+        }
+        Ok(()) => {}
     }
     complete(&paths, &mut manifest, &work)
 }

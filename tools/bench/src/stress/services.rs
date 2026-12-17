@@ -201,6 +201,28 @@ impl Drop for Services {
     }
 }
 
+pub(super) fn panel_tick_ms() -> u64 {
+    drive::tick_ms()
+}
+
+/// The panel driver's calls over the first `ms` of a run, as `panel` fixture records.
+pub(super) fn panel_records(ms: u64) -> Vec<stilra_fixtures::Record> {
+    let tick = drive::tick_ms();
+    (1..=ms / tick)
+        .flat_map(|n| {
+            drive::due(n).into_iter().map(move |call| {
+                let mut fields = vec![call.destination.to_owned(), call.member];
+                fields.extend(call.args);
+                stilra_fixtures::Record {
+                    at_ms: n * tick,
+                    kind: "update".into(),
+                    fields,
+                }
+            })
+        })
+        .collect()
+}
+
 /// Start the session, with the service buses already listening when asked for.
 pub(super) fn session(
     options: &super::Options,

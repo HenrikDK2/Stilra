@@ -23,7 +23,7 @@ Files startup marks.
 
 ## Maintenance
 
-Launchers cache stilra-score; CI drops stress, shards evals.
+Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines per SHA.
 
 Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
 
@@ -40,8 +40,6 @@ ZeroTier clips blur, sleeps closed.
 Apps share clipboard readiness, seat setup, key symbols, menu sizing, config traversal, rtnetlink, base64.
 
 Smoke tests use compiled catalogs. Fakes replace syncobj and flips. Nix checks components against Cargo metadata.
-
-Previews preserve manual logs.
 
 WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
@@ -60,7 +58,5 @@ Profile tools and ledger read Nix wrappers.
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
 Gauges: VRAM, scanout, libs. `just opt` forwards args. `shm-import-retry`, `shared-fence-timer`, `evdev-short-read`.
-
-Departures use a set.
 
 `ux` drives gauges: input-to-photon, pacing, spans.

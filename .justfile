@@ -234,6 +234,13 @@ stress reference *args:
     @tools/scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" bench-stress-ref "$@"
 
+# Store the compact stress metrics of REF (usually origin/dev) once per commit SHA in .target/stress-baseline/<sha>/; a stored SHA is
+# reused without running. `just stress REF --against-baseline` compares a head run to the origin/dev baseline. Extra args as `just stress`.
+[positional-arguments]
+stress-baseline reference *args:
+    @tools/scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
+    @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" bench-stress-ref "$1" --store-baseline "${@:2}"
+
 # Desktop stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, cursor bursts, Dashboard, previews,
 # Super+W, overlapping retiles, reorders, sends and toggles. Per-phase lag, CPU and frame pacing in .target/stress. The panel and
 # its daemons report CPU and wakeups; `--panel-services` feeds the panel fixtures, `--zerotier` a fake ZeroTier host and

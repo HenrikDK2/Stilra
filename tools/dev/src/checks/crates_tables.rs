@@ -67,11 +67,18 @@ pub(super) const HARNESS: &[(&str, &str, &str)] = &[
 
 /// Reviewed normal edges from a tool to a libs crate: (tool, dependency, reason). The dependency
 /// must stay a leaf with no other workspace dependency.
-pub(super) const TOOL_EDGES: &[(&str, &str, &str)] = &[(
-    "stilra-bench",
-    "stilra-score",
-    "shared weighted scoring, pure leaf, no unsafe",
-)];
+pub(super) const TOOL_EDGES: &[(&str, &str, &str)] = &[
+    (
+        "stilra-bench",
+        "stilra-score",
+        "shared weighted scoring, pure leaf, no unsafe",
+    ),
+    (
+        "stilra-bench",
+        "stilra-fixtures",
+        "stress writes the fixture format benches load, pure leaf, no unsafe",
+    ),
+];
 
 /// Low-level crates that own safe system wrappers (docs/development/architecture.md#contracts),
 /// and the only allowed edges between them: crate -> sys crates it may depend on.

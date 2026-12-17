@@ -134,7 +134,20 @@ fn label(metric: &str) -> &str {
         .map_or(metric, |(_, text)| text)
 }
 
-fn compare(base: &[load::Rows], head: &[load::Rows], all: bool, confirm: bool) -> String {
+/// The compared metric `name`, as its static key.
+pub(crate) fn metric_key(name: &str) -> Option<&'static str> {
+    METRICS
+        .iter()
+        .find(|(key, _)| *key == name)
+        .map(|(key, _)| *key)
+}
+
+pub(crate) fn compare(
+    base: &[load::Rows],
+    head: &[load::Rows],
+    all: bool,
+    confirm: bool,
+) -> String {
     let (base, head) = (samples(base), samples(head));
     let mut lines = vec![
         "| process | phase | metric | base | head | delta | spread | verdict |".to_owned(),

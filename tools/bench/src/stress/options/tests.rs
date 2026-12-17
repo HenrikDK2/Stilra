@@ -32,6 +32,20 @@ fn hidden_windows_are_explicit_positive_counts_independent_of_flag_order() {
 }
 
 #[test]
+fn fixtures_directory_is_for_the_mixed_run_only() {
+    let parsed = options(&["--fixtures", "out/fix"]).unwrap();
+    assert_eq!(
+        parsed.fixtures.as_deref(),
+        Some(std::path::Path::new("out/fix"))
+    );
+    assert!(options(&[]).unwrap().fixtures.is_none());
+    for flag in ["--hidden-workspace", "--desktop-only", "--focus-only"] {
+        assert!(options(&["--fixtures", "d", flag]).is_err(), "{flag}");
+    }
+    assert!(options(&["--fixtures"]).is_err());
+}
+
+#[test]
 fn hidden_workload_rejects_conflicting_modes_and_ignored_mix_options() {
     for flag in ["--focus-only", "--desktop-only"] {
         assert!(options(&["--hidden-workspace", flag]).is_err());

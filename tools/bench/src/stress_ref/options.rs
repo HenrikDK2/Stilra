@@ -3,10 +3,20 @@
 use crate::common::{Result, json::Json};
 use std::fs;
 
-pub(super) const USAGE: &str = "usage: bench-stress-ref REF [--runs N] [--lane NAME] [--profile bench-fast|release] [--workloads FILE | -- STRESS_ARGS...] (the runner owns --out)";
+pub(super) const USAGE: &str = "usage: bench-stress-ref REF [--runs N] [--lane NAME] [--profile bench-fast|release] [--store-baseline | --against-baseline] [--workloads FILE | -- STRESS_ARGS...] (the runner owns --out)";
+
+/// Shared per-SHA baseline use: `--store-baseline` fills it (once per commit), `--against-baseline`
+/// compares the run to the stored `origin/dev` baseline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Baseline {
+    Off,
+    Store,
+    Against,
+}
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Options {
+    pub baseline: Baseline,
     pub reference: String,
     pub runs: usize,
     pub workloads: Vec<Vec<String>>,
@@ -46,6 +56,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         return Err(USAGE.into());
     }
     let mut options = Options {
+        baseline: Baseline::Off,
         reference: reference.clone(),
         runs: 3,
         workloads: vec![Vec::new()],
@@ -86,6 +97,13 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
                 options.profile.clone_from(name);
                 profile_given = true;
             }
+            "--store-baseline" | "--against-baseline" if options.baseline == Baseline::Off => {
+                options.baseline = if flag == "--store-baseline" {
+                    Baseline::Store
+                } else {
+                    Baseline::Against
+                };
+            }
             "--workloads" if !options.batch => {
                 options.workloads = workloads(rest.next().ok_or("--workloads requires a file")?)?;
                 options.batch = true;
@@ -104,6 +122,12 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         .any(|arg| arg == "--out" || arg.starts_with("--out="))
     {
         return Err("--out is reserved for the stress runner".into());
+    }
+    if options.baseline != Baseline::Off && (options.batch || options.runs < 2) {
+        return Err("baseline runs take one workload and --runs 2 or more".into());
+    }
+    if options.baseline != Baseline::Off && options.lane.is_some() {
+        return Err("baseline runs do not use --lane (a lane is not tied to one commit)".into());
     }
     if options.batch
         && options
@@ -134,6 +158,7 @@ mod tests {
         assert_eq!(
             parsed,
             Ok(Options {
+                baseline: Baseline::Off,
                 reference: "origin/topic/one".into(),
                 runs: 3,
                 workloads: vec![args(&["--size", "a b;$x"])],
@@ -160,6 +185,20 @@ mod tests {
         .unwrap();
         assert_eq!(parsed.lane.as_deref(), Some("perf-1"));
         assert_eq!(parsed.profile, "bench-fast");
+    }
+
+    #[test]
+    fn baseline_modes_are_exclusive_and_need_repeated_single_workloads() {
+        let mode = |flag: &str| parse(&args(&["HEAD", flag])).map(|o| o.baseline);
+        assert_eq!(mode("--store-baseline"), Ok(Baseline::Store));
+        assert_eq!(mode("--against-baseline"), Ok(Baseline::Against));
+        for words in [
+            vec!["HEAD", "--store-baseline", "--against-baseline"],
+            vec!["HEAD", "--against-baseline", "--runs", "1"],
+            vec!["HEAD", "--store-baseline", "--lane", "a"],
+        ] {
+            assert!(parse(&args(&words)).is_err(), "{words:?}");
+        }
     }
 
     #[test]
