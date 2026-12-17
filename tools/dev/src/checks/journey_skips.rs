@@ -124,7 +124,7 @@ mod tests {
     }
 
     #[test]
-    fn none() {
+    fn summary_reports_zero_when_nothing_skipped() {
         assert_eq!(summary(&[]), "journey skips: 0");
     }
 }

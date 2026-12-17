@@ -279,14 +279,19 @@ unsafe extern "system" fn update(
     unsafe { real::<Update>(6)(device, writes, write, copies, copy) }
 }
 
-unsafe extern "system" fn viewport(command: Handle, first: u32, count: u32, v: *const Viewport) {
+unsafe extern "system" fn viewport(
+    command: Handle,
+    first: u32,
+    count: u32,
+    viewports: *const Viewport,
+) {
     if first == 0 && count != 0 {
         // SAFETY: `count` valid viewports.
-        let v = unsafe { &*v };
-        AREAS.set(((v.width * v.height) as u64, AREAS.get().1));
+        let viewport = unsafe { &*viewports };
+        AREAS.set(((viewport.width * viewport.height) as u64, AREAS.get().1));
     }
     // SAFETY: forwards the caller's arguments.
-    unsafe { real::<SetViewport>(7)(command, first, count, v) }
+    unsafe { real::<SetViewport>(7)(command, first, count, viewports) }
 }
 
 unsafe extern "system" fn scissor(command: Handle, first: u32, count: u32, rect: *const Rect2D) {

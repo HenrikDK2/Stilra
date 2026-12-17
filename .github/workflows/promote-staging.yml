@@ -5,13 +5,7 @@ on:
     branches: [staging]
   workflow_run:
     workflows:
-      - Agent policy
-      - Agent VM
-      - Dev checks
-      - DE reliability
-      - WM pixels
-      - WM reliability
-      - Portal settings
+      - CI
     types: [completed]
   workflow_dispatch:
 
@@ -80,7 +74,8 @@ jobs:
             echo "runs still in progress for $HEAD; checking again in 60s"
             sleep 60
           done
-          for req in "Dev checks" "Agent policy"; do
+          # The CI workflow's final `ci` job is green only when every job passed.
+          for req in "CI"; do
             if ! awk -F'\t' -v n="$req" '$1 == n && $3 == "success" { ok = 1 } END { exit !ok }' "$runs"; then
               echo "required run '$req' missing or not successful; PR #$PR stays open"
               exit 0

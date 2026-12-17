@@ -27,6 +27,15 @@ jobs:
           ref: staging
           persist-credentials: false
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
+      - name: Restore the build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: flaky-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml') }}
+          restore-keys: flaky-
       - name: Build unit test binaries
         shell: python3 tools/scripts/dev/run --tee ci-flaky-build-unit-tests -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -55,7 +64,7 @@ jobs:
           import collections, os, pathlib, re, sys
           root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'flaky'
           ansi = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
-          line = re.compile(r'^\s*(FAIL|TIMEOUT|SIGSEGV|SIGABRT|SIGKILL|ABORT)\s+\[[^\]]*\]\s+(\S.*?)\s*$')
+          line = re.compile(r'^\s*(FAIL|TIMEOUT|SIGSEGV|SIGABRT|SIGKILL|ABORT)\s+\[[^\]]*\]\s+(?:\(\s*\d+/\s*\d+\)\s+)?(\S.*?)\s*$')
           runs = sorted(root.glob('run-*.status'), key=lambda p: int(p.stem.split('-')[1]))
           counts = collections.Counter()
           notes = []

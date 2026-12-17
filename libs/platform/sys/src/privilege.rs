@@ -76,16 +76,16 @@ pub fn startup(keep: bool) -> io::Result<Nice> {
     Ok(nice())
 }
 
-/// Runs `f` with `CAP_SYS_NICE` in the calling thread's effective set while it is held,
+/// Runs `action` with `CAP_SYS_NICE` in the calling thread's effective set while it is held,
 /// lowering it again afterwards. The calling thread and threads `f` creates (Mesa's, inside
 /// `vkCreateDevice`) hold it until [`drop_nice`], which runs before any client.
-pub fn with_nice<T>(f: impl FnOnce() -> T) -> T {
+pub fn with_nice<T>(action: impl FnOnce() -> T) -> T {
     if nice() != Nice::Held {
-        return f();
+        return action();
     }
 
     let raised = caps::nice_effective(true).is_ok();
-    let value = f();
+    let value = action();
 
     if raised {
         // A failure leaves it effective until `drop_nice`, which verifies every set.

@@ -299,12 +299,16 @@ mod tests {
         }
     }
 
-    fn run_check(f: &Fixture) -> Result<()> {
-        check(&Json::Obj(f.scopes.clone()), &f.metadata, &mut Vec::new())
+    fn run_check(case: &Fixture) -> Result<()> {
+        check(
+            &Json::Obj(case.scopes.clone()),
+            &case.metadata,
+            &mut Vec::new(),
+        )
     }
 
-    fn scope_mut<'a>(f: &'a mut Fixture, name: &str) -> &'a mut Json {
-        &mut f.scopes.iter_mut().find(|(n, _)| n == name).unwrap().1
+    fn scope_mut<'a>(case: &'a mut Fixture, name: &str) -> &'a mut Json {
+        &mut case.scopes.iter_mut().find(|(n, _)| n == name).unwrap().1
     }
 
     #[test]

@@ -31,4 +31,4 @@ Corpora and crashes stay in `.target/harden/fuzz/NAME/`; any file in `crashes/` 
 
 ## CI
 
-[Harden](../../.github/workflows/harden.yml) runs on `staging` pushes beside the other workflows: advisories, then each target for 20 s, within a 10-minute limit.
+The `advisories` and `fuzz` jobs of [CI](../../.github/workflows/ci.yml) run on `staging` pushes: advisories, then each target for 20 s in one job.

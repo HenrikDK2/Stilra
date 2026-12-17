@@ -27,19 +27,13 @@ Require passing checks and approvals on latest revision. Merge by merge commit. 
 
 ## CI verification
 
-[Dev checks](../../.github/workflows/dev-checks.yml) runs rustfmt, Python lint and docs on `staging` pushes. [Native CI](ci-performance.md) uses `nix develop .#ci`.
+[CI](../../.github/workflows/ci.yml) is one pipeline on `staging` pushes and manual dispatch; [its jobs and costs](ci-performance.md) use `nix develop .#ci` where needed. Jobs cover docs, policy, lints, tool and desktop tests, packages, portal settings, `just smoke-de` journeys in Bubblewrap, compositor reliability (Vulkan on Nix Mesa; apt's lacks semaphore fds), [WM pixels](wm-pixels.md), NixOS sessions, advisories and fuzzing. Verify scanout on [hardware](testing.md#hardware); owners run [hardware checks](hardware-checks.md).
 
-[Agent policy](../../.github/workflows/agent-policy.yml) checks tooling, context, documentation, profiling, stress and branch isolation.
-
-[Portal settings](../../.github/workflows/portal-settings.yml) checks GTK fonts and private D-Bus. Inspect rendering separately.
-
-[DE reliability](../../.github/workflows/de-reliability.yml) checks packages, services and recovery. In Nix, `just smoke-de` checks selected journeys against compiled catalogs using Bubblewrap. CI retains logs and captures. Guide-only pushes skip DE. New runs supersede earlier runs on the same ref. Dispatches stay independent. Cancelled runs verify nothing.
-
-[WM reliability](../../.github/workflows/wm-reliability.yml) checks Clippy, compositor, input, KMS, Vulkan (on Nix Mesa; apt's lacks semaphore fds), geometry and listeners, recording capabilities and skips. [WM pixels](wm-pixels.md) compares frames. Verify scanout on [hardware](testing.md#hardware); owners run [hardware checks](hardware-checks.md).
+Docs-only pushes run only the docs checks. A running pipeline is never cancelled: a newer push waits and replaces any older waiting one. The final `ci` job gates promotion to main.
 
 [Flaky tests](../../.github/workflows/flaky-tests.yml) reruns unit tests nightly on `staging`, non-blocking.
 
-[Agent VM](../../.github/workflows/agent-vm.yml) runs manually or on `staging` pushes. It verifies desktop behavior, packages, Vulkan and NixOS sessions. The [stress VM](testing.md) (branch stress, [hidden windows](hidden-workspaces.md), memory) is not in CI.
+The [stress VM](testing.md) (branch stress, [hidden windows](hidden-workspaces.md), memory) is not in CI.
 
 [Hardening checks](hardening.md): fuzzing, sanitizers, advisories.
 

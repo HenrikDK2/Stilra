@@ -1,0 +1,1127 @@
+name: CI
+
+# One pipeline for every staging push. promote-staging merges staging to main once the `ci` gate job
+# is green. Docs-only pushes skip the code jobs (see `changes`); the docs checks always run.
+on:
+  workflow_dispatch:
+  push:
+    branches: [staging]
+
+concurrency:
+  # Never cancel a running pipeline: a newer push waits and replaces any older waiting one.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
+
+jobs:
+  # Decides whether code jobs run. A push is docs-only when every file changed since the last
+  # successful CI run on staging is a Markdown file under the documentation paths.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - name: Classify the push
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=true
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=staging&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty' || true)
+            if [[ -n "$base" ]] && git fetch --no-tags --depth=1 origin "$base" 2>/dev/null; then
+              if ! git diff --name-only "$base" HEAD | grep -Eqv '^(docs/(agents/|contracts/|development/|usage/)?)?[^/]+\.md$'; then
+                code=false
+              fi
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  # The repository tools, built once. A cache keyed on their sources makes unchanged pushes free.
+  tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Restore the built tools
+        id: built
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .ci-tools
+          key: ci-tools-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml', 'tools/**', 'libs/**') }}
+      - uses: ./.github/actions/setup
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          rust: 'true'
+          tools: 'false'
+          cache: dev
+      - name: Build the tools
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          cargo build --locked -p stilra-dev --bin stilra-dev
+          mkdir -p .ci-tools
+          install -m 0755 .target/debug/stilra-dev .ci-tools/stilra-dev
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tools
+          path: .ci-tools
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+
+  # Documentation and agent-context rules; always run, on the prebuilt tools only.
+  docs:
+    needs: tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # check-docs-sync needs the merge-base with origin/main.
+      STILRA_BASE_SHA: origin/main
+      RUFF_CACHE_DIR: .target/ruff_cache
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install pinned ruff
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/ruff.tar.gz" \
+            https://github.com/astral-sh/ruff/releases/download/0.16.9/ruff-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' 1bfbb819b5d4f9af501748862276b60e412d336034d99387691a4d4bce7a6f13 "$RUNNER_TEMP/ruff.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/ruff.tar.gz" -C "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP/ruff-x86_64-unknown-linux-gnu" >> "$GITHUB_PATH"
+      - name: Check documentation, agent context and Python
+        shell: python3 tools/scripts/dev/run --tee ci-docs -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          "$STILRA_DEV_BIN" check-audited-hashes
+          "$STILRA_DEV_BIN" lint docs
+          "$STILRA_DEV_BIN" check-docs
+          "$STILRA_DEV_BIN" check-agent-context
+          "$STILRA_DEV_BIN" check-docs-sync --base "$STILRA_BASE_SHA"
+          "$STILRA_DEV_BIN" check-python
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: docs
+
+  # Repository policy that needs no build: formatting, lines, guards, quality, dependencies.
+  policy:
+    needs: [changes, tools]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      STILRA_BASE_SHA: origin/main
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+      - name: Check formatting and repository policy
+        shell: python3 tools/scripts/dev/run --tee ci-policy -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          cargo fmt --all -- --check
+          "$STILRA_DEV_BIN" check-lines
+          "$STILRA_DEV_BIN" check-guards
+          "$STILRA_DEV_BIN" check-vclock
+          "$STILRA_DEV_BIN" check-deps
+          "$STILRA_DEV_BIN" check-crates
+          "$STILRA_DEV_BIN" check-quality
+      - name: Crate size report (non-blocking)
+        continue-on-error: true
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base-tree" "$STILRA_BASE_SHA"
+          "$STILRA_DEV_BIN" crate-line-report "$STILRA_DEV_BIN" "$RUNNER_TEMP/base-tree"
+      - name: Actions cache usage report (non-blocking)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$STILRA_DEV_BIN" actions-cache-report
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: policy
+
+  # Dev-profile test binaries, built once for the plain-runner test jobs and cached for the next push.
+  dev-build:
+    needs: [changes, tools]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+          cache: dev
+          save: 'true'
+      - name: Build every dev-profile test target
+        shell: python3 tools/scripts/dev/run --tee ci-build-dev -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          cargo test --locked --no-run \
+            -p stilra-dev -p stilra-tool-common -p stilra-login -p stilra-bench -p stilra-profile \
+            -p stilra-trace -p stilra-microbench \
+            -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons -p stilra-image \
+            -p stilra-network -p stilra-samba-admin -p files-ops -p stilra-files -p stilra-seek \
+            -p stilra-screenshot-editor -p stilra-task-manager -p stilra-ui -p wm-portal-picker \
+            -p stilra-lock -p stilra-panel -p stilra-notifications-daemon -p stilra-polkit-agent \
+            -p stilra-greeter -p stilra-polkit -p stilra-mpris -p stilra-bluetooth -p panel-system \
+            -p stilra-wm -p stilra-portal -p wm-core -p wm-input -p wm-output -p wm-capture -p wm-kms \
+            -p wm-xwayland -p wm-effects -p wm-session -p stilra-input -p stilra-scale \
+            --features stilra-app/ui,stilra-app/audio,stilra-network/secret-agent,stilra-image/thumbnail-cache
+          cargo build --locked -p stilra-bench --bins
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: dev-build
+
+  # Every lint, one run per feature set: tools and desktop on the dev profile, the compositor on flow.
+  lint:
+    needs: [changes, tools]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+          cache: lint
+          save: 'true'
+      - name: Clippy tools and desktop packages
+        shell: python3 tools/scripts/dev/run --tee ci-clippy-dev -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          cargo check --locked -p stilra-files -p files-core -p files-ops -p stilra-samba-admin -p stilra-greeter \
+            -p stilra-image-viewer -p stilra-seek -p stilra-lock -p stilra-notifications-daemon \
+            -p stilra-ui -p wm-portal-picker -p stilra-osd -p stilra-panel -p panel-media -p panel-system -p stilra-polkit \
+            -p stilra-screenshot-editor -p stilra-screenshot -p stilra-task-manager
+          cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
+            -p stilra-trace -p stilra-microbench \
+            -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
+            -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
+            -p stilra-bluetooth -p files-ops -p stilra-samba-admin -p stilra-files -p stilra-seek \
+            -p stilra-polkit -p stilra-greeter -p stilra-image-viewer -p panel-system -p stilra-panel \
+            -p stilra-screenshot-editor -p stilra-task-manager \
+            -p stilra-lock -p stilra-notifications-daemon -p wm-portal-picker -p stilra-ui \
+            --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
+      - name: Clippy the compositor
+        shell: python3 tools/scripts/dev/run --tee ci-clippy-wm -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          cargo clippy --locked --profile flow --no-deps \
+            -p stilra-wm -p stilra-portal -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
+            -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
+            --all-targets -- -D warnings
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: lint
+
+  # Tool crates outside the repository tool: benches, profiling, tracing.
+  tool-tests:
+    needs: dev-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+          cache: dev
+      - name: Test benches and profiling tools
+        shell: python3 tools/scripts/dev/run --tee ci-tool-tests -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          # The collector tests run the stilra-bench helper binaries from the target directory.
+          cargo build --locked -p stilra-bench --bins
+          cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress:: micro::
+          cargo test --locked -p stilra-bench --bin stilra-bench collector::
+          cargo test --locked -p stilra-bench --test stress_ref
+          cargo test --locked -p stilra-profile -p stilra-trace -p stilra-microbench
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: tool-tests
+
+  de-tests:
+    needs: dev-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+          apt: dbus fonts-noto-core fonts-noto-mono
+          cache: dev
+      - name: Check the smoke runner and package scope
+        shell: python3 tools/scripts/dev/run --tee ci-check-desktop-tooling -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          cargo test --locked -p stilra-dev --bin stilra-dev de_smoke::
+          cargo test --locked -p stilra-dev --bin stilra-dev package_scope
+      - name: Verify process, transfer and asset owners
+        shell: python3 tools/scripts/dev/run --tee ci-verify-process-transfer-and-asset-owners -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          cargo test --locked -p stilra-sys --lib -- process_output:: fs::
+          cargo test --locked -p stilra-os --lib file_tree::tests::
+          cargo test --locked -p stilra-wlclient --lib
+          cargo test --locked -p stilra-app --features ui,audio --lib timed_overlay::
+          cargo test --locked -p stilra-icons --lib
+          cargo test --locked -p stilra-image --features thumbnail-cache --lib thumbnail::disk::tests
+      - name: Verify desktop workflow recovery
+        shell: python3 tools/scripts/dev/run --tee ci-verify-desktop-workflow-recovery -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          cargo test --locked -p stilra-samba-admin
+          cargo test --locked -p files-ops --lib -- fileops:: archiver::
+          cargo test --locked -p stilra-files --bin stilra-files -- \
+            app::navigation::metadata::tests app::picker::tests app::pathbar::tests
+          cargo test --locked -p stilra-seek --bin stilra-seek model::tests
+          cargo test --locked -p stilra-screenshot-editor --lib
+          cargo test --locked -p stilra-task-manager --bin stilra-task-manager -- \
+            actions::tests:: runtime::control::tests:: runtime::authorize::tests::
+      - name: Verify scrolling, reply focus and lock clock updates
+        shell: python3 tools/scripts/dev/run --tee ci-verify-scrolling-and-focus -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          cargo test --locked -p stilra-ui --lib -- scroll::thumb widgets::scroll_window widgets::notification
+          cargo test --locked -p wm-portal-picker --lib pointer::tests::
+          cargo test --locked -p stilra-lock --bin stilra-lock clock_damage_tracks_displayed_minutes
+          cargo test --locked -p stilra-panel --bin stilra-panel -- history::tests stationary_pointer
+          cargo test --locked -p stilra-task-manager --bin stilra-task-manager -- both_partial_rows tests::graphs::scroll
+          cargo test --locked -p stilra-notifications-daemon --bin stilra-notify -- reply:: tab_visits
+      - name: Verify authentication and panel services
+        shell: python3 tools/scripts/dev/run --tee ci-verify-authentication-and-panel-services -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          command -v dbus-daemon
+          cargo test --locked -p stilra-polkit-agent --lib registration:: -- --nocapture
+          cargo test --locked -p stilra-network --features secret-agent --lib secret_agent::
+          cargo test --locked -p stilra-greeter --bin stilra-greeter auth::
+          cargo test --locked -p stilra-polkit --bin stilra-polkit keyring::service::tests:: \
+            -- --nocapture 2>&1 | tee "$RUNNER_TEMP/keyring-tests.log"
+          if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/keyring-tests.log"; then exit 1; fi
+          cargo test --locked -p stilra-mpris --lib
+          cargo test --locked -p stilra-bluetooth --lib
+          cargo test --locked -p panel-system --lib
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: de-tests
+
+  # The flow-profile workspace and the launcher, built once inside the Nix devshell. Every flow job
+  # restores this target instead of compiling.
+  flow-build:
+    needs: [changes, tools]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ND: nix develop .#ci --no-write-lock-file -c
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          cache: flow
+          save: 'true'
+      - name: Build the flow workspace
+        shell: python3 tools/scripts/dev/run --tee ci-build-flow -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -euo pipefail -c '
+            cargo fetch --locked
+            cargo flow-test --locked --workspace --no-run
+            cargo flow-build --locked --workspace --bins --examples
+            cargo build --locked --profile flow -p stilra-bench --bins
+            cargo dev-build --locked -p stilra-launch
+          '
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: flow-build
+
+  desktop-files:
+    needs: flow-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ND: nix develop .#ci --no-write-lock-file -c
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          cache: flow
+      - name: Exercise shared memory
+        shell: python3 tools/scripts/dev/run --tee ci-exercise-shared-memory -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND cargo flow-test --locked -p stilra-wm --lib | tee "$RUNNER_TEMP/shm.log"
+          grep -F 'quiet_pools_are_unmapped_one_sweep_after_their_last_read ... ok' "$RUNNER_TEMP/shm.log"
+      - name: Verify native Files network browsing
+        shell: python3 tools/scripts/dev/run --tee ci-verify-native-files-network-browsing -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -eu -c '
+            cargo test --locked --profile flow -p files-ops network::
+            cargo test --locked --profile flow -p files-ops gvfs::
+            cargo test --locked --profile flow -p stilra-files --bin stilra-files app::network::
+          '
+      - name: Drive Files in the private Vulkan compositor
+        shell: python3 tools/scripts/dev/run --tee ci-drive-files-in-the-private-vulkan-compositor -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            # Match the sandbox font root inside the private test environment.
+            test -d "$JOURNEY_FONTS"
+            export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            cargo flow-test --locked -p stilra-files --test journey_viewer viewer_slide -- --exact
+          ' | tee "$RUNNER_TEMP/viewer.log"
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 1
+      - name: Compress an encrypted archive with the trusted bsdtar
+        shell: python3 tools/scripts/dev/run --tee ci-compress-encrypted -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            test -d "$JOURNEY_FONTS"
+            export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            cargo flow-test --locked -p stilra-files --test journey_compress compress_encrypted -- --exact --nocapture 2>&1
+          ' | tee "$RUNNER_TEMP/compress.log"
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/compress.log")" = 1
+          if grep -F 'journey-skip' "$RUNNER_TEMP/compress.log"; then exit 1; fi
+      - name: Drive the Files Network dialog
+        shell: python3 tools/scripts/dev/run --tee ci-drive-the-files-network-dialog -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            test -d "$JOURNEY_FONTS"
+            export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            cargo flow-test --locked -p stilra-files --test journey_network network_dialog -- --exact
+          ' | tee "$RUNNER_TEMP/files-network.log"
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/files-network.log")" = 1
+      - name: Keep Files Network screenshots
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: files-network-ui
+          if-no-files-found: ignore
+          include-hidden-files: true
+          path: .target/**/journey-shots/network_dialog/*.png
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: desktop-files
+
+  desktop-gpu:
+    needs: flow-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ND: nix develop .#ci --no-write-lock-file -c
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          cache: flow
+      - name: Prepare the native DMA-BUF capture device
+        shell: python3 tools/scripts/dev/run --tee ci-prepare-native-dmabuf -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          if [[ ! -c /dev/udmabuf ]] && ! sudo modprobe udmabuf; then
+            echo "Native capture needs /dev/udmabuf; its kernel module could not be loaded." >&2
+            exit 1
+          fi
+          if [[ ! -c /dev/udmabuf ]]; then
+            echo "The udmabuf module did not create /dev/udmabuf." >&2
+            exit 1
+          fi
+          sudo chown "$(id -u):$(id -g)" /dev/udmabuf
+          sudo chmod 0600 /dev/udmabuf
+          python3 -c 'import os; os.close(os.open("/dev/udmabuf", os.O_RDWR | os.O_CLOEXEC)); print("Native capture can open /dev/udmabuf for reading and writing")'
+      - name: Verify live and retired Vulkan memory accounting
+        shell: python3 tools/scripts/dev/run --tee ci-verify-live-and-retired-vulkan-memory-accounting -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            export VK_LOADER_LAYERS_DISABLE="*"
+            cargo flow-test --locked -p stilra-sys-vulkan --lib \
+              vk::effect_pool::tests::memory_breakdown_keeps_retired_cache_allocations_without_reaping \
+              -- --exact --nocapture
+          ' 2>&1 | tee "$RUNNER_TEMP/memory-owners.log"
+          if grep -F 'skipped:' "$RUNNER_TEMP/memory-owners.log"; then exit 1; fi
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/memory-owners.log")" = 1
+      - name: Verify cached blur propagation pixels
+        shell: python3 tools/scripts/dev/run --tee ci-verify-cached-blur-propagation-pixels -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            export VK_LOADER_LAYERS_DISABLE="*"
+            cargo test --locked --profile flow -p wm-effects --lib
+            cargo test --locked --profile flow -p stilra-wm --lib \
+              render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering \
+              -- --exact --nocapture --test-threads=1
+          ' 2>&1 | tee "$RUNNER_TEMP/wm-propagation.log"
+          if grep -F 'skipped:' "$RUNNER_TEMP/wm-propagation.log"; then exit 1; fi
+          grep -F 'test render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering ... ok' "$RUNNER_TEMP/wm-propagation.log"
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/wm-propagation.log")" = 1
+      - name: Verify WM copy safety and Vulkan resource reuse
+        shell: python3 tools/scripts/dev/run --tee ci-verify-wm-copy-safety-and-vulkan-resource-reuse -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            export VK_LOADER_LAYERS_DISABLE="*"
+            cargo test --locked --profile flow -p stilra-sys --lib memory:: -- --nocapture
+            cargo test --locked --profile flow -p stilra-wm --lib \
+              state::shm_copy::start::recovery_tests -- --include-ignored --nocapture --test-threads=1
+            cargo test --locked --profile flow -p stilra-wm --lib \
+              render::direct_source::tests -- --nocapture --test-threads=1
+            cargo test --locked --profile flow -p stilra-wm --lib \
+              truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers \
+              -- --nocapture --test-threads=1
+            cargo flow-test --locked -p stilra-sys-vulkan --lib \
+              vk::effect_pool::tests:: -- --nocapture
+            cargo flow-test --locked -p stilra-sys-vulkan --lib \
+              vk::commit_pool::tests:: -- --nocapture
+            cargo flow-test --locked -p stilra-wm --lib \
+              render::gpu::retention::tests -- --nocapture --test-threads=1
+            cargo flow-test --locked -p stilra-wm --lib \
+              state::shm_copy::orphans -- --nocapture --test-threads=1
+            cargo flow-test --locked -p wm-gpu --lib capture::tests -- --nocapture
+            cargo flow-test --locked -p wm-gpu --test readback -- --nocapture
+            cargo flow-test --locked -p stilra-wm --lib \
+              handlers::capture::share::session::tests -- --nocapture --test-threads=1
+            cargo flow-test --locked -p stilra-wm --lib \
+              capture::hdr::tests -- --nocapture --test-threads=1
+            cargo flow-test --locked -p stilra-sys-vulkan --lib \
+              vk::dmabuf_frame::tests -- --nocapture
+            cargo flow-test --locked -p stilra-sys-vulkan \
+              --test vk_blit --test vk_blur --test vk_capture \
+              --test vk_commit_copy --test vk_retention -- --nocapture
+            cargo test --locked --profile flow -p stilra-trace --lib
+            cargo test --locked --profile flow -p stilra-sys-profiling --lib
+            cargo test --locked --profile flow -p stilra-profile resources::
+          ' 2>&1 | tee "$RUNNER_TEMP/wm-resources.log"
+          if grep -F 'skipped:' "$RUNNER_TEMP/wm-resources.log"; then exit 1; fi
+      - name: Verify native capture pixels and completion
+        shell: python3 tools/scripts/dev/run --tee ci-verify-native-capture-pixels-and-completion -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            test -d "$JOURNEY_FONTS"
+            export VK_DRIVER_FILES="${icds[0]}"
+            export VK_LOADER_LAYERS_DISABLE="*"
+            export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+            cargo flow-build --locked -p stilra-wm --example flow-client
+            cargo nextest run --locked --cargo-profile flow \
+              --features stilra-sys/test-switches -p stilra-wm \
+              --test journeys_display \
+              -E "test(~journey_capture_requirements::) | test(~journey_hdr_capture::) | test(~journey_capture_exclude::)" \
+              --no-capture --no-fail-fast
+          ' 2>&1 | tee "$RUNNER_TEMP/wm-capture.log"
+          if grep -F 'gpu skip' "$RUNNER_TEMP/wm-capture.log"; then exit 1; fi
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: desktop-gpu
+
+  # The compositor crates' libraries on the dev profile, plus the Vulkan boundaries on the Nix Mesa.
+  wm-reliability:
+    needs: dev-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUST_TEST_THREADS: '2'
+      VK_LOADER_LAYERS_DISABLE: '*'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+          nix: 'true'
+          apt: libvulkan1 mesa-vulkan-drivers vulkan-tools
+          cache: dev
+      - name: Verify native input, geometry and socket boundaries
+        shell: python3 tools/scripts/dev/run --tee ci-verify-native-input-geometry-and-socket-boundaries -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          vulkaninfo --summary > "$RUNNER_TEMP/wm-vulkan.log" 2>&1
+          {
+            cargo test --locked -p stilra-input --lib
+            cargo test --locked -p stilra-scale
+            cargo test --locked -p stilra-sys --lib socket::tests:: -- --nocapture
+          } 2>&1 | tee "$RUNNER_TEMP/wm-boundaries.log"
+      - name: Verify Vulkan boundaries on the Nix Mesa
+        shell: python3 tools/scripts/dev/run --tee ci-verify-vulkan-boundaries-on-nix-mesa -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          # apt's Mesa lacks VK_KHR_external_semaphore_fd, which the compositor requires. Place
+          # the Nix Mesa where a NixOS host has its driver, the first system ICD directory, so
+          # the loader-free open is exercised for real (no VK_DRIVER_FILES override).
+          nix develop .#ci --no-write-lock-file -c bash -euo pipefail -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            sudo mkdir -p /run/opengl-driver/share/vulkan
+            sudo ln -sfn "$WM_APPS_MESA/share/vulkan/icd.d" /run/opengl-driver/share/vulkan/icd.d
+            cargo test --locked -p stilra-sys-vulkan --lib -- --nocapture
+          ' 2>&1 | tee -a "$RUNNER_TEMP/wm-boundaries.log"
+      - name: Verify compositor and component state transitions
+        shell: python3 tools/scripts/dev/run --tee ci-verify-compositor-and-component-state-transitions -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          cargo test --locked --no-fail-fast --lib \
+            -p stilra-wm -p stilra-portal -p wm-core -p wm-input -p wm-output \
+            -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session \
+            -- --nocapture 2>&1 | tee "$RUNNER_TEMP/wm-reliability.log"
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: wm-reliability
+
+  wm-pixels:
+    needs: flow-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ND: nix develop .#ci --no-write-lock-file -c
+      VK_LOADER_LAYERS_DISABLE: '*'
+      LP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          cache: flow
+      - name: Compare exact WM frames in two processes
+        shell: python3 tools/scripts/dev/run --tee ci-compare-wm-pixels -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/wm-pixels"
+          $ND bash -euo pipefail -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test "${#icds[@]}" = 1
+            test -r "${icds[0]}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            {
+              git rev-parse HEAD
+              rustc -Vv
+              echo "$VK_DRIVER_FILES"
+              sha256sum flake.lock Cargo.lock "$VK_DRIVER_FILES"
+            } > "$RUNNER_TEMP/wm-pixels/environment.txt"
+            "$STILRA_DEV_BIN" wm-pixels "$RUNNER_TEMP/wm-pixels/comparisons"
+          '
+      - name: Keep reference frames, actual frames, masks and reports
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wm-pixels-${{ github.sha }}
+          path: ${{ runner.temp }}/wm-pixels/
+          if-no-files-found: ignore
+      - name: Verify the compositor and comparison helper on a native kernel
+        shell: python3 tools/scripts/dev/run --tee ci-verify-wm-library -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          # One process per test: a crashing Vulkan test is named and cannot take the others down.
+          $ND bash -euo pipefail -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            export VK_DRIVER_FILES="${icds[0]}"
+            cargo nextest run --locked --cargo-profile flow --features stilra-sys/test-switches \
+              -p stilra-wm --lib -j 2 --no-fail-fast
+          '
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: wm-pixels
+
+  portal-settings:
+    needs: flow-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ND: nix develop .#ci --no-write-lock-file -c
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          cache: flow
+      - name: Verify font settings response
+        shell: python3 tools/scripts/dev/run --tee ci-verify-font-settings-response -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND cargo flow-test --locked -p stilra-portal --lib \
+            portal::settings::tests::gtk_read_all_includes_font_defaults -- --exact --nocapture \
+            2>&1 | tee "$RUNNER_TEMP/portal-settings-unit.log"
+          if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/portal-settings-unit.log"; then exit 1; fi
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/portal-settings-unit.log")" = 1
+      - name: Exercise portal settings over the private session bus
+        shell: python3 tools/scripts/dev/run --tee ci-exercise-portal-settings-over-the-private-session-bus -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -euo pipefail -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            test -d "$JOURNEY_FONTS"
+            export VK_DRIVER_FILES="${icds[0]}"
+            export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+            cargo flow-test --locked -p stilra-portal --test journey_portal \
+              portal_settings -- --exact --nocapture
+          ' 2>&1 | tee "$RUNNER_TEMP/portal-settings-journey.log"
+          if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/portal-settings-journey.log"; then exit 1; fi
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/portal-settings-journey.log")" = 1
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: portal-settings
+
+  de-journeys:
+    name: de-journeys (${{ matrix.shard }})
+    needs: flow-build
+    strategy:
+      fail-fast: false
+      matrix:
+        # Shard 2 also runs the boot library and sandbox lifecycle checks.
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ND: nix develop .#ci --no-write-lock-file -c
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          apt: bubblewrap apparmor apparmor-profiles
+          nix: 'true'
+          cache: flow
+      - name: Enable the packaged Bubblewrap sandbox
+        run: |
+          sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
+            /etc/apparmor.d/bwrap-userns-restrict
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+      - name: Exercise desktop interactions in the private compositor
+        env:
+          SHARD: ${{ matrix.shard }}
+        shell: python3 tools/scripts/dev/run --tee ci-exercise-desktop-interactions-in-the-private-compositor -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -euo pipefail <<'SH'
+          host_tools="${RUNNER_TEMP:?}/de-host-tools"
+          mkdir -p "$host_tools"
+          ln -s /usr/bin/bwrap "$host_tools/bwrap"
+          export PATH="$host_tools:$PATH"
+          test "$(readlink -f "$(command -v bwrap)")" = /usr/bin/bwrap
+          "$STILRA_DEV_BIN" package-scope
+          cargo fetch --locked
+          # One checkout per job. Keep its launcher outside the sandbox-writable target
+          # so subsequent cases can safely reuse it without repeating Cargo validation.
+          export STILRA_LAUNCH_BIN="$host_tools/stilra-launch"
+          install -m 0555 .target/debug/stilra-launch "$STILRA_LAUNCH_BIN"
+          for tool in bwrap dbus-daemon mold-linker; do
+            command -v "$tool" >/dev/null
+          done
+          icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+          test -r "${icds[0]}"
+          test -d "$JOURNEY_FONTS"
+          export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+          logs="${RUNNER_TEMP:?}/de-journeys"
+          mkdir -p "$logs"
+
+          if [[ "$SHARD" == 2/* ]]; then
+            cargo flow-test --locked -p stilra-journey-boot --lib
+            cargo flow-build --locked -p stilra-journey-boot --example sandbox_lifecycle
+            .target/flow/examples/sandbox_lifecycle check "$logs/sandbox-lifecycle" \
+              2>&1 | tee "$logs/sandbox-lifecycle.log"
+          fi
+
+          "$STILRA_DEV_BIN" de-smoke --shard "$SHARD" --logs "$logs"
+          SH
+      - name: Keep desktop journey evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: de-journey-evidence-${{ strategy.job-index }}
+          if-no-files-found: ignore
+          include-hidden-files: true
+          path: |
+            ${{ runner.temp }}/de-journeys/*.log
+            ${{ runner.temp }}/de-journeys/sandbox-lifecycle/**
+            .target/journey-shots/**
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: de-journeys-${{ strategy.job-index }}
+
+  # Flow-profile package and tooling suites that need Nix: bench, profile, VM test and tool tests.
+  packages:
+    needs: flow-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ND: nix develop .#ci --no-write-lock-file -c
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          cache: flow
+      - name: Verify isolated Nix component sources
+        shell: python3 tools/scripts/dev/run --tee ci-verify-isolated-nix-component-sources -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/nix-walk"
+          $ND "$STILRA_DEV_BIN" package-source --identity-report "$RUNNER_TEMP/nix-walk/identities.json"
+      - name: Verify memory profiling contracts
+        shell: python3 tools/scripts/dev/run --tee ci-verify-memory-profiling-contracts -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -eu -c '
+            cargo test --locked --profile flow -p stilra-vmtest
+            # The collector tests run the stilra-bench helper binaries from the target directory.
+            cargo build --locked --profile flow -p stilra-bench --bins
+            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench -- \
+              proc:: stress::memory:: stress::profile_control::
+            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench collector::
+            cargo test --locked --profile flow -p stilra-profile -- --test-threads=1
+            cargo test --locked --profile flow -p wm-session report::export::tests
+          '
+      - name: Test the repository tools
+        shell: python3 tools/scripts/dev/run --tee ci-test-repository-tools -- bash --noprofile --norc -euo pipefail {0}
+        run: $ND cargo test --locked -p stilra-dev -p stilra-tool-common -p stilra-login
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: packages
+
+  nixchecks:
+    needs: [changes, tools]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+      - name: Evaluate the locked flake
+        shell: python3 tools/scripts/dev/run --tee ci-evaluate-locked-flake -- bash --noprofile --norc -euo pipefail {0}
+        run: nix flake check --no-build --no-write-lock-file
+      - name: Build locked package and module checks
+        shell: python3 tools/scripts/dev/run --tee ci-build-locked-package-and-module-checks -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          nix build --no-link --no-write-lock-file --print-build-logs \
+            .#checks.x86_64-linux.{config,files-archiver,greeter-module}
+      - name: Check advisories
+        shell: python3 tools/scripts/dev/run --tee ci-check-advisories -- bash --noprofile --norc -euo pipefail {0}
+        run: nix develop .#ci --no-write-lock-file -c "$STILRA_DEV_BIN" check-advisories
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: nixchecks
+
+  # Slow tier: the session closure is built in four parallel shards, then run once in a NixOS VM.
+  components:
+    needs: [changes, tools]
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [a, b, c, d]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+      # The dependency layer: components saved by earlier pushes with the same lock files are
+      # imported first, so Nix finds the third-party artifacts instead of building them.
+      - name: Restore the Nix dependency layer
+        id: layer
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/components
+          key: nix-layer-${{ matrix.shard }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'nix/**') }}
+      - name: Import the dependency layer
+        if: steps.layer.outputs.cache-hit == 'true'
+        run: tools/scripts/dev/stilra-dev session-store restore "$RUNNER_TEMP/components"
+      - name: Record store baseline
+        shell: python3 tools/scripts/dev/run --tee ci-record-store-baseline -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          rm -rf "$RUNNER_TEMP/components"
+          tools/scripts/dev/stilra-dev session-store baseline
+      - name: Build session components
+        shell: python3 tools/scripts/dev/run --tee ci-build-session-components -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          nix build --no-link --no-write-lock-file --print-build-logs \
+            .#checks.x86_64-linux.vmtest-components-${{ matrix.shard }}
+      - name: Export session components
+        shell: python3 tools/scripts/dev/run --tee ci-export-session-components -- bash --noprofile --norc -euo pipefail {0}
+        run: tools/scripts/dev/stilra-dev session-store save "$RUNNER_TEMP/components"
+      - name: Save session components
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: session-components-${{ matrix.shard }}
+          path: ${{ runner.temp }}/components
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: components-${{ matrix.shard }}
+
+  session:
+    needs: components
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+      # The four shard downloads run together while the session cache identity is prepared.
+      - name: Fetch session components
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          pattern: session-components-*
+          path: ${{ runner.temp }}/components
+      - name: Prepare session cache identity
+        id: session-cache-key
+        shell: python3 tools/scripts/dev/run --tee ci-prepare-session-cache -- bash --noprofile --norc -euo pipefail {0}
+        run: tools/scripts/dev/stilra-dev session-cache prepare
+      - name: Import session components
+        shell: python3 tools/scripts/dev/run --tee ci-import-session-components -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          for shard in a b c d; do
+            tools/scripts/dev/stilra-dev session-store restore "$RUNNER_TEMP/components/session-components-$shard"
+          done
+      - name: Validate session store before building
+        shell: python3 tools/scripts/dev/run --tee ci-validate-session-store -- bash --noprofile --norc -euo pipefail {0}
+        run: tools/scripts/dev/stilra-dev session-cache validate
+      - name: Build session driver
+        shell: python3 tools/scripts/dev/run --tee ci-build-session-driver -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          nix build --out-link "$RUNNER_TEMP/stilra-session-driver" \
+            --no-write-lock-file --print-build-logs .#checks.x86_64-linux.session.driver
+      - name: Retain and verify the session driver closure
+        shell: python3 tools/scripts/dev/run --tee ci-retain-session-closure -- bash --noprofile --norc -euo pipefail {0}
+        run: tools/scripts/dev/stilra-dev session-cache retain
+      - name: Enable KVM for full VM coverage
+        shell: python3 tools/scripts/dev/run --tee ci-enable-kvm-for-full-vm-coverage -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if ! command -v setfacl >/dev/null; then
+              sudo find /etc/apt/sources.list.d -mindepth 1 -maxdepth 1 -type f ! -name ubuntu.sources -delete
+              sudo apt-get update
+              sudo apt-get install -y acl
+            fi
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+      - name: Run full NixOS session with KVM
+        shell: python3 tools/scripts/dev/run --tee ci-run-full-nixos-session-with-kvm -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          driver=$(readlink -f "$RUNNER_TEMP/stilra-session-driver")
+          XDG_RUNTIME_DIR="$RUNNER_TEMP/session-driver"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          export XDG_RUNTIME_DIR
+          "$driver/bin/nixos-test-driver" -o "$XDG_RUNTIME_DIR" 2>&1 | tee "$RUNNER_TEMP/session.log"
+          if grep -F 'vm-test REDUCED' "$RUNNER_TEMP/session.log"; then
+            exit 1
+          fi
+      - name: Explain session runtime references
+        shell: python3 tools/scripts/dev/run --tee ci-explain-session-references -- bash --noprofile --norc -euo pipefail {0}
+        run: tools/scripts/dev/stilra-dev session-cache references
+      - name: Keep session evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: session-evidence
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/session.log
+            ${{ runner.temp }}/session-driver/shared-xchg/guest/*.log
+            ${{ runner.temp }}/session-driver/shared-xchg/guest/*.json
+            ${{ runner.temp }}/session-cache.json
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: session
+
+  advisories:
+    needs: [changes, tools]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+      - name: Install pinned cargo-deny
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/deny.tar.gz" \
+            https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+          printf '%s  %s\n' f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c "$RUNNER_TEMP/deny.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/stilra-tools"
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP/stilra-tools" --strip-components=1 cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny
+          printf '%s\n' "$RUNNER_TEMP/stilra-tools" >> "$GITHUB_PATH"
+      - name: Advisories, licenses and bans
+        run: |
+          "$STILRA_DEV_BIN" advisories --json "$RUNNER_TEMP/deny.json"
+      - name: Keep findings
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: harden-advisories
+          path: ${{ runner.temp }}/deny.json
+          if-no-files-found: ignore
+
+  # Six short fuzz runs in one job, one after the other, so the job pays setup once.
+  fuzz:
+    needs: [changes, tools]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+      - name: Restore cargo-fuzz
+        id: cargo-fuzz
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-0.13.2-${{ runner.os }}
+      - name: Install cargo-fuzz
+        if: steps.cargo-fuzz.outputs.cache-hit != 'true'
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+      - name: Fuzz every target for 20 seconds
+        run: |
+          status=0
+          for target in dbus_message pipewire_frame wm_config config_theme image_decode desktop_metadata; do
+            echo "::group::fuzz $target"
+            "$STILRA_DEV_BIN" fuzz "$target" --time 20 || { echo "::error::fuzz $target failed"; status=1; }
+            echo "::endgroup::"
+          done
+          exit "$status"
+      - name: Keep crashes
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: harden-crashes
+          path: .target/harden/fuzz/*/crashes
+          if-no-files-found: ignore
+
+  # The one required check. promote-staging merges staging to main when this job succeeded.
+  ci:
+    if: always()
+    needs:
+      - changes
+      - tools
+      - docs
+      - policy
+      - dev-build
+      - lint
+      - tool-tests
+      - de-tests
+      - flow-build
+      - desktop-files
+      - desktop-gpu
+      - wm-reliability
+      - wm-pixels
+      - portal-settings
+      - de-journeys
+      - packages
+      - nixchecks
+      - components
+      - session
+      - advisories
+      - fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require every job to succeed or be skipped for a docs-only push
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e '[.[] | .result] | any(. != "success" and . != "skipped")' >/dev/null; then
+            exit 1
+          fi
+          # Skipped is only valid when the push changed no code.
+          if [[ "${{ needs.changes.outputs.code }}" == true ]] \
+            && echo "$RESULTS" | jq -e '[.[] | .result] | any(. == "skipped")' >/dev/null; then
+            echo "A job was skipped on a code push." >&2
+            exit 1
+          fi
+      - name: Combine command costs
+        if: always()
+        uses: actions/upload-artifact/merge@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: command-costs
+          pattern: costs-*
+          delete-merged: true
+          retention-days: 14

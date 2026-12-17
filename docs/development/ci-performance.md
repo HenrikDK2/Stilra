@@ -6,13 +6,16 @@ distinguish cold and warm runs.
 
 Native CI uses `nix develop .#ci` for build tools and private fixtures.
 The default shell adds browsers, terminals, nested compositors and profilers.
-Staging jobs target ten minutes: Agent VM splits desktop, packages,
-tooling, nixchecks, and a session pipeline; DE journeys shard four ways (`de-smoke --shard I/N`) compiling once per job.
+One workflow, `ci.yml`, has a needs-graph; the critical path targets eight minutes and a docs-only push three.
+`tools` builds `stilra-dev` once (cached on its sources) and every job downloads it as `STILRA_DEV_BIN`.
+`dev-build`, `lint` and `flow-build` compile once and save `.target`; test jobs restore it and
+`stilra-dev stamp-sources` marks files unchanged since the cached build as old, so Cargo
+rebuilds only changed crates. DE journeys shard four ways (`de-smoke --shard I/N`) without compiling.
 The session pipeline builds the component closure in four parallel `components` shards
 (flake checks `vmtest-components-a` to `-d`, which must cover every stilra component of the
-driver), ships each as a `file://` NAR (`session-store`) cached under the commit, and the
-`session` job imports them, builds the small driver and runs the KVM session.
-Selected steps use mold; profiles, features, filters stay. Session tests await Polkit prompt readiness before typing.
+driver), ships each as a `file://` NAR (`session-store`), and the
+`session` job downloads all four together, builds the small driver and runs the KVM session.
+Jobs use all runner cores. Selected steps use mold; profiles, features, filters stay.
 
 ## Command measurements
 
@@ -21,21 +24,18 @@ It preserves `.target/logs/timings.tsv` and appends
 `command-metrics.jsonl` with wall time, child CPU time, largest child RSS, CPU
 availability and the Actions revision.
 
-`stilra-dev ci-summary` renders measurements; agent-policy adds non-blocking crate and cache reports.
-The `command-costs-*` artifacts preserve measurements and logs, including failures,
-Cargo compilation durations, test counts, ignores, skips and Nix build output.
+`stilra-dev ci-summary` renders measurements; the `policy` job adds non-blocking crate and cache reports.
+The `ci` job merges per-job measurements into one `command-costs` artifact; logs upload only on failure.
+They cover compilation durations, test counts, ignores and skips.
 
 Launcher fixtures record group/call wall times (null when unavailable), Cargo
-operation counts and Cargo timings. Source proofs retain identities and timings.
-Sharing directory listings preserved outputs without reliable speedup.
+operation counts and Cargo timings.
 
 Session reports include bounded runtime-reference fragments. Incomplete collection
 emits a warning and cannot establish a dependency's file-level cause.
 
-Largest child RSS is not simultaneous aggregate memory. Nested and concurrent phases overlap;
-do not sum their wall or child CPU times. Obtain queue time, execution time and
-aggregate runner minutes from Actions job metadata. Compilation time reported by
-Cargo includes coordination and linking; it is not pure compiler CPU time.
+Largest child RSS is not simultaneous aggregate memory. Do not sum overlapping wall or CPU times.
+Obtain queue time and runner minutes from Actions job metadata.
 
 ## Acceptance
 
@@ -46,6 +46,5 @@ access and interrupted preparation before accepting reuse.
 
 Keep shipping and test configurations distinct. Independent default-feature
 checks catch dependencies hidden by feature unification.
-Cargo honors `CARGO_BUILD_JOBS` or configured jobs.
-Retain required workloads and visible-result assertions. Cancellation stays within
-each workflow and ref; cancelled runs do not establish successful checks.
+Retain required workloads and visible-result assertions. A running pipeline is never
+cancelled; cancelled runs do not establish successful checks.

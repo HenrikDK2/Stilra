@@ -13,7 +13,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | Block until file or pattern |
 | `just wait [--max-minutes N] [--until-file PATH]` | Foreground wait, max 10 min, for a staging/dev CI run change, origin move or file |
 | `just smoke-de` | Desktop smoke journeys (`stilra-dev de-smoke`) |
-| `just affected [PATH...]` | Test picker for diffs or paths |
+| `just affected [PATH...]` | Test picker; same selector as `test-crates --changed` |
 | `just opt lint` | Expire `opt!` switches |
 | `just verdict` | Affected code (CI) |
 | `just check-docs` | Docs, context, caps; pages 400, workflows 800; technique registry (`tools/perf/techniques.toml`) |
@@ -34,14 +34,14 @@ Logs `.target/logs/`, `tool ci-summary`. See [CI sharding](ci-performance.md), [
 
 [Testing](testing.md) covers journeys, hardware.
 
-Agent VM tests Files addresses, discovery, mounts; session shards pass as run artifacts. Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
-Network journeys capture breadcrumbs, errors, cancellation. DE reliability covers desktop changes Polkit, panel history,
+CI tests Files addresses, discovery, mounts; session shards pass as run artifacts. Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
+Network journeys capture breadcrumbs, errors, cancellation. The desktop jobs cover Polkit, panel history,
 1×/2× notifications with `fonts-noto-core` and `fonts-noto-mono`. See [CI triggers](README.md#ci-verification).
 
 ## Documentation
 
 [Documentation checks](documentation.md#update-and-review) include uncommitted changes.
-[Agent policy](../../.github/workflows/agent-policy.yml) uses pinned `just`.
+The [CI setup action](../../.github/actions/setup/action.yml) installs pinned `just`.
 Claude hooks and cloud scripts are `stilra-dev` commands. [Context](context.md) selects guidance.
 
 ## Build profile

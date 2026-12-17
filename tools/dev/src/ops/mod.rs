@@ -39,6 +39,7 @@ mod hook_bash_rules;
 #[cfg(test)]
 mod hook_bash_tests;
 mod hook_io;
+mod hook_pre;
 mod hook_raw;
 mod hook_session;
 #[cfg(test)]
@@ -130,6 +131,11 @@ pub const COMMANDS: &[Command] = &[
         name: "hook-token",
         help: "Claude Code token-saving hook (stdin JSON): big reads, rereads, broad greps and agents",
         run: hook_token::run,
+    },
+    Command {
+        name: "hook-pre",
+        help: "Claude Code PreToolUse hook (stdin JSON): hook-bash then hook-token in one process",
+        run: hook_pre::run,
     },
     Command {
         name: "hook-turn",

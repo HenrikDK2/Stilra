@@ -11,7 +11,7 @@ use super::gate_cache::{GateCache, LINT_COMMAND};
 use super::gate_full;
 use super::gate_run::{Cpus, pinned, run_logged};
 use super::gate_summary::{Stage, render};
-use super::scope::{branch_changes, global_change};
+use super::scope::{branch_changes, session_input};
 use super::util::{allowed_cpus, logs_dir, record_timing, target_dir};
 use crate::common::Result;
 use std::collections::BTreeSet;
@@ -39,7 +39,7 @@ type Plan = Vec<(&'static str, Vec<String>)>;
 pub(super) fn journey_needed(changes: &Option<BTreeSet<String>>) -> bool {
     changes.as_ref().is_none_or(|paths| {
         paths.iter().any(|path| {
-            global_change(path) || BOOT_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
+            session_input(path) || BOOT_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
         })
     })
 }
@@ -314,7 +314,7 @@ mod tests {
             "nix/devshell.nix",
             "tools/scripts/dev/sandbox",
             "tools/dev/src/main.rs",
-            ".github/workflows/agent-vm.yml",
+            ".github/workflows/ci.yml",
             "libs/support/json/Cargo.toml",
             "libs/support/json/build.rs",
         ] {

@@ -30,8 +30,8 @@ fn quoted(path: &std::path::Path) -> String {
     Json::Str(path.to_string_lossy().into_owned()).write()
 }
 
-fn read(f: &Fixture, path: &std::path::Path, extra: &str) -> Json {
-    let (cwd, file) = (quoted(&f.dir), quoted(path));
+fn read(case: &Fixture, path: &std::path::Path, extra: &str) -> Json {
+    let (cwd, file) = (quoted(&case.dir), quoted(path));
 
     j(&format!(
         r#"{{"tool_name":"Read","cwd":{cwd},"tool_input":{{"file_path":{file}{extra}}}}}"#
