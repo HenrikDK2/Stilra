@@ -1,5 +1,5 @@
 use crate::motion::MotionPreference;
-use std::{fs, time::Duration};
+use std::{fs, sync::OnceLock, time::Duration};
 
 pub fn enabled() -> bool {
     duration(Duration::from_nanos(1_000_000_000)) != 0
@@ -10,11 +10,26 @@ pub fn duration(base: Duration) -> u64 {
         return 0;
     }
 
+    // opt-switch: owner=lead since=2026-12-17
+    if stilra_sys::opt!("animations-config-cache") {
+        stilra_sys::opt_active!("animations-config-cache");
+        // The sources only change between sessions; the greeter and lock screen restart
+        // per session, so one read per process matches what they saw before.
+        static SOURCES: OnceLock<(String, String)> = OnceLock::new();
+        let (defaults, system) = SOURCES.get_or_init(read_sources);
+        return system_duration(base, defaults, system);
+    }
+
+    let (defaults, system) = read_sources();
+    system_duration(base, &defaults, &system)
+}
+
+fn read_sources() -> (String, String) {
     let system = fs::read_to_string("/etc/stilra/config").unwrap_or_default();
     let defaults = std::env::var_os("STILRA_DEFAULT_CONFIG")
         .and_then(|path| fs::read_to_string(path).ok())
         .unwrap_or_default();
-    system_duration(base, &defaults, &system)
+    (defaults, system)
 }
 
 // Greeter preferences come only from the packaged defaults and system file.

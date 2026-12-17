@@ -588,6 +588,7 @@ dependencies = [
 name = "stilra-app"
 version = "0.1.0"
 dependencies = [
+ "stilra-app",
  "stilra-bluetooth",
  "stilra-config",
  "stilra-dbus",
@@ -596,6 +597,7 @@ dependencies = [
  "stilra-image",
  "stilra-log",
  "stilra-login",
+ "stilra-microbench",
  "stilra-network",
  "stilra-os",
  "stilra-pulse",

@@ -5,6 +5,7 @@
 
 /// Known switch names, one per line (`just opt lint` parses these lines).
 pub const KNOWN: &[&str] = &[
+    "animations-config-cache",
     "dma-release-holds-once",
     "dmabuf-scanout-feedback",
     "dump-kernel-on-worker",

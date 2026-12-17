@@ -28,6 +28,7 @@ stilra-sys-profiling.workspace = true
 wayland-client = "0.31"
 
 [dev-dependencies]
+stilra-app = { workspace = true, features = ["ui"] }
 stilra-dbus = { workspace = true, features = ["test-support"] }
 
 [features]
@@ -40,3 +41,12 @@ audio = ["dep:stilra-pulse"]
 config = ["dep:stilra-config", "stilra-config/watch"]
 dbus = ["dep:stilra-dbus"]
 system-services = ["dbus", "dep:stilra-bluetooth", "dep:stilra-network", "dep:stilra-upower"]
+
+[dev-dependencies.stilra-microbench]
+workspace = true
+features = ["switches"]
+
+[[bench]]
+name = "animations"
+harness = false
+required-features = ["ui"]
