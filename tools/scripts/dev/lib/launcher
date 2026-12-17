@@ -6,11 +6,6 @@ set -euo pipefail
 shopt -s nullglob
 
 root=$1
-key=$(
-  cd "$root"
-  sha256sum tools/scripts/dev/lib/launcher tools/common/src/sha256.rs \
-    tools/launcher/src/*.rs tools/launcher/src/*/*.rs | sha256sum
-)
 if [[ -n ${XDG_CACHE_HOME:-} ]]; then
   cache=$XDG_CACHE_HOME/stilra-launcher
 elif [[ -n ${HOME:-} ]]; then
@@ -19,7 +14,30 @@ else
   echo "launcher: set HOME or XDG_CACHE_HOME for the launcher cache" >&2
   exit 1
 fi
-binary=$cache/${key%% *}
+# Warm path: a stamp per checkout names the last verified binary; no fork unless a source is
+# newer than the stamp (shell builtins only), then the content hash decides.
+stamp=$cache/stamp-${root//[^A-Za-z0-9]/_}
+fresh=
+if [[ -f $stamp ]]; then
+  fresh=1
+  for f in "$root"/tools/scripts/dev/lib/launcher "$root"/tools/common/src/sha256.rs \
+    "$root"/tools/launcher/src/*.rs "$root"/tools/launcher/src/*/*.rs; do
+    [[ $f -nt $stamp ]] && { fresh=; break; }
+  done
+fi
+if [[ -n $fresh ]]; then
+  read -r key <"$stamp"
+  [[ -x $cache/$key ]] || fresh=
+fi
+if [[ -z $fresh ]]; then
+  key=$(
+    cd "$root"
+    sha256sum tools/scripts/dev/lib/launcher tools/common/src/sha256.rs \
+      tools/launcher/src/*.rs tools/launcher/src/*/*.rs | sha256sum
+  )
+  key=${key%% *}
+fi
+binary=$cache/$key
 if [[ ! -x $binary ]]; then
   mkdir -p "$cache"
   (
@@ -32,5 +50,8 @@ if [[ ! -x $binary ]]; then
       mv -f "$temporary" "$binary"
     fi
   ) 9>"$cache/lock"
+fi
+if [[ -z $fresh ]]; then
+  printf '%s\n' "$key" >"$stamp.$$" && mv -f "$stamp.$$" "$stamp"
 fi
 exec "$binary" "$@"

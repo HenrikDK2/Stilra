@@ -6,10 +6,10 @@ dir=${BASH_SOURCE[0]%/*}; root=$dir/../../..
 if [[ -n ${STILRA_DEV_BIN:-} ]]; then
   exec "$STILRA_DEV_BIN" "$@"
 fi
-# Hot path: hooks run on every tool call and never wait on a compile. Exec the built binary
+# Hot path: tools run on every call and never wait on a compile when an older build exists. Exec the built binary
 # directly; when a source is newer, rebuild through the launcher in the background (one at a
 # time) and still run the older build. Only a missing binary falls through to the launcher.
-if [[ ${1:-} == hook-* ]]; then
+if [[ -n ${1:-} ]]; then
   bin=${CARGO_TARGET_DIR:-$root/.target}/debug/stilra-dev
   if [[ -x $bin ]]; then
     if [[ -n $(find "$root/tools/dev/src" "$root/tools/common/src" "$root/tools/dev/Cargo.toml" "$root/Cargo.lock" \
