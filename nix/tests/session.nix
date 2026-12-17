@@ -368,33 +368,53 @@ in pkgs.testers.nixosTest {
             assert device is None or dropped < device, "\n".join(lines)
             assert first(r'global_priority="granted"') is None, "\n".join(lines)
 
-        with subtest("user loader files are never read while CAP_SYS_NICE is held"):
+        with subtest("user loader files and Mesa user paths are never opened while CAP_SYS_NICE is held"):
             machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
+              home=/tmp/wm-home
+              mkdir -p "$home/.local/share/vulkan/icd.d" "$home/.config/vulkan/loader_settings.d" "$home/.cache"
+              printf '%s' '{"file_format_version":"1.0.0","ICD":{"library_path":"/tmp/evil/libvulkan_evil.so","api_version":"1.3.0"}}' \\
+                > "$home/.local/share/vulkan/icd.d/evil.json"
+              printf '%s' '{"file_format_version":"1.0.0","settings":{"layers":[{"control":"on","name":"VK_LAYER_evil","path":"/tmp/evil/layer.json","treat_as_implicit_manifest":true}]}}' \\
+                > "$home/.config/vulkan/loader_settings.d/vk_loader_settings.json"
+              printf '%s' '<driconf><device><application name="all"><option name="evil" value="1"/></application></device></driconf>' \\
+                > "$home/.drirc"
+              chown -R alice "$home"
+            """))
+            machine.succeed("systemd-run --unit=wm-home-watch ${pkgs.inotify-tools}/bin/inotifywait -m -r "
+                            "-e open,create --format '%w%f %e' -o /tmp/wm-home.events /tmp/wm-home")
+            machine.wait_until_succeeds("journalctl -u wm-home-watch | grep -q 'Watches established'")
+            machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
+              home=/tmp/wm-home
               runtime=$(mktemp -d)
               chown alice "$runtime"
               chmod 700 "$runtime"
-              runuser -u alice -- ${pkgs.runtimeShell} -ec '
-                mkdir -p /home/alice/.local/share/vulkan/icd.d /home/alice/.config/vulkan/loader_settings.d
-                printf "%s" "{\\"file_format_version\\":\\"1.0.0\\",\\"ICD\\":{\\"library_path\\":\\"/tmp/evil/libvulkan_evil.so\\",\\"api_version\\":\\"1.3.0\\"}}" \\
-                  > /home/alice/.local/share/vulkan/icd.d/evil.json
-                printf "%s" "{\\"file_format_version\\":\\"1.0.0\\",\\"settings\\":{\\"layers\\":[{\\"control\\":\\"on\\",\\"name\\":\\"VK_LAYER_evil\\",\\"path\\":\\"/tmp/evil/layer.json\\",\\"treat_as_implicit_manifest\\":true}]}}" \\
-                  > /home/alice/.config/vulkan/loader_settings.d/vk_loader_settings.json
-              '
-              runuser -u alice -- env -i HOME=/home/alice XDG_RUNTIME_DIR="$runtime" \\
-                XDG_DATA_HOME=/home/alice/.local/share XDG_CONFIG_HOME=/home/alice/.config \\
+              runuser -u alice -- env -i HOME="$home" XDG_RUNTIME_DIR="$runtime" \\
+                XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \\
                 ${pkgs.coreutils}/bin/timeout 20 \\
                 /run/wrappers/bin/stilra-wm --backend headless --socket wm-user-test > /tmp/wm-user.log 2>&1 || true
-              rm -rf /home/alice/.local/share/vulkan /home/alice/.config/vulkan
             """))
+            # The watcher must see a read of the planted files, or the check below proves nothing.
+            machine.succeed("runuser -u alice -- cat /tmp/wm-home/.drirc > /dev/null")
+            machine.wait_until_succeeds(r"grep -q '\.drirc OPEN' /tmp/wm-home.events")
+            machine.succeed("systemctl stop wm-home-watch")
             lines = machine.succeed("cat /tmp/wm-user.log").splitlines()
-            granted = [i for i, line in enumerate(lines)
-                       if re.search(r'category=privilege .*cap_prm="0x800000" .*msg=capabilities at start', line)]
-            after = [i for i, line in enumerate(lines) if "msg=capabilities after drop" in line]
-            assert granted and after, "\n".join(lines)
-            # While held, a device opens only through the system ICD, without the loader.
-            held = lines[granted[0]:after[0]]
-            assert all('loader="icd"' in line for line in held if "loader=" in line), "\n".join(lines)
-            assert not any("evil" in line for line in lines[:after[0]]), "\n".join(lines)
+            events = machine.succeed("cat /tmp/wm-home.events").splitlines()
+            evidence = "\n".join(lines + events)
+
+            def first(pattern):
+                found = [i for i, line in enumerate(lines) if re.search(pattern, line)]
+                return found[0] if found else None
+
+            granted = first(r'category=privilege .*cap_prm="0x800000" .*msg=capabilities at start')
+            early = first(r'category=renderer .*loader="icd" .*msg=early Vulkan open')
+            dropped = first(r'category=privilege state="dropped" .*msg=CAP_SYS_NICE dropped')
+            assert None not in (granted, early, dropped) and granted < early < dropped, evidence
+            # The renderer reuses the early device, so no loader runs in this process at all:
+            # any open of these paths before the manual read above was the compositor's.
+            assert first(r'loader="icd" .*msg=Vulkan device selected') is not None, evidence
+            manual = next(i for i, e in enumerate(events) if re.search(r'\.drirc OPEN', e))
+            planted = [e for e in events[:manual] if re.search(r'/vulkan|\.drirc|mesa_shader_cache', e)]
+            assert not planted, evidence
 
         with subtest("greeter compositor, started without the wrapper, opens the default queue"):
             greeter_log = "SYSLOG_IDENTIFIER=stilra-greeter"

@@ -18,6 +18,7 @@
 mod broadcast;
 mod caps;
 mod tasks;
+pub mod user_paths;
 
 pub use caps::NICE_BIT;
 pub use tasks::{TaskCaps, tasks};

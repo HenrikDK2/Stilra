@@ -19,7 +19,7 @@ Packages depend on their component and libraries; libraries use their own or low
 
 Confine unsafe access to `sys*` wrappers. Use `stilra-log` for operators. Never copy code between components. Gate overrides and virtual clocks behind test switches; exclude them from releases.
 
-Test harnesses reuse `stilra-test` for children. `stilra-trace` benches. `stilra-sys` serves identities, bench counters, test env writes, lockscreen, compositor `CAP_SYS_NICE`.
+Test harnesses reuse `stilra-test` for children. `stilra-trace` benches. `stilra-sys` serves identities, bench counters, env writes, lockscreen, compositor `CAP_SYS_NICE`, `user_paths`.
 
 Reuse implementations. Record reasons and verdicts in the [dependency register](../../tools/scripts/checks/baselines/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates need proof own code cannot be faster. Profiles name packages.
 

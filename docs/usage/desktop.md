@@ -4,7 +4,7 @@ Stilra is a tiling Wayland desktop with ten workspaces, a [panel](panel.md) and
 desktop apps. See [shortcuts](shortcuts.md) for controls.
 
 Login fades in 300 ms, unlock 260 ms; `animations = off` makes them immediate.
-Debuggers attach to the unprivileged compositor, never greeter.
+Debuggers attach after the privilege drop, never greeter.
 
 ## Workspaces
 

@@ -24,6 +24,12 @@ impl Selection {
 
         nodes.find_map(|node| match Device::open_with_profile_wait(node, probes) {
             Ok(device) => {
+                stilra_log::info!(
+                    "renderer",
+                    node = node,
+                    loader = device.loader(),
+                    "early Vulkan open"
+                );
                 let outcome = device.global_priority();
                 EARLY.with_borrow_mut(|early| *early = Some((node, device)));
                 Some(outcome)

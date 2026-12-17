@@ -126,3 +126,24 @@ fn drop_leaves_no_thread_with_the_capability() {
         thread.join().unwrap();
     }
 }
+
+#[test]
+fn user_paths_are_hidden_until_restored() {
+    // nextest runs each test in its own single-threaded process.
+    crate::process_env::set_for_test("HOME", "/home/someone");
+    crate::process_env::remove_for_test("XDG_CACHE_HOME");
+    crate::process_env::remove_for_test("MESA_SHADER_CACHE_DISABLE");
+
+    let hidden = super::user_paths::hide();
+    assert_eq!(std::env::var_os("HOME"), None);
+    assert_eq!(std::env::var_os("XDG_CONFIG_HOME"), None);
+    assert_eq!(
+        std::env::var("MESA_SHADER_CACHE_DISABLE").as_deref(),
+        Ok("true")
+    );
+
+    hidden.restore();
+    assert_eq!(std::env::var("HOME").as_deref(), Ok("/home/someone"));
+    assert_eq!(std::env::var_os("XDG_CACHE_HOME"), None);
+    assert_eq!(std::env::var_os("MESA_SHADER_CACHE_DISABLE"), None);
+}

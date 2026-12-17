@@ -9,7 +9,8 @@
 //! `dropped: environment` or `dropped: threads`. [`open_and_drop`] opens the device with it, then drops it from
 //! every thread before config, companions, clients, D-Bus or rtkit. Until then the
 //! device-creation thread and threads it creates (Mesa's) hold it. The bounding set stays
-//! unchanged. The greeter compositor and the display keeper never keep it.
+//! unchanged. While held, Mesa sees no user paths (`privilege::user_paths`) and the
+//! device opens without the Vulkan loader. The greeter compositor and the display keeper never keep it.
 //!
 //! Dumps: while held, the process is non-dumpable, so no same-user process can trace or
 //! read it. Once dropped it holds no more than any user process, and the session
@@ -88,8 +89,12 @@ pub(crate) fn open_and_drop(renderer: gpu::Selection, backend: &str) -> io::Resu
             }
         }
         Nice::Held => {
+            // Mesa must not read `~/.drirc` or the user's shader cache while held.
+            let hidden = privilege::user_paths::hide();
             let early = renderer.open_early(backend);
-            let dropped = privilege::drop_nice()?;
+            let dropped = privilege::drop_nice();
+            hidden.restore();
+            let dropped = dropped?;
             stilra_log::info!(
                 "privilege",
                 state = "dropped",
