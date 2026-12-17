@@ -67,8 +67,7 @@ impl SetupCase {
         case.write(
             "Cargo.toml",
             "[package]\nname = \"mtime-probe\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
-             [profile.dev]\ndebug = \"line-tables-only\"\ncodegen-units = 32\n\n\
-             [profile.flow]\ninherits = \"dev\"\nopt-level = 1\ndebug = 0\n",
+             [profile.dev]\ndebug = \"line-tables-only\"\ncodegen-units = 32\n",
         );
         case.write(
             ".cargo/config.toml",
@@ -173,8 +172,6 @@ impl SetupCase {
                 "build",
                 "--offline",
                 "--locked",
-                "--profile",
-                "flow",
                 "--message-format=json",
             ],
             &[],
@@ -186,7 +183,7 @@ impl SetupCase {
             .filter(|r| r.get("reason").as_str() == Some("compiler-artifact"))
             .collect();
         assert_eq!(artifacts.len(), 1);
-        let probe = self.case.path(".target/flow/mtime-probe");
+        let probe = self.case.path(".target/debug/mtime-probe");
         let output = self.command(&[probe.to_str().unwrap()], &[]);
         let output = String::from_utf8_lossy(&output.stdout).trim().to_string();
         let actual = artifacts[0].get("fresh").as_bool();

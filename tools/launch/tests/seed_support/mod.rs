@@ -24,7 +24,7 @@ impl Fixture {
             "Cargo.toml",
             concat!(
                 "[workspace]\nmembers = [\"crates/probe\"]\nresolver = \"3\"\n",
-                "[profile.flow]\ninherits = \"dev\"\ndebug = 0\nincremental = false\n"
+                "[profile.dev]\ndebug = 0\nincremental = false\n"
             ),
         );
         write(
@@ -171,7 +171,7 @@ impl Fixture {
     }
 
     pub fn output(&self, root: &Path) -> String {
-        let binary = root.join(".target/flow/seed-probe");
+        let binary = root.join(".target/debug/seed-probe");
 
         String::from_utf8(checked(&mut command(binary, root)).stdout)
             .unwrap()
@@ -180,13 +180,13 @@ impl Fixture {
     }
 
     pub fn ready_worktrees(&self) -> (PathBuf, PathBuf) {
-        self.cargo(&self.primary, "build", "flow");
+        self.cargo(&self.primary, "build", "dev");
         let head = self.head(&self.primary);
         let local = self.worktree("local", &head);
         self.seed(&local);
-        assert!(self.cargo(&local, "build", "flow"));
+        assert!(self.cargo(&local, "build", "dev"));
         let donor = self.worktree("donor", &head);
-        self.cargo(&donor, "build", "flow");
+        self.cargo(&donor, "build", "dev");
 
         (local, donor)
     }

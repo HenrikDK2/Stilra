@@ -15,8 +15,6 @@ fn command() -> Vec<&'static str> {
         "cargo",
         "test",
         "--locked",
-        "--profile",
-        "flow",
         "-p",
         "stilra-wm",
         "--lib",

@@ -93,7 +93,7 @@ opt *args:
 opt-verify *args:
     @tools/scripts/dev/stilra-dev opt-verify {{args}}
 
-# Compile cost of a change, base against head in warm lanes (perf instructions; wall time and per-unit timings without perf): `just compile-bench [--base REF] [--head REF] [--profile flow|bench-fast|release] [--touch CRATE]... [--prefixes]`.
+# Compile cost of a change, base against head in warm lanes (perf instructions; wall time and per-unit timings without perf): `just compile-bench [--base REF] [--head REF] [--profile dev|bench-fast|release] [--touch CRATE]... [--prefixes]`.
 compile-bench *args:
     @tools/scripts/dev/stilra-bench compile {{args}}
 
@@ -173,7 +173,7 @@ robustness target="" iterations="20000":
 journey *cases:
     @cargo flow-build --quiet --locked --workspace --exclude stilra-dev --exclude stilra-bench --exclude stilra-launch \
         --bins --example panel-fixtures --example flow-client --features stilra-wm/testing || exit; \
-    "${CARGO_TARGET_DIR:-.target}/flow/journey-boot" gate "$@"
+    "${CARGO_TARGET_DIR:-.target}/debug/journey-boot" gate "$@"
 
 # Run the guest with real greetd and PAM before pushing.
 [positional-arguments]

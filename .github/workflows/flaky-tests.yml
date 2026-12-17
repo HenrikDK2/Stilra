@@ -22,7 +22,6 @@ jobs:
     timeout-minutes: 240
     env:
       CARGO_INCREMENTAL: '0'
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: mold-linker
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -48,7 +47,7 @@ jobs:
         shell: tools/scripts/dev/run --tee ci-flaky-build-unit-tests -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c cargo nextest run --locked \
-            --cargo-profile flow --features stilra-sys/test-switches --workspace \
+            --features stilra-sys/test-switches --workspace \
             --lib --tests -E 'not binary(~journey_)' --no-run
       - name: Run unit tests five times
         shell: tools/scripts/dev/run --tee ci-flaky-run-unit-tests -- bash --noprofile --norc -euo pipefail {0}
@@ -57,7 +56,7 @@ jobs:
           for run in 1 2 3 4 5; do
             set +e
             nix develop .#ci --no-write-lock-file -c cargo nextest run --locked \
-              --cargo-profile flow --features stilra-sys/test-switches --workspace \
+              --features stilra-sys/test-switches --workspace \
               --lib --tests -E 'not binary(~journey_)' \
               --no-fail-fast --retries 0 --color never \
               > "$RUNNER_TEMP/flaky/run-$run.log" 2>&1

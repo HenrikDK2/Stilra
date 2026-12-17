@@ -114,6 +114,10 @@ undocumented_unsafe_blocks = "deny"
 allow_attributes_without_reason = "deny"
 allow_attributes = "deny"
 
+# The one development profile: builds, checks, clippy and tests share its artifacts.
+# Workspace crates stay unoptimized with dev assertions and incremental builds; dependencies and
+# the render and pixel crates below are optimized so interaction flows meet their wall-clock
+# budgets (clean test build 279 s -> 172 s).
 [profile.dev]
 debug = "line-tables-only"
 split-debuginfo = "unpacked"
@@ -122,6 +126,7 @@ codegen-units = 32
 # Dependencies keep no debuginfo: smaller objects, faster links; workspace crates keep line tables.
 [profile.dev.package."*"]
 debug = 0
+opt-level = 1
 
 # The dev tool (tools/dev) runs unoptimized; its regex engine must not make lint slow.
 [profile.dev.package.regex-lite]
@@ -136,16 +141,43 @@ opt-level = 2
 [profile.dev.package.stilra-dev]
 opt-level = 2
 
-# Icon decoding runs before an app's first frame, which waits for it at most 100 ms; unoptimized,
-# debug sessions and parallel journey cases overrun that wait and paint built-in glyphs instead.
-[profile.dev.package.stilra-svg]
-opt-level = 2
+# Render and pixel crates. Icon decoding also runs before an app's first frame, which waits for it
+# at most 100 ms: unoptimized, parallel journey cases overrun that wait and paint built-in glyphs.
+[profile.dev.package.stilra-wm]
+opt-level = 1
 
-[profile.dev.package.stilra-image]
-opt-level = 2
+[profile.dev.package.wm-gpu]
+opt-level = 1
+
+[profile.dev.package.wm-effects]
+opt-level = 1
+
+[profile.dev.package.wm-capture]
+opt-level = 1
 
 [profile.dev.package.stilra-raster]
-opt-level = 2
+opt-level = 1
+
+[profile.dev.package.stilra-svg]
+opt-level = 1
+
+[profile.dev.package.stilra-image]
+opt-level = 1
+
+[profile.dev.package.stilra-ui]
+opt-level = 1
+
+[profile.dev.package.stilra-font]
+opt-level = 1
+
+[profile.dev.package.stilra-color]
+opt-level = 1
+
+[profile.dev.package.stilra-sys-pixels]
+opt-level = 1
+
+[profile.dev.package.stilra-sys-vulkan]
+opt-level = 1
 
 [profile.release]
 opt-level = 2
@@ -177,50 +209,3 @@ debug = "line-tables-only"
 inherits = "release"
 debug = true
 strip = false
-
-# Interaction flows exercise rendering and startup within wall-clock budgets.
-# Keep dev assertions and incremental builds; only dependencies and the render and pixel crates
-# below are optimized (clean test build 279 s -> 172 s).
-[profile.flow]
-inherits = "dev"
-opt-level = 0
-debug = 0
-
-[profile.flow.package."*"]
-opt-level = 1
-
-[profile.flow.package.stilra-wm]
-opt-level = 1
-
-[profile.flow.package.wm-gpu]
-opt-level = 1
-
-[profile.flow.package.wm-effects]
-opt-level = 1
-
-[profile.flow.package.wm-capture]
-opt-level = 1
-
-[profile.flow.package.stilra-raster]
-opt-level = 1
-
-[profile.flow.package.stilra-svg]
-opt-level = 1
-
-[profile.flow.package.stilra-image]
-opt-level = 1
-
-[profile.flow.package.stilra-ui]
-opt-level = 1
-
-[profile.flow.package.stilra-font]
-opt-level = 1
-
-[profile.flow.package.stilra-color]
-opt-level = 1
-
-[profile.flow.package.stilra-sys-pixels]
-opt-level = 1
-
-[profile.flow.package.stilra-sys-vulkan]
-opt-level = 1

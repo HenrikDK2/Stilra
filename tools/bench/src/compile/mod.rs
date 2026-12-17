@@ -22,7 +22,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = concat!(
-    "usage: compile [--base REF] [--head REF] [--profile flow|bench-fast|release] ",
+    "usage: compile [--base REF] [--head REF] [--profile dev|bench-fast|release] ",
     "[--touch CRATE]... [--package PKG]... [--runs N] [--incremental 0|1] [--jobs N] [--prefixes]"
 );
 
@@ -52,7 +52,7 @@ fn parse(args: &[String]) -> Result<Options> {
     let mut options = Options {
         base: "origin/dev".into(),
         head: "HEAD".into(),
-        profile: "flow".into(),
+        profile: "dev".into(),
         touch: Vec::new(),
         packages: Vec::new(),
         runs: 3,
@@ -122,7 +122,7 @@ fn cargo_args(options: &Options) -> Vec<String> {
     for package in &options.packages {
         args.extend(["-p".into(), package.clone()]);
     }
-    if options.profile == "flow" {
+    if options.profile == "dev" {
         args.extend(["--features".into(), "stilra-sys/test-switches".into()]);
     }
     if let Some(jobs) = &options.jobs {
@@ -293,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn flow_builds_with_the_test_switches() {
+    fn dev_builds_with_the_test_switches() {
         let args = cargo_args(&parse(&[]).unwrap());
         let switches = ["--features", "stilra-sys/test-switches"];
         assert!(args.windows(2).any(|w| w == switches));

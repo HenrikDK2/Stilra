@@ -1,0 +1,13 @@
+# nextest settings for every `cargo nextest run` (test-crates, CI, flaky-tests).
+
+[profile.default]
+# Unit tests pass in seconds: a hung one is killed after 2 minutes instead of the run timeout.
+slow-timeout = { period = "30s", terminate-after = 4 }
+
+# Journey cases boot the compositor on lavapipe (2 threads, journey/src/env.rs) and run real
+# apps beside it: each takes two test slots, so a full core count never oversubscribes them.
+# The case watchdog (journey/src/lib.rs, 30 s) fails a stuck case well before the terminate.
+[[profile.default.overrides]]
+filter = "binary(~journey)"
+threads-required = 2
+slow-timeout = { period = "20s", terminate-after = 3 }

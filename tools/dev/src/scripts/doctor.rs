@@ -299,7 +299,7 @@ fn run_task(task: &str) -> bool {
             .or_else(|| var("CARGO_TARGET_DIR"));
         let base = base.unwrap_or_else(|| ".target".into());
 
-        for profile in ["debug", "flow", "bench-fast", "release"] {
+        for profile in ["debug", "bench-fast", "release"] {
             let dir = format!("{base}/{profile}");
             let warm =
                 Path::new(&dir).join("deps").is_dir() || Path::new(&dir).join("build").is_dir();

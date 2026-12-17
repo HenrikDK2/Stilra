@@ -58,7 +58,7 @@ fn config_supported(root: &[u8], selectors: &[Vec<u8>]) -> Result<bool, Error> {
     };
     let settings = config.get("build");
     Ok(
-        keys_within(Some(&config), &["build", "env", "profile", "alias"])
+        keys_within(Some(&config), &["build", "env", "target", "alias"])
             && keys_within(settings, &["target-dir", "rustflags"])
             && settings
                 .and_then(|build| build.get("target-dir"))
@@ -70,7 +70,10 @@ fn config_supported(root: &[u8], selectors: &[Vec<u8>]) -> Result<bool, Error> {
                 == Some(&parse(
                     "[CLIPPY_CONF_DIR]\nvalue = \".cargo\"\nrelative = true",
                 ))
-            && config.get("profile") == Some(&parse("[flow]\ncodegen-units = 32")),
+            && config.get("target")
+                == Some(&parse(
+                    "[x86_64-unknown-linux-gnu]\nlinker = \"tools/scripts/dev/mold-linker\"",
+                )),
     )
 }
 

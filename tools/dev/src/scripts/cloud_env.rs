@@ -2,7 +2,7 @@
 //! calling shell (`eval "$(tools/scripts/dev/cloud-env)"`); an invalid setting prints an error and
 //! exits the evaluating shell, as the sourced script did.
 
-use super::env_util::{export, fail, find_in, is_executable, is_set, prepend, var};
+use super::env_util::{export, fail, is_executable, is_set, prepend, var};
 use crate::common::sha256::sha256;
 use crate::common::{repo, shlex};
 use std::fmt::Write as _;
@@ -164,8 +164,6 @@ pub fn settings() -> Result<Vec<Setting>, String> {
     let build = cache
         .filter(|_| !private)
         .map(|cache| format!("{cache}/build-{}", build_key(root)));
-    // Link with mold when the native package set provides it; CI and release builds keep cc otherwise.
-    let mold = find_in(&path, "mold").is_some();
     push("PATH", path, true);
 
     if let Some(native) = native {
@@ -176,15 +174,6 @@ pub fn settings() -> Result<Vec<Setting>, String> {
         out.push(Setting {
             name: "CARGO_BUILD_BUILD_DIR",
             value: build,
-            exported: true,
-        });
-    }
-
-    if mold {
-        let name = "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER";
-        out.push(Setting {
-            name,
-            value: "mold-linker".into(),
             exported: true,
         });
     }

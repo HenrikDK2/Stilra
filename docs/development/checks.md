@@ -21,7 +21,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
 | `just tool check-shaders [--write]` | SPIR-V matches GLSL sources |
-| `just tool check-build-shape` | Build, test, Clippy recipes share rustflags, linker, profile, test-switches; `dev-build` has none |
+| `just tool check-build-shape` | Build, test, Clippy share `dev`, rustflags, linker; `dev-build` lacks test-switches |
 | `just lint` | Format changed Rust; source checks/scoped Clippy |
 | `just gate --changed` | Lint, affected tests, journeys (CI) |
 | `just gate` | Lint, all test crates, normal journeys (CI) |
@@ -48,7 +48,7 @@ The [CI setup action](../../.github/actions/setup/action.yml) installs `just`.
 ## Build profile
 
 Build into `.target/`: `just build-dev` or `just build` (release).
-Tests `flow`, benchmarks `bench-fast`, NixOS tests `vmtest`.
+Builds, checks, tests use `dev`; benchmarks `bench-fast`, NixOS tests `vmtest`.
 Stress-batch compile: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
 VM tests exclude shipping builds.
 [Launcher setup](launchers.md) (`dev_launcher`) covers Nix, artifact identity, worktrees, sandbox dependencies. [Justfile](../../.justfile) and [profiling](profiling.md).

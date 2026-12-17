@@ -43,34 +43,10 @@
 
     in {
       devShells.${system} = let
-        flowClippy = pkgs.writeShellScriptBin "cargo-clippy" ''
-          # Match flow-build's Cargo fingerprint for host tools.
-          profile=
-          profile_option=
-          for arg do
-            case "$arg" in
-              --) break ;;
-              --profile=flow) profile=flow; break ;;
-              flow)
-                if [ "$profile_option" = --profile ]; then
-                  profile=flow
-                  break
-                fi
-                ;;
-            esac
-            profile_option=$arg
-          done
-          if [ "$profile" = flow ] && [ "$1" = clippy ]; then
-            shift
-            set -- clippy --config "target.x86_64-unknown-linux-gnu.linker='mold-linker'" "$@"
-          fi
-          exec ${rust}/bin/cargo-clippy "$@"
-        '';
         shell = interactive: pkgs.mkShell {
           inherit buildInputs;
           packages = with pkgs; [
             rust bubblewrap pkg-config mold sccache just glslang spirv-tools
-            (writeShellScriptBin "mold-linker" (builtins.readFile ./tools/scripts/dev/mold-linker))
             dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git python3 ruff
             glibc.getent # Files ownership choices
             mesa zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
@@ -107,14 +83,11 @@
           ];
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (libraries ++ [ pkgs.vulkan-loader ]) + ":/run/opengl-driver/lib";
           shellHook = ''
-            export PATH=${flowClippy}/bin:$PATH
-            # Plain cargo build/test links with mold in the dev shell; nix package builds never see this.
-            export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=mold-linker
             # A seeded target can have profile directories without a cache tag.
             if [ -x tools/scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
-               [ ! -e .target/flow ] && [ ! -e .target/debug ]; then
+               [ ! -e .target/debug ]; then
               tools/scripts/dev/seed-target
-            elif [ -f .git ] && [ -d .target/flow/build ]; then
+            elif [ -f .git ] && [ -d .target/debug/build ]; then
               IFS= read -r worktree_gitdir < .git
               worktree_gitdir=''${worktree_gitdir#gitdir: }
               if [ "$worktree_gitdir/HEAD" -nt .target/.seed-head ]; then

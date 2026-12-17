@@ -1,3 +1,5 @@
 #!/bin/sh
+# Cargo's linker for the checkout (.cargo/config.toml): mold when on PATH, else the default.
 # rustc may pass -fuse-ld=lld. The compiler driver uses the last linker flag.
+command -v mold >/dev/null 2>&1 || exec cc "$@"
 exec cc "$@" -fuse-ld=mold

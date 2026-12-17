@@ -15,7 +15,7 @@ pub struct Flag {
 
 /// Host paths the sandbox exposes.
 pub struct Mounts {
-    /// Built binaries (`.target/flow`), read-only at [`BIN`].
+    /// Built binaries (`.target/debug`), read-only at [`BIN`].
     pub binaries: PathBuf,
     /// The harness binary itself, run as the in-sandbox agent.
     pub agent: PathBuf,
@@ -176,8 +176,8 @@ mod tests {
 
     fn mounts() -> Mounts {
         Mounts {
-            binaries: "/w/.target/flow".into(),
-            agent: "/w/.target/flow/journey-boot".into(),
+            binaries: "/w/.target/debug".into(),
+            agent: "/w/.target/debug/journey-boot".into(),
             home: "/c/home".into(),
             runtime: "/c/run".into(),
             logs: "/c/logs".into(),

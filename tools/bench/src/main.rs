@@ -53,7 +53,7 @@ pub const COMMANDS: &[Command] = &[
         name: "compile",
         help: concat!(
             "compile cost of a change, base against head in warm lanes (perf instructions): ",
-            "[--base REF] [--head REF] [--profile flow|bench-fast|release] [--touch CRATE]... ",
+            "[--base REF] [--head REF] [--profile dev|bench-fast|release] [--touch CRATE]... ",
             "[--package PKG]... [--runs N] [--prefixes]"
         ),
         run: compile::run,

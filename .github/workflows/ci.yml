@@ -227,7 +227,7 @@ jobs:
       - name: Clippy the compositor
         shell: tools/scripts/dev/run --tee ci-clippy-wm -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo clippy --locked --profile flow --no-deps \
+          cargo clippy --locked --no-deps \
             -p stilra-wm -p stilra-portal -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             --all-targets -- -D warnings
@@ -360,7 +360,7 @@ jobs:
             cargo fetch --locked
             cargo flow-test --locked --workspace --no-run
             cargo flow-build --locked --workspace --bins --examples
-            cargo build --locked --profile flow -p stilra-bench --bins
+            cargo build --locked -p stilra-bench --bins
             cargo dev-build --locked -p stilra-launch
           '
       - uses: ./.github/actions/command-costs
@@ -391,9 +391,9 @@ jobs:
         shell: tools/scripts/dev/run --tee ci-verify-native-files-network-browsing -- bash --noprofile --norc -euo pipefail {0}
         run: |
           $ND bash -eu -c '
-            cargo test --locked --profile flow -p files-ops network::
-            cargo test --locked --profile flow -p files-ops gvfs::
-            cargo test --locked --profile flow -p stilra-files --bin stilra-files app::network::
+            cargo test --locked -p files-ops network::
+            cargo test --locked -p files-ops gvfs::
+            cargo test --locked -p stilra-files --bin stilra-files app::network::
           '
       - name: Drive Files in the private Vulkan compositor
         shell: tools/scripts/dev/run --tee ci-drive-files-in-the-private-vulkan-compositor -- bash --noprofile --norc -euo pipefail {0}
@@ -496,8 +496,8 @@ jobs:
             test -r "${icds[0]}"
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
-            cargo test --locked --profile flow -p wm-effects --lib
-            cargo test --locked --profile flow -p stilra-wm --lib \
+            cargo test --locked -p wm-effects --lib
+            cargo test --locked -p stilra-wm --lib \
               render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering \
               -- --exact --nocapture --test-threads=1
           ' 2>&1 | tee "$RUNNER_TEMP/wm-propagation.log"
@@ -512,12 +512,12 @@ jobs:
             test -r "${icds[0]}"
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
-            cargo test --locked --profile flow -p stilra-sys --lib memory:: -- --nocapture
-            cargo test --locked --profile flow -p stilra-wm --lib \
+            cargo test --locked -p stilra-sys --lib memory:: -- --nocapture
+            cargo test --locked -p stilra-wm --lib \
               state::shm_copy::start::recovery_tests -- --include-ignored --nocapture --test-threads=1
-            cargo test --locked --profile flow -p stilra-wm --lib \
+            cargo test --locked -p stilra-wm --lib \
               render::direct_source::tests -- --nocapture --test-threads=1
-            cargo test --locked --profile flow -p stilra-wm --lib \
+            cargo test --locked -p stilra-wm --lib \
               truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers \
               -- --nocapture --test-threads=1
             cargo flow-test --locked -p stilra-sys-vulkan --lib \
@@ -539,9 +539,9 @@ jobs:
             cargo flow-test --locked -p stilra-sys-vulkan \
               --test vk_blit --test vk_blur --test vk_capture \
               --test vk_commit_copy --test vk_retention -- --nocapture
-            cargo test --locked --profile flow -p stilra-trace --lib
-            cargo test --locked --profile flow -p stilra-sys-profiling --lib
-            cargo test --locked --profile flow -p stilra-profile resources::
+            cargo test --locked -p stilra-trace --lib
+            cargo test --locked -p stilra-sys-profiling --lib
+            cargo test --locked -p stilra-profile resources::
           ' 2>&1 | tee "$RUNNER_TEMP/wm-resources.log"
           if grep -F 'skipped:' "$RUNNER_TEMP/wm-resources.log"; then exit 1; fi
       - name: Verify native capture pixels and completion
@@ -555,7 +555,7 @@ jobs:
             export VK_LOADER_LAYERS_DISABLE="*"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             cargo flow-build --locked -p stilra-wm --example flow-client
-            cargo nextest run --locked --cargo-profile flow \
+            cargo nextest run --locked \
               --features stilra-sys/test-switches -p stilra-wm \
               --test journeys_display \
               -E "test(~journey_capture_requirements::) | test(~journey_hdr_capture::) | test(~journey_capture_exclude::)" \
@@ -668,7 +668,7 @@ jobs:
           $ND bash -euo pipefail -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo nextest run --locked --cargo-profile flow --features stilra-sys/test-switches \
+            cargo nextest run --locked --features stilra-sys/test-switches \
               -p stilra-wm --lib -j 2 --no-fail-fast
           '
       - uses: ./.github/actions/command-costs
@@ -760,7 +760,7 @@ jobs:
           # so subsequent cases can safely reuse it without repeating Cargo validation.
           export STILRA_LAUNCH_BIN="$host_tools/stilra-launch"
           install -m 0555 .target/debug/stilra-launch "$STILRA_LAUNCH_BIN"
-          for tool in bwrap dbus-daemon mold-linker; do
+          for tool in bwrap dbus-daemon; do
             command -v "$tool" >/dev/null
           done
           icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
@@ -773,7 +773,7 @@ jobs:
           if [[ "$SHARD" == 2/* ]]; then
             cargo flow-test --locked -p stilra-journey-boot --lib
             cargo flow-build --locked -p stilra-journey-boot --example sandbox_lifecycle
-            .target/flow/examples/sandbox_lifecycle check "$logs/sandbox-lifecycle" \
+            .target/debug/examples/sandbox_lifecycle check "$logs/sandbox-lifecycle" \
               2>&1 | tee "$logs/sandbox-lifecycle.log"
           fi
 
@@ -819,14 +819,14 @@ jobs:
         shell: tools/scripts/dev/run --tee ci-verify-memory-profiling-contracts -- bash --noprofile --norc -euo pipefail {0}
         run: |
           $ND bash -eu -c '
-            cargo test --locked --profile flow -p stilra-vmtest
+            cargo test --locked -p stilra-vmtest
             # The collector tests run the stilra-bench helper binaries from the target directory.
-            cargo build --locked --profile flow -p stilra-bench --bins
-            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench -- \
+            cargo build --locked -p stilra-bench --bins
+            cargo test --locked -p stilra-bench --bin stilra-bench -- \
               proc:: stress::memory:: stress::profile_control::
-            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench collector::
-            cargo test --locked --profile flow -p stilra-profile -- --test-threads=1
-            cargo test --locked --profile flow -p wm-session report::export::tests
+            cargo test --locked -p stilra-bench --bin stilra-bench collector::
+            cargo test --locked -p stilra-profile -- --test-threads=1
+            cargo test --locked -p wm-session report::export::tests
           '
       - name: Test the repository tools
         shell: tools/scripts/dev/run --tee ci-test-repository-tools -- bash --noprofile --norc -euo pipefail {0}

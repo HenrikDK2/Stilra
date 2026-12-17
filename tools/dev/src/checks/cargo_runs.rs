@@ -18,7 +18,7 @@ pub fn clippy(affected: Option<&BTreeSet<String>>) -> Result<()> {
         return Ok(());
     }
 
-    let mut args = vec!["clippy", "--quiet", "--locked", "--profile", "flow"];
+    let mut args = vec!["clippy", "--quiet", "--locked"];
     let names: Vec<&str> = affected.into_iter().flatten().map(String::as_str).collect();
 
     if names.is_empty() {

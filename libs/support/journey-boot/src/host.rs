@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 pub struct Host {
     /// Repository root.
     pub repo: PathBuf,
-    /// Built binaries (`.target/flow`).
+    /// Built binaries (`.target/debug`).
     pub binaries: PathBuf,
     pub uid: u32,
     pub user: String,
@@ -44,7 +44,7 @@ fn nix_binary(path: &str, name: &str) -> io::Result<PathBuf> {
 }
 
 impl Host {
-    /// Read the dev shell. `repo` is the worktree; binaries come from `repo/.target/flow`.
+    /// Read the dev shell. `repo` is the worktree; binaries come from `repo/.target/debug`.
     pub fn from_env(repo: &Path) -> io::Result<Self> {
         let var = |key: &str| std::env::var_os(key);
         let path: String = var("PATH")
@@ -70,7 +70,7 @@ impl Host {
 
         Ok(Self {
             repo: repo.to_owned(),
-            binaries: repo.join(".target/flow"),
+            binaries: repo.join(".target/debug"),
             uid,
             user,
             shell: nix_binary(&path, "bash")?,
@@ -87,7 +87,7 @@ impl Host {
 
     /// Copy the built executables (top level and `examples/`) to `.target/journey-boot/bin-PID`
     /// and run from there until the returned guard drops. The tier-1 test build shares
-    /// `.target/flow` with other features and relinks `wm`, `panel` and the rest while a gate
+    /// `.target/debug` with other features and relinks `wm`, `panel` and the rest while a gate
     /// runs; a case would then boot a binary of another build, or a profile could not symbolize
     /// its deleted executable. Copies left by gates that died are removed first.
     pub fn snapshot_binaries(&mut self) -> io::Result<BinarySnapshot> {

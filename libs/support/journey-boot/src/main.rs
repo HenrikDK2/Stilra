@@ -241,8 +241,8 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
         }
         ["flags"] => {
             let mounts = flags::Mounts {
-                binaries: ".target/flow".into(),
-                agent: ".target/flow/journey-boot".into(),
+                binaries: ".target/debug".into(),
+                agent: ".target/debug/journey-boot".into(),
                 home: "CASE/home".into(),
                 runtime: "CASE/run".into(),
                 logs: "CASE/logs".into(),

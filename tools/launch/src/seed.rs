@@ -120,8 +120,8 @@ fn seed(donors: &[&Path], ctx: &Context, profile: &str, existing: Option<&Path>)
     }
 }
 
-fn refresh_flow(donor: &Path, ctx: &Context) -> Res<bool> {
-    let profile = ctx.worktree.join(".target/flow");
+fn refresh(donor: &Path, ctx: &Context) -> Res<bool> {
+    let profile = ctx.worktree.join(".target/debug");
     let build = profile.join("build");
     let lock_path = profile.join(".cargo-build-lock");
 
@@ -135,10 +135,10 @@ fn refresh_flow(donor: &Path, ctx: &Context) -> Res<bool> {
         TryLockError::Error(error) => error,
     })?;
 
-    seed(&[donor], ctx, "flow", Some(&build))
+    seed(&[donor], ctx, "debug", Some(&build))
 }
 
-/// Prefer a same-commit flow cache to main's broader gate graphs.
+/// Prefer a same-commit development cache to main's broader gate graphs.
 fn sibling_donor(
     primary: &Path,
     worktree: &Path,
@@ -156,7 +156,7 @@ fn sibling_donor(
                 .as_deref()
                 .is_some_and(|r| r != primary && r != worktree)
         {
-            let profile = root.clone().unwrap_or_default().join(".target/flow");
+            let profile = root.clone().unwrap_or_default().join(".target/debug");
 
             if !profile.join(".cargo-build-lock").is_file() {
                 continue;
@@ -179,28 +179,14 @@ fn prepare(primary: &Path, ctx: &Context, entries: &[Vec<u8>], head: &[u8]) -> R
         .chain([primary])
         .collect();
     let target = ctx.worktree.join(".target");
-    let existing_flow = target.join("flow").exists();
-    let flow = if existing_flow {
+
+    if target.join("debug").exists() {
         sibling
             .as_ref()
-            .map_or(Ok(false), |donor| refresh_flow(donor, ctx))
+            .map_or(Ok(false), |donor| refresh(donor, ctx))
     } else {
-        seed(&donors, ctx, "flow", None)
-    };
-
-    if existing_flow && flow.is_err() {
-        return flow;
+        seed(&donors, ctx, "debug", None)
     }
-
-    // Leave existing debug units intact when retrying a partially successful initial seed.
-    let debug = if target.join("debug").exists() {
-        Ok(false)
-    } else {
-        seed(&[primary], ctx, "debug", None)
-    };
-    let (flow, debug) = (flow?, debug?);
-
-    Ok(flow || debug)
 }
 
 fn complete(target: &Path, head: &[u8], head_time: i128) -> Res<()> {
@@ -252,9 +238,7 @@ fn seed_worktree() -> Res<()> {
 
     // Empty legacy stamps cannot identify a revision. Upgrade only after useful preparation.
     if fs::read(&stamp).is_ok_and(|recorded| recorded == head)
-        && ["flow/build", "debug/build"]
-            .iter()
-            .any(|profile| target.join(profile).is_dir())
+        && target.join("debug/build").is_dir()
     {
         return Ok(());
     }
