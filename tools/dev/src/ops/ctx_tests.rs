@@ -185,6 +185,35 @@ fn queries_see_edits_and_new_files_at_once() {
 }
 
 #[test]
+fn snapshot_answers_the_next_call_and_sees_changes() {
+    let dir = repo("snapshot");
+    let root = dir.path();
+    let (first, _) = ctx_index::ensure(root).unwrap();
+    let (second, parsed) = ctx_index::ensure(root).unwrap();
+
+    assert_eq!(parsed, 0, "the second call reads the snapshot");
+    assert_eq!(first.paths, second.paths);
+    assert_eq!(
+        first.find_symbol("virtual_now"),
+        second.find_symbol("virtual_now")
+    );
+    assert_eq!(
+        first.postings("clock").to_vec(),
+        second.postings("clock").to_vec()
+    );
+    let at = second.find_symbol("virtual_now")[0];
+    assert_eq!(first.items(at.0), second.items(at.0));
+
+    write(
+        root,
+        "libs/clock/src/new_file.rs",
+        "pub fn snapshot_probe() {}\n",
+    );
+    let (third, parsed) = ctx_index::ensure(root).unwrap();
+    assert!(parsed >= 1 && third.find_symbol("snapshot_probe").len() == 1);
+}
+
+#[test]
 fn history_extends_incrementally() {
     let dir = repo("history");
     let root = dir.path();

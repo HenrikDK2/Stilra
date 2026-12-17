@@ -14,7 +14,7 @@ use std::time::UNIX_EPOCH;
 
 /// Entries are written in this many blocks, decoded on separate threads.
 const BLOCKS: usize = 8;
-const MAGIC: &[u8] = b"ctx-facts 2\n";
+const MAGIC: &[u8] = b"ctx-facts 3\n";
 
 /// Modification time (ns) and size of a file.
 pub type Stamp = (u64, u64);
@@ -31,18 +31,11 @@ pub fn stamp_of(path: &Path) -> Option<Stamp> {
     Some((u64::try_from(nanos).ok()?, meta.len()))
 }
 
-/// Identity of the running binary: facts parsed by another build are not trusted.
+/// Identity of the cache layout and the parser behind it: facts written under another schema
+/// are not trusted. A tools edit keeps the cache; bump this `MAGIC` and `ctx_snap::MAGIC` together
+/// with any change to parsing, terms or the layouts.
 fn build_id() -> Vec<u8> {
-    let (time, size) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| stamp_of(&exe))
-        .unwrap_or((0, 0));
-    let mut id = MAGIC.to_vec();
-
-    id.extend(time.to_le_bytes());
-    id.extend(size.to_le_bytes());
-
-    id
+    MAGIC.to_vec()
 }
 
 fn number(out: &mut Vec<u8>, value: usize) {
@@ -61,6 +54,15 @@ fn terms(out: &mut Vec<u8>, value: &Terms) {
         text(out, term);
         out.extend(weight.to_le_bytes());
     }
+}
+
+pub fn encode_items(out: &mut Vec<u8>, values: &[Item]) {
+    number(out, values.len());
+    values.iter().for_each(|value| item(out, value));
+}
+
+pub fn decode_items(bytes: &[u8]) -> Option<Vec<Item>> {
+    Reader { bytes }.list(Reader::item)
 }
 
 fn item(out: &mut Vec<u8>, value: &Item) {

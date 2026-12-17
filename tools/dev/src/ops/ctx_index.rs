@@ -5,19 +5,53 @@
 //! compact postings, so edits and new files are seen immediately and no cache can go stale.
 
 use super::ctx_cache::{self, Stamp, stamp_of};
-use super::ctx_parse::{Fact, MAX_ITEMS, facts, indexable};
+use super::ctx_parse::{Fact, MAX_ITEMS};
 
+use super::ctx_disk::{Codec, DiskMap};
+use super::ctx_scan::{Entry, listed, parse_all, stamped_dirs};
 use super::ctx_shards::Shards;
+use super::ctx_snap::{self, ItemsAt};
 use super::ctx_terms::split;
 use super::ctx_walk::Item;
-use crate::common::{Result, process};
+use crate::common::Result;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 pub struct Crate {
     pub name: String,
     pub dir: String,
     pub deps: Vec<String>,
+}
+
+/// Posting lists held in memory (just built) or read on demand from the snapshot.
+pub enum Postings<V> {
+    Mem(Shards<V>),
+    Disk(DiskMap),
+}
+
+impl<V: Codec + Send> Postings<V> {
+    pub fn get(&self, key: &str) -> Cow<'_, [V]> {
+        match self {
+            Self::Mem(shards) => Cow::Borrowed(Shards::get(shards, key)),
+            Self::Disk(map) => map.get(key),
+        }
+    }
+
+    pub fn iter(&self) -> Box<dyn Iterator<Item = (&String, &Vec<V>)> + '_> {
+        match self {
+            Self::Mem(shards) => Box::new(shards.iter()),
+            Self::Disk(_) => Box::new(std::iter::empty()),
+        }
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            Self::Mem(shards) => shards.len(),
+            Self::Disk(map) => map.count,
+        }
+    }
 }
 
 pub struct View {
@@ -28,10 +62,11 @@ pub struct View {
     pub avg: f64,
     pub slen: f64,
     pub crates: Vec<Crate>,
-    post: Shards<(usize, f32)>,
-    spost: Shards<(usize, usize, f32)>,
-    items: Vec<Vec<Item>>,
-    ids: Shards<usize>,
+    pub post: Postings<(usize, f32)>,
+    pub spost: Postings<(usize, usize, f32)>,
+    items: Vec<OnceLock<Vec<Item>>>,
+    items_at: Option<ItemsAt>,
+    pub ids: Postings<usize>,
     line_counts: Vec<usize>,
 }
 
@@ -73,20 +108,21 @@ impl View {
             avg: 0.0,
             slen: 0.0,
             crates,
-            post: Shards::build(&facts, |fid, fact, put| {
+            post: Postings::Mem(Shards::build(&facts, |fid, fact, put| {
                 fact.terms.iter().for_each(|(term, w)| put(term, (fid, *w)));
-            }),
-            spost: Shards::build(&facts, |fid, fact, put| {
+            })),
+            spost: Postings::Mem(Shards::build(&facts, |fid, fact, put| {
                 for (index, terms) in fact.sterms.iter().enumerate() {
                     terms
                         .iter()
                         .for_each(|(term, w)| put(term, (fid, index, *w)));
                 }
-            }),
+            })),
             items: Vec::new(),
-            ids: Shards::build(&facts, |fid, fact, put| {
+            items_at: None,
+            ids: Postings::Mem(Shards::build(&facts, |fid, fact, put| {
                 fact.ids.iter().for_each(|ident| put(ident, fid));
-            }),
+            })),
             line_counts: Vec::new(),
         };
 
@@ -107,7 +143,7 @@ impl View {
                 slen_count += 1;
             }
 
-            view.items.push(listed);
+            view.items.push(OnceLock::from(listed));
             spent.push((fact.terms, fact.sterms, fact.ids));
         }
 
@@ -121,20 +157,61 @@ impl View {
         view
     }
 
-    pub fn postings(&self, term: &str) -> &[(usize, f32)] {
+    /// A view answered from the snapshot: lists and items are read when a query asks.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one constructor for the snapshot reader"
+    )]
+    pub fn from_disk(
+        root: &Path,
+        paths: Vec<String>,
+        lens: Vec<f32>,
+        line_counts: Vec<usize>,
+        (avg, slen): (f64, f64),
+        crates: Vec<Crate>,
+        [post, spost, ids]: [DiskMap; 3],
+        items_at: ItemsAt,
+    ) -> View {
+        View {
+            root: root.to_path_buf(),
+            fid: paths
+                .iter()
+                .cloned()
+                .enumerate()
+                .map(|(i, p)| (p, i))
+                .collect(),
+            items: paths.iter().map(|_| OnceLock::new()).collect(),
+            paths,
+            lens,
+            avg,
+            slen,
+            crates,
+            post: Postings::Disk(post),
+            spost: Postings::Disk(spost),
+            ids: Postings::Disk(ids),
+            items_at: Some(items_at),
+            line_counts,
+        }
+    }
+
+    pub fn postings(&self, term: &str) -> Cow<'_, [(usize, f32)]> {
         self.post.get(term)
     }
 
-    pub fn spostings(&self, term: &str) -> &[(usize, usize, f32)] {
+    pub fn spostings(&self, term: &str) -> Cow<'_, [(usize, usize, f32)]> {
         self.spost.get(term)
     }
 
     pub fn items(&self, fid: usize) -> &[Item] {
-        &self.items[fid]
+        self.items[fid].get_or_init(|| {
+            self.items_at
+                .as_ref()
+                .map_or_else(Vec::new, |at| at.load(fid))
+        })
     }
 
     /// File ids whose text names `ident` exactly.
-    pub fn referencing(&self, ident: &str) -> &[usize] {
+    pub fn referencing(&self, ident: &str) -> Cow<'_, [usize]> {
         self.ids.get(ident)
     }
 
@@ -186,14 +263,14 @@ impl View {
                 .map(|&(f, i, _)| (f, i))
                 .collect(),
             None => (0..self.paths.len())
-                .flat_map(|f| (0..self.items[f].len()).map(move |i| (f, i)))
+                .flat_map(|f| (0..self.items(f).len()).map(move |i| (f, i)))
                 .collect(),
         };
 
         candidates.sort_unstable();
         candidates.dedup();
         candidates.retain(|&(fid, index)| {
-            let item = &self.items[fid][index];
+            let item = &self.items(fid)[index];
 
             item.name == leaf
                 && (parent.is_empty() || item.parent == parent)
@@ -204,72 +281,14 @@ impl View {
     }
 }
 
-fn listed(root: &Path) -> Result<Vec<String>> {
-    let out = process::capture(
-        "git",
-        &[
-            "-C",
-            &root.display().to_string(),
-            "ls-files",
-            "-z",
-            "-co",
-            "--exclude-standard",
-        ],
-    )?;
-    let text = String::from_utf8_lossy(&out.stdout).into_owned();
-    let mut paths: Vec<String> = text
-        .split('\0')
-        .filter(|p| !p.is_empty() && indexable(p))
-        .map(str::to_string)
-        .collect();
-    paths.sort_unstable();
-    paths.dedup();
-
-    Ok(paths)
-}
-
-type Entry = (String, Stamp, Fact);
-
-/// Parse the files in parallel; the stamp is read before the file so a racing edit re-parses.
-fn parse_all(root: &Path, paths: &[String]) -> Vec<Entry> {
-    let workers = std::thread::available_parallelism()
-        .map_or(1, usize::from)
-        .min(8);
-    let size = paths.len().div_ceil(workers).max(1);
-
-    std::thread::scope(|scope| {
-        #[expect(
-            clippy::needless_collect,
-            reason = "perf-ok: every thread starts before the first join"
-        )]
-        let handles: Vec<_> = paths
-            .chunks(size)
-            .map(|chunk| {
-                scope.spawn(move || {
-                    chunk
-                        .iter()
-                        .filter_map(|path| {
-                            let stamp = stamp_of(&root.join(path))?;
-                            let bytes = std::fs::read(root.join(path)).ok()?;
-                            let text = String::from_utf8_lossy(&bytes);
-
-                            Some((path.clone(), stamp, facts(path, &text)))
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-
-        handles
-            .into_iter()
-            .flat_map(|h| h.join().unwrap_or_default())
-            .collect()
-    })
-}
-
 /// Build the index of ROOT's working tree; the second value is the number of parsed files.
 pub fn ensure(root: &Path) -> Result<(View, usize)> {
+    if let Some(view) = ctx_snap::open(root) {
+        return Ok((view, 0));
+    }
+
     let paths = listed(root)?;
+    let dirs = stamped_dirs(root, &paths);
     let mut cached = ctx_cache::load(root);
     let (mut entries, mut missing) = (Vec::<Entry>::new(), Vec::<String>::new());
 
@@ -291,12 +310,15 @@ pub fn ensure(root: &Path) -> Result<(View, usize)> {
         ctx_cache::store(root, &refs);
     }
 
+    let stamps: Vec<Stamp> = entries.iter().map(|(_, stamp, _)| *stamp).collect();
     let parsed = entries
         .into_iter()
         .map(|(path, _, fact)| (path, fact))
         .collect();
+    let view = View::derive(root.to_path_buf(), parsed);
+    let _ = ctx_snap::write(root, &view, &stamps, &dirs);
 
-    Ok((View::derive(root.to_path_buf(), parsed), count))
+    Ok((view, count))
 }
 
 /// Term count of the symbol postings, for `ctx index`.

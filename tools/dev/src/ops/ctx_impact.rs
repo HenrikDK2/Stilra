@@ -61,7 +61,7 @@ fn sites<'a>(view: &'a View, name: &str, defs: &[usize]) -> Vec<Site<'a>> {
     let visible = reverse_deps(view, &crates);
     let mut found = Vec::new();
 
-    for &fid in view.referencing(name) {
+    for &fid in &*view.referencing(name) {
         let path = &view.paths[fid];
 
         if path.ends_with(".rs") && view.crate_of(path).is_some_and(|c| !visible.contains(c)) {
@@ -194,7 +194,7 @@ fn file_impact(view: &View, path: &str, history: Option<&CoChange>) -> Vec<Strin
             continue;
         }
 
-        for &other in view.referencing(&item.name) {
+        for &other in &*view.referencing(&item.name) {
             let opath = &view.paths[other];
 
             if other == fid || allowed.as_ref().is_some_and(|a| !a.contains(&other)) {

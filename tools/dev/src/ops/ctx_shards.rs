@@ -13,9 +13,9 @@ const SHARDS: usize = 4;
 #[derive(Default)]
 pub struct Fnv(u64);
 
-const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+pub const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 
-fn fold(mut hash: u64, bytes: &[u8]) -> u64 {
+pub fn fold(mut hash: u64, bytes: &[u8]) -> u64 {
     for byte in bytes {
         hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
     }
@@ -99,6 +99,10 @@ impl<V: Send> Shards<V> {
 
     pub fn get(&self, key: &str) -> &[V] {
         self.maps[shard_of(key)].get(key).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &Vec<V>)> {
+        self.maps.iter().flat_map(HashMap::iter)
     }
 
     /// Distinct keys.

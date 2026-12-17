@@ -16,6 +16,7 @@ mod check_gate;
 mod ctx;
 mod ctx_cache;
 mod ctx_cmds;
+mod ctx_disk;
 mod ctx_history;
 mod ctx_impact;
 mod ctx_index;
@@ -23,7 +24,9 @@ mod ctx_parse;
 mod ctx_pyfacts;
 mod ctx_rank;
 pub(crate) mod ctx_rust;
+mod ctx_scan;
 mod ctx_shards;
+mod ctx_snap;
 mod ctx_terms;
 #[cfg(test)]
 mod ctx_tests;

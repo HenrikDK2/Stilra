@@ -1,6 +1,6 @@
 //! Content-keyed pass cache for the pure repository checks.
 //!
-//! The key hashes the tool binary and every tracked or untracked-unignored file's content, so an
+//! The key hashes a schema version and every tracked or untracked-unignored file's content, so an
 //! unchanged tree skips the check on any branch. A miss, an unreadable or corrupt entry, or any
 //! error computing the key runs the check. Only a pass is stored. `STILRA_CHECK_CACHE=0` bypasses it.
 
@@ -38,6 +38,9 @@ const SILENT: &[&str] = &[
     "check-quality",
 ];
 const MAX_ENTRIES: usize = 300;
+/// Layout version of the key. The tool's own sources are tracked files and so already part of the
+/// content digest: a check edit changes the key, while a rebuild of identical sources keeps it.
+const SCHEMA: &str = "check-memo 2";
 
 /// An entry this tool wrote: `<pure check name>-<32 lowercase hex>`.
 fn entry_name(name: &str) -> bool {
@@ -99,9 +102,9 @@ pub fn exe_digest(directory: &Path) -> Option<String> {
 }
 
 /// Hex digest over the tool binary and the repository content, or None when not computable.
-fn key(directory: &Path) -> Option<String> {
+fn key() -> Option<String> {
     let mut digest = Sha256::default();
-    digest.update(exe_digest(directory)?.as_bytes());
+    digest.update(SCHEMA.as_bytes());
     // The three listings walk the tree independently: run them side by side.
     let (staged, modified, untracked) = std::thread::scope(|scope| {
         let staged = scope.spawn(|| git_list(&["ls-files", "-s", "-z"]));
@@ -178,7 +181,7 @@ pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> Exi
     ) else {
         return ran(name, args, check);
     };
-    let Some(before) = key(&directory) else {
+    let Some(before) = key() else {
         return ran(name, args, check);
     };
     let entry = directory.join(format!("{name}-{}", &before[..32]));
@@ -190,7 +193,7 @@ pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> Exi
     }
 
     let code = ran(name, args, check);
-    if code == ExitCode::SUCCESS && key(&directory).as_deref() == Some(&before) {
+    if code == ExitCode::SUCCESS && key().as_deref() == Some(&before) {
         store(&directory, &entry, &before);
     }
     code

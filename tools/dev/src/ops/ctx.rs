@@ -6,9 +6,12 @@
 //!     ctx impact NAME|FILE         definitions, callers, tests, crates, journey cases
 //!     ctx index                    parse the tree and print index stats
 //!
-//! NAME is `name`, `Type::name` or `path/suffix.rs:name`. The index is rebuilt from the working
-//! tree on every call (edits and new files are seen immediately); only the git co-change table and
-//! cached, in `.target/ctx`, as are the per-file facts (reused while mtime and size match).
+//! NAME is `name`, `Type::name` or `path/suffix.rs:name`. A snapshot of the derived index
+//! (`.target/ctx/view.bin`, see `ctx_snap`) answers a call in ~10 ms while every indexed file's and
+//! directory's stamp is unchanged; otherwise the index is rebuilt from the working tree (parsed
+//! per-file facts cached in `.target/ctx/facts.bin`, reused while mtime and size match) and the
+//! snapshot rewritten, so edits and new files are seen immediately. Only the git co-change table
+//! is cached beyond that. Both caches are keyed on a schema version, not on the build.
 
 use super::args::Args;
 use super::{ctx_cmds, ctx_history, ctx_impact, ctx_index};
