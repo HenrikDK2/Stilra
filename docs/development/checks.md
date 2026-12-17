@@ -26,7 +26,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just check` | Formatting, lints, packages, tests, journeys, release builds (CI) |
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
-`(CI)`: staging push CI. Test stand-ins: Rust `launch-fixture-*`.
+`(CI)`: staging push CI. Test stand-ins: Rust `launch-fixture-*`, `bench-fixture-*`.
 `check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns), print `ok`. The dev wrapper rejects unknown `-p`.
 
 Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment.

@@ -69,8 +69,8 @@ impl Fixture {
             &fixture.local_revision,
         ]);
         fixture.git(&["tag", "local-tag", &fixture.remote_revision]);
-        fixture.link_tool("nix", "fake-nix.sh");
-        fixture.link_tool("just", "fake-just.sh");
+        fixture.link_tool("nix", env!("CARGO_BIN_EXE_bench-fixture-nix"));
+        fixture.link_tool("just", env!("CARGO_BIN_EXE_bench-fixture-just"));
         write(
             &fixture.root.join("outside-secret.txt"),
             "outside content\n",
@@ -95,10 +95,7 @@ impl Fixture {
     pub fn link_tool(&self, name: &str, fixture: &str) {
         let directory = self.root.join("bin");
         fs::create_dir_all(&directory).unwrap();
-        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/stress_ref")
-            .join(fixture);
-        symlink(source, directory.join(name)).unwrap();
+        symlink(fixture, directory.join(name)).unwrap();
     }
 
     pub fn command(&self, args: &[&str]) -> Command {

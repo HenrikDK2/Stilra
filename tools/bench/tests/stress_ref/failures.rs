@@ -139,7 +139,7 @@ fn missing_origin_branch_does_not_fall_back_to_a_local_branch() {
 #[test]
 fn archive_failure_retains_the_worktree_and_copied_evidence() {
     let fixture = Fixture::new();
-    fixture.link_tool("python3", "fail-archive.sh");
+    fixture.link_tool("python3", env!("CARGO_BIN_EXE_bench-fixture-fail-archive"));
     let output = fixture.run(&["HEAD", "--runs", "1"]);
     assert!(!output.status.success());
     assert_eq!(fixture.call_count(), 1);
