@@ -8,6 +8,7 @@
 //! 3. The Nix guide's unfree allow-list matches flake.nix.
 //! 4. Docs paths under docs/ or tools/scripts/ must exist, and `just <recipe>` in Markdown code must
 //!    name a recipe that .justfile defines (see `docs_recipes`).
+//! 5. Every technique in tools/perf/techniques.toml has its required fields (see `techniques`).
 
 use crate::common::rx::{find_unless_preceded, re};
 use crate::common::{Result, finish, git, repo};
@@ -313,6 +314,7 @@ pub fn check() -> Result<()> {
         .collect();
     problems.extend(problems_in(&files));
     problems.extend(super::docs_unfree::problems());
+    problems.extend(super::techniques::problems());
 
     if problems.is_empty() {
         Ok(())

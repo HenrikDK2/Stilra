@@ -41,6 +41,7 @@ pub(crate) mod scope;
 mod sources;
 mod switches;
 mod switches_bin;
+mod techniques;
 mod uihome;
 mod unsettled;
 mod vclock;

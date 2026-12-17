@@ -1,0 +1,12 @@
+# Performance technique register, read by the research step in
+# docs/agents/workflows/optimize-from-profile.md. Look up before searching; append after.
+#
+# One [[technique]] table per finding, all values quoted strings:
+#   technique  short name of the idea
+#   source     URL of the finding
+#   date       date the source was published or checked (YYYY-MM-DD)
+#   versions   software versions it applies to
+#   status     accepted | rejected | untested (outcome of the switch measurement)
+#   switch     opt! switch name, or "none" when not yet implemented
+# Optional: effect (predicted), risk, workload (capture group), notes.
+# Comments are whole lines only; no inline comments.

@@ -10,7 +10,7 @@ Each pass:
 1. Read the ledger; integrate finished work; act on BLOCKED reports.
 2. Haiku runs `just health` on fresh dev; fix failures before fanning out.
 3. Re-rank open rows by all areas' weights in docs/agents/PERFORMANCE.md (Weights); with several captures rank by lowest share. Tag evidence cloud or owner.
-4. Fix waves: up to 4 compiling workers on the top rows, behind opt! with an owner=lead tag.
+4. Fix waves: up to 4 compiling workers on the top rows, behind opt! with an owner=lead tag. A read-only research agent runs beside wave one, never blocking it (see optimize-from-profile.md).
 5. Per workload group, one haiku session measures all new switches. Only a confirmed regression rejects a switch; others stay on and are remeasured.
 6. Re-mine the captures for hotspots the fixes exposed; every new entry becomes a row, no share cutoff.
 7. If dev has new work and health passes, advance staging, fix CI failures on dev, then let promote-staging merge green staging to main.
