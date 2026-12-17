@@ -3,6 +3,7 @@ mod dumb;
 pub(super) mod reuse;
 mod steps;
 
+use super::damage_clips::Clips;
 use dumb::paint_dumb;
 use steps::{commit_atomic, detach_cursor_plane, link_reused};
 use stilra_sys::event::Poll;
@@ -67,6 +68,7 @@ impl Session<'_> {
         let Some((enabled, changed)) = self.frame_gate(s)? else {
             return Ok(());
         };
+        self.clips.begin();
         let (gpu, vulkan, software) = self.compose_frame(s, input, enabled)?;
 
         let b = &mut self.buffers[self.next];
@@ -84,6 +86,10 @@ impl Session<'_> {
         };
         req.set(self.plan.plane, &self.fb, b.fb_id().into())?;
         super::scanout::apply(self.scanout_device.as_ref(), s, req)?;
+        // opt-switch: owner=lead since=2026-12-17
+        let primary = (self.plan.plane, s.bounds());
+        self.clips
+            .attach(&self.plan.card, primary, req, self.modeset)?;
 
         if let Some(prop) = &self.vrr {
             req.set(self.plan.crtc, prop, enabled.into())?
@@ -131,6 +137,11 @@ impl Session<'_> {
                 |flags, seq| req.commit(flags, seq),
             )
         };
+
+        self.clips.committed(
+            &self.plan.card,
+            result.is_ok() && !self.retry_flip.pending(),
+        );
 
         if self.retry_flip.pending() {
             return self.retry_repaint(s);
@@ -218,7 +229,13 @@ fn software_cursor(
     state.prepare_present();
     state.dirty.add(state.bounds());
     buffers[next].damage.add(state.bounds());
-    paint_dumb(buffers, next, cursor, state, (plan, true))?;
+    paint_dumb(
+        buffers,
+        next,
+        cursor,
+        state,
+        (plan, true, &mut Clips::default()),
+    )?;
 
     Ok(())
 }

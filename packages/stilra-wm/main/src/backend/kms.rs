@@ -1,6 +1,7 @@
 mod blobs;
 mod buffer;
 mod cursor;
+mod damage_clips;
 pub(crate) mod devices;
 mod diagnostics;
 mod dispatch;
@@ -109,6 +110,8 @@ pub struct Session<'a> {
     cursor_plane: Option<CursorPlane>,
     cursor_moved: bool,
     scanout_device: Option<scanout::CardDevice>,
+    /// `FB_DAMAGE_CLIPS` of the primary plane.
+    clips: damage_clips::Clips,
     /// A client buffer was on the primary plane last frame.
     scanned_out: bool,
     /// The last committed frame was a GPU frame (not software, not a client buffer).
@@ -183,6 +186,7 @@ impl<'a> Session<'a> {
             cursor_plane,
             cursor_moved: false,
             scanout_device: None,
+            clips: damage_clips::Clips::default(),
             scanned_out: false,
             shown_gpu: false,
             gpu_flips: Default::default(),

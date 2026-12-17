@@ -185,7 +185,7 @@ impl Session<'_> {
                 self.next,
                 self.cursor,
                 state,
-                (&self.plan, software),
+                (&self.plan, software, &mut self.clips),
             )?;
 
         drop(compose);

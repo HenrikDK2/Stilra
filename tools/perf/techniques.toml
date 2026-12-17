@@ -249,3 +249,15 @@ effect = "no first-blur or first-shadow pipeline compile inside a frame after th
 risk = "stale or foreign cache data; guarded by the spec header (vendor, device, pipelineCacheUUID)"
 workload = "cold start then first blur and shadow frame"
 notes = "lavapipe stores no data so the gain is owner-only; tests ran against lavapipe for correctness"
+
+[[technique]]
+technique = "FB_DAMAGE_CLIPS on the primary plane from the frame damage"
+source = "https://gitlab.freedesktop.org/wlroots/wlroots/-/blob/master/backend/drm/atomic.c"
+date = "2026-12-17"
+versions = "Linux atomic KMS with FB_DAMAGE_CLIPS (virtio-gpu, udl, evdi, PSR panels)"
+status = "untested"
+switch = "kms-damage-clips"
+effect = "drivers that copy the framebuffer move only the damaged rectangles per flip"
+risk = "clips narrower than the real change leave stale pixels; sent only when the previous flip landed, never on modeset, retry or full-frame damage"
+workload = "virtio or USB display, small damage"
+notes = "no gain on scanout from GPU memory; dumb-buffer path only; rectangle encoding unit tested, kernel effect owner-only"

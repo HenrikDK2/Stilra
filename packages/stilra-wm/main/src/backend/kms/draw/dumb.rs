@@ -10,7 +10,7 @@ pub(super) fn paint_dumb(
     next: usize,
     cursor: wm_core::layout::Rect,
     state: &mut State,
-    (plan, software_cursor): (&Plan, bool),
+    (plan, software_cursor, clips): (&Plan, bool, &mut super::super::damage_clips::Clips),
 ) -> Result<bool> {
     // A released buffer comes back, damaged whole, before its first paint.
     buffers[next].ensure(plan)?;
@@ -19,6 +19,8 @@ pub(super) fn paint_dumb(
         let Some(damage) = state.gpu_compose_dumb(software_cursor) else {
             return Err("no renderer to compose the dumb buffer".into());
         };
+
+        clips.record(damage.iter().copied());
 
         for &r in &damage {
             for b in buffers.iter_mut() {
@@ -33,6 +35,8 @@ pub(super) fn paint_dumb(
 
         return Ok(true);
     }
+
+    clips.record(state.dirty.iter());
 
     for r in state.dirty.iter() {
         for b in buffers.iter_mut() {
