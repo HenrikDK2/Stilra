@@ -24,12 +24,16 @@ mod hook_bash;
 mod hook_bash_rules;
 #[cfg(test)]
 mod hook_bash_tests;
+mod hook_cat;
+#[cfg(test)]
+mod hook_cat_tests;
 mod hook_fix;
 #[cfg(test)]
 mod hook_fix_tests;
 mod hook_io;
 mod hook_pre;
 mod hook_raw;
+mod hook_recat;
 mod hook_session;
 #[cfg(test)]
 mod hook_session_tests;

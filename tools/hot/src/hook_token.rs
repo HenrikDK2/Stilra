@@ -6,6 +6,7 @@
 
 use super::hook_fix::{fix_grep, fix_read};
 use super::hook_io::{Outcome, cwd_of, field, serve};
+use super::hook_recat::fix_repeat_cat;
 use super::hook_token_state::{State, state_path};
 use crate::common::json::Json;
 use crate::common::repo;
@@ -72,6 +73,11 @@ pub fn is_instruction(path: &Path) -> bool {
 fn base_name(path: &Path) -> String {
     path.file_name()
         .map_or(String::new(), |n| n.to_string_lossy().into_owned())
+}
+
+/// Read key of a whole-file read (no offset, no limit).
+pub fn whole_key(path: &Path) -> String {
+    read_key(path, &Json::Null)
 }
 
 fn read_key(path: &Path, input: &Json) -> String {
@@ -144,7 +150,7 @@ pub fn record_read(data: &Json, state: &mut State) {
 }
 
 /// `HH:MM:SS` (UTC) of the current time.
-fn now() -> String {
+pub fn now() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -208,10 +214,13 @@ pub fn respond(input: &str, root: &Path) -> Outcome {
             let fix = match data.get("tool_name").as_str() {
                 Some("Read") => fix_read(&data),
                 Some("Grep") => fix_grep(&data),
+                Some("Bash") => fix_repeat_cat(&data, &mut state),
                 _ => None,
             };
 
             if let Some(fix) = fix {
+                state.save(&path);
+
                 return fix;
             }
 

@@ -20,7 +20,9 @@ fn raw_reads_are_rewritten_not_denied() {
             let out = run(cmd, extra);
             assert_eq!(out.code, 0, "{cmd}");
             assert!(
-                out.out.contains("tools/scripts/dev/q"),
+                out.out.contains("tools/scripts/dev/q")
+                    || out.out.contains("head -n")
+                    || out.out.contains("sed -n '"),
                 "{cmd}: {}",
                 out.out
             );
@@ -32,11 +34,10 @@ fn raw_reads_are_rewritten_not_denied() {
     assert!(cd.out.contains("cd /tmp && "), "{}", cd.out);
     assert!(cd.out.contains("q bash -c"), "{}", cd.out);
 
-    for cmd in [
-        "cd /tmp; grep foo x",
-        "tail -f /tmp/x.log",
-        "export A=1; grep a b",
-    ] {
+    let semi = run("cd /tmp; grep foo x", "");
+    assert!(semi.out.contains("cd /tmp; "), "{}", semi.out);
+
+    for cmd in ["tail -f /tmp/x.log", "export A=1; grep a b"] {
         assert_eq!(run(cmd, "").code, 2, "{cmd}");
     }
 

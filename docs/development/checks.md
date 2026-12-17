@@ -43,7 +43,7 @@ Desktop jobs cover Polkit, panel history, notifications. [CI triggers](README.md
 
 [Documentation checks](documentation.md#update-and-review) include uncommitted changes.
 The [CI setup action](../../.github/actions/setup/action.yml) installs `just`.
-[Hooks](../../CLAUDE.md#claude-code-hooks), cloud scripts and recipes run the cached `stilra-dev`; `dev/run` digests logs. [Context](context.md) selects guidance.
+[Hooks](../../CLAUDE.md#claude-code-hooks) (bounded cat/sed reads), cloud scripts, recipes run the cached `stilra-dev`; `dev/run` digests logs. [Context](context.md) selects guidance.
 
 ## Build profile
 

@@ -3,6 +3,7 @@
 //! Denials stay only where a rewrite cannot keep the intent (sleep polling, unbounded git log).
 
 use super::hook_bash::{LIMIT, line_count, whole_read};
+use super::hook_cat::{NOTE, Split, bounded_cat, clamped_sed, parse_cat, split_cd};
 use super::hook_io::{Outcome, specific, truthy};
 use super::hook_token::{abspath, find_hint, is_instruction, line_count as file_lines, not_text};
 use crate::common::json::Json;
@@ -59,6 +60,7 @@ fn bounded_head(command: &str, cwd: &Path) -> Option<(String, String)> {
         .filter(|t| !t.starts_with('-'))
         .skip(skip)
         .collect();
+    (files.len() == 1).then_some(())?;
     let big = files.iter().map(|f| line_count(f, cwd)).max()?;
     let quoted: Vec<String> = files.iter().map(|f| shlex::quote(f)).collect();
 
@@ -71,7 +73,7 @@ fn bounded_head(command: &str, cwd: &Path) -> Option<(String, String)> {
     ))
 }
 
-/// A raw read command (or whole read of a big file) rewritten to a bounded form, else `None`.
+/// A raw read command (or whole read of big files) rewritten to a bounded form, else `None`.
 pub fn fix_command(tool_input: &Json, cwd: &Path) -> Option<Outcome> {
     let command = tool_input.get("command").as_str()?;
 
@@ -79,28 +81,33 @@ pub fn fix_command(tool_input: &Json, cwd: &Path) -> Option<Outcome> {
         return None;
     }
 
-    if let Some((new, note)) = bounded_head(command, cwd) {
-        return Some(updated(
+    let Split { prefix, cwd, rest } = split_cd(command, cwd);
+    let bounded = |new: String, note: &str| {
+        updated(
             tool_input,
-            vec![("command", Json::Str(new))],
-            &note,
-        ));
-    }
-
-    let (prefix, rest) = match re(r"(?s)^(\s*cd\s+[^\s;&|]+\s*&&\s*)(.+)$").captures(command) {
-        Some(c) => (c[1].to_string(), c.get(2).map_or("", |m| m.as_str())),
-        None => (String::new(), command),
+            vec![("command", Json::Str(format!("{prefix}{new}")))],
+            note,
+        )
     };
 
-    if re(STATEFUL).is_match(rest) || re(r"\btail\s+(-\w*f|--follow)").is_match(rest) {
+    if let Some((new, note)) = bounded_head(&rest, &cwd) {
+        return Some(bounded(new, &note));
+    }
+
+    if let Some(cat) = parse_cat(&rest) {
+        return Some(bounded(bounded_cat(&cat), NOTE));
+    }
+
+    if let Some(new) = clamped_sed(&rest) {
+        return Some(bounded(new, NOTE));
+    }
+
+    if re(STATEFUL).is_match(&rest) || re(r"\btail\s+(-\w*f|--follow)").is_match(&rest) {
         return None;
     }
 
-    let new = format!("{prefix}{}", q_wrap(rest));
-
-    Some(updated(
-        tool_input,
-        vec![("command", Json::Str(new))],
+    Some(bounded(
+        q_wrap(&rest),
         "raw read wrapped in q: output is bounded (all if short, else first and last 40 lines); \
 the full log path is printed.",
     ))
