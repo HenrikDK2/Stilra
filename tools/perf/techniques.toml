@@ -1,5 +1,5 @@
 # Performance technique register, read by the research step in
-# docs/agents/workflows/optimize-from-profile.md. Look up before searching; append after.
+# docs/agents/workflows/optimize.md. Look up before searching; append after.
 #
 # One [[technique]] table per finding, all values quoted strings:
 #   technique  short name of the idea

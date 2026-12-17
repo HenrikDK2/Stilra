@@ -41,7 +41,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "ledger",
-        help: "optimize-from-profile ledger of captures: CAPTURE_DIR_OR_ZIP... OUT.md",
+        help: "optimize ledger of captures: CAPTURE_DIR_OR_ZIP... OUT.md",
         run: ledger::run,
     },
     Command {
