@@ -69,7 +69,7 @@ fn dump(
     };
 
     let started_ns = stilra_sys::time::monotonic_ns();
-    // Bracket kernel observations before any trace copy; helpers may read them beside the gauges.
+    // Kernel observations before any trace copy; the rollup may be summed from the smaps read.
     let (gauges, before_copy, maps) = memory::observe(|| memory::sample(state));
     remember_live_app_ids(state);
 
