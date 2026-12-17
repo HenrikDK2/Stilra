@@ -49,6 +49,8 @@ impl Session<'_> {
             stilra_log::warn!("hdr", "MaxFALL for the DDC white deferred ({reason})");
         }
 
+        self.sync_crtc_color(state);
+
         let enabled = self.plan.vrr.enabled(pacing::vrr_wants(state));
         let changed = enabled != self.enabled;
 

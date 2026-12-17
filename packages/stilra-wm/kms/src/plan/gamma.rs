@@ -103,7 +103,7 @@ fn is_srgb(primaries: Primaries) -> bool {
 }
 
 /// Device signal for `signal` through an 8-bit correction table, interpolated.
-fn corrected(table: &[u8; 256], signal: f32) -> f32 {
+pub(crate) fn corrected(table: &[u8; 256], signal: f32) -> f32 {
     let position = signal.clamp(0., 1.) * MAX_CODE_8;
     let low = position.floor() as usize;
     let high = (low + 1).min(table.len() - 1);

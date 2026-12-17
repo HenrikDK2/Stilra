@@ -133,6 +133,8 @@ impl Session<'_> {
         let cursor = std::mem::replace(&mut self.cursor_plane, prepared.cursor_plane);
         state.retire_buffers(self.plan.crtc, buffers, cursor);
         self.plan = prepared.plan;
+        // The new requests hold bypass tables: the stage is offered to them afresh.
+        self.crtc_color = super::crtc_color::CrtcColor::new(&self.plan);
         self.blobs = prepared.blobs;
         self.initial = prepared.initial;
         self.flip = prepared.flip;

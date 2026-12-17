@@ -15,6 +15,8 @@ pub struct Renderer {
         wm_core::config::ColorTuning,
         Option<stilra_color::IccProfile>,
     )>,
+    /// The SDR stage on the CRTC color tables (`kms-hw-gamma`).
+    pub(crate) sdr_hardware: crate::render::sdr_hardware::SdrHardware,
     pub output_color: Option<Box<crate::render::output_color::OutputColor>>,
     pub(crate) color_control: crate::render::color_control::ColorControl,
     pub anim: crate::animation::Animations,

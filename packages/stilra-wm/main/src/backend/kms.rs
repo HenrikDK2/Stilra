@@ -1,5 +1,6 @@
 mod blobs;
 mod buffer;
+mod crtc_color;
 mod cursor;
 mod damage_clips;
 pub(crate) mod devices;
@@ -124,6 +125,8 @@ pub struct Session<'a> {
     power: power::Power,
     /// DRM uevents while a wake waits for a connector that dropped in standby.
     uevents: Option<stilra_sys_display::device::DrmMonitor>,
+    /// CRTC color tables carrying the SDR stage (`kms-hw-gamma`).
+    crtc_color: Option<crtc_color::CrtcColor>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -150,6 +153,7 @@ impl<'a> Session<'a> {
             vrr,
             cursor_plane,
         } = prepared::Prepared::new(plan)?;
+        let crtc_color = crtc_color::CrtcColor::new(&plan);
         let card = &plan.card;
         let hotplug = hotplug::watch(poll)?;
         let timer = Timer::registered(poll, 7)?;
@@ -194,6 +198,7 @@ impl<'a> Session<'a> {
             cursor_generation: 0,
             power: power::Power::default(),
             uevents: None,
+            crtc_color,
             plan,
             cursor: Rect::new(0, 0, 12, 20),
         })
@@ -211,6 +216,10 @@ impl<'a> Session<'a> {
     }
 
     fn restore_output(&mut self) -> io::Result<()> {
+        if let Some(Err(error)) = self.crtc_color.as_ref().map(crtc_color::CrtcColor::release) {
+            stilra_log::warn!("kms", "failed to reset the CRTC color tables: {error}");
+        }
+
         let (vrr, color) = restore::output(
             &mut self.enabled,
             || {

@@ -1,12 +1,12 @@
 mod discover;
-mod gamma;
+pub(crate) mod gamma;
 pub mod hdr;
 mod hdr_request;
 #[cfg(test)]
 mod hdr_tests;
 mod inputs;
 mod layout;
-mod matrix;
+pub(crate) mod matrix;
 mod report;
 mod restore;
 mod rotation;

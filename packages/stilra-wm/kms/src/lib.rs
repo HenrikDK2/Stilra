@@ -19,6 +19,7 @@ pub mod planes;
 pub mod report;
 pub mod scanout;
 pub mod sdr;
+pub mod sdr_lut;
 pub mod timing;
 
 pub use plan::{Options, Plan};

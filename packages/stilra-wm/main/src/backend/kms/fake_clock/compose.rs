@@ -12,6 +12,7 @@ impl Clock {
         enabled: bool,
         cursor_only: bool,
     ) -> io::Result<()> {
+        crate::render::sdr_hardware::simulate(state, self.gamma_lut);
         let sequence = state.seq.wrapping_add(1);
         let compose = super::super::frame_trace::begin(state, enabled, || self.profile_target());
 

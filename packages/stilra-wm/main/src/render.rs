@@ -21,6 +21,7 @@ mod output_kernel;
 mod parallel;
 mod plane_lease;
 pub(crate) mod planes;
+pub(crate) mod sdr_hardware;
 pub(crate) mod sdr_output;
 pub(crate) mod white_ease;
 pub use damage::Damage;

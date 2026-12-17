@@ -51,6 +51,8 @@ pub(crate) struct Clock {
     sim: Option<sim_gpu::Sim>,
     /// CRTC power as a real session would commit it; `kms-power` traces each change.
     power: super::power::Power,
+    /// `WM_TEST_KMS_GAMMA_LUT`: simulated CRTC color tables of this size.
+    gamma_lut: Option<u32>,
 }
 
 /// The fake-clock session of `--kms-fake clock`, or `None` without it.
@@ -83,6 +85,7 @@ pub(super) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
         profile_test: profile_test::Delay::from_env(),
         sim: sim_gpu::Sim::from_env(refresh_mhz),
         power: super::power::Power::default(),
+        gamma_lut: crate::render::sdr_hardware::simulated_size(),
     })
 }
 

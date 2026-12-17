@@ -66,6 +66,22 @@ impl SdrOutput {
     pub(crate) fn icc_grid(&self) -> Option<&Arc<IccGrid>> {
         self.icc.as_ref().map(IccSdr::grid)
     }
+
+    /// CRTC tables showing this stage at its current temperature, when `caps` can.
+    pub(crate) fn hardware_tables(
+        &self,
+        caps: super::sdr_hardware::Caps,
+    ) -> Option<super::sdr_hardware::Tables> {
+        wm_kms::sdr_lut::tables(&self.tuning, self.temperature, &self.profile, caps)
+    }
+
+    pub(crate) fn config(&self) -> (ColorTuning, Option<IccProfile>) {
+        (self.tuning.clone(), self.profile.clone())
+    }
+
+    pub(crate) fn is_config(&self, (tuning, profile): &(ColorTuning, Option<IccProfile>)) -> bool {
+        self.tuning == *tuning && self.profile == *profile
+    }
 }
 
 fn independent_codes(rows: &Rows, correction: Option<&[[u8; 256]; 3]>) -> Option<[[u8; 4]; 256]> {
@@ -84,6 +100,14 @@ fn independent_codes(rows: &Rows, correction: Option<&[[u8; 256]; 3]>) -> Option
 
 /// Starts, updates or stops the stage for `tuning`; PQ outputs never use it.
 pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
+    super::sdr_hardware::unpark(state);
+    let before = state.render.sdr_output.as_deref().map(SdrOutput::config);
+    configure_stage(state, tuning);
+    let changed = state.render.sdr_output.as_deref().map(SdrOutput::config) != before;
+    super::sdr_hardware::offer(state, changed);
+}
+
+fn configure_stage(state: &mut State, tuning: &ColorTuning) {
     if state.render.output_color.is_some() && !state.mixed_hdr() {
         state.render.sdr_output = None;
         state.render.sdr_source = None;
@@ -134,7 +158,12 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
         return;
     }
 
-    let Some(output) = &mut state.render.sdr_output else {
+    let render = &mut state.render;
+    let Some(output) = render
+        .sdr_output
+        .as_deref_mut()
+        .or(render.sdr_hardware.parked_mut())
+    else {
         return;
     };
 
@@ -147,6 +176,8 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
         icc.set_transform(&output.transform);
     }
 
+    // A fade step keeps the CRTC tables' sizes: no TEST_ONLY.
+    super::sdr_hardware::offer(state, false);
     state.dirty.add(state.bounds());
 }
 
@@ -159,15 +190,19 @@ fn follow_temperature(state: &mut State, kelvin: Option<f32>) -> bool {
         return false;
     };
     let wanted = needed_now(tuning, profile, kelvin.is_some());
+    let shown = state.render.sdr_output.is_some() || state.render.sdr_hardware.parked();
 
-    if wanted == state.render.sdr_output.is_some() {
+    if wanted == shown {
         return false;
     }
 
     stilra_sys::opt_active!("sdr-stage-effective");
 
-    state.render.sdr_output =
-        wanted.then(|| Box::new(SdrOutput::new(tuning.clone(), kelvin, profile.clone())));
+    let stage = wanted.then(|| Box::new(SdrOutput::new(tuning.clone(), kelvin, profile.clone())));
+    super::sdr_hardware::unpark(state);
+    state.render.sdr_output = stage;
+    // A started stage goes to the CRTC tables; a dropped one clears them.
+    super::sdr_hardware::offer(state, false);
     state.dirty.add(state.bounds());
 
     true

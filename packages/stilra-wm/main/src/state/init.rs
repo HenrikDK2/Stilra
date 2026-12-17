@@ -115,6 +115,7 @@ fn renderer() -> io::Result<super::Renderer> {
         copier: Default::default(),
         sdr_output: None,
         sdr_source: None,
+        sdr_hardware: Default::default(),
         output_color: None,
         color_control: Default::default(),
         anim: Default::default(),

@@ -22,6 +22,7 @@ pub const KNOWN: &[&str] = &[
     "keymap-worker",
     "kms-damage-clips",
     "kms-dumb-lazy",
+    "kms-hw-gamma",
     "kms-lead-floor-1ms",
     "kms-lead-tail",
     "lead-excl-client-wait",
