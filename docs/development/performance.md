@@ -30,3 +30,5 @@ Mixed runs with `--rounds` above zero start all service workloads on private bus
 Fixture CPU is harness work; compare matching flags.
 
 Animation frames: mix channel pairs per multiply, skip unchanged rows.
+
+Owner gauges: [trace format](../reference/trace.md).

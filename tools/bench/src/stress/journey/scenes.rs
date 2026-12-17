@@ -28,7 +28,32 @@ impl Run<'_> {
             Journey::IdleWake => self.idle_wake(),
             Journey::Scale2 => self.scale2(),
             Journey::Churn => self.churn(),
+            Journey::Ux => self.ux(),
         }
+    }
+
+    /// Workspace switches, then launcher requests with a client mapping after each. The wm
+    /// records a `ux-request` per key; `profiler.json` turns them into spans. Greeter, login,
+    /// portal and file-manager spans need their own sessions and are not driven here.
+    fn ux(&mut self) -> Result<()> {
+        self.fillers(0, 2)?;
+        self.phase("workspace-switch", |input, _, _| {
+            for _ in 0..4 {
+                input.tap("Super+2", 250)?;
+                input.tap("Super+1", 250)?;
+            }
+            Ok(())
+        })?;
+        self.phase("launcher-open", |input, session, launcher| {
+            for index in 2..5 {
+                input.tap("Super+Space", 100)?;
+                launcher.launch(session, crate::stress_load::Kind::Filler(index))?;
+                launcher.wait_for_fillers();
+                std::thread::sleep(Duration::from_millis(300));
+            }
+            Ok(())
+        })?;
+        self.idle("settle", 1000)
     }
 
     /// Four fillers, focus moves and a short idle: about ten seconds in all.

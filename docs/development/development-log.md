@@ -39,17 +39,13 @@ ZeroTier clips disclosure blur, sleeps closed.
 
 Apps share clipboard readiness, seat setup, key symbols, menu sizing, config traversal, rtnetlink, base64.
 
-SSH prompt construction stays separate.
-
 Smoke tests use compiled catalogs. Fakes replace syncobj and flips. Nix checks components against Cargo metadata.
 
-Launchers serve guidance. Review previews preserve manual logs.
+Review previews preserve manual logs.
 
 WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
 WM checks callback state, shares retention policy and frosted client bindings. Eligible wallpaper blurs skip intermediate layers.
-
-Window frost samples mid-fade.
 
 Profile stages share one retention list; fence time splits disjointly.
 
@@ -66,3 +62,5 @@ Gauges: VRAM, scanout, libraries. `just opt` forwards arguments. shm failures tr
 Stress reaches unhit switches.
 
 Lint cleanup.
+
+`ux` journey drives profiler gauges: input-to-photon, pacing, spans.

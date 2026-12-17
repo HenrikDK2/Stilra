@@ -272,7 +272,7 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
 }
 
 /// Name one stage or workload to run alone.
-const ONLY: &str = "mixed, desktop, focus, panel, zerotier, notify, smoke, hdr, late-fence, shm-refused, idle-wake, scale2 or churn";
+const ONLY: &str = "mixed, desktop, focus, panel, zerotier, notify, smoke, hdr, late-fence, shm-refused, idle-wake, scale2, churn or ux";
 
 /// Rewrite `--quick` and `--only NAME` into the plain flags they stand for, in place, so later
 /// flags still override them.

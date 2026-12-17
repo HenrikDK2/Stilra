@@ -1,4 +1,6 @@
-use super::{json_string, optional};
+use super::{gauges::Device, json_string, optional};
+pub(super) use scan::Commits;
+use scan::{dispatch_arrival, page_flips};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     io::{self, Write},
@@ -6,22 +8,6 @@ use std::{
 
 use stilra_trace::profile::{Sample, Snapshot};
 use visibility::Visibility;
-
-#[derive(Default)]
-pub(super) struct Commits {
-    pub first_applied: Option<u64>,
-    pub last_applied: Option<u64>,
-    pub last_received: Option<u64>,
-    pub buffer_ready: Option<u64>,
-    pub input: Option<u64>,
-    pub input_dispatch_delay: Option<u64>,
-    pub device_delay: Option<u64>,
-    pub longest_ready: Option<u64>,
-    pub oldest_received: Option<u64>,
-    pub oldest_surface: Option<u64>,
-    /// Commits received while their surface was absent from the frames.
-    pub hidden: u64,
-}
 
 pub(super) struct Surfaces<'a> {
     frames: HashMap<(u64, u64), Vec<&'a Sample>>,
@@ -40,31 +26,10 @@ pub(super) struct Surfaces<'a> {
 }
 
 struct Input {
+    device: Device,
     delivery: u64,
     arrival: Option<u64>,
     dispatch: u64,
-}
-
-/// Maps each frame to the time it was presented.
-fn page_flips(samples: &[Sample]) -> HashMap<u64, u64> {
-    samples
-        .iter()
-        .filter(|sample| sample.name == "page-flip")
-        .map(|sample| (sample.args[0], sample.args[1]))
-        .collect()
-}
-
-/// For an enabled dispatch sample, the kernel arrival time if it is plausible.
-fn dispatch_arrival(sample: &Sample) -> Option<Option<u64>> {
-    let enabled = if sample.name == "pointer-dispatch" {
-        sample.args[1] != 0
-    } else {
-        sample.args[2] != 0
-    };
-    enabled.then(|| {
-        let time = sample.args[3];
-        (time != 0 && time <= sample.timestamp_ns).then_some(time)
-    })
 }
 
 impl<'a> Surfaces<'a> {
@@ -102,16 +67,17 @@ impl<'a> Surfaces<'a> {
 
             match sample.name {
                 "key-dispatch" | "pointer-button-dispatch" | "pointer-dispatch" => {
-                    if let Some(arrival) = dispatch_arrival(sample) {
-                        kernel_input.insert(sample.timestamp_ns, arrival);
+                    if let Some(found) = dispatch_arrival(sample) {
+                        kernel_input.insert(sample.timestamp_ns, found);
                     }
                 }
                 "key-delivery-surface" | "pointer-delivery-surface" if sample.args[3] != 0 => {
                     let [surface, _, _, dispatch] = sample.args;
-                    let Some(&arrival) = kernel_input.get(&dispatch) else {
+                    let Some(&(device, arrival)) = kernel_input.get(&dispatch) else {
                         continue;
                     };
                     inputs.entry(surface).or_default().push(Input {
+                        device,
                         delivery: sample.timestamp_ns,
                         arrival,
                         dispatch,
@@ -195,9 +161,13 @@ impl<'a> Surfaces<'a> {
         else {
             return;
         };
-        commits.input = commits
-            .input
-            .max(Some(input.arrival.unwrap_or(input.dispatch)));
+        let arrival = input.arrival.unwrap_or(input.dispatch);
+
+        if commits.input.is_none_or(|before| arrival > before) {
+            commits.input = Some(arrival);
+            commits.input_source = Some((input.device, input.dispatch));
+        }
+
         commits.device_delay = commits
             .device_delay
             .max(input.arrival.map(|time| input.dispatch - time));
@@ -334,6 +304,7 @@ impl<'a> Surfaces<'a> {
     }
 }
 
+mod scan;
 mod visibility;
 
 #[cfg(test)]

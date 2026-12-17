@@ -194,6 +194,7 @@ fn journeys_are_named_workloads_and_smoke_is_light() {
         "idle-wake",
         "scale2",
         "churn",
+        "ux",
     ] {
         let only = options(&["--only", name]).unwrap();
         assert_eq!(only.mode, Mode::Journey);

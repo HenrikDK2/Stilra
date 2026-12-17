@@ -1,4 +1,4 @@
-use super::{BTreeMap, Commits, Sample, Surfaces};
+use super::{BTreeMap, Commits, Device, Sample, Surfaces};
 
 fn response(intermediate: u64, source: u64, elapsed: u64) -> Commits {
     let dispatch = 900_000;
@@ -41,6 +41,33 @@ fn response_window_includes_boundary_and_rejects_future_device_clock() {
     assert_eq!(future.input, Some(900_000));
     assert_eq!(future.device_delay, None);
     assert_eq!(response(2, 800_000, 250_000_001).input, None);
+}
+
+fn device_of(dispatch_name: &'static str) -> Option<(Device, u64)> {
+    let samples = [
+        (dispatch_name, 900_000, [0, 9, 1, 800_000]),
+        ("key-delivery-surface", 1_000_000, [1, 9, 0, 900_000]),
+        ("pointer-delivery-surface", 1_000_000, [1, 9, 0, 900_000]),
+        ("client-commit", 3_000_000, [1, 0, 0, 0]),
+        ("surface-applied", 3_000_001, [1, 2, 3_000_000, 0]),
+        ("frame-surface", 3_000_002, [7, 0, 1, 2]),
+    ]
+    .map(|(name, timestamp_ns, args)| sample(name, timestamp_ns, args));
+    let apps = BTreeMap::new();
+    let mut surfaces = Surfaces::from_samples(&samples, true, &apps);
+    surfaces
+        .write(&mut Vec::new(), 7, 0, None)
+        .unwrap()
+        .input_source
+}
+
+#[test]
+fn the_dispatch_kind_names_the_input_device_type() {
+    assert_eq!(device_of("key-dispatch"), Some((Device::Keyboard, 900_000)));
+    assert_eq!(
+        device_of("pointer-button-dispatch"),
+        Some((Device::Mouse, 900_000))
+    );
 }
 
 fn sample(name: &'static str, timestamp_ns: u64, args: [u64; 4]) -> Sample {

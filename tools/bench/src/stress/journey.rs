@@ -22,9 +22,11 @@ pub(super) enum Journey {
     IdleWake,
     Scale2,
     Churn,
+    /// Workspace switches and launcher requests, for the time-to-interactive spans.
+    Ux,
 }
 
-const ALL: [(Journey, &str); 7] = [
+const ALL: [(Journey, &str); 8] = [
     (Journey::Smoke, "smoke"),
     (Journey::Hdr, "hdr"),
     (Journey::LateFence, "late-fence"),
@@ -32,10 +34,12 @@ const ALL: [(Journey, &str); 7] = [
     (Journey::IdleWake, "idle-wake"),
     (Journey::Scale2, "scale2"),
     (Journey::Churn, "churn"),
+    (Journey::Ux, "ux"),
 ];
 
 /// The names `--journey` and `--only` accept.
-pub(super) const NAMES: &str = "smoke, hdr, late-fence, shm-refused, idle-wake, scale2 or churn";
+pub(super) const NAMES: &str =
+    "smoke, hdr, late-fence, shm-refused, idle-wake, scale2, churn or ux";
 
 impl Journey {
     pub(super) fn parse(name: &str) -> Option<Self> {

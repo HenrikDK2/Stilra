@@ -1,3 +1,5 @@
+pub mod gauges;
+mod rows;
 mod stages;
 mod surfaces;
 mod timeline;
@@ -7,6 +9,8 @@ use std::{
     io::{self, Write},
 };
 
+use gauges::Gauges;
+use rows::Rows;
 use stilra_trace::profile::{Sample, Snapshot, json_string};
 use surfaces::Surfaces;
 use timeline::Timeline;
@@ -19,6 +23,24 @@ pub fn write(
     outputs: &[(u64, String)],
     app_ids: &BTreeMap<u64, String>,
 ) -> io::Result<()> {
+    run(out, snapshot, outputs, app_ids).map(drop)
+}
+
+/// The owner gauges of a snapshot: the frame pass without its rows.
+pub fn gauges(
+    snapshot: &Snapshot,
+    outputs: &[(u64, String)],
+    app_ids: &BTreeMap<u64, String>,
+) -> io::Result<Gauges> {
+    run(&mut io::sink(), snapshot, outputs, app_ids)
+}
+
+fn run(
+    out: &mut impl Write,
+    snapshot: &Snapshot,
+    outputs: &[(u64, String)],
+    app_ids: &BTreeMap<u64, String>,
+) -> io::Result<Gauges> {
     let mut gpu = HashMap::<_, u64>::new();
 
     for sample in snapshot.samples().iter().filter(|sample| {
@@ -37,6 +59,7 @@ pub fn write(
         outputs,
         surfaces: Surfaces::new(snapshot, app_ids),
         timeline: Timeline::new(snapshot),
+        gauges: Gauges::default(),
     };
 
     for sample in snapshot.samples() {
@@ -47,7 +70,8 @@ pub fn write(
         }
     }
 
-    Ok(())
+    rows.gauges.finish(snapshot.samples(), app_ids);
+    Ok(rows.gauges)
 }
 
 /// Assembles each frame record's stages from the samples around its frame marker.
@@ -200,70 +224,6 @@ impl<'a> StageBuilder<'a> {
         if let Some(Some(submit)) = index.map(|index| &mut self.pending.0[index]) {
             *submit = submit.saturating_sub(duration);
         }
-    }
-}
-
-struct Rows<'a> {
-    outputs: &'a [(u64, String)],
-    surfaces: Surfaces<'a>,
-    timeline: Timeline<'a>,
-}
-
-impl Rows<'_> {
-    fn write(
-        &mut self,
-        out: &mut impl Write,
-        sample: &Sample,
-        flip: Option<&Sample>,
-        mut stages: Stages,
-    ) -> io::Result<()> {
-        let [frame, output, refresh_ns, _] = sample.args;
-        write!(out, r#"{{"frame":{frame},"output":"#)?;
-
-        // perf-ok: small fixed list (one entry per output)
-        if let Some((_, name)) = self.outputs.iter().find(|(id, _)| *id == output) {
-            json_string(out, name)?;
-        } else {
-            write!(out, "\"output-{output}\"")?;
-        }
-
-        write!(
-            out,
-            r#","frame_ns":{},"refresh_ns":{refresh_ns},"presented_ns":"#,
-            sample.timestamp_ns
-        )?;
-        optional(out, flip.map(|event| event.args[1]))?;
-        out.write_all(br#","vblank_sequence":"#)?;
-        optional(out, flip.map(|event| event.args[2]))?;
-        out.write_all(br#","duration_ns":"#)?;
-        optional(out, stages.get("compose"))?;
-
-        let commits = self
-            .surfaces
-            .write(out, frame, output, flip.map(|event| event.args[1]))?;
-
-        if let Some(ready) = commits.longest_ready {
-            stages.add("commit_ready", ready);
-        }
-
-        self.timeline
-            .write(out, sample, flip, stages.get("compose"), &commits)?;
-        out.write_all(br#","stages_ns":{"#)?;
-
-        for (index, (name, value)) in STAGES.iter().zip(stages.0).enumerate() {
-            if index != 0 {
-                out.write_all(b",")?;
-            }
-
-            write!(out, "\"{name}\":")?;
-            optional(out, value)?;
-        }
-
-        writeln!(
-            out,
-            r#"}},"miss_reason":{}}}"#,
-            stages.miss_reason(refresh_ns)
-        )
     }
 }
 

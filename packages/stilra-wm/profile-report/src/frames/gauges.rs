@@ -1,0 +1,226 @@
+//! Owner gauges for `profiler.json`: input-to-photon per device type, frame pacing, time to
+//! interactive and session transitions. Built from the same samples as `frames.jsonl`.
+mod spans;
+#[cfg(test)]
+mod tests;
+
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    io::{self, Write},
+};
+
+use stilra_trace::profile::Sample;
+
+pub use spans::{
+    INTERACTIVE, KINDS, LAUNCHER, MODE_CHANGE, OUTPUT_HOTPLUG, RESUME, TRANSITIONS, VT_SWITCH,
+    WORKSPACE_SWITCH,
+};
+
+/// Records the request that starts a span, for `Gauges` to pair with a presented frame.
+#[inline]
+pub fn request(kind: u64) {
+    stilra_trace::profile::instant!("ux-request", [kind, 0, 0, 0]);
+}
+
+/// An input without a dispatch link answers at the next flip only within this window.
+const OTHER_WINDOW_NS: u64 = 250_000_000;
+
+/// The device type an input latency belongs to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Device {
+    Keyboard,
+    Mouse,
+    Other,
+}
+
+impl Device {
+    const ALL: [Self; 3] = [Self::Keyboard, Self::Mouse, Self::Other];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Keyboard => "keyboard",
+            Self::Mouse => "mouse",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// Nearest-rank percentile of sorted values.
+pub fn percentile(sorted: &[u64], fraction: f64) -> Option<u64> {
+    let last = sorted.len().checked_sub(1)?;
+    let rank = (fraction * sorted.len() as f64).ceil() as usize;
+    Some(sorted[rank.saturating_sub(1).min(last)])
+}
+
+#[derive(Default)]
+pub struct Gauges {
+    input: [Vec<u64>; 3],
+    counted: HashSet<u64>,
+    intervals: Vec<u64>,
+    missed: u64,
+    judder: u64,
+    outputs: HashMap<u64, Last>,
+    spans: BTreeMap<&'static str, Vec<u64>>,
+}
+
+/// An output's previous present, for the next interval.
+struct Last {
+    presented: u64,
+    interval: Option<u64>,
+    sequence: u64,
+}
+
+impl Gauges {
+    /// One presented frame of `output`: its interval, skipped vblanks and judder.
+    pub(super) fn present(&mut self, output: u64, refresh: u64, presented: u64, sequence: u64) {
+        let last = self.outputs.insert(
+            output,
+            Last {
+                presented,
+                interval: None,
+                sequence,
+            },
+        );
+        let Some(last) = last else { return };
+        let Some(interval) = presented.checked_sub(last.presented) else {
+            return;
+        };
+
+        self.intervals.push(interval);
+        self.missed += sequence.saturating_sub(last.sequence).saturating_sub(1);
+
+        // A change of more than one refresh period between successive intervals is a judder.
+        if refresh != 0
+            && last
+                .interval
+                .is_some_and(|before| interval.abs_diff(before) > refresh)
+        {
+            self.judder += 1;
+        }
+
+        if let Some(now) = self.outputs.get_mut(&output) {
+            now.interval = Some(interval);
+        }
+    }
+
+    /// The first frame that answers a dispatched input; later frames of the same input are not counted.
+    pub(super) fn input(&mut self, device: Device, dispatch: u64, latency_ns: u64) {
+        if self.counted.insert(dispatch) {
+            self.input[device as usize].push(latency_ns);
+        }
+    }
+
+    /// Adds what needs no frame row: unlinked device types and the spans.
+    pub(super) fn finish(&mut self, samples: &[Sample], app_ids: &BTreeMap<u64, String>) {
+        let mut presents: Vec<u64> = samples
+            .iter()
+            .filter(|sample| sample.name == "page-flip")
+            .map(|sample| sample.args[1])
+            .collect();
+        presents.sort_unstable();
+
+        // EV_SYN, EV_KEY, EV_REL and EV_MSC reach the dispatch link; the rest answer at the next flip.
+        for sample in samples.iter().filter(|s| s.name == "evdev-input") {
+            let [stamp, kind, ..] = sample.args;
+            let at = presents.partition_point(|&flip| flip < stamp);
+
+            if stamp != 0
+                && !matches!(kind, 0 | 1 | 2 | 4)
+                && let Some(latency) = presents.get(at).map(|flip| flip - stamp)
+                && latency <= OTHER_WINDOW_NS
+            {
+                self.input[Device::Other as usize].push(latency);
+            }
+        }
+
+        self.spans = spans::resolve(samples, &presents, app_ids);
+    }
+
+    pub fn input_latencies(&self, device: Device) -> &[u64] {
+        &self.input[device as usize]
+    }
+
+    pub fn span(&self, name: &str) -> &[u64] {
+        self.spans.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn missed_vblanks(&self) -> u64 {
+        self.missed
+    }
+
+    pub fn judder(&self) -> u64 {
+        self.judder
+    }
+
+    pub fn frame_time(&self, fraction: f64) -> Option<u64> {
+        let mut sorted = self.intervals.clone();
+        sorted.sort_unstable();
+        percentile(&sorted, fraction)
+    }
+
+    /// `,"gauges":{...}`: a null is unknown, `n` counts the observations behind a row.
+    pub fn write(&self, out: &mut impl Write) -> io::Result<()> {
+        out.write_all(br#","gauges":{"input_to_photon":{"#)?;
+
+        for (index, device) in Device::ALL.into_iter().enumerate() {
+            comma(out, index)?;
+            write!(out, "\"{}\":", device.name())?;
+            stats(out, &self.input[device as usize])?;
+        }
+
+        let mut sorted = self.intervals.clone();
+        sorted.sort_unstable();
+        write!(
+            out,
+            r#"}},"frame_pacing":{{"frames":{},"missed_vblanks":{},"judder":{},"p99_ns":"#,
+            sorted.len(),
+            self.missed,
+            self.judder
+        )?;
+        optional(out, percentile(&sorted, 0.99))?;
+        out.write_all(br#","p999_ns":"#)?;
+        optional(out, percentile(&sorted, 0.999))?;
+
+        for (key, names) in [
+            ("time_to_interactive", INTERACTIVE),
+            ("session_transitions", TRANSITIONS),
+        ] {
+            write!(out, r#"}},"{key}":{{"#)?;
+
+            for (index, name) in names.iter().enumerate() {
+                comma(out, index)?;
+                write!(out, "\"{name}\":")?;
+                stats(out, self.span(name))?;
+            }
+        }
+
+        out.write_all(b"}}")
+    }
+}
+
+fn comma(out: &mut impl Write, index: usize) -> io::Result<()> {
+    if index != 0 {
+        out.write_all(b",")?;
+    }
+    Ok(())
+}
+
+fn optional(out: &mut impl Write, value: Option<u64>) -> io::Result<()> {
+    match value {
+        Some(value) => write!(out, "{value}"),
+        None => out.write_all(b"null"),
+    }
+}
+
+fn stats(out: &mut impl Write, values: &[u64]) -> io::Result<()> {
+    let mut sorted = values.to_vec();
+    sorted.sort_unstable();
+    write!(out, r#"{{"n":{}"#, sorted.len())?;
+
+    for (key, fraction) in [("p50_ns", 0.5), ("p99_ns", 0.99), ("p999_ns", 0.999)] {
+        write!(out, ",\"{key}\":")?;
+        optional(out, percentile(&sorted, fraction))?;
+    }
+
+    out.write_all(b"}")
+}

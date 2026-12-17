@@ -208,6 +208,7 @@ pub(super) fn overhead(
     rings: (usize, usize, usize),
     overwritten: usize,
     loop_block_ns: u64,
+    owner: &wm_profile_report::frames::gauges::Gauges,
 ) -> io::Result<()> {
     let cost = resources::overhead();
     let (reserved, resident, occupied) = rings;
@@ -249,6 +250,7 @@ pub(super) fn overhead(
     )?;
     gauges(out)?;
     opt_switches(out)?;
+    owner.write(out)?;
     writeln!(out, "}}")
 }
 

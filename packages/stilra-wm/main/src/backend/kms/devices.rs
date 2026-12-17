@@ -245,6 +245,9 @@ pub(crate) fn dispatch<'a>(
                     return Err("unexpected display resume".into());
                 }
 
+                wm_profile_report::frames::gauges::request(
+                    wm_profile_report::frames::gauges::RESUME,
+                );
                 let output = devices.borrow().resume(options, fd)?;
 
                 if (
