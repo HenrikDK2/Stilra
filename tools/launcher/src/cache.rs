@@ -1,108 +1,62 @@
 //! Validate the bounded host-tool cache and execute the exact Cargo artifact.
 
-use crate::cargo::{build, compiler, run, topology};
+mod files;
+#[cfg(test)]
+mod tests;
+
+use crate::cargo::{build, compiler, run as cargo_run, topology};
 use crate::inputs::{self, Env, digest, identity};
-use crate::json::{self, Json};
-use crate::py::{self, join1};
+use crate::json::Json;
+use crate::py;
 use crate::{Error, artifacts, field, os_error};
-use std::fs::{File, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt;
+use files::{binary_of, execute, lock, publish, resolved, stamp_path};
+use std::fs::File;
 
-/// Write `value` beside `path` and rename it into place.
-fn publish(path: &[u8], value: &Json) -> Result<(), Error> {
-    let directory = py::dirname(path);
-    std::fs::create_dir_all(py::path(&directory)).map_err(|error| os_error(&error, &directory))?;
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    let mut attempt = 0u32;
-    let (temporary, mut output) = loop {
-        let name = format!(
-            ".launcher-{}-{}-{attempt}",
-            std::process::id(),
-            stamp.as_nanos()
-        );
-        let temporary = join1(&directory, name);
-        let mut options = OpenOptions::new();
-        match options
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(py::path(&temporary))
-        {
-            Ok(file) => break (temporary, file),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && attempt < 100 => {
-                attempt += 1
-            }
-            Err(error) => return Err(os_error(&error, &temporary)),
-        }
-    };
-    let written = output
-        .write_all(&json::encode(value, false))
-        .and_then(|()| std::fs::rename(py::path(&temporary), py::path(path)));
-    if let Err(error) = written {
-        let _ignored = std::fs::remove_file(py::path(&temporary));
-        return Err(os_error(&error, &temporary));
+pub use files::directory_lock;
+
+/// The seams the warm-path regression replaces; every default is the real behaviour.
+pub trait Hooks {
+    fn lock(
+        &mut self,
+        held: &mut Vec<File>,
+        directories: &[Vec<u8>],
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        lock(held, directories)
     }
-    Ok(())
-}
 
-/// Open `path` for append and hold an exclusive `flock` on it (close-on-exec).
-pub fn directory_lock(path: &[u8]) -> Result<File, Error> {
-    let file = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(py::path(path));
-    let file = file.map_err(|error| os_error(&error, path))?;
-    file.lock().map_err(|error| os_error(&error, path))?;
-    Ok(file)
-}
-
-fn resolved(directories: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, Error> {
-    let mut paths = Vec::new();
-    for path in directories {
-        paths.push(py::realpath(path).map_err(|error| os_error(&error, path))?);
+    fn topology(&mut self, root: &[u8], environment: &Env) -> Result<Vec<Vec<u8>>, Error> {
+        topology(root, environment)
     }
-    json::py_sort(&mut paths);
-    paths.dedup();
-    Ok(paths)
-}
 
-/// Lock each distinct resolved directory; returns the sorted resolved set.
-fn lock(held: &mut Vec<File>, directories: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, Error> {
-    let paths = resolved(directories)?;
-    for directory in &paths {
-        let folder = join1(directory, ".stilra-launchers");
-        std::fs::create_dir_all(py::path(&folder)).map_err(|error| os_error(&error, &folder))?;
-        held.push(directory_lock(&join1(&folder, "lock"))?);
+    fn current(&mut self, saved: &Json, root: &[u8], environment: &Env) -> bool {
+        inputs::current(saved, root, environment)
     }
-    Ok(paths)
+
+    fn read_json(&mut self, path: &[u8]) -> Json {
+        inputs::read_json(path)
+    }
+
+    fn execute(&mut self, binary: &[u8], arguments: &[Vec<u8>]) -> Error {
+        execute(binary, arguments)
+    }
+
+    fn validate(
+        &mut self,
+        root: &[u8],
+        tool: &str,
+        environment: &Env,
+        held: &mut Vec<File>,
+    ) -> Result<Vec<u8>, Error>
+    where
+        Self: Sized,
+    {
+        validate(self, root, tool, environment, held)
+    }
 }
 
-fn execute(binary: &[u8], arguments: &[Vec<u8>]) -> Error {
-    let program = if binary.contains(&b'/') {
-        binary.to_vec()
-    } else {
-        join1(b".", binary)
-    };
-    let error = std::process::Command::new(py::path(&program))
-        .arg0(py::path(binary))
-        .args(arguments.iter().map(|argument| py::path(argument)))
-        .exec();
-    let text = error.to_string();
-    eprintln!(
-        "launcher: {}: {}",
-        String::from_utf8_lossy(binary),
-        text.split(" (os error").next().unwrap_or(&text)
-    );
-    Error::Exit(if error.raw_os_error() == Some(2) {
-        127
-    } else {
-        126
-    })
-}
+struct Real;
+
+impl Hooks for Real {}
 
 fn snapshot(
     root: &[u8],
@@ -136,39 +90,20 @@ fn require_selection(
     Ok(())
 }
 
-fn binary_of(saved: &Json) -> &[u8] {
-    saved
-        .get("binary")
-        .and_then(Json::as_arr)
-        .and_then(|binary| binary.first())
-        .and_then(Json::as_bytes)
-        .unwrap_or_default()
-}
-
-fn stamp_path(target: &[u8], root: &[u8], tool: &str) -> Vec<u8> {
-    py::join(
-        target,
-        &[
-            b".stilra-launchers",
-            digest(&Json::str(root)).as_bytes(),
-            format!("{tool}.json").as_bytes(),
-        ],
-    )
-}
-
-fn validate(
+fn validate<H: Hooks>(
+    hooks: &mut H,
     root: &[u8],
     tool: &str,
     environment: &Env,
     held: &mut Vec<File>,
 ) -> Result<Vec<u8>, Error> {
     let selected = selection(root, environment)?;
-    let directories = topology(root, environment)?;
-    let locked = lock(held, &directories)?;
+    let directories = hooks.topology(root, environment)?;
+    let locked = hooks.lock(held, &directories)?;
     require_selection(root, environment, &selected, &directories, &locked)?;
     let location = stamp_path(&directories[0], root, tool);
-    let saved = inputs::read_json(&location);
-    if inputs::current(&saved, root, environment) {
+    let saved = hooks.read_json(&location);
+    if hooks.current(&saved, root, environment) {
         require_selection(root, environment, &selected, &directories, &locked)?;
         return Ok(binary_of(&saved).to_vec());
     }
@@ -199,7 +134,7 @@ fn validate(
             }
             let mut arguments = vec!["cargo", "clean", "--quiet", "--locked", "--profile", "dev"];
             arguments.extend(dirty.iter().flat_map(|name| ["-p", name.as_str()]));
-            run(root, environment, &arguments, false)?;
+            cargo_run(root, environment, &arguments, false)?;
             before = after;
             continue;
         }
@@ -215,7 +150,7 @@ fn validate(
         after.set("target", Json::str(&directories[0]));
         after.set("build_directory", Json::str(&directories[1]));
         after.set("eligible", Json::Bool(eligible));
-        if topology(root, environment)? != directories
+        if hooks.topology(root, environment)? != directories
             || compiler(root, environment)? != active_compiler
         {
             return Err(Error::Changed);
@@ -238,6 +173,44 @@ fn validate(
     }
     Err(Error::Fail(
         "launcher inputs or artifacts changed during validation; try again".into(),
+    ))
+}
+
+/// The cached tool: one full check under the target locks, else validate and rebuild.
+fn launch<H: Hooks>(
+    hooks: &mut H,
+    root: &[u8],
+    tool: &str,
+    environment: &Env,
+    arguments: &[Vec<u8>],
+) -> Result<std::convert::Infallible, Error> {
+    let location = stamp_path(&inputs::target_hint(root, environment), root, tool);
+    let saved = hooks.read_json(&location);
+    if inputs::valid_header(&saved, root, environment) {
+        let mut held = Vec::new();
+        let directories = ["target", "build_directory"].map(|key| {
+            saved
+                .get(key)
+                .and_then(Json::as_bytes)
+                .unwrap_or_default()
+                .to_vec()
+        });
+        let locked = hooks.lock(&mut held, &directories)?;
+        if hooks.current(&saved, root, environment) && resolved(&directories)? == locked {
+            return Err(hooks.execute(binary_of(&saved), arguments));
+        }
+    }
+    for _attempt in 0..3 {
+        let mut held = Vec::new();
+        match hooks.validate(root, tool, environment, &mut held) {
+            // The lock descriptors close on successful exec, after the executable is opened.
+            Ok(binary) => return Err(hooks.execute(&binary, arguments)),
+            Err(Error::Changed) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(Error::Fail(
+        "launcher inputs changed during validation; try again".into(),
     ))
 }
 
@@ -264,32 +237,5 @@ pub fn main(arguments: Vec<Vec<u8>>) -> Result<std::convert::Infallible, Error> 
     };
     environment.set("OLDPWD", previous);
     environment.set("PWD", root.clone());
-    let location = stamp_path(&inputs::target_hint(&root, &environment), &root, &tool);
-    let saved = inputs::read_json(&location);
-    if inputs::valid_header(&saved, &root, &environment) {
-        let mut held = Vec::new();
-        let directories = ["target", "build_directory"].map(|key| {
-            saved
-                .get(key)
-                .and_then(Json::as_bytes)
-                .unwrap_or_default()
-                .to_vec()
-        });
-        let locked = lock(&mut held, &directories)?;
-        if inputs::current(&saved, &root, &environment) && resolved(&directories)? == locked {
-            return Err(execute(binary_of(&saved), arguments));
-        }
-    }
-    for _attempt in 0..3 {
-        let mut held = Vec::new();
-        match validate(&root, &tool, &environment, &mut held) {
-            // The lock descriptors close on successful exec, after the executable is opened.
-            Ok(binary) => return Err(execute(&binary, arguments)),
-            Err(Error::Changed) => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Err(Error::Fail(
-        "launcher inputs changed during validation; try again".into(),
-    ))
+    launch(&mut Real, &root, &tool, &environment, arguments)
 }

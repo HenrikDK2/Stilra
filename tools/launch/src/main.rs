@@ -4,6 +4,11 @@
 
 mod commands;
 mod host;
+mod nix_prep;
+mod nix_prep_record;
+mod nix_prep_source;
+mod nix_prep_state;
+mod nix_prep_store;
 mod sandbox;
 mod sandbox_env;
 mod seed;

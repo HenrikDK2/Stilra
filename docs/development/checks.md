@@ -29,10 +29,10 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 `(CI)`: staging push CI. Test stand-ins: Rust `launch-fixture-*`, `bench-fixture-*`.
 `check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns). The dev wrapper rejects unknown `-p`. `session-*`: CI cache.
 
-Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment.
+Cache hits need unchanged HEAD, scope, environment.
 Logs `.target/logs/`, `tool ci-summary`. See [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
 
-[Testing](testing.md) covers journeys, hardware.
+[Testing](testing.md) covers journeys, hardware. WM reliability uses Nix Mesa.
 
 Agent VM tests Files addresses, discovery, mounts; sessions shard. Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
 Network journeys capture breadcrumbs, errors, cancellation. DE reliability covers desktop changes (journeys, UI, portal picker), Polkit, panel history,
@@ -50,4 +50,4 @@ Build into `.target/`: `just build-dev` or `just build` (release).
 Tests use `flow`, benchmarks `bench-fast`, NixOS tests `vmtest`.
 One compile with stress-batch: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
 VM tests exclude shipping builds.
-[Launcher setup](launchers.md) covers Nix, artifact identity, worktrees, sandbox dependencies. See [Justfile](../../.justfile) and [profiling](profiling.md).
+[Launcher setup](launchers.md) (`dev_launcher`) covers Nix, artifact identity, worktrees, sandbox dependencies. See [Justfile](../../.justfile) and [profiling](profiling.md).

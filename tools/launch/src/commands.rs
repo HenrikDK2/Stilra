@@ -4,6 +4,11 @@ use crate::Command;
 
 pub const COMMANDS: &[Command] = &[
     Command {
+        name: "cloud-nix-prep",
+        help: "trust the cloud proxy CA in Nix and fill GitHub sources from git: [--configure-only | installable]",
+        run: crate::nix_prep::run,
+    },
+    Command {
         name: "sandbox",
         help: concat!(
             "run a test in an empty mount, process, network and IPC namespace: ",

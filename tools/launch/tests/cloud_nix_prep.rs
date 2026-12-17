@@ -1,19 +1,13 @@
-//! Completion manifests and command counts with an isolated Nix command fixture.
+//! Preparation state and Nix command counts with an isolated Nix command fixture; real Nix is
+//! neither required nor timed.
 
-#[test]
-fn preparation_requires_verified_outputs_and_serializes_completion() {
-    let script =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cloud_nix_prep/cases.py");
-    let output = std::process::Command::new("python3")
-        .arg(script)
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .output()
-        .expect("run cloud Nix preparation fixtures");
+mod launch_case;
 
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
+#[path = "cloud_nix_prep/completion.rs"]
+mod completion;
+#[path = "cloud_nix_prep/failure.rs"]
+mod failure;
+#[path = "cloud_nix_prep/inputs.rs"]
+mod inputs;
+#[path = "cloud_nix_prep/support.rs"]
+mod support;
