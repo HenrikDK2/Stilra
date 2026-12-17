@@ -2,9 +2,27 @@
 # Validate the host tool and execute its Cargo artifact.
 set -euo pipefail
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+dir=${BASH_SOURCE[0]%/*}; root=$dir/../../..
 if [[ -n ${STILRA_DEV_BIN:-} ]]; then
   exec "$STILRA_DEV_BIN" "$@"
+fi
+# Hot path: hooks run on every tool call and never wait on a compile. Exec the built binary
+# directly; when a source is newer, rebuild through the launcher in the background (one at a
+# time) and still run the older build. Only a missing binary falls through to the launcher.
+if [[ ${1:-} == hook-* ]]; then
+  bin=${CARGO_TARGET_DIR:-$root/.target}/debug/stilra-dev
+  if [[ -x $bin ]]; then
+    if [[ -n $(find "$root/tools/dev/src" "$root/tools/common/src" "$root/tools/dev/Cargo.toml" "$root/Cargo.lock" \
+      -type f -newer "$bin" -print -quit 2>/dev/null) ]] && mkdir "$bin.rebuild" 2>/dev/null; then
+      (
+        unset RUSTC_WRAPPER CARGO_INCREMENTAL
+        "$root/tools/scripts/dev/lib/launcher" "$root" stilra-dev hook-turn </dev/null >/dev/null 2>&1
+        rmdir "$bin.rebuild"
+      ) &
+      disown
+    fi
+    exec "$bin" "$@"
+  fi
 fi
 # The launcher attests an unredirected compiler: build host tools without sccache.
 unset RUSTC_WRAPPER CARGO_INCREMENTAL
