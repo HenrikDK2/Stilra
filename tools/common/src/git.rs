@@ -14,16 +14,42 @@ pub fn output(args: &[&str]) -> Result<String> {
 
 /// Tracked and untracked-unignored paths under `roots` (all when empty), sorted, deduplicated.
 /// Includes paths deleted from the working tree but still in the index; filter with `is_file`.
+///
+/// One `git ls-files` per process: the full list is cached and narrowed by `roots` in memory.
 pub fn working_files(roots: &[&str]) -> Result<Vec<String>> {
-    let mut args = vec![
+    static ALL: std::sync::OnceLock<std::result::Result<Vec<String>, String>> =
+        std::sync::OnceLock::new();
+    let all = ALL
+        .get_or_init(list_working_files)
+        .as_ref()
+        .map_err(Clone::clone)?;
+
+    Ok(all
+        .iter()
+        .filter(|name| {
+            roots.is_empty()
+                // perf-ok: at most three roots, prefix match
+                || roots.iter().any(|root| {
+                    let root = root.trim_end_matches('/');
+                    root.is_empty()
+                        || name.as_str() == root
+                        || name
+                            .strip_prefix(root)
+                            .is_some_and(|rest| rest.starts_with('/'))
+                })
+        })
+        .cloned()
+        .collect())
+}
+
+fn list_working_files() -> std::result::Result<Vec<String>, String> {
+    let args = [
         "ls-files",
         "-z",
         "--cached",
         "--others",
         "--exclude-standard",
-        "--",
     ];
-    args.extend_from_slice(roots);
     let bytes = process::stdout("git", &args)?;
     let mut names: Vec<String> = bytes
         .split(|byte| *byte == 0)

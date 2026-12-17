@@ -8,7 +8,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | --- | --- |
 | `just prepush` | Pre-push (`stilra-dev prepush`) |
 | `tools/scripts/dev/q [-s] CMD` | Logged bounded view |
-| `just health` | Static checks, failures first |
+| `just health` | One process; failures first |
 | `just lint-touched` | Clippy on changed crates |
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | Block until file or pattern |
 | `just wait [--max-minutes N] [--until-file PATH]` | Foreground wait, max 10 min, for a staging/dev CI run change, origin move or file |
@@ -17,7 +17,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just opt lint` | Expire `opt!` switches |
 | `just speed [FLAGS]` | Dev-loop timings |
 | `just verdict` | Affected code (CI) |
-| `just check-docs` | Docs, context, caps; pages 400, workflows 800; technique registry (`tools/perf/techniques.toml`) |
+| `just check-docs` | Hashes, docs, caps; pages 400, workflows 800; techniques (`tools/perf/techniques.toml`) |
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
 | `just tool check-shaders [--write]` | SPIR-V matches GLSL sources |

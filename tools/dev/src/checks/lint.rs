@@ -4,17 +4,12 @@ use super::cargo_runs::clippy;
 use super::rustfmt::run_format;
 use super::scope::{Changes, Directories, affected_crates, changed_files, directories};
 use super::{crates, deps};
+use crate::common::Result;
 use crate::common::cargo::{self, Package};
-use crate::common::{Result, repo};
-use std::collections::HashMap;
-use std::io::Write;
-use std::process::{Command, ExitCode, Output};
-use std::thread::JoinHandle;
+use std::process::ExitCode;
 
 struct Rules {
     failed: Vec<String>,
-    /// Dev-tool children started ahead in parallel; `tool` replays them in rule order.
-    started: HashMap<String, JoinHandle<std::io::Result<Output>>>,
 }
 
 impl Rules {
@@ -35,61 +30,24 @@ impl Rules {
         }
     }
 
-    /// Run one dev-tool command as a child so its output streams in order.
+    /// Run one registered dev-tool command in this process: no child startup, and the
+    /// shared `git ls-files` list is read once for all of them.
     fn tool(&mut self, name: &str, args: &[&str]) {
-        match self.started.remove(name) {
-            Some(handle) => self.run(name, || replay(name, handle)),
-            None => self.run(name, || run_child(&current_exe()?, args)),
-        };
-    }
-
-    /// Start independent dev-tool rules at once; their output is printed in rule order later.
-    fn start(&mut self, rules: &[(&str, &[&str])]) {
-        let Ok(program) = current_exe() else { return };
-
-        for (name, args) in rules {
-            let program = program.clone();
-            let args: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
-            let handle = std::thread::spawn(move || {
-                Command::new(program)
-                    .args(args)
-                    .current_dir(repo::root())
-                    .output()
-            });
-            self.started.insert((*name).to_string(), handle);
-        }
+        self.run(name, || run_command(args));
     }
 }
 
-fn replay(name: &str, handle: JoinHandle<std::io::Result<Output>>) -> Result<()> {
-    let output = handle
-        .join()
-        .map_err(|_| format!("{name}: rule thread panicked"))?
-        .map_err(|error| format!("{name}: {error}"))?;
-    let _ = std::io::stdout().write_all(&output.stdout);
-    let _ = std::io::stderr().write_all(&output.stderr);
+/// Run a registered command (`args[0]` and its arguments) in this process.
+pub(super) fn run_command(args: &[&str]) -> Result<()> {
+    let command = super::COMMANDS
+        .iter()
+        .chain(crate::ops::COMMANDS)
+        .chain(crate::scripts::COMMANDS)
+        .find(|command| command.name == args[0])
+        .ok_or_else(|| format!("unknown command {}", args[0]))?;
+    let rest: Vec<String> = args[1..].iter().map(|arg| (*arg).to_string()).collect();
 
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(String::new())
-    }
-}
-
-fn current_exe() -> Result<String> {
-    let path = std::env::current_exe().map_err(|error| error.to_string())?;
-
-    Ok(path.to_string_lossy().into_owned())
-}
-
-fn run_child(program: &str, args: &[&str]) -> Result<()> {
-    let status = Command::new(program)
-        .args(args)
-        .current_dir(repo::root())
-        .status()
-        .map_err(|error| format!("{program}: {error}"))?;
-
-    if status.success() {
+    if format!("{:?}", (command.run)(&rest)) == format!("{:?}", ExitCode::SUCCESS) {
         Ok(())
     } else {
         Err(String::new())
@@ -106,26 +64,6 @@ fn manifests_changed(changes: Option<&Changes>) -> bool {
 }
 
 fn preflight(mode: &str, rules: &mut Rules) {
-    let mut tools: Vec<(&str, &[&str])> = vec![
-        ("virtual clock time", &["check-vclock"]),
-        ("unsettled frames", &["check-unsettled"]),
-        ("own desktop", &["check-desktop"]),
-        ("label ellipses", &["check-ellipsis"]),
-        ("test switches", &["check-test-switches"]),
-        ("build shape", &["check-build-shape"]),
-        ("ui home", &["check-ui-home"]),
-        ("line limit", &["check-lines"]),
-        ("guard rails", &["check-guards"]),
-        ("opt switch lifetimes", &["opt", "lint"]),
-        ("python style", &["check-python"]),
-        ("docs", &["check-docs"]),
-        ("docs synchronization", &["check-docs-sync"]),
-    ];
-    if mode != "docs" {
-        tools.push(("code quality", &["check-quality"]));
-    }
-    rules.start(&tools);
-
     let changes = changed_files();
     let changes = changes.as_ref();
     let mut packages: Option<Vec<Package>> = None;
@@ -178,6 +116,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
         rules.tool("code quality", &["check-quality"]);
     }
 
+    rules.tool("audited hashes", &["check-audited-hashes"]);
     rules.tool("docs", &["check-docs"]);
     rules.tool("docs synchronization", &["check-docs-sync"]);
 
@@ -207,10 +146,7 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     };
 
-    let mut rules = Rules {
-        failed: Vec::new(),
-        started: HashMap::new(),
-    };
+    let mut rules = Rules { failed: Vec::new() };
     preflight(mode, &mut rules);
 
     if !rules.failed.is_empty() {
