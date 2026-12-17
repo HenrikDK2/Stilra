@@ -3,20 +3,15 @@
 //!
 //! `STILRA_SCCACHE=1` compiles through sccache so worktrees share compiled dependencies (cache in
 //! `$XDG_CACHE_HOME/sccache`, 20G cap); incremental state is off then because sccache cannot cache
-//! it. The ruff cache stays out of the repository root. Build and test parallelism is always every
+//! it. Build and test parallelism is always every
 //! core: an inherited `CARGO_BUILD_JOBS` is overridden and test thread counts below it are raised.
 
 use super::env_util::{export, find_in, var};
-use crate::common::repo;
 use std::process::ExitCode;
 
 /// The settings as `(name, value)` pairs, read through `get` (empty counts as unset) so the dev
 /// wrapper can apply them to a child environment without a shell.
-pub fn settings(
-    get: &dyn Fn(&str) -> Option<String>,
-    root: &std::path::Path,
-    jobs: usize,
-) -> Vec<(String, String)> {
+pub fn settings(get: &dyn Fn(&str) -> Option<String>, jobs: usize) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut put = |name: &str, value: String| out.push((name.to_string(), value));
     let path = get("PATH").unwrap_or_default();
@@ -40,10 +35,6 @@ pub fn settings(
         );
     }
 
-    put(
-        "RUFF_CACHE_DIR",
-        get("RUFF_CACHE_DIR").unwrap_or_else(|| format!("{}/.target/ruff_cache", root.display())),
-    );
     put("CARGO_BUILD_JOBS", jobs.to_string());
 
     for name in ["NEXTEST_TEST_THREADS", "RUST_TEST_THREADS"] {
@@ -61,7 +52,7 @@ pub fn settings(
 }
 
 pub fn exports(jobs: usize) -> Vec<String> {
-    settings(&var, repo::root(), jobs)
+    settings(&var, jobs)
         .iter()
         .map(|(name, value)| export(name, value))
         .collect()
@@ -83,14 +74,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_core_is_used_and_the_ruff_cache_stays_in_target() {
+    fn every_core_is_used() {
         let lines = exports(8);
 
         assert!(lines.contains(&"export CARGO_BUILD_JOBS=8".to_string()));
-        assert!(
-            lines.iter().any(|line| {
-                line.starts_with("export RUFF_CACHE_DIR=") && line.ends_with("/.target/ruff_cache")
-            }) || var("RUFF_CACHE_DIR").is_some()
-        );
     }
 }

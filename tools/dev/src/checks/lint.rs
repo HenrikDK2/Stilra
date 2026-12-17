@@ -110,8 +110,6 @@ fn preflight(mode: &str, rules: &mut Rules) {
         rules.run("dependency policy", || deps::check(packages));
     }
 
-    rules.tool("python style", &["check-python"]);
-
     if mode != "docs" {
         rules.tool("code quality", &["check-quality"]);
     }

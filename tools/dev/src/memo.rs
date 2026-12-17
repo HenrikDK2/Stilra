@@ -33,7 +33,6 @@ const SILENT: &[&str] = &[
     "check-build-shape",
     "check-agent-context",
     "check-test-switches",
-    "check-python",
     "check-docs",
     "check-quality",
 ];

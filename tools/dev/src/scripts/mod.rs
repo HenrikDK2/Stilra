@@ -38,7 +38,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "shared-cache",
-        help: "--exports: sccache, ruff cache and parallelism exports for the dev wrapper",
+        help: "--exports: sccache and parallelism exports for the dev wrapper",
         run: shared_cache::run,
     },
     Command {

@@ -60,7 +60,7 @@ fn main(root: &Path, command: &[String]) -> u8 {
     };
     // Already in the shell (nix develop, direnv, or this wrapper): just run.
     if set(&env, "STILRA_DEV_ENV") && !command.is_empty() {
-        return match shared_cache(&bash, &env, root) {
+        return match shared_cache(&env) {
             Ok(mut shell) => {
                 restore_pwd(&mut shell, &env);
                 run_command(root, &shell, command)
@@ -112,7 +112,7 @@ fn main(root: &Path, command: &[String]) -> u8 {
         }
     };
     drop(prepared);
-    let mut shell = match shared_cache(&bash, &shell, root) {
+    let mut shell = match shared_cache(&shell) {
         Ok(shell) => shell,
         Err(code) => return code,
     };
@@ -150,7 +150,7 @@ fn cloud(bash: &Path, env: Env, root: &Path, command: &[String]) -> u8 {
         );
         return 127;
     }
-    match shared_cache(bash, &shell, root) {
+    match shared_cache(&shell) {
         Ok(mut shell) => {
             restore_pwd(&mut shell, &env);
             run_command(root, &shell, command)
@@ -159,8 +159,8 @@ fn cloud(bash: &Path, env: Env, root: &Path, command: &[String]) -> u8 {
     }
 }
 
-/// `shared-cache`'s settings (sccache opt-in, job counts, ruff cache) applied in-process.
-fn shared_cache(_bash: &Path, env: &Env, root: &Path) -> Result<Env, u8> {
+/// `shared-cache`'s settings (sccache opt-in, job counts) applied in-process.
+fn shared_cache(env: &Env) -> Result<Env, u8> {
     let get = |name: &str| {
         env.get(OsStr::new(name))
             .and_then(|value| value.to_str())
@@ -170,7 +170,7 @@ fn shared_cache(_bash: &Path, env: &Env, root: &Path) -> Result<Env, u8> {
     let jobs = std::thread::available_parallelism().map_or(1, usize::from);
     let mut shell = env.clone();
 
-    for (name, value) in super::shared_cache::settings(&get, root, jobs) {
+    for (name, value) in super::shared_cache::settings(&get, jobs) {
         shell.insert(name.into(), value.into());
     }
 

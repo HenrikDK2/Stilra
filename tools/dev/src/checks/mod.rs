@@ -41,7 +41,6 @@ mod perf_run;
 mod perf_scan;
 #[cfg(test)]
 mod perf_tests;
-mod pystyle;
 mod quality;
 mod quality_api;
 mod quality_mask;
@@ -53,7 +52,6 @@ mod review_size_tests;
 mod rustfmt;
 pub(crate) mod scope;
 mod shaders;
-mod sources;
 mod stamp_sources;
 mod step_summary;
 mod switches;
@@ -183,11 +181,6 @@ pub const COMMANDS: &[Command] = &[
         name: "check-shaders",
         help: "committed SPIR-V against GLSL sources [--write]",
         run: shaders::run,
-    },
-    Command {
-        name: "check-python",
-        help: "ruff check and format check of Python sources",
-        run: pystyle::run,
     },
     Command {
         name: "check-audited-hashes",

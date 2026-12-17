@@ -1,5 +1,5 @@
 //! `prepush`: fast pre-push checks for changed paths only: rustfmt (content-hash cached), line
-//! limit, code quality, ruff on changed Python, clippy -D warnings on affected crates, stilra-dev
+//! limit, code quality, clippy -D warnings on affected crates, stilra-dev
 //! tests when tools/dev or tools/common changed, docs when changed.
 
 use super::fmt_check;
@@ -51,11 +51,6 @@ fn step(program: &str, args: &[&str]) -> Result<()> {
 
 fn run_checks() -> Result<()> {
     let names = changed()?;
-    let python: Vec<&str> = names
-        .iter()
-        .map(String::as_str)
-        .filter(|n| n.ends_with(".py"))
-        .collect();
     let rust: Vec<&str> = names
         .iter()
         .map(String::as_str)
@@ -65,20 +60,6 @@ fn run_checks() -> Result<()> {
     fmt_check::check()?;
     step("just", &["tool", "check-lines"])?;
     step("just", &["tool", "check-quality"])?;
-
-    if !python.is_empty() {
-        for extra in [&[][..], &["--select", "I"][..]] {
-            let mut args = vec!["check", "--quiet"];
-            args.extend(extra);
-            args.extend(["--target-version", "py311"]);
-            args.extend(&python);
-            step("ruff", &args)?;
-        }
-
-        let mut args = vec!["format", "--check", "--quiet", "--target-version", "py311"];
-        args.extend(&python);
-        step("ruff", &args)?;
-    }
 
     if !rust.is_empty() {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;

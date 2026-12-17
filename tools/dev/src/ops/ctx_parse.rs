@@ -3,7 +3,6 @@
 //! Term weights are fielded (BM25F style): path sub-words, defined symbol names, docs, headings
 //! and body words (identifiers, comments, strings) get different weights.
 
-use super::ctx_pyfacts::python_facts;
 use super::ctx_rust::{Kind, lex};
 use super::ctx_terms::{Terms, add, split};
 use super::ctx_walk::{Item, items};
@@ -17,7 +16,7 @@ const W_SYMBOL: f32 = 2.0;
 pub const W_DOC: f32 = 1.0;
 pub const W_BODY: f32 = 0.3;
 const SOURCE_SUFFIXES: &[&str] = &[
-    ".rs", ".py", ".md", ".toml", ".nix", ".sh", ".frag", ".vert", ".wgsl", ".comp",
+    ".rs", ".md", ".toml", ".nix", ".sh", ".frag", ".vert", ".wgsl", ".comp",
 ];
 
 pub struct Fact {
@@ -278,7 +277,6 @@ pub fn facts(path: &str, text: &str) -> Fact {
 
     let (found, ids) = match suffix_of(path) {
         ".rs" => rust_facts(text, &mut terms),
-        ".py" => python_facts(text, &mut terms),
         ".md" => markdown_facts(text, &mut terms),
         _ => text_facts(text, &mut terms),
     };

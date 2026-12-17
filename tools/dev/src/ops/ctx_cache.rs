@@ -14,7 +14,7 @@ use std::time::UNIX_EPOCH;
 
 /// Entries are written in this many blocks, decoded on separate threads.
 const BLOCKS: usize = 8;
-const MAGIC: &[u8] = b"ctx-facts 3\n";
+const MAGIC: &[u8] = b"ctx-facts 4\n";
 
 /// Modification time (ns) and size of a file.
 pub type Stamp = (u64, u64);

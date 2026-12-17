@@ -49,7 +49,7 @@ lint:
 lint-preflight:
     tools/scripts/dev/stilra-dev lint preflight
 
-# Fast pre-push checks, seconds and no crate builds: rustfmt, line limit, ruff on changed Python, docs when changed. Opt-in hook: `tools/scripts/dev/stilra-dev install-prepush-hook`.
+# Fast pre-push checks, seconds and no crate builds: rustfmt, line limit, docs when changed. Opt-in hook: `tools/scripts/dev/stilra-dev install-prepush-hook`.
 prepush:
     @tools/scripts/dev/stilra-dev prepush
 

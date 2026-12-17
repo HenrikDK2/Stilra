@@ -177,13 +177,7 @@ fn journey_checks(doctor: &mut Doctor) {
 fn gate_dependencies(doctor: &mut Doctor, native: &str) {
     let path = doctor.path();
 
-    for tool in [
-        "ruff",
-        "glslangValidator",
-        "spirv-val",
-        "cargo-nextest",
-        "bwrap",
-    ] {
+    for tool in ["glslangValidator", "spirv-val", "cargo-nextest", "bwrap"] {
         if find_in(&path, tool).is_none() {
             println!("Gate dependency missing  {tool}");
         }
@@ -217,7 +211,6 @@ fn main_checks(doctor: &mut Doctor, task: &str, cloud: &[Setting]) {
     doctor.check("Just recipes", "just", &["--list"]);
 
     if task == "docs" {
-        doctor.check("Python launcher", "python3", &["-I", "-S", "--version"]);
         doctor.check(
             "Locked workspace metadata",
             "cargo",
@@ -230,7 +223,6 @@ fn main_checks(doctor: &mut Doctor, task: &str, cloud: &[Setting]) {
                 "--offline",
             ],
         );
-        doctor.check("Python source checks", "ruff", &["--version"]);
         let merge = doctor.passes("git", &["merge-base", "refs/heads/main", "HEAD"])
             || doctor.passes("git", &["merge-base", "refs/remotes/origin/main", "HEAD"]);
         doctor.report("Local or remote main merge base", merge);
