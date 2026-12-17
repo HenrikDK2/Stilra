@@ -7,6 +7,7 @@
 //! gain at least 2%; no input-lag p95 or PSS regression anywhere.
 
 pub(crate) mod input_trace;
+pub(crate) mod gpu_sim;
 mod load;
 mod table;
 
@@ -128,9 +129,12 @@ fn verdict(row: &Row) -> &'static str {
     }
 }
 
-/// Compared metrics: the stress table's and the input-trace gauges.
+/// Compared metrics: the stress table's, input-trace gauges and simulated GPU rates.
 fn all_metrics() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    METRICS.iter().chain(input_trace::METRICS)
+    METRICS
+        .iter()
+        .chain(input_trace::METRICS)
+        .chain(gpu_sim::METRICS)
 }
 
 fn label(metric: &str) -> &str {

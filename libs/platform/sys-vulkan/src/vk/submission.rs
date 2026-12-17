@@ -297,10 +297,12 @@ impl Submission {
                 timing.dependencies = info.wait_semaphore_count as usize;
             }
 
-            check(
-                (dev.functions.submit)(dev.queue, 1, &info, self.fence),
-                "vkQueueSubmit",
-            )?;
+            let started = stilra_sys::time::monotonic_ns();
+            let code = (dev.functions.submit)(dev.queue, 1, &info, self.fence);
+            super::sim_counters::render_cpu(
+                stilra_sys::time::monotonic_ns().saturating_sub(started),
+            );
+            check(code, "vkQueueSubmit")?;
 
             if let Some(timing) = &mut self.job_timing {
                 timing.queued_ns = stilra_sys::time::monotonic_ns();

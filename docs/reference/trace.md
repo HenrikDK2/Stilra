@@ -36,6 +36,10 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 - [`gpu_clients::analyze`](../../packages/stilra-wm/profile/src/gpu_clients/mod.rs) calls `gpu_jobs::write_evidence` → `gpu.evidence.json`; join keys: `submit_id`, `frame_id`, process generation. Report uses wm producer start ticks in capture metadata. Registered kinds: `gpu_clients::KINDS`; loss: wm coverage.
 - Submit args: `submit_site_id`, `submit_site`, `dependency_count`, calibrated `submit_to_gpu_start_ns` and `submit_to_gpu_start_uncertainty_ns`. Pass: `pass_name`, `surface_id`, raw `start_tick`/`end_tick` or calibrated `completion_ns`. Fence/dependency: `signal_ns`, `signal_to_wake_ns`, `surface_id`, `stage_mask`, `pending_after_submit_ns`; probe `signal_lower_bound_ns`/`signal_upper_bound_ns`. Memory: `heap_index`, `estimated_usage_bytes`, `estimated_budget_bytes`, `allocated_bytes`. Cache: `hit`, `format`, `modifier`; not driver shader-cache feedback.
 
+# GPU sim
+
+The wm drains Vulkan-layer counters once per frame into instants `gpu-sim`, `gpu-sim-data` and `gpu-sim-cost`. Reports list them under `work_costs["gpu sim"]` as `gpu.sim.passes`, `draws`, `pipeline_binds`, `barriers`, `transitions`, `descriptor_updates`, `upload_bytes`, `copy_bytes` (4 B per texel), `shm_import_bytes`, `shaded_px` (min of viewport and scissor per draw) and `render_cpu_ns` (time in submit; secondary). `just stress` shows per-second rates. All are simulated: lavapipe, unconfirmed on owner hardware.
+
 # Function attribution
 
 - `record --perf`/`start --perf`: CPU DWARF + available scheduler off-CPU stacks (may include wake-to-run). `stacks.evidence.json`: `stack-cpu`, `stack-off_cpu`, `args.frames` root-to-leaf function/IP/DSO/inline, `args.period_ns`.

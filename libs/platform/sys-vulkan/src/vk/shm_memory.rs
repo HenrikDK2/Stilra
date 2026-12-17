@@ -90,6 +90,7 @@ impl QuadPipelines {
             match check(code, "vkAllocateMemory") {
                 Ok(()) => {
                     super::alloc_tag::record(memory, super::Category::ShmUpload, &requirements);
+                    super::sim_counters::shm_import(requirements.size);
                     return Ok(memory);
                 }
                 Err(error) => {

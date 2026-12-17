@@ -6,7 +6,7 @@ Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-
 
 ## Desktop stress
 
-`just stress REF` drives the desktop at one revision ([profiling](profiling.md#stress-a-branch)). `--switch A,B` (`--runs` 2+) alternates runs with those switches off and on, printing the `--against-baseline` table; it needs no stored baseline. Gauges `vram.sim.*` (live, peak, per-tag bytes) count every device allocation exactly; simulated on lavapipe, unscored. [Startup](startup.md).
+`just stress REF` drives the desktop at one revision ([profiling](profiling.md#stress-a-branch)). `--switch A,B` (`--runs` 2+) alternates runs with those switches off and on, printing the `--against-baseline` table. Gauges `vram.sim.*` (live, peak, per-tag bytes) count every device allocation exactly; simulated on lavapipe, unscored. [Startup](startup.md).
 
 `input echo` drives `wm-bench surface echo`. `gauges.input_trace`: keyboard and mouse p50/p99 per stage and end to end; without a flip it ends at render submit; headless is simulated.
 
@@ -16,7 +16,7 @@ Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-
 
 Inner loops: `run_pair(name, old, new)` or `run_switch(name, "opt-switch", routine)` (feature `switches`) interleave both arms; `--head-only` runs only those. Rejected: `tools/perf/techniques.toml`.
 
-`--counters` adds per-arm verdicts for allocations, bytes, peak bytes (`CountingAlloc`), context switches and syscalls; `--json` includes them. `vram_sim` (simulated peak device bytes per call) needs `stilra_sys_vulkan::vk::register_bench_probe()`. `--pin auto|off|CPUS` pins; contended rounds rerun.
+`--counters` adds per-arm verdicts for allocations, bytes, peak bytes (`CountingAlloc`), context switches and syscalls; `--json` includes them. `vram_sim` (simulated peak device bytes per call) needs `stilra_sys_vulkan::vk::register_bench_probe()`. Benches add `gpu.sim.*` via `vk::sim_counters::register_bench()` ([gauges](../reference/trace.md#gpu-sim)). `--pin auto|off|CPUS` pins; contended rounds rerun.
 
 ## Panel stress
 

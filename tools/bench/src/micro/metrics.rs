@@ -15,6 +15,9 @@ const METRICS: [(&str, f64); 6] = [
     ("vram_sim", 1.0),
 ];
 
+/// Smallest change in a simulated GPU counter per iteration worth a verdict.
+const GPU_FLOOR: f64 = 0.5;
+
 pub struct Metric {
     pub name: &'static str,
     pub base: f64,
@@ -27,8 +30,14 @@ pub struct Metric {
 
 /// Metrics both sides measured.
 pub fn compare([base, head]: &[Side; 2]) -> Vec<Metric> {
+    let simulated = crate::stress_compare::gpu_sim::METRICS
+        .iter()
+        .map(|(name, _)| (name, &GPU_FLOOR));
+
     METRICS
         .iter()
+        .map(|(name, floor)| (name, floor))
+        .chain(simulated)
         .filter_map(|(name, floor)| {
             let (base, head) = (base.counters.get(*name)?, head.counters.get(*name)?);
             let ((base, base_spread), (head, head_spread)) = (summary(base), summary(head));

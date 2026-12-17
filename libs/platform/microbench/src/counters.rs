@@ -2,16 +2,23 @@
 //!
 //! Context switches are always read (they flag samples the scheduler interrupted); the rest is
 //! opt-in with `--counters`, which turns on the counting allocator of [`CountingAlloc`] (install
-//! it with `#[global_allocator]`; without it allocation counts read zero).
+//! it with `#[global_allocator]`; without it allocation counts read zero). Counters a process
+//! registers with `bench_host::register_extra` (simulated GPU work in render benches) follow.
 //!
 //! [`CountingAlloc`]: stilra_sys::bench_host::CountingAlloc
 
 use crate::stats::median;
 use std::fmt::Write as _;
-use stilra_sys::bench_host as host;
+use stilra_sys::bench_host::{self as host, EXTRA_MAX};
 
 /// Metric names, in report order.
 pub const METRICS: [&str; 6] = ["allocs", "bytes", "peak", "vcsw", "syscalls", "vram_sim"];
+
+fn metric_names() -> impl Iterator<Item = &'static str> {
+    METRICS
+        .into_iter()
+        .chain(host::extra_names().iter().copied())
+}
 
 /// Counters at one instant.
 #[derive(Clone, Copy, Default)]
@@ -21,6 +28,7 @@ pub struct Snapshot {
     vcsw: u64,
     invol: u64,
     syscalls: Option<u64>,
+    extra: [u64; EXTRA_MAX],
 }
 
 /// What one sample cost, per iteration; `peak` is the live bytes of one extra call.
@@ -33,6 +41,8 @@ pub struct Reading {
     pub syscalls: Option<f64>,
     /// Simulated VRAM bytes one extra call held at peak, when a probe is registered.
     pub vram: Option<f64>,
+    /// Registered extra counters per iteration, in `extra_names` order.
+    pub extra: [f64; EXTRA_MAX],
     /// The scheduler took the CPU away during the sample.
     pub preempted: bool,
 }
@@ -70,6 +80,7 @@ impl Meter {
             vcsw,
             invol,
             syscalls: if self.full { syscalls() } else { None },
+            extra: host::extra_totals(),
         }
     }
 
@@ -88,6 +99,7 @@ impl Meter {
             vcsw: per(after.vcsw - before.vcsw),
             syscalls,
             vram: None,
+            extra: std::array::from_fn(|i| per(after.extra[i].saturating_sub(before.extra[i]))),
             preempted: after.invol > before.invol,
         }
     }
@@ -139,7 +151,11 @@ impl Series {
                 "peak" => Some(reading.peak),
                 "vcsw" => Some(reading.vcsw),
                 "vram_sim" => reading.vram,
-                _ => reading.syscalls,
+                "syscalls" => reading.syscalls,
+                extra => host::extra_names()
+                    .iter()
+                    .position(|known| *known == extra)
+                    .map(|index| reading.extra[index]),
             })
             .collect()
     }
@@ -149,8 +165,7 @@ impl Series {
         let mut out = format!(",\"{prefix}preempted\":{}", self.preempted);
 
         if full {
-            let members: Vec<String> = METRICS
-                .iter()
+            let members: Vec<String> = metric_names()
                 .map(|name| (name, self.values(name)))
                 .filter(|(_, values)| !values.is_empty())
                 .map(|(name, values)| {
@@ -166,8 +181,7 @@ impl Series {
 
     /// Medians for the text report, e.g. `allocs 3  bytes 120  peak 96  vcsw 0  syscalls 1`.
     pub fn text(&self) -> String {
-        let parts: Vec<String> = METRICS
-            .iter()
+        let parts: Vec<String> = metric_names()
             .map(|name| (name, self.values(name)))
             .filter(|(_, values)| !values.is_empty())
             .map(|(name, values)| format!("{name} {:.2}", median(&values)))
@@ -193,6 +207,7 @@ mod tests {
             vcsw: 1,
             invol: 0,
             syscalls: Some(50),
+            extra: [0; EXTRA_MAX],
         };
         let after = Snapshot {
             allocs: 50,
@@ -200,6 +215,7 @@ mod tests {
             vcsw: 3,
             invol: 1,
             syscalls: Some(62),
+            extra: [0; EXTRA_MAX],
         };
         let reading = meter.reading(before, after, 10, 64);
         assert_eq!(

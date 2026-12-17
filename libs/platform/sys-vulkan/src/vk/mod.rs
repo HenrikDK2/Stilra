@@ -79,6 +79,7 @@ mod downscale;
 mod scanout;
 mod sdr;
 mod shadow;
+pub mod sim_counters;
 pub use downscale::{Downscale, DownscaleSource, inner as downscale_inner};
 pub use scanout::ScanoutImage;
 mod target;

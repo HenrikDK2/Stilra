@@ -109,6 +109,40 @@ pub fn vram_peak_bytes() -> Option<u64> {
     VRAM.get().map(|(_, peak)| peak())
 }
 
+/// Most extra counters a benchmark process can register.
+pub const EXTRA_MAX: usize = 16;
+
+type ExtraRead = fn(&mut [u64]);
+
+static EXTRA: std::sync::OnceLock<(&'static [&'static str], ExtraRead)> =
+    std::sync::OnceLock::new();
+
+/// Register deterministic counters (for example simulated GPU work) that `--counters` reports
+/// per iteration. `read` fills one ever-growing total per name. The first call wins.
+pub fn register_extra(names: &'static [&'static str], read: ExtraRead) {
+    assert!(
+        names.len() <= EXTRA_MAX,
+        "at most {EXTRA_MAX} extra counters"
+    );
+    let _ = EXTRA.set((names, read));
+}
+
+/// Names of the registered extra counters.
+pub fn extra_names() -> &'static [&'static str] {
+    EXTRA.get().map_or(&[], |(names, _)| names)
+}
+
+/// Totals of the registered extra counters, in name order.
+pub fn extra_totals() -> [u64; EXTRA_MAX] {
+    let mut totals = [0; EXTRA_MAX];
+
+    if let Some((names, read)) = EXTRA.get() {
+        read(&mut totals[..names.len()]);
+    }
+
+    totals
+}
+
 const RUSAGE_SELF: i32 = 0;
 
 /// `struct rusage` on 64-bit Linux: two timevals, then fourteen longs.
