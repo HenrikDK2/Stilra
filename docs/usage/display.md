@@ -26,7 +26,7 @@ Failed HDR preparation reports errors and preserves the session.
 
 ## Color management
 
-Outputs support brightness, night color, HDR reference white and ICC profiles.
+Outputs support brightness, night color, HDR reference white and ICC profiles. A configured night light costs nothing while it shows no tint. Damage clips go to displays that copy the framebuffer (virtio, USB); the GPU pipeline cache lives in `$XDG_CACHE_HOME/stilra/`.
 Wayland apps can supply color descriptions.
 
 ## Animations

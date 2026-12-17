@@ -69,6 +69,7 @@ impl Clips {
         request: &mut drm::AtomicRequest,
         modeset: bool,
     ) -> std::io::Result<()> {
+        // opt-switch: owner=lead since=2026-12-17
         if !stilra_sys::opt!("kms-damage-clips") {
             return Ok(());
         }

@@ -2,6 +2,8 @@
 
 ## Desktop
 
+WM R-opt: SDR colour stage follows the shown night tint, Vulkan pipeline cache persists with effect pipelines built after frames, `FB_DAMAGE_CLIPS` for dumb-buffer flips; switches in the [registry](../../libs/platform/sys/src/opt/registry.rs).
+
 WM culls occluded draws, VRAM. Panel skips title-only layouts. [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility, keeping panel, dock blur.
 
 Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares), [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress**, 272px minimum width.
