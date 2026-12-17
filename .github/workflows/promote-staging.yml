@@ -97,5 +97,13 @@ jobs:
             echo "recreated staging at $HEAD"
           fi
 
-          # 6. Notify the package repo (GITHUB_TOKEN merges do not fire push workflows).
+          # 6. Back-merge the new main into dev and staging (no force; a no-op
+          #    204 when already contained) so neither shows as behind main.
+          for br in dev staging; do
+            gh api -X POST "repos/$REPO/merges" -f base="$br" -f head=main \
+              -f commit_message="Merge main into $br" > /dev/null \
+              || echo "::warning::back-merge main into $br failed; the lead merges it"
+          done
+
+          # 7. Notify the package repo (GITHUB_TOKEN merges do not fire push workflows).
           gh workflow run notify-package-repo.yml --ref main
