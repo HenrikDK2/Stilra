@@ -56,6 +56,10 @@ with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary
                 (package / "src/lib.rs").write_text('pub const VALUE: &str = "common-one";\n')
                 shutil.copy2(source / "tools/common/src/sha256.rs", package / "src/sha256.rs")
                 continue
+            if tool == "launch":
+                manifest = (package / "Cargo.toml").read_text().split("\n[[bin]]")
+                (package / "Cargo.toml").write_text(manifest[0] + "".join(
+                    "\n[[bin]]" + table for table in manifest[1:] if "tests/fixtures/" not in table))
             code = '#![allow(unexpected_cfgs)]\nmod piece;\nfn main() {\n'
             code += 'let args: Vec<String> = std::env::args().skip(1).collect();\n'
             code += 'println!("args={args:?}");\n'

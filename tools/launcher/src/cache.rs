@@ -14,15 +14,28 @@ use std::os::unix::process::CommandExt;
 fn publish(path: &[u8], value: &Json) -> Result<(), Error> {
     let directory = py::dirname(path);
     std::fs::create_dir_all(py::path(&directory)).map_err(|error| os_error(&error, &directory))?;
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
     let mut attempt = 0u32;
     let (temporary, mut output) = loop {
-        let name = format!(".launcher-{}-{}-{attempt}", std::process::id(), stamp.as_nanos());
+        let name = format!(
+            ".launcher-{}-{}-{attempt}",
+            std::process::id(),
+            stamp.as_nanos()
+        );
         let temporary = join1(&directory, name);
         let mut options = OpenOptions::new();
-        match options.write(true).create_new(true).mode(0o600).open(py::path(&temporary)) {
+        match options
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(py::path(&temporary))
+        {
             Ok(file) => break (temporary, file),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && attempt < 100 => attempt += 1,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && attempt < 100 => {
+                attempt += 1
+            }
             Err(error) => return Err(os_error(&error, &temporary)),
         }
     };
@@ -38,7 +51,10 @@ fn publish(path: &[u8], value: &Json) -> Result<(), Error> {
 
 /// Open `path` for append and hold an exclusive `flock` on it (close-on-exec).
 pub fn directory_lock(path: &[u8]) -> Result<File, Error> {
-    let file = OpenOptions::new().append(true).create(true).open(py::path(path));
+    let file = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(py::path(path));
     let file = file.map_err(|error| os_error(&error, path))?;
     file.lock().map_err(|error| os_error(&error, path))?;
     Ok(file)
@@ -66,19 +82,38 @@ fn lock(held: &mut Vec<File>, directories: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, E
 }
 
 fn execute(binary: &[u8], arguments: &[Vec<u8>]) -> Error {
-    let program = if binary.contains(&b'/') { binary.to_vec() } else { join1(b".", binary) };
+    let program = if binary.contains(&b'/') {
+        binary.to_vec()
+    } else {
+        join1(b".", binary)
+    };
     let error = std::process::Command::new(py::path(&program))
         .arg0(py::path(binary))
         .args(arguments.iter().map(|argument| py::path(argument)))
         .exec();
     let text = error.to_string();
-    eprintln!("launcher: {}: {}", String::from_utf8_lossy(binary), text.split(" (os error").next().unwrap_or(&text));
-    Error::Exit(if error.raw_os_error() == Some(2) { 127 } else { 126 })
+    eprintln!(
+        "launcher: {}: {}",
+        String::from_utf8_lossy(binary),
+        text.split(" (os error").next().unwrap_or(&text)
+    );
+    Error::Exit(if error.raw_os_error() == Some(2) {
+        127
+    } else {
+        126
+    })
 }
 
-fn snapshot(root: &[u8], tool: &str, environment: &Env, compiler: &Json, previous: Option<&Json>) -> Result<Json, Error> {
+fn snapshot(
+    root: &[u8],
+    tool: &str,
+    environment: &Env,
+    compiler: &Json,
+    previous: Option<&Json>,
+) -> Result<Json, Error> {
     let parts = crate::graph::components(tool);
-    let mut state = crate::inventory::snapshot(root, tool, environment, compiler, previous, &parts)?;
+    let mut state =
+        crate::inventory::snapshot(root, tool, environment, compiler, previous, &parts)?;
     let key = artifacts::compiler_key(&state)?;
     state.set("compiler_key", key);
     Ok(state)
@@ -88,7 +123,13 @@ fn selection(root: &[u8], environment: &Env) -> Result<Json, Error> {
     inputs::selection(root, environment).map_err(|error| Error::Fail(error.to_string()))
 }
 
-fn require_selection(root: &[u8], environment: &Env, selected: &Json, directories: &[Vec<u8>], locked: &[Vec<u8>]) -> Result<(), Error> {
+fn require_selection(
+    root: &[u8],
+    environment: &Env,
+    selected: &Json,
+    directories: &[Vec<u8>],
+    locked: &[Vec<u8>],
+) -> Result<(), Error> {
     if selection(root, environment)? != *selected || resolved(directories)? != locked {
         return Err(Error::Changed);
     }
@@ -96,14 +137,31 @@ fn require_selection(root: &[u8], environment: &Env, selected: &Json, directorie
 }
 
 fn binary_of(saved: &Json) -> &[u8] {
-    saved.get("binary").and_then(Json::as_arr).and_then(|binary| binary.first()).and_then(Json::as_bytes).unwrap_or_default()
+    saved
+        .get("binary")
+        .and_then(Json::as_arr)
+        .and_then(|binary| binary.first())
+        .and_then(Json::as_bytes)
+        .unwrap_or_default()
 }
 
 fn stamp_path(target: &[u8], root: &[u8], tool: &str) -> Vec<u8> {
-    py::join(target, &[b".stilra-launchers", digest(&Json::str(root)).as_bytes(), format!("{tool}.json").as_bytes()])
+    py::join(
+        target,
+        &[
+            b".stilra-launchers",
+            digest(&Json::str(root)).as_bytes(),
+            format!("{tool}.json").as_bytes(),
+        ],
+    )
 }
 
-fn validate(root: &[u8], tool: &str, environment: &Env, held: &mut Vec<File>) -> Result<Vec<u8>, Error> {
+fn validate(
+    root: &[u8],
+    tool: &str,
+    environment: &Env,
+    held: &mut Vec<File>,
+) -> Result<Vec<u8>, Error> {
     let selected = selection(root, environment)?;
     let directories = topology(root, environment)?;
     let locked = lock(held, &directories)?;
@@ -118,6 +176,7 @@ fn validate(root: &[u8], tool: &str, environment: &Env, held: &mut Vec<File>) ->
     let mut before = snapshot(root, tool, environment, &active_compiler, Some(&saved))?;
     let owners_path = py::join(&directories[1], &[b".stilra-launchers", b"owners.json"]);
     let mut owners = inputs::read_json(&owners_path);
+    let regex = format!("regex-lite@{}", inputs::REGEX);
     for _attempt in 0..3 {
         require_selection(root, environment, &selected, &directories, &locked)?;
         let registry = crate::registry::verify(&before)?;
@@ -129,7 +188,6 @@ fn validate(root: &[u8], tool: &str, environment: &Env, held: &mut Vec<File>) ->
         after.set("registry", Json::strs(registry));
         let mut dirty = artifacts::ownership(&after, tool, &units, &mut owners)?;
         if !dirty.is_empty() {
-            let regex = format!("regex-lite@{}", inputs::REGEX);
             if dirty.contains(&regex) {
                 match crate::invalidate::invalidate(&after, &units, &directories, &locked) {
                     Ok(()) => dirty.retain(|name| *name != regex),
@@ -146,13 +204,20 @@ fn validate(root: &[u8], tool: &str, environment: &Env, held: &mut Vec<File>) ->
             continue;
         }
         let binary_identity = identity(&binary).map_err(|error| os_error(&error, &binary))?;
-        let selectors = inputs::selectors(root, environment).map_err(|error| Error::Fail(error.to_string()))?;
-        let eligible = crate::eligible::eligible(&after, tool, environment, &units, &binary, &selectors)?;
-        after.set("binary", Json::Arr(vec![Json::str(&binary), binary_identity]));
+        let selectors =
+            inputs::selectors(root, environment).map_err(|error| Error::Fail(error.to_string()))?;
+        let eligible =
+            crate::eligible::eligible(&after, tool, environment, &units, &binary, &selectors)?;
+        after.set(
+            "binary",
+            Json::Arr(vec![Json::str(&binary), binary_identity]),
+        );
         after.set("target", Json::str(&directories[0]));
         after.set("build_directory", Json::str(&directories[1]));
         after.set("eligible", Json::Bool(eligible));
-        if topology(root, environment)? != directories || compiler(root, environment)? != active_compiler {
+        if topology(root, environment)? != directories
+            || compiler(root, environment)? != active_compiler
+        {
             return Err(Error::Changed);
         }
         require_selection(root, environment, &selected, &directories, &locked)?;
@@ -171,20 +236,28 @@ fn validate(root: &[u8], tool: &str, environment: &Env, held: &mut Vec<File>) ->
         publish(&location, &after)?;
         return Ok(binary);
     }
-    Err(Error::Fail("launcher inputs or artifacts changed during validation; try again".into()))
+    Err(Error::Fail(
+        "launcher inputs or artifacts changed during validation; try again".into(),
+    ))
 }
 
 /// `ROOT stilra-TOOL ARGS...`: exec the tool, or return the error to report.
 pub fn main(arguments: Vec<Vec<u8>>) -> Result<std::convert::Infallible, Error> {
     let [root, package, arguments @ ..] = &arguments[..] else {
-        return Err(Error::Fail(format!("not enough values to unpack (expected at least 2, got {})", arguments.len())));
+        return Err(Error::Fail(format!(
+            "not enough values to unpack (expected at least 2, got {})",
+            arguments.len()
+        )));
     };
     let root = py::realpath(root).map_err(|error| os_error(&error, root))?;
-    let tool = String::from_utf8_lossy(package.strip_prefix(b"stilra-").unwrap_or(package)).into_owned();
+    let tool =
+        String::from_utf8_lossy(package.strip_prefix(b"stilra-").unwrap_or(package)).into_owned();
     if !inputs::TOOLS.contains(&tool.as_str()) {
         return Err(Error::Fail("unknown host tool".into()));
     }
-    let mut environment = Env(std::env::vars_os().map(|(k, v)| (k.into_encoded_bytes(), v.into_encoded_bytes())).collect());
+    let mut environment = Env(std::env::vars_os()
+        .map(|(k, v)| (k.into_encoded_bytes(), v.into_encoded_bytes()))
+        .collect());
     let previous = match environment.get("PWD") {
         Some(value) => value.to_vec(),
         None => py::cwd().map_err(|error| Error::Fail(error.to_string()))?,
@@ -195,7 +268,13 @@ pub fn main(arguments: Vec<Vec<u8>>) -> Result<std::convert::Infallible, Error> 
     let saved = inputs::read_json(&location);
     if inputs::valid_header(&saved, &root, &environment) {
         let mut held = Vec::new();
-        let directories = ["target", "build_directory"].map(|key| saved.get(key).and_then(Json::as_bytes).unwrap_or_default().to_vec());
+        let directories = ["target", "build_directory"].map(|key| {
+            saved
+                .get(key)
+                .and_then(Json::as_bytes)
+                .unwrap_or_default()
+                .to_vec()
+        });
         let locked = lock(&mut held, &directories)?;
         if inputs::current(&saved, &root, &environment) && resolved(&directories)? == locked {
             return Err(execute(binary_of(&saved), arguments));
@@ -210,5 +289,7 @@ pub fn main(arguments: Vec<Vec<u8>>) -> Result<std::convert::Infallible, Error> 
             Err(error) => return Err(error),
         }
     }
-    Err(Error::Fail("launcher inputs changed during validation; try again".into()))
+    Err(Error::Fail(
+        "launcher inputs changed during validation; try again".into(),
+    ))
 }
