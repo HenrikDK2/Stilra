@@ -9,6 +9,7 @@ mod deadline;
 mod env;
 mod fixture_io;
 mod frame;
+mod ledger;
 mod micro;
 mod private_bus;
 mod proc;
@@ -37,6 +38,16 @@ pub const COMMANDS: &[Command] = &[
             "[--base REF] [--head REF|worktree] [--rounds N] [--json]"
         ),
         run: micro::run,
+    },
+    Command {
+        name: "ledger",
+        help: "optimize-from-profile ledger of captures: CAPTURE_DIR_OR_ZIP... OUT.md",
+        run: ledger::run,
+    },
+    Command {
+        name: "ledger-status",
+        help: "merge package status files (id | status | reason) into the ledger: OUT.md STATUS.md...",
+        run: ledger::run_status,
     },
     Command {
         name: "compile",

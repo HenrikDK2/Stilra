@@ -1,0 +1,94 @@
+//! `just ledger CAPTURE... OUT.md` and `just ledger-status OUT.md STATUS.md...`: the
+//! optimize-from-profile ledger, one row per measurable entry of every capture, no cutoff.
+
+mod collect;
+mod owner;
+mod render;
+mod status;
+#[cfg(test)]
+mod tests;
+
+use crate::common::json::Json;
+use crate::common::{Result, finish};
+use std::process::ExitCode;
+use stilra_score::Area;
+
+/// One entry of one capture.
+pub struct Row {
+    pub kind: &'static str,
+    pub area: &'static str,
+    pub entry: String,
+    pub file: String,
+    pub process: String,
+    pub cost: String,
+    pub score: f64,
+    pub weight: f64,
+    /// The raw cost the score shares out (derived rows only).
+    pub raw: f64,
+    /// Overlapping view of another row's work: listed, never summed.
+    pub agg: bool,
+    pub owner_evidence: bool,
+}
+
+impl Row {
+    pub fn new(
+        kind: &'static str,
+        area: &Area,
+        entry: String,
+        file: String,
+        process: String,
+        cost: String,
+    ) -> Self {
+        Self {
+            kind,
+            area: area.id,
+            entry,
+            file,
+            process,
+            cost,
+            score: 0.0,
+            weight: f64::from(area.weight),
+            raw: 0.0,
+            agg: false,
+            owner_evidence: area.owner,
+        }
+    }
+}
+
+/// stilra-wm RSS in MiB from `gauges.all.processes.wm` of a `report.json`, PSS when RSS is absent.
+pub fn wm_rss_mib(report: &Json) -> Option<f64> {
+    let wm = report.get("gauges").get("all").get("processes").get("wm");
+    let kib = wm
+        .get("rss_kib")
+        .as_f64()
+        .or_else(|| wm.get("pss_kib").as_f64())?;
+    Some(kib / 1024.0)
+}
+
+fn ledger(args: &[String]) -> Result<()> {
+    let [captures @ .., out] = args else {
+        return Err("usage: ledger CAPTURE_DIR_OR_ZIP... OUT.md".into());
+    };
+    if captures.is_empty() {
+        return Err("usage: ledger CAPTURE_DIR_OR_ZIP... OUT.md".into());
+    }
+    let mut all = Vec::new();
+    for path in captures {
+        let capture = collect::open(path)?;
+        let report = std::fs::read_to_string(capture.dir.join("report.json")).unwrap_or_default();
+        let rss = wm_rss_mib(&Json::parse(&report).unwrap_or(Json::Null));
+        all.push((collect::rows(&capture), rss));
+    }
+    std::fs::write(out, render::ledger(&all)).map_err(|e| format!("{out}: {e}"))
+}
+
+pub fn run(args: &[String]) -> ExitCode {
+    finish(ledger(args))
+}
+
+pub fn run_status(args: &[String]) -> ExitCode {
+    finish(match args {
+        [out, files @ ..] if !files.is_empty() => status::merge(out, files),
+        _ => Err("usage: ledger-status OUT.md PACKAGE_STATUS.md...".into()),
+    })
+}

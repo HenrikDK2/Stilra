@@ -214,6 +214,18 @@ bench *args:
     @cargo build --quiet --locked -p stilra-bench
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" bench "$@"
 
+# Optimize-from-profile ledger: one row per entry of every capture (directory or ZIP), no cutoff. `just ledger CAPTURE... OUT.md`.
+[positional-arguments]
+ledger *args:
+    @cargo build --quiet --locked -p stilra-bench
+    @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" ledger "$@"
+
+# Merge per-package status files (`id | status | reason`) into the ledger; fails listing ids without a final status. `just ledger-status OUT.md STATUS.md...`.
+[positional-arguments]
+ledger-status *args:
+    @cargo build --quiet --locked -p stilra-bench
+    @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" ledger-status "$@"
+
 # Stress a branch or commit in isolation; keep repeated captures, logs and a ZIP. `--lane NAME` reuses one
 # persistent worktree and target across commits; `--profile bench-fast` (default release) builds incrementally for iteration.
 [positional-arguments]

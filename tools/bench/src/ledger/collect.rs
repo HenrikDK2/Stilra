@@ -1,0 +1,254 @@
+//! Ledger rows of one capture: the `scores.json` gauges plus every analyzer array of `report.json`.
+
+use super::owner;
+use super::{Row, wm_rss_mib};
+use crate::common::Result;
+use crate::common::json::Json;
+use std::path::{Path, PathBuf};
+
+/// One analyzer array shape of `report.json`, matched on its field names.
+struct Spec {
+    kind: &'static str,
+    area: &'static str,
+    name: &'static [&'static str],
+    cost: &'static str,
+    /// Divides the field into the unit shown.
+    per: f64,
+    unit: &'static str,
+    /// Overlapping view of work another array already lists.
+    agg: bool,
+}
+
+const fn spec(
+    kind: &'static str,
+    area: &'static str,
+    name: &'static [&'static str],
+    cost: &'static str,
+) -> Spec {
+    Spec {
+        kind,
+        area,
+        name,
+        cost,
+        per: 1.0,
+        unit: "",
+        agg: false,
+    }
+}
+
+const SPECS: &[Spec] = &[
+    Spec {
+        unit: "s self",
+        ..spec("function", "cpu", &["function"], "self_cpu_s")
+    },
+    Spec {
+        per: 1e9,
+        unit: "s self",
+        agg: true,
+        ..spec("span", "cpu", &["span"], "self_ns")
+    },
+    Spec {
+        per: 1024.0,
+        unit: "KiB live",
+        ..spec("alloc", "ram", &["function"], "live_bytes")
+    },
+    Spec {
+        unit: "wakeups/s",
+        ..spec("wakeup", "idle", &["source", "name"], "per_s")
+    },
+    Spec {
+        per: 1e6,
+        unit: "ms gpu",
+        ..spec("gpu-pass", "gpu", &["pass", "job"], "gpu_ns")
+    },
+    Spec {
+        per: 1.0,
+        unit: "ms p95",
+        ..spec("stage", "latency", &["stage"], "p95_ms")
+    },
+];
+
+/// Capture directory: a directory with `scores.json`, or a ZIP unpacked to a scratch directory.
+pub struct Capture {
+    pub dir: PathBuf,
+    scratch: Option<PathBuf>,
+}
+
+impl Drop for Capture {
+    fn drop(&mut self) {
+        if let Some(scratch) = &self.scratch {
+            let _ = std::fs::remove_dir_all(scratch);
+        }
+    }
+}
+
+fn find(root: &Path, depth: u32) -> Option<PathBuf> {
+    if root.join("scores.json").is_file() || root.join("capture.json").is_file() {
+        return Some(root.to_owned());
+    }
+    let dirs = std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir());
+    dirs.filter(|_| depth > 0)
+        .find_map(|dir| find(&dir, depth - 1))
+}
+
+pub fn open(path: &str) -> Result<Capture> {
+    let path = Path::new(path);
+    let (root, scratch) = if path.is_dir() {
+        (path.to_owned(), None)
+    } else {
+        let tmp = std::env::temp_dir().join(format!("stilra-ledger-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let target = tmp.to_string_lossy().into_owned();
+        let zip = path.to_string_lossy().into_owned();
+        let out = crate::common::process::capture("unzip", &["-q", "-o", &zip, "-d", &target])?;
+        if !out.status.success() {
+            return Err(format!(
+                "unzip {zip}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+        (tmp.clone(), Some(tmp))
+    };
+    let capture = Capture {
+        dir: PathBuf::new(),
+        scratch,
+    };
+    let dir = find(&root, 3).ok_or_else(|| format!("{}: no capture directory", path.display()))?;
+    if !dir.join("scores.json").is_file() {
+        return Err(format!(
+            "{}: no scores.json; run `stilra-profile report {}` first",
+            path.display(),
+            dir.display()
+        ));
+    }
+    let mut capture = capture;
+    capture.dir = dir;
+    Ok(capture)
+}
+
+fn read(dir: &Path, name: &str) -> Json {
+    let text = std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+    Json::parse(&text).unwrap_or(Json::Null)
+}
+
+fn text(item: &Json, keys: &[&str]) -> Option<String> {
+    keys.iter()
+        .find_map(|k| item.get(k).as_str())
+        .map(str::to_owned)
+}
+
+fn gauge_rows(scores: &Json, out: &mut Vec<Row>) {
+    for row in scores.get("rows").items() {
+        let (Some(area_id), Some(key)) = (row.get("area").as_str(), row.get("key").as_str()) else {
+            continue;
+        };
+        let Some(area) = stilra_score::area(area_id) else {
+            continue;
+        };
+        let value = row.get("values").items().first().and_then(Json::as_f64);
+        let score = row.get("scores").items().first().and_then(Json::as_f64);
+        let (Some(value), Some(score)) = (value, score) else {
+            continue;
+        };
+        let process = row.get("label").as_str().unwrap_or("wm").to_owned();
+        let entry = key.split_once(':').map_or(key, |(_, path)| path).to_owned();
+        let file = if key.contains(".wm.") || process == "wm" {
+            "packages/stilra-wm".to_owned()
+        } else {
+            format!("external: client ({process})")
+        };
+        let cost = format!("{} {value:.3}", area.label);
+        let mut row = Row::new("gauge", area, entry, file, process, cost);
+        row.score = score;
+        out.push(row);
+    }
+}
+
+fn walk(json: &Json, path: &str, process: &str, wm: Option<f64>, out: &mut Vec<Row>) {
+    let own = text(json, &["component", "process"]);
+    let process = own.as_deref().unwrap_or(process);
+    match json {
+        Json::Obj(fields) => {
+            for (key, value) in fields {
+                walk(value, &format!("{path}.{key}"), process, wm, out);
+            }
+        }
+        Json::Arr(items) => {
+            for item in items {
+                let hit = SPECS
+                    .iter()
+                    .find(|s| text(item, s.name).is_some() && item.get(s.cost).as_f64().is_some());
+                match hit {
+                    Some(s) => derived(s, item, path, process, wm, out),
+                    None => walk(item, path, process, wm, out),
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn derived(s: &Spec, item: &Json, path: &str, process: &str, wm: Option<f64>, out: &mut Vec<Row>) {
+    let (Some(name), Some(value)) = (text(item, s.name), item.get(s.cost).as_f64()) else {
+        return;
+    };
+    let Some(area) = stilra_score::area(s.area) else {
+        return;
+    };
+    let file = text(item, &["file", "location"]).unwrap_or_default();
+    let here = if file.is_empty() {
+        text(item, &["subsystem", "source"]).unwrap_or_default()
+    } else {
+        file
+    };
+    let weight = stilra_score::weight(area, (process == "wm").then_some(wm).flatten());
+    let mut row = Row::new(
+        s.kind,
+        area,
+        name,
+        owner::map(&here),
+        process.to_owned(),
+        format!("{:.3} {}", value / s.per, s.unit),
+    );
+    row.raw = value / s.per;
+    row.weight = f64::from(weight);
+    row.agg = s.agg || path.contains("windows") || path.contains("hotspots");
+    out.push(row);
+}
+
+/// Every row of the capture: scores first, then analyzer rows. Duplicates of a row seen earlier
+/// are views of the same work and become `[agg]`; derived scores are weight × share of the kind.
+pub fn rows(capture: &Capture) -> Vec<Row> {
+    let mut out = Vec::new();
+    gauge_rows(&read(&capture.dir, "scores.json"), &mut out);
+    let report = read(&capture.dir, "report.json");
+    walk(&report, "", "wm", wm_rss_mib(&report), &mut out);
+    let mut seen = std::collections::HashSet::new();
+    for row in &mut out {
+        if !seen.insert((
+            row.kind,
+            row.entry.clone(),
+            row.process.clone(),
+            row.file.clone(),
+        )) {
+            row.agg = true;
+        }
+    }
+    let mut totals = std::collections::BTreeMap::<&str, f64>::new();
+    for row in out.iter().filter(|r| r.kind != "gauge" && !r.agg) {
+        *totals.entry(row.kind).or_default() += row.raw;
+    }
+    for row in out.iter_mut().filter(|r| r.kind != "gauge") {
+        let total = totals.get(row.kind).copied().unwrap_or(0.0);
+        row.score = if total > 0.0 {
+            row.weight * row.raw / total
+        } else {
+            0.0
+        };
+    }
+    out
+}

@@ -10,11 +10,9 @@
 
 ## Ledger
 
-Sonnet: one row per measurable entry per capture (self time, allocations, GPU pass, latency stage, memory class, wakeup source). Columns: function, file, cost per resource, evidence (`cloud`/`owner`). No top-N or share cutoff.
+`just ledger CAPTURE_DIR_OR_ZIP... OUT.md`: a row per entry of every capture, scored by [weights](../PERFORMANCE.md#weights), evidence `cloud`/`owner`. No cutoff; `[agg]` skips shares. Summary: wm RSS, top files, packages; several captures: lowest share first. External: "call it less". wm RAM weight: RSS ≥ 100 MiB.
 
-Score by all areas' [weights](../PERFORMANCE.md#weights); several captures: lowest share first. External rows: "call it less". wm RAM weight applies while stilra-wm RSS ≥ 100 MiB.
-
-Status: open, in progress, switch `NAME`, accepted, rejected, no action, owner-only evidence; reasons required. Haiku verifies batches; opus marks design-first or local.
+Status: open, in progress; final: accepted, rejected (evidence), no action (reason), owner-only evidence, switch `NAME`. `just ledger-status OUT.md FILE...` merges `id | status | reason` files, listing offenders. Haiku verifies batches; opus marks design-first or local.
 
 ## Fix waves
 
