@@ -1,3 +1,4 @@
+mod breakdown;
 mod derived;
 mod evidence;
 mod flags;
@@ -25,6 +26,7 @@ struct Frame<'a> {
     gpu_done: Option<&'a Sample>,
     gpu_fence: Option<u64>,
     fence_signalled: Option<u64>,
+    client_wait: Option<u64>,
     cursor_only: bool,
     demand: Option<&'a Sample>,
     test_gpu_done: Option<u64>,
@@ -81,6 +83,7 @@ impl<'a> Timeline<'a> {
                     | "gpu-done"
                     | "frame-gpu-fence"
                     | "frame-fence-signalled"
+                    | "frame-client-wait"
                     | "frame-cursor-only"
                     | "frame-test-gpu-done"
                     | "fence"
@@ -108,6 +111,7 @@ impl<'a> Timeline<'a> {
                 "gpu-done" => frame.gpu_done = Some(sample),
                 "frame-gpu-fence" => frame.gpu_fence = Some(sample.timestamp_ns),
                 "frame-fence-signalled" => frame.fence_signalled = Some(value),
+                "frame-client-wait" => frame.client_wait = Some(value),
                 "frame-cursor-only" => frame.cursor_only = true,
                 "frame-test-gpu-done" => frame.test_gpu_done = Some(sample.timestamp_ns),
                 "fence" => {
@@ -151,6 +155,7 @@ impl<'a> Timeline<'a> {
         let times = FrameTimes::new(frame, refresh, commits.input);
         let derived = Derived::new(frame, &times, sample, flip, compose_ns, commits);
         frame.write_times(out, &times, &derived, flip, commits)?;
+        frame.write_breakdown(out, &times, flip.map(|event| event.args[1]))?;
         write!(
             out,
             r#","repaint_timer_basis":"{}""#,

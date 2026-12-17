@@ -13,6 +13,7 @@ pub fn priority(name: &str) -> bool {
                 | "frame-repaint-wake"
                 | "frame-compose"
                 | "frame-gpu-fence"
+                | "frame-client-wait"
                 | "frame-fence-signalled"
                 | "frame-demand"
                 | "frame-cursor-only"

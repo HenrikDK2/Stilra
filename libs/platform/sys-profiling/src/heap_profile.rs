@@ -119,6 +119,8 @@ thread_local! {
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static MEAN: AtomicU64 = AtomicU64::new(512 * 1024);
 static STARTED_NS: AtomicU64 = AtomicU64::new(0);
+/// When the recording window ended (`mark_window_end`); 0 while it is open.
+static STOPPED_NS: AtomicU64 = AtomicU64::new(0);
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static DROPPED: AtomicU64 = AtomicU64::new(0);
 
@@ -141,7 +143,20 @@ pub fn enable_from_env() {
 pub fn enable(mean_bytes: usize) {
     MEAN.store(mean_bytes.clamp(4096, 1 << 30) as u64, Relaxed);
     STARTED_NS.store(stilra_sys::time::monotonic_ns(), Relaxed);
+    STOPPED_NS.store(0, Relaxed);
     ENABLED.store(true, Relaxed);
+}
+
+/// End the recording window: `running_s` then reports the window, not the time until a late
+/// dump. Sampling and live samples are untouched.
+pub fn mark_window_end() {
+    STOPPED_NS.store(stilra_sys::time::monotonic_ns(), Relaxed);
+}
+
+/// Seconds of the run's wall span: from the window start to its end, or to `now` while open.
+fn running_seconds(started: u64, stopped: u64, now: u64) -> u64 {
+    let end = if stopped == 0 { now } else { stopped.min(now) };
+    end.saturating_sub(started) / 1_000_000_000
 }
 
 /// Stop taking new samples. Live samples stay until freed.
@@ -275,5 +290,18 @@ unsafe impl GlobalAlloc for SamplingAllocator {
         on_alloc(moved, new_size);
 
         moved
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::running_seconds;
+
+    #[test]
+    fn running_span_stops_at_the_window_end_not_the_dump() {
+        let s = 1_000_000_000;
+        // Window 87 s long, dump 273 s after it ended.
+        assert_eq!(running_seconds(10 * s, 97 * s, 370 * s), 87);
+        assert_eq!(running_seconds(10 * s, 0, 100 * s), 90);
     }
 }

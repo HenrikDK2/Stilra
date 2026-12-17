@@ -1,6 +1,6 @@
 //! Live heap by call site and glibc allocator totals, read at dump time.
 use super::{
-    BUSY, DROPPED, LIVE, MEAN, STARTED_NS, Subsystem,
+    BUSY, DROPPED, LIVE, MEAN, STARTED_NS, STOPPED_NS, Subsystem,
     tables::{Entry, Stack, TOMBSTONE, locked},
 };
 
@@ -164,6 +164,6 @@ pub fn snapshot() -> Snapshot {
         mean_bytes: MEAN.load(Relaxed),
         live_samples: copy.len(),
         dropped: DROPPED.load(Relaxed),
-        running_s: now.saturating_sub(STARTED_NS.load(Relaxed)) / 1_000_000_000,
+        running_s: super::running_seconds(STARTED_NS.load(Relaxed), STOPPED_NS.load(Relaxed), now),
     }
 }

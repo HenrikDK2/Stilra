@@ -27,6 +27,7 @@ pub(super) fn start_recording() {
 pub(super) fn stop_recording() {
     resources::stop();
     profile::stop();
+    stilra_sys_profiling::heap_profile::mark_window_end();
     stilra_sys::test_only!({
         stilra_sys::opt::set_profiling(false);
         stilra_log::info!("opt", "{}", wm_profile_report::opt::live_table("wm"));
