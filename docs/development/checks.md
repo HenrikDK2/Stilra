@@ -28,16 +28,16 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just check` | Formatting, lints, packages, tests, journeys, release builds (CI) |
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
-`(CI)`: staging push CI. Promote-staging fast-forwards main to staging.
-`check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns). `session-*`: CI cache.
+`(CI)`: staging push CI; promote-staging fast-forwards main to staging.
+Fast tier ([fast.yml](../../.github/workflows/fast.yml), each dev push, newer cancels): fmt, Clippy, docs, policy, affected unit tests; staging still runs all.
+`check-*` skip unchanged.
 
-Logs `.target/logs/`. [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
+Logs `.target/logs/`. [CI sharding](ci-performance.md), [caches](ci-cache.md).
 
 [Testing](testing.md) covers grouped journeys, hardware.
 
-CI tests Files addresses, discovery, mounts; session shards pass as run artifacts. Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
-Network journeys capture breadcrumbs, errors, cancellation. Desktop jobs cover Polkit, panel history,
-1×/2× notifications, `fonts-noto-core`, `fonts-noto-mono`. [CI triggers](README.md#ci-verification).
+CI tests Files addresses, discovery, mounts; session shards pass as run artifacts.
+Desktop jobs cover Polkit, panel history, notifications. [CI triggers](README.md#ci-verification).
 
 ## Documentation
 

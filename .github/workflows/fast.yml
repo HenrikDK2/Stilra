@@ -1,0 +1,162 @@
+name: Fast tier
+
+# Quick verdict on every push to dev (target under 5 minutes), so a red staging run is caught early.
+# It never replaces a staging check: ci.yml still runs everything before main. The lead advances
+# staging only to a dev sha whose `fast` job is green. A newer dev push cancels the older run.
+on:
+  push:
+    branches: [dev]
+
+concurrency:
+  group: fast-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
+
+jobs:
+  # The repository tool, restored from a cache keyed on its sources; built only on a miss.
+  tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Restore the built tools
+        id: built
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .ci-tools
+          key: ci-tools-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml', 'tools/**', 'libs/**') }}
+      - uses: ./.github/actions/setup
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          rust: 'true'
+          tools: 'false'
+          cache: dev
+      - name: Build the tools
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          cargo build --locked -p stilra-dev --bin stilra-dev
+          mkdir -p .ci-tools
+          install -m 0755 .target/debug/stilra-dev .ci-tools/stilra-dev
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tools
+          path: .ci-tools
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+
+  # Formatting and the same Clippy runs as staging (dev profile), warm from the lint target cache.
+  lint:
+    needs: tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+          cache: lint
+          save: 'true'
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy tools and desktop packages
+        run: |
+          cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
+            -p stilra-trace -p stilra-microbench \
+            -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
+            -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
+            -p stilra-bluetooth -p files-ops -p stilra-samba-admin -p stilra-files -p stilra-seek \
+            -p stilra-polkit -p stilra-greeter -p stilra-image-viewer -p panel-system -p stilra-panel \
+            -p stilra-screenshot-editor -p stilra-task-manager \
+            -p stilra-lock -p stilra-notifications-daemon -p wm-portal-picker -p stilra-ui -p stilra-ui-core \
+            --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
+      - name: Clippy the compositor
+        run: |
+          cargo clippy --locked --no-deps \
+            -p stilra-wm -p stilra-portal -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
+            -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
+            --all-targets -- -D warnings
+
+  # Documentation caps and the agent policy check, on the prebuilt tool only.
+  docs:
+    needs: tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Check documentation and agent policy
+        run: |
+          "$STILRA_DEV_BIN" check-docs
+          "$STILRA_DEV_BIN" check-agent-context
+
+  # Unit tests of the crates the pushed range affects (`stilra-dev affected`); a shared build input
+  # or a journey is left to staging.
+  tests:
+    needs: tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+          cache: dev
+          save: 'true'
+      - name: Test the affected crates
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=HEAD~1
+          if [[ "$BEFORE" =~ [1-9a-f] ]] && git fetch --no-tags --depth=1 origin "$BEFORE" 2>/dev/null; then
+            base=$BEFORE
+          fi
+          mapfile -t paths < <(git diff --name-only "$base" HEAD)
+          echo "${#paths[@]} files changed since ${base:0:9}"
+          [[ ${#paths[@]} -gt 0 ]] || exit 0
+          plan=$("$STILRA_DEV_BIN" affected "${paths[@]}")
+          echo "$plan"
+          packages=$(grep -m1 '^just test-crates -p ' <<<"$plan" | sed 's/^just test-crates//' || true)
+          if [[ -z "$packages" ]]; then
+            echo "No per-crate selection (whole workspace or nothing affected): staging runs the tests."
+            exit 0
+          fi
+          # shellcheck disable=SC2086
+          cargo test --locked $packages --lib --bins
+
+  # The one verdict the lead reads: green means every fast check passed for this dev sha.
+  fast:
+    if: always()
+    needs: [tools, lint, docs, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' >/dev/null

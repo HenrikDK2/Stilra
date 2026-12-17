@@ -53,7 +53,7 @@ Session cost = cold compile × P(built in a session) + calls per session × call
 ## Integrate
 
 1. Workers fast-forward push to `dev`.
-2. Staging advances by fast-forward once per green batch, never during a run.
+2. Staging advances by fast-forward once per green batch, never during a run, and only to a dev sha whose fast tier (`fast` job of fast.yml, [checks](../../development/checks.md)) is green.
 3. Promotion fast-forwards `main` to the green staging sha.
 4. `dev` is never behind `main`.
 
