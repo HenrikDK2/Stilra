@@ -51,7 +51,7 @@ WM checks callback state, shares retention policy and frosted client bindings. E
 
 Window frost samples mid-fade.
 
-Profile stages share one retention list.
+Profile stages share one retention list; fence time splits disjointly.
 
 Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
