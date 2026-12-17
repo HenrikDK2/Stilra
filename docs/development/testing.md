@@ -1,8 +1,8 @@
 # Testing
 
-- `just test-crates -p PACKAGE -- TEST_NAME`: package tests/journeys.
-- `just journey [CASE]`: session tests.
-- `just journey --full`: extended cases.
+- `just test-crates -p PACKAGE -- TEST_NAME`: tests/journeys.
+- `just journey [CASE]`: session tests; `--full`: extended.
+- `just tool journey-skips LOG`: skips.
 - `just vm-test`: session integration.
 
 ## Journeys
@@ -12,7 +12,7 @@ Write `tests/journey_*.rs` ([launcher](../../packages/stilra-launcher/main/tests
 - Prefer extending journeys; new ones need a different app, boot mode, fixture or clearer failure.
 - Merge same-app, same-setup journeys, keeping every assertion, risk, doc and path.
 - Wait for a click's focus and a window's map before acting.
-- Booted journeys and `just session` screenshots use the default config and standard wallpaper ([config](../../tools/fixtures/standard-config)); cases add only functional settings.
+- Booted journeys and `just session` screenshots use the default config and standard wallpaper ([config](../../tools/fixtures/standard-config)); cases add functional settings only.
 - Use [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs); never copy them.
 
 Sandbox only: `just test-crates -p CRATE -- NAME`, or `tools/scripts/dev/sandbox env cargo nextest run --cargo-profile flow --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. `cargo test` collides on `XDG_RUNTIME_DIR`.

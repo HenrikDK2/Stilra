@@ -1,8 +1,11 @@
 //! Repository checks (`just lint` runs them): one module per check, each listed in `COMMANDS`.
 
+mod actions_cache_report;
 mod advisories;
 mod build_shape;
 mod cargo_runs;
+mod ci_summary;
+mod crate_line_report;
 mod crates;
 mod crates_scan;
 mod crates_tables;
@@ -17,6 +20,7 @@ mod docs_sync;
 mod docs_unfree;
 mod ellipsis;
 mod guards;
+mod journey_skips;
 mod lines;
 mod lint;
 mod opt;
@@ -38,9 +42,14 @@ mod quality;
 mod quality_api;
 mod quality_mask;
 mod report;
+mod review_size;
+mod review_size_json;
+#[cfg(test)]
+mod review_size_tests;
 mod rustfmt;
 pub(crate) mod scope;
 mod sources;
+mod step_summary;
 mod switches;
 mod switches_bin;
 mod techniques;
@@ -188,6 +197,31 @@ pub const COMMANDS: &[Command] = &[
         name: "lint-touched",
         help: "clippy -D warnings only for crates owning files changed against origin/dev",
         run: cargo_runs::run_touched,
+    },
+    Command {
+        name: "journey-skips",
+        help: "count journey skips in logs or stdin [--fail-on-skip] [LOG...]",
+        run: journey_skips::run,
+    },
+    Command {
+        name: "review-size",
+        help: "staged Rust changes and Development-Log trailers as JSON [--base REF] [--message-file F]",
+        run: review_size::run,
+    },
+    Command {
+        name: "ci-summary",
+        help: "Markdown table of measured command costs [command-metrics.jsonl]",
+        run: ci_summary::run,
+    },
+    Command {
+        name: "crate-line-report",
+        help: "non-blocking crate size table, head versus base [TOOL [BASE_ROOT]]",
+        run: crate_line_report::run,
+    },
+    Command {
+        name: "actions-cache-report",
+        help: "non-blocking Actions cache usage per key prefix (GH_TOKEN, GITHUB_REPOSITORY)",
+        run: actions_cache_report::run,
     },
     Command {
         name: "scope",

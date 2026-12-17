@@ -48,7 +48,6 @@ jobs:
       - name: Verify tooling and agent contracts
         shell: python3 tools/scripts/dev/run --tee ci-verify-tooling-and-agent-contracts -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          python3 tools/scripts/checks/review_size_test.py
           cargo test --locked -p stilra-tool-common
           cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy --test run_metrics --test cargo_runs --test gate_cache
           cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress:: micro::
@@ -74,14 +73,14 @@ jobs:
         run: |
           # Base tree at the PR base SHA; the head binary counts both trees.
           git worktree add --detach "$RUNNER_TEMP/base-tree" "$STILRA_BASE_SHA"
-          python3 tools/scripts/checks/crate-line-report.py .target/debug/stilra-dev "$RUNNER_TEMP/base-tree"
+          .target/debug/stilra-dev crate-line-report .target/debug/stilra-dev "$RUNNER_TEMP/base-tree"
       - name: Actions cache usage report (non-blocking)
         if: always()
         continue-on-error: true
         shell: python3 tools/scripts/dev/run --tee ci-actions-cache-report -- bash --noprofile --norc -uo pipefail {0}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/scripts/checks/actions-cache-report.py
+        run: .target/debug/stilra-dev actions-cache-report
       - name: Preserve command costs
         if: always()
         uses: ./.github/actions/command-costs

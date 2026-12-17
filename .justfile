@@ -366,7 +366,7 @@ smoke-de *args:
 # Report staged Rust changes and preview optional Development-Log trailers.
 [positional-arguments]
 review-size *args:
-    @python3 tools/scripts/checks/review_size.py "$@"
+    @tools/scripts/dev/stilra-dev review-size "$@"
 
 # Compare saved stress runs, base against head (2+ runs per side): BASE_DIR... -- HEAD_DIR... [--all].
 [positional-arguments]

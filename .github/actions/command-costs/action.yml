@@ -10,7 +10,7 @@ runs:
     - name: Summarize command costs
       if: always()
       shell: bash
-      run: python3 tools/scripts/checks/ci-summary.py
+      run: tools/scripts/dev/stilra-dev ci-summary
     - name: Preserve command measurements
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

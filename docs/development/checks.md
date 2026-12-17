@@ -26,16 +26,15 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
 `(CI)`: staging push CI.
-`check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns) and print `ok`. The dev wrapper rejects unknown `-p`.
+`check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns), print `ok`. The dev wrapper rejects unknown `-p`.
 
 Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment.
-Logs: `.target/logs/`. See [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
+Logs `.target/logs/`, `tool ci-summary`. See [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
 
 [Testing](testing.md) covers journeys, hardware.
 
 Agent VM tests Files addresses, discovery, mounts.
-Network journeys capture breadcrumbs, errors, cancellation. DE reliability
-covers desktop changes (journeys, UI, portal picker), Polkit, panel history,
+Network journeys capture breadcrumbs, errors, cancellation. DE reliability covers desktop changes (journeys, UI, portal picker), Polkit, panel history,
 1×/2× notifications with `fonts-noto-core` and `fonts-noto-mono`. See [CI triggers](README.md#ci-verification).
 
 ## Documentation

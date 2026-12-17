@@ -18,7 +18,7 @@ It preserves `.target/logs/timings.tsv` and appends
 `command-metrics.jsonl` with wall time, child CPU time, largest child RSS, CPU
 availability and the Actions revision.
 
-`python3 tools/scripts/checks/ci-summary.py` renders measurements; agent-policy adds non-blocking crate and cache reports.
+`stilra-dev ci-summary` renders measurements; agent-policy adds non-blocking crate and cache reports.
 The `command-costs-*` artifacts preserve measurements and logs, including failures,
 Cargo compilation durations, test counts, ignores, skips and Nix build output.
 
