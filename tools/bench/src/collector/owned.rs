@@ -11,6 +11,10 @@ use std::time::{Duration, Instant};
 
 const OWNER: &str = "STILRA_BENCH_COLLECTOR_OWNER";
 pub(super) const POLL: Duration = Duration::from_millis(5);
+/// Failure-only inventory: finding the owners walks all of `/proc`, which on a loaded host
+/// takes far longer than reading the few rows afterwards, so each has its own budget.
+const SCAN_BUDGET: Duration = Duration::from_millis(500);
+const ROW_BUDGET: Duration = Duration::from_millis(100);
 const CLEANUP: Duration = Duration::from_secs(2);
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -47,8 +51,8 @@ impl Owned {
 
     /// Failure-only observations before cleanup; no arguments or environment are emitted.
     pub(super) fn diagnose(&self, timeout: Instant) {
-        let deadline = Instant::now() + Duration::from_millis(100);
-        let owners = processes(&self.marker, deadline);
+        let owners = processes(&self.marker, Instant::now() + SCAN_BUDGET);
+        let deadline = Instant::now() + ROW_BUDGET;
         let complete = owners.is_ok();
         let candidates = owners.as_ref().map_or(0, Vec::len);
         let mut rows = 0;
@@ -86,7 +90,7 @@ impl Owned {
         let after_timeout_ns = Instant::now().saturating_duration_since(timeout).as_nanos();
         let _ = writeln!(
             stderr,
-            "profile-owned {{\"schema_version\":1,\"event\":\"inventory\",\"inventory_complete\":{complete},\"candidates\":{candidates},\"rows\":{rows},\"row_limit\":32,\"budget_ms\":100,\"after_timeout_ns\":{after_timeout_ns}}}"
+            "profile-owned {{\"schema_version\":1,\"event\":\"inventory\",\"inventory_complete\":{complete},\"candidates\":{candidates},\"rows\":{rows},\"row_limit\":32,\"scan_budget_ms\":500,\"row_budget_ms\":100,\"after_timeout_ns\":{after_timeout_ns}}}"
         );
         let _ = stderr.flush();
     }
@@ -179,22 +183,29 @@ fn processes(marker: &str, deadline: Instant) -> Result<Vec<Process>> {
         else {
             continue;
         };
-        let Some((state, started)) = generation(pid) else {
-            continue;
-        };
-        if matches!(state, 'Z' | 'X') {
-            continue;
-        }
+        // Environment first: it is the one read every candidate needs, and a zombie has none.
         let Ok(file) = File::open(entry.path().join("environ")) else {
             continue;
         };
         let mut bytes = Vec::new();
-        if file.take(4 * 1024 * 1024).read_to_end(&mut bytes).is_ok()
-            && bytes
+        if file.take(4 * 1024 * 1024).read_to_end(&mut bytes).is_err()
+            || !bytes
                 .split(|byte| *byte == 0)
                 .any(|value| value == expected.as_bytes())
-            && generation(pid).is_some_and(|(_, current)| current == started)
         {
+            continue;
+        }
+        let Some((state, started)) = generation(pid) else {
+            continue;
+        };
+        // A match is rare: confirm the same process still carries the marker after its
+        // generation was read, so a recycled pid is never signalled.
+        let confirmed = fs::read(entry.path().join("environ")).is_ok_and(|bytes| {
+            bytes
+                .split(|byte| *byte == 0)
+                .any(|value| value == expected.as_bytes())
+        });
+        if confirmed && !matches!(state, 'Z' | 'X') {
             found.push(Process { pid, started });
         }
     }
