@@ -206,6 +206,7 @@ effect = "two same-build stress runs (3 off vs 3 on): run 1 idle PSS 447 to 368 
 risk = "released pages refault on the next commit read, costing CPU and lag"
 workload = "just stress --quick, wm PSS idle and settle"
 
+[[technique]]
 technique = "Flush client sockets right after input dispatch, before draw preparation"
 source = "https://gitlab.freedesktop.org/wayland/wayland/-/blob/main/src/wayland-server.c"
 date = "2026-12-17"
@@ -229,6 +230,7 @@ risk = "dispatch work moves into the repaint wake and can shorten the lead"
 workload = "input echo, sim display, L048 L050"
 notes = "Switch removed. Third lever (input-gated short repaint lead) not built: stage spread on this host exceeds 30%."
 
+[[technique]]
 technique = "Tighter effect image pool: free idle images after 8 frames instead of 32, reuse up to 2x area instead of 4x, round edges to 16 px instead of 64"
 source = "https://gitlab.freedesktop.org/mesa/mesa"
 date = "2026-12-17"
