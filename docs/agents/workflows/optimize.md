@@ -4,15 +4,14 @@
 
 ## Start
 
-1. Owner picks the target (profile captures or the synthetic stress test), the round count, and for captures with rounds > 1 the profile choice: `new` (supply captures each round) or `reuse` (keep existing ones). Unstated: target = supplied captures (stress if none), rounds = 1, profiles = `reuse`. The /goal states these defaults.
-2. Captures: `stilra-profile start --perf`, workload, `stilra-profile stop` (**Super+Shift+F12**). Attach ZIPs from `~/.local/state/stilra/profiles/`.
+1. Owner picks the target (profile captures or the synthetic stress test), the round count, and for captures with rounds > 1 the profile choice: `new` (supply captures each round) or `reuse` (keep existing ones). Unstated: target = supplied captures (stress if none), rounds = 1, profiles = `reuse`.2. Captures: `stilra-profile start --perf`, workload, `stilra-profile stop` (**Super+Shift+F12**). Attach ZIPs from `~/.local/state/stilra/profiles/`.
 3. Lead stores ZIPs privately, fills [goal template](#goal-template).
 
 ## Rounds
 
 - One round optimizes everything the target shows, up to the stop conditions. The last round ends the goal.
 - Captures, rounds > 1: `new` makes the lead wait silently at each round boundary for owner captures; `reuse` keeps existing ones.
-- Stress: every round starts with a fresh `just stress REF` on current dev; never reuse.
+- Stress: every round starts with a fresh `just stress REF` on dev; never reuse.
 
 ## Ledger
 
@@ -26,8 +25,7 @@ Status: open, in progress; final: accepted, rejected (evidence), no action (reas
 
 ## Research
 
-Lead: beside wave one, non-blocking, read-only sonnet, web. Quick pass per cluster; deep research per row if cost external, fix rejected or stalled twice, or no local idea. Upstream bugs: owner. Track researched vs local acceptance.
-
+Lead: beside wave one, non-blocking, read-only sonnet, web. Deep research per row if cost external, fix rejected or stalled twice, or no local idea. Upstream bugs: owner.
 Before coding:
 
 - Read [techniques](../../../tools/perf/techniques.toml) first, then public projects (wlroots, KWin, Mutter, gamescope, Mesa, kernel docs). Queries name stack, cost, versions.
@@ -42,10 +40,11 @@ Models: sonnet for ordinary rows; opus for top-weighted hard rows (KMS pacing, G
 
 Per row, each fix worker:
 
-1. Reproduce the row in the synthetic stress test (`bench-stress` or `stress-batch`); record a baseline.
+1. Reproduce the row in the stress test (`bench-stress` or `stress-batch`); record its baseline.
 2. Write a hypothesis, then change.
-3. A/B against the baseline; keep or revert.
-4. Iterate until the [PERFORMANCE.md](../PERFORMANCE.md) stop rule holds: 3 iterations in a row, each gaining under 5%.
+3. Inner A/B loop: micro benchmark `just bench CRATE [FILTER]` (`Bench::run_pair`); keep or revert.
+4. Iterate until the [PERFORMANCE.md](../PERFORMANCE.md) stop rule holds: 3 iterations in a row, each under 5%.
+5. Confirm with one stress run against the baseline; never wait idle on it.
 
 Never push an unmeasured switch. Reports give before/after numbers. Targeted tests, `just opt-verify`, `just bench` ([batch measurement](../PERFORMANCE.md#batch-measurement)), land on `dev`.
 
@@ -57,8 +56,7 @@ Sonnet cuts staging CI push-to-green: ranks jobs and steps, shards, caches, and 
 
 ## Owner checkpoint
 
-Accept on local evidence, `just opt-verify`, lag p95 veto. GPU, VRAM never worsen CPU or RAM. Haiku folds accepted, removes rejected.
-
+Accept on local evidence, `just opt-verify`, lag p95 veto. GPU, VRAM never worsen CPU or RAM.
 ## Goal template
 
 Fill {TARGET}, {ROUNDS}, {PROFILES} (new or reuse), {CAPTURES} (private, never committed or shared), {LEDGER}, {WORKLOAD}, {DATE}; reply with fenced `/goal`. New captures: fresh /goal.
