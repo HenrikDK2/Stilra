@@ -31,14 +31,14 @@ impl Drop for Scope {
     }
 }
 
-/// Run `f` with switch `name` forced `on` on this thread, whatever `STILRA_OPT` says.
+/// Run `body` with switch `name` forced `on` on this thread, whatever `STILRA_OPT` says.
 /// Panics when `name` is not in the registry, so a misspelled test fails loudly.
-pub fn with_opt<R>(name: &'static str, on: bool, f: impl FnOnce() -> R) -> R {
+pub fn with_opt<Output>(name: &'static str, on: bool, body: impl FnOnce() -> Output) -> Output {
     assert!(super::registry::known(name), "unknown opt switch {name:?}");
     FORCED.with(|forced| forced.borrow_mut().push((name, on)));
     OVERRIDES.fetch_add(1, Relaxed);
     let _scope = Scope;
-    f()
+    body()
 }
 
 fn forced(name: &str) -> Option<bool> {
