@@ -1,9 +1,6 @@
 //! `Settings::spill` keeps one capture's window on disk without `STILRA_PROFILE=1`, loses nothing,
 //! and frees the segments at stop. Own binary: environment-global.
-#![expect(
-    unsafe_code,
-    reason = "Sets the process environment before any thread exists."
-)]
+use stilra_sys::process_env;
 use stilra_test::Sandbox;
 use stilra_trace::profile::{self, Settings};
 
@@ -20,11 +17,9 @@ fn status() -> String {
 fn a_capture_spills_to_disk_and_frees_it_at_stop() {
     let sandbox = Sandbox::new("stilra-capture-spill");
 
-    // SAFETY: the only test of this binary; nothing else reads the environment concurrently.
-    unsafe {
-        std::env::set_var("XDG_STATE_HOME", sandbox.path());
-        std::env::remove_var("STILRA_PROFILE");
-    }
+    // The only test of this binary: nothing else reads the environment concurrently.
+    process_env::set_for_test("XDG_STATE_HOME", sandbox.path());
+    process_env::remove_for_test("STILRA_PROFILE");
 
     profile::start_with(Settings {
         spill: true,

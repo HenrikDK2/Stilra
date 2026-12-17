@@ -30,6 +30,7 @@ pub mod passcred;
 pub mod peercred;
 pub mod pool;
 pub mod privilege;
+pub mod process_env;
 pub mod process_output;
 pub mod rename;
 pub mod scheduling;
