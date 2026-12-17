@@ -1346,6 +1346,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-vmtest"
+version = "0.1.0"
+dependencies = [
+ "stilra-tool-common",
+]
+
+[[package]]
 name = "stilra-wallpaper"
 version = "0.1.0"
 dependencies = [

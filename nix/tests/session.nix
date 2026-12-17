@@ -1,24 +1,6 @@
 { pkgs, packages, module }:
 let
-  # Read past records and then follow new ones without a polling race.
-  journalEvent = pkgs.writeScript "wait-journal-event" ''
-    #!${pkgs.python3}/bin/python3
-    import re
-    import subprocess
-    import sys
-
-    pattern, *filters = sys.argv[1:]
-    reader = subprocess.Popen(
-        ["journalctl", "--boot", "--follow", "--lines=all", "--output=cat", *filters],
-        stdout=subprocess.PIPE, text=True,
-    )
-    try:
-        if not any(re.search(pattern, line) for line in reader.stdout):
-            raise SystemExit("journal ended before " + pattern)
-    finally:
-        reader.terminate()
-        reader.wait()
-  '';
+  vmtest = "${packages.stilra-vmtest}/bin/stilra-vmtest";
   alternate = pkgs.writeTextFile {
     name = "weston-test-session";
     destination = "/share/wayland-sessions/test-weston.desktop";
@@ -64,13 +46,6 @@ let
   '';
 in pkgs.testers.nixosTest {
   name = "stilra-session";
-  extraPythonPackages = python: [
-    (python.toPythonModule (pkgs.runCommand "journey-log-guard" { } ''
-      install -Dm644 ${./log_guard.py} "$out/${python.python.sitePackages}/log_guard.py"
-      install -Dm644 ${./directory_events.py} "$out/${python.python.sitePackages}/directory_events.py"
-      install -Dm644 ${./session_diagnostics.py} "$out/${python.python.sitePackages}/session_diagnostics.py"
-    ''))
-  ];
   nodes.machine = { config, lib, ... }: {
     imports = [ module ];
     nixpkgs.overlays = [ (_: _: { stilraPackages = packages; }) ];
@@ -115,22 +90,81 @@ in pkgs.testers.nixosTest {
   };
 
   testScript = ''
+    import json
     import os
+    import queue
     import re
     import shlex
+    import signal
+    import subprocess
+    import threading
     from datetime import timedelta
-    from directory_events import CREATE, MODIFY, DirectoryEvents
-    from log_guard import LogGuard
-    from session_diagnostics import wait_for_event
+
+    class LogGuard:
+        """Interrupt a blocked interaction when a private desktop log reports a problem.
+
+        The scanning runs in `stilra-vmtest log-guard`; a failure it reports interrupts the
+        driver with SIGUSR1, and `begin` and the end of the `with` block report their own.
+        """
+
+        def __init__(self, *directories):
+            self.directories = directories
+            self.replies = queue.Queue()
+            self.failure = None
+
+        def __enter__(self):
+            self.process = subprocess.Popen(
+                ["${vmtest}", "log-guard", *map(str, self.directories)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            )
+            self.previous = signal.signal(signal.SIGUSR1, self.interrupt)
+            threading.Thread(target=self.read, daemon=True).start()
+            return self
+
+        def interrupt(self, *_):
+            raise RuntimeError(self.failure)
+
+        def read(self):
+            for line in self.process.stdout:
+                kind, _, text = line.rstrip("\n").partition(" ")
+                if kind == "fail":
+                    self.failure = text
+                    os.kill(os.getpid(), signal.SIGUSR1)
+                else:
+                    self.replies.put((kind, text))
+            self.replies.put(("eof", "log guard exited"))
+
+        def request(self, line):
+            self.process.stdin.write(line + "\n")
+            self.process.stdin.flush()
+            kind, text = self.replies.get()
+            if kind != "ok":
+                raise RuntimeError(text)
+
+        def begin(self, name, rules=()):
+            """Rules are (category, full message regex, reason or bug reference[, "Error"]).
+
+            Rules excuse warnings; an error is excused only when its rule names "Error".
+            """
+            self.request("begin " + json.dumps({"name": name, "rules": [list(rule) for rule in rules]}))
+
+        def __exit__(self, *exc):
+            try:
+                self.request("stop " + ("clean" if exc[0] is None else "abort"))
+            finally:
+                self.process.stdin.close()
+                self.process.wait()
+                signal.signal(signal.SIGUSR1, self.previous)
 
     def event(pattern, *filters):
         if not any("=" in item and not item.startswith("--") for item in filters):
             filters += ("SYSLOG_IDENTIFIER=stilra-session",)
 
-        wait_for_event(
-            machine, pattern, filters, "${journalEvent}",
-            ("${pkgs.python3}/bin/python3", "${./session_diagnostics.py}"),
+        status, output = machine.execute(
+            "${vmtest} wait-event " + shlex.join((pattern, *filters)),
+            timeout=timedelta(minutes=3),
         )
+        assert status == 0, f"missing journal event {pattern}:\n{output}"
 
     def after_now():
         cursor = machine.succeed("journalctl -n1 --show-cursor -o cat | sed -n 's/^-- cursor: //p'").strip()
@@ -259,11 +293,8 @@ in pkgs.testers.nixosTest {
             ])
             machine.send_chars("wrong\n")
             event(r"category=auth .*denied=true .*msg=greetd reply", "SYSLOG_IDENTIFIER=stilra-greeter")
-            relay = logs / "session.log"
-            with DirectoryEvents(logs, CREATE | MODIFY) as watch:
-                changes = watch.names(timeout=90)
-                while not relay.exists() or "denied=true msg=greetd reply\n" not in relay.read_text():
-                    assert next(changes, None) is not None, "log relay missed PAM rejection"
+            relay = subprocess.run(["${vmtest}", "wait-text", str(logs / "session.log"), "denied=true msg=greetd reply\n"])
+            assert relay.returncode == 0, "log relay missed PAM rejection"
             guard.begin("accept correct password", kms_rules)
             machine.send_chars("test\n")
             event(r"category=session msg=greetd accepted session start", "SYSLOG_IDENTIFIER=stilra-greeter")

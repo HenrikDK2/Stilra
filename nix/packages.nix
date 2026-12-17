@@ -39,7 +39,7 @@ let
     "stilra-wm" "stilra-wallpaper" "stilra-portal" "stilra-panel" "stilra-lock" "stilra-osd"
     "stilra-polkit" "stilra-greeter" "stilra-files" "stilra-samba-admin" "stilra-share-guard"
     "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager" "stilra-seek"
-    "stilra-profile" "stilra-notifications-daemon" "stilra-zerotier-import"
+    "stilra-profile" "stilra-notifications-daemon" "stilra-zerotier-import" "stilra-vmtest"
   ];
   # Attributes shared by the dependency layer and every component, so Cargo's
   # fingerprints (profile, flags, toolchain, native inputs) agree and dependency
@@ -356,6 +356,9 @@ let
     }
   ) {};
 
+  # NixOS VM test helpers: journal waits, failure diagnostics, log guard and stress verification.
+  stilra-vmtest = component { pname = "stilra-vmtest"; crates = [ "stilra-vmtest" ]; };
+
   # Root service and Samba connection check for the opt-in sharing module.
   stilra-share-guard = pkgs.lib.makeOverridable ({ samba ? pkgs.samba }:
     let bin = "${pkgs.lib.getBin samba}/bin";
@@ -448,7 +451,6 @@ let
 in {
   inherit rust libraries buildInputs appImageReaders;
   packages = components // {
-    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin stilra-share-guard stilra-zerotier-import;
-    default = desktop;
+    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin stilra-share-guard stilra-zerotier-import stilra-vmtest;
   };
 }

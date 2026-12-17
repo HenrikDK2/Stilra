@@ -33,10 +33,6 @@ jobs:
           fetch-depth: >-
             ${{ (matrix.suite == 'desktop' && (startsWith(github.ref_name, 'agent-vm-files-') ||
             startsWith(github.ref_name, 'agent-vm-wm-'))) && '0' || '1' }}
-      - name: Verify session failure diagnostics
-        if: matrix.suite == 'session'
-        shell: python3 tools/scripts/dev/run --tee ci-verify-session-diagnostics -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 nix/tests/session_diagnostics_test.py
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
         with:
           extra_nix_config: |
@@ -307,8 +303,7 @@ jobs:
         shell: python3 tools/scripts/dev/run --tee ci-verify-memory-profiling-contracts -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
-            ruff check nix/tests/stress.py nix/tests/stress_memory.py nix/tests/stress_timing.py
-            ruff format --check nix/tests/stress.py nix/tests/stress_memory.py nix/tests/stress_timing.py
+            cargo test --locked --profile flow -p stilra-vmtest
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench -- \
               proc:: stress::memory:: stress::profile_control::
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench collector::
