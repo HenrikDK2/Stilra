@@ -8,6 +8,7 @@ use super::{HIDDEN_PHASES, MAIN_PHASES};
 use crate::ensure;
 use crate::jv::{Field, check, checks, n, parse_file, parse_lines, s, same, show, strings};
 use crate::memory::memory_evidence;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use stilra_tool_common::Result;
@@ -64,7 +65,7 @@ fn trace_rows(trace: &Path, revision: &str) -> Result<(PathBuf, PathBuf)> {
     } else {
         parsed.list()?
     };
-    let names: Vec<&str> = events
+    let names: std::collections::HashSet<&str> = events
         .iter()
         .filter_map(|event| event.get("name").as_str())
         .collect();
@@ -292,6 +293,7 @@ pub fn verify(
     check_manifest(&manifest, reference, revision, workloads)?;
     let expected = expected_workloads(workloads);
     let (results, mut artifacts) = (directory.parent().unwrap_or(directory), Vec::new());
+    let mut label = String::new();
 
     for (index, (workload, run)) in (1u64..).zip(workloads.iter().zip(manifest.at("runs")?.list()?))
     {
@@ -306,7 +308,8 @@ pub fn verify(
             );
         }
 
-        let label = format!("{reference}:{index}");
+        label.clear();
+        let _ = write!(label, "{reference}:{index}");
         artifacts.extend(phase(results, "verify-workload", Some(&label), || {
             verify_run(directory, reference, revision, workload, run)
         })?);

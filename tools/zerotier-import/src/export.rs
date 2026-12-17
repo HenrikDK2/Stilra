@@ -104,11 +104,14 @@ fn withdraw(path: &Path) -> std::io::Result<()> {
 /// is a fatal problem (bad network ID in the configuration, unwritable output).
 pub fn refresh(networks: &[(String, Json)], source: &Path, output: &Path) -> Result<bool, String> {
     let mut failed = false;
+    let mut file = String::new();
 
     for (network, provider) in networks {
         check(identifier(&Json::Str(network.clone()), 16).is_ok_and(|id| id == *network))
             .map_err(|_| "Invalid member directory".to_string())?;
-        let file = format!("{network}.json");
+        file.clear();
+        file.push_str(network);
+        file.push_str(".json");
         let path = output.join(&file);
 
         match read_export(&source.join(&file), network, provider) {

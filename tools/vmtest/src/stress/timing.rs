@@ -118,10 +118,11 @@ pub fn command_phases(directory: &Path, required: bool) -> Result<Vec<PathBuf>> 
     if required {
         ensure!(observed == expected, "command phases {observed:?}");
     } else {
+        let seen: std::collections::HashSet<&str> = observed.iter().copied().collect();
         let missing: Vec<&str> = expected
             .iter()
             .copied()
-            .filter(|name| !observed.contains(name))
+            .filter(|name| !seen.contains(name))
             .collect();
 
         if !missing.is_empty() {

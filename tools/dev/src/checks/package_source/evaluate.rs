@@ -74,10 +74,11 @@ pub fn evaluate_identities(base: &Path, cases: &[Case]) -> Result<Json> {
             .collect()
     });
     let mut merged: Vec<(String, Json)> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     for part in parts {
         for (name, value) in part?.fields() {
-            if !merged.iter().any(|(seen, _)| seen == name) {
+            if seen.insert(name.clone()) {
                 merged.push((name.clone(), value.clone()));
             }
         }

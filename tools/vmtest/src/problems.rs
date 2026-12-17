@@ -79,7 +79,7 @@ pub fn rows(directory: &Path) -> Vec<String> {
         })
         .filter(|name| !name.starts_with("crash-") && re(r"^.+\.log(\.[12])?$").is_match(name))
         .collect();
-    names.sort();
+    names.sort_unstable();
     let mut found = Vec::new();
 
     for name in names {
@@ -113,6 +113,7 @@ pub fn summary(rows: &[String], level: &str) -> String {
     };
     let (mut session, mut commit, mut renderer) = (String::new(), String::new(), String::new());
     let mut outputs: Vec<(String, String)> = Vec::new();
+    let mut known_outputs: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut groups: Vec<(String, Vec<&String>)> = Vec::new();
 
     for row in rows {
@@ -140,7 +141,7 @@ pub fn summary(rows: &[String], level: &str) -> String {
         if wm && category == "output" && row.ends_with(" msg=output ready") {
             let name = field(row, "name");
 
-            if !outputs.iter().any(|(known, _)| *known == name) {
+            if known_outputs.insert(name.clone()) {
                 outputs.push((
                     name,
                     format!("{}x{}", field(row, "width"), field(row, "height")),

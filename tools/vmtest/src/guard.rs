@@ -176,7 +176,7 @@ fn logs_in(directory: &Path) -> Vec<PathBuf> {
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| path.extension().is_some_and(|ext| ext == "log") && path.is_file())
         .collect();
-    found.sort();
+    found.sort_unstable();
 
     found
 }

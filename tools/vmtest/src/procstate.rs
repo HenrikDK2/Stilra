@@ -113,7 +113,7 @@ pub fn process_state(proc_root: &Path, uid: Option<u32>) -> Result<Value, String
     };
     let entries = fs::read_dir(proc_root).map_err(|error| error_class(&error).to_string())?;
     let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
-    paths.sort();
+    paths.sort_unstable();
     let mut processes = Vec::new();
 
     for path in paths {
@@ -159,7 +159,7 @@ pub fn drm_state(root: &Path) -> Result<Value, String> {
             name.starts_with("card") && name.contains('-')
         })
         .collect();
-    connectors.sort();
+    connectors.sort_unstable();
     let rows = connectors.iter().take(MAX_CONNECTORS).map(|path| {
         Value::obj([
             (

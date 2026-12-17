@@ -203,9 +203,9 @@ pub fn memory_phases(
             name.starts_with("memory-stats-") && name.ends_with(".json")
         })
         .collect();
-    found.sort();
+    found.sort_unstable();
     let mut owners = paths[1..].to_vec();
-    owners.sort();
+    owners.sort_unstable();
     ensure!(owners == found, "owner files {found:?} != {owners:?}");
 
     Ok((paths, previous))
