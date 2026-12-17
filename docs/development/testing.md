@@ -7,7 +7,7 @@
 
 ## Journeys
 
-Write `tests/journey_*.rs` ([launcher](../../packages/stilra-launcher/main/tests/journey_placement.rs), [Files](../../packages/stilra-files/main/tests/journeys/journey_grid_names.rs)); add a `mod` to `tests/<group>/main.rs` (`wm`, Files); assert visible results with bound waits.
+Write `tests/journey_*.rs` ([launcher](../../packages/stilra-launcher/main/tests/journey_placement.rs), [Files](../../packages/stilra-files/main/tests/journeys/journey_grid_names.rs)); a crate groups them in `tests/journeys/main.rs` (or `tests/<group>/main.rs`) with one `mod` per file, one link per group, cases `file::case`; assert visible results with bound waits.
 
 - Prefer extending journeys; new ones need a different app, boot mode, fixture or clearer failure.
 - Merge same-app, same-setup journeys, keeping every assertion, risk, doc and path.

@@ -6,7 +6,7 @@ use stilra_dbus::{
 use stilra_journey::panel::{click, panel_control};
 use stilra_journey::{BUTTON_LEFT, Journey, Meta, Options, Pixels};
 
-#[path = "../examples/panel-fixtures/wire.rs"]
+#[path = "../../examples/panel-fixtures/wire.rs"]
 mod wire;
 use wire::{changed, path, props, string, strings};
 
