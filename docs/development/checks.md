@@ -14,7 +14,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just affected [PATH...]` | Test picker for diffs or paths |
 | `just opt lint` | Expire `opt!` switches |
 | `just verdict` | Affected code (CI) |
-| `just check-docs` | Docs, context, caps; workflows 800; owner rules 400; technique register (`tools/perf/techniques.toml`) |
+| `just check-docs` | Docs, context, caps; workflows 800; owner rules 400; technique registry (`tools/perf/techniques.toml`) |
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Documentation coverage |
 | `just tool check-build-shape` | Build, test, Clippy recipes share rustflags, linker, profile, test-switches; `dev-build` has none |

@@ -1297,6 +1297,7 @@ dependencies = [
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
+ "stilra-microbench",
  "stilra-os",
  "stilra-sys",
  "stilra-sys-profiling",

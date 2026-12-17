@@ -30,7 +30,7 @@ Virtual time advances and `frame()` samples once app trees idle; `frame_unsettle
 
 ## Stand-ins
 
-Test-only fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`.
+Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`.
 
 ## VM
 
