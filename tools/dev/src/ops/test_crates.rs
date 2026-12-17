@@ -94,6 +94,8 @@ fn scope_and_terms(selected: &[String]) -> (Vec<String>, Vec<String>) {
 }
 
 /// The `cargo nextest list` argv that the cache keys on: the run's scope and filters, JSON out.
+/// Cargo arguments must match `nextest_command` exactly (no `--config`): the list runs in the same
+/// sandbox, and any difference invalidates the shared build (a full rebuild per run) or fails it.
 pub(super) fn list_command(
     selected: &[String],
     filters: &[String],
@@ -108,8 +110,6 @@ pub(super) fn list_command(
         &test_profile(),
         "--features",
         "stilra-sys/test-switches",
-        "--config",
-        "target.x86_64-unknown-linux-gnu.linker='mold-linker'",
         "--locked",
         "--message-format",
         "json",
