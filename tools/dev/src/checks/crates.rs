@@ -17,7 +17,7 @@
 
 use super::crates_scan;
 pub use super::crates_tables::SYS_EDGES;
-use super::crates_tables::{COMPONENT_TIERS, HARNESS, TEST_ONLY, TOOL_EDGES};
+use super::crates_tables::{COMPONENT_TIERS, HARNESS, HARNESS_HOSTS, TEST_ONLY, TOOL_EDGES};
 use super::report::{CONTRACTS, finding, locate_key};
 use crate::common::cargo::{self, Package};
 use crate::common::json::Json;
@@ -162,7 +162,9 @@ impl<'a> Graph<'a> {
             package.dependencies.iter().all(|dep| {
                 dep.name != harness
                     || dep.kind == "dev"
-                    || (HARNESS.iter().any(|(owner, _, _)| owner == name) && self.dev_only(name))
+                    || ((HARNESS_HOSTS.contains(&name.as_str())
+                        || HARNESS.iter().any(|(owner, _, _)| owner == name))
+                        && self.dev_only(name))
             })
         })
     }

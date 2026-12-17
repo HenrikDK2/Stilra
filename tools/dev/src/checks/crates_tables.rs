@@ -65,6 +65,10 @@ pub(super) const HARNESS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// Harness crates that depend on a [`HARNESS`] owner as a normal dependency without owning a
+/// harness edge themselves: their own dependents must be dev-only too.
+pub(super) const HARNESS_HOSTS: &[&str] = &["wm-journey"];
+
 /// Reviewed normal edges from a tool to a libs crate: (tool, dependency, reason). The dependency
 /// must stay a leaf with no other workspace dependency.
 pub(super) const TOOL_EDGES: &[(&str, &str, &str)] = &[

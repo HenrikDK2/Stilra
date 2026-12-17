@@ -43,7 +43,7 @@ Desktop jobs cover Polkit, panel history, notifications (dev-build features); re
 
 [Documentation checks](documentation.md#update-and-review) include uncommitted work.
 [CI setup action](../../.github/actions/setup/action.yml) installs `just`.
-[Hooks](../../CLAUDE.md#claude-code-hooks) (bounded cat/sed reads), cloud scripts, recipes run cached `stilra-dev`; `dev/run` digests logs. [Context](context.md) selects guidance.
+[Hooks](../../CLAUDE.md#claude-code-hooks), cloud scripts, recipes run cached `stilra-dev`; `dev/run` digests logs. [Context](context.md) selects guidance.
 
 ## Build profile
 
@@ -53,4 +53,4 @@ Stress-batch compile: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`
 VM tests exclude shipping builds.
 [Launcher setup](launchers.md) (`dev_launcher`) covers Nix, artifact identity, worktrees, sandbox dependencies. [Justfile](../../.justfile) and [profiling](profiling.md).
 
-Harness edges: `crates_tables.rs`.
+Harness edges and hosts: `crates_tables.rs`.
