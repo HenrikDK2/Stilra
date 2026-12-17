@@ -13,7 +13,7 @@ Prompts name task and verify command. Assume unless told:
 - Use session commit trailers. After clean rebases touching none of your files, skip rechecks.
 - Never check out, reset or move the lead's branch.
 - Long builds: [long workloads](LONG-WORKLOADS.md). Background jobs: `q -s CMD` per SHARED.
-- Implementation workers stop after targeted tests and push; never stress batches, benchmarks or build-measure-tweak loops.
+- Implementation workers stop after targeted tests and push; never stress batches, benchmarks or build-measure-tweak loops, except optimization fix workers ([optimize](workflows/optimize.md)).
 - Optimization: read [performance method](PERFORMANCE.md) first. Security-sensitive: design (≤1 page) reviewed before coding.
 - No `just`? `cargo install just --locked`; report unrun checks.
 
