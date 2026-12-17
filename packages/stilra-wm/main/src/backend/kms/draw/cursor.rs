@@ -17,7 +17,13 @@ impl Session<'_> {
     /// every swapchain image is current and the shown frame is a GPU frame that needs
     /// neither the cursor, HDR output stage nor a capture composed into it.
     pub(super) fn cursor_only(&self, s: &State, variable: bool) -> bool {
-        self.cursor_refusal(s, variable).is_none()
+        let only = self.cursor_refusal(s, variable).is_none();
+
+        if only && variable && crate::render::planes::hardware_unverified() {
+            stilra_sys::opt_active!("vrr-cursor-only");
+        }
+
+        only
     }
 
     /// The first reason moving the plane alone cannot show this frame.
@@ -32,7 +38,13 @@ impl Session<'_> {
             (!self.shown_gpu, Refusal::NotGpuFrame),
             (self.scanned_out, Refusal::ScannedOut),
             (self.modeset, Refusal::Modeset),
-            (variable, Refusal::Variable),
+            (
+                variable
+                    && !(crate::render::planes::hardware_unverified()
+                        // opt-switch: owner=lead since=2026-12-17
+                        && stilra_sys::opt!("vrr-cursor-only")),
+                Refusal::Variable,
+            ),
             (self.flip_mode != FlipMode::Vsync, Refusal::NotVsync),
             (pacing::may_tear(state), Refusal::MayTear),
             (!plane.visible, Refusal::Hidden),

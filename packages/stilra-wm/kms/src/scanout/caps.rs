@@ -70,6 +70,19 @@ fn video_color(plane: &drm::Plane) -> Option<VideoColor> {
     Some((matrix, range))
 }
 
+/// The plane blends premultiplied alpha: "pixel blend mode" is active as "Pre-multiplied".
+fn premultiplied(plane: &drm::Plane) -> bool {
+    plane
+        .properties
+        .get("pixel blend mode")
+        .is_some_and(|property| {
+            property
+                .enums
+                .iter()
+                .any(|(value, name)| *value == property.value && name == "Pre-multiplied")
+        })
+}
+
 /// Formats from `IN_FORMATS`, or the legacy list as LINEAR when the blob is missing.
 /// Pairs without an explicit modifier cannot be matched to client buffers and go to
 /// `refused`.
@@ -144,6 +157,7 @@ pub fn model(
         scale: false,
         max_size,
         shm: true,
+        blend: false,
     };
 
     let mut overlay_caps = Vec::new();
@@ -162,6 +176,7 @@ pub fn model(
             scale: true,
             max_size,
             shm: false,
+            blend: premultiplied(plane),
         });
     }
 
@@ -182,6 +197,7 @@ pub fn model(
             scale: false,
             max_size: (cursor_size.0 as i32, cursor_size.1 as i32),
             shm: false,
+            blend: false,
         }
     });
 

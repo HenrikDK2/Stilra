@@ -36,6 +36,13 @@ use wayland_protocols::wp::color_representation::v1::server::wp_color_representa
     Coefficients, Range,
 };
 
+/// Paths that need real KMS hardware to confirm stay off unless `STILRA_OPT_HW=1`; the
+/// cloud cannot measure them, so shipping builds keep the established behaviour.
+pub fn hardware_unverified() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("STILRA_OPT_HW").is_some_and(|value| value == "1"))
+}
+
 pub type VideoColor = (Coefficients, Range);
 
 /// What one hardware plane accepts.
@@ -50,6 +57,9 @@ pub struct PlaneCaps {
     /// The plane can show shm buffers. KMS overlay and cursor planes need a dma-buf; the
     /// KMS primary plane shows shm by copying it into the scanout buffer.
     pub shm: bool,
+    /// The plane blends per-pixel alpha with the planes below: it has a "pixel blend mode"
+    /// whose active value is "Pre-multiplied", the Wayland buffer convention.
+    pub blend: bool,
 }
 
 impl PlaneCaps {
@@ -176,6 +186,9 @@ impl PlaneModel {
     /// Layers are assigned top to bottom and overlays are sorted topmost first, so a
     /// lower layer must take a later plane to keep the stacking order.
     fn free_overlay(&self, layer: &Layer, used: &[Option<Overlay>]) -> Option<u8> {
+        // A translucent layer needs a plane that blends its alpha.
+        let needs_blend = !layer.opaque;
+
         let first_free = used
             .iter()
             .flatten()
@@ -188,7 +201,9 @@ impl PlaneModel {
             .take(MAX_OVERLAYS)
             .enumerate()
             .skip(first_free)
-            .find(|&(index, caps)| self.fits(Slot::Overlay(index as u8), caps, layer))
+            .find(|&(index, caps)| {
+                (!needs_blend || caps.blend) && self.fits(Slot::Overlay(index as u8), caps, layer)
+            })
             .map(|(index, _)| index as u8)
     }
 }
@@ -247,11 +262,21 @@ pub fn plan(
             break;
         }
 
-        let overlay = (layer.opaque && !hidden_by_composition && overlay_count < MAX_OVERLAYS)
-            .then(|| model.free_overlay(layer, &result.overlays))
-            .flatten();
+        let blendable = !layer.opaque
+            && layer.format.fourcc[0] == b'A'
+            && hardware_unverified()
+            // opt-switch: owner=lead since=2026-12-17
+            && stilra_sys::opt!("overlay-translucent-blend");
+        let overlay =
+            ((layer.opaque || blendable) && !hidden_by_composition && overlay_count < MAX_OVERLAYS)
+                .then(|| model.free_overlay(layer, &result.overlays))
+                .flatten();
 
         if let Some(plane) = overlay {
+            if !layer.opaque {
+                stilra_sys::opt_active!("overlay-translucent-blend");
+            }
+
             result.overlays[overlay_count] = Some(Overlay {
                 plane,
                 surface: layer.id,

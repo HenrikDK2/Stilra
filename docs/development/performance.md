@@ -33,3 +33,5 @@ Owner gauges: [trace format](../reference/trace.md).
 ## Bench fixtures
 
 `just bench-stress --quick --fixtures DIR` records `input`, `commits`, `wakeups`, `files-tree` and `panel` streams as `DIR/NAME.fix` ([format](../../libs/support/fixtures/src/lib.rs)). `stilra_fixtures::load("commits")` reads `$STILRA_FIXTURES` or `.target/fixtures`.
+
+Hardware-only switches `overlay-translucent-blend` (translucent surfaces on blending overlay planes) and `vrr-cursor-only` (cursor commits under VRR) stay off unless `STILRA_OPT_HW=1` until measured on owner KMS hardware.

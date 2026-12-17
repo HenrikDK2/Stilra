@@ -3,8 +3,8 @@
 //! `--planes default` models a typical desktop GPU: a primary and one overlay plane for
 //! LINEAR XR24, AR24, XR30 and AR30 (the overlay also scales and takes NV12), and a
 //! 64x64 AR24 cursor plane. Comma-separated keys change the defaults:
-//! `overlays=N` (0..=4), `cursor=off|SIZE`, `primary=FMT+FMT`, `noscale`, and `tiled`
-//! (planes accept every modifier of their formats).
+//! `overlays=N` (0..=4), `cursor=off|SIZE`, `primary=FMT+FMT`, `noscale`, `blend` (overlays blend
+//! per-pixel alpha) and `tiled` (planes accept every modifier of their formats).
 use super::{Format, MAX_OVERLAYS, PlaneCaps, PlaneModel};
 
 const SCANOUT_FORMATS: [&[u8; 4]; 4] = [b"XR24", b"AR24", b"XR30", b"AR30"];
@@ -21,7 +21,7 @@ fn linear_formats(fourccs: &[&[u8; 4]]) -> Vec<Format> {
         .collect()
 }
 
-fn overlay_caps(scale: bool) -> PlaneCaps {
+fn overlay_caps(scale: bool, blend: bool) -> PlaneCaps {
     let mut formats = linear_formats(&SCANOUT_FORMATS);
     formats.push(Format::linear(b"NV12"));
     formats.push(Format::linear(b"P010"));
@@ -32,6 +32,7 @@ fn overlay_caps(scale: bool) -> PlaneCaps {
         scale,
         max_size: MAX_PLANE_SIZE,
         shm: true,
+        blend,
     }
 }
 
@@ -42,6 +43,7 @@ fn cursor_caps(size: i32) -> PlaneCaps {
         scale: false,
         max_size: (size, size),
         shm: true,
+        blend: false,
     }
 }
 
@@ -58,6 +60,7 @@ impl std::str::FromStr for PlaneModel {
         let mut overlays = 1;
         let mut scale = true;
         let mut any_modifier = false;
+        let mut blend = false;
         let mut cursor = Some(CURSOR_SIZE);
         let mut primary = linear_formats(&SCANOUT_FORMATS);
 
@@ -82,6 +85,7 @@ impl std::str::FromStr for PlaneModel {
                 }
                 None if key == "noscale" => scale = false,
                 None if key == "tiled" => any_modifier = true,
+                None if key == "blend" => blend = true,
                 _ => return Err(format!("unknown --planes key {key:?}")),
             }
         }
@@ -93,8 +97,9 @@ impl std::str::FromStr for PlaneModel {
                 scale: false,
                 max_size: MAX_PLANE_SIZE,
                 shm: true,
+                blend: false,
             },
-            overlays: (0..overlays).map(|_| overlay_caps(scale)).collect(),
+            overlays: (0..overlays).map(|_| overlay_caps(scale, blend)).collect(),
             cursor: cursor.map(cursor_caps),
             rejected: Vec::new(),
             any_modifier,

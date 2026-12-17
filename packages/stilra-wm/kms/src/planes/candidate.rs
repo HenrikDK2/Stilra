@@ -133,4 +133,26 @@ mod tests {
         let candidate = planner.candidate(1).unwrap();
         assert!(!candidate.formats.contains(&Format::linear(b"XR24")));
     }
+
+    #[test]
+    fn translucent_layer_takes_a_blending_overlay_only() {
+        let mut layer = layer(1, Rect::new(10, 10, 50, 50), true);
+        layer.opaque = false;
+        layer.format = Format::linear(b"AR24");
+        let mut scratch = Vec::new();
+        let bounds = Rect::new(0, 0, 100, 100);
+
+        let flat: PlaneModel = "default".parse().unwrap();
+        let plan = super::super::plan(&flat, bounds, &[Layer { ..layer }], None, &mut scratch);
+        assert!(plan.overlays[0].is_none());
+
+        let blending: PlaneModel = "default,blend".parse().unwrap();
+        let plan = super::super::plan(&blending, bounds, &[layer], None, &mut scratch);
+        assert_eq!(
+            plan.overlays[0].is_some(),
+            super::super::hardware_unverified()
+                // opt-switch: owner=lead since=2026-12-17
+                && stilra_sys::opt!("overlay-translucent-blend")
+        );
+    }
 }
