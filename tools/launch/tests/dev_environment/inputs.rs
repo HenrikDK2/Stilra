@@ -3,7 +3,7 @@
 use crate::launch_case::which;
 use crate::support::{EnvironmentCase, Run};
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 
 fn assert_invalid_input(e: &EnvironmentCase) {
     let result = e.invoke(&[], Run::new());
@@ -104,15 +104,7 @@ fn missing_tree_stops_preparation() {
 #[test]
 fn hash_read_failure_stops_preparation() {
     let e = EnvironmentCase::new();
-    let actual = which("sha256sum");
-    let command = e.case.write(
-        "bin/sha256sum",
-        &format!(
-            "#!/usr/bin/env bash\nfor argument do if [[ $argument = nix/a.nix ]]; then\n\
-             echo 'fixture input read failed' >&2; exit 7; fi; done\nexec '{}' \"$@\"\n",
-            actual.display()
-        ),
-    );
-    fs::set_permissions(command, fs::Permissions::from_mode(0o755)).unwrap();
+    // A regular file whose read fails (EIO), even for root.
+    symlink("/proc/self/mem", e.case.path("nix/unreadable.nix")).unwrap();
     assert_invalid_input(&e);
 }

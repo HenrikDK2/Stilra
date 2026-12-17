@@ -26,11 +26,16 @@ impl Sandbox {
         fs::create_dir_all(&repo).unwrap();
         fs::create_dir(root.join("bin")).unwrap();
         fs::write(repo.join("Cargo.lock"), "locked fixture\n").unwrap();
-        std::os::unix::fs::symlink(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sandbox_environment/cargo.sh"),
-            root.join("bin/cargo"),
-        )
-        .unwrap();
+        // The profile directory above this unit-test binary holds the fixture (no
+        // CARGO_BIN_EXE_* in unit tests).
+        let exe = std::env::current_exe().unwrap();
+        let cargo = exe
+            .ancestors()
+            .skip(1)
+            .map(|dir| dir.join("launch-fixture-cargo"))
+            .find(|path| path.is_file())
+            .expect("launch-fixture-cargo missing: build stilra-launch's bins");
+        std::os::unix::fs::symlink(cargo, root.join("bin/cargo")).unwrap();
         Self {
             root,
             repo,

@@ -37,3 +37,15 @@ test = false
 name = "bench-fixture-fail-archive"
 path = "tests/fixtures/fail_archive.rs"
 test = false
+
+# Stand-ins for the wm and the profile collector in this crate's unit tests, which find them
+# beside their own target directory (unit tests get no CARGO_BIN_EXE_*).
+[[bin]]
+name = "bench-fixture-session-wm"
+path = "tests/fixtures/session_wm.rs"
+test = false
+
+[[bin]]
+name = "bench-fixture-profile-collector"
+path = "tests/fixtures/profile_collector.rs"
+test = false

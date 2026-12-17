@@ -9,10 +9,20 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use stilra_tool_common::testing::TempDir;
 
+/// A fixture binary of this crate: the profile directory above this unit-test binary holds it
+/// (unit tests get no CARGO_BIN_EXE_*).
+fn fixture(name: &str) -> PathBuf {
+    let exe = std::env::current_exe().unwrap();
+    let mut found = exe.ancestors().skip(1).map(|dir| dir.join(name));
+    found
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| panic!("{name} missing: build stilra-bench's bins"))
+}
+
 fn session(directory: &TempDir, mode: &str) -> Result<Session, String> {
     // Parallel child spawning can inherit writable fixture fds before exec closes them.
-    // Execute an unchanged source fixture so no test holds its executable open for writing.
-    let wm = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/session-wm.sh");
+    // Execute the built fixture so no test holds its executable open for writing.
+    let wm = fixture("bench-fixture-session-wm");
     Session::start_with(
         directory.path(),
         &wm,

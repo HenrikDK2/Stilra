@@ -7,6 +7,11 @@ mod cloud_setup;
 mod doctor;
 mod dev_guard;
 mod env_util;
+mod dev_env;
+mod dev_key;
+mod dev_prepare;
+mod dev_reap;
+mod dev_run;
 mod fmt_check;
 mod guest_image;
 mod nix_out;
@@ -22,7 +27,7 @@ mod wait_for;
 use crate::Command;
 
 /// Commands that run in the caller's directory instead of the repository root.
-pub const KEEP_CWD: &[&str] = &["q", "wait-for", "shallow-share", "dev-guard"];
+pub const KEEP_CWD: &[&str] = &["dev", "q", "wait-for", "shallow-share", "dev-guard"];
 
 pub const COMMANDS: &[Command] = &[
     Command {
@@ -59,6 +64,11 @@ pub const COMMANDS: &[Command] = &[
         name: "agent-guest",
         help: "shm|zip: focused tests in an offline QEMU guest",
         run: agent_guest::run,
+    },
+    Command {
+        name: "dev",
+        help: "[--root ROOT] [CMD...]: run CMD in the cached Nix dev shell (no CMD: print the env file)",
+        run: dev_env::run,
     },
     Command {
         name: "q",

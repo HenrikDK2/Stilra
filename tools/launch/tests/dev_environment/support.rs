@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use stilra_tool_common::json::Json;
 
@@ -104,6 +105,7 @@ impl EnvironmentCase {
             "STILRA_NIX_PREP".into(),
             bin.join("prep").display().to_string(),
         );
+        env.insert("STILRA_DEV_BIN".into(), stilra_dev().display().to_string());
         env.extend(run.extra.iter().cloned());
         env
     }
@@ -180,4 +182,26 @@ impl EnvironmentCase {
 
 pub fn host_tool(name: &str) -> PathBuf {
     which(name)
+}
+
+/// The `stilra-dev` binary the wrapper execs (it holds the wrapper's logic), built once per process.
+pub fn stilra_dev() -> &'static Path {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    BIN.get_or_init(|| {
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let output = Command::new(env!("CARGO"))
+            .args(["build", "--quiet", "--locked", "-p", "stilra-dev"])
+            .arg("--message-format=json")
+            .current_dir(workspace)
+            .stderr(Stdio::inherit())
+            .output()
+            .expect("cargo build -p stilra-dev");
+        assert!(output.status.success(), "cargo build -p stilra-dev failed");
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| Json::parse(line).ok())
+            .filter(|message| message.get("target").get("name").as_str() == Some("stilra-dev"))
+            .find_map(|message| message.get("executable").as_str().map(PathBuf::from))
+            .expect("stilra-dev executable")
+    })
 }
