@@ -45,9 +45,9 @@ lint:
 lint-preflight:
     cargo run -q --locked -p stilra-dev -- lint preflight
 
-# Fast pre-push checks, seconds and no crate builds: rustfmt, line limit, ruff on changed Python, docs when changed. Opt-in hook: `tools/scripts/dev/install-prepush-hook`.
+# Fast pre-push checks, seconds and no crate builds: rustfmt, line limit, ruff on changed Python, docs when changed. Opt-in hook: `tools/scripts/dev/stilra-dev install-prepush-hook`.
 prepush:
-    @tools/scripts/dev/prepush
+    @tools/scripts/dev/stilra-dev prepush
 
 # Fast static tree health before parallel work, no tree builds or tests: fmt, opt lint, docs, line limit, agent context, build shape, scoped Clippy. Runs every check, lists failing rules first, exits non-zero if any failed (also through a pipe).
 health:
@@ -81,7 +81,7 @@ lint-touched:
 # Block until PATH exists and, with PATTERN, matches it (extended regex), or TIMEOUT seconds pass (default 600, exit 124). For run_in_background commands.
 [positional-arguments]
 wait-for path pattern="" timeout="600":
-    @tools/scripts/dev/wait-for "$@"
+    @tools/scripts/dev/stilra-dev wait-for "$@"
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
@@ -122,7 +122,7 @@ agent-context +args:
 
 [private]
 lint-format:
-    @tools/scripts/dev/fmt-check
+    @tools/scripts/dev/stilra-dev fmt-check
 
 [private]
 lint-clippy:

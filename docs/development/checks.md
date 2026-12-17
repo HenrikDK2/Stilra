@@ -6,7 +6,8 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 
 | Command | Purpose |
 | --- | --- |
-| `just prepush` | Pre-push |
+| `just prepush` | Pre-push (`stilra-dev prepush`, with `fmt-check`, `nix-out`, `install-prepush-hook`) |
+| `tools/scripts/dev/q [-s] CMD` | Logged bounded view (`stilra-dev q`) |
 | `just health` | Static checks, all run, failures first |
 | `just lint-touched` | Clippy on changed crates |
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | Block until file or pattern |

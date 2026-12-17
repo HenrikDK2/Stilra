@@ -7,6 +7,7 @@
 mod checks;
 mod memo;
 mod ops;
+mod scripts;
 mod tables;
 
 use std::process::ExitCode;
@@ -14,7 +15,12 @@ use std::process::ExitCode;
 pub use stilra_tool_common as common;
 pub use stilra_tool_common::Command;
 
-const GROUPS: &[&[Command]] = &[checks::COMMANDS, ops::COMMANDS, tables::COMMANDS];
+const GROUPS: &[&[Command]] = &[
+    checks::COMMANDS,
+    ops::COMMANDS,
+    scripts::COMMANDS,
+    tables::COMMANDS,
+];
 
 fn usage() -> ExitCode {
     eprintln!("usage: stilra-dev <command> [args]\n");
@@ -27,9 +33,16 @@ fn usage() -> ExitCode {
 }
 
 fn main() -> ExitCode {
-    // Every command works with repo-relative paths.
-    let _ = std::env::set_current_dir(common::repo::root());
     let args: Vec<String> = std::env::args().skip(1).collect();
+
+    // Commands work with repo-relative paths, except those that run in the caller's directory.
+    if !args
+        .first()
+        .is_some_and(|name| scripts::KEEP_CWD.contains(&name.as_str()))
+    {
+        let _ = std::env::set_current_dir(common::repo::root());
+    }
+
     let Some((name, rest)) = args.split_first() else {
         return usage();
     };

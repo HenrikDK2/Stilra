@@ -3,7 +3,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 guard=$root/tools/scripts/dev/dev-guard
-waiter=$root/tools/scripts/dev/wait-for
+waiter=("${STILRA_DEV_BIN:-$root/tools/scripts/dev/stilra-dev}" wait-for)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -33,14 +33,14 @@ printf 'Starting 3 tests across 1 binary\n' >"$work/some.log"
 
 # wait-for: a background job finishes later; an existing file with no pattern returns at once.
 ( sleep 0.5; echo 'step one' >"$work/job.log"; sleep 0.3; echo 'job finished' >>"$work/job.log" ) &
-"$waiter" "$work/job.log" 'job finished' 20 >/dev/null
+"${waiter[@]}" "$work/job.log" 'job finished' 20 >/dev/null
 grep -q 'job finished' "$work/job.log"
 wait
-"$waiter" "$work/job.log" >/dev/null
+"${waiter[@]}" "$work/job.log" >/dev/null
 status=0
-"$waiter" "$work/missing" '' 1 2>"$work/err" || status=$?
+"${waiter[@]}" "$work/missing" '' 1 2>"$work/err" || status=$?
 [[ $status -eq 124 ]] || { echo "timeout must exit 124, got $status"; exit 1; }
 status=0
-"$waiter" "$work/job.log" 'never appears' 1 2>/dev/null || status=$?
+"${waiter[@]}" "$work/job.log" 'never appears' 1 2>/dev/null || status=$?
 [[ $status -eq 124 ]] || { echo "unmatched pattern must exit 124, got $status"; exit 1; }
 echo "dev guard fixtures: passed"
