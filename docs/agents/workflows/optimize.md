@@ -4,14 +4,14 @@
 
 ## Start
 
-1. Owner picks the target (profile captures or the synthetic stress test), the round count, and for captures with rounds > 1 the profile choice: `new` (supply captures each round) or `reuse` (keep existing ones). Unstated: target = supplied captures (stress if none), rounds = 1, profiles = `reuse`.
+1. Owner picks the target (captures or the stress test), the round count, and for captures with rounds > 1 the profile choice: `new` (supply captures each round) or `reuse` (keep existing ones). Unstated: target = supplied captures (stress if none), rounds = 1, profiles = `reuse`.
 2. Captures: `stilra-profile start --perf`, workload, `stilra-profile stop` (**Super+Shift+F12**). Attach ZIPs from `~/.local/state/stilra/profiles/`.
 3. Lead stores ZIPs privately, fills [goal template](#goal-template).
 
 ## Rounds
 
 - One round optimizes everything the target shows, up to the stop conditions. The last round ends the goal.
-- Captures, rounds > 1: `new` makes the lead wait silently at each round boundary for owner captures; `reuse` keeps existing ones.
+- Captures, rounds > 1: `new` waits silently at each boundary for owner captures; `reuse` keeps existing ones.
 - Stress: every round starts with a fresh `just stress REF` on dev; never reuse.
 
 ## Ledger
@@ -20,13 +20,13 @@
 
 - Ledger accuracy first: a symbolization worker (sonnet) fixes symbols and top-N removal beside the waves, never pausing them.
 - Lead turns each capture row into a synthetic stress scenario, so cloud workers measure without private data. Fresh stress-batch reports replace captures.
-- A row closes as accepted, client-driven or no-change only after two or more compositor-side levers were measured (e.g. frame-callback throttling, presentation feedback, direct scanout). Otherwise it stays open.
+- A row closes as accepted, client-driven or no-change only after two or more compositor-side levers were measured. Otherwise it stays open.
 
 Status: open, in progress; final: accepted, rejected (evidence), no action (reason), owner-only evidence, switch `NAME`. `just ledger-status OUT.md FILE...` merges `id | status | reason` files. Haiku verifies batches; opus marks design-first/local.
 
 ## Research
 
-Lead: beside wave one, non-blocking, read-only sonnet, web. Deep research per row if cost external, fix rejected or stalled twice, or no local idea. Upstream bugs: owner.
+Lead: beside wave one, non-blocking, read-only sonnet, web. Deep research per row if cost external, fix rejected or stalled twice, or no local idea.
 Before coding:
 
 - Read [techniques](../../../tools/perf/techniques.toml) first, then public projects (wlroots, KWin, Mutter, gamescope, Mesa, kernel docs). Queries name stack, cost, versions.
@@ -39,21 +39,21 @@ Disjoint share-budgeted packages, larger first. Keep 4 compiling workers on top 
 
 Models: sonnet for ordinary rows; opus for top-weighted hard rows (KMS pacing, GPU queue wait, client frame cost). Haiku runs separate measurement reruns per workload group; only confirmed regressions reject.
 
-Per row, each fix worker:
+Per row, each fix worker ([performance](../../development/performance.md), [profiling](../../development/profiling.md#stress-a-branch)):
 
-1. Reproduce the row in the stress test (`bench-stress` or `stress-batch`); record its baseline.
-2. Write a hypothesis, then change.
-3. Inner A/B loop: micro benchmark `just bench CRATE [FILTER]` (`Bench::run_pair`); keep or revert.
+1. Start in the background, never idle: `just stress-baseline origin/dev` (cached per SHA) and `just bench-stress --quick --fixtures DIR` (once). Write benches meanwhile; they load `stilra_fixtures::load(NAME)`.
+2. Write a hypothesis, then change behind an `opt!` switch.
+3. Inner A/B: `run_switch(name, "opt-switch", routine)` via `just bench CRATE FILTER --head-only` (one build); keep or revert. Add `--counters` for memory and idle rows. Rerun or discard "contended" rows.
 4. Iterate until the [PERFORMANCE.md](../PERFORMANCE.md) stop rule holds: 3 iterations in a row, each under 5%.
-5. Confirm with one stress run against the baseline; never wait idle on it.
+5. End: `just bench CRATE --base origin/dev` for plain benches, then one `just stress REF --against-baseline`.
 
-Never push an unmeasured switch. Reports give before/after numbers. Targeted tests, `just opt-verify`, `just bench` ([batch measurement](../PERFORMANCE.md#batch-measurement)), land on `dev`.
+Never push an unmeasured switch. Targeted tests, `just opt-verify`, `just bench` ([batch measurement](../PERFORMANCE.md#batch-measurement)), land on `dev`.
 
 Lead: check any worker idle or "waiting" over 15 minutes and restart it.
 
 ## CI speed
 
-Sonnet cuts staging CI push-to-green: ranks jobs and steps, shards, caches, and times every repo tool each job runs, fixing slow or redundant ones. 10 minutes is a ceiling; iterate per the [fix-worker loop](#fix-waves). Removals keep coverage or need owner approval. Report before/after per job and tool.
+Sonnet cuts staging CI push-to-green: ranks, shards and caches jobs, fixing slow or redundant tools. 10 minutes is a ceiling; iterate per the [fix-worker loop](#fix-waves). Removals keep coverage or need owner approval. Report before/after per job and tool.
 
 ## Owner checkpoint
 
