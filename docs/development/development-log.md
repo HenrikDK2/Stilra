@@ -38,7 +38,7 @@ Apps share clipboard readiness, seat setup, key symbols, menu sizing, configurat
 
 SSH prompt construction stays separate.
 
-Smoke tests use compiled catalogs. Stress checks installed launchers/panel CPU. Nix validates components against Cargo metadata.
+Smoke tests use compiled catalogs. Nix validates components against Cargo metadata.
 
 Check plans explain selection. Doctor probes prerequisites.
 
@@ -49,6 +49,8 @@ WM row history tracks generations and retries. Delayed comparisons require full 
 WM checks callback state, shares retention policy and frosted client bindings. Eligible wallpaper blurs skip intermediate layers.
 
 Window frost samples mid-fade.
+
+Profile stages derive retention from one list; shadow spans; submit excludes record; unobserved causes name the missing evidence.
 
 Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
