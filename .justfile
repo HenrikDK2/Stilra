@@ -10,7 +10,7 @@ bench_profile := STILRA_BENCH_PROFILE
 build:
     @CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --release --workspace --exclude stilra-journey --exclude stilra-journey-boot --exclude stilra-fakes --exclude stilra-test --exclude wm-bench
 
-# Build for development using mold.
+# Build for development (wild, else mold).
 build-dev:
     @cargo dev-build --quiet --locked -p stilra-wm
 

@@ -10,6 +10,8 @@ use std::path::Path;
 use std::process::{Command, ExitCode};
 
 pub const JUST_VERSION: &str = "1.59.0";
+/// The wild linker (dev-profile links, tools/scripts/dev/mold-linker); mold is the fallback.
+pub const WILD_VERSION: &str = "0.11.0";
 const KEY_INPUTS: [&str; 4] = [
     "nix/rust-toolchain.toml",
     "Cargo.lock",
@@ -146,10 +148,11 @@ pub fn settings() -> Result<Vec<Setting>, String> {
         .clone()
         .unwrap_or_else(|| format!("{}/.target/cloud", root.display()));
     let just_root = format!("{base}/just-{JUST_VERSION}");
+    let wild_root = format!("{base}/wild-{WILD_VERSION}");
     push("just_version", JUST_VERSION.into(), false);
     push("just_root", just_root.clone(), false);
     path = format!(
-        "{just_root}/bin:{path}:{}/tools/scripts/dev",
+        "{just_root}/bin:{wild_root}/bin:{path}:{}/tools/scripts/dev",
         root.display()
     );
     let native = native_packages(root);

@@ -1,11 +1,11 @@
 # Build speed ledger
 
 Incremental `cargo flow-test -p CRATE --no-run` after appending a comment to the crate's
-`lib.rs`; median of 5 after a warm-up; 4 cores, mold, stable 1.100.1. Evidence: integrated.
+`lib.rs`; median of 5 after a warm-up; 4 cores, stable 1.100.1, mold 2.30 baseline. Evidence: integrated.
 
 | Option | Before | After | Verdict |
 | --- | --- | --- | --- |
-| `wild` 0.11 instead of mold (stilra-ui / stilra-wm) | 1.07 s / 6.69 s | 0.81 s / 5.41 s | Wins 19-24%; not adopted: needs `wild` in `flake.nix`, cloud packages and CI |
+| `wild` 0.11 instead of mold (stilra-sys / stilra-ui / stilra-wm) | 0.50 s / 1.00 s / 7.06 s | 0.48 s / 0.83 s / 5.84 s | Adopted for debug-profile links (-4% / -17% / -17%); mold stays for release, vmtest and as fallback. Rebuild after a commit is 0.11 s with either (no relink) |
 | `codegen-units` 16 / 64 / 256 on `flow` (wm) | 32: 6.69 s | 5.83 / 6.47 / 6.79 s | Rejected: within noise or slower |
 | `incremental = false` on `flow` (ui / wm) | 1.07 s / 6.69 s | 5.61 s / 56.3 s | Rejected |
 | `flow` dependencies `opt-level` 0 vs 1 (stilra-files) | 1: deps build 40 s, tests 0.38-0.45 s | 0: 56 s, 0.40-0.97 s | Rejected; 1 stays |
@@ -13,3 +13,5 @@ Incremental `cargo flow-test -p CRATE --no-run` after appending a comment to the
 | `-Zshare-generics=y` | n/a | n/a | Not run: nightly not on dev |
 
 Comment-only edits skip most codegen, so these times bound the link and front-end cost.
+
+Linking: `tools/scripts/dev/mold-linker` uses wild for outputs under `target/debug` when `wild` is on PATH (nix dev shell; cloud-setup installs it from crates.io), else mold, else `cc`. Run `just speed` after changing it.

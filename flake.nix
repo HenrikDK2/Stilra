@@ -48,7 +48,7 @@
         shell = interactive: pkgs.mkShell {
           inherit buildInputs;
           packages = with pkgs; [
-            rust bubblewrap pkg-config mold sccache just glslang spirv-tools
+            rust bubblewrap pkg-config mold wild sccache just glslang spirv-tools
             dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git python3 ruff
             glibc.getent # Files ownership choices
             mesa zenity kdePackages.kdialog fuzzel wl-clipboard xwayland

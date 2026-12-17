@@ -16,8 +16,8 @@ feature-unification = "workspace"
 [env]
 CLIPPY_CONF_DIR = { value = ".cargo", relative = true }
 
-# Every build in the checkout links with mold (cc where mold is missing), inside the dev shell or
-# not, so all callers share one fingerprint. Nix builds never read this file.
+# Every build in the checkout links through one script (wild for debug-profile outputs, else
+# mold, else cc), inside the dev shell or not, so all callers share one fingerprint. Nix builds never read this file.
 [target.x86_64-unknown-linux-gnu]
 linker = "tools/scripts/dev/mold-linker"
 

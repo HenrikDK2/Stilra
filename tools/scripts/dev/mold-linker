@@ -1,5 +1,26 @@
 #!/bin/sh
-# Cargo's linker for the checkout (.cargo/config.toml): mold when on PATH, else the default.
-# rustc may pass -fuse-ld=lld. The compiler driver uses the last linker flag.
+# Cargo's linker for the checkout (.cargo/config.toml). Debug-profile outputs (dev, check, flow
+# and test builds) link with wild when on PATH, else mold, else the default linker; release,
+# vmtest and every other profile link with mold (cc without it). rustc may pass -fuse-ld=lld and
+# the compiler driver uses the last linker flag, so ours comes last.
+case " $* " in
+  *" -o "*/debug/*)
+    if command -v wild >/dev/null 2>&1; then
+      # gcc runs the `ld` found in a -B directory: a symlink to wild, shared by all builds.
+      dir=${STILRA_WILD_LD:-${TMPDIR:-/tmp}/stilra-wild-ld-$(id -u)}
+      [ -x "$dir/ld" ] || {
+        mkdir -p "$dir" && ln -sf "$(command -v wild)" "$dir/ld.$$" && mv -f "$dir/ld.$$" "$dir/ld"
+      } 2>/dev/null
+      if [ -x "$dir/ld" ]; then
+        n=$#
+        while [ "$n" -gt 0 ]; do
+          a=$1; shift; n=$((n - 1))
+          case $a in -fuse-ld=*) ;; *) set -- "$@" "$a" ;; esac
+        done
+        exec cc "$@" -B"$dir"
+      fi
+    fi
+    ;;
+esac
 command -v mold >/dev/null 2>&1 || exec cc "$@"
 exec cc "$@" -fuse-ld=mold

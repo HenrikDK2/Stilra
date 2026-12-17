@@ -14,7 +14,7 @@
 //! Native cloud mode reports failures via exit status. Safe to rerun. Logs:
 //! `.target/logs/cloud-setup.log`; per-step seconds go to stdout.
 
-use super::cloud_env::{self, JUST_VERSION};
+use super::cloud_env::{self, JUST_VERSION, WILD_VERSION};
 use super::env_util::{find_in, var};
 use crate::common::repo;
 use std::fs::{File, OpenOptions};
@@ -125,6 +125,7 @@ fn native(setup: &mut Setup, exe: &str) -> ExitCode {
     }
 
     ensure_just(setup);
+    ensure_wild(setup);
     native_warm(setup, exe)
 }
 
@@ -171,6 +172,36 @@ fn ensure_just(setup: &mut Setup) {
             ])],
         );
     }
+}
+
+/// Install the pinned `wild` linker once per cache. Not packaged for Debian; without it the
+/// linker script falls back to mold.
+fn ensure_wild(setup: &mut Setup) {
+    let wild_root = format!(
+        "{}/wild-{WILD_VERSION}",
+        var("STILRA_CLOUD_CACHE")
+            .unwrap_or_else(|| format!("{}/.target/cloud", repo::root().display()))
+    );
+
+    if std::path::Path::new(&format!("{wild_root}/bin/wild")).is_file() {
+        return;
+    }
+
+    let spec = format!("={WILD_VERSION}");
+    setup.step(
+        "wild",
+        900,
+        &[cmd(&[
+            "cargo",
+            "install",
+            "wild-linker",
+            "--version",
+            &spec,
+            "--locked",
+            "--root",
+            &wild_root,
+        ])],
+    );
 }
 
 fn native_warm(setup: &mut Setup, exe: &str) -> ExitCode {

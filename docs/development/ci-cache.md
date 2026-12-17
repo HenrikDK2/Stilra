@@ -48,4 +48,4 @@ manifest saved with the cache; changed files stay new and rebuild. The 10 GB rep
 evicts the oldest entries; `policy` reports usage. Measure net savings, transfer and storage
 bytes with equivalent workloads; preserve embedded revision identity and required tests.
 
-Dev profiles keep line tables only, none for dependencies; the dev shell links with mold.
+Dev profiles keep line tables only, none for dependencies; the dev shell links dev-profile binaries with wild (mold fallback; release with mold).

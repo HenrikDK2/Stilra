@@ -15,7 +15,7 @@ The session pipeline builds the component closure in four parallel `components` 
 (flake checks `vmtest-components-a` to `-d`, which must cover every stilra component of the
 driver), ships each as a `file://` NAR (`session-store`), and the
 `session` job downloads all four together, builds the small driver and runs the KVM session.
-Jobs use all runner cores. Selected steps use mold; profiles, features, filters stay.
+Jobs use all runner cores. Selected steps use wild (dev profile) or mold; profiles, features, filters stay.
 
 ## Command measurements
 
