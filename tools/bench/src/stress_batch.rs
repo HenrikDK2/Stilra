@@ -30,6 +30,7 @@ mod tables;
 mod tier;
 mod timing;
 mod vram;
+mod weighted;
 
 use crate::common::json::Json;
 use crate::common::{Result, finish};

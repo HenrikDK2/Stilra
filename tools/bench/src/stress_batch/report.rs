@@ -5,9 +5,11 @@ use super::alias::ambiguous;
 use super::batch::{Batch, load, observations};
 use super::cells::{Grid, cell, judged_process, tiers};
 use super::hits::Source;
-use super::metrics::metrics;
+use super::metrics::{Metric, metrics};
 use super::pool::load_many;
 use super::tables::{summary, table, unused};
+use super::tier::Tier;
+use super::weighted::Reading;
 use crate::common::Result;
 use std::collections::BTreeMap;
 use std::fs;
@@ -102,6 +104,32 @@ fn counter_notes(batch: &Batch) -> Vec<String> {
     notes
 }
 
+/// The weighted verdict across all score areas, one reading per metric and switch.
+fn weighted_section(
+    batch: &Batch,
+    list: &[Metric],
+    grid: &Grid,
+    tier_grid: &[Vec<Option<Tier>>],
+) -> Vec<String> {
+    let readings: Vec<Vec<Reading>> = (0..batch.names.len())
+        .map(|s| {
+            list.iter()
+                .enumerate()
+                .filter_map(|(m, (_, key, _))| {
+                    let (cell, tier) = (grid[m][s].as_ref()?, tier_grid[m][s]?);
+                    Some(Reading {
+                        key,
+                        rel: cell.rel(),
+                        tier,
+                    })
+                })
+                .collect()
+        })
+        .collect();
+    let idle: Vec<bool> = batch.names.iter().map(|name| unused(batch, name)).collect();
+    super::weighted::section(&batch.names, &idle, &readings, list)
+}
+
 /// Write `batch.md` (`batch-pooled.md` when several directories are pooled) into the first
 /// directory and print it.
 pub fn write(dirs: &[PathBuf], metric: Option<&str>) -> Result<()> {
@@ -158,6 +186,7 @@ pub fn write(dirs: &[PathBuf], metric: Option<&str>) -> Result<()> {
         ));
     }
     md.extend(summary(&batch, &list, &grid, &tier_grid));
+    md.extend(weighted_section(&batch, &list, &grid, &tier_grid));
     md.extend(super::hits::section(&batch.names, &batch.tallies));
     for (m, (_, _, label)) in list.iter().enumerate() {
         md.extend(table(&batch, label, &grid[m], &tier_grid[m]));

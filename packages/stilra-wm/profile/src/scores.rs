@@ -53,15 +53,20 @@ fn walk(path: &str, value: &Value, label: &str, rss: Option<f64>, out: &mut Vec<
 /// Process rows of `gauges.all` and `gauges.idle`; stilra-wm rows carry their RSS for the RAM
 /// weight, every other process scores as `other`.
 fn processes(gauges: &Value, out: &mut Vec<Entry>) {
+    use std::fmt::Write;
+    let (mut label, mut key) = (String::new(), String::new());
+
     for section in ["all", "idle"] {
         for row in gauges[section]["processes"].items() {
             let wm = row["name"].s() == "stilra-wm";
             let role = if wm { "wm" } else { "other" };
-            let label = format!("{} ({})", row["name"].s(), row["pid"].i());
+            label.clear();
+            let _ = write!(label, "{} ({})", row["name"].s(), row["pid"].i());
             let rss = wm.then(|| row["rss_kib"].f() / RSS_MIB);
 
             for (field, value) in row.entries().filter(|(_, value)| value.is_number()) {
-                let key = format!("report:gauges.{section}.processes.{role}.{field}");
+                key.clear();
+                let _ = write!(key, "report:gauges.{section}.processes.{role}.{field}");
                 out.extend(Entry::new(&key, &label, value.f(), rss));
             }
         }
