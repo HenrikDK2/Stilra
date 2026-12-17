@@ -22,6 +22,24 @@ fn gauges_run_once_and_every_read_finishes() {
 }
 
 #[test]
+fn queued_reads_finish_before_later_writer_jobs_in_both_arms() {
+    for on in [false, true] {
+        let writer = crate::offload::Writer::start().unwrap();
+        let (value, kernel) = stilra_sys::opt::with_opt("dump-kernel-on-worker", on, || {
+            super::observe_queued(&writer, || 3)
+        });
+        assert_eq!(value, 3);
+        let later = std::sync::Arc::clone(&kernel);
+        writer.job(move || {
+            let (_, maps) = later.get().expect("kernel reads ran first");
+            assert!(maps.is_read());
+            Ok(())
+        });
+        writer.finish().unwrap();
+    }
+}
+
+#[test]
 fn rollup_from_smaps_sums_every_mapping_and_keeps_missing_fields_unknown() {
     let smaps = concat!(
         "55d0-55e0 r-xp 00000000 08:01 42 /usr/bin/wm\n",

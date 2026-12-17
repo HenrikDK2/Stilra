@@ -69,8 +69,9 @@ fn dump(
     };
 
     let started_ns = stilra_sys::time::monotonic_ns();
-    // Kernel observations before any trace copy; the rollup may be summed from the smaps read.
-    let (gauges, before_copy, maps) = memory::observe(|| memory::sample(state));
+    // Kernel observations before any trace copy: here, or the worker's first job.
+    let writer = offload::Writer::start()?;
+    let (gauges, kernel) = memory::observe_queued(&writer, || memory::sample(state));
     remember_live_app_ids(state);
 
     // Loop thread: copy only what lives here (private lanes, `State` fields, app ids).
@@ -88,7 +89,6 @@ fn dump(
 
     // Small renders that need `State` stay on the loop thread, with blocking yields so a
     // realtime budget is never exhausted; everything proportional to the ring runs on the worker.
-    let writer = offload::Writer::start()?;
     writer.rendered(directory.join("session.json"), |out| {
         session::metadata(out, state, &pending)
     })?;
@@ -109,12 +109,15 @@ fn dump(
     });
     let snapshot = Arc::clone(&shared);
     writer.file(directory.join("memory.snapshot.json"), move |out| {
+        let (before_copy, maps) = kernel
+            .get()
+            .ok_or_else(|| io::Error::other("no kernel reads"))?;
         evidence::memory_snapshot(
             out,
             snapshot.get(),
-            &maps,
+            maps,
             gauges,
-            &before_copy,
+            before_copy,
             &client_types,
         )
     });
