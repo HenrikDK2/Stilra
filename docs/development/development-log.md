@@ -23,11 +23,11 @@ disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
 ## Maintenance
 
-Executable lookup, file openers check type; D-Bus decoding bounded; release passes share one snapshot.
+Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges open staging→main PRs when staging CI passes.
 
-Files fixtures configure palette, motion and viewer.
+Files fixtures configure palette, motion, viewer.
 
 Files resolves effective shortcuts, separates network operations, rejects stale metadata.
 
@@ -37,11 +37,11 @@ Properties reuses app data. Seek refreshes artwork changes. Panel tracks Bluetoo
 
 ZeroTier clips disclosure blur, sleeps closed.
 
-Apps share clipboard readiness, seat setup, key symbols, menu sizing, configuration traversal, rtnetlink and base64 parsing.
+Apps share clipboard readiness, seat setup, key symbols, menu sizing, config traversal, rtnetlink, base64.
 
 SSH prompt construction stays separate.
 
-Smoke tests use compiled catalogs. Nix validates components against Cargo metadata.
+Smoke tests use compiled catalogs. Fakes replace syncobj and flips. Nix checks components against Cargo metadata.
 
 Launchers serve guidance. Review previews preserve manual logs.
 
