@@ -49,8 +49,8 @@ const QUEUE_GRAPHICS_AND_COMPUTE: u32 = 0x1 | 0x2;
 
 /// Loaded Vulkan library and instance. Owns the loader until the instance is destroyed.
 pub(super) struct Instance {
-    _lib: Library,
-    _driver: Option<Library>,
+    pub(super) _lib: Library,
+    pub(super) _driver: Option<Library>,
     pub(super) handle: Handle,
     pub(super) get: GetProc,
     /// Instance-level function table, also used by other `vk` modules.

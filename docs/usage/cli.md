@@ -42,7 +42,7 @@ Vulkan scans out two images per output (a third while flips lag) on DRM/KMS.
 Profiles tag Vulkan allocations by category; `driver/untagged` is the remainder.
 
 On NixOS, `stilra-session` starts `/run/wrappers/bin/stilra-wm` (root and `users` only),
-which holds `CAP_SYS_NICE` only to create the startup device with a HIGH-priority queue: the
+which holds `CAP_SYS_NICE` only to create the startup device, loader-free, with a HIGH-priority queue: the
 device-creation thread and threads it creates hold it until the drop, which runs before any
 client. Any `VK_*`, Mesa, driver or `LD_*` override, or a second thread at startup, drops it
 at once (`dropped: environment`, `dropped: threads`). The bounding set stays unchanged. The

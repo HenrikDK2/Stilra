@@ -368,6 +368,34 @@ in pkgs.testers.nixosTest {
             assert device is None or dropped < device, "\n".join(lines)
             assert first(r'global_priority="granted"') is None, "\n".join(lines)
 
+        with subtest("user loader files are never read while CAP_SYS_NICE is held"):
+            machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
+              runtime=$(mktemp -d)
+              chown alice "$runtime"
+              chmod 700 "$runtime"
+              runuser -u alice -- ${pkgs.runtimeShell} -ec '
+                mkdir -p /home/alice/.local/share/vulkan/icd.d /home/alice/.config/vulkan/loader_settings.d
+                printf "%s" "{\\"file_format_version\\":\\"1.0.0\\",\\"ICD\\":{\\"library_path\\":\\"/tmp/evil/libvulkan_evil.so\\",\\"api_version\\":\\"1.3.0\\"}}" \\
+                  > /home/alice/.local/share/vulkan/icd.d/evil.json
+                printf "%s" "{\\"file_format_version\\":\\"1.0.0\\",\\"settings\\":{\\"layers\\":[{\\"control\\":\\"on\\",\\"name\\":\\"VK_LAYER_evil\\",\\"path\\":\\"/tmp/evil/layer.json\\",\\"treat_as_implicit_manifest\\":true}]}}" \\
+                  > /home/alice/.config/vulkan/loader_settings.d/vk_loader_settings.json
+              '
+              runuser -u alice -- env -i HOME=/home/alice XDG_RUNTIME_DIR="$runtime" \\
+                XDG_DATA_HOME=/home/alice/.local/share XDG_CONFIG_HOME=/home/alice/.config \\
+                ${pkgs.coreutils}/bin/timeout 20 \\
+                /run/wrappers/bin/stilra-wm --backend headless --socket wm-user-test > /tmp/wm-user.log 2>&1 || true
+              rm -rf /home/alice/.local/share/vulkan /home/alice/.config/vulkan
+            """))
+            lines = machine.succeed("cat /tmp/wm-user.log").splitlines()
+            granted = [i for i, line in enumerate(lines)
+                       if re.search(r'category=privilege .*cap_prm="0x800000" .*msg=capabilities at start', line)]
+            after = [i for i, line in enumerate(lines) if "msg=capabilities after drop" in line]
+            assert granted and after, "\n".join(lines)
+            # While held, a device opens only through the system ICD, without the loader.
+            held = lines[granted[0]:after[0]]
+            assert all('loader="icd"' in line for line in held if "loader=" in line), "\n".join(lines)
+            assert not any("evil" in line for line in lines[:after[0]]), "\n".join(lines)
+
         with subtest("greeter compositor, started without the wrapper, opens the default queue"):
             greeter_log = "SYSLOG_IDENTIFIER=stilra-greeter"
             event(r'category=privilege .*cap_prm="0x0" .*cap_amb="0x0" .*msg=capabilities at start', greeter_log)

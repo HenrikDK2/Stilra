@@ -79,6 +79,33 @@ impl Library {
         Self::load(&path, c"vk_icdGetInstanceProcAddr").map_err(|error| error.to_string())
     }
 
+    /// Agrees on the loader-ICD interface version with a driver used without the loader
+    /// (`Instance::open_icd`). We act as a loader of interface version 5; drivers without
+    /// the entry point predate negotiation and are refused.
+    pub fn negotiate(&self) -> Result<u32> {
+        type Negotiate = unsafe extern "system" fn(*mut u32) -> i32;
+        // SAFETY: live library handle and a NUL-terminated symbol name.
+        let ptr = unsafe { dlsym(self.0, c"vk_icdNegotiateLoaderICDInterfaceVersion".as_ptr()) };
+
+        if ptr.is_null() {
+            return Err(Error::other("driver cannot negotiate its loader interface"));
+        }
+
+        // SAFETY: dlsym resolved the Vulkan loader-ICD negotiation entry point.
+        let negotiate = unsafe { std::mem::transmute::<Ptr, Negotiate>(ptr) };
+        let mut version = 5;
+        // SAFETY: the entry point reads and writes one u32.
+        let result = unsafe { negotiate(&mut version) };
+
+        if result != 0 || version < 2 {
+            return Err(Error::other(format!(
+                "driver loader interface negotiation failed: result {result}, version {version}"
+            )));
+        }
+
+        Ok(version)
+    }
+
     fn load(path: &CStr, symbol: &CStr) -> Result<(Self, GetProc)> {
         // SAFETY: NUL-terminated library name, handle retained through all calls.
         let lib = Self(unsafe { dlopen(path.as_ptr(), RTLD_NOW) });

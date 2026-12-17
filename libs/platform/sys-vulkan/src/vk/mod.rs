@@ -55,6 +55,7 @@ mod format;
 mod global_priority;
 pub use global_priority::Outcome as GlobalPriority;
 mod instance;
+mod instance_icd;
 mod llvm_trim;
 mod loader;
 mod loader_env;
@@ -156,6 +157,12 @@ impl Device {
     /// # Ok(()) }
     /// ```
     pub fn open_with_profile_wait(render_node: DevT, profile_wait: bool) -> Result<Self> {
+        // While CAP_SYS_NICE is held, never the loader and never its enumeration: both read
+        // user-writable files. The renderer opens normally after the drop.
+        if stilra_sys::privilege::nice() == stilra_sys::privilege::Nice::Held {
+            return Self::open_without_loader(render_node, profile_wait);
+        }
+
         let reason = match loader::Library::driver(render_node) {
             Ok(driver) => match Instance::open(Some(driver))
                 .and_then(|instance| Self::open_on(instance, render_node, profile_wait))
@@ -177,12 +184,24 @@ impl Device {
         Ok(device)
     }
 
+    /// Opens the device on its system ICD alone (`Instance::open_icd`); fails rather than
+    /// enumerate when no system manifest maps to it.
+    fn open_without_loader(render_node: DevT, profile_wait: bool) -> Result<Self> {
+        let driver = loader::Library::driver(render_node).map_err(std::io::Error::other)?;
+        let mut device = Self::open_on(Instance::open_icd(driver)?, render_node, profile_wait)?;
+        device.loader = "icd".into();
+        device.release_llvm();
+
+        Ok(device)
+    }
+
     /// Pages out `libLLVM` that a non-lavapipe driver keeps resident but never runs.
     fn release_llvm(&self) {
         llvm_trim::release(&self.driver);
     }
 
-    /// `direct` when only the matching driver was loaded, else `enumerated: <reason>`.
+    /// `direct` when only the matching driver was loaded, `icd` when it was used without the
+    /// loader (`CAP_SYS_NICE` held), else `enumerated: <reason>`.
     pub fn loader(&self) -> &str {
         &self.loader
     }
