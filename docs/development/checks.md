@@ -28,7 +28,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just check` | Formatting, lints, packages, tests, journeys, release builds (CI) |
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
-`(CI)`: staging push CI. Promote-staging back-merges main into dev and staging.
+`(CI)`: staging push CI. Promote-staging fast-forwards main to staging.
 `check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns). `session-*`: CI cache.
 
 Logs `.target/logs/`. [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).

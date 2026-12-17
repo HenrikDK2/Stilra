@@ -86,9 +86,17 @@ jobs:
             echo "staging moved to $current before merge; its run takes over"
             exit 0
           fi
-          gh api -X PUT "repos/$REPO/pulls/$PR/merge" \
-            -f merge_method=merge -f sha="$HEAD" --jq .message
-          echo "merged PR #$PR at $HEAD"
+          # Fast-forward main to HEAD (no merge commit, no force) so main stays
+          # inside staging and dev; fall back to the PR merge commit if refused.
+          if gh api -X PATCH "repos/$REPO/git/refs/heads/main" \
+            -f sha="$HEAD" -F force=false > /dev/null; then
+            echo "fast-forwarded main to $HEAD"
+          else
+            echo "::warning::fast-forward of main refused; merging PR #$PR"
+            gh api -X PUT "repos/$REPO/pulls/$PR/merge" \
+              -f merge_method=merge -f sha="$HEAD" --jq .message
+            echo "merged PR #$PR at $HEAD"
+          fi
 
           # 5. Recreate staging if the merge auto-deleted it.
           if [ "$(gh api "repos/$REPO" --jq .delete_branch_on_merge)" = true ] \
@@ -97,8 +105,8 @@ jobs:
             echo "recreated staging at $HEAD"
           fi
 
-          # 6. Back-merge the new main into dev and staging (no force; a no-op
-          #    204 when already contained) so neither shows as behind main.
+          # 6. Back-merge main into dev and staging (no force; a 204 no-op after a
+          #    fast-forward) so neither shows as behind main in the fallback.
           for br in dev staging; do
             gh api -X POST "repos/$REPO/merges" -f base="$br" -f head=main \
               -f commit_message="Merge main into $br" > /dev/null \
