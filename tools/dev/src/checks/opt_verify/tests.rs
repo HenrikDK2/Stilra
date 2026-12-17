@@ -164,7 +164,7 @@ fn check_classifies_pass_pre_existing_and_culprit() {
 }
 
 #[test]
-fn verdicts() {
+fn verdict_reports_fail_warn_needs_measurement_and_pass() {
     let fail = names(&["just t (culprit s1), log /l"]);
 
     assert_eq!(
@@ -190,7 +190,7 @@ fn verdicts() {
 }
 
 #[test]
-fn arguments() {
+fn parse_reads_switches_flags_and_paths() {
     let got = parse(&names(&[
         "--switches=a,b",
         "--no-pixels",

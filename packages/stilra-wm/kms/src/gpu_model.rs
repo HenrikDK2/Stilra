@@ -111,12 +111,12 @@ impl GpuModel {
     }
 }
 
-/// Linear interpolation of the inverse CDF at `u`; points are sorted by percentile.
-fn inverse(points: &[(f64, u64)], u: f64) -> u64 {
-    let after = points.partition_point(|&(p, _)| p <= u);
+/// Linear interpolation of the inverse CDF at `quantile`; points are sorted by percentile.
+fn inverse(points: &[(f64, u64)], quantile: f64) -> u64 {
+    let after = points.partition_point(|&(p, _)| p <= quantile);
     match (after.checked_sub(1).map(|i| points[i]), points.get(after)) {
         (Some((p0, v0)), Some(&(p1, v1))) if p1 > p0 => {
-            let t = (u - p0) / (p1 - p0);
+            let t = (quantile - p0) / (p1 - p0);
             (v0 as f64 + t * (v1 as f64 - v0 as f64)) as u64
         }
         (Some((_, value)), _) | (None, Some(&(_, value))) => value,

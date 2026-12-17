@@ -60,7 +60,7 @@ fn lock_dependency(target: &Path, contents: &str) -> io::Result<()> {
     data(target, DATA, contents.as_bytes())
 }
 
-fn simple_changes(b: &mut Builder) -> io::Result<()> {
+fn simple_changes(builder: &mut Builder) -> io::Result<()> {
     let desktop = "\n# data fixture\n";
     let changes: [(&str, &str, &str); 12] = [
         ("leaf", MAIN, "\n// source identity fixture\n"),
@@ -114,13 +114,13 @@ fn simple_changes(b: &mut Builder) -> io::Result<()> {
     ];
 
     for (name, relative, text) in changes {
-        b.appended(name, relative, text)?;
+        builder.appended(name, relative, text)?;
     }
 
     Ok(())
 }
 
-fn lexical_cases(b: &mut Builder) -> io::Result<()> {
+fn lexical_cases(builder: &mut Builder) -> io::Result<()> {
     let path = "(\"../../../stilra-panel/main/data/source-fixture.txt\")";
     let lexical = [
         ("commented-include", format!("const _: &str = include_str /* comment */ ! {path};")),
@@ -133,36 +133,36 @@ fn lexical_cases(b: &mut Builder) -> io::Result<()> {
     ];
 
     for (name, code) in &lexical {
-        b.fixture(name, |target| {
+        builder.fixture(name, |target| {
             lexical_fixture(target, code, "pub const VALUE: u8 = 1;\n")
         })?;
     }
 
-    b.fixture("inner-path", |target| {
+    builder.fixture("inner-path", |target| {
         data(target, "packages/stilra-panel/main/data/source_fixture.rs", b"pub const VALUE: u8 = 1;\n")?;
         let code = "\nmod source_fixture { #![path = \"../../../stilra-panel/main/data\"] mod source_fixture; }\n";
         append(target, MAIN, code)
     })?;
 
-    b.fixture("lexical-resource-edit", |target| {
+    builder.fixture("lexical-resource-edit", |target| {
         lexical_fixture(target, &lexical[0].1, "pub const VALUE: u8 = 2;\n")
     })
 }
 
-fn failure_cases(b: &mut Builder) -> io::Result<()> {
-    b.fixture("symlink", |target| {
+fn failure_cases(builder: &mut Builder) -> io::Result<()> {
+    builder.fixture("symlink", |target| {
         symlink(
             "main.rs",
             target.join("packages/stilra-files/main/src/source-link.rs"),
         )
     })?;
-    b.fixture("unsupported-glob", |target| {
+    builder.fixture("unsupported-glob", |target| {
         let manifest = target.join("Cargo.toml");
         let text = fs::read_to_string(&manifest)?.replace("\"libs/*/*\"", "\"libs/**\"");
         replace(&manifest, text.as_bytes())
     })?;
-    b.fixture("unresolved-dependency", unlisted_dependency)?;
-    b.fixture("missing-member-manifest", |target| {
+    builder.fixture("unresolved-dependency", unlisted_dependency)?;
+    builder.fixture("missing-member-manifest", |target| {
         let directory = target.join("packages/stilra-files/unlisted-data");
         fs::create_dir(&directory)?;
         fs::write(
@@ -172,7 +172,7 @@ fn failure_cases(b: &mut Builder) -> io::Result<()> {
     })?;
     let target_text = "\n[[bin]]\nname = 'source-fixture'\npath = 'src/missing-target.rs'\n";
 
-    b.appended("missing-target-source", FILES_MANIFEST, target_text)
+    builder.appended("missing-target-source", FILES_MANIFEST, target_text)
 }
 
 /// The baseline plus every fixture tree and option variant, in evaluation order.
@@ -182,24 +182,24 @@ pub fn create_cases(base: &Path, temporary: &Path) -> io::Result<Vec<Case>> {
         dir: base.into(),
         options: vec![("details", Opt::Bool(true))],
     };
-    let mut b = Builder {
+    let mut builder = Builder {
         entries: source_entries(base)?,
         temporary,
         cases: vec![baseline],
     };
 
-    b.fixture("worktree", |_| Ok(()))?;
-    simple_changes(&mut b)?;
+    builder.fixture("worktree", |_| Ok(()))?;
+    simple_changes(&mut builder)?;
 
     for (name, contents) in [
         ("lock-dependency", "first reader input\n"),
         ("lock-dependency-resource", "changed reader input\n"),
     ] {
-        b.fixture(name, |target| lock_dependency(target, contents))?;
+        builder.fixture(name, |target| lock_dependency(target, contents))?;
     }
 
-    lexical_cases(&mut b)?;
-    failure_cases(&mut b)?;
+    lexical_cases(&mut builder)?;
+    failure_cases(&mut builder)?;
     let variants: [(&str, Vec<(&'static str, Opt)>); 5] = [
         ("compiler", vec![("compilerVariant", Opt::Bool(true))]),
         ("flags", vec![("flagsVariant", Opt::Bool(true))]),
@@ -219,7 +219,7 @@ pub fn create_cases(base: &Path, temporary: &Path) -> io::Result<Vec<Case>> {
             ],
         ),
     ];
-    let mut cases = b.cases;
+    let mut cases = builder.cases;
 
     for (name, options) in variants {
         cases.push(Case {

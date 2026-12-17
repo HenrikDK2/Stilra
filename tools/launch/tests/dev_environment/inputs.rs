@@ -5,12 +5,12 @@ use crate::support::{EnvironmentCase, Run};
 use std::fs;
 use std::os::unix::fs::symlink;
 
-fn assert_invalid_input(e: &EnvironmentCase) {
-    let result = e.invoke(&[], Run::new());
+fn assert_invalid_input(environment: &EnvironmentCase) {
+    let result = environment.invoke(&[], Run::new());
     assert!(!result.status.success());
     assert!(!result.stderr.is_empty());
-    assert_eq!(e.count("print-dev-env"), 0);
-    assert!(e.published().is_empty());
+    assert_eq!(environment.count("print-dev-env"), 0);
+    assert!(environment.published().is_empty());
 }
 
 #[test]

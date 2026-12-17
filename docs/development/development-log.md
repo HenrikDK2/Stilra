@@ -50,6 +50,8 @@ Profile stages share one retention list; dump worker reads smaps; captures [spil
 
 Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
+Vague names renamed descriptively.
+
 Upload profiles keep mixed routes. Settings defer MCP schemas.
 
 Harden tooling: fuzz targets, cargo-deny, sanitizers ([hardening](hardening.md)).

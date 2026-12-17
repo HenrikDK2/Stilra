@@ -54,7 +54,7 @@ fn metadata(src: &Path, packages: &[&str]) -> Json {
 }
 
 #[test]
-fn ownership() {
+fn resolve_assigns_each_case_to_one_owning_journey() {
     let tmp = TempDir::new("de-smoke-own");
     let src = tmp.write("journey_new.rs", "fn example() {}");
     let one = metadata(&src, &["new"]);
