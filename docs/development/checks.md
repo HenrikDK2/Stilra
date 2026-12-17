@@ -31,7 +31,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 `(CI)`: staging push CI.
 `check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns). The dev wrapper rejects unknown `-p`; env and metadata are cached. `session-*`: CI cache.
 
-Logs `.target/logs/`, `tool ci-summary`. [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
+Logs `.target/logs/`. [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
 
 [Testing](testing.md) covers journeys, hardware.
 
