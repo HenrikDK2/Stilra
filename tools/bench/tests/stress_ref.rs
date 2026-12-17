@@ -12,6 +12,8 @@ mod evidence;
 mod failures;
 #[path = "stress_ref/fixture.rs"]
 mod fixture;
+#[path = "stress_ref/recipe.rs"]
+mod recipe;
 
 use evidence::{
     assert_call, assert_identity, assert_run_files, assert_status, assert_zip, manifest,
@@ -26,16 +28,6 @@ fn guest_verifier_checks_each_batch_workload_and_timing_evidence() {
         .args(["-c", include_str!("stress_ref/guest.py")])
         .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix/tests"))
         .env("PYTHONDONTWRITEBYTECODE", "1")
-        .output()
-        .unwrap();
-    assert_success(&output);
-}
-
-#[test]
-fn recipe_phase_wrappers_preserve_release_arguments_and_failures() {
-    let output = std::process::Command::new("python3")
-        .args(["-c", include_str!("stress_ref/recipe.py")])
-        .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .output()
         .unwrap();
     assert_success(&output);
