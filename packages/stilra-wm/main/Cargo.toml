@@ -83,3 +83,7 @@ path = "tests/support/client.rs"
 [[bench]]
 name = "animation"
 harness = false
+
+[[bench]]
+name = "release"
+harness = false

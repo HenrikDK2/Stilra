@@ -46,8 +46,9 @@ mod frame;
 mod hdr;
 mod input;
 pub mod pass;
-#[cfg(test)]
 pub(crate) mod scene;
+mod release_load;
+pub use release_load::ReleaseLoad;
 #[cfg(test)]
 pub(crate) mod peer;
 mod query;

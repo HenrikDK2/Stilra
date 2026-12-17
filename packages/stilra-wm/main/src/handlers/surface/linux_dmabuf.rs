@@ -299,3 +299,11 @@ impl State {
         self.dma_release.holds_scratch = scratch;
     }
 }
+
+/// Queues a commit on `surface` that attaches `buffer`, so the surface holds it.
+#[cfg(feature = "testing")]
+pub(crate) fn queue_held(surface: &mut crate::state::Surface, buffer: &wl_buffer::WlBuffer) {
+    let mut commit = commit::Commit::snapshot(surface, None, None, false, false);
+    commit.buffer = crate::handlers::staged::Update::Set(buffer.clone());
+    surface.dma.queue.push_back(commit);
+}
