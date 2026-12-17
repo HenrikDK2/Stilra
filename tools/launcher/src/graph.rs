@@ -5,13 +5,16 @@ use crate::{Error, os_error, py};
 
 pub const PIN: &str = "1.100.1";
 /// Reviewed workspace libraries a tool may link, keyed by tool: name -> directory.
-pub const LIBRARIES: [(&str, &[(&str, &str)]); 1] = [(
-    "bench",
-    &[
-        ("score", "libs/support/score"),
-        ("fixtures", "libs/support/fixtures"),
-    ],
-)];
+pub const LIBRARIES: [(&str, &[(&str, &str)]); 2] = [
+    (
+        "bench",
+        &[
+            ("score", "libs/support/score"),
+            ("fixtures", "libs/support/fixtures"),
+        ],
+    ),
+    ("dev", &[("file-uri", "libs/platform/file-uri")]),
+];
 
 /// Local packages whose sources build the tool, as (name, repository-relative directory).
 pub fn components(tool: &str) -> Vec<(String, String)> {

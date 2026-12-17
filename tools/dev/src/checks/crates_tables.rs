@@ -74,6 +74,11 @@ pub(super) const TOOL_EDGES: &[(&str, &str, &str)] = &[
         "shared weighted scoring, pure leaf, no unsafe",
     ),
     (
+        "stilra-dev",
+        "stilra-file-uri",
+        "shared file URI encoding, pure leaf, no unsafe",
+    ),
+    (
         "stilra-bench",
         "stilra-fixtures",
         "stress writes the fixture format benches load, pure leaf, no unsafe",

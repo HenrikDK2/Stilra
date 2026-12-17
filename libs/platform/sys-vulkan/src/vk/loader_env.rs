@@ -16,8 +16,8 @@ use std::os::unix::ffi::OsStrExt;
 /// dynamic linker load other code, or change where it reads cached code from.
 const FAMILIES: [&str; 23] = [
     "VK_", "MESA_", "RADV_", "AMD_", "ACO_", "NIR_", "GALLIUM_", "LIBGL_", "LP_", "ANV_", "INTEL_",
-    "NVK_", "GBM_", "EGL_", "__EGL_", "__GLX_", "DRI", "LD_", "ZINK_", "__GL_", "__NV_", "NOUVEAU_",
-    "NAK_",
+    "NVK_", "GBM_", "EGL_", "__EGL_", "__GLX_", "DRI", "LD_", "ZINK_", "__GL_", "__NV_",
+    "NOUVEAU_", "NAK_",
 ];
 
 /// Variables that are allowed only with this exact value.

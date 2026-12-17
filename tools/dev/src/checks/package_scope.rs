@@ -51,6 +51,7 @@ fn closure(
     let mut pending = Vec::new();
 
     for name in strings(scope.get("crates")) {
+        // perf-ok: one scan per component crate over about a hundred workspace crates
         let found = crates.iter().find(|(crate_name, _)| *crate_name == name);
         pending.push(
             found
@@ -67,6 +68,7 @@ fn closure(
             continue;
         }
 
+        // perf-ok: one scan per required member over about a hundred workspace crates
         let package = members.iter().find(|(dir, _)| *dir == member);
         let (_, package) =
             package.ok_or_else(|| format!("not a Cargo member: {}", member.display()))?;

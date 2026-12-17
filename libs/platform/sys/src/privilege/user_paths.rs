@@ -69,7 +69,10 @@ mod tests {
         unsafe { std::env::remove_var("MESA_SHADER_CACHE_DISABLE") };
 
         let hidden = hide();
-        assert_eq!(std::env::var("MESA_SHADER_CACHE_DISABLE").as_deref(), Ok("true"));
+        assert_eq!(
+            std::env::var("MESA_SHADER_CACHE_DISABLE").as_deref(),
+            Ok("true")
+        );
         assert_eq!(std::env::var("__GL_SHADER_DISK_CACHE").as_deref(), Ok("0"));
 
         hidden.restore();
