@@ -115,10 +115,13 @@ pub fn prepare(root: &Path, env: &Env) -> Result<Prepared, Stop> {
         .is_some_and(|value| !value.is_empty());
     let mut changes = 0;
     let mut reaper = None;
+    let mut profile = String::new();
     loop {
         let key = super::dev_key::key(root).map_err(|message| fail(&message))?;
         let file = format!(".target/dev-env/{key}.sh");
-        let profile = format!(".target/dev-env/profile-{key}");
+        profile.clear();
+        profile.push_str(".target/dev-env/profile-");
+        profile.push_str(&key);
         if nonempty(&root.join(&file)) && root.join(&profile).exists() && !refresh {
             return Ok(Prepared { file, _lock: lock });
         }

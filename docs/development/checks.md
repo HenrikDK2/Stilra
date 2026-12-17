@@ -26,15 +26,14 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just check` | Formatting, lints, packages, tests, journeys, release builds (CI) |
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
-`(CI)`: staging push CI. Test stand-ins: Rust `launch-fixture-*`, `bench-fixture-*`.
+`(CI)`: staging push CI.
 `check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns). The dev wrapper rejects unknown `-p`. `session-*`: CI cache.
 
-Cache hits need unchanged HEAD, scope, environment.
 Logs `.target/logs/`, `tool ci-summary`. See [CI sharding](ci-performance.md), [cache decisions](ci-cache.md).
 
 [Testing](testing.md) covers journeys, hardware. WM reliability uses Nix Mesa.
 
-Agent VM tests Files addresses, discovery, mounts; sessions shard; the four session-closure shards reach the session job as same-run artifacts (not the Actions cache, whose key embeds the path). Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
+Agent VM tests Files addresses, discovery, mounts; session shards pass as run artifacts. Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
 Network journeys capture breadcrumbs, errors, cancellation. DE reliability covers desktop changes (journeys, UI, portal picker), Polkit, panel history,
 1×/2× notifications with `fonts-noto-core` and `fonts-noto-mono`. See [CI triggers](README.md#ci-verification).
 

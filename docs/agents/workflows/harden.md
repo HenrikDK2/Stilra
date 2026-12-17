@@ -51,7 +51,7 @@ First, sonnet, running beside the audit:
   2. Fix the root cause, not the symptom.
   3. Make the minimal fix. No opt switches.
   4. The repro becomes a regression test.
-  5. Run targeted checks plus `just affected`.
+  5. Basic checks only; staging CI runs the tests.
 - Fixes land on dev. Staging takes them by cherry-pick.
 - After each fix, a haiku variant hunt greps for the same pattern elsewhere and files new rows.
 - Never weaken, delete or skip tests or checks. Never remove a feature unless the owner names it.
@@ -71,7 +71,7 @@ Fill {TARGET}, {ROUNDS}, {REPORTS}, {REPORT_DIR} (private, never committed), {LE
 /goal Harden Stilra: {TARGET} of {DATE}, {ROUNDS} round(s), reports {REPORTS} from {REPORT_DIR}. Follow docs/agents/. Ledger: {LEDGER}. Never ask the owner for input.
 Each pass:
 1. Read ledger; integrate finished work; act on BLOCKED.
-2. Haiku: `just health` on fresh dev; fix first.
+2. Read the latest staging CI; fix the slowest job and broken tools first.
 3. Re-rank rows by weights; tag cloud or owner.
 4. Fix waves on top rows; tooling wave and variant hunt beside them.
 5. Re-audit: one reviewer per area; fresh fuzz, sanitize and advisories runs; new rows feed the waves.

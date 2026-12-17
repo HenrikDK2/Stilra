@@ -183,7 +183,7 @@ fn list_tree(base: &Path, path: &Path, out: &mut Vec<u8>) {
             .flatten()
             .map(|e| e.path())
             .collect();
-        entries.sort();
+        entries.sort_unstable();
 
         for entry in entries {
             list_tree(base, &entry, out);

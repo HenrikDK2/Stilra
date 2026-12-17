@@ -12,11 +12,7 @@ use std::process::{Command, ExitCode};
 use std::time::SystemTime;
 
 const USAGE: &str = "Loud, early errors for cargo invocations made through the dev wrapper.\n\n    dev-guard packages ARG...   fail on an unknown -p/--package name, suggesting close ones\n    dev-guard zero-tests FILE   print a hint when nextest output shows no test matched";
-const ZERO: &[&str] = &[
-    "no tests to run",
-    "Starting 0 tests",
-    "0 tests, 0 binaries",
-];
+const ZERO: &[&str] = &["no tests to run", "Starting 0 tests", "0 tests, 0 binaries"];
 const HINT: &str = "hint: no tests matched. nextest filters match the full test path, which uses `::` (for example `composed::tests`), not `.` or `/`; check the package with -p and list candidates with `cargo nextest list -p PACKAGE`.";
 
 fn manifest() -> PathBuf {
@@ -64,7 +60,14 @@ fn names(path: &Path) -> Vec<String> {
     }
 
     let Ok(out) = Command::new("cargo")
-        .args(["metadata", "--format-version", "1", "--no-deps", "--offline", "--manifest-path"])
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--offline",
+            "--manifest-path",
+        ])
         .arg(path)
         .output()
     else {
@@ -112,7 +115,11 @@ fn close(word: &str, known: &[String]) -> Vec<String> {
         .collect();
     scored.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.cmp(a.1)));
 
-    scored.into_iter().take(3).map(|(_, name)| name.clone()).collect()
+    scored
+        .into_iter()
+        .take(3)
+        .map(|(_, name)| name.clone())
+        .collect()
 }
 
 /// The error lines for unknown package specs (empty when all are known or unverifiable).
@@ -203,7 +210,18 @@ mod tests {
 
     #[test]
     fn requested_reads_every_cargo_spelling_and_stops_at_double_dash() {
-        let args = strings(&["build", "-p", "a", "--package=b", "-pc", "--package", "d", "--", "-p", "x"]);
+        let args = strings(&[
+            "build",
+            "-p",
+            "a",
+            "--package=b",
+            "-pc",
+            "--package",
+            "d",
+            "--",
+            "-p",
+            "x",
+        ]);
         assert_eq!(requested(&args), strings(&["a", "b", "c", "d"]));
         assert_eq!(requested(&strings(&["-p"])), strings(&[""]));
         assert!(requested(&strings(&["--workspace", "--profile"])).is_empty());
@@ -215,7 +233,10 @@ mod tests {
         let wanted = strings(&["stilra-alpa", "stilra-*", "stilra-beta@0.1.0", "zzzz"]);
         assert_eq!(
             problems(&wanted, &known),
-            ["error: unknown package stilra-alpa; did you mean stilra-alpha?", "error: unknown package zzzz"]
+            [
+                "error: unknown package stilra-alpa; did you mean stilra-alpha?",
+                "error: unknown package zzzz"
+            ]
         );
     }
 
