@@ -15,6 +15,7 @@ use crate::common::cargo;
 use crate::common::json::Json;
 use crate::common::repo;
 use crate::common::rx::re;
+use std::collections::HashSet;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -44,7 +45,10 @@ fn offline_config(snapshot: &Path) -> Result<std::path::PathBuf, String> {
 
 /// Diagnostics that decide the exit code: errors minus workspace-member license and wildcard ones.
 /// Each is (original line, fields).
-fn blocking<'a>(diagnostics: &'a [(String, Json)], members: &[String]) -> Vec<&'a (String, Json)> {
+fn blocking<'a>(
+    diagnostics: &'a [(String, Json)],
+    members: &HashSet<String>,
+) -> Vec<&'a (String, Json)> {
     diagnostics
         .iter()
         .filter(|(_, item)| {
@@ -58,8 +62,7 @@ fn blocking<'a>(diagnostics: &'a [(String, Json)], members: &[String]) -> Vec<&'
                 .first()
                 .and_then(|g| g.get("Krate").get("name").as_str());
             let code = fields.get("code").as_str().unwrap_or("");
-            !(krate.is_some_and(|k| members.iter().any(|m| m == k))
-                && WORKSPACE_CODES.contains(&code))
+            !(krate.is_some_and(|k| members.contains(k)) && WORKSPACE_CODES.contains(&code))
         })
         .collect()
 }
@@ -125,7 +128,7 @@ fn execute(args: &[String]) -> Result<u8, String> {
         eprintln!("advisories: cargo-deny failed without diagnostics:\n{tail}");
         return Ok(1);
     }
-    let members: Vec<String> = cargo::packages()
+    let members: HashSet<String> = cargo::packages()
         .map(|p| p.into_iter().map(|p| p.name).collect())
         .unwrap_or_default();
     let errors = blocking(&diagnostics, &members);

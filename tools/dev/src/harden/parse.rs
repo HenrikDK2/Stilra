@@ -151,11 +151,11 @@ pub fn crash_dir(path: &Path) -> Result<Vec<Finding>, String> {
         .filter(|p| p.is_file() && p.extension().is_none_or(|ext| ext != "log"))
         .collect();
     files.sort();
+    let source = format!("fuzz:{target}");
     let mut found = Vec::new();
     for file in files {
         let name = name_of(&file);
         let kind = name.split('-').next().unwrap_or("");
-        let source = format!("fuzz:{target}");
         let log = std::fs::read_to_string(file.with_file_name(format!("{name}.log"))).ok();
         let from_log = log
             .map(|text| sanitizer_log(&name, &text, Some(&source)))
