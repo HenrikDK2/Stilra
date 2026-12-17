@@ -14,7 +14,7 @@ use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::sync::Arc;
 
-const MAGIC: &[u8; 16] = b"ctx-snap 3\n\0\0\0\0\0";
+const MAGIC: &[u8; 16] = b"ctx-snap 4\n\0\0\0\0\0";
 const HEADER: usize = 16 + 8 * 16;
 
 pub fn write(root: &Path, view: &View, stamps: &[Stamp], dirs: &[(String, Stamp)]) -> Option<()> {
