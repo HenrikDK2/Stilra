@@ -189,8 +189,17 @@ fn classify(evidence: CauseEvidence) -> Vec<&'static str> {
     .collect();
 
     // Missing timing evidence cannot distinguish driver scheduling from an unobserved fence.
+    // Name the evidence that is missing; consumers match the `unobserved` prefix.
     if causes.is_empty() {
-        causes.push("unobserved");
+        causes.push(if evidence.planned.is_none() {
+            "unobserved-no-vblank-plan"
+        } else if evidence.compose_end.is_none() {
+            "unobserved-no-compose"
+        } else if evidence.gpu_earliest.is_none() {
+            "unobserved-no-gpu-time"
+        } else {
+            "unobserved-nothing-late"
+        });
     }
 
     causes

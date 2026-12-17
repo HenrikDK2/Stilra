@@ -1,3 +1,4 @@
+mod stages;
 mod surfaces;
 mod timeline;
 
@@ -10,64 +11,7 @@ use stilra_trace::profile::{Sample, Snapshot, json_string};
 use surfaces::Surfaces;
 use timeline::Timeline;
 
-const STAGES: [&str; 18] = [
-    "compose",
-    "damage",
-    "blur",
-    "shadow",
-    "scale",
-    "icc",
-    "upload",
-    "record",
-    "submit",
-    "fence",
-    "flip",
-    "flip_event",
-    "feedback",
-    "frame_callbacks",
-    "capture",
-    "commit_ready",
-    "timer_late",
-    "gpu",
-];
-
-#[derive(Clone, Copy, Default)]
-struct Stages([Option<u64>; STAGES.len()]);
-
-impl Stages {
-    fn add(&mut self, name: &str, duration: u64) {
-        // perf-ok: small fixed list
-        if let Some(index) = STAGES.iter().position(|stage| *stage == name) {
-            let stage = &mut self.0[index];
-            *stage = Some(stage.unwrap_or(0).saturating_add(duration));
-        }
-    }
-
-    fn get(&self, name: &str) -> Option<u64> {
-        STAGES
-            .iter()
-            .position(|stage| *stage == name)
-            .and_then(|index| self.0[index])
-    }
-
-    fn miss_reason(&self, refresh_ns: u64) -> &'static str {
-        for (stage, reason) in [
-            ("compose", "\"compose_over_budget\""),
-            ("timer_late", "\"repaint_timer_late\""),
-            ("fence", "\"fence\""),
-            ("flip", "\"scanout\""),
-        ] {
-            if self
-                .get(stage)
-                .is_some_and(|duration| duration > refresh_ns)
-            {
-                return reason;
-            }
-        }
-
-        "null"
-    }
-}
+pub use stages::{STAGES, Stages, is_stage_sample};
 
 pub fn write(
     out: &mut impl Write,
@@ -116,6 +60,8 @@ struct StageBuilder<'a> {
     compose_stall: Option<u64>,
     previous: Option<u64>,
     current: Stages,
+    record: Option<(u64, u64)>,
+    submit: Option<(u64, u64)>,
 }
 
 impl<'a> StageBuilder<'a> {
@@ -143,6 +89,8 @@ impl<'a> StageBuilder<'a> {
             compose_stall: None,
             previous: None,
             current: Stages::default(),
+            record: None,
+            submit: None,
         }
     }
 
@@ -209,7 +157,48 @@ impl<'a> StageBuilder<'a> {
                 sample.timestamp_ns.saturating_sub(sample.args[0]),
             );
         } else if let Some(duration) = sample.duration_ns {
-            self.pending.add(sample.name, duration);
+            let name = if sample.name == "capture-readback" {
+                "capture"
+            } else {
+                sample.name
+            };
+            self.pending.add(name, duration);
+            self.nest(sample, name, duration);
+        }
+    }
+
+    /// `record` runs inside `submit` on the tuned-output path, so the same time would count
+    /// twice. Takes the record time off submit, whichever sample arrives first.
+    fn nest(&mut self, sample: &Sample, name: &str, duration: u64) {
+        let span = (
+            sample.timestamp_ns,
+            sample.timestamp_ns.saturating_add(duration),
+        );
+        let inside =
+            |outer: (u64, u64), inner: (u64, u64)| outer.0 <= inner.0 && inner.1 <= outer.1;
+
+        match name {
+            "record" => {
+                if self.submit.is_some_and(|submit| inside(submit, span)) {
+                    self.take_from_submit(duration);
+                }
+                self.record = Some(span);
+            }
+            "submit" => {
+                if let Some(record) = self.record.filter(|record| inside(span, *record)) {
+                    self.take_from_submit(record.1 - record.0);
+                }
+                self.submit = Some(span);
+            }
+            _ => {}
+        }
+    }
+
+    fn take_from_submit(&mut self, duration: u64) {
+        let index = STAGES.iter().position(|stage| *stage == "submit");
+
+        if let Some(Some(submit)) = index.map(|index| &mut self.pending.0[index]) {
+            *submit = submit.saturating_sub(duration);
         }
     }
 }
