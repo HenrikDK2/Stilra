@@ -15,11 +15,12 @@ Write `tests/journey_*.rs` ([launcher](../../packages/stilra-launcher/main/tests
 - Booted journeys and `just session` screenshots use the default config and standard wallpaper ([config](../../tools/fixtures/standard-config)); cases add only functional settings.
 - Use [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs); never copy them.
 
-Run only in the sandbox: `just test-crates -p CRATE -- NAME`, or `tools/scripts/dev/sandbox env cargo nextest run --cargo-profile flow --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. Plain `cargo test` collides on `XDG_RUNTIME_DIR`.
+Sandbox only: `just test-crates -p CRATE -- NAME`, or `tools/scripts/dev/sandbox env cargo nextest run --cargo-profile flow --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. `cargo test` collides on `XDG_RUNTIME_DIR`.
 
-- The sandbox clears its environment; pass extra variables as `env` arguments. The sandbox provides `/etc/stilra/headless-fixtures` for fixture variables.
+- The sandbox clears its environment; pass extra variables as `env` arguments, or read `/etc/stilra/headless-fixtures`.
 - Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'`, `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`.
 - Scratch paths: `$TMPDIR`, never `/tmp`.
+- Launch tool fixtures are Rust ([helpers](../../tools/launch/tests/launch_case/mod.rs)).
 - Mesa shader cache: `<target>/journey-cache/mesa`; `STILRA_JOURNEY_COLD_CACHE=1` disables it.
 
 ## Harness

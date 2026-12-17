@@ -1,5 +1,10 @@
 //! Stale-state errors must prevent startup before any compositor is spawned.
 
+mod launch_case;
+
+#[path = "session_publication/cli.rs"]
+mod cli;
+
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
@@ -79,29 +84,4 @@ fn stale_state_removal_failure_prevents_child_start() {
     assert!(!fixture.0.join("spawned").exists());
     assert!(!fixture.0.join("runtime/stderr").exists());
     assert!(state.is_dir());
-}
-
-fn check_cli_case(case: &str) {
-    let output = Command::new("python3")
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/session_publication/cases.py"))
-        .arg(env!("CARGO_BIN_EXE_stilra-launch"))
-        .arg(case)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
-
-#[test]
-fn publication_failure_after_readiness_reaps_the_owned_child() {
-    check_cli_case("publication-failure");
-}
-
-#[test]
-fn detached_session_starts_and_stops() {
-    check_cli_case("start-stop");
 }

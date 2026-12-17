@@ -17,3 +17,9 @@ workspace = true
 [[bin]]
 name = "stilra-launch"
 path = "src/main.rs"
+
+# Stand-in for `nix` in the developer-wrapper tests.
+[[bin]]
+name = "launch-fixture-nix"
+path = "tests/fixtures/fake_nix.rs"
+test = false
