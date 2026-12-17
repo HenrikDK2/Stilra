@@ -1,6 +1,6 @@
 # Build and checks
 
-Use [development shell](README.md). Probe: `just doctor docs|journey|nix`. Every `just` recipe runs `stilra-dev` through `tools/scripts/dev/stilra-dev` (cached binary, background rebuild), never `cargo run`.
+Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 
 ## Checks
 
@@ -43,7 +43,7 @@ Network journeys capture breadcrumbs, errors, cancellation. Desktop jobs cover P
 
 [Documentation checks](documentation.md#update-and-review) include uncommitted changes.
 The [CI setup action](../../.github/actions/setup/action.yml) installs pinned `just`.
-Claude hooks and cloud scripts are `stilra-dev` commands. [Context](context.md) selects guidance.
+Hooks, cloud scripts and recipes run the cached `stilra-dev`. [Context](context.md) selects guidance.
 
 ## Build profile
 
