@@ -61,8 +61,6 @@ Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Bat
 
 Gauges: VRAM, scanout, libraries. `just opt` forwards args. shm failures trace step, errno; `shm-import-retry`.
 
-Stress reaches unhit switches.
-
-Lint indexed.
+Departures drop leavers through a set.
 
 `ux` drives gauges: input-to-photon, pacing, spans.

@@ -3,7 +3,7 @@
 
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Longest description kept, in characters.
 const MAX_CHARS: usize = 200;
@@ -75,21 +75,21 @@ fn dialog() -> Option<String> {
             .stderr(Stdio::null())
             .spawn()
             .ok()?;
-        let deadline = Instant::now() + DIALOG_WAIT;
+        let deadline = stilra_sys::time::instant() + DIALOG_WAIT;
 
         let status = loop {
             if let Some(status) = child.try_wait().ok()? {
                 break status;
             }
 
-            if Instant::now() >= deadline {
+            if stilra_sys::time::instant() >= deadline {
                 let _ = child.kill();
                 let _ = child.wait();
 
                 return None;
             }
 
-            std::thread::sleep(Duration::from_millis(100));
+            let _ = stilra_sys::event::Timer::sleep(Duration::from_millis(100));
         };
 
         let mut text = String::new();

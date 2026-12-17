@@ -128,11 +128,12 @@ impl Options {
         let total = self.rows.len();
         let selected = self.selected;
         let presence = &self.history.presence;
+        let gone_set: std::collections::HashSet<u32> = gone.iter().copied().collect();
         let mut index = 0;
         let mut dropped = 0;
 
         self.rows.retain(|_| {
-            let drop = gone.contains(&presence.owner(index)) || footer && index + 1 == total;
+            let drop = gone_set.contains(&presence.owner(index)) || footer && index + 1 == total;
             dropped += usize::from(drop && index < selected);
             index += 1;
             !drop
