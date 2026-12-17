@@ -15,7 +15,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just smoke-de` | Desktop smoke journeys (`stilra-dev de-smoke`) |
 | `just affected [PATH...]` | Test picker; same selector as `test-crates --changed` |
 | `just opt lint` | Expire `opt!` switches |
-| `just speed [FLAGS]` | Dev-loop timings |
+| `just speed [--quick] [--tests] [--ci] [--session]` | Dev-loop timings; `--session` adds per-tool session cost (cold compile × P(built) + calls × latency) |
 | `just verdict` | Affected code (CI) |
 | `just check-docs` | Hashes, docs, caps; pages 400, workflows 800; techniques (`tools/perf/techniques.toml`) |
 | `just tool check-agent-context` | Guidance and entrypoints |

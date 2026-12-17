@@ -3,13 +3,16 @@
 //!
 //! Default items: hook latency, warm lint/docs/affected, launcher overhead, incremental
 //! compiles and the rebuild after a commit. `--quick` keeps only the first three groups,
-//! `--tests` adds the crate test run, `--ci` adds the last successful staging run per workflow.
+//! `--tests` adds the crate test run, `--ci` adds the last successful staging run per workflow,
+//! `--session` adds the per-tool session cost (cold compile × P(built) + calls × latency).
 
+mod calls;
 mod ci;
 mod compile;
 mod guard;
 mod hooks;
 mod rows;
+mod session;
 mod tools;
 
 use crate::Command;
@@ -19,7 +22,7 @@ use std::process::ExitCode;
 
 pub const COMMANDS: &[Command] = &[Command {
     name: "speed",
-    help: "dev-loop wall times to .target/speed/latest.tsv: [--quick] [--tests] [--ci] [--out PATH]",
+    help: "dev-loop wall times to .target/speed/latest.tsv: [--quick] [--tests] [--ci] [--session] [--out PATH]",
     run,
 }];
 
@@ -29,6 +32,7 @@ struct Options {
     quick: bool,
     tests: bool,
     ci: bool,
+    session: bool,
     out: PathBuf,
 }
 
@@ -37,6 +41,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         quick: false,
         tests: false,
         ci: false,
+        session: false,
         out: PathBuf::from(DEFAULT_OUT),
     };
     let mut iterator = args.iter();
@@ -46,6 +51,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--quick" => options.quick = true,
             "--tests" => options.tests = true,
             "--ci" => options.ci = true,
+            "--session" => options.session = true,
             "--out" => {
                 options.out = iterator.next().ok_or("--out needs a path")?.into();
             }
@@ -87,6 +93,11 @@ fn collect(options: &Options) -> Vec<Row> {
         rows.extend(ci::measure());
     }
 
+    if options.session {
+        progress("session cost");
+        rows.extend(session::measure());
+    }
+
     rows
 }
 
@@ -124,12 +135,12 @@ mod tests {
 
     #[test]
     fn flags_parse() {
-        let args: Vec<String> = ["--quick", "--ci", "--out", "x.tsv"]
+        let args: Vec<String> = ["--quick", "--ci", "--session", "--out", "x.tsv"]
             .map(String::from)
             .into();
         let options = parse(&args).unwrap();
 
-        assert!(options.quick && options.ci && !options.tests);
+        assert!(options.quick && options.ci && options.session && !options.tests);
         assert_eq!(options.out, PathBuf::from("x.tsv"));
         assert!(parse(&["--nope".to_string()]).is_err());
     }

@@ -63,7 +63,7 @@ pub fn payload(command: &str) -> String {
     format!(r#"{{"session_id":"speed-harness","hook_event_name":"PreToolUse",{event}}}"#)
 }
 
-fn run_once(command: &str) -> Result<f64, String> {
+pub(super) fn run_once(command: &str) -> Result<f64, String> {
     let mut shell = Command::new("bash");
     shell
         .args(["-c", command])
