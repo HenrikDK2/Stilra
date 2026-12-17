@@ -16,6 +16,7 @@ pub mod event;
 pub mod eventfd;
 mod fault_guard;
 pub mod file_limit;
+pub mod file_map;
 pub mod fs;
 pub mod inherit;
 pub mod inotify;

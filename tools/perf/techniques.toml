@@ -368,6 +368,8 @@ effect = "minimized task manager stops 0.5 samples/s (about 4 ms CPU each in a d
 risk = "every shell app now binds v6 and sees tiled and bounds events, which the toplevel dispatch ignores"
 workload = "task manager minimized or behind a fullscreen window"
 notes = "no compositor harness available to the worker: wakeup and CPU numbers are estimated, not measured; batch-confirm needs a minimized-window stress scenario"
+
+[[technique]]
 technique = "Persistent launcher index: parsed application list and per-directory file listings under XDG_CACHE_HOME, validated by (dev, ino, mtime) stamps"
 source = "https://specifications.freedesktop.org/desktop-entry-spec/latest/"
 date = "2026-12-17"
@@ -378,3 +380,15 @@ effect = "launcher answers app and file queries from the cache at once instead o
 risk = "stale answers until the worker revalidates (re-runs the query on change); mtime granularity, so stamps younger than 2 s are never trusted; extra stat per directory on a revalidating walk"
 workload = "launcher start, query typed right away"
 notes = "synthetic tree (400 desktop files, 31k files in 1.7k dirs), warm page cache, median of 15: apps 8.5 -> 1.4 ms, first file 25 -> 7.4 ms, walk complete 30 -> 6.5 ms; cold FS cache and bench-stress --startup never type a query, so only the new first-file mark and the stilra-desktop search bench show it"
+
+
+[[technique]]
+technique = "Map font files read-only (MAP_PRIVATE, permanent SIGBUS fault guard, stamp of dev/inode/size/mtime for staleness) instead of reading every file into heap and comparing all bytes on each discovery"
+source = "https://docs.kernel.org/admin-guide/mm/concepts.html"
+date = "2026-12-17"
+versions = "Linux mmap; stilra-sys fault_guard"
+status = "accepted"
+switch = "opt!font-mmap-files"
+effect = "measured in-process (bench load): 5 system fonts (5.2 MB) plus one label add 6.1 MiB PSS read vs 1.05 MiB mapped (anon 5.2 MiB -> 4 KiB); first label 57 us -> 21 us (-63%, spread 3-10%, 3 runs) on a 760 KB font. Per-app PSS of panel, notifications and files not captured (no whole-system run); file pages are shared across them, so their PSS falls further"
+risk = "an in-place rewrite within one timestamp tick keeping size is not seen; a shrunk file reads zeros (guard); 32 guard slots per process, then fonts are read as before"
+workload = "just bench stilra-font load (DejaVu, FreeSans, FreeMono, Carlito)"

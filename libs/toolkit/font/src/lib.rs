@@ -78,6 +78,7 @@ pub struct Font {
 enum Bytes {
     Shared(Arc<[u8]>),
     Owned(Box<[u8]>),
+    Mapped(stilra_sys::file_map::FileMap),
 }
 
 impl std::ops::Deref for Bytes {
@@ -87,6 +88,7 @@ impl std::ops::Deref for Bytes {
         match self {
             Self::Shared(data) => data,
             Self::Owned(data) => data,
+            Self::Mapped(map) => map.as_bytes(),
         }
     }
 }
@@ -116,6 +118,11 @@ impl Font {
     /// any unused capacity before sharing the immutable bytes.
     pub fn parse_owned(data: Vec<u8>) -> Option<Self> {
         Self::from_bytes(Arc::new(Bytes::Owned(data.into_boxed_slice())))
+    }
+
+    /// Share a read-only mapping of the font file with shaping and rasterization.
+    pub fn parse_mapped(map: stilra_sys::file_map::FileMap) -> Option<Self> {
+        Self::from_bytes(Arc::new(Bytes::Mapped(map)))
     }
 
     fn from_bytes(data: Arc<Bytes>) -> Option<Self> {

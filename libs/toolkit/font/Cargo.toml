@@ -23,3 +23,7 @@ harness = false
 
 [lib]
 doctest = false
+
+[[bench]]
+name = "load"
+harness = false
