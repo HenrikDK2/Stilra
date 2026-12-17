@@ -12,7 +12,7 @@ Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-
 
 `just bench CRATE [FILTER]` builds `CRATE` at `origin/dev` and the working tree, printing medians, delta, spread and verdict; a change needs twice the larger spread (min 1%). Targets: `benches/NAME.rs` (`harness = false`, `stilra-microbench`).
 
-Inner loops need one build: `run_pair(name, old, new)` or `run_switch(name, "opt-switch", routine)` (feature `switches`; calling thread) interleave both arms; `--head-only` runs only those. Check plain benchmarks last with `--base REF`.
+Inner loops need one build: `run_pair(name, old, new)` or `run_switch(name, "opt-switch", routine)` (feature `switches`; calling thread) interleave both arms; `--head-only` runs only those. Check plain benchmarks last with `--base REF`. Rejected levers: `tools/perf/techniques.toml`.
 
 `--counters` adds per-arm verdicts for allocations, bytes, peak bytes (`#[global_allocator] static A: CountingAlloc`), context switches and syscalls; `--json` includes them. `--pin auto|off|CPUS` (default one CPU) pins; contended rounds rerun (bounded), else the row reads "contended".
 

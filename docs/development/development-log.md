@@ -17,9 +17,9 @@ Files R4 manages shares and share-only accounts through administrator approval o
 login/unlock fades: 300/260 ms.
 disclosures reverse over 100 ms. Dashboard, Task Manager retain timing.
 
-[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps greeter's frame. Commits keep matching links.
+[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, keeps greeter's frame.
 
-Files startup marks.
+Files startup marks. Font first-face rejected.
 
 ## Maintenance
 
