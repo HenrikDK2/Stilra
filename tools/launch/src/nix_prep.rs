@@ -32,7 +32,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-const MARK: &str = "# stilra cloud-nix-prep";
+const MARK: &str = "# stilra cloud-nix-prep v2";
 
 struct Config {
     root: PathBuf,
@@ -85,7 +85,9 @@ fn configure_nix(config: &Config) -> Result<()> {
     let block = format!(
         "{MARK}\nssl-cert-file = {ca}\nextra-sandbox-paths = {ca}\n\
          extra-experimental-features = configurable-impure-env\n\
-         impure-env = NIX_GIT_SSL_CAINFO={ca} NIX_SSL_CERT_FILE={ca}\n"
+         impure-env = NIX_GIT_SSL_CAINFO={ca} NIX_SSL_CERT_FILE={ca}\n\
+         extra-substituters = https://stilra.cachix.org\n\
+         extra-trusted-public-keys = stilra.cachix.org-1:vzsmLN8TjDUunNDfr+DO9liHNcRfMyKD8u4HLycPAlM=\n"
     );
     let failed = |error: std::io::Error| format!("{}: {error}", config.conf.display());
 

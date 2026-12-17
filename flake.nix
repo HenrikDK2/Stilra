@@ -1,6 +1,11 @@
 {
   description = "Rust desktop environment workspace";
 
+  nixConfig = {
+    extra-substituters = [ "https://stilra.cachix.org" ];
+    extra-trusted-public-keys = [ "stilra.cachix.org-1:vzsmLN8TjDUunNDfr+DO9liHNcRfMyKD8u4HLycPAlM=" ];
+  };
+
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     rust-overlay.url = "github:oxalica/rust-overlay";

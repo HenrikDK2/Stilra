@@ -10,6 +10,12 @@ passing end-to-end savings.
 
 Local and container use, not CI: 2.6 GB exceeds Actions limits; PR-writable caches stay untrusted.
 
+## Cachix binary cache
+
+Nix pulls from `https://stilra.cachix.org` (`flake.nix` `nixConfig`; `cloud-nix-prep` writes it to
+nix.conf). CI pushes only on staging and main, using the `CACHIX_AUTH_TOKEN` secret; without it
+the action only pulls.
+
 ## Session Nix trial
 
 Each `components` shard hands its closure to the `session` job as an artifact and keeps it in
