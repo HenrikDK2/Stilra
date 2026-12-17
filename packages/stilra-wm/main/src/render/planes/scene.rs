@@ -176,6 +176,7 @@ impl State {
             self.trace.push(Event::Planes(next));
         }
 
+        self.update_surface_feedback(&planner);
         self.planes = Some(planner);
     }
 

@@ -23,6 +23,8 @@ mod import;
 mod lease;
 #[path = "linux_dmabuf_params.rs"]
 mod parameters;
+#[path = "linux_dmabuf_scanout.rs"]
+pub(crate) mod scanout;
 #[path = "linux_dmabuf_yuv.rs"]
 pub(crate) mod yuv;
 pub(crate) use parameters::{Image, is_half_float};
@@ -80,8 +82,23 @@ impl Feedback {
     }
 
     fn send(&self, obj: feedback::ZwpLinuxDmabufFeedbackV1) {
+        self.send_with(obj, None);
+    }
+
+    /// The general tranche, after a SCANOUT tranche of table `indices` aimed at
+    /// device `target` when given.
+    fn send_with(
+        &self,
+        obj: feedback::ZwpLinuxDmabufFeedbackV1,
+        scanout: Option<scanout::Tranche>,
+    ) {
         obj.format_table(self.table.as_fd(), (self.formats.len() * 16) as u32);
         obj.main_device(self.device.clone());
+
+        if let Some(tranche) = scanout {
+            tranche.send(&obj);
+        }
+
         obj.tranche_target_device(self.device.clone());
         obj.tranche_flags(feedback::TrancheFlags::empty());
         obj.tranche_formats(
@@ -145,13 +162,18 @@ requests!(
                 s.render.copier.prepare(s.render.gpu.as_ref());
                 init.init(params_id, parameters::Planes::new(data.1.clone()));
             }
-            manager::Request::GetDefaultFeedback { id }
-            | manager::Request::GetSurfaceFeedback { id, .. } => {
+            manager::Request::GetDefaultFeedback { id } => {
                 let obj = init.init(id, ());
                 // Mesa allocates its EGL swapchain from the initial feedback.
                 s.render.copier.prepare(s.render.gpu.as_ref());
                 s.render.copier.initial_feedback(obj.clone(), &data.0);
                 s.render.copier.listeners.push(obj);
+            }
+            manager::Request::GetSurfaceFeedback { id, surface } => {
+                let obj = init.init(id, ());
+                s.render.copier.prepare(s.render.gpu.as_ref());
+                s.render.copier.initial_feedback(obj.clone(), &data.0);
+                s.watch_surface_feedback(obj, surface);
             }
             _ => {}
         }
@@ -176,6 +198,11 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
         _: &(),
     ) {
         state.render.copier.listeners.retain(|item| item != obj);
+        state
+            .render
+            .copier
+            .watches
+            .retain(|watch| &watch.obj != obj);
     }
 }
 

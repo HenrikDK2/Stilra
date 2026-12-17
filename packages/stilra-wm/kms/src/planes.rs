@@ -7,7 +7,9 @@
 //! device caps; headless uses the fake model from `--planes` (see `model.rs`).
 use wm_core::layout::Rect;
 
+mod candidate;
 mod model;
+pub use candidate::Candidate;
 
 /// Most overlay planes the planner assigns per output.
 pub const MAX_OVERLAYS: usize = 4;
@@ -15,7 +17,7 @@ pub const MAX_OVERLAYS: usize = 4;
 pub const LINEAR: u64 = 0;
 
 /// A buffer layout a plane can scan out: DRM fourcc code (ASCII) and modifier.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Format {
     pub fourcc: [u8; 4],
     pub modifier: u64,
@@ -299,6 +301,8 @@ pub struct Planner {
     /// Per-frame scratch, kept so planning does not allocate.
     layers: Vec<Layer>,
     composed_above: Vec<Rect>,
+    /// Output bounds of the last plan.
+    bounds: Rect,
     current: Option<Plan>,
     /// `Cursor::generation` the plan was made for: a bigger image leaves the plane.
     cursor_generation: u64,
@@ -310,6 +314,7 @@ impl Planner {
             model,
             layers: Vec::new(),
             composed_above: Vec::new(),
+            bounds: Rect::new(0, 0, 0, 0),
             current: None,
             cursor_generation: 0,
         })
@@ -365,6 +370,7 @@ impl Planner {
             &mut self.composed_above,
         );
         self.cursor_generation = generation;
+        self.bounds = bounds;
 
         if self.current == Some(next) {
             return None;

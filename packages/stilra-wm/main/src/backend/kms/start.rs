@@ -14,6 +14,8 @@ use wm_kms::scanout::setup::device_planes;
 pub(super) struct PreparedPlanes {
     scanout: Option<Box<Scanout>>,
     planner: Option<Box<Planner>>,
+    /// The KMS node's device number.
+    device: Option<u64>,
 }
 
 impl PreparedPlanes {
@@ -22,19 +24,33 @@ impl PreparedPlanes {
             return Ok(Self {
                 scanout: None,
                 planner: None,
+                device: None,
             });
         }
         let device = device_planes(&plan.card, plan.pipe, plan.plane, plan.cursor, &plan.mode)?;
         Ok(Self {
             scanout: Some(Scanout::new(device.planes, plan.crtc, &device.model)),
             planner: options.scanout.then(|| Planner::new(device.model)),
+            device: node_number(&plan.card),
         })
     }
 
     pub(super) fn install(self, state: &mut State) {
         state.scanout = self.scanout;
         state.planes = self.planner;
+        state.scanout_device = self.device;
     }
+}
+
+/// The device number of `card`'s node, the target of SCANOUT feedback tranches.
+fn node_number(card: &Card) -> Option<u64> {
+    use std::os::{fd::AsFd, unix::fs::MetadataExt};
+
+    let owned = card.as_fd().try_clone_to_owned().ok()?;
+    std::fs::File::from(owned)
+        .metadata()
+        .ok()
+        .map(|meta| meta.rdev())
 }
 
 /// Starts of the root's subsystems from the KMS options; implemented on [`Options`].
@@ -87,6 +103,7 @@ impl Start for Options {
 
         if self.scanout {
             state.planes = prepared.planner;
+            state.scanout_device = prepared.device;
         }
 
         Ok(())

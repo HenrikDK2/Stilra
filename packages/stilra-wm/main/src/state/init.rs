@@ -56,6 +56,7 @@ impl State {
             async_flip: false,
             present_path: None,
             planes: None,
+            scanout_device: None,
             scanout: None,
             scanout_retirement: Default::default(),
             fake_leases: Default::default(),

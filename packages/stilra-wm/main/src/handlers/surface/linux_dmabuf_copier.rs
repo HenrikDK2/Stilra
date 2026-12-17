@@ -21,6 +21,8 @@ pub(crate) struct Copier<D = Device> {
     accepted: Option<Shared>,
     pub(super) linear: Option<super::Shared>,
     pub(super) listeners: Vec<feedback::ZwpLinuxDmabufFeedbackV1>,
+    /// Surface feedback objects that may gain a SCANOUT tranche.
+    pub(super) watches: Vec<super::scanout::Watch>,
 }
 
 impl<D> Default for Copier<D> {
@@ -31,6 +33,7 @@ impl<D> Default for Copier<D> {
             accepted: None,
             linear: None,
             listeners: Vec::new(),
+            watches: Vec::new(),
         }
     }
 }

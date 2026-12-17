@@ -89,8 +89,11 @@ impl<D> Copier<D> {
         false
     }
 
-    fn send_feedback(&self) {
-        let Some(feedback) = self.available_feedback().or(self.linear.as_deref()) else {
+    fn send_feedback(&mut self) {
+        let Some(feedback) = (self.selected.as_ref())
+            .and_then(|selected| selected.feedback.as_deref())
+            .or(self.linear.as_deref())
+        else {
             return;
         };
 
@@ -99,6 +102,23 @@ impl<D> Copier<D> {
                 feedback.send(obj.clone());
             }
         }
+
+        // A new table renumbers the formats: surfaces earn their tranche again.
+        for watch in &mut self.watches {
+            watch.reset();
+
+            if watch.obj.is_alive() {
+                feedback.send(watch.obj.clone());
+            }
+        }
+    }
+
+    /// The table clients currently see: the extended one, else the linear one.
+    pub(in crate::handlers::surface::linux_dmabuf) fn table<'a>(
+        &'a self,
+        linear: &'a Feedback,
+    ) -> &'a Feedback {
+        self.available_feedback().unwrap_or(linear)
     }
 
     pub(in crate::handlers::surface::linux_dmabuf) fn initial_feedback(

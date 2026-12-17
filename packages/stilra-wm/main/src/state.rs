@@ -120,6 +120,9 @@ pub struct State {
     pub(crate) async_flip: bool,
     pub(crate) present_path: Option<crate::render::direct::PresentPath>,
     pub(crate) planes: Option<Box<crate::render::planes::Planner>>,
+    /// Device number of the KMS node the planes belong to, the SCANOUT tranche's target;
+    /// `None` without one (the dma-buf main device then).
+    pub(crate) scanout_device: Option<u64>,
     pub(crate) scanout: Option<Box<crate::backend::kms::scanout::Scanout>>,
     pub(crate) scanout_retirement: crate::backend::kms::scanout::Retirement,
     pub(crate) fake_leases: crate::handlers::drm_lease::FakeLeases,
