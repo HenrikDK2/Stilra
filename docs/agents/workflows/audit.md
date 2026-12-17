@@ -1,6 +1,6 @@
 # Audit phase
 
-Starts [optimize](optimize.md), [harden](harden.md) and [speed](speed.md), before any fix worker. Research only: no code changes, no commits.
+Starts [optimize](optimize.md), [harden](harden.md) and [iteration-speed](iteration-speed.md), before any fix worker. Research only: no code changes, no commits.
 
 ## Launch
 
