@@ -48,7 +48,7 @@ impl View<'_> {
                 (now, renaming, cursor, self.shared),
             );
         } else {
-            let tiles = (thumbs, now, cursor);
+            let tiles = (thumbs, now, cursor, renaming);
             list.paint_rows(brush, layout, labels, self.dates, tiles);
         }
 
@@ -132,6 +132,7 @@ impl Window {
                         ("", None),
                         (dates, None, None),
                         (position.0, position.1, cursor),
+                        None,
                     );
                 });
             },

@@ -211,7 +211,9 @@ pub(crate) use stilra_ui_core::widgets::paint_pill;
 pub use stilra_ui_core::widgets::{CAPTION_INSET, CAPTION_LINE, CAPTION_PAD, CAPTION_STYLE};
 pub use stilra_ui_core::widgets::{COLLAPSED_LINES, caption_overhang, wrap_lines};
 /// Grid and list views with item selection, click and preview types.
-pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListView};
+pub use views::{
+    GridItem, GridView, ITEM_ICON_INSET, ItemClick, ItemPreview, ItemSelection, ListView,
+};
 #[cfg(feature = "icons")]
 /// Window preview strip with close and select actions.
 pub use window_previews::{PreviewAction, WindowPreviews};

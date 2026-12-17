@@ -348,4 +348,41 @@ mod tests {
 
         assert_eq!(names(&entries), before);
     }
+
+    #[test]
+    fn new_name_is_real_text_selected_whole_with_the_caret_at_its_end() {
+        let edit = TextEdit::new("New folder".to_owned(), "New folder".len());
+
+        assert_eq!(edit.value(), "New folder");
+        assert_eq!(edit.selection(), 0.."New folder".len());
+    }
+
+    #[test]
+    fn list_edit_box_starts_after_the_icon_so_it_never_covers_it() {
+        use crate::app::grid::Grid;
+        use stilra_app::{Size, ui::Rect};
+
+        let layout = Layout::initial(
+            Size {
+                width: 900,
+                height: 600,
+            },
+            200,
+            Grid::default(),
+            None,
+            None,
+        );
+        let row = layout.list.cell(0, 0);
+        let name = layout.fields(row)[0];
+        let edit = layout.name_edit(row);
+        let icon = Rect::new(
+            name.x + stilra_app::ui::widgets::ITEM_ICON_INSET,
+            name.y,
+            layout.list_icon_size + 4,
+            name.height,
+        );
+
+        assert!(edit.x >= icon.right(), "{edit:?} covers {icon:?}");
+        assert!(edit.right() <= name.right());
+    }
 }

@@ -1,7 +1,7 @@
 use stilra_app::{
     ui::{
         IconKind, Rect, ViewportGrid,
-        widgets::{ColumnLayout, GridView, ListColumns},
+        widgets::{ColumnLayout, GridView, ITEM_ICON_INSET, ListColumns},
     },
     wl::Size,
 };
@@ -155,7 +155,14 @@ impl Layout {
         if self.columns.height == 0 {
             GridView::label_area(row)
         } else {
-            self.fields(row)[0].inset(3)
+            // The icon stays visible; the edit box starts where the name text would.
+            let name = self.fields(row)[0];
+            Rect::from_edges(
+                name.x + ITEM_ICON_INSET + self.list_icon_size + 4,
+                name.y + 3,
+                name.right() - 3,
+                name.bottom() - 3,
+            )
         }
     }
 }

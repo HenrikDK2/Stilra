@@ -178,7 +178,7 @@ impl List {
         layout: Layout,
         status: (&str, Option<&str>),
         dates: Dates<'_>,
-        (tiles, now, cursor): (&Thumbnails, Option<u64>, Option<usize>),
+        (tiles, now, cursor, renaming): (&Thumbnails, Option<u64>, Option<usize>, Option<usize>),
     ) {
         self.paint_at(
             brush,
@@ -186,6 +186,7 @@ impl List {
             status,
             (dates, Some(tiles), now),
             (self.scroll, self.hovered, cursor),
+            renaming,
         );
     }
 
@@ -196,6 +197,7 @@ impl List {
         status: (&str, Option<&str>),
         (dates, tiles, now): (Dates<'_>, Option<&Thumbnails>, Option<u64>),
         (scroll, hovered, cursor): (i32, Option<usize>, Option<usize>),
+        renaming: Option<usize>,
     ) {
         let view = layout.list.area();
         let clip = view.intersection(brush.painter.clip());
@@ -234,7 +236,8 @@ impl List {
                 },
                 |brush, row, (index, id, selection)| {
                     let context = (dates, tiles, now, &mut text);
-                    self.paint_entry(brush, layout, row, (id, selection), context);
+                    let editing = renaming == Some(index);
+                    self.paint_entry(brush, layout, row, (id, selection, editing), context);
 
                     if cursor == Some(index) {
                         brush.item_focus(cursor_ring_rect(row), view);
@@ -248,7 +251,7 @@ impl List {
         brush: &mut Brush,
         layout: Layout,
         row: Rect,
-        (id, selection): (EntryId, ItemSelection),
+        (id, selection, editing): (EntryId, ItemSelection, bool),
         (dates, thumbnail, now, text): (Dates<'_>, Option<&Thumbnails>, Option<u64>, &mut String),
     ) {
         let Some(name) = self.entries.name(id) else {
@@ -257,13 +260,20 @@ impl List {
 
         let [name_area, size_area, date_area, type_area] = layout.fields(row);
         let kind = self.entries.kind(id).unwrap_or(Kind::Other);
-        self.preview(id, thumbnail).paint_item(
-            brush,
-            name_area,
-            &name.to_string_lossy(),
-            layout.list_icon_size,
-            selection,
-        );
+        let preview = self.preview(id, thumbnail);
+
+        // The name editor draws the name while it is open, so only the artwork stays.
+        if editing {
+            preview.paint_item_artwork(brush, name_area, layout.list_icon_size, selection);
+        } else {
+            preview.paint_item(
+                brush,
+                name_area,
+                &name.to_string_lossy(),
+                layout.list_icon_size,
+                selection,
+            );
+        }
 
         if let Some(size) = self.entries.size(id) {
             let color = self.size_color(id, now, brush.theme.text2);

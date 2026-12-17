@@ -256,12 +256,26 @@ impl ItemPreview<'_> {
         size: i32,
         selection: ItemSelection,
     ) {
-        let icon = Rect::new(area.x + 7, area.y, size + 4, area.height);
+        let label_area = self.paint_item_artwork(brush, area, size, selection);
+        brush.label_left(label, Style::new(13, 400), label_area, brush.theme.text1);
+    }
+
+    /// Paint only a list item's artwork and return the area its filename would take.
+    pub fn paint_item_artwork(
+        self,
+        brush: &mut Brush,
+        area: Rect,
+        size: i32,
+        selection: ItemSelection,
+    ) -> Rect {
+        let icon = Rect::new(area.x + ITEM_ICON_INSET, area.y, size + 4, area.height);
         let preview = icon.place(size + 2, size + 2, 0.5, 0.5);
         let preview = selection.scaled_artwork(preview);
         self.paint(brush, preview, 4, selection.scaled(size));
-        let label_area =
-            Rect::from_edges(icon.right() + 6, area.y, area.right() - 11, area.bottom());
-        brush.label_left(label, Style::new(13, 400), label_area, brush.theme.text1);
+
+        Rect::from_edges(icon.right() + 6, area.y, area.right() - 11, area.bottom())
     }
 }
+
+/// Distance from a list item's left edge to its artwork.
+pub const ITEM_ICON_INSET: i32 = 7;
