@@ -45,6 +45,8 @@ pub(super) struct Operations {
     dialog: Option<Dialog>,
     confirmation: Option<Dialog>,
     name: Option<NameEdit>,
+    /// Name just created here; selected and revealed once the watch lists it.
+    pub(super) created: Option<OsString>,
     compress: Option<compress::CompressEdit>,
     archive: extract::ArchiveUi,
     folder: Option<Box<extract::DestinationEdit>>,

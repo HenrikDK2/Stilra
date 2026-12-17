@@ -226,6 +226,8 @@ impl App {
             self.damage.add(self.layout.footer);
         }
 
+        self.select_created();
+
         if change {
             self.pending_changes += count;
             self.space_after_change();
@@ -241,6 +243,29 @@ impl App {
             }
 
             self.metadata_complete();
+        }
+    }
+
+    /// Selects and reveals the item the owner just created once the listing shows it.
+    fn select_created(&mut self) {
+        let Some(name) = self.ops.created.as_ref() else {
+            return;
+        };
+
+        let Some(id) = self.list.entries.find(name) else {
+            return;
+        };
+
+        if let Some(row) = self
+            .list
+            .entries
+            .visible()
+            .iter()
+            .position(|&entry| entry == id)
+        {
+            self.ops.created = None;
+            self.list.choose(row, self.layout, false, false);
+            self.damage.add(self.layout.list.area());
         }
     }
 

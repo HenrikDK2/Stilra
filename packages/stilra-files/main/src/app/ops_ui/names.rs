@@ -1,5 +1,6 @@
-use std::path::PathBuf;
+use std::{ffi::OsString, path::PathBuf};
 
+use files_core::{Entries, EntryId, Sort};
 use files_ops::fileops::{Job, Kind};
 use stilra_app::{
     keymap,
@@ -20,6 +21,8 @@ use super::{
 pub(super) struct NameEdit {
     path: PathBuf,
     row: Option<usize>,
+    /// Stand-in entry that holds the new item's sorted place while its name is edited.
+    placeholder: Option<EntryId>,
     /// `Rename` for an existing row, otherwise the item kind to create.
     create: Kind,
     pub(super) edit: TextEdit,
@@ -112,6 +115,7 @@ impl App {
         self.ops.name = Some(NameEdit {
             path,
             row: Some(row),
+            placeholder: None,
             create: Kind::Rename,
             edit: TextEdit::new(name, prefix),
         });
@@ -127,21 +131,49 @@ impl App {
     }
 
     fn begin_create(&mut self, kind: Kind, name: &str) {
+        self.dismiss_name();
         let name = name.to_owned();
         let prefix = name.len();
+        let entry_kind = if kind == Kind::Folder {
+            files_core::Kind::Directory
+        } else {
+            files_core::Kind::File
+        };
+        let sort = self.settings.sort;
+        let hidden = self.settings.hidden;
+        let (placeholder, row) =
+            match place_new(&mut self.list.entries, &name, entry_kind, sort, hidden) {
+                Some((id, row)) => (Some(id), Some(row)),
+                None => (None, None),
+            };
         self.ops.name = Some(NameEdit {
             path: self.current().to_owned(),
-            row: None,
+            row,
+            placeholder,
             create: kind,
             edit: TextEdit::new(name, prefix),
         });
+
+        if let Some(row) = row {
+            self.list.choose(row, self.layout, false, false);
+        }
+
         self.operation_damage();
     }
 
     pub(in super::super) fn dismiss_name(&mut self) {
-        if self.ops.name.take().is_some() {
-            self.operation_damage();
+        let Some(name) = self.ops.name.take() else {
+            return;
+        };
+
+        if let Some(id) = name.placeholder {
+            let focus = crate::app::filter::Focus::capture(&self.list);
+            self.list.entries.remove(id);
+            self.list.entries.clear_selection();
+            self.apply_filter_preserving(focus);
         }
+
+        self.operation_damage();
     }
 
     pub(super) fn name_key(&mut self, event: KeyEvent) -> bool {
@@ -177,9 +209,10 @@ impl App {
             return;
         }
 
-        let row = name.row;
+        let renaming = name.create == Kind::Rename;
+        let row = name.row.filter(|_| renaming);
 
-        let job = if row.is_some() {
+        let job = if renaming {
             (name
                 .path
                 .file_name()
@@ -196,7 +229,9 @@ impl App {
         } else {
             Some(Job::new(name.create, vec![name.path.join(value)], None))
         };
+        let created = (!renaming).then(|| OsString::from(value));
         self.dismiss_name();
+        self.ops.created = created;
 
         if let Some(job) = job {
             self.enqueue(job);
@@ -209,5 +244,108 @@ impl App {
             self.list.choose(next, self.layout, false, false);
             self.rename_row(next, path);
         }
+    }
+}
+
+/// Adds a stand-in for a new item and returns it with its row in the sorted, visible listing.
+/// The editor opens at that row; the real entry arrives from the directory watch after the
+/// stand-in is removed, and takes its place under the current sort.
+fn place_new(
+    entries: &mut Entries,
+    name: &str,
+    kind: files_core::Kind,
+    sort: Sort,
+    hidden: bool,
+) -> Option<(EntryId, usize)> {
+    let id = entries.push(name.as_ref(), kind)?;
+    entries.view(sort, hidden, "");
+
+    let row = entries.visible().iter().position(|&entry| entry == id);
+
+    entries.clear_selection();
+
+    match row {
+        Some(row) => {
+            entries.select(id, false);
+            Some((id, row))
+        }
+        None => {
+            entries.remove(id);
+            entries.view(sort, hidden, "");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use files_core::Kind;
+
+    fn listing() -> Entries {
+        let mut entries = Entries::default();
+        for (name, kind) in [
+            ("alpha", Kind::Directory),
+            ("zeta", Kind::Directory),
+            ("apple.txt", Kind::File),
+            ("zebra.txt", Kind::File),
+        ] {
+            entries.push(name.as_ref(), kind).unwrap();
+        }
+        entries.view(Sort::default(), false, "");
+        entries
+    }
+
+    fn names(entries: &Entries) -> Vec<String> {
+        entries
+            .visible()
+            .iter()
+            .map(|&id| entries.name(id).unwrap().to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn new_folder_takes_its_sorted_place_among_folders_not_the_top() {
+        let mut entries = listing();
+        let (id, row) = place_new(
+            &mut entries,
+            "New folder",
+            Kind::Directory,
+            Sort::default(),
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(row, 1, "{:?}", names(&entries));
+        assert_eq!(entries.visible()[row], id);
+        assert!(entries.selection().eq([id]));
+    }
+
+    #[test]
+    fn new_file_goes_after_the_folders_at_its_name_order() {
+        let mut entries = listing();
+        let (id, row) =
+            place_new(&mut entries, "New file", Kind::File, Sort::default(), false).unwrap();
+
+        assert_eq!(row, 3, "{:?}", names(&entries));
+        assert_eq!(entries.visible()[row], id);
+    }
+
+    #[test]
+    fn removing_the_stand_in_restores_the_listing() {
+        let mut entries = listing();
+        let before = names(&entries);
+        let (id, _) = place_new(
+            &mut entries,
+            "New folder",
+            Kind::Directory,
+            Sort::default(),
+            false,
+        )
+        .unwrap();
+        entries.remove(id);
+        entries.view(Sort::default(), false, "");
+
+        assert_eq!(names(&entries), before);
     }
 }
