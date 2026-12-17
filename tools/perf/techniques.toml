@@ -415,6 +415,8 @@ effect = "refresh rate stays low while only the pointer moves under VRR"
 risk = "drivers may still refresh on every commit; a failed commit falls back to the full frame path"
 workload = "VRR output, pointer moving over a static scene"
 notes = "needs owner hardware measurement: off unless STILRA_OPT_HW=1; fake clock already takes cursor-only commits under VRR"
+
+[[technique]]
 technique = "Stat metadata batches with statx on one open directory fd instead of a full-path symlink_metadata walk per name"
 source = "https://man7.org/linux/man-pages/man2/statx.2.html"
 date = "2026-12-17"
@@ -461,3 +463,15 @@ effect = "thumbnails, previews and lock wallpaper decode at 1/2, 1/4, 1/8 withou
 risk = "baseline Huffman only; progressive, Adobe, 12-bit and odd sampling fall back to the full decode; tolerance vs box average documented in scaled/tests.rs"
 workload = "thumbnail and wallpaper decode of 12 MP photos"
 notes = "just bench stilra-image jpeg_decode, 3072x2048 4:2:0, median of 3 rounds: 1/8 smooth 37.5 to 14.8 ms, noisy 103 to 56.8 ms; 1/4 smooth 41.0 to 28.7 ms, noisy 106 to 71.6 ms; peak bytes -86 to -96%. Half scale stays on full decode plus reduce: the 8x8 chroma transform made it 54% slower (smooth). A fused run/value AC lookup was tried and lost on both images."
+
+[[technique]]
+technique = "Image viewer decode-ahead: decode next, then previous image after the current one shows, byte-capped cache, cancelled on navigation"
+source = "https://gitlab.gnome.org/GNOME/loupe"
+date = "2026-12-17"
+versions = "Loupe 45+, eog preload"
+status = "accepted"
+switch = "image-view-prefetch"
+effect = "next-image latency drops to the cache hit cost"
+risk = "RSS grows by up to two decoded pictures (cap 192 MiB); wasted decode when the user jumps elsewhere"
+workload = "stepping through a folder of photos in stilra-image-viewer"
+notes = "just bench stilra-image-viewer image_view, six 6 MP JPEGs browsed with 400 ms viewing each, median of 3 rounds: 3.01 to 2.48 s, mean show latency about 102 to 13 ms; peak-bytes counter unchanged at 52.4 MB, allocated bytes +97% from neighbour decodes. Viewer first view at reduced JPEG scale not done: it needs a two-stage picture in stilra-ui."

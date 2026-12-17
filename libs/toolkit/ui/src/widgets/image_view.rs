@@ -218,6 +218,16 @@ impl ImageView {
         true
     }
 
+    /// The images one step away, next first, for hosts that decode ahead.
+    pub fn adjacent(&self) -> Vec<&Path> {
+        [Control::Next, Control::Previous]
+            .into_iter()
+            .filter_map(|control| self.step_target(control, 1))
+            .filter(|&index| index != self.selected)
+            .map(|index| self.paths[index].as_path())
+            .collect()
+    }
+
     fn step_target(&self, control: Control, steps: usize) -> Option<usize> {
         let count = self.paths.len();
 

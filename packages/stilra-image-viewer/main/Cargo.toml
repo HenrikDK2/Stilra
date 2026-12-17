@@ -15,3 +15,8 @@ stilra-sys.workspace = true
 
 [dev-dependencies]
 stilra-journey.workspace = true
+stilra-microbench = { workspace = true, features = ["switches"] }
+
+[[bench]]
+name = "image_next"
+harness = false

@@ -26,6 +26,7 @@ The modules use your package set. Allow Stilra's [noncommercial packages](../../
 ```
 
 With Home Manager's `useGlobalPkgs`, put this in NixOS configuration.
+Builds check `Cargo.lock` against its pin in [audited hashes](../../nix/lib/audited-hashes.nix).
 
 ## NixOS
 

@@ -1,5 +1,6 @@
 //! Image decoding and host adaptation for the shared [`stilra_ui::widgets::ImageView`].
 
+mod prefetch;
 mod read;
 
 use std::{
@@ -105,6 +106,7 @@ type Reply = (u64, Option<Picture>);
 /// ```
 pub struct ImageLoader {
     commands: mpsc::Sender<(u64, PathBuf)>,
+    prefetch: prefetch::Prefetch,
     reply: Arc<Mutex<Option<Reply>>>,
     ready: Arc<EventFd>,
     generation: u64,
@@ -114,6 +116,15 @@ pub struct ImageLoader {
 impl ImageSource for ImageLoader {
     fn load(&mut self, path: &Path) -> u64 {
         self.generation = self.generation.wrapping_add(1);
+        // Navigation cancels decode-ahead; a prefetched `path` stays for the worker. Switched
+        // off, the cache empties so every load decodes.
+        // opt-switch: owner=lead since=2026-12-17
+        let keep = if stilra_sys::opt!("image-view-prefetch") {
+            vec![path.to_owned()]
+        } else {
+            Vec::new()
+        };
+        self.prefetch.want(keep, Vec::new());
         let _ = self.commands.send((self.generation, path.to_owned()));
 
         self.generation
@@ -140,6 +151,7 @@ impl ImageLoader {
         let output = Arc::downgrade(&reply);
         let ready = Arc::new(EventFd::new(0, false)?);
         let signal = ready.clone();
+        let (prefetch, prefetched) = prefetch::Prefetch::new(picture)?;
         thread::Builder::new()
             .name("image-view-decode".into())
             .spawn(move || {
@@ -156,13 +168,9 @@ impl ImageLoader {
                     let stale = slot.lock().unwrap().take();
                     drop(stale);
 
-                    // Reductions are built here so a large picture never stalls a paint.
-                    let picture = read::image(&request.1).map(|image| Picture {
-                        levels: Pyramid::build(&image.pixels, (image.width, image.height)),
-                        width: image.width,
-                        height: image.height,
-                        pixels: image.pixels,
-                    });
+                    let picture = prefetched
+                        .take(&request.1)
+                        .unwrap_or_else(|| picture(&request.1));
 
                     *slot.lock().unwrap() = Some((request.0, picture));
                     if signal.signal(1).is_err() {
@@ -173,6 +181,7 @@ impl ImageLoader {
 
         Ok(Self {
             commands,
+            prefetch,
             reply,
             ready,
             generation: 0,
@@ -192,9 +201,31 @@ impl ImageLoader {
         self.ready.read()?;
         let reply = self.reply.lock().unwrap().take();
         Ok(view.zip(reply).is_some_and(|(view, (generation, image))| {
-            view.receive(generation, image, monotonic_ns())
+            let shown = view.receive(generation, image, monotonic_ns());
+            // opt-switch: owner=lead since=2026-12-17
+            if shown && stilra_sys::opt!("image-view-prefetch") {
+                stilra_sys::opt_active!("image-view-prefetch");
+                let mut adjacent: Vec<PathBuf> = Vec::new();
+                for path in view.adjacent() {
+                    if !adjacent.iter().any(|known| known == path) {
+                        adjacent.push(path.to_owned());
+                    }
+                }
+                self.prefetch.want(adjacent.clone(), adjacent);
+            }
+            shown
         }))
     }
+}
+
+/// Decodes `path` with its reductions, built here so a large picture never stalls a paint.
+fn picture(path: &Path) -> Option<Picture> {
+    read::image(path).map(|image| Picture {
+        levels: Pyramid::build(&image.pixels, (image.width, image.height)),
+        width: image.width,
+        height: image.height,
+        pixels: image.pixels,
+    })
 }
 
 #[test]
