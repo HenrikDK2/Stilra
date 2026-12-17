@@ -139,7 +139,7 @@ fn docs_word_limit_counts_markdown_markup_and_preserves_input() {
     // Heading, fences and table contribute thirteen words beyond the code text.
     let exact = format!(
         "# Overview\n\n```text\n{}\n```\n\n| Detail |\n| --- |\n| Value |\n",
-        "word\t".repeat(337)
+        "word\t".repeat(387)
     );
     repo.write("README.md", &exact);
     let run = check(&repo, &["check-docs"]);
@@ -149,7 +149,7 @@ fn docs_word_limit_counts_markdown_markup_and_preserves_input() {
     repo.write("README.md", &oversized);
     let run = check(&repo, &["check-docs"]);
     assert_ne!(run.code, 0);
-    assert!(run.stderr.contains("README.md: 351 words (limit 350)"));
+    assert!(run.stderr.contains("README.md: 401 words (limit 400)"));
     assert!(run.stderr.contains("docs/development/documentation.md"));
     assert!(run.stderr.contains("cut text or link to details"));
     assert!(
@@ -169,7 +169,7 @@ fn docs_word_limit_exempts_only_the_named_reference_data_files() {
     repo.write("README.md", &format!("[Reference]({reference})\n"));
 
     for name in ["source-map.md", "trace.md", "profiler-rules.md"] {
-        repo.write(&format!("{reference}/{name}"), &"data ".repeat(351));
+        repo.write(&format!("{reference}/{name}"), &"data ".repeat(401));
     }
 
     repo.commit("reference data fixtures");
@@ -177,16 +177,16 @@ fn docs_word_limit_exempts_only_the_named_reference_data_files() {
     assert_eq!(run.code, 0, "{}", run.stderr);
 
     let guide = format!("{reference}/new-guide.md");
-    repo.write(&guide, &"word ".repeat(350));
+    repo.write(&guide, &"word ".repeat(400));
     let run = check(&repo, &["check-docs"]);
     assert_eq!(run.code, 0, "{}", run.stderr);
 
-    repo.write(&guide, &"word ".repeat(351));
+    repo.write(&guide, &"word ".repeat(401));
     let run = check(&repo, &["check-docs"]);
     assert_ne!(run.code, 0);
     assert!(
         run.stderr
-            .contains(&format!("{guide}: 351 words (limit 350)"))
+            .contains(&format!("{guide}: 401 words (limit 400)"))
     );
 }
 
@@ -210,12 +210,12 @@ fn docs_word_limit_is_800_for_workflow_pages_only() {
 
     // Drop the agent tree so check-docs needs no full agent fixture.
     std::fs::remove_dir_all(repo.dir.join("docs/agents")).unwrap();
-    repo.write(&normal, &"word ".repeat(351));
+    repo.write(&normal, &"word ".repeat(401));
     let run = check(&repo, &["check-docs"]);
     assert_ne!(run.code, 0);
     assert!(
         run.stderr
-            .contains(&format!("{normal}: 351 words (limit 350)"))
+            .contains(&format!("{normal}: 401 words (limit 400)"))
     );
 }
 
@@ -226,7 +226,7 @@ fn docs_word_limit_ignores_other_repository_markdown_and_non_markdown() {
     repo.write("README.md", &format!("[Asset]({asset})\n"));
 
     for path in ["LICENSE.md", "tools/sample/tests/golden/README.md", &asset] {
-        repo.write(path, &"word ".repeat(351));
+        repo.write(path, &"word ".repeat(401));
     }
 
     repo.commit("out of scope fixtures");
