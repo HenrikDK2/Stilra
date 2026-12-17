@@ -32,6 +32,6 @@ Update [documentation](../development/documentation.md). Max 300 code lines per 
 
 Work quietly; keep intent, scope, blockers, evidence, next steps.
 
-`tools/scripts/dev/q [-s] CMD` runs CMD, logs all output and prints a bounded view (all if short or failing, else first and last 40 lines); `-s` prints exit code, last 5 lines (100 on failure) and the log path. To wait: run it with `run_in_background`, end the turn, resume on the completion notice.
+`tools/scripts/dev/q [-s] CMD` runs CMD, logs all output and prints a bounded view (all if short or failing, else first and last 40 lines); `-s` prints exit code, last 5 lines (100 on failure) and the log path. Background runs (`run_in_background`): when the next step needs the result, run it in the foreground or wait for it. Workers never end a turn with "waiting for ..." unless reporting BLOCKED. Otherwise end the turn and resume on the completion notice.
 
 Compact at 300,000 tokens or earlier; keep role and task state.
