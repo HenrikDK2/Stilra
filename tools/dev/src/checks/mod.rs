@@ -6,6 +6,7 @@ mod cargo_runs;
 mod crates;
 mod crates_scan;
 mod crates_tables;
+mod de_smoke;
 mod deps;
 mod desktop;
 mod docs;
@@ -19,6 +20,7 @@ mod guards;
 mod lines;
 mod lint;
 mod opt;
+mod opt_verify;
 mod perf;
 mod perf_cache;
 mod perf_decl;
@@ -45,6 +47,7 @@ mod techniques;
 mod uihome;
 mod unsettled;
 mod vclock;
+mod wm_pixels;
 
 pub(crate) use crates::verified_references;
 
@@ -140,6 +143,21 @@ pub const COMMANDS: &[Command] = &[
         name: "opt",
         help: "opt! switch lifetimes: list | lint (owner tag, 14-day expiry)",
         run: opt::run,
+    },
+    Command {
+        name: "opt-verify",
+        help: "affected tests and wm-pixels with opt! switches on, both branches compared; bisects a failure [--switches A,B|--all-switches] [--no-pixels] [--profile F] [PATH...]",
+        run: opt_verify::run,
+    },
+    Command {
+        name: "de-smoke",
+        help: "reviewed desktop smoke cases after a journey-catalog check [--list] [--logs DIR] [--shard I/N]",
+        run: de_smoke::run,
+    },
+    Command {
+        name: "wm-pixels",
+        help: "WM pixel comparison, twice under the CI Vulkan environment: OUTPUT_DIR",
+        run: wm_pixels::run,
     },
     Command {
         name: "check-quality",

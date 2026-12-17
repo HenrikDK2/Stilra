@@ -104,7 +104,7 @@ opt *args:
 
 # Run affected tests, journeys and the wm-pixels scenes with every opt! switch on and both branches compared; bisects a failure to its switch. `just opt-verify [--switches a,b | --all-switches] [--no-pixels] [PATH...]` (default: switches in changed files). Never for timing.
 opt-verify *args:
-    @python3 tools/scripts/checks/opt_verify.py {{args}}
+    @tools/scripts/dev/stilra-dev opt-verify {{args}}
 
 # Compile cost of a change, base against head in warm lanes (perf instructions; wall time and per-unit timings without perf): `just compile-bench [--base REF] [--head REF] [--profile flow|bench-fast|release] [--touch CRATE]... [--prefixes]`.
 compile-bench *args:
@@ -361,7 +361,7 @@ explain-package component:
 # Run the catalog-checked CI desktop smoke cases in the Nix development shell.
 [positional-arguments]
 smoke-de *args:
-    @python3 tools/scripts/checks/de_smoke.py "$@"
+    @tools/scripts/dev/stilra-dev de-smoke "$@"
 
 # Report staged Rust changes and preview optional Development-Log trailers.
 [positional-arguments]

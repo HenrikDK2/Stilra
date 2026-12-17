@@ -11,7 +11,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just health` | Static checks, all run, failures first |
 | `just lint-touched` | Clippy on changed crates |
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | Block until file or pattern |
-| `just smoke-de` | Desktop smoke journeys |
+| `just smoke-de` | Desktop smoke journeys (`stilra-dev de-smoke`) |
 | `just affected [PATH...]` | Test picker for diffs or paths |
 | `just opt lint` | Expire `opt!` switches |
 | `just verdict` | Affected code (CI) |

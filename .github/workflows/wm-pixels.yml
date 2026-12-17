@@ -5,7 +5,8 @@ on:
     branches: [staging]
     paths:
       - '.github/workflows/wm-pixels.yml'
-      - 'tools/scripts/checks/wm-pixels.py'
+      - 'tools/dev/src/checks/wm_pixels/**'
+      - 'tools/common/src/zlib.rs'
       - 'tools/scripts/dev/run'
       - 'tools/scripts/checks/ci-summary.py'
       - 'packages/stilra-wm/**'
@@ -51,7 +52,7 @@ jobs:
               echo "$VK_DRIVER_FILES"
               sha256sum flake.lock Cargo.lock "$VK_DRIVER_FILES"
             } > "$RUNNER_TEMP/wm-pixels/environment.txt"
-            python3 tools/scripts/checks/wm-pixels.py "$RUNNER_TEMP/wm-pixels/comparisons"
+            tools/scripts/dev/stilra-dev wm-pixels "$RUNNER_TEMP/wm-pixels/comparisons"
           '
       - name: Save reference frames, actual frames, masks and reports
         if: always()
