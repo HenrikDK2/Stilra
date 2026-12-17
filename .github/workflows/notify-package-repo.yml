@@ -2,6 +2,7 @@ name: Notify package repo
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions: {}
 jobs:
   notify:

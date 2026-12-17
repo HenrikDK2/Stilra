@@ -1,0 +1,97 @@
+name: Promote staging
+
+on:
+  push:
+    branches: [staging]
+  workflow_run:
+    workflows:
+      - Agent policy
+      - Agent VM
+      - Dev checks
+      - DE reliability
+      - WM pixels
+      - WM reliability
+      - Portal settings
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+
+concurrency:
+  group: promote-staging
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Promote staging to main when CI is green
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 1. Staging tip, and stop when main already contains it.
+          HEAD=$(gh api "repos/$REPO/branches/staging" --jq .commit.sha)
+          status=$(gh api "repos/$REPO/compare/main...$HEAD" --jq .status)
+          if [ "$status" = identical ] || [ "$status" = behind ]; then
+            echo "main already contains $HEAD"
+            exit 0
+          fi
+
+          # 2. Open promotion PR (staging -> main), created when missing.
+          owner=${REPO%%/*}
+          PR=$(gh api "repos/$REPO/pulls?state=open&base=main&head=$owner:staging" \
+            --jq '.[0].number // empty')
+          if [ -z "$PR" ]; then
+            commits=$(gh api "repos/$REPO/compare/main...$HEAD" \
+              --jq '.commits[] | "- " + .sha[0:7] + " " + (.commit.message | split("\n")[0])')
+            body=$(printf 'Commits on staging not yet on main (%s):\n\n%s\n' "$HEAD" "$commits")
+            PR=$(gh api -X POST "repos/$REPO/pulls" -f title="Promote staging to main" \
+              -f head=staging -f base=main -f body="$body" --jq .number)
+            echo "created PR #$PR"
+          fi
+
+          # 3. Gate on check runs for HEAD, excluding this job.
+          checks="$RUNNER_TEMP/checks.tsv"
+          gh api --paginate "repos/$REPO/commits/$HEAD/check-runs?per_page=100" \
+            --jq '.check_runs[] | select(.name != "Promote staging")
+              | [.name, .status, (.conclusion // "-")] | @tsv' > "$checks"
+          if awk -F'\t' '$2 != "completed" { f = 1 } END { exit !f }' "$checks"; then
+            echo "checks still running for $HEAD; a later workflow_run re-triggers"
+            exit 0
+          fi
+          if awk -F'\t' '$3 !~ /^(success|skipped|neutral)$/ { f = 1 } END { exit !f }' "$checks"; then
+            echo "failed checks for $HEAD; PR #$PR stays open"
+            exit 0
+          fi
+          for req in quick policy; do
+            if ! awk -F'\t' -v n="$req" '$1 == n && $3 == "success" { ok = 1 } END { exit !ok }' "$checks"; then
+              echo "required check '$req' missing or not successful; PR #$PR stays open"
+              exit 0
+            fi
+          done
+
+          # 4. Merge commit only, pinned to the tested HEAD.
+          gh api -X PUT "repos/$REPO/pulls/$PR/merge" \
+            -f merge_method=merge -f sha="$HEAD" --jq .message
+          echo "merged PR #$PR at $HEAD"
+
+          # 5. Recreate staging if the merge auto-deleted it.
+          if [ "$(gh api "repos/$REPO" --jq .delete_branch_on_merge)" = true ] \
+            && ! gh api "repos/$REPO/git/ref/heads/staging" > /dev/null 2>&1; then
+            gh api -X POST "repos/$REPO/git/refs" -f ref=refs/heads/staging -f sha="$HEAD" > /dev/null
+            echo "recreated staging at $HEAD"
+          fi
+
+          # 6. Notify the package repo (GITHUB_TOKEN merges do not fire push workflows).
+          gh workflow run notify-package-repo.yml --ref main
