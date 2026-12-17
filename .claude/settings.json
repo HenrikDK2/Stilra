@@ -19,13 +19,17 @@
           },
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR/tools/scripts/dev/stilra-dev\" hook-token"
+            "command": "\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/.target}/debug/stilra-dev\" hook-token"
           }
         ]
       },
       {
         "matcher": "startup",
         "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/tools/scripts/dev/stilra-dev\" hook-turn </dev/null"
+          },
           {
             "type": "command",
             "command": "printf 'Available workflows (lead only: list them in your first reply, one short bullet each):\\n'; grep '^- ' \"$CLAUDE_PROJECT_DIR/docs/agents/workflows/README.md\""
@@ -39,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR/tools/scripts/dev/stilra-dev\" hook-pre"
+            "command": "\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/.target}/debug/stilra-dev\" hook-pre"
           }
         ]
       },
@@ -48,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR/tools/scripts/dev/stilra-dev\" hook-session pre"
+            "command": "\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/.target}/debug/stilra-dev\" hook-session pre"
           }
         ]
       }
@@ -59,7 +63,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR/tools/scripts/dev/stilra-dev\" hook-token"
+            "command": "\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/.target}/debug/stilra-dev\" hook-token"
           }
         ]
       },
@@ -68,7 +72,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR/tools/scripts/dev/stilra-dev\" hook-session post"
+            "command": "\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/.target}/debug/stilra-dev\" hook-session post"
           }
         ]
       }
@@ -78,7 +82,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR/tools/scripts/dev/stilra-dev\" hook-turn"
+            "command": "\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/.target}/debug/stilra-dev\" hook-turn"
           }
         ]
       }
