@@ -186,9 +186,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
         .and_then(|packages| rules.run("crate graph", || crates::verify(packages)));
 
     if mode != "docs" {
-        rules.run("shaders", || {
-            run_child("./tools/scripts/checks/shaders", &[])
-        });
+        rules.run("shaders", super::shaders::check);
     }
 
     if mode == "lint"
