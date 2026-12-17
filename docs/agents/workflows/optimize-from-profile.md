@@ -1,59 +1,54 @@
 # Optimize from profile
 
-Method: [performance](../PERFORMANCE.md); convergence: [scheduling](../LEAD-scheduling.md).
+[performance](../PERFORMANCE.md); [scheduling](../LEAD-scheduling.md).
 
 ## Start
 
-The lead sends the owner these steps:
-
-1. Run `stilra-profile start --perf`, do the workload, then `stilra-profile stop` (or **Super+Shift+F12** to start/stop).
-2. Attach ZIPs from `~/.local/state/stilra/profiles/`.
-3. Describe the workload once.
-4. When ZIPs arrive, the lead stores them privately, fills [optimize-goal](optimize-goal.md) and replies with a fenced `/goal …` command to paste; then optimizes unattended.
+1. `stilra-profile start --perf`, workload, `stilra-profile stop` (**Super+Shift+F12**).
+2. Attach ZIPs from `~/.local/state/stilra/profiles/`; describe workload once.
+3. Lead stores ZIPs privately, fills [goal template](#goal-template).
 
 ## Ledger
 
-A sonnet agent ranks captures into one ledger.
+`just ledger CAPTURE_DIR_OR_ZIP... OUT.md`: a row per entry of every capture, scored by [weights](../PERFORMANCE.md#weights), evidence `cloud`/`owner`. No cutoff; `[agg]` skips shares. Summary: wm RSS, top files, packages; several captures: lowest share first. External: "call it less". wm RAM weight: RSS ≥ 100 MiB.
 
-- Row: one per measurable entry in every capture: each stack or function with self time, allocation site, GPU pass, latency stage, memory class and wakeup source. Columns: function, owning file, cost per resource, evidence source (`cloud` or `owner`).
-- No top-N and no share cutoff: every entry gets a row.
-- Score: every area's weight in [weights](../PERFORMANCE.md#weights). With several captures, rank by lowest share.
-- External rows (kernel, driver, client) only get "call it less".
-- Target: stilra-wm RSS below 100 MiB; the wm RAM weight applies while it is above.
-- Status: open, in progress, switch `NAME`, accepted, rejected (with evidence), no action (with reason) or owner-only evidence; every row ends with one.
-
-Haiku verifies rows in batches; opus marks each design-first or local.
+Status: open, in progress; final: accepted, rejected (evidence), no action (reason), owner-only evidence, switch `NAME`. `just ledger-status OUT.md FILE...` merges `id | status | reason` files, listing offenders. Haiku verifies batches; opus marks design-first or local.
 
 ## Fix waves
 
-The lead splits ranked files into disjoint share-budgeted packages, larger first.
+Disjoint share-budgeted packages, larger first. Up to 4 compiling workers on top rows, behind `opt!` (owner=lead). Sonnet per row: targeted tests, `just opt-verify`, `just bench` ([batch measurement](../PERFORMANCE.md#batch-measurement)), land on `dev`. Lag p95 veto; in-package failures go to opus once.
 
-Sonnet workers run the cycle per row. Each fix sits behind `opt!`, passes targeted tests and `just opt-verify`, lands on `dev`. Workers use `just bench`; measurement follows [batch measurement](../PERFORMANCE.md#batch-measurement). The lag p95 veto guards latency. Rows that cannot land in-package go to opus once.
+Rotate after ~5 fixes; package closes at 3 fixes or budget; then haiku reviews rest once; findings reopen. Security-sensitive fixes: review first.
 
-Rotate after ~5 fixes. A package closes after 3 fixes or its budget; haiku then reviews each remaining function on its stacks once; any finding reopens it.
+Per workload group, one haiku measures new switches; only confirmed regression rejects. Entries become rows.
 
 ## Research
 
-Runs beside the first fix wave, never blocking it. One read-only sonnet agent with web access.
+Beside wave one, non-blocking: read-only sonnet with web. Quick pass per cluster; deep research per row if cost external, fix rejected or stalled twice, or no local idea.
 
-- Quick pass: one per component cluster.
-- Deep research per row when the cost is mostly external, a fix was rejected or stalled twice, or no local idea exists.
-- Queries name the stack, cost and versions.
-- Check [techniques](../../../tools/perf/techniques.toml) first.
-- Each finding records technique, source URL, date, versions, predicted effect, risk and test (switch name and workload). It becomes a ledger hypothesis and an `opt!` switch.
-- Known upstream bugs go on the owner list.
-- Store each new finding in techniques.toml with status accepted, rejected or untested. Track researched vs local acceptance rates.
+Check [techniques](../../../tools/perf/techniques.toml) first; queries name stack, cost, versions. Findings: technique, source, date, versions, effect, risk, test; each becomes hypothesis and `opt!` switch. Upstream bugs: owner. Track researched vs local acceptance.
 
 ## CI speed
 
-Beside the fix waves, one sonnet agent cuts staging CI to 10 minutes, push to green. It ranks every job and step, then speeds the tools (builds, tests, Nix, VM boots) and shards and caches jobs. Removals keep coverage elsewhere or need owner approval. Report before/after per job.
+Sonnet cuts staging CI push-to-green: ranks jobs and steps, speeds tools, shards, caches. 10 minutes is a ceiling, not a stop: iterate per [PERFORMANCE.md](../PERFORMANCE.md) until 3 consecutive iterations gain <5%. Removals keep coverage or need owner approval. Report before/after per job.
 
 ## Owner checkpoint
 
-Switches are accepted on local evidence plus `just opt-verify` and the lag p95 veto. GPU and VRAM never worsen to save CPU or RAM.
+Accept on local evidence, `just opt-verify`, lag p95 veto. GPU, VRAM never worsen CPU or RAM. Haiku folds accepted, removes rejected.
 
-Haiku folds accepted switches, removes rejected ones.
+## Goal template
 
-## Stop
+Fill {CAPTURES} (private, never committed or shared), {LEDGER}, {WORKLOAD}, {DATE}; reply with fenced `/goal`. New captures: fresh /goal.
 
-The goal's done-when list in [optimize-goal](optimize-goal.md). Security-sensitive fixes need review first.
+```
+/goal Optimize Stilra from {WORKLOAD} captures of {DATE} until nothing is left. Follow docs/agents/. Captures: {CAPTURES}. Ledger: {LEDGER}. Never ask the owner for input.
+Each pass:
+1. Read ledger; integrate finished work; act on BLOCKED.
+2. Haiku: `just health` on fresh dev; fix first.
+3. Re-rank rows by weights; tag cloud or owner.
+4. Fix waves on top rows; research, CI speed beside them.
+5. Measure switches; re-mine (Fix waves).
+6. Dev new and health passes: advance staging, fix its CI on dev; promote-staging merges green staging.
+Run until: every row final or owner-only evidence (GPU, VRAM, latency); two re-mining passes add no row; stilra-wm RSS below 100 MiB or rest attributed outside repo; three staging CI runs in a row ≤10 minutes and CI speed converged (3 iterations <5% gain); staging merged to main.
+Owner-only items and running jobs count as satisfied; wait silently, resume on notification. Final report: gains, rejected rows, owner actions, next checklist.
+```

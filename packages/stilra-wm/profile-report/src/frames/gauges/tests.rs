@@ -70,7 +70,7 @@ fn frame_pacing_counts_missed_vblanks_and_judder() {
         (5 * period, 5),
         (6 * period, 6),
     ] {
-        gauges.present(0, period, presented, sequence);
+        gauges.present(0, period, presented, sequence, Pacing::pending(None, None));
     }
 
     assert_eq!(gauges.missed_vblanks(), 1);
@@ -79,7 +79,7 @@ fn frame_pacing_counts_missed_vblanks_and_judder() {
     assert_eq!(gauges.frame_time(0.99), Some(2 * period));
 
     // A step of 1 -> 3 periods changes the interval by two refresh periods.
-    gauges.present(0, period, 9 * period, 9);
+    gauges.present(0, period, 9 * period, 9, Pacing::pending(None, None));
     assert_eq!(gauges.judder(), 1);
     assert_eq!(gauges.missed_vblanks(), 3);
     assert_eq!(gauges.frame_time(0.999), Some(3 * period));
@@ -88,9 +88,9 @@ fn frame_pacing_counts_missed_vblanks_and_judder() {
 #[test]
 fn frame_pacing_tracks_each_output_apart() {
     let mut gauges = Gauges::default();
-    gauges.present(0, 16_000_000, 1_000, 1);
-    gauges.present(1, 16_000_000, 5_000, 1);
-    gauges.present(0, 16_000_000, 17_001_000, 2);
+    gauges.present(0, 16_000_000, 1_000, 1, Pacing::pending(None, None));
+    gauges.present(1, 16_000_000, 5_000, 1, Pacing::pending(None, None));
+    gauges.present(0, 16_000_000, 17_001_000, 2, Pacing::pending(None, None));
     assert_eq!(gauges.missed_vblanks(), 0);
     assert_eq!(gauges.frame_time(0.5), Some(17_000_000));
 }
@@ -204,4 +204,72 @@ fn the_json_has_every_gauge_and_nulls_for_the_unobserved() {
     ] {
         assert!(text.contains(needle), "{needle} in {text}");
     }
+}
+
+#[test]
+fn an_idle_gap_is_neither_a_missed_vblank_nor_judder() {
+    let period = 16_000_000;
+    let mut gauges = Gauges::default();
+    gauges.present(0, period, period, 1, Pacing::pending(Some(period), None));
+    gauges.present(
+        0,
+        period,
+        2 * period,
+        2,
+        Pacing::pending(Some(2 * period), None),
+    );
+    // Nothing was pending for 50 vblanks; the next frame's content arrives after the last flip.
+    let arrival = 2 * period + 1_000;
+    gauges.present(
+        0,
+        period,
+        52 * period,
+        52,
+        Pacing::pending(Some(52 * period), Some(arrival)),
+    );
+    gauges.present(
+        0,
+        period,
+        53 * period,
+        53,
+        Pacing::pending(Some(53 * period), None),
+    );
+
+    assert_eq!(gauges.missed_vblanks(), 0);
+    assert_eq!(gauges.judder(), 0);
+    assert_eq!(gauges.frame_time(0.999), Some(period));
+
+    // A frame with nothing pending presents nothing new and counts for nothing.
+    let idle = Pacing {
+        target: Some(60 * period),
+        pending_since: None,
+        content: false,
+    };
+    gauges.present(0, period, 70 * period, 70, idle);
+    assert_eq!(gauges.missed_vblanks(), 0);
+}
+
+#[test]
+fn a_frame_is_missed_only_after_its_planned_target() {
+    let period = 16_000_000;
+    let mut gauges = Gauges::default();
+    gauges.present(0, period, period, 1, Pacing::pending(Some(period), None));
+    // On its planned vblank after an input: not missed, however the sequence jumped.
+    gauges.present(
+        0,
+        period,
+        4 * period,
+        4,
+        Pacing::pending(Some(4 * period), Some(0)),
+    );
+    assert_eq!(gauges.missed_vblanks(), 0);
+    // Two vblanks after its plan, within tolerance of the third.
+    gauges.present(
+        0,
+        period,
+        7 * period + 1_000,
+        7,
+        Pacing::pending(Some(5 * period), Some(0)),
+    );
+    assert_eq!(gauges.missed_vblanks(), 2);
 }

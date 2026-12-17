@@ -22,6 +22,7 @@ pub struct History {
     reveal: bool,
     changed: bool,
     pub pointer: Option<(f64, f64)>,
+    pub presence: super::Presence,
 }
 
 impl Options {
@@ -54,6 +55,7 @@ impl Options {
                 *y += ENTRY;
             }
         }
+        self.history.presence.index(&self.rows);
         self.history.tops = tops;
         self.history.changed = true;
         self.history.reveal = self.focus == CardFocus::Row || self.reply.is_some();
@@ -145,12 +147,22 @@ impl Screen {
         history.animate = animate;
         let before = history.offset;
         let moving = history.advance(height, selected, now);
-        if std::mem::take(&mut history.changed) || before != history.offset {
+        let gliding = history
+            .presence
+            .step(now, animate, crate::drawer::CONTENT_WIDTH);
+        let gone = history.presence.finished(now, animate);
+        let settled = gone.is_some();
+        if let Some(ids) = gone {
+            self.options
+                .settle_departures(&ids, stilra_sys::time::instant());
+        }
+        let history = &mut self.options.history;
+        if std::mem::take(&mut history.changed) || before != history.offset || gliding || settled {
             let pointer = history.pointer;
             self.track_card(pointer);
             self.damage_detail();
         }
-        moving
+        moving || gliding || settled
     }
 }
 

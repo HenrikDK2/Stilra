@@ -24,11 +24,11 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just check` | Formatting, lints, packages, tests, journeys, release builds (CI) |
 | `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
 
-`(CI)`: CI on `staging` pushes.
+`(CI)`: staging push CI.
 `check-*` skip unchanged (`STILRA_CHECK_CACHE=0` reruns) and print `ok`. The dev wrapper rejects unknown `-p`.
 
 Shared inputs select everything. Cache hits need unchanged HEAD, scope, environment.
-Logs: `.target/logs/`. See [CI measurements](ci-performance.md), [cache decisions](ci-cache.md).
+Logs: `.target/logs/`. See [CI sharding, pruning](ci-performance.md), [cache decisions](ci-cache.md).
 
 [Testing](testing.md) covers journeys, hardware.
 
@@ -48,5 +48,4 @@ Build into `.target/`: `just build-dev` or `just build` (release).
 Tests use `flow`, benchmarks `bench-fast`, NixOS tests `vmtest`.
 One compile with stress-batch: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
 VM tests exclude shipping builds.
-
 [Launcher setup](launchers.md) covers Nix, artifact identity, worktrees, sandbox dependencies. See [Justfile](../../.justfile) and [profiling](profiling.md).

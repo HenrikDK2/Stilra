@@ -113,6 +113,12 @@ jobs:
           artifact: command-costs-de-regressions
 
   journeys:
+    name: journeys (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Shard 2 also runs the boot library and sandbox lifecycle checks.
+        shard: ['1/4', '2/4', '3/4', '4/4']
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -133,6 +139,8 @@ jobs:
           sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Exercise desktop interactions in the private compositor
+        env:
+          SHARD: ${{ matrix.shard }}
         shell: python3 tools/scripts/dev/run --tee ci-exercise-desktop-interactions-in-the-private-compositor -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
@@ -159,18 +167,20 @@ jobs:
           logs="${RUNNER_TEMP:?}/de-journeys"
           mkdir -p "$logs"
 
-          cargo flow-test --locked -p stilra-journey-boot --lib
-          cargo flow-build --locked -p stilra-journey-boot --example sandbox_lifecycle
-          .target/flow/examples/sandbox_lifecycle check "$logs/sandbox-lifecycle" \
-            2>&1 | tee "$logs/sandbox-lifecycle.log"
+          if [[ "$SHARD" == 2/* ]]; then
+            cargo flow-test --locked -p stilra-journey-boot --lib
+            cargo flow-build --locked -p stilra-journey-boot --example sandbox_lifecycle
+            .target/flow/examples/sandbox_lifecycle check "$logs/sandbox-lifecycle" \
+              2>&1 | tee "$logs/sandbox-lifecycle.log"
+          fi
 
-          python3 tools/scripts/checks/de_smoke.py --logs "$logs"
+          python3 tools/scripts/checks/de_smoke.py --shard "$SHARD" --logs "$logs"
           SH
       - name: Preserve desktop journey evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: de-journey-evidence
+          name: de-journey-evidence-${{ strategy.job-index }}
           if-no-files-found: warn
           include-hidden-files: true
           path: |
@@ -181,4 +191,4 @@ jobs:
         if: always()
         uses: ./.github/actions/command-costs
         with:
-          artifact: command-costs-de-journeys
+          artifact: command-costs-de-journeys-${{ strategy.job-index }}

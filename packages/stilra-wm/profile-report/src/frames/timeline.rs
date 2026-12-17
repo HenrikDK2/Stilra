@@ -4,7 +4,7 @@ mod evidence;
 mod flags;
 mod presentation;
 
-use super::{optional, surfaces::Commits};
+use super::{gauges::Pacing, optional, surfaces::Commits};
 use derived::Derived;
 use evidence::FrameTimes;
 use flags::{Verdict, write_atomic};
@@ -148,11 +148,11 @@ impl<'a> Timeline<'a> {
         flip: Option<&Sample>,
         compose_ns: Option<u64>,
         commits: &Commits,
-    ) -> io::Result<()> {
+    ) -> io::Result<Pacing> {
         let empty = Frame::default();
         let frame = self.frames.get(&sample.args[0]).unwrap_or(&empty);
         let refresh = sample.args[2];
-        let times = FrameTimes::new(frame, refresh, commits.input);
+        let times = FrameTimes::new(frame, refresh);
         let derived = Derived::new(frame, &times, sample, flip, compose_ns, commits);
         frame.write_times(out, &times, &derived, flip, commits)?;
         frame.write_breakdown(out, &times, flip.map(|event| event.args[1]))?;
@@ -168,7 +168,20 @@ impl<'a> Timeline<'a> {
         };
         frame.write_flags(out, verdict, &derived.causes, times.gpu_done_source)?;
         frame.write_present_mode(out, flip)?;
-        write_atomic(out, &frame.commits)
+        write_atomic(out, &frame.commits)?;
+
+        // A repaint without damage or a received commit presented nothing new.
+        let repainted = frame
+            .repaint
+            .filter(|event| event.args[3] != 0)
+            .map(|event| event.timestamp_ns);
+        let idle = frame.repaint.is_some_and(|event| event.args[3] == 0)
+            && commits.oldest_received.is_none();
+        Ok(Pacing {
+            target: times.target,
+            pending_since: commits.oldest_received.or(repainted),
+            content: !idle,
+        })
     }
 }
 
