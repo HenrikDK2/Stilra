@@ -276,3 +276,39 @@ fn proportional_decay_never_undershoots_a_demand_target() {
         assert!(lead.get(PERIOD_120) >= 3_000_000 + MARGIN_NS);
     }
 }
+
+mod flip_delay {
+    use super::*;
+    use crate::timing::fake_display::FakeDisplay;
+
+    /// A flip the display lands late widens the lead only when the compositor's own work
+    /// ran up to the vblank; once flips land on time it shrinks back.
+    #[test]
+    fn the_lead_grows_for_a_late_own_frame_not_for_a_late_display() {
+        let mut timing = Timing::new(120_000);
+        let mut display = FakeDisplay::new(&timing);
+
+        for _ in 0..100 {
+            display.frame(&mut timing, 430_000);
+        }
+        let steady = timing.lead();
+        assert_eq!(steady, floor());
+
+        // The frame was ready in time; the display held the flip back.
+        display.delay = PERIOD_120;
+        for _ in 0..4 {
+            display.frame(&mut timing, 430_000);
+        }
+        assert_eq!(timing.lead(), steady);
+
+        // Our own frame ran up to the vblank and landed late.
+        display.frame(&mut timing, PERIOD_120 - 1_000_000);
+        assert!(timing.lead() > steady, "lead {}", timing.lead());
+
+        display.delay = 0;
+        for _ in 0..200 {
+            display.frame(&mut timing, 430_000);
+        }
+        assert_eq!(timing.lead(), floor());
+    }
+}

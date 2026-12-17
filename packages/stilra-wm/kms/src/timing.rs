@@ -336,4 +336,6 @@ pub fn note_flip_event(event: &FlipEvent) {
 }
 
 #[cfg(test)]
+mod fake_display;
+#[cfg(test)]
 mod tests;
