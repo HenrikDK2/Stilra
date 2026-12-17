@@ -2,7 +2,9 @@
 """Run the affected tests, journeys and wm-pixels scenes with every opt! switch on and both
 branches compared (STILRA_OPT=all STILRA_OPT_VERIFY=all); on failure bisect to the culprit.
 
-Without PATH the changed paths are those vs origin/dev plus the working tree. `--profile` reads
+Without PATH the changed paths are those vs origin/dev plus the working tree. Only switches with
+an opt!/opt_pick! site in a changed file are turned on (fast pre-push); `--all-switches` turns on
+every switch and `--switches a,b` names them. `--profile` reads
 a profiler.json for per-switch hit counts.
 
 Never used in timing runs: verify mode runs both branches.
@@ -55,6 +57,21 @@ def changed_paths():
     ):
         found.update(git_lines(*args))
     return sorted(found)
+
+
+def touched_switches(paths):
+    """Switch names with an opt!/opt_pick! site in the changed `paths` (Rust files that still exist)."""
+    files = [p for p in paths if p.endswith(".rs") and (ROOT / p).is_file()]
+    if not files:
+        return []
+    text = subprocess.run(
+        ["git", "grep", "-hoE", r'opt(_pick)?!\("[^"]+"', "--", *files],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    return sorted({m[2] for m in re.finditer(r'(opt|opt_pick)!\("([^"]+)"', text)})
 
 
 def gate_only(names):
@@ -226,7 +243,12 @@ def describe(command, status, culprit, log):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--switches", help="comma list; default every opt! site")
+    parser.add_argument(
+        "--switches", help="comma list; default the switches in changed files"
+    )
+    parser.add_argument(
+        "--all-switches", action="store_true", help="turn on every opt! switch"
+    )
     parser.add_argument(
         "--no-pixels", action="store_true", help="skip the wm-pixels scenes"
     )
@@ -240,9 +262,17 @@ def main():
     if not paths:
         print("opt-verify verdict: PASS (no changed paths vs origin/dev)")
         return 0
-    names = args.switches.split(",") if args.switches else switch_names()
+    if args.switches:
+        names = args.switches.split(",")
+    elif args.all_switches:
+        names = switch_names()
+    else:
+        names = sorted(set(touched_switches(paths)) & set(switch_names()))
+        print(f"opt-verify: switches in changed files: {','.join(names) or 'none'}")
     if not names:
-        print("opt-verify verdict: PASS (no opt! sites)")
+        print(
+            "opt-verify verdict: PASS (no opt! switches touched; --all-switches for all)"
+        )
         return 0
     workdir = tempfile.mkdtemp(prefix="opt-verify-")
     results = []

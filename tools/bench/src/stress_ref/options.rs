@@ -3,7 +3,7 @@
 use crate::common::{Result, json::Json};
 use std::fs;
 
-pub(super) const USAGE: &str = "usage: bench-stress-ref REF [--runs N] [--lane NAME] [--profile bench-fast|release] [--store-baseline | --against-baseline] [--workloads FILE | -- STRESS_ARGS...] (the runner owns --out)";
+pub(super) const USAGE: &str = "usage: bench-stress-ref REF [--runs N] [--lane NAME] [--profile bench-fast|release] [--store-baseline | --against-baseline | --switch NAME[,NAME]] [--workloads FILE | -- STRESS_ARGS...] (the runner owns --out)";
 
 /// Shared per-SHA baseline use: `--store-baseline` fills it (once per commit), `--against-baseline`
 /// compares the run to the stored `origin/dev` baseline.
@@ -24,6 +24,21 @@ pub(super) struct Options {
     /// Persistent build lane: one worktree and target directory reused across commits.
     pub lane: Option<String>,
     pub profile: String,
+    /// Same-build confirmation: runs alternate between these switches off and all on.
+    pub switch: Option<String>,
+}
+
+/// Comma list of switch names; the registry check is `just opt lint`'s.
+fn switch_list(text: &str) -> Result<String> {
+    let valid = |n: &str| {
+        !n.is_empty()
+            && n.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+    };
+    if !text.split(',').all(valid) || text.split(',').any(|n| matches!(n, "all" | "none")) {
+        return Err("--switch takes comma-separated switch names".into());
+    }
+    Ok(text.into())
 }
 
 fn workloads(path: &str) -> Result<Vec<Vec<String>>> {
@@ -49,6 +64,27 @@ fn workloads(path: &str) -> Result<Vec<Vec<String>>> {
         .collect()
 }
 
+/// `--switch A,B`: two workloads of one build, A and B off then everything on.
+fn expand_switch(options: &mut Options) -> Result<()> {
+    let Some(names) = &options.switch else {
+        return Ok(());
+    };
+    let base = &options.workloads[0];
+    if options.batch || options.baseline != Baseline::Off || options.lane.is_some() {
+        return Err("--switch takes one workload, no baseline mode and no --lane".into());
+    }
+    if options.runs < 2 || base.iter().any(|a| a == "--opt") {
+        return Err("--switch needs --runs 2 or more and no --opt in the workload".into());
+    }
+    let with = |mask: String| [base.clone(), vec!["--opt".into(), mask]].concat();
+    options.workloads = vec![
+        with(format!("all,-{}", names.replace(',', ",-"))),
+        with("all".into()),
+    ];
+    options.batch = true;
+    Ok(())
+}
+
 pub(super) fn parse(args: &[String]) -> Result<Options> {
     let reference = args.first().ok_or(USAGE)?;
     if reference.is_empty() || reference.starts_with('-') || reference.chars().any(char::is_control)
@@ -63,6 +99,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         batch: false,
         lane: None,
         profile: "release".into(),
+        switch: None,
     };
     let mut rest = args[1..].iter();
     let mut runs_given = false;
@@ -104,6 +141,10 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
                     Baseline::Against
                 };
             }
+            "--switch" if options.switch.is_none() => {
+                let names = rest.next().ok_or("--switch requires switch names")?;
+                options.switch = Some(switch_list(names)?);
+            }
             "--workloads" if !options.batch => {
                 options.workloads = workloads(rest.next().ok_or("--workloads requires a file")?)?;
                 options.batch = true;
@@ -115,6 +156,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
             _ => return Err(format!("unexpected argument {flag:?}; {USAGE}")),
         }
     }
+    expand_switch(&mut options)?;
     if options
         .workloads
         .iter()
@@ -165,6 +207,7 @@ mod tests {
                 batch: false,
                 lane: None,
                 profile: "release".into(),
+                switch: None,
             })
         );
         assert_eq!(
@@ -196,6 +239,28 @@ mod tests {
             vec!["HEAD", "--store-baseline", "--against-baseline"],
             vec!["HEAD", "--against-baseline", "--runs", "1"],
             vec!["HEAD", "--store-baseline", "--lane", "a"],
+        ] {
+            assert!(parse(&args(&words)).is_err(), "{words:?}");
+        }
+    }
+
+    #[test]
+    fn switch_builds_an_off_and_an_on_workload() {
+        let parsed = parse(&args(&[
+            "HEAD", "--switch", "a,b", "--runs", "2", "--", "--quick",
+        ]));
+        let parsed = parsed.unwrap();
+        assert_eq!(
+            parsed.workloads[0],
+            args(&["--quick", "--opt", "all,-a,-b"])
+        );
+        assert_eq!(parsed.workloads[1], args(&["--quick", "--opt", "all"]));
+        for words in [
+            vec!["HEAD", "--switch", "all"],
+            vec!["HEAD", "--switch", "a,,b"],
+            vec!["HEAD", "--switch", "a", "--runs", "1"],
+            vec!["HEAD", "--switch", "a", "--against-baseline"],
+            vec!["HEAD", "--switch", "a", "--", "--opt", "none"],
         ] {
             assert!(parse(&args(&words)).is_err(), "{words:?}");
         }

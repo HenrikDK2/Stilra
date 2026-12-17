@@ -102,7 +102,7 @@ ui-catalog:
 opt *args:
     @tools/scripts/dev/stilra-dev opt "$@"
 
-# Run affected tests, journeys and the wm-pixels scenes with every opt! switch on and both branches compared; bisects a failure to its switch. `just opt-verify [--switches a,b] [--no-pixels] [PATH...]`. Never for timing.
+# Run affected tests, journeys and the wm-pixels scenes with every opt! switch on and both branches compared; bisects a failure to its switch. `just opt-verify [--switches a,b | --all-switches] [--no-pixels] [PATH...]` (default: switches in changed files). Never for timing.
 opt-verify *args:
     @python3 tools/scripts/checks/opt_verify.py {{args}}
 

@@ -51,17 +51,23 @@ mod tests {
 
     #[test]
     fn relative_and_empty_path_entries_are_never_searched() {
-        // The test's working directory holds the only copy, so a relative or
-        // empty entry would find it.
+        // The working directory holds the only copy, so a relative or empty entry would find it.
+        // It is a private temp directory: the source tree may be read-only, and each nextest test
+        // runs in its own process, so changing directory is contained.
         let name = format!("stilra-rel-{}", std::process::id());
-        let local = std::env::current_dir().unwrap().join(&name);
+        let dir = std::env::temp_dir().join(&name);
+        fs::create_dir(&dir).unwrap();
+        let previous = std::env::current_dir().unwrap();
+        std::env::set_current_dir(&dir).unwrap();
+        let local = dir.join(&name);
         fs::write(&local, "#!/bin/sh\n").unwrap();
         fs::set_permissions(&local, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let path = std::env::join_paths([Path::new(""), Path::new("."), Path::new("/nonexistent")])
             .unwrap();
         let found = find_executable(&name, std::env::split_paths(&path));
-        let absolute = find_executable(&name, [Path::new(""), local.parent().unwrap()]);
-        fs::remove_file(&local).unwrap();
+        let absolute = find_executable(&name, [Path::new(""), dir.as_path()]);
+        std::env::set_current_dir(previous).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found, None);
         assert_eq!(absolute, Some(local));
     }

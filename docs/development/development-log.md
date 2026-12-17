@@ -22,7 +22,7 @@ Files startup marks. Fused stat listing.
 
 ## Maintenance
 
-Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines per SHA.
+Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in one build; opt-verify scopes to changed files.
 
 Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
 

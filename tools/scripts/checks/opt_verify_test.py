@@ -31,6 +31,18 @@ class Bisect(unittest.TestCase):
         )
 
 
+class TouchedSwitches(unittest.TestCase):
+    def test_names_come_from_changed_rust_files_only(self):
+        grep = subprocess.CompletedProcess([], 0, 'opt!("a"\nopt_pick!("b"\nopt!("a"\n')
+        with (
+            mock.patch.object(opt_verify.subprocess, "run", return_value=grep),
+            mock.patch.object(Path, "is_file", return_value=True),
+        ):
+            found = opt_verify.touched_switches(["x.rs", "notes.txt"])
+        self.assertEqual(found, ["a", "b"])
+        self.assertEqual(opt_verify.touched_switches(["notes.txt"]), [])
+
+
 class PixelsApplicable(unittest.TestCase):
     def test_journey_and_docs_paths_are_not_applicable(self):
         self.assertFalse(

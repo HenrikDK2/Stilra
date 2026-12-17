@@ -114,8 +114,12 @@ pub(super) fn store(root: &Path, sha: &str, stored: &Stored) -> Result<PathBuf, 
 
 /// The head run's metrics, one entry per successful run with a capture.
 pub(super) fn head_rows(paths: &Paths, runs: usize) -> Result<Vec<Rows>, String> {
+    rows_of(paths, (1..=runs).collect())
+}
+
+fn rows_of(paths: &Paths, indices: Vec<usize>) -> Result<Vec<Rows>, String> {
     let mut rows = Vec::new();
-    for index in 1..=runs {
+    for index in indices {
         let captures = paths.directory.join(format!("run-{index:03}/captures"));
         if let Some((_, found)) = stress_compare::first_capture(&captures)? {
             rows.push(found);
@@ -176,6 +180,21 @@ pub(super) fn prepare(
             Ok(false)
         }
     }
+}
+
+/// `--switch`: runs alternate off (odd) and on (even) in one binary; compare on against off with
+/// the same table and verdicts as `--against-baseline`.
+pub(super) fn switch_table(paths: &Paths, runs: usize) -> Result<(), String> {
+    let off = rows_of(paths, (1..=runs).step_by(2).collect())?;
+    let on = rows_of(paths, (2..=runs).step_by(2).collect())?;
+    let table = stress_compare::compare(&off, &on, false, false);
+    fs::write(
+        paths.directory.join("switch-compare.md"),
+        format!("{table}\n"),
+    )
+    .map_err(|e| e.to_string())?;
+    println!("stress: base = switches off, head = all on (same binary, alternating runs)\n{table}");
+    Ok(())
 }
 
 /// After the runs: store them as the baseline of `revision`, or compare them to `base`.
