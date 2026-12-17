@@ -106,10 +106,10 @@ fn run_mode(write: bool) -> Result<()> {
         // Two shaders at a time, as the compiler is mostly serial per file.
         names.chunks(2).try_for_each(|pair| {
             let results: Vec<Result<()>> = std::thread::scope(|scope| {
-                let handles: Vec<_> = pair
-                    .iter()
-                    .map(|name| scope.spawn(|| compare(&directory, &scratch, name)))
-                    .collect();
+                let mut handles = Vec::with_capacity(pair.len());
+                for name in pair {
+                    handles.push(scope.spawn(|| compare(&directory, &scratch, name)));
+                }
 
                 handles
                     .into_iter()
