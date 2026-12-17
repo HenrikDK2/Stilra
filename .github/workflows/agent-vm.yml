@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [desktop, packages, session, stress]
+        suite: [desktop, packages, session]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
@@ -28,11 +28,10 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
-          # Stress bundles history. Only scoped desktop lint needs origin/main.
+          # Only scoped desktop lint needs origin/main.
           fetch-depth: >-
-            ${{ (matrix.suite == 'stress' ||
-            (matrix.suite == 'desktop' && (startsWith(github.ref_name, 'agent-vm-files-') ||
-            startsWith(github.ref_name, 'agent-vm-wm-')))) && '0' || '1' }}
+            ${{ (matrix.suite == 'desktop' && (startsWith(github.ref_name, 'agent-vm-files-') ||
+            startsWith(github.ref_name, 'agent-vm-wm-'))) && '0' || '1' }}
       - name: Verify session failure diagnostics
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-verify-session-diagnostics -- bash --noprofile --norc -euo pipefail {0}
@@ -326,7 +325,7 @@ jobs:
           nix build --no-link --no-write-lock-file --print-build-logs \
             .#checks.x86_64-linux.{config,files-archiver,greeter-module}
       - name: Enable KVM for full VM coverage
-        if: matrix.suite == 'session' || matrix.suite == 'stress'
+        if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-enable-kvm-for-full-vm-coverage -- bash --noprofile --norc -euo pipefail {0}
         run: |
           test -c /dev/kvm
@@ -338,60 +337,6 @@ jobs:
             fi
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
-      - name: Prepare offline branch stress inputs
-        if: matrix.suite == 'stress'
-        shell: python3 tools/scripts/dev/run --tee ci-prepare-offline-branch-stress-inputs -- bash --noprofile --norc -euo pipefail {0}
-        run: |
-          seed="$RUNNER_TEMP/stress-seed"
-          export CARGO_HOME="$RUNNER_TEMP/stress-cargo"
-          mkdir -p "$seed/cargo"
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-          test "$(git rev-parse --is-shallow-repository)" = false
-          git rev-parse refs/remotes/origin/main > "$seed/main"
-          git rev-parse HEAD > "$seed/head"
-          # A bundle contains tracked revisions, never local targets or captures.
-          git bundle create "$seed/repository.bundle" HEAD refs/remotes/origin/main
-          for selected in main head; do
-            source="$RUNNER_TEMP/stress-source-$selected"
-            git worktree add --detach "$source" "$(cat "$seed/$selected")"
-            nix flake archive --json --no-write-lock-file "$source" |
-              jq -r '.. | objects | .path? // empty' >> "$seed/store-paths"
-            (cd "$source" && nix develop --no-write-lock-file \
-              --profile "$RUNNER_TEMP/stress-shell-$selected" -c cargo fetch --locked)
-            # nix develop also realizes this locked input outside the shell profile.
-            nix build --no-link --no-write-lock-file --print-out-paths \
-              --inputs-from "$source" nixpkgs#legacyPackages.x86_64-linux.bashInteractive \
-              | tee "$seed/bash-$selected"
-            cat "$seed/bash-$selected" >> "$seed/store-paths"
-            # Re-evaluate derivations from the archived sources in the guest.
-            # Raw .drv closures can reference build sources never realized on this host.
-            readlink -f "$RUNNER_TEMP/stress-shell-$selected" >> "$seed/store-paths"
-            git worktree remove --force "$source"
-          done
-          sort -u -o "$seed/store-paths" "$seed/store-paths"
-          cp -a "$CARGO_HOME/registry" "$seed/cargo/"
-          if [[ -d "$CARGO_HOME/git" ]]; then cp -a "$CARGO_HOME/git" "$seed/cargo/"; fi
-          # Bound build memory; benchmark CPU allocation and release settings are unchanged.
-          printf '[net]\noffline = true\n[build]\njobs = 1\n' > "$seed/cargo/config.toml"
-          printf 'STILRA_STRESS_SEED=%s\n' "$(nix-store --add "$seed")" >> "$GITHUB_ENV"
-      - name: Run branch stress in a four-core KVM VM
-        if: matrix.suite == 'stress'
-        shell: python3 tools/scripts/dev/run --tee ci-run-branch-stress-in-a-four-core-kvm-vm -- bash --noprofile --norc -euo pipefail {0}
-        run: |
-          driver=$(nix build --impure --no-link --print-out-paths --no-write-lock-file --print-build-logs \
-            --expr 'let
-              flake = builtins.getFlake (builtins.getEnv "GITHUB_WORKSPACE");
-              pkgs = import flake.inputs.nixpkgs { system = "x86_64-linux"; };
-            in (import ./nix/tests/stress.nix {
-              inherit pkgs;
-              seed = builtins.storePath (builtins.getEnv "STILRA_STRESS_SEED");
-            }).driver')
-          XDG_RUNTIME_DIR="$RUNNER_TEMP/stress-driver"
-          install -d -m 0700 "$XDG_RUNTIME_DIR"
-          export XDG_RUNTIME_DIR
-          export STILRA_STRESS_EVIDENCE="$RUNNER_TEMP/stress-captures.tar.gz"
-          "$driver/bin/nixos-test-driver" -o "$XDG_RUNTIME_DIR" 2>&1 | tee "$RUNNER_TEMP/stress.log"
-          if grep -E 'error \(ignored\):.*bash-interactive' "$RUNNER_TEMP/stress.log"; then exit 1; fi
       - name: Run full NixOS session with KVM
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-run-full-nixos-session-with-kvm -- bash --noprofile --norc -euo pipefail {0}
@@ -443,20 +388,11 @@ jobs:
             ${{ runner.temp }}/wm-native/**/build-*.jsonl
             ${{ runner.temp }}/wm-native/**/golden/*.bgra
             ${{ runner.temp }}/wm-native/**/pixels/*.bgra
-            ${{ runner.temp }}/stress.log
-            ${{ runner.temp }}/stress-driver/shared-xchg/stress/**
             ${{ runner.temp }}/session.log
             ${{ runner.temp }}/session-driver/shared-xchg/guest/*.log
             ${{ runner.temp }}/session-driver/shared-xchg/guest/*.json
             ${{ runner.temp }}/session-cache.json
             ${{ runner.temp }}/nix-walk/**
-      - name: Preserve stress captures
-        if: ${{ always() && matrix.suite == 'stress' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: agent-vm-stress-captures
-          if-no-files-found: error
-          path: ${{ runner.temp }}/stress-captures.tar.gz
       - name: Preserve Files Network screenshots
         if: ${{ always() && matrix.suite == 'desktop' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

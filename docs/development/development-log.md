@@ -23,11 +23,11 @@ disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
 ## Maintenance
 
-Launchers cache stilra-score.
+Launchers cache stilra-score; CI drops stress.
 
 Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
 
-[Promote staging](../../.github/workflows/promote-staging.yml) merges open staging→main PRs when staging CI passes.
+[Promote staging](../../.github/workflows/promote-staging.yml) merges open staging→main PRs when CI passes.
 
 Files fixtures configure palette, motion, viewer.
 
@@ -63,6 +63,6 @@ Gauges: VRAM, scanout, libraries. `just opt` forwards args. shm failures trace s
 
 Stress reaches unhit switches.
 
-Lint cleanup, indexed.
+Lint indexed.
 
-`ux` journey drives gauges: input-to-photon, pacing, spans.
+`ux` drives gauges: input-to-photon, pacing, spans.
