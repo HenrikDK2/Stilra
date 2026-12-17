@@ -32,7 +32,7 @@ Unfinished `report-stage.json` stages are inconclusive. [Bounded stress](hidden-
 
 ## Interpretation
 
-100% CPU means one core. Spans include waits. Missing samples, sources, clocks and feedback remain unknown. Headless runs cannot establish physical latency or software-rendered GPU behavior.
+100% CPU means one core. Spans include waits. Missing samples, sources, clocks and feedback remain unknown. Headless runs cannot establish physical latency or software-rendered GPU behavior. Bench phase stamps read `CLOCK_MONOTONIC` from `Instant`'s Debug form, old or new field names.
 
 ## Memory
 

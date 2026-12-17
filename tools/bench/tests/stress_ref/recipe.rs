@@ -72,10 +72,13 @@ fn run_recipe(root: &TempDir, args: &[&str], failure: &str) -> std::process::Out
     let repository = repository();
     executable(&root.join("bin/cargo"), COMMAND);
     executable(&root.join("tools/scripts/dev/sandbox"), COMMAND);
-    executable(
-        &root.join("tools/scripts/dev/run"),
-        &fs::read_to_string(repository.join("tools/scripts/dev/run")).unwrap(),
-    );
+    // The run wrapper compiles its sources from lib/ on first use.
+    for name in ["run", "lib/run.rs", "lib/run_digest.rs"] {
+        executable(
+            &root.join("tools/scripts/dev").join(name),
+            &fs::read_to_string(repository.join("tools/scripts/dev").join(name)).unwrap(),
+        );
+    }
     Command::new("just")
         .arg("--justfile")
         .arg(repository.join(".justfile"))
@@ -100,7 +103,7 @@ fn check(hidden: bool, failure: &str) {
     };
     args.extend(["--out", ".target/stress/proof"]);
     let result = run_recipe(&root, &args, failure);
-    let calls = check_calls(&root, &args, &result, hidden, failure);
+    let calls = check_calls(&root, &args, &result, failure);
     check_metrics(&root, calls, failure);
 }
 
@@ -108,7 +111,6 @@ fn check_calls(
     root: &TempDir,
     args: &[&str],
     result: &std::process::Output,
-    hidden: bool,
     failure: &str,
 ) -> usize {
     let text = fs::read_to_string(root.join("calls.jsonl")).unwrap();
@@ -121,17 +123,6 @@ fn check_calls(
                 .collect()
         })
         .collect();
-    let bins: &[&str] = if hidden {
-        &["stilra-wm", "wm-bench", "stilra-profile"]
-    } else {
-        &[
-            "stilra-wm",
-            "stilra",
-            "wm-bench",
-            "stilra-profile",
-            "stilra-panel",
-        ]
-    };
     let mut expected: Vec<&str> = [
         "cargo",
         "build",
@@ -142,9 +133,8 @@ fn check_calls(
     ]
     .to_vec();
     expected.extend(PACKAGES);
-    for binary in bins {
-        expected.extend(["--bin", binary]);
-    }
+    // Package feature unification needs every --bin in every package, so the recipe builds --bins.
+    expected.push("--bins");
     assert_eq!(calls[0], expected, "{calls:?}");
     if failure != "release" {
         let tool = [

@@ -6,7 +6,8 @@ use std::time::Instant;
 /// `CLOCK_MONOTONIC` in nanoseconds, the clock the bench children stamp events with.
 ///
 /// `Instant` is `CLOCK_MONOTONIC` on Linux but opaque; its Debug form carries the raw
-/// `tv_sec`/`tv_nsec` pair, which is the only way to read it without unsafe code or a crate.
+/// seconds and nanoseconds (`tv_sec`/`tv_nsec`; `secs`/`nanos` since late-2026 nightlies), the
+/// only way to read it without unsafe code or a crate.
 pub fn clock_ns() -> Result<i64> {
     parse_instant(&format!("{:?}", Instant::now()))
 }
@@ -28,7 +29,12 @@ fn parse_instant(text: &str) -> Result<i64> {
             .map_err(|_| format!("clock: bad {key} in {text}"))
     };
 
-    Ok(number("tv_sec")? * 1_000_000_000 + number("tv_nsec")?)
+    let (secs, nanos) = if text.contains("tv_sec") {
+        ("tv_sec", "tv_nsec")
+    } else {
+        ("secs", "nanos")
+    };
+    Ok(number(secs)? * 1_000_000_000 + number(nanos)?)
 }
 
 #[cfg(test)]
@@ -39,6 +45,10 @@ mod tests {
     fn instant_debug_form_is_parsed() {
         assert_eq!(
             parse_instant("Instant { tv_sec: 12, tv_nsec: 345 }").unwrap(),
+            12_000_000_345
+        );
+        assert_eq!(
+            parse_instant("Instant { secs: 12, nanos: 345 }").unwrap(),
             12_000_000_345
         );
         assert!(parse_instant("nope").is_err());
