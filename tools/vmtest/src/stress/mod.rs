@@ -1,5 +1,6 @@
 //! `stress SEED`: run the real branch stress pipeline in an offline, four-core NixOS guest.
 
+pub mod archive;
 pub mod command;
 pub mod guest;
 pub mod hidden;

@@ -34,7 +34,7 @@ Logs `.target/logs/`, `tool ci-summary`. See [CI sharding](ci-performance.md), [
 
 [Testing](testing.md) covers journeys, hardware.
 
-Agent VM tests Files addresses, discovery, mounts; sessions shard.
+Agent VM tests Files addresses, discovery, mounts; sessions shard. Stress ZIPs: `tools/vmtest/src/stress/archive.rs`.
 Network journeys capture breadcrumbs, errors, cancellation. DE reliability covers desktop changes (journeys, UI, portal picker), Polkit, panel history,
 1×/2× notifications with `fonts-noto-core` and `fonts-noto-mono`. See [CI triggers](README.md#ci-verification).
 
@@ -42,7 +42,7 @@ Network journeys capture breadcrumbs, errors, cancellation. DE reliability cover
 
 [Documentation checks](documentation.md#update-and-review) include uncommitted changes.
 [Agent policy](../../.github/workflows/agent-policy.yml) uses pinned `just`.
-Claude Code hooks are `stilra-dev hook-*` commands. [Context](context.md) selects guidance.
+Claude Code hooks: `stilra-dev hook-*`. [Context](context.md) selects guidance.
 
 ## Build profile
 

@@ -1,5 +1,6 @@
 //! Verify one stress invocation: its manifest, per-run captures and the ZIP archive.
 
+use super::archive::verify_archive;
 use super::command::inner_command;
 use super::hidden::hidden_evidence;
 use super::timing::{command_phases, phase, runner_phases};
@@ -10,7 +11,6 @@ use crate::jv::{Field, check, checks, n, parse_file, parse_lines, s, same, show,
 use crate::memory::memory_evidence;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use stilra_tool_common::Result;
 use stilra_tool_common::json::Json;
 use stilra_tool_common::rx::re;
@@ -164,65 +164,6 @@ fn verify_run(
     )?);
 
     Ok(artifacts)
-}
-
-fn member_bytes(archive: &Path, member: &str) -> Result<Vec<u8>> {
-    let escaped: String = member
-        .chars()
-        .flat_map(|c| {
-            if "*?[]\\".contains(c) {
-                vec!['\\', c]
-            } else {
-                vec![c]
-            }
-        })
-        .collect();
-    let done = Command::new("unzip")
-        .arg("-p")
-        .arg(archive)
-        .arg(escaped)
-        .output()
-        .map_err(|error| format!("unzip: {error}"))?;
-    ensure!(done.status.success(), "archive lacks {member}");
-
-    Ok(done.stdout)
-}
-
-fn verify_archive(directory: &Path, manifest: &Json, artifacts: &[PathBuf]) -> Result<()> {
-    let archive = directory.with_extension("zip");
-    let tested = Command::new("unzip")
-        .arg("-tq")
-        .arg(&archive)
-        .output()
-        .map_err(|error| format!("unzip: {error}"))?;
-    ensure!(
-        tested.status.success(),
-        "corrupt archive {}",
-        archive.display()
-    );
-    let name = directory
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let stored = Json::parse(&String::from_utf8_lossy(&member_bytes(
-        &archive,
-        &format!("{name}/manifest.json"),
-    )?))?;
-    ensure!(same(&stored, manifest), "archived manifest differs");
-
-    for path in artifacts {
-        let relative = path
-            .strip_prefix(directory)
-            .map_err(|_| format!("{} is outside the run", path.display()))?;
-        let member = format!("{name}/{}", relative.display());
-        let saved = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
-        ensure!(
-            member_bytes(&archive, &member)? == saved,
-            "archived {member} differs"
-        );
-    }
-
-    Ok(())
 }
 
 fn check_manifest(
