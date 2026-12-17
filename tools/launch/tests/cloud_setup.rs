@@ -78,7 +78,7 @@ impl SetupCase {
             "tools/scripts/dev/cloud-nix-prep",
         ] {
             let target = case.write(relative, "");
-            fs::copy(here.join("tests/cloud_setup/phase.sh"), &target).unwrap();
+            fs::copy(env!("CARGO_BIN_EXE_launch-fixture-phase"), &target).unwrap();
             fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
         }
         let setup = case.path("tools/scripts/dev/cloud-setup");
