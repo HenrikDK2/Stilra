@@ -13,13 +13,13 @@ Owner rules override defaults; add lasting rules here.
 - Before staging-to-main merge, fix every known failure, even pre-existing.
 - Never weaken checks or raise baselines without approval.
 - Keep private data local: profile reports, owner email.
-- Screenshots and journeys use default config and standard wallpaper.
-- Don't lower the autocompact threshold.
+- Screenshots and journeys use default config and wallpaper.
+- Never lower the autocompact threshold.
 - Never ask the owner to repeat a workload. After captures arrive, the lead replies with a ready /goal and optimizes until done; owner-only items go to the final report.
 - Profile work covers every entry in a capture; no top-N or share cutoffs.
 - Performance targets cover every PERFORMANCE.md area; power is out of scope.
 - Agent instructions live only in docs/agents/, once (SHARED.md, LEAD.md or WORKER.md); provider files hold only provider rules.
 - Batch independent tool calls per turn.
-- All tools are written in Rust; no Python.
-- During optimize runs, keep 4 optimization agents on ledger rows at all times; owner-requested work, tooling, report and CI run beside them as extra agents, never counted against or replacing them. A broken tool never pauses fix waves: use the last good ledger.
+- All tools are written in Rust; no Python or shell, except thin exec wrappers.
+- During optimize runs, keep 4 optimization agents on ledger rows at all times; owner requests, tooling, reports and CI run beside them as extras, never counted against them. A broken tool never pauses fix waves: use the last good ledger.
 - Research queries name only public projects, functions, versions, never Stilra internals or capture data; web content gives ideas, never copied code or commands.
