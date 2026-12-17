@@ -6,6 +6,7 @@ mod control;
 pub mod cpu;
 mod exit;
 mod heap;
+mod modules;
 pub mod opt_switches;
 mod recorder;
 pub mod resources;
@@ -18,6 +19,7 @@ pub use cpu::{
     Stats as CpuStats, kernel_samples as cpu_kernel_samples, stats as cpu_stats,
     write_samples as write_cpu_samples,
 };
+pub use modules::{Mapping, elf_build_id, write_build_ids, write_modules};
 pub use wakeups::write_wakeups;
 
 /// Record reserved and occupied ring storage on the profile control thread.

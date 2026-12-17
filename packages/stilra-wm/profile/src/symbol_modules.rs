@@ -20,6 +20,29 @@ pub fn stand_in(path: &str) -> Option<PathBuf> {
     find(&std::env::var(VARIABLE).unwrap_or_default(), path)
 }
 
+/// The same-named file of a mapped `path` whose ELF build id is the `recorded` one: the very
+/// binary that ran, wherever it is listed, so no layout check is needed.
+pub fn with_build_id(path: &str, recorded: &str) -> Option<PathBuf> {
+    let listed = std::env::var(VARIABLE).unwrap_or_default();
+
+    matching(&listed, path, recorded, crate::perf::elf_id)
+}
+
+fn matching(
+    directories: &str,
+    path: &str,
+    recorded: &str,
+    build_id: impl Fn(&Path) -> Option<String>,
+) -> Option<PathBuf> {
+    let name = Path::new(path).file_name()?;
+
+    directories
+        .split(':')
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| Path::new(dir).join(name))
+        .find(|candidate| candidate.is_file() && build_id(candidate).as_deref() == Some(recorded))
+}
+
 fn find(directories: &str, path: &str) -> Option<PathBuf> {
     let name = Path::new(path).file_name()?;
     directories
@@ -63,8 +86,7 @@ impl std::fmt::Display for Rejected {
 /// `Ok` when the return addresses (virtual addresses just past a call) of the sampled stacks
 /// fit the code of `binary`; the reason otherwise.
 pub fn verify(binary: &Path, returns: &[i128]) -> Result<(), Rejected> {
-    let code =
-        std::fs::read(binary).map_err(|error| Rejected(format!("unreadable: {error}")))?;
+    let code = std::fs::read(binary).map_err(|error| Rejected(format!("unreadable: {error}")))?;
     let segments = load_segments(binary);
     let mut checked = 0_usize;
     let mut agreeing = 0_usize;
@@ -111,6 +133,26 @@ mod tests {
         let plain = [0x90; 8];
         assert!(!follows_call(&plain, 6));
         assert!(!follows_call(&plain, 2));
+    }
+
+    #[test]
+    fn a_listed_binary_is_chosen_by_its_recorded_build_id() {
+        let root = std::env::temp_dir().join(format!("stilra-build-id-{}", std::process::id()));
+        let (older, newer) = (root.join("older"), root.join("newer"));
+        std::fs::create_dir_all(&older).unwrap();
+        std::fs::create_dir_all(&newer).unwrap();
+        std::fs::write(older.join("stilra-wm"), b"aa11").unwrap();
+        std::fs::write(newer.join("stilra-wm"), b"bb22").unwrap();
+        let listed = format!("{}:{}", older.display(), newer.display());
+        // The test reads the id from the file content in place of `readelf`.
+        let id = |file: &Path| std::fs::read_to_string(file).ok();
+        let path = "/run/wrappers/bin/stilra-wm";
+        assert_eq!(
+            matching(&listed, path, "bb22", id),
+            Some(newer.join("stilra-wm"))
+        );
+        assert_eq!(matching(&listed, path, "cc33", id), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

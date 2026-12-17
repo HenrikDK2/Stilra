@@ -93,6 +93,21 @@ fn write_maps(out: &mut impl Write) -> io::Result<()> {
     Ok(())
 }
 
+/// `{path: GNU build id}` of the executable file mappings, so addresses can be matched to
+/// the binary that ran.
+fn write_map_build_ids(out: &mut impl Write) -> io::Result<()> {
+    let maps = fs::read_to_string("/proc/self/maps").unwrap_or_default();
+    let paths = maps.lines().filter_map(|line| {
+        let mut fields = line.split_whitespace();
+        let perms = fields.nth(1)?;
+        let path = fields.nth(2)?;
+
+        (perms.contains('x') && path.starts_with('/')).then_some(path)
+    });
+
+    crate::profile::write_build_ids(out, paths)
+}
+
 /// Write `{"pid","component","status",…,"maps":[…],"stacks":[…],"samples":[…]}`.
 ///
 /// Addresses are raw; `maps` is `[start, end, file_offset, path]` for executable file
@@ -141,7 +156,9 @@ pub fn write_samples(out: &mut impl Write, component: &str) -> io::Result<()> {
     write_threads(out)?;
     out.write_all(br#"},"maps":["#)?;
     write_maps(out)?;
-    out.write_all(br#"],"stacks":["#)?;
+    out.write_all(br#"],"build_ids":{"#)?;
+    write_map_build_ids(out)?;
+    out.write_all(br#"},"stacks":["#)?;
 
     for (index, stack) in store.stacks.iter().enumerate() {
         if index != 0 {

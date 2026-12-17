@@ -237,31 +237,16 @@ fn write_kernel(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<()> {
     }
 
     out.write_all(b"],\"modules\":[")?;
-    let mut bases: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
-
-    // The load base is the offset-0 mapping; code and data segments follow it.
-    for vma in vmas.iter().filter(|vma| vma.path.starts_with('/')) {
-        let entry = bases.entry(vma.path.as_str()).or_insert((u64::MAX, 0));
-
-        if vma.offset == 0 {
-            entry.0 = entry.0.min(vma.start);
-        }
-
-        entry.1 = entry.1.max(vma.end);
-    }
-
-    bases.retain(|_, (base, _)| *base != u64::MAX);
-
-    for (position, (path, (base, end))) in bases.iter().enumerate() {
-        if position != 0 {
-            out.write_all(b",")?;
-        }
-
-        out.write_all(br#"{"path":"#)?;
-        json_string(out, path)?;
-        write!(out, r#","base":"{base:#x}","end":"{end:#x}"}}"#)?;
-    }
-
+    stilra_trace::profile::write_modules(
+        out,
+        vmas.iter().map(|vma| stilra_trace::profile::Mapping {
+            start: vma.start,
+            end: vma.end,
+            offset: vma.offset,
+            executable: vma.perms[2] == b'x',
+            path: &vma.path,
+        }),
+    )?;
     out.write_all(b"],")?;
     super::libraries::write(out, &vmas)?;
     out.write_all(b"}")

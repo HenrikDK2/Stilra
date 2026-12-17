@@ -1,7 +1,7 @@
 //! Offline symbolization of sampled heap call chains.
 
 use crate::json::Value;
-use crate::symbol_modules::{stand_in, verify};
+use crate::symbol_modules::{stand_in, verify, with_build_id};
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
@@ -179,7 +179,22 @@ fn addr2line(path: &str, offsets: &[i128]) -> Option<HashMap<i128, Vec<(String, 
 }
 
 /// The mapped file, or its verified stand-in from `STILRA_SYMBOL_MODULES` when it is gone.
-fn module_file(path: &str, offsets: &[i128]) -> String {
+///
+/// With the `recorded` build id of the capture, the binary carrying that id wins: the mapped
+/// file when it still matches, else a listed one that does.
+fn module_file(path: &str, recorded: Option<&str>, offsets: &[i128]) -> String {
+    if let Some(recorded) = recorded {
+        let mapped = Path::new(path);
+
+        if mapped.is_file() && crate::perf::elf_id(mapped).as_deref() == Some(recorded) {
+            return path.to_owned();
+        }
+
+        if let Some(found) = with_build_id(path, recorded) {
+            return found.to_string_lossy().into_owned();
+        }
+    }
+
     if Path::new(path).is_file() {
         return path.to_owned();
     }
@@ -198,10 +213,15 @@ fn module_file(path: &str, offsets: &[i128]) -> String {
 
 /// Map runtime return addresses to `[(function, file:line), ...]`; offline, best effort.
 pub fn symbolize(addresses: &[String], modules: &Value) -> Names {
+    let mut identities: HashMap<String, String> = HashMap::new();
     let mut bases: Vec<(i128, i128, String)> = modules
         .items()
         .iter()
         .map(|row| {
+            if row.has("build_id") {
+                identities.insert(row["path"].s().to_owned(), row["build_id"].s().to_owned());
+            }
+
             (
                 hex(row["base"].s()).unwrap_or(0),
                 hex(row["end"].s()).unwrap_or(0),
@@ -246,7 +266,10 @@ pub fn symbolize(addresses: &[String], modules: &Value) -> Names {
 
     for (path, rows) in by_module {
         let offsets: Vec<i128> = rows.iter().map(|(_, offset)| *offset).collect();
-        let Some(resolved) = addr2line(&module_file(&path, &offsets), &offsets) else {
+        let Some(resolved) = addr2line(
+            &module_file(&path, identities.get(&path).map(String::as_str), &offsets),
+            &offsets,
+        ) else {
             continue;
         };
 
