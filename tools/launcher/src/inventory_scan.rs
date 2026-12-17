@@ -7,7 +7,10 @@ use crate::json::{self, Json};
 use crate::py::{self, join1};
 
 /// Launcher sources: a change to the validator invalidates every stamp it wrote.
-pub const LAUNCHER: [&str; 2] = ["tools/scripts/dev/lib/launcher", "tools/launcher/Cargo.toml"];
+pub const LAUNCHER: [&str; 2] = [
+    "tools/scripts/dev/lib/launcher",
+    "tools/launcher/Cargo.toml",
+];
 pub const LAUNCHER_SOURCES: &str = "tools/launcher/src";
 /// Each component with its own files, in Python `sorted` order.
 pub type Local = Vec<(String, Vec<Vec<u8>>)>;
@@ -32,26 +35,39 @@ pub fn scan(
         if component == "bench" {
             inventory.file(&join1(root, "libs/platform/keymap/src/us-de.xkb"))?;
         }
-        let mut own: Vec<Vec<u8>> =
-            inventory.files[before..].iter().map(|entry| entry.0.clone()).collect();
+        let mut own: Vec<Vec<u8>> = inventory.files[before..]
+            .iter()
+            .map(|entry| entry.0.clone())
+            .collect();
         json::py_sort(&mut own);
         local.push((component.clone(), own));
     }
     manifests(inventory, root)?;
-    for name in ["Cargo.toml", "Cargo.lock", "nix/rust-toolchain.toml"].iter().chain(&LAUNCHER) {
+    for name in ["Cargo.toml", "Cargo.lock", "nix/rust-toolchain.toml"]
+        .iter()
+        .chain(&LAUNCHER)
+    {
         inventory.file(&join1(root, name))?;
     }
     inventory.tree(&join1(root, LAUNCHER_SOURCES))?;
-    let selectors = crate::inputs::selectors(root, environment).map_err(|e| Error::Fail(e.to_string()))?;
+    let selectors =
+        crate::inputs::selectors(root, environment).map_err(|e| Error::Fail(e.to_string()))?;
     for path in selectors {
         inventory.file(&path)?;
     }
     registry(inventory, root, environment)?;
     if compiler.truthy() {
-        for path in compiler.get("executables").and_then(Json::as_arr).unwrap_or_default() {
+        for path in compiler
+            .get("executables")
+            .and_then(Json::as_arr)
+            .unwrap_or_default()
+        {
             inventory.file(path.as_bytes().unwrap_or_default())?;
         }
-        let sysroot = compiler.get("sysroot").and_then(Json::as_bytes).unwrap_or_default();
+        let sysroot = compiler
+            .get("sysroot")
+            .and_then(Json::as_bytes)
+            .unwrap_or_default();
         inventory.tree(&join1(sysroot, "lib"))?;
     }
     Ok(local)
@@ -90,7 +106,8 @@ fn manifests(inventory: &mut Inventory, root: &[u8]) -> Result<(), Error> {
 fn registry(inventory: &mut Inventory, root: &[u8], environment: &Env) -> Result<(), Error> {
     let home = environment.get_or("HOME", b"");
     let cargo_home = environment.get_or("CARGO_HOME", &join1(&home, ".cargo"));
-    let cargo_home = py::abspath(&join1(root, cargo_home)).map_err(|e| Error::Fail(e.to_string()))?;
+    let cargo_home =
+        py::abspath(&join1(root, cargo_home)).map_err(|e| Error::Fail(e.to_string()))?;
     let registry = join1(&cargo_home, "registry/src");
     let crate_name = format!("regex-lite-{REGEX}");
     for name in inventory.directory(&registry)? {
@@ -98,7 +115,10 @@ fn registry(inventory: &mut Inventory, root: &[u8], environment: &Env) -> Result
         if py::isdir(&source) {
             inventory.tree(&source)?;
             let archive = format!("{crate_name}.crate");
-            inventory.file(&py::join(&cargo_home, &[b"registry/cache", &name, archive.as_bytes()]))?;
+            inventory.file(&py::join(
+                &cargo_home,
+                &[b"registry/cache", &name, archive.as_bytes()],
+            ))?;
         }
     }
     Ok(())

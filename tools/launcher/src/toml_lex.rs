@@ -261,14 +261,23 @@ pub fn integer(word: &[u8]) -> Option<i128> {
     if radix == 10 && body.len() > 1 && body[0] == b'0' {
         return None;
     }
-    if body.windows(2).any(|pair| pair[0] == b'_' && pair[1] == b'_') {
+    if body
+        .windows(2)
+        .any(|pair| pair[0] == b'_' && pair[1] == b'_')
+    {
         return None;
     }
     if !body.iter().all(|byte| *byte == b'_' || valid_digit(byte)) {
         return None;
     }
-    let digits: String = body.iter().filter(|byte| **byte != b'_').map(|byte| char::from(*byte)).collect();
+    let digits: String = body
+        .iter()
+        .filter(|byte| **byte != b'_')
+        .map(|byte| char::from(*byte))
+        .collect();
     let magnitude = i128::from_str_radix(&digits, radix).ok()?;
     let value = if negative { -magnitude } else { magnitude };
-    (i128::from(i64::MIN)..=i128::from(i64::MAX)).contains(&value).then_some(value)
+    (i128::from(i64::MIN)..=i128::from(i64::MAX))
+        .contains(&value)
+        .then_some(value)
 }

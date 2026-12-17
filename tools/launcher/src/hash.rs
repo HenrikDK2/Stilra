@@ -20,7 +20,9 @@ pub fn file(path: &[u8]) -> std::io::Result<String> {
 
 /// Digests of `(slot, path)` pairs; the first error in input order wins.
 pub fn files(paths: &[(usize, Vec<u8>)]) -> Result<Vec<(usize, String)>, Error> {
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(paths.len().max(1));
+    let workers = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(paths.len().max(1));
     let next = std::sync::atomic::AtomicUsize::new(0);
     let mut results: Vec<Option<std::io::Result<String>>> = Vec::new();
     results.resize_with(paths.len(), || None);
@@ -34,7 +36,9 @@ pub fn files(paths: &[(usize, Vec<u8>)]) -> Result<Vec<(usize, String)>, Error> 
                         return;
                     };
                     let digest = file(path);
-                    slots.lock().unwrap_or_else(std::sync::PoisonError::into_inner)[index] = Some(digest);
+                    slots
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)[index] = Some(digest);
                 }
             });
         }

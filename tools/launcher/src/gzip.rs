@@ -8,7 +8,11 @@ pub fn crc32(data: &[u8]) -> u32 {
     for (index, slot) in table.iter_mut().enumerate() {
         let mut value = u32::try_from(index).unwrap_or(0);
         for _ in 0..8 {
-            value = if value & 1 == 1 { 0xEDB8_8320 ^ (value >> 1) } else { value >> 1 };
+            value = if value & 1 == 1 {
+                0xEDB8_8320 ^ (value >> 1)
+            } else {
+                value >> 1
+            };
         }
         *slot = value;
     }
@@ -20,7 +24,9 @@ pub fn crc32(data: &[u8]) -> u32 {
 }
 
 fn skip_text(data: &[u8], at: usize) -> Result<usize, &'static str> {
-    let end = data.get(at..).and_then(|rest| rest.iter().position(|byte| *byte == 0));
+    let end = data
+        .get(at..)
+        .and_then(|rest| rest.iter().position(|byte| *byte == 0));
     end.map(|end| at + end + 1).ok_or("gzip header ends early")
 }
 
@@ -51,7 +57,8 @@ pub fn gunzip(data: &[u8]) -> Result<Vec<u8>, &'static str> {
         }
         if flags & 2 != 0 {
             let stored = data.get(at..at + 2).ok_or("gzip header ends early")?;
-            let expected = (crc32(data.get(start..at).ok_or("gzip header ends early")?) & 0xFFFF) as u16;
+            let expected =
+                (crc32(data.get(start..at).ok_or("gzip header ends early")?) & 0xFFFF) as u16;
             if u16::from_le_bytes([stored[0], stored[1]]) != expected {
                 return Err("gzip header CRC mismatch");
             }

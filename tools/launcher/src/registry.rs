@@ -18,7 +18,9 @@ fn checksum(root: &[u8]) -> Result<Option<Json>, Error> {
         return Ok(None);
     };
     for item in packages {
-        if *field(item, "name")? == Json::str("regex-lite") && *field(item, "version")? == Json::str(REGEX) {
+        if *field(item, "name")? == Json::str("regex-lite")
+            && *field(item, "version")? == Json::str(REGEX)
+        {
             return Ok(item.get("checksum").filter(|value| value.truthy()).cloned());
         }
     }
@@ -31,7 +33,8 @@ fn unpatched(root: &[u8]) -> Result<bool, Error> {
     let Ok(workspace) = crate::toml::parse(&text) else {
         return Ok(false);
     };
-    Ok(!workspace.get("patch").is_some_and(Json::truthy) && !workspace.get("replace").is_some_and(Json::truthy))
+    Ok(!workspace.get("patch").is_some_and(Json::truthy)
+        && !workspace.get("replace").is_some_and(Json::truthy))
 }
 
 fn fail(message: &str) -> Error {
@@ -40,8 +43,10 @@ fn fail(message: &str) -> Error {
 
 /// The archive's members, checked against the inventory; returns the expected file set.
 fn members(archive: &[u8], package: &[u8], files: &Json) -> Result<Vec<Vec<u8>>, Error> {
-    let tarball = crate::gzip::gunzip(archive).map_err(|why| Error::Fail(format!("locked regex-lite archive: {why}")))?;
-    let entries = crate::tar::members(&tarball).map_err(|why| Error::Fail(format!("locked regex-lite archive: {why}")))?;
+    let tarball = crate::gzip::gunzip(archive)
+        .map_err(|why| Error::Fail(format!("locked regex-lite archive: {why}")))?;
+    let entries = crate::tar::members(&tarball)
+        .map_err(|why| Error::Fail(format!("locked regex-lite archive: {why}")))?;
     let prefix = format!("regex-lite-{REGEX}/");
     let mut expected = Vec::new();
     for member in entries {
@@ -52,9 +57,14 @@ fn members(archive: &[u8], package: &[u8], files: &Json) -> Result<Vec<Vec<u8>>,
         }
         let path = join1(package, &member.name[prefix.len()..]);
         let digest = crate::sha256::sha256(member.data);
-        let recorded = files.get_bytes(&path).and_then(Json::as_arr).and_then(|record| record.get(1));
+        let recorded = files
+            .get_bytes(&path)
+            .and_then(Json::as_arr)
+            .and_then(|record| record.get(1));
         if recorded != Some(&Json::str(digest)) {
-            return Err(fail("locked regex-lite source changed; restore the Cargo registry"));
+            return Err(fail(
+                "locked regex-lite source changed; restore the Cargo registry",
+            ));
         }
         expected.push(path);
     }
@@ -89,7 +99,8 @@ pub fn verify(state: &Json) -> Result<Vec<Vec<u8>>, Error> {
             return Err(fail("locked regex-lite archive checksum changed"));
         }
         // Parse the very bytes that match the lock, never a second read of the path.
-        let bytes = std::fs::read(py::path(&archive)).map_err(|error| os_error(&error, &archive))?;
+        let bytes =
+            std::fs::read(py::path(&archive)).map_err(|error| os_error(&error, &archive))?;
         if Some(&Json::str(crate::sha256::sha256(&bytes))) != Some(&checksum) {
             return Err(fail("locked regex-lite archive checksum changed"));
         }
@@ -99,14 +110,19 @@ pub fn verify(state: &Json) -> Result<Vec<Vec<u8>>, Error> {
             .unwrap_or_default()
             .iter()
             .map(|(path, _)| path.clone())
-            .filter(|path| path.starts_with(&[&package[..], b"/"].concat()) && *path != join1(&package, ".cargo-ok"))
+            .filter(|path| {
+                path.starts_with(&[&package[..], b"/"].concat())
+                    && *path != join1(&package, ".cargo-ok")
+            })
             .collect();
         for set in [&mut expected, &mut actual] {
             set.sort();
             set.dedup();
         }
         if actual != expected {
-            return Err(fail("locked regex-lite source membership changed; restore the Cargo registry"));
+            return Err(fail(
+                "locked regex-lite source membership changed; restore the Cargo registry",
+            ));
         }
         verified.push(package);
     }

@@ -20,7 +20,12 @@ impl<'a> Inventory<'a> {
         let prior = previous
             .and_then(|state| state.get("files"))
             .and_then(Json::as_obj)
-            .map(|fields| fields.iter().map(|(path, record)| (&path[..], record)).collect())
+            .map(|fields| {
+                fields
+                    .iter()
+                    .map(|(path, record)| (&path[..], record))
+                    .collect()
+            })
             .unwrap_or_default();
         Inventory {
             files: Vec::new(),
@@ -103,8 +108,11 @@ impl<'a> Inventory<'a> {
 
     /// Hash every new or changed regular file, in parallel.
     pub fn finish(&mut self) -> Result<(), Error> {
-        let paths: Vec<(usize, Vec<u8>)> =
-            self.pending.drain(..).map(|slot| (slot, self.files[slot].0.clone())).collect();
+        let paths: Vec<(usize, Vec<u8>)> = self
+            .pending
+            .drain(..)
+            .map(|slot| (slot, self.files[slot].0.clone()))
+            .collect();
         for (slot, content) in crate::hash::files(&paths)? {
             if let Json::Arr(record) = &mut self.files[slot].1 {
                 record[1] = Json::str(content);
@@ -147,14 +155,33 @@ pub fn snapshot(
             .iter()
             .filter(|path| !path.ends_with(b"/Cargo.toml"))
             .map(|path| {
-                let record = inventory.files[inventory.index[&path[..]]].1.as_arr().map(<[Json]>::to_vec).unwrap_or_default();
-                let links = record[0].as_arr().map(|items| items.iter().skip(6).take(2).cloned().collect());
-                Json::Arr(vec![Json::str(path), record[1].clone(), Json::Arr(links.unwrap_or_default())])
+                let record = inventory.files[inventory.index[&path[..]]]
+                    .1
+                    .as_arr()
+                    .map(<[Json]>::to_vec)
+                    .unwrap_or_default();
+                let links = record[0]
+                    .as_arr()
+                    .map(|items| items.iter().skip(6).take(2).cloned().collect());
+                Json::Arr(vec![
+                    Json::str(path),
+                    record[1].clone(),
+                    Json::Arr(links.unwrap_or_default()),
+                ])
             })
             .collect();
-        codes.set(name, Json::str(digest(&Json::Arr(vec![Json::str(root), Json::Arr(entries)]))));
+        codes.set(
+            name,
+            Json::str(digest(&Json::Arr(vec![
+                Json::str(root),
+                Json::Arr(entries),
+            ]))),
+        );
     }
-    let combined: Vec<Json> = parts.iter().map(|(name, _)| codes.get(name).cloned().unwrap_or(Json::Null)).collect();
+    let combined: Vec<Json> = parts
+        .iter()
+        .map(|(name, _)| codes.get(name).cloned().unwrap_or(Json::Null))
+        .collect();
     codes.set(tool, Json::str(digest(&Json::Arr(combined))));
     let mut state = Json::obj();
     state.set("version", Json::Int(VERSION));
@@ -164,7 +191,9 @@ pub fn snapshot(
     state.set("directories", inventory.directories_json());
     state.set("absent", inventory.absent_json());
     state.set("codes", codes);
-    let components = parts.iter().map(|(name, path)| (name.as_bytes().to_vec(), Json::str(path)));
+    let components = parts
+        .iter()
+        .map(|(name, path)| (name.as_bytes().to_vec(), Json::str(path)));
     state.set("components", Json::Obj(components.collect()));
     state.set("compiler", compiler.clone());
     state.set("routes", crate::inputs::routes(root, environment));

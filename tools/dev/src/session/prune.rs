@@ -50,7 +50,7 @@ fn records() -> Vec<PathBuf> {
         })
         .map(|e| e.path())
         .collect();
-    found.sort();
+    found.sort_unstable();
     found
 }
 

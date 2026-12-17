@@ -18,7 +18,10 @@ const BLOCK: usize = 512;
 
 /// `tarfile.nts`: the bytes before the first NUL.
 fn text(field: &[u8]) -> &[u8] {
-    field.iter().position(|byte| *byte == 0).map_or(field, |end| &field[..end])
+    field
+        .iter()
+        .position(|byte| *byte == 0)
+        .map_or(field, |end| &field[..end])
 }
 
 /// `tarfile.nti` for octal fields; base-256 values are rejected.
@@ -42,7 +45,11 @@ fn checksum_ok(header: &[u8]) -> Result<bool, &'static str> {
     let mut unsigned = 0usize;
     let mut signed = 0isize;
     for (index, byte) in header.iter().enumerate() {
-        let value = if (148..156).contains(&index) { b' ' } else { *byte };
+        let value = if (148..156).contains(&index) {
+            b' '
+        } else {
+            *byte
+        };
         unsigned += usize::from(value);
         signed += isize::from(value as i8);
     }

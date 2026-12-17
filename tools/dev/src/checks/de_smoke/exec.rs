@@ -91,7 +91,7 @@ pub fn first_icd() -> Result<PathBuf> {
             name.starts_with("lvp_icd") && name.ends_with(".json")
         })
         .collect();
-    found.sort();
+    found.sort_unstable();
 
     found
         .into_iter()

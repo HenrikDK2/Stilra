@@ -47,7 +47,7 @@ pub fn lavapipe_manifest(env: &Env, cloud_image: &[&str]) -> Option<String> {
                 name.starts_with("lvp_icd") && name.ends_with(".json")
             })
             .collect();
-        listed.sort();
+        listed.sort_unstable();
         found.extend(listed);
     }
 

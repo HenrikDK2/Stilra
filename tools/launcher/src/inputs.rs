@@ -15,7 +15,10 @@ pub struct Env(pub Vec<(Vec<u8>, Vec<u8>)>);
 
 impl Env {
     pub fn get(&self, name: &str) -> Option<&[u8]> {
-        self.0.iter().find(|(key, _)| key == name.as_bytes()).map(|(_, value)| &value[..])
+        self.0
+            .iter()
+            .find(|(key, _)| key == name.as_bytes())
+            .map(|(_, value)| &value[..])
     }
 
     /// `environment.get(name, default)`.
@@ -31,12 +34,21 @@ impl Env {
     }
 
     pub fn json(&self) -> Json {
-        Json::Obj(self.0.iter().map(|(key, value)| (key.clone(), Json::str(value))).collect())
+        Json::Obj(
+            self.0
+                .iter()
+                .map(|(key, value)| (key.clone(), Json::str(value)))
+                .collect(),
+        )
     }
 
     /// `PATH` entries, split like `str.split(os.pathsep)`.
     pub fn path_entries(&self) -> Vec<Vec<u8>> {
-        self.get("PATH").unwrap_or_default().split(|byte| *byte == b':').map(<[u8]>::to_vec).collect()
+        self.get("PATH")
+            .unwrap_or_default()
+            .split(|byte| *byte == b':')
+            .map(<[u8]>::to_vec)
+            .collect()
     }
 }
 
@@ -74,7 +86,10 @@ pub fn identity(value: &[u8]) -> io::Result<Json> {
 
 /// A JSON object from `path`, or an empty object for anything unreadable.
 pub fn read_json(value: &[u8]) -> Json {
-    match std::fs::read(py::path(value)).ok().and_then(|text| json::parse(&text).ok()) {
+    match std::fs::read(py::path(value))
+        .ok()
+        .and_then(|text| json::parse(&text).ok())
+    {
         Some(found) if found.is_obj() => found,
         _ => Json::obj(),
     }
@@ -87,11 +102,15 @@ fn absolute(value: Option<&Json>) -> bool {
 }
 
 fn nonempty_obj(value: Option<&Json>) -> bool {
-    value.and_then(Json::as_obj).is_some_and(|fields| !fields.is_empty())
+    value
+        .and_then(Json::as_obj)
+        .is_some_and(|fields| !fields.is_empty())
 }
 
 pub fn valid_header(saved: &Json, root: &[u8], environment: &Env) -> bool {
-    if saved.get("version") != Some(&Json::Int(VERSION)) || saved.get("root") != Some(&Json::str(root)) {
+    if saved.get("version") != Some(&Json::Int(VERSION))
+        || saved.get("root") != Some(&Json::str(root))
+    {
         return false;
     }
     if saved.get("environment") != Some(&Json::str(digest(&environment.json())))
@@ -139,9 +158,17 @@ fn unchanged(saved: &Json) -> Option<bool> {
 }
 
 pub fn stable(before: &Json, after: &Json) -> bool {
-    ["root", "environment", "files", "directories", "absent", "routes", "compiler_key"]
-        .iter()
-        .all(|key| before.get(key) == after.get(key))
+    [
+        "root",
+        "environment",
+        "files",
+        "directories",
+        "absent",
+        "routes",
+        "compiler_key",
+    ]
+    .iter()
+    .all(|key| before.get(key) == after.get(key))
 }
 
 pub use crate::routes::{routes, selection, selectors, target_hint};

@@ -28,15 +28,26 @@ struct Table {
 
 impl Table {
     fn new(kind: Kind) -> Self {
-        Table { entries: Vec::new(), kind }
+        Table {
+            entries: Vec::new(),
+            kind,
+        }
     }
 
     fn slot(&mut self, key: &[u8]) -> Option<&mut Node> {
-        self.entries.iter_mut().find(|(name, _)| name == key).map(|(_, node)| node)
+        self.entries
+            .iter_mut()
+            .find(|(name, _)| name == key)
+            .map(|(_, node)| node)
     }
 
     fn json(self) -> Json {
-        Json::Obj(self.entries.into_iter().map(|(key, node)| (key, node.json())).collect())
+        Json::Obj(
+            self.entries
+                .into_iter()
+                .map(|(key, node)| (key, node.json()))
+                .collect(),
+        )
     }
 }
 
@@ -54,7 +65,10 @@ impl Node {
 pub fn parse(source: &[u8]) -> Result<Json, Fail> {
     let text = std::str::from_utf8(source).map_err(|_| "TOML is not UTF-8".to_string())?;
     let text = text.replace("\r\n", "\n");
-    let mut lexer = Lexer { text: text.as_bytes(), at: 0 };
+    let mut lexer = Lexer {
+        text: text.as_bytes(),
+        at: 0,
+    };
     let mut root = Table::new(Kind::Header);
     let mut path: Vec<Vec<u8>> = Vec::new();
     loop {
@@ -100,7 +114,9 @@ fn header(lexer: &mut Lexer, root: &mut Table) -> Result<Vec<Vec<u8>>, Fail> {
     let mut table = root;
     for part in parents {
         if table.slot(part).is_none() {
-            table.entries.push((part.clone(), Node::Table(Table::new(Kind::Implicit))));
+            table
+                .entries
+                .push((part.clone(), Node::Table(Table::new(Kind::Implicit))));
         }
         table = match table.slot(part) {
             Some(Node::Table(next)) if matches!(next.kind, Kind::Implicit | Kind::Header) => next,
@@ -110,10 +126,14 @@ fn header(lexer: &mut Lexer, root: &mut Table) -> Result<Vec<Vec<u8>>, Fail> {
     }
     match (table.slot(last), array) {
         (None, false) => {
-            table.entries.push((last.clone(), Node::Table(Table::new(Kind::Header))));
+            table
+                .entries
+                .push((last.clone(), Node::Table(Table::new(Kind::Header))));
         }
         (None, true) => {
-            table.entries.push((last.clone(), Node::Tables(vec![Table::new(Kind::Header)])));
+            table
+                .entries
+                .push((last.clone(), Node::Tables(vec![Table::new(Kind::Header)])));
         }
         (Some(Node::Table(existing)), false) if existing.kind == Kind::Implicit => {
             existing.kind = Kind::Header;
@@ -138,7 +158,9 @@ fn pair(lexer: &mut Lexer, table: &mut Table) -> Result<(), Fail> {
     let mut table = table;
     for part in parents {
         if table.slot(part).is_none() {
-            table.entries.push((part.clone(), Node::Table(Table::new(Kind::Dotted))));
+            table
+                .entries
+                .push((part.clone(), Node::Table(Table::new(Kind::Dotted))));
         }
         table = match table.slot(part) {
             Some(Node::Table(next)) if next.kind == Kind::Dotted => next,

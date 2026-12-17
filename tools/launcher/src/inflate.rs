@@ -58,7 +58,8 @@ impl Huffman {
         for (symbol, length) in lengths.iter().enumerate() {
             if *length != 0 {
                 let slot = &mut offsets[usize::from(*length)];
-                symbols[usize::from(*slot)] = u16::try_from(symbol).map_err(|_| "too many symbols")?;
+                symbols[usize::from(*slot)] =
+                    u16::try_from(symbol).map_err(|_| "too many symbols")?;
                 *slot += 1;
             }
         }
@@ -87,19 +88,29 @@ const LENGTH_BASE: [u16; 29] = [
     3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
     163, 195, 227, 258,
 ];
-const LENGTH_EXTRA: [u8; 29] =
-    [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+const LENGTH_EXTRA: [u8; 29] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+];
 const DISTANCE_BASE: [u16; 30] = [
     1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
     2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
 ];
-const DISTANCE_EXTRA: [u8; 30] =
-    [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
-const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+const DISTANCE_EXTRA: [u8; 30] = [
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
+    13,
+];
+const ORDER: [usize; 19] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
 
 /// Inflate one raw DEFLATE stream; returns the output and the number of input bytes used.
 pub fn inflate(data: &[u8], limit: usize) -> Result<(Vec<u8>, usize), Fail> {
-    let mut bits = Bits { data, at: 0, buffer: 0, count: 0 };
+    let mut bits = Bits {
+        data,
+        at: 0,
+        buffer: 0,
+        count: 0,
+    };
     let mut out = Vec::new();
     loop {
         let last = bits.take(1)? == 1;
@@ -127,14 +138,21 @@ pub fn inflate(data: &[u8], limit: usize) -> Result<(Vec<u8>, usize), Fail> {
 fn stored(bits: &mut Bits, out: &mut Vec<u8>) -> Result<(), Fail> {
     bits.buffer = 0;
     bits.count = 0;
-    let header = bits.data.get(bits.at..bits.at + 4).ok_or("stored block ends early")?;
+    let header = bits
+        .data
+        .get(bits.at..bits.at + 4)
+        .ok_or("stored block ends early")?;
     let length = u16::from_le_bytes([header[0], header[1]]);
     if length != !u16::from_le_bytes([header[2], header[3]]) {
         return Err("stored block length mismatch");
     }
     bits.at += 4;
     let end = bits.at + usize::from(length);
-    out.extend_from_slice(bits.data.get(bits.at..end).ok_or("stored block ends early")?);
+    out.extend_from_slice(
+        bits.data
+            .get(bits.at..end)
+            .ok_or("stored block ends early")?,
+    );
     bits.at = end;
     Ok(())
 }
@@ -146,7 +164,10 @@ fn fixed() -> Result<(Huffman, Huffman), Fail> {
     lengths[256..280].fill(7);
     lengths[280..].fill(8);
     // 32 distance codes keep the fixed code complete; symbols 30 and 31 are rejected on use.
-    Ok((Huffman::new(&lengths, false)?, Huffman::new(&[5; 32], false)?))
+    Ok((
+        Huffman::new(&lengths, false)?,
+        Huffman::new(&[5; 32], false)?,
+    ))
 }
 
 fn dynamic(bits: &mut Bits) -> Result<(Huffman, Huffman), Fail> {
@@ -187,7 +208,12 @@ fn dynamic(bits: &mut Bits) -> Result<(Huffman, Huffman), Fail> {
     Ok((literals, distances))
 }
 
-fn codes(bits: &mut Bits, out: &mut Vec<u8>, lengths: &Huffman, distances: &Huffman) -> Result<(), Fail> {
+fn codes(
+    bits: &mut Bits,
+    out: &mut Vec<u8>,
+    lengths: &Huffman,
+    distances: &Huffman,
+) -> Result<(), Fail> {
     loop {
         let symbol = usize::from(lengths.decode(bits)?);
         if symbol < 256 {

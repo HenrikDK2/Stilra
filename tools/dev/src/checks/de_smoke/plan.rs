@@ -31,6 +31,7 @@ pub type Row = (String, String, String);
 pub fn resolve(metadata: &Json, cases: &[&str]) -> Result<Vec<Row>> {
     let function = Regex::new(r"\bfn\s+(\w+)\s*\(").expect("static pattern");
     let mut owners: BTreeMap<&str, (String, String)> = BTreeMap::new();
+    let known: std::collections::HashMap<&str, &str> = cases.iter().map(|c| (*c, *c)).collect();
 
     for package in metadata.get("packages").items() {
         for target in package.get("targets").items() {
@@ -49,7 +50,7 @@ pub fn resolve(metadata: &Json, cases: &[&str]) -> Result<Vec<Row>> {
             let text = std::fs::read_to_string(src).map_err(|e| format!("{src}: {e}"))?;
 
             for found in function.captures_iter(&text) {
-                let Some(case) = cases.iter().find(|c| **c == &found[1]) else {
+                let Some(&case) = known.get(&found[1]) else {
                     continue;
                 };
                 let owner = (

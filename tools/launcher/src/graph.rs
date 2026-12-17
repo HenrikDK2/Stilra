@@ -5,15 +5,27 @@ use crate::{Error, os_error, py};
 
 pub const PIN: &str = "1.100.1";
 /// Reviewed workspace libraries a tool may link, keyed by tool: name -> directory.
-pub const LIBRARIES: [(&str, &[(&str, &str)]); 1] =
-    [("bench", &[("score", "libs/support/score"), ("fixtures", "libs/support/fixtures")])];
+pub const LIBRARIES: [(&str, &[(&str, &str)]); 1] = [(
+    "bench",
+    &[
+        ("score", "libs/support/score"),
+        ("fixtures", "libs/support/fixtures"),
+    ],
+)];
 
 /// Local packages whose sources build the tool, as (name, repository-relative directory).
 pub fn components(tool: &str) -> Vec<(String, String)> {
-    let mut parts = vec![(tool.to_owned(), format!("tools/{tool}")), ("common".into(), "tools/common".into())];
+    let mut parts = vec![
+        (tool.to_owned(), format!("tools/{tool}")),
+        ("common".into(), "tools/common".into()),
+    ];
     for (owner, libraries) in LIBRARIES {
         if owner == tool {
-            parts.extend(libraries.iter().map(|(name, path)| ((*name).to_owned(), (*path).to_owned())));
+            parts.extend(
+                libraries
+                    .iter()
+                    .map(|(name, path)| ((*name).to_owned(), (*path).to_owned())),
+            );
         }
     }
     parts
@@ -30,15 +42,30 @@ pub fn config(path: &[u8]) -> Result<Option<Json>, Error> {
 }
 
 /// No variable or Cargo config redirects the compiler away from the toolchain on PATH.
-pub fn default_compiler(environment: &crate::inputs::Env, selectors: &[Vec<u8>]) -> Result<bool, Error> {
+pub fn default_compiler(
+    environment: &crate::inputs::Env,
+    selectors: &[Vec<u8>],
+) -> Result<bool, Error> {
     const KEYS: [&str; 3] = ["RUSTC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"];
     let mut redirected: Vec<String> = KEYS.iter().map(|name| (*name).to_owned()).collect();
     redirected.extend(KEYS.iter().map(|name| format!("CARGO_BUILD_{name}")));
-    if redirected.iter().any(|name| environment.get(name).is_some_and(|value| !value.is_empty())) {
+    if redirected
+        .iter()
+        .any(|name| environment.get(name).is_some_and(|value| !value.is_empty()))
+    {
         return Ok(false);
     }
     let mut configured = redirected;
-    configured.extend(["PATH", "HOME", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"].map(str::to_owned));
+    configured.extend(
+        [
+            "PATH",
+            "HOME",
+            "CARGO_HOME",
+            "RUSTUP_HOME",
+            "RUSTUP_TOOLCHAIN",
+        ]
+        .map(str::to_owned),
+    );
     for path in selectors {
         if !is_config(path) || !py::isfile(path) {
             continue;
@@ -53,9 +80,13 @@ pub fn default_compiler(environment: &crate::inputs::Env, selectors: &[Vec<u8>])
         };
         if config.get("include").is_some_and(Json::truthy)
             || KEYS.iter().any(|name| {
-                build.get(&name.to_lowercase().replace('_', "-")).is_some_and(Json::truthy)
+                build
+                    .get(&name.to_lowercase().replace('_', "-"))
+                    .is_some_and(Json::truthy)
             })
-            || env.iter().any(|(name, _)| configured.iter().any(|known| known.as_bytes() == name))
+            || env
+                .iter()
+                .any(|(name, _)| configured.iter().any(|known| known.as_bytes() == name))
         {
             return Ok(false);
         }
@@ -73,7 +104,10 @@ pub fn dependencies(binary: &[u8]) -> Option<Vec<Vec<u8>>> {
     let mut record = binary.to_vec();
     record.extend_from_slice(b".d");
     let bytes = std::fs::read(py::path(&record)).ok()?;
-    let text = String::from_utf8(bytes).ok()?.replace("\r\n", "\n").replace('\r', "\n");
+    let text = String::from_utf8(bytes)
+        .ok()?
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
     let line = text.replace("\\\n", "");
     let (_, body) = line.split_once(": ")?;
     let mut words = Vec::new();

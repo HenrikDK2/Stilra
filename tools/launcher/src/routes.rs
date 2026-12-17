@@ -10,7 +10,10 @@ pub fn homes(root: &[u8], environment: &Env) -> io::Result<(Vec<u8>, Vec<u8>)> {
     let home = environment.get_or("HOME", b"");
     let cargo = environment.get_or("CARGO_HOME", &join1(&home, ".cargo"));
     let rustup = environment.get_or("RUSTUP_HOME", &join1(&home, ".rustup"));
-    Ok((py::abspath(&join1(root, cargo))?, py::abspath(&join1(root, rustup))?))
+    Ok((
+        py::abspath(&join1(root, cargo))?,
+        py::abspath(&join1(root, rustup))?,
+    ))
 }
 
 /// Configuration, toolchain files and the first executable cargo, rustc and rustup on PATH.
@@ -18,7 +21,12 @@ pub fn selectors(root: &[u8], environment: &Env) -> io::Result<Vec<Vec<u8>>> {
     let mut paths = Vec::new();
     let mut parent = root.to_vec();
     loop {
-        for name in [".cargo/config", ".cargo/config.toml", "rust-toolchain", "rust-toolchain.toml"] {
+        for name in [
+            ".cargo/config",
+            ".cargo/config.toml",
+            "rust-toolchain",
+            "rust-toolchain.toml",
+        ] {
             paths.push(join1(&parent, name));
         }
         let up = py::dirname(&parent);
@@ -50,10 +58,17 @@ pub fn selectors(root: &[u8], environment: &Env) -> io::Result<Vec<Vec<u8>>> {
 pub fn selection(root: &[u8], environment: &Env) -> io::Result<Json> {
     let mut entries = Vec::new();
     for path in selectors(root, environment)? {
-        let value = if py::lexists(&path) { identity(&path)? } else { Json::Null };
+        let value = if py::lexists(&path) {
+            identity(&path)?
+        } else {
+            Json::Null
+        };
         entries.push(Json::Arr(vec![Json::Str(path), value]));
     }
-    Ok(Json::Arr(vec![routes(root, environment), Json::Arr(entries)]))
+    Ok(Json::Arr(vec![
+        routes(root, environment),
+        Json::Arr(entries),
+    ]))
 }
 
 /// Where Cargo will most likely put the target directory; only locates the stamp.
@@ -66,13 +81,22 @@ pub fn target_hint(root: &[u8], environment: &Env) -> Vec<u8> {
     let configured = std::fs::read(py::path(&join1(root, ".cargo/config.toml")))
         .map_err(|error| error.to_string())
         .and_then(|text| crate::toml::parse(&text));
-    let target = configured.ok().and_then(|config| match config.get("build") {
-        None => Some(Json::str("target")),
-        Some(build) if build.is_obj() => Some(build.get("target-dir").cloned().unwrap_or(Json::str("target"))),
-        Some(_) => None,
-    });
+    let target = configured
+        .ok()
+        .and_then(|config| match config.get("build") {
+            None => Some(Json::str("target")),
+            Some(build) if build.is_obj() => Some(
+                build
+                    .get("target-dir")
+                    .cloned()
+                    .unwrap_or(Json::str("target")),
+            ),
+            Some(_) => None,
+        });
     match target.as_ref().and_then(Json::as_bytes) {
-        Some(target) => py::abspath(&join1(root, target)).unwrap_or_else(|_| join1(root, ".target")),
+        Some(target) => {
+            py::abspath(&join1(root, target)).unwrap_or_else(|_| join1(root, ".target"))
+        }
         None => join1(root, ".target"),
     }
 }
@@ -83,7 +107,10 @@ pub fn routes(root: &[u8], environment: &Env) -> Json {
     let mut paths = vec![target_hint(root, environment)];
     paths.push(environment.get_or("CARGO_HOME", &join1(&home, ".cargo")));
     paths.push(environment.get_or("RUSTUP_HOME", &join1(&home, ".rustup")));
-    if let Some(build) = environment.get("CARGO_BUILD_BUILD_DIR").filter(|value| !value.is_empty()) {
+    if let Some(build) = environment
+        .get("CARGO_BUILD_BUILD_DIR")
+        .filter(|value| !value.is_empty())
+    {
         paths.push(build.to_vec());
     }
     paths.extend(environment.path_entries());

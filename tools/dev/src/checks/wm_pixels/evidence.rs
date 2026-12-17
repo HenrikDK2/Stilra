@@ -45,7 +45,11 @@ pub fn evidence(folder: &Path) -> Result<Evidence> {
 
     for (key, expected) in [("width", width), ("height", height), ("changed_pixels", 0)] {
         let got = fields.get(key);
-        let integral = got.as_f64().is_some_and(|n| n.fract() == 0.0);
+        // `Json` keeps numbers as f64, so `96.0` parses like `96`; Python required an int literal.
+        let literal = regex_lite::Regex::new(&format!(r#""{key}"\s*:\s*-?[0-9]+\s*[,}}]"#))
+            .expect("static pattern");
+        let integral = literal.is_match(&String::from_utf8_lossy(&report))
+            && got.as_f64().is_some_and(|n| n.fract() == 0.0);
 
         if !integral || got.as_f64() != Some(expected as f64) {
             return Err(format!("expected {key}={expected}, received {}", repr(got)));

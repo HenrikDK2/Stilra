@@ -85,8 +85,7 @@ impl Parser<'_> {
             return self.fail("expected digits");
         }
         let mut integer = true;
-        if self.peek() == Some(b'.') && self.text.get(self.at + 1).is_some_and(u8::is_ascii_digit)
-        {
+        if self.peek() == Some(b'.') && self.text.get(self.at + 1).is_some_and(u8::is_ascii_digit) {
             self.at += 1;
             self.digits();
             integer = false;

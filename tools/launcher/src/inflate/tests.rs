@@ -14,7 +14,9 @@ fn gzip(data: &[u8], level: &str) -> Vec<u8> {
     let mut input = child.stdin.take().unwrap_or_else(|| panic!("gzip stdin"));
     let data = data.to_vec();
     let writer = std::thread::spawn(move || input.write_all(&data));
-    let output = child.wait_with_output().unwrap_or_else(|error| panic!("gzip: {error}"));
+    let output = child
+        .wait_with_output()
+        .unwrap_or_else(|error| panic!("gzip: {error}"));
     assert!(writer.join().is_ok_and(|result| result.is_ok()));
     output.stdout
 }
@@ -24,7 +26,11 @@ fn sample() -> Vec<u8> {
     let mut seed = 7u32;
     for index in 0..200_000u32 {
         seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
-        let byte = if index % 3 == 0 { (seed >> 24) as u8 } else { b"launcher"[(index % 8) as usize] };
+        let byte = if index % 3 == 0 {
+            (seed >> 24) as u8
+        } else {
+            b"launcher"[(index % 8) as usize]
+        };
         data.push(byte);
     }
     data
@@ -39,7 +45,10 @@ fn crc_matches_reference() {
 #[test]
 fn stored_and_fixed_blocks() {
     // A final stored block holding "abc", then a fixed block for "a".
-    assert_eq!(inflate(&[1, 3, 0, 0xFC, 0xFF, b'a', b'b', b'c'], 10), Ok((b"abc".to_vec(), 8)));
+    assert_eq!(
+        inflate(&[1, 3, 0, 0xFC, 0xFF, b'a', b'b', b'c'], 10),
+        Ok((b"abc".to_vec(), 8))
+    );
     assert_eq!(inflate(&[0x4B, 0x04, 0x00], 10), Ok((b"a".to_vec(), 3)));
     assert!(inflate(&[1, 3, 0, 0xFC, 0xFE, b'a', b'b', b'c'], 10).is_err());
     assert!(inflate(&[0x07], 10).is_err());
@@ -49,7 +58,11 @@ fn stored_and_fixed_blocks() {
 fn gzip_round_trips_every_level() {
     let data = sample();
     for level in ["-1", "-6", "-9"] {
-        assert_eq!(gunzip(&gzip(&data, level)).as_deref(), Ok(&data[..]), "{level}");
+        assert_eq!(
+            gunzip(&gzip(&data, level)).as_deref(),
+            Ok(&data[..]),
+            "{level}"
+        );
     }
     let mut members = gzip(b"one ", "-6");
     members.extend(gzip(b"two", "-1"));
@@ -79,7 +92,9 @@ fn damaged_gzip_is_rejected() {
 fn registry_archive_unpacks_when_present() {
     let home = std::env::var_os("CARGO_HOME")
         .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join(".cargo")));
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join(".cargo"))
+        });
     let Some(cache) = home.map(|home| home.join("registry/cache")) else {
         return;
     };
@@ -89,7 +104,15 @@ fn registry_archive_unpacks_when_present() {
         };
         let tarball = gunzip(&bytes).unwrap_or_else(|why| panic!("{why}"));
         let members = crate::tar::members(&tarball).unwrap_or_else(|why| panic!("{why}"));
-        assert!(members.iter().any(|member| member.name == b"regex-lite-0.1.9/Cargo.toml"));
-        assert!(members.iter().all(|member| member.name.starts_with(b"regex-lite-0.1.9/")));
+        assert!(
+            members
+                .iter()
+                .any(|member| member.name == b"regex-lite-0.1.9/Cargo.toml")
+        );
+        assert!(
+            members
+                .iter()
+                .all(|member| member.name.starts_with(b"regex-lite-0.1.9/"))
+        );
     }
 }

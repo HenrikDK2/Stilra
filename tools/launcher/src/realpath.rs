@@ -17,7 +17,11 @@ pub fn realpath(value: &[u8]) -> std::io::Result<Vec<u8>> {
         .rev()
         .map(|part| Part::Name(part.to_vec()))
         .collect();
-    let mut path = if py::isabs(value) { b"/".to_vec() } else { py::cwd()? };
+    let mut path = if py::isabs(value) {
+        b"/".to_vec()
+    } else {
+        py::cwd()?
+    };
     let mut seen: HashMap<Vec<u8>, Option<Vec<u8>>> = HashMap::new();
     while let Some(part) = rest.pop() {
         let name = match part {
@@ -38,8 +42,13 @@ pub fn realpath(value: &[u8]) -> std::io::Result<Vec<u8>> {
             }
             continue;
         }
-        let next = if path == b"/" { [&b"/"[..], &name].concat() } else { [&path[..], b"/", &name].concat() };
-        let link = std::fs::symlink_metadata(py::path(&next)).is_ok_and(|meta| meta.file_type().is_symlink());
+        let next = if path == b"/" {
+            [&b"/"[..], &name].concat()
+        } else {
+            [&path[..], b"/", &name].concat()
+        };
+        let link = std::fs::symlink_metadata(py::path(&next))
+            .is_ok_and(|meta| meta.file_type().is_symlink());
         if !link {
             path = next;
             continue;
@@ -58,7 +67,12 @@ pub fn realpath(value: &[u8]) -> std::io::Result<Vec<u8>> {
         }
         seen.insert(next.clone(), None);
         rest.push(Part::Resolved(next));
-        rest.extend(target.split(|byte| *byte == b'/').rev().map(|part| Part::Name(part.to_vec())));
+        rest.extend(
+            target
+                .split(|byte| *byte == b'/')
+                .rev()
+                .map(|part| Part::Name(part.to_vec())),
+        );
     }
     Ok(path)
 }

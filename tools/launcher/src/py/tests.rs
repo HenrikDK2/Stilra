@@ -27,7 +27,10 @@ fn split_helpers_match_posixpath() {
     assert_eq!(extension(b"/a.b/c"), b"");
     assert_eq!(join(b"a", &[b"b/", b"c"]), b"a/b/c");
     assert_eq!(join(b"a", &[b"/abs", b"c"]), b"/abs/c");
-    assert_eq!(relpath(b"/x/debug/build/y", b"/x").ok(), Some(b"debug/build/y".to_vec()));
+    assert_eq!(
+        relpath(b"/x/debug/build/y", b"/x").ok(),
+        Some(b"debug/build/y".to_vec())
+    );
     assert_eq!(relpath(b"/x", b"/x/a/b").ok(), Some(b"../..".to_vec()));
     assert_eq!(relpath(b"/x", b"/x").ok(), Some(b".".to_vec()));
 }
@@ -44,12 +47,18 @@ fn realpath_resolves_links_and_keeps_missing_tails() {
     let bytes = |path: &std::path::Path| path.as_os_str().as_encoded_bytes().to_vec();
     let resolved = realpath(&bytes(&link.join("../missing/x"))).unwrap_or_default();
     assert_eq!(resolved, bytes(&canonical.join("real/missing/x")));
-    assert_eq!(realpath(&bytes(&base.join("loop"))).unwrap_or_default(), bytes(&canonical.join("loop")));
+    assert_eq!(
+        realpath(&bytes(&base.join("loop"))).unwrap_or_default(),
+        bytes(&canonical.join("loop"))
+    );
     let _ignored = std::fs::remove_dir_all(&base);
 }
 
 #[test]
 fn os_errors_read_like_python() {
     let error = std::io::Error::from_raw_os_error(2);
-    assert_eq!(os_error(&error, b"/x"), "[Errno 2] No such file or directory: '/x'");
+    assert_eq!(
+        os_error(&error, b"/x"),
+        "[Errno 2] No such file or directory: '/x'"
+    );
 }

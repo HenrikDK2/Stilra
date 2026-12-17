@@ -46,7 +46,11 @@ pub fn entry_at(directory: &File, name: &[u8]) -> io::Result<File> {
     let name = c_path(name)?;
     // SAFETY: the descriptor is open for this call and `name` is NUL-terminated.
     let descriptor = unsafe {
-        openat(directory.as_raw_fd(), name.as_ptr(), O_PATH | O_NOFOLLOW | O_CLOEXEC)
+        openat(
+            directory.as_raw_fd(),
+            name.as_ptr(),
+            O_PATH | O_NOFOLLOW | O_CLOEXEC,
+        )
     };
     if descriptor < 0 {
         return Err(io::Error::last_os_error());

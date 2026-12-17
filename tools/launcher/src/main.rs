@@ -51,11 +51,18 @@ pub fn os_error(error: &io::Error, path: &[u8]) -> Error {
 
 /// `value[key]`, failing like a Python `KeyError`.
 pub fn field<'a>(value: &'a json::Json, key: &str) -> Result<&'a json::Json, Error> {
-    value.get(key).ok_or_else(|| Error::Fail(format!("'{key}'")))
+    value
+        .get(key)
+        .ok_or_else(|| Error::Fail(format!("'{key}'")))
 }
 
 fn main() {
-    let code = match cache::main(std::env::args_os().skip(1).map(|arg| arg.into_encoded_bytes()).collect()) {
+    let code = match cache::main(
+        std::env::args_os()
+            .skip(1)
+            .map(|arg| arg.into_encoded_bytes())
+            .collect(),
+    ) {
         Ok(never) => match never {},
         Err(Error::Fail(message)) => {
             eprintln!("launcher: {message}");

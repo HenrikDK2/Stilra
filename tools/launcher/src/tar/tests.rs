@@ -32,7 +32,13 @@ fn reads_files_directories_prefixes_and_long_names() {
     entry(&mut archive, b"pkg/", b'5', b"", b"");
     entry(&mut archive, b"a.rs", b'0', b"fn main() {}\n", b"pkg/src");
     let long = [b"pkg/".to_vec(), vec![b'n'; 150]].concat();
-    entry(&mut archive, b"././@LongLink", b'L', &[&long[..], b"\0"].concat(), b"");
+    entry(
+        &mut archive,
+        b"././@LongLink",
+        b'L',
+        &[&long[..], b"\0"].concat(),
+        b"",
+    );
     entry(&mut archive, b"short", 0, b"x", b"");
     entry(&mut archive, b"pkg/link", b'2', b"", b"");
     let archive = finish(archive);

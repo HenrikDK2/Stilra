@@ -61,7 +61,9 @@ pub fn normpath(value: &[u8]) -> Vec<u8> {
 }
 
 pub fn cwd() -> io::Result<Vec<u8>> {
-    Ok(std::env::current_dir()?.into_os_string().into_encoded_bytes())
+    Ok(std::env::current_dir()?
+        .into_os_string()
+        .into_encoded_bytes())
 }
 
 /// `os.path.abspath`.
@@ -73,14 +75,20 @@ pub fn abspath(value: &[u8]) -> io::Result<Vec<u8>> {
 }
 
 fn split_at(value: &[u8]) -> usize {
-    value.iter().rposition(|byte| *byte == b'/').map_or(0, |index| index + 1)
+    value
+        .iter()
+        .rposition(|byte| *byte == b'/')
+        .map_or(0, |index| index + 1)
 }
 
 /// `os.path.dirname`.
 pub fn dirname(value: &[u8]) -> Vec<u8> {
     let head = &value[..split_at(value)];
     if !head.is_empty() && head.iter().any(|byte| *byte != b'/') {
-        let end = head.iter().rposition(|byte| *byte != b'/').map_or(0, |index| index + 1);
+        let end = head
+            .iter()
+            .rposition(|byte| *byte != b'/')
+            .map_or(0, |index| index + 1);
         return head[..end].to_vec();
     }
     head.to_vec()
@@ -106,10 +114,18 @@ pub fn relparts(target: &[u8], start: &[u8]) -> io::Result<Vec<Vec<u8>>> {
     let target = abspath(target)?;
     let start = abspath(start)?;
     let split = |value: &[u8]| -> Vec<Vec<u8>> {
-        value.split(|byte| *byte == b'/').filter(|part| !part.is_empty()).map(<[u8]>::to_vec).collect()
+        value
+            .split(|byte| *byte == b'/')
+            .filter(|part| !part.is_empty())
+            .map(<[u8]>::to_vec)
+            .collect()
     };
     let (target, start) = (split(&target), split(&start));
-    let common = target.iter().zip(&start).take_while(|(a, b)| a == b).count();
+    let common = target
+        .iter()
+        .zip(&start)
+        .take_while(|(a, b)| a == b)
+        .count();
     let mut out = vec![b"..".to_vec(); start.len() - common];
     out.extend(target[common..].iter().cloned());
     if out.is_empty() {
@@ -140,7 +156,9 @@ pub fn isdir(value: &[u8]) -> bool {
 }
 
 pub fn readlink(value: &[u8]) -> io::Result<Vec<u8>> {
-    Ok(std::fs::read_link(path(value))?.into_os_string().into_encoded_bytes())
+    Ok(std::fs::read_link(path(value))?
+        .into_os_string()
+        .into_encoded_bytes())
 }
 
 /// `os.listdir` names in Python `sorted()` order.
@@ -158,7 +176,10 @@ pub fn os_error(error: &io::Error, value: &[u8]) -> String {
     let text = error.to_string();
     let message = text.split(" (os error").next().unwrap_or(&text);
     match error.raw_os_error() {
-        Some(code) => format!("[Errno {code}] {message}: '{}'", String::from_utf8_lossy(value)),
+        Some(code) => format!(
+            "[Errno {code}] {message}: '{}'",
+            String::from_utf8_lossy(value)
+        ),
         None => format!("{message}: '{}'", String::from_utf8_lossy(value)),
     }
 }

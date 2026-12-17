@@ -181,7 +181,7 @@ fn trigger_coverage() {
     assert!(ignored.iter().all(|i| i.ends_with(".md")), "{ignored:?}");
     assert!(CASES.contains(&"files_frost"));
     assert!(workflow.contains("tools/scripts/dev/stilra-dev de-smoke"));
-    assert!(workflow.contains("python3 nix/tests/package_scope.py"));
+    assert!(workflow.contains("-p stilra-dev -- package-scope"));
     let unique: std::collections::BTreeSet<_> = CASES.iter().collect();
     assert_eq!(CASES.len(), unique.len());
 }

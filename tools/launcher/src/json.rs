@@ -33,7 +33,10 @@ impl PartialEq for Json {
 }
 
 fn lookup<'a>(fields: &'a [(Vec<u8>, Json)], key: &[u8]) -> Option<&'a Json> {
-    fields.iter().find(|(name, _)| name == key).map(|(_, value)| value)
+    fields
+        .iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value)
 }
 
 impl Json {

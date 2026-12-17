@@ -11,7 +11,11 @@ use std::os::unix::fs::OpenOptionsExt;
 type Record = (Vec<u8>, Vec<u8>, Json);
 
 fn ensure(condition: bool) -> Result<(), Error> {
-    if condition { Ok(()) } else { Err(Error::Unsafe) }
+    if condition {
+        Ok(())
+    } else {
+        Err(Error::Unsafe)
+    }
 }
 
 fn identify(path: &[u8]) -> Result<Json, Error> {
@@ -23,8 +27,14 @@ fn realpath(path: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 fn is_regex(state: &Json, item: &Json) -> bool {
-    let registry = state.get("registry").and_then(Json::as_arr).unwrap_or_default();
-    let manifest = item.get("manifest_path").and_then(Json::as_bytes).unwrap_or_default();
+    let registry = state
+        .get("registry")
+        .and_then(Json::as_arr)
+        .unwrap_or_default();
+    let manifest = item
+        .get("manifest_path")
+        .and_then(Json::as_bytes)
+        .unwrap_or_default();
     item.get("target").and_then(|target| target.get("name")) == Some(&Json::str("regex_lite"))
         && registry.contains(&Json::Str(py::dirname(manifest)))
 }
@@ -41,27 +51,40 @@ fn record(path: &[u8], build: &[u8]) -> Result<Record, Error> {
             && py::basename(&resolved) == expected_name(&parts[3]),
     )?;
     let value = identify(path)?;
-    let mode = value.as_arr().and_then(|stat| stat.get(2)).and_then(|mode| match mode {
-        Json::Int(mode) => Some(*mode),
-        _ => None,
-    });
+    let mode = value
+        .as_arr()
+        .and_then(|stat| stat.get(2))
+        .and_then(|mode| match mode {
+            Json::Int(mode) => Some(*mode),
+            _ => None,
+        });
     ensure(mode.is_some_and(|mode| mode & 0o170_000 == 0o100_000))?;
     Ok((path.to_vec(), resolved, value))
 }
 
 /// The two reused regex-lite outputs, their one parent and its identity.
-fn library(state: &Json, units: &[Json], build: &[u8]) -> Result<(Vec<Record>, Vec<u8>, Json), Error> {
-    let version = state.get("compiler").and_then(|compiler| compiler.get("version"));
+fn library(
+    state: &Json,
+    units: &[Json],
+    build: &[u8],
+) -> Result<(Vec<Record>, Vec<u8>, Json), Error> {
+    let version = state
+        .get("compiler")
+        .and_then(|compiler| compiler.get("version"));
     ensure(version == Some(&Json::str(crate::graph::PIN)))?;
     let selected: Vec<&Json> = units.iter().filter(|item| is_regex(state, item)).collect();
     ensure(selected.len() == 1)?;
     let item = selected[0];
     let paths = field(item, "filenames")?.as_arr().unwrap_or_default();
-    let mut extensions: Vec<&[u8]> =
-        paths.iter().map(|path| py::extension(path.as_bytes().unwrap_or_default())).collect();
+    let mut extensions: Vec<&[u8]> = paths
+        .iter()
+        .map(|path| py::extension(path.as_bytes().unwrap_or_default()))
+        .collect();
     extensions.sort();
     // Cargo 1.100.1 omits this JSON field and disables incremental for registry sources.
-    let incremental = field(item, "profile")?.get("incremental").unwrap_or(&Json::Bool(false));
+    let incremental = field(item, "profile")?
+        .get("incremental")
+        .unwrap_or(&Json::Bool(false));
     ensure(
         field(field(item, "target")?, "kind")? == &Json::strs(["lib"])
             && *incremental == Json::Bool(false)
@@ -72,7 +95,10 @@ fn library(state: &Json, units: &[Json], build: &[u8]) -> Result<(Vec<Record>, V
     for path in paths {
         records.push(record(path.as_bytes().unwrap_or_default(), build)?);
     }
-    let mut parents: Vec<Vec<u8>> = records.iter().map(|record| py::dirname(&record.1)).collect();
+    let mut parents: Vec<Vec<u8>> = records
+        .iter()
+        .map(|record| py::dirname(&record.1))
+        .collect();
     parents.dedup();
     ensure(parents.len() == 1)?;
     let parent = parents.remove(0);
@@ -81,14 +107,22 @@ fn library(state: &Json, units: &[Json], build: &[u8]) -> Result<(Vec<Record>, V
 }
 
 fn resolved(directories: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, Error> {
-    let mut paths = directories.iter().map(|path| realpath(path)).collect::<Result<Vec<_>, _>>()?;
+    let mut paths = directories
+        .iter()
+        .map(|path| realpath(path))
+        .collect::<Result<Vec<_>, _>>()?;
     crate::json::py_sort(&mut paths);
     paths.dedup();
     Ok(paths)
 }
 
 /// Remove the reused regex-lite `.rlib`/`.rmeta` only when every identity is proven.
-pub fn invalidate(state: &Json, units: &[Json], directories: &[Vec<u8>], locked: &[Vec<u8>]) -> Result<(), Error> {
+pub fn invalidate(
+    state: &Json,
+    units: &[Json],
+    directories: &[Vec<u8>],
+    locked: &[Vec<u8>],
+) -> Result<(), Error> {
     let target = realpath(&directories[0])?;
     let build = realpath(&directories[1])?;
     ensure(resolved(directories)? == locked)?;
@@ -109,15 +143,26 @@ pub fn invalidate(state: &Json, units: &[Json], directories: &[Vec<u8>], locked:
         ensure(identify(path)? == Json::Arr(stat_identity(&held)))?;
     }
     let mut options = OpenOptions::new();
-    options.read(true).custom_flags(crate::sys::O_DIRECTORY | crate::sys::O_NOFOLLOW);
-    let descriptor = options.open(py::path(&parent)).map_err(|error| os_error(&error, &parent))?;
-    let held = descriptor.metadata().map_err(|error| os_error(&error, &parent))?;
+    options
+        .read(true)
+        .custom_flags(crate::sys::O_DIRECTORY | crate::sys::O_NOFOLLOW);
+    let descriptor = options
+        .open(py::path(&parent))
+        .map_err(|error| os_error(&error, &parent))?;
+    let held = descriptor
+        .metadata()
+        .map_err(|error| os_error(&error, &parent))?;
     ensure(Json::Arr(stat_identity(&held)) == parent_identity)?;
     for (path, resolved, value) in &records {
         let name = py::basename(resolved);
-        let entry = crate::sys::entry_at(&descriptor, name).map_err(|error| os_error(&error, name))?;
+        let entry =
+            crate::sys::entry_at(&descriptor, name).map_err(|error| os_error(&error, name))?;
         let entry = entry.metadata().map_err(|error| os_error(&error, name))?;
-        ensure(realpath(path)? == *resolved && identify(path)? == *value && Json::Arr(stat_identity(&entry)) == *value)?;
+        ensure(
+            realpath(path)? == *resolved
+                && identify(path)? == *value
+                && Json::Arr(stat_identity(&entry)) == *value,
+        )?;
     }
     for (_, resolved, _) in &records {
         let name = py::basename(resolved);

@@ -143,7 +143,7 @@ pub fn references(report: &mut Json) -> Result<()> {
         })
         .map(|name| format!("/nix/store/{name}"))
         .collect();
-    targets.sort();
+    targets.sort_unstable();
     let started = Instant::now();
     let mut records = Vec::new();
     let mut remaining_bytes = REFERENCE_BYTES;
