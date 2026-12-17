@@ -148,7 +148,7 @@ jobs:
             exit 0
           fi
           # shellcheck disable=SC2086
-          cargo nextest run --locked $packages --lib --bins --no-tests=pass
+          cargo nextest run --locked $packages -E 'not binary(~journey_)' --no-tests=pass
 
   # The one verdict the lead reads: green means every fast check passed for this dev sha.
   fast:
