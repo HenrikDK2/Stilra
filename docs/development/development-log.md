@@ -23,7 +23,7 @@ disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
 ## Maintenance
 
-Launchers cache stilra-score; CI drops stress.
+Launchers cache stilra-score; stress caches baselines.
 
 Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
 
@@ -41,9 +41,9 @@ ZeroTier clips blur, sleeps closed.
 
 Apps share clipboard readiness, seat setup, key symbols, menu sizing, config traversal, rtnetlink, base64.
 
-Smoke tests use compiled catalogs. Fakes replace syncobj, flips. Nix checks components against Cargo metadata.
+Smoke tests use compiled catalogs. Fakes replace syncobj, flips. Nix checks components with Cargo.
 
-Previews preserve manual logs.
+Previews keep logs.
 
 WM row history tracks generations, retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 

@@ -13,7 +13,9 @@ mod dbus;
 mod desktop;
 mod evidence;
 mod firefox;
+mod fixtures;
 mod hidden;
+mod input;
 pub(crate) mod instructions;
 mod journey;
 mod memory;
@@ -31,7 +33,7 @@ pub mod startup;
 mod tests;
 mod workload;
 
-use crate::client::{Pipes, Proc};
+use crate::client::Pipes;
 use crate::collector::Collector;
 use crate::common::{Result, finish};
 use crate::session::Session;
@@ -42,105 +44,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use input::Input;
 #[cfg(test)]
 use options::parse_on;
 use options::{Mode, Options, parse};
-
-/// Keyboard stream and pointer injector, with the timed pointer roundtrips.
-struct Input {
-    keys: Proc,
-    pointer: Proc,
-    size: (i32, i32),
-    at: (i32, i32),
-    lags: Vec<f64>,
-    sent: Vec<u64>,
-    memory: Option<memory::Context>,
-    /// Processes besides the compositor whose use each phase reports.
-    peers: peers::Peers,
-}
-
-impl Input {
-    fn start(session: &mut Session, bin: &Path, size: &str, scale: f64) -> Result<Self> {
-        let (w, h) = size.split_once('x').ok_or("--size takes WxH")?;
-        let parse = |v: &str| v.parse::<f64>().map_err(|e| e.to_string());
-        // The pointer works in logical output pixels.
-        let size = ((parse(w)? / scale) as i32, (parse(h)? / scale) as i32);
-        let tool = bin.join("wm-bench");
-        let piped = Pipes {
-            stdin: true,
-            stdout: true,
-            stderr: false,
-        };
-
-        let mut keys = session.spawn(&tool, &["stream"], &[], piped)?;
-        keys.wait_stdout("ready")?;
-        let extent = vec![("WM_BENCH_SIZE".to_owned(), format!("{}x{}", size.0, size.1))];
-        let mut pointer = session.spawn(&tool, &["pointer"], &extent, piped)?;
-        pointer.wait_stdout("ready")?;
-
-        Ok(Self {
-            keys,
-            pointer,
-            size,
-            at: (size.0 / 2, size.1 / 2),
-            lags: Vec::new(),
-            sent: Vec::new(),
-            memory: None,
-            peers: Vec::new(),
-        })
-    }
-
-    /// Move the pointer and time the compositor's roundtrip.
-    fn point(&mut self, x: i32, y: i32) -> Result<()> {
-        let started = Instant::now();
-        self.motion(x, y)?;
-        self.lags.push(started.elapsed().as_secs_f64() * 1000.0);
-        Ok(())
-    }
-
-    fn motion(&mut self, x: i32, y: i32) -> Result<u64> {
-        self.at = (x.clamp(0, self.size.0 - 1), y.clamp(0, self.size.1 - 1));
-        self.command(&format!("move {} {}", self.at.0, self.at.1))
-    }
-
-    /// The pointer stream acknowledges only after a compositor roundtrip.
-    fn command(&mut self, command: &str) -> Result<u64> {
-        self.pointer.send(&format!("{command}\n"))?;
-        self.pointer
-            .wait_stdout("")?
-            .trim()
-            .parse::<u64>()
-            .map_err(|e| format!("pointer acknowledgement: {e}"))
-    }
-
-    /// Drain the stream even outside the trials so long runs cannot fill its pipe.
-    fn tap(&mut self, combo: &str, interval_ms: u64) -> Result<()> {
-        self.keys.send(&format!("{combo}\n"))?;
-        let stamp = self.keys.wait_stdout("")?;
-        self.sent.push(
-            stamp
-                .trim()
-                .parse()
-                .map_err(|e| format!("keyboard timestamp: {e}"))?,
-        );
-        std::thread::sleep(Duration::from_millis(interval_ms));
-        Ok(())
-    }
-
-    /// Press `combo`, let it act, then probe the loop with a one-pixel nudge.
-    fn key(&mut self, combo: &str, settle_ms: u64) -> Result<()> {
-        self.tap(combo, settle_ms)?;
-        let (x, y) = self.at;
-
-        self.point(x + 1, y)
-    }
-
-    fn drag(&mut self, x: i32, y: i32) -> Result<()> {
-        self.command(&format!("drag left {x} {y}"))?;
-        self.point(x + self.size.0 / 8, y + self.size.1 / 8)?;
-        self.command("button left up").map(|_| ())
-    }
-}
 
 fn trials(pid: u32, input: &mut Input, workspaces: usize, phases: &mut Vec<Phase>) -> Result<()> {
     phases.push(measure("control", pid, input, |_| {
@@ -231,6 +138,20 @@ fn body(args: &[String]) -> Result<Duration> {
     Ok(elapsed)
 }
 
+/// The phases without input, each recorded as a timer for the fixtures.
+fn idle(pid: u32, input: &mut Input, rounds: usize, phases: &mut Vec<Phase>) -> Result<()> {
+    for (name, ms) in workload::no_input(rounds) {
+        if let Some(recorder) = &mut input.fixtures {
+            recorder.sleep(name, ms);
+        }
+        phases.push(measure(name, pid, input, |_| {
+            std::thread::sleep(Duration::from_millis(ms));
+            Ok(())
+        })?);
+    }
+    Ok(())
+}
+
 fn mixed(options: &Options) -> Result<Duration> {
     let scale: f64 = options.scale.parse().map_err(|e| format!("--scale: {e}"))?;
     let mut config = format!("output {{\n scale = {}\n}}\n", options.scale);
@@ -264,11 +185,10 @@ fn mixed(options: &Options) -> Result<Duration> {
     let cli = Some(bin.join("stilra-profile"));
     let mut collector = Collector::start(&session, &[], options.perf, cli)?.without_archive();
     input.memory = Some(memory::Context::new(pid, &session.path, &collector.folder));
+    input.fixtures = options.fixtures.as_deref().map(fixtures::Recorder::new);
     let counters = instructions::start(&options.out, pid, &input.peers);
-    let capture = Instant::now();
-    let mut missing = 0;
-    let workspaces = options.workspaces;
-    let mut phases = Vec::new();
+    let (capture, workspaces) = (Instant::now(), options.workspaces);
+    let (mut missing, mut phases) = (0, Vec::new());
 
     phases.push(measure("spawn", pid, &mut input, |input| {
         let mut shown = 0;
@@ -283,6 +203,9 @@ fn mixed(options: &Options) -> Result<Duration> {
             }
 
             let client = launcher.launch(&mut session, *kind)?;
+            if let Some(recorder) = &mut input.fixtures {
+                recorder.commit(index, *kind);
+            }
             shell::pace(panel.as_mut(), client, *kind);
             input.point(input.at.0, input.at.1)?;
         }
@@ -323,18 +246,16 @@ fn mixed(options: &Options) -> Result<Duration> {
         services.quiet_notifications();
     }
 
-    for (name, ms) in workload::no_input(options.rounds) {
-        phases.push(measure(name, pid, &mut input, |_| {
-            std::thread::sleep(Duration::from_millis(ms));
-            Ok(())
-        })?);
-    }
+    idle(pid, &mut input, options.rounds, &mut phases)?;
 
     let workload = capture.elapsed();
     if let Some(counters) = counters {
         counters.stop(&options.out)?;
     }
     collector.stop()?;
+    if let Some(recorder) = input.fixtures.take() {
+        recorder.finish(launcher.folder(), options.workloads.panel_services)?;
+    }
     report(
         &collector.folder,
         &options.out,

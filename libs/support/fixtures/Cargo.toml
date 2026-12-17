@@ -1,0 +1,12 @@
+[package]
+name = "stilra-fixtures"
+version.workspace = true
+edition.workspace = true
+description = "Replayable synthetic bench inputs recorded by `bench-stress --fixtures DIR`, and the loader crate benches use."
+
+# std only: benches and the stress tool both link it.
+[lints]
+workspace = true
+
+[lib]
+doctest = false

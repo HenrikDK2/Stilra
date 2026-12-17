@@ -8,7 +8,7 @@ mod tests;
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
     "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] [--no-probes] [--no-fit] [--quick] [--only NAME] [--opt MASK] ",
-    "[--desktop-only | --focus-only | --hidden-workspace | --journey NAME | --smoke] [--render-node /dev/dri/renderD128] [--out DIR]"
+    "[--desktop-only | --focus-only | --hidden-workspace | --journey NAME | --smoke] [--render-node /dev/dri/renderD128] [--fixtures DIR] [--out DIR]"
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +39,8 @@ pub(super) struct Options {
     /// The line saying the mix was scaled to the host, when it was.
     pub(super) sizing: Option<String>,
     pub(super) out: PathBuf,
+    /// Where a mixed run records bench fixtures (`stilra-fixtures`), when asked.
+    pub(super) fixtures: Option<PathBuf>,
 }
 
 /// Opt-in service workloads, all off by default.
@@ -97,6 +99,7 @@ pub(super) fn parse_on(args: &[String], host: Option<Host>) -> Result<Options> {
         opt: None,
         sizing: None,
         out: PathBuf::from(".target/stress"),
+        fixtures: None,
     };
     let expanded = expand(&args[1..])?;
     let mut rest = expanded.iter();
@@ -195,6 +198,7 @@ fn apply_value(
         "--scale" => options.scale = value.to_owned(),
         "--opt" => options.opt = Some(value.to_owned()),
         "--out" => options.out = PathBuf::from(value),
+        "--fixtures" => options.fixtures = Some(PathBuf::from(value)),
         "--render-node" => options.render_node = Some(PathBuf::from(value)),
         "--journey" => {
             let named = Journey::parse(value)
@@ -229,6 +233,9 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
         if !valid {
             return Err("--render-node requires an absolute /dev/dri/renderD<number> path".into());
         }
+    }
+    if options.fixtures.is_some() && options.mode != Mode::Mixed {
+        return Err("--fixtures requires the mixed desktop run".into());
     }
     if let Some(flag) = options.workloads.first() {
         if options.mode != Mode::Mixed {

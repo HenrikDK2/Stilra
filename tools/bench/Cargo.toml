@@ -9,6 +9,8 @@ description = "Repository benchmark tool: desktop stress runs, crate benchmark c
 stilra-tool-common = { path = "../common" }
 # Reviewed edge (TOOL_EDGES): the weights come from the one score module, a std-only leaf.
 stilra-score = { path = "../../libs/support/score" }
+# Reviewed edge (TOOL_EDGES): stress writes the fixture format that crate benches load.
+stilra-fixtures = { workspace = true }
 
 [dev-dependencies]
 stilra-tool-common = { path = "../common", features = ["testing"] }

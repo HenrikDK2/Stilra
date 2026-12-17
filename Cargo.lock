@@ -616,6 +616,7 @@ dependencies = [
 name = "stilra-bench"
 version = "0.1.0"
 dependencies = [
+ "stilra-fixtures",
  "stilra-score",
  "stilra-tool-common",
 ]
@@ -738,6 +739,10 @@ dependencies = [
  "stilra-udisks",
  "stilra-ui",
 ]
+
+[[package]]
+name = "stilra-fixtures"
+version = "0.1.0"
 
 [[package]]
 name = "stilra-font"

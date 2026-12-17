@@ -52,53 +52,101 @@ fn battery(step: u64) -> Vec<String> {
     ]
 }
 
+/// One driver call: the bus, destination, object path, member and arguments.
+pub(in crate::stress) struct Update {
+    pub system: bool,
+    pub destination: &'static str,
+    pub path: &'static str,
+    pub member: String,
+    pub args: Vec<String>,
+}
+
+/// The calls due at `tick` (one per `TICK`, starting at 1), in send order.
+pub(in crate::stress) fn due(tick: u64) -> Vec<Update> {
+    let nm = "org.freedesktop.NetworkManager";
+    let (object, transport) = ("/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player");
+    let player = "org.mpris.MediaPlayer2.PanelFixture";
+    let mut calls = Vec::new();
+
+    if tick.is_multiple_of(SCAN) {
+        calls.push(Update {
+            system: true,
+            destination: nm,
+            path: "/org/freedesktop/NetworkManager",
+            member: format!("{nm}.StrengthNoise"),
+            args: Vec::new(),
+        });
+    }
+    if tick.is_multiple_of(BATTERY) {
+        calls.push(Update {
+            system: true,
+            destination: "org.freedesktop.UPower",
+            path: "/org/freedesktop/UPower",
+            member: "org.stilra.Fixture.Power.Update".into(),
+            args: battery(tick / BATTERY),
+        });
+    }
+    for (every, name) in [(TRACK, "Next"), (PAUSE, "PlayPause")] {
+        if tick.is_multiple_of(every) {
+            calls.push(Update {
+                system: false,
+                destination: player,
+                path: object,
+                member: format!("{transport}.{name}"),
+                args: Vec::new(),
+            });
+        }
+    }
+
+    calls
+}
+
+/// Milliseconds between driver ticks.
+pub(in crate::stress) fn tick_ms() -> u64 {
+    TICK.as_millis() as u64
+}
+
 pub(super) fn spawn(stop: Arc<AtomicBool>, system: &str, session: &str) -> JoinHandle<()> {
-    let system = Bus {
-        system: true,
-        address: system.to_owned(),
-    };
-    let session = Bus {
-        system: false,
-        address: session.to_owned(),
-    };
+    let buses = [
+        Bus {
+            system: true,
+            address: system.to_owned(),
+        },
+        Bus {
+            system: false,
+            address: session.to_owned(),
+        },
+    ];
     std::thread::spawn(move || {
-        let nm = "org.freedesktop.NetworkManager";
-        let player = "org.mpris.MediaPlayer2.PanelFixture";
-        let (object, transport) = ("/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player");
         let mut tick = 1;
 
         while !stop.load(Ordering::Relaxed) {
             std::thread::sleep(TICK);
 
-            if tick % SCAN == 0 {
-                system.call(
-                    nm,
-                    "/org/freedesktop/NetworkManager",
-                    &format!("{nm}.StrengthNoise"),
-                    &[],
-                );
-            }
-
-            if tick % BATTERY == 0 {
-                let member = "org.stilra.Fixture.Power.Update";
-                let args = battery(tick / BATTERY);
-                system.call(
-                    "org.freedesktop.UPower",
-                    "/org/freedesktop/UPower",
-                    member,
-                    &args,
-                );
-            }
-
-            if tick % TRACK == 0 {
-                session.call(player, object, &format!("{transport}.Next"), &[]);
-            }
-
-            if tick % PAUSE == 0 {
-                session.call(player, object, &format!("{transport}.PlayPause"), &[]);
+            for call in due(tick) {
+                let bus = &buses[usize::from(!call.system)];
+                bus.call(call.destination, call.path, &call.member, &call.args);
             }
 
             tick += 1;
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calls_fall_on_their_ticks() {
+        let members = |tick| -> Vec<String> { due(tick).into_iter().map(|c| c.member).collect() };
+        assert!(members(1).is_empty());
+        assert_eq!(members(SCAN).len(), 1);
+        assert_eq!(members(BATTERY), ["org.stilra.Fixture.Power.Update"]);
+        assert_eq!(due(BATTERY)[0].args.len(), 5);
+        // Tick 12 is also a scan tick, so the track change comes last.
+        assert!(members(TRACK).last().unwrap().ends_with(".Next"));
+        // Tick 60 is a multiple of scan, battery, track and pause: all four, bus order fixed.
+        assert_eq!(members(60).len(), 4);
+    }
 }

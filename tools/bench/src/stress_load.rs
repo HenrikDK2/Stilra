@@ -97,6 +97,11 @@ pub struct Launcher {
 }
 
 impl Launcher {
+    /// The directory tree the file manager lists.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     pub fn new(session: &Session, bin: &Path) -> Result<Self> {
         let page = session.join("stress.html");
         fs::write(&page, PAGE).map_err(|e| e.to_string())?;
@@ -197,9 +202,39 @@ impl Launcher {
     }
 }
 
+const SIZES: [&str; 4] = ["1600x1000", "1200x900", "2000x1200", "900x700"];
+
+/// What a client commits, for fixture recording: client, `WxH` (`auto` for real apps),
+/// buffer scale, content and whether it has a shadow. Every first commit damages the whole buffer.
+pub fn commit_shape(kind: Kind) -> [String; 5] {
+    let (client, size, scale, content, shadow) = match kind {
+        Kind::Firefox => ("firefox", "auto", 1, "page", false),
+        Kind::Files => ("files", "auto", 1, "list", false),
+        Kind::Terminal => ("foot", "auto", 1, "terminal", false),
+        Kind::Filler(i) => (
+            "filler",
+            SIZES[i % SIZES.len()],
+            2,
+            if i.is_multiple_of(4) {
+                "video"
+            } else {
+                "terminal"
+            },
+            i % 2 == 1,
+        ),
+    };
+    [
+        client,
+        size,
+        &scale.to_string(),
+        content,
+        &u8::from(shadow).to_string(),
+    ]
+    .map(str::to_owned)
+}
+
 /// `wm-bench surface` filler `index`: sizes vary, scale-2 buffers on the fractional output.
 fn filler(bin: &Path, index: usize) -> (PathBuf, Vec<String>, Vec<(String, String)>) {
-    const SIZES: [&str; 4] = ["1600x1000", "1200x900", "2000x1200", "900x700"];
     let animate = index.is_multiple_of(4);
     let mut env = vec![
         ("WM_BENCH_SIZE", SIZES[index % SIZES.len()]),
