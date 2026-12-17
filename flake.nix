@@ -144,6 +144,9 @@
       # shards on parallel runners first and imports their outputs (stamped output and debug
       # output, so the stamp derivation is complete) before the driver build, which then only
       # assembles the VM. The shards together are exactly the components the session VM installs.
+      # The checks CI builds in the `nixchecks` job (nix-fast-build); the session and shard
+      # checks are built by their own jobs.
+      ciChecks.${system} = { inherit (self.checks.${system}) config files-archiver greeter-module; };
       checks.${system} = let
         shard = names: pkgs.linkFarm "vmtest-components" (nixpkgs.lib.concatMap (name: [
           { inherit name; path = testPackages.${name}; }

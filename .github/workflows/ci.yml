@@ -881,14 +881,16 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
-      - name: Evaluate the locked flake
-        shell: bash tools/scripts/dev/run --tee ci-evaluate-locked-flake -- bash --noprofile --norc -euo pipefail {0}
-        run: nix flake check --no-build --no-write-lock-file
-      - name: Build locked package and module checks
+      # nix-fast-build evaluates and builds in parallel and skips outputs a substituter already
+      # has; the full-flake evaluation overlaps the build instead of running before it.
+      - name: Evaluate the locked flake and build its package and module checks
         shell: bash tools/scripts/dev/run --tee ci-build-locked-package-and-module-checks -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          nix build --no-link --no-write-lock-file --print-build-logs \
-            .#checks.x86_64-linux.{config,files-archiver,greeter-module}
+          nix flake check --no-build --no-write-lock-file &
+          eval_pid=$!
+          nix run --no-write-lock-file --inputs-from . nixpkgs#nix-fast-build -- \
+            --no-nom --skip-cached --no-link --flake .#ciChecks.x86_64-linux
+          wait "$eval_pid"
       - name: Check advisories
         shell: bash tools/scripts/dev/run --tee ci-check-advisories -- bash --noprofile --norc -euo pipefail {0}
         run: nix develop .#ci --no-write-lock-file -c "$STILRA_DEV_BIN" check-advisories
