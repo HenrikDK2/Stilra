@@ -11,6 +11,7 @@ use std::process::Command;
 
 const SAMPLES: usize = 10;
 /// Which crate each tool compiles in, and the source paths whose change rebuilds it.
+const HOT_CRATE: (&str, &[&str]) = ("stilra-hot", &["tools/hot", "tools/common"]);
 const DEV_CRATE: (&str, &[&str]) = ("stilra-dev", &["tools/dev", "tools/common", "Cargo.lock"]);
 const LAUNCHER_CRATE: (&str, &[&str]) = (
     "stilra-launcher",
@@ -62,9 +63,13 @@ fn latencies() -> [Result<f64, String>; 6] {
     ]
 }
 
-/// Cold build of stilra-dev: `cargo clean -p`, then `cargo build -p`, through a copy of the
+/// Cold build of a tool crate: `cargo clean -p`, then `cargo build -p`, through a copy of the
 /// running binary so the dev wrapper does not rebuild it behind the timer.
 fn cold_dev() -> Result<f64, String> {
+    cold_crate("stilra-dev")
+}
+
+fn cold_crate(package: &str) -> Result<f64, String> {
     let copy = repo::root().join(".target/speed/stilra-dev-run");
     let io = |e: std::io::Error| format!("{}: {e}", copy.display());
 
@@ -77,9 +82,9 @@ fn cold_dev() -> Result<f64, String> {
         time_ok(&mut command)
     };
 
-    run(&["cargo", "clean", "-p", "stilra-dev"])?;
+    run(&["cargo", "clean", "-p", package])?;
 
-    run(&["cargo", "build", "--locked", "--quiet", "-p", "stilra-dev"])
+    run(&["cargo", "build", "--locked", "--quiet", "-p", package])
 }
 
 /// Cold build of the launcher: the plain rustc line of tools/scripts/dev/lib/launcher.
@@ -120,15 +125,19 @@ pub fn measure() -> Vec<Row> {
         format!("calls avg of {sessions} transcripts")
     };
     let latencies = latencies();
-    let groups = [DEV_CRATE, LAUNCHER_CRATE];
-    let compiles = [cold_dev(), cold_launcher()];
+    let groups = [HOT_CRATE, DEV_CRATE, LAUNCHER_CRATE];
+    let compiles = [cold_crate("stilra-hot"), cold_dev(), cold_launcher()];
     let chances = groups.map(|(_, paths)| calls::built_probability(paths));
     let mut rows = Vec::new();
     let mut total = 0.0;
-    let mut counted = [false; 2];
+    let mut counted = [false; 3];
 
     for (i, (tool, latency)) in TOOLS.iter().zip(&latencies).enumerate() {
-        let group = usize::from(*tool == "launcher");
+        let group = match *tool {
+            "hook" | "ctx" | "q" => 0,
+            "launcher" => 2,
+            _ => 1,
+        };
         let (name, _) = groups[group];
         let metric = format!("session {tool}");
 

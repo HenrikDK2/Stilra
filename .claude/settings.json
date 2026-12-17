@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR/tools/scripts/dev/stilra-dev\" hook-turn </dev/null"
+            "command": "\"$CLAUDE_PROJECT_DIR/tools/scripts/dev/hook\" hook-turn </dev/null"
           },
           {
             "type": "command",

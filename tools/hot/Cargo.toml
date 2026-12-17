@@ -1,0 +1,22 @@
+[package]
+name = "stilra-hot"
+version.workspace = true
+edition.workspace = true
+description = "Hot-path repository tools: agent hooks, code retrieval, read, section, layout and q."
+
+# Standalone and tiny: sources change rarely, so a session builds or downloads it once. Never depends on stilra-dev.
+[dependencies]
+stilra-tool-common = { path = "../common" }
+
+[dev-dependencies]
+stilra-tool-common = { path = "../common", features = ["testing"] }
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "stilra-hot"
+path = "src/main.rs"

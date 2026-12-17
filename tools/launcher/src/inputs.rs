@@ -7,7 +7,7 @@ use std::os::unix::fs::MetadataExt;
 
 pub const VERSION: i128 = 6;
 pub const REGEX: &str = "0.1.9";
-pub const TOOLS: [&str; 3] = ["dev", "bench", "launch"];
+pub const TOOLS: [&str; 4] = ["dev", "hot", "bench", "launch"];
 
 /// The process environment as the launcher validates it (`PWD` and `OLDPWD` rebased).
 #[derive(Clone, PartialEq)]

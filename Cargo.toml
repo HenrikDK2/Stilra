@@ -5,6 +5,7 @@ members = [
     "tools/bench",
     "tools/common",
     "tools/dev",
+    "tools/hot",
     "tools/launch",
     "tools/zerotier-import",
     "tools/vmtest",
@@ -138,6 +139,9 @@ opt-level = 2
 # call takes about 0.15 s at opt-level 2 (unoptimized 0.5 s; without the cache 2.0 s and 0.5 s).
 # Level 1 is 0.2 s; level 3 is no faster. Cold build of the crate: 9 s -> 26 s (level 2).
 [profile.dev.package.stilra-tool-common]
+opt-level = 2
+
+[profile.dev.package.stilra-hot]
 opt-level = 2
 
 [profile.dev.package.stilra-dev]

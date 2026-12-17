@@ -13,8 +13,8 @@
 //! snapshot rewritten, so edits and new files are seen immediately. Only the git co-change table
 //! is cached beyond that. Both caches are keyed on a schema version, not on the build.
 
-use super::args::Args;
 use super::{ctx_cmds, ctx_history, ctx_impact, ctx_index};
+use crate::common::args::Args;
 use crate::common::{Result, repo};
 use std::process::ExitCode;
 use std::time::Instant;

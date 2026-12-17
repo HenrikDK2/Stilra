@@ -1,9 +1,9 @@
 //! `check`: schedule the independent stages of the check gate (port of check-gate.py).
 
-use super::args::Args;
 use super::check_cache::{PassedSuites, test_artifacts};
 use super::gate_cache::lint_passed;
 use super::util::{allowed_cpus, format_cpu_list, parse_cpu_list, record_timing, uid};
+use crate::common::args::Args;
 use crate::common::{Result, cargo, finish, repo};
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;

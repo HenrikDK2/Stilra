@@ -119,8 +119,9 @@ libs/
     journey-boot/    test-only lib; bin journey-boot: real-session greeter/lock/terminal/notifications/profiler/Firefox/dmabuf, gate/ram
 tools/
   dev/               bin stilra-dev; depends only on stilra-tool-common
+  hot/               bin stilra-hot: agent hooks, ctx, read, section, layout, q; tiny, rarely changes
     src/checks/      check-* / lint / documentation links
-    src/ops/         read/section/layout/ctx, gate/verdict/test-crates/review
+    src/ops/         gate/verdict/test-crates/review
     src/tables/      `tables` command: checked-in keysym and filename-fold generators (just tables)
     tests/           tooling/launcher tests
   common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers

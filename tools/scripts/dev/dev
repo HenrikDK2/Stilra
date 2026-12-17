@@ -8,7 +8,8 @@
 set -euo pipefail
 root=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 bin=${STILRA_DEV_BIN:-$root/.target/debug/stilra-dev}
-if [[ ! -x $bin ]]; then
+mkdir -p "${bin%/*}" 2>/dev/null
+if [[ ! -x $bin ]] && ! "$root/tools/scripts/dev/lib/tool-fetch" dev "$root" "$bin"; then
   build=(cargo build -q --locked --manifest-path "$root/Cargo.toml" --target-dir "$root/.target" -p stilra-dev)
   if command -v cargo >/dev/null; then "${build[@]}" >&2
   elif command -v nix >/dev/null; then nix develop "$root" -c "${build[@]}" >&2

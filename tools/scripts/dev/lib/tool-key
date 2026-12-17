@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Content key of a host tool's source closure: tool-key TOOL (hot|dev) ROOT. Exit 1 when the closure has
+# uncommitted edits or git is unavailable (a local build is then the truth). CI and sessions share this key.
+set -euo pipefail
+tool=$1; root=$2
+case $tool in
+  hot) paths=(tools/hot tools/common) ;;
+  dev) paths=(tools/dev tools/common libs/platform/file-uri) ;;
+  *) exit 1 ;;
+esac
+paths+=(.cargo/config.toml nix/rust-toolchain.toml)
+cd "$root"
+[[ -z $(git status --porcelain --untracked-files=normal -- "${paths[@]}" 2>/dev/null) ]] || exit 1
+tree=$(git ls-tree -r HEAD -- "${paths[@]}") || exit 1
+# Bump the leading number when the build recipe (profile, flags) changes without a source change.
+key=$(printf '1 %s\n%s\n' "$tool" "$tree" | sha256sum)
+printf '%s\n' "${key:0:32}"

@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Claude Code hook entry: run the cached stilra-dev binary directly. A missing or stale binary
-# (unknown subcommand: usage text, exit 2) allows the call and rebuilds in the background.
+# Claude Code hook entry: run the cached stilra-hot binary directly. A missing or stale binary
+# (unknown subcommand: usage text, exit 2) allows the call and refreshes it in the background.
 dir=${BASH_SOURCE[0]%/*}; root=${CLAUDE_PROJECT_DIR:-$dir/../../..}
-bin=${CARGO_TARGET_DIR:-$root/.target}/debug/stilra-dev
+bin=${CARGO_TARGET_DIR:-$root/.target}/debug/stilra-hot
 rebuild() {
   mkdir "$bin.rebuild" 2>/dev/null || return 0
   (
     unset RUSTC_WRAPPER CARGO_INCREMENTAL
-    "$root/tools/scripts/dev/lib/launcher" "$root" stilra-dev hook-turn </dev/null >/dev/null 2>&1
+    mkdir -p "${bin%/*}"
+    "$root/tools/scripts/dev/lib/tool-fetch" hot "$root" "$bin" ||
+      "$root/tools/scripts/dev/lib/launcher" "$root" stilra-hot hook-turn </dev/null >/dev/null 2>&1
     rmdir "$bin.rebuild"
   ) &
   disown

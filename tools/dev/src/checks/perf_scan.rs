@@ -2,7 +2,7 @@
 //! (`for`, `while`, `loop` or an iterator closure) that encloses every byte.
 
 use super::perf_names::{assigned, bindings, borrowed, idents, mutated};
-use crate::ops::ctx_rust::{Kind, lex_each};
+use crate::common::rustlex::{Kind, lex_each};
 use std::collections::BTreeSet;
 
 /// A compiled-once regex from a literal pattern.

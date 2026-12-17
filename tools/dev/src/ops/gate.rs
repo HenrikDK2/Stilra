@@ -6,7 +6,6 @@
 //! five lines; failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
 //! `.target/logs/gate-*.log`.
 
-use super::args::Args;
 use super::gate_cache::{GateCache, LINT_COMMAND};
 use super::gate_full;
 use super::gate_run::{Cpus, pinned, run_logged};
@@ -14,6 +13,7 @@ use super::gate_summary::{Stage, render};
 use super::scope::{branch_changes, session_input};
 use super::util::{allowed_cpus, logs_dir, record_timing, target_dir};
 use crate::common::Result;
+use crate::common::args::Args;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::process::ExitCode;

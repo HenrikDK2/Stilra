@@ -1,0 +1,31 @@
+# Sourced by the tool wrappers: tool_run TOOL ARGS... Never waits on a compile when an older build exists.
+# Order: built binary (stale: refresh in the background, still run it) > prebuilt download for this
+# source key > launcher build. The background refresh tries the download first.
+tool_run() {
+  local tool=$1; shift
+  local root=$_tr_root bin srcs
+  bin=${CARGO_TARGET_DIR:-$root/.target}/debug/stilra-$tool
+  case $tool in
+    hot) srcs=(tools/hot/src tools/common/src tools/hot/Cargo.toml) ;;
+    *) srcs=(tools/dev/src tools/common/src tools/dev/Cargo.toml Cargo.lock) ;;
+  esac
+  srcs=("${srcs[@]/#/$root/}")
+  if [[ -x $bin ]]; then
+    if [[ -n ${1:-} && -n $(find "${srcs[@]}" -type f -newer "$bin" -print -quit 2>/dev/null) ]] \
+      && mkdir "$bin.rebuild" 2>/dev/null; then
+      (
+        unset RUSTC_WRAPPER CARGO_INCREMENTAL
+        "$root/tools/scripts/dev/lib/tool-fetch" "$tool" "$root" "$bin" ||
+          "$root/tools/scripts/dev/lib/launcher" "$root" "stilra-$tool" --help </dev/null >/dev/null 2>&1
+        rmdir "$bin.rebuild"
+      ) &
+      disown
+    fi
+    exec "$bin" "$@"
+  fi
+  mkdir -p "${bin%/*}" 2>/dev/null
+  if "$root/tools/scripts/dev/lib/tool-fetch" "$tool" "$root" "$bin"; then exec "$bin" "$@"; fi
+  # The launcher attests an unredirected compiler: build host tools without sccache.
+  unset RUSTC_WRAPPER CARGO_INCREMENTAL
+  exec "$root/tools/scripts/dev/lib/launcher" "$root" "stilra-$tool" "$@"
+}

@@ -32,10 +32,9 @@ fn layout_lines() -> Result<Vec<String>> {
 
 fn layout(words: &[String]) -> Result<()> {
     if words.first().is_some_and(|word| word == "--tests") {
-        let [_, word] = words else {
-            return Err("usage: layout --tests WORD".into());
-        };
-        return super::layout_tests::run(word);
+        return Err(
+            "layout --tests runs through tools/scripts/dev/layout (stilra-dev layout-tests)".into(),
+        );
     }
 
     if words.is_empty() {

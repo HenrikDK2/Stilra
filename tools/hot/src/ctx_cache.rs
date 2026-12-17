@@ -285,7 +285,7 @@ pub fn store(root: &Path, entries: &[(String, Stamp, &Fact)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ops::ctx_parse::facts;
+    use crate::ctx_parse::facts;
 
     #[test]
     fn facts_round_trip_through_the_cache() {

@@ -4,11 +4,13 @@
     reason = "shared helpers are used by the parts as they land"
 )]
 
+pub mod args;
 pub mod cargo;
 pub mod git;
 pub mod json;
 pub mod process;
 pub mod repo;
+pub mod rustlex;
 pub mod rx;
 pub mod scan;
 pub mod sha256;

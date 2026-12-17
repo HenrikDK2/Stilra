@@ -8,8 +8,8 @@
 //! (usage and diagnostic text that is not interface copy).
 
 use super::report::{finding, locate};
+use crate::common::rustlex::{Kind, lex};
 use crate::common::{Result, finish, process, repo};
-use crate::ops::ctx_rust::{Kind, lex};
 use std::collections::BTreeSet;
 use std::process::ExitCode;
 

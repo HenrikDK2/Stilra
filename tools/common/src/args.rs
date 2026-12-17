@@ -1,6 +1,6 @@
 //! Small argument parser: positionals, `--name value` / `--name=value` options, boolean flags.
 
-use crate::common::Result;
+use crate::Result;
 
 #[derive(Default)]
 pub struct Args {

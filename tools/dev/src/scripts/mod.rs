@@ -18,7 +18,6 @@ mod guest_image;
 mod nix_out;
 mod prepush;
 mod prepush_hook;
-mod q;
 mod shallow_share;
 mod shared_cache;
 mod tty_check;
@@ -28,7 +27,7 @@ mod wait_for;
 use crate::Command;
 
 /// Commands that run in the caller's directory instead of the repository root.
-pub const KEEP_CWD: &[&str] = &["dev", "q", "wait-for", "shallow-share", "dev-guard"];
+pub const KEEP_CWD: &[&str] = &["dev", "wait-for", "shallow-share", "dev-guard"];
 
 pub const COMMANDS: &[Command] = &[
     Command {
@@ -70,11 +69,6 @@ pub const COMMANDS: &[Command] = &[
         name: "dev",
         help: "[--root ROOT] [CMD...]: run CMD in the cached Nix dev shell (no CMD: print the env file)",
         run: dev_env::run,
-    },
-    Command {
-        name: "q",
-        help: "[-s] CMD...: run CMD, log all output, print a bounded view",
-        run: q::run,
     },
     Command {
         name: "wait-for",

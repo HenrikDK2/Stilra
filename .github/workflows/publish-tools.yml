@@ -1,0 +1,74 @@
+name: Publish tools
+
+# Prebuilt host tools for agent sessions: a release `tools-<key>` per source closure (tool-key), so a
+# fresh checkout downloads `stilra-hot` and `stilra-dev` instead of compiling them. Public assets, read
+# without credentials (tools/scripts/dev/lib/tool-fetch). Only GITHUB_TOKEN writes; no other secret.
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev, staging]
+    paths: ['tools/**', 'libs/platform/file-uri/**', '.cargo/config.toml', 'nix/rust-toolchain.toml', '.github/workflows/publish-tools.yml']
+
+concurrency:
+  group: publish-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Find the missing releases
+        id: keys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          missing=()
+          for tool in hot dev; do
+            key=$(tools/scripts/dev/lib/tool-key "$tool" .)
+            echo "$tool=$key" >> "$GITHUB_OUTPUT"
+            gh release view "tools-$key" >/dev/null 2>&1 || missing+=("$tool")
+          done
+          echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup
+        if: steps.keys.outputs.missing != ''
+        with:
+          rust: 'true'
+          tools: 'false'
+          cache: dev
+      - name: Build and publish
+        if: steps.keys.outputs.missing != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MISSING: ${{ steps.keys.outputs.missing }}
+          KEY_HOT: ${{ steps.keys.outputs.hot }}
+          KEY_DEV: ${{ steps.keys.outputs.dev }}
+        run: |
+          for tool in $MISSING; do
+            cargo build --locked -p "stilra-$tool" --bin "stilra-$tool"
+            key=KEY_${tool^^}
+            key=${!key}
+            out=$RUNNER_TEMP/publish-$tool
+            mkdir -p "$out"
+            install -m 0755 ".target/debug/stilra-$tool" "$out/stilra-$tool"
+            (cd "$out" && sha256sum "stilra-$tool" > "stilra-$tool.sha256")
+            gh release create "tools-$key" "$out/stilra-$tool" "$out/stilra-$tool.sha256" \
+              --target "$GITHUB_SHA" --title "tools $tool ${key:0:8}" \
+              --notes "Prebuilt $tool tool for source key $key (linux x86_64, debug profile)." || gh release view "tools-$key" >/dev/null
+          done
+      - name: Prune old releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 200 --json tagName,createdAt --jq 'map(select(.tagName | startswith("tools-"))) | sort_by(.createdAt) | reverse | .[40:][] | .tagName' |
+            while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done
