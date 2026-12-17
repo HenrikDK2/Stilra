@@ -52,3 +52,5 @@ Builds, checks, tests use `dev`; benchmarks `bench-fast`, NixOS tests `vmtest`.
 Stress-batch compile: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
 VM tests exclude shipping builds.
 [Launcher setup](launchers.md) (`dev_launcher`) covers Nix, artifact identity, worktrees, sandbox dependencies. [Justfile](../../.justfile) and [profiling](profiling.md).
+
+Harness edges: `crates_tables.rs`.

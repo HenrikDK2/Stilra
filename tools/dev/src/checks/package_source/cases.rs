@@ -78,7 +78,7 @@ fn simple_changes(builder: &mut Builder) -> io::Result<()> {
         ),
         (
             "resource",
-            "packages/stilra-wm/main/protocols/wm-share-launcher-v1.xml",
+            "libs/protocol/protocols/xml/wm-share-launcher-v1.xml",
             "\n<!-- resource fixture -->\n",
         ),
         (

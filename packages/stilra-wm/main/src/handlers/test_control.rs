@@ -16,20 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use wayland_server::protocol::wl_pointer::ButtonState;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
-// Rebuild the bindings when the XML changes (the scanner does not track it).
-const _: &[u8] =
-    include_bytes!("../../../../../libs/support/journey-boot/protocols/stilra-test-control-v1.xml");
-
-mod __interfaces {
-    wayland_scanner::generate_interfaces!(
-        "../../../libs/support/journey-boot/protocols/stilra-test-control-v1.xml"
-    );
-}
-
-use __interfaces::*;
-wayland_scanner::generate_server_code!(
-    "../../../libs/support/journey-boot/protocols/stilra-test-control-v1.xml"
-);
+use stilra_protocols::server::test_control::*;
 use stilra_test_control_v1::{Error, Request, StilraTestControlV1};
 
 #[path = "test_control/windows.rs"]
@@ -284,6 +271,7 @@ fn serve(state: &mut State, object: &StilraTestControlV1, request: Request) {
         Request::QueryIdle => object.idle(windows::settled(state).into()),
         Request::AdvanceClock { ns_hi, ns_lo } => advance_clock(object, ns_hi, ns_lo),
         Request::Authenticate { .. } => {}
+        _ => {}
     }
 }
 

@@ -128,6 +128,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/protocol/dbus", GENERAL),
     ("libs/protocol/wlclient", &[DESIGN, APP_API, WINDOWING]),
     ("libs/protocol/x11", &[WINDOWING]),
+    ("libs/protocol/protocols", &[CAPTURE]),
     ("libs/protocol/share-protocol", &[CAPTURE]),
     ("libs/protocol/pipewire", &[CAPTURE]),
     ("libs/services/config", CONFIG),

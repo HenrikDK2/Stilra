@@ -1,0 +1,20 @@
+[package]
+name = "stilra-protocols"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Generated bindings for the compositor side.
+server = ["dep:wayland-server", "wayland-protocols/server"]
+# Generated bindings for the connecting side.
+client = ["dep:wayland-client", "wayland-protocols/client"]
+
+[dependencies]
+wayland-backend = "0.3"
+wayland-scanner = "0.31"
+wayland-client = { version = "0.31", optional = true }
+wayland-server = { version = "0.31", optional = true }
+wayland-protocols = { version = "0.32", features = ["staging", "unstable"] }

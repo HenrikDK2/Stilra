@@ -27,9 +27,9 @@ stilra-sys = { workspace = true }
 stilra-sys-profiling = { workspace = true }
 wm-portal-picker.workspace = true
 stilra-share-protocol = { workspace = true, features = ["client", "thumbnails"] }
+stilra-protocols = { workspace = true, features = ["client"] }
 wayland-client = "0.31"
 wayland-backend = "0.3"
-wayland-scanner = "0.31"
 
 [dev-dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }

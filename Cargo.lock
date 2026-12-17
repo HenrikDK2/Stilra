@@ -853,11 +853,10 @@ dependencies = [
  "stilra-dbus",
  "stilra-fakes",
  "stilra-json",
+ "stilra-protocols",
  "stilra-sys",
  "stilra-test",
- "wayland-backend",
  "wayland-client",
- "wayland-scanner",
 ]
 
 [[package]]
@@ -1103,6 +1102,7 @@ dependencies = [
  "stilra-log",
  "stilra-os",
  "stilra-pipewire",
+ "stilra-protocols",
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-sys-profiling",
@@ -1110,7 +1110,6 @@ dependencies = [
  "stilra-wlclient",
  "wayland-backend",
  "wayland-client",
- "wayland-scanner",
  "wayland-server",
  "wm-portal-picker",
 ]
@@ -1124,6 +1123,17 @@ dependencies = [
  "stilra-os",
  "stilra-score",
  "stilra-sys",
+]
+
+[[package]]
+name = "stilra-protocols"
+version = "0.1.0"
+dependencies = [
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-scanner",
+ "wayland-server",
 ]
 
 [[package]]
@@ -1221,11 +1231,9 @@ dependencies = [
 name = "stilra-share-protocol"
 version = "0.1.0"
 dependencies = [
+ "stilra-protocols",
  "stilra-sys",
- "wayland-backend",
  "wayland-client",
- "wayland-scanner",
- "wayland-server",
 ]
 
 [[package]]
@@ -1396,14 +1404,12 @@ version = "0.1.0"
 dependencies = [
  "stilra-keymap",
  "stilra-log",
+ "stilra-protocols",
  "stilra-scale",
- "stilra-share-protocol",
  "stilra-sys",
- "wayland-backend",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
- "wayland-scanner",
 ]
 
 [[package]]
@@ -1424,6 +1430,7 @@ dependencies = [
  "stilra-login",
  "stilra-microbench",
  "stilra-os",
+ "stilra-protocols",
  "stilra-scale",
  "stilra-score",
  "stilra-share-protocol",
@@ -1444,7 +1451,6 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
- "wayland-scanner",
  "wayland-server",
  "wm-capture",
  "wm-core",

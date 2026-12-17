@@ -7,7 +7,7 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 | Directory | Ownership |
 | --- | --- |
 | `packages/` | Compositor and apps, grouped by component |
-| `libs/` | Shared platform, protocol, UI and services |
+| `libs/` | Shared platform, protocol, UI, services (`protocols`: XML) |
 | `tools/` | Development commands, benchmarks and launchers |
 | `tools/scripts/`, `nix/` | Thin wrappers over `stilra-dev`, packaging, system integration |
 

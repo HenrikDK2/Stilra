@@ -17,9 +17,8 @@ stilra-sys = { workspace = true, features = ["test-switches"] }
 # D-Bus client for the notification cases (workspace crate, no new third-party code).
 stilra-dbus = { workspace = true, features = ["test-support"] }
 # The control protocol's client side; same versions wm already locks (no new crates).
-wayland-backend = "0.3"
+stilra-protocols = { workspace = true, features = ["client"] }
 wayland-client = "0.31"
-wayland-scanner = "0.31"
 
 [lints]
 workspace = true

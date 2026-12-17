@@ -61,6 +61,7 @@ stilra-raster = { path = "libs/toolkit/raster" }
 stilra-scale = { path = "libs/platform/scale" }
 stilra-score = { path = "libs/support/score" }
 stilra-file-uri = { path = "libs/platform/file-uri" }
+stilra-protocols = { path = "libs/protocol/protocols" }
 stilra-share-protocol ={ path = "libs/protocol/share-protocol" }
 stilra-svg = { path = "libs/toolkit/svg" }
 stilra-sys = { path = "libs/platform/sys" }

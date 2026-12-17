@@ -70,6 +70,7 @@ libs/
     microbench/      std-only harness of crate benches/ targets (`just bench`): calibration, samples, pair/switch arms, counters, CPU pinning, JSON lines
   protocol/
     x11/             nonblocking connection/packets, EWMH/ICCCM metadata
+    protocols/       generated server/client bindings of the five Wayland XMLs (share, panel, share-launcher, blur, test-control), scanned once
     share-protocol/  wm_share_v1, opt-in damage-driven thumbnails
     dbus/            wire client/object server, optional Unix FDs, RTKit; decode memory budget, undecodable messages dropped, replies accepted only from the called peer
     pipewire/        native codec/client-node state machine

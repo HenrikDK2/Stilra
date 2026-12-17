@@ -5,20 +5,7 @@ use crate::handlers::*;
 use wayland_server::protocol::wl_region;
 use wm_core::layout::Rect;
 
-mod kde {
-    use ::wayland_server;
-    use wayland_server::protocol::*;
-
-    const _: &[u8] = include_bytes!("../../../protocols/blur.xml");
-
-    mod __interfaces {
-        use wayland_server::protocol::__interfaces::*;
-        wayland_scanner::generate_interfaces!("protocols/blur.xml");
-    }
-
-    use __interfaces::*;
-    wayland_scanner::generate_server_code!("protocols/blur.xml");
-}
+use stilra_protocols::server::blur as kde;
 
 use kde::{org_kde_kwin_blur as kde_effect, org_kde_kwin_blur_manager as kde_manager};
 use wayland_protocols::ext::background_effect::v1::server::{
@@ -110,6 +97,7 @@ requests!(
                     surface.blur.unset_kde();
                 }
             }
+            _ => {}
         }
     }
 );
@@ -136,6 +124,7 @@ requests!(
                 }
             }
             kde_effect::Request::Release => surface.blur.unset_kde(),
+            _ => {}
         }
     }
 );

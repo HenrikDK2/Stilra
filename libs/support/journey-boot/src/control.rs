@@ -17,15 +17,7 @@ use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_registry::WlRegistry;
 use wayland_client::{Connection, Dispatch, QueueHandle};
 
-pub mod protocol {
-    use wayland_client;
-    pub mod __interfaces {
-        wayland_scanner::generate_interfaces!("protocols/stilra-test-control-v1.xml");
-    }
-
-    use self::__interfaces::*;
-    wayland_scanner::generate_client_code!("protocols/stilra-test-control-v1.xml");
-}
+pub use stilra_protocols::client::test_control as protocol;
 
 use protocol::stilra_test_control_v1::{Event as Wire, StilraTestControlV1};
 
@@ -121,6 +113,8 @@ impl Dispatch<StilraTestControlV1, ()> for Forward {
             },
             Wire::Idle { settled } | Wire::ClockAdvanced { settled } => Event::Idle(settled != 0),
             Wire::Unsupported { request, reason } => Event::Unsupported(request, reason),
+            // Generated events are non-exhaustive across crates; the compositor sends none else.
+            _ => return,
         };
 
         let _ = forward.0.send(event);

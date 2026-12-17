@@ -8,18 +8,7 @@ use wayland_protocols::ext::background_effect::v1::client::{
     ext_background_effect_manager_v1 as manager, ext_background_effect_surface_v1 as effect,
 };
 
-mod kde {
-    use ::wayland_client;
-    use wayland_client::protocol::*;
-
-    mod __interfaces {
-        use wayland_client::protocol::__interfaces::*;
-        wayland_scanner::generate_interfaces!("protocols/blur.xml");
-    }
-
-    use __interfaces::*;
-    wayland_scanner::generate_client_code!("protocols/blur.xml");
-}
+use stilra_protocols::client::blur as kde;
 
 use kde::{org_kde_kwin_blur::OrgKdeKwinBlur, org_kde_kwin_blur_manager::OrgKdeKwinBlurManager};
 

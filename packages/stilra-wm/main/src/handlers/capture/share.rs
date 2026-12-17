@@ -21,21 +21,8 @@ mod shortcuts;
 pub(crate) use session::negotiate;
 mod sources;
 
-/// Server code generated from `protocols/wm-share-v1.xml`.
-pub(crate) mod protocol {
-    use ::wayland_server;
-
-    pub(crate) mod __interfaces {
-        wayland_scanner::generate_interfaces!(
-            "../../../libs/protocol/share-protocol/protocols/wm-share-v1.xml"
-        );
-    }
-
-    use self::__interfaces::*;
-    wayland_scanner::generate_server_code!(
-        "../../../libs/protocol/share-protocol/protocols/wm-share-v1.xml"
-    );
-}
+/// `wm_share_v1` server bindings (generated in `stilra-protocols`).
+pub(crate) use stilra_protocols::server::share as protocol;
 
 use protocol::{
     wm_share_source_v1::WmShareSourceV1,

@@ -33,6 +33,7 @@ stilra-os = { workspace = true }
 stilra-config = { workspace = true, features = ["watch"] }
 stilra-scale.workspace = true
 stilra-share-protocol.workspace = true
+stilra-protocols = { workspace = true, features = ["server"] }
 stilra-x11 = { workspace = true }
 wm-core = { workspace = true }
 wm-ctl = { workspace = true }
@@ -52,7 +53,6 @@ stilra-sys-display = { workspace = true }
 stilra-sys-pixels = { workspace = true }
 stilra-sys-vulkan = { workspace = true }
 stilra-sys-profiling = { workspace = true }
-wayland-scanner = "0.31"
 wayland-backend = "0.3"
 wayland-server = "0.31"
 wayland-protocols = { version = "0.32", features = ["server", "client", "unstable", "staging"] }
@@ -70,6 +70,7 @@ stilra-microbench.workspace = true
 stilra-fakes = { workspace = true }
 stilra-wlclient = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client"] }
+stilra-protocols = { workspace = true, features = ["client"] }
 stilra-sys-vulkan = { workspace = true, features = ["flow-client"] }
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
 

@@ -63,6 +63,11 @@ pub(super) const HARNESS: &[(&str, &str, &str)] = &[
         "stilra-dbus",
         "boot harness starts the session bus",
     ),
+    (
+        "stilra-journey-boot",
+        "stilra-protocols",
+        "boot harness speaks the compositor's test-control protocol",
+    ),
 ];
 
 /// Reviewed normal edges from a tool to a libs crate: (tool, dependency, reason). The dependency

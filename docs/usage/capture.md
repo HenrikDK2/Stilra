@@ -50,3 +50,5 @@ quality, notification hiding, remembered permissions and excluded windows.
 [Application rules](configuration.md#application-rules) grant per-app permissions.
 Toasts are held while locked or sharing.
 Apps can also request [global shortcuts](shortcuts.md#global-shortcuts) for background actions.
+
+The private Wayland protocols (share, panel, launcher, test control) are generated once in `libs/protocol/protocols`.

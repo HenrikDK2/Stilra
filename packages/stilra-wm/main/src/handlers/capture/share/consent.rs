@@ -291,6 +291,7 @@ fn answer_name(answer: Answer) -> &'static str {
         Answer::Session => "session",
         Answer::Always => "always",
         Answer::Deny => "deny",
+        _ => "deny",
     }
 }
 
@@ -304,7 +305,9 @@ impl Dispatch<WmShareConsentV1, ()> for State {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        let consent::Request::Answer { answer } = request;
+        let consent::Request::Answer { answer } = request else {
+            return;
+        };
 
         let answer = match answer {
             WEnum::Value(answer) => answer,

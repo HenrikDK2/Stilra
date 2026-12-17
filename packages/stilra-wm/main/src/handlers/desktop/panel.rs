@@ -1,25 +1,10 @@
 use super::workspace;
-use crate::handlers::capture::share::protocol::wm_share_session_v1;
 use crate::handlers::*;
 use ::wayland_server;
-use wayland_protocols::xdg::activation::v1::server::xdg_activation_token_v1;
 use wm_core::action::Action;
 use wm_core::keymap::{LOCK_COMMAND, POWER_COMMAND};
 
-// Rebuild the bindings when the XML changes (the scanner does not track it).
-const _: &[u8] =
-    include_bytes!("../../../../../../libs/protocol/wlclient/protocols/wm-panel-v1.xml");
-
-mod __interfaces {
-    use crate::handlers::capture::share::protocol::__interfaces::*;
-    use wayland_protocols::xdg::activation::v1::server::__interfaces::*;
-    wayland_scanner::generate_interfaces!(
-        "../../../libs/protocol/wlclient/protocols/wm-panel-v1.xml"
-    );
-}
-
-use __interfaces::*;
-wayland_scanner::generate_server_code!("../../../libs/protocol/wlclient/protocols/wm-panel-v1.xml");
+pub(crate) use stilra_protocols::server::panel::*;
 use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
 
 mod icons;
@@ -246,6 +231,7 @@ impl Dispatch<WmPanelV1, ()> for State {
                 let command = match action {
                     SessionAction::Lock => LOCK_COMMAND,
                     SessionAction::Power => POWER_COMMAND,
+                    _ => return,
                 };
 
                 let _ = state.programs.spawn(command);
