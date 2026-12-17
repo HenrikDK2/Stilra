@@ -78,10 +78,14 @@ fn unfiltered(results: &Json, case: &str, name: &str) -> bool {
 }
 
 fn source_changes(results: &Json, baseline: &Json, all: &Names) -> Result<()> {
+    // Std-only tools: neither depends on `libs/platform/sys`, so a change there skips them.
+    let mut shared = all.clone();
+    shared.remove("stilra-vmtest");
+    shared.remove("stilra-zerotier-import");
     let table: [(&str, Names); 11] = [
         ("worktree", set(&[])),
         ("leaf", set(&["files"])),
-        ("shared", all.clone()),
+        ("shared", shared),
         ("profile", all.clone()),
         ("development-config", set(&[])),
         ("resource", set(&["compositor", "portal"])),
