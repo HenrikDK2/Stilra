@@ -877,6 +877,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-launcher"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-lock"
 version = "0.1.0"
 dependencies = [

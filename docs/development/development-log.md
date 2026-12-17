@@ -22,6 +22,8 @@ Files startup marks, fused stat listing.
 
 ## Maintenance
 
+[Host-tool launcher](launchers.md#host-tools) is std-only Rust compiled by plain `rustc`; the Python launcher is gone.
+
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs; jobs fit RAM.
 
 Executable lookup, openers typed; D-Bus bounded; release passes share one snapshot.

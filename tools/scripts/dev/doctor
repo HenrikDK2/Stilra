@@ -31,7 +31,7 @@ pin=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
 check "rustc $pin" grep -Fq "rustc $pin " <<<"$(rustc --version 2>/dev/null || :)"
 check "Just recipes" just --list
 if [[ $task == docs ]]; then
-    check "Python launcher" python3 -I -S --version
+    check "Launcher bootstrap" bash -c "command -v sha256sum && command -v flock" >/dev/null
     check "Locked workspace metadata" cargo metadata --format-version 1 --no-deps --locked --offline
     check "Python source checks" ruff --version
     check "Local or remote main merge base" bash -c 'git merge-base refs/heads/main HEAD || git merge-base refs/remotes/origin/main HEAD'

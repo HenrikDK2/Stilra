@@ -37,8 +37,9 @@ with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary
     def workspace(path):
         for directory in ("tools/scripts/dev/lib", ".cargo", "nix"):
             (path / directory).mkdir(parents=True)
-        for name in ("stilra-dev", "stilra-bench", "stilra-launch", "lib/launcher_cache.py", "lib/launcher_inputs.py", "lib/launcher_graph.py", "lib/launcher_artifacts.py"):
+        for name in ("stilra-dev", "stilra-bench", "stilra-launch", "lib/launcher"):
             shutil.copy2(source / "tools/scripts/dev" / name, path / "tools/scripts/dev" / name)
+        shutil.copytree(source / "tools/launcher", path / "tools/launcher")
         shutil.copy2(source / ".cargo/config.toml", path / ".cargo/config.toml")
         shutil.copy2(source / "nix/rust-toolchain.toml", path / "nix/rust-toolchain.toml")
         (path / "Cargo.toml").write_text('[workspace]\nmembers = ["libs/support/fixtures", "libs/support/score", "tools/bench", "tools/common", "tools/dev", "tools/launch", "tools/unrelated"]\nresolver = "3"\n[workspace.package]\nversion = "0.1.0"\nedition = "2024"\n[workspace.lints.rust]\nunsafe_code = "forbid"\n')
@@ -53,6 +54,7 @@ with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary
             shutil.copy2(source / "tools" / tool / "Cargo.toml", package / "Cargo.toml")
             if tool == "common":
                 (package / "src/lib.rs").write_text('pub const VALUE: &str = "common-one";\n')
+                shutil.copy2(source / "tools/common/src/sha256.rs", package / "src/sha256.rs")
                 continue
             code = '#![allow(unexpected_cfgs)]\nmod piece;\nfn main() {\n'
             code += 'let args: Vec<String> = std::env::args().skip(1).collect();\n'

@@ -1,0 +1,16 @@
+[package]
+name = "stilra-launcher"
+version.workspace = true
+edition.workspace = true
+description = "Host-tool launcher: validates the cached stilra-dev/bench/launch artifact or builds it."
+
+# std only and no workspace crate: tools/scripts/dev/lib/launcher compiles src/main.rs with plain
+# rustc before Cargo can be trusted, so the sources must build without Cargo.
+[dependencies]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "stilra-launcher"
+path = "src/main.rs"

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Run the host-tool launcher (tools/launcher), compiled with plain rustc and cached by the
+# SHA-256 of its sources: a launcher must never be built by a tool it launches.
+# Usage: launcher ROOT stilra-TOOL [ARGS...]
+set -euo pipefail
+shopt -s nullglob
+
+root=$1
+key=$(
+  cd "$root"
+  sha256sum tools/scripts/dev/lib/launcher tools/common/src/sha256.rs \
+    tools/launcher/src/*.rs tools/launcher/src/*/*.rs | sha256sum
+)
+if [[ -n ${XDG_CACHE_HOME:-} ]]; then
+  cache=$XDG_CACHE_HOME/stilra-launcher
+elif [[ -n ${HOME:-} ]]; then
+  cache=$HOME/.cache/stilra-launcher
+else
+  echo "launcher: set HOME or XDG_CACHE_HOME for the launcher cache" >&2
+  exit 1
+fi
+binary=$cache/${key%% *}
+if [[ ! -x $binary ]]; then
+  mkdir -p "$cache"
+  (
+    flock 9
+    if [[ ! -x $binary ]]; then
+      temporary=$(mktemp "$cache/.build-XXXXXX")
+      trap 'rm -f "$temporary"' EXIT
+      rustc --edition 2024 -O --cap-lints allow --crate-name stilra_launcher \
+        --crate-type bin -o "$temporary" "$root/tools/launcher/src/main.rs"
+      mv -f "$temporary" "$binary"
+    fi
+  ) 9>"$cache/lock"
+fi
+exec "$binary" "$@"
