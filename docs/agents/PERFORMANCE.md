@@ -16,7 +16,7 @@ Each ledger or optimization row records its source: `cloud` (CPU, RAM) or `owner
 
 ## Batch measurement
 
-Implementation workers prove correctness only. Measure once per workload group, in a separate session covering all new switches together. Workers run `stress-batch` only for measurement tasks.
+Implementation workers prove correctness only (SHARED pre-push rule). A separate haiku session per workload group measures all new switches together; `stress-batch` runs only there.
 
 ## Continuous optimization
 
