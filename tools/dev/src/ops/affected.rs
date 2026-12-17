@@ -9,10 +9,14 @@
 
 use super::gate::journey_needed;
 use super::scope::affected_by;
+#[cfg(test)]
+use super::scope::select;
 use super::test_packages::packages;
 use crate::checks::scope::changes;
 use crate::common::cargo::Package;
 use crate::common::{git, repo};
+#[cfg(test)]
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::ExitCode;
@@ -141,7 +145,17 @@ fn changed(explicit: &[String]) -> Option<(BTreeSet<String>, String)> {
 
 /// The report lines for `changes`.
 fn report(changes: &BTreeSet<String>, packages: &[Package], root: &Path) -> Vec<String> {
-    let Some(names) = affected_by(changes, packages) else {
+    render(changes, packages, root, affected_by(changes, packages))
+}
+
+/// [`report`] for an already computed selection (`None` widens to the whole workspace).
+fn render(
+    changes: &BTreeSet<String>,
+    packages: &[Package],
+    root: &Path,
+    names: Option<BTreeSet<String>>,
+) -> Vec<String> {
+    let Some(names) = names else {
         // The selector is unsure: widen exactly as `test-crates --changed` does.
         let found = if journey_needed(&Some(changes.clone())) {
             "session journeys follow in `just journey`"
@@ -268,7 +282,10 @@ fn journey_catalog() {}
 
     #[test]
     fn docs_only_changes_have_nothing_to_test() {
-        let lines = report(&set(&["docs/development/checks.md"]), &[], Path::new("/r"));
+        // Hermetic: the selection comes from `select` with no packages, never from cargo metadata.
+        let changes = set(&["docs/development/checks.md"]);
+        let names = select(&changes, &[], &BTreeMap::new(), Path::new("/r"));
+        let lines = render(&changes, &[], Path::new("/r"), names);
         assert_eq!(lines, ["no affected crates: nothing to test"]);
     }
 }
