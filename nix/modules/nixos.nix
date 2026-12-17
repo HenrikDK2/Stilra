@@ -47,15 +47,20 @@ in {
       group = lib.mkDefault "root";
       setuid = lib.mkDefault true;
     };
-    # The desktop session's compositor gets CAP_SYS_NICE for its HIGH-priority Vulkan queue
-    # and drops it on every thread before any client starts. stilra-session execs this
-    # constant path; no other binary gets a capability.
+    # The desktop session's compositor gets CAP_SYS_NICE (and nothing else, so its bounding
+    # set stays unchanged) for its HIGH-priority Vulkan queue, and drops it on every thread
+    # before any client starts; it never keeps it when loader, driver or layer variables
+    # are set. stilra-session execs this constant path; no other binary gets a capability.
+    # Only root and the `users` group (every isNormalUser account) may run it: system and
+    # service accounts, the greeter's included, cannot. Users outside the group start the
+    # store compositor (logged) on the default queue priority.
     security.wrappers.stilra-wm = {
       source = "${stilraPackages.compositor}/bin/.stilra-wm-wrapped";
       capabilities = "cap_sys_nice+p";
       setuid = false;
       owner = "root";
-      group = "root";
+      group = lib.mkDefault "users";
+      permissions = "u+rx,g+x";
     };
     security.pam.services.stilra-lock = lib.mkIf cfg.components.lock {};
     services.displayManager.sessionPackages = [ stilraPackages.compositor ];

@@ -23,6 +23,17 @@ fn block_like_mesa() {
 }
 
 #[test]
+fn a_second_thread_is_seen() {
+    let (stop, wait) = mpsc::channel::<()>();
+    let other = thread::spawn(move || {
+        let _ = wait.recv();
+    });
+    assert!(!single_threaded().unwrap());
+    stop.send(()).unwrap();
+    other.join().unwrap();
+}
+
+#[test]
 fn status_lines_parse_into_sets() {
     let status = "Name:\twm\nCapInh:\t0000000000800100\nCapPrm:\t0000000000800000\n\
                   CapEff:\t0000000000000000\nCapBnd:\t000001ffffffffff\nCapAmb:\t0000000000800000\n";
@@ -30,13 +41,13 @@ fn status_lines_parse_into_sets() {
 
     assert_eq!(caps.inheritable, 0x80_0100);
     assert_eq!(caps.ambient, NICE_BIT);
-    assert!(caps.holds(NICE_BIT, false));
+    assert!(caps.holds(NICE_BIT));
     assert!(
         !TaskCaps {
             bounding: NICE_BIT,
             ..caps
         }
-        .holds(1, false)
+        .holds(1)
     );
     assert!(tasks::parse(7, "Name:\twm\n").is_none());
 }
@@ -47,15 +58,20 @@ fn status_lines_parse_into_sets() {
 #[test]
 fn drop_leaves_no_thread_with_the_capability() {
     let held = caps::get().unwrap().permitted & NICE_BIT != 0;
-    assert_eq!(
-        startup(true).unwrap(),
-        if held { Nice::Held } else { Nice::Missing }
-    );
+    let single = single_threaded().unwrap();
+    let expected = match (held, single) {
+        (false, _) => Nice::Missing,
+        (true, true) => Nice::Held,
+        // A second thread already exists (the test harness's): startup must not keep it.
+        (true, false) => Nice::Dropped,
+    };
+    assert_eq!(startup(true).unwrap(), expected);
+    let kept = expected == Nice::Held;
     assert_eq!(caps::get().unwrap().effective & NICE_BIT, 0);
     assert_eq!(caps::get().unwrap().inheritable, 0);
 
     let raised = with_nice(|| caps::get().unwrap().effective & NICE_BIT != 0);
-    assert_eq!(raised, held);
+    assert_eq!(raised, kept);
     assert_eq!(caps::get().unwrap().effective & NICE_BIT, 0);
 
     let (stop, wait) = mpsc::channel::<()>();
@@ -90,14 +106,13 @@ fn drop_leaves_no_thread_with_the_capability() {
             task.ambient,
         ];
         assert!(sets.iter().all(|set| set & NICE_BIT == 0), "{task:?}");
-        assert!(
-            !dropped.bounding || task.bounding & NICE_BIT == 0,
-            "{task:?}"
-        );
     }
 
     if held {
         assert_eq!(nice(), Nice::Dropped);
+    }
+
+    if kept {
         assert!(dropped.signalled >= 3, "{dropped:?}");
     }
 

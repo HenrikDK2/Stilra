@@ -14,11 +14,10 @@ pub struct TaskCaps {
 }
 
 impl TaskCaps {
-    /// Whether `bit` is in the inheritable, permitted, effective or ambient set, or, with
-    /// `bounding`, in the bounding set.
-    pub fn holds(&self, bit: u64, bounding: bool) -> bool {
-        let sets = self.inheritable | self.permitted | self.effective | self.ambient;
-        sets & bit != 0 || (bounding && self.bounding & bit != 0)
+    /// Whether `bit` is in the inheritable, permitted, effective or ambient set. The
+    /// bounding set only limits what later execs can gain and is not counted.
+    pub fn holds(&self, bit: u64) -> bool {
+        (self.inheritable | self.permitted | self.effective | self.ambient) & bit != 0
     }
 }
 

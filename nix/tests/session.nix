@@ -311,7 +311,9 @@ in pkgs.testers.nixosTest {
             event(r'category=startup .*binary="/run/wrappers/bin/stilra-wm" variant="wrapper" msg=starting compositor')
             event(r'category=privilege .*cap_prm="0x800000" .*cap_amb="0x800000" no_new_privs=false msg=capabilities at start')
             event(r'category=privilege state="dropped" .*msg=CAP_SYS_NICE dropped')
-            event(r'category=privilege .*cap_prm="0x0" cap_eff="0x0" cap_inh="0x0" cap_amb="0x0" msg=capabilities after drop')
+            # Decision: the bounding set stays unchanged (the wrapper grants no CAP_SETPCAP).
+            event(r'category=privilege state="dropped" .*bounding="unchanged" msg=CAP_SYS_NICE dropped')
+            event(r'category=privilege .*cap_prm="0x0" cap_eff="0x0" cap_inh="0x0" cap_amb="0x0" cap_bnd="0x[0-9a-f]+" msg=capabilities after drop')
             event(r'category=renderer .*global_priority="\w+" .*msg=Vulkan device selected')
             machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
               cap() { sed -n "s/^$1:\\t//p" "$2"; }
@@ -326,7 +328,45 @@ in pkgs.testers.nixosTest {
               for set in CapPrm CapEff CapInh CapAmb; do
                 test "$(cap "$set" /proc/"$panel"/status)" = 0000000000000000
               done
+              # Bounding set unchanged: still holds CAP_SYS_NICE, as any user process's does.
+              for status in /proc/"$wm"/task/*/status; do
+                test $(( 0x$(cap CapBnd "$status") & 0x800000 )) -ne 0
+                test "$(cap CapBnd "$status")" = "$(cap CapBnd /proc/"$panel"/status)"
+              done
             """))
+
+        with subtest("only root and the users group may run the capability wrapper"):
+            machine.succeed("stat -c '%U:%G %A' /run/wrappers/bin/stilra-wm | grep -qx 'root:users -r-x--x---'")
+            machine.succeed("runuser -u alice -- test -x /run/wrappers/bin/stilra-wm")
+            machine.fail("runuser -u greeter -- test -x /run/wrappers/bin/stilra-wm")
+
+        with subtest("a loader override drops CAP_SYS_NICE before the device opens"):
+            machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
+              runtime=$(mktemp -d)
+              chown alice "$runtime"
+              chmod 700 "$runtime"
+              printf '%s' '{"file_format_version":"1.0.0","ICD":{"library_path":"/tmp/bogus/libvulkan_bogus.so","api_version":"1.3.0"}}' \\
+                > /tmp/bogus_icd.json
+              chmod 644 /tmp/bogus_icd.json
+              runuser -u alice -- env -i HOME=/home/alice XDG_RUNTIME_DIR="$runtime" \\
+                VK_DRIVER_FILES=/tmp/bogus_icd.json ${pkgs.coreutils}/bin/timeout 20 \\
+                /run/wrappers/bin/stilra-wm --backend headless --socket wm-env-test > /tmp/wm-env.log 2>&1 || true
+            """))
+            lines = machine.succeed("cat /tmp/wm-env.log").splitlines()
+
+            def first(pattern):
+                found = [i for i, line in enumerate(lines) if re.search(pattern, line)]
+                return found[0] if found else None
+
+            # The wrapper did grant it; startup dropped it before any Vulkan device existed.
+            granted = first(r'category=privilege .*cap_prm="0x800000" .*msg=capabilities at start')
+            dropped = first(r'category=privilege state="dropped" reason="environment" '
+                            r'variable="VK_DRIVER_FILES" msg=dropped: environment')
+            clean = first(r'category=privilege .*cap_prm="0x0" cap_eff="0x0" cap_inh="0x0" cap_amb="0x0" .*msg=capabilities after drop')
+            device = first(r'Vulkan device selected|early Vulkan open')
+            assert None not in (granted, dropped, clean), "\n".join(lines)
+            assert device is None or dropped < device, "\n".join(lines)
+            assert first(r'global_priority="granted"') is None, "\n".join(lines)
 
         with subtest("greeter compositor, started without the wrapper, opens the default queue"):
             greeter_log = "SYSLOG_IDENTIFIER=stilra-greeter"

@@ -61,7 +61,7 @@ in
 # Only the session compositor gains a capability, and only CAP_SYS_NICE, never setuid.
 assert pkgs.lib.subtractLists (capable baseline) (capable enabled) == [ "stilra-wm" ];
 assert wrapper.capabilities == "cap_sys_nice+p" && !wrapper.setuid && !wrapper.setgid;
-assert wrapper.owner == "root" && wrapper.group == "root";
+assert wrapper.owner == "root" && wrapper.group == "users" && wrapper.permissions == "u+rx,g+x";
 assert builtins.unsafeDiscardStringContext wrapper.source
   == "${builtins.unsafeDiscardStringContext packages.compositor}/bin/.stilra-wm-wrapped";
 # The greeter compositor keeps the store path; file capabilities need NoNewPrivileges off.

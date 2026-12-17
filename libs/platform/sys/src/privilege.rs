@@ -3,8 +3,10 @@
 //! compositor with it in the ambient, inheritable, permitted and effective sets. [`startup`]
 //! runs while the process has one thread: it empties ambient and inheritable, so no child
 //! can inherit the capability, and keeps it only in permitted. [`with_nice`] raises it into
-//! effective on the calling thread around device creation. [`drop_nice`] then removes it
-//! from every thread before any client spawn, D-Bus or rtkit path.
+//! effective on the calling thread around device creation; the device-creation thread and
+//! threads it creates hold it until [`drop_nice`], which runs before any client. That
+//! removes it from every thread before any client spawn, D-Bus or rtkit path. The bounding
+//! set stays unchanged: the wrapper grants only `CAP_SYS_NICE`, never `CAP_SETPCAP`.
 //!
 //! ```no_run
 //! stilra_sys::privilege::startup(true)?;
@@ -54,22 +56,19 @@ pub fn nice() -> Nice {
 pub struct Dropped {
     /// Other threads that were signalled to drop it.
     pub signalled: usize,
-    /// Whether it also left the bounding set (needs `CAP_SETPCAP`, which the NixOS wrapper
-    /// never passes on; without it the bounding set stays as full as any user process's).
-    pub bounding: bool,
 }
 
 /// Empties the ambient and inheritable sets and keeps `CAP_SYS_NICE` in permitted only
-/// when `keep`; otherwise drops it from every thread at once. Call while the process has
-/// a single thread, before anything can spawn a child.
+/// when `keep` and the process has a single thread; otherwise drops it from every thread
+/// at once. Call before anything can spawn a thread or a child.
 pub fn startup(keep: bool) -> io::Result<Nice> {
     let held = caps::get()?.permitted & NICE_BIT != 0;
 
-    if held && keep {
+    if held && keep && single_threaded()? {
         caps::keep_permitted()?;
         STATE.store(HELD, Ordering::SeqCst);
     } else {
-        broadcast::drop_everywhere(bounding_droppable()?)?;
+        broadcast::drop_everywhere()?;
         STATE.store(if held { DROPPED } else { MISSING }, Ordering::SeqCst);
     }
 
@@ -77,7 +76,8 @@ pub fn startup(keep: bool) -> io::Result<Nice> {
 }
 
 /// Runs `f` with `CAP_SYS_NICE` in the calling thread's effective set while it is held,
-/// lowering it again afterwards. Threads `f` creates inherit it until [`drop_nice`].
+/// lowering it again afterwards. The calling thread and threads `f` creates (Mesa's, inside
+/// `vkCreateDevice`) hold it until [`drop_nice`], which runs before any client.
 pub fn with_nice<T>(f: impl FnOnce() -> T) -> T {
     if nice() != Nice::Held {
         return f();
@@ -95,25 +95,21 @@ pub fn with_nice<T>(f: impl FnOnce() -> T) -> T {
 }
 
 /// Removes `CAP_SYS_NICE` from the effective, permitted, inheritable and ambient sets of
-/// every thread, and from their bounding sets when `CAP_SETPCAP` allows it, then verifies
-/// that through `/proc/self/task`. Without the capability this only verifies.
+/// every thread, then verifies that through `/proc/self/task`. The bounding set is left
+/// unchanged. Without the capability this only verifies.
 pub fn drop_nice() -> io::Result<Dropped> {
-    let bounding = bounding_droppable()?;
-    let signalled = broadcast::drop_everywhere(bounding)?;
+    let signalled = broadcast::drop_everywhere()?;
 
     if nice() == Nice::Held {
         STATE.store(DROPPED, Ordering::SeqCst);
     }
 
-    Ok(Dropped {
-        signalled,
-        bounding,
-    })
+    Ok(Dropped { signalled })
 }
 
-/// Whether the calling thread may drop from the bounding set: `CAP_SETPCAP` is effective.
-fn bounding_droppable() -> io::Result<bool> {
-    Ok(caps::get()?.effective & 1 << caps::CAP_SETPCAP != 0)
+/// Whether this process has exactly one thread (`/proc/self/task` holds one entry).
+pub fn single_threaded() -> io::Result<bool> {
+    Ok(std::fs::read_dir("/proc/self/task")?.count() == 1)
 }
 
 /// Makes the process dumpable again once it holds no capability, so profilers and core

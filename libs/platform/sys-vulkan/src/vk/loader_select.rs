@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Loader variables that choose drivers by themselves: the regular enumeration must honour them.
-const OVERRIDES: [&str; 6] = [
+pub(super) const OVERRIDES: [&str; 6] = [
     "VK_DRIVER_FILES",
     "VK_ICD_FILENAMES",
     "VK_ADD_DRIVER_FILES",

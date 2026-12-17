@@ -101,7 +101,8 @@ pub(super) fn create(
         global_priority: PRIORITY_HIGH,
         ..Default::default()
     };
-    // CAP_SYS_NICE is effective on this thread for this one call only.
+    // CAP_SYS_NICE is effective for this one call: the device-creation thread and threads
+    // it creates (Mesa's) hold it until the drop, which runs before any client.
     let result = stilra_sys::privilege::with_nice(|| attempt(Some(&high)));
 
     if result == 0 {

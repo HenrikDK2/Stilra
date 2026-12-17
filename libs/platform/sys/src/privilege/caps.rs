@@ -5,17 +5,14 @@
 use crate::syscall::check;
 use std::io;
 
-/// `CAP_SETPCAP`: needed to drop a capability from the bounding set.
-pub(super) const CAP_SETPCAP: u32 = 8;
 /// `CAP_SYS_NICE`: lets the kernel driver create a HIGH-priority GPU context.
-pub(super) const CAP_SYS_NICE: u32 = 23;
+const CAP_SYS_NICE: u32 = 23;
 /// `CAP_SYS_NICE` as a bit of a 64-bit capability set.
 pub const NICE_BIT: u64 = 1 << CAP_SYS_NICE;
 
 /// `_LINUX_CAPABILITY_VERSION_3`: two 32-bit words per set.
 const VERSION_3: u32 = 0x2008_0522;
 // linux/prctl.h options.
-const PR_CAPBSET_DROP: i32 = 24;
 const PR_CAP_AMBIENT: i32 = 47;
 const PR_CAP_AMBIENT_CLEAR_ALL: usize = 4;
 
@@ -103,24 +100,9 @@ pub(super) fn clear_ambient() -> io::Result<()> {
 }
 
 /// Removes `CAP_SYS_NICE` from the calling thread's ambient, effective and permitted sets
-/// and empties its inheritable set; with `bounding` (needs `CAP_SETPCAP` in effective) also
-/// from its bounding set, which caps what later execs of file-capability programs can gain.
-pub(super) fn drop_nice(bounding: bool) -> io::Result<()> {
+/// and empties its inheritable set. The bounding set is left unchanged.
+pub(super) fn drop_nice() -> io::Result<()> {
     clear_ambient()?;
-
-    if bounding {
-        // SAFETY: PR_CAPBSET_DROP takes the capability number; the rest are zero.
-        check(unsafe {
-            prctl(
-                PR_CAPBSET_DROP,
-                CAP_SYS_NICE as usize,
-                0usize,
-                0usize,
-                0usize,
-            )
-        })?;
-    }
-
     let sets = get()?;
     set(Sets {
         effective: sets.effective & !NICE_BIT,

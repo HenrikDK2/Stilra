@@ -2,9 +2,14 @@
 //!
 //! `stilra-session` execs NixOS's `/run/wrappers/bin/stilra-wm` (nix/modules/nixos.nix),
 //! which passes the capability on in the ambient set. [`startup`] keeps it in permitted
-//! only, for the session compositor with `vk-global-priority`; [`open_and_drop`] opens the
-//! device with it, then drops it from every thread before config, companions, clients,
-//! D-Bus or rtkit. The greeter compositor and the display keeper never keep it.
+//! only, for the session compositor with `vk-global-priority`, and only when no variable
+//! can steer what the Vulkan loader, Mesa or the linker load
+//! ([`privileged_env_blocker`](stilra_sys_vulkan::vk::privileged_env_blocker)) and the
+//! process is single-threaded; otherwise it drops it at once and later logs
+//! `dropped: environment` or `dropped: threads`. [`open_and_drop`] opens the device with it, then drops it from
+//! every thread before config, companions, clients, D-Bus or rtkit. Until then the
+//! device-creation thread and threads it creates (Mesa's) hold it. The bounding set stays
+//! unchanged. The greeter compositor and the display keeper never keep it.
 //!
 //! Dumps: while held, the process is non-dumpable, so no same-user process can trace or
 //! read it. Once dropped it holds no more than any user process, and the session
@@ -23,14 +28,38 @@ static START: OnceLock<Option<TaskCaps>> = OnceLock::new();
 pub(crate) fn startup(allowed: bool) -> io::Result<()> {
     START.get_or_init(own_caps);
     // opt-switch: owner=lead since=2026-12-17
-    let keep = allowed && !dumps::is_greeter() && stilra_sys::opt!("vk-global-priority");
+    let wanted = allowed && !dumps::is_greeter() && stilra_sys::opt!("vk-global-priority");
+    // Checked before anything loads: the loader reads these when the device opens.
+    let blocker = wanted
+        .then(|| stilra_sys_vulkan::vk::privileged_env_blocker(std::env::vars_os()))
+        .flatten();
+    let nice = privilege::startup(wanted && blocker.is_none())?;
 
-    if privilege::startup(keep)? == Nice::Held {
+    if nice == Nice::Held {
         stilra_sys::secret::disable_dumps()?;
     }
 
+    // Logging starts later; `open_and_drop` reports why it was dropped at startup.
+    let reason = match (nice, blocker) {
+        (Nice::Dropped, Some(variable)) => Some(Early::Environment(variable)),
+        // Wanted and held, yet dropped: startup found a second thread.
+        (Nice::Dropped, None) if wanted => Some(Early::Threads),
+        _ => None,
+    };
+    EARLY.get_or_init(|| reason);
+
     Ok(())
 }
+
+/// Why [`startup`] dropped a capability the compositor wanted.
+enum Early {
+    /// This variable could steer what the graphics stack loads.
+    Environment(String),
+    /// Another thread already existed.
+    Threads,
+}
+
+static EARLY: OnceLock<Option<Early>> = OnceLock::new();
 
 /// Opens the renderer's device while `CAP_SYS_NICE` is held, then drops it everywhere.
 /// A failed drop is an error: the compositor must not run on with it.
@@ -66,17 +95,26 @@ pub(crate) fn open_and_drop(renderer: gpu::Selection, backend: &str) -> io::Resu
                 state = "dropped",
                 global_priority = early.map_or("none", |outcome| outcome.as_str()),
                 signalled = dropped.signalled,
-                bounding = if dropped.bounding {
-                    "dropped"
-                } else {
-                    "kept: no CAP_SETPCAP"
-                },
+                bounding = "unchanged",
                 "CAP_SYS_NICE dropped"
             );
         }
-        Nice::Dropped => {
-            stilra_log::info!("privilege", state = "dropped", "CAP_SYS_NICE dropped");
-        }
+        Nice::Dropped => match EARLY.get().and_then(Option::as_ref) {
+            Some(Early::Environment(variable)) => stilra_log::info!(
+                "privilege",
+                state = "dropped",
+                reason = "environment",
+                variable = variable,
+                "dropped: environment"
+            ),
+            Some(Early::Threads) => stilra_log::warn!(
+                "privilege",
+                state = "dropped",
+                reason = "threads",
+                "dropped: threads"
+            ),
+            None => stilra_log::info!("privilege", state = "dropped", "CAP_SYS_NICE dropped"),
+        },
     }
 
     verify()?;
@@ -88,7 +126,8 @@ pub(crate) fn open_and_drop(renderer: gpu::Selection, backend: &str) -> io::Resu
     Ok(())
 }
 
-/// Fails unless no thread holds `CAP_SYS_NICE` outside its bounding set; logs the union.
+/// Fails unless no thread holds `CAP_SYS_NICE` outside its bounding set; logs the union,
+/// bounding set included (unchanged: as full as any user process's).
 fn verify() -> io::Result<()> {
     let tasks = privilege::tasks()?;
     let union = |field: fn(&TaskCaps) -> u64| tasks.iter().fold(0, |all, caps| all | field(caps));
@@ -101,6 +140,7 @@ fn verify() -> io::Result<()> {
         cap_eff = hex(Some(eff)),
         cap_inh = hex(Some(inh)),
         cap_amb = hex(Some(amb)),
+        cap_bnd = hex(Some(union(|c| c.bounding))),
         "capabilities after drop"
     );
 

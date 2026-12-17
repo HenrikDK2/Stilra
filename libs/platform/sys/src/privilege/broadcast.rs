@@ -11,7 +11,7 @@ use crate::syscall::check;
 use std::{
     ffi::c_void,
     io,
-    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 const SIGSYS: i32 = 31;
@@ -27,11 +27,11 @@ const ANSWER_NS: u64 = 2_000_000_000;
 
 static ANSWERED: AtomicUsize = AtomicUsize::new(0);
 static FAILED: AtomicUsize = AtomicUsize::new(0);
-static BOUNDING: AtomicBool = AtomicBool::new(false);
 
 unsafe extern "C" {
     fn getpid() -> i32;
     fn tgkill(process: i32, thread: i32, signal: i32) -> i32;
+    fn __errno_location() -> *mut i32;
 }
 
 /// The leading `siginfo_t` fields of a `kill`/`tgkill` signal (64-bit layout).
@@ -44,27 +44,33 @@ struct SignalInfo {
     pid: i32,
 }
 
-/// Drops the capability on the thread the signal interrupted. Only syscalls and atomics.
+/// Drops the capability on the thread the signal interrupted. Only syscalls and atomics;
+/// the interrupted code's `errno` is saved on entry and restored on exit.
 extern "C" fn on_signal(_: i32, info: *const SignalInfo, _: *mut c_void) {
+    // SAFETY: __errno_location returns this thread's errno, valid for the thread's life.
+    let errno = unsafe { __errno_location() };
+    // SAFETY: as above.
+    let saved = unsafe { *errno };
+
     // SAFETY: with SA_SIGINFO the kernel passes a valid siginfo_t.
     let info = unsafe { &*info };
 
     // SAFETY: getpid takes no arguments.
-    if info.code != SI_TKILL || info.pid != unsafe { getpid() } {
-        return;
+    if info.code == SI_TKILL && info.pid == unsafe { getpid() } {
+        if caps::drop_nice().is_err() {
+            FAILED.fetch_add(1, Ordering::SeqCst);
+        }
+
+        ANSWERED.fetch_add(1, Ordering::SeqCst);
     }
 
-    if caps::drop_nice(BOUNDING.load(Ordering::SeqCst)).is_err() {
-        FAILED.fetch_add(1, Ordering::SeqCst);
-    }
-
-    ANSWERED.fetch_add(1, Ordering::SeqCst);
+    // SAFETY: as above.
+    unsafe { *errno = saved };
 }
 
 /// Drops the capability on every thread and verifies it; returns how many other threads
 /// had to be signalled. Restores the previous `SIGSYS` action either way.
-pub(super) fn drop_everywhere(bounding: bool) -> io::Result<usize> {
-    BOUNDING.store(bounding, Ordering::SeqCst);
+pub(super) fn drop_everywhere() -> io::Result<usize> {
     FAILED.store(0, Ordering::SeqCst);
     let action = SignalAction {
         handler: on_signal as extern "C" fn(i32, *const SignalInfo, *mut c_void) as usize,
@@ -81,7 +87,7 @@ pub(super) fn drop_everywhere(bounding: bool) -> io::Result<usize> {
     // SAFETY: both pointers reference initialized glibc sigaction storage for the call.
     check(unsafe { sigaction(SIGSYS, &action, &mut previous) })?;
 
-    let result = caps::drop_nice(bounding).and_then(|()| rounds(bounding));
+    let result = caps::drop_nice().and_then(|()| rounds());
 
     // SAFETY: `previous` is the initialized action sigaction returned above.
     unsafe { sigaction(SIGSYS, &previous, std::ptr::null_mut()) };
@@ -94,7 +100,7 @@ pub(super) fn drop_everywhere(bounding: bool) -> io::Result<usize> {
     }
 }
 
-fn rounds(bounding: bool) -> io::Result<usize> {
+fn rounds() -> io::Result<usize> {
     let me = crate::scheduling::thread_id() as i32;
     // SAFETY: getpid takes no arguments.
     let process = unsafe { getpid() };
@@ -103,7 +109,7 @@ fn rounds(bounding: bool) -> io::Result<usize> {
     for _ in 0..ROUNDS {
         let holders: Vec<i32> = tasks::tasks()?
             .into_iter()
-            .filter(|task| task.holds(caps::NICE_BIT, bounding))
+            .filter(|task| task.holds(caps::NICE_BIT))
             .map(|task| task.tid)
             .collect();
 

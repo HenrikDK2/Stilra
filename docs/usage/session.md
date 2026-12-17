@@ -8,8 +8,8 @@ Use **Mod+Shift+E** to log out; **Ctrl+Alt+Backspace** exits an unlocked session
 ## Scheduling
 
 The compositor uses `SCHED_OTHER` and requests nice `-5` through RTKit
-or the kernel, never holding [`CAP_SYS_NICE`](cli.md#renderer-selection-and-recovery).
-`STILRA_REALTIME=1` at launch enables minimum-priority `SCHED_RR`, risking a
+or the kernel, never holding the [wrapper's `CAP_SYS_NICE`](cli.md#renderer-selection-and-recovery).
+`STILRA_REALTIME=1` enables minimum-priority `SCHED_RR`, risking a
 CPU-time-limit kill (latency tests only). SIGXCPU demotion failures are reported if the loop survives.
 
 ## State across restarts
