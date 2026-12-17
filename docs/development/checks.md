@@ -9,10 +9,10 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just prepush` | Fast pre-push |
 | `just health` | Static checks |
 | `just smoke-de` | Desktop smoke journeys |
-| `just affected [PATH...]` | Optional test picker for diffs or paths |
+| `just affected [PATH...]` | Test picker for diffs or paths |
 | `just opt lint` | Expire `opt!` switches |
 | `just verdict` | Affected code (CI) |
-| `just check-docs` | Documentation and context |
+| `just check-docs` | Docs, context; workflows 500 |
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Documentation coverage |
 | `just tool check-build-shape` | Build, test, Clippy recipes share rustflags, linker, profile, test-switches; `dev-build` has none |
