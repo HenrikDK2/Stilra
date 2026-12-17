@@ -13,9 +13,10 @@ use std::os::unix::ffi::OsStrExt;
 
 /// Name prefixes of every variable family that can make a graphics library or the
 /// dynamic linker load other code, or change where it reads cached code from.
-const FAMILIES: [&str; 19] = [
+const FAMILIES: [&str; 23] = [
     "VK_", "MESA_", "RADV_", "AMD_", "ACO_", "NIR_", "GALLIUM_", "LIBGL_", "LP_", "ANV_", "INTEL_",
-    "NVK_", "GBM_", "EGL_", "__EGL_", "__GLX_", "DRI", "LD_", "ZINK_",
+    "NVK_", "GBM_", "EGL_", "__EGL_", "__GLX_", "DRI", "LD_", "ZINK_", "__GL_", "__NV_", "NOUVEAU_",
+    "NAK_",
 ];
 
 /// Variables that are allowed only with this exact value.
@@ -108,6 +109,10 @@ mod tests {
             "LP_NUM_THREADS",
             "GBM_BACKENDS_PATH",
             "__EGL_VENDOR_LIBRARY_DIRS",
+            "__GL_SHADER_DISK_CACHE_PATH",
+            "__NV_PRIME_RENDER_OFFLOAD",
+            "NOUVEAU_DEBUG",
+            "NAK_DEBUG",
             "DRIRC_CONFIGDIR",
             "LD_PRELOAD",
             "LD_LIBRARY_PATH",

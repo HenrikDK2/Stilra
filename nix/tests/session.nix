@@ -412,7 +412,7 @@ in pkgs.testers.nixosTest {
               chown -R alice "$home"
             """))
             machine.succeed("systemd-run --unit=wm-home-watch ${pkgs.inotify-tools}/bin/inotifywait -m -r "
-                            "-e open,create --format '%w%f %e' -o /tmp/wm-home.events /tmp/wm-home")
+                            "-e open,create --format '%w%f %e' -o /tmp/wm-home.events /tmp/wm-home /home/alice")
             machine.wait_until_succeeds("journalctl -u wm-home-watch | grep -q 'Watches established'")
             machine.succeed("${pkgs.runtimeShell} -ec " + shlex.quote("""
               home=/tmp/wm-home
@@ -443,7 +443,9 @@ in pkgs.testers.nixosTest {
             # The renderer reuses the early device, so no loader runs in this process at all:
             # any open of these paths before the manual read above was the compositor's.
             assert first(r'loader="icd" .*msg=Vulkan device selected') is not None, evidence
-            manual = next(i for i, e in enumerate(events) if re.search(r'\.drirc OPEN', e))
+            manual = next(i for i, e in enumerate(events) if re.search(r'^/tmp/wm-home/\.drirc OPEN', e))
+            # HOME is unset during the privileged open, so Mesa may fall back to the passwd home
+            # (/home/alice/.cache/mesa_shader_cache, /home/alice/.drirc): watched too.
             planted = [e for e in events[:manual] if re.search(r'/vulkan|\.drirc|mesa_shader_cache', e)]
             assert not planted, evidence
 
