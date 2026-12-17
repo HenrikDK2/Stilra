@@ -795,7 +795,7 @@ jobs:
         with:
           artifact: de-journeys-${{ strategy.job-index }}
 
-  # Flow-profile package and tooling suites that need Nix: bench, profile, VM test and tool tests.
+  # Flow-profile package and tooling suites that need Nix: bench, profile and VM test.
   packages:
     needs: flow-build
     runs-on: ubuntu-24.04
@@ -828,13 +828,35 @@ jobs:
             cargo test --locked -p stilra-profile -- --test-threads=1
             cargo test --locked -p wm-session report::export::tests
           '
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: packages
+
+  # The repository tool tests compile their own test profile and spend over two minutes in the
+  # launcher fixtures, so they run beside the flow jobs instead of after flow-build.
+  repo-tools:
+    needs: [changes, tools]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ND: nix develop .#ci --no-write-lock-file -c
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          cache: flow
       - name: Test the repository tools
         shell: bash tools/scripts/dev/run --tee ci-test-repository-tools -- bash --noprofile --norc -euo pipefail {0}
         run: $ND cargo test --locked -p stilra-dev -p stilra-tool-common -p stilra-login
       - uses: ./.github/actions/command-costs
         if: always()
         with:
-          artifact: packages
+          artifact: repo-tools
 
   nixchecks:
     needs: [changes, tools]
@@ -865,8 +887,11 @@ jobs:
           artifact: nixchecks
 
   # Slow tier: the session closure is built in four parallel shards, then run once in a NixOS VM.
+  # Components travel through the stilra Cachix cache (pushed on staging and main): a shard whose
+  # outputs are already cached builds nothing, and the session job substitutes the whole closure.
+  # The shards need no repository tools, so they start with the run.
   components:
-    needs: [changes, tools]
+    needs: changes
     if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
@@ -881,46 +906,27 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
-      # The dependency layer: components saved by earlier pushes with the same lock files are
-      # imported first, so Nix finds the third-party artifacts instead of building them.
-      - name: Restore the Nix dependency layer
-        id: layer
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ runner.temp }}/components
-          key: nix-layer-${{ matrix.shard }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'nix/**') }}
-      - name: Import the dependency layer
-        if: steps.layer.outputs.cache-hit == 'true'
-        run: tools/scripts/dev/stilra-dev session-store restore "$RUNNER_TEMP/components"
-      - name: Record store baseline
-        shell: bash tools/scripts/dev/run --tee ci-record-store-baseline -- bash --noprofile --norc -euo pipefail {0}
-        run: |
-          rm -rf "$RUNNER_TEMP/components"
-          tools/scripts/dev/stilra-dev session-store baseline
-      - name: Build session components
+          tools: 'false'
+      # Only derivations missing from every substituter are built; the Cachix action pushes them
+      # after the job. Fetching cached outputs here would only be downloaded again by `session`.
+      - name: Build session components missing from the binary caches
         shell: bash tools/scripts/dev/run --tee ci-build-session-components -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          nix build --no-link --no-write-lock-file --print-build-logs \
-            .#checks.x86_64-linux.vmtest-components-${{ matrix.shard }}
-      - name: Export session components
-        shell: bash tools/scripts/dev/run --tee ci-export-session-components -- bash --noprofile --norc -euo pipefail {0}
-        run: tools/scripts/dev/stilra-dev session-store save "$RUNNER_TEMP/components"
-      - name: Save session components
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: session-components-${{ matrix.shard }}
-          path: ${{ runner.temp }}/components
-          include-hidden-files: true
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
+          shard=.#checks.x86_64-linux.vmtest-components-${{ matrix.shard }}
+          nix build --dry-run --no-link --no-write-lock-file "$shard" 2>&1 | tee "$RUNNER_TEMP/plan.log"
+          if grep -q 'will be built' "$RUNNER_TEMP/plan.log"; then
+            nix build --no-link --no-write-lock-file --print-build-logs "$shard"
+          else
+            echo "vmtest-components-${{ matrix.shard }}: every output is in a binary cache"
+          fi
       - uses: ./.github/actions/command-costs
         if: always()
         with:
           artifact: components-${{ matrix.shard }}
 
   session:
-    needs: components
+    needs: [changes, tools, components]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -930,25 +936,15 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
-      # The four shard downloads run together while the session cache identity is prepared.
-      - name: Fetch session components
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
-        with:
-          pattern: session-components-*
-          path: ${{ runner.temp }}/components
       - name: Prepare session cache identity
         id: session-cache-key
         shell: bash tools/scripts/dev/run --tee ci-prepare-session-cache -- bash --noprofile --norc -euo pipefail {0}
         run: tools/scripts/dev/stilra-dev session-cache prepare
-      - name: Import session components
-        shell: bash tools/scripts/dev/run --tee ci-import-session-components -- bash --noprofile --norc -euo pipefail {0}
-        run: |
-          for shard in a b c d; do
-            tools/scripts/dev/stilra-dev session-store restore "$RUNNER_TEMP/components/session-components-$shard"
-          done
       - name: Validate session store before building
         shell: bash tools/scripts/dev/run --tee ci-validate-session-store -- bash --noprofile --norc -euo pipefail {0}
         run: tools/scripts/dev/stilra-dev session-cache validate
+      # Substitutes the components from Cachix (Nix checks every NAR hash and signature) and builds
+      # anything a shard could not push, such as on a run without the push token.
       - name: Build session driver
         shell: bash tools/scripts/dev/run --tee ci-build-session-driver -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -1090,6 +1086,7 @@ jobs:
       - portal-settings
       - de-journeys
       - packages
+      - repo-tools
       - nixchecks
       - components
       - session

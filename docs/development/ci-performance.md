@@ -11,10 +11,10 @@ One workflow, `ci.yml`, has a needs-graph; the critical path targets eight minut
 `dev-build`, `lint` and `flow-build` compile once and save `.target`; test jobs restore it and
 `stilra-dev stamp-sources` marks files unchanged since the cached build as old, so Cargo
 rebuilds only changed crates. DE journeys shard four ways (`de-smoke --shard I/N`) without compiling.
-The session pipeline builds the component closure in four parallel `components` shards
-(flake checks `vmtest-components-a` to `-d`, which must cover every stilra component of the
-driver), ships each as a `file://` NAR (`session-store`), and the
-`session` job downloads all four together, builds the small driver and runs the KVM session.
+The four `components` shards (flake checks `vmtest-components-a` to `-d`, covering all
+stilra components of the driver) start with the run and build only what no binary cache holds;
+Cachix carries outputs to `session`, which substitutes the closure and runs the KVM session.
+`repo-tools` runs tool tests beside flow jobs.
 Jobs use all runner cores. Selected steps use wild (dev profile) or mold; profiles, features, filters stay.
 
 ## Command measurements

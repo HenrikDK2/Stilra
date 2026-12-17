@@ -36,7 +36,7 @@ Logs `.target/logs/`. [CI sharding](ci-performance.md), [caches](ci-cache.md).
 
 [Testing](testing.md) covers grouped journeys, hardware.
 
-CI tests Files addresses, discovery, mounts; session shards pass as run artifacts.
+CI tests Files addresses, discovery, mounts; session shards pass through Cachix.
 Desktop jobs cover Polkit, panel history, notifications. [CI triggers](README.md#ci-verification).
 
 ## Documentation

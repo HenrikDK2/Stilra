@@ -16,27 +16,19 @@ Nix pulls from `https://stilra.cachix.org` (`flake.nix` `nixConfig`; `cloud-nix-
 nix.conf). CI pushes only on staging and main, using the `CACHIX_AUTH_TOKEN` secret; without it
 the action only pulls.
 
-## Session Nix trial
+## Session Nix closure
 
-Each `components` shard hands its closure to the `session` job as an artifact and keeps it in
-an Actions cache keyed on the lock files and `nix/`, so the next push imports the dependency
-layer before building. Derivations determine reusable outputs.
-GitHub ref permissions establish producer trust: key names grant no access.
+`components` shards dry-run their flake check and build only derivations missing from every
+substituter; the Cachix action pushes them on staging and main. `session` substitutes the
+driver closure (Nix verifies each NAR hash and signature) and builds what is still missing, so a
+tokenless run stays correct, only slower. Third-party crates come from the `stilra-dependencies`
+layer (`nix/packages.nix`), and component sources are scoped, so an edit rebuilds only its
+components. Artifacts and Actions caches no longer carry store paths.
 
-Require Nix 2.33+, SQLite 3.37+ and a Node24-capable runner. Before building,
-validate database integrity and every store path's content. This detects
-corruption, not a producer controlling both contents and hashes. Failure blocks
-dependent work.
-
-Every attempt runs the full live KVM session. Cache built components only;
-exclude workspace receipts, pass markers, VM disks and credentials. An output
-link roots the driver during garbage collection. The session job checks closure
-identity, database integrity and recursive contents after importing.
-
-`session-cache.json` records sizes/timings/references; action logs supply compressed bytes
-and transfers. Require actual fresh-runner restoration: save warnings can conceal
-failure. No quota, purge permission or main-branch warming changes. Retention and
-net savings remain under measurement.
+Require Nix 2.33+ and SQLite 3.37+. The session job validates the store before building and
+checks closure identity, database integrity and recursive contents after building; an output
+link roots the driver during garbage collection. Every attempt runs the full live KVM session.
+`session-cache.json` records sizes, timings and references.
 
 ## Native compilation experiments
 
