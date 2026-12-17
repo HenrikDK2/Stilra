@@ -46,13 +46,22 @@ jobs:
         id: session-cache-key
         shell: python3 tools/scripts/dev/run --tee ci-prepare-session-cache -- bash --noprofile --norc -euo pipefail {0}
         run: python3 tools/scripts/checks/session-cache.py prepare
-      - name: Restore session Nix store
+      - name: Record store baseline
+        if: matrix.suite == 'session'
+        shell: python3 tools/scripts/dev/run --tee ci-record-store-baseline -- bash --noprofile --norc -euo pipefail {0}
+        run: python3 tools/scripts/checks/session-store.py baseline
+      - name: Fetch session Nix store archive
         if: matrix.suite == 'session'
         id: session-cache-restore
-        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          primary-key: ${{ steps.session-cache-key.outputs.key }}
-          restore-prefixes-first-match: ${{ steps.session-cache-key.outputs.prefix }}
+          path: ${{ runner.temp }}/session-store
+          key: ${{ steps.session-cache-key.outputs.key }}
+          restore-keys: ${{ steps.session-cache-key.outputs.prefix }}
+      - name: Import session Nix store
+        if: matrix.suite == 'session' && steps.session-cache-restore.outputs.cache-matched-key != ''
+        shell: python3 tools/scripts/dev/run --tee ci-import-session-store -- bash --noprofile --norc -euo pipefail {0}
+        run: python3 tools/scripts/checks/session-store.py restore "$RUNNER_TEMP/session-store"
       - name: Restore substitutable paths pruned from the cache
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-restore-pruned-session-paths -- bash --noprofile --norc -euo pipefail {0}
@@ -60,8 +69,8 @@ jobs:
       - name: Validate session store before building
         if: matrix.suite == 'session'
         env:
-          RESTORE_HIT: ${{ steps.session-cache-restore.outputs.hit }}
-          RESTORED_KEY: ${{ steps.session-cache-restore.outputs.restored-key }}
+          RESTORE_HIT: ${{ steps.session-cache-restore.outputs.cache-hit }}
+          RESTORED_KEY: ${{ steps.session-cache-restore.outputs.cache-matched-key }}
         shell: python3 tools/scripts/dev/run --tee ci-validate-session-store -- bash --noprofile --norc -euo pipefail {0}
         run: python3 tools/scripts/checks/session-cache.py validate
       - name: Evaluate locked flake
@@ -349,11 +358,18 @@ jobs:
         shell: python3 tools/scripts/dev/run --tee ci-prune-session-store -- bash --noprofile --norc -euo pipefail {0}
         run: python3 tools/scripts/checks/session-prune.py prune
       # Saved before the VM run so a cancelled or failing run still publishes the built closure.
+      - name: Export session Nix store
+        if: matrix.suite == 'session' && steps.session-cache-restore.outputs.cache-hit != 'true'
+        shell: python3 tools/scripts/dev/run --tee ci-export-session-store -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          rm -rf "$RUNNER_TEMP/session-store"
+          python3 tools/scripts/checks/session-store.py save "$RUNNER_TEMP/session-store"
       - name: Save session Nix store
-        if: matrix.suite == 'session'
-        uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        if: matrix.suite == 'session' && steps.session-cache-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          primary-key: ${{ steps.session-cache-key.outputs.key }}
+          path: ${{ runner.temp }}/session-store
+          key: ${{ steps.session-cache-key.outputs.key }}
       - name: Substitute pruned paths and verify the driver closure
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-substitute-pruned-session-paths -- bash --noprofile --norc -euo pipefail {0}

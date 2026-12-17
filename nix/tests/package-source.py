@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from package_source_assertions import EXPECTED_FAILURES, check_graphs, check_identities
@@ -59,6 +60,40 @@ def expression(root, cases, suffix):
     """
 
 
+EVAL_SHARDS = 4
+
+
+def evaluate_identities(base, cases):
+    """Evaluate the cases in parallel `nix eval` shards, each with the baseline, and merge."""
+    failures = " ".join(json.dumps(name) for name in sorted(EXPECTED_FAILURES))
+    suffix = f"""
+      let
+        check = name: candidate:
+          let value = builtins.addErrorContext ("component source fixture: " + name)
+            (builtins.deepSeq candidate.snapshot candidate.snapshot);
+          in if builtins.elem name [ {failures} ] then builtins.tryEval value
+            else {{ success = true; inherit value; }};
+      in builtins.deepSeq (check "baseline" cases.baseline)
+        (builtins.mapAttrs check cases)
+    """
+    others = sorted(name for name in cases if name != "baseline")
+    shards = [others[index::EVAL_SHARDS] for index in range(EVAL_SHARDS)]
+
+    def evaluate(names):
+        subset = {"baseline": cases["baseline"], **{name: cases[name] for name in names}}
+        expr = expression(base, subset, suffix)
+        return json.loads(
+            run(["nix", "eval", "--impure", "--json", "--show-trace", "--expr", expr])
+        )
+
+    with ThreadPoolExecutor(max_workers=EVAL_SHARDS) as pool:
+        parts = list(pool.map(evaluate, [names for names in shards if names]))
+    merged = {}
+    for part in parts:
+        merged.update(part)
+    return merged
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -84,25 +119,8 @@ def main():
             snapshot_repository(root, base)
         with phase("cases"):
             cases = create_cases(base, temporary)
-        failures = " ".join(json.dumps(name) for name in sorted(EXPECTED_FAILURES))
-        expr = expression(
-            base,
-            cases,
-            f"""
-              let
-                check = name: candidate:
-                  let value = builtins.addErrorContext ("component source fixture: " + name)
-                    (builtins.deepSeq candidate.snapshot candidate.snapshot);
-                  in if builtins.elem name [ {failures} ] then builtins.tryEval value
-                    else {{ success = true; inherit value; }};
-              in builtins.deepSeq (check "baseline" cases.baseline)
-                (builtins.mapAttrs check cases)
-            """,
-        )
         with phase("identity-evaluation"):
-            results = json.loads(
-                run(["nix", "eval", "--impure", "--json", "--show-trace", "--expr", expr])
-            )
+            results = evaluate_identities(base, cases)
         with phase("identity-assertions"):
             check_identities(results)
         if args.identity_report is not None:

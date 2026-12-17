@@ -53,20 +53,21 @@ prepush:
 health:
     #!/usr/bin/env bash
     set -uo pipefail
-    log=$(mktemp); trap 'rm -f "$log"' EXIT
-    rc=0; pass=; fail=; detail=
+    dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
+    names=(fmt opt-lint check-docs check-lines check-agent-context check-build-shape lint-touched)
+    cmds=("cargo fmt --all -- --check" "just opt lint" "just check-docs" "just tool check-lines" "just tool check-agent-context" "just tool check-build-shape" "just lint-touched")
     run() {
-        local name=$1; shift
-        if "$@" >"$log" 2>&1; then pass+="PASS $name"$'\n'
-        else fail+="FAIL $name"$'\n'; rc=1; detail+="--- $name"$'\n'"$(tail -n 15 "$log" | sed 's/^/  | /')"$'\n'; fi
+        local start=$SECONDS
+        bash -c "$2" >"$dir/$1.log" 2>&1; echo $? >"$dir/$1.rc"; echo $((SECONDS - start)) >"$dir/$1.sec"
     }
-    run fmt cargo fmt --all -- --check
-    run opt-lint just opt lint
-    run check-docs just check-docs
-    run check-lines just tool check-lines
-    run check-agent-context just tool check-agent-context
-    run check-build-shape just tool check-build-shape
-    run lint-touched just lint-touched
+    for i in "${!names[@]}"; do run "${names[$i]}" "${cmds[$i]}" & done
+    wait
+    rc=0; pass=; fail=; detail=
+    for n in "${names[@]}"; do
+        t=$(<"$dir/$n.sec")
+        if [[ $(<"$dir/$n.rc") == 0 ]]; then pass+="PASS $n (${t}s)"$'\n'
+        else fail+="FAIL $n (${t}s)"$'\n'; rc=1; detail+="--- $n"$'\n'"$(tail -n 15 "$dir/$n.log" | sed 's/^/  | /')"$'\n'; fi
+    done
     printf '%s' "$fail" >&2
     printf '%s' "$detail" >&2
     printf '%s' "$pass"

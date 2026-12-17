@@ -23,7 +23,7 @@ disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
 ## Maintenance
 
-Launchers cache stilra-score; CI drops stress.
+Launchers cache stilra-score; CI drops stress, shards evals.
 
 Executable lookup, openers check type; D-Bus decoding bounded; release passes share one snapshot.
 
@@ -61,6 +61,6 @@ Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Bat
 
 Gauges: VRAM, scanout, libraries. `just opt` forwards args. shm failures trace step, errno; `shm-import-retry`.
 
-Departures drop leavers through a set.
+Departures use a set.
 
 `ux` drives gauges: input-to-photon, pacing, spans.
