@@ -28,12 +28,12 @@ technique = "Triple buffering only when GPU is behind, double buffering otherwis
 source = "https://discourse.ubuntu.com/t/triple-buffering-a-debrief/56314"
 date = "2026-12-17"
 versions = "Mutter 48"
-status = "untested"
-switch = "opt!triple_buffer_on_demand"
-effect = "removes GPU-bound missed vblanks without adding latency in the steady state"
+status = "rejected"
+switch = "none"
+effect = "a second submission slot alone is unreachable: frame_gate skips draw while a flip is pending and commits carry IN_FENCE_FD, so the fence has always signaled before the next begin; no frame can change"
 risk = "one extra frame of latency while active; VRAM for one more scanout image"
-workload = "heavy client plus HDR at 120 Hz"
-notes = "extra scanout image costs VRAM, allocate lazily"
+workload = "bench-stress --display sim --gpu-model bursty --gpu-seed 1, lavapipe, 4 CPUs"
+notes = "static plus simulated baseline (no switch built): 3 runs missed vblanks 8934/8615/8725, frame p50 16.7/25.0/25.0 ms, p99 858/1008/692 ms, host-late frames 1260/1096/1073 of 1360/1189/1158, so the sim host is CPU-bound and cannot show a GPU-slot gain. Gain needs render-ahead while a flip is pending: F6's commit queue holding frame N+1 until N flips, per-slot command buffer, fence and semaphore in Canvas, release lists and upload-ring rewind deferred until every slot completes, WM pending fence as a queue, one slot while capture runs. Retest there on real hardware."
 
 [[technique]]
 technique = "Wait on dma-buf sync_file / OUT_FENCE_PTR fds via epoll (POLLIN, POLLPRI deadline hint) instead of timers"
