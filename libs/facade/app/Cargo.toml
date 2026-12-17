@@ -50,3 +50,8 @@ features = ["switches"]
 name = "animations"
 harness = false
 required-features = ["ui"]
+
+[[bench]]
+name = "scroll"
+harness = false
+required-features = ["ui"]

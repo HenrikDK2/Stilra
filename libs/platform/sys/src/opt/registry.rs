@@ -38,6 +38,8 @@ pub const KNOWN: &[&str] = &[
     "profile-lane-packed",
     "scanout-double-buffer",
     "sdr-stage-effective",
+    "scroll-blit-fractional",
+    "scroll-snap-fractional",
     "shared-fence-timer",
     "shm-import-retry",
     "vk-global-priority",

@@ -27,7 +27,8 @@ impl App {
     }
 
     fn apply_scroll(&mut self, now: u64) {
-        let (changed, animating) = self.list.tick_scroller(now);
+        let step = stilra_app::scroll_step(self.window.target.scale());
+        let (changed, animating) = self.list.tick_scroller(now, step);
 
         if !changed && !animating {
             return;

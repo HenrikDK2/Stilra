@@ -84,3 +84,89 @@ fn packed_bands_use_one_write_and_partial_rows_preserve_padding() {
         }
     }
 }
+
+const ROWS: i32 = 40;
+const COLUMNS: i32 = 6;
+
+/// Logical row `y` of a list scrolled to `position` shows content row `y + position`.
+fn paint_rows(pixels: &mut [u32], rows: impl Iterator<Item = i32>, position: i32, scale: Scale) {
+    let stride = Rect::new(0, 0, COLUMNS, 1).scaled(scale).width as usize;
+
+    for y in rows {
+        let row = Rect::new(0, y, COLUMNS, 1).scaled(scale);
+
+        for line in row.y..row.bottom() {
+            let start = line as usize * stride;
+            pixels[start..start + stride].fill((y + position + 1) as u32);
+        }
+    }
+}
+
+fn scrolled_by_copy(scale: Scale, from: i32, to: i32) -> (Vec<u32>, bool) {
+    let area = Rect::new(0, 0, COLUMNS, ROWS);
+    let physical = area.scaled(scale);
+    let stride = physical.width as usize;
+    let mut pixels = vec![0; stride * physical.height as usize];
+    paint_rows(&mut pixels, 0..ROWS, from, scale);
+
+    let old = Scroll {
+        area,
+        position: from,
+        highlight: None,
+    };
+    let new = Scroll {
+        position: to,
+        ..old
+    };
+    let mut dirty = Damage::default();
+    let mut copied = false;
+    new.repaint(
+        Some(old),
+        stride,
+        scale,
+        &mut dirty,
+        |source, target, count| {
+            copied = true;
+            pixels.copy_within(source..source + count, target);
+        },
+    );
+
+    for rect in dirty.rects() {
+        paint_rows(&mut pixels, rect.y..rect.bottom(), to, scale);
+    }
+
+    (pixels, copied)
+}
+
+#[test]
+fn fractional_scroll_copy_matches_a_full_repaint() {
+    for (units, delta) in [(150, 4), (150, -8), (180, 2), (180, -6), (240, 3), (120, 5)] {
+        let scale = Scale::from_units(units);
+        assert_eq!(delta % scroll_step(scale), 0);
+        let (pixels, copied) = scrolled_by_copy(scale, 20, 20 + delta);
+        let mut expected = vec![0; pixels.len()];
+        paint_rows(&mut expected, 0..ROWS, 20 + delta, scale);
+
+        assert!(copied, "scale {units} delta {delta} should copy");
+        assert_eq!(pixels, expected, "seam at scale {units} delta {delta}");
+    }
+}
+
+#[test]
+fn fractional_scroll_off_the_pixel_grid_repaints_everything() {
+    let scale = Scale::from_units(180);
+    let (pixels, copied) = scrolled_by_copy(scale, 20, 21);
+    let mut expected = vec![0; pixels.len()];
+    paint_rows(&mut expected, 0..ROWS, 21, scale);
+
+    assert!(!copied);
+    assert_eq!(pixels, expected);
+}
+
+#[test]
+fn scroll_step_is_the_smallest_whole_pixel_move() {
+    let steps = [(120, 1), (240, 1), (150, 4), (180, 2), (138, 20)];
+    for (units, step) in steps {
+        assert_eq!(scroll_step(Scale::from_units(units)), step, "{units}");
+    }
+}

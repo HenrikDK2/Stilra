@@ -42,7 +42,7 @@ mod widget_surface;
 #[cfg(feature = "ui")]
 pub use cropped_surface::CroppedSurface;
 #[cfg(feature = "ui")]
-pub use damage_surface::DamageSurface;
+pub use damage_surface::{DamageSurface, bench_scroll, scroll_step};
 #[cfg(feature = "ui")]
 pub use drag_icon::DragIcon;
 pub use lane::{Completions, Lane, WorkerPool};

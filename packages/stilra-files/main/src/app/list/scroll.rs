@@ -17,10 +17,19 @@ impl List {
     }
 
     /// Advances the animation and publishes its offset to `scroll`. Returns whether `scroll`
-    /// moved and whether more frames are needed. Call [`List::sync_scroller`] first.
-    pub fn tick_scroller(&mut self, now: u64) -> (bool, bool) {
+    /// moved and whether more frames are needed. Call [`List::sync_scroller`] first. While the
+    /// glide runs, the offset floors to a multiple of `step` (see `stilra_app::scroll_step`)
+    /// so each frame's change is whole physical pixels and can be copied at fractional scales.
+    pub fn tick_scroller(&mut self, now: u64, step: i32) -> (bool, bool) {
         let animating = self.scroller.tick(now);
-        let offset = self.scroller.offset();
+        let mut offset = self.scroller.offset();
+
+        // opt-switch: owner=lead since=2026-12-17
+        if animating && step > 1 && stilra_sys::opt!("scroll-snap-fractional") {
+            stilra_sys::opt_active!("scroll-snap-fractional");
+            offset -= offset % step;
+        }
+
         let moved = offset != self.scroll;
         self.scroll = offset;
         self.scroll_published = offset;
