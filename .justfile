@@ -302,7 +302,8 @@ bench-stress *args:
             [[ $files =~ ^[+]?0+$ ]] || bins+=(--bin stilra-files)
         fi
         # --panel-services serves the panel's buses with its fixture example (mixed run only).
-        (( ! services )) || [[ $mode != default || $rounds =~ ^[+]?0+$ ]] || bins+=(--example panel-fixtures)
+        local fixtures=0
+        (( ! services )) || [[ $mode != default || $rounds =~ ^[+]?0+$ ]] || fixtures=1
         # Fat LTO links peak at several GiB each: size cargo's jobs to available RAM (about 6 GiB per job)
         # for the shipping profile only. The profile itself is untouched; STILRA_STRESS_BUILD_JOBS overrides.
         if [[ $STILRA_BENCH_PROFILE == release && -z ${CARGO_BUILD_JOBS-} ]]; then
@@ -315,7 +316,10 @@ bench-stress *args:
             export CARGO_BUILD_JOBS=$jobs
             echo "stress build: $jobs cargo jobs for ${avail_kib} KiB available (fat LTO)"
         fi
-        tools/scripts/dev/run --tee stress-release-build -- env CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" "${packages[@]}" "${bins[@]}"
+        # With package feature unification every --bin must exist in every -p package, so
+        # --bins builds each package's binaries; the example needs its own package.
+        tools/scripts/dev/run --tee stress-release-build -- env CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" "${packages[@]}" --bins
+        (( ! fixtures )) || tools/scripts/dev/run --tee stress-fixtures-build -- env CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" -p stilra-panel --example panel-fixtures
     }
     build_stress "$@"
     tools/scripts/dev/run --tee stress-tool-build -- cargo build --quiet --locked -p stilra-bench
