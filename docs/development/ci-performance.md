@@ -6,9 +6,9 @@ distinguish cold and warm runs.
 
 Native CI uses `nix develop .#ci` for build tools and private fixtures.
 The default shell adds browsers, terminals, nested compositors and profilers.
-Staging CI keeps jobs under ten minutes: Agent VM runs desktop, packages,
-tooling, nixchecks and session jobs; DE journeys run as four
-`de_smoke.py --shard I/N` jobs covering every case once.
+Staging jobs target ten minutes: Agent VM splits desktop, packages,
+tooling, nixchecks, session; DE journeys shard four ways (`de_smoke.py --shard I/N`).
+Session saves its store before VM runs.
 Selected steps use development's mold linker; profiles, features and filters
 remain unchanged. Session tests await Polkit prompt readiness before typing.
 

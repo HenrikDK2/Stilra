@@ -38,6 +38,9 @@ jobs:
         shell: python3 tools/scripts/dev/run --tee ci-verify-session-diagnostics -- bash --noprofile --norc -euo pipefail {0}
         run: python3 nix/tests/session_diagnostics_test.py
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
+        with:
+          extra_nix_config: |
+            max-jobs = auto
       - name: Prepare session cache identity
         if: matrix.suite == 'session'
         id: session-cache-key
@@ -326,6 +329,22 @@ jobs:
         run: |
           nix build --no-link --no-write-lock-file --print-build-logs \
             .#checks.x86_64-linux.{config,files-archiver,greeter-module}
+      - name: Build session driver
+        if: matrix.suite == 'session'
+        shell: python3 tools/scripts/dev/run --tee ci-build-session-driver -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          nix build --out-link "$RUNNER_TEMP/stilra-session-driver" \
+            --no-write-lock-file --print-build-logs .#checks.x86_64-linux.session.driver
+      - name: Retain and verify the session driver closure
+        if: matrix.suite == 'session'
+        shell: python3 tools/scripts/dev/run --tee ci-retain-session-closure -- bash --noprofile --norc -euo pipefail {0}
+        run: python3 tools/scripts/checks/session-cache.py retain
+      # Saved before the VM run so a cancelled or failing run still publishes the built closure.
+      - name: Save session Nix store
+        if: matrix.suite == 'session'
+        uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: ${{ steps.session-cache-key.outputs.key }}
       - name: Enable KVM for full VM coverage
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-enable-kvm-for-full-vm-coverage -- bash --noprofile --norc -euo pipefail {0}
@@ -343,8 +362,7 @@ jobs:
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-run-full-nixos-session-with-kvm -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          driver=$(nix build --out-link "$RUNNER_TEMP/stilra-session-driver" \
-            --print-out-paths --no-write-lock-file --print-build-logs .#checks.x86_64-linux.session.driver)
+          driver=$(readlink -f "$RUNNER_TEMP/stilra-session-driver")
           XDG_RUNTIME_DIR="$RUNNER_TEMP/session-driver"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           export XDG_RUNTIME_DIR
@@ -352,15 +370,6 @@ jobs:
           if grep -F 'vm-test REDUCED' "$RUNNER_TEMP/session.log"; then
             exit 1
           fi
-      - name: Retain and verify the session driver closure
-        if: matrix.suite == 'session'
-        shell: python3 tools/scripts/dev/run --tee ci-retain-session-closure -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 tools/scripts/checks/session-cache.py retain
-      - name: Save session Nix store
-        if: matrix.suite == 'session'
-        uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: ${{ steps.session-cache-key.outputs.key }}
       - name: Explain session runtime references
         if: matrix.suite == 'session'
         shell: python3 tools/scripts/dev/run --tee ci-explain-session-references -- bash --noprofile --norc -euo pipefail {0}
