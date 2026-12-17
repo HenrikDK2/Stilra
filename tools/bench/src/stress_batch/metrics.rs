@@ -66,6 +66,7 @@ pub fn metrics(metric: &str) -> Vec<Metric> {
         .chain(VETO.iter().copied())
         .chain(super::gauges::VETO.iter().copied())
         .chain(super::owner::veto())
+        .chain(super::contend::VETO.iter().copied())
         .collect()
 }
 

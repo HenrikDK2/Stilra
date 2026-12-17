@@ -19,7 +19,7 @@ bench.run("parse/events100", || parse(black_box(text)));
 
 ## Panel stress
 
-`just bench-stress` mixed runs report panel CPU and wakeups per phase. Wakeups are procfs voluntary context switches. `--quick`: 16 windows, 2 workspaces, one round, no perf or probes; later flags override. `--only NAME`: `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify` or a journey (also `contend-cpu|io|mem`: bounded CPU, file-copy and memory loads under focus input; `scale-windows|outputs|hidpi|hdr`: 60 windows, 3 outputs, scale 1.5, HDR; [stress loop](../agents/STRESS-LOOP.md)); `--smoke` runs one in 10 s. `--no-probes` skips the desktop and Firefox probes.
+`just bench-stress` mixed runs report panel CPU and wakeups per phase. Wakeups are procfs voluntary context switches. `--quick`: 16 windows, 2 workspaces, one round, no perf or probes; later flags override. `--only NAME`: `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify` or a journey (also `contend-cpu|io|mem`: bounded CPU, file-copy and memory loads under focus input; `scale-windows|outputs|hidpi|hdr`: 60 windows, 3 outputs, scale 1.5, HDR; [stress loop](../agents/STRESS-LOOP.md)); `--smoke` runs one in 10 s. `--no-probes` skips the desktop and Firefox probes. `stress-batch` scores `contend-*` runs as veto metrics: wm lag under load and its slowdown against the baseline phase; `scale-*` runs score lag at scale. Frame pacing and input-to-photon gauges of the same capture apply too.
 
 Mixed runs with `--rounds` above zero start all service workloads on private buses; other modes reject them. `--no-services` drops the defaults; add a flag to keep one.
 

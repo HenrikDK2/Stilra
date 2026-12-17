@@ -141,6 +141,7 @@ fn read_dir(dir: &Path, metric: Option<&str>) -> Result<Batch> {
         super::gauges::add_gauges(&mut data, &path);
         super::vram::add(&mut data, &path);
         super::owner::add(&mut data, &path);
+        super::contend::add(&mut data);
         let mut values = BTreeMap::new();
         for (process, key, _) in metrics(&batch.metric) {
             if let Some(v) = value(&data, process, key) {

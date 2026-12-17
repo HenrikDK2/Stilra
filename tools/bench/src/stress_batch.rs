@@ -10,6 +10,7 @@ mod batch;
 mod cause;
 mod cells;
 mod cli;
+mod contend;
 mod design;
 mod failures;
 mod foldover;
