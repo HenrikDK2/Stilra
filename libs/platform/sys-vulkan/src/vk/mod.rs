@@ -50,7 +50,10 @@ pub mod external;
 mod fence_budget;
 mod ffi;
 use fence_budget::FenceBudget;
+mod device_extensions;
 mod format;
+mod global_priority;
+pub use global_priority::Outcome as GlobalPriority;
 mod instance;
 mod llvm_trim;
 mod loader;
@@ -134,6 +137,7 @@ pub struct Device {
     name: String,
     driver: String,
     loader: String,
+    global_priority: GlobalPriority,
 }
 
 impl Device {
@@ -185,30 +189,9 @@ impl Device {
         let selected = instance.select_device(render_node)?;
 
         let priority = 1.0;
-        let queue = DeviceQueueCreateInfo {
-            queue_family_index: selected.family,
-            queue_count: 1,
-            p_queue_priorities: &priority,
-            ..Default::default()
-        };
-
-        let mut extensions = instance::REQUIRED.map(|name| name.as_ptr()).to_vec();
-
-        if selected.modifiers {
-            extensions.push(instance::MODIFIERS.as_ptr());
-        }
-
-        if selected.copy_supported {
-            extensions.extend(instance::COPY_EXTENSIONS.map(|name| name.as_ptr()));
-        } else if selected.host_import {
-            extensions.push(instance::HOST_IMPORT.as_ptr());
-        }
-
         let calibrated =
             selected.calibrated_timestamps && instance.supports_calibration(selected.physical);
-        if calibrated {
-            extensions.push(timestamps::CALIBRATED.as_ptr());
-        }
+        let extensions = device_extensions::enabled(&selected, calibrated);
 
         // Y'CbCr sampling is optional: without it those buffers take the host copy.
         let mut timeline = TimelineFeatures::default();
@@ -237,29 +220,41 @@ impl Device {
             ..Default::default()
         };
 
-        let info = DeviceCreateInfo {
-            p_next: if ycbcr_supported || timeline.timeline_semaphore != 0 {
-                from_ref(&enable).cast()
-            } else {
-                null()
-            },
-            queue_create_info_count: 1,
-            p_queue_create_infos: &queue,
-            enabled_extension_count: extensions.len() as u32,
-            pp_enabled_extension_names: extensions.as_ptr(),
-            ..Default::default()
-        };
-
         let mut device = null_mut();
+        let skipped = global_priority::skipped(selected.global_priority);
 
-        // SAFETY: select_device verified family and extensions. All creation inputs
-        // live through the call.
-        unsafe {
-            check(
-                (instance.functions.create)(selected.physical, &info, null(), &mut device),
-                "vkCreateDevice",
-            )?;
-        }
+        let (code, global_priority) = global_priority::create(skipped, |chain| {
+            let queue = DeviceQueueCreateInfo {
+                p_next: chain.map_or(null(), |chain| from_ref(chain).cast()),
+                queue_family_index: selected.family,
+                queue_count: 1,
+                p_queue_priorities: &priority,
+                ..Default::default()
+            };
+            let mut enabled = extensions.clone();
+
+            if let (Some(name), Some(_)) = (selected.global_priority, chain) {
+                enabled.push(name.as_ptr());
+            }
+
+            let info = DeviceCreateInfo {
+                p_next: if ycbcr_supported || timeline.timeline_semaphore != 0 {
+                    from_ref(&enable).cast()
+                } else {
+                    null()
+                },
+                queue_create_info_count: 1,
+                p_queue_create_infos: &queue,
+                enabled_extension_count: enabled.len() as u32,
+                pp_enabled_extension_names: enabled.as_ptr(),
+                ..Default::default()
+            };
+
+            // SAFETY: select_device verified family and extensions. All creation inputs
+            // live through the call.
+            unsafe { (instance.functions.create)(selected.physical, &info, null(), &mut device) }
+        });
+        check(code, "vkCreateDevice")?;
 
         let functions =
             DeviceFns::load(instance.functions.device_proc, device).inspect_err(|_| {
@@ -293,6 +288,7 @@ impl Device {
             name: selected.name,
             driver: selected.driver,
             loader: "direct".into(),
+            global_priority,
         };
 
         if selected.modifiers {
@@ -315,6 +311,11 @@ impl Device {
     /// Driver name reported by the driver.
     pub fn driver(&self) -> &str {
         &self.driver
+    }
+
+    /// Whether the queue was created with a HIGH global priority.
+    pub fn global_priority(&self) -> GlobalPriority {
+        self.global_priority
     }
 }
 

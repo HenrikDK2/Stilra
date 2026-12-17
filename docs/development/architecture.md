@@ -17,7 +17,7 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 
 Packages depend on their component and libraries; libraries use their own or lower layers; tools depend only on tools. The [crate check](../../tools/dev/src/checks/crates.rs) defines tiers and test exceptions.
 
-Confine unsafe access to designated `sys*` wrappers. Use `stilra-log` for operators. Never copy code across components. Gate overrides and virtual clocks behind test switches. Exclude all three from shipped builds.
+Confine unsafe access to designated `sys*` wrappers. Use `stilra-log` for operators. Never copy code between components. Gate overrides and virtual clocks behind test switches. Exclude all three from shipped builds.
 
 Test harnesses reuse `stilra-test` for child ownership and `stilra-sys` for stable process identities. Lock screen uses `stilra-sys`.
 

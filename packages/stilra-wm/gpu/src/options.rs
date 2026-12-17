@@ -174,8 +174,10 @@ impl Selection {
             device = device.name(),
             driver = device.driver(),
             loader = device.loader(),
+            global_priority = device.global_priority().as_str(),
             "Vulkan device selected"
         );
+        stilra_trace::profile::phase_tagged("vk-global-priority", device.global_priority().tag());
         phase("vk-device");
         stilra_trace::profile::phase("vk-device");
         let graphics = if stilra_trace::profile::enabled() {

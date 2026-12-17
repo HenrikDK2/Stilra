@@ -22,6 +22,7 @@ pub const KNOWN: &[&str] = &[
     "profile-lane-mmap",
     "scanout-double-buffer",
     "shm-import-retry",
+    "vk-global-priority",
     "vk-llvm-dontneed",
     "vk-llvm-pageout",
     "wm-cleanup-quiet-poll",

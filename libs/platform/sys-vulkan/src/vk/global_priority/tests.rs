@@ -1,0 +1,46 @@
+use super::*;
+
+/// `VK_ERROR_NOT_PERMITTED_KHR`.
+const NOT_PERMITTED: i32 = -1_000_174_001;
+
+#[test]
+fn denied_priority_falls_back_to_the_default_queue() {
+    let mut chains = Vec::new();
+    let (result, outcome) = create(None, |chain| {
+        chains.push(chain.map(|info| info.global_priority));
+        if chain.is_some() { NOT_PERMITTED } else { 0 }
+    });
+
+    assert_eq!(result, 0);
+    assert_eq!(outcome, Outcome::Denied(NOT_PERMITTED));
+    assert_eq!(chains, [Some(512), None]);
+}
+
+#[test]
+fn granted_priority_creates_the_device_once() {
+    let mut attempts = 0;
+    let (result, outcome) = create(None, |chain| {
+        attempts += 1;
+        assert!(chain.is_some());
+        0
+    });
+
+    assert_eq!((result, outcome, attempts), (0, Outcome::Granted, 1));
+}
+
+#[test]
+fn skipped_request_never_chains_a_priority() {
+    let (result, outcome) = create(Some(Outcome::Unsupported), |chain| {
+        assert!(chain.is_none());
+        0
+    });
+
+    assert_eq!((result, outcome), (0, Outcome::Unsupported));
+}
+
+#[test]
+fn unrelated_failure_still_reports_the_second_result() {
+    let (result, outcome) = create(None, |_| -3);
+
+    assert_eq!((result, outcome), (-3, Outcome::Denied(-3)));
+}

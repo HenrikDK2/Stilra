@@ -148,6 +148,15 @@ layout! {
 }
 
 layout! {
+    #[s_type(VK_STRUCTURE_TYPE_DEVICE_QUEUE_GLOBAL_PRIORITY_CREATE_INFO)]
+    struct DeviceQueueGlobalPriorityCreateInfo(size 24, align 8) {
+        s_type: u32 = 0,
+        p_next: *const std::ffi::c_void = 8,
+        global_priority: u32 = 16,
+    }
+}
+
+layout! {
     #[s_type(VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO)]
     struct DeviceCreateInfo(size 72, align 8) {
         s_type: u32 = 0,
