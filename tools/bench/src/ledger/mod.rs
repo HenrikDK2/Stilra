@@ -1,5 +1,5 @@
 //! `just ledger CAPTURE... OUT.md` and `just ledger-status OUT.md STATUS.md...`: the
-//! optimize-from-profile ledger, one row per measurable entry of every capture, no cutoff.
+//! optimize ledger, one row per measurable entry of every capture, no cutoff.
 
 mod collect;
 mod owner;
