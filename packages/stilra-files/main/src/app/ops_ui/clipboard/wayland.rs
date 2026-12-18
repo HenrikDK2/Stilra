@@ -7,7 +7,7 @@ mod text;
 use std::{io, os::fd::AsFd, path::PathBuf, sync::Arc};
 
 use files_ops::fileops::{
-    Job, Kind,
+    Kind,
     clipboard::{Request, Selection},
 };
 
@@ -270,17 +270,10 @@ impl App {
                     kind,
                     offer,
                 } => {
-                    if let Ok(data) = data {
-                        let paths = decode_list(&data);
+                    let paths = data.map(|data| decode_list(&data)).unwrap_or_default();
 
-                        if paths.is_empty() {
-                        } else if files_ops::places::in_trash(&folder) {
-                            if self.trash_dropped(paths) {
-                                offer.finish();
-                            }
-                        } else if self.enqueue(Job::new(kind, paths, Some(folder))) {
-                            offer.finish();
-                        }
+                    if self.accept_drop(folder, kind, paths) {
+                        offer.finish();
                     }
 
                     offer.destroy();

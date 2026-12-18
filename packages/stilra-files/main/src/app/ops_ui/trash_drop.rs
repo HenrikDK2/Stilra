@@ -19,6 +19,17 @@ impl App {
         }
     }
 
+    /// Queues a drop onto `folder`; Trash takes it as a trash or delete request.
+    pub(super) fn accept_drop(&mut self, folder: PathBuf, kind: Kind, paths: Vec<PathBuf>) -> bool {
+        if paths.is_empty() {
+            false
+        } else if files_ops::places::in_trash(&folder) {
+            self.trash_dropped(paths)
+        } else {
+            self.enqueue(Job::new(kind, paths, Some(folder)))
+        }
+    }
+
     /// Files dropped on Trash move there; ones already in Trash ask to be deleted.
     pub(super) fn trash_dropped(&mut self, paths: Vec<PathBuf>) -> bool {
         let (trashed, others): (Vec<_>, Vec<_>) = paths
