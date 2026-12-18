@@ -66,6 +66,7 @@ mod version_tests {
     fn parses_release_and_edge_forms() {
         assert_eq!(parse_version("1.6.11"), Some(10611));
         assert_eq!(parse_version("1.6.12"), Some(10612));
+        assert!(parse_version("1.6.12") > parse_version(PIPEWIRE_VERSION));
         assert_eq!(parse_version("1.7.0-rc1"), Some(10700));
         assert_eq!(parse_version("1.7.0.1"), Some(10700));
         assert_eq!(parse_version("v2.0.0"), Some(20000));
@@ -80,7 +81,7 @@ mod version_tests {
 
     #[test]
     fn accepts_at_or_above_minimum_and_unknown() {
-        for ok in ["1.6.11", "1.6.12", "1.7.0-rc1", "2.0.0", "weird"] {
+        for ok in ["1.6.11", "1.6.12", "1.6.99", "1.7.0-rc1", "2.0.0", "weird"] {
             assert!(version_supported(ok), "{ok}");
         }
 
