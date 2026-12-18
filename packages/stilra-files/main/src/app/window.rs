@@ -282,6 +282,10 @@ impl SeatHandler for App {
             return;
         }
 
+        if let Some(menu) = &mut self.menu {
+            menu.follow_shift(mods.shift());
+        }
+
         if let Some(menu) = &mut self.menu
             && menu.keyboard_focus.replace(role).is_none()
         {

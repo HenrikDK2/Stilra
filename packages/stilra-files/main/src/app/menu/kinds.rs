@@ -44,6 +44,46 @@ pub(in crate::app) enum MenuKind {
 }
 
 impl MenuKind {
+    /// The kind with its Shift alternates switched on or off; kinds without any are unchanged.
+    pub(in crate::app) fn with_shift(self, held: bool) -> Self {
+        match self {
+            Self::Context {
+                press_serial,
+                runnable,
+                terminal,
+                ..
+            } => Self::Context {
+                press_serial,
+                runnable,
+                terminal,
+                shift: held,
+            },
+            Self::Archive {
+                source,
+                press_serial,
+                ..
+            } => Self::Archive {
+                source,
+                shift: held,
+                press_serial,
+            },
+            Self::Folder { sharing, .. } => Self::Folder {
+                sharing,
+                shift: held,
+            },
+            other => other,
+        }
+    }
+
+    pub(in crate::app) fn shift(self) -> Option<bool> {
+        match self {
+            Self::Context { shift, .. }
+            | Self::Archive { shift, .. }
+            | Self::Folder { shift, .. } => Some(shift),
+            _ => None,
+        }
+    }
+
     /// Item menus and the Open With list never get narrower than the widest row they used to
     /// show: the "Delete permanently" row with its "Shift+Delete" hint, and "Other application…".
     /// Both menus lost those rows, so measure them at the live scale; a fixed width only fits

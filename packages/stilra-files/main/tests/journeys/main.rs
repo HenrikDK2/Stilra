@@ -16,6 +16,7 @@ mod journey_icon_theme;
 mod journey_icons;
 mod journey_keyboard;
 mod journey_menu;
+mod journey_menu_shift;
 mod journey_network;
 mod journey_open;
 mod journey_ops;

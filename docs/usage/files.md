@@ -24,7 +24,7 @@ Requires GVfs with SMB support. See [troubleshooting](troubleshooting.md#network
 
 ## Moving and deleting
 
-Reopened menus reflect shortcut overrides. **Paste into** appears when available. In default menus, **Shift+right-click** replaces **Move to Trash** with **Delete permanently**. Permanent deletion requires confirmation, including **Shift+Delete**. Folders containing mounts are never trashed or deleted. Inside Trash, right-click and choose **Restore** to move items back without replacing anything; dropping files on the sidebar **Trash** moves them there, and dropping ones already in Trash asks to delete them. Permission errors may offer Polkit authentication.
+Reopened menus reflect shortcut overrides. **Paste into** appears when available. In default menus, **Shift+right-click** replaces **Move to Trash** with **Delete permanently**, live while open. Permanent deletion, including **Shift+Delete**, asks first. Folders containing mounts are never trashed or deleted. Inside Trash, **Restore** moves items back without replacing anything; dropping files on the sidebar **Trash** moves them there, and dropping ones already in Trash asks to delete them. Permission errors may offer Polkit authentication.
 
 Cross-filesystem moves verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain. Closing cancels operations.
 
@@ -40,7 +40,7 @@ Choose **Compress**, enter a name and select **Format**. ZIP passwords encrypt c
 
 ## Previews
 
-Images and videos get thumbnails. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs.
+Images and videos get thumbnails. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs. Type names **AppImage**, **Desktop app**, **Executable**.
 
 For local Linux programs, Files checks matching launchers, sibling icons like `tool.png` for `tool`, and title-associated PNGs in ELF files. Programs without artwork show an executable icon.
 

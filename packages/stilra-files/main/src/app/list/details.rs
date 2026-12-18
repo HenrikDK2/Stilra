@@ -1,10 +1,34 @@
+use files_core::Kind;
 use stilra_app::ui::{Text, text::Style, widgets::ColumnHeading};
 use stilra_time::{Date, LocalTime, TimeZone};
 
 use super::{super::App, COLUMNS};
 
 pub(in crate::app) const DETAILS_TEXT: Style = Style::new(12, 450);
-pub(in crate::app) const KIND_NAMES: [&str; 4] = ["Folder", "File", "Link", "Other"];
+/// Every label the Type column can show; the column is sized to the widest.
+pub(in crate::app) const KIND_NAMES: [&str; 7] = [
+    "Folder",
+    "File",
+    "Link",
+    "Other",
+    "AppImage",
+    "Desktop app",
+    "Executable",
+];
+
+/// The Type column text. Applications say what they are instead of "File": an `.AppImage`,
+/// a `.desktop` launcher, or a program the loader confirmed as executable.
+pub(in crate::app) fn kind_label(kind: Kind, name: &str, program: bool) -> &'static str {
+    match kind {
+        Kind::Directory => KIND_NAMES[0],
+        Kind::Link => KIND_NAMES[2],
+        Kind::Other => KIND_NAMES[3],
+        Kind::File if stilra_desktop::is_app_image(std::path::Path::new(name)) => KIND_NAMES[4],
+        Kind::File if name.len() > 8 && name.ends_with(".desktop") => KIND_NAMES[5],
+        Kind::File if program => KIND_NAMES[6],
+        Kind::File => KIND_NAMES[1],
+    }
+}
 pub(in crate::app) const DEFAULT_DETAILS_WIDTHS: [i32; 3] = [72, 96, 44];
 pub(in crate::app) const MIN_DETAILS_WIDTHS: [i32; 4] = [72, 44, 66, 42];
 

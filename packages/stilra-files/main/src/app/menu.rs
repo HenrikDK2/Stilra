@@ -246,6 +246,18 @@ impl PopupMenu {
             .map_or(MenuAction::Keep, MenuAction::Activate)
     }
 
+    /// Follow the Shift key while the menu is open: its removal row and hint swap live.
+    pub fn follow_shift(&mut self, held: bool) {
+        if self.data.kind.shift().is_some_and(|shift| shift != held) {
+            self.data.kind = self.data.kind.with_shift(held);
+            self.damage.add(self.area);
+        }
+
+        if let Some(child) = self.child.as_mut() {
+            child.follow_shift(held);
+        }
+    }
+
     pub fn for_token(&mut self, token: u64) -> Option<&mut Self> {
         if token == self.token {
             Some(self)

@@ -24,7 +24,7 @@ pub(super) use details::{
     DEFAULT_DETAILS_WIDTHS, Dates, DetailsState, MIN_DETAILS_WIDTHS, details_widths, parse_widths,
 };
 
-use details::{DETAILS_TEXT, KIND_NAMES};
+use details::{DETAILS_TEXT, kind_label};
 
 const SIZE_FADE_NS: u64 = 150_000_000;
 
@@ -289,12 +289,8 @@ impl List {
             );
         }
 
-        let label = KIND_NAMES[match kind {
-            Kind::Directory => 0,
-            Kind::File => 1,
-            Kind::Link => 2,
-            Kind::Other => 3,
-        }];
+        let program = thumbnail.is_some_and(|thumbs| thumbs.program(id));
+        let label = kind_label(kind, &name.to_string_lossy(), program);
 
         brush.label_left(label, DETAILS_TEXT, type_area, brush.theme.text2);
     }
