@@ -1,6 +1,6 @@
 use std::{ffi::OsString, path::PathBuf};
 
-use files_core::{Entries, EntryId, Sort};
+use files_core::EntryId;
 use files_ops::fileops::{Job, Kind};
 use stilra_app::{
     keymap,
@@ -17,6 +17,10 @@ use super::{
     super::{bindings, layout::Layout},
     App,
 };
+
+mod place;
+
+use place::place_new;
 
 pub(super) struct NameEdit {
     path: PathBuf,
@@ -247,107 +251,9 @@ impl App {
     }
 }
 
-/// Adds a stand-in for a new item and returns it with its row in the sorted, visible listing.
-/// The editor opens at that row; the real entry arrives from the directory watch after the
-/// stand-in is removed, and takes its place under the current sort.
-fn place_new(
-    entries: &mut Entries,
-    name: &str,
-    kind: files_core::Kind,
-    sort: Sort,
-    hidden: bool,
-) -> Option<(EntryId, usize)> {
-    let id = entries.push(name.as_ref(), kind)?;
-    entries.view(sort, hidden, "");
-
-    let row = entries.visible().iter().position(|&entry| entry == id);
-
-    entries.clear_selection();
-
-    match row {
-        Some(row) => {
-            entries.select(id, false);
-            Some((id, row))
-        }
-        None => {
-            entries.remove(id);
-            entries.view(sort, hidden, "");
-            None
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use files_core::Kind;
-
-    fn listing() -> Entries {
-        let mut entries = Entries::default();
-        for (name, kind) in [
-            ("alpha", Kind::Directory),
-            ("zeta", Kind::Directory),
-            ("apple.txt", Kind::File),
-            ("zebra.txt", Kind::File),
-        ] {
-            entries.push(name.as_ref(), kind).unwrap();
-        }
-        entries.view(Sort::default(), false, "");
-        entries
-    }
-
-    fn names(entries: &Entries) -> Vec<String> {
-        entries
-            .visible()
-            .iter()
-            .map(|&id| entries.name(id).unwrap().to_string_lossy().into_owned())
-            .collect()
-    }
-
-    #[test]
-    fn new_folder_takes_its_sorted_place_among_folders_not_the_top() {
-        let mut entries = listing();
-        let (id, row) = place_new(
-            &mut entries,
-            "New folder",
-            Kind::Directory,
-            Sort::default(),
-            false,
-        )
-        .unwrap();
-
-        assert_eq!(row, 1, "{:?}", names(&entries));
-        assert_eq!(entries.visible()[row], id);
-        assert!(entries.selection().eq([id]));
-    }
-
-    #[test]
-    fn new_file_goes_after_the_folders_at_its_name_order() {
-        let mut entries = listing();
-        let (id, row) =
-            place_new(&mut entries, "New file", Kind::File, Sort::default(), false).unwrap();
-
-        assert_eq!(row, 3, "{:?}", names(&entries));
-        assert_eq!(entries.visible()[row], id);
-    }
-
-    #[test]
-    fn removing_the_stand_in_restores_the_listing() {
-        let mut entries = listing();
-        let before = names(&entries);
-        let (id, _) = place_new(
-            &mut entries,
-            "New folder",
-            Kind::Directory,
-            Sort::default(),
-            false,
-        )
-        .unwrap();
-        entries.remove(id);
-        entries.view(Sort::default(), false, "");
-
-        assert_eq!(names(&entries), before);
-    }
 
     #[test]
     fn new_name_is_real_text_selected_whole_with_the_caret_at_its_end() {
