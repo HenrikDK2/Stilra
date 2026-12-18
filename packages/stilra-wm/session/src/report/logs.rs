@@ -142,8 +142,108 @@ pub fn session_rows(text: &str, since: u64) -> String {
     out
 }
 
-/// Keep timing and severity without exporting arbitrary messages, field
-/// values or continuation lines. Deduplicate after this projection.
+/// Components that write logs (process names, compile-time constants).
+const COMPONENTS: &[&str] = &[
+    "wm",
+    "stilra-session",
+    "files",
+    "files-portal",
+    "greeter-backdrop",
+    "image-viewer",
+    "launcher",
+    "lock",
+    "osd",
+    "panel",
+    "screenshot",
+    "stilra-notify",
+    "stilra-polkit",
+    "task-manager",
+    "wallpaper",
+    "wm-portal",
+];
+/// Static log categories (first argument of the log macros).
+const CATEGORIES: &[&str] = &[
+    "app",
+    "config",
+    "kms",
+    "logind",
+    "polkit",
+    "auth",
+    "startup",
+    "renderer",
+    "network",
+    "keyring",
+    "socket",
+    "shm",
+    "security",
+    "action",
+    "zerotier",
+    "test-control",
+    "session",
+    "privilege",
+    "monitor",
+    "launch",
+    "hdr",
+    "cleanup",
+    "chooser",
+    "xwayland",
+    "surface",
+    "output",
+    "opt",
+    "operation",
+    "input",
+    "icons",
+    "font",
+    "ctl",
+    "client",
+    "appimage",
+    "logger",
+    "frame",
+];
+/// Closed reason codes: `std::io::ErrorKind` variant names.
+const REASONS: &[&str] = &[
+    "NotFound",
+    "PermissionDenied",
+    "ConnectionRefused",
+    "ConnectionReset",
+    "ConnectionAborted",
+    "NotConnected",
+    "AddrInUse",
+    "AddrNotAvailable",
+    "BrokenPipe",
+    "AlreadyExists",
+    "WouldBlock",
+    "InvalidInput",
+    "InvalidData",
+    "TimedOut",
+    "WriteZero",
+    "Interrupted",
+    "Unsupported",
+    "UnexpectedEof",
+    "OutOfMemory",
+    "Other",
+];
+/// Static message templates (no interpolated values).
+const MESSAGES: &[&str] = &[
+    "starting",
+    "stalled",
+    "slow",
+    "stopping",
+    "exiting",
+    "wm-portal start failed",
+    "log queue full",
+];
+
+/// Value of `key=` among the structured fields, kept only when it is in `allowed`.
+fn field<'a>(head: &'a str, key: &str, allowed: &[&str]) -> Option<&'a str> {
+    head.split_ascii_whitespace()
+        .find_map(|word| word.strip_prefix(key)?.strip_prefix('='))
+        .filter(|value| allowed.contains(value))
+}
+
+/// Keep timing, severity and closed structured fields (component, category,
+/// reason code, static message template) without exporting free text, other
+/// field values or continuation lines. Deduplicate after this projection.
 fn export_rows(text: &str, since: u64) -> String {
     use std::fmt::Write;
     let mut out = String::new();
@@ -151,7 +251,10 @@ fn export_rows(text: &str, since: u64) -> String {
         let Some(at) = wall(row).filter(|at| *at >= since) else {
             continue;
         };
-        let mut words = row.split_ascii_whitespace();
+        let (head, message) = row
+            .split_once(" msg=")
+            .map_or((row, None), |(head, msg)| (head, Some(msg)));
+        let mut words = head.split_ascii_whitespace();
         let _ = words.next();
         let number = |word: Option<&str>, key: &str| {
             word.and_then(|w| w.strip_prefix(key))
@@ -165,20 +268,20 @@ fn export_rows(text: &str, since: u64) -> String {
             .and_then(|w| w.strip_prefix("level="))
             .filter(|level| matches!(*level, "Trace" | "Debug" | "Info" | "Warn" | "Error"))
             .unwrap_or("unknown");
-        let message = row
-            .split_once(" msg=")
-            .map(|(_, msg)| msg)
-            .filter(|msg| {
-                matches!(
-                    *msg,
-                    "starting" | "stalled" | "slow" | "stopping" | "exiting"
-                )
-            })
+        let message = message
+            .filter(|msg| MESSAGES.contains(msg))
             .unwrap_or("omitted");
-        let _ = writeln!(
-            out,
-            "wall={at} mono_ns={mono} pid={pid} level={level} msg={message}"
-        );
+        let _ = write!(out, "wall={at} mono_ns={mono} pid={pid} level={level}");
+        for (key, allowed) in [
+            ("component", COMPONENTS),
+            ("category", CATEGORIES),
+            ("reason", REASONS),
+        ] {
+            if let Some(value) = field(head, key, allowed) {
+                let _ = write!(out, " {key}={value}");
+            }
+        }
+        let _ = writeln!(out, " msg={message}");
     }
     out
 }
@@ -279,5 +382,26 @@ mod tests {
         );
         assert!(kept.contains("# 2 identical rows dropped"));
         assert!(kept.contains("continuation"));
+    }
+
+    /// Closed fields survive the export; free text and unknown values do not.
+    #[test]
+    fn export_keeps_closed_fields_and_drops_free_text() {
+        let secret = "/home/alice/Secret Window";
+        let text = format!(
+            "wall=5 mono_ns=1 pid=2 level=Warn component=wm-portal category=app \
+             reason=NotFound msg=wm-portal start failed\n\
+             wall=6 mono_ns=2 pid=2 level=Warn component={secret} category=app \
+             reason={secret} title={secret} msg=open {secret} failed\n"
+        );
+        let out = export_rows(&text, 0);
+        let first = out.lines().next().unwrap();
+        assert_eq!(
+            first,
+            "wall=5 mono_ns=1 pid=2 level=Warn component=wm-portal category=app \
+             reason=NotFound msg=wm-portal start failed"
+        );
+        assert!(out.contains("level=Warn category=app msg=omitted"));
+        assert!(!out.contains("alice") && !out.contains("Secret") && !out.contains("title"));
     }
 }

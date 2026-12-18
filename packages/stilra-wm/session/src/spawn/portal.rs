@@ -211,7 +211,7 @@ impl super::Programs {
         self.portal.watch(poll)?;
 
         if let Err(e) = self.start_portal(handle) {
-            stilra_log::warn!("app", "wm-portal start failed: {e}");
+            stilra_log::warn!("app", reason = e.kind(), "wm-portal start failed");
         }
 
         Ok(())
