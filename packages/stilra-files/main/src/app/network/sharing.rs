@@ -1,6 +1,7 @@
 //! The share popover for one local folder, anchored to it. Only the worker
 //! decides who owns an export; the helper checks every change again.
 mod choices;
+mod draft;
 mod events;
 mod fit;
 mod input;
@@ -208,90 +209,6 @@ impl Sharing {
         Some(text.into())
     }
 
-    /// Everyone with access, by account, in the order they were added.
-    fn members(&self) -> Vec<(String, Access)> {
-        let Some(export) = self.export() else {
-            return self.draft.clone();
-        };
-        let mut list: Vec<_> = export
-            .readers
-            .iter()
-            .map(|a| (a.clone(), Access::ReadOnly))
-            .chain(
-                export
-                    .writers
-                    .iter()
-                    .map(|a| (a.clone(), Access::ReadWrite)),
-            )
-            .collect();
-        let order = |account: &String| {
-            self.people()
-                .iter()
-                .position(|p| &p.account == account)
-                .unwrap_or(usize::MAX)
-        };
-        list.sort_by_key(|(account, _)| order(account));
-        list
-    }
-
-    fn people(&self) -> &[Person] {
-        self.status.as_ref().map_or(&[], |s| &s.people.people)
-    }
-
-    fn person(&self, account: &str) -> Option<&Person> {
-        self.people().iter().find(|p| p.account == account)
-    }
-
-    fn display<'a>(&'a self, account: &'a str) -> &'a str {
-        self.person(account).map_or(account, |p| p.name.as_str())
-    }
-
-    fn availability(&self) -> Availability {
-        self.export()
-            .map_or_else(|| self.available.clone(), |e| e.available.clone())
-    }
-
-    /// This folder's export with `members` and `available`.
-    fn draft_export(
-        &self,
-        members: &[(String, Access)],
-        available: Availability,
-    ) -> Option<Export> {
-        let status = self.status.as_ref()?;
-        let pick = |level| {
-            members
-                .iter()
-                .filter(|(_, access)| *access == level)
-                .map(|(account, _)| account.clone())
-                .collect()
-        };
-        Some(Export {
-            owner: status.owner.clone(),
-            name: self.share_name()?.into(),
-            path: self.path.clone(),
-            readers: pick(Access::ReadOnly),
-            writers: pick(Access::ReadWrite),
-            available,
-        })
-    }
-
-    fn update(&self, after: Option<Export>) -> Action {
-        Action::Apply {
-            before: self.export().cloned().map(Box::new),
-            after: after.map(Box::new),
-        }
-    }
-
-    /// Replace the members of a shared folder, or the draft before sharing.
-    fn set_members(&mut self, members: Vec<(String, Access)>) -> Option<Action> {
-        if !self.shared() {
-            self.draft = members;
-            return None;
-        }
-        let after = self.draft_export(&members, self.availability())?;
-        Some(self.update(Some(after)))
-    }
-
     fn lines(&self) -> Vec<Line> {
         lines::build(self)
     }
@@ -332,35 +249,5 @@ impl Sharing {
             name.stop_caret();
         }
         self.reset_pointer();
-    }
-
-    pub(super) fn advance(&mut self, now: u64, animate: bool) -> bool {
-        self.sample = if animate { now } else { u64::MAX };
-        let menu = self.popup.as_mut().is_some_and(|popup| {
-            popup.menu.set_frame(now, animate);
-            popup.menu.scroll_tick().1
-        });
-        let revealing = self.advance_reveal(now, animate);
-        menu || revealing || animate && self.pointer.moving(now, |_| true)
-    }
-
-    /// Fade and grow the addresses in after sharing turns on; true while moving.
-    fn advance_reveal(&mut self, now: u64, animate: bool) -> bool {
-        if !self.shared() {
-            self.reveal = 0.;
-            self.reveal_from_ns = None;
-            return false;
-        }
-        if self.reveal >= 1. {
-            return false;
-        }
-        if !animate {
-            self.reveal = 1.;
-            return false;
-        }
-        let from = *self.reveal_from_ns.get_or_insert(now);
-        let linear = (now.saturating_sub(from) as f32 / fit::REVEAL_NS as f32).min(1.);
-        self.reveal = stilra_app::ui::interact::Ease::smoothstep(linear);
-        self.reveal < 1.
     }
 }

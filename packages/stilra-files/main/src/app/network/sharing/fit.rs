@@ -65,3 +65,35 @@ impl Sharing {
         need.min(room).max(CHOICE)
     }
 }
+
+impl Sharing {
+    pub(in crate::app::network) fn advance(&mut self, now: u64, animate: bool) -> bool {
+        self.sample = if animate { now } else { u64::MAX };
+        let menu = self.popup.as_mut().is_some_and(|popup| {
+            popup.menu.set_frame(now, animate);
+            popup.menu.scroll_tick().1
+        });
+        let revealing = self.advance_reveal(now, animate);
+        menu || revealing || animate && self.pointer.moving(now, |_| true)
+    }
+
+    /// Fade and grow the addresses in after sharing turns on; true while moving.
+    fn advance_reveal(&mut self, now: u64, animate: bool) -> bool {
+        if !self.shared() {
+            self.reveal = 0.;
+            self.reveal_from_ns = None;
+            return false;
+        }
+        if self.reveal >= 1. {
+            return false;
+        }
+        if !animate {
+            self.reveal = 1.;
+            return false;
+        }
+        let from = *self.reveal_from_ns.get_or_insert(now);
+        let linear = (now.saturating_sub(from) as f32 / REVEAL_NS as f32).min(1.);
+        self.reveal = stilra_app::ui::interact::Ease::smoothstep(linear);
+        self.reveal < 1.
+    }
+}
