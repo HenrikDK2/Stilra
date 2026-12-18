@@ -2,7 +2,7 @@
 
 ## Desktop
 
-WM recovers a rejected KMS page flip with a full modeset, up to three times in a row, instead of ending the session. Crash reports keep the relative `file:line` where the crash began.
+WM recovers a rejected KMS page flip with a modeset (three tries); crash reports keep the relative `file:line`.
 
 Hermetic fonts. WM rescans every 250 ms without outputs.
 
@@ -32,15 +32,11 @@ Files fused listing, parallel thumbnails, upload bench; tests use the [result ca
 
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 
-Typed executable lookup, openers; bounded D-Bus; shared release snapshot.
-
 UI core, sys split; `journey-wm` journeys.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs.
 
 Files fixtures configure palette, motion, viewer; resolves shortcuts, splits network operations, rejects stale metadata, caps history, heap.
-
-Properties reuses app data; panel tracks Bluetooth.
 
 [Trusted networks](../usage/samba.md#trusted-networks) pin router keys.
 
@@ -50,7 +46,7 @@ Apps share clipboard readiness, key symbols, menu sizing, configs.
 
 Smoke: compiled catalogs; fakes replace syncobj, flips; Nix checks components, audits unit macro
 
-WM row history tracks generations, retries; delayed comparisons need full copies; negative coordinates keep rounding.
+WM row history tracks generations, retries; delayed comparisons need full copies.
 
 WM checks callbacks, retention, frosted bindings; wallpaper blurs skip intermediate layers.
 
