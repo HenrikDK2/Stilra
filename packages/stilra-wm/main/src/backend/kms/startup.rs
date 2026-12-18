@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use stilra_sys::event::{Poll, Signals};
+use stilra_sys::event::{Poll, Signals, Timer};
 use stilra_sys_display::device::DrmMonitor;
 
 use super::{Options, Plan, devices::Devices, plan::Result};
@@ -50,6 +50,12 @@ fn wait_for_output(
 ) -> Result<Option<Plan>> {
     const TERMINATION: u64 = 0;
     const HOTPLUG: u64 = 1;
+    const RESCAN: u64 = 2;
+    // The kernel reports a connector change only against its cached status, and each
+    // discovery's forced probe refreshes that cache, so the uevent for a connector that
+    // became ready between two probes (virtio-gpu's asynchronous display info) can be
+    // suppressed. Like the kernel's own output polling, rescan while no output is connected.
+    const RESCAN_NS: u64 = 250_000_000;
 
     // Subscribe before the first scan so that devices arriving during discovery
     // also cause a rescan.
@@ -62,12 +68,22 @@ fn wait_for_output(
     let poll = Poll::new()?;
     poll.watch(signals.termination.as_fd(), TERMINATION)?;
     poll.watch(monitor.as_fd(), HOTPLUG)?;
+    let mut rescan = Timer::registered(&poll, RESCAN)?;
+    rescan.set(RESCAN_NS)?;
     stilra_log::info!("kms", "waiting for a connected DRM output");
 
-    while poll.wait()? == HOTPLUG {
-        if monitor.changed()?
-            && let Some(plan) = devices.discover(options)?
-        {
+    loop {
+        let due = match poll.wait()? {
+            HOTPLUG => monitor.changed()?,
+            RESCAN => {
+                rescan.consume()?;
+                rescan.set(RESCAN_NS)?;
+                true
+            }
+            _ => break,
+        };
+
+        if due && let Some(plan) = devices.discover(options)? {
             return Ok(Some(plan));
         }
     }
