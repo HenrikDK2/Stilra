@@ -1,3 +1,4 @@
+mod layout;
 mod people;
 mod reach;
 
@@ -220,12 +221,21 @@ fn adding_a_person_shows_their_password_and_puts_them_on_the_share() {
             .lines()
             .contains(&Line::Secret("7Kq4m-Z2xPt-9wAbc-DeFgh".into()))
     );
+    // The account the person signs in with is shown, copyable, before the password.
+    let lines = sharing.lines();
+    let account = lines
+        .iter()
+        .position(|l| *l == Line::Account("cleo-abcd".into()));
+    assert_eq!(
+        account.map(|i| i + 1),
+        lines.iter().position(|l| matches!(l, Line::Secret(_)))
+    );
     let lines = sharing.lines();
     let secret = lines.iter().position(|l| matches!(l, Line::Secret(_)));
     assert_eq!(
         lines.get(secret.unwrap() + 1),
         Some(&Line::Caption(
-            "Send Cleo the address and this password.".into()
+            "Send Cleo the address, username and password.".into()
         ))
     );
     render(&sharing);

@@ -2,7 +2,9 @@
 //! decides who owns an export; the helper checks every change again.
 mod choices;
 mod events;
+mod fit;
 mod input;
+mod labels;
 mod lines;
 mod menus;
 mod paint;
@@ -118,6 +120,9 @@ pub(super) struct Sharing {
     sample: u64,
     copied: Option<(usize, CopyFeedback, u64)>,
     zone: stilra_time::TimeZone,
+    /// How far the addresses have grown in once shared: 0 hidden, 1 shown.
+    reveal: f32,
+    reveal_from_ns: Option<u64>,
 }
 
 impl Sharing {
@@ -146,6 +151,8 @@ impl Sharing {
             sample: u64::MAX,
             copied: None,
             zone: stilra_time::TimeZone::load().unwrap_or_else(|_| stilra_time::TimeZone::utc()),
+            reveal: 0.,
+            reveal_from_ns: None,
         }
     }
 
@@ -327,6 +334,27 @@ impl Sharing {
             popup.menu.set_frame(now, animate);
             popup.menu.scroll_tick().1
         });
-        menu || animate && self.pointer.moving(now, |_| true)
+        let revealing = self.advance_reveal(now, animate);
+        menu || revealing || animate && self.pointer.moving(now, |_| true)
+    }
+
+    /// Fade and grow the addresses in after sharing turns on; true while moving.
+    fn advance_reveal(&mut self, now: u64, animate: bool) -> bool {
+        if !self.shared() {
+            self.reveal = 0.;
+            self.reveal_from_ns = None;
+            return false;
+        }
+        if self.reveal >= 1. {
+            return false;
+        }
+        if !animate {
+            self.reveal = 1.;
+            return false;
+        }
+        let from = *self.reveal_from_ns.get_or_insert(now);
+        let linear = (now.saturating_sub(from) as f32 / fit::REVEAL_NS as f32).min(1.);
+        self.reveal = stilra_app::ui::interact::Ease::smoothstep(linear);
+        self.reveal < 1.
     }
 }

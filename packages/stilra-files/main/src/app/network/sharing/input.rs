@@ -1,4 +1,4 @@
-use super::{Focus, Hit, Line, Sharing, choices::Effect, paint::choice};
+use super::{Focus, Hit, Line, Sharing, choices::Effect};
 use crate::app::bindings;
 use stilra_app::{
     text_field,
@@ -13,8 +13,8 @@ use stilra_sys::time::monotonic_ns;
 
 impl Sharing {
     /// Switch, focusable lines and footer buttons, in Tab order.
-    fn stops(&self, bounds: Rect) -> Vec<Focus> {
-        let placed = self.place(bounds);
+    pub(super) fn stops(&self, text: &mut Text, bounds: Rect) -> Vec<Focus> {
+        let placed = self.place(text, bounds);
         let mut stops = Vec::new();
         if self.switch(placed.area).is_some() && self.question.is_none() {
             stops.push(Focus::Switch);
@@ -25,7 +25,7 @@ impl Sharing {
                     .rows
                     .iter()
                     .enumerate()
-                    .filter(|(_, (_, line))| line.focusable())
+                    .filter(|(index, (_, line))| line.focusable() && placed.reachable(*index))
                     .map(|(index, _)| Focus::Line(index)),
             );
         }
@@ -35,9 +35,9 @@ impl Sharing {
         stops
     }
 
-    fn step(&mut self, bounds: Rect, back: bool, lines_only: bool) {
+    fn step(&mut self, text: &mut Text, bounds: Rect, back: bool, lines_only: bool) {
         let stops: Vec<_> = self
-            .stops(bounds)
+            .stops(text, bounds)
             .into_iter()
             .filter(|f| !lines_only || matches!(f, Focus::Line(_)))
             .collect();
@@ -81,7 +81,7 @@ impl Sharing {
         bounds: Rect,
         event: KeyEvent,
     ) -> Option<Effect> {
-        let placed = self.place(bounds);
+        let placed = self.place(text, bounds);
         let area = self.popup_area(text, scale, &placed, bounds)?;
         let popup = self.popup.as_ref()?;
         let items = self.items(&popup.kind);
@@ -117,9 +117,11 @@ impl Sharing {
         let field = self.edit().is_some();
         match event.sym {
             bindings::TAB | bindings::ISO_LEFT_TAB => {
-                self.step(bounds, event.mods.reverse_tab(event.sym), false);
+                self.step(text, bounds, event.mods.reverse_tab(event.sym), false);
             }
-            bindings::UP | bindings::DOWN => self.step(bounds, event.sym == bindings::UP, true),
+            bindings::UP | bindings::DOWN => {
+                self.step(text, bounds, event.sym == bindings::UP, true);
+            }
             bindings::LEFT | bindings::RIGHT if matches!(self.focus, Focus::Button(_)) => {
                 self.focus = Focus::Button(usize::from(event.sym == bindings::RIGHT));
             }
@@ -129,7 +131,9 @@ impl Sharing {
                 let line = self.focus_line()?;
                 if matches!(
                     self.lines().get(line),
-                    Some(Line::Property(..) | Line::Network(..) | Line::Secret(_))
+                    Some(
+                        Line::Property(..) | Line::Network(..) | Line::Account(_) | Line::Secret(_)
+                    )
                 ) {
                     return self.activate_line(line);
                 }
@@ -150,7 +154,7 @@ impl Sharing {
         bounds: Rect,
         (x, y): (i32, i32),
     ) -> PointerHit<Hit> {
-        let placed = self.place(bounds);
+        let placed = self.place(text, bounds);
         if let Some(popup) = &self.popup {
             let Some(area) = self.popup_area(text, scale, &placed, bounds) else {
                 return PointerHit::None;
@@ -190,12 +194,15 @@ impl Sharing {
                 | Line::Here(..)
                 | Line::Person { .. }
                 | Line::Device { .. }
-                | Line::Banned(..) => choice(*row),
+                | Line::Banned(..) => placed.choice(index),
                 Line::Field if row.contains(x, y) => return PointerHit::Text,
                 line if line.focusable() => *row,
                 _ => continue,
             };
-            if target.contains(x, y) && (self.question.is_none() || self.page.is_some()) {
+            if target.contains(x, y)
+                && placed.reachable(index)
+                && (self.question.is_none() || self.page.is_some())
+            {
                 return PointerHit::Action(Hit::Line(index));
             }
         }
@@ -245,7 +252,7 @@ impl Sharing {
             return false;
         };
         let items = self.items(&popup.kind);
-        let placed = self.place(bounds);
+        let placed = self.place(text, bounds);
         let Some(area) = self.popup_area(text, scale, &placed, bounds) else {
             return false;
         };

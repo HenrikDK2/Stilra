@@ -96,11 +96,15 @@ impl Sharing {
         if self.pending.is_some() {
             return None;
         }
+        if self.hidden(index) {
+            return None;
+        }
         self.focus = Focus::Line(index);
         match self.lines().get(index)?.clone() {
-            Line::Property(_, _, value) | Line::Network(_, value) | Line::Secret(value) => {
-                Some(Effect::Copy(index, value))
-            }
+            Line::Property(_, _, value)
+            | Line::Network(_, value)
+            | Line::Account(value)
+            | Line::Secret(value) => Some(Effect::Copy(index, value)),
             Line::Available(_) => self.open(Opened::Available, index),
             Line::Here(..) => self.open(Opened::Here, index),
             Line::Person { account, .. } => self.open(Opened::Person(account), index),

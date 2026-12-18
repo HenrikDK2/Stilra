@@ -1,5 +1,5 @@
 //! The open row menu, painted and hit-tested from the same rect.
-use super::{Sharing, paint::choice, place::Placed};
+use super::{Sharing, place::Placed};
 use stilra_app::ui::{Brush, Rect, widgets::Menu};
 
 impl Sharing {
@@ -13,9 +13,9 @@ impl Sharing {
     ) -> Option<Rect> {
         let popup = self.popup.as_ref()?;
         let items = self.items(&popup.kind);
-        let (row, _) = placed.rows.get(popup.line)?;
+        placed.rows.get(popup.line)?;
         let size = Menu::popup_size(text, scale, items.len(), |i| items[i].popup());
-        let trigger = choice(*row);
+        let trigger = placed.choice(popup.line);
         let at = (
             trigger.right() - size.0 + Menu::POPUP_SHADOW,
             trigger.bottom() + 4 - Menu::POPUP_SHADOW,

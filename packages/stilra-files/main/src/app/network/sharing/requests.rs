@@ -206,6 +206,10 @@ impl Sharing {
         let issued = status.issued.take();
         self.status = Some(status);
         self.adopt_invited();
+        if first && self.shared() {
+            // Opened on a share that already exists: nothing to animate.
+            self.reveal = 1.;
+        }
         let mut follow = self.then.take();
         if std::mem::take(&mut self.reread) && follow.is_none() {
             follow = Some(Action::Inspect);

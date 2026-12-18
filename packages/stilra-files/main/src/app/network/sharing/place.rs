@@ -1,6 +1,7 @@
 //! Where the popover sits and which local network the computer is on.
+use super::paint::choice;
 use super::{Focus, Lan, Line, Sharing};
-use stilra_app::ui::{Rect, widgets::ServiceCard};
+use stilra_app::ui::{Rect, Text, widgets::ServiceCard};
 use stilra_network::{ActiveNetworks, Kind};
 
 pub(super) const WIDTH: i32 = 368;
@@ -59,6 +60,37 @@ pub(super) struct Placed {
     pub area: Rect,
     pub rows: Vec<(Rect, Line)>,
     pub buttons: Option<[Rect; 2]>,
+    /// Width of each line's dropdown trigger.
+    pub widths: Vec<i32>,
+    /// While Addresses and what follows grow in: the first such line and how
+    /// far they are.
+    pub reveal: Option<(usize, f32)>,
+}
+
+impl Placed {
+    /// A row's dropdown trigger.
+    pub fn choice(&self, index: usize) -> Rect {
+        let width = self
+            .widths
+            .get(index)
+            .copied()
+            .unwrap_or(super::paint::CHOICE);
+        self.rows
+            .get(index)
+            .map_or(Rect::default(), |(row, _)| choice(*row, width))
+    }
+
+    /// Lines that are still appearing take no pointer, key or copy.
+    pub fn reachable(&self, index: usize) -> bool {
+        self.reveal.is_none_or(|(from, _)| index < from)
+    }
+
+    /// How opaque a line is while it appears.
+    pub fn fade(&self, index: usize) -> Option<f32> {
+        self.reveal
+            .filter(|(from, _)| index >= *from)
+            .map(|(_, amount)| amount)
+    }
 }
 
 impl Sharing {
@@ -66,15 +98,21 @@ impl Sharing {
         self.question.is_some() && self.page.is_none()
     }
 
-    pub(super) fn place(&self, bounds: Rect) -> Placed {
+    pub(super) fn place(&self, text: &mut Text, bounds: Rect) -> Placed {
         let lines = self.lines();
+        let reveal = self.reveal_from(&lines);
+        let tall = |index: usize, line: &Line| match reveal {
+            Some((from, amount)) if index >= from => (line.height() as f32 * amount).round() as i32,
+            _ => line.height(),
+        };
         let top = if self.page.is_some() {
             PAGE_TOP
         } else {
             ServiceCard::HEADER
         };
         let bottom = if self.asks() { FOOTER } else { INSET };
-        let height = top + lines.iter().map(Line::height).sum::<i32>() + bottom;
+        let body: i32 = lines.iter().enumerate().map(|(i, l)| tall(i, l)).sum();
+        let height = top + body + bottom;
         let height = height.min(bounds.height - 16).max(0);
         let width = WIDTH.min(bounds.width - 16).max(0);
         let anchor = self.anchor;
@@ -97,10 +135,16 @@ impl Sharing {
         let y = y.min(bounds.bottom() - 8 - height).max(bounds.y + 8);
         let area = Rect::new(x, y, width, height);
         let mut y = area.y + top;
+        let inner = area.width - 2 * INSET;
+        let widths = lines
+            .iter()
+            .map(|line| self.choice_width(text, line, inner))
+            .collect();
         let rows = lines
             .into_iter()
-            .map(|line| {
-                let height = line.height();
+            .enumerate()
+            .map(|(index, line)| {
+                let height = tall(index, &line);
                 let row = Rect::new(area.x + INSET, y, area.width - 2 * INSET, height);
                 y += height;
                 (row, line)
@@ -114,6 +158,8 @@ impl Sharing {
             area,
             rows,
             buttons,
+            widths,
+            reveal,
         }
     }
 

@@ -3,10 +3,10 @@
 use super::{
     Focus, Hit, Line, Question, Sharing,
     place::Placed,
-    rows::{device_row, dropdown, here_row, icon_label, person, property, secret_row},
+    rows::{account_row, device_row, dropdown, here_row, icon_label, person, property, secret_row},
 };
 use stilra_app::ui::{
-    Brush, IconKind, Rect,
+    Brush, IconKind, Rect, Theme,
     interact::State,
     text::Style,
     widgets::{
@@ -16,10 +16,12 @@ use stilra_app::ui::{
 };
 
 pub(super) const LABEL: Style = Style::new(14, 400);
+/// The least width of a row's dropdown trigger.
 pub(super) const CHOICE: i32 = 148;
 
-pub(super) fn choice(row: Rect) -> Rect {
-    row.place(CHOICE, 30, 1., 0.5)
+/// The dropdown trigger of a row, `width` wide at its trailing edge.
+pub(super) fn choice(row: Rect, width: i32) -> Rect {
+    row.place(width, 30, 1., 0.5)
 }
 
 impl Sharing {
@@ -41,7 +43,7 @@ impl Sharing {
         if self.status.is_none() {
             return;
         }
-        let placed = self.place(bounds);
+        let placed = self.place(brush.text, bounds);
         let area = placed.area;
         brush.shadowed_panel_glass(area, 12, 12, brush.theme.popover);
         let clip = brush.painter.clip();
@@ -56,7 +58,11 @@ impl Sharing {
             let selected = self.popup.as_ref().is_some_and(|p| p.line == index);
             let mut state = self.state(Hit::Line(index), self.focus == Focus::Line(index));
             state.selected = selected;
-            self.line(brush, index, *row, line, state);
+            let width = placed.widths[index];
+            match placed.fade(index) {
+                Some(amount) => self.fading(brush, (index, *row, line), (state, width), amount),
+                None => self.line(brush, (index, *row, line), (state, width)),
+            }
         }
         self.footer(brush, &placed);
         brush.painter.set_clip(clip);
@@ -100,7 +106,37 @@ impl Sharing {
         brush.label_left(name, Style::new(15, 400), label, brush.theme.text1);
     }
 
-    fn line(&self, brush: &mut Brush, index: usize, row: Rect, line: &Line, state: State) {
+    /// A line that is still appearing: clipped to its growing row, with the
+    /// foreground faded, laid out at full height.
+    fn fading(
+        &self,
+        brush: &mut Brush,
+        (index, row, line): (usize, Rect, &Line),
+        (state, width): (State, i32),
+        amount: f32,
+    ) {
+        let clip = brush.painter.clip();
+        brush.painter.set_clip(clip.intersection(row));
+        let theme = faded(brush.theme, amount);
+        let mut faint = Brush {
+            painter: &mut *brush.painter,
+            text: &mut *brush.text,
+            theme: &theme,
+        };
+        let full = Rect {
+            height: line.height(),
+            ..row
+        };
+        self.line(&mut faint, (index, full, line), (state, width));
+        brush.painter.set_clip(clip);
+    }
+
+    fn line(
+        &self,
+        brush: &mut Brush,
+        (index, row, line): (usize, Rect, &Line),
+        (state, width): (State, i32),
+    ) {
         let theme = brush.theme;
         let tint = self.tint(Hit::Line(index));
         let copied = self
@@ -119,13 +155,14 @@ impl Sharing {
                     (state, copied),
                 );
             }
+            Line::Account(account) => account_row(brush, (index, row), account, (state, copied)),
             Line::Secret(secret) => secret_row(brush, (index, row), secret, (state, copied)),
             Line::Available(value) => {
-                icon_label(brush, row, IconKind::Ethernet, "Available on");
-                dropdown(brush, row, value, state, tint);
+                icon_label(brush, row, IconKind::Ethernet, "Available on", width);
+                dropdown(brush, row, value, (state, tint, width));
             }
             Line::Here(name, private, wifi) => {
-                here_row(brush, row, (name, *private, *wifi), (state, tint));
+                here_row(brush, row, (name, *private, *wifi), (state, tint, width));
             }
             Line::Group(title) => {
                 paint_group(
@@ -142,7 +179,7 @@ impl Sharing {
             Line::Person {
                 name, note, access, ..
             } => {
-                person(brush, row, (name, note, *access), (state, tint));
+                person(brush, row, (name, note, *access), (state, tint, width));
             }
             Line::Add => {
                 Row::choice(row, "Add person", 0)
@@ -173,10 +210,10 @@ impl Sharing {
                 ..
             } => {
                 let value = if *waiting { "Waiting" } else { "Allowed" };
-                device_row(brush, row, (name, seen), (value, state, tint));
+                device_row(brush, row, (name, seen), (value, state, tint, width));
             }
             Line::Banned(_, name, when) => {
-                device_row(brush, row, (name, when), ("Blocked", state, tint))
+                device_row(brush, row, (name, when), ("Blocked", state, tint, width))
             }
             Line::Back(_) => {}
             Line::Title(text) => {
@@ -222,4 +259,28 @@ impl Sharing {
             .pointer_tint([self.tint(Hit::Button(0)), self.tint(Hit::Button(1))])
             .paint_in(brush, buttons);
     }
+}
+
+/// The foreground tokens of `theme` at `amount` opacity.
+fn faded(theme: &Theme, amount: f32) -> Theme {
+    let mut theme = theme.clone();
+    for color in [
+        &mut theme.accent,
+        &mut theme.ink,
+        &mut theme.accent_text,
+        &mut theme.soft,
+        &mut theme.text1,
+        &mut theme.text2,
+        &mut theme.text3,
+        &mut theme.card,
+        &mut theme.hover,
+        &mut theme.separator,
+        &mut theme.border,
+        &mut theme.highlight,
+        &mut theme.focus,
+        &mut theme.danger,
+    ] {
+        color.alpha = (f32::from(color.alpha) * amount.clamp(0., 1.)).round() as u8;
+    }
+    theme
 }
