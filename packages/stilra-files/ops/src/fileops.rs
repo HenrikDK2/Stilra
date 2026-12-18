@@ -192,7 +192,12 @@ impl Job {
         self.archive_to_trash.is_some()
             || matches!(
                 self.kind,
-                Kind::Delete | Kind::EmptyTrash | Kind::Restore | Kind::Trash | Kind::Undo | Kind::Redo
+                Kind::Delete
+                    | Kind::EmptyTrash
+                    | Kind::Restore
+                    | Kind::Trash
+                    | Kind::Undo
+                    | Kind::Redo
             )
     }
 

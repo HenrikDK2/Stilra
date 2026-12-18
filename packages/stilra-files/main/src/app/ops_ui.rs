@@ -4,6 +4,7 @@ mod dialog;
 mod extract;
 mod field;
 mod names;
+mod trash_drop;
 
 pub(super) use clipboard::wayland::WaylandClipboard;
 
@@ -114,21 +115,13 @@ impl App {
 
                 if !sources.is_empty() {
                     if action == Action::Delete || files_ops::places::in_trash(self.current()) {
-                        self.ops.confirmation = Some(Dialog::delete(sources));
-                        self.ops.sheet = true;
-                        self.operation_damage();
+                        self.confirm_delete(sources);
                     } else {
                         self.enqueue(Job::new(Kind::Trash, sources, None));
                     }
                 }
             }
-            Action::Restore => {
-                let sources = self.selected_paths();
-
-                if !sources.is_empty() && files_ops::places::in_trash(self.current()) {
-                    self.enqueue(Job::new(Kind::Restore, sources, None));
-                }
-            }
+            Action::Restore => self.restore_selected(),
             Action::Undo | Action::Redo => {
                 let kind = if action == Action::Undo {
                     Kind::Undo
@@ -139,27 +132,6 @@ impl App {
             }
             _ => {}
         }
-    }
-
-    /// Files dropped on Trash move there; ones already in Trash ask to be deleted.
-    pub(super) fn trash_dropped(&mut self, paths: Vec<PathBuf>) -> bool {
-        let (trashed, others): (Vec<_>, Vec<_>) = paths
-            .into_iter()
-            .partition(|path| files_ops::places::in_trash(path));
-
-        if !others.is_empty() {
-            return self.enqueue(Job::new(Kind::Trash, others, None));
-        }
-
-        if trashed.is_empty() {
-            return false;
-        }
-
-        self.ops.confirmation = Some(Dialog::delete(trashed));
-        self.ops.sheet = true;
-        self.operation_damage();
-
-        true
     }
 
     pub(super) fn selected_paths(&self) -> Vec<PathBuf> {

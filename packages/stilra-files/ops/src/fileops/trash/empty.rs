@@ -53,13 +53,20 @@ pub(crate) struct TrashRoot {
     home: bool,
 }
 
+/// Whether `path` is a Trash `files` folder itself: the drop target a Trash entry stands for.
+pub(crate) fn is_root(path: &Path) -> bool {
+    stilra_os::xdg::data_home().is_some_and(|data| path == data.join("Trash/files"))
+        || volume_files(path)
+            && roots().is_ok_and(|roots| roots.iter().any(|root| root.files() == path))
+}
+
 pub(crate) fn contains(path: &Path) -> bool {
     stilra_os::xdg::data_home().is_some_and(|data| path.starts_with(data.join("Trash/files")))
         || path.ancestors().any(volume_files)
             && roots().is_ok_and(|roots| roots.iter().any(|root| path.starts_with(root.files())))
 }
 
-fn volume_files(path: &Path) -> bool {
+pub(super) fn volume_files(path: &Path) -> bool {
     path.file_name() == Some(OsStr::new("files"))
         && path.parent().is_some_and(|root| {
             root.file_name()
@@ -104,55 +111,6 @@ pub(in super::super) fn delete(path: &Path) -> io::Result<()> {
     stilra_os::file_tree::remove(path)
 }
 
-/// Moves a trashed item back to the location its `.trashinfo` records, then drops
-/// the record. Never replaces an existing item; missing folders are recreated.
-pub(in super::super) fn restore(path: &Path) -> io::Result<()> {
-    let missing = |what: &str| io::Error::other(what.to_owned());
-    let record = record_of(path, true)?.ok_or_else(|| missing("This item is not in Trash"))?;
-    let text = fs::read_to_string(&record)?;
-    let recorded = text
-        .lines()
-        .find_map(|line| line.strip_prefix("Path="))
-        .and_then(stilra_os::file_uri::decode_field)
-        .ok_or_else(|| missing("The original location is unknown"))?;
-    let mut destination = PathBuf::from(recorded);
-
-    if destination.is_relative() {
-        // Volume Trash records are relative to the volume's top directory.
-        let root = path.parent().and_then(Path::parent);
-        let top = root.and_then(|root| {
-            if root
-                .file_name()
-                .is_some_and(|name| name.as_bytes().starts_with(b".Trash-"))
-            {
-                root.parent()
-            } else {
-                root.parent().and_then(Path::parent)
-            }
-        });
-        destination = top
-            .ok_or_else(|| missing("The original location is unknown"))?
-            .join(destination);
-    }
-
-    if let Some(directory) = destination.parent() {
-        fs::create_dir_all(directory)?;
-    }
-
-    stilra_sys::rename::exclusive(path, &destination).map_err(|error| {
-        if error.kind() == io::ErrorKind::AlreadyExists {
-            io::Error::new(
-                error.kind(),
-                format!("{} already exists", destination.display()),
-            )
-        } else {
-            error
-        }
-    })?;
-
-    remove_record(&record)
-}
-
 /// After an elevated delete: drop the user-owned record of a trashed item.
 pub(in super::super) fn forget(path: &Path) -> io::Result<()> {
     record_of(path, false)?.map_or(Ok(()), |record| remove_record(&record))
@@ -182,7 +140,7 @@ pub(in super::super) fn remove_record(record: &Path) -> io::Result<()> {
 }
 
 // The `.trashinfo` record of a payload directly inside a Trash `files` folder.
-fn record_of(path: &Path, strict: bool) -> io::Result<Option<PathBuf>> {
+pub(super) fn record_of(path: &Path, strict: bool) -> io::Result<Option<PathBuf>> {
     let Some(parent) = path.parent() else {
         return Ok(None);
     };

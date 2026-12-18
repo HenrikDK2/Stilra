@@ -263,3 +263,24 @@ fn shared_device_root_has_distinct_local_and_device_menus() {
     assert!(matches!(bar.context_target(AREA,local), Some((MenuKind::LocalShare, p)) if p == path));
     assert!(matches!(bar.context_target(AREA,disk), Some((MenuKind::Device, p)) if p == path));
 }
+
+#[test]
+fn trash_is_a_drop_destination_like_any_available_place() {
+    let mut bar = fixture();
+    let trash = Place {
+        path: "/home/sam/.local/share/Trash/files".into(),
+        name: "Trash (0)".into(),
+        available: true,
+        trash_count: Some(0),
+    };
+    let expected = trash.path.clone();
+    bar.places.push(trash);
+    let (rect, _) = bar
+        .rows(AREA)
+        .find(|(_, row)| matches!(row, Row::Place(place) if place.trash_count.is_some()))
+        .expect("trash row");
+    let (x, y) = (rect.x + 40, rect.y + rect.height / 2);
+    let (_, path, drive) = bar.drop_target(AREA, (x, y)).expect("trash accepts drops");
+    assert_eq!(path, expected);
+    assert!(!drive);
+}

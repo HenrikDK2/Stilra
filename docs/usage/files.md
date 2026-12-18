@@ -24,7 +24,7 @@ Requires GVfs with SMB support. See [troubleshooting](troubleshooting.md#network
 
 ## Moving and deleting
 
-Reopened menus reflect shortcut overrides. **Paste into** appears when available. In default menus, **Shift+right-click** replaces **Move to Trash** with **Delete permanently**. Permanent deletion requires confirmation, including **Shift+Delete**. Folders containing mounts are never trashed or deleted. Permission errors may offer Polkit authentication.
+Reopened menus reflect shortcut overrides. **Paste into** appears when available. In default menus, **Shift+right-click** replaces **Move to Trash** with **Delete permanently**. Permanent deletion requires confirmation, including **Shift+Delete**. Folders containing mounts are never trashed or deleted. Inside Trash, right-click and choose **Restore** to move items back without replacing anything; dropping files on the sidebar **Trash** moves them there, and dropping ones already in Trash asks to delete them. Permission errors may offer Polkit authentication.
 
 Cross-filesystem moves verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain. Closing cancels operations.
 

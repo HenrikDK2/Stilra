@@ -258,10 +258,14 @@ impl App {
                     return None;
                 }
 
+                // Only Trash itself takes drops, not its contents.
+                let trash = files_ops::places::is_trash(&folder);
+                (trash || !files_ops::places::in_trash(&folder)).then_some(())?;
+
                 Some(Target {
                     area: hit.area,
                     folder,
-                    spring_due: hit.spring.then(|| monotonic_ns() + scaled(SPRING_NS)),
+                    spring_due: (hit.spring && !trash).then(|| monotonic_ns() + scaled(SPRING_NS)),
                     drive: hit.drive,
                     pin: None,
                 })

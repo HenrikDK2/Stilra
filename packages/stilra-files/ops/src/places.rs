@@ -77,6 +77,11 @@ pub fn in_trash(path: &Path) -> bool {
     super::fileops::trash::contains(path)
 }
 
+/// Whether `path` is a Trash `files` folder itself, what a drop on Trash stands for.
+pub fn is_trash(path: &Path) -> bool {
+    super::fileops::trash::is_root(path)
+}
+
 fn place(name: impl Into<String>, path: PathBuf) -> Place {
     let available = Path::is_dir(&path);
     Place {

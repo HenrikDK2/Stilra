@@ -101,15 +101,11 @@ impl Sidebar {
             .find(|(rect, _)| rect.contains(at.0, at.1))?;
 
         match row {
-            Row::Place(place) | Row::Bookmark(place)
-                if place.available =>
-            {
-                Some((
-                    super::layout::child(rect).intersection(area),
-                    &place.path,
-                    false,
-                ))
-            }
+            Row::Place(place) | Row::Bookmark(place) if place.available => Some((
+                super::layout::child(rect).intersection(area),
+                &place.path,
+                false,
+            )),
 
             Row::Local(share) => Some((
                 super::layout::child(rect).intersection(area),
