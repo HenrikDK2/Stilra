@@ -110,6 +110,10 @@ impl ScreenCast {
         bus: &mut Bus,
     ) -> io::Result<()> {
         if self.sessions.contains_key(session_handle) {
+            stilra_log::warn!(
+                "app",
+                "wm-portal: CreateSession refused: duplicate session handle"
+            );
             return bus.send(response(call, RESPONSE_OTHER, vec![]));
         }
 
@@ -139,7 +143,24 @@ impl ScreenCast {
                 RESPONSE_SUCCESS
             }
 
-            _ => RESPONSE_OTHER,
+            (None, _) => {
+                stilra_log::warn!("app", "wm-portal: SelectSources refused: unknown session");
+                RESPONSE_OTHER
+            }
+            (_, None) => {
+                stilra_log::warn!(
+                    "app",
+                    "wm-portal: SelectSources refused: options not understood (types, cursor_mode or persist_mode)"
+                );
+                RESPONSE_OTHER
+            }
+            _ => {
+                stilra_log::warn!(
+                    "app",
+                    "wm-portal: SelectSources refused: session already started"
+                );
+                RESPONSE_OTHER
+            }
         };
 
         bus.send(response(call, code, vec![]))
@@ -157,6 +178,10 @@ impl ScreenCast {
             .get_mut(session_handle)
             .filter(|session| session.phase == Phase::Selected)
         else {
+            stilra_log::warn!(
+                "app",
+                "wm-portal: Start refused: unknown session or sources not selected"
+            );
             return services.bus.send(response(call, RESPONSE_OTHER, vec![]));
         };
 

@@ -135,7 +135,14 @@ impl ScreenCast {
             }
             PickOutcome::Cancelled => RESPONSE_CANCELLED,
             // A color pick never belongs to a ScreenCast session.
-            PickOutcome::Failed | PickOutcome::Color(_) => RESPONSE_OTHER,
+            PickOutcome::Failed => {
+                stilra_log::warn!(
+                    "app",
+                    "wm-portal: Start failed: the source picker could not open (no wm link or overlay)"
+                );
+                RESPONSE_OTHER
+            }
+            PickOutcome::Color(_) => RESPONSE_OTHER,
         };
 
         session.phase = Phase::Selected;
@@ -188,6 +195,10 @@ impl ScreenCast {
                 finish_start(pending, app_key, &streams, services)
             }
             StreamEvent::Failed { .. } if session.phase == Phase::Starting => {
+                stilra_log::warn!(
+                    "app",
+                    "wm-portal: Start failed: the stream ended before it started (no producer, PipeWire or format failure)"
+                );
                 let pending = session.pending.take().expect("starting session waits");
 
                 session.phase = Phase::Selected;

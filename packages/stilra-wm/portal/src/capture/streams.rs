@@ -98,6 +98,10 @@ struct Unavailable {
 
 impl Streams for Unavailable {
     fn start(&mut self, request: StreamRequest) {
+        stilra_log::warn!(
+            "app",
+            "wm-portal: no stream producer (wm link or PipeWire unavailable)"
+        );
         self.failed.push(request.ticket);
     }
 

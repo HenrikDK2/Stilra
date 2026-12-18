@@ -104,8 +104,21 @@ pub fn serve() -> io::Result<()> {
         wm_requests: Vec::new(),
     };
 
-    if let Some(wm) = &portal.wm {
-        portal.picker.attach(wm.connection(), wm.share());
+    match &portal.wm {
+        Some(wm) => {
+            if wm.share().is_none() {
+                stilra_log::warn!(
+                    "app",
+                    "wm-portal: wm link has no wm_share_v1; picker disabled"
+                );
+            }
+
+            portal.picker.attach(wm.connection(), wm.share());
+        }
+        None => stilra_log::warn!(
+            "app",
+            "wm-portal: no wm_share_v1 on the wayland connection; picker and streams disabled"
+        ),
     }
 
     portal.run()
