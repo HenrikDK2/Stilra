@@ -8,7 +8,7 @@ use std::{
 };
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
-    Change, DIRECTORY, Error, Export, FILE, encode, exports, pending, target,
+    Change, DIRECTORY, Error, Export, FILE, encode, exports, pending, runtime::Fault, target,
 };
 
 pub(super) fn lock() -> Result<File, Error> {
@@ -71,7 +71,7 @@ fn proposed(
     Ok(rows)
 }
 
-fn replace(path: &Path, text: &str) -> Result<(), Error> {
+pub(super) fn replace(path: &Path, text: &str) -> Result<(), Error> {
     AtomicWrite::new(path)
         .mode(0o644)
         .write(text.as_bytes())
@@ -156,8 +156,12 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
             }
         },
     )?;
-    crate::person::activate(uid, &next)?;
-    crate::units::sync(!next.is_empty())
+    let shared = !next.is_empty();
+    crate::reconcile::finish(
+        || crate::person::activate(uid, &next).map_err(|_| Fault::Activate),
+        || crate::units::sync(shared),
+        |fault| crate::reconcile::undo(&old, !current.is_empty(), fault),
+    )
 }
 
 #[cfg(test)]

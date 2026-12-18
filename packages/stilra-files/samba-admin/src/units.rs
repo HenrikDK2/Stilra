@@ -2,7 +2,7 @@
 //! them with the first share and stops them with the last; at boot their
 //! units start only when the marker file exists.
 use std::{fs, path::Path, process::Command};
-use stilra_samba_admin::{DIRECTORY, Error};
+use stilra_samba_admin::{DIRECTORY, Error, runtime::Fault};
 
 const TARGET: &str = "stilra-share.target";
 const GUARD: &str = "stilra-share-guard.service";
@@ -22,23 +22,46 @@ pub(super) fn smbd_running() -> Result<bool, Error> {
     systemctl(&["is-active", "--quiet", SMBD])
 }
 
-/// After shares.conf changed. Stopping empties the firewall sets through the
-/// guard's stop command.
-pub(super) fn sync(shared: bool) -> Result<(), Error> {
+fn active(unit: &str) -> Result<bool, Error> {
+    systemctl(&["is-active", "--quiet", unit])
+}
+
+/// Atomic, root-owned, never through a symlink.
+pub(super) fn write_marker() -> Result<(), Error> {
+    stilra_os::AtomicWrite::new(marker())
+        .mode(0o644)
+        .write(b"")
+        .map_err(|_| Error::Failed)
+}
+
+pub(super) fn remove_marker() -> Result<(), Error> {
+    match fs::remove_file(marker()) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(Error::Failed),
+    }
+}
+
+/// After shares.conf changed and the people were confirmed: marker, start,
+/// then check both units stay up. Stopping empties the firewall sets through
+/// the guard's stop command. Nothing here leaves the guard stopped while
+/// shares are listed.
+pub(super) fn sync(shared: bool) -> Result<(), Fault> {
     if shared {
-        fs::write(marker(), b"").map_err(|_| Error::Failed)?;
-        if !systemctl(&["start", TARGET])? {
-            return Err(Error::Failed);
+        write_marker().map_err(|_| Fault::Units)?;
+        if !systemctl(&["start", TARGET]).map_err(|_| Fault::Units)? {
+            return Err(Fault::Units);
         }
-        refresh_guard()
+        refresh_guard().map_err(|_| Fault::Units)?;
+        if active(GUARD).unwrap_or(false) && active(SMBD).unwrap_or(false) {
+            Ok(())
+        } else {
+            Err(Fault::Verify)
+        }
     } else {
-        let stopped = systemctl(&["stop", TARGET, GUARD, SMBD])?;
-        match fs::remove_file(marker()) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Err(Error::Failed),
-        }
-        stopped.then_some(()).ok_or(Error::Failed)
+        let stopped = systemctl(&["stop", TARGET, GUARD, SMBD]).map_err(|_| Fault::Units)?;
+        remove_marker().map_err(|_| Fault::Units)?;
+        stopped.then_some(()).ok_or(Fault::Units)
     }
 }
 

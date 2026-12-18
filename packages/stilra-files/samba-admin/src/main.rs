@@ -7,6 +7,7 @@ mod inspect;
 mod password;
 mod person;
 mod policy;
+mod reconcile;
 mod samba;
 mod state;
 mod tools;
@@ -27,6 +28,20 @@ fn run() -> Result<(), Error> {
     if effective_uid() != 0 {
         return Err(Error::Denied);
     }
+    let mut words = env::args_os().skip(1);
+    if let Some(root_job) = words.next().and_then(|w| w.into_string().ok())
+        && matches!(root_job.as_str(), "reconcile" | "publish")
+    {
+        // Systemd's own jobs: root without pkexec, and nothing else.
+        if words.next().is_some() || env::var_os("PKEXEC_UID").is_some() {
+            return Err(Error::Denied);
+        }
+        check_installation()?;
+        return match root_job.as_str() {
+            "reconcile" => reconcile::reconcile(),
+            _ => reconcile::republish(),
+        };
+    }
     let uid = env::var("PKEXEC_UID")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -45,7 +60,12 @@ fn run() -> Result<(), Error> {
     }
     let _lock = state::lock()?;
     match operation.as_str() {
-        "change" => state::apply(uid, &Change::parse(&login, rest)?),
+        "change" => state::apply(uid, &Change::parse(&login, rest)?).map(|()| {
+            let _ = publish();
+        }),
+        "retry" if rest.is_empty() => reconcile::retry(uid),
+        // Only systemd runs these, as root without pkexec (handled above).
+        "reconcile" | "publish" => Err(Error::Denied),
         // Publishes before the password leaves on stdout.
         "add" => person::add(uid, rest),
         "renew" => person::renew(uid, rest),

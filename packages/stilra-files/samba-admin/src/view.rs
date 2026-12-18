@@ -20,6 +20,7 @@ use super::{
     known::{self, KnownDevices},
     people::{self, Person},
     reach::{self, Reachable},
+    runtime::Runtime,
     trust::{self, Trusted},
 };
 
@@ -39,6 +40,10 @@ pub struct View {
     /// `None` while nothing is shared: the guard is not running. Each
     /// network lists only this owner's shares.
     pub networks: Option<Vec<Reachable>>,
+    /// Whether this owner lists a share, and whether Samba and the guard
+    /// really run for it.
+    pub shared: bool,
+    pub runtime: Runtime,
 }
 
 /// Everything root knows. Only root reads and writes these files.
@@ -53,6 +58,7 @@ pub struct State {
     pub networks: Option<Vec<Reachable>>,
     /// Share name to owner UID.
     pub shares: BTreeMap<String, u32>,
+    pub runtime: Runtime,
 }
 
 pub fn path(uid: u32) -> PathBuf {
@@ -99,6 +105,8 @@ impl View {
             list
         });
         Self {
+            shared: state.shares.values().any(|uid| *uid == owner),
+            runtime: state.runtime,
             pins,
             waiting,
             devices,
@@ -120,12 +128,16 @@ impl View {
         if let Some(networks) = &self.networks {
             root.insert("networks", reach::to_value(networks)?);
         }
+        root.insert("runtime", self.runtime.to_value(self.shared));
         Some(dumps(&Value::Dict(root), Style::Indent) + "\n")
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let root = parse(bytes).ok()?;
+        let (shared, runtime) = Runtime::from_value(root.get("runtime"))?;
         Some(Self {
+            shared,
+            runtime,
             people: people::from_value(root.get("people"))?,
             pins: devices::pins_from(root.get("pins"))?,
             waiting: devices::pins_from(root.get("waiting"))?,
@@ -173,16 +185,18 @@ pub fn load() -> io::Result<State> {
         let list = trust::decode(&root_read(&trust::path(uid))?).unwrap_or_default();
         trusted.insert(uid, list);
     }
+    let networks = stilra_sys::fs::read_regular_limited(Path::new(reach::REACH), LIMIT)
+        .ok()
+        .and_then(|bytes| reach::decode(&bytes));
     Ok(State {
+        runtime: super::runtime::measure(networks.is_some()),
         people: super::people()?,
         pins: devices::decode_pins(&root_read(Path::new(devices::PINS))?).ok_or_else(invalid)?,
         waiting: devices::decode_pins(&root_read(Path::new(devices::WAITING))?).unwrap_or_default(),
         bans: Bans::decode(&root_read(Path::new(devices::BANS))?).ok_or_else(invalid)?,
         trusted,
         known: known::decode(&root_read(Path::new(known::KNOWN))?).unwrap_or_default(),
-        networks: stilra_sys::fs::read_regular_limited(Path::new(reach::REACH), LIMIT)
-            .ok()
-            .and_then(|bytes| reach::decode(&bytes)),
+        networks,
         shares: super::exports()?
             .iter()
             .filter_map(|e: &Export| Some((e.name.clone(), super::uid_of(&e.owner)?)))

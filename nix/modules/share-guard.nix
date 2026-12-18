@@ -3,6 +3,7 @@ let
   cfg = config.programs.stilra;
   samba = config.services.samba;
   guard = stilraPackages.stilra-share-guard.override { samba = samba.package; };
+  helper = stilraPackages.stilra-samba-admin.override { samba = samba.package; };
   directory = "/var/lib/stilra-samba";
   # The helper creates it with the first share and removes it with the last.
   active = "${directory}/active";
@@ -113,9 +114,12 @@ in {
       # it never outlives the guard: stopping the guard or the firewall
       # (which stops the guard) stops smbd too.
       bindsTo = [ "stilra-share-guard.service" ];
-      after = [ "stilra-share-guard.service" ];
+      after = [ "stilra-share-guard.service" "stilra-share-reconcile.service" ];
+      wants = [ "stilra-share-reconcile.service" ];
       unitConfig.ConditionPathExists = active;
       serviceConfig = sandbox // {
+        # Owners' views say whether Samba runs; republish once it does.
+        ExecStartPost = "-${helper}/libexec/stilra-samba-admin publish";
         # Shares can be any owner folder under /home; force user keeps each
         # connection to its owner's permissions.
         ProtectHome = false;
@@ -134,8 +138,8 @@ in {
       wantedBy = [ "multi-user.target" ];
       partOf = [ "stilra-share.target" firewallUnit ];
       # A restarted guard brings smbd back, which stopped with it.
-      wants = [ "samba-smbd.service" ];
-      after = [ firewallUnit "NetworkManager.service" "zerotierone.service" ];
+      wants = [ "samba-smbd.service" "stilra-share-reconcile.service" ];
+      after = [ "stilra-share-reconcile.service" firewallUnit "NetworkManager.service" "zerotierone.service" ];
       unitConfig = {
         ConditionPathExists = active;
         ReloadPropagatedFrom = [ firewallUnit ];
@@ -159,6 +163,23 @@ in {
         RuntimeDirectoryMode = "0755";
         CapabilityBoundingSet = [ "CAP_NET_ADMIN" "CAP_CHOWN" "CAP_FOWNER" "CAP_DAC_OVERRIDE" ];
         RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
+      };
+    };
+
+    # Runs before the marker condition of Samba and the guard: the marker
+    # follows the share list that decodes, never a lost or stale file.
+    systemd.services.stilra-share-reconcile = {
+      description = "Stilra file sharing marker";
+      wantedBy = [ "multi-user.target" ];
+      before = [ "stilra-share-guard.service" "samba-smbd.service" "stilra-share.target" ];
+      serviceConfig = sandbox // {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${helper}/libexec/stilra-samba-admin reconcile";
+        ProtectHome = true;
+        ReadWritePaths = [ directory ];
+        CapabilityBoundingSet = [ "CAP_CHOWN" "CAP_FOWNER" "CAP_DAC_OVERRIDE" ];
+        RestrictAddressFamilies = [ "AF_UNIX" ];
       };
     };
 

@@ -98,6 +98,32 @@ fn state() -> State {
             shares: vec!["Photos".into(), "Bobs".into()],
         }]),
         shares: [("Photos".into(), 1000), ("Bobs".into(), 1001)].into(),
+        runtime: Runtime::default(),
+    }
+}
+
+#[test]
+fn a_listed_share_is_off_until_samba_and_the_guard_run() {
+    use crate::runtime::Fault;
+    let mut state = state();
+    let off = |state: &State, owner| {
+        let view = View::of(owner, state);
+        let decoded = View::decode(view.encode().unwrap().as_bytes()).unwrap();
+        assert_eq!(decoded, view);
+        view.runtime.off(view.shared)
+    };
+    assert_eq!(off(&state, 1000), Some(Fault::Units.reason()));
+    assert_eq!(off(&state, 1002), None, "nothing shared, nothing off");
+    state.runtime = Runtime {
+        smbd: true,
+        guard: true,
+        fault: None,
+    };
+    assert_eq!(off(&state, 1000), None);
+    state.runtime.fault = Some(Fault::Activate);
+    assert_eq!(off(&state, 1001), Some(Fault::Activate.reason()));
+    for fault in Fault::ALL {
+        assert_eq!(Fault::parse(fault.code()), Some(fault));
     }
 }
 
