@@ -10,6 +10,8 @@ use stilra_os::{AtomicWrite, xdg};
 
 use crate::{Applications, DesktopEntry, MimeParents, application_dirs, ini};
 
+const OCTET_STREAM: &str = "application/octet-stream";
+
 /// Resolved MIME handlers, with the configured default first when available.
 ///
 /// ```no_run
@@ -107,6 +109,12 @@ impl<'a> MimeHandlers<'a> {
         let mut exact = 0;
 
         for kind in MimeParents::installed().chain(mime) {
+            // `application/octet-stream` is every type's implicit ancestor. A default or
+            // handler saved for unknown files must not capture images, PDFs and the rest.
+            if kind == OCTET_STREAM && mime != OCTET_STREAM {
+                continue;
+            }
+
             let level = Self::level(applications, &contents, &kind, &available);
 
             if kind == mime {

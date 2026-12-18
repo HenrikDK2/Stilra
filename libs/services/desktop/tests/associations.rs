@@ -150,9 +150,10 @@ fn check_preferences(pdf: &str, config: &str) {
         "[Default Applications]\napplication/pdf=broken.desktop;reader.desktop;",
         "reader",
     );
+    // The catch-all type's default is for unknown files only, never inherited.
     check(
         "[Default Applications]\napplication/octet-stream=reader.desktop;",
-        "reader",
+        "firefox",
     );
     check(
         "[Added Associations]\napplication/pdf=reader.desktop;",
