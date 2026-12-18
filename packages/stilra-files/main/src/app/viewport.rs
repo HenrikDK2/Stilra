@@ -131,8 +131,7 @@ impl Window {
                         },
                         ("", None),
                         (dates, None, None),
-                        (position.0, position.1, cursor),
-                        None,
+                        (position.0, position.1, cursor, None),
                     );
                 });
             },

@@ -185,8 +185,7 @@ impl List {
             layout,
             status,
             (dates, Some(tiles), now),
-            (self.scroll, self.hovered, cursor),
-            renaming,
+            (self.scroll, self.hovered, cursor, renaming),
         );
     }
 
@@ -196,8 +195,7 @@ impl List {
         layout: Layout,
         status: (&str, Option<&str>),
         (dates, tiles, now): (Dates<'_>, Option<&Thumbnails>, Option<u64>),
-        (scroll, hovered, cursor): (i32, Option<usize>, Option<usize>),
-        renaming: Option<usize>,
+        (scroll, hovered, cursor, renaming): (i32, Option<usize>, Option<usize>, Option<usize>),
     ) {
         let view = layout.list.area();
         let clip = view.intersection(brush.painter.clip());
