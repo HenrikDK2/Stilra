@@ -339,5 +339,5 @@ mod tests {
 }
 
 #[cfg(test)]
-#[path = "rail/section_height.rs"]
-mod section_height;
+#[path = "rail/section_height_tests.rs"]
+mod section_height_tests;

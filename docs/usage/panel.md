@@ -55,3 +55,5 @@ Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
 Compatible application indicators appear in the tray. Drag to reorder them; manage
 hidden items through the clock menu. A crossed microphone means the default
 microphone is muted; click to unmute.
+
+Popovers, menus and the Sharing and ZeroTier pages animate their height when their content changes, unless dock motion is off.

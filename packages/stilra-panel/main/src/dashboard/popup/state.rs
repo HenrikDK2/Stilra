@@ -51,6 +51,7 @@ impl Screen {
         &mut self,
         wanted: i32,
         motion: crate::config::DockMotion,
+        now: std::time::Instant,
     ) -> Option<i32> {
         let popup = self.popup.as_mut().filter(|popup| {
             matches!(
@@ -65,9 +66,7 @@ impl Screen {
 
         let before = popup.fit.height;
 
-        popup
-            .fit
-            .step_with((0, body), std::time::Instant::now(), on);
+        popup.fit.step_with((0, body), now, on);
         popup.dirty |= popup.fit.height != before;
 
         Some(wanted.max(popup.fit.extent() + margin))
@@ -213,50 +212,6 @@ impl Screen {
             }
             Some(Detail::Status(_)) | None => (0, 0),
         }
-    }
-}
-
-// Reserve the expanded surface once. Exclude its transparent tail from input
-// without asking the compositor to reposition on every disclosure frame.
-pub(super) struct PanelClip {
-    region: wayland_client::protocol::wl_region::WlRegion,
-    height: i32,
-    width: i32,
-}
-
-impl PanelClip {
-    pub(super) fn new(compositor: &WlCompositor, queue: &QueueHandle<State>) -> Self {
-        Self {
-            region: compositor.create_region(queue, ()),
-            height: 0,
-            width: 0,
-        }
-    }
-
-    pub(super) fn apply(
-        &mut self,
-        surface: &WlSurface,
-        (width, height): (i32, i32),
-        wanted: i32,
-    ) -> i32 {
-        let body = wanted.min(height - 2 * POPOVER_SHADOW).max(0);
-        if self.height != body || self.width != width {
-            if self.width > 0 {
-                self.region
-                    .subtract(0, 0, self.width, self.height + 2 * POPOVER_SHADOW);
-            }
-            self.region.add(0, 0, width, body + 2 * POPOVER_SHADOW);
-            surface.set_input_region(Some(&self.region));
-            self.width = width;
-            self.height = body;
-        }
-        body
-    }
-}
-
-impl Drop for PanelClip {
-    fn drop(&mut self) {
-        self.region.destroy();
     }
 }
 

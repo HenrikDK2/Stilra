@@ -31,8 +31,12 @@ pub enum Detail {
     AppMenu(usize),
 }
 
+#[path = "popup/clip.rs"]
+mod clip;
 #[path = "popup/control.rs"]
 mod control;
+#[path = "popup/paint.rs"]
+mod paint;
 #[path = "popup/state.rs"]
 mod state;
 pub use control::{Control, battery_glyph, battery_power_name, battery_status};
@@ -58,7 +62,7 @@ pub struct Popup {
     /// Body height of a popup whose content height changes while it is open.
     fit: crate::drawer::Expand,
     closing: bool,
-    clip: Option<state::PanelClip>,
+    clip: Option<clip::PanelClip>,
 }
 
 impl Screen {
@@ -89,17 +93,11 @@ impl Screen {
 
         // The surface holds the whole height change: it grows before the body does and
         // shrinks after, so the compositor never resizes it while the body is visible.
-        let height = self.fit_popup(wanted, motion).unwrap_or(wanted);
+        let height = self
+            .fit_popup(wanted, motion, std::time::Instant::now())
+            .unwrap_or(wanted);
 
-        if self
-            .popup
-            .as_ref()
-            .map(|popup| (popup.detail, popup.anchor, popup.requested))
-            == self
-                .detail
-                .zip(anchor)
-                .map(|(detail, anchor)| (detail, anchor, (width, height)))
-        {
+        if self.popup_unchanged(anchor, (width, height)) {
             return;
         }
 
@@ -182,97 +180,12 @@ impl Screen {
             },
             closing: false,
             clip: matches!(detail, Detail::ZeroTier | Detail::Live)
-                .then(|| state::PanelClip::new(compositor, queue)),
+                .then(|| clip::PanelClip::new(compositor, queue)),
         });
-    }
-
-    fn positioner(
-        shell: &xdg_wm_base::XdgWmBase,
-        queue: &QueueHandle<State>,
-        detail: Detail,
-        anchor: Rect,
-        (width, height): (i32, i32),
-    ) -> xdg_positioner::XdgPositioner {
-        let position = shell.create_positioner(queue, ());
-        position.set_size(width, height);
-        position.set_anchor_rect(anchor.x, anchor.y, anchor.width, anchor.height);
-
-        if matches!(detail, Detail::AppMenu(_)) {
-            position.set_anchor(xdg_positioner::Anchor::TopRight);
-            position.set_gravity(xdg_positioner::Gravity::BottomRight);
-        } else {
-            position.set_anchor(xdg_positioner::Anchor::Right);
-            position.set_gravity(xdg_positioner::Gravity::Right);
-        }
-
-        position.set_offset(0, detail.vertical_offset(height, anchor));
-        position.set_constraint_adjustment(
-            xdg_positioner::ConstraintAdjustment::SlideY
-                | xdg_positioner::ConstraintAdjustment::ResizeX,
-        );
-
-        position
-    }
-}
-
-impl Detail {
-    fn paint(
-        self,
-        painter: &mut Painter,
-        content: &mut Content,
-        data: &mut crate::details::DetailData<'_>,
-        (visible, body): (Rect, Rect),
-        sample: u64,
-    ) {
-        if self == Detail::ZeroTier {
-            data.zerotier.paint(
-                &mut painter.widgets(&mut content.text, &content.config.theme),
-                body,
-                visible,
-            );
-        } else if self == Detail::Live {
-            crate::paint::live_popover(painter, content, (visible, body), data.live, sample);
-        } else if let (Detail::AppMenu(_), Some(menu)) = (self, data.menu.as_deref_mut()) {
-            painter.set_clip(painter.clip().intersection(body));
-            crate::paint::app_menu(painter, body, menu, content, sample);
-        } else if let (Detail::AppTip(_), Some(tip)) = (self, data.tip) {
-            crate::paint::app_tip(painter, content, tip, visible);
-        } else if let (Detail::Previews(_), Some(previews)) = (self, data.previews) {
-            let mut brush = painter.widgets(&mut content.text, &content.config.theme);
-            previews.paint(&mut brush, &mut content.icons, sample);
-        } else if self == Detail::Calendar {
-            crate::paint::calendar_popup(painter, content, data.calendar, (visible, body), sample);
-        } else {
-            crate::paint::detail(painter, body, self, content, data.desktop);
-        }
     }
 }
 
 impl Popup {
-    /// ZeroTier's own disclosure shortens the page it reserves; the popup height
-    /// change animates underneath it.
-    fn fit_body(
-        body: &mut Rect,
-        clip: &mut Option<state::PanelClip>,
-        (surface, size): (&WlSurface, (i32, i32)),
-        (fit, detail): (i32, Detail),
-        data: &crate::details::DetailData<'_>,
-    ) {
-        let shrink = if detail == Detail::Live {
-            0
-        } else {
-            data.zerotier.reserved_height() - data.zerotier.height()
-        };
-
-        if let Some(clip) = clip {
-            body.height = clip.apply(surface, size, fit - shrink);
-        }
-
-        if matches!(detail, Detail::AppMenu(_)) {
-            body.height = body.height.min(fit);
-        }
-    }
-
     pub fn paint(
         &mut self,
         shm: &WlShm,
