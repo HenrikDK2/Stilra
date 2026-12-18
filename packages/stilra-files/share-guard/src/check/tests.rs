@@ -1,5 +1,6 @@
 use super::*;
 use crate::pairs::{Pair, Prefix};
+use stilra_samba_admin::attempt::Reason as Why;
 use stilra_samba_admin::devices::{Entry, Reason};
 
 const NETWORK: u64 = 0x8056_c2e2_1c00_0001;
@@ -196,6 +197,19 @@ fn unknown_state_wrong_network_bans_and_strangers_are_refused_without_pinning() 
     for (index, (request, neighbour)) in cases.iter().enumerate() {
         let decision = decide(request, &state, neighbour.as_ref(), &mut pins);
         assert_eq!(decision.kind, CheckKind::Refused, "case {index}");
+        let expected = [
+            Why::WrongNetwork,
+            Why::Neighbour,
+            Why::WrongNetwork,
+            Why::Banned,
+            Why::AccountOff,
+            Why::UnknownUser,
+            Why::DeviceId,
+        ];
+        match expected.get(index) {
+            Some(why) => assert_eq!(decision.reason, Some(*why), "case {index}"),
+            None => assert!(decision.reason.is_some(), "case {index}"),
+        }
     }
     assert!(pins.is_empty());
     let missing = State {
@@ -207,10 +221,9 @@ fn unknown_state_wrong_network_bans_and_strangers_are_refused_without_pinning() 
         ip,
         share: "photos",
     };
-    assert_eq!(
-        decide(&request, &missing, Some(&lan(9)), &mut pins).kind,
-        CheckKind::Refused
-    );
+    let unknown = decide(&request, &missing, Some(&lan(9)), &mut pins);
+    assert_eq!(unknown.kind, CheckKind::Refused);
+    assert_eq!(unknown.reason, Some(Why::State));
 }
 
 #[test]
@@ -234,6 +247,7 @@ fn a_replaced_folder_or_a_bridged_zerotier_network_is_refused() {
     let mut pins = Pins::new();
     let decision = decide(&request, &unsafe_folder, Some(&lan(9)), &mut pins);
     assert_eq!(decision.kind, CheckKind::Refused);
+    assert_eq!(decision.reason, Some(Why::Folder));
     assert!(pins.is_empty());
 
     let member = Neighbour {

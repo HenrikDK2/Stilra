@@ -4,6 +4,7 @@
 //! narrows the firewall's union of networks to this share's availability.
 use std::net::IpAddr;
 use stilra_samba_admin::{
+    attempt::Reason,
     devices::{Bans, Device, Pins},
     people::Person,
 };
@@ -39,6 +40,8 @@ pub struct State<'a> {
 pub struct Decision {
     pub kind: CheckKind,
     pub device: Option<Device>,
+    /// Why it did not open, for every kind but `Opened` and `Pinned`.
+    pub reason: Option<Reason>,
 }
 
 impl Decision {
@@ -47,10 +50,11 @@ impl Decision {
     }
 }
 
-fn refused(device: Option<Device>) -> Decision {
+fn refused(device: Option<Device>, reason: Reason) -> Decision {
     Decision {
         kind: CheckKind::Refused,
         device,
+        reason: Some(reason),
     }
 }
 
@@ -75,10 +79,15 @@ pub fn decide(
     pins: &mut Pins,
 ) -> Decision {
     let account = request.account.to_ascii_lowercase();
-    let (Some(allowed), Some(neighbour)) = (state.allowed, neighbour) else {
-        return refused(None);
+    let Some(allowed) = state.allowed else {
+        return refused(None, Reason::State);
     };
-    let device = device(neighbour, allowed);
+    let Some(neighbour) = neighbour else {
+        return refused(None, Reason::Neighbour);
+    };
+    let Some(device) = device(neighbour, allowed) else {
+        return refused(None, Reason::DeviceId);
+    };
     let person = state.people.iter().find(|p| p.account == account);
     let on_network = allowed
         .shares
@@ -88,17 +97,23 @@ pub fn decide(
                 .iter()
                 .any(|p| p.interface == neighbour.interface && p.prefix.contains(request.ip))
         });
-    let Some(device) = device else {
-        return refused(None);
+    let why = if !state.folder_safe {
+        Some(Reason::Folder)
+    } else if person.is_none() {
+        Some(Reason::UnknownUser)
+    } else if person.is_some_and(|p| p.disabled || p.pending.is_some()) {
+        Some(Reason::AccountOff)
+    } else if !state.members.contains(&account) {
+        Some(Reason::NotMember)
+    } else if !on_network {
+        Some(Reason::WrongNetwork)
+    } else if state.bans.is_banned(&device) || state.bans.is_banned(&Device::Ip(request.ip)) {
+        Some(Reason::Banned)
+    } else {
+        None
     };
-    if !state.folder_safe
-        || person.is_none_or(|p| p.disabled || p.pending.is_some())
-        || !state.members.contains(&account)
-        || !on_network
-        || state.bans.is_banned(&device)
-        || state.bans.is_banned(&Device::Ip(request.ip))
-    {
-        return refused(Some(device));
+    if let Some(reason) = why {
+        return refused(Some(device), reason);
     }
     let list = pins.entry(account).or_default();
     let kind = if list.is_empty() {
@@ -112,6 +127,7 @@ pub fn decide(
     Decision {
         kind,
         device: Some(device),
+        reason: (kind == CheckKind::NewDevice).then_some(Reason::DeviceWaiting),
     }
 }
 

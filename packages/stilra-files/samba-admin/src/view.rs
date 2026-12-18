@@ -16,6 +16,7 @@ use stilra_os::AtomicWrite;
 
 use super::{
     Export,
+    attempt::{self, Attempt},
     devices::{self, Bans, Entry, Pins},
     known::{self, KnownDevices},
     people::{self, Person},
@@ -44,6 +45,8 @@ pub struct View {
     /// really run for it.
     pub shared: bool,
     pub runtime: Runtime,
+    /// The latest connection to each of this owner's shares.
+    pub attempts: Vec<Attempt>,
 }
 
 /// Everything root knows. Only root reads and writes these files.
@@ -59,6 +62,7 @@ pub struct State {
     /// Share name to owner UID.
     pub shares: BTreeMap<String, u32>,
     pub runtime: Runtime,
+    pub attempts: Vec<Attempt>,
 }
 
 pub fn path(uid: u32) -> PathBuf {
@@ -107,6 +111,12 @@ impl View {
         Self {
             shared: state.shares.values().any(|uid| *uid == owner),
             runtime: state.runtime,
+            attempts: state
+                .attempts
+                .iter()
+                .filter(|a| a.owner == owner)
+                .cloned()
+                .collect(),
             pins,
             waiting,
             devices,
@@ -128,6 +138,7 @@ impl View {
         if let Some(networks) = &self.networks {
             root.insert("networks", reach::to_value(networks)?);
         }
+        root.insert("attempts", attempt::to_value(&self.attempts));
         root.insert("runtime", self.runtime.to_value(self.shared));
         Some(dumps(&Value::Dict(root), Style::Indent) + "\n")
     }
@@ -138,6 +149,7 @@ impl View {
         Some(Self {
             shared,
             runtime,
+            attempts: attempt::from_value(root.get("attempts"))?,
             people: people::from_value(root.get("people"))?,
             pins: devices::pins_from(root.get("pins"))?,
             waiting: devices::pins_from(root.get("waiting"))?,
@@ -189,6 +201,7 @@ pub fn load() -> io::Result<State> {
         .ok()
         .and_then(|bytes| reach::decode(&bytes));
     Ok(State {
+        attempts: attempt::decode(&root_read(Path::new(attempt::ATTEMPTS))?).unwrap_or_default(),
         runtime: super::runtime::measure(networks.is_some()),
         people: super::people()?,
         pins: devices::decode_pins(&root_read(Path::new(devices::PINS))?).ok_or_else(invalid)?,

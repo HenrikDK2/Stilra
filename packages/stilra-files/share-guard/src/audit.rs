@@ -5,7 +5,7 @@
 //! own fields through the native journal protocol.
 use std::net::IpAddr;
 use stilra_json::{Value, parse};
-use stilra_samba_admin::devices::Device;
+use stilra_samba_admin::{attempt::Reason, devices::Device};
 
 pub const CHECK_IDENTIFIER: &str = "stilra-share-check";
 
@@ -23,6 +23,7 @@ pub enum Event {
         ip: IpAddr,
         share: String,
         device: Option<Device>,
+        reason: Option<Reason>,
     },
 }
 
@@ -105,6 +106,7 @@ fn check(entry: &Value) -> Option<Event> {
         ip: entry.get("STILRA_IP").as_str()?.parse().ok()?,
         share: entry.get("STILRA_SHARE").as_str()?.into(),
         device: entry.get("STILRA_DEVICE").as_str().and_then(Device::parse),
+        reason: entry.get("STILRA_REASON").as_str().and_then(Reason::parse),
     })
 }
 
@@ -164,7 +166,7 @@ mod tests {
 
     #[test]
     fn connection_check_records_carry_the_device() {
-        let line = br#"{"_SYSTEMD_UNIT":"samba-smbd.service","_UID":"0","SYSLOG_IDENTIFIER":"stilra-share-check","STILRA_EVENT":"new-device","STILRA_ACCOUNT":"anna-k7f3","STILRA_IP":"192.168.1.9","STILRA_SHARE":"photos","STILRA_DEVICE":"mac:02:00:00:00:00:09"}"#;
+        let line = br#"{"_SYSTEMD_UNIT":"samba-smbd.service","_UID":"0","SYSLOG_IDENTIFIER":"stilra-share-check","STILRA_EVENT":"new-device","STILRA_ACCOUNT":"anna-k7f3","STILRA_IP":"192.168.1.9","STILRA_SHARE":"photos","STILRA_DEVICE":"mac:02:00:00:00:00:09","STILRA_REASON":"device-waiting"}"#;
         let parsed = event(line).unwrap();
         assert!(!parsed.failed());
         assert_eq!(
@@ -175,6 +177,7 @@ mod tests {
                 ip: "192.168.1.9".parse().unwrap(),
                 share: "photos".into(),
                 device: Some(Device::Mac([2, 0, 0, 0, 0, 9])),
+                reason: Some(Reason::DeviceWaiting),
             }
         );
         let text = std::str::from_utf8(line).unwrap();

@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod accounts;
+pub mod attempt;
 pub mod client;
 mod config;
 pub mod devices;

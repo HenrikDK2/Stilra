@@ -99,6 +99,7 @@ fn state() -> State {
         }]),
         shares: [("Photos".into(), 1000), ("Bobs".into(), 1001)].into(),
         runtime: Runtime::default(),
+        attempts: vec![],
     }
 }
 
@@ -162,6 +163,23 @@ fn an_owner_sees_only_their_people_devices_networks_and_bans() {
         1,
         "a ban without a pin is named too"
     );
+}
+
+#[test]
+fn an_owner_sees_only_attempts_on_their_shares() {
+    use crate::attempt::{Attempt, Reason};
+    let mut state = state();
+    let at = |owner, reason| Attempt {
+        owner,
+        share: "photos".into(),
+        peer: "192.0.2.1".parse().unwrap(),
+        at: 5,
+        reason,
+    };
+    state.attempts = vec![at(1000, Reason::WrongPassword), at(1001, Reason::Banned)];
+    let view = View::of(1000, &state);
+    assert_eq!(view.attempts, [at(1000, Reason::WrongPassword)]);
+    assert_eq!(View::decode(view.encode().unwrap().as_bytes()), Some(view));
 }
 
 #[test]

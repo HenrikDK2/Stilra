@@ -1,14 +1,17 @@
 //! Samba's `root preexec` for every share connection. Any error refuses.
 use std::{fs::OpenOptions, net::IpAddr, os::unix::fs::OpenOptionsExt, path::Path};
 use stilra_os::AtomicWrite;
-use stilra_samba_admin::devices::{self, Bans};
+use stilra_samba_admin::{
+    attempt::Reason,
+    devices::{self, Bans},
+};
 use stilra_share_guard::{
     audit::{CHECK_IDENTIFIER, CheckKind},
     check::{self, Request, State},
     runtime::{ALLOWED, Allowed},
 };
 
-use super::tools;
+use super::{attempts, tools};
 
 fn read(path: &str) -> Option<Vec<u8>> {
     match stilra_sys::fs::read_regular_limited(Path::new(path), 1 << 20) {
@@ -39,13 +42,19 @@ fn folder_safe(export: &stilra_samba_admin::Export) -> bool {
         && stilra_samba_admin::safety::check(&export.path, &home).is_ok()
 }
 
-fn decide(user: &str, ip: IpAddr, share: &str) -> Option<check::Decision> {
-    let exports = stilra_samba_admin::exports().ok()?;
+fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Option<u32>), Reason> {
+    let exports = stilra_samba_admin::exports().map_err(|_| Reason::State)?;
     let export = exports
         .iter()
-        .find(|e| e.name.eq_ignore_ascii_case(share))?;
-    let people = stilra_samba_admin::people().ok()?;
-    let bans = Bans::decode(&read(devices::BANS)?)?;
+        .find(|e| e.name.eq_ignore_ascii_case(share))
+        .ok_or(Reason::Share)?;
+    let owner = stilra_samba_admin::uid_of(&export.owner);
+    let state = || -> Option<_> {
+        let people = stilra_samba_admin::people().ok()?;
+        let bans = Bans::decode(&read(devices::BANS)?)?;
+        Some((people, bans))
+    };
+    let (people, bans) = state().ok_or(Reason::State)?;
     let allowed = std::fs::read(ALLOWED)
         .ok()
         .and_then(|bytes| Allowed::decode(&bytes));
@@ -68,16 +77,18 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Option<check::Decision> {
         .append(true)
         .mode(0o600)
         .open(Path::new(devices::PINS).with_file_name("lock"))
-        .ok()?;
-    lock.lock().ok()?;
-    let mut pins = devices::decode_pins(&read(devices::PINS)?)?;
+        .map_err(|_| Reason::State)?;
+    lock.lock().map_err(|_| Reason::State)?;
+    let mut pins =
+        devices::decode_pins(&read(devices::PINS).ok_or(Reason::State)?).ok_or(Reason::State)?;
     let decision = check::decide(&request, &state, neighbour.as_ref(), &mut pins);
     let mut changed = decision.kind == CheckKind::Pinned;
     if changed {
-        save(devices::PINS, &pins)?;
+        save(devices::PINS, &pins).ok_or(Reason::State)?;
     }
     if let (CheckKind::NewDevice, Some(device)) = (decision.kind, decision.device) {
-        let mut waiting = devices::decode_pins(&read(devices::WAITING)?).unwrap_or_default();
+        let waiting = read(devices::WAITING).ok_or(Reason::State)?;
+        let mut waiting = devices::decode_pins(&waiting).unwrap_or_default();
         let list = waiting.entry(user.to_owned()).or_default();
         if !list.contains(&device) {
             list.push(device);
@@ -85,17 +96,18 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Option<check::Decision> {
             if list.len() > 8 {
                 list.remove(0);
             }
-            save(devices::WAITING, &waiting)?;
+            save(devices::WAITING, &waiting).ok_or(Reason::State)?;
             changed = true;
         }
     }
     let device = decision.device.unwrap_or(devices::Device::Ip(ip));
     changed |= super::sighting::record(device, ip) == Some(true);
+    changed |= owner.is_some_and(|owner| attempts::note(owner, share, ip, decision.reason));
     // The owner's view is a convenience; the decision stands either way.
     if changed {
         let _ = stilra_samba_admin::view::publish();
     }
-    Some(decision)
+    Ok((decision, owner))
 }
 
 fn save(path: &str, pins: &devices::Pins) -> Option<()> {
@@ -103,39 +115,58 @@ fn save(path: &str, pins: &devices::Pins) -> Option<()> {
     AtomicWrite::private(path).write(text.as_bytes()).ok()
 }
 
+/// A share name for the journal: printable, one line.
+fn clean(share: &str) -> String {
+    share.chars().filter(|c| !c.is_control()).take(80).collect()
+}
+
 pub fn check(user: &str, ip: &str, share: &str) -> bool {
+    let user = user.to_ascii_lowercase();
     let Some(address) = client(ip) else {
+        log(
+            CheckKind::Refused,
+            &user,
+            ip,
+            share,
+            "",
+            Some(Reason::Address),
+        );
         return false;
     };
-    let user = user.to_ascii_lowercase();
-    let decision = decide(&user, address, share);
-    let kind = decision.as_ref().map_or(CheckKind::Refused, |d| d.kind);
-    let device = decision
-        .as_ref()
-        .and_then(|d| d.device)
-        .map(|d| d.to_string())
-        .unwrap_or_default();
-    let address = address.to_string();
+    let (kind, reason, device, admitted) = match decide(&user, address, share) {
+        Ok((decision, _)) => (
+            decision.kind,
+            decision.reason,
+            decision.device.map(|d| d.to_string()).unwrap_or_default(),
+            decision.admitted(),
+        ),
+        Err(reason) => (CheckKind::Refused, Some(reason), String::new(), false),
+    };
+    log(kind, &user, &address.to_string(), share, &device, reason);
+    admitted
+}
+
+/// The message names the share and the reason only; the fields carry what
+/// the guard itself reads back.
+fn log(kind: CheckKind, user: &str, address: &str, share: &str, device: &str, why: Option<Reason>) {
+    let name = clean(share);
+    let reason = why.map_or("", |r| r.code());
     let message = match kind {
-        CheckKind::Opened => format!("{user} opened {share} from {device} ({address})"),
-        CheckKind::Pinned => {
-            format!("{user} opened {share} from new pinned device {device} ({address})")
-        }
-        CheckKind::NewDevice => {
-            format!("{user} refused on {share}: new device {device} ({address})")
-        }
-        CheckKind::Refused => format!("{user} refused on {share} from {address}"),
+        CheckKind::Opened => format!("opened {name}"),
+        CheckKind::Pinned => format!("opened {name} from a new pinned device"),
+        CheckKind::NewDevice => format!("refused on {name}: {reason}"),
+        CheckKind::Refused => format!("refused on {name}: {reason}"),
     };
     tools::journal(
         CHECK_IDENTIFIER,
         &message,
         &[
             ("STILRA_EVENT", kind.text()),
-            ("STILRA_ACCOUNT", &user),
-            ("STILRA_IP", &address),
-            ("STILRA_SHARE", &share.to_lowercase()),
-            ("STILRA_DEVICE", &device),
+            ("STILRA_ACCOUNT", user),
+            ("STILRA_IP", address),
+            ("STILRA_SHARE", &clean(&share.to_lowercase())),
+            ("STILRA_DEVICE", device),
+            ("STILRA_REASON", reason),
         ],
     );
-    decision.is_some_and(|d| d.admitted())
 }

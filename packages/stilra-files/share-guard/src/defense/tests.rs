@@ -165,6 +165,7 @@ fn waiting_devices_never_count_and_allowing_clears_strikes_and_failures() {
         ip: source.ip,
         share: "photos".into(),
         device: Some(source.device),
+        reason: None,
     };
     let mut defense = Defense::default();
     for i in 0..20 {

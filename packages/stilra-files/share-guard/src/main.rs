@@ -4,6 +4,7 @@
 //! ssh's proxy command, connecting through one interface.
 #![forbid(unsafe_code)]
 
+mod attempts;
 mod connection;
 mod daemon;
 mod dial;
