@@ -10,6 +10,7 @@ fn verb(kind: Kind) -> &'static str {
         Kind::Move => "move",
         Kind::Trash => "move to Trash",
         Kind::EmptyTrash => "empty Trash",
+        Kind::Restore => "restore",
         Kind::Link => "create the link",
         Kind::Delete => "delete",
         Kind::Rename => "rename",

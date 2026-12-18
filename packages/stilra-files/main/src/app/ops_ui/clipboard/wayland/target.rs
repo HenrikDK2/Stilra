@@ -129,7 +129,9 @@ impl App {
         let ctrl = self.input.mods.ctrl();
         let shift = self.input.mods.shift();
         let preferred = active.map_or(DndAction::empty(), |target| {
-            if ctrl && shift && origin.is_some() {
+            if files_ops::places::in_trash(&target.folder) && target.pin.is_none() {
+                DndAction::Move
+            } else if ctrl && shift && origin.is_some() {
                 DndAction::Ask
             } else if target.drive || target.pin.is_some() || ctrl {
                 DndAction::Copy
@@ -147,8 +149,10 @@ impl App {
         });
         let accepted = active.is_some();
 
+        let into_trash = active.is_some_and(|target| files_ops::places::in_trash(&target.folder));
         let actions = if active.is_some_and(|target| !target.drive && target.pin.is_none())
             && preferred != DndAction::Ask
+            && !into_trash
         {
             ACTIONS
         } else {

@@ -104,6 +104,10 @@ impl Declaration<'_> {
         }
         push(Choice::Properties.row());
 
+        if !can_trash {
+            push(Choice::Restore.row());
+        }
+
         let permanent = shift || !can_trash;
         if !permanent || custom {
             push((Choice::Trash, trash));

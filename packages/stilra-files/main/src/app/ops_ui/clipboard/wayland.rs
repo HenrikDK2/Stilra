@@ -273,7 +273,12 @@ impl App {
                     if let Ok(data) = data {
                         let paths = decode_list(&data);
 
-                        if !paths.is_empty() && self.enqueue(Job::new(kind, paths, Some(folder))) {
+                        if paths.is_empty() {
+                        } else if files_ops::places::in_trash(&folder) {
+                            if self.trash_dropped(paths) {
+                                offer.finish();
+                            }
+                        } else if self.enqueue(Job::new(kind, paths, Some(folder))) {
                             offer.finish();
                         }
                     }

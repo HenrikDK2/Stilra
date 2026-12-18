@@ -10,7 +10,7 @@ use super::{Stamp, transfer::checkpoint};
 
 mod empty;
 pub(crate) use empty::{contains, roots};
-pub(super) use empty::{delete, empty_item, forget, pending, remove_record};
+pub(super) use empty::{delete, empty_item, forget, pending, remove_record, restore};
 
 pub(super) struct Stored {
     source: PathBuf,

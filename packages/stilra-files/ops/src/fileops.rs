@@ -72,6 +72,7 @@ pub enum Kind {
     Move,
     Trash,
     EmptyTrash,
+    Restore,
     Link,
     Delete,
     Rename,
@@ -90,6 +91,7 @@ impl Kind {
             Self::Move => "move",
             Self::Trash => "trash",
             Self::EmptyTrash => "empty-trash",
+            Self::Restore => "restore",
             Self::Link => "link",
             Self::Delete => "delete",
             Self::Rename => "rename",
@@ -190,7 +192,7 @@ impl Job {
         self.archive_to_trash.is_some()
             || matches!(
                 self.kind,
-                Kind::Delete | Kind::EmptyTrash | Kind::Trash | Kind::Undo | Kind::Redo
+                Kind::Delete | Kind::EmptyTrash | Kind::Restore | Kind::Trash | Kind::Undo | Kind::Redo
             )
     }
 
@@ -222,6 +224,7 @@ impl Job {
         match self.kind {
             Kind::Delete => trash::delete(source)?,
             Kind::EmptyTrash => trash::empty_item(item)?,
+            Kind::Restore => trash::restore(source)?,
             Kind::Link => {
                 let destination = item.destination.as_deref().expect("link destination");
                 let stage = Stage::beside(destination)?;

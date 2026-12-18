@@ -122,6 +122,13 @@ impl App {
                     }
                 }
             }
+            Action::Restore => {
+                let sources = self.selected_paths();
+
+                if !sources.is_empty() && files_ops::places::in_trash(self.current()) {
+                    self.enqueue(Job::new(Kind::Restore, sources, None));
+                }
+            }
             Action::Undo | Action::Redo => {
                 let kind = if action == Action::Undo {
                     Kind::Undo
@@ -132,6 +139,27 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// Files dropped on Trash move there; ones already in Trash ask to be deleted.
+    pub(super) fn trash_dropped(&mut self, paths: Vec<PathBuf>) -> bool {
+        let (trashed, others): (Vec<_>, Vec<_>) = paths
+            .into_iter()
+            .partition(|path| files_ops::places::in_trash(path));
+
+        if !others.is_empty() {
+            return self.enqueue(Job::new(Kind::Trash, others, None));
+        }
+
+        if trashed.is_empty() {
+            return false;
+        }
+
+        self.ops.confirmation = Some(Dialog::delete(trashed));
+        self.ops.sheet = true;
+        self.operation_damage();
+
+        true
     }
 
     pub(super) fn selected_paths(&self) -> Vec<PathBuf> {

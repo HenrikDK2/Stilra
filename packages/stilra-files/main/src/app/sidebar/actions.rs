@@ -102,7 +102,7 @@ impl Sidebar {
 
         match row {
             Row::Place(place) | Row::Bookmark(place)
-                if place.available && place.trash_count.is_none() =>
+                if place.available =>
             {
                 Some((
                     super::layout::child(rect).intersection(area),
