@@ -8,7 +8,7 @@ Names split.
 
 WM R-opt: SDR stage follows the shown night tint; persistent Vulkan pipeline cache, effect pipelines built after frames; dumb-buffer `FB_DAMAGE_CLIPS`; CRTC `GAMMA_LUT` tuning ([switches](../../libs/platform/sys/src/opt/registry.rs)).
 
-WM culls occluded draws. Panel skips title-only layouts. [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility, keeping panel, dock blur.
+WM culls occluded draws. Panel skips title-only layouts. [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance): 7% background visibility; panel, dock blur kept.
 
 Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), [SMB](../usage/files.md#network-shares), [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress**, 272px minimum width.
 
@@ -26,9 +26,11 @@ Files fused listing, parallel thumbnails, upload bench; tests use the [result ca
 
 ## Maintenance
 
+[Upstream pins](upstream-pins.md) guard ABIs.
+
 [Host-tool launcher](launchers.md#host-tools) is std-only Rust, built by `rustc`. [Nightly pin](checks.md) brought lint fixes.
 
-Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll copies: `damage_surface/scroll.rs`.
+Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 
 Typed executable lookup, openers; bounded D-Bus; shared release snapshot.
 

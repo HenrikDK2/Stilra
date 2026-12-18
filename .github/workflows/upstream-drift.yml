@@ -1,0 +1,105 @@
+name: Upstream drift
+
+# Daily: Stilra hand-implements some upstream ABIs (nix/upstream-pins.toml). Users run newer nixpkgs
+# than flake.lock, so this re-runs the checks that exercise those ABIs against nixos-unstable and the
+# latest stable release, and opens or updates one issue per channel when one fails.
+# See docs/development/upstream-pins.md.
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
+
+jobs:
+  drift:
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [unstable, stable]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          tools: 'false'
+      - name: Point nixpkgs at the channel
+        id: channel
+        env:
+          CHANNEL: ${{ matrix.channel }}
+        run: |
+          if [[ "$CHANNEL" == unstable ]]; then
+            branch=nixos-unstable
+          else
+            branch=$(git ls-remote --heads https://github.com/NixOS/nixpkgs 'refs/heads/nixos-[0-9][0-9].[0-9][0-9]' \
+              | sed 's|.*refs/heads/||' | sort -V | tail -n1)
+          fi
+          test -n "$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          nix flake lock --override-input nixpkgs "github:NixOS/nixpkgs/$branch"
+          for attr in pipewire libxkbcommon; do
+            echo "$attr $(nix eval --raw --inputs-from . "nixpkgs#$attr.version")"
+          done | tee "$RUNNER_TEMP/versions.txt"
+      - name: Evaluate the full system with every Stilra module
+        run: |
+          nix build --no-link -L .#checks.x86_64-linux.toplevel-eval 2>&1 | tee "$RUNNER_TEMP/eval.log"
+          # The module warns when PipeWire is outside the verified range (nix/upstream-pins.toml).
+          ! grep -F 'programs.stilra: PipeWire' "$RUNNER_TEMP/eval.log"
+      - name: Share a screen through PipeWire
+        run: |
+          nix develop .#ci -c bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            test -d "$JOURNEY_FONTS"
+            export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            cargo nextest run --features stilra-sys/test-switches -p stilra-portal \
+              --test journey_portal_cast_stream --no-capture
+          ' 2>&1 | tee "$RUNNER_TEMP/cast.log"
+          ! grep -E '^skipped:' "$RUNNER_TEMP/cast.log"
+      - name: Compare keymaps with the installed xkbcli
+        run: |
+          nix develop .#ci -c cargo nextest run -p stilra-keymap --test layouts --no-capture 2>&1 \
+            | tee "$RUNNER_TEMP/xkb.log"
+          ! grep -E '^skipped:' "$RUNNER_TEMP/xkb.log"
+      - name: Open or update the drift issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.channel.outputs.branch }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Upstream drift: ${BRANCH:-nixpkgs channel} breaks a pinned ABI"
+          {
+            echo "The daily drift run against \`${BRANCH:-?}\` failed: $RUN"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/versions.txt" 2>/dev/null || echo "versions unknown"
+            echo '```'
+            echo
+            echo "Procedure: docs/development/upstream-pins.md"
+          } > "$RUNNER_TEMP/issue.md"
+          number=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+            --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [[ -n "$number" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -F body=@"$RUNNER_TEMP/issue.md" >/dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -F body=@"$RUNNER_TEMP/issue.md" >/dev/null
+          fi

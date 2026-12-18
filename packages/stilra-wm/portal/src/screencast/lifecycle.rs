@@ -11,7 +11,7 @@ use crate::{
 };
 
 use std::io;
-use stilra_dbus::{Message, Type, Value};
+use stilra_dbus::{Message, Type, Value, notification::error_notice};
 
 #[cfg(test)]
 mod tests;
@@ -154,6 +154,10 @@ impl ScreenCast {
 
     pub fn stream_event(&mut self, event: StreamEvent, services: &mut Services) -> io::Result<()> {
         let ticket = match &event {
+            StreamEvent::Notice { body, .. } => {
+                let notice = error_notice("Screen sharing", "", "Screen sharing failed", body);
+                return services.bus.send(notice);
+            }
             StreamEvent::Started { ticket, .. }
             | StreamEvent::Failed { ticket }
             | StreamEvent::Ended { ticket } => *ticket,

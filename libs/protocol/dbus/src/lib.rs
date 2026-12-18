@@ -10,6 +10,7 @@ mod encode;
 mod introspect;
 mod message;
 mod names;
+pub mod notification;
 #[cfg(feature = "object-manager")]
 pub mod object_manager;
 mod owner;

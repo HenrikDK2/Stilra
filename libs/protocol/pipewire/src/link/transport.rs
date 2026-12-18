@@ -116,6 +116,12 @@ impl NodeLink {
         self.node.negotiated_format()
     }
 
+    /// The daemon's release, once its Core Info arrived; see
+    /// [`ClientNode::daemon_version`](crate::node::ClientNode::daemon_version).
+    pub fn daemon_version(&self) -> Option<u32> {
+        self.node.daemon_version()
+    }
+
     /// Buffers of the current DmaBuf modifier cannot be allocated: drop
     /// that modifier and re-announce the remaining formats (MemFd at least).
     pub fn modifier_failed(&mut self) -> Result<()> {

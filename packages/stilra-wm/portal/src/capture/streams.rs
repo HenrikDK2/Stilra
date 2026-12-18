@@ -44,6 +44,12 @@ pub enum StreamEvent {
     Ended {
         ticket: u64,
     },
+    /// A failure the user must see, such as a PipeWire release with an
+    /// unsupported layout; `Failed` or `Ended` for the ticket follows.
+    Notice {
+        ticket: u64,
+        body: String,
+    },
 }
 
 pub trait Streams {

@@ -151,6 +151,8 @@ pub(super) struct Stream {
     /// The node removed by [`end`](Self::end), for the producer to
     /// collect.
     pub retired: Option<Retired>,
+    /// Why the stream failed, for a desktop notification at the end.
+    pub notice: Option<String>,
 }
 
 /// A removed node whose fds still have to leave the epoll set. The
@@ -219,6 +221,7 @@ impl Stream {
             watching: Watching::default(),
             node_events: Vec::new(),
             retired: None,
+            notice: None,
         }
     }
 
@@ -267,6 +270,10 @@ impl Stream {
         let ticket = self.key;
 
         let started = self.phase == Phase::Over { started: true };
+
+        if let Some(body) = self.notice.take() {
+            events.push(StreamEvent::Notice { ticket, body });
+        }
 
         events.push(match started {
             true => StreamEvent::Ended { ticket },

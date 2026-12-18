@@ -38,6 +38,9 @@ Pausing or enabling private mode discards unfinished visible frames before the
 paused or private view is delivered. Locking replaces captured content with black.
 Revoking a saved permission also cancels a share still starting from that permission.
 
+A PipeWire release whose shared-memory layout Stilra does not support fails the share with
+a "Screen sharing failed" notification naming the release; update Stilra.
+
 For direct capture requests, an **Allow once** answer covers the exact source
 shown in that request. Windows or displays with matching labels need separate
 answers. Listing windows, with either toplevel protocol, is a separate

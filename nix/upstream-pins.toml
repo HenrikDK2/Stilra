@@ -1,0 +1,27 @@
+# Upstream ABIs and formats Stilra implements by hand instead of linking the upstream library.
+# Procedure and coverage: docs/development/upstream-pins.md.
+#
+# pinned   release the hand-written code was taken from; must equal the version in flake.lock's
+#          nixpkgs (`stilra-dev check-pins`, fast tier) at the `match` precision
+# min      oldest release the code accepts at runtime (optional)
+# verified newest release the upstream drift workflow passed on (optional); the NixOS module
+#          warns when the system's release is outside min..verified
+# text     strings each `files` entry must contain, `{pinned}` and `{min}` filled in
+
+[[pin]]
+name = "PipeWire shared-memory ABI"
+nixpkgs = "pipewire"
+pinned = "1.6.11"
+min = "1.6.11"
+verified = "1.6.12"
+match = "patch"
+files = ["libs/protocol/pipewire/src/abi.rs"]
+text = ['PIPEWIRE_VERSION: &str = "{pinned}"', 'MIN_PIPEWIRE_VERSION: &str = "{min}"']
+
+[[pin]]
+name = "XKB keymap text from xkbcli and the keysym table"
+nixpkgs = "libxkbcommon"
+pinned = "1.13.2"
+match = "minor"
+files = ["libs/platform/keymap/tests/layouts.rs"]
+text = ["libxkbcommon {pinned}"]

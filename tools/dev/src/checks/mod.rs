@@ -42,6 +42,7 @@ mod perf_run;
 mod perf_scan;
 #[cfg(test)]
 mod perf_tests;
+mod pins;
 mod quality;
 mod quality_api;
 mod quality_mask;
@@ -187,6 +188,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-shaders",
         help: "committed SPIR-V against GLSL sources [--write]",
         run: shaders::run,
+    },
+    Command {
+        name: "check-pins",
+        help: "hand-written upstream ABIs in nix/upstream-pins.toml match flake.lock's nixpkgs releases",
+        run: pins::run,
     },
     Command {
         name: "check-audited-hashes",

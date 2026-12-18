@@ -29,7 +29,7 @@ Require passing checks and approvals on latest revision. Merge by merge commit. 
 
 [CI](../../.github/workflows/ci.yml) is one pipeline on `staging` pushes and manual dispatch; [its jobs and costs](ci-performance.md) use `nix develop .#ci` where needed. Jobs cover docs, policy, lints, tool and desktop tests, packages, portal settings, `just smoke-de` journeys in Bubblewrap, compositor reliability (Vulkan on Nix Mesa; apt's lacks semaphore fds), [WM pixels](wm-pixels.md), NixOS sessions, advisories and fuzzing. Verify scanout on [hardware](testing.md#hardware); owners run [hardware checks](hardware-checks.md).
 
-Docs-only pushes run only the docs checks. A running pipeline is never cancelled: a newer push waits and replaces any older waiting one. The final `ci` job gates promotion to main.
+A daily [drift run](upstream-pins.md) checks hand-written upstream ABIs against newer nixpkgs. Docs-only pushes run only the docs checks. A running pipeline is never cancelled: a newer push waits and replaces any older waiting one. The final `ci` job gates promotion to main.
 
 [Flaky tests](../../.github/workflows/flaky-tests.yml) reruns unit tests nightly on `staging`, non-blocking.
 

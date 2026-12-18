@@ -7,7 +7,12 @@ use crate::{
     streams::{StreamEvent, StreamInfo},
 };
 
-use stilra_pipewire::{Error, node::Event};
+use stilra_pipewire::{
+    Error,
+    abi::{self, format_version},
+    link::NodeLink,
+    node::Event,
+};
 
 impl Stream {
     pub fn socket_ready(&mut self, now_ns: u64, requests: &mut Vec<WmRequest>) {
@@ -96,6 +101,8 @@ impl Stream {
                     "app",
                     "wm-portal: PipeWire version not supported: {what} is {found}, Stilra supports {expected}"
                 );
+                let daemon = self.node.as_ref().and_then(NodeLink::daemon_version);
+                self.notice = Some(unsupported_notice(daemon, what, expected, found));
                 self.end(Some(reason::VERSION), requests);
             }
             Event::Failed(error) => {
@@ -139,3 +146,27 @@ impl Stream {
         });
     }
 }
+
+/// Notification body for a daemon whose release or shared-memory layout
+/// Stilra refuses: names the release (`daemon`, [`abi::parse_version`]
+/// encoding) and what differs.
+fn unsupported_notice(daemon: Option<u32>, what: &str, expected: u32, found: u32) -> String {
+    let release = daemon.map_or_else(|| "(unknown release)".into(), format_version);
+
+    let detail = if what == abi::CORE_VERSION {
+        format!(
+            "Stilra supports PipeWire {} and later",
+            format_version(expected)
+        )
+    } else {
+        format!("{what} is {found}, Stilra supports {expected}")
+    };
+
+    format!(
+        "PipeWire {release} uses an unsupported layout ({detail}). \
+         Update Stilra or use a PipeWire release it supports."
+    )
+}
+
+#[cfg(test)]
+mod tests;

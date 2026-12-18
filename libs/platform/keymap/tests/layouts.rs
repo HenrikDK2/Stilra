@@ -155,6 +155,28 @@ fn wm_keymap_matches_libxkbcommon() {
     check_layout("us", wm_keymap);
 }
 
+/// The installed `xkbcli` (the one the compositor runs) still writes keymaps the parser reads
+/// as the pinned libxkbcommon did (`nix/upstream-pins.toml`). Without `xkbcli` on PATH the
+/// case prints `skipped:` and passes; the upstream drift workflow fails on that line.
+#[test]
+fn installed_xkbcli_keymaps_match_the_fixtures() {
+    if std::process::Command::new("xkbcli")
+        .arg("--help")
+        .output()
+        .is_err()
+    {
+        return eprintln!("skipped: xkbcli not on PATH");
+    }
+
+    for layout in ["us", "de", "dk", "no"] {
+        let mut text = stilra_keymap::compile_layouts(&[layout.into()])
+            .unwrap_or_else(|error| panic!("{layout}: {error}"))
+            .into_bytes();
+        text.push(0);
+        check_layout(layout, &text);
+    }
+}
+
 /// Cargo exports the live manifest directory when it runs the test. The compile-time value
 /// breaks when the test binary was built outside the sandbox's `/workspace` mount.
 fn manifest_dir() -> String {

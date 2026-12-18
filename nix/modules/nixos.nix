@@ -5,6 +5,12 @@ let
   greeterKeyring = cfg.enable && cfg.components.polkit && config.services.gnome.gnome-keyring.enable;
   # The greeter's compositor: the store binary, never the CAP_SYS_NICE wrapper.
   greeterCompositor = "${stilraPackages.compositor}/bin/stilra-wm";
+  # The portal speaks PipeWire's private shared-memory ABI by hand (nix/upstream-pins.toml).
+  pipewirePin = lib.findFirst (pin: pin.nixpkgs == "pipewire") null
+    (builtins.fromTOML (builtins.readFile ../upstream-pins.toml)).pin;
+  pipewireVersion = config.services.pipewire.package.version;
+  pipewireVerified = !(lib.versionOlder pipewireVersion pipewirePin.min)
+    && !(lib.versionOlder pipewirePin.verified pipewireVersion);
 in {
   imports = [ ./options.nix ./zerotier.nix ./samba.nix ./display-keeper.nix ./greeter-backdrop.nix ];
 
@@ -30,7 +36,9 @@ in {
     # Mesa in /run/opengl-driver carries lavapipe, the renderer without a usable GPU.
     hardware.graphics.enable = lib.mkDefault true;
     warnings = lib.optional (!config.hardware.graphics.enable)
-      "programs.stilra: hardware.graphics.enable is off, so the system Mesa (and its lavapipe software renderer, the fallback without a usable GPU) is missing from /run/opengl-driver.";
+      "programs.stilra: hardware.graphics.enable is off, so the system Mesa (and its lavapipe software renderer, the fallback without a usable GPU) is missing from /run/opengl-driver."
+      ++ lib.optional (cfg.components.portal && !pipewireVerified)
+      "programs.stilra: PipeWire ${pipewireVersion} is outside the releases Stilra's screen sharing was verified with (${pipewirePin.min} to ${pipewirePin.verified}). The portal still tries it; a changed shared-memory layout fails the share with a desktop notification. Update Stilra, or see docs/development/upstream-pins.md in the Stilra repository.";
     # Foreign GUI binaries can load libEGL.so.1 at runtime through nix-ld.
     programs.nix-ld.libraries = lib.mkIf config.programs.nix-ld.enable [ pkgs.libglvnd ];
     services.udisks2.enable = lib.mkIf cfg.components.files (lib.mkDefault true);

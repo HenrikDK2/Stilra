@@ -12,7 +12,9 @@
 //! - `spa/include/spa/buffer/meta.h`, `buffer.h`: meta structs, data types
 //!
 //! `pw_node_activation` is private (not in installed headers). Re-check
-//! every value here after each nixpkgs PipeWire bump.
+//! every value here after each nixpkgs PipeWire bump: the versions must
+//! match `nix/upstream-pins.toml` (`stilra-dev check-pins`), see
+//! `docs/development/upstream-pins.md`.
 
 /// PipeWire release this ABI was pinned to and tested against.
 pub const PIPEWIRE_VERSION: &str = "1.6.11";
@@ -21,6 +23,10 @@ pub const PIPEWIRE_VERSION: &str = "1.6.11";
 /// Newer daemons (nixpkgs ships 1.6.12 and later) are tried; the exact
 /// node activation version check fails closed on a changed layout.
 pub const MIN_PIPEWIRE_VERSION: &str = "1.6.11";
+
+/// [`Error::VersionMismatch`](crate::Error::VersionMismatch) `what` of the
+/// Core Info gate: `expected` and `found` are [`parse_version`] values.
+pub const CORE_VERSION: &str = "PipeWire core version (major * 10000 + minor * 100 + patch)";
 
 /// `major * 10000 + minor * 100 + patch` of a PipeWire version string.
 /// Tolerates a leading `v`, a suffix such as `-rc1` or `+git`, a missing
@@ -47,6 +53,13 @@ pub fn parse_version(version: &str) -> Option<u32> {
     major
         .checked_mul(10_000)?
         .checked_add(minor.min(99) * 100 + patch.min(99))
+}
+
+/// `major.minor.patch` of a [`parse_version`] value.
+pub fn format_version(encoded: u32) -> String {
+    let (major, rest) = (encoded / 10_000, encoded % 10_000);
+
+    format!("{major}.{}.{}", rest / 100, rest % 100)
 }
 
 /// Whether a daemon reporting `version` can be served: at or above
@@ -77,6 +90,16 @@ mod version_tests {
         assert_eq!(parse_version("abc"), None);
         assert_eq!(parse_version("1"), None);
         assert_eq!(parse_version("99999999999.0.0"), None);
+    }
+
+    #[test]
+    fn formats_what_it_parses() {
+        for version in ["1.6.11", "1.6.12", "1.7.0", "2.0.3", "0.3.80"] {
+            assert_eq!(
+                parse_version(version).map(format_version).as_deref(),
+                Some(version)
+            );
+        }
     }
 
     #[test]

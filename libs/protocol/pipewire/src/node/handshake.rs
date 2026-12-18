@@ -7,7 +7,7 @@
 //! global id and the global's properties, `object.serial` included.
 
 use super::{ClientNode, Event, NODE_ID, Outbox};
-use crate::abi::{MIN_PIPEWIRE_VERSION, parse_version, version_supported};
+use crate::abi::{CORE_VERSION, MIN_PIPEWIRE_VERSION, parse_version, version_supported};
 use crate::pod::Dict;
 use crate::protocol::{ClientMessage, CoreEvent, CoreInfo, Interface};
 use crate::{Error, Result};
@@ -22,6 +22,9 @@ pub(super) struct Handshake {
     pub core_checked: bool,
     /// Global id from BoundProps, once [`Event::NodeBound`] went out.
     pub global_id: Option<u32>,
+    /// Daemon release from Core Info ([`parse_version`] encoding), kept
+    /// even when the gate refuses it so callers can name it.
+    pub daemon_version: Option<u32>,
 }
 
 impl ClientNode {
@@ -83,6 +86,12 @@ impl ClientNode {
         self.handshake.global_id
     }
 
+    /// The daemon's release from Core Info ([`parse_version`] encoding;
+    /// [`crate::abi::format_version`] prints it), once received.
+    pub fn daemon_version(&self) -> Option<u32> {
+        self.handshake.daemon_version
+    }
+
     /// Requires the Core Info version gate to have passed.
     pub(super) fn require_core_checked(&self) -> Result<()> {
         if !self.handshake.core_checked {
@@ -95,9 +104,11 @@ impl ClientNode {
     /// Gate: the daemon must be at least [`MIN_PIPEWIRE_VERSION`]; newer
     /// and unparsable versions are tried anyway.
     fn on_core_info(&mut self, info: &CoreInfo<'_>) -> Result<()> {
+        self.handshake.daemon_version = parse_version(info.version);
+
         if !version_supported(info.version) {
             return Err(Error::VersionMismatch {
-                what: "PipeWire core version (major * 10000 + minor * 100 + patch)",
+                what: CORE_VERSION,
                 expected: parse_version(MIN_PIPEWIRE_VERSION).unwrap_or(0),
                 found: parse_version(info.version).unwrap_or(0),
             });

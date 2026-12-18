@@ -107,6 +107,22 @@ jobs:
           "$STILRA_DEV_BIN" check-docs
           "$STILRA_DEV_BIN" check-agent-context
 
+  # Hand-written upstream ABIs (nix/upstream-pins.toml) must match the release in flake.lock's
+  # nixpkgs, so a `nix flake update` that moves one fails here, not on a user's screen share.
+  pins:
+    needs: tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+      - name: Check the upstream pins against flake.lock
+        run: '"$STILRA_DEV_BIN" check-pins'
+
   # Unit tests of the crates the pushed range affects (`stilra-dev affected`); a shared build input
   # or a journey is left to staging.
   tests:
@@ -157,7 +173,7 @@ jobs:
   # The one verdict the lead reads: green means every fast check passed for this dev sha.
   fast:
     if: always()
-    needs: [tools, lint, docs, tests]
+    needs: [tools, lint, docs, pins, tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
