@@ -48,7 +48,7 @@ With `programs.nix-ld.enable = true;`, Stilra adds `libglvnd` to nix-ld
 for applications loading `libEGL.so.1`, including NVForever Launcher.
 
 Files includes `iproute2` for local addresses. The module enables GVfs and
-supplies `wsdd` for on-demand Windows discovery. For mDNS, configure
+supplies `wsdd` for on-demand Windows discovery (only on interfaces the guard admits). For mDNS, configure
 `services.avahi`. See [sharing setup](samba.md) for `programs.stilra.sambaAdmin.enable`. Files reads exports
 using `testparm` and `net usershare info`. See [network folders](files.md#network-shares).
 

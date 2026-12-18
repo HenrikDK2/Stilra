@@ -198,14 +198,15 @@ impl Sharing {
             Item::new("Can edit", Choice::Access(Access::ReadWrite))
                 .checked(access == Access::ReadWrite),
         ];
-        if let [device] = self.waiting(account).as_slice() {
-            let label = format!("New device: {}", self.device_label(*device));
+        // Each waiting device is answered on its own: never in one batch.
+        for device in self.waiting(account) {
+            let label = format!("New device: {}", self.device_label(device));
             items.push(Item {
                 tone: Tone::Heading,
                 ..Item::new(label, Choice::None).section()
             });
-            items.push(Item::new("Allow", Choice::Allow(*device)));
-            items.push(Item::new("Block", Choice::Block(*device)));
+            items.push(Item::new("Allow", Choice::Allow(device)));
+            items.push(Item::new("Block", Choice::Block(device)));
         }
         if self.shared() {
             items.push(Item::new("Devices", Choice::Devices).section());

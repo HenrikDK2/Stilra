@@ -29,6 +29,9 @@ pub(super) fn current() -> Option<People> {
         devices: view.devices,
         networks: view.networks,
         zerotier_seen: Vec::new(),
+        shared: view.shared,
+        runtime: view.runtime,
+        attempts: view.attempts,
     })
 }
 
@@ -72,5 +75,6 @@ pub(super) fn apply(change: &Change, folder: &Path) -> Result<Option<Issued>, Er
         Change::Unban(device) => admin(client::unban_device(*device)),
         Change::Trust(network, name) => admin(client::trust_network(network, name)),
         Change::Untrust(network) => admin(client::forget_network(network)),
+        Change::Retry => admin(client::retry_sharing()),
     }
 }

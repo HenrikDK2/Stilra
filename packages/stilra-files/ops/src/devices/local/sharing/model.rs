@@ -3,11 +3,13 @@ use crate::network::Location;
 use std::path::PathBuf;
 use stilra_samba_admin::{
     Network,
+    attempt::Attempt,
     devices::{Device, Entry, Pins},
     known::KnownDevices,
     pending::Permission,
     people::Person,
     reach::Reachable,
+    runtime::Runtime,
     safety::Unsafe,
     seen::Seen,
     trust::Trusted,
@@ -49,6 +51,8 @@ pub enum Change {
     Unban(Device),
     Trust(Network, String),
     Untrust(Network),
+    /// Start sharing again after it failed to run.
+    Retry,
 }
 
 /// Who can reach this owner's shares and where, from the owner's view.
@@ -69,6 +73,12 @@ pub struct People {
     /// ZeroTier networks joined, read while the guard is down so they can be
     /// chosen before the first share. Empty when unknown.
     pub zerotier_seen: Vec<Seen>,
+    /// Whether this owner lists a share, and whether Samba and the guard
+    /// really run for it.
+    pub shared: bool,
+    pub runtime: Runtime,
+    /// The latest connection to each of this owner's shares.
+    pub attempts: Vec<Attempt>,
 }
 
 /// A password shown once, right after it was generated.

@@ -26,6 +26,8 @@ pub(super) enum Line {
         access: Access,
     },
     Add,
+    /// After a failed start: try to share again.
+    Retry,
     Field,
     Disclosure(bool),
     /// A blocked device, its name, and where and when it last tried.
@@ -137,12 +139,35 @@ pub(super) fn build(sharing: &Sharing) -> Vec<Line> {
     lines
 }
 
+/// "1 new device", then "N devices waiting".
+fn waiting_note(count: usize) -> &'static str {
+    const NOTES: [&str; 8] = [
+        "1 new device",
+        "2 devices waiting",
+        "3 devices waiting",
+        "4 devices waiting",
+        "5 devices waiting",
+        "6 devices waiting",
+        "7 devices waiting",
+        "8 devices waiting",
+    ];
+    NOTES.get(count - 1).copied().unwrap_or("Devices waiting")
+}
+
 fn main(sharing: &Sharing) -> Vec<Line> {
     let mut lines = Vec::new();
     let name = sharing.share_name().unwrap_or_default();
     let smb = address(&sharing.main_host(), name).unwrap_or_default();
-    if sharing.shared() {
+    if let Some(reason) = sharing.off() {
+        lines.push(Line::Caption(format!("Sharing is off: {reason}")));
+        lines.push(Line::Retry);
+    } else if sharing.shared() {
         lines.push(Line::Property(IconKind::Plug, "Address", smb));
+    }
+    if sharing.shared()
+        && let Some(attempt) = sharing.last_attempt()
+    {
+        lines.push(Line::Caption(attempt));
     }
     lines.push(Line::Available(
         sharing.available_label(&sharing.availability()),
@@ -162,8 +187,7 @@ fn main(sharing: &Sharing) -> Vec<Line> {
         let waiting = sharing.waiting(&account).len();
         let note = match person {
             Some(p) if p.disabled => "Blocked",
-            _ if waiting == 1 => "1 new device",
-            _ if waiting > 1 => "New devices",
+            _ if waiting > 0 => waiting_note(waiting),
             _ => "",
         };
         let issued = sharing.issued.as_ref().filter(|i| i.account == account);

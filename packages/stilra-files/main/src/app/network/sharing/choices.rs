@@ -143,6 +143,7 @@ impl Sharing {
                 self.settle_focus();
                 None
             }
+            Line::Retry => people(Change::Retry),
             Line::Field => self.add_person(),
             Line::Disclosure(open) => {
                 self.details = !open;

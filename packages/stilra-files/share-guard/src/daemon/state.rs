@@ -6,7 +6,7 @@ use stilra_network::Network as Manager;
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
     Export,
-    devices::{self, Bans, Device},
+    devices::{self, Device},
     people::Person,
     uid_of,
 };
@@ -18,6 +18,7 @@ use stilra_share_guard::{
 };
 
 use super::{
+    disk::{pinned, read_bans},
     jobs::Jobs,
     observe::{self, Joined},
     retry::Retry,
@@ -67,25 +68,6 @@ pub struct Guard {
     /// Pauses between attempts while the firewall refuses updates.
     pub retry: Retry,
     pub dirty: bool,
-}
-
-/// `None` when the bans exist but cannot be read: never treat that as none.
-pub fn read_bans() -> Option<Bans> {
-    match std::fs::read(devices::BANS) {
-        Ok(bytes) => Bans::decode(&bytes),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(Bans::default()),
-        Err(_) => None,
-    }
-}
-
-/// Every device pinned for any account.
-fn pinned() -> std::collections::BTreeSet<Device> {
-    let bytes = stilra_sys::fs::read_regular_limited(std::path::Path::new(devices::PINS), 1 << 20);
-    let pins = bytes.ok().and_then(|b| devices::decode_pins(&b));
-    pins.into_iter()
-        .flatten()
-        .flat_map(|(_, list)| list)
-        .collect()
 }
 
 impl Guard {

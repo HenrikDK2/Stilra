@@ -103,11 +103,41 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Optio
     let device = decision.device.unwrap_or(devices::Device::Ip(ip));
     changed |= super::sighting::record(device, ip) == Some(true);
     changed |= owner.is_some_and(|owner| attempts::note(owner, share, ip, decision.reason));
-    // The owner's view is a convenience; the decision stands either way.
+    // A waiting device must reach the owner's view; the decision stands either way.
     if changed {
-        let _ = stilra_samba_admin::view::publish();
+        publish_with_backoff(stilra_samba_admin::view::publish);
     }
     Ok((decision, owner))
+}
+
+/// Publish until it works: four tries (no sleeping: real time is off limits here).
+fn publish_with_backoff<E>(mut publish: impl FnMut() -> Result<(), E>) -> bool {
+    if (0..4).any(|_| publish().is_ok()) {
+        return true;
+    }
+    eprintln!("stilra-share-guard: the owner view could not be published");
+    false
+}
+
+#[cfg(test)]
+mod backoff_tests {
+    use super::publish_with_backoff;
+
+    #[test]
+    fn a_failing_publish_is_retried_until_it_works() {
+        let mut calls = 0;
+        let ok = publish_with_backoff(|| {
+            calls += 1;
+            if calls < 3 { Err(()) } else { Ok(()) }
+        });
+        assert!(ok && calls == 3);
+        let mut calls = 0;
+        assert!(!publish_with_backoff(|| {
+            calls += 1;
+            Err::<(), ()>(())
+        }));
+        assert_eq!(calls, 4);
+    }
 }
 
 fn save(path: &str, pins: &devices::Pins) -> Option<()> {

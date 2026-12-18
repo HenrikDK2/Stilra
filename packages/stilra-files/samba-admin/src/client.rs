@@ -105,6 +105,11 @@ pub fn forget_network(network: &Network) -> Result<(), Error> {
     run(&["restrict", "untrust", &network.to_string()])
 }
 
+/// Start sharing again: confirm people, start Samba and the guard, verify.
+pub fn retry_sharing() -> Result<(), Error> {
+    run(&["retry"])
+}
+
 /// Allow: add a device to a person's pinned devices.
 pub fn allow_device(account: &str, device: Device) -> Result<(), Error> {
     run(&["pin", account, &device.to_string()])

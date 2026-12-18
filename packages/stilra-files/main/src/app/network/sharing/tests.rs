@@ -5,7 +5,7 @@ mod zerotier;
 
 use super::{choices::Effect, *};
 use crate::app::bindings;
-use files_ops::devices::sharing::{Device, People, Unsafe};
+use files_ops::devices::sharing::{Device, People, Runtime, Unsafe, Why};
 use stilra_app::ui::IconKind;
 use stilra_app::{
     ui::{Scale, Shapes, Text, Theme},

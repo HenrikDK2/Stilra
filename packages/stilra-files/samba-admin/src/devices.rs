@@ -53,6 +53,14 @@ impl fmt::Display for Device {
 
 pub type Pins = BTreeMap<String, Vec<Device>>;
 
+/// Whether `device` waits for Allow or Block on `account`. Only such a
+/// device can be allowed: a pin is never created for one nobody saw.
+pub fn waits(waiting: &Pins, account: &str, device: Device) -> bool {
+    waiting
+        .get(account)
+        .is_some_and(|list| list.contains(&device))
+}
+
 /// Unix seconds, the time base of ban and strike records.
 pub fn now() -> u64 {
     std::time::SystemTime::now()

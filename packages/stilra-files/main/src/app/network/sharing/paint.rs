@@ -75,6 +75,8 @@ impl Sharing {
         let on = self.shared() || self.starting() || self.question == Some(Question::Ask);
         let status = if self.starting() {
             "Sharing…"
+        } else if self.off().is_some() {
+            "Sharing is off"
         } else if self.shared() {
             "Shared"
         } else {
@@ -185,6 +187,13 @@ impl Sharing {
                 Row::choice(row, "Add person", 0)
                     .style(LABEL)
                     .leading_icon(Some(IconKind::Plus))
+                    .highlight_active()
+                    .pointer_tint(tint)
+                    .paint(brush, state);
+            }
+            Line::Retry => {
+                Row::choice(row, "Retry", 0)
+                    .style(LABEL)
                     .highlight_active()
                     .pointer_tint(tint)
                     .paint(brush, state);

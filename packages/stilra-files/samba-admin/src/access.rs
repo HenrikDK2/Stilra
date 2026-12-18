@@ -178,6 +178,11 @@ pub(super) fn grant(owner: u32, operation: &str, args: &[String]) -> Result<(), 
                 .ok()
                 .filter(|d| d.pinnable())
                 .ok_or(Error::Invalid)?;
+            let waiting = devices::decode_pins(&read(Path::new(devices::WAITING))?)
+                .ok_or(Error::Unavailable)?;
+            if !devices::waits(&waiting, account, found) {
+                return Err(Error::Denied);
+            }
             with_pins(|pins| {
                 let list = pins.entry(account.clone()).or_default();
                 if !list.contains(&found) {

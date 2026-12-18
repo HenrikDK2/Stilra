@@ -4,6 +4,7 @@
 //! signals and the answers of name lookups and router proofs. No timers:
 //! idle means no wakeups.
 mod aging;
+mod disk;
 mod jobs;
 mod naming;
 mod observe;

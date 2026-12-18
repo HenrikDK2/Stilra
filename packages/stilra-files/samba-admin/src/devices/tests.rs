@@ -77,3 +77,16 @@ fn bans_round_trip_and_only_devices_are_banned() {
     assert!(bad.encode().is_none());
     assert!(Bans::decode(text.replace("lockout", "other").as_bytes()).is_none());
 }
+
+#[test]
+fn only_a_waiting_device_can_be_allowed() {
+    let node = Device::ZeroTier(0x89_e92c_eee5);
+    let waiting: Pins = [("anna-k7f3".into(), vec![node])].into();
+    assert!(waits(&waiting, "anna-k7f3", node));
+    assert!(!waits(&waiting, "bob-2222", node));
+    assert!(!waits(
+        &waiting,
+        "anna-k7f3",
+        Device::Mac([2, 0, 0, 0, 0, 1])
+    ));
+}

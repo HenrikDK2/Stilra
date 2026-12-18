@@ -18,7 +18,7 @@ Breadcrumbs start at Home within your home folder, otherwise at the drive. Root 
 
 Under **Network**, choose **Connect to server**. Pick a server or enter its name or IP. Choose a folder and **Connect**, or enter `\\server\share` or `smb://server/share`. **Ctrl+L** accepts SMB URLs. **F5** refreshes discovery. **Esc** returns or cancels.
 
-**Saved** reconnects bookmarks. **This computer** opens local shares. Right-click a folder and choose **[Share on network](samba.md)**.
+**Saved** reconnects bookmarks. **This computer** opens local shares. Right-click a folder and choose **[Share on network](samba.md)**; the panel lists every waiting device with **Allow** and **Block**, and says why sharing is off.
 
 Requires GVfs with SMB support. See [troubleshooting](troubleshooting.md#network-folders-and-sign-in).
 

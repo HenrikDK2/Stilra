@@ -11,6 +11,29 @@ impl Sharing {
             .unwrap_or_default()
     }
 
+    /// Why sharing is listed but not running, if it is not.
+    pub(super) fn off(&self) -> Option<&'static str> {
+        let people = &self.status.as_ref()?.people;
+        people.runtime.off(people.shared)
+    }
+
+    /// `Last attempt from 10.147.17.5 · Today: wrong password`, the newest
+    /// refused connection to any of this owner's shares.
+    pub(super) fn last_attempt(&self) -> Option<String> {
+        let people = &self.status.as_ref()?.people;
+        let latest = people.attempts.iter().max_by_key(|a| a.at)?;
+        let when = super::menus::seen(&self.zone, latest.at);
+        let place = [latest.peer.to_string(), when]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        Some(format!(
+            "Last attempt from {place}: {}",
+            latest.reason.text()
+        ))
+    }
+
     pub(super) fn trusted(&self, network: &super::Lan) -> bool {
         self.status
             .as_ref()

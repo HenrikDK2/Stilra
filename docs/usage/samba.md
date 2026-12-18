@@ -46,6 +46,10 @@ Only you read these lists. Trusting a local network must finish on one connectio
 
 Sign-ins: `journalctl -t stilra-share-check`.
 
+## When sharing is off
+
+Sharing starts only once Samba and the guard run; a failure restores the old state. The panel says "Sharing is off: <reason>" with **Retry**, and shows each share's last attempt. Waiting devices each have **Allow** and **Block**. `samba-wsdd` advertises only where the guard admits.
+
 ## Existing shares
 
 Keep shares in Nix, or recreate them in Files once removed.
