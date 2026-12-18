@@ -60,6 +60,25 @@ impl Session<'_> {
         Ok(())
     }
 
+    /// A busy flip repaints; a rejected plain flip commits the next frame as a full modeset.
+    fn repaint_after_flip(
+        &mut self,
+        state: &mut State,
+        result: &std::io::Result<()>,
+    ) -> Result<()> {
+        if let (false, Err(error)) = (self.retry_flip.pending(), result) {
+            stilra_log::warn!(
+                "kms",
+                reason = error.kind(),
+                "page flip rejected, repainting with a modeset"
+            );
+            self.modeset = true;
+            self.cursor_moved = true;
+        }
+
+        self.retry_repaint(state)
+    }
+
     pub fn draw(
         &mut self,
         s: &mut State,
@@ -143,8 +162,8 @@ impl Session<'_> {
             result.is_ok() && !self.retry_flip.pending(),
         );
 
-        if self.retry_flip.pending() {
-            return self.retry_repaint(s);
+        if self.retry_flip.defers(self.modeset, result.is_err()) {
+            return self.repaint_after_flip(s, &result);
         }
 
         s.seq = seq;

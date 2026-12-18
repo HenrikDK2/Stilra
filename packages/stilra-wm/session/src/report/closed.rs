@@ -100,6 +100,7 @@ static MESSAGES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "wm-portal start failed",
         "log queue full",
         "compose time exceeded refresh budget",
+        "page flip rejected, repainting with a modeset",
         "wm-portal: CreateSession refused: duplicate session handle",
         "wm-portal: SelectSources refused: unknown session",
         "wm-portal: SelectSources refused: options not understood (types, cursor_mode or persist_mode)",
@@ -109,6 +110,26 @@ static MESSAGES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "wm-portal: Start failed: the stream ended before it started (no producer, PipeWire or format failure)",
     ])
 });
+
+/// The source location a crash report heads with `crash_at=file:line`, kept only as a
+/// relative workspace path; absolute paths (dependencies, store paths) name the machine.
+pub(super) fn crash_location(text: &str) -> String {
+    let at = text
+        .lines()
+        .find_map(|row| row.strip_prefix("crash_at="))
+        .and_then(|at| {
+            let (file, line) = at.rsplit_once(':')?;
+            let safe = file.ends_with(".rs")
+                && !file.starts_with('/')
+                && !file.split('/').any(|part| part.is_empty() || part == "..")
+                && file
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'/'));
+            (safe && !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit())).then_some(at)
+        });
+
+    format!("# Crash at {}\n", at.unwrap_or("unknown"))
+}
 
 /// Value of `key=` among the structured fields, kept only when it is in `allowed`.
 fn field<'a>(head: &'a str, key: &str, allowed: &HashSet<&str>) -> Option<&'a str> {
@@ -185,6 +206,25 @@ mod tests {
         );
         assert!(out.contains("level=Warn category=app msg=omitted"));
         assert!(!out.contains("alice") && !out.contains("Secret") && !out.contains("title"));
+    }
+
+    /// Only a relative source location survives from a crash report's head.
+    #[test]
+    fn crash_location_keeps_only_relative_source_paths() {
+        let at = |text: &str| crash_location(text);
+        assert_eq!(
+            at("crash_at=packages/stilra-wm/main/src/run.rs:42\npanicked at /home/alice/x"),
+            "# Crash at packages/stilra-wm/main/src/run.rs:42\n"
+        );
+        for bad in [
+            "crash_at=/home/alice/.cargo/registry/src/x.rs:1",
+            "crash_at=../alice/x.rs:1",
+            "crash_at=src/Secret Window.rs:1",
+            "crash_at=src/x.rs:1 alice",
+            "no head at all",
+        ] {
+            assert_eq!(at(bad), "# Crash at unknown\n", "{bad}");
+        }
     }
 
     /// The ScreenCast and frame warns keep their static message; interpolated free text is dropped.

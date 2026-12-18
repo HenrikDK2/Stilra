@@ -176,8 +176,10 @@ pub fn session_logs(dir: &Path, since: u64) -> Vec<(String, String)> {
             continue;
         };
 
-        let mut text = session_rows(&super::closed::export_rows(&text, since), since);
+        let raw = text;
+        let mut text = session_rows(&super::closed::export_rows(&raw, since), since);
         if name.starts_with("crash-") {
+            text.push_str(&super::closed::crash_location(&raw));
             text.push_str("# Crash details omitted\n");
         }
 

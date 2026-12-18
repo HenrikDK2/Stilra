@@ -2,6 +2,8 @@
 
 ## Desktop
 
+WM recovers a rejected KMS page flip with a full modeset, up to three times in a row, instead of ending the session. Crash reports keep the relative `file:line` where the crash began.
+
 Hermetic fonts. WM rescans every 250 ms without outputs.
 
 WM R-opt: SDR stage follows the shown night tint; persistent Vulkan pipeline cache, effect pipelines built after frames; dumb-buffer `FB_DAMAGE_CLIPS`; CRTC `GAMMA_LUT` tuning ([switches](../../libs/platform/sys/src/opt/registry.rs)).

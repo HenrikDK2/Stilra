@@ -207,7 +207,7 @@ fn start_writer(
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         if std::thread::current().name() != Some("stilra-log") {
-            crash(format_args!("{panic}"));
+            crash(format_args!("{panic}"), panic.location());
         }
 
         previous(panic);
@@ -333,16 +333,18 @@ pub fn fatal(message: impl fmt::Display) {
     }
 
     error!("fatal", "{message}");
-    crash(format_args!(
-        "{message} at {}",
-        std::panic::Location::caller()
-    ));
+    let at = std::panic::Location::caller();
+    crash(format_args!("{message} at {at}"), Some(at));
 }
 
-fn crash(message: fmt::Arguments<'_>) {
+/// `at` heads the report as `crash_at=file:line`, the one field reports may export.
+fn crash(message: fmt::Arguments<'_>, at: Option<&std::panic::Location<'_>>) {
     barrier(|done| {
+        let at = at.map_or_else(String::new, |at| {
+            format!("crash_at={}:{}\n", at.file(), at.line())
+        });
         let detail = format!(
-            "{message}\nversion={VERSION} commit={}\n{}",
+            "{at}{message}\nversion={VERSION} commit={}\n{}",
             commit(),
             Backtrace::force_capture()
         );

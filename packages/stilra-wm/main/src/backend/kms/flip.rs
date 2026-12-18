@@ -7,8 +7,12 @@ const FLAGS: u32 = drm::PAGE_FLIP_EVENT | drm::NONBLOCK;
 /// A page flip event can arrive before DRM finishes the previous commit.
 /// Only remember that a redraw is due. A session lock or client update can
 /// invalidate every plane of the rejected request before the timer fires.
+/// The count of consecutive rejected flips the compositor recovers from by a modeset.
 #[derive(Default)]
-pub(super) struct Retry(bool);
+pub(super) struct Retry(bool, u8);
+
+/// Rejected flips in a row recovered by a modeset before the rejection ends the session.
+const RECOVERIES: u8 = 3;
 
 impl Retry {
     pub(super) fn ready(&self, phase: super::Phase, due: bool) -> bool {
@@ -21,6 +25,23 @@ impl Retry {
 
     pub(super) fn pending(&self) -> bool {
         self.0
+    }
+
+    /// Whether the frame repaints: a busy flip, or a rejection of a plain flip.
+    pub(super) fn defers(&mut self, modeset: bool, rejected: bool) -> bool {
+        self.pending() || (!modeset && rejected && self.recover())
+    }
+
+    /// A rejected plain flip (a driver hiccup after a GPU stall, not a lost output) is
+    /// recovered by committing the next frame as a full modeset. Fatal after
+    /// [`RECOVERIES`] rejections without a flip landing in between.
+    pub(super) fn recover(&mut self) -> bool {
+        if self.1 >= RECOVERIES {
+            return false;
+        }
+
+        self.1 += 1;
+        true
     }
 
     pub(super) fn submit(
@@ -37,6 +58,7 @@ impl Retry {
             match frame_trace::atomic(seq, false, || commit(FLAGS | drm::PAGE_FLIP_ASYNC, seq)) {
                 Ok(()) => {
                     *mode = FlipMode::Async;
+                    self.1 = 0;
                     return Ok(());
                 }
                 // Busy says nothing about support for async flips.
@@ -48,7 +70,7 @@ impl Retry {
         };
 
         match frame_trace::atomic(seq, false, || commit(FLAGS, seq)) {
-            Ok(()) => {}
+            Ok(()) => self.1 = 0,
             Err(e) if !retrying && e.raw_os_error() == Some(frame_trace::EBUSY) => self.0 = true,
             Err(e) => return Err(e),
         }
@@ -123,6 +145,21 @@ mod tests {
         });
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
         assert!(!retry.pending());
+    }
+
+    #[stilra_unit::test]
+    fn rejected_flips_recover_by_modeset_a_few_times_then_stay_fatal() {
+        let mut retry = Retry::default();
+        let mut mode = FlipMode::Vsync;
+        let reject = |_, _| Err(io::ErrorKind::InvalidInput.into());
+
+        for _ in 0..RECOVERIES {
+            assert!(retry.submit(&mut mode, 1, false, reject).is_err());
+            assert!(retry.recover());
+        }
+        assert!(!retry.recover());
+        retry.submit(&mut mode, 2, false, |_, _| Ok(())).unwrap();
+        assert!(retry.recover());
     }
 
     #[stilra_unit::test]
