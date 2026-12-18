@@ -99,6 +99,14 @@ static MESSAGES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "exiting",
         "wm-portal start failed",
         "log queue full",
+        "compose time exceeded refresh budget",
+        "wm-portal: CreateSession refused: duplicate session handle",
+        "wm-portal: SelectSources refused: unknown session",
+        "wm-portal: SelectSources refused: options not understood (types, cursor_mode or persist_mode)",
+        "wm-portal: SelectSources refused: session already started",
+        "wm-portal: Start refused: unknown session or sources not selected",
+        "wm-portal: Start failed: the source picker could not open (no wm link or overlay)",
+        "wm-portal: Start failed: the stream ended before it started (no producer, PipeWire or format failure)",
     ])
 });
 
@@ -177,5 +185,25 @@ mod tests {
         );
         assert!(out.contains("level=Warn category=app msg=omitted"));
         assert!(!out.contains("alice") && !out.contains("Secret") && !out.contains("title"));
+    }
+
+    /// The ScreenCast and frame warns keep their static message; interpolated free text is dropped.
+    #[test]
+    fn export_keeps_screencast_and_frame_warns() {
+        let text = "wall=5 mono_ns=1 pid=2 level=Warn component=wm-portal category=app \
+             msg=wm-portal: Start failed: the stream ended before it started (no producer, PipeWire or format failure)\n\
+             wall=6 mono_ns=2 pid=2 level=Warn component=wm category=frame slow_frames=3 \
+             msg=compose time exceeded refresh budget\n\
+             wall=7 mono_ns=3 pid=2 level=Warn component=wm-portal category=app \
+             msg=wm-portal: screenshot not saved: /home/alice/Secret.png\n";
+        let out = export_rows(text, 0);
+        assert!(out.contains(
+            "component=wm-portal category=app msg=wm-portal: Start failed: the stream ended"
+        ));
+        assert!(
+            out.contains("component=wm category=frame msg=compose time exceeded refresh budget")
+        );
+        assert!(!out.contains("alice") && !out.contains("slow_frames"));
+        assert_eq!(out.matches("msg=omitted").count(), 1);
     }
 }
