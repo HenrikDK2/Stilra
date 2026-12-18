@@ -85,7 +85,7 @@ impl<'a> MimeHandlers<'a> {
             handlers.apps[..exact]
                 .iter()
                 .copied()
-                .find(|app| app.accepts_document())
+                .find(|app| app.accepts_document() && suits(app, mime))
         } else {
             None
         };
@@ -239,6 +239,16 @@ impl<'a> MimeHandlers<'a> {
 
         AtomicWrite::new(path).write(content.as_bytes())
     }
+}
+
+/// A text editor only claims text; for images, video and the like it is not an
+/// inferred opener, even when its desktop entry lists the type.
+pub(crate) fn suits(app: &DesktopEntry, mime: &str) -> bool {
+    mime.starts_with("text/")
+        || !app
+            .categories
+            .iter()
+            .any(|category| category == "TextEditor" || category == "Development")
 }
 
 // Never infer a launch for executables, scripts, installers or unknown data.

@@ -62,7 +62,7 @@ fn default_handler(path: &Path) -> Option<Launch> {
         globs.lookup(path.file_name()?.to_str()?)?
     };
     let applications = Applications::installed();
-    let handlers = MimeHandlers::installed(&applications, mime);
+    let (handlers, fallback) = MimeHandlers::for_file(&applications, mime);
 
     handlers
         .default
@@ -74,7 +74,7 @@ fn default_handler(path: &Path) -> Option<Launch> {
                         .any(|category| category == "FileManager")
                 })
             } else {
-                handlers.apps.first().copied()
+                fallback
             }
         })?
         .launch_with_terminal(&[path.to_str()?])
