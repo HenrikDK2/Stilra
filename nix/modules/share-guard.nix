@@ -77,7 +77,7 @@ let
       [ -n "$name" ] && interfaces+=(--interface "$name")
     done < /run/stilra-share-guard/wsdd-interfaces
     [ "''${#interfaces[@]}" -gt 0 ] || exit 1
-    exec ${wsdd.package}/bin/wsdd --shortlog "''${interfaces[@]}" \
+    exec ${pkgs.wsdd}/bin/wsdd --shortlog "''${interfaces[@]}" \
       ${lib.optionalString (wsdd.hostname != null) "--hostname ${lib.escapeShellArg wsdd.hostname}"} \
       ${lib.optionalString (wsdd.workgroup != null) "--workgroup ${lib.escapeShellArg wsdd.workgroup}"} \
       ${lib.escapeShellArgs wsdd.extraOptions}
