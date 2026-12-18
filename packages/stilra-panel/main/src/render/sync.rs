@@ -163,10 +163,9 @@ impl State {
                 screen.update_popup(
                     output,
                     &self.xdg,
-                    (&self.compositor, &self.scaling),
+                    (&self.compositor, &self.scaling, content.config.dock_motion),
                     queue,
                     (&mut self.live, &mut content.text),
-                    content.config.dock_motion,
                 );
                 screen.paint_popup(
                     &self.shm,

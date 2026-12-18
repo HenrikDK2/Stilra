@@ -19,10 +19,12 @@ fn item(index: usize) -> Row {
 
 fn section(rows: usize) -> Screen {
     let control = Control::Bluetooth;
-    let mut screen = Screen::default();
-    screen.logical = (420, 900);
-    screen.drawer = Some(View::Section(control));
-    screen.detail = Some(Detail::Status(control));
+    let mut screen = Screen {
+        logical: (420, 900),
+        drawer: Some(View::Section(control)),
+        detail: Some(Detail::Status(control)),
+        ..Default::default()
+    };
     screen.options.control = Some(control);
     screen.options.rows = (0..rows).map(item).collect();
     screen.sync_card(DockMotion::Animate);

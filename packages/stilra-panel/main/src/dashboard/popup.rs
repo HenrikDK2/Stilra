@@ -66,10 +66,9 @@ impl Screen {
         &mut self,
         output: &Output,
         shell: &Option<xdg_wm_base::XdgWmBase>,
-        (compositor, scaling): (&WlCompositor, &Scaling),
+        (compositor, scaling, motion): (&WlCompositor, &Scaling, crate::config::DockMotion),
         queue: &QueueHandle<State>,
         (live, text): (&mut crate::live::Capture, &mut stilra_ui::Text),
-        motion: crate::config::DockMotion,
     ) {
         if !matches!(self.detail, Some(Detail::AppMenu(_))) {
             self.app_menu = None;
@@ -111,23 +110,7 @@ impl Screen {
             return;
         };
 
-        let position = shell.create_positioner(queue, ());
-        position.set_size(width, height);
-        position.set_anchor_rect(anchor.x, anchor.y, anchor.width, anchor.height);
-
-        if matches!(detail, Detail::AppMenu(_)) {
-            position.set_anchor(xdg_positioner::Anchor::TopRight);
-            position.set_gravity(xdg_positioner::Gravity::BottomRight);
-        } else {
-            position.set_anchor(xdg_positioner::Anchor::Right);
-            position.set_gravity(xdg_positioner::Gravity::Right);
-        }
-
-        position.set_offset(0, detail.vertical_offset(height, anchor));
-        position.set_constraint_adjustment(
-            xdg_positioner::ConstraintAdjustment::SlideY
-                | xdg_positioner::ConstraintAdjustment::ResizeX,
-        );
+        let position = Self::positioner(shell, queue, detail, anchor, (width, height));
 
         if (matches!(detail, Detail::Live | Detail::ZeroTier | Detail::AppMenu(_))
             || self
@@ -202,6 +185,34 @@ impl Screen {
                 .then(|| state::PanelClip::new(compositor, queue)),
         });
     }
+
+    fn positioner(
+        shell: &xdg_wm_base::XdgWmBase,
+        queue: &QueueHandle<State>,
+        detail: Detail,
+        anchor: Rect,
+        (width, height): (i32, i32),
+    ) -> xdg_positioner::XdgPositioner {
+        let position = shell.create_positioner(queue, ());
+        position.set_size(width, height);
+        position.set_anchor_rect(anchor.x, anchor.y, anchor.width, anchor.height);
+
+        if matches!(detail, Detail::AppMenu(_)) {
+            position.set_anchor(xdg_positioner::Anchor::TopRight);
+            position.set_gravity(xdg_positioner::Gravity::BottomRight);
+        } else {
+            position.set_anchor(xdg_positioner::Anchor::Right);
+            position.set_gravity(xdg_positioner::Gravity::Right);
+        }
+
+        position.set_offset(0, detail.vertical_offset(height, anchor));
+        position.set_constraint_adjustment(
+            xdg_positioner::ConstraintAdjustment::SlideY
+                | xdg_positioner::ConstraintAdjustment::ResizeX,
+        );
+
+        position
+    }
 }
 
 impl Detail {
@@ -238,6 +249,30 @@ impl Detail {
 }
 
 impl Popup {
+    /// ZeroTier's own disclosure shortens the page it reserves; the popup height
+    /// change animates underneath it.
+    fn fit_body(
+        body: &mut Rect,
+        clip: &mut Option<state::PanelClip>,
+        (surface, size): (&WlSurface, (i32, i32)),
+        (fit, detail): (i32, Detail),
+        data: &crate::details::DetailData<'_>,
+    ) {
+        let shrink = if detail == Detail::Live {
+            0
+        } else {
+            data.zerotier.reserved_height() - data.zerotier.height()
+        };
+
+        if let Some(clip) = clip {
+            body.height = clip.apply(surface, size, fit - shrink);
+        }
+
+        if matches!(detail, Detail::AppMenu(_)) {
+            body.height = body.height.min(fit);
+        }
+    }
+
     pub fn paint(
         &mut self,
         shm: &WlShm,
@@ -259,26 +294,19 @@ impl Popup {
             return Ok(());
         };
 
-        if let Some(clip) = &mut self.clip {
-            // ZeroTier's own disclosure shortens the page it reserves; the popup
-            // height change animates underneath it.
-            let wanted = if self.detail == Detail::Live {
-                self.fit.height
-            } else {
-                self.fit.height - (data.zerotier.reserved_height() - data.zerotier.height())
-            };
-            body.height = clip.apply(&self.surface, self.size, wanted);
-        }
+        Self::fit_body(
+            &mut body,
+            &mut self.clip,
+            (&self.surface, self.size),
+            (self.fit.height, self.detail),
+            &data,
+        );
         let moving = self.detail.reveals()
             && self.motion.reveal_step(
                 !self.closing,
                 std::time::Instant::now(),
                 content.config.dock_motion,
             );
-
-        if matches!(self.detail, Detail::AppMenu(_)) {
-            body.height = body.height.min(self.fit.height);
-        }
 
         let visible = self.motion.revealed(body, origin);
         let start = content.measure.then(std::time::Instant::now);
