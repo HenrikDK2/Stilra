@@ -129,7 +129,7 @@ impl Screen {
                 | xdg_positioner::ConstraintAdjustment::ResizeX,
         );
 
-        if (matches!(detail, Detail::Live | Detail::ZeroTier)
+        if (matches!(detail, Detail::Live | Detail::ZeroTier | Detail::AppMenu(_))
             || self
                 .app_menu
                 .as_ref()
@@ -186,7 +186,15 @@ impl Screen {
             motion: Default::default(),
             fit: {
                 let mut fit = crate::drawer::Expand::default();
-                fit.snap(0, height - 2 * crate::drawer::POPOVER_SHADOW);
+                fit.snap(
+                    0,
+                    height
+                        - if detail.reveals() {
+                            2 * crate::drawer::POPOVER_SHADOW
+                        } else {
+                            0
+                        },
+                );
                 fit
             },
             closing: false,
@@ -214,6 +222,7 @@ impl Detail {
         } else if self == Detail::Live {
             crate::paint::live_popover(painter, content, (visible, body), data.live, sample);
         } else if let (Detail::AppMenu(_), Some(menu)) = (self, data.menu.as_deref_mut()) {
+            painter.set_clip(painter.clip().intersection(body));
             crate::paint::app_menu(painter, body, menu, content, sample);
         } else if let (Detail::AppTip(_), Some(tip)) = (self, data.tip) {
             crate::paint::app_tip(painter, content, tip, visible);
@@ -266,6 +275,10 @@ impl Popup {
                 std::time::Instant::now(),
                 content.config.dock_motion,
             );
+
+        if matches!(self.detail, Detail::AppMenu(_)) {
+            body.height = body.height.min(self.fit.height);
+        }
 
         let visible = self.motion.revealed(body, origin);
         let start = content.measure.then(std::time::Instant::now);

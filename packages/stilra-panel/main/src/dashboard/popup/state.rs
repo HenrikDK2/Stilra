@@ -45,7 +45,7 @@ impl Screen {
         self.popup.take();
     }
 
-    /// Steps the body height of an open Sharing or ZeroTier popover towards its page height. Returns
+    /// Steps the body height of an open Sharing, ZeroTier or menu popup towards its page height. Returns
     /// the surface height to request while that animation runs, `None` for other popups.
     pub(super) fn fit_popup(
         &mut self,
@@ -53,11 +53,14 @@ impl Screen {
         motion: crate::config::DockMotion,
     ) -> Option<i32> {
         let popup = self.popup.as_mut().filter(|popup| {
-            matches!(popup.detail, Detail::Live | Detail::ZeroTier)
-                && self.detail == Some(popup.detail)
+            matches!(
+                popup.detail,
+                Detail::Live | Detail::ZeroTier | Detail::AppMenu(_)
+            ) && self.detail == Some(popup.detail)
                 && !popup.closing
         })?;
-        let body = wanted - 2 * POPOVER_SHADOW;
+        let margin = popup.margin();
+        let body = wanted - margin;
         let on = motion == crate::config::DockMotion::Animate;
 
         let before = popup.fit.height;
@@ -67,7 +70,7 @@ impl Screen {
             .step_with((0, body), std::time::Instant::now(), on);
         popup.dirty |= popup.fit.height != before;
 
-        Some(wanted.max(popup.fit.extent() + 2 * POPOVER_SHADOW))
+        Some(wanted.max(popup.fit.extent() + margin))
     }
 
     pub(super) fn sync_popup_reveal(&mut self, live: &mut crate::live::Capture) -> bool {
@@ -258,6 +261,15 @@ impl Drop for PanelClip {
 }
 
 impl Popup {
+    /// Surface height outside the body: shadow margins of a revealing popover.
+    pub(super) fn margin(&self) -> i32 {
+        if self.detail.reveals() {
+            2 * POPOVER_SHADOW
+        } else {
+            0
+        }
+    }
+
     pub(super) fn repaint_due(&self) -> bool {
         self.configured
             && (self.dirty
