@@ -25,6 +25,16 @@ impl Sharing {
         })
     }
 
+    /// Opens the share to a network that isn't known to be private.
+    /// Unknown networks count as not private.
+    pub(super) fn risky(&self, available: &Availability) -> bool {
+        match available {
+            Availability::All => true,
+            Availability::Only(network) => !self.private_network(network),
+            Availability::Private => false,
+        }
+    }
+
     fn ask(&mut self, question: Question) -> Option<Effect> {
         self.popup = None;
         self.question = Some(question);
@@ -46,12 +56,18 @@ impl Sharing {
         if unknown && !self.declined && self.available == Availability::Private {
             return self.ask(Question::Ask);
         }
+        // The choice was made on earlier rows; check it against the latest.
+        if self.risky(&self.available) && self.confirmed.as_ref() != Some(&self.available) {
+            self.applying = true;
+            return self.ask(Question::Risk(self.available.clone()));
+        }
         self.create().map(|a| Effect::Submit(Box::new(a)))
     }
 
     /// Footer answers: Cancel (`false`) or the question's action.
     pub(super) fn answer(&mut self, accept: bool) -> Option<Effect> {
         let question = self.question.take()?;
+        let applying = std::mem::take(&mut self.applying);
         self.settle_focus();
         let here = self.here.clone();
         match question {
@@ -65,7 +81,14 @@ impl Sharing {
                 self.declined = true;
                 self.create().map(|a| Effect::Submit(Box::new(a)))
             }
-            Question::Risk(available) if accept => self.make_available(available),
+            Question::Risk(available) if accept => {
+                self.confirmed = Some(available.clone());
+                let effect = self.make_available(available);
+                if applying && !self.shared() {
+                    return self.create().map(|a| Effect::Submit(Box::new(a)));
+                }
+                effect
+            }
             Question::Trust if accept => {
                 let here = here?;
                 people(Change::Trust(here.network, here.name))
@@ -151,12 +174,7 @@ impl Sharing {
         match choice {
             Choice::Available(available) if available == self.availability() => None,
             Choice::Available(available) => {
-                let risky = match &available {
-                    Availability::All => true,
-                    Availability::Only(network) => !self.private_network(network),
-                    Availability::Private => false,
-                };
-                if risky {
+                if self.risky(&available) {
                     return self.ask(Question::Risk(available));
                 }
                 self.make_available(available)

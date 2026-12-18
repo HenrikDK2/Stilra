@@ -10,7 +10,7 @@ pub mod check;
 pub mod defense;
 pub mod firewall;
 pub mod limits;
-pub mod local_api;
+pub use stilra_samba_admin::local_api;
 pub mod notice;
 pub mod pairs;
 pub mod runtime;

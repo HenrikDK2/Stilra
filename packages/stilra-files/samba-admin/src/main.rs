@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 mod access;
 mod current;
+mod inspect;
 mod password;
 mod person;
 mod policy;
@@ -38,6 +39,10 @@ fn run() -> Result<(), Error> {
         .collect::<Result<_, _>>()?;
     let (operation, rest) = args.split_first().ok_or(Error::Invalid)?;
     check_installation()?;
+    // Read-only: no lock, no state.
+    if operation == "inspect" {
+        return inspect::run(rest);
+    }
     let _lock = state::lock()?;
     match operation.as_str() {
         "change" => state::apply(uid, &Change::parse(&login, rest)?),

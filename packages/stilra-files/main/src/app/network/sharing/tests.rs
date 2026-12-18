@@ -1,6 +1,7 @@
 mod layout;
 mod people;
 mod reach;
+mod zerotier;
 
 use super::{choices::Effect, *};
 use crate::app::bindings;

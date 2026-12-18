@@ -8,7 +8,13 @@ use super::{Change, Error, Issued, People};
 
 /// Nothing readable means nobody yet: the helper rechecks every change.
 pub(super) fn read() -> People {
-    current().unwrap_or_default()
+    let mut people = current().unwrap_or_default();
+    // While the guard is down nothing lists ZeroTier networks; ask the
+    // helper's read-only `inspect`, which needs no administrator.
+    if people.networks.is_none() {
+        people.zerotier_seen = client::zerotier_seen().unwrap_or_default();
+    }
+    people
 }
 
 /// The owner's view as it is now, if it can be read.
@@ -22,6 +28,7 @@ pub(super) fn current() -> Option<People> {
         trusted: view.private,
         devices: view.devices,
         networks: view.networks,
+        zerotier_seen: Vec::new(),
     })
 }
 

@@ -25,6 +25,7 @@ pub use stilra_samba_admin::{
     people::display_name as valid_person,
     reach::{Kind as Reach, Reachable},
     safety::Unsafe,
+    seen::Seen,
     trust::Trusted,
     valid_name as valid_admin_name,
 };

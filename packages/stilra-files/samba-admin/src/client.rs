@@ -8,6 +8,7 @@ use super::{
     devices::{Device, Entry, Pins},
     people::{Permission, Person},
     result,
+    seen::{self, Seen},
     view::{self, View},
 };
 use stilra_sys::{inherit, peercred::effective_uid};
@@ -35,6 +36,26 @@ fn capture(args: &[&str]) -> Result<Vec<String>, Error> {
         .map_err(|_| Error::Failed)?;
     result(child.wait().map_err(|_| Error::Failed)?)?;
     Ok(text.lines().map(str::to_owned).collect())
+}
+
+/// The ZeroTier networks this computer has joined, from the read-only
+/// `inspect` operation (no administrator prompt). Empty when unknown.
+pub fn zerotier_seen() -> Result<Vec<Seen>, Error> {
+    let mut command = command()?;
+    command.arg("inspect").stdout(Stdio::piped());
+    inherit::new_session(&mut command);
+    let mut child = command.spawn().map_err(|_| Error::Failed)?;
+    let mut bytes = Vec::new();
+    let read = child
+        .stdout
+        .take()
+        .ok_or(Error::Failed)?
+        .take(seen::LIMIT as u64 + 1)
+        .read_to_end(&mut bytes);
+    let status = child.wait().map_err(|_| Error::Failed)?;
+    read.map_err(|_| Error::Failed)?;
+    result(status)?;
+    Ok(seen::decode(&bytes))
 }
 
 /// A new share-only account for `name`, invited for `folder`: its account

@@ -122,6 +122,10 @@ pub(super) struct Sharing {
     zone: stilra_time::TimeZone,
     /// How far the addresses have grown in once shared: 0 hidden, 1 shown.
     reveal: f32,
+    /// The risky choice the owner accepted for the first share.
+    confirmed: Option<Availability>,
+    /// The risk question came from turning sharing on.
+    applying: bool,
     reveal_from_ns: Option<u64>,
 }
 
@@ -152,6 +156,8 @@ impl Sharing {
             copied: None,
             zone: stilra_time::TimeZone::load().unwrap_or_else(|_| stilra_time::TimeZone::utc()),
             reveal: 0.,
+            confirmed: None,
+            applying: false,
             reveal_from_ns: None,
         }
     }

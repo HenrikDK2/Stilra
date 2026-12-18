@@ -25,4 +25,18 @@
     <annotate key="org.freedesktop.policykit.exec.path">@helper@</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">restrict</annotate>
   </action>
+  <!-- Read-only: lists the ZeroTier networks this computer has joined (name,
+       ID, private or not) so "Available on" can offer them before the first
+       share. Takes no arguments. pkexec selects it by the first argument. -->
+  <action id="org.stilra.files.samba-inspect">
+    <description>List ZeroTier networks for Samba sharing</description>
+    <message>Authentication is required to list your ZeroTier networks.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@helper@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">inspect</annotate>
+  </action>
 </policyconfig>

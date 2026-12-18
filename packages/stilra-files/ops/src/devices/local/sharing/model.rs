@@ -9,6 +9,7 @@ use stilra_samba_admin::{
     people::Person,
     reach::Reachable,
     safety::Unsafe,
+    seen::Seen,
     trust::Trusted,
 };
 
@@ -65,6 +66,9 @@ pub struct People {
     pub devices: KnownDevices,
     /// The networks this computer is on; `None` while nothing is shared.
     pub networks: Option<Vec<Reachable>>,
+    /// ZeroTier networks joined, read while the guard is down so they can be
+    /// chosen before the first share. Empty when unknown.
+    pub zerotier_seen: Vec<Seen>,
 }
 
 /// A password shown once, right after it was generated.

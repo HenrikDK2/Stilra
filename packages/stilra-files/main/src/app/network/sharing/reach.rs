@@ -55,6 +55,21 @@ impl Sharing {
         {
             return rows.iter().map(|row| Place::from(row, share)).collect();
         }
+        // The guard is down: the local network and, from the helper's
+        // read-only inspect, the ZeroTier networks joined. Neither has an
+        // address to show or reaches a share yet.
+        let seen = self
+            .status
+            .iter()
+            .flat_map(|s| &s.people.zerotier_seen)
+            .map(|seen| Place {
+                name: seen.name.clone(),
+                network: Some(seen.network.clone()),
+                zerotier: true,
+                private: seen.private,
+                address: None,
+                reaches: false,
+            });
         self.here
             .iter()
             .map(|here| Place {
@@ -65,6 +80,7 @@ impl Sharing {
                 address: usable(&here.addresses),
                 reaches: false,
             })
+            .chain(seen)
             .collect()
     }
 

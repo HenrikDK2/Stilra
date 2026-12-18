@@ -8,12 +8,14 @@ mod config;
 pub mod devices;
 pub mod fingerprint;
 pub mod known;
+pub mod local_api;
 pub mod network;
 pub mod pending;
 pub mod people;
 pub mod reach;
 mod request;
 pub mod safety;
+pub mod seen;
 pub mod trust;
 pub mod view;
 
