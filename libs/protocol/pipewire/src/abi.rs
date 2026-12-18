@@ -17,10 +17,10 @@
 /// PipeWire release this ABI was pinned to and tested against.
 pub const PIPEWIRE_VERSION: &str = "1.6.11";
 
-/// Oldest daemon accepted: Core v4 `BoundProps` and the version 3 native
-/// framing. Newer daemons (nixpkgs ships 1.6.12 and later) are accepted;
-/// the activation version is checked separately.
-pub const MIN_PIPEWIRE_VERSION: &str = "1.0.0";
+/// Oldest daemon accepted: older releases may use a different shm ABI.
+/// Newer daemons (nixpkgs ships 1.6.12 and later) are tried; the exact
+/// node activation version check fails closed on a changed layout.
+pub const MIN_PIPEWIRE_VERSION: &str = "1.6.11";
 
 /// `major * 10000 + minor * 100 + patch` of a PipeWire version string.
 /// Tolerates a leading `v`, a suffix such as `-rc1` or `+git`, a missing
@@ -80,11 +80,11 @@ mod version_tests {
 
     #[test]
     fn accepts_at_or_above_minimum_and_unknown() {
-        for ok in ["1.6.11", "1.6.12", "1.7.0-rc1", "2.0.0", "1.0.0", "weird"] {
+        for ok in ["1.6.11", "1.6.12", "1.7.0-rc1", "2.0.0", "weird"] {
             assert!(version_supported(ok), "{ok}");
         }
 
-        for bad in ["0.3.80", "0.99.99"] {
+        for bad in ["0.3.80", "1.0.0", "1.6.10"] {
             assert!(!version_supported(bad), "{bad}");
         }
     }

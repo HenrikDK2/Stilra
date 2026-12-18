@@ -87,8 +87,15 @@ impl Stream {
                 key: self.key,
                 viewer_id: mix_id,
             }),
-            Event::Failed(Error::VersionMismatch { .. }) => {
-                stilra_log::warn!("app", "wm-portal: PipeWire version not supported");
+            Event::Failed(Error::VersionMismatch {
+                what,
+                expected,
+                found,
+            }) => {
+                stilra_log::warn!(
+                    "app",
+                    "wm-portal: PipeWire version not supported: {what} is {found}, Stilra supports {expected}"
+                );
                 self.end(Some(reason::VERSION), requests);
             }
             Event::Failed(error) => {
