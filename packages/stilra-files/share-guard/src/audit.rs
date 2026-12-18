@@ -73,6 +73,20 @@ impl Event {
     }
 }
 
+/// What a failed Samba sign-in means for the person trying. `login` is
+/// whether the typed name is a real login rather than a share account.
+pub fn sign_in_reason(status: &str, known: bool, login: bool) -> Option<Reason> {
+    Some(match status {
+        "NT_STATUS_OK" => return None,
+        "NT_STATUS_WRONG_PASSWORD" if known => Reason::WrongPassword,
+        "NT_STATUS_NO_SUCH_USER" | "NT_STATUS_WRONG_PASSWORD" if login => Reason::WrongUsername,
+        "NT_STATUS_NO_SUCH_USER" | "NT_STATUS_WRONG_PASSWORD" => Reason::UnknownUser,
+        "NT_STATUS_ACCOUNT_LOCKED_OUT" => Reason::Locked,
+        "NT_STATUS_ACCOUNT_DISABLED" => Reason::AccountOff,
+        _ => Reason::Refused,
+    })
+}
+
 /// `ipv4:192.0.2.1:445` or `ipv6:fd00::1:445`.
 pub fn remote(text: &str) -> Option<IpAddr> {
     let (family, rest) = text.split_once(':')?;
@@ -162,6 +176,36 @@ mod tests {
         );
         assert_eq!(remote("ipv4:fd00::1:445"), None);
         assert_eq!(remote("ipv4:192.0.2.1"), None);
+    }
+
+    #[test]
+    fn failed_sign_ins_become_closed_reasons() {
+        let reason = |status, known, login| sign_in_reason(status, known, login);
+        assert_eq!(reason("NT_STATUS_OK", true, false), None);
+        assert_eq!(
+            reason("NT_STATUS_WRONG_PASSWORD", true, false),
+            Some(Reason::WrongPassword)
+        );
+        assert_eq!(
+            reason("NT_STATUS_NO_SUCH_USER", false, true),
+            Some(Reason::WrongUsername)
+        );
+        assert_eq!(
+            reason("NT_STATUS_NO_SUCH_USER", false, false),
+            Some(Reason::UnknownUser)
+        );
+        assert_eq!(
+            reason("NT_STATUS_ACCOUNT_LOCKED_OUT", true, false),
+            Some(Reason::Locked)
+        );
+        assert_eq!(
+            reason("NT_STATUS_ACCOUNT_DISABLED", true, false),
+            Some(Reason::AccountOff)
+        );
+        assert_eq!(
+            reason("NT_STATUS_SOMETHING", true, false),
+            Some(Reason::Refused)
+        );
     }
 
     #[test]

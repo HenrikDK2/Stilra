@@ -96,6 +96,9 @@ impl Guard {
         {
             self.new_device(&account, source, *kind == CheckKind::NewDevice);
         }
+        if let Event::SignIn { status, ip, .. } = &event {
+            self.attempt(&account, status, *ip);
+        }
         let mut actions = Vec::new();
         if event.failed() {
             let named = known.then_some(account.as_str());
@@ -168,6 +171,32 @@ impl Guard {
                 tools::journal("stilra-share-guard", &format!("{account} locked out"), &[]);
             }
             Action::Save => self.save_bans(),
+        }
+    }
+
+    /// Keep why a sign-in failed for the owner's view: the person's owner,
+    /// or every owner for a name that is nobody's.
+    fn attempt(&self, account: &str, status: &str, ip: IpAddr) {
+        let known = self.person(account).map(|p| p.owner);
+        let login = stilra_samba_admin::accounts()
+            .is_ok_and(|names| names.iter().any(|n| n.eq_ignore_ascii_case(account)));
+        let Some(reason) = audit::sign_in_reason(status, known.is_some(), login) else {
+            return;
+        };
+        let owners: std::collections::BTreeSet<u32> = match known {
+            Some(owner) => [owner].into(),
+            None => self
+                .exports
+                .iter()
+                .filter_map(|e| uid_of(&e.owner))
+                .collect(),
+        };
+        let mut changed = false;
+        for owner in owners {
+            changed |= crate::attempts::note_locked(owner, "", ip, reason);
+        }
+        if changed {
+            let _ = view::publish();
         }
     }
 

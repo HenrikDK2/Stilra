@@ -14,7 +14,7 @@ use stilra_share_guard::{
     defense::Defense,
     firewall::{self, Backend, Drop},
     pairs::{self, Observed, Share},
-    runtime::{ALLOWED, Allowed},
+    runtime::{ALLOWED, Allowed, WSDD},
 };
 
 use super::{
@@ -235,6 +235,12 @@ impl Guard {
         AtomicWrite::new(ALLOWED)
             .mode(0o600)
             .write(self.allowed.encode().as_bytes())?;
+        // Windows discovery follows the same interfaces; rewritten only when
+        // they change, since a change restarts it.
+        let lines = self.allowed.interface_lines();
+        if std::fs::read_to_string(WSDD).ok().as_deref() != Some(lines.as_str()) {
+            AtomicWrite::new(WSDD).mode(0o644).write(lines.as_bytes())?;
+        }
         let reach = observe::reach(&active, self.joined.as_deref(), &self.allowed);
         if self.reach.as_ref() != Some(&reach) {
             if let Some(text) = stilra_samba_admin::reach::encode(&reach) {

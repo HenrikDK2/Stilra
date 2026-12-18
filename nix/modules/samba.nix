@@ -82,7 +82,9 @@ in {
       "usershare max shares" = 0;
       "logging" = "systemd";
       # Failed sign-ins are level 2, successful ones 3.
-      "log level" = "1 auth_json_audit:3";
+      # Negotiate, session setup and tree connect rejections (smb2, auth)
+      # name the remote host in the journal; passwords are never logged.
+      "log level" = "1 auth_json_audit:3 auth:3 smb2:3";
     };
     services.userdbd.enable = true;
     users.groups.stilra-share = { };

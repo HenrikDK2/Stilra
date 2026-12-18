@@ -20,6 +20,20 @@ pub fn note(owner: u32, share: &str, peer: IpAddr, reason: Option<Reason>) -> bo
     )
 }
 
+/// For the daemon: takes the pin lock the connection check also holds.
+pub fn note_locked(owner: u32, share: &str, peer: IpAddr, reason: Reason) -> bool {
+    use std::os::unix::fs::OpenOptionsExt;
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(Path::new(stilra_samba_admin::devices::PINS).with_file_name("lock"));
+    match lock {
+        Ok(lock) if lock.lock().is_ok() => note(owner, share, peer, Some(reason)),
+        _ => false,
+    }
+}
+
 fn update(
     path: &Path,
     owner: u32,

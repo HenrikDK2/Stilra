@@ -8,6 +8,9 @@ use super::pairs::{Pair, Prefix};
 
 pub const DIRECTORY: &str = "/run/stilra-share-guard";
 pub const ALLOWED: &str = "/run/stilra-share-guard/allowed.json";
+/// One interface name per line: where a share answers. Windows discovery
+/// (samba-wsdd) advertises there and nowhere else.
+pub const WSDD: &str = "/run/stilra-share-guard/wsdd-interfaces";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Allowed {
@@ -20,6 +23,24 @@ pub struct Allowed {
 }
 
 impl Allowed {
+    /// The interfaces at least one share answers on, one per line. Names
+    /// that are not plain interface names never reach a command line.
+    pub fn interface_lines(&self) -> String {
+        let names: BTreeSet<&str> = self
+            .shares
+            .values()
+            .flatten()
+            .map(|p| p.interface.as_str())
+            .filter(|n| {
+                (1..=15).contains(&n.len())
+                    && n.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+                    && !n.starts_with('-')
+            })
+            .collect();
+        names.into_iter().map(|n| format!("{n}\n")).collect()
+    }
+
     pub fn encode(&self) -> String {
         let mut shares = Dict::new();
         for (name, pairs) in &self.shares {
@@ -107,5 +128,28 @@ mod tests {
         allowed.bridged.insert(0x8056_c2e2_1c00_0002);
         assert_eq!(Allowed::decode(allowed.encode().as_bytes()), Some(allowed));
         assert_eq!(Allowed::decode(b"{}"), None);
+    }
+
+    #[test]
+    fn discovery_covers_only_interfaces_a_share_answers_on() {
+        let pair = |name: &str| Pair {
+            interface: name.into(),
+            prefix: Prefix::new("10.0.0.0".parse().unwrap(), 24).unwrap(),
+        };
+        let mut allowed = Allowed::default();
+        assert_eq!(
+            allowed.interface_lines(),
+            "",
+            "fail closed with nothing shared"
+        );
+        allowed
+            .shares
+            .insert("a".into(), [pair("ztabc"), pair("-i")].into());
+        allowed.shares.insert(
+            "b".into(),
+            [pair("ztabc"), pair("eth0"), pair("x y")].into(),
+        );
+        allowed.shares.insert("empty".into(), BTreeSet::new());
+        assert_eq!(allowed.interface_lines(), "eth0\nztabc\n");
     }
 }

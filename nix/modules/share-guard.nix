@@ -38,6 +38,8 @@ let
       ct state new add @stilra-rate6 { ip6 saddr limit rate over ${limit} } drop
       iifname . ip saddr @stilra-allow4 return
       iifname . ip6 saddr @stilra-allow6 return
+      # Journal only, so a refused first connection explains itself.
+      ct state new limit rate 10/minute burst 5 packets log prefix "stilra-share refused: " level info
       drop
     }
   '';
@@ -61,9 +63,24 @@ let
         --hashlimit-above 30/min --hashlimit-burst 30 --hashlimit-mode srcip \
         --hashlimit-name "stilra-$family" -j DROP
       $family -w -A stilra-share -m set --match-set "$set" src,src -j ACCEPT
+      $family -w -A stilra-share -m conntrack --ctstate NEW -m limit --limit 10/min \
+        --limit-burst 5 -j LOG --log-prefix "stilra-share refused: " --log-level 6
       $family -w -A stilra-share -j DROP
       $family -w -I INPUT 1 -p tcp --dport 445 -j stilra-share
     done
+  '';
+  wsdd = config.services.samba-wsdd;
+  wsddStart = pkgs.writeShellScript "stilra-wsdd" ''
+    # No interface lists a share: advertise nowhere.
+    interfaces=()
+    while IFS= read -r name; do
+      [ -n "$name" ] && interfaces+=(--interface "$name")
+    done < /run/stilra-share-guard/wsdd-interfaces
+    [ "''${#interfaces[@]}" -gt 0 ] || exit 1
+    exec ${wsdd.package}/bin/wsdd --shortlog "''${interfaces[@]}" \
+      ${lib.optionalString (wsdd.hostname != null) "--hostname ${lib.escapeShellArg wsdd.hostname}"} \
+      ${lib.optionalString (wsdd.workgroup != null) "--workgroup ${lib.escapeShellArg wsdd.workgroup}"} \
+      ${lib.escapeShellArgs wsdd.extraOptions}
   '';
   # Shared hardening. Samba keeps root to switch to each owner (force user).
   sandbox = {
@@ -99,6 +116,27 @@ in {
     '';
     networking.firewall.extraCommands = lib.mkIf (!nftables) iptablesCommands;
     networking.firewall.extraPackages = lib.mkIf (!nftables) [ pkgs.ipset ];
+
+    # Windows discovery advertises only where a share answers (the guard
+    # lists those interfaces) and stops when there are none.
+    systemd.services.samba-wsdd = lib.mkIf config.services.samba-wsdd.enable {
+      partOf = [ "stilra-share.target" ];
+      bindsTo = [ "stilra-share-guard.service" ];
+      after = [ "stilra-share-guard.service" ];
+      unitConfig.ConditionPathExists = active;
+      serviceConfig.ExecStart = lib.mkForce wsddStart;
+    };
+    systemd.paths.stilra-wsdd-interfaces = lib.mkIf config.services.samba-wsdd.enable {
+      wantedBy = [ "multi-user.target" ];
+      pathConfig.PathChanged = "/run/stilra-share-guard/wsdd-interfaces";
+    };
+    systemd.services.stilra-wsdd-interfaces = lib.mkIf config.services.samba-wsdd.enable {
+      description = "Follow the share interfaces in Windows discovery";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.systemd}/bin/systemctl try-restart samba-wsdd.service";
+      };
+    };
 
     systemd.targets.samba.wantedBy = lib.mkForce [ ];
     # Started and stopped by the helper; at boot only when something is shared.
