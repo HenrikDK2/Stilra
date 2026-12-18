@@ -45,7 +45,7 @@ impl Screen {
         self.popup.take();
     }
 
-    /// Steps the body height of an open Sharing popover towards its page height. Returns
+    /// Steps the body height of an open Sharing or ZeroTier popover towards its page height. Returns
     /// the surface height to request while that animation runs, `None` for other popups.
     pub(super) fn fit_popup(
         &mut self,
@@ -53,7 +53,9 @@ impl Screen {
         motion: crate::config::DockMotion,
     ) -> Option<i32> {
         let popup = self.popup.as_mut().filter(|popup| {
-            popup.detail == Detail::Live && self.detail == Some(Detail::Live) && !popup.closing
+            matches!(popup.detail, Detail::Live | Detail::ZeroTier)
+                && self.detail == Some(popup.detail)
+                && !popup.closing
         })?;
         let body = wanted - 2 * POPOVER_SHADOW;
         let on = motion == crate::config::DockMotion::Animate;

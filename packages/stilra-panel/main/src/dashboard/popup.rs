@@ -251,10 +251,12 @@ impl Popup {
         };
 
         if let Some(clip) = &mut self.clip {
+            // ZeroTier's own disclosure shortens the page it reserves; the popup
+            // height change animates underneath it.
             let wanted = if self.detail == Detail::Live {
                 self.fit.height
             } else {
-                data.zerotier.height()
+                self.fit.height - (data.zerotier.reserved_height() - data.zerotier.height())
             };
             body.height = clip.apply(&self.surface, self.size, wanted);
         }
