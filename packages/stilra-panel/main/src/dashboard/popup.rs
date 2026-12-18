@@ -55,6 +55,8 @@ pub struct Popup {
     pixels: Vec<u32>,
     pointer_motion: stilra_app::pointer::Motion,
     motion: crate::drawer::Expand,
+    /// Body height of a popup whose content height changes while it is open.
+    fit: crate::drawer::Expand,
     closing: bool,
     clip: Option<state::PanelClip>,
 }
@@ -67,6 +69,7 @@ impl Screen {
         (compositor, scaling): (&WlCompositor, &Scaling),
         queue: &QueueHandle<State>,
         (live, text): (&mut crate::live::Capture, &mut stilra_ui::Text),
+        motion: crate::config::DockMotion,
     ) {
         if !matches!(self.detail, Some(Detail::AppMenu(_))) {
             self.app_menu = None;
@@ -78,12 +81,16 @@ impl Screen {
             return;
         }
 
-        let (width, height) = self.popup_size(live, text);
+        let (width, wanted) = self.popup_size(live, text);
 
         if width == 0 {
             self.drop_closed_popup();
             return;
         }
+
+        // The surface holds the whole height change: it grows before the body does and
+        // shrinks after, so the compositor never resizes it while the body is visible.
+        let height = self.fit_popup(wanted, motion).unwrap_or(wanted);
 
         if self
             .popup
@@ -177,8 +184,14 @@ impl Screen {
             pixels: Vec::new(),
             pointer_motion: Default::default(),
             motion: Default::default(),
+            fit: {
+                let mut fit = crate::drawer::Expand::default();
+                fit.snap(0, height - 2 * crate::drawer::POPOVER_SHADOW);
+                fit
+            },
             closing: false,
-            clip: (detail == Detail::ZeroTier).then(|| state::PanelClip::new(compositor, queue)),
+            clip: matches!(detail, Detail::ZeroTier | Detail::Live)
+                .then(|| state::PanelClip::new(compositor, queue)),
         });
     }
 }
@@ -238,7 +251,12 @@ impl Popup {
         };
 
         if let Some(clip) = &mut self.clip {
-            body.height = clip.apply(&self.surface, self.size, data.zerotier.height());
+            let wanted = if self.detail == Detail::Live {
+                self.fit.height
+            } else {
+                data.zerotier.height()
+            };
+            body.height = clip.apply(&self.surface, self.size, wanted);
         }
         let moving = self.detail.reveals()
             && self.motion.reveal_step(
@@ -274,6 +292,7 @@ impl Popup {
         // The last Calendar frame requests one callback so teardown and clock tint
         // advance even when the compositor still owns the final buffer.
         let schedule = moving
+            || self.fit.moving()
             || self.closing
                 && matches!(
                     self.detail,

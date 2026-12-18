@@ -64,6 +64,34 @@ impl Expand {
         self.start.is_some()
     }
 
+    /// The largest height the animation passes through: what a surface must hold.
+    pub fn extent(&self) -> i32 {
+        if self.moving() {
+            self.height.max(self.target)
+        } else {
+            self.target
+        }
+    }
+
+    /// Shows `slot` at `height` at once, without animating.
+    pub fn snap(&mut self, slot: usize, height: i32) {
+        self.slot = Some(slot);
+        self.height = height;
+        self.target = height;
+        self.full_height = height;
+        self.start = None;
+    }
+
+    /// The card height to lay out for `slot` with full height `full`: the animated height
+    /// while the card follows a content change, else the full one.
+    pub fn laid_out(&self, slot: usize, full: i32) -> i32 {
+        if self.moving() && self.slot == Some(slot) {
+            self.height
+        } else {
+            full
+        }
+    }
+
     /// A closing card keeps its slot until the last frame.
     pub(crate) fn settled_at(&self, wanted: Option<(usize, i32)>) -> bool {
         match wanted {
@@ -78,6 +106,12 @@ impl Expand {
     /// the card still moves and needs another frame.
     pub fn step(&mut self, wanted: Option<(usize, i32)>, now: Instant) -> bool {
         self.step_towards(wanted, now, animated())
+    }
+
+    /// Moves the height of a single-slot body towards `(slot, height)`, animating only
+    /// when `animate` and the session allow it. True while it still moves.
+    pub fn step_with(&mut self, wanted: (usize, i32), now: Instant, animate: bool) -> bool {
+        self.step_towards(Some(wanted), now, animate && animated())
     }
 
     fn step_towards(&mut self, wanted: Option<(usize, i32)>, now: Instant, animate: bool) -> bool {
@@ -147,4 +181,61 @@ pub fn animated() -> bool {
     *ON.get_or_init(|| {
         stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_none_or(|value| value != "off")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn open(height: i32) -> Expand {
+        let mut expand = Expand::default();
+        expand.snap(0, height);
+        expand
+    }
+
+    #[test]
+    fn shrink_keeps_the_old_extent_until_it_lands() {
+        let (mut expand, start) = (open(400), Instant::now());
+
+        assert!(expand.step_with((0, 150), start, true));
+        assert_eq!(
+            (expand.height, expand.extent(), expand.laid_out(0, 150)),
+            (400, 400, 400)
+        );
+
+        let mid = start + duration() / 2;
+        assert!(expand.step_with((0, 150), mid, true));
+        assert!((151..400).contains(&expand.height), "{}", expand.height);
+        assert_eq!(expand.extent(), expand.height.max(150));
+
+        let end = start + Duration::from_secs(60);
+        assert!(!expand.step_with((0, 150), end, true));
+        assert_eq!(
+            (expand.height, expand.extent(), expand.laid_out(0, 150)),
+            (150, 150, 150)
+        );
+    }
+
+    #[test]
+    fn grow_reserves_the_target_before_moving() {
+        let (mut expand, start) = (open(100), Instant::now());
+
+        assert!(expand.step_with((0, 300), start, true));
+        assert_eq!((expand.height, expand.extent()), (100, 300));
+        assert!(!expand.step_with((0, 300), start + Duration::from_secs(60), true));
+        assert_eq!((expand.height, expand.full_height), (300, 300));
+    }
+
+    #[test]
+    fn animations_off_jump_to_the_new_height() {
+        let (mut expand, start) = (open(400), Instant::now());
+
+        assert!(!expand.step_with((0, 150), start, false));
+        assert_eq!(
+            (expand.height, expand.extent(), expand.moving()),
+            (150, 150, false)
+        );
+        assert!(!expand.step_with((0, 380), start, false));
+        assert_eq!(expand.height, 380);
+    }
 }

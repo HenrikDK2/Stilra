@@ -87,6 +87,12 @@ impl Screen {
     /// animation frame repaints the whole surface because the rows move.
     pub(super) fn sync_card(&mut self, motion: crate::config::DockMotion) -> bool {
         let wanted = self.wanted_card();
+        // A section opens at its full height; later content changes animate.
+        if let (Some(crate::drawer::View::Section(_)), Some((slot, height))) = (self.drawer, wanted)
+            && (self.expand.slot != Some(slot) || self.section_motion.moving())
+        {
+            self.expand.snap(slot, height);
+        }
         if self.expand.settled_at(wanted) && !self.options.slide.moving() {
             return false;
         }
@@ -331,3 +337,7 @@ mod tests {
         assert!(screen.pixels[rail..].iter().all(|pixel| *pixel == 0));
     }
 }
+
+#[cfg(test)]
+#[path = "rail/section_height.rs"]
+mod section_height;

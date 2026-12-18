@@ -45,6 +45,29 @@ impl Screen {
         self.popup.take();
     }
 
+    /// Steps the body height of an open Sharing popover towards its page height. Returns
+    /// the surface height to request while that animation runs, `None` for other popups.
+    pub(super) fn fit_popup(
+        &mut self,
+        wanted: i32,
+        motion: crate::config::DockMotion,
+    ) -> Option<i32> {
+        let popup = self.popup.as_mut().filter(|popup| {
+            popup.detail == Detail::Live && self.detail == Some(Detail::Live) && !popup.closing
+        })?;
+        let body = wanted - 2 * POPOVER_SHADOW;
+        let on = motion == crate::config::DockMotion::Animate;
+
+        let before = popup.fit.height;
+
+        popup
+            .fit
+            .step_with((0, body), std::time::Instant::now(), on);
+        popup.dirty |= popup.fit.height != before;
+
+        Some(wanted.max(popup.fit.extent() + 2 * POPOVER_SHADOW))
+    }
+
     pub(super) fn sync_popup_reveal(&mut self, live: &mut crate::live::Capture) -> bool {
         if self.detail == Some(Detail::Live)
             && self
@@ -236,6 +259,7 @@ impl Popup {
     pub(super) fn repaint_due(&self) -> bool {
         self.configured
             && (self.dirty
+                || self.fit.moving()
                 || self.pointer_motion.frame_due()
                 || self.motion.moving() && self.target.ready())
     }

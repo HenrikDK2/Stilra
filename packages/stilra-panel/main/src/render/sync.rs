@@ -166,6 +166,7 @@ impl State {
                     (&self.compositor, &self.scaling),
                     queue,
                     (&mut self.live, &mut content.text),
+                    content.config.dock_motion,
                 );
                 screen.paint_popup(
                     &self.shm,

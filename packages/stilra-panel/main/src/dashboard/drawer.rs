@@ -289,7 +289,9 @@ impl crate::Screen {
                 })
             });
 
-            let detail = self.wanted_card().map_or(0, |(_, height)| height);
+            let detail = self
+                .wanted_card()
+                .map_or(0, |(slot, height)| self.expand.laid_out(slot, height));
             return Layout::section(
                 self.logical.1 as i32,
                 anchor.map_or(Default::default(), |widget| widget.rect),
