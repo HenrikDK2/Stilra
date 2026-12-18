@@ -13,8 +13,8 @@ Pick the lowest level that can do the task. When unsure, use `sonnet`.
 ## Claude cloud sessions
 
 - All agents run as cloud sessions, including short reads and relays.
-- Independent work packages run as separate cloud sessions: `create_session` with `source_url` of this repo, `source_revision: dev`, the family-alias `model` from the model rules, the environment named "Stilra" (`list_environments`), and `append_system_prompt: "Never call send_message. Report only in your final message. Never use a tool that may need owner approval; if one is needed, report BLOCKED."`. Each has its own CPUs.
-- Workers never call send_message or any tool that may prompt the owner. They report only in their final message; the lead reads it with `list_events` `kinds:["result"] limit:1`.
+- Independent work packages run as separate cloud sessions: `create_session` with `source_url` of this repo, `source_revision: dev`, the family-alias `model` from the model rules, the environment named "Stilra" (`list_environments`), and `append_system_prompt: "Report to the lead session <LEAD_SESSION_ID> with send_message (one call, at most 5 lines) when you push, finish or are BLOCKED; repeat it in your final message; use send_message for nothing else. Never use a tool that may need owner approval; if one is needed, report BLOCKED."`. The lead fills in its own session id (`get_session`). Each has its own CPUs.
+- Workers message the lead with send_message on PUSHED, DONE or BLOCKED and repeat it in their final message; they never use a tool that may prompt the owner. The lead acts on each message as it arrives.
 - Split large measurement work into one cloud session per workload group.
 - Check progress with `get_session` or `list_events`; never poll.
 

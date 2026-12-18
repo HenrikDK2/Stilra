@@ -4,15 +4,15 @@ Stay in scope; never contact users. Binding: [owner rules](OWNER-RULES.md). Clou
 
 ## Startup
 
-- Worktree `/home/user/w/<name>` from `origin/dev`. Reuse `warm-N` sequentially. Build dir: `CARGO_TARGET_DIR=/home/user/w/.shared-target`.
+- Worktree `/home/user/w/<name>` from `origin/dev`. Reuse `warm-N`. Build dir: `CARGO_TARGET_DIR=/home/user/w/.shared-target`.
 - Cargo and just only via `tools/scripts/dev/dev`. No `just`? `cargo install just --locked`; report unrun checks.
 - `just agent-context worker --area general`, `just layout [--tests]`, `just ctx outline|show`. Before edits, run the context check in [shared rules](SHARED.md#rules).
-- Read files with `rg -n -C` or Read with offset/limit; never cat whole files. Write tests when needed; never run them.
+- Read with `rg -n -C` or offset/limit; never cat whole files. Write tests; never run them.
 - Verify command: the prompt's, else pre-push checks.
 
 ## Models
 
-Family aliases only: haiku mechanical; sonnet everyday work; opus design, cross-component, architecture and research reports. Reruns, stress runs and bench collection go to a `haiku` Agent subagent returning only the table.
+Family aliases: haiku mechanical; sonnet everyday work; opus design, cross-component, architecture, research reports. Reruns, stress runs and bench collection go to a `haiku` subagent returning the table.
 
 ## Scope
 
@@ -35,7 +35,7 @@ Run checks as one background `q -s` script; wait once (Monitor/foreground), no s
 
 ## Cloud brief
 
-Brief reads: SHARED, OWNER-RULES, WORKER, PERFORMANCE. Fresh `origin/dev`, `git fetch origin main`, basic checks only, push as above. Final message only; no send_message or prompt-capable tools.
+Brief reads: SHARED, OWNER-RULES, WORKER, PERFORMANCE. Fresh `origin/dev`, `git fetch origin main`, basic checks, push as above. Report one send_message to the lead on PUSHED, DONE or BLOCKED, repeated in the final message; no prompt-capable tools.
 
 ## Reports
 

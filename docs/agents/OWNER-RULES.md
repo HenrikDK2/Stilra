@@ -1,7 +1,7 @@
 # Owner rules
 
 - Lead stays silent unless a plan is done, the owner must decide or asks; else reply only "Still working."
-- Workers stay silent; report only PUSHED, DONE or BLOCKED, in 5 lines.
+- Workers stay silent except one send_message to the lead on PUSHED, DONE or BLOCKED, repeated in their final message.
 - Models: family aliases; haiku mechanical, sonnet features and fixes, opus design and hard core work only.
 - Pre-push checks: [SHARED](SHARED.md). Full suites run only in CI.
 - Fix the slowest CI job and broken or slow tools first; keep one worker per area running until done.
