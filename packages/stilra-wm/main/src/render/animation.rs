@@ -5,6 +5,8 @@
 //! none left, nothing wakes.
 
 mod advance;
+#[cfg(test)]
+mod fullscreen_tests;
 mod ghost;
 mod hooks;
 pub(crate) mod indicator;
@@ -56,7 +58,13 @@ struct Track {
     kind: &'static str,
     clock: Clock,
     path: Path,
+    /// A fullscreen change keeps its last frame stretched over the new tile past
+    /// the clock, until the client answers the size or this time (ns) passes.
+    hold_until: Option<u64>,
 }
+
+/// How long a fullscreen change waits for the client after its animation ends.
+const HOLD_NS: u64 = 400_000_000;
 
 /// A border color fade of one window after a focus change.
 struct Fade {

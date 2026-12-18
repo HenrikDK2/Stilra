@@ -1,7 +1,7 @@
 //! Where animations start: first buffer, unmap, arrangement and focus changes.
 
 use super::{
-    Animations, Fade, Ghost, Track,
+    Animations, Fade, Ghost, HOLD_NS, Track,
     path::{Path, ZOOM},
 };
 
@@ -89,6 +89,7 @@ impl Animations {
             return None;
         }
 
+        let mut full_change = false;
         let (path, kind, motion) = match (surface.rect, rect, change.slide.as_ref()) {
             (Some(old), None, Some(slide)) => {
                 let path = Path::Slide {
@@ -110,6 +111,18 @@ impl Animations {
 
                 (path, "workspace", self.settings.workspace)
             }
+            // A fullscreen change flips the border: the window grows from its old
+            // content, or shrinks back, like any retile.
+            (Some(old), Some(_), _) if change.retile && border != surface.border => {
+                let old = if surface.border {
+                    old.inset_by(surface.border_width())
+                } else {
+                    old
+                };
+                let from = surface.visual.map_or(old, |v| v.tile);
+                full_change = true;
+                (Path::Move { from }, "retile", self.settings.retile)
+            }
             (Some(old), Some(_), _) if change.retile && border == surface.border && !floating => {
                 let from = surface.visual.map_or(old, |v| v.tile);
                 (Path::Move { from }, "retile", self.settings.retile)
@@ -119,12 +132,15 @@ impl Animations {
         };
 
         let clock = self.clock(motion, change.now)?;
+        let hold_until =
+            full_change.then(|| clock.start + clock.duration + HOLD_NS / u64::from(self.scale));
 
         self.start(Track {
             id: surface.id,
             kind,
             clock,
             path,
+            hold_until,
         });
 
         Some(kind)
@@ -259,6 +275,7 @@ impl State {
             kind: "open",
             clock,
             path,
+            hold_until: None,
         });
         self.trace.push(Event::Animation("open", id, true));
     }

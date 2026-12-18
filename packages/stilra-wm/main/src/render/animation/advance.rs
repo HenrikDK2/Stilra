@@ -56,6 +56,7 @@ impl State {
             let track = &self.render.anim.tracks[i];
             let (t, done) = track.clock.progress(now);
             let (id, kind, path) = (track.id, track.kind, track.path);
+            let hold_until = track.hold_until;
 
             let Some(at) = ids.find(&self.surfaces, id) else {
                 self.render.anim.tracks.swap_remove(i);
@@ -64,7 +65,12 @@ impl State {
             let surface = &mut self.surfaces[at];
 
             let swipe = matches!(path, super::Path::Slide { clip: Some(_), .. });
-            let finished = done || (!swipe && self.model.fullscreen(id));
+            // A fullscreen change keeps its stretched last frame until the client
+            // answers the new size, so the old buffer never sits at its old offset.
+            let held =
+                done && hold_until.is_some_and(|until| now < until) && surface.size.waiting();
+            let finished =
+                (done && !held) || (!swipe && hold_until.is_none() && self.model.fullscreen(id));
 
             let visual = if finished {
                 None

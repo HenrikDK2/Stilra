@@ -164,6 +164,7 @@ impl State {
                         base: Some(tile.base),
                         clip: Some(clip),
                     },
+                    hold_until: None,
                 });
             } else {
                 if let Some(old) = surface.visual.take() {
