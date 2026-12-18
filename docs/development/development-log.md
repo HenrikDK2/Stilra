@@ -2,9 +2,7 @@
 
 ## Desktop
 
-Hermetic fonts.
-
-Names split.
+Hermetic fonts. WM rescans every 250 ms without outputs.
 
 WM R-opt: SDR stage follows the shown night tint; persistent Vulkan pipeline cache, effect pipelines built after frames; dumb-buffer `FB_DAMAGE_CLIPS`; CRTC `GAMMA_LUT` tuning ([switches](../../libs/platform/sys/src/opt/registry.rs)).
 
@@ -14,7 +12,7 @@ Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usag
 
 [Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
 
-Warnings fail every build; `check-dead-pub` fails unused `pub` items; dead code removed.
+`check-dead-pub` fails unused `pub` items.
 
 Files R4 manages shares, share-only accounts via worker-side admin approval. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
 
