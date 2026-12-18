@@ -60,6 +60,14 @@ enum Question {
     Trust,
 }
 
+/// A risk question asked from an Available row, or from turning sharing on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum RiskFrom {
+    #[default]
+    Row,
+    Apply,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Opened {
     Available,
@@ -125,8 +133,8 @@ pub(super) struct Sharing {
     reveal: f32,
     /// The risky choice the owner accepted for the first share.
     confirmed: Option<Availability>,
-    /// The risk question came from turning sharing on.
-    applying: bool,
+    /// Where the risk question came from.
+    risk_from: RiskFrom,
     reveal_from_ns: Option<u64>,
 }
 
@@ -158,7 +166,7 @@ impl Sharing {
             zone: stilra_time::TimeZone::load().unwrap_or_else(|_| stilra_time::TimeZone::utc()),
             reveal: 0.,
             confirmed: None,
-            applying: false,
+            risk_from: RiskFrom::Row,
             reveal_from_ns: None,
         }
     }

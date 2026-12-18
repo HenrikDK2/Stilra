@@ -38,7 +38,11 @@ impl Allowed {
                     && !n.starts_with('-')
             })
             .collect();
-        names.into_iter().map(|n| format!("{n}\n")).collect()
+        names.into_iter().fold(String::new(), |mut text, name| {
+            text.push_str(name);
+            text.push('\n');
+            text
+        })
     }
 
     pub fn encode(&self) -> String {

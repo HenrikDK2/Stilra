@@ -11,6 +11,7 @@ mod observe;
 mod probe;
 mod react;
 mod recording;
+mod refusals;
 mod retry;
 mod sightings;
 mod state;
@@ -126,6 +127,9 @@ pub fn run(backend: Backend) -> io::Result<()> {
             "--lines=0",
             "--no-pager",
             "_SYSTEMD_UNIT=samba-smbd.service",
+            // The firewall's refusals (stilra_share_guard::refusal).
+            "+",
+            "_TRANSPORT=kernel",
         ],
         &signals,
     )?;
@@ -152,7 +156,10 @@ pub fn run(backend: Backend) -> io::Result<()> {
             }
             JOURNAL => {
                 for line in journal.read()? {
-                    guard.journal(&line);
+                    match stilra_share_guard::refusal::record(&line) {
+                        Some(refusal) => guard.refused(&refusal)?,
+                        None => guard.journal(&line),
+                    }
                 }
             }
             SIGNAL => {

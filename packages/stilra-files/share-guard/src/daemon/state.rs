@@ -50,7 +50,7 @@ pub struct Guard {
     pub exports: Vec<Export>,
     pub people: Vec<Person>,
     pub allowed: Allowed,
-    joined: Option<Vec<Joined>>,
+    pub(super) joined: Option<Vec<Joined>>,
     /// Gateways whose neighbour entries decide an Ethernet identity.
     pub gateways: Vec<String>,
     /// Gateways already probed since the links last changed.

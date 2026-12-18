@@ -183,17 +183,14 @@ impl Sharing {
             } => {
                 person(brush, row, (name, note, *access), (state, tint, width));
             }
-            Line::Add => {
-                Row::choice(row, "Add person", 0)
+            Line::Add | Line::Retry => {
+                let (label, icon) = match line {
+                    Line::Add => ("Add person", Some(IconKind::Plus)),
+                    _ => ("Retry", None),
+                };
+                Row::choice(row, label, 0)
                     .style(LABEL)
-                    .leading_icon(Some(IconKind::Plus))
-                    .highlight_active()
-                    .pointer_tint(tint)
-                    .paint(brush, state);
-            }
-            Line::Retry => {
-                Row::choice(row, "Retry", 0)
-                    .style(LABEL)
+                    .leading_icon(icon)
                     .highlight_active()
                     .pointer_tint(tint)
                     .paint(brush, state);

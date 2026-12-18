@@ -13,5 +13,6 @@ pub mod limits;
 pub use stilra_samba_admin::local_api;
 pub mod notice;
 pub mod pairs;
+pub mod refusal;
 pub mod runtime;
 pub mod zerotier;

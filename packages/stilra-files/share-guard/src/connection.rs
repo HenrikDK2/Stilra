@@ -119,27 +119,6 @@ fn publish_with_backoff<E>(mut publish: impl FnMut() -> Result<(), E>) -> bool {
     false
 }
 
-#[cfg(test)]
-mod backoff_tests {
-    use super::publish_with_backoff;
-
-    #[test]
-    fn a_failing_publish_is_retried_until_it_works() {
-        let mut calls = 0;
-        let ok = publish_with_backoff(|| {
-            calls += 1;
-            if calls < 3 { Err(()) } else { Ok(()) }
-        });
-        assert!(ok && calls == 3);
-        let mut calls = 0;
-        assert!(!publish_with_backoff(|| {
-            calls += 1;
-            Err::<(), ()>(())
-        }));
-        assert_eq!(calls, 4);
-    }
-}
-
 fn save(path: &str, pins: &devices::Pins) -> Option<()> {
     let text = devices::encode_pins(pins)?;
     AtomicWrite::private(path).write(text.as_bytes()).ok()
@@ -199,4 +178,25 @@ fn log(kind: CheckKind, user: &str, address: &str, share: &str, device: &str, wh
             ("STILRA_REASON", reason),
         ],
     );
+}
+
+#[cfg(test)]
+mod backoff_tests {
+    use super::publish_with_backoff;
+
+    #[test]
+    fn a_failing_publish_is_retried_until_it_works() {
+        let mut calls = 0;
+        let ok = publish_with_backoff(|| {
+            calls += 1;
+            if calls < 3 { Err(()) } else { Ok(()) }
+        });
+        assert!(ok && calls == 3);
+        let mut calls = 0;
+        assert!(!publish_with_backoff(|| {
+            calls += 1;
+            Err::<(), ()>(())
+        }));
+        assert_eq!(calls, 4);
+    }
 }

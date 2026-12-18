@@ -100,8 +100,11 @@ pub fn remote(text: &str) -> Option<IpAddr> {
     }
 }
 
+/// Samba's audit text is `JSON Authentication: {…}` (audit_logging.c). Other
+/// smbd messages may quote what a client sent, so a record must start there.
 fn samba(message: &str) -> Option<Event> {
-    let record = parse(&message.as_bytes()[message.find('{')?..]).ok()?;
+    let json = message.trim_start().strip_prefix("JSON Authentication: ")?;
+    let record = parse(json.as_bytes()).ok()?;
     if record.get("type").as_str()? != "Authentication" {
         return None;
     }
@@ -159,6 +162,9 @@ mod tests {
             })
         );
         assert!(event(line.replace("samba-smbd", "other").as_bytes()).is_none());
+        // A client-chosen name that smbd quotes in another message is no record.
+        let quoted = line.replace("JSON Authentication: ", "tree connect to share ");
+        assert!(event(quoted.as_bytes()).is_none());
         assert!(
             event(
                 line.replace(

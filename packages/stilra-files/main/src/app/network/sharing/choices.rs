@@ -58,7 +58,7 @@ impl Sharing {
         }
         // The choice was made on earlier rows; check it against the latest.
         if self.risky(&self.available) && self.confirmed.as_ref() != Some(&self.available) {
-            self.applying = true;
+            self.risk_from = super::RiskFrom::Apply;
             return self.ask(Question::Risk(self.available.clone()));
         }
         self.create().map(|a| Effect::Submit(Box::new(a)))
@@ -67,7 +67,7 @@ impl Sharing {
     /// Footer answers: Cancel (`false`) or the question's action.
     pub(super) fn answer(&mut self, accept: bool) -> Option<Effect> {
         let question = self.question.take()?;
-        let applying = std::mem::take(&mut self.applying);
+        let applying = std::mem::take(&mut self.risk_from) == super::RiskFrom::Apply;
         self.settle_focus();
         let here = self.here.clone();
         match question {

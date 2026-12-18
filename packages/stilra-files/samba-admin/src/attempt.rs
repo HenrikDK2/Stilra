@@ -42,6 +42,8 @@ reasons! {
     AccountOff "account-off" "the account is off",
     NotMember "not-on-share" "not invited to this share",
     WrongNetwork "wrong-network" "wrong network",
+    NotShared "network-not-shared" "no share is on that network",
+    ZeroTierUnread "zerotier-unread" "ZeroTier network not ready here",
     Banned "banned" "blocked",
     Locked "locked" "locked after too many tries",
     DeviceWaiting "device-waiting" "device waiting for Allow",
@@ -154,6 +156,6 @@ mod tests {
         assert!(
             decode(br#"[{"owner":1,"share":"a","peer":"::1","at":1,"reason":"other"}]"#).is_none()
         );
-        assert_eq!(decode(b"").is_none(), true);
+        assert!(decode(b"").is_none());
     }
 }

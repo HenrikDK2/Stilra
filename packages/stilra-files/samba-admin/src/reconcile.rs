@@ -88,11 +88,16 @@ mod tests {
     #[test]
     fn units_start_only_after_people_and_any_failure_restores_everything() {
         let log = std::cell::RefCell::new(Vec::new());
-        let note = |what: &'static str| log.borrow_mut().push(what);
+        let note = |what: &'static str| {
+            log.borrow_mut().push(what);
+            Ok::<(), Fault>(())
+        };
         let ok = finish(
-            || Ok(note("activate")),
-            || Ok(note("start")),
-            |_| note("undo"),
+            || note("activate"),
+            || note("start"),
+            |_| {
+                let _ = note("undo");
+            },
         );
         assert_eq!(ok, Ok(()));
         assert_eq!(*log.borrow(), ["activate", "start"]);
@@ -100,21 +105,21 @@ mod tests {
         // Activation fails: the units never start and the old state returns.
         let failed = finish(
             || Err(Fault::Activate),
-            || Ok(note("start")),
+            || note("start"),
             |fault| {
                 assert_eq!(fault, Fault::Activate);
-                note("undo")
+                let _ = note("undo");
             },
         );
         assert_eq!(failed, Err(Error::Failed));
         assert_eq!(*log.borrow(), ["undo"]);
         log.borrow_mut().clear();
         let down = finish(
-            || Ok(note("activate")),
+            || note("activate"),
             || Err(Fault::Verify),
             |fault| {
                 assert_eq!(fault, Fault::Verify);
-                note("undo")
+                let _ = note("undo");
             },
         );
         assert_eq!(down, Err(Error::Failed));
