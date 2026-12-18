@@ -7,7 +7,7 @@
 //! global id and the global's properties, `object.serial` included.
 
 use super::{ClientNode, Event, NODE_ID, Outbox};
-use crate::abi::PIPEWIRE_VERSION;
+use crate::abi::{MIN_PIPEWIRE_VERSION, parse_version, version_supported};
 use crate::pod::Dict;
 use crate::protocol::{ClientMessage, CoreEvent, CoreInfo, Interface};
 use crate::{Error, Result};
@@ -92,12 +92,13 @@ impl ClientNode {
         Ok(())
     }
 
-    /// Gate: the daemon's version string must equal the pinned release.
+    /// Gate: the daemon must be at least [`MIN_PIPEWIRE_VERSION`]; newer
+    /// and unparsable versions are tried anyway.
     fn on_core_info(&mut self, info: &CoreInfo<'_>) -> Result<()> {
-        if info.version != PIPEWIRE_VERSION {
+        if !version_supported(info.version) {
             return Err(Error::VersionMismatch {
                 what: "PipeWire core version (major * 10000 + minor * 100 + patch)",
-                expected: parse_version(PIPEWIRE_VERSION).unwrap_or(0),
+                expected: parse_version(MIN_PIPEWIRE_VERSION).unwrap_or(0),
                 found: parse_version(info.version).unwrap_or(0),
             });
         }
@@ -127,19 +128,4 @@ impl ClientNode {
 
         Ok(())
     }
-}
-
-/// `major * 10000 + minor * 100 + patch` of a `major.minor.patch`
-/// version string, the form version mismatches report.
-fn parse_version(version: &str) -> Option<u32> {
-    let mut parts = version.split('.');
-    let major = parts.next()?.parse::<u32>().ok()?;
-    let minor = parts.next()?.parse::<u32>().ok()?;
-    let patch = parts.next()?.parse::<u32>().ok()?;
-
-    if parts.next().is_some() || minor >= 100 || patch >= 100 {
-        return None;
-    }
-
-    major.checked_mul(10_000)?.checked_add(minor * 100 + patch)
 }

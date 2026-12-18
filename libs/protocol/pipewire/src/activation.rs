@@ -72,13 +72,13 @@ impl<'a, M: SharedWords + ?Sized> Activation<'a, M> {
         Ok(Self { words, base })
     }
 
-    /// Fails with [`Error::VersionMismatch`] unless the daemon wrote the
-    /// pinned [`abi::NODE_ACTIVATION_VERSION`] into `server_version`.
+    /// Fails with [`Error::VersionMismatch`] unless the daemon wrote at
+    /// least [`abi::NODE_ACTIVATION_VERSION`] into `server_version`.
     /// Gate every activation (own and peers) once when it is mapped.
     pub fn check_version(&self) -> Result<()> {
         let found = self.server_version()?;
 
-        if found != abi::NODE_ACTIVATION_VERSION {
+        if found < abi::NODE_ACTIVATION_VERSION {
             return Err(Error::VersionMismatch {
                 what: "pw_node_activation server_version",
                 expected: abi::NODE_ACTIVATION_VERSION,

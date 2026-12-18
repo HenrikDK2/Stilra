@@ -14,9 +14,81 @@
 //! `pw_node_activation` is private (not in installed headers). Re-check
 //! every value here after each nixpkgs PipeWire bump.
 
-/// PipeWire release this ABI is pinned to; Core Info `version` must
-/// equal it exactly.
+/// PipeWire release this ABI was pinned to and tested against.
 pub const PIPEWIRE_VERSION: &str = "1.6.11";
+
+/// Oldest daemon accepted: Core v4 `BoundProps` and the version 3 native
+/// framing. Newer daemons (nixpkgs ships 1.6.12 and later) are accepted;
+/// the activation version is checked separately.
+pub const MIN_PIPEWIRE_VERSION: &str = "1.0.0";
+
+/// `major * 10000 + minor * 100 + patch` of a PipeWire version string.
+/// Tolerates a leading `v`, a suffix such as `-rc1` or `+git`, a missing
+/// patch and extra components (`1.7.0.1`). `None` when no numeric
+/// `major.minor` prefix exists.
+pub fn parse_version(version: &str) -> Option<u32> {
+    let mut parts = version.trim().trim_start_matches('v').split('.');
+    let mut number = |required: bool| -> Option<Option<u32>> {
+        let Some(part) = parts.next() else {
+            return required.then_some(None);
+        };
+        let digits = part.bytes().take_while(u8::is_ascii_digit).count();
+
+        if digits == 0 {
+            return required.then_some(None);
+        }
+
+        Some(part[..digits].parse::<u32>().ok())
+    };
+    let major = number(true)??;
+    let minor = number(true)??;
+    let patch = number(false).flatten().unwrap_or(0);
+
+    major
+        .checked_mul(10_000)?
+        .checked_add(minor.min(99) * 100 + patch.min(99))
+}
+
+/// Whether a daemon reporting `version` can be served: at or above
+/// [`MIN_PIPEWIRE_VERSION`], or unparsable (tried anyway).
+pub fn version_supported(version: &str) -> bool {
+    match (parse_version(version), parse_version(MIN_PIPEWIRE_VERSION)) {
+        (Some(found), Some(min)) => found >= min,
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn parses_release_and_edge_forms() {
+        assert_eq!(parse_version("1.6.11"), Some(10611));
+        assert_eq!(parse_version("1.6.12"), Some(10612));
+        assert_eq!(parse_version("1.7.0-rc1"), Some(10700));
+        assert_eq!(parse_version("1.7.0.1"), Some(10700));
+        assert_eq!(parse_version("v2.0.0"), Some(20000));
+        assert_eq!(parse_version("1.8"), Some(10800));
+        assert_eq!(parse_version("1.8+git"), Some(10800));
+        assert_eq!(parse_version("2.1.3"), Some(20103));
+        assert_eq!(parse_version(""), None);
+        assert_eq!(parse_version("abc"), None);
+        assert_eq!(parse_version("1"), None);
+        assert_eq!(parse_version("99999999999.0.0"), None);
+    }
+
+    #[test]
+    fn accepts_at_or_above_minimum_and_unknown() {
+        for ok in ["1.6.11", "1.6.12", "1.7.0-rc1", "2.0.0", "1.0.0", "weird"] {
+            assert!(version_supported(ok), "{ok}");
+        }
+
+        for bad in ["0.3.80", "0.99.99"] {
+            assert!(!version_supported(bad), "{bad}");
+        }
+    }
+}
 
 /// `PW_VERSION_NODE_ACTIVATION` (`src/pipewire/private.h` at the pinned
 /// commit): written to and expected in
