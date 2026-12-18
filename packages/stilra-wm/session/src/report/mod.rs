@@ -7,6 +7,7 @@
 //! Content: the current session's logs (deduplicated), system and compositor facts, the
 //! config. Never: screenshots, traces, prompts, clipboard, keys, tokens, older logs.
 
+mod closed;
 mod export;
 mod facts;
 pub mod logs;
