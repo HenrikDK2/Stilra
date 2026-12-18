@@ -10,7 +10,7 @@ const MENU_SHIFT: Meta = Meta {
     risk: "The open context menu ignores Shift pressed after it opened, so its removal row \
            keeps trashing instead of asking to delete permanently, or stays on delete after \
            Shift is released",
-    doc: "docs/usage/files.md#selection-and-views",
+    doc: "docs/usage/files.md#moving-and-deleting",
     paths: &[
         "packages/stilra-files/main/src/app/menu",
         "packages/stilra-files/main/src/app/window.rs",
