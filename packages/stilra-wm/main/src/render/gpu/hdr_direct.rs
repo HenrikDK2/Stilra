@@ -273,7 +273,10 @@ mod tests {
         state.model.insert_with_geometry(id, None, None);
         state.cycle_overview();
         assert!(super::super::hdr::native_shown(&state, native));
-        state.cycle_overview();
+        state.finish_overview(false);
+        state.advance_overview(stilra_sys::time::monotonic_ns() + 10_000_000_000);
+        assert!(!state.render.anim.overview.visible());
+        assert!(!super::super::hdr::native_shown(&state, native));
 
         // End-to-end eviction + reveal re-upload on a Vulkan Canvas.
         let Ok(device) = stilra_sys_vulkan::vk::Device::open(0) else {

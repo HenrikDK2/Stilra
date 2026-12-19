@@ -1,6 +1,8 @@
 //! A generation identifies the texture a worker compared against, even when
 //! two commits have identical hashes. Only the owner advances it.
-use super::{Rect, Request, RowDiff, UNKNOWN, diff};
+#[cfg(feature = "unit-tests")]
+use super::diff;
+use super::{Rect, Request, RowDiff, UNKNOWN};
 use crate::handlers::Buffer;
 use stilra_sys::memory::Mapping;
 

@@ -2,11 +2,11 @@
 
 ## Desktop
 
-WM recovers a rejected KMS page flip with a modeset (three tries); crash reports keep the relative `file:line`.
+WM recovers rejected KMS flips via modeset (three tries) and DPMS `link-status`; crash reports keep relative `file:line`.
 
 Hermetic fonts. WM rescans every 250 ms without outputs.
 
-WM R-opt: SDR stage follows the shown night tint; persistent Vulkan pipeline cache, effect pipelines built after frames; dumb-buffer `FB_DAMAGE_CLIPS`; CRTC `GAMMA_LUT` tuning ([switches](../../libs/platform/sys/src/opt/registry.rs)).
+WM R-opt: SDR night-tint gating, Vulkan pipeline cache/release, post-frame effect prebuild, `FB_DAMAGE_CLIPS`, CRTC `GAMMA_LUT`, KMS `STAGING_IDLE`, HDR/SHM retention & pinned-DSO trim ([switches](../../libs/platform/sys/src/opt/registry.rs)).
 
 WM culls occluded draws. Panel skips title-only layouts. [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance): 7% background visibility; panel, dock blur kept.
 
