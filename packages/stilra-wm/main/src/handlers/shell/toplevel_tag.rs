@@ -30,7 +30,7 @@ requests!(
         };
 
         let surface = &mut state.surfaces[index];
-        surface.tag = Some(tag);
+        surface.tag = Some(wm_core::text::clamp(&tag).to_owned());
         surface.settings = state.window.resolve(&state.apps, surface.window());
         surface.set_outline(state.outline);
 

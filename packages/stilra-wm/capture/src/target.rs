@@ -62,6 +62,67 @@ pub enum Refused {
 }
 
 impl Target {
+    /// Validate constraints and compute the mapped end byte without mapping.
+    pub fn check_constraints(
+        buffer: ClientBuffer<'_>,
+        crop: Rect,
+        fourcc: [u8; 4],
+        hdr_allowed: bool,
+    ) -> Result<(), Refused> {
+        Self::checked_end(&buffer, crop, fourcc, hdr_allowed).map(drop)
+    }
+
+    fn checked_end(
+        buffer: &ClientBuffer<'_>,
+        crop: Rect,
+        fourcc: [u8; 4],
+        hdr_allowed: bool,
+    ) -> Result<usize, Refused> {
+        let (width, height) = (crop.w, crop.h);
+        if width <= 0 || height <= 0 {
+            return Err(Refused::Constraints);
+        }
+        let alpha = fourcc == ARGB8888;
+        let row_bytes = (width as usize)
+            .checked_mul(BYTES_PER_PIXEL)
+            .ok_or(Refused::Constraints)?;
+        let span = |offset: usize, stride: usize| {
+            if stride < row_bytes {
+                return Err(Refused::Constraints);
+            }
+            stride
+                .checked_mul(height as usize - 1)
+                .and_then(|rows| rows.checked_add(row_bytes))
+                .and_then(|size| offset.checked_add(size))
+                .ok_or(Refused::Constraints)
+        };
+
+        match buffer {
+            ClientBuffer::Shm(shm) => {
+                if shm.width != width
+                    || shm.height != height
+                    || shm.alpha != alpha
+                    || (shm.ten_bit && !hdr_allowed)
+                {
+                    return Err(Refused::Constraints);
+                }
+                span(shm.offset, shm.stride)
+            }
+            ClientBuffer::Dmabuf(dmabuf) => {
+                if dmabuf.width != width
+                    || dmabuf.height != height
+                    || dmabuf.format != fourcc
+                    || dmabuf.modifier != 0
+                    || dmabuf.inverted
+                {
+                    return Err(Refused::Constraints);
+                }
+                span(dmabuf.offset, dmabuf.stride)
+            }
+            ClientBuffer::Other => Err(Refused::Constraints),
+        }
+    }
+
     /// Build a target for `buffer` if it matches the constraints of `crop` in
     /// `fourcc`, [`XRGB8888`] or [`ARGB8888`]; `hdr_allowed` also accepts an
     /// XRGB2101010 shm buffer, which the caller fills with PQ pixels.
@@ -71,24 +132,11 @@ impl Target {
         fourcc: [u8; 4],
         hdr_allowed: bool,
     ) -> Result<Self, Refused> {
-        let (width, height) = (crop.w, crop.h);
+        let end = Self::checked_end(&buffer, crop, fourcc, hdr_allowed)?;
         let origin = (crop.x, crop.y);
-        let alpha = fourcc == ARGB8888;
 
-        let dmabuf = match buffer {
+        match buffer {
             ClientBuffer::Shm(shm) => {
-                if shm.width != width
-                    || shm.height != height
-                    || shm.alpha != alpha
-                    || (shm.ten_bit && !hdr_allowed)
-                {
-                    return Err(Refused::Constraints);
-                }
-
-                let end = shm.offset
-                    + shm.stride * (height as usize - 1)
-                    + width as usize * BYTES_PER_PIXEL;
-
                 let sealed = stilra_sys::memory::shareable_pool(shm.file, end);
                 let map =
                     SharedMapping::read_write(shm.file, end).map_err(|_| Refused::Unusable)?;
@@ -99,41 +147,30 @@ impl Target {
                     Destination::PeerShm(map)
                 };
 
-                return Ok(Self {
+                Ok(Self {
                     destination,
                     offset: shm.offset,
                     stride: shm.stride,
                     origin,
-                });
+                })
             }
-            ClientBuffer::Dmabuf(dmabuf) => dmabuf,
-            ClientBuffer::Other => return Err(Refused::Constraints),
-        };
+            ClientBuffer::Dmabuf(dmabuf) => {
+                let map =
+                    SharedMapping::read_write(dmabuf.fd, end).map_err(|_| Refused::Unusable)?;
 
-        if dmabuf.width != width
-            || dmabuf.height != height
-            || dmabuf.format != fourcc
-            || dmabuf.modifier != 0
-            || dmabuf.inverted
-        {
-            return Err(Refused::Constraints);
+                Ok(Self {
+                    destination: Destination::Dmabuf {
+                        map,
+                        buffer: dmabuf.buffer.clone(),
+                        resolve: dmabuf.resolve,
+                    },
+                    offset: dmabuf.offset,
+                    stride: dmabuf.stride,
+                    origin,
+                })
+            }
+            ClientBuffer::Other => Err(Refused::Constraints),
         }
-
-        let end = dmabuf.offset
-            + dmabuf.stride * (height as usize - 1)
-            + width as usize * BYTES_PER_PIXEL;
-        let map = SharedMapping::read_write(dmabuf.fd, end).map_err(|_| Refused::Unusable)?;
-
-        Ok(Self {
-            destination: Destination::Dmabuf {
-                map,
-                buffer: dmabuf.buffer.clone(),
-                resolve: dmabuf.resolve,
-            },
-            offset: dmabuf.offset,
-            stride: dmabuf.stride,
-            origin,
-        })
     }
 
     /// Target over a wm-owned sealed memfd mapping (a share ring slot).

@@ -195,7 +195,9 @@ impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
         };
 
         match req {
-            icon::Request::SetName { icon_name } => icon.name = Some(icon_name),
+            icon::Request::SetName { icon_name } => {
+                icon.name = Some(wm_core::text::clamp(&icon_name).to_owned());
+            }
             icon::Request::AddBuffer { buffer, scale } => {
                 let Some(shm) = buffer.data::<Buffer>().filter(|shm| shm.w == shm.h) else {
                     object.post_error(icon::Error::InvalidBuffer, "need a square shm buffer");

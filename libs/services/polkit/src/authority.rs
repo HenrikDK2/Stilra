@@ -88,3 +88,40 @@ impl Challenge {
         })
     }
 }
+
+impl Challenge {
+    fn erase_cookie(&mut self) {
+        // SAFETY: Exclusive owner of `cookie`; overwriting bytes with 0x00 preserves UTF-8.
+        stilra_sys::secret::erase(unsafe { self.cookie.as_bytes_mut() });
+        self.cookie.clear();
+    }
+}
+
+impl Drop for Challenge {
+    fn drop(&mut self) {
+        self.erase_cookie();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn erase_cookie_zeroizes_and_clears_challenge_cookie() {
+        let mut challenge = Challenge {
+            message: String::new(),
+            action: String::new(),
+            details: Vec::new(),
+            cookie: String::from("secret-polkit-cookie-token"),
+            users: Vec::new(),
+        };
+        challenge.erase_cookie();
+        assert!(challenge.cookie.is_empty());
+
+        let mut cookie = String::from("secret-polkit-cookie-token");
+        // SAFETY: Exclusive owner of `cookie`; overwriting bytes with 0x00 preserves UTF-8.
+        stilra_sys::secret::erase(unsafe { cookie.as_bytes_mut() });
+        assert!(cookie.as_bytes().iter().all(|&b| b == 0));
+    }
+}

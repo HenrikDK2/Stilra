@@ -27,7 +27,7 @@ struct Target {
 }
 
 pub(crate) struct DragDrop {
-    source: Option<WlDataSource>,
+    pub(super) source: Option<WlDataSource>,
     pub(super) origin: WlSurface,
     pub(super) grab: Grab,
     pub(super) icon: Option<WlSurface>,
@@ -92,10 +92,18 @@ impl State {
             return;
         }
 
+        let is_cursor = self
+            .cursor
+            .source
+            .as_ref()
+            .and_then(|source| source.surface.as_ref())
+            .is_some_and(|cursor| icon.as_ref() == Some(cursor));
+
         if let Some(object) = &icon
-            && self.surface_mut(object).is_some_and(|surface| {
-                !surface.drag_icon && (surface.has_role() || surface.xdg.is_some())
-            })
+            && (is_cursor
+                || self.surface_mut(object).is_some_and(|surface| {
+                    !surface.drag_icon && (surface.has_role() || surface.xdg.is_some())
+                }))
         {
             device.post_error(wl_data_device::Error::Role, "drag icon already has a role");
             return;
@@ -118,6 +126,25 @@ impl State {
         if let Some(surface) = icon.as_ref().and_then(|object| self.surface_mut(object)) {
             surface.drag_icon = true;
             surface.stack = 3;
+            if let Some((x, y)) = surface.pending_drag_offset.take() {
+                surface.drag_offset.0 = surface.drag_offset.0.saturating_add(x);
+                surface.drag_offset.1 = surface.drag_offset.1.saturating_add(y);
+            }
+            if !surface.mapped
+                && let Some(cached) = surface.cursor_pixels.take()
+            {
+                let mut pixels = crate::state::PixelStorage::new(cached.image.pixels.len() * 4);
+                for (dst, &px) in pixels.chunks_exact_mut(4).zip(&cached.image.pixels) {
+                    dst.copy_from_slice(&px.to_le_bytes());
+                }
+                surface.pixels = pixels;
+                surface.image_w = cached.image.width as i32;
+                surface.image_h = cached.image.height as i32;
+                surface.alpha = true;
+                surface.has_committed_buffer = true;
+                surface.mapped = true;
+                surface.refresh_geometry();
+            }
         }
 
         if matches!(grab, Grab::Touch { .. }) {
@@ -235,6 +262,15 @@ impl State {
         }
 
         self.drag_motion(position.0, position.1);
+    }
+
+    pub(crate) fn cleanup_dnd(&mut self) {
+        let dead = self.drag_drop.as_ref().is_some_and(|drag| {
+            !drag.origin.is_alive() || drag.source.as_ref().is_some_and(|s| !s.is_alive())
+        });
+        if dead {
+            self.finish_drag(false);
+        }
     }
 
     pub(super) fn end_dnd(&mut self, mut drag: DragDrop, drop: bool) {

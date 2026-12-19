@@ -42,6 +42,7 @@ impl Registration {
         let Ok(mut bus) = Connection::system() else {
             return Ok(None);
         };
+        bus.protect_credentials();
 
         Ok(Self::open(&mut bus)?.map(|registration| (bus, registration)))
     }
@@ -57,6 +58,7 @@ impl Registration {
     }
 
     fn open_with(bus: &mut Connection, previous_login: Option<&str>) -> io::Result<Option<Self>> {
+        bus.protect_credentials();
         let mut pending = VecDeque::new();
         let owner_rule = owner_changed_rule(SERVICE);
         let added_owner = previous_login.is_none();

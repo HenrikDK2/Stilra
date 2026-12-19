@@ -244,6 +244,17 @@ impl Session {
         .map(drop)
     }
 
+    /// Validate `buffer` constraints without mapping or retaining a slot, for a
+    /// session still held awaiting consent.
+    pub(crate) fn check_constraints(&self, buffer: &WlBuffer, crop: Rect) -> Result<(), Refused> {
+        super::target::check_constraints(
+            buffer,
+            crop,
+            self.content.fourcc(),
+            self.formats == Formats::SdrAndHdr,
+        )
+    }
+
     pub(crate) fn mark_used(&mut self, index: usize) {
         self.slots[index].used = self.seq;
         self.slots[index].damage.clear();

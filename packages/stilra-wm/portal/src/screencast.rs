@@ -117,9 +117,13 @@ impl ScreenCast {
             return bus.send(response(call, RESPONSE_OTHER, vec![]));
         }
 
+        let Some(frontend) = call.sender.clone() else {
+            return bus.send(response(call, RESPONSE_OTHER, vec![]));
+        };
+
         self.next_ticket += 1;
 
-        let session = Session::new(self.next_ticket, app_id.into());
+        let session = Session::new(self.next_ticket, app_id.into(), frontend);
 
         self.sessions.insert(session_handle.into(), session);
         bus.send(response(call, RESPONSE_SUCCESS, vec![]))

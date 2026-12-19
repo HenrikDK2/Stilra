@@ -322,11 +322,14 @@ impl State {
 
     pub(crate) fn commit_drag_icon(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
-        let offset = surface.pending_drag_offset.take();
-
         if !surface.drag_icon {
+            if surface.has_role() {
+                surface.pending_drag_offset = None;
+            }
             return;
         }
+
+        let offset = surface.pending_drag_offset.take();
 
         if let Some((x, y)) = offset {
             surface.drag_offset.0 = surface.drag_offset.0.saturating_add(x);

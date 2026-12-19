@@ -259,13 +259,17 @@ impl GlobalShortcuts {
 
     /// `ShortcutsChanged(session, shortcuts)`.
     fn changed(&self, session: &str, shortcuts: &[&super::Bound], env: &mut Env) -> io::Result<()> {
+        let Some(owner) = self.sessions.get(session) else {
+            return Ok(());
+        };
         let body = vec![Value::Path(session.into()), shortcut_array(shortcuts)];
-
-        env.bus.send(Message::signal(
+        let mut signal = Message::signal(
             crate::portal::OBJECT_PATH,
             super::INTERFACE,
             "ShortcutsChanged",
             body,
-        ))
+        );
+        signal.destination = Some(owner.frontend.clone());
+        env.bus.send(signal)
     }
 }

@@ -94,6 +94,7 @@ impl State {
         }
 
         self.cancel_unmapped_window_drag();
+        self.cleanup_dnd();
 
         if changed {
             self.arrange()

@@ -163,8 +163,8 @@ impl InputMethod {
             let surrounding = &fields.surrounding;
             method.object.surrounding_text(
                 surrounding.text.clone(),
-                surrounding.cursor.max(0) as u32,
-                surrounding.anchor.max(0) as u32,
+                clamp_utf8_offset(&surrounding.text, surrounding.cursor),
+                clamp_utf8_offset(&surrounding.text, surrounding.anchor),
             );
         }
 
@@ -236,5 +236,45 @@ impl State {
     fn ime_method_bound(&mut self) {
         self.ime.method_bound();
         self.position_input_popups();
+    }
+}
+
+/// Clamp a byte offset into `text` and snap down to a valid UTF-8 character boundary.
+fn clamp_utf8_offset(text: &str, offset: i32) -> u32 {
+    let mut index = (offset.max(0) as usize).min(text.len());
+    while index > 0 && !text.is_char_boundary(index) {
+        index -= 1;
+    }
+    index as u32
+}
+
+/// Clamp preedit cursor endpoints while preserving the `(-1, -1)` hidden-cursor sentinel.
+fn clamp_preedit_cursor(text: &str, begin: i32, end: i32) -> (i32, i32) {
+    if begin == -1 && end == -1 {
+        return (-1, -1);
+    }
+    (
+        clamp_utf8_offset(text, begin) as i32,
+        clamp_utf8_offset(text, end) as i32,
+    )
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+
+    #[stilra_unit::test]
+    fn ime_offsets_clamp_to_len_and_utf8_boundaries() {
+        // "a" (1 byte) + "é" (2 bytes: 1..3) + "€" (3 bytes: 3..6)
+        let text = "aé€";
+        assert_eq!(clamp_utf8_offset(text, -5), 0);
+        assert_eq!(clamp_utf8_offset(text, 2), 1);
+        assert_eq!(clamp_utf8_offset(text, 4), 3);
+        assert_eq!(clamp_utf8_offset(text, 5), 3);
+        assert_eq!(clamp_utf8_offset(text, 999), 6);
+
+        assert_eq!(clamp_preedit_cursor(text, -1, -1), (-1, -1));
+        assert_eq!(clamp_preedit_cursor(text, -1, 4), (0, 3));
+        assert_eq!(clamp_preedit_cursor("", 10, 20), (0, 0));
     }
 }

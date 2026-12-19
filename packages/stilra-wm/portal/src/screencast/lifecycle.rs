@@ -211,11 +211,12 @@ impl ScreenCast {
                     .send(response(&pending.call, RESPONSE_OTHER, vec![]))
             }
             StreamEvent::Ended { .. } if session.phase == Phase::Started => {
-                self.sessions.remove(&path);
-
-                services
-                    .bus
-                    .send(Message::signal(&path, SESSION, "Closed", vec![]))
+                let Some(removed) = self.sessions.remove(&path) else {
+                    return Ok(());
+                };
+                let mut signal = Message::signal(&path, SESSION, "Closed", vec![]);
+                signal.destination = Some(removed.frontend);
+                services.bus.send(signal)
             }
             _ => Ok(()),
         }
