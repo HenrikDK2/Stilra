@@ -93,6 +93,38 @@ impl App {
         Some(name.edit.wrapped_lines(&mut self.text, width, scale))
     }
 
+    pub(in crate::app) fn selected_at_most_one(&self) -> bool {
+        if self.input.sidebar_focused {
+            return true;
+        }
+        let entries = &self.list.entries;
+        entries
+            .visible()
+            .iter()
+            .copied()
+            .filter(|&id| entries.selected(id) && entries.name(id).is_some())
+            .take(2)
+            .count()
+            <= 1
+    }
+
+    pub(super) fn selected_single_matches(&self, expected: &std::path::Path) -> bool {
+        if self.input.sidebar_focused {
+            return false;
+        }
+        let entries = &self.list.entries;
+        let mut selected = entries
+            .visible()
+            .iter()
+            .copied()
+            .filter(|&id| entries.selected(id))
+            .filter_map(|id| entries.name(id));
+        let Some(first) = selected.next() else {
+            return false;
+        };
+        selected.next().is_none() && self.current().join(first) == expected
+    }
+
     pub(super) fn begin_rename(&mut self) {
         let Some(row) = self.list.cursor else {
             return;
@@ -102,7 +134,7 @@ impl App {
             return;
         };
 
-        if self.selected_paths().as_slice() != [path.as_path()] {
+        if !self.selected_single_matches(&path) {
             return;
         }
 

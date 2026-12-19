@@ -167,8 +167,8 @@ impl App {
 
     fn start_operation(&mut self) {
         if self.ops.active.is_none()
-            && self.ops.waiting.front().is_some_and(Option::is_some)
-            && let Some(Some(job)) = self.ops.waiting.pop_front()
+            && let Some(index) = self.ops.waiting.iter().position(Option::is_some)
+            && let Some(Some(job)) = self.ops.waiting.remove(index)
         {
             self.trace
                 .emit(format_args!("files-op-start kind={}", job.kind.label()));

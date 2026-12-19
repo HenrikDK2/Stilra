@@ -94,7 +94,10 @@ impl Session<'_> {
 
         if client {
             // Record direct-scanout damage clips before clearing dirty.
-            self.clips.record(state.dirty.iter());
+            self.clips.record(
+                super::super::damage_clips::ClipSource::Direct,
+                state.dirty.iter(),
+            );
             // The composed buffers are hidden; leaving scanout repaints them in full.
             state.dirty.clear();
 
@@ -102,7 +105,8 @@ impl Session<'_> {
                 buffer.damage.clear();
             }
         } else if gpu {
-            self.clips.commit_scratch();
+            self.clips
+                .commit_scratch(super::super::damage_clips::ClipSource::Gpu);
         } else if self.scanned_out {
             state.dirty.add(state.bounds());
 

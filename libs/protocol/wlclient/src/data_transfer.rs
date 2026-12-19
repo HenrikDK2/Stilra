@@ -99,14 +99,21 @@ impl<T> Transfers<T> {
     }
 
     pub fn receive(&mut self, tag: T) -> io::Result<OwnedFd> {
+        self.receive_limited(tag, self.limit)
+    }
+
+    /// Receive up to `limit` bytes (clamped to this instance's limit) without
+    /// upfront-allocating the full instance limit for small transfers like text pastes.
+    pub fn receive_limited(&mut self, tag: T, limit: usize) -> io::Result<OwnedFd> {
         let (reader, writer) = io::pipe()?;
         let reader = File::from(OwnedFd::from(reader));
         nonblocking(&reader)?;
         let serial = self.next_serial()?;
         self.poll.watch(reader.as_fd(), serial)?;
 
+        let cap = limit.min(self.limit);
         // Fixed-size pre-allocated storage so no regrown copy is ever left behind.
-        let buffer = Received::new(self.limit.saturating_add(1));
+        let buffer = Received::new(cap.saturating_add(1));
 
         self.track(serial, Transfer::Read(reader, buffer, tag))?;
 
@@ -242,7 +249,8 @@ impl<T> Transfers<T> {
                         }
                     };
 
-                    if bytes.len <= self.limit
+                    let transfer_limit = bytes.buf.len().saturating_sub(1);
+                    if bytes.len <= transfer_limit
                         && result
                             .as_ref()
                             .is_err_and(|e| e.kind() == io::ErrorKind::WouldBlock)
@@ -254,7 +262,7 @@ impl<T> Transfers<T> {
                         unreachable!();
                     };
 
-                    let result = if bytes.len > self.limit {
+                    let result = if bytes.len > transfer_limit {
                         Err(io::Error::other("Data transfer is too large"))
                     } else {
                         result.map(|()| bytes.into_vec())
@@ -330,5 +338,25 @@ mod zeroize_tests {
             "buffer reallocated during transfer, leaving an un-erased heap copy"
         );
         assert_eq!(received.capacity(), limit + 1);
+    }
+
+    #[test]
+    fn receive_limited_caps_allocation_and_rejects_oversized_payload() {
+        let mut transfers = Transfers::new(16 * 1024 * 1024).unwrap();
+        let mut writer = File::from(transfers.receive_limited("small", 16).unwrap());
+        writer.write_all(b"hello").unwrap();
+        drop(writer);
+        let (tag, res) = transfers.ready().unwrap().expect("completed");
+        assert_eq!(tag, "small");
+        let received = res.unwrap();
+        assert_eq!(received, b"hello");
+        assert_eq!(received.capacity(), 17);
+
+        let mut writer = File::from(transfers.receive_limited("over", 4).unwrap());
+        writer.write_all(b"12345").unwrap();
+        drop(writer);
+        let (tag, res) = transfers.ready().unwrap().expect("oversized");
+        assert_eq!(tag, "over");
+        assert!(res.is_err());
     }
 }

@@ -150,13 +150,10 @@ impl Network {
             })
             .flatten()
             .collect();
-        if wanted.is_empty() {
-            return first;
+        if !wanted.is_empty() {
+            NeighborTable::nudge_missing(&wanted);
         }
-        match NeighborTable::read_confirming(&wanted) {
-            Ok(table) => self.active_networks_with(&table),
-            Err(_) => first,
-        }
+        first
     }
 
     pub fn active_networks_with(&self, neighbors: &NeighborTable) -> ActiveNetworks {

@@ -98,21 +98,32 @@ pub(super) const MAX_WINDOWS: usize = 2048;
 /// Upper bound on in-flight X11 reply expectations.
 pub(super) const MAX_REPLIES: usize = 4096;
 
+pub(super) fn insert_window(
+    windows: &mut HashMap<u32, Window>,
+    window: u32,
+) -> Option<&mut Window> {
+    if !windows.contains_key(&window) && windows.len() >= MAX_WINDOWS {
+        stilra_log::warn!(
+            "xwayland",
+            "ignoring X11 window {window:#x}: tracked window limit ({MAX_WINDOWS}) reached"
+        );
+        return None;
+    }
+
+    Some(windows.entry(window).or_default())
+}
+
+pub(super) fn within_reply_cap(len: usize) -> bool {
+    len < MAX_REPLIES
+}
+
 impl Manager {
     pub(super) fn window_entry(&mut self, window: u32) -> Option<&mut Window> {
-        if !self.windows.contains_key(&window) && self.windows.len() >= MAX_WINDOWS {
-            stilra_log::warn!(
-                "xwayland",
-                "ignoring X11 window {window:#x}: tracked window limit ({MAX_WINDOWS}) reached"
-            );
-            return None;
-        }
-
-        Some(self.windows.entry(window).or_default())
+        insert_window(&mut self.windows, window)
     }
 
     pub(super) fn can_track_reply(&self) -> bool {
-        self.replies.len() < MAX_REPLIES
+        within_reply_cap(self.replies.len())
     }
 
     pub fn new(

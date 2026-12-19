@@ -41,6 +41,14 @@ impl NeighborTable {
         Ok(Self::from_dump(&netlink::dump_neighbors()?, &interfaces()))
     }
 
+    /// Trigger asynchronous kernel ARP/NDP re-verification for each unconfirmed
+    /// `(interface, address)` pair without blocking the caller's event loop.
+    pub fn nudge_missing(wanted: &[(String, IpAddr)]) {
+        for (interface, ip) in wanted {
+            nudge(interface, *ip);
+        }
+    }
+
     /// Read the table, nudging `wanted` `(interface, address)` neighbours that
     /// the kernel has not confirmed (an idle gateway goes stale) and re-reading
     /// until they are or about a second passed. Those still unconfirmed stay unresolved.

@@ -73,13 +73,14 @@ impl App {
                 }
             }
             ClipboardCommand::Paste => {
+                const TEXT_PASTE_LIMIT: usize = 64 * 1024;
                 if let Some((offer, mime)) = clipboard
                     .selection
                     .as_ref()
                     .and_then(|offer| Some((offer, events::text_mime(offer)?)))
                     && let Ok(fd) = clipboard
                         .transfers
-                        .receive(Incoming::Text(edit.begin_paste()))
+                        .receive_limited(Incoming::Text(edit.begin_paste()), TEXT_PASTE_LIMIT)
                 {
                     offer.receive(mime.name().into(), fd.as_fd());
                 }

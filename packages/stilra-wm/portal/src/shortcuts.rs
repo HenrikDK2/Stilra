@@ -159,6 +159,11 @@ impl GlobalShortcuts {
         }
     }
 
+    fn can_accept_session(&self, session_handle: &str) -> bool {
+        const MAX_SESSIONS: usize = 64;
+        !self.sessions.contains_key(session_handle) && self.sessions.len() < MAX_SESSIONS
+    }
+
     fn create_session(
         &mut self,
         call: &Message,
@@ -166,9 +171,7 @@ impl GlobalShortcuts {
         app_id: &str,
         env: &mut Env,
     ) -> io::Result<()> {
-        const MAX_SESSIONS: usize = 64;
-
-        if self.sessions.contains_key(session_handle) || self.sessions.len() >= MAX_SESSIONS {
+        if !self.can_accept_session(session_handle) {
             return env.bus.send(response(call, RESPONSE_OTHER, vec![]));
         }
 
@@ -306,4 +309,36 @@ fn shortcut_array(shortcuts: &[&Bound]) -> Value {
     let entry_type = Type::Struct(vec![Type::Basic('s'), dictionary]);
 
     Value::Array(entry_type, entries.collect())
+}
+
+#[cfg(test)]
+mod cap_tests {
+    use super::*;
+
+    #[test]
+    fn shortcuts_session_cap_rejects_cap_plus_one() {
+        let mut gs = GlobalShortcuts {
+            sessions: BTreeMap::new(),
+            pending: Vec::new(),
+            edits: Vec::new(),
+            management: Vec::new(),
+            last_manage: None,
+            next_ticket: 0,
+            store: Store::in_memory(),
+        };
+        for i in 0..64 {
+            assert!(gs.can_accept_session(&format!("/s/{i}")));
+            gs.sessions.insert(
+                format!("/s/{i}"),
+                Session {
+                    app_id: "app".into(),
+                    frontend: ":1.1".into(),
+                    active: BTreeSet::new(),
+                    bound: Vec::new(),
+                },
+            );
+        }
+        assert!(!gs.can_accept_session("/s/0"));
+        assert!(!gs.can_accept_session("/s/64"));
+    }
 }

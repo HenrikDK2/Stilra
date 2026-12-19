@@ -1,7 +1,17 @@
-use std::path::Path;
+use std::{
+    cell::RefCell,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use super::{Launch, default_terminal};
 use crate::{Applications, DesktopEntry, MimeGlobs, MimeHandlers};
+
+const XDG_CACHE_TTL: Duration = Duration::from_secs(30);
+
+thread_local! {
+    static XDG_CACHE: RefCell<Option<(Instant, MimeGlobs, Applications)>> = const { RefCell::new(None) };
+}
 
 impl DesktopEntry {
     /// Resolve an app's command, honoring its request for a terminal.
@@ -48,34 +58,60 @@ impl Launch {
             return launch;
         }
 
-        Self::new("gio").arg("open").arg(path)
+        Self::new("gio").arg("open").arg("--").arg(path)
     }
 }
 
 fn default_handler(path: &Path) -> Option<Launch> {
-    let globs;
+    XDG_CACHE.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        let now = Instant::now();
+        let refresh = cache
+            .as_ref()
+            .is_none_or(|(at, _, _)| now.duration_since(*at) >= XDG_CACHE_TTL);
+        if refresh {
+            *cache = Some((now, MimeGlobs::installed(), Applications::installed()));
+        }
+        let (_, globs, applications) = cache.as_ref().expect("cache populated");
 
-    let mime = if path.is_dir() {
-        "inode/directory"
-    } else {
-        globs = MimeGlobs::installed();
-        globs.lookup(path.file_name()?.to_str()?)?
-    };
-    let applications = Applications::installed();
-    let (handlers, fallback) = MimeHandlers::for_file(&applications, mime);
+        let mime = if path.is_dir() {
+            "inode/directory"
+        } else {
+            globs.lookup(path.file_name()?.to_str()?)?
+        };
+        let (handlers, fallback) = MimeHandlers::for_file(applications, mime);
 
-    handlers
-        .default
-        .or_else(|| {
-            if mime == "inode/directory" {
-                handlers.apps.iter().copied().find(|app| {
-                    app.categories
-                        .iter()
-                        .any(|category| category == "FileManager")
-                })
-            } else {
-                fallback
-            }
-        })?
-        .launch_with_terminal(&[path.to_str()?])
+        handlers
+            .default
+            .or_else(|| {
+                if mime == "inode/directory" {
+                    handlers.apps.iter().copied().find(|app| {
+                        app.categories
+                            .iter()
+                            .any(|category| category == "FileManager")
+                    })
+                } else {
+                    fallback
+                }
+            })?
+            .launch_with_terminal(&[path.to_str()?])
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gio_fallback_includes_double_dash_for_leading_dash_filename() {
+        let mut launch = Launch::open_document(Path::new("/tmp/-definitely-unknown-ext-xyz123"));
+        let cmd = launch.command_mut();
+        let args: Vec<_> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        if cmd.get_program() == "gio" {
+            assert_eq!(args, ["open", "--", "/tmp/-definitely-unknown-ext-xyz123"]);
+        }
+    }
 }

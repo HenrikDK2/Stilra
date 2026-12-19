@@ -107,6 +107,10 @@ impl ScreenCast {
         }
     }
 
+    fn can_accept_session(&self, session_handle: &str) -> bool {
+        !self.sessions.contains_key(session_handle) && self.sessions.len() < MAX_SESSIONS
+    }
+
     fn create_session(
         &mut self,
         call: &Message,
@@ -114,18 +118,10 @@ impl ScreenCast {
         app_id: &str,
         bus: &mut Bus,
     ) -> io::Result<()> {
-        if self.sessions.contains_key(session_handle) {
+        if !self.can_accept_session(session_handle) {
             stilra_log::warn!(
                 "app",
-                "wm-portal: CreateSession refused: duplicate session handle"
-            );
-            return bus.send(response(call, RESPONSE_OTHER, vec![]));
-        }
-
-        if self.sessions.len() >= MAX_SESSIONS {
-            stilra_log::warn!(
-                "app",
-                "wm-portal: CreateSession refused: session limit ({MAX_SESSIONS}) reached"
+                "wm-portal: CreateSession refused: duplicate handle or session limit ({MAX_SESSIONS}) reached"
             );
             return bus.send(response(call, RESPONSE_OTHER, vec![]));
         }
@@ -265,4 +261,47 @@ fn restore(
     }
 
     Some((id.to_owned(), grant.clone()))
+}
+
+impl ScreenCast {
+    pub(super) fn record_last_source(&mut self, app_key: String, source: Source) {
+        if !self.last_source.contains_key(&app_key) && self.last_source.len() >= MAX_LAST_SOURCES {
+            self.last_source.pop_first();
+        }
+        self.last_source.insert(app_key, source);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screencast_caps_reject_excess_sessions_and_evict_last_source() {
+        let mut sc = ScreenCast::default();
+        for i in 0..MAX_SESSIONS {
+            sc.sessions.insert(
+                format!("/session/{i}"),
+                Session::new(i as u64, "app".into()),
+            );
+        }
+        assert_eq!(sc.sessions.len(), MAX_SESSIONS);
+        assert!(!sc.can_accept_session("/session/0"));
+        assert!(!sc.can_accept_session("/session/overflow"));
+
+        for i in 0..=MAX_LAST_SOURCES {
+            sc.record_last_source(
+                format!("app-{i:03}"),
+                Source::Output {
+                    name: format!("DP-{i}"),
+                },
+            );
+        }
+        assert_eq!(sc.last_source.len(), MAX_LAST_SOURCES);
+        assert!(!sc.last_source.contains_key("app-000"));
+        assert!(
+            sc.last_source
+                .contains_key(&format!("app-{MAX_LAST_SOURCES:03}"))
+        );
+    }
 }

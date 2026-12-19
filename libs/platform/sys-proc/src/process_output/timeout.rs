@@ -30,8 +30,18 @@ pub fn run_timeout(
     stop: impl Fn() -> bool + Sync,
     capture: usize,
 ) -> io::Result<(ExitStatus, Vec<u8>)> {
+    command.stdin(Stdio::null());
+    run_timeout_stdin(command, timeout, stop, capture)
+}
+
+/// Like [`run_timeout`], keeping the caller's configured stdin.
+pub fn run_timeout_stdin(
+    mut command: Command,
+    timeout: Duration,
+    stop: impl Fn() -> bool + Sync,
+    capture: usize,
+) -> io::Result<(ExitStatus, Vec<u8>)> {
     command
-        .stdin(Stdio::null())
         .stdout(if capture == 0 {
             Stdio::null()
         } else {
