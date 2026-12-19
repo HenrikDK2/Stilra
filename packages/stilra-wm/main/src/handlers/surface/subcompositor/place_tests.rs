@@ -141,6 +141,7 @@ fn multi_sibling_place_requests_apply_in_request_order() {
     sub_a.place_below(&b);
     parent.commit();
     assert!(rig.sync().is_ok());
+    rig.state.ready_dma();
 
     let pos = |target: &wl_surface::WlSurface| {
         rig.state
