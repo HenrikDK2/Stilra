@@ -1,6 +1,8 @@
 use std::{
     collections::BTreeSet,
+    ffi::OsString,
     fs, io,
+    os::unix::{ffi::OsStringExt, fs::MetadataExt},
     path::{Path, PathBuf},
 };
 
@@ -9,6 +11,12 @@ use stilra_dbus::{Value, object_manager::Objects};
 use crate::model::{BLOCK, DRIVE, FILESYSTEM, byte_path, device_number};
 
 const PARTITION: &str = "org.freedesktop.UDisks2.Partition";
+const SWAPSPACE: &str = "org.freedesktop.UDisks2.Swapspace";
+
+const PROTECTED_ROOTS: &[&str] = &[
+    "/", "/boot", "/efi", "/home", "/nix", "/usr", "/var", "/etc", "/opt", "/srv", "/root", "/bin",
+    "/sbin", "/lib", "/lib64",
+];
 
 /// A whole drive and the identity checked again before each operation.
 /// ```
@@ -45,9 +53,55 @@ impl Target {
 }
 
 pub(super) fn protected(path: &Path) -> bool {
-    ["/", "/boot", "/efi", "/home"]
-        .into_iter()
-        .any(|root| path == Path::new(root) || root != "/" && path.starts_with(root))
+    PROTECTED_ROOTS
+        .iter()
+        .any(|root| path == Path::new(root) || *root != "/" && path.starts_with(root))
+}
+
+fn unescape_proc_path(raw: &[u8]) -> PathBuf {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+
+    while i < raw.len() {
+        if raw[i] == b'\\'
+            && i + 3 < raw.len()
+            && raw[i + 1..i + 4].iter().all(|b| matches!(b, b'0'..=b'7'))
+        {
+            let byte =
+                ((raw[i + 1] - b'0') << 6) | ((raw[i + 2] - b'0') << 3) | (raw[i + 3] - b'0');
+            out.push(byte);
+            i += 4;
+        } else {
+            out.push(raw[i]);
+            i += 1;
+        }
+    }
+
+    PathBuf::from(OsString::from_vec(out))
+}
+
+fn swap_devices_from(
+    raw: &[u8],
+    mut resolve: impl FnMut(&Path, bool) -> io::Result<[u32; 2]>,
+) -> io::Result<Vec<[u32; 2]>> {
+    let mut devices = Vec::new();
+
+    for line in raw.split(|&b| b == b'\n').skip(1) {
+        let mut fields = line
+            .split(|&b| b == b' ' || b == b'\t')
+            .filter(|f| !f.is_empty());
+        let Some(filename) = fields.next() else {
+            continue;
+        };
+        let Some(kind) = fields.next() else {
+            return Err(io::Error::other("Malformed /proc/swaps entry"));
+        };
+        let is_partition = kind == b"partition";
+        let path = unescape_proc_path(filename);
+        devices.push(resolve(&path, is_partition)?);
+    }
+
+    Ok(devices)
 }
 
 pub(super) fn targets(objects: &Objects, generation: u64) -> io::Result<Vec<Target>> {
@@ -62,6 +116,19 @@ pub(super) fn targets(objects: &Objects, generation: u64) -> io::Result<Vec<Targ
 
         system.insert(mount.device);
         btrfs |= mount.filesystem == "btrfs";
+    }
+
+    let swaps = fs::read("/proc/swaps")?;
+    for device in swap_devices_from(&swaps, |path, is_partition| {
+        let meta = fs::metadata(path)?;
+        let raw = if is_partition {
+            meta.rdev()
+        } else {
+            meta.dev()
+        };
+        Ok(device_number(raw))
+    })? {
+        system.insert(device);
     }
 
     if btrfs {
@@ -126,6 +193,9 @@ fn target(
             || mounts(objects, path_on_bus)?
                 .iter()
                 .any(|path| protected(path))
+            || objects
+                .get(path_on_bus, SWAPSPACE)
+                .is_some_and(|swap| swap.flag("Active") == Some(true))
             || objects
                 .all(BLOCK)
                 .any(|(_, candidate)| candidate.string("CryptoBackingDevice") == Some(path_on_bus))
@@ -226,4 +296,79 @@ fn check_topology(path: &Path, system: &BTreeSet<[u32; 2]>) -> io::Result<bool> 
     }
 
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protected_covers_all_system_mounts_and_allows_removable_media() {
+        for path in [
+            "/",
+            "/boot",
+            "/boot/efi",
+            "/efi",
+            "/home",
+            "/home/user",
+            "/nix",
+            "/nix/store",
+            "/usr",
+            "/usr/local",
+            "/var",
+            "/var/log",
+            "/etc",
+            "/etc/nixos",
+            "/opt",
+            "/srv",
+            "/root",
+            "/bin",
+            "/sbin",
+            "/lib",
+            "/lib64",
+        ] {
+            assert!(
+                protected(Path::new(path)),
+                "{path} must be protected from flashing"
+            );
+        }
+
+        for removable in ["/run/media/user/USB", "/mnt/usb", "/media/disk", "/var2"] {
+            assert!(
+                !protected(Path::new(removable)),
+                "{removable} should not be classified as a system mount"
+            );
+        }
+    }
+
+    #[test]
+    fn swap_devices_from_extracts_partitions_files_and_fails_closed() {
+        let table = b"Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n\
+                      /dev/sda2                               partition\t8388604\t\t0\t\t-2\n\
+                      /mnt/my\\040usb/swapfile                 file\t\t2097148\t\t0\t\t-3\n";
+
+        let mut seen = Vec::new();
+        let devices = swap_devices_from(table, |path, is_partition| {
+            seen.push((path.to_path_buf(), is_partition));
+            Ok(if is_partition { [8, 2] } else { [8, 17] })
+        })
+        .unwrap();
+
+        assert_eq!(devices, vec![[8, 2], [8, 17]]);
+        assert_eq!(
+            seen,
+            vec![
+                (PathBuf::from("/dev/sda2"), true),
+                (PathBuf::from("/mnt/my usb/swapfile"), false),
+            ]
+        );
+
+        // Failing resolver (e.g. unidentifiable live swap device) must fail closed.
+        let err = swap_devices_from(table, |_, _| Err(io::Error::other("stat failed")));
+        assert!(err.is_err());
+
+        // Malformed /proc/swaps line must fail closed.
+        let malformed = b"Filename Type Size Used Priority\n/dev/sda2\n";
+        assert!(swap_devices_from(malformed, |_, _| Ok([8, 2])).is_err());
+    }
 }

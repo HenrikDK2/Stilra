@@ -2,15 +2,22 @@
 //! someone else's data: refuse instead of descending into it.
 
 use std::{
-    fs, io,
-    os::unix::fs::MetadataExt,
+    fs::{self, File},
+    io,
+    os::{fd::AsRawFd, unix::fs::MetadataExt},
     path::{Path, PathBuf},
 };
 
 use crate::mountinfo::{Mount, parse};
 
+const ELOOP: i32 = 40;
+
 fn mounted_error(path: &Path) -> io::Error {
     io::Error::other(format!("{} contains a mounted filesystem", path.display()))
+}
+
+fn is_non_directory_or_link(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::NotADirectory || error.raw_os_error() == Some(ELOOP)
 }
 
 /// First mount point strictly inside `root`. Bind mounts share the device of
@@ -37,17 +44,21 @@ fn mounts_from(raw: io::Result<Vec<u8>>) -> io::Result<Vec<Mount>> {
     Ok(table)
 }
 
-pub(super) fn refuse_mounts_in(path: &Path, raw: io::Result<Vec<u8>>) -> io::Result<()> {
-    if !fs::symlink_metadata(path)?.is_dir() {
-        return Ok(());
-    }
-
-    let root: PathBuf = fs::canonicalize(path)?;
+fn refuse_mounts_fd(dir: &File, raw: io::Result<Vec<u8>>) -> io::Result<()> {
+    let root: PathBuf = fs::canonicalize(format!("/proc/self/fd/{}", dir.as_raw_fd()))?;
     let table = mounts_from(raw)?;
 
     match mount_inside(&table, &root) {
         Some(point) => Err(mounted_error(point)),
         None => Ok(()),
+    }
+}
+
+pub(super) fn refuse_mounts_in(path: &Path, raw: io::Result<Vec<u8>>) -> io::Result<()> {
+    match stilra_sys::fs::open_directory(path) {
+        Ok(dir) => refuse_mounts_fd(&dir, raw),
+        Err(error) if is_non_directory_or_link(&error) => Ok(()),
+        Err(error) => Err(error),
     }
 }
 
@@ -57,33 +68,45 @@ pub fn refuse_mounts(path: &Path) -> io::Result<()> {
     refuse_mounts_in(path, fs::read("/proc/self/mountinfo"))
 }
 
-fn walk(path: &Path, device: u64) -> io::Result<()> {
-    for entry in fs::read_dir(path)? {
+fn walk_dir(dir: &File, device: u64) -> io::Result<()> {
+    let dir_path = format!("/proc/self/fd/{}", dir.as_raw_fd());
+
+    for entry in fs::read_dir(&dir_path)? {
         let entry = entry?;
         let child = entry.path();
-        let metadata = fs::symlink_metadata(&child)?;
 
-        if !metadata.is_dir() {
-            fs::remove_file(&child)?;
-        } else if crosses_device(device, metadata.dev()) {
-            return Err(mounted_error(&child));
-        } else {
-            walk(&child, device)?;
+        match stilra_sys::fs::open_directory(&child) {
+            Ok(sub) => {
+                if crosses_device(device, sub.metadata()?.dev()) {
+                    return Err(mounted_error(&child));
+                }
+
+                walk_dir(&sub, device)?;
+                drop(sub);
+                fs::remove_dir(&child)?;
+            }
+            Err(error) if is_non_directory_or_link(&error) => {
+                fs::remove_file(&child)?;
+            }
+            Err(error) => return Err(error),
         }
     }
 
-    fs::remove_dir(path)
+    Ok(())
 }
 
 /// Remove a file, symlink or tree without following symlinks or crossing into
 /// another filesystem. Nothing is removed when a mount is listed inside.
 pub fn remove(path: &Path) -> io::Result<()> {
-    let metadata = fs::symlink_metadata(path)?;
-
-    if !metadata.is_dir() {
-        return fs::remove_file(path);
+    match stilra_sys::fs::open_directory(path) {
+        Ok(dir) => {
+            let device = dir.metadata()?.dev();
+            refuse_mounts_fd(&dir, fs::read("/proc/self/mountinfo"))?;
+            walk_dir(&dir, device)?;
+            drop(dir);
+            fs::remove_dir(path)
+        }
+        Err(error) if is_non_directory_or_link(&error) => fs::remove_file(path),
+        Err(error) => Err(error),
     }
-
-    refuse_mounts(path)?;
-    walk(path, metadata.dev())
 }

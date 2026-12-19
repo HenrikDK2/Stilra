@@ -225,3 +225,37 @@ fn copy_keeps_user_attributes_and_acls_where_supported() {
         assert_eq!(stilra_sys_net::xattr::get(&copied, access).unwrap(), blob);
     }
 }
+
+#[test]
+fn make_directories_writable_never_chmods_symlink_target() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".chmod-link-").unwrap();
+    let outside = area.path().join("outside");
+    let tree = area.path().join("tree");
+    fs::create_dir(&outside).unwrap();
+    fs::create_dir(&tree).unwrap();
+    fs::set_permissions(&outside, fs::Permissions::from_mode(0o500)).unwrap();
+    symlink(&outside, tree.join("escape")).unwrap();
+
+    make_directories_writable(&tree);
+
+    let mode = outside.symlink_metadata().unwrap().mode() & 0o777;
+    fs::set_permissions(&outside, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        mode, 0o500,
+        "symlink target directory permissions must never be modified"
+    );
+}
+
+#[test]
+fn stage_cleanup_removes_unreadable_nested_directory() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".stage-unreadable-").unwrap();
+    let stage = Stage::with_prefix(area.path(), ".inner-").unwrap();
+    let locked = stage.path().join("locked");
+    fs::create_dir(&locked).unwrap();
+    fs::write(locked.join("payload"), b"data").unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let stage_path = stage.path().to_path_buf();
+
+    stage.cleanup().unwrap();
+    assert!(!entry_exists(&stage_path).unwrap());
+}
