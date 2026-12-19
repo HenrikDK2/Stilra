@@ -147,6 +147,7 @@ fn adopt_popup(
             placement: *placement,
             grabbed: false,
             dismissed: false,
+            pending_configure: false,
         });
     }
 }

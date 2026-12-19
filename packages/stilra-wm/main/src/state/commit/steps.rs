@@ -125,7 +125,7 @@ impl State {
         let s = &mut self.surfaces[index];
 
         if !s.mapped && s.configured.is_none() {
-            if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
+            if let (Some(p), Some(x), Some((parent, r))) = (&mut s.popup, &s.xdg, popup_rect) {
                 let (local_x, local_y, w, h) = s.scale.rect_to_logical((
                     r.x.saturating_sub(parent.x),
                     r.y.saturating_sub(parent.y),
@@ -135,7 +135,10 @@ impl State {
                 p.role.configure(local_x, local_y, w, h);
                 self.serial = self.serial.wrapping_add(1);
                 x.configure(self.serial);
+                p.pending_configure = false;
                 s.configured = Some((r.w, r.h, false, false));
+            } else if let Some(p) = &mut s.popup {
+                p.pending_configure = true;
             } else if let Some(role) = &s.layer {
                 // The first configure is sized for the surface's own output.
                 let monitor = self

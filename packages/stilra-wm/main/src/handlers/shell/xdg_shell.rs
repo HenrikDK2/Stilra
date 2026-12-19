@@ -8,6 +8,7 @@ pub struct Popup {
     pub(super) placement: Positioner,
     pub grabbed: bool,
     pub dismissed: bool,
+    pub(crate) pending_configure: bool,
 }
 
 impl Popup {
@@ -65,6 +66,7 @@ impl State {
                 // receives its first configure once unlocked and its parent is placed.
                 if !s.mapped
                     && s.configured.is_none()
+                    && s.popup.as_ref().is_some_and(|p| p.pending_configure)
                     && let Some((parent, r)) = placed
                 {
                     let (local_x, local_y, w, h) = s.scale.rect_to_logical((
@@ -77,9 +79,10 @@ impl State {
                     let serial = self.serial;
                     let surf = &mut self.surfaces[i];
 
-                    if let (Some(p), Some(x)) = (&surf.popup, &surf.xdg) {
+                    if let (Some(p), Some(x)) = (&mut surf.popup, &surf.xdg) {
                         p.role.configure(local_x, local_y, w, h);
                         x.configure(serial);
+                        p.pending_configure = false;
                         surf.configured = Some((r.w, r.h, false, false));
                     }
                 }
@@ -308,6 +311,7 @@ requests!(
                         placement,
                         grabbed: false,
                         dismissed: false,
+                        pending_configure: false,
                     });
                 }
             }
@@ -549,7 +553,18 @@ mod tests {
         state.surfaces[0].image_h = 200;
         state.arrange();
 
-        // Lock session, then create and commit a popup while locked.
+        // An uncommitted popup while unlocked must not receive configure on arrange().
+        let (_uncommitted_surf, _uncommitted_xdg, _uncommitted_role) =
+            make_popup(&wm_base, &compositor, &top_xdg, &q);
+        pump(&mut client, &mut state);
+        state.arrange();
+        pump(&mut client, &mut state);
+        assert_eq!(
+            client.probe.popup_configures, 0,
+            "uncommitted popup must not receive configure before initial wl_surface.commit()"
+        );
+
+        // Lock session, then create and commit a second popup while locked.
         let lock = client.bind_default::<LockManager>().lock(&q, ());
         pump(&mut client, &mut state);
         assert!(state.session_lock.locked());
@@ -557,15 +572,18 @@ mod tests {
         let (p_surf, _p_xdg, _p_role) = make_popup(&wm_base, &compositor, &top_xdg, &q);
         p_surf.commit();
         pump(&mut client, &mut state);
-        let popup_id = state
+        let popups: Vec<u32> = state
             .surfaces
             .iter()
-            .find(|s| s.popup.is_some())
-            .unwrap()
-            .id;
-        assert!(rect_of(&state, popup_id).is_none());
+            .filter(|s| s.popup.is_some())
+            .map(|s| s.id)
+            .collect();
+        let [uncommitted_id, committed_id] = popups[..] else {
+            panic!("expected 2 popups");
+        };
+        assert!(rect_of(&state, committed_id).is_none());
 
-        // Unlock: the popup must receive its deferred initial configure.
+        // Unlock: only the committed popup receives its deferred initial configure.
         state.prepare_present();
         state.seq += 1;
         let seq = state.seq;
@@ -574,9 +592,19 @@ mod tests {
         lock.unlock_and_destroy();
         pump(&mut client, &mut state);
         assert!(!state.session_lock.locked());
+        assert_eq!(
+            client.probe.popup_configures, 1,
+            "only the committed popup must receive its configure after unlock"
+        );
         assert!(
-            client.probe.popup_configures > 0,
-            "popup created while locked must receive its configure after unlock"
+            state
+                .surfaces
+                .iter()
+                .find(|s| s.id == uncommitted_id)
+                .unwrap()
+                .configured
+                .is_none(),
+            "uncommitted popup must remain unconfigured across unlock"
         );
     }
 }
