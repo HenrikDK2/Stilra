@@ -21,10 +21,7 @@ impl App {
             return 0;
         };
         let step = past.signum() * (past.abs() / 2).clamp(4, 48);
-        let max = self
-            .layout
-            .list
-            .max_scroll(self.list.entries.visible().len());
+        let max = self.layout.max_scroll(self.list.entries.visible().len());
 
         (self.list.scroll + step).clamp(0, max) - self.list.scroll
     }

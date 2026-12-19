@@ -115,6 +115,10 @@ impl<'a> Declaration<'a> {
                 .shortcut(self.hints.get(Choice::DefaultApplication))
         });
 
+        let shifted = self.layout.is_none()
+            && self.kind.shift() == Some(true)
+            && matches!(self.removal[0], MenuItem::Row(_));
+
         for &(choice, item) in &items[..count] {
             let archive = matches!(self.kind, MenuKind::Archive { .. });
 
@@ -152,6 +156,9 @@ impl<'a> Declaration<'a> {
             };
             if let Some(section) = self.selection_section(choice) {
                 row.section = section;
+            }
+            if shifted && matches!(choice, Choice::Delete | Choice::ExtractTrash) {
+                row = row.shifted(true);
             }
             push((choice, row));
 

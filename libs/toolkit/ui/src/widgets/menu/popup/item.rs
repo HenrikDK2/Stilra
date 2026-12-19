@@ -29,7 +29,14 @@ pub struct PopupItem<'a> {
     pub section: bool,
     pub enabled: bool,
     pub destructive: bool,
+    pub(super) alternate: Alternate,
     pub(super) kind: Kind,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Alternate {
+    Normal,
+    Shifted,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -50,6 +57,7 @@ impl<'a> PopupItem<'a> {
             section: false,
             enabled: true,
             destructive: false,
+            alternate: Alternate::Normal,
             kind: Kind::Action,
         }
     }
@@ -82,6 +90,21 @@ impl<'a> PopupItem<'a> {
     pub const fn destructive(mut self) -> Self {
         self.destructive = true;
         self
+    }
+
+    /// Marks a row swapped in by holding Shift so it paints with an alternate wash and keycap.
+    pub const fn shifted(mut self, shifted: bool) -> Self {
+        self.alternate = if shifted {
+            Alternate::Shifted
+        } else {
+            Alternate::Normal
+        };
+        self
+    }
+
+    /// Whether the row was swapped in by holding Shift.
+    pub const fn is_shifted(&self) -> bool {
+        matches!(self.alternate, Alternate::Shifted)
     }
 
     pub const fn submenu(mut self) -> Self {

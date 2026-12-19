@@ -125,3 +125,48 @@ fn only_frosted_popup_surfaces_request_rounded_backdrop_blur() {
         }
     }
 }
+
+#[test]
+fn shifted_popup_row_paints_danger_wash_and_keycap_pill() {
+    use crate::{Shapes, Theme, Widgets};
+
+    let mut text = Text::hermetic();
+    let theme = Theme::default();
+    let row = Rect::new(0, 0, 260, ROW_HEIGHT);
+    let mut normal_px = vec![0u32; (row.width * row.height) as usize];
+    let mut shifted_px = vec![0u32; (row.width * row.height) as usize];
+    let mut shifted_hover_px = vec![0u32; (row.width * row.height) as usize];
+
+    let normal = PopupItem::new("Delete permanently")
+        .destructive()
+        .shortcut("Shift+Delete");
+    let shifted = normal.shifted(true);
+
+    let mut render = |buf: &mut [u32], item: PopupItem<'_>, tint: f32| {
+        let mut shapes = Shapes::default();
+        Widgets::new(&mut text, &theme, &mut shapes).draw(buf, row, Scale::ONE, |brush| {
+            draw_row(
+                brush,
+                row,
+                item,
+                tint,
+                false,
+                #[cfg(feature = "icons")]
+                None,
+            );
+        });
+    };
+
+    render(&mut normal_px, normal, 0.0);
+    render(&mut shifted_px, shifted, 0.0);
+    render(&mut shifted_hover_px, shifted, 1.0);
+
+    // Top-left inside rounded row has no fill on normal row at rest, but has danger wash when shifted.
+    let sample = (4 * row.width + 6) as usize;
+    assert_eq!(normal_px[sample], 0);
+    assert_ne!(shifted_px[sample], 0);
+    // Hovering a shifted row intensifies the wash alpha.
+    assert!((shifted_hover_px[sample] >> 24) > (shifted_px[sample] >> 24));
+    // Overall pixel buffer differs because of the danger wash and shortcut keycap pill.
+    assert_ne!(normal_px, shifted_px);
+}

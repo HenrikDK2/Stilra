@@ -6,7 +6,7 @@ impl List {
     /// scroller as jumps, so the animator never fights them. An outside write is any `scroll`
     /// the scroller did not itself publish last.
     pub fn sync_scroller(&mut self, layout: Layout) {
-        let max = layout.list.max_scroll(self.entries.visible().len());
+        let max = layout.max_scroll(self.entries.visible().len());
         self.scroller.set_range(f64::from(max));
 
         if self.scroll != self.scroll_published {

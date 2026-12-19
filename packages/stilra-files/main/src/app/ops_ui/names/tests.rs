@@ -65,3 +65,74 @@ fn list_edit_box_starts_after_the_icon_so_it_never_covers_it() {
     assert!(edit.x >= icon.right(), "{edit:?} covers {icon:?}");
     assert!(edit.right() <= name.right());
 }
+
+#[test]
+fn inline_rename_contains_only_its_edit_box_so_clicks_outside_exit() {
+    use crate::app::grid::Grid;
+    use stilra_app::Size;
+
+    let layout = Layout::initial(
+        Size {
+            width: 900,
+            height: 600,
+        },
+        200,
+        Grid::default(),
+        None,
+        None,
+    );
+    let mut entries = files_core::Entries::default();
+    let alpha = entries
+        .push("alpha.txt".as_ref(), files_core::Kind::File)
+        .unwrap();
+    let beta = entries
+        .push("beta.txt".as_ref(), files_core::Kind::File)
+        .unwrap();
+    entries.view(files_core::Sort::default(), false, "");
+
+    let edit = NameEdit {
+        path: PathBuf::from("/tmp/alpha.txt"),
+        target: Some(alpha),
+        placeholder: None,
+        create: Kind::Rename,
+        edit: TextEdit::new("alpha.txt".into(), 5),
+    };
+
+    let row0 = layout.list.cell(0, 0);
+    let edit_rect = layout.name_edit(row0);
+    let row1 = layout.list.cell(1, 0);
+    let _ = beta;
+
+    // Inside the rename box -> stays in rename.
+    assert!(edit.contains(
+        layout,
+        0,
+        &entries,
+        edit_rect.center().0,
+        edit_rect.center().1
+    ));
+
+    // Clicking another row, empty list space, sidebar, or header -> outside rename box (exits).
+    assert!(!edit.contains(layout, 0, &entries, row1.center().0, row1.center().1));
+    assert!(!edit.contains(
+        layout,
+        0,
+        &entries,
+        layout.list.area().center().0,
+        layout.list.area().bottom() - 10
+    ));
+    assert!(!edit.contains(
+        layout,
+        0,
+        &entries,
+        layout.sidebar.center().0,
+        layout.sidebar.center().1
+    ));
+    assert!(!edit.contains(
+        layout,
+        0,
+        &entries,
+        layout.header.center().0,
+        layout.header.center().1
+    ));
+}

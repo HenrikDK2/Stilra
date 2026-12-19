@@ -16,24 +16,7 @@ pub(super) fn paint_status(
     current: &std::path::Path,
     (status, filtering, grid): (&str, bool, bool),
 ) {
-    let count = listing.visible().len();
-    let selected = listing.selection().count();
-
-    let name = (grid && selected == 1)
-        .then(|| listing.selection().next())
-        .flatten()
-        .and_then(|id| listing.name(id));
-    let text = if !status.is_empty() {
-        Cow::Borrowed(status)
-    } else if let Some(name) = name {
-        name.to_string_lossy()
-    } else if selected > 0 {
-        Cow::Owned(format!("{count} items · {selected} selected"))
-    } else if filtering {
-        Cow::Owned(format!("{count} of {} items", listing.len()))
-    } else {
-        Cow::Owned(format!("{count} items"))
-    };
+    let text = status_text(listing, status, filtering, grid);
     let device = sidebar.current_space(current).map(|(name, space)| {
         let label = match space {
             Some(space) => format!(
@@ -47,6 +30,65 @@ pub(super) fn paint_status(
     });
 
     paint_footer(brush, layout, &text, device.as_ref());
+}
+
+fn status_text<'a>(
+    listing: &'a files_core::Entries,
+    status: &'a str,
+    filtering: bool,
+    grid: bool,
+) -> Cow<'a, str> {
+    if !status.is_empty() {
+        return Cow::Borrowed(status);
+    }
+
+    let count = listing.visible().len();
+    let mut selected = 0usize;
+    let mut first = None;
+    let mut total_size = 0u64;
+    let mut known_sizes = 0usize;
+
+    for id in listing.selection() {
+        selected += 1;
+        if first.is_none() {
+            first = Some(id);
+        }
+        if let Some(size) = listing.size(id) {
+            total_size = total_size.saturating_add(size);
+            known_sizes += 1;
+        }
+    }
+
+    if grid
+        && selected == 1
+        && let Some(name) = first.and_then(|id| listing.name(id))
+    {
+        return if known_sizes > 0 {
+            Cow::Owned(format!(
+                "{} · {}",
+                name.to_string_lossy(),
+                bytes(total_size)
+            ))
+        } else {
+            name.to_string_lossy()
+        };
+    }
+
+    if selected > 0 {
+        if known_sizes > 0 {
+            let plus = if known_sizes < selected { "+" } else { "" };
+            Cow::Owned(format!(
+                "{count} items · {selected} selected · {}{plus}",
+                bytes(total_size)
+            ))
+        } else {
+            Cow::Owned(format!("{count} items · {selected} selected"))
+        }
+    } else if filtering {
+        Cow::Owned(format!("{count} of {} items", listing.len()))
+    } else {
+        Cow::Owned(format!("{count} items"))
+    }
 }
 
 pub(in crate::app) const DEVICE_FOOTER_TEXT: Style = Style::new(11, 450);
@@ -175,5 +217,68 @@ mod tests {
             assert!(reading > 0);
             assert!(reading + 28 + GAUGE_WIDTH + FOOTER_GAP <= width);
         }
+    }
+
+    #[test]
+    fn footer_shows_total_size_for_selected_items_in_list_and_grid() {
+        use files_core::{Entries, Kind, Sort};
+
+        let mut entries = Entries::default();
+        let a = entries.push("alpha.txt".as_ref(), Kind::File).unwrap();
+        let b = entries.push("beta.bin".as_ref(), Kind::File).unwrap();
+        let dir = entries.push("folder".as_ref(), Kind::Directory).unwrap();
+        entries.set_metadata(a, 1_500, Some(0));
+        entries.set_metadata(b, 2_500, Some(0));
+        entries.view(Sort::default(), false, "");
+
+        assert_eq!(status_text(&entries, "", false, false), "3 items");
+        assert_eq!(
+            status_text(&entries, "Custom status", false, false),
+            "Custom status"
+        );
+
+        // Single file selected in list vs grid view.
+        entries.select(a, false);
+        assert_eq!(
+            status_text(&entries, "", false, false),
+            "3 items · 1 selected · 1.5 KB"
+        );
+        assert_eq!(status_text(&entries, "", false, true), "alpha.txt · 1.5 KB");
+
+        // Multi-select with all known sizes sums them.
+        entries.select(b, true);
+        assert_eq!(
+            status_text(&entries, "", false, false),
+            "3 items · 2 selected · 4.0 KB"
+        );
+        assert_eq!(
+            status_text(&entries, "", false, true),
+            "3 items · 2 selected · 4.0 KB"
+        );
+
+        // Adding an unmeasured directory appends '+' to indicate partial total.
+        entries.select(dir, true);
+        assert_eq!(
+            status_text(&entries, "", false, false),
+            "3 items · 3 selected · 4.0 KB+"
+        );
+
+        // Selecting only an unmeasured directory omits the size segment.
+        entries.select(dir, false);
+        assert_eq!(
+            status_text(&entries, "", false, false),
+            "3 items · 1 selected"
+        );
+        assert_eq!(status_text(&entries, "", false, true), "folder");
+
+        // Saturating addition does not overflow on extreme sizes.
+        entries.set_metadata(a, u64::MAX - 10, Some(0));
+        entries.set_metadata(b, 100, Some(0));
+        entries.select(a, false);
+        entries.select(b, true);
+        assert_eq!(
+            status_text(&entries, "", false, false),
+            format!("3 items · 2 selected · {}", bytes(u64::MAX))
+        );
     }
 }

@@ -237,11 +237,7 @@ impl App {
             self.space_after_change();
         } else if self.navigation.metadata.is_none() {
             if self.window.viewport.is_some()
-                && self
-                    .layout
-                    .list
-                    .max_scroll(self.list.entries.visible().len())
-                    > 0
+                && self.layout.max_scroll(self.list.entries.visible().len()) > 0
             {
                 self.damage.add(self.layout.list.area());
             }

@@ -40,6 +40,9 @@ impl Hints {
     }
 
     pub fn get(&self, choice: Choice<'_>) -> &str {
+        if choice == Choice::ExtractTrash {
+            return "Shift";
+        }
         HINTS
             .iter()
             .position(|(choices, _)| choices.contains(&choice))

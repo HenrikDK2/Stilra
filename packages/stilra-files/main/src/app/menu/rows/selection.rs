@@ -29,6 +29,7 @@ impl Declaration<'_> {
         Some(match choice {
             Choice::Cut
             | Choice::ExtractHere
+            | Choice::ExtractTrash
             | Choice::Compress
             | Choice::Trash
             | Choice::Delete => true,
@@ -70,8 +71,13 @@ impl Declaration<'_> {
             MenuKind::Archive { source, .. } => {
                 push(Choice::Open.row());
                 push(Choice::OpenWith.submenu());
-                push(Choice::ExtractHere.enabled_row(source.is_some()));
-                push(Choice::ExtractTrash.enabled_row(source.is_some() && can_trash));
+                let trash_archive = shift && can_trash;
+                if !trash_archive || custom {
+                    push(Choice::ExtractHere.enabled_row(source.is_some()));
+                }
+                if trash_archive || custom {
+                    push(Choice::ExtractTrash.enabled_row(source.is_some() && can_trash));
+                }
             }
             _ => unreachable!("only selected items have these commands"),
         }

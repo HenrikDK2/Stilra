@@ -90,23 +90,30 @@ impl MenuKind {
     /// one scale's rounding. `leading` says whether the menu's own rows have icons.
     pub(super) fn popup_floor(self, text: &mut Text, scale: Scale, leading: bool) -> i32 {
         const ELLIPSIS: char = '\u{2026}';
-        let (label, shortcut) = match self {
-            Self::Folder { .. } | Self::Context { .. } | Self::Archive { .. } => {
-                ("Delete permanently".to_string(), "Shift+Delete")
-            }
-            Self::Applications => (format!("Other application{ELLIPSIS}"), ""),
-            _ => return 0,
+        let measure = |text: &mut Text, label: &str, shortcut: &str| {
+            Menu::popup_size(text, scale, 1, |_| {
+                let row = PopupItem::new(label).shortcut(shortcut);
+                if leading {
+                    row.symbol(IconKind::File)
+                } else {
+                    row
+                }
+            })
+            .0
         };
 
-        Menu::popup_size(text, scale, 1, |_| {
-            let row = PopupItem::new(&label).shortcut(shortcut);
-            if leading {
-                row.symbol(IconKind::File)
-            } else {
-                row
+        match self {
+            Self::Folder { .. } | Self::Context { .. } => {
+                measure(text, "Delete permanently", "Shift+Delete")
             }
-        })
-        .0
+            Self::Archive { .. } => measure(text, "Delete permanently", "Shift+Delete")
+                .max(measure(text, "Extract and Trash Archive", "Shift")),
+            Self::Applications => {
+                let label = format!("Other application{ELLIPSIS}");
+                measure(text, &label, "")
+            }
+            _ => 0,
+        }
     }
 
     pub(super) fn popup_width(self, measured: i32, floor: i32, available: u32) -> u32 {

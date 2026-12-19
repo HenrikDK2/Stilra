@@ -151,6 +151,17 @@ impl Layout {
         self.details.fields(row)
     }
 
+    /// Maximum vertical scroll offset. List view reserves two trailing rows below
+    /// the last entry once the listing fills the viewport, so scrolling to the
+    /// bottom always leaves empty space to deselect, right-click, or drop.
+    pub fn max_scroll(self, count: usize) -> i32 {
+        if self.columns.height == 0 || count == 0 {
+            return self.list.max_scroll(count);
+        }
+
+        self.list.max_scroll(count.saturating_add(2))
+    }
+
     pub fn name_edit(self, row: Rect) -> Rect {
         if self.columns.height == 0 {
             GridView::label_area(row)
