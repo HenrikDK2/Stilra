@@ -15,13 +15,16 @@ use stilra_dbus::{Kind, Message};
 
 impl Portal {
     pub(super) fn method_reply(&mut self, reply: &Message) -> io::Result<()> {
-        let systemd = self.frontend.systemd_owner();
-        let permissions = self.frontend.permissions_owner();
-        match self.bus.take_from_owner(reply, |awaiting| match awaiting {
-            Awaiting::Environment(_) | Awaiting::Scope { .. } => systemd,
-            Awaiting::Revoke(_) => permissions,
-            Awaiting::ShortcutOwner(_) | Awaiting::Nothing => Some("org.freedesktop.DBus"),
-        }) {
+        let awaiting = {
+            let systemd = self.frontend.systemd_owner();
+            let permissions = self.frontend.permissions_owner();
+            self.bus.take_from_owner(reply, |awaiting| match awaiting {
+                Awaiting::Environment(_) | Awaiting::Scope { .. } => systemd,
+                Awaiting::Revoke(_) => permissions,
+                Awaiting::ShortcutOwner(_) | Awaiting::Nothing => Some("org.freedesktop.DBus"),
+            })
+        };
+        match awaiting {
             Some(Awaiting::Environment(step)) => environment::reply(&mut self.bus, step, reply),
             Some(Awaiting::Revoke(step)) => revoke::reply(&mut self.bus, step, reply),
             Some(Awaiting::ShortcutOwner(ticket)) => self
