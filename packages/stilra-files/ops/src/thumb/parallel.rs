@@ -172,7 +172,9 @@ mod tests {
 
         let normal = super::super::Limits::default();
         let tile = decode_opened(&file, (1, 1), normal, || false).expect("valid red PNM");
-        assert_eq!(&*tile.pixels, &[0xffff_0000]);
+        // Tile pixels are 0xAA_BB_GG_RR: red (255,0,0) is 0xff00_00ff, blue (0,0,255) is 0xffff_0000.
+        assert_eq!(&*tile.pixels, &[0xff00_00ff]);
+        assert_ne!(&*tile.pixels, &[0xffff_0000]);
 
         file.seek(SeekFrom::Start(0)).unwrap();
         let tight = super::super::Limits { bytes: 4, ..normal };

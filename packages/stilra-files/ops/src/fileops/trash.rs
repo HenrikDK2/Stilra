@@ -167,7 +167,7 @@ pub(super) fn put_for_undo(source: &Path, cancel: &AtomicBool) -> io::Result<Sto
     )
 }
 
-fn put_at(
+pub(super) fn put_at(
     source: &Path,
     cancel: &AtomicBool,
     uid: u32,
@@ -334,7 +334,7 @@ fn validate(path: &Path, uid: u32, home: bool) -> io::Result<()> {
     }
 }
 
-fn effective_uid() -> io::Result<u32> {
+pub(super) fn effective_uid() -> io::Result<u32> {
     fs::read_to_string("/proc/self/status")?
         .lines()
         .find_map(|line| line.strip_prefix("Uid:"))

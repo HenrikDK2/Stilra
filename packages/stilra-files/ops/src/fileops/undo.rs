@@ -285,7 +285,15 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"new");
 
         // Post-trash mismatch restores the raced item via verify_trashed.
-        let staged_trash = trash::put_for_undo(&path, &cancel).unwrap();
+        let staged_trash = trash::put_at(
+            &path,
+            &cancel,
+            trash::effective_uid().unwrap(),
+            (dir.join("Trash"), path.clone(), true),
+            false,
+            None,
+        )
+        .unwrap();
         let err = copied.verify_trashed(&staged_trash).unwrap_err();
         assert!(err.to_string().contains("replaced"));
         assert_eq!(fs::read(&path).unwrap(), b"new");
