@@ -14,8 +14,8 @@ impl Session<'_> {
     }
 
     /// Whether moving the cursor plane alone shows this frame: the scene is unchanged,
-    /// every swapchain image is current and the shown frame is a GPU frame that needs
-    /// neither the cursor, HDR output stage nor a capture composed into it.
+    /// the currently shown swapchain image is current and the shown frame is a GPU frame
+    /// that needs neither the cursor, HDR output stage nor a capture composed into it.
     pub(super) fn cursor_only(&self, s: &State, variable: bool) -> bool {
         let only = self.cursor_refusal(s, variable).is_none();
 
@@ -64,7 +64,7 @@ impl Session<'_> {
             (state.render.sdr_output.is_some(), Refusal::SdrOutput),
             (state.presented.is_some(), Refusal::Presented),
             (state.dma_release.pending(), Refusal::DmaRelease),
-            (!state.gpu_images_clean(), Refusal::ImagesDirty),
+            (!state.gpu_shown_clean(), Refusal::ImagesDirty),
         ]
         .into_iter()
         .find_map(|(blocked, reason)| blocked.then_some(reason))

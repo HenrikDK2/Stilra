@@ -32,6 +32,7 @@ pub(super) struct CursorImages {
     maps: [drm::DumbMapping<'static>; 2],
     pitch: usize,
     flip: FlipState,
+    row: Vec<u8>,
 }
 
 impl CursorImages {
@@ -49,6 +50,7 @@ impl CursorImages {
             maps: [first.1, second.1],
             pitch,
             flip: FlipState::default(),
+            row: vec![0; size.0 as usize * 4],
         };
 
         images.write(0, image, None)?;
@@ -112,7 +114,7 @@ impl CursorImages {
         let map = &mut self.maps[index];
         let (width, height) = self.size;
         let shown = image.width.min(width) as usize;
-        let mut row = vec![0; width as usize * 4];
+        let row = &mut self.row;
 
         for y in 0..height as usize {
             row.fill(0);
@@ -130,7 +132,7 @@ impl CursorImages {
                 }
             }
 
-            map.write(y * self.pitch, &row)?;
+            map.write(y * self.pitch, row)?;
         }
 
         Ok(())

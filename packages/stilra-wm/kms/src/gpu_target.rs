@@ -198,6 +198,16 @@ impl GpuTargets {
         self.targets.iter().all(|target| target.stale.is_empty())
     }
 
+    /// The currently shown image misses no scene change: a cursor-only commit can
+    /// reuse the displayed primary framebuffer without composing into another image.
+    pub fn shown_clean(&self) -> bool {
+        !self.flip_pending
+            && self
+                .targets
+                .iter()
+                .any(|target| target.usage == Use::Shown && target.stale.is_empty())
+    }
+
     /// Other images miss the changes in this scene, independent of buffer age.
     pub fn damage_others(&mut self, index: usize, dirty: &Damage) {
         for (other, target) in self.targets.iter_mut().enumerate() {
@@ -276,5 +286,81 @@ impl GpuTargets {
             "kms-gpu-targets {fourcc}:{modifier:#x} {}",
             self.targets.len()
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scanout::FakeDevice;
+
+    fn test_image() -> ScanoutImage {
+        ScanoutImage {
+            fd: stilra_sys::memory::anonymous_file().unwrap().into(),
+            width: 64,
+            height: 32,
+            modifier: 0,
+            planes: vec![(0, 64 * 4)],
+        }
+    }
+
+    fn damage_rect() -> Damage {
+        let mut damage = Damage::new(64, 32);
+        damage.add(Rect::new(0, 0, 16, 16));
+        damage
+    }
+
+    #[test]
+    fn shown_clean_allows_cursor_flip_when_backbuffer_is_stale() {
+        let mut device: FakeDevice = "default".parse().unwrap();
+        let images = [test_image(), test_image()];
+        let mut targets = GpuTargets::new(&mut device, &images, *b"XR24").unwrap();
+        assert!(!targets.shown_clean());
+
+        let first = targets.acquire().unwrap();
+        targets.damage_others(first, &damage_rect());
+        targets.rendered(first);
+        assert!(!targets.shown_clean(), "not yet committed or shown");
+
+        targets.committed();
+        assert!(!targets.shown_clean(), "flip still pending");
+
+        targets.flipped();
+        assert!(!targets.clean(), "backbuffer must still carry stale damage");
+        assert!(
+            targets.shown_clean(),
+            "shown image is clean so cursor-only flip may reuse it"
+        );
+    }
+
+    #[test]
+    fn shown_clean_rejects_dirtied_shown_image_and_client_replacement() {
+        let mut device: FakeDevice = "default".parse().unwrap();
+        let images = [test_image(), test_image()];
+        let mut targets = GpuTargets::new(&mut device, &images, *b"XR24").unwrap();
+
+        let first = targets.acquire().unwrap();
+        targets.rendered(first);
+        targets.committed();
+        targets.flipped();
+        assert!(targets.shown_clean());
+
+        // Rendering a new frame dirties the currently shown image; cancelling keeps it stale.
+        let second = targets.acquire().unwrap();
+        targets.damage_others(second, &damage_rect());
+        targets.rendered(second);
+        targets.unused(second);
+        assert!(!targets.shown_clean());
+
+        // A clean frame restores shown_clean, then a client primary commit clears Shown.
+        let third = targets.acquire().unwrap();
+        targets.rendered(third);
+        targets.committed();
+        targets.flipped();
+        assert!(targets.shown_clean());
+
+        targets.committed();
+        targets.flipped();
+        assert!(!targets.shown_clean());
     }
 }

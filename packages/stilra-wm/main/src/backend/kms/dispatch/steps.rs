@@ -64,10 +64,12 @@ impl Session<'_> {
                 .flip_landed(super::super::timing::timestamp(event));
         }
 
-        self.timing.observe(
-            super::super::timing::timestamp(event),
-            self.enabled || asynchronous,
-        );
+        if asynchronous {
+            self.timing.clear_anchor();
+        } else {
+            self.timing
+                .observe(super::super::timing::timestamp(event), self.enabled);
+        }
         super::super::timing::complete(state, event, refresh, asynchronous);
     }
 
