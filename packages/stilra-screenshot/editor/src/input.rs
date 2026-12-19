@@ -65,6 +65,7 @@ impl Editor {
             return;
         }
 
+        let prev_target = self.target.map(|(old, _)| old);
         if !self.controls.editing()
             && self.bounds(id).is_some_and(|bounds| {
                 !Toolbar::may_hit(bounds, self.controls, self.mode_widths, point)
@@ -90,6 +91,11 @@ impl Editor {
         }
 
         if let Some((old_id, _)) = previous
+            && old_id != id
+        {
+            self.change_output(old_id);
+        }
+        if let Some(old_id) = prev_target
             && old_id != id
         {
             self.change_output(old_id);

@@ -91,9 +91,12 @@ impl Screen {
             self.finish_transition(now, effect, duration, interval);
             return Ok(());
         }
+        let Some(new) = self.next.as_deref() else {
+            return Ok(());
+        };
         let slide = Slide {
             old: self.current.as_deref().filter(|pixels| !pixels.is_empty()),
-            new: self.next.as_ref().unwrap(),
+            new,
             width,
             effect,
             duration_ns: duration,
