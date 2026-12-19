@@ -109,7 +109,7 @@ mod tests {
             .expect("worker EOF must not error and kill Runtime");
         assert!(keep_running, "worker EOF must keep Runtime alive");
         assert_eq!(
-            poll.wait_timeout(0).unwrap(),
+            poll.try_wait().unwrap(),
             None,
             "EOF reader must be unwatched so epoll does not busy-loop"
         );

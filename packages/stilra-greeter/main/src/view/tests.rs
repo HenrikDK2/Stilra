@@ -34,8 +34,7 @@ fn multi_monitor_staggered_callbacks_finish_without_livelock() {
     let run_tick = |stage: &mut Stage, screens: &mut MockScreens, left: bool, now_ns: u64| {
         step_finishing(
             stage,
-            left,
-            now_ns,
+            (left, now_ns),
             screens,
             |screens| {
                 screens.invalidations += 1;
@@ -89,8 +88,7 @@ fn stalled_output_exits_after_shown_wait_timeout() {
     let mut ctx = ();
     let flow = step_finishing(
         &mut stage,
-        true,
-        1_000,
+        (true, 1_000),
         &mut ctx,
         |_| {},
         |_| Ok(false),
@@ -102,8 +100,7 @@ fn stalled_output_exits_after_shown_wait_timeout() {
 
     let flow = step_finishing(
         &mut stage,
-        false,
-        1_000 + SHOWN_WAIT_NS,
+        (false, 1_000 + SHOWN_WAIT_NS),
         &mut ctx,
         |_| {},
         |_| Ok(false),
@@ -120,8 +117,7 @@ fn zero_outputs_transition_immediately_to_shown() {
     let mut ctx = ();
     let flow = step_finishing(
         &mut stage,
-        true,
-        5_000,
+        (true, 5_000),
         &mut ctx,
         |_| {},
         |_| Ok(false),

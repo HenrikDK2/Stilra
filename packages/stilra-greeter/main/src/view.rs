@@ -301,8 +301,7 @@ impl App {
         let mut stage = self.stage;
         let flow = step_finishing(
             &mut stage,
-            left,
-            now_ns,
+            (left, now_ns),
             self,
             |app| app.screens.invalidate(),
             |app| {
@@ -332,8 +331,7 @@ impl App {
 
 fn step_finishing<C>(
     stage: &mut Stage,
-    left: bool,
-    now_ns: u64,
+    (left, now_ns): (bool, u64),
     ctx: &mut C,
     invalidate: impl FnOnce(&mut C),
     mut paint_ready: impl FnMut(&mut C) -> Result<bool>,
