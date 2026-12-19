@@ -201,7 +201,7 @@ fn a_previous_owner_cannot_finish_the_new_owners_refresh() {
 #[test]
 fn untracked_properties_do_not_trigger_refetch_and_retries_are_bounded() {
     let mut players = players(true);
-    let signal = changed(Value::dict_sv([("Volume".into(), Value::F64(0.5))]));
+    let signal = changed(Value::dict_sv([("Volume".into(), Value::Double(0.5))]));
     let (was_changed, needed) = players.apply_player_signal(&signal);
     assert!(!was_changed);
     assert!(needed.is_empty());

@@ -126,7 +126,8 @@ mod tests {
             width: u32::MAX,
             color: 0xffff_ffff,
         };
-        let out = border.surround(still.clone());
-        assert_eq!(out.size, still.size);
+        let expected = still.size;
+        let out = border.surround(still);
+        assert_eq!(out.size, expected);
     }
 }
