@@ -1,5 +1,8 @@
 //! `zwp_pointer_gestures_v1`: swipe, pinch and hold from touchpads.
 
+mod protocol;
+pub use protocol::register;
+
 use crate::{handlers::*, render::animation::PreviewEnd};
 use stilra_input::Event as Input;
 use wayland_protocols::wp::pointer_gestures::zv1::server::{
@@ -57,9 +60,9 @@ impl Travel {
 
 #[derive(Default)]
 pub(crate) struct Gestures {
-    swipes: Vec<(WlPointer, swipe::ZwpPointerGestureSwipeV1)>,
-    pinches: Vec<(WlPointer, pinch::ZwpPointerGesturePinchV1)>,
-    holds: Vec<(WlPointer, hold::ZwpPointerGestureHoldV1)>,
+    pub(super) swipes: Vec<(WlPointer, swipe::ZwpPointerGestureSwipeV1)>,
+    pub(super) pinches: Vec<(WlPointer, pinch::ZwpPointerGesturePinchV1)>,
+    pub(super) holds: Vec<(WlPointer, hold::ZwpPointerGestureHoldV1)>,
     route: Swipe,
     device: Option<usize>,
     actions: [[SwipeAction; 2]; 2],
@@ -76,35 +79,6 @@ impl Gestures {
     }
 }
 
-global!(gestures::ZwpPointerGesturesV1);
-requests!(
-    gestures::ZwpPointerGesturesV1,
-    (),
-    |state, _o, req, _ud, init| {
-        let gestures = &mut state.seat.handlers.gestures;
-
-        match req {
-            gestures::Request::GetSwipeGesture { id, pointer } => {
-                gestures.swipes.push((pointer, init.init(id, ())));
-            }
-            gestures::Request::GetPinchGesture { id, pointer } => {
-                gestures.pinches.push((pointer, init.init(id, ())));
-            }
-            gestures::Request::GetHoldGesture { id, pointer } => {
-                gestures.holds.push((pointer, init.init(id, ())));
-            }
-            _ => {}
-        }
-    }
-);
-requests!(swipe::ZwpPointerGestureSwipeV1);
-requests!(pinch::ZwpPointerGesturePinchV1);
-requests!(hold::ZwpPointerGestureHoldV1);
-
-pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, gestures::ZwpPointerGesturesV1, _>(3, ());
-}
-
 /// Whether `pointer` belongs to the client of the surface under the pointer.
 fn focused(state: &State, pointer: &WlPointer) -> bool {
     pointer.is_alive()
@@ -118,10 +92,7 @@ fn focused(state: &State, pointer: &WlPointer) -> bool {
 impl State {
     pub(crate) fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input) {
         self.serial = self.serial.wrapping_add(1);
-        let gestures = &mut self.seat.handlers.gestures;
-        gestures.swipes.retain(|(_, g)| g.is_alive());
-        gestures.pinches.retain(|(_, g)| g.is_alive());
-        gestures.holds.retain(|(_, g)| g.is_alive());
+        self.seat.handlers.gestures.prune_dead();
 
         match event {
             Input::SwipeBegin { fingers } => {

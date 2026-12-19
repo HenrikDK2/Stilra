@@ -276,6 +276,17 @@ fn latency_follows_new_samples_survives_quiet_ticks_and_clears_when_unreachable(
         (ann.presence, ann.latency_ms),
         (Presence::Unreachable, None)
     );
+
+    // Re-add ANN online, then remove ANN from the network's member list: latency must be pruned.
+    fake.metrics = Some(metrics(&[(ANN, counters(2, 0, 250, 20))]));
+    live.peers(&mut fake, &network(), local(), &Nicknames::default(), now)
+        .unwrap();
+    assert!(live.latency.contains_key(&ANN));
+
+    fake.neighbors = Some(Vec::new());
+    live.peers(&mut fake, &network(), local(), &Nicknames::default(), now)
+        .unwrap();
+    assert!(!live.latency.contains_key(&ANN));
 }
 
 #[test]

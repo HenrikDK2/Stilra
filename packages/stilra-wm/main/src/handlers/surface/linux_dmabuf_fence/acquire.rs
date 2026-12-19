@@ -160,14 +160,21 @@ impl State {
 
     /// Fenced commits (each holds a fence and a timer descriptor) queued by `index`'s client.
     pub(super) fn fenced_commits(&self, index: usize) -> usize {
-        let client = self.surfaces[index].obj.client().map(|client| client.id());
+        let Some(client) = self.surfaces[index].obj.client().map(|client| client.id()) else {
+            return 0;
+        };
 
-        // perf-ok: runs only for a GPU commit that waits on a pending fence.
+        // perf-ok: runs only for a commit that waits on a pending fence.
         self.surfaces
             .iter()
-            .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
+            .filter(|surface| {
+                surface
+                    .obj
+                    .client()
+                    .is_some_and(|candidate| candidate.id() == client)
+            })
             .flat_map(|surface| surface.dma.queue.iter())
-            .filter(|commit| commit.fence_timeout.is_some())
+            .filter(|commit| commit.fence.is_some())
             .count()
     }
 }

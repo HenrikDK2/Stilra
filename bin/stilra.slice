@@ -1,0 +1,5 @@
+[Unit]
+Description=Stilra agent work, capped at 80% of 16 cores
+
+[Slice]
+CPUQuota=1280%

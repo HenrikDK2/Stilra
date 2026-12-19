@@ -1,0 +1,16 @@
+#!/bin/sh
+# kit TOOL ARGS...: run a kit tool under bin/run (so under the CPU cap when available) and print its report.
+# bin/run shows only one line for a command that succeeds, so kit writes its report to a
+# file instead; when there is none (kit did not start), bin/run's output is shown.
+# Tools: bin/mutate, bin/load, bin/slowest, bin/profile, bin/diff.
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+report=$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX") || exit 1
+trap 'rm -f "$report"' EXIT
+shown=$(KIT_REPORT=$report "$here/run" "$here/../tools/devtools/dev-env" kit "$@")
+code=$?
+if [ -s "$report" ]; then
+    cat "$report"
+else
+    printf '%s\n' "$shown"
+fi
+exit "$code"

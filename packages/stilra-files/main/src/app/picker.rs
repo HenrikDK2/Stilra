@@ -122,10 +122,11 @@ impl Picker {
     }
 
     fn accepts(&self, path: &Path) -> bool {
+        let name = path.file_name().map(|name| name.to_string_lossy());
         let mime = self
             .mime
             .as_ref()
-            .and_then(|globs| globs.lookup(path.file_name()?.to_str()?));
+            .and_then(|globs| globs.lookup(name.as_deref()?));
         match self.filter.checked_sub(1) {
             Some(index) => self.request.types[index].accepts(path, mime),
             None => {

@@ -51,10 +51,9 @@ impl Network {
         };
 
         if all != self.watched.installed_all {
-            self.watched.installed_all = all;
-
             if all {
                 bus.add_match(&rule(None))?;
+                self.watched.installed_all = true;
                 let points: Vec<_> = self
                     .mirror
                     .objects()
@@ -67,20 +66,21 @@ impl Network {
                 }
             } else {
                 bus.remove_match(&rule(None))?;
+                self.watched.installed_all = false;
             }
         }
 
         if wanted != self.watched.installed_active {
-            if let Some(old) = self.watched.installed_active.take() {
-                bus.remove_match(&rule(Some(&old)))?;
+            if let Some(old) = self.watched.installed_active.as_deref() {
+                bus.remove_match(&rule(Some(old)))?;
+                self.watched.installed_active = None;
             }
 
             if let Some(path) = &wanted {
                 bus.add_match(&rule(Some(path)))?;
+                self.watched.installed_active = Some(path.clone());
                 self.request(bus, Pending::Properties(path.clone(), AP.into()))?;
             }
-
-            self.watched.installed_active = wanted;
         }
 
         Ok(())

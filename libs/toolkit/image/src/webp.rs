@@ -5,6 +5,10 @@ use image_webp::WebPDecoder;
 use std::io::Cursor;
 
 const INVALID: Error = "invalid WebP bitstream";
+/// Decoded bytes always allowed, whatever the compressed length.
+const FREE_DECODED_BYTES: usize = 1 << 20;
+/// Upper bound on WebP expansion from compressed file bytes to raw RGB/RGBA bytes.
+const MAX_WEBP_EXPANSION: usize = 1024;
 
 pub(crate) fn matches(bytes: &[u8]) -> bool {
     bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
@@ -13,6 +17,7 @@ pub(crate) fn matches(bytes: &[u8]) -> bool {
 pub(crate) struct Frame<'a> {
     decoder: WebPDecoder<Cursor<&'a [u8]>>,
     orientation: u8,
+    bytes_len: usize,
     pub(crate) size: (usize, usize),
 }
 
@@ -38,6 +43,7 @@ impl<'a> Frame<'a> {
         Ok(Self {
             decoder,
             orientation,
+            bytes_len: bytes.len(),
             size,
         })
     }
@@ -52,7 +58,11 @@ impl<'a> Frame<'a> {
 
     pub(crate) fn decode(mut self) -> Result<Image, Error> {
         let alpha = self.decoder.has_alpha();
-        let mut raw = vec![0; self.decoder.output_buffer_size().ok_or(INVALID)?];
+        let raw_len = self.decoder.output_buffer_size().ok_or(INVALID)?;
+        if raw_len > FREE_DECODED_BYTES && raw_len / MAX_WEBP_EXPANSION > self.bytes_len {
+            return Err("WebP image larger than its data allows");
+        }
+        let mut raw = vec![0; raw_len];
         self.decoder.read_image(&mut raw).map_err(|_| INVALID)?;
 
         Ok(if alpha {

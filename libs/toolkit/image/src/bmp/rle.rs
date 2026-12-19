@@ -8,9 +8,27 @@ fn take<'a>(input: &mut &'a [u8], count: usize) -> Result<&'a [u8], Error> {
     Ok(head)
 }
 
+/// Decoded pixels always allowed, whatever the compressed length.
+const FREE_RLE_PIXELS: usize = 1 << 20;
+/// Each 2-byte BMP RLE run encodes at most 255 pixels (<= 128 pixels/byte).
+const MAX_RLE_EXPANSION: usize = 128;
+
 impl Dib {
     pub(super) fn decode_rle(&self, mut data: &[u8]) -> Result<Vec<u32>, Error> {
-        let mut pixels = vec![self.palette[0]; self.width * self.height];
+        if data.len() < 2 {
+            return Err("truncated BMP RLE");
+        }
+
+        let count = self
+            .width
+            .checked_mul(self.height)
+            .ok_or("unsupported image dimensions")?;
+
+        if count > FREE_RLE_PIXELS && count / MAX_RLE_EXPANSION > data.len() {
+            return Err("BMP RLE image larger than its data allows");
+        }
+
+        let mut pixels = vec![self.palette[0]; count];
         let four_bit = self.compression == RLE4;
         let mut x = 0;
         let mut y = 0;

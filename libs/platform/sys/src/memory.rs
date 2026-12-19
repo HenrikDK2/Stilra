@@ -269,9 +269,10 @@ mod scatter;
 
 pub use heap::tune_heap;
 pub use mapping::file_system;
+pub(crate) use mapping::size_sealed;
 pub use mapping::{Mapping, mappable_pool_file, take_pool_read};
 use mapping::{map_shared, rectangle_span};
-pub use pixels::{PixelLease, PixelMemory, PixelPin, orphaned_pixel_bytes};
+pub use pixels::{PixelLease, PixelMemory, PixelPin, PixelRead, orphaned_pixel_bytes};
 
 /// View initialized packed pixel words in native byte order.
 #[cfg(target_endian = "little")]

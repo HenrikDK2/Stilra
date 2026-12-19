@@ -1,8 +1,11 @@
 use crate::local::LocalTime;
 use crate::tz_rule::Rule;
 use std::{
-    env, fs, io,
-    path::{Path, PathBuf},
+    env,
+    fs::OpenOptions,
+    io::{self, Read},
+    os::unix::fs::OpenOptionsExt,
+    path::{Component, Path, PathBuf},
 };
 
 /// A parsed time zone: UTC offset history plus a rule for later years.
@@ -18,7 +21,7 @@ use std::{
 /// let system = TimeZone::load().unwrap_or_else(|_| TimeZone::utc());
 /// let _ = system.local_time(0);
 /// ```
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TimeZone {
     /// Sorted `(unix_seconds, utc_offset_seconds)` pairs.
     transitions: Vec<(i64, i32)>,
@@ -119,19 +122,20 @@ impl TimeZone {
     }
 
     pub fn path() -> PathBuf {
+        Self::resolve_path().unwrap_or_else(|_| "/etc/localtime".into())
+    }
+
+    fn resolve_path() -> io::Result<PathBuf> {
         let Ok(zone) = env::var("TZ") else {
-            return "/etc/localtime".into();
+            return Ok("/etc/localtime".into());
         };
 
-        let zone = zone.trim_start_matches(':');
         let dir = env::var_os("TZDIR").unwrap_or_else(|| "/usr/share/zoneinfo".into());
-        let zone_file = if zone.is_empty() { "UTC" } else { zone };
-
-        Path::new(&dir).join(zone_file)
+        resolve_zone(Path::new(&dir), &zone)
     }
 
     pub fn load() -> io::Result<Self> {
-        Self::parse(&fs::read(Self::path())?)
+        Self::parse(&read_bounded(&Self::resolve_path()?)?)
     }
 
     /// Parse the 64-bit data block and POSIX footer of a TZif v2+ file.
@@ -207,5 +211,108 @@ impl TimeZone {
         let second = i64::from(self.local_time(unix_seconds).second);
 
         unix_seconds.saturating_add(SECONDS_PER_MINUTE - second)
+    }
+}
+
+const MAX_TZIF_BYTES: u64 = 256 * 1024;
+const O_NONBLOCK: i32 = 0o4000;
+const O_NOCTTY: i32 = 0o400;
+
+fn resolve_zone(dir: &Path, zone: &str) -> io::Result<PathBuf> {
+    let zone = zone.trim_start_matches(':');
+    if zone.is_empty() {
+        return Ok(dir.join("UTC"));
+    }
+
+    let relative = Path::new(zone);
+    let mut has_component = false;
+    for component in relative.components() {
+        match component {
+            Component::Normal(_) => has_component = true,
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid time zone name",
+                ));
+            }
+        }
+    }
+
+    if !has_component {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid time zone name",
+        ));
+    }
+
+    Ok(dir.join(relative))
+}
+
+fn read_bounded(path: &Path) -> io::Result<Vec<u8>> {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK | O_NOCTTY)
+        .open(path)?;
+    let meta = file.metadata()?;
+
+    if !meta.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "time zone path is not a regular file",
+        ));
+    }
+
+    if meta.len() > MAX_TZIF_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "time zone file too large",
+        ));
+    }
+
+    let mut bytes = Vec::new();
+    file.take(MAX_TZIF_BYTES + 1).read_to_end(&mut bytes)?;
+
+    if bytes.len() as u64 > MAX_TZIF_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "time zone file too large",
+        ));
+    }
+
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_zone_rejects_traversal_and_absolute_paths() {
+        let dir = Path::new("/usr/share/zoneinfo");
+        assert!(resolve_zone(dir, "../etc/passwd").is_err());
+        assert!(resolve_zone(dir, "Europe/../../etc/passwd").is_err());
+        assert!(resolve_zone(dir, "/etc/passwd").is_err());
+        assert!(resolve_zone(dir, ":/dev/zero").is_err());
+        assert!(resolve_zone(dir, "./UTC").is_err());
+        assert_eq!(resolve_zone(dir, "").unwrap(), dir.join("UTC"));
+        assert_eq!(
+            resolve_zone(dir, ":Europe/Copenhagen").unwrap(),
+            dir.join("Europe/Copenhagen")
+        );
+    }
+
+    #[test]
+    fn read_bounded_rejects_non_regular_and_oversized_files() {
+        assert_eq!(
+            read_bounded(Path::new("/dev/zero")).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+        let path = std::env::temp_dir().join(format!("stilra-tz-big-{}.bin", std::process::id()));
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(MAX_TZIF_BYTES + 1).unwrap();
+        drop(file);
+        let err = read_bounded(&path).unwrap_err();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
     }
 }

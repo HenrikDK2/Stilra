@@ -52,7 +52,7 @@ pub fn load(path: &Path) -> Option<Vec<(String, Grant)>> {
         return Some(Vec::new());
     }
 
-    let mut lines = text.lines();
+    let mut lines = text.strip_suffix('\n').unwrap_or(&text).split('\n');
 
     if lines.next() != Some(HEADER) {
         stilra_log::warn!("app", "wm-portal: {} has an unknown header", path.display());
@@ -125,6 +125,7 @@ pub(crate) fn escape(field: &str) -> String {
         match character {
             '\t' => escaped.push_str("\\t"),
             '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
             '\\' => escaped.push_str("\\\\"),
             other => escaped.push(other),
         }
@@ -147,10 +148,26 @@ pub(crate) fn unescape(field: &str) -> Option<String> {
         match characters.next()? {
             't' => text.push('\t'),
             'n' => text.push('\n'),
+            'r' => text.push('\r'),
             '\\' => text.push('\\'),
             _ => return None,
         }
     }
 
     Some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escape_and_unescape_preserve_carriage_returns_and_newlines() {
+        let raw = "app\rwith\r\ncr\tand\\slash\r";
+        let escaped = escape(raw);
+        assert!(!escaped.contains(['\r', '\n', '\t']));
+        assert_eq!(unescape(&escaped).as_deref(), Some(raw));
+        assert!(unescape("bad\\x").is_none());
+        assert!(unescape("trailing\\").is_none());
+    }
 }

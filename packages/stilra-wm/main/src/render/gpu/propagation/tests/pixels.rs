@@ -66,7 +66,7 @@ fn render_frame(
             )
             .unwrap();
         for surface in effects::scene(state).ordered() {
-            scene::draw(state, &mut paint, surface, bounds, &backdrops, true).unwrap();
+            scene::draw(state, &mut paint, surface, bounds, Some(&backdrops), true).unwrap();
         }
     } else {
         scene::paint(state, &mut paint, &backdrops).unwrap();

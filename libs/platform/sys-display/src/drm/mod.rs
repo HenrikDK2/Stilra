@@ -8,7 +8,7 @@ use std::{
     sync::Arc,
 };
 
-use stilra_sys::syscall::{O_NONBLOCK, check, io_none, io_read_write, io_write, ioctl};
+use stilra_sys::syscall::{O_NONBLOCK, io_none, io_read_write, io_write, ioctl};
 
 /// drm/drm.h `DRM_IOCTL_BASE`: the ioctl type byte of every DRM request.
 const DRM_IOCTL_BASE: u8 = b'd';
@@ -196,8 +196,7 @@ impl Card {
         // request with the UAPI struct it encodes, and `payload` is a live exclusive borrow
         // of it. Pointers nested in the struct refer to live buffers of the lengths set
         // next to them, which outlive this call.
-        let result = unsafe { ioctl(self.file.as_raw_fd(), request, payload as *mut T) };
-        check(result)?;
+        crate::retry_eintr(|| unsafe { ioctl(self.file.as_raw_fd(), request, payload as *mut T) })?;
 
         Ok(())
     }

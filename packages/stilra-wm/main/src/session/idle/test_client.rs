@@ -109,6 +109,21 @@ impl Pair {
         }
     }
 
+    pub fn watch_expect_error(&mut self, peer: usize, timeout: u32) -> bool {
+        self.next_watch += 1;
+        let token = self.next_watch;
+        let client = self.peers[peer].as_ref().unwrap();
+        let queue = client.queue.handle();
+        let manager = client.bind::<ExtIdleNotifierV1>(2);
+        let seat = client.bind::<WlSeat>(1);
+        let _object = manager.get_idle_notification(timeout, &seat, &queue, token);
+        client.queue.flush().unwrap();
+        self.display.dispatch_clients(&mut self.state).unwrap();
+        self.state.cleanup();
+        self.state.flush_client_events(&mut self.display).unwrap();
+        self.peers[peer].as_mut().unwrap().try_dispatch().is_err()
+    }
+
     pub fn events(&self, watch: &Watch) -> Vec<Event> {
         self.peers[watch.peer]
             .as_ref()

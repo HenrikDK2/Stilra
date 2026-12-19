@@ -69,7 +69,11 @@ impl InputMethod {
 
         if let Some(input) = input.filter(|input| input.object.is_alive()) {
             let object = &input.object;
-            let (begin, end) = pending.preedit_cursor;
+            let (begin, end) = clamp_preedit_cursor(
+                &pending.preedit,
+                pending.preedit_cursor.0,
+                pending.preedit_cursor.1,
+            );
             let preedit = (!pending.preedit.is_empty()).then(|| pending.preedit.clone());
             let commit = (!pending.commit.is_empty()).then(|| pending.commit.clone());
             object.preedit_string(preedit, begin, end);

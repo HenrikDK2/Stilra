@@ -62,6 +62,45 @@ impl Selection {
         Ok(())
     }
 
+    /// Cancels in-flight transfers that are no longer permitted (all transfers
+    /// while locked, and native->X11 receives whenever X11 clipboard access is
+    /// disallowed), sending a refusal `SelectionNotify` for each cancelled receive.
+    pub fn prune_disallowed(
+        &mut self,
+        conn: &mut Connection,
+        poll: &Poll,
+        allowed_receive: bool,
+        locked: bool,
+    ) -> io::Result<()> {
+        if !locked && allowed_receive {
+            return Ok(());
+        }
+        let mut refused = Vec::new();
+        self.transfers.retain(|_, (_, transfer)| {
+            let keep = !locked && !matches!(transfer, Transfer::Receive { .. });
+            if !keep {
+                if let Transfer::Receive { request, .. } = transfer {
+                    refused.push(*request);
+                }
+                let _ = poll.unwatch(transfer.as_fd());
+            }
+            keep
+        });
+        for request in refused {
+            if let Event::SelectionRequest {
+                requestor,
+                selection,
+                target,
+                time,
+                ..
+            } = request
+            {
+                conn.selection_notify(requestor, selection, target, 0, time)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Removes watches before their descriptors close, even if a peer kept a duplicate.
     pub fn clear(&mut self, poll: &Poll) {
         for (_, (_, transfer)) in self.transfers.drain() {
@@ -77,6 +116,10 @@ impl Selection {
     }
 
     pub fn writes(&mut self, host: &mut impl XwmHost, poll: &Poll) {
+        if host.locked() {
+            let _ = host.clipboard_writes();
+            return;
+        }
         for (mut file, text) in host.clipboard_writes() {
             if self.count(false) >= MAX_PER_DIRECTION
                 || stilra_sys::inherit::nonblocking(&file).is_err()
@@ -174,10 +217,22 @@ impl Selection {
         Ok(())
     }
 
-    pub fn service(&mut self, conn: &mut Connection, poll: &Poll, token: u64) -> io::Result<()> {
+    pub fn service(
+        &mut self,
+        conn: &mut Connection,
+        poll: &Poll,
+        token: u64,
+        allowed_receive: bool,
+        locked: bool,
+    ) -> io::Result<()> {
         let Some((started, mut transfer)) = self.transfers.remove(&token) else {
             return Ok(());
         };
+
+        if locked || (matches!(transfer, Transfer::Receive { .. }) && !allowed_receive) {
+            let _ = poll.unwatch(transfer.as_fd());
+            return transfer.refuse_request(conn);
+        }
 
         match transfer.service(conn) {
             Ok(true) => {

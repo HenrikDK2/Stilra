@@ -182,6 +182,10 @@ impl State {
     }
 
     pub fn headless_compose(&mut self, poll: &Poll) -> Result<()> {
+        self.headless_compose_inner(poll, true)
+    }
+
+    pub(super) fn headless_compose_inner(&mut self, poll: &Poll, retry: bool) -> Result<()> {
         self.note_headless_cursor();
 
         let Some(pending) = self
@@ -215,7 +219,7 @@ impl State {
         gpu.imports.begin_compose(&mut self.trace);
 
         if gpu.imports.lost {
-            return self.gpu_lost_compose(gpu, lost::import_error(), poll);
+            return self.gpu_lost_compose(gpu, lost::import_error(), poll, retry);
         }
 
         if compose_now {
@@ -246,7 +250,7 @@ impl State {
                 let (fd, refiltered) = match gpu.resize_headless(self).and_then(|()| gpu.draw(self))
                 {
                     Ok(frame) => frame,
-                    Err(cause) => return self.gpu_lost_compose(gpu, cause, poll),
+                    Err(cause) => return self.gpu_lost_compose(gpu, cause, poll, retry),
                 };
                 sim::record();
 
@@ -255,9 +259,12 @@ impl State {
                         .push(Event::Number("gpu-blur", refiltered as u64));
                 }
 
+                gpu = watch_or_restore(&mut self.render.gpu, gpu, || {
+                    poll.watch(fd.as_fd(), COMPLETE)
+                })?;
+
                 self.gpu_scanned_out_fake(fd.as_fd(), client);
                 self.audit_images(&mut gpu.core.canvas);
-                poll.watch(fd.as_fd(), COMPLETE)?;
 
                 if !self.fake_kms_clock {
                     callbacks::submit(self);
@@ -281,6 +288,20 @@ impl State {
         self.render.gpu = Some(gpu);
 
         Ok(())
+    }
+}
+
+pub(super) fn watch_or_restore<T>(
+    slot: &mut Option<T>,
+    gpu: T,
+    watch: impl FnOnce() -> Result<()>,
+) -> Result<T> {
+    match watch() {
+        Ok(()) => Ok(gpu),
+        Err(err) => {
+            *slot = Some(gpu);
+            Err(err)
+        }
     }
 }
 

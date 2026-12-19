@@ -8,7 +8,7 @@ use crate::Error;
 use crate::lexer::TokenKind;
 
 /// How an interpret's modifiers must relate to a key's modifier map.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Predicate {
     NoneOf,
     AnyOfOrNone,

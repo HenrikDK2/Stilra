@@ -168,3 +168,81 @@ fn ordinary_wayland_text_remains_available_to_x() {
         Some("text/plain".to_owned())
     );
 }
+
+#[stilra_unit::test]
+fn x_text_pending_writes_are_capped() {
+    use super::super::data_control::MAX_PENDING_WRITES;
+    use std::os::fd::OwnedFd;
+
+    let owner = Owner::XText(Arc::from(TEXT));
+    let mut writes = Vec::new();
+    for _ in 0..(MAX_PENDING_WRITES + 16) {
+        let (write_end, _read_end) = UnixStream::pair().unwrap();
+        owner.send("text/plain", OwnedFd::from(write_end), &mut writes);
+    }
+    assert_eq!(writes.len(), MAX_PENDING_WRITES);
+}
+
+#[stilra_unit::test]
+fn data_control_receive_rejects_stale_and_locked_clipboard_and_primary_offers() {
+    use super::super::data_control::ControlOffer;
+    use std::os::fd::OwnedFd;
+
+    let mut case = ClipboardCase::new(&["text/plain"]);
+    let clip_gen = case.state.clipboard.control_generation;
+    let clip_offer = ControlOffer {
+        owner: Owner::XText(Arc::from(TEXT)),
+        generation: clip_gen,
+        primary: false,
+    };
+
+    // Locked session rejects Receive even on current generation.
+    case.state.session_lock.set_locked(true);
+    let (w, _r) = UnixStream::pair().unwrap();
+    clip_offer.receive(&mut case.state, "text/plain", OwnedFd::from(w));
+    assert!(case.state.clipboard.writes.is_empty());
+    case.state.session_lock.set_locked(false);
+
+    // Stale clipboard generation rejects Receive after announce_controls bumps it.
+    case.state.announce_controls();
+    let (w, _r) = UnixStream::pair().unwrap();
+    clip_offer.receive(&mut case.state, "text/plain", OwnedFd::from(w));
+    assert!(case.state.clipboard.writes.is_empty());
+
+    // Current clipboard generation succeeds when unlocked.
+    let fresh_clip = ControlOffer {
+        owner: Owner::XText(Arc::from(TEXT)),
+        generation: case.state.clipboard.control_generation,
+        primary: false,
+    };
+    let (w, _r) = UnixStream::pair().unwrap();
+    fresh_clip.receive(&mut case.state, "text/plain", OwnedFd::from(w));
+    assert_eq!(case.state.clipboard.writes.len(), 1);
+    case.state.clipboard.writes.clear();
+
+    // Primary lane: stale primary generation and locked state both reject Receive.
+    let stale_primary = ControlOffer {
+        owner: Owner::XText(Arc::from(TEXT)),
+        generation: case.state.clipboard.primary.control_generation,
+        primary: true,
+    };
+    case.state.clipboard.primary.control_generation = case
+        .state
+        .clipboard
+        .primary
+        .control_generation
+        .wrapping_add(1);
+    let (w, _r) = UnixStream::pair().unwrap();
+    stale_primary.receive(&mut case.state, "text/plain", OwnedFd::from(w));
+    assert!(case.state.clipboard.writes.is_empty());
+
+    let fresh_primary = ControlOffer {
+        owner: Owner::XText(Arc::from(TEXT)),
+        generation: case.state.clipboard.primary.control_generation,
+        primary: true,
+    };
+    case.state.session_lock.set_locked(true);
+    let (w, _r) = UnixStream::pair().unwrap();
+    fresh_primary.receive(&mut case.state, "text/plain", OwnedFd::from(w));
+    assert!(case.state.clipboard.writes.is_empty());
+}

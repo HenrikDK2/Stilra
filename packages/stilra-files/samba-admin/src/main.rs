@@ -60,9 +60,7 @@ fn run() -> Result<(), Error> {
     }
     let _lock = state::lock()?;
     match operation.as_str() {
-        "change" => state::apply(uid, &Change::parse(&login, rest)?).map(|()| {
-            let _ = publish();
-        }),
+        "change" => state::apply(uid, &Change::parse(&login, rest)?).and_then(|()| publish()),
         "retry" if rest.is_empty() => reconcile::retry(uid),
         // Only systemd runs these, as root without pkexec (handled above).
         "reconcile" | "publish" => Err(Error::Denied),

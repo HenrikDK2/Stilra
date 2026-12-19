@@ -47,8 +47,8 @@ pub(super) struct List {
     pub hovered: Option<usize>,
     pub anchor: Option<usize>,
     pub click: Option<(usize, EntryId, ItemClick)>,
-    /// Folder sizes that just arrived and the monotonic time they started fading in.
-    pub size_fades: Vec<(EntryId, u64)>,
+    /// Visible sizes that just arrived and the monotonic time they started fading in.
+    pub size_fades: std::collections::HashMap<EntryId, u64>,
     pub expansion: Expansion,
     /// Resolved file types, kept across folders.
     pub types: FileTypes,
@@ -121,8 +121,7 @@ impl List {
     }
 
     fn size_color(&self, id: EntryId, now: Option<u64>, color: Rgba) -> Rgba {
-        let started = self.size_fades.iter().find(|fade| fade.0 == id);
-        let Some((&(_, start), now)) = started.zip(now) else {
+        let Some((start, now)) = self.size_fades.get(&id).copied().zip(now) else {
             return color;
         };
 
@@ -137,7 +136,7 @@ impl List {
     /// Drops finished fades and reports whether any still need frames.
     pub fn advance_size_fades(&mut self, now: u64) -> bool {
         self.size_fades
-            .retain(|&(_, start)| now.saturating_sub(start) < SIZE_FADE_NS);
+            .retain(|_, start| now.saturating_sub(*start) < SIZE_FADE_NS);
         !self.size_fades.is_empty()
     }
 

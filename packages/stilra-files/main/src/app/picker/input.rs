@@ -109,15 +109,44 @@ impl App {
         };
 
         let mut paths = match picker.mode() {
-            Mode::Directory(_) => vec![self.current().to_owned()],
-            Mode::Single if activated.is_some() => activated.into_iter().collect(),
-            _ => self.selected_paths(),
+            Mode::Directory(_) => Some(self.current().to_owned())
+                .filter(|p| p.is_dir())
+                .into_iter()
+                .collect(),
+            Mode::Single if activated.is_some() => activated
+                .into_iter()
+                .filter(|p| picker.accepts(p) && p.is_file())
+                .collect(),
+            _ if self.input.sidebar_focused => Vec::new(),
+            mode => {
+                let entries = &self.list.entries;
+                let dirs = mode.directories_only();
+                entries
+                    .visible()
+                    .iter()
+                    .copied()
+                    .filter(|&id| entries.selected(id))
+                    .filter_map(|id| {
+                        let (kind, name) = (entries.kind(id)?, entries.name(id)?);
+                        if !dirs && !picker.accepts(Path::new(name)) {
+                            return None;
+                        }
+                        match (dirs, kind) {
+                            (true, Kind::Directory) | (false, Kind::File) => {
+                                Some(self.current().join(name))
+                            }
+                            (true, Kind::Link) => {
+                                Some(self.current().join(name)).filter(|p| p.is_dir())
+                            }
+                            (false, Kind::Link) => {
+                                Some(self.current().join(name)).filter(|p| p.is_file())
+                            }
+                            _ => None,
+                        }
+                    })
+                    .collect()
+            }
         };
-
-        paths.retain(|path| match picker.mode() {
-            Mode::Directory(_) | Mode::Directories => path.is_dir(),
-            _ => picker.accepts(path) && path.is_file(),
-        });
 
         if picker.mode() == Mode::Single {
             paths.truncate(1);

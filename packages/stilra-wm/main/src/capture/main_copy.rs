@@ -25,21 +25,34 @@ pub(super) fn copy_here(
     let target = &session.slots[index].target;
     let start = stilra_sys::time::monotonic_ns();
 
-    let copy_rects = if delivery.masked { &[] } else { damage.rects() };
-    let copied = copy::run_then(delivery.source, copy_rects, target, |target| {
-        if delivery.masked {
-            return super::overlay::black(target, damage.rects());
+    let copied = match delivery.overlay {
+        _ if delivery.masked => copy::run_then(delivery.source, &[], target, |target| {
+            super::overlay::black(target, damage.rects())
+        }),
+        Some(overlay) => {
+            copy::run_redacted(delivery.source, damage.rects(), overlay, target, |target| {
+                match &job.draw {
+                    // Blend over the already-redacted target, never the unredacted source frame.
+                    Some(draw) => super::stream_cursor::draw_in_slot(
+                        target,
+                        session.slots[index].crop,
+                        damage,
+                        draw,
+                    ),
+                    None => Ok(()),
+                }
+            })
         }
-
-        if let Some(overlay) = delivery.overlay {
-            overlay.apply(target, damage.rects())?;
-        }
-
-        match &job.draw {
-            Some(draw) => cursor::draw(delivery.source, target, draw),
-            None => Ok(()),
-        }
-    });
+        None => copy::run_then(
+            delivery.source,
+            damage.rects(),
+            target,
+            |target| match &job.draw {
+                Some(draw) => cursor::draw(delivery.source, target, draw),
+                None => Ok(()),
+            },
+        ),
+    };
 
     if copied.is_err() {
         fail(session, FailureReason::Unknown);
@@ -80,16 +93,22 @@ pub(super) fn copy_here(
 }
 
 pub(super) fn trace_format(session: &mut Session, index: usize, bounds: Rect, trace: &mut Trace) {
-    let kind = session.slots[index].target.kind();
+    let slot = &session.slots[index];
+    let kind = slot.target.kind();
+    let fourcc = if slot.hdr {
+        *b"XR30"
+    } else {
+        session.content.fourcc()
+    };
 
-    if session.format.replace(kind) == Some(kind) {
+    if session.format.replace((kind, fourcc)) == Some((kind, fourcc)) {
         return;
     }
 
     trace.push(Event::Capture(CaptureEvent::Format {
         id: session.id,
         kind,
-        fourcc: session.content.fourcc(),
+        fourcc,
         width: bounds.w,
         height: bounds.h,
     }));

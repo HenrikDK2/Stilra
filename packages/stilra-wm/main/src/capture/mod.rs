@@ -4,7 +4,7 @@
 //! `handlers/capture/image_capture_source.rs` and `handlers/capture/image_copy_capture.rs`.
 
 mod cursor;
-mod exclude;
+pub(crate) mod exclude;
 mod flush;
 mod handoff;
 mod hdr;
@@ -16,6 +16,7 @@ mod main_copy;
 mod pace;
 pub(crate) mod policy;
 mod session;
+mod slot_covered;
 mod slot_write;
 pub(crate) mod source;
 pub(crate) mod stream;

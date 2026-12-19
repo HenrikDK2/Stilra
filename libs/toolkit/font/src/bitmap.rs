@@ -83,10 +83,55 @@ impl Face<'_> {
             });
         }
 
+        if !bounds.min_x.is_finite()
+            || !bounds.min_y.is_finite()
+            || !bounds.max_x.is_finite()
+            || !bounds.max_y.is_finite()
+        {
+            return None;
+        }
+
         let left = bounds.min_x.floor();
         let top = bounds.min_y.floor();
-        let width = (bounds.max_x.ceil() - left) as usize;
-        let height = (bounds.max_y.ceil() - top) as usize;
+        let raw_width = bounds.max_x.ceil() - left;
+        let raw_height = bounds.max_y.ceil() - top;
+
+        if !raw_width.is_finite()
+            || !raw_height.is_finite()
+            || raw_width < 0.
+            || raw_height < 0.
+            || left < i32::MIN as f32
+            || left > i32::MAX as f32
+            || top < i32::MIN as f32
+            || top > i32::MAX as f32
+        {
+            return None;
+        }
+
+        if raw_width == 0. || raw_height == 0. {
+            return Some(Bitmap {
+                mask: Mask::default(),
+                color: None,
+                left: 0,
+                top: 0,
+            });
+        }
+
+        if raw_width > MAX_MASK_PIXELS as f32 || raw_height > MAX_MASK_PIXELS as f32 {
+            return None;
+        }
+
+        let width = raw_width as usize;
+        let height = raw_height as usize;
+
+        if width == 0 || height == 0 {
+            return Some(Bitmap {
+                mask: Mask::default(),
+                color: None,
+                left: 0,
+                top: 0,
+            });
+        }
 
         if width.checked_mul(height)? > MAX_MASK_PIXELS {
             return None;

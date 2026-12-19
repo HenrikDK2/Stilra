@@ -77,6 +77,10 @@ impl Dispatch<WlrHandle, Key> for State {
             return;
         }
 
+        if state.session_lock.locked() {
+            return;
+        }
+
         let Some(surface) = state
             .surfaces
             .iter()
@@ -123,6 +127,10 @@ impl Dispatch<WlrHandle, Key> for State {
 impl State {
     /// Show and focus toplevel `id`, switching to its workspace.
     pub(crate) fn activate_toplevel(&mut self, id: u32) {
+        if self.session_lock.locked() {
+            return;
+        }
+
         let Some(surface) = self.surfaces.iter().find(|surface| surface.id == id) else {
             return;
         };

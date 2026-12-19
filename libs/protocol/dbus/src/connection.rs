@@ -35,9 +35,14 @@ const SERVER_GUID_LENGTH: usize = 32;
 const MAX_SASL_LINE: usize = 8192;
 
 const READ_CHUNK_SIZE: usize = 8192;
+const MAX_POLL_MESSAGES: usize = 1024;
+const MAX_POLL_BYTES: usize = 4 * 1024 * 1024;
 
 /// The Hello call is always the first message, so it carries this serial.
 const FIRST_SERIAL: u32 = 1;
+
+#[cfg(test)]
+mod tests;
 
 pub(crate) fn session_address() -> Result<String> {
     std::env::var(SESSION_BUS_VARIABLE).map_err(io::Error::other)
@@ -301,14 +306,34 @@ impl Connection {
         Ok(messages)
     }
 
+    #[cfg(test)]
+    pub(crate) fn for_test(socket: UnixStream) -> Self {
+        Self {
+            socket,
+            authentication: Authentication::Complete,
+            input: Vec::new(),
+            output: VecDeque::new(),
+            sensitive: false,
+            negotiate_fds: false,
+            fd_enabled: false,
+            undecodable: 0,
+            input_fds: Vec::new(),
+            offset: 0,
+            next_serial: FIRST_SERIAL,
+            pending: Pending::default(),
+        }
+    }
+
     fn read_available(&mut self, packed_bytes: bool, messages: &mut Vec<Message>) -> Result<()> {
         let mut chunk = [0; READ_CHUNK_SIZE];
+        let mut read_bytes = 0usize;
 
-        loop {
+        while messages.len() < MAX_POLL_MESSAGES && read_bytes < MAX_POLL_BYTES {
             match self.read_chunk(&mut chunk) {
                 Ok(0) if !messages.is_empty() && self.input.is_empty() => break,
                 Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
                 Ok(received) => {
+                    read_bytes = read_bytes.saturating_add(received);
                     if self.sensitive {
                         sensitive::append(&mut self.input, &chunk[..received]);
                         erase(&mut chunk[..received]);

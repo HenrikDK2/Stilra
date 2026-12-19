@@ -13,6 +13,10 @@ fn fractional_rounding_keeps_touching_negative_edges_aligned() {
 #[test]
 fn scales_clamp_and_pixel_conversion_saturates() {
     assert_eq!(Scale::from_units(0), Scale::ONE);
+    let tiny = Scale::from_units(1);
+    assert_eq!(tiny.units(), 60);
+    assert_eq!(tiny.physical(1), 1);
+    assert_eq!(Scale::from_units(59).units(), 60);
     let largest = Scale::from_units(u32::MAX);
     assert_eq!(largest, Scale::from_integer(16));
     assert_eq!(largest, Scale::from_integer(i32::MAX));

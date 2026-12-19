@@ -1,14 +1,22 @@
 mod geometry;
 mod input;
 mod paint;
+mod passwords;
 #[cfg(test)]
 mod tests;
 
-use std::{ffi::OsStr, fs, path::PathBuf, sync::atomic::Ordering};
+use std::{
+    ffi::OsStr,
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
+use files_core::{Entries, Kind as EntryKind};
 use files_ops::{
-    compress::{ArchiveFormat, Compression, Level, PASSWORD_BYTES, free_name, valid_name},
+    compress::{ArchiveFormat, Compression, Level, PASSWORD_BYTES, free_name_among, valid_name},
     fileops::Kind,
+    lanes::Priority,
+    loader::Task,
 };
 
 use stilra_app::{
@@ -16,9 +24,12 @@ use stilra_app::{
     ui::{TextEdit, interact::Ease},
 };
 
-use stilra_sys::secret::SecretInput;
+use passwords::Passwords;
 
 use super::{super::list::bytes, Active, App, Operations};
+
+const MEASURE_TOKEN: u64 = u64::MAX - 17;
+static NEXT_MEASURE: AtomicU64 = AtomicU64::new(1);
 
 pub(super) fn archive_pill(active: &Active) -> String {
     let progress = &active.progress;
@@ -49,40 +60,6 @@ enum Focus {
     Create,
 }
 
-struct Passwords {
-    password: TextEdit<Credential>,
-    confirm: TextEdit<Credential>,
-}
-
-impl Passwords {
-    fn new() -> Self {
-        // Room for an entire extra UTF-8 character so overlong input becomes
-        // visibly invalid instead of silently accepting a truncated password.
-        let field = || Credential::field(PASSWORD_BYTES + 4);
-        Self {
-            password: field(),
-            confirm: field(),
-        }
-    }
-
-    fn error(&self) -> Option<&'static str> {
-        if self.password.value().len() > PASSWORD_BYTES
-            || self.confirm.value().len() > PASSWORD_BYTES
-        {
-            Some("Password exceeds 255 bytes")
-        } else if !self.confirm.is_empty() && self.password.value() != self.confirm.value() {
-            Some("Passwords do not match")
-        } else {
-            None
-        }
-    }
-
-    fn take(mut self) -> SecretInput {
-        self.password
-            .consume(|field| std::mem::replace(field.input(), SecretInput::new(0)))
-    }
-}
-
 pub(super) struct CompressEdit {
     sources: Vec<PathBuf>,
     parent: PathBuf,
@@ -103,6 +80,8 @@ pub(super) struct CompressEdit {
     ring: [Ease; 7],
     /// Eased selected fill of the suffix trigger while its list is open.
     open: Ease,
+    /// Identifies the in-flight background size measurement for this dialog.
+    measure_id: u64,
 }
 
 impl CompressEdit {
@@ -147,12 +126,18 @@ impl CompressEdit {
             })
     }
 
-    /// Re-check the destination for a name clash after the name, format or folder changed.
-    pub(super) fn refresh(&mut self) {
+    /// Re-check the destination for a name clash against the loaded folder entries.
+    pub(super) fn refresh(&mut self, entries: &Entries) {
+        if !self.name_valid() {
+            self.renamed = None;
+            return;
+        }
         let name = self.name.value();
         let wanted = format!("{name}.{}", self.format.suffix());
-        let free = free_name(&self.parent, name, self.format);
-        self.renamed = (self.name_valid() && free != wanted).then_some(free);
+        let free = free_name_among(name, self.format, |candidate| {
+            entries.find(OsStr::new(candidate)).is_some()
+        });
+        self.renamed = (free != wanted).then_some(free);
     }
 
     fn tab(&mut self, backward: bool) {
@@ -184,62 +169,39 @@ impl CompressEdit {
     }
 
     /// Move the highlighted format; the suffix follows at once so Esc keeps it.
-    fn step(&mut self, delta: isize) {
+    fn step(&mut self, delta: isize, entries: &Entries) {
         let all = ArchiveFormat::ALL;
         let index = all.iter().position(|&f| f == self.format).unwrap_or(0);
         self.format = all[(index as isize + delta).rem_euclid(all.len() as isize) as usize];
-        self.refresh();
+        self.refresh(entries);
     }
 
-    fn pick_format(&mut self, format: ArchiveFormat) {
+    fn pick_format(&mut self, format: ArchiveFormat, entries: &Entries) {
         self.format = format;
         self.focus = Focus::Format;
         self.menu = false;
-        self.refresh();
+        self.refresh(entries);
+    }
+
+    pub(super) fn apply_measured(&mut self, request: u64, size: Option<u64>) -> bool {
+        if self.measure_id != request {
+            return false;
+        }
+        self.summary.1 = size.map(|count| format!(" · {}", bytes(count)));
+        true
     }
 }
 
-/// Total size of regular files, or `None` when the tree is too large to measure inline.
-fn measure(sources: &[PathBuf]) -> Option<u64> {
-    let mut waiting = sources.to_vec();
-    let (mut total, mut seen) = (0u64, 0);
-
-    while let Some(path) = waiting.pop() {
-        seen += 1;
-
-        if seen > 5000 {
-            return None;
-        }
-
-        let metadata = path.symlink_metadata().ok()?;
-
-        if metadata.is_dir() {
-            for child in fs::read_dir(&path).ok()? {
-                waiting.push(child.ok()?.path());
-            }
-        } else if metadata.is_file() {
-            total += metadata.len();
-        }
-    }
-
-    Some(total)
-}
-
-/// "name · 6 B" for one item, "3 items · 12 KB" for a selection.
-fn summary(sources: &[PathBuf]) -> (String, Option<String>) {
-    let what = match sources {
+/// "name" for one item, "3 items" for a selection; size arrives off the UI thread.
+fn summary_label(sources: &[PathBuf]) -> String {
+    match sources {
         [only] => only
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned(),
         _ => format!("{} items", sources.len()),
-    };
-
-    (
-        what,
-        measure(sources).map(|size| format!(" · {}", bytes(size))),
-    )
+    }
 }
 
 impl Operations {
@@ -283,14 +245,19 @@ impl App {
 
         let parent = self.current().to_owned();
 
-        let template = if sources.len() == 1 {
-            &sources[0]
+        let (template, is_file) = if sources.len() == 1 {
+            let is_file = sources[0]
+                .file_name()
+                .and_then(|name| self.list.entries.find(name))
+                .and_then(|id| self.list.entries.kind(id))
+                == Some(EntryKind::File);
+            (&sources[0], is_file)
         } else {
-            &parent
+            (&parent, false)
         };
 
         // The archive suffix replaces a file's own extension; folders keep their full name.
-        let stem = if template.is_file() {
+        let stem = if is_file {
             template.file_stem()
         } else {
             template.file_name()
@@ -300,8 +267,18 @@ impl App {
             .to_string_lossy()
             .into_owned();
         let end = name.len();
+        let measure_id = NEXT_MEASURE.fetch_add(1, Ordering::Relaxed);
+        let device = self.mounts.device(&parent);
+        self.lanes.cancel(MEASURE_TOKEN);
+        self.lanes.load(
+            MEASURE_TOKEN,
+            device,
+            Priority::Visible,
+            Task::MeasureSources(measure_id, sources.clone()),
+        );
+
         let mut edit = CompressEdit {
-            summary: summary(&sources),
+            summary: (summary_label(&sources), None),
             sources,
             parent,
             name: TextEdit::new(name, end),
@@ -314,12 +291,24 @@ impl App {
             renamed: None,
             ring: [Ease::default(); 7],
             open: Ease::default(),
+            measure_id,
         };
 
-        edit.refresh();
+        edit.refresh(&self.list.entries);
         self.ops.compress = Some(edit);
         self.trace.emit(format_args!("files-compress-dialog"));
         self.damage.add(self.layout.full);
+    }
+
+    pub(in crate::app) fn compress_measured(&mut self, request: u64, size: Option<u64>) {
+        if self
+            .ops
+            .compress
+            .as_mut()
+            .is_some_and(|edit| edit.apply_measured(request, size))
+        {
+            self.damage.add(self.layout.full);
+        }
     }
 
     fn create_archive(&mut self) {
@@ -334,6 +323,7 @@ impl App {
             return;
         }
 
+        self.lanes.cancel(MEASURE_TOKEN);
         let edit = self.ops.compress.take().expect("compression dialog");
         self.enqueue(
             Compression {

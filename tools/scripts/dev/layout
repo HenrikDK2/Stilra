@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-d=$(dirname "${BASH_SOURCE[0]}")
-if [[ ${1:-} == --tests ]]; then exec "$d/stilra-dev" layout-tests "${@:2}"; fi
-exec "$d/stilra-hot" layout "$@"

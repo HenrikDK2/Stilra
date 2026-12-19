@@ -80,6 +80,15 @@ fn trusted(port: u16) -> bool {
     local_api::trusted(&[&v4, &v6], port)
 }
 
+fn trusted_peer(stream: &TcpStream) -> bool {
+    let (Ok(local), Ok(peer)) = (stream.local_addr(), stream.peer_addr()) else {
+        return false;
+    };
+    let read = |path| std::fs::read_to_string(path).unwrap_or_default();
+    let (v4, v6) = (read("/proc/net/tcp"), read("/proc/net/tcp6"));
+    local_api::trusted_peer(&[&v4, &v6], local, peer)
+}
+
 /// `None` when ZeroTier answers but cannot be read: its links stay closed.
 /// No service, no token or an unverified listener means no ZeroTier networks.
 pub fn zerotier() -> Option<Vec<Joined>> {
@@ -87,11 +96,14 @@ pub fn zerotier() -> Option<Vec<Joined>> {
     if !trusted(port) {
         return Some(Vec::new());
     }
-    let Ok(token) = std::fs::read_to_string(TOKEN) else {
-        return Some(Vec::new());
-    };
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_secs(2)) else {
+        return Some(Vec::new());
+    };
+    if !trusted_peer(&stream) {
+        return Some(Vec::new());
+    }
+    let Ok(token) = std::fs::read_to_string(TOKEN) else {
         return Some(Vec::new());
     };
     stream.set_read_timeout(Some(Duration::from_secs(3))).ok()?;

@@ -1,6 +1,6 @@
 //! The performance score: areas, their weights and the gauge keys that feed each one. The single
 //! source of truth for `stilra-profile` (report.md `Scores`, `scores.json`) and `stilra-bench`
-//! (`batch.md` weighted verdict); `docs/agents/PERFORMANCE.md` quotes [`weights_line`].
+//! (`batch.md` weighted verdict); `docs/development/stress-loop.md` quotes [`weights_line`].
 //!
 //! A gauge key is `family:path`. Families: `profiler` (profiler.json), `snapshot`
 //! (memory.snapshot.json), `report` (report.json) and `batch` (a stress-batch metric key). A path
@@ -117,12 +117,12 @@ mod tests {
     fn performance_doc_quotes_the_weights_of_the_table() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../docs/agents/PERFORMANCE.md"
+            "/../../../docs/development/stress-loop.md"
         );
-        let doc = std::fs::read_to_string(path).expect("PERFORMANCE.md is readable");
+        let doc = std::fs::read_to_string(path).expect("stress-loop.md is readable");
         assert!(
             doc.contains(&weights_line()),
-            "docs/agents/PERFORMANCE.md must contain: {}",
+            "docs/development/stress-loop.md must contain: {}",
             weights_line()
         );
     }

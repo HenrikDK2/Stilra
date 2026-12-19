@@ -165,11 +165,33 @@ fn start(path: &Path, socket: &str, signals: &Signals, network: bool) -> io::Res
     command.spawn()
 }
 
+const STOP_GRACE: std::time::Duration = std::time::Duration::from_millis(100);
+const STOP_POLL: std::time::Duration = std::time::Duration::from_millis(5);
+
 fn stop(child: &mut Option<Child>) {
-    if let Some(mut child) = child.take() {
-        drop(child.stdin.take());
-        let _ = child.wait();
+    stop_with_grace(child, STOP_GRACE);
+}
+
+fn stop_with_grace(child: &mut Option<Child>, grace: std::time::Duration) {
+    let Some(mut child) = child.take() else {
+        return;
+    };
+    drop(child.stdin.take());
+
+    let deadline = std::time::Instant::now() + grace;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) | Err(_) => return,
+            Ok(None) => {}
+        }
+        let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) else {
+            break;
+        };
+        std::thread::sleep(remaining.min(STOP_POLL));
     }
+
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 #[cfg(test)]

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Refresh the advisory database over SSH (the gate never fetches).
+# Uses your SSH key; fails loudly. Run it when the gate says the database is stale.
+set -eu
+case $0 in */*) root=${0%/*}/.. ;; *) root=.. ;; esac
+export GIT_CONFIG_COUNT=1
+export GIT_CONFIG_KEY_0='url.git@github.com:RustSec/advisory-db.git.insteadOf'
+export GIT_CONFIG_VALUE_0='https://github.com/RustSec/advisory-db'
+export GIT_SSH_COMMAND='ssh -o BatchMode=yes'
+"$root/tools/devtools/dev-env" cargo deny --config "$root/tools/deny.toml" fetch db
+# cargo-deny fetches without writing FETCH_HEAD, which is what the gate reads for age.
+home=${CARGO_HOME:-$HOME/.cargo}/advisory-dbs
+found=0
+for db in "$home"/*/.git; do
+    [ -d "$db" ] || continue
+    touch "$db/FETCH_HEAD"
+    found=1
+done
+[ "$found" = 1 ] || { echo "advisories: no database under $home after fetching" >&2; exit 1; }
+echo "advisories: refreshed $home"

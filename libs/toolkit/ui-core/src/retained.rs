@@ -54,6 +54,8 @@ pub struct Repaint {
     frame: (i32, i32, Scale, u64),
     strip: Rect,
     exposed: Vec<Rect>,
+    pending: Vec<Rect>,
+    copies: RowCopies,
     moved: Damage,
     full: bool,
 }
@@ -104,8 +106,11 @@ impl Repaint {
         let frame = Rect::new(0, 0, width, height);
         let copy_strip = self.strip.intersection(frame);
         let strip = copy_strip.scaled(scale);
-        let mut copies = RowCopies::default();
-        let pending = self.exposed.clone();
+        let mut copies = std::mem::take(&mut self.copies);
+        copies.clear();
+        let mut pending = std::mem::take(&mut self.pending);
+        pending.clear();
+        pending.extend_from_slice(&self.exposed);
 
         for before in old {
             if !before.bounds.is_empty()
@@ -164,6 +169,8 @@ impl Repaint {
         }
 
         copies.apply(pixels, stride, strip.x as usize..strip.right() as usize);
+        self.pending = pending;
+        self.copies = copies;
     }
 
     /// Clips to clear and paint for exposed pixels and invalidated frames.
@@ -246,9 +253,16 @@ fn rows(rect: Rect, height: i32) -> Range<usize> {
 struct RowCopies {
     from: Vec<Option<usize>>,
     source: Vec<bool>,
+    saved: Vec<u32>,
 }
 
 impl RowCopies {
+    fn clear(&mut self) {
+        self.from.clear();
+        self.source.clear();
+        self.saved.clear();
+    }
+
     fn add(&mut self, start: usize, targets: Range<usize>, height: usize) {
         self.from.resize(height, None);
         self.source.resize(height, false);
@@ -259,14 +273,14 @@ impl RowCopies {
         }
     }
 
-    fn apply(mut self, pixels: &mut [u32], stride: usize, columns: Range<usize>) {
+    fn apply(&mut self, pixels: &mut [u32], stride: usize, columns: Range<usize>) {
         for start in 0..self.from.len() {
             if !self.source[start] {
                 self.follow(pixels, start, stride, &columns, &[]);
             }
         }
 
-        let mut saved = Vec::new();
+        let mut saved = std::mem::take(&mut self.saved);
 
         for start in 0..self.from.len() {
             if self.from[start].is_some() {
@@ -276,6 +290,8 @@ impl RowCopies {
                 self.follow(pixels, start, stride, &columns, &saved);
             }
         }
+
+        self.saved = saved;
     }
 
     fn follow(

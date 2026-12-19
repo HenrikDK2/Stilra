@@ -39,6 +39,7 @@ pub struct Clipboard {
     manager: WlDataDeviceManager,
     device: WlDataDevice,
     selection: Option<WlDataOffer>,
+    source: Option<WlDataSource>,
     transfer: Transfers<u64>,
 }
 
@@ -94,6 +95,7 @@ impl Clipboard {
             device: manager.get_data_device(seat, queue, ()),
             manager,
             selection: None,
+            source: None,
             transfer: Transfers::new(1024 * 1024)?,
         })
     }
@@ -302,8 +304,29 @@ impl<D: ClipboardClient + Dispatch<WlDataSource, Arc<[u8]>> + 'static>
                 }
             }
 
-            wl_data_source::Event::Cancelled => source.destroy(),
+            wl_data_source::Event::Cancelled => {
+                if let Some(clipboard) = model.text_clipboard()
+                    && clipboard.source.as_ref() == Some(source)
+                {
+                    clipboard.source = None;
+                }
+                source.destroy();
+            }
             _ => {}
+        }
+    }
+}
+
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        if let Some(offer) = self.selection.take() {
+            offer.destroy();
+        }
+        if let Some(source) = self.source.take() {
+            source.destroy();
+        }
+        if self.device.version() >= wl_data_device::REQ_RELEASE_SINCE {
+            self.device.release();
         }
     }
 }

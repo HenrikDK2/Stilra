@@ -127,3 +127,58 @@ fn moving_row_crop_rebinds_pages_and_keeps_inflight_uploads() {
     canvas.read_texture(1, &mut result).unwrap();
     assert_eq!(result, [0; 4096]);
 }
+
+#[test]
+fn cpu_writes_never_land_in_pages_an_upload_still_reads() {
+    let Ok(device) = Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let mut canvas = Canvas::new(
+        Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()),
+        32,
+        32,
+    )
+    .unwrap();
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 32,
+    };
+    let mut pixels = PixelMemory::new(4096);
+    pixels.fill(0x55);
+    let uploaded = pixels.pin().unwrap();
+    let mut uploads = canvas.uploads().unwrap();
+    uploads.texture(1, 32, 32, true).unwrap();
+    if !uploads.write_pinned(1, area, &uploaded, 0, 128).unwrap() {
+        eprintln!("skipped: no Vulkan host pointer import");
+        return;
+    }
+    drop(uploads.paint().submit().unwrap());
+
+    // The submission may still be copying from `uploaded`: the write must move away.
+    pixels[0] = 0xaa;
+    let written = pixels.pin().unwrap();
+    assert!(
+        !written.same_mapping(&uploaded),
+        "CPU wrote into pages the GPU reads"
+    );
+    // SAFETY: the pin keeps the uploaded page mapped and initialized.
+    assert_eq!(unsafe { *(uploaded.address() as *const u8) }, 0x55);
+    drop(uploaded);
+
+    // Completion ends the read: the next frame's import may be written in place.
+    canvas.completed().unwrap();
+    canvas.reap_completed().unwrap();
+    let mut uploads = canvas.uploads().unwrap();
+    assert!(uploads.write_pinned(1, area, &written, 0, 128).unwrap());
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+    canvas.reap_completed().unwrap();
+    pixels[1] = 0xbb;
+    assert!(
+        pixels.pin().unwrap().same_mapping(&written),
+        "settled import still copies"
+    );
+}

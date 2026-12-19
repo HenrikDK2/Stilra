@@ -91,6 +91,9 @@ impl State {
                 && surface.scaling.placement.is_none()
                 && surface.full_opacity()
                 && surface.effects == Default::default()
+                && !surface.border
+                && !crate::render::uses_rounded_outline(surface)
+                && surface.visual.is_none()
                 && (yuv.is_some() || surface.representation.is_none()),
             dmabuf,
         }
@@ -138,9 +141,15 @@ impl State {
 
                 let mut layer = self.plane_layer(surface, bounds);
 
-                // Effects such as shadows paint outside the image; treat them as covering.
-                if !surface.full_opacity() || surface.effects != Default::default() {
+                // Effects and animations paint outside the image; borders and rounded
+                // corners alter the tile and cannot be bypassed by an overlay plane.
+                if !surface.full_opacity()
+                    || surface.effects != Default::default()
+                    || surface.visual.is_some()
+                {
                     layer.rect = bounds;
+                    layer.opaque = false;
+                } else if surface.border || crate::render::uses_rounded_outline(surface) {
                     layer.opaque = false;
                 }
 
@@ -148,11 +157,12 @@ impl State {
             }
         }
 
-        // The banner, bell flash, and veil are composed above every window.
+        // The banner, bell flash, veil, ghosts, and scene overlays compose above every window.
         if self.banner.is_some()
             || self.bell_flash_rect().is_some()
             || self.veil_active()
             || self.render.anim.scene_overlay()
+            || !self.render.anim.ghosts.is_empty()
         {
             layers.push(Layer {
                 yuv: None,
@@ -196,4 +206,40 @@ impl State {
                 .is_some_and(|plan| plan.primary == Primary::Scanout(id))
         })
     }
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let idx = scene.surface(0, 4);
+    let bounds = scene.state.bounds();
+    scene.state.surfaces[idx].mapped = true;
+    scene.state.surfaces[idx].rect = Some(Rect::new(0, 0, 100, 100));
+    scene.state.surfaces[idx].image_w = 100;
+    scene.state.surfaces[idx].image_h = 100;
+
+    scene.state.surfaces[idx].border = true;
+    assert!(
+        !scene
+            .state
+            .plane_layer(&scene.state.surfaces[idx], bounds)
+            .plain
+    );
+
+    scene.state.surfaces[idx].border = false;
+    let rect = Rect::new(0, 0, 100, 100);
+    scene.state.surfaces[idx].visual = Some(crate::animation::Visual {
+        tile: rect,
+        clip: None,
+        base: rect,
+        opacity: 100,
+        stretch: false,
+    });
+    assert!(
+        !scene
+            .state
+            .plane_layer(&scene.state.surfaces[idx], bounds)
+            .plain
+    );
 }

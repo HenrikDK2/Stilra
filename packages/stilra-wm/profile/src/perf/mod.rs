@@ -105,10 +105,29 @@ pub fn splitlines(text: &str) -> Vec<&str> {
     lines
 }
 
+/// True when `path` is safe to hand to binutils (`readelf`, `addr2line`): an absolute
+/// path to an existing regular file with no NUL bytes. Starting with `/` guarantees
+/// neither option injection (`-...`) nor GNU binutils `@file` response-file expansion,
+/// and requiring a regular file avoids blocking on FIFOs or device nodes.
+pub fn valid_module_path(path: &Path) -> bool {
+    path.is_absolute()
+        && !path.as_os_str().as_encoded_bytes().contains(&0)
+        && std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file())
+}
+
 /// Python `elf_id(path)`: the GNU build-id `readelf -n` reports.
 pub fn elf_id(path: &Path) -> Option<String> {
+    if !valid_module_path(path) {
+        return None;
+    }
+
     let result = command(
-        &[OsStr::new("readelf"), OsStr::new("-n"), path.as_os_str()],
+        &[
+            OsStr::new("readelf"),
+            OsStr::new("-n"),
+            OsStr::new("--"),
+            path.as_os_str(),
+        ],
         None,
     );
     let found = parse::elf_id(&result.stdout);

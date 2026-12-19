@@ -266,6 +266,11 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         self.dirty = true;
     }
 
+    #[cfg(feature = "ui")]
+    pub(crate) fn damage(&self) -> Option<Rect> {
+        self.damage
+    }
+
     /// Retry after release if all slots are busy. The closure receives physical pixels.
     pub fn paint<D>(
         &mut self,

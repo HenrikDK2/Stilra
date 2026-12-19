@@ -3,13 +3,14 @@ use super::{DEPTH, LIVE, TAG};
 use std::{
     cell::UnsafeCell,
     sync::atomic::{
-        AtomicBool, AtomicU8,
+        AtomicBool, AtomicU16,
         Ordering::{Acquire, Relaxed, Release},
     },
 };
 
 /// Live samples the table holds; further samples are counted in `dropped` and lost.
 pub(super) const ENTRIES: usize = 1 << 15;
+const _: () = assert!(ENTRIES <= u16::MAX as usize);
 
 /// Distinct call chains kept.
 pub(super) const STACKS: usize = 1 << 12;
@@ -18,7 +19,7 @@ pub(super) const STACKS: usize = 1 << 12;
 pub(super) const FILTER: usize = 1 << 16;
 
 pub(super) static LOCK: AtomicBool = AtomicBool::new(false);
-pub(super) static FILTER_COUNTS: [AtomicU8; FILTER] = [const { AtomicU8::new(0) }; FILTER];
+pub(super) static FILTER_COUNTS: [AtomicU16; FILTER] = [const { AtomicU16::new(0) }; FILTER];
 
 pub(super) const EMPTY: usize = 0;
 pub(super) const TOMBSTONE: usize = 1;
@@ -163,5 +164,20 @@ pub(super) fn forget(pointer: *mut u8) {
     if removed {
         FILTER_COUNTS[bucket(address)].fetch_sub(1, Relaxed);
         LIVE.fetch_sub(1, Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_counts_do_not_wrap_at_256_collisions() {
+        let slot = &FILTER_COUNTS[FILTER - 1];
+        for _ in 0..300 {
+            slot.fetch_add(1, Relaxed);
+        }
+        assert!(slot.load(Relaxed) >= 300);
+        slot.fetch_sub(300, Relaxed);
     }
 }

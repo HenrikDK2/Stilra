@@ -19,6 +19,10 @@ impl FixedAxis {
 }
 
 pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
+    if s.session_lock.locked() {
+        return;
+    }
+
     if direction == 11 {
         s.cancel_window_drag(id);
         return;

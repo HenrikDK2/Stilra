@@ -82,7 +82,7 @@ fn a_live_restore_keeps_its_id_and_a_new_picker_decision_can_replace_it() {
 }
 
 fn pending_session(ticket: u64, grant: Option<&str>, phase: Phase) -> Session {
-    let mut session = Session::new(ticket, "app".into());
+    let mut session = Session::new(ticket, "app".into(), ":1.1".into());
     session.phase = phase;
     session.pending = Some(PendingStart {
         call: Message::call("test.portal", "/test", "test.portal", "Start", vec![]),
@@ -111,7 +111,7 @@ fn revocation_cancels_every_pending_restore_and_preserves_other_sessions() {
     );
     cast.sessions
         .insert("/picker".into(), pending_session(4, None, Phase::Picking));
-    let mut active = Session::new(5, "app".into());
+    let mut active = Session::new(5, "app".into(), ":1.1".into());
     active.phase = Phase::Started;
     cast.sessions.insert("/active".into(), active);
 

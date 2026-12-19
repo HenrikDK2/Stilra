@@ -65,7 +65,13 @@ impl State {
             let bounds = window.bounds;
 
             for rect in surface.damage.iter() {
-                let moved = Rect::new(rect.x + x, rect.y + y, rect.w, rect.h).clip(bounds);
+                let moved = Rect::new(
+                    rect.x.saturating_add(x),
+                    rect.y.saturating_add(y),
+                    rect.w,
+                    rect.h,
+                )
+                .clip(bounds);
 
                 if let Some(window) = session.window.as_deref_mut() {
                     window.fresh.add(moved);
@@ -87,12 +93,26 @@ impl State {
             let bounds = window.bounds;
 
             for rect in surface.damage.iter() {
-                let moved = Rect::new(rect.x + x, rect.y + y, rect.w, rect.h).clip(bounds);
+                let moved = Rect::new(
+                    rect.x.saturating_add(x),
+                    rect.y.saturating_add(y),
+                    rect.w,
+                    rect.h,
+                )
+                .clip(bounds);
                 window.fresh.add(moved);
             }
 
             for rect in surface.damage.iter() {
-                stream.damage(Rect::new(rect.x + x, rect.y + y, rect.w, rect.h).clip(bounds));
+                stream.damage(
+                    Rect::new(
+                        rect.x.saturating_add(x),
+                        rect.y.saturating_add(y),
+                        rect.w,
+                        rect.h,
+                    )
+                    .clip(bounds),
+                );
             }
         }
     }

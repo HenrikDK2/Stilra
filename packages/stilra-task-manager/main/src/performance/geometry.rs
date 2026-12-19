@@ -114,9 +114,10 @@ impl Charts {
         {
             // At End reclaim the inter-section gap, then fit complete
             // timeline rows including their captions on short windows.
-            let rows = last.count.div_ceil(last.columns) as i32;
+            let columns = last.columns.max(1);
+            let rows = (last.count.div_ceil(columns) as i32).max(1);
             let visible = (viewport.height / 160).clamp(1, rows);
-            let height = last.height.min((viewport.height - 12) / visible);
+            let height = last.height.min((viewport.height - 12).max(0) / visible);
             last.area.height -= 16 + rows * (last.height - height);
             last.height = height;
         }

@@ -16,6 +16,22 @@ fn output_name(names: &[(OutputId, String)], id: OutputId) -> Option<&str> {
         .find_map(|(output, name)| (*output == id).then_some(name.as_str()))
 }
 
+fn account_row_entries<'a>(
+    users: &'a [super::choices::User],
+    portraits: &'a [(usize, Option<Vec<u32>>)],
+    visible: std::ops::Range<usize>,
+    entries: &mut [Account<'a>; AccountRow::CAPACITY],
+) {
+    for (index, entry) in visible.zip(entries.iter_mut()) {
+        *entry = Account {
+            name: &users[index].shown,
+            picture: portraits.iter().find_map(|(account, picture)| {
+                (*account == index).then_some(picture.as_deref()).flatten()
+            }),
+        };
+    }
+}
+
 impl App {
     fn output_names(&mut self) -> Vec<(OutputId, String)> {
         self.screens
@@ -37,29 +53,15 @@ impl App {
         let user = self.other.as_ref().or_else(|| self.users.get(self.user));
         let mut entries = [Account::default(); AccountRow::CAPACITY];
         let visible = AccountRow::visible(position, self.users.len());
-
-        let row = if self.other.is_none() && !visible.is_empty() {
-            for (index, entry) in visible.clone().zip(&mut entries) {
-                *entry = Account {
-                    name: &self.users[index].shown,
-                    picture: self
-                        .background
-                        .portraits
-                        .iter()
-                        .find_map(|(account, picture)| {
-                            (*account == index).then_some(picture.as_deref()).flatten()
-                        }),
-                };
-            }
-
-            Some(AccountRow::new(
-                position,
-                self.users.len(),
-                &entries[..visible.len()],
-            ))
-        } else {
-            None
-        };
+        let row = (self.other.is_none() && !visible.is_empty()).then(|| {
+            account_row_entries(
+                &self.users,
+                &self.background.portraits,
+                visible.clone(),
+                &mut entries,
+            );
+            AccountRow::new(position, self.users.len(), &entries[..visible.len()])
+        });
         let [clock, date] = sign_in::reading(&self.time);
         let mut view = View {
             time: &clock,
@@ -120,13 +122,24 @@ impl App {
                         u64::MAX
                     },
                 ));
-                screen.draw_rows(
-                    (Surface { size, scale }, rows),
-                    memory,
-                    painting,
-                    &view,
-                    (revision, wallpaper.as_mut(), output_name(&names, id)),
-                );
+                let draw = || {
+                    screen.draw_rows(
+                        (Surface { size, scale }, rows),
+                        memory,
+                        painting,
+                        &view,
+                        (revision, wallpaper.as_mut(), output_name(&names, id)),
+                    );
+                };
+                if view.field_focused {
+                    draw();
+                } else if let Some(picker) = &self.picker {
+                    self.secret.preserve_pointer_layout(|| {
+                        picker.field_ref().preserve_pointer_layout(draw)
+                    });
+                } else {
+                    self.secret.preserve_pointer_layout(draw);
+                }
             })?
             != 0;
 

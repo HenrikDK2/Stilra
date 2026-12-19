@@ -12,6 +12,8 @@ mod modal;
 mod pointer;
 mod scrolling;
 mod sidebar_grip;
+#[cfg(test)]
+mod tests;
 
 use std::path::PathBuf;
 
@@ -41,7 +43,7 @@ pub(super) struct Input {
     dialog: dialog_move::Movement,
     pub mods: KeyMods,
     pub(super) at: (i32, i32),
-    last_click: Option<(usize, u32)>,
+    last_click: Option<(files_core::EntryId, u64, u32)>,
     header_click: Option<u32>,
     details_gesture: Option<details::Gesture>,
     sidebar_drag: Option<f64>,
@@ -63,6 +65,20 @@ impl Input {
 
     pub(super) fn position(&self) -> (i32, i32) {
         self.at
+    }
+
+    pub(super) fn take_double_click(
+        &mut self,
+        id: files_core::EntryId,
+        generation: u64,
+        now: u32,
+        within_threshold: impl FnOnce(u32, u32) -> bool,
+    ) -> bool {
+        self.last_click
+            .take()
+            .is_some_and(|(previous, prev_gen, time)| {
+                previous == id && prev_gen == generation && within_threshold(time, now)
+            })
     }
 }
 

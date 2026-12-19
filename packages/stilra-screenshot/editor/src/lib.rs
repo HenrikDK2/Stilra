@@ -210,9 +210,11 @@ struct Display {
     bounds: Rect,
     scale: stilra_ui::Scale,
     revision: u64,
+    dirty: bool,
     animated: bool,
     pixels: Vec<u32>,
     previous: Vec<u32>,
+    scratch: Vec<u32>,
 }
 
 impl OutputModel for Display {
@@ -220,8 +222,10 @@ impl OutputModel for Display {
 
     fn reset(&mut self) {
         self.revision = 0;
+        self.dirty = true;
         self.animated = false;
         self.previous.clear();
+        self.scratch.clear();
     }
 }
 
@@ -289,6 +293,13 @@ enum Command {
 impl Editor {
     fn change(&mut self) {
         self.revision += 1;
+        self.caret_damage = None;
+    }
+
+    fn change_output(&mut self, id: u32) {
+        if let Some(display) = self.displays.get_mut(id) {
+            display.dirty = true;
+        }
         self.caret_damage = None;
     }
 

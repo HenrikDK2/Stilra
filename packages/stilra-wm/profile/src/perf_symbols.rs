@@ -1,6 +1,6 @@
 //! Use binutils to interpret perf file offsets against matching split DWARF.
 
-use crate::perf::{Frame, Sample, command, splitlines};
+use crate::perf::{Frame, Sample, command, splitlines, valid_module_path};
 use crate::report::progress::{Scope, Stage};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
@@ -29,8 +29,17 @@ fn hex(field: &str) -> Option<i128> {
 
 /// Python `load_segments`: executable LOAD file offsets → `(end offset, virtual address)`.
 pub fn load_segments(binary: &Path) -> BTreeMap<i128, (i128, i128)> {
+    if !valid_module_path(binary) {
+        return BTreeMap::new();
+    }
+
     let result = command(
-        &[OsStr::new("readelf"), OsStr::new("-Wl"), binary.as_os_str()],
+        &[
+            OsStr::new("readelf"),
+            OsStr::new("-Wl"),
+            OsStr::new("--"),
+            binary.as_os_str(),
+        ],
         None,
     );
     let mut segments = BTreeMap::new();
@@ -66,6 +75,10 @@ fn inline_names(
     offsets: &HashSet<i128>,
     progress: &Scope<'_>,
 ) -> (HashMap<i128, Vec<String>>, Option<String>) {
+    if !valid_module_path(binary) || !valid_module_path(debug) {
+        return (HashMap::new(), Some("invalid symbol module path".into()));
+    }
+
     let segments = progress.run(Stage::ElfSegments, || load_segments(binary));
     let mut lookup: HashMap<i128, i128> = HashMap::new();
     let mut order = Vec::new();

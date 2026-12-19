@@ -159,6 +159,9 @@ impl App {
             .layout
             .list
             .visible(entries.visible().len(), self.list.scroll);
+        let visible_rows: std::collections::HashMap<_, _> = visible
+            .filter_map(|index| entries.visible().get(index).map(|&id| (id, index)))
+            .collect();
         // The initial scan keeps the listing order until its last batch lands, then sorts once.
         // opt-switch: owner=lead since=2026-12-17
         let scanning = stilra_sys::opt!("files-sort-once") && self.navigation.metadata.is_some();
@@ -189,40 +192,35 @@ impl App {
                 }
             }
 
-            match data {
-                Some(data) => {
-                    if let Some(id) = id.or_else(|| entries.push(&name, data.kind)) {
-                        if change && data.kind.is_directory() {
-                            self.navigation.folder_sizes.rewind();
-                        }
-
-                        reorder |= entries.kind(id) != Some(data.kind);
-                        entries.set_kind(id, data.kind);
-                        let blank = entries.size(id).is_none();
-                        entries.set_metadata(id, data.size, data.modified);
-
-                        if blank
-                            && entries.size(id).is_some()
-                            && let Some(now) = fade_from
-                        {
-                            self.list.size_fades.push((id, now));
-                        }
-
-                        if let Some(index) = visible
-                            .clone()
-                            .find(|&index| entries.visible().get(index) == Some(&id))
-                        {
-                            let row = self.layout.list.cell(index, self.list.scroll);
-                            self.damage.add(row.intersection(self.layout.list.area()));
-                        }
-                    }
+            let Some(data) = data else {
+                if change && let Some(id) = id {
+                    entries.remove(id);
                 }
-                None if change => {
-                    if let Some(id) = id {
-                        entries.remove(id);
-                    }
+                continue;
+            };
+            let Some(id) = id.or_else(|| entries.push(&name, data.kind)) else {
+                continue;
+            };
+
+            if change && data.kind.is_directory() {
+                self.navigation.folder_sizes.rewind();
+            }
+
+            reorder |= entries.kind(id) != Some(data.kind);
+            entries.set_kind(id, data.kind);
+            let blank = entries.size(id).is_none();
+            entries.set_metadata(id, data.size, data.modified);
+
+            if let Some(&index) = visible_rows.get(&id) {
+                if blank
+                    && entries.size(id).is_some()
+                    && let Some(now) = fade_from
+                {
+                    self.list.size_fades.insert(id, now);
                 }
-                None => {}
+
+                let row = self.layout.list.cell(index, self.list.scroll);
+                self.damage.add(row.intersection(self.layout.list.area()));
             }
         }
 

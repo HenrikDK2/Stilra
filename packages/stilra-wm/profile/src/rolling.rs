@@ -79,7 +79,7 @@ fn capture(
         .map_err(|error| host::os_error(error, &samples))?;
     let mut text = json::dumps(&Value::Dict(metadata), Style::Spaced);
     text.push('\n');
-    fs::write(directory.join("capture.json"), text)?;
+    crate::report::atomic(directory, "capture.json", text.as_bytes())?;
     crate::report::report(directory, Some(&session.runtime))?;
 
     Ok(())

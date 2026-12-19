@@ -109,6 +109,17 @@ fn record(location: &Location, fuse: &str) -> Value {
     result
 }
 
+fn test_gvfs_root() -> PathBuf {
+    stilra_os::xdg::runtime_dir()
+        .map(|dir| dir.join("gvfs"))
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|value| !value.is_empty())
+                .map(|home| PathBuf::from(home).join(".gvfs"))
+        })
+        .expect("XDG_RUNTIME_DIR or HOME")
+}
+
 #[test]
 fn shares_return_the_tracker_path_and_browse_mounts_have_no_local_path() {
     let Some(private) = TestBus::start() else {
@@ -116,13 +127,15 @@ fn shares_return_the_tracker_path_and_browse_mounts_have_no_local_path() {
     };
     let mut fixture = Fixture::mounting(&private, "smb://nas/Shared%20Files/Documents");
     let location = fixture.service.active.as_ref().unwrap().location.clone();
-    let actual = "/run/user/1000/gvfs/smb-share:domain=OFFICE,server=nas,share=shared%20files";
+    let actual_path =
+        test_gvfs_root().join("smb-share:domain=OFFICE,server=nas,share=shared%20files");
+    let actual = actual_path.to_str().unwrap();
     let Some(Event::Ready { request, path, .. }) = fixture.mounted(record(&location, actual))
     else {
         panic!("expected mounted share");
     };
     assert_eq!(request, 9);
-    assert_eq!(path, Some(PathBuf::from(actual).join("Documents")));
+    assert_eq!(path, Some(actual_path.join("Documents")));
     assert!(fixture.service.next_deadline().is_none());
     drop(fixture);
     let Some(private) = TestBus::start() else {
@@ -144,9 +157,20 @@ fn tracker_records_reject_wrong_shares_and_invalid_fuse_paths() {
     for path in [
         "relative/gvfs/share",
         "/tmp/share",
+        "/tmp/gvfs/share",
+        "/etc/.gvfs/share",
         "/run/user/1000/gvfs/../private",
     ] {
-        assert!(protocol::mounted(&[record(&location, path)], &location).is_err());
+        assert!(
+            protocol::mounted_in(
+                &[record(&location, path)],
+                &location,
+                Some(std::path::Path::new("/run/user/1000")),
+                Some(std::path::Path::new("/home/example")),
+            )
+            .is_err(),
+            "{path}"
+        );
     }
     let error = protocol::mounted(&[record(&location, "")], &location).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::WouldBlock);

@@ -1,12 +1,45 @@
-use std::path::{Path, PathBuf};
+use std::{
+    io,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
 
 use files_ops::fileops::{Stamp, clipboard::Clipboard, terminal};
 use stilra_desktop::Launch;
 
 use super::App;
 
+/// Capture the file identity and metadata of a regular executable before asking the user.
+pub(crate) fn stamp_run_target(path: &Path) -> io::Result<Stamp> {
+    let meta = path.symlink_metadata()?;
+    if !meta.is_file() || meta.mode() & 0o111 == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Target is not a regular executable file",
+        ));
+    }
+    Ok(Stamp::from(&meta))
+}
+
+/// Ensure the confirmed executable was not replaced, modified, or turned into a symlink.
+pub(crate) fn verify_run_stamp(path: &Path, expected: Stamp) -> io::Result<()> {
+    let current = stamp_run_target(path)?;
+    if current != expected {
+        return Err(io::Error::other("The file changed before it could be run"));
+    }
+    Ok(())
+}
+
 impl App {
-    pub fn run_file(&mut self, path: &Path) {
+    pub(crate) fn stamp_run_target(path: &Path) -> io::Result<Stamp> {
+        stamp_run_target(path)
+    }
+
+    pub fn run_file(&mut self, path: &Path, stamp: Stamp) {
+        if let Err(error) = verify_run_stamp(path, stamp) {
+            self.report(error.to_string());
+            return;
+        }
         self.launch(Launch::file(path));
     }
 
@@ -60,5 +93,44 @@ impl App {
         if !self.lanes.launch(launch) {
             self.report("Launch queue is full".to_owned());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{stamp_run_target, verify_run_stamp};
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+    };
+
+    #[test]
+    fn run_stamp_rejects_replacement_modification_and_symlink_swap() {
+        let dir = std::env::temp_dir().join(format!("stilra-run-stamp-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let target = dir.join("tool.sh");
+        fs::write(&target, "#!/bin/sh\necho ok\n").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let stamp = stamp_run_target(&target).unwrap();
+        verify_run_stamp(&target, stamp).unwrap();
+
+        // Replace with a different payload before confirmation finishes.
+        let evil = dir.join("evil.sh");
+        fs::write(&evil, "#!/bin/sh\necho pwned\n").unwrap();
+        fs::set_permissions(&evil, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::rename(&evil, &target).unwrap();
+        assert!(verify_run_stamp(&target, stamp).is_err());
+
+        // Swapping to a symlink must also be rejected.
+        let new_stamp = stamp_run_target(&target).unwrap();
+        fs::remove_file(&target).unwrap();
+        symlink("/bin/sh", &target).unwrap();
+        assert!(stamp_run_target(&target).is_err());
+        assert!(verify_run_stamp(&target, new_stamp).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

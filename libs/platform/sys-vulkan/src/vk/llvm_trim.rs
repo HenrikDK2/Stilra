@@ -16,8 +16,8 @@ unsafe extern "C" {
 
 /// Release `libLLVM` mappings; returns resident KiB of those mappings before and after.
 ///
-/// `MADV_PAGEOUT` skips pages other processes map, and the Nix `libLLVM` is mapped by about
-/// 15 of them, so `vk-llvm-dontneed` also drops our PTEs of its clean file-backed ranges.
+/// `vk-llvm-dontneed` additionally advises clean file-backed `libLLVM` ranges via
+/// `clean_maps::release` (non-destructive `MADV_PAGEOUT` with `MADV_COLD` fallback).
 pub(super) fn release(driver: &str) -> (u64, u64) {
     // opt-switch: owner=lead since=2026-12-16
     let pageout = stilra_sys::opt!("vk-llvm-pageout");

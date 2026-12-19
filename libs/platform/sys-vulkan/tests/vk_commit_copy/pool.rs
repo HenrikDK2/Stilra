@@ -2,6 +2,11 @@
 use super::*;
 
 fn abandon_large_commits(canvas: &mut Canvas) -> usize {
+    let mut uploads = canvas.uploads().unwrap();
+    uploads.texture(ID + 1, 1024, 2048, true).unwrap();
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+
     let large = Area {
         width: 1024,
         height: 1024,
@@ -90,4 +95,146 @@ fn detached_commits_report_the_original_pool_lookup() {
         canvas.read_texture(ID, &mut pixels).unwrap();
         assert!(pixels.iter().all(|&byte| byte == color));
     }
+}
+
+#[test]
+fn commit_reserve_rejects_unknown_textures_and_oob_rects() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    submit(&mut canvas, false);
+
+    let err = canvas.commit_reserve(ID + 99, full()).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+    assert!(!canvas.commit_pending(ID + 99));
+
+    let bad_rects = [
+        Area {
+            x: -1,
+            y: 0,
+            width: 4,
+            height: 4,
+        },
+        Area {
+            x: 0,
+            y: -1,
+            width: 4,
+            height: 4,
+        },
+        Area {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 4,
+        },
+        Area {
+            x: 0,
+            y: 0,
+            width: 4,
+            height: 0,
+        },
+        Area {
+            x: 1,
+            y: 0,
+            width: WIDTH,
+            height: 4,
+        },
+        Area {
+            x: 0,
+            y: 1,
+            width: 4,
+            height: HEIGHT,
+        },
+        Area {
+            x: i32::MAX,
+            y: 0,
+            width: 1,
+            height: 1,
+        },
+        Area {
+            x: 0,
+            y: 0,
+            width: u32::MAX,
+            height: u32::MAX,
+        },
+    ];
+    for rect in bad_rects {
+        let err = canvas.commit_reserve(ID, rect).unwrap_err();
+        assert_eq!(
+            err.kind(),
+            std::io::ErrorKind::InvalidInput,
+            "rect=({}, {}, {}x{})",
+            rect.x,
+            rect.y,
+            rect.width,
+            rect.height
+        );
+    }
+    assert!(!canvas.commit_pending(ID));
+}
+
+#[test]
+fn commit_attach_rejects_unknown_textures_and_oob_rects() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    submit(&mut canvas, false);
+
+    let mut rows = canvas.commit_detach(ID, 4 * 4 * 4).unwrap();
+    rows.target().unwrap().bytes().fill(7);
+    let rows = canvas
+        .commit_attach(
+            ID + 99,
+            Area {
+                x: 0,
+                y: 0,
+                width: 4,
+                height: 4,
+            },
+            rows,
+        )
+        .expect_err("unknown texture must be rejected");
+    let rows = canvas
+        .commit_attach(
+            ID,
+            Area {
+                x: WIDTH as i32 - 2,
+                y: 0,
+                width: 4,
+                height: 4,
+            },
+            rows,
+        )
+        .expect_err("OOB rect must be rejected");
+    let rows = canvas
+        .commit_attach(
+            ID,
+            Area {
+                x: -1,
+                y: 0,
+                width: 4,
+                height: 4,
+            },
+            rows,
+        )
+        .expect_err("negative rect must be rejected");
+    assert!(!canvas.commit_pending(ID));
+
+    assert!(
+        canvas
+            .commit_attach(
+                ID,
+                Area {
+                    x: 0,
+                    y: 0,
+                    width: 4,
+                    height: 4
+                },
+                rows
+            )
+            .is_ok()
+    );
+    assert!(canvas.commit_pending(ID));
 }

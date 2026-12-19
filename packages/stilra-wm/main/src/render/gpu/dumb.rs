@@ -12,12 +12,18 @@ impl State {
     /// renderer is rebuilt on lavapipe (`State::gpu_fallback`) and the frame composed
     /// there; `None` only without a renderer (the CPU path draws then).
     pub(crate) fn gpu_compose_dumb(&mut self, cursor: bool) -> Option<Vec<Rect>> {
+        self.gpu_compose_dumb_inner(cursor, true)
+    }
+
+    fn gpu_compose_dumb_inner(&mut self, cursor: bool, retry: bool) -> Option<Vec<Rect>> {
         let mut gpu = self.render.gpu.take()?;
         gpu.imports.begin_compose(&mut self.trace);
 
         if gpu.imports.lost {
             self.gpu_lost(gpu, lost::import_error(), &self.dma_poll.clone());
-            return self.gpu_compose_dumb(cursor);
+            return retry
+                .then(|| self.gpu_compose_dumb_inner(cursor, false))
+                .flatten();
         }
 
         if gpu.core.direct {
@@ -33,14 +39,19 @@ impl State {
         gpu.merge_dirty(self);
         gpu.request_mirror(self);
 
-        let frame = gpu.draw(self).and_then(|(fence, _)| {
-            gpu.core.canvas.completed()?;
-            gpu.core.capture.hold(fence, &self.dma_poll)
-        });
+        let frame = gpu
+            .resize_headless(self)
+            .and_then(|()| gpu.draw(self))
+            .and_then(|(fence, _)| {
+                gpu.core.canvas.completed()?;
+                gpu.core.capture.hold(fence, &self.dma_poll)
+            });
 
         if let Err(cause) = frame {
             self.gpu_lost(gpu, cause, &self.dma_poll.clone());
-            return self.gpu_compose_dumb(cursor);
+            return retry
+                .then(|| self.gpu_compose_dumb_inner(cursor, false))
+                .flatten();
         }
 
         self.dirty.clear();

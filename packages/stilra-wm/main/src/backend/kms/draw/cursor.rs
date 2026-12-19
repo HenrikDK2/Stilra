@@ -32,6 +32,12 @@ impl Session<'_> {
             return Some(Refusal::NoPlane);
         };
 
+        let cursor_size = (plane.images.size().0 as i32, plane.images.size().1 as i32);
+        let cursor_rect = state.kms_cursor_rect(cursor_size);
+        let cursor_refused = state.planes.as_ref().is_some_and(|planner| {
+            planner.cursor_refused_for(state.cursor.generation(), cursor_rect)
+        });
+
         [
             (!self.cursor_moved, Refusal::NotMoved),
             (!state.dirty.is_empty(), Refusal::Dirty),
@@ -50,7 +56,7 @@ impl Session<'_> {
             (!plane.visible, Refusal::Hidden),
             (!plane.fits(&state.cursor), Refusal::DoesNotFit),
             (
-                state.profile_capture.software_cursor(),
+                state.profile_capture.software_cursor() || cursor_refused,
                 Refusal::SoftwareCursor,
             ),
             (state.capture.blocks_direct(), Refusal::Capture),
@@ -71,18 +77,30 @@ impl Session<'_> {
             return Ok(false);
         };
 
-        let mut request = self.plan.card.atomic_request();
-        plane.place(
-            &mut request,
-            Target::of(self.cursor, self.plan.crtc, false, s),
-            &s.cursor,
-        )?;
+        let target = Target::of(self.cursor, self.plan.crtc, false, s);
+        let image = s.cursor.image();
+        let sprite = crate::backend::sprite::sprite_rect(target.pointer, image);
+        plane
+            .images
+            .update(image, s.cursor.generation(), target.color)?;
+        plane
+            .request
+            .set(plane.id, &plane.fb, plane.images.fb().into())?;
+        plane
+            .request
+            .set(plane.id, &plane.crtc, target.crtc.into())?;
+        plane.visible = true;
+        plane.request.set(plane.id, &plane.x, sprite.x as u64)?;
+        plane.request.set(plane.id, &plane.y, sprite.y as u64)?;
         let seq = s.seq + 1;
         self.watchdog.restart();
         let result = frame_trace::atomic(seq, false, || {
-            request.commit(drm::PAGE_FLIP_EVENT | drm::NONBLOCK, seq)
+            plane
+                .request
+                .commit(drm::PAGE_FLIP_EVENT | drm::NONBLOCK, seq)
         });
         self.watchdog.restart();
+        plane.committed(result.is_ok(), true);
 
         if result.is_err() {
             return Ok(false);

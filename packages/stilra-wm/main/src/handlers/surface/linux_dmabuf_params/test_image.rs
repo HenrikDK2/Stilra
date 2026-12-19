@@ -2,7 +2,7 @@
 use super::{Descriptor, Image};
 
 impl Image {
-    pub(in crate::handlers::surface::linux_dmabuf) fn unmapped_for_test() -> Self {
+    pub(crate) fn unmapped_for_test() -> Self {
         Self {
             metadata: Vec::new(),
             _permit: Descriptor(std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(1))),

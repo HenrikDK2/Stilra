@@ -13,6 +13,7 @@ mod import;
 mod refusal;
 mod retirement;
 mod session;
+mod show;
 pub(crate) use retirement::Retirement;
 pub(in crate::backend::kms) use session::apply;
 use wm_kms::scanout::retry;
@@ -28,8 +29,7 @@ use crate::{
 use caps::KmsPlane;
 pub(crate) use device::{CardDevice, Device, FakeDevice, FbSource};
 use request::{Assignment, Shown};
-use std::os::fd::{AsFd, OwnedFd};
-use wayland_server::Resource;
+use std::os::fd::OwnedFd;
 use wm_core::layout::Rect;
 
 /// Primary, overlays and cursor.
@@ -40,6 +40,7 @@ const MAX_PLANES: usize = 2 + MAX_OVERLAYS;
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Key {
     plane: u32,
+    surface: Option<u32>,
     format: Format,
     source: Rect,
     destination: Rect,
@@ -65,6 +66,7 @@ pub(crate) struct Scanout {
     fences: Vec<OwnedFd>,
     traced: Vec<Assignment>,
     fake: Option<FakeDevice>,
+    is_fake: bool,
     /// GPU scanout targets and this frame's image; see `composed.rs`.
     pub(crate) gpu: composed::Composed,
 }
@@ -89,6 +91,7 @@ impl Scanout {
             fences: Vec::new(),
             traced: Vec::new(),
             fake: None,
+            is_fake: false,
             gpu: composed::Composed::new(model),
         })
     }
@@ -100,6 +103,7 @@ impl Scanout {
 
         let mut scanout = Self::new(planes, 7, model);
         scanout.fake = Some(device);
+        scanout.is_fake = true;
 
         scanout
     }
@@ -112,9 +116,19 @@ impl Scanout {
         self.planes.iter().copied().find(|plane| plane.slot == slot)
     }
 
+    /// Drops any staged plane assignments and fences, forcing re-validation on next scanout.
+    pub(in crate::backend::kms) fn clear_request(&mut self) {
+        self.request.clear();
+        self.fences.clear();
+        self.tested = None;
+    }
+
     /// The backend committed `request`: its framebuffers are queued for display.
     pub(crate) fn committed(&mut self) {
         self.imports.queue(&self.request);
+        if !self.is_fake {
+            self.request.clear();
+        }
         self.fences.clear();
         self.gpu.committed();
     }
@@ -126,8 +140,8 @@ impl Scanout {
     }
 }
 
-/// A plane the plan could not use: the format to blacklist on it.
-struct Refused(Slot, Format);
+/// A plane the plan could not use: blamed slot, optional client surface, and format.
+struct Refused(Slot, Option<u32>, Format);
 
 impl State {
     /// The cursor sprite of fake-device frames.
@@ -166,21 +180,34 @@ impl State {
     ) -> Option<u32> {
         let mut scanout = self.scanout.take()?;
 
-        // Each refusal blacklists one (plane, format), so this ends within MAX_PLANES.
+        if let (Some(planner), Some(c)) = (&mut self.planes, cursor) {
+            planner.sync_cursor_refusal(self.cursor.generation(), c.rect);
+        }
+
+        let mut cursor_allowed = cursor;
+
+        // Each refusal scopes out one surface, cursor state, or GPU target, ending within MAX_PLANES.
         let settled = retry::tested_within(MAX_PLANES + 1, || {
-            match self.build_request(&mut scanout, device, cursor) {
+            match self.build_request(&mut scanout, device, cursor_allowed) {
                 Ok(fb) => Some(fb),
-                Err(Refused(slot, format)) => {
+                Err(Refused(slot, surface, format)) => {
                     let fourcc = String::from_utf8_lossy(&format.fourcc);
                     let name = scanout.plane(slot).map_or_else(String::new, |p| p.name());
                     let text = format!("kms-reject {name} {fourcc}:{:#x}", format.modifier);
                     self.trace.push(Event::Text(text.into()));
 
-                    if let Some(planner) = &mut self.planes {
-                        planner.reject(slot, format);
+                    if slot == Slot::Cursor {
+                        cursor_allowed = None;
+                        if let (Some(planner), Some(c)) = (&mut self.planes, cursor) {
+                            planner.refuse_cursor(self.cursor.generation(), c.rect);
+                        }
+                    } else if let Some(surface_id) = surface {
+                        if let Some(planner) = &mut self.planes {
+                            planner.reject_surface(slot, surface_id, format);
+                        }
+                    } else {
+                        scanout.gpu.refused(slot, format, &mut self.trace);
                     }
-
-                    scanout.gpu.refused(slot, format, &mut self.trace);
 
                     // The next frame composes the refused surface; its lease is imported then.
                     self.dirty.add(self.bounds());
@@ -190,13 +217,22 @@ impl State {
             }
         });
 
-        // Never commit an untested request: fall back to composite-only,
-        // with no direct scanout and no cursor plane.
+        // Never commit an untested request: fall back to composite-only for this frame,
+        // clearing the saved plan so composition paints overlays and preserving `self.planes`.
         let primary = settled.unwrap_or_else(|| {
-            self.planes = None;
-            self.build_request(&mut scanout, device, None)
-                .ok()
-                .flatten()
+            let mut saved = self.planes.take();
+            let fb = match self.build_request(&mut scanout, device, None) {
+                Ok(fb) => fb,
+                Err(_) => {
+                    scanout.clear_request();
+                    None
+                }
+            };
+            if let Some(planner) = &mut saved {
+                planner.clear_current();
+            }
+            self.planes = saved;
+            fb
         });
 
         // A GPU frame traces its request once the render fence is attached.
@@ -288,6 +324,25 @@ impl State {
                 fence: None,
             });
 
+            if let Some(shown) = &shown {
+                // Omit on-screen `(x, y)` so 1px cursor moves do not trigger TEST_ONLY,
+                // while keeping size and edge-clipping distinct and Slot::Cursor in keys.
+                let bounds = self.bounds();
+                let clipped = shown.destination.clip(bounds) != shown.destination;
+                let destination = if clipped {
+                    shown.destination
+                } else {
+                    Rect::new(0, 0, shown.destination.w, shown.destination.h)
+                };
+                scanout.keys[key_index(Slot::Cursor)] = Some(Key {
+                    plane: plane.id,
+                    surface: None,
+                    format: Format::linear(b"AR24"),
+                    source: shown.source,
+                    destination,
+                });
+            }
+
             request::push_plane(&mut scanout.request, &plane, scanout.crtc, shown.as_ref());
         }
 
@@ -303,71 +358,6 @@ impl State {
         }
 
         Ok(primary_fb)
-    }
-
-    /// What `plane` shows for surface `id`: its current dma-buf, imported, with the
-    /// acquire fence. `None` for shm buffers, which only the primary plane shows (copied
-    /// by the backend).
-    fn show(
-        &self,
-        scanout: &mut Scanout,
-        device: &mut dyn Device,
-        plane: &KmsPlane,
-        id: u32,
-    ) -> Result<Option<Shown>, Refused> {
-        use std::os::fd::AsRawFd;
-
-        let Some(layer) = self.planes.as_ref().and_then(|planner| planner.layer(id)) else {
-            return Ok(None);
-        };
-
-        let destination = layer.rect;
-        let format = layer.format;
-
-        let Some(surface) = self.surfaces.iter().find(|surface| surface.id == id) else {
-            return Ok(None);
-        };
-
-        let Some(buffer) = surface.dma.current.as_ref().filter(|_| layer.dmabuf) else {
-            return Ok(None);
-        };
-
-        let Some(image) = buffer.data::<crate::handlers::linux_dmabuf::Image>() else {
-            return Ok(None);
-        };
-
-        let fb = scanout
-            .imports
-            .fb(device, buffer, &import::fb_source(image))
-            .map_err(|_| Refused(plane.slot, format))?;
-
-        let origin = surface.buffer_rect();
-        let source = Rect::new(
-            destination.x - origin.x,
-            destination.y - origin.y,
-            destination.w,
-            destination.h,
-        );
-
-        let fence = import::acquire_fence(image.fd.as_fd(), surface.shown_acquire(), plane.fence)
-            .map_err(|_| Refused(plane.slot, format))?;
-
-        let fence_fd = fence.as_ref().map(AsRawFd::as_raw_fd);
-        scanout.fences.extend(fence);
-
-        scanout.keys[key_index(plane.slot)] = Some(Key {
-            plane: plane.id,
-            format,
-            source,
-            destination,
-        });
-
-        Ok(Some(Shown {
-            fb,
-            source,
-            destination,
-            fence: fence_fd,
-        }))
     }
 }
 

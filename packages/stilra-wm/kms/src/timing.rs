@@ -65,9 +65,9 @@ impl Lead {
     /// would turn an isolated stall into evidence of repeated slow frames.
     fn late_flip(&mut self, period: u64) {
         let last = (self.next + WINDOW - 1) % WINDOW;
-        let bumped = self.get(period) + MISS_BUMP_NS;
+        let bumped = self.get(period).saturating_add(MISS_BUMP_NS);
         self.replace(last, self.samples[last].max(bumped));
-        self.held = (bumped + MARGIN_NS).min(cap(period));
+        self.held = bumped.saturating_add(MARGIN_NS).min(cap(period));
     }
 
     /// Only losing one of the two largest samples can expose an unknown peak.
@@ -294,17 +294,23 @@ impl Timing {
 
     pub fn deadline_with_lead(&self, now: u64, lead_ns: u64) -> Option<u64> {
         let anchor = self.anchor?;
+        if self.period == 0 {
+            return None;
+        }
         let elapsed = now.saturating_sub(anchor);
-        let vblank = now + self.period - elapsed % self.period;
-        let deadline = vblank - lead_ns.min(cap(self.period));
+        let vblank = now.saturating_add(self.period - elapsed % self.period);
+        let deadline = vblank.saturating_sub(lead_ns.min(cap(self.period)));
 
         (deadline > now).then_some(deadline)
     }
 
     pub fn next_vblank(&self, now: u64) -> u64 {
+        if self.period == 0 {
+            return now;
+        }
         let anchor = self.anchor.unwrap_or(now);
 
-        now + self.period - now.saturating_sub(anchor) % self.period
+        now.saturating_add(self.period - now.saturating_sub(anchor) % self.period)
     }
 
     pub fn predicted(&self) -> u64 {

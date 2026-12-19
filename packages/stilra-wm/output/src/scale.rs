@@ -79,19 +79,29 @@ impl Scale {
         )
     }
 
+    /// Physical extent to logical units, preserving positive extents as at least 1.
+    fn extent_to_logical(self, physical: i32) -> i32 {
+        let logical = self.to_logical(physical);
+        if physical > 0 {
+            logical.max(1)
+        } else {
+            logical
+        }
+    }
+
     /// Physical rect to logical units, each value rounded on its own.
     pub fn rect_to_logical(self, (x, y, w, h): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
         (
             self.to_logical(x),
             self.to_logical(y),
-            self.to_logical(w),
-            self.to_logical(h),
+            self.extent_to_logical(w),
+            self.extent_to_logical(h),
         )
     }
 
     /// Physical size to logical size, both axes.
     pub fn size_to_logical(self, (w, h): (i32, i32)) -> (i32, i32) {
-        (self.to_logical(w), self.to_logical(h))
+        (self.extent_to_logical(w), self.extent_to_logical(h))
     }
 
     /// Logical size to physical size, both axes.
@@ -130,5 +140,13 @@ mod tests {
         let _ = scale.rect_to_physical((i32::MIN, i32::MIN, i32::MIN, i32::MIN));
         assert_eq!(scale.to_physical(i32::MAX), i32::MAX);
         assert_eq!(Scale::from_120(1).to_logical(i32::MAX), i32::MAX);
+    }
+
+    #[test]
+    fn high_scale_positive_sizes_never_round_to_zero() {
+        let scale = Scale::from_120(360); // 3x
+        assert_eq!(scale.size_to_logical((1, 1)), (1, 1));
+        assert_eq!(scale.size_to_logical((0, 0)), (0, 0));
+        assert_eq!(scale.rect_to_logical((1, 1, 1, 1)), (0, 0, 1, 1));
     }
 }

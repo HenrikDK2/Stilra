@@ -56,13 +56,24 @@ impl Press {
 }
 
 impl State {
-    /// Seat reset cancels interactions before synthesizing their final releases.
+    /// Seat reset and session lock cancel interactions before synthesizing their final releases.
     pub(crate) fn cancel_input_drag(&mut self) {
         if self.drag_drop.is_some() {
             self.finish_drag(false);
         }
         if let Some(drag) = self.drag {
             self.cancel_window_drag(drag.id);
+        }
+        self.seat.handlers.grab_press = None;
+    }
+
+    pub(crate) fn cancel_touch_drag(&mut self) {
+        if self
+            .drag_drop
+            .as_ref()
+            .is_some_and(|drag| matches!(drag.grab, Grab::Touch { .. }))
+        {
+            self.finish_drag(false);
         }
     }
 
@@ -129,6 +140,13 @@ impl State {
     }
 
     pub(crate) fn update_pointer_dnd(&mut self, time: u32) -> bool {
+        if self.session_lock.locked() {
+            if self.drag_drop.is_some() {
+                self.finish_drag(false);
+            }
+            return false;
+        }
+
         if self
             .drag_drop
             .as_ref()
@@ -159,7 +177,7 @@ impl State {
         };
 
         if !down && grabbed(drag.grab) {
-            self.finish_drag(true);
+            self.finish_drag(!self.session_lock.locked());
         }
 
         !self
@@ -194,7 +212,7 @@ impl State {
                     .iter()
                     .any(|keyboard| keyboard.holds(key, &drag.origin))
             {
-                self.finish_drag(true);
+                self.finish_drag(!self.session_lock.locked());
             }
         }
 
@@ -246,7 +264,7 @@ impl State {
             .as_ref()
             .is_some_and(|drag| drag.grab.is_contact(device, slot))
         {
-            self.finish_drag(slot.is_some());
+            self.finish_drag(slot.is_some() && !self.session_lock.locked());
             return true;
         }
 
@@ -263,7 +281,7 @@ impl State {
 
         self.end_dnd(drag, dropped);
 
-        if pointer {
+        if pointer && !self.session_lock.locked() {
             self.repoint(0, self.hover.position.0, self.hover.position.1);
         }
     }
@@ -273,12 +291,13 @@ impl State {
         icon: Option<&WlSurface>,
         point: Option<(f64, f64)>,
     ) {
+        let locked = self.session_lock.locked();
         let Some(surface) = icon.and_then(|icon| self.surface_mut(icon)) else {
             return;
         };
 
         let rect = point
-            .filter(|_| surface.mapped && surface.obj.is_alive())
+            .filter(|_| !locked && surface.mapped && surface.obj.is_alive())
             .map(|(x, y)| {
                 let (dx, dy) = surface.drag_offset;
 
@@ -303,15 +322,24 @@ impl State {
 
     pub(crate) fn commit_drag_icon(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
-        let offset = surface.pending_drag_offset.take();
-
         if !surface.drag_icon {
+            if surface.has_role() {
+                surface.pending_drag_offset = None;
+            }
             return;
         }
+
+        let offset = surface.pending_drag_offset.take();
 
         if let Some((x, y)) = offset {
             surface.drag_offset.0 = surface.drag_offset.0.saturating_add(x);
             surface.drag_offset.1 = surface.drag_offset.1.saturating_add(y);
+        }
+
+        if self.session_lock.locked() {
+            let icon = self.surfaces[index].obj.clone();
+            self.position_drag_icon(Some(&icon), None);
+            return;
         }
 
         if let Some(drag) = &self.drag_drop {

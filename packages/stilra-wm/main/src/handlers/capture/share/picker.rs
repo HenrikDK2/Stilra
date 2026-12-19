@@ -81,6 +81,9 @@ pub(crate) struct Pickers {
     /// Keyboard focus as last seen, and the wm-wide focus counter.
     focused: Option<wl_surface::WlSurface>,
     focus_counter: u32,
+    /// Scratch sets reused across `flush_share` passes.
+    listed_ids: HashSet<u32>,
+    slots: HashMap<u32, usize>,
 }
 
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
@@ -131,15 +134,18 @@ impl State {
 
         let mut sent = std::mem::take(&mut self.share.picker.sent);
         let mut outputs = std::mem::take(&mut self.share.picker.sent_outputs);
+        let mut listed_ids = std::mem::take(&mut self.share.picker.listed_ids);
+        let mut slots = std::mem::take(&mut self.share.picker.slots);
         let objects = &self.share.picker.objects;
         let mut changed = output::sync(&mut outputs, self, objects);
 
-        let listed_ids: HashSet<u32> = self
-            .surfaces
-            .iter()
-            .filter(|surface| listed(surface))
-            .map(|surface| surface.id)
-            .collect();
+        listed_ids.clear();
+        listed_ids.extend(
+            self.surfaces
+                .iter()
+                .filter(|surface| listed(surface))
+                .map(|surface| surface.id),
+        );
 
         sent.retain(|held| {
             let alive = listed_ids.contains(&held.handle);
@@ -156,7 +162,7 @@ impl State {
         });
 
         // Slot of each sent handle, the first one winning as a front-to-back scan would.
-        let mut slots = HashMap::with_capacity(sent.len());
+        slots.clear();
 
         for (slot, held) in sent.iter().enumerate() {
             slots.entry(held.handle).or_insert(slot);
@@ -199,6 +205,8 @@ impl State {
 
         self.share.picker.sent = sent;
         self.share.picker.sent_outputs = outputs;
+        self.share.picker.listed_ids = listed_ids;
+        self.share.picker.slots = slots;
     }
 
     fn track_focus(&mut self) {
@@ -221,23 +229,19 @@ impl State {
         let workspace = self.model.workspace_of(surface.id);
         let monitor = workspace.and_then(|w| self.model.monitor_of_workspace(w));
         let visible = workspace.is_none() || monitor.is_some();
-        let output = &self.outputs[monitor.unwrap_or(0)];
+        let output = monitor
+            .and_then(|index| self.outputs.get(index))
+            .or_else(|| self.outputs.first());
+        let scale = output.map_or(surface.scale, |output| output.scale);
+        let origin = output.map_or((0, 0), |output| (output.canvas.x, output.canvas.y));
         let rect = surface.rect.filter(|_| visible).map_or_else(
             || {
-                Rect::new(
-                    0,
-                    0,
-                    output.scale.to_logical(surface.image_w),
-                    output.scale.to_logical(surface.image_h),
-                )
+                let (w, h) = scale.size_to_logical((surface.image_w, surface.image_h));
+                Rect::new(0, 0, w, h)
             },
             |rect| {
-                let (x, y, w, h) = output.scale.rect_to_logical((
-                    rect.x - output.canvas.x,
-                    rect.y - output.canvas.y,
-                    rect.w,
-                    rect.h,
-                ));
+                let (x, y, w, h) =
+                    scale.rect_to_logical((rect.x - origin.0, rect.y - origin.1, rect.w, rect.h));
                 Rect::new(x, y, w, h)
             },
         );
@@ -249,7 +253,7 @@ impl State {
             title: &surface.title,
             workspace: workspace.map_or(0, |w| w as u32 + 1),
             visible,
-            output: &output.name,
+            output: output.map_or("", |output| output.name.as_str()),
             rect,
         }
     }

@@ -52,9 +52,11 @@ pub fn wav(cue: Cue) -> Vec<u8> {
 
 /// Writes the tone to a new file; an existing file or symlink is an error.
 pub fn write(path: &Path, cue: Cue) -> io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
     OpenOptions::new()
         .write(true)
         .create_new(true)
+        .mode(0o600)
         .open(path)?
         .write_all(&wav(cue))
 }

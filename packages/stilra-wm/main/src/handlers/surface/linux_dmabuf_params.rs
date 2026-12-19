@@ -1,18 +1,23 @@
 use super::*;
 use params::Error;
+#[cfg(feature = "unit-tests")]
+#[path = "linux_dmabuf_params/bounds_tests.rs"]
+mod bounds_tests;
+#[path = "linux_dmabuf_params/mapping.rs"]
+mod mapping;
 #[path = "linux_dmabuf_params/requests.rs"]
 mod requests;
 #[cfg(feature = "unit-tests")]
 #[path = "linux_dmabuf_params/test_image.rs"]
 mod test_image;
 use std::{
-    io::{Seek, SeekFrom},
     os::fd::OwnedFd,
     sync::{Arc, Mutex},
 };
 
+#[cfg(feature = "unit-tests")]
+use mapping::{LinearMap, linear_map_mode};
 use stilra_sys::memory::Mapping;
-use stilra_sys_dmabuf::dmabuf;
 
 /// Whether DRM `format` is half-float RGB, which only the Vulkan renderer reads.
 pub(crate) fn is_half_float(format: &[u8; 4]) -> bool {
@@ -204,29 +209,19 @@ impl Slots {
         }
 
         let row = row_bytes(&format, yuv_format, width);
-        let end = u64::from(plane.offset) + u64::from(plane.stride) * height as u64;
+        let end = u64::from(plane.offset)
+            .checked_add(u64::from(plane.stride) * height as u64)
+            .ok_or(Error::OutOfBounds)?;
 
         if plane.modifier == 0 && u64::from(plane.stride) < row {
             return Err(Error::OutOfBounds);
         }
 
         let mut fd = File::from(plane.fd);
-
-        let exporter = match dmabuf::exporter_name(fd.as_fd()) {
-            Ok(name) => name,
-            Err(_) if dmabuf::export_sync_file(fd.as_fd(), dmabuf::Access::Read).is_ok() => {
-                "unknown".into()
-            }
-            Err(_) => return Ok(Err("descriptor is not an importable dma-buf")),
+        let exporter = match mapping::inspect_dmabuf(&mut fd, plane.modifier, end)? {
+            Ok(exporter) => exporter,
+            Err(message) => return Ok(Err(message)),
         };
-
-        let Ok(size) = fd.seek(SeekFrom::End(0)) else {
-            return Ok(Err("cannot query dma-buf size"));
-        };
-
-        if plane.modifier == 0 && end > size {
-            return Err(Error::OutOfBounds);
-        }
 
         if flags.contains(params::Flags::Interlaced) {
             return Ok(Err("interlaced dma-bufs are unsupported"));
@@ -237,30 +232,29 @@ impl Slots {
         let software_flow =
             stilra_sys::test_var!("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref());
 
-        let mut map = if exporter == "udmabuf" && plane.modifier == 0 && !software_flow {
-            let mapping = dmabuf::map_system_memory(
-                fd.as_fd(),
-                usize::try_from(end).map_err(|_| Error::OutOfBounds)?,
-            );
-
-            match mapping {
-                Ok(mapping) => Some(mapping),
-                // Y'CbCr falls back to the renderer or the copier, like GPU memory.
-                Err(_) if yuv_format.is_some() => None,
-                Err(_) => return Ok(Err("cannot map system-memory dma-buf")),
-            }
-        } else if cpu_fallback && plane.modifier == 0 && yuv_format.is_none() {
-            let length = usize::try_from(end).map_err(|_| Error::OutOfBounds)?;
-            Mapping::new(&fd, length).ok()
-        } else {
-            None
+        // Half-float buffers have no CPU reader; keeping `map: None` routes them
+        // to the Vulkan sampler / PQ copy path instead of a blank placeholder.
+        let mut map = match mapping::map_linear_plane(
+            &fd,
+            &format,
+            (&exporter, plane.modifier, end),
+            (software_flow, cpu_fallback, yuv_format.is_some()),
+        )? {
+            Ok(map) => map,
+            Err(message) => return Ok(Err(message)),
         };
 
         // Every advertised Y'CbCr buffer is accepted: system memory decodes on
         // the CPU, GPU memory is sampled by the renderer or copied to the host.
-        let yuv = yuv_format
-            .map(|format| super::yuv::Yuv::attach(format, (width, height), &metadata, &mut map))
-            .transpose()?;
+        let yuv = match yuv_format {
+            Some(format) => {
+                match super::yuv::Yuv::attach(format, (width, height), &metadata, &mut map)? {
+                    Ok(yuv) => Some(yuv),
+                    Err(message) => return Ok(Err(message)),
+                }
+            }
+            None => None,
+        };
 
         Ok(Ok(Image {
             metadata,

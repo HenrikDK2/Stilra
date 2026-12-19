@@ -98,8 +98,8 @@ pub(crate) struct Session {
     pub(crate) seq: u64,
     /// A frame was requested after the first delivery, indicating ongoing capture.
     activity: Activity,
-    /// Buffer kind last reported by `capture-format`.
-    pub(crate) format: Option<Kind>,
+    /// Buffer kind and fourcc last reported by `capture-format`.
+    pub(crate) format: Option<(Kind, [u8; 4])>,
     /// The owner is gone; the session ends with its pending frame.
     pub(crate) detached: bool,
     /// Toplevel source state; `None` for output sessions.
@@ -179,6 +179,13 @@ impl Session {
         }
     }
 
+    /// Damage every pixel of every tracked buffer.
+    pub(crate) fn damage_all(&mut self) {
+        for slot in &mut self.slots {
+            slot.damage = FrameDamage::full(slot.crop);
+        }
+    }
+
     /// Index of the slot for `buffer` showing `crop`, creating it with full damage
     /// on first use or when the crop changed.
     pub(crate) fn slot(&mut self, buffer: &WlBuffer, crop: Rect) -> Result<usize, Refused> {
@@ -237,6 +244,17 @@ impl Session {
         .map(drop)
     }
 
+    /// Validate `buffer` constraints without mapping or retaining a slot, for a
+    /// session still held awaiting consent.
+    pub(crate) fn check_constraints(&self, buffer: &WlBuffer, crop: Rect) -> Result<(), Refused> {
+        super::target::check_constraints(
+            buffer,
+            crop,
+            self.content.fourcc(),
+            self.formats == Formats::SdrAndHdr,
+        )
+    }
+
     pub(crate) fn mark_used(&mut self, index: usize) {
         self.slots[index].used = self.seq;
         self.slots[index].damage.clear();
@@ -245,6 +263,8 @@ impl Session {
 
 /// A worker copy into one slot, and what its frame reports once it lands.
 pub(crate) struct InFlight {
+    /// The frame object this copy was submitted for; a replacement frame must not receive it.
+    pub(crate) frame: Option<super::FrameObject>,
     /// The lock began while the copy was pending; retry without publishing it.
     pub(crate) masked: bool,
     pub(crate) index: usize,

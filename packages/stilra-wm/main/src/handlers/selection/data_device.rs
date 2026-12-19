@@ -15,6 +15,7 @@ pub struct Clipboard {
     /// Primary selection, independent of the clipboard.
     pub(super) primary: super::primary_selection::Primary,
     generation: u64,
+    pub(super) control_generation: u64,
     pub native_changed: bool,
     pub x_text: Option<std::sync::Arc<[u8]>>,
     pub writes: Vec<(std::fs::File, std::sync::Arc<[u8]>)>,
@@ -52,7 +53,11 @@ requests!(
                     .as_ref()
                     .is_some_and(|f| f.id().same_client_as(&dev.id()))
                 {
-                    s.clipboard.offer(&dev)
+                    if s.session_lock.locked() {
+                        dev.selection(None);
+                    } else {
+                        s.clipboard.offer(&dev);
+                    }
                 }
 
                 s.clipboard.devices.push(dev);
@@ -111,6 +116,7 @@ requests!(
         if let wl_data_device::Request::SetSelection {
             source: selected, ..
         } = req
+            && !s.session_lock.locked()
             && s.focused
                 .as_ref()
                 .is_some_and(|f| f.id().same_client_as(&dev.id()))
@@ -164,6 +170,7 @@ requests!(
     Offer,
     |s, obj, req, offer, _init| {
         if let wl_data_offer::Request::Receive { mime_type, fd } = req
+            && !s.session_lock.locked()
             && s.clipboard.generation == offer.generation
             && s.focused
                 .as_ref()
@@ -265,15 +272,21 @@ impl State {
 
     pub fn clipboard_focus(&mut self) {
         self.clipboard.generation = self.clipboard.generation.wrapping_add(1);
+        let locked = self.session_lock.locked();
 
         for d in &self.clipboard.devices {
-            if d.is_alive()
-                && self
-                    .focused
-                    .as_ref()
-                    .is_some_and(|f| f.id().same_client_as(&d.id()))
+            if !d.is_alive() {
+                continue;
+            }
+
+            if locked {
+                d.selection(None);
+            } else if self
+                .focused
+                .as_ref()
+                .is_some_and(|f| f.id().same_client_as(&d.id()))
             {
-                self.clipboard.offer(d)
+                self.clipboard.offer(d);
             }
         }
     }

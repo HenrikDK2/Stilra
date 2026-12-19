@@ -123,7 +123,7 @@ impl Fixture {
                 self.publish(name, text, acl);
                 String::new()
             }
-            ("net", ["-s", CONFIG, "usershare", "delete", name]) => {
+            ("net", ["-s", CONFIG, "usershare", "delete", "--", name]) => {
                 self.deletes.set(self.deletes.get() + 1);
                 fs::remove_file(dir.join(name.to_lowercase())).unwrap();
                 String::new()

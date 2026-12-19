@@ -9,6 +9,9 @@ use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+/// Maximum stdout/stderr bytes retained from a single tool invocation.
+const MAX_OUTPUT: usize = 64 * 1024 * 1024;
+
 /// Python `subprocess.CompletedProcess` as `command` returns it.
 #[derive(Debug, Default)]
 pub struct Completed {
@@ -64,7 +67,13 @@ pub fn command<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>) -> Completed {
             let mut bytes = Vec::new();
 
             if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut bytes);
+                let _ = pipe
+                    .by_ref()
+                    .take(MAX_OUTPUT as u64)
+                    .read_to_end(&mut bytes);
+                let mut discard = [0u8; 8192];
+
+                while matches!(pipe.read(&mut discard), Ok(n) if n > 0) {}
             }
 
             bytes

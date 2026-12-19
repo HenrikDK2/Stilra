@@ -99,11 +99,11 @@ impl Units {
             vec![Value::String(UNIT.into())],
         );
         let serial = self.bus.command(|connection| connection.send(call))?;
-        self.asked.insert(serial, unit);
         // A peer that never answers must not grow this without bound.
-        if self.asked.len() > 16 {
+        if self.asked.len() >= 16 {
             self.asked.clear();
         }
+        self.asked.insert(serial, unit);
         Ok(())
     }
 

@@ -109,11 +109,19 @@ fn parse(bytes: &[u8], id: u16) -> Option<Vec<Vec<String>>> {
     for _ in 0..answers.min(32) {
         let (_, next) = labels(bytes, at)?;
         let (kind, length) = (u16_at(bytes, next)?, u16_at(bytes, next + 8)? as usize);
-        let data = next + 10;
-        if kind == PTR {
-            targets.push(labels(bytes, data)?.0);
+        let data = next.checked_add(10)?;
+        let end = data.checked_add(length)?;
+        if end > bytes.len() {
+            return None;
         }
-        at = data + length;
+        if kind == PTR {
+            let (target, consumed) = labels(bytes, data)?;
+            if consumed != end {
+                return None;
+            }
+            targets.push(target);
+        }
+        at = end;
     }
     Some(targets)
 }

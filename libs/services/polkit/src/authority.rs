@@ -88,3 +88,38 @@ impl Challenge {
         })
     }
 }
+
+impl Challenge {
+    fn erase_cookie(&mut self) {
+        let mut bytes = std::mem::take(&mut self.cookie).into_bytes();
+        stilra_sys::secret::erase(&mut bytes);
+    }
+}
+
+impl Drop for Challenge {
+    fn drop(&mut self) {
+        self.erase_cookie();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn erase_cookie_zeroizes_and_clears_challenge_cookie() {
+        let mut challenge = Challenge {
+            message: String::new(),
+            action: String::new(),
+            details: Vec::new(),
+            cookie: String::from("secret-polkit-cookie-token"),
+            users: Vec::new(),
+        };
+        challenge.erase_cookie();
+        assert!(challenge.cookie.is_empty());
+
+        let mut bytes = String::from("secret-polkit-cookie-token").into_bytes();
+        stilra_sys::secret::erase(&mut bytes);
+        assert!(bytes.iter().all(|&b| b == 0));
+    }
+}

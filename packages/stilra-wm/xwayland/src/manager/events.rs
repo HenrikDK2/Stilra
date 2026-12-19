@@ -98,9 +98,11 @@ impl Manager {
                 geometry: g,
                 override_redirect,
             } if parent == self.root && window != self.owner && window != self.settings.owner => {
-                let w = self.windows.entry(window).or_default();
-                w.override_redirect = override_redirect;
-                w.requested = Rect::new(g.x.into(), g.y.into(), g.width.into(), g.height.into());
+                if let Some(w) = self.window_entry(window) {
+                    w.override_redirect = override_redirect;
+                    w.requested =
+                        Rect::new(g.x.into(), g.y.into(), g.width.into(), g.height.into());
+                }
             }
             Event::Configure {
                 override_redirect: true,
@@ -131,31 +133,12 @@ impl Manager {
                 window,
                 atom,
                 time,
-                deleted: false,
-            } if window == self.owner && atom == a.check => {
-                self.note_focus_clock(time);
-            }
-            Event::Property {
-                window,
-                atom,
-                time,
-                deleted: false,
-            } if window == self.settings.owner && atom == a.xsettings => {
-                self.claim_settings(time)?;
-            }
+                deleted,
+            } => self.property_event(window, atom, time, deleted)?,
             Event::SelectionClear {
                 owner, selection, ..
             } if owner == self.settings.owner && selection == a.xsettings_selection => {
                 self.close_settings()?;
-            }
-
-            Event::Property { window, atom, .. }
-                if self.windows.contains_key(&window) && a.window_properties().contains(&atom) =>
-            {
-                self.replies.insert(
-                    a.read(&mut self.conn, window, atom)?,
-                    Reply::Property(window, atom),
-                );
             }
 
             Event::ConfigureRequest { .. } => self.configure_request(event, host)?,
@@ -167,8 +150,33 @@ impl Manager {
         Ok(())
     }
 
+    fn property_event(
+        &mut self,
+        window: u32,
+        atom: u32,
+        time: u32,
+        deleted: bool,
+    ) -> io::Result<()> {
+        let a = self.atoms.as_ref().unwrap();
+        if !deleted && window == self.owner && atom == a.check {
+            self.note_focus_clock(time);
+        } else if !deleted && window == self.settings.owner && atom == a.xsettings {
+            self.claim_settings(time)?;
+        } else if self.windows.contains_key(&window)
+            && a.window_properties().contains(&atom)
+            && self.can_track_reply()
+        {
+            let seq = a.read(&mut self.conn, window, atom)?;
+            self.replies.insert(seq, Reply::Property(window, atom));
+        }
+        Ok(())
+    }
+
     /// Asks for the clipboard text the owner converted into our transfer property.
     fn read_clipboard_text(&mut self, property: u32, time: u32) -> io::Result<()> {
+        if !self.can_track_reply() {
+            return Ok(());
+        }
         let a = self.atoms.as_ref().unwrap();
         // An owner found by query has no change time; take the one its answer echoes.
         self.selection.timestamp = time;
@@ -187,23 +195,31 @@ impl Manager {
 
     /// An unmanaged popup mapped itself; it hangs off the focused window.
     fn map_override_redirect(&mut self, window: u32, host: &mut impl XwmHost) {
-        let w = self.windows.entry(window).or_default();
+        let focused = self.focused;
+        let Some(w) = self.window_entry(window) else {
+            return;
+        };
         host.x().windows_changed = true;
         w.override_redirect = true;
 
-        if w.parent.is_none() && self.focused != 0 {
-            w.parent = Some(self.focused);
+        if w.parent.is_none() && focused != 0 {
+            w.parent = Some(focused);
         }
     }
 
     fn map_request(&mut self, window: u32, host: &mut impl XwmHost) -> io::Result<()> {
-        let a = self.atoms.as_ref().unwrap();
         host.trace("x_map_request", window.into());
-        self.windows.entry(window).or_default();
+        if self.window_entry(window).is_none() {
+            return Ok(());
+        }
+        let a = self.atoms.as_ref().unwrap();
         // PropertyChange and FocusChange: client-assigned child focus can arrive late.
         self.conn.select_input(window, (1 << 22) | (1 << 21))?;
 
         for atom in a.window_properties() {
+            if !self.can_track_reply() {
+                break;
+            }
             self.replies.insert(
                 a.read(&mut self.conn, window, atom)?,
                 Reply::Property(window, atom),

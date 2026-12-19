@@ -104,10 +104,11 @@ fn only_the_exact_gio_already_mounted_error_allows_lookup() {
     let lookup = fixture
         .daemon
         .receive(|message| message.member.as_deref() == Some("LookupMount"));
+    let mount_path = test_gvfs_root().join("shared");
     fixture
         .daemon
         .bus
-        .send(lookup.reply(vec![record(&location, "/run/user/1000/gvfs/shared")]))
+        .send(lookup.reply(vec![record(&location, mount_path.to_str().unwrap())]))
         .unwrap();
     let reply = fixture.client.reply(lookup.serial);
     assert!(matches!(

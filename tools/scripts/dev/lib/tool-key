@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Content key of a host tool's source closure: tool-key TOOL (hot|dev) ROOT. Exit 1 when the closure has
+# Content key of a host tool's source closure: tool-key TOOL (dev) ROOT. Exit 1 when the closure has
 # uncommitted edits or git is unavailable (a local build is then the truth). CI and sessions share this key.
 set -euo pipefail
 tool=$1; root=$2
 case $tool in
-  hot) paths=(tools/hot tools/common) ;;
   dev) paths=(tools/dev tools/common libs/platform/file-uri) ;;
   *) exit 1 ;;
 esac

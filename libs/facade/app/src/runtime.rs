@@ -1,13 +1,7 @@
 //! Readiness and deadlines for clients that own several Wayland surfaces.
 use std::{
-    io::{Read, Write},
     ops::ControlFlow,
-    os::{
-        fd::{AsFd, BorrowedFd},
-        unix::net::UnixStream,
-    },
-    sync::mpsc::{self, Sender},
-    thread,
+    os::fd::{AsFd, BorrowedFd},
 };
 
 use std::path::PathBuf;
@@ -381,27 +375,5 @@ impl<'a, M: 'static> Runtime<'a, M> {
     }
 }
 
-/// Run jobs serially off the event thread and deliver results in submission order.
-pub fn worker<M: 'static, J: Send + 'static, R: Send + 'static>(
-    runtime: &mut Runtime<'_, M>,
-    name: &str,
-    mut process: impl FnMut(J) -> R + Send + 'static,
-    mut receive: impl FnMut(&mut M, R) -> Result<()> + 'static,
-) -> Result<Sender<J>> {
-    let (jobs, requests) = mpsc::channel();
-    let (results, replies) = mpsc::channel();
-    let (reader, mut writer) = UnixStream::pair()?;
-    thread::Builder::new().name(name.into()).spawn(move || {
-        for job in requests {
-            if results.send(process(job)).is_err() || writer.write_all(&[1]).is_err() {
-                break;
-            }
-        }
-    })?;
-    runtime.on_readable(reader, move |model, reader| {
-        reader.read_exact(&mut [0])?;
-        receive(model, replies.recv().map_err(io::Error::other)?)?;
-        Ok(true)
-    })?;
-    Ok(jobs)
-}
+mod worker;
+pub use worker::worker;

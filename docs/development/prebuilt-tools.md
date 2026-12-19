@@ -1,14 +1,10 @@
 # Prebuilt tools
 
-Session cost of a tool is cold compile × P(built) + calls × latency ([iteration speed](../agents/workflows/iteration-speed.md)). Two levers cut the compile term.
-
-## stilra-hot
-
-[tools/hot](../../tools/hot) holds the hot path: agent hooks, `ctx`, `read`, `section`, `layout` and `q`. It depends only on `stilra-tool-common`, so its sources rarely change and its cold build is short. `stilra-dev` keeps every other command; `layout --tests` still runs there as `layout-tests`.
+Session cost of a tool is cold compile × P(built) + calls × latency ([iteration speed](stress-loop.md#iteration-speed)). Prebuilt binaries cut the compile term; fast agent read/run helpers live in [developer tools](devtools.md).
 
 ## Resolution order
 
-`tools/scripts/dev/lib/tool-run` serves both wrappers (`stilra-hot`, `stilra-dev`):
+`tools/scripts/dev/lib/tool-run` serves `stilra-dev`:
 
 1. A built binary runs at once. When a source is newer, one background job refreshes it (download first, then launcher build); the call never waits.
 2. No binary: `lib/tool-fetch` fetches the build for the current source key from Cachix.

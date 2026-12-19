@@ -236,8 +236,9 @@ impl Session<'_> {
             .unwrap_or(self.inputs.len());
         let token = super::INPUT_TOKEN_BASE + slot as u64;
         self.poll.watch(device.as_fd(), token)?;
-        // One small label per opened device, so wakeup reports name the hardware.
-        stilra_sys::event::name_wakeup(token, Box::leak(format!("evdev: {name}").into_boxed_str()));
+        // Static label per device kind: `name_wakeup` stores OnceLock<&'static str>,
+        // so leaking a per-open String would leak on every hotplug reconnect.
+        stilra_sys::event::name_wakeup(token, evdev_wakeup_name(kind));
         let keyboard = kind == evdev::Kind::Keyboard;
         let typing_keyboard = keyboard && capabilities.keyboard();
         stilra_log::info!(
@@ -251,7 +252,16 @@ impl Session<'_> {
             touch = routed.as_ref().is_some_and(Routed::touch),
             "opened KMS input device"
         );
-        let keys = super::key_state::KeyState::new(&keys, &mut self.held);
+        let (keys, pre_held) = super::key_state::KeyState::from_device(&keys, &mut self.held);
+
+        if !pre_held.is_empty() {
+            let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
+            for code in pre_held {
+                if !state.seat.pressed[code] {
+                    state.key(time, code as u32, true);
+                }
+            }
+        }
 
         if let Some(device) = &mut routed {
             device.register(state);
@@ -305,6 +315,17 @@ impl Session<'_> {
         state
             .trace
             .push(Event::Number("kms-input-remove", slot as u64));
+    }
+}
+
+fn evdev_wakeup_name(kind: evdev::Kind) -> &'static str {
+    match kind {
+        evdev::Kind::Keyboard => "evdev: keyboard",
+        evdev::Kind::Mouse => "evdev: mouse",
+        evdev::Kind::Touchpad => "evdev: touchpad",
+        evdev::Kind::Touchscreen => "evdev: touchscreen",
+        evdev::Kind::Tablet => "evdev: tablet",
+        evdev::Kind::TabletPad => "evdev: tablet-pad",
     }
 }
 

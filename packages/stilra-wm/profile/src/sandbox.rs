@@ -13,7 +13,7 @@ use crate::json::{self, Dict, Style, Value};
 use crate::proc::Sampler;
 use crate::record::{SAMPLE_NS, missing};
 use crate::session::Session;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, Write};
 use std::os::fd::AsFd;
 use std::path::PathBuf;
@@ -60,7 +60,11 @@ fn arguments(argv: &[String]) -> io::Result<Arguments> {
                         .map_err(|_| value_error(format!("invalid pid: {text}")))?,
                 );
             }
-            "--label" => parsed.label = Some(value()?),
+            "--label" => {
+                let label = value()?;
+                host::validate_name(&label, "label")?;
+                parsed.label = Some(label);
+            }
             _ => return Err(value_error(USAGE)),
         }
     }
@@ -168,12 +172,31 @@ pub fn run(argv: &[String]) -> io::Result<PathBuf> {
         "missing_component_dumps",
         missing(session.finish_components(&endpoints, &directory)),
     );
-    fs::write(
-        directory.join("capture.json"),
-        crate::report::pretty(&Value::Dict(metadata)),
+    crate::report::atomic(
+        &directory,
+        "capture.json",
+        &crate::report::pretty(&Value::Dict(metadata)),
     )?;
     crate::report::report(&directory, Some(&session.runtime))?;
     drop(signals);
 
     Ok(directory)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn label_rejects_path_traversal() {
+        for bad in ["", ".", "..", "../escape", "a/b", "ok..bad", "a\0b"] {
+            assert!(
+                arguments(&["--label".into(), bad.into()]).is_err(),
+                "label {bad:?} must be rejected"
+            );
+        }
+
+        let parsed = arguments(&["--label".into(), "bench-1".into()]).unwrap();
+        assert_eq!(parsed.label.as_deref(), Some("bench-1"));
+    }
 }

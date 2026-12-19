@@ -140,7 +140,7 @@ pub struct Inputs<'a> {
 /// into `target`; return the buckets and loss accounting.
 pub fn merge(
     directory: &Path,
-    target: &Path,
+    target: &mut fs::File,
     inputs: &Inputs<'_>,
     mut recording: Option<&mut Recording>,
 ) -> io::Result<Merged> {
@@ -154,7 +154,7 @@ pub fn merge(
         })
         .collect();
     paths.sort_unstable();
-    let mut stream = BufWriter::with_capacity(1 << 20, fs::File::create(target)?);
+    let mut stream = BufWriter::with_capacity(1 << 20, target);
     stream.write_all(br#"{"displayTimeUnit":"ns","traceEvents":["#)?;
     let mut first = true;
     let mut line = String::new();

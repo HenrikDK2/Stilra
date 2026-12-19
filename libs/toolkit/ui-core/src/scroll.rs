@@ -280,31 +280,44 @@ impl Scroller {
     fn release_velocity(&self, now: u64) -> f64 {
         let window = (self.tuning.velocity_window / NS) as u64;
         let rest = (self.tuning.rest_cutoff / NS) as u64;
-        let held = self.samples[..self.sample_count.min(self.samples.len())]
-            .iter()
-            .filter(|(at, _)| now.saturating_sub(*at) <= window)
-            .collect::<Vec<_>>();
+        let mut count = 0usize;
+        let mut earliest = u64::MAX;
+        let mut latest = 0u64;
+        let mut sum = 0.0;
 
-        let Some(latest) = held.iter().map(|(at, _)| *at).max() else {
-            return 0.0;
-        };
+        for &(at, delta) in &self.samples[..self.sample_count.min(self.samples.len())] {
+            if now.saturating_sub(at) <= window {
+                count += 1;
+                earliest = earliest.min(at);
+                latest = latest.max(at);
+                sum += delta;
+            }
+        }
 
-        if now.saturating_sub(latest) > rest {
+        if count == 0 || now.saturating_sub(latest) > rest {
             return 0.0;
         }
 
-        let earliest = held.iter().map(|(at, _)| *at).min().unwrap_or(latest);
         // n samples cover n intervals but their timestamps span only n - 1.
-        let n = held.len() as f64;
+        let n = count as f64;
 
-        let span = if n > 1.0 {
+        let span = if n > 1.0 && latest > earliest {
             (latest - earliest) as f64 * NS * n / (n - 1.0)
         } else {
             self.tuning.velocity_window * 0.5
         };
-        let sum: f64 = held.iter().map(|(_, delta)| delta).sum();
 
-        (sum / span).clamp(-self.tuning.fling_max, self.tuning.fling_max)
+        if span <= 0.0 || !span.is_finite() {
+            return 0.0;
+        }
+
+        let velocity = sum / span;
+
+        if !velocity.is_finite() {
+            return 0.0;
+        }
+
+        velocity.clamp(-self.tuning.fling_max, self.tuning.fling_max)
     }
 
     /// Advance to `now`; returns whether another frame is needed.

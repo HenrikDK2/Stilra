@@ -157,14 +157,17 @@ fn step(job: &mut super::job::Job, event: CaptureEvent, requests: &mut Vec<WmReq
                 stride,
                 size,
             },
-        ) => match SlotPixels::map(&fd, offset, stride, size) {
-            Ok(pixels) => {
-                job.slot = Some(pixels);
+        ) => {
+            const MAX_SCREENSHOT_SLOT_BYTES: usize = 256 * 1024 * 1024;
+            match SlotPixels::map(&fd, offset, stride, size, MAX_SCREENSHOT_SLOT_BYTES) {
+                Ok(pixels) => {
+                    job.slot = Some(pixels);
 
-                Step::Continue
+                    Step::Continue
+                }
+                Err(_) => Step::Fail,
             }
-            Err(_) => Step::Fail,
-        },
+        }
         (Stage::Pooling, CaptureEvent::PoolDone { .. }) => {
             if job.slot.is_none() {
                 return Step::Fail;

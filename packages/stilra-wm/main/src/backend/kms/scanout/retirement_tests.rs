@@ -210,3 +210,33 @@ fn replaced_allocations_keep_their_owners_until_the_matching_modeset_succeeds() 
         "no duplicate RAII destruction"
     );
 }
+
+#[stilra_unit::test]
+fn vt_pause_clear_held_removes_all_imported_and_gpu_framebuffers() {
+    let (display, state, _client) = crate::backend::kms::cursor_state();
+    let client = state.surfaces[1].obj.client().unwrap();
+    let mut device: FakeDevice = "default".parse().unwrap();
+    let (mut scanout, mut expected) = scanout::composed::tests::target_history(&mut device);
+    expected.extend(imported(
+        &mut scanout,
+        &mut device,
+        &display.handle(),
+        &client,
+    ));
+    let mut held = Vec::new();
+    hold(&mut held, Rc::new(1), scanout);
+
+    let mut removed = Vec::new();
+    clear_held(&mut held, |card, fb| {
+        removed.push((**card, fb));
+        device.remove_fb(fb);
+    });
+
+    assert!(held.is_empty());
+    expected.sort_unstable();
+    removed.sort_unstable();
+    assert_eq!(
+        removed,
+        expected.iter().map(|&fb| (1, fb)).collect::<Vec<_>>()
+    );
+}

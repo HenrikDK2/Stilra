@@ -36,9 +36,19 @@ pub const US_DE_XKB: &str = include_str!("us-de.xkb");
 /// # Ok::<(), String>(())
 /// ```
 pub fn compile_layouts(layouts: &[String]) -> Result<String, String> {
+    if layouts.is_empty()
+        || layouts.iter().any(|name| {
+            name.is_empty()
+                || name.starts_with('-')
+                || name.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+        })
+    {
+        return Err("invalid keyboard layout name".into());
+    }
     let layout = layouts.join(",");
+    let layout_arg = format!("--layout={layout}");
     let output = std::process::Command::new("xkbcli")
-        .args(["compile-keymap", "--format", "1", "--layout", &layout])
+        .args(["compile-keymap", "--format", "1", &layout_arg])
         .output()
         .map_err(|error| format!("could not run xkbcli for {layout}: {error}"))?;
 
@@ -252,4 +262,17 @@ fn resolve_group(group: u32, count: u8, mode: parse::GroupMode) -> Option<usize>
     };
 
     Some(group as usize)
+}
+
+#[cfg(test)]
+mod layout_arg_tests {
+    use super::compile_layouts;
+
+    #[test]
+    fn compile_layouts_rejects_flag_like_or_empty_names() {
+        assert!(compile_layouts(&[]).is_err());
+        assert!(compile_layouts(&["--help".into()]).is_err());
+        assert!(compile_layouts(&["us".into(), "-v".into()]).is_err());
+        assert!(compile_layouts(&["us\n".into()]).is_err());
+    }
 }

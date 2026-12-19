@@ -140,6 +140,7 @@ pub struct State {
     pub(crate) bell_flash: crate::handlers::system_bell::Flash,
     pub banner: Option<crate::overlay::Banner>,
     pub child_queue: Vec<(WlSurface, bool)>,
+    pub(crate) arrange_scratch: parents::ArrangeScratch,
     pub surfaces: Vec<Surface>,
     pub model: Desktop,
     pub trace: Trace,

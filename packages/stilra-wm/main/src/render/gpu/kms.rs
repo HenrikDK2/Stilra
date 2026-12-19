@@ -23,6 +23,7 @@ impl State {
         device: &mut dyn Device,
         cursor: Option<CursorImage>,
         software_cursor: bool,
+        clips_damage: &mut Vec<wm_core::layout::Rect>,
     ) -> (bool, bool) {
         let Some(mut gpu) = self.render.gpu.take() else {
             return (self.scan_out(device, cursor).is_some(), false);
@@ -48,6 +49,7 @@ impl State {
             }
 
             gpu.cursor.sync(self, in_pass);
+            super::display::damage(self);
             crate::render::hdr_surface::plan(self);
             gpu.propagation.apply(self, &mut gpu.caches);
             gpu.merge_dirty(self);
@@ -60,10 +62,12 @@ impl State {
                         // Watched only for a capture; the flip reads the signal time.
                         if let Err(error) = gpu.core.capture.hold(fence, &self.dma_poll) {
                             self.gpu_lost(gpu, error, &self.dma_poll.clone());
-                            return (false, true);
+                            return self.recover_hold_error(device, cursor);
                         }
 
                         gpu.core.direct = false;
+                        clips_damage.clear();
+                        clips_damage.extend(self.dirty.iter());
                         self.dirty.clear();
                         self.render.gpu = Some(gpu);
                         let submit_id = self.gpu_profile_submit_id().unwrap_or(0);
@@ -105,5 +109,14 @@ impl State {
         }
 
         (client, false)
+    }
+
+    pub(crate) fn recover_hold_error(
+        &mut self,
+        device: &mut dyn Device,
+        cursor: Option<CursorImage>,
+    ) -> (bool, bool) {
+        self.drop_gpu_targets();
+        (self.scan_out(device, cursor).is_some(), false)
     }
 }

@@ -227,3 +227,19 @@ fn switch_picks_two_initial_images_or_three() {
     };
     assert_eq!(gpu_target::initial(), expected);
 }
+
+#[stilra_unit::test]
+fn hold_error_drops_gpu_target_and_returns_no_gpu_primary() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let mut device: FakeDevice = "default".parse().unwrap();
+    let (scanout, _fbs) = target_history(&mut device);
+    state.scanout = Some(scanout);
+
+    let (_client_primary, gpu_primary) = state.recover_hold_error(&mut device, None);
+
+    assert!(
+        !gpu_primary,
+        "hold error must not report a valid GPU primary"
+    );
+    assert!(!state.has_gpu_target());
+}

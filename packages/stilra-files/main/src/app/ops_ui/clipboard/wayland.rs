@@ -67,7 +67,7 @@ struct Hover {
 struct Press {
     at: (i32, i32),
     serial: u32,
-    row: usize,
+    entry: files_core::EntryId,
     generation: u64,
     click_on_release: bool,
 }

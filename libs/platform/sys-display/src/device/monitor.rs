@@ -12,11 +12,22 @@ const SOCK_NONBLOCK: i32 = 0o4000;
 const SOCK_CLOEXEC: i32 = 0o2000000;
 const NETLINK_KOBJECT_UEVENT: i32 = 15;
 const UDEV_GROUP: u32 = 2;
+const SOL_SOCKET: i32 = 1;
+const SO_PASSCRED: i32 = 16;
+const SCM_CREDENTIALS: i32 = 2;
+const MSG_CTRUNC: i32 = 0x8;
 const MSG_TRUNC: i32 = 0x20;
 const ENOBUFS: i32 = 105;
+const CONTROL_HEADER_SIZE: usize = 16;
+const CONTROL_ALIGNMENT: usize = 8;
+const CONTROL_SIZE: usize = align(CONTROL_HEADER_SIZE) + align(size_of::<Ucred>()) + 32;
+
+const fn align(length: usize) -> usize {
+    (length + CONTROL_ALIGNMENT - 1) & !(CONTROL_ALIGNMENT - 1)
+}
 
 #[repr(C)]
-#[derive(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct NetlinkAddress {
     family: u16,
     padding: u16,
@@ -24,17 +35,46 @@ struct NetlinkAddress {
     groups: u32,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Ucred {
+    pid: i32,
+    uid: u32,
+    gid: u32,
+}
+
+#[repr(C)]
+struct IoVec {
+    ptr: *mut c_void,
+    len: usize,
+}
+
+#[repr(C)]
+struct MessageHeader {
+    name: *mut c_void,
+    name_len: u32,
+    iov: *mut IoVec,
+    iov_len: usize,
+    control: *mut c_void,
+    control_len: usize,
+    flags: i32,
+}
+
+#[repr(C, align(8))]
+struct ControlBuffer([u8; CONTROL_SIZE]);
+
+const _: () = {
+    assert!(size_of::<MessageHeader>() == 56);
+    assert!(align_of::<MessageHeader>() == CONTROL_ALIGNMENT);
+    assert!(size_of::<IoVec>() == 16);
+    assert!(size_of::<Ucred>() == 12);
+};
+
 unsafe extern "C" {
     fn socket(domain: i32, socket_type: i32, protocol: i32) -> i32;
     fn bind(fd: i32, address: *const NetlinkAddress, length: u32) -> i32;
-    fn recvfrom(
-        fd: i32,
-        buffer: *mut c_void,
-        length: usize,
-        flags: i32,
-        sender: *mut NetlinkAddress,
-        sender_length: *mut u32,
-    ) -> isize;
+    fn setsockopt(fd: i32, level: i32, option: i32, value: *const c_void, length: u32) -> i32;
+    fn recvmsg(fd: i32, message: *mut MessageHeader, flags: i32) -> isize;
 }
 
 /// Readiness for DRM events after udev has processed its rules.
@@ -70,6 +110,19 @@ impl DrmMonitor {
         })?;
         // SAFETY: socket transferred ownership of the fresh descriptor.
         let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let pass_cred: i32 = 1;
+
+        // SAFETY: pass_cred is a live initialized i32 for SO_PASSCRED.
+        check(unsafe {
+            setsockopt(
+                fd.as_raw_fd(),
+                SOL_SOCKET,
+                SO_PASSCRED,
+                (&pass_cred as *const i32).cast(),
+                size_of::<i32>() as u32,
+            )
+        })?;
+
         let address = NetlinkAddress {
             family: AF_NETLINK,
             groups: UDEV_GROUP,
@@ -90,19 +143,23 @@ impl DrmMonitor {
         // Cap the batch so a busy device cannot starve the startup event loop.
         for _ in 0..64 {
             let mut sender = NetlinkAddress::default();
-            let mut sender_length = size_of::<NetlinkAddress>() as u32;
-
-            // SAFETY: the socket is live and each output points to writable storage.
-            let received = unsafe {
-                recvfrom(
-                    self.0.as_raw_fd(),
-                    buffer.as_mut_ptr().cast(),
-                    buffer.len(),
-                    MSG_TRUNC,
-                    &mut sender,
-                    &mut sender_length,
-                )
+            let mut control = ControlBuffer([0; CONTROL_SIZE]);
+            let mut iov = IoVec {
+                ptr: buffer.as_mut_ptr().cast(),
+                len: buffer.len(),
             };
+            let mut header = MessageHeader {
+                name: (&mut sender as *mut NetlinkAddress).cast(),
+                name_len: size_of::<NetlinkAddress>() as u32,
+                iov: &mut iov,
+                iov_len: 1,
+                control: control.0.as_mut_ptr().cast(),
+                control_len: CONTROL_SIZE,
+                flags: 0,
+            };
+
+            // SAFETY: the socket is live and each buffer in header is writable for its stated length.
+            let received = unsafe { recvmsg(self.0.as_raw_fd(), &mut header, MSG_TRUNC) };
 
             if received < 0 {
                 let error = io::Error::last_os_error();
@@ -113,9 +170,15 @@ impl DrmMonitor {
                     _ if error.raw_os_error() == Some(ENOBUFS) => changed = true,
                     _ => return Err(error),
                 }
-            } else if sender.groups == UDEV_GROUP {
-                // A truncated datagram could have been a DRM notification.
-                changed |= buffer.get(..received as usize).is_none_or(is_drm_event);
+            } else {
+                let ctrunc = header.flags & MSG_CTRUNC != 0;
+                let control_len = header.control_len.min(CONTROL_SIZE);
+                let creds = parse_credentials(&control.0[..control_len]);
+
+                if is_trusted_udev_sender(&sender, header.name_len, creds, ctrunc) {
+                    // A truncated datagram could have been a DRM notification.
+                    changed |= buffer.get(..received as usize).is_none_or(is_drm_event);
+                }
             }
         }
 
@@ -127,6 +190,50 @@ impl AsFd for DrmMonitor {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.0.as_fd()
     }
+}
+
+fn is_trusted_udev_sender(
+    sender: &NetlinkAddress,
+    sender_len: u32,
+    creds: Option<Ucred>,
+    ctrunc: bool,
+) -> bool {
+    !ctrunc
+        && sender_len as usize >= size_of::<NetlinkAddress>()
+        && sender.family == AF_NETLINK
+        && sender.groups == UDEV_GROUP
+        && creds.is_some_and(|cred| cred.uid == 0)
+}
+
+fn parse_credentials(control: &[u8]) -> Option<Ucred> {
+    let mut offset = 0;
+
+    while offset + CONTROL_HEADER_SIZE <= control.len() {
+        let message_len = usize::from_ne_bytes(control[offset..offset + 8].try_into().ok()?);
+
+        if message_len < CONTROL_HEADER_SIZE || offset.checked_add(message_len)? > control.len() {
+            break;
+        }
+
+        let level = i32::from_ne_bytes(control[offset + 8..offset + 12].try_into().ok()?);
+        let kind = i32::from_ne_bytes(control[offset + 12..offset + 16].try_into().ok()?);
+
+        if level == SOL_SOCKET && kind == SCM_CREDENTIALS {
+            let payload = control.get(offset + CONTROL_HEADER_SIZE..offset + message_len)?;
+
+            if payload.len() >= size_of::<Ucred>() {
+                return Some(Ucred {
+                    pid: i32::from_ne_bytes(payload[0..4].try_into().ok()?),
+                    uid: u32::from_ne_bytes(payload[4..8].try_into().ok()?),
+                    gid: u32::from_ne_bytes(payload[8..12].try_into().ok()?),
+                });
+            }
+        }
+
+        offset = offset.checked_add(align(message_len))?;
+    }
+
+    None
 }
 
 fn is_drm_event(message: &[u8]) -> bool {
@@ -152,3 +259,6 @@ fn is_drm_event(message: &[u8]) -> bool {
             .any(|p| p == b"SUBSYSTEM=drm")
     })
 }
+
+#[cfg(test)]
+mod tests;

@@ -116,6 +116,19 @@ fn responses_that_do_not_match_are_ignored() {
 }
 
 #[test]
+fn short_rdata_that_overruns_declared_length_is_rejected() {
+    let target = name(&["host", "local"]);
+    let mut reply = response(7, 0x8400, &["q", "local"], &[target]);
+    // Shrink the declared RDATA length by 2 bytes so the PTR name spills past RDATA.
+    let rdlen_offset = reply.len() - name(&["host", "local"]).len() - 2;
+    let orig = u16::from_be_bytes([reply[rdlen_offset], reply[rdlen_offset + 1]]);
+    let short = (orig - 2).to_be_bytes();
+    reply[rdlen_offset] = short[0];
+    reply[rdlen_offset + 1] = short[1];
+    assert!(ptr_targets(&reply, 7).is_empty());
+}
+
+#[test]
 fn compression_loops_forward_pointers_and_overlong_names_are_rejected() {
     // Pointer to itself.
     let mut loopy = response(7, 0x8400, &["q"], &[vec![0xc0, 0]]);

@@ -9,12 +9,12 @@ pub(crate) mod access;
 mod grants;
 mod identity;
 mod list;
+mod state;
 use grants::{recordable, saved_file, saved_records};
 use identity::{Image, Peer};
 pub(crate) use list::List;
 
-use super::{CaptureEvent, Source, StopReason};
-use crate::{handlers::share::consent::Pending, state::State, trace::Event};
+use crate::handlers::share::consent::Pending;
 
 use std::{
     collections::BTreeMap,
@@ -39,6 +39,23 @@ pub(crate) enum Verdict {
     Deny,
 }
 
+/// What a consent answer covers. Pixel capture includes the narrower
+/// permissions; listing toplevels or following the pointer grants nothing else.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Grant {
+    Capture,
+    Cursor,
+    List,
+}
+
+impl Grant {
+    const ALL: usize = 3;
+
+    fn index(self) -> usize {
+        self as usize
+    }
+}
+
 #[derive(PartialEq, Eq)]
 enum ClientRole {
     Public,
@@ -59,8 +76,8 @@ pub(crate) struct Origin {
     /// The list global is not advertised: `deny` applied when the client connected.
     list_hidden: bool,
     role: ClientRole,
-    /// Allowed until the client disconnects (consent answer `session`).
-    allowed: AtomicBool,
+    /// Allowed until the client disconnects (consent answer `session`), per [`Grant`].
+    allowed: [AtomicBool; Grant::ALL],
     /// Consent was denied: later sessions stop at creation, no second dialog.
     denied: AtomicBool,
     gone: AtomicBool,
@@ -100,7 +117,7 @@ impl Origin {
             list_hidden: invalid,
             role: ClientRole::Public,
             exe,
-            allowed: AtomicBool::new(false),
+            allowed: Default::default(),
             denied: AtomicBool::new(invalid),
             gone: AtomicBool::new(false),
             sandbox: None,
@@ -141,8 +158,16 @@ impl Origin {
         }
     }
 
-    pub(crate) fn allow_for_connection(&self) {
-        self.allowed.store(true, Ordering::Relaxed);
+    /// Allow `grant` until the client disconnects; nothing broader.
+    pub(crate) fn allow_for_connection(&self, grant: Grant) {
+        self.allowed[grant.index()].store(true, Ordering::Relaxed);
+    }
+
+    /// Whether a `session` answer covers `grant`: its own, or pixel capture's.
+    fn allowed_for_connection(&self, grant: Grant) -> bool {
+        [Grant::Capture, grant]
+            .iter()
+            .any(|held| self.allowed[held.index()].load(Ordering::Relaxed))
     }
 
     pub(crate) fn deny_for_connection(&self) {
@@ -203,7 +228,9 @@ pub(crate) struct Policy {
     file: Option<PathBuf>,
     pub(crate) pending: Vec<Pending>,
     /// Lists that stay empty until their client is allowed.
-    gated: Vec<List>,
+    gated: list::GatedLists,
+    /// Bumped whenever rules or saved grants change, so cursor sessions can cache verdicts.
+    pub(super) generation: u64,
 }
 
 impl Policy {
@@ -233,12 +260,14 @@ impl Policy {
             saved,
             file,
             pending: Vec::new(),
-            gated: Vec::new(),
+            gated: list::GatedLists::default(),
+            generation: 0,
         }
     }
 
     /// Applies `screenshare.direct` and the apps' `share-direct` rules; startup and every reload.
     pub(crate) fn configure(&mut self, share: &Screenshare, apps: &[App]) {
+        self.generation = self.generation.wrapping_add(1);
         self.default = share.direct.unwrap_or(self.fallback);
         self.remember = share.settings.remember;
 
@@ -292,7 +321,7 @@ impl Policy {
         self.default
     }
 
-    fn verdict(&self, origin: Option<&Origin>) -> Verdict {
+    fn verdict(&self, origin: Option<&Origin>, grant: Grant) -> Verdict {
         let Some(origin) = origin else {
             return match self.default {
                 Direct::Allow => Verdict::Allow,
@@ -312,19 +341,19 @@ impl Policy {
         match self.mode(origin) {
             Direct::Allow => Verdict::Allow,
             Direct::Deny => Verdict::Deny,
-            Direct::Ask if origin.allowed.load(Ordering::Relaxed) && origin.image().is_some() => {
+            Direct::Ask if origin.allowed_for_connection(grant) && origin.image().is_some() => {
                 Verdict::Allow
             }
             Direct::Ask => Verdict::Ask,
         }
     }
 
-    pub(crate) fn gate(&mut self, list: List) {
-        self.gated.push(list);
+    pub(crate) fn gate(&mut self, list: List) -> bool {
+        self.gated.gate(list)
     }
 
     pub(crate) fn ungate(&mut self, list: &List) {
-        self.gated.retain(|held| held != list);
+        self.gated.ungate(list);
     }
 
     pub(crate) fn nothing_gated(&self) -> bool {
@@ -332,47 +361,12 @@ impl Policy {
     }
 
     pub(crate) fn forget_dead_lists(&mut self) {
-        self.gated.retain(List::is_alive);
+        self.gated.forget_dead();
     }
 
     /// Whether `list` may announce toplevels.
     pub(crate) fn lists(&self, list: &List) -> bool {
-        self.gated.is_empty() || !self.gated.contains(list)
-    }
-}
-
-impl State {
-    /// What a direct client's new session needs. Asking needs a portal that can show the dialog.
-    pub(crate) fn admit(&self, client: &Client) -> Verdict {
-        match self.policy.verdict(client.get_data::<Origin>()) {
-            Verdict::Ask if self.ready_bind().is_none() => Verdict::Deny,
-            verdict => verdict,
-        }
-    }
-
-    /// Title of the toplevel a source names; `None` for the output or a window gone already.
-    pub(crate) fn source_title(&self, source: Option<&Source>) -> Option<String> {
-        let Some(Source::Toplevel {
-            surface,
-            generation,
-        }) = source
-        else {
-            return None;
-        };
-
-        self.surfaces
-            .iter()
-            .find(|s| s.id == *surface && s.map_generation == *generation)
-            .map(|s| s.title.clone())
-    }
-
-    /// Trace a direct session refused at creation; it never gets a capture session.
-    pub(crate) fn refuse_direct(&mut self) {
-        let id = self.capture.allocate_id();
-        let reason = StopReason::Denied;
-
-        self.trace
-            .push(Event::Capture(CaptureEvent::Stop { id, reason }));
+        self.gated.allows(list)
     }
 }
 

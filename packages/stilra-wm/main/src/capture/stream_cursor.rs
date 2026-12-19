@@ -221,13 +221,19 @@ pub(crate) fn clipped(placed: Option<Placed>, content: Rect) -> Option<Draw> {
 ///
 /// `cursor::track` puts the whole clipped rectangle into the damage whenever the
 /// sprite changed or composed damage touched it, so the pixels below are clean.
-pub(crate) fn draw_in_slot(target: &Target, damage: &FrameDamage, draw: &Draw) -> io::Result<()> {
-    let clipped = draw.clipped;
+pub(crate) fn draw_in_slot(
+    target: &Target,
+    bounds: Rect,
+    damage: &FrameDamage,
+    draw: &Draw,
+) -> io::Result<()> {
+    let clipped = draw.clipped.clip(bounds);
 
-    if damage
-        .rects()
-        .iter()
-        .all(|rect| rect.clip(clipped).is_empty())
+    if clipped.is_empty()
+        || damage
+            .rects()
+            .iter()
+            .all(|rect| rect.clip(clipped).is_empty())
     {
         return Ok(());
     }

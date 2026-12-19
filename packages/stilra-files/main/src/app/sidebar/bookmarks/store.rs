@@ -8,6 +8,7 @@ use files_core::bookmarks::{self, Bookmark};
 use files_ops::loader::BookmarkResult;
 use stilra_os::AtomicWrite;
 
+#[derive(Clone)]
 pub(super) enum Edit {
     Add(PathBuf, Option<Anchor>),
     Move(PathBuf, Anchor),
@@ -16,6 +17,7 @@ pub(super) enum Edit {
     Restore(usize, Bookmark),
 }
 
+#[derive(Clone)]
 pub(super) struct Anchor {
     pub path: PathBuf,
     pub after: bool,

@@ -39,6 +39,11 @@ impl Point {
             value: (u64::from(high) << 32) | u64::from(low),
         })
     }
+
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn for_test(timeline: Arc<Timeline>, value: u64) -> Self {
+        Self { timeline, value }
+    }
 }
 
 /// The acquire and release points of one commit.
@@ -57,6 +62,16 @@ pub(crate) struct SurfaceSync {
     /// A synchronized subsurface's commit waiting for its parent.
     pub(crate) cached: Points,
     shown: ShownAcquire<OwnedFd>,
+}
+
+#[cfg(feature = "unit-tests")]
+impl SurfaceSync {
+    pub(super) fn with_object(object: surface::WpLinuxDrmSyncobjSurfaceV1) -> Self {
+        Self {
+            object: Some(object),
+            ..Default::default()
+        }
+    }
 }
 
 /// How KMS and Vulkan synchronize with the shown buffer.
@@ -162,28 +177,30 @@ requests!(
 
                 state.object = Some(sync);
             }
-            manager::Request::ImportTimeline { id, fd } => match device.import(fd.as_fd()) {
-                Ok(timeline) => {
-                    init.init(id, Some(Arc::new(timeline)));
-                }
-                Err(_) => {
-                    // The object exists only to be named by the fatal error.
+            manager::Request::ImportTimeline { id, fd } => {
+                let Some(client) = obj.client() else {
                     init.init(id, None);
-                    obj.post_error(
-                        manager::Error::InvalidTimeline,
-                        "cannot import the syncobj timeline",
-                    );
+                    return;
+                };
+
+                match s
+                    .dma_release
+                    .syncobj
+                    .import_timeline_with(&client.id(), || device.import(fd.as_fd()))
+                {
+                    Ok(timeline) => {
+                        init.init(id, Some(timeline));
+                    }
+                    Err(message) => {
+                        // The object exists only to be named by the fatal error.
+                        init.init(id, None);
+                        obj.post_error(manager::Error::InvalidTimeline, message);
+                    }
                 }
-            },
+            }
             _ => {}
         }
     }
-);
-
-requests!(
-    timeline::WpLinuxDrmSyncobjTimelineV1,
-    Option<Arc<Timeline>>,
-    |_s, _obj, _req, _data, _init| {}
 );
 
 impl SurfaceSync {
@@ -199,9 +216,17 @@ impl Surface {
     /// the protocol error that applies. On success the release point is registered and
     /// a subsurface caches its points with its buffer. False after an error.
     pub(crate) fn commit_sync(&mut self, releases: &mut Releases) -> bool {
-        let Some(sync) = self.sync.as_mut().filter(|sync| sync.object.is_some()) else {
+        let Some(sync) = self.sync.as_mut() else {
             return true;
         };
+
+        if sync.object.is_none() {
+            if self.sub.is_some() && !self.pending.is_preserved() {
+                let cleared = std::mem::take(&mut sync.cached);
+                releases.signal_now(cleared.release);
+            }
+            return true;
+        }
 
         let object = sync.object.as_ref().unwrap();
         let buffer = self.pending.as_set();
@@ -225,17 +250,35 @@ impl Surface {
         }
 
         let Some(buffer) = buffer else {
+            if self.sub.is_some() && matches!(self.pending, staged::Update::Clear) {
+                let cleared = std::mem::take(&mut sync.cached);
+                releases.signal_now(cleared.release);
+            }
             return true;
         };
 
+        let replaces_cached = self.sub.is_some()
+            && sync
+                .cached
+                .release
+                .as_ref()
+                .is_some_and(|point| releases.contains(point));
+        if !replaces_cached
+            && releases.count_for_client(buffer) >= release::MAX_RELEASE_POINTS_PER_CLIENT
+        {
+            object.post_error(0u32, "too many pending release points");
+            return false;
+        }
+
         let points = std::mem::take(&mut sync.pending);
-        releases.add(buffer, points.release.clone().unwrap());
 
         if self.sub.is_some() {
             // A cached commit replaced before it applied never used its buffer.
             let replaced = std::mem::replace(&mut sync.cached, points);
             releases.signal_now(replaced.release);
+            releases.add(buffer, sync.cached.release.clone().unwrap());
         } else {
+            releases.add(buffer, points.release.clone().unwrap());
             sync.pending = points;
         }
 
@@ -303,6 +346,7 @@ impl State {
     pub(crate) fn take_acquire(&mut self, index: usize) -> Result<Acquire, ()> {
         let surface = &mut self.surfaces[index];
         let is_sub = surface.sub.is_some();
+        let has_buffer = surface.pending.as_set().is_some();
 
         let Some(sync) = surface.sync.as_mut() else {
             return Ok(Acquire::Implicit);
@@ -313,6 +357,12 @@ impl State {
         } else {
             &mut sync.pending
         };
+
+        if !has_buffer {
+            let cleared = std::mem::take(points);
+            self.dma_release.syncobj.signal_now(cleared.release);
+            return Ok(Acquire::Implicit);
+        }
 
         let Some(point) = points.acquire.take() else {
             return Ok(Acquire::Implicit);

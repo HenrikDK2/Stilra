@@ -193,6 +193,24 @@ pub(super) fn pq_areas(state: &State) -> Vec<Rect> {
     heads.map(|output| output.canvas).collect()
 }
 
+fn pq_damage(state: &State, bounds: Rect) -> Vec<Rect> {
+    let single = [state.bounds()];
+    let mixed;
+    let areas: &[Rect] = if !state.mixed_hdr() {
+        &single
+    } else {
+        mixed = pq_areas(state);
+        &mixed
+    };
+    state
+        .dirty
+        .iter()
+        .flat_map(|damage| areas.iter().map(move |area| damage.clip(*area)))
+        .map(|damage| damage.clip(bounds))
+        .filter(|damage| visible(*damage))
+        .collect()
+}
+
 /// Submits the painted SDR frame; on an HDR output first converts every
 /// damaged rect into output light and PQ codes. With mixed outputs only HDR
 /// outputs convert: SDR outputs keep the SDR frame, the CPU path's per-output split.
@@ -204,14 +222,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
 
     let frame = shader(&output.frame_transform(), true);
     let scene = super::effects::scene(state);
-    let areas = pq_areas(state);
-    let pq: Vec<Rect> = state
-        .dirty
-        .iter()
-        .flat_map(|damage| areas.iter().map(move |area| damage.clip(*area)))
-        .map(|damage| damage.clip(scene.bounds))
-        .filter(|damage| visible(*damage))
-        .collect();
+    let pq = pq_damage(state, scene.bounds);
 
     // Display-only codes, after captures copied the frame: a veil a capture must not
     // show, then the pointer over the frame's SDR codes.

@@ -75,10 +75,11 @@ impl FileTypes {
     }
 
     /// Keys of `names` not yet asked about, in batches ready for a worker.
-    pub fn unresolved<'a>(&mut self, names: impl Iterator<Item = &'a str>) -> Vec<Vec<String>> {
+    pub fn unresolved(&mut self, names: impl Iterator<Item = impl AsRef<str>>) -> Vec<Vec<String>> {
         let mut fresh: Vec<String> = Vec::new();
 
         for name in names {
+            let name = name.as_ref();
             let mut buffer = [0; KEY_BYTES];
 
             if self.asked.len() >= MAX_KEYS {

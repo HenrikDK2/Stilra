@@ -114,9 +114,8 @@ impl State {
                 copy.masked |= locked;
             }
 
-            if let Some(bounds) = session.window.as_deref().map(super::window::Window::bounds) {
-                session.damage(bounds);
-            }
+            // Every pixel of every buffer turns black at lock and back at unlock.
+            session.damage_all();
         }
 
         for stream in &mut self.capture.streams {

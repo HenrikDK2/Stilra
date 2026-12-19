@@ -13,6 +13,7 @@ fn empty_cache(area: Rect) -> BlurCaches {
     };
     BlurCaches {
         entries: [(1, Entry { key, stale: vec![] })].into(),
+        live: HashSet::new(),
     }
 }
 

@@ -106,18 +106,26 @@ impl RegionSelection {
     }
 
     fn clamp(&self, rect: Rect) -> Rect {
-        let width = rect.width.clamp(1, self.bounds.width);
-        let height = rect.height.clamp(1, self.bounds.height);
-        let x = rect.x.clamp(self.bounds.x, self.bounds.right() - width);
-        let y = rect.y.clamp(self.bounds.y, self.bounds.bottom() - height);
+        let max_width = self.bounds.width.max(1);
+        let max_height = self.bounds.height.max(1);
+        let width = rect.width.clamp(1, max_width);
+        let height = rect.height.clamp(1, max_height);
+        let max_x = self.bounds.right().saturating_sub(width).max(self.bounds.x);
+        let max_y = self
+            .bounds
+            .bottom()
+            .saturating_sub(height)
+            .max(self.bounds.y);
+        let x = rect.x.clamp(self.bounds.x, max_x);
+        let y = rect.y.clamp(self.bounds.y, max_y);
 
         Rect::new(x, y, width, height)
     }
 
     fn clamp_point(&self, x: i32, y: i32) -> (i32, i32) {
         (
-            x.clamp(self.bounds.x, self.bounds.right()),
-            y.clamp(self.bounds.y, self.bounds.bottom()),
+            x.clamp(self.bounds.x, self.bounds.right().max(self.bounds.x)),
+            y.clamp(self.bounds.y, self.bounds.bottom().max(self.bounds.y)),
         )
     }
 
@@ -181,12 +189,18 @@ impl RegionSelection {
             return;
         };
 
+        if self.bounds.is_empty() {
+            return;
+        }
+
         let moved = if resize {
+            let max_width = self.bounds.right().saturating_sub(rect.x).max(1);
+            let max_height = self.bounds.bottom().saturating_sub(rect.y).max(1);
             Rect::new(
                 rect.x,
                 rect.y,
-                (rect.width + dx).clamp(1, self.bounds.right() - rect.x),
-                (rect.height + dy).clamp(1, self.bounds.bottom() - rect.y),
+                rect.width.saturating_add(dx).clamp(1, max_width),
+                rect.height.saturating_add(dy).clamp(1, max_height),
             )
         } else {
             rect.offset(dx, dy)
@@ -269,5 +283,18 @@ mod tests {
                 assert_eq!(rect.bottom(), 100 + size + y);
             }
         }
+    }
+
+    #[test]
+    fn nudge_does_not_panic_when_bounds_shrink_or_empty() {
+        let mut region = RegionSelection::new(Rect::new(0, 0, 200, 200));
+        region.set(Rect::new(150, 150, 40, 40));
+        region.bounds = Rect::new(0, 0, 100, 100);
+        region.nudge(10, 10, true);
+        let rect = region.rect().unwrap();
+        assert!(rect.width >= 1 && rect.height >= 1);
+
+        region.bounds = Rect::new(0, 0, 0, 0);
+        region.nudge(5, 5, true);
     }
 }

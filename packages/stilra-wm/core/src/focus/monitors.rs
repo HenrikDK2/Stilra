@@ -14,7 +14,45 @@ impl OutputAspect {
     }
 }
 
+/// Precomputed per-window layout info for one `arrange_windows` pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArrangedWindow {
+    pub monitor: usize,
+    pub rect: Rect,
+    pub floating: bool,
+}
+
 impl Desktop {
+    /// Populates `shown` with every window on a visible monitor and `minimized` with
+    /// every minimized window id in a single `O(W)` pass, reusing caller buffers.
+    pub fn collect_arranged(
+        &self,
+        shown: &mut std::collections::HashMap<u32, ArrangedWindow>,
+        minimized: &mut std::collections::HashSet<u32>,
+    ) {
+        shown.clear();
+        minimized.clear();
+
+        for (monitor, entry) in self.monitors.iter().enumerate() {
+            for window in &self.spaces[entry.workspace].windows {
+                shown.insert(
+                    window.id,
+                    ArrangedWindow {
+                        monitor,
+                        rect: window.rect,
+                        floating: window.floating,
+                    },
+                );
+            }
+        }
+
+        for space in &self.spaces {
+            for (_, window) in &space.minimized {
+                minimized.insert(window.id);
+            }
+        }
+    }
+
     pub fn focused_monitor(&self) -> usize {
         self.focused
     }
@@ -217,9 +255,12 @@ impl Desktop {
             return;
         }
 
-        let window = self.spaces[from]
+        let mut window = self.spaces[from]
             .remove(id)
             .expect("workspace_of found the window");
+        window.column = None;
+        window.reservation = None;
+        window.placed_by_drop = false;
         self.spaces[to].windows.push(window);
         self.retile(from);
         self.focus(id);
@@ -270,3 +311,6 @@ impl Desktop {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

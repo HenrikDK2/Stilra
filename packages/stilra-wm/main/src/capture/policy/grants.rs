@@ -1,12 +1,31 @@
 //! Versioned direct-capture grants. Legacy path-only records cannot authorize.
-use super::{Image, Origin, Policy, Remember};
+use super::{Grant, Image, Origin, Policy, Remember};
 use std::{
     fs,
     io::{self, Write},
     path::PathBuf,
+    sync::atomic::Ordering,
 };
+use wayland_server::Client;
 
 impl Policy {
+    /// Zero-syscall cache key for a client's cursor policy verdict.
+    pub(crate) fn cursor_cache_key(
+        &self,
+        client: &Client,
+        has_portal: bool,
+    ) -> (u64, bool, bool, bool) {
+        let (denied, conn_allowed) = client
+            .get_data::<Origin>()
+            .map_or((false, false), |origin| {
+                (
+                    origin.denied.load(Ordering::Relaxed),
+                    origin.allowed_for_connection(Grant::Cursor),
+                )
+            });
+        (self.generation, denied, conn_allowed, has_portal)
+    }
+
     pub(crate) fn save(&mut self, origin: &Origin) {
         if self.remember == Remember::Never || origin.sandbox.is_some() || !recordable(&origin.exe)
         {
@@ -18,6 +37,7 @@ impl Policy {
         }
         self.saved.retain(|saved| saved.path != image.path);
         self.saved.push(image.clone());
+        self.generation = self.generation.wrapping_add(1);
 
         if let Some(path) = &self.file
             && let Err(error) = append_line(path, image)

@@ -11,13 +11,16 @@ use super::protocol::{
 use crate::{
     capture::{
         CaptureEvent, Source, StopReason,
-        policy::{List, Origin, Verdict},
+        policy::{Grant, List, Origin, Verdict},
     },
     state::State,
     trace::Event,
 };
 
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum};
+use wayland_server::{Client, DisplayHandle, Resource};
+
+mod dispatch;
+use dispatch::{answer_name, origin_exe};
 
 /// What waits for an answer.
 pub(crate) enum Held {
@@ -36,11 +39,26 @@ pub(crate) struct Pending {
     lists: Vec<List>,
 }
 
+/// Most gated lists tracked per consent dialog.
+const MAX_PENDING_LISTS: usize = 32;
+
 impl Pending {
-    fn add(&mut self, held: Held) {
+    fn add(&mut self, held: Held) -> bool {
         match held {
-            Held::Session(id) => self.sessions.push(id),
-            Held::List(list) => self.lists.push(list),
+            Held::Session(id) => {
+                self.sessions.push(id);
+                true
+            }
+            Held::List(list) => {
+                if self.lists.iter().any(|existing| existing == &list) {
+                    return true;
+                }
+                if self.lists.len() >= MAX_PENDING_LISTS {
+                    return false;
+                }
+                self.lists.push(list);
+                true
+            }
         }
     }
 }
@@ -51,6 +69,17 @@ pub(crate) enum Permission {
     Source(Source),
     Cursor,
     List,
+}
+
+impl Permission {
+    /// What answering this dialog may allow beyond the held requests.
+    fn grant(self) -> Grant {
+        match self {
+            Self::Source(_) => Grant::Capture,
+            Self::Cursor => Grant::Cursor,
+            Self::List => Grant::List,
+        }
+    }
 }
 
 /// The permission being requested and its display label.
@@ -73,22 +102,43 @@ impl State {
         held: Held,
         subject: &Subject<'_>,
     ) {
+        let joined = self.policy.pending.iter_mut().find(|pending| {
+            pending.client.id() == client.id() && pending.permission == subject.permission
+        });
+
+        if let Some(pending) = joined {
+            match held {
+                Held::Session(id) => {
+                    if let Some(session) = self.capture.session_mut(id) {
+                        session.held = true;
+                    }
+                    pending.add(Held::Session(id));
+                }
+                Held::List(list) => {
+                    if pending.add(Held::List(list.clone())) {
+                        if !self.policy.gate(list.clone()) {
+                            list.finish();
+                        }
+                    } else {
+                        list.finish();
+                    }
+                }
+            }
+            return;
+        }
+
         match &held {
             Held::Session(id) => {
                 if let Some(session) = self.capture.session_mut(*id) {
                     session.held = true;
                 }
             }
-            Held::List(list) => self.policy.gate(list.clone()),
-        }
-
-        let joined = self.policy.pending.iter_mut().find(|pending| {
-            pending.client.id() == client.id() && pending.permission == subject.permission
-        });
-
-        if let Some(pending) = joined {
-            pending.add(held);
-            return;
+            Held::List(list) => {
+                if !self.policy.gate(list.clone()) {
+                    list.finish();
+                    return;
+                }
+            }
         }
 
         let Some(consent) = self.request_consent(client, handle, subject) else {
@@ -112,9 +162,13 @@ impl State {
 
     /// Gate a new toplevel list by the direct-capture policy.
     pub(crate) fn gate_list(&mut self, client: &Client, handle: &DisplayHandle, list: &List) {
-        match self.admit(client) {
+        match self.admit_for(client, Grant::List) {
             Verdict::Allow => {}
-            Verdict::Deny => self.policy.gate(list.clone()),
+            Verdict::Deny => {
+                if !self.policy.gate(list.clone()) {
+                    list.finish();
+                }
+            }
             Verdict::Ask => {
                 let subject = Subject {
                     permission: Permission::List,
@@ -203,17 +257,15 @@ impl State {
                 }
             }
             allowed => {
-                match allowed {
-                    Answer::Session => {
-                        if let Some(origin) = origin {
-                            origin.allow_for_connection();
-                        }
+                let grant = pending.permission.grant();
+
+                match (allowed, origin) {
+                    (Answer::Session, Some(origin)) => origin.allow_for_connection(grant),
+                    // Saved grants authorize pixel capture: narrower answers last the connection.
+                    (Answer::Always, Some(origin)) if grant == Grant::Capture => {
+                        self.policy.save(origin);
                     }
-                    Answer::Always => {
-                        if let Some(origin) = origin {
-                            self.policy.save(origin);
-                        }
-                    }
+                    (Answer::Always, Some(origin)) => origin.allow_for_connection(grant),
                     _ => {}
                 }
 
@@ -255,17 +307,25 @@ impl State {
         self.end_capture(id, StopReason::Denied);
     }
 
-    /// Drop dialogs of clients that disconnected; the portal cancels them.
+    /// Drop dialogs of disconnected clients or whose held sessions and lists all died; the portal cancels them.
     pub(crate) fn forget_dead_consents(&mut self) {
         self.policy.forget_dead_lists();
 
         let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.policy.pending)
             .into_iter()
+            .map(|mut pending| {
+                pending
+                    .sessions
+                    .retain(|id| self.capture.sessions.iter().any(|s| s.id == *id));
+                pending.lists.retain(List::is_alive);
+                pending
+            })
             .partition(|pending| {
                 pending
                     .client
                     .get_data::<Origin>()
                     .is_some_and(Origin::is_gone)
+                    || (pending.sessions.is_empty() && pending.lists.is_empty())
             });
 
         self.policy.pending = live;
@@ -275,56 +335,6 @@ impl State {
                 pending.consent.cancelled();
             }
         }
-    }
-}
-
-fn origin_exe(client: &Client) -> String {
-    client
-        .get_data::<Origin>()
-        .map(|origin| origin.exe.clone())
-        .unwrap_or_default()
-}
-
-fn answer_name(answer: Answer) -> &'static str {
-    match answer {
-        Answer::Once => "once",
-        Answer::Session => "session",
-        Answer::Always => "always",
-        Answer::Deny => "deny",
-        _ => "deny",
-    }
-}
-
-impl Dispatch<WmShareConsentV1, ()> for State {
-    fn request(
-        state: &mut Self,
-        _: &Client,
-        object: &WmShareConsentV1,
-        request: consent::Request,
-        _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-        let consent::Request::Answer { answer } = request else {
-            return;
-        };
-
-        let answer = match answer {
-            WEnum::Value(answer) => answer,
-            WEnum::Unknown(_) => Answer::Deny,
-        };
-
-        state.finish_consent(object, answer, true);
-    }
-
-    /// The portal went away without answering: deny, without refusing later sessions.
-    fn destroyed(
-        state: &mut Self,
-        _: wayland_server::backend::ClientId,
-        object: &WmShareConsentV1,
-        _: &(),
-    ) {
-        state.finish_consent(object, Answer::Deny, false);
     }
 }
 

@@ -63,6 +63,15 @@ pub fn down(
     surface: &WlSurface,
     (x, y): (f64, f64),
 ) {
+    if touches.iter().any(|touch| {
+        touch
+            .contacts
+            .iter()
+            .any(|c| c.device == device && c.slot == slot)
+    }) {
+        return;
+    }
+
     for touch in touches {
         if !touch.object.id().same_client_as(&surface.id()) {
             continue;
@@ -149,4 +158,75 @@ pub fn cleanup(touches: &mut Vec<Touch>) {
 
         touch.object.is_alive()
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{os::unix::net::UnixStream, sync::Arc};
+    use wayland_server::{
+        Client, DataInit, Dispatch, Display, DisplayHandle,
+        backend::{ClientData, ClientId, DisconnectReason},
+        protocol::{wl_surface, wl_touch},
+    };
+
+    struct DummyState;
+
+    struct DummyClient;
+    impl ClientData for DummyClient {
+        fn initialized(&self, _: ClientId) {}
+        fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
+    }
+
+    impl Dispatch<wl_surface::WlSurface, ()> for DummyState {
+        fn request(
+            _: &mut Self,
+            _: &Client,
+            _: &wl_surface::WlSurface,
+            _: wl_surface::Request,
+            _: &(),
+            _: &DisplayHandle,
+            _: &mut DataInit<'_, Self>,
+        ) {
+        }
+    }
+
+    impl Dispatch<wl_touch::WlTouch, ()> for DummyState {
+        fn request(
+            _: &mut Self,
+            _: &Client,
+            _: &wl_touch::WlTouch,
+            _: wl_touch::Request,
+            _: &(),
+            _: &DisplayHandle,
+            _: &mut DataInit<'_, Self>,
+        ) {
+        }
+    }
+
+    #[test]
+    fn duplicate_touch_down_does_not_insert_stuck_contact() {
+        let display: Display<DummyState> = Display::new().unwrap();
+        let mut handle = display.handle();
+        let (server, _client_sock) = UnixStream::pair().unwrap();
+        let client = handle.insert_client(server, Arc::new(DummyClient)).unwrap();
+        let surface = client
+            .create_resource::<wl_surface::WlSurface, _, DummyState>(&handle, 1, ())
+            .unwrap();
+        let wl_touch = client
+            .create_resource::<wl_touch::WlTouch, _, DummyState>(&handle, 1, ())
+            .unwrap();
+
+        let mut touches = vec![Touch::new(wl_touch)];
+        down(&mut touches, (0, 1), 1, 10, &surface, (1.0, 2.0));
+        assert_eq!(touches[0].contacts.len(), 1);
+
+        // Duplicate TouchDown for the same (device, slot) must be ignored.
+        down(&mut touches, (0, 1), 2, 20, &surface, (3.0, 4.0));
+        assert_eq!(touches[0].contacts.len(), 1);
+
+        // Single TouchUp clears the contact with no phantom stuck contact left behind.
+        up(&mut touches, (0, 1), 3, 30);
+        assert!(touches[0].contacts.is_empty());
+    }
 }

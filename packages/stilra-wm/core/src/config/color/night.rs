@@ -61,6 +61,30 @@ impl NightLight {
         };
 
         let now = i64::from(time.local_seconds);
+        let until_midnight = (SECONDS_PER_DAY - now).max(1) as u64;
+
+        if matches!(
+            (from, to),
+            (Moment::Sunset, Moment::Sunrise) | (Moment::Sunrise, Moment::Sunset)
+        ) {
+            let (latitude, longitude) = self.location.unwrap_or_default();
+            match solar_day(latitude, longitude, time) {
+                SolarDay::PolarNight => {
+                    return Phase {
+                        on: from == Moment::Sunset,
+                        next_change: Some(until_midnight),
+                    };
+                }
+                SolarDay::PolarDay => {
+                    return Phase {
+                        on: from == Moment::Sunrise,
+                        next_change: Some(until_midnight),
+                    };
+                }
+                SolarDay::Normal { .. } => {}
+            }
+        }
+
         let start = self.second_of_day(from, time);
         let end = self.second_of_day(to, time);
 
@@ -85,7 +109,13 @@ impl NightLight {
             Moment::Clock(seconds) => i64::from(seconds),
             Moment::Sunrise | Moment::Sunset => {
                 let (latitude, longitude) = self.location.unwrap_or_default();
-                let (rise, set) = sun_minutes_utc(latitude, longitude, time);
+                let (rise, set) = match solar_day(latitude, longitude, time) {
+                    SolarDay::Normal { rise, set } => (rise, set),
+                    SolarDay::PolarNight | SolarDay::PolarDay => {
+                        let noon = solar_noon_utc(longitude, time);
+                        (noon, noon)
+                    }
+                };
                 let utc_minutes = if moment == Moment::Sunrise { rise } else { set };
                 let local = utc_minutes * 60. + f64::from(time.utc_offset);
 
@@ -95,9 +125,13 @@ impl NightLight {
     }
 }
 
-/// Sunrise and sunset in minutes after UTC midnight, NOAA solar position
-/// approximation. Polar day and night collapse both to solar noon.
-fn sun_minutes_utc(latitude: f64, longitude: f64, time: TimeOfYear) -> (f64, f64) {
+enum SolarDay {
+    Normal { rise: f64, set: f64 },
+    PolarDay,
+    PolarNight,
+}
+
+fn solar_params(time: TimeOfYear) -> (f64, f64) {
     let month = usize::from(time.month.clamp(1, 12)) - 1;
     let day_of_year = f64::from(DAYS_BEFORE_MONTH[month] + u16::from(time.day));
     let gamma = std::f64::consts::TAU / 365. * (day_of_year - 1.);
@@ -114,12 +148,64 @@ fn sun_minutes_utc(latitude: f64, longitude: f64, time: TimeOfYear) -> (f64, f64
         - 0.002697 * (3. * gamma).cos()
         + 0.00148 * (3. * gamma).sin();
 
+    (equation_of_time, declination)
+}
+
+fn solar_noon_utc(longitude: f64, time: TimeOfYear) -> f64 {
+    let (equation_of_time, _) = solar_params(time);
+    720. - 4. * longitude - equation_of_time
+}
+
+/// Sunrise and sunset in minutes after UTC midnight, NOAA solar position
+/// approximation. Distinguishes 24h polar day from 24h polar night.
+fn solar_day(latitude: f64, longitude: f64, time: TimeOfYear) -> SolarDay {
+    let (equation_of_time, declination) = solar_params(time);
     let latitude = latitude.to_radians();
     let cosine = SUNRISE_ZENITH_DEGREES.to_radians().cos() / (latitude.cos() * declination.cos())
         - latitude.tan() * declination.tan();
-    let hour_angle = cosine.clamp(-1., 1.).acos().to_degrees();
 
+    if cosine > 1.0 {
+        return SolarDay::PolarNight;
+    }
+    if cosine < -1.0 {
+        return SolarDay::PolarDay;
+    }
+
+    let hour_angle = cosine.acos().to_degrees();
     let noon = 720. - 4. * longitude - equation_of_time;
+    SolarDay::Normal {
+        rise: noon - 4. * hour_angle,
+        set: noon + 4. * hour_angle,
+    }
+}
 
-    (noon - 4. * hour_angle, noon + 4. * hour_angle)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn polar_winter_night_keeps_night_light_on_and_polar_summer_day_keeps_it_off() {
+        let night = NightLight {
+            kelvin: 4000,
+            schedule: Some((Moment::Sunset, Moment::Sunrise)),
+            location: Some((78.2, 15.6)), // Longyearbyen, Svalbard
+            fade: Duration::from_secs(60),
+        };
+
+        let winter = TimeOfYear {
+            month: 12,
+            day: 21,
+            local_seconds: 12 * 3600,
+            utc_offset: 3600,
+        };
+        assert!(night.phase(winter).on);
+
+        let summer = TimeOfYear {
+            month: 6,
+            day: 21,
+            local_seconds: 0,
+            utc_offset: 7200,
+        };
+        assert!(!night.phase(summer).on);
+    }
 }

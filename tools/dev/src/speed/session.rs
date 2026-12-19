@@ -11,7 +11,6 @@ use std::process::Command;
 
 const SAMPLES: usize = 10;
 /// Which crate each tool compiles in, and the source paths whose change rebuilds it.
-const HOT_CRATE: (&str, &[&str]) = ("stilra-hot", &["tools/hot", "tools/common"]);
 const DEV_CRATE: (&str, &[&str]) = ("stilra-dev", &["tools/dev", "tools/common", "Cargo.lock"]);
 const LAUNCHER_CRATE: (&str, &[&str]) = (
     "stilra-launcher",
@@ -125,19 +124,15 @@ pub fn measure() -> Vec<Row> {
         format!("calls avg of {sessions} transcripts")
     };
     let latencies = latencies();
-    let groups = [HOT_CRATE, DEV_CRATE, LAUNCHER_CRATE];
-    let compiles = [cold_crate("stilra-hot"), cold_dev(), cold_launcher()];
+    let groups = [DEV_CRATE, LAUNCHER_CRATE];
+    let compiles = [cold_dev(), cold_launcher()];
     let chances = groups.map(|(_, paths)| calls::built_probability(paths));
     let mut rows = Vec::new();
     let mut total = 0.0;
-    let mut counted = [false; 3];
+    let mut counted = [false; 2];
 
     for (i, (tool, latency)) in TOOLS.iter().zip(&latencies).enumerate() {
-        let group = match *tool {
-            "hook" | "ctx" | "q" => 0,
-            "launcher" => 2,
-            _ => 1,
-        };
+        let group = usize::from(*tool == "launcher");
         let (name, _) = groups[group];
         let metric = format!("session {tool}");
 

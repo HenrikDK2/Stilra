@@ -126,7 +126,7 @@ impl App {
         let fades = &self.list.size_fades;
 
         for index in view.visible(rows.len(), self.list.scroll) {
-            if fades.iter().any(|fade| fade.0 == rows[index]) {
+            if fades.contains_key(&rows[index]) {
                 let cell = view.cell(index, self.list.scroll);
                 self.damage.add(cell.intersection(view.area()));
             }
@@ -159,12 +159,15 @@ impl App {
             return;
         }
 
-        if blank && let Some(now) = self.animation_time() {
-            self.list.size_fades.push((scan.id, now));
-        }
-
         let rows = self.list.entries.visible();
         let visible = self.layout.list.visible(rows.len(), self.list.scroll);
+
+        if blank
+            && rows[visible.clone()].contains(&scan.id)
+            && let Some(now) = self.animation_time()
+        {
+            self.list.size_fades.insert(scan.id, now);
+        }
 
         if let Some((from, to)) = movement {
             self.list.cursor = self.list.cursor.map(|row| moved_row(row, from, to));

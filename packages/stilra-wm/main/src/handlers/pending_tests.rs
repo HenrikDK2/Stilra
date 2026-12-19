@@ -22,6 +22,7 @@ const OTHER_DATA: &[&str] = &[
     "(Shared,Account)",
     "Bind",
     "Buffer",
+    "ControlOffer",
     "CursorData",
     "FrameData",
     "Image",

@@ -291,10 +291,21 @@ impl Players {
                 player.seek(*position_us);
                 !player.ready
             } else if let Some((props, invalidated)) = props {
+                let has_tracked_prop = stilra_dbus::DictSv::new(props).is_some_and(|dict| {
+                    TRACKED_PROPERTIES.iter().any(|key| dict.get(key).is_some())
+                });
+                let has_tracked_invalidated = invalidated.iter().any(|value| {
+                    matches!(value, Value::String(name) if TRACKED_PROPERTIES.contains(&name.as_str()))
+                });
+
+                if !has_tracked_prop && !has_tracked_invalidated {
+                    continue;
+                }
+
                 let needs_position = player.update(props, self.artwork_filter);
 
                 // Players need not signal Position when a different track starts.
-                needs_position || !invalidated.is_empty() || !player.ready
+                needs_position || has_tracked_invalidated || !player.ready
             } else {
                 continue;
             };
@@ -313,6 +324,19 @@ impl Players {
         (changed, refetches)
     }
 }
+
+const TRACKED_PROPERTIES: &[&str] = &[
+    "Metadata",
+    "PlaybackStatus",
+    "Position",
+    "Rate",
+    "CanControl",
+    "CanPlay",
+    "CanPause",
+    "CanGoNext",
+    "CanGoPrevious",
+    "CanSeek",
+];
 
 impl stilra_dbus::Service for Players {
     const BUS: stilra_dbus::ServiceBus = stilra_dbus::ServiceBus::Session;

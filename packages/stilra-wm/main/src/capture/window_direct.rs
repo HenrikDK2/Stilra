@@ -219,8 +219,9 @@ impl State {
             stride,
         };
 
-        // The sprite only while the pointer is over the window on screen.
-        let shows_cursor = !locked && session.content == Content::Output { cursor: true };
+        // The sprite only while the pointer is over a non-excluded window on screen.
+        let shows_cursor =
+            !locked && mode.is_none() && session.content == Content::Output { cursor: true };
         let cursor = shows_cursor
             .then(|| cursor::window_sprite(self.hover.position, toplevel, &self.cursor))
             .flatten();

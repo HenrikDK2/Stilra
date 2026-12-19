@@ -77,6 +77,7 @@ impl Fixture {
                 pending: Vec::new(),
                 edits: Vec::new(),
                 management: Vec::new(),
+                last_manage: None,
                 next_ticket: 0,
                 store: Store::in_memory(),
             },

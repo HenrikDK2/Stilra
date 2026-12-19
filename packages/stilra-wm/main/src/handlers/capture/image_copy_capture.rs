@@ -4,8 +4,8 @@
 //! pointer position; their capture sessions deliver the cursor sprite.
 
 use crate::capture::{
-    Content, CursorSession, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Session,
-    Source, StopReason, fail_frame, policy::Verdict,
+    Content, CursorSession, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source,
+    StopReason, fail_frame, policy::Verdict,
 };
 
 use crate::handlers::*;
@@ -17,14 +17,16 @@ use super::share::{
 
 use std::sync::atomic::AtomicBool;
 use wayland_protocols::ext::image_copy_capture::v1::server::{
-    ext_image_copy_capture_frame_v1::{self as frame, ExtImageCopyCaptureFrameV1},
+    ext_image_copy_capture_frame_v1 as frame,
     ext_image_copy_capture_manager_v1::{self as manager, ExtImageCopyCaptureManagerV1},
     ext_image_copy_capture_session_v1::{self as session, ExtImageCopyCaptureSessionV1},
 };
 
-use wm_core::layout::Rect;
-
 mod cursor;
+#[cfg(feature = "unit-tests")]
+pub(crate) use cursor::cursor_session_active;
+#[path = "image_copy_capture/frame.rs"]
+mod frame_dispatch;
 
 /// What an `ext_image_copy_capture_session_v1` captures.
 pub(crate) enum SessionData {
@@ -35,6 +37,7 @@ pub(crate) enum SessionData {
 }
 
 /// User data of an `ext_image_copy_capture_cursor_session_v1`.
+#[derive(Default)]
 pub(crate) struct CursorData {
     /// Id in `Capture.cursors`; `None` beyond the session limit, which gets no events.
     id: Option<u32>,
@@ -136,12 +139,8 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
             manager::Request::CreatePointerCursorSession {
                 session, source, ..
             } => {
-                // Only already-allowed clients may allocate cursor sessions; denied or
-                // unapproved (`ask`) clients cannot exhaust the global capture session cap.
                 let source = source.data::<Source>().copied();
-                let admitted = source.is_some()
-                    && state.capture.live() < MAX_SESSIONS
-                    && state.admit(client) == Verdict::Allow;
+                let admitted = admit_cursor_session(state, client, source);
                 let id = admitted.then(|| state.capture.allocate_id());
 
                 let data = CursorData {
@@ -219,88 +218,86 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
     }
 }
 
-impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
-    fn request(
-        state: &mut Self,
-        _: &Client,
-        object: &ExtImageCopyCaptureFrameV1,
-        request: frame::Request,
-        data: &FrameData,
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-        let mut session = state.capture.session_mut(data.session);
-        let Some(frame) = session
-            .as_deref_mut()
-            .and_then(|session| session.frame.as_mut())
-            .filter(|frame| frame.object.is_ext(object))
-        else {
-            // Finished frames, and frames of stopped sessions, are not held by a session.
-            if matches!(request, frame::Request::Capture) {
-                if data.mark_captured() {
-                    object.post_error(frame::Error::AlreadyCaptured, "frame already captured");
-                } else {
-                    fail_frame(object, frame::FailureReason::Stopped);
-                }
-            }
+/// Most pointer cursor sessions one client may hold at once.
+const MAX_CURSORS_PER_CLIENT: usize = 4;
 
-            return;
-        };
+/// Allow `ask` clients (default config) to create cursor sessions while bounding
+/// per-client count so unapproved clients cannot exhaust `MAX_SESSIONS`;
+/// `report_cursors` and `GetCaptureSession` still enforce consent.
+fn admit_cursor_session(state: &State, client: &Client, source: Option<Source>) -> bool {
+    let verdict = state.admit_for(client, crate::capture::policy::Grant::Cursor);
+    let client_cursors = state
+        .capture
+        .cursors
+        .iter()
+        .filter(|c| {
+            c.object.is_alive() && c.object.client().is_some_and(|cl| cl.id() == client.id())
+        })
+        .count();
+    source.is_some()
+        && state.capture.live() < MAX_SESSIONS
+        && client_cursors < MAX_CURSORS_PER_CLIENT
+        && verdict != Verdict::Deny
+}
 
-        if frame.captured && !matches!(request, frame::Request::Destroy) {
-            object.post_error(frame::Error::AlreadyCaptured, "frame already captured");
-            return;
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+    use crate::handlers::share::{Bind, protocol::wm_share_v1::WmShareV1};
+    use std::{
+        os::unix::net::UnixStream,
+        sync::{Arc, atomic::Ordering},
+    };
+    use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_cursor_session_v1::ExtImageCopyCaptureCursorSessionV1;
+
+    #[stilra_unit::test]
+    fn cursor_session_admits_ask_up_to_cap_and_rejects_overflow_or_deny() {
+        let (harness, _peer) = crate::testing::PassHarness::new(false);
+        let (display, mut state) = harness.into_parts();
+        state.policy.default = wm_core::config::Direct::Ask;
+        let mut handle = display.handle();
+
+        let (server, _client_peer) = UnixStream::pair().unwrap();
+        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let client = handle.insert_client(server, Arc::new(origin)).unwrap();
+
+        let (p_server, _portal_peer) = UnixStream::pair().unwrap();
+        let portal = handle
+            .insert_client(p_server, Arc::new(crate::spawn::PortalPeer))
+            .unwrap();
+        let bind_data = Bind::default();
+        bind_data.ready.store(true, Ordering::Relaxed);
+        let bind = portal
+            .create_resource::<WmShareV1, _, State>(&handle, 5, bind_data)
+            .unwrap();
+        state.share.binds.push(bind);
+
+        let src = Some(Source::Output(1));
+        for _ in 0..MAX_CURSORS_PER_CLIENT {
+            assert!(admit_cursor_session(&state, &client, src));
+            let id = state.capture.allocate_id();
+            let obj = client
+                .create_resource::<ExtImageCopyCaptureCursorSessionV1, _, State>(
+                    &handle,
+                    1,
+                    CursorData::default(),
+                )
+                .unwrap();
+            state
+                .capture
+                .cursors
+                .push(CursorSession::new(id, obj, Source::Output(1)));
         }
+        assert!(
+            !admit_cursor_session(&state, &client, src),
+            "cap + 1 must be refused"
+        );
 
-        match request {
-            frame::Request::AttachBuffer { buffer } => frame.buffer = Some(buffer),
-            frame::Request::DamageBuffer {
-                x,
-                y,
-                width,
-                height,
-            } => {
-                if x < 0 || y < 0 || width <= 0 || height <= 0 {
-                    object.post_error(frame::Error::InvalidBufferDamage, "invalid damage");
-                    return;
-                }
-
-                let crop = frame.crop;
-                frame.damage.add(Rect::new(x, y, width, height).clip(crop));
-            }
-            frame::Request::Capture => {
-                if frame.buffer.is_none() {
-                    object.post_error(frame::Error::NoBuffer, "no buffer attached");
-                    return;
-                }
-
-                frame.captured = true;
-                data.mark_captured();
-
-                if session.is_some_and(Session::continue_sharing) {
-                    state.panel_session_started(data.session);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn destroyed(
-        state: &mut Self,
-        _: wayland_server::backend::ClientId,
-        object: &ExtImageCopyCaptureFrameV1,
-        data: &FrameData,
-    ) {
-        let Some(session) = state.capture.session_mut(data.session) else {
-            return;
-        };
-
-        if session
-            .frame
-            .as_ref()
-            .is_some_and(|f| f.object.is_ext(object))
-        {
-            session.frame = None;
-        }
+        state.capture.cursors.clear();
+        state.policy.default = wm_core::config::Direct::Deny;
+        assert!(
+            !admit_cursor_session(&state, &client, src),
+            "Verdict::Deny must be refused"
+        );
     }
 }

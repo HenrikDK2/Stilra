@@ -64,7 +64,7 @@ pub struct State {
     pub config: Option<Config>,
     pub changed: bool,
     pub privacy: bool,
-    pub command: Option<Command>,
+    pub commands: std::collections::VecDeque<Command>,
     pub seat: Seat<u32>,
     /// Painted and hit-tested cards at their animated positions.
     pub stack: Stack,
@@ -118,7 +118,7 @@ impl State {
             config: None,
             changed: true,
             privacy: false,
-            command: None,
+            commands: std::collections::VecDeque::new(),
             seat: Seat::<u32>::builder()
                 .pointer()
                 .keyboard()
@@ -240,11 +240,18 @@ impl State {
         let now = monotonic_ns();
         let ticking = service.config.progress_bar && history.counting();
 
-        if history.toasts().next().is_none() && !self.motion.active(now) {
+        if should_hide(
+            self.privacy,
+            history.toasts().next().is_some(),
+            self.motion.active(now),
+        ) {
             if self.view.is_some() {
                 self.hide();
+            }
+            if self.privacy || self.motion.active(now) {
                 self.motion = Motion::new(self.motion.edge);
             }
+            self.changed = false;
 
             return Ok(None);
         }
@@ -330,8 +337,35 @@ impl State {
     }
 }
 
+/// Toasts must disappear immediately under privacy hold, even mid-animation;
+/// otherwise wait for exit motion to finish after the last toast leaves.
+fn should_hide(privacy: bool, has_toasts: bool, motion_active: bool) -> bool {
+    privacy || (!has_toasts && !motion_active)
+}
+
 stilra_wlclient::delegate_core!(State);
 stilra_wlclient::delegate_outputs!(State);
 stilra_wlclient::delegate_layer!(State);
 stilra_wlclient::delegate_scaling!(State);
 stilra_app::delegate_frost!(State);
+
+#[cfg(test)]
+mod tests {
+    use super::should_hide;
+
+    #[test]
+    fn privacy_hold_hides_immediately_even_while_animating() {
+        assert!(should_hide(true, false, true));
+        assert!(should_hide(true, true, true));
+        assert!(should_hide(true, true, false));
+        assert!(should_hide(true, false, false));
+    }
+
+    #[test]
+    fn without_privacy_hold_normal_exit_motion_completes() {
+        assert!(!should_hide(false, false, true));
+        assert!(!should_hide(false, true, false));
+        assert!(!should_hide(false, true, true));
+        assert!(should_hide(false, false, false));
+    }
+}

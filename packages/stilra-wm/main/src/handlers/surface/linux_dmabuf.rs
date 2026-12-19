@@ -156,7 +156,7 @@ impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
 requests!(
     manager::ZwpLinuxDmabufV1,
     (Shared, parameters::Account),
-    |s, _obj, req, data, init| {
+    |s, manager, req, data, init| {
         match req {
             manager::Request::CreateParams { params_id } => {
                 s.render.copier.prepare(s.render.gpu.as_ref());
@@ -164,6 +164,10 @@ requests!(
             }
             manager::Request::GetDefaultFeedback { id } => {
                 let obj = init.init(id, ());
+                if !s.can_add_dmabuf_feedback(&obj) {
+                    manager.post_error(0u32, "too many dmabuf feedback objects");
+                    return;
+                }
                 // Mesa allocates its EGL swapchain from the initial feedback.
                 s.render.copier.prepare(s.render.gpu.as_ref());
                 s.render.copier.initial_feedback(obj.clone(), &data.0);
@@ -171,6 +175,10 @@ requests!(
             }
             manager::Request::GetSurfaceFeedback { id, surface } => {
                 let obj = init.init(id, ());
+                if !s.can_add_dmabuf_feedback(&obj) {
+                    manager.post_error(0u32, "too many dmabuf feedback objects");
+                    return;
+                }
                 s.render.copier.prepare(s.render.gpu.as_ref());
                 s.render.copier.initial_feedback(obj.clone(), &data.0);
                 s.watch_surface_feedback(obj, surface);
@@ -247,7 +255,7 @@ impl Release {
 
     pub(crate) fn retire(&mut self, b: Option<wl_buffer::WlBuffer>) {
         if let Some(b) = b
-            && b.is_alive()
+            && (b.is_alive() || self.syncobj.has_buffer(&b))
             && !self.next.contains(&b)
         {
             self.next.push(b)
@@ -262,8 +270,21 @@ impl Release {
     }
 
     pub(crate) fn submit(&mut self) {
-        std::mem::swap(&mut self.next, &mut self.submitted);
-        std::mem::swap(&mut self.next_shm, &mut self.submitted_shm);
+        if self.submitted.is_empty() {
+            std::mem::swap(&mut self.next, &mut self.submitted);
+        } else {
+            for buffer in self.next.drain(..) {
+                if !self.submitted.contains(&buffer) {
+                    self.submitted.push(buffer);
+                }
+            }
+        }
+
+        if self.submitted_shm.is_empty() {
+            std::mem::swap(&mut self.next_shm, &mut self.submitted_shm);
+        } else {
+            self.submitted_shm.append(&mut self.next_shm);
+        }
     }
 }
 

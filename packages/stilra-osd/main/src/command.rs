@@ -60,7 +60,13 @@ impl Command {
             ["caps"] => Ok(Self::Caps(None)),
             ["caps", "on"] => Ok(Self::Caps(Some(true))),
             ["caps", "off"] => Ok(Self::Caps(Some(false))),
-            ["layout", name @ ..] if !name.is_empty() => Ok(Self::Layout(name.join(" "))),
+            ["layout", name @ ..] if !name.is_empty() => {
+                let joined = name.join(" ");
+                if joined.chars().any(char::is_control) {
+                    return Err("layout name cannot contain control characters".into());
+                }
+                Ok(Self::Layout(joined))
+            }
             ["power"] => Ok(Self::Power),
             _ => Err(format!("unknown command {:?}", words.join(" "))),
         }
@@ -92,5 +98,23 @@ impl std::str::FromStr for Command {
         let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
 
         Self::parse(&words)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Command;
+
+    #[test]
+    fn layout_rejects_newline_and_control_injection() {
+        for bad in ["us\npower", "us\rpower", "us\0power"] {
+            let args = vec!["layout".to_owned(), bad.to_owned()];
+            assert!(Command::parse(&args).is_err(), "{bad:?}");
+        }
+        let ok = vec!["layout".to_owned(), "English".to_owned(), "(US)".to_owned()];
+        assert_eq!(
+            Command::parse(&ok),
+            Ok(Command::Layout("English (US)".into()))
+        );
     }
 }

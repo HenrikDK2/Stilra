@@ -229,6 +229,10 @@ impl State {
 
     /// Sets the transient parent of window `id`; a new parent floats it.
     fn set_parent_id(&mut self, id: u32, parent: Option<u32>) {
+        if parent.is_some_and(|p| self.parent_would_cycle(id, p)) {
+            return;
+        }
+
         let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id) else {
             return;
         };

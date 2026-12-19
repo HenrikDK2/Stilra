@@ -37,7 +37,7 @@ pub(super) fn patch(
         let lower = scene.ordered().take_while(|surface| surface.id != piece.id);
 
         for surface in lower {
-            draw(state, &mut layer, surface, part, backdrops, true)?;
+            draw(state, &mut layer, surface, part, Some(backdrops), true)?;
         }
 
         let image = layer.finish();

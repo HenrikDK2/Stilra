@@ -22,12 +22,30 @@ const MAX_PENDING: usize = 32;
 const TIMER: u64 = 0;
 
 /// Received bytes; erased on every path that drops them, because a paste may
-/// hold a credential.
-struct Received(Vec<u8>);
+/// hold a credential. Backed by a fixed-length pre-allocated buffer so reads
+/// never reallocate and leave un-erased copies behind on the heap.
+struct Received {
+    buf: Vec<u8>,
+    len: usize,
+}
+
+impl Received {
+    fn new(capacity: usize) -> Self {
+        Self {
+            buf: vec![0u8; capacity],
+            len: 0,
+        }
+    }
+
+    fn into_vec(mut self) -> Vec<u8> {
+        self.buf.truncate(self.len);
+        std::mem::take(&mut self.buf)
+    }
+}
 
 impl Drop for Received {
     fn drop(&mut self) {
-        erase(&mut self.0);
+        erase(&mut self.buf);
     }
 }
 
@@ -81,14 +99,21 @@ impl<T> Transfers<T> {
     }
 
     pub fn receive(&mut self, tag: T) -> io::Result<OwnedFd> {
+        self.receive_limited(tag, self.limit)
+    }
+
+    /// Receive up to `limit` bytes (clamped to this instance's limit) without
+    /// upfront-allocating the full instance limit for small transfers like text pastes.
+    pub fn receive_limited(&mut self, tag: T, limit: usize) -> io::Result<OwnedFd> {
         let (reader, writer) = io::pipe()?;
         let reader = File::from(OwnedFd::from(reader));
         nonblocking(&reader)?;
         let serial = self.next_serial()?;
         self.poll.watch(reader.as_fd(), serial)?;
 
-        // Sized for the largest accepted transfer so no regrown copy is left behind.
-        let buffer = Received(Vec::with_capacity(self.limit.saturating_add(1)));
+        let cap = limit.min(self.limit);
+        // Fixed-size pre-allocated storage so no regrown copy is ever left behind.
+        let buffer = Received::new(cap.saturating_add(1));
 
         self.track(serial, Transfer::Read(reader, buffer, tag))?;
 
@@ -211,10 +236,21 @@ impl<T> Transfers<T> {
 
             match transfer {
                 Transfer::Read(file, bytes, _) => {
-                    let remaining = self.limit.saturating_sub(bytes.0.len()) + 1;
-                    let result = file.take(remaining as u64).read_to_end(&mut bytes.0);
+                    let result = loop {
+                        if bytes.len == bytes.buf.len() {
+                            break Ok(());
+                        }
 
-                    if bytes.0.len() <= self.limit
+                        match file.read(&mut bytes.buf[bytes.len..]) {
+                            Ok(0) => break Ok(()),
+                            Ok(count) => bytes.len += count,
+                            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                            Err(error) => break Err(error),
+                        }
+                    };
+
+                    let transfer_limit = bytes.buf.len().saturating_sub(1);
+                    if bytes.len <= transfer_limit
                         && result
                             .as_ref()
                             .is_err_and(|e| e.kind() == io::ErrorKind::WouldBlock)
@@ -222,14 +258,14 @@ impl<T> Transfers<T> {
                         continue;
                     }
 
-                    let Some(Transfer::Read(_, mut bytes, tag)) = self.drop_transfer(serial) else {
+                    let Some(Transfer::Read(_, bytes, tag)) = self.drop_transfer(serial) else {
                         unreachable!();
                     };
 
-                    let result = if bytes.0.len() > self.limit {
+                    let result = if bytes.len > transfer_limit {
                         Err(io::Error::other("Data transfer is too large"))
                     } else {
-                        result.map(|_| std::mem::take(&mut bytes.0))
+                        result.map(|()| bytes.into_vec())
                     };
 
                     return Ok(Some((tag, result)));
@@ -263,3 +299,64 @@ fn write_chunk(file: &mut impl Write, bytes: &[u8]) -> io::Result<usize> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod zeroize_tests {
+    use super::*;
+
+    #[test]
+    fn read_ready_never_reallocates_preallocated_buffer() {
+        let limit = 64;
+        let mut transfers = Transfers::new(limit).unwrap();
+        let mut writer = File::from(transfers.receive("secret").unwrap());
+
+        let initial_ptr = transfers
+            .pending
+            .values()
+            .find_map(|(_, transfer)| match transfer {
+                Transfer::Read(_, bytes, _) => Some(bytes.buf.as_ptr()),
+                Transfer::Write(..) => None,
+            })
+            .expect("pending read transfer");
+
+        // Write `limit` bytes in small chunks so a `read_to_end` implementation would
+        // reserve extra spare capacity and reallocate the Vec mid-transfer.
+        let payload: Vec<u8> = (0..limit).map(|i| b'A' + (i % 26) as u8).collect();
+        for chunk in payload.chunks(7) {
+            writer.write_all(chunk).unwrap();
+            assert!(transfers.ready().unwrap().is_none());
+        }
+        drop(writer);
+
+        let (tag, result) = transfers.ready().unwrap().expect("completed transfer");
+        assert_eq!(tag, "secret");
+        let received = result.unwrap();
+        assert_eq!(received, payload);
+        assert_eq!(
+            received.as_ptr(),
+            initial_ptr,
+            "buffer reallocated during transfer, leaving an un-erased heap copy"
+        );
+        assert_eq!(received.capacity(), limit + 1);
+    }
+
+    #[test]
+    fn receive_limited_caps_allocation_and_rejects_oversized_payload() {
+        let mut transfers = Transfers::new(16 * 1024 * 1024).unwrap();
+        let mut writer = File::from(transfers.receive_limited("small", 16).unwrap());
+        writer.write_all(b"hello").unwrap();
+        drop(writer);
+        let (tag, res) = transfers.ready().unwrap().expect("completed");
+        assert_eq!(tag, "small");
+        let received = res.unwrap();
+        assert_eq!(received, b"hello");
+        assert_eq!(received.capacity(), 17);
+
+        let mut writer = File::from(transfers.receive_limited("over", 4).unwrap());
+        writer.write_all(b"12345").unwrap();
+        drop(writer);
+        let (tag, res) = transfers.ready().unwrap().expect("oversized");
+        assert_eq!(tag, "over");
+        assert!(res.is_err());
+    }
+}

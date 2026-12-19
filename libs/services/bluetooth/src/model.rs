@@ -67,8 +67,13 @@ impl Snapshot<'_> {
             let props = DeviceProperties::read_fields(|key| props.get(key));
             Some(Device {
                 path,
-                name: props.alias.or(props.name).or(props.address).unwrap_or(path),
-                icon: props.icon,
+                name: props
+                    .alias
+                    .and_then(safe_label)
+                    .or_else(|| props.name.and_then(safe_label))
+                    .or_else(|| props.address.and_then(safe_label))
+                    .unwrap_or(path),
+                icon: props.icon.and_then(safe_label),
                 paired: props.paired.unwrap_or(false),
                 connected: props.connected.unwrap_or(false),
                 trusted: props.trusted.unwrap_or(false),
@@ -83,6 +88,42 @@ impl Snapshot<'_> {
                 props.flag("Connected") == Some(true)
                     && props.string("Adapter") == Some(self.adapter)
             })
-            .filter_map(|(_, props)| props.string("Alias").or_else(|| props.string("Name")))
+            .filter_map(|(_, props)| {
+                props
+                    .string("Alias")
+                    .and_then(safe_label)
+                    .or_else(|| props.string("Name").and_then(safe_label))
+                    .or_else(|| props.string("Address").and_then(safe_label))
+            })
+    }
+}
+
+fn is_unsafe_char(ch: char) -> bool {
+    ch.is_control()
+        || matches!(
+            ch,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        )
+}
+
+fn safe_label(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 256 || trimmed.chars().any(is_unsafe_char) {
+        return None;
+    }
+    Some(trimmed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_label;
+
+    #[test]
+    fn safe_label_screens_control_and_bidi_override_characters() {
+        assert_eq!(safe_label("  Headphones  "), Some("Headphones"));
+        assert_eq!(safe_label("Bad\x1b[31mName"), None);
+        assert_eq!(safe_label("Spoof\u{202E}txt"), None);
+        assert_eq!(safe_label("Line\nBreak"), None);
+        assert_eq!(safe_label(&"a".repeat(257)), None);
     }
 }

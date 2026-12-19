@@ -114,6 +114,7 @@ pub enum Task {
     NetworkList(network::Request),
     Thumbnail(thumb::Request),
     FlushThumbnails,
+    MeasureSources(u64, Vec<PathBuf>),
 }
 
 mod icons;
@@ -146,6 +147,7 @@ pub enum Loaded {
     NetworkList(network::Location, io::Result<Vec<network::Entry>>),
     Thumbnail(thumb::Result),
     ThumbnailsFlushed,
+    SourcesMeasured(u64, Option<u64>),
 }
 
 fn resolve_file_action(path: &Path, archive_only: bool) -> FileAction {
@@ -261,6 +263,9 @@ impl Task {
             Self::NetworkList(request) => {
                 let result = network::list(&request);
                 Loaded::NetworkList(request.location, result)
+            }
+            Self::MeasureSources(request, sources) => {
+                Loaded::SourcesMeasured(request, crate::compress::measure_sources(&sources))
             }
         }
     }

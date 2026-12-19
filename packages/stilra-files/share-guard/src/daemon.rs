@@ -58,7 +58,9 @@ pub fn close(backend: Backend) -> io::Result<()> {
 pub fn apply(backend: Backend, script: &str) -> io::Result<()> {
     match backend {
         Backend::Nftables => tools::feed(option_env!("STILRA_NFT"), &["-f", "-"], script),
-        Backend::Iptables => tools::feed(option_env!("STILRA_IPSET"), &["restore"], script),
+        Backend::Iptables => {
+            tools::feed(option_env!("STILRA_IPSET"), &["-exist", "restore"], script)
+        }
     }
 }
 
@@ -67,6 +69,34 @@ struct Lines {
     _child: Child,
     out: File,
     pending: Vec<u8>,
+}
+
+/// Upper bound on bytes drained from a child stdout pipe per epoll wakeup.
+const MAX_READ_PER_WAKE: usize = 256 * 1024;
+/// Upper bound on an incomplete line kept in `Lines::pending`.
+const MAX_PENDING_BYTES: usize = 1 << 20;
+
+/// Extracts all complete `\n`-terminated lines from `pending` in a single O(N) pass,
+/// dropping an oversized incomplete tail.
+fn take_lines(pending: &mut Vec<u8>) -> Vec<Vec<u8>> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+
+    while let Some(rel) = pending[start..].iter().position(|&b| b == b'\n') {
+        let end = start + rel + 1;
+        lines.push(pending[start..end].to_vec());
+        start = end;
+    }
+
+    if start > 0 {
+        pending.drain(..start);
+    }
+
+    if pending.len() >= MAX_PENDING_BYTES {
+        pending.clear();
+    }
+
+    lines
 }
 
 impl Lines {
@@ -90,23 +120,22 @@ impl Lines {
     /// exits and systemd's stop command closes the firewall.
     fn read(&mut self) -> io::Result<Vec<Vec<u8>>> {
         let mut buffer = [0; 16 * 1024];
-        loop {
-            match self.out.read(&mut buffer) {
+        let mut read_bytes = 0;
+        while read_bytes < MAX_READ_PER_WAKE && self.pending.len() < MAX_PENDING_BYTES {
+            let max_chunk = (MAX_READ_PER_WAKE - read_bytes)
+                .min(MAX_PENDING_BYTES - self.pending.len())
+                .min(buffer.len());
+            match self.out.read(&mut buffer[..max_chunk]) {
                 Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-                Ok(n) => self.pending.extend_from_slice(&buffer[..n]),
+                Ok(n) => {
+                    read_bytes += n;
+                    self.pending.extend_from_slice(&buffer[..n]);
+                }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
                 Err(e) => return Err(e),
             }
         }
-        let mut lines = Vec::new();
-        while let Some(end) = self.pending.iter().position(|b| *b == b'\n') {
-            let line: Vec<u8> = self.pending.drain(..=end).collect();
-            lines.push(line);
-        }
-        if self.pending.len() > 1 << 20 {
-            self.pending.clear();
-        }
-        Ok(lines)
+        Ok(take_lines(&mut self.pending))
     }
 }
 
@@ -180,5 +209,26 @@ pub fn run(backend: Backend) -> io::Result<()> {
             _ => {}
         }
         guard.settle()?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn take_lines_drains_complete_lines_and_drops_oversized_partial() {
+        let mut pending = b"first\nsecond\npartial".to_vec();
+        let lines = take_lines(&mut pending);
+        assert_eq!(lines, vec![b"first\n".to_vec(), b"second\n".to_vec()]);
+        assert_eq!(pending, b"partial");
+
+        let mut at_limit = vec![b'x'; MAX_PENDING_BYTES];
+        assert!(take_lines(&mut at_limit).is_empty());
+        assert!(at_limit.is_empty());
+
+        let mut huge = vec![b'x'; MAX_PENDING_BYTES + 1];
+        assert!(take_lines(&mut huge).is_empty());
+        assert!(huge.is_empty());
     }
 }

@@ -168,3 +168,19 @@ fn pixmap_count_limit_is_applied_before_filtering_invalid_entries() {
     .unwrap();
     assert_eq!(item.icon.pixmaps.len(), 16);
 }
+
+#[test]
+fn icon_theme_path_preserves_dotted_icon_names() {
+    let item = decode(Value::dict_sv([
+        ("IconThemePath".into(), Value::String("/tmp/tray".into())),
+        ("IconName".into(), Value::String("com.example.App".into())),
+    ]))
+    .unwrap();
+    assert_eq!(
+        item.icon.private,
+        vec![
+            "/tmp/tray/com.example.App.png".to_owned(),
+            "/tmp/tray/com.example.App.svg".to_owned(),
+        ]
+    );
+}

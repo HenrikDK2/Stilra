@@ -1,12 +1,6 @@
 //! Repository code lookup, verification and review commands.
 
 mod affected;
-pub(crate) mod agent_context;
-mod agent_documents;
-mod agent_manifest;
-mod agent_manifest_path;
-mod agent_options;
-mod agent_packet;
 mod agent_paths;
 pub(crate) mod agent_routes;
 mod cache_files;
@@ -42,16 +36,6 @@ pub const COMMANDS: &[Command] = &[
         name: "layout-tests",
         help: "WORD: test packages and journeys matching a layout word",
         run: run_layout_tests,
-    },
-    Command {
-        name: "agent-context",
-        help: "role guidance: lead|worker [--area NAME] [PATH...] [--list | --explain] [--session ID --manifest OUT --since IN] [--max-bytes N]",
-        run: agent_context::run,
-    },
-    Command {
-        name: "check-agent-context",
-        help: "validate every agent document route and native entrypoint",
-        run: agent_context::run_check,
     },
     Command {
         name: "affected",

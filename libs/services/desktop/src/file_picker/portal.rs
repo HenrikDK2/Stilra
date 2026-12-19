@@ -33,6 +33,8 @@ const DESKTOP: &str = "/org/freedesktop/portal/desktop";
 const CHOOSER: &str = "org.freedesktop.impl.portal.FileChooser";
 const REQUEST: &str = "org.freedesktop.impl.portal.Request";
 const BUS: u64 = 0;
+/// Maximum concurrent `stilra-files` picker processes spawned by the portal backend.
+const MAX_CONCURRENT_PICKERS: usize = 8;
 
 struct Job {
     handle: String,
@@ -111,13 +113,18 @@ fn run(executable: &Path) -> io::Result<()> {
                 (Some(CHOOSER), Some(method))
                     if authorized && call.path.as_deref() == Some(DESKTOP) =>
                 {
+                    if jobs.len() >= MAX_CONCURRENT_PICKERS {
+                        bus.send(response(&call, 2, []))?;
+                        continue;
+                    }
+
                     let Some((handle, request, selection)) = request::decode(method, &call.body)
                     else {
                         bus.send(response(&call, 2, []))?;
                         continue;
                     };
 
-                    if jobs.values().any(|job| job.handle == handle) {
+                    if !can_accept_job(jobs.values().map(|job| job.handle.as_str()), &handle) {
                         bus.send(response(&call, 2, []))?;
                         continue;
                     }
@@ -206,10 +213,49 @@ fn finish(jobs: &mut BTreeMap<u64, Job>, token: u64, bus: &mut Connection) -> io
     Ok(())
 }
 
+fn can_accept_job<'a>(handles: impl Iterator<Item = &'a str>, handle: &str) -> bool {
+    let mut count = 0usize;
+    for existing in handles {
+        count += 1;
+        if existing == handle || count >= MAX_CONCURRENT_PICKERS {
+            return false;
+        }
+    }
+    true
+}
+
 fn response(
     call: &Message,
     status: u32,
     results: impl IntoIterator<Item = (String, Value)>,
 ) -> Message {
     call.reply(vec![Value::U32(status), Value::dict_sv(results)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_duplicate_handles_and_over_concurrent_picker_cap() {
+        let handles: Vec<String> = (0..MAX_CONCURRENT_PICKERS - 1)
+            .map(|i| format!("/org/freedesktop/portal/desktop/request/1/t{i}"))
+            .collect();
+        assert!(can_accept_job(
+            handles.iter().map(String::as_str),
+            "/org/freedesktop/portal/desktop/request/1/new"
+        ));
+        assert!(!can_accept_job(
+            handles.iter().map(String::as_str),
+            &handles[0]
+        ));
+
+        let full: Vec<String> = (0..MAX_CONCURRENT_PICKERS)
+            .map(|i| format!("/org/freedesktop/portal/desktop/request/1/t{i}"))
+            .collect();
+        assert!(!can_accept_job(
+            full.iter().map(String::as_str),
+            "/org/freedesktop/portal/desktop/request/1/cap_plus_one"
+        ));
+    }
 }

@@ -81,12 +81,19 @@ struct Sync {
     semaphores: Vec<Handle>,
 }
 
+struct Acquired {
+    texture: DmabufTexture,
+    waited_implicit: bool,
+}
+
 /// Client dma-bufs drawn by the frame being recorded or in flight.
 #[derive(Default)]
 pub(super) struct DmabufFrame {
     sync: Option<Sync>,
     /// Surface id, texture and the descriptor set its quads bind.
     entries: Vec<Entry>,
+    /// Unique dma-buf textures acquired from the foreign queue family this frame.
+    acquired: Vec<Acquired>,
     /// Semaphores of `sync` the submission waits on, from the front.
     waiting: usize,
     /// Wait stage per waited semaphore; all `FRAGMENT_SHADER`.
@@ -102,11 +109,13 @@ impl DmabufFrame {
     /// but release image references even when no later frame resets the command.
     pub fn complete(&mut self) {
         self.entries.clear();
+        self.acquired.clear();
     }
 
     /// Forgets the previous frame's textures. Call only after it completed.
     pub fn rewind(&mut self) {
         self.entries.clear();
+        self.acquired.clear();
         self.stages.clear();
         self.waiting = 0;
         self.profile_dependencies.clear();
@@ -219,8 +228,8 @@ impl DmabufFrame {
     /// Records the release of every drawn dma-buf back to its foreign owner.
     /// Call outside a render pass, after the last draw.
     pub fn release(&self, graphics: &QuadPipelines, command: Handle) {
-        for entry in &self.entries {
-            let image = &entry.texture.0.image;
+        for acquired in &self.acquired {
+            let image = &acquired.texture.0.image;
             let barrier = ImageMemoryBarrier {
                 src_access_mask: VK_ACCESS_SHADER_READ_BIT,
                 old_layout: VK_IMAGE_LAYOUT_GENERAL,
@@ -248,10 +257,10 @@ impl DmabufFrame {
     /// Publishes `completion` as an implicit read fence on every drawn dma-buf,
     /// so client writes wait for the frame.
     pub fn publish(&self, completion: BorrowedFd<'_>) {
-        for entry in &self.entries {
+        for acquired in &self.acquired {
             // Best effort: the buffer stays unreleased until the frame completes,
             // so a failed import only loses protection against misbehaving clients.
-            let _ = import_sync_file(entry.texture.0.fd(), Access::Read, completion);
+            let _ = import_sync_file(acquired.texture.0.fd(), Access::Read, completion);
         }
     }
 }
@@ -294,42 +303,75 @@ impl Uploads<'_> {
 
         canvas.remove_texture(id);
 
-        let graphics = canvas.target.graphics.clone();
-        canvas
+        let existing = canvas
             .dmabufs
-            .wait_for_writes(&graphics, texture, draw.writes, id)?;
+            .acquired
+            .iter()
+            .position(|acquired| Rc::ptr_eq(&acquired.texture.0, &texture.0));
+        let waited_implicit =
+            existing.is_some_and(|index| canvas.dmabufs.acquired[index].waited_implicit);
+        let is_implicit = matches!(draw.writes, WriteFence::Implicit);
+        let graphics = canvas.target.graphics.clone();
 
-        let image = &texture.0.image;
-        let barrier = ImageMemoryBarrier {
-            dst_access_mask: VK_ACCESS_SHADER_READ_BIT,
-            old_layout: VK_IMAGE_LAYOUT_GENERAL,
-            new_layout: VK_IMAGE_LAYOUT_GENERAL,
-            src_queue_family_index: FOREIGN_FAMILY,
-            dst_queue_family_index: image.family(),
-            image: image.image(),
-            subresource_range: color_range(),
-            ..Default::default()
-        };
+        if matches!(draw.writes, WriteFence::Explicit(Some(_))) || (is_implicit && !waited_implicit)
+        {
+            canvas
+                .dmabufs
+                .wait_for_writes(&graphics, texture, draw.writes, id)?;
+        }
 
-        // SAFETY: the upload phase records outside a render pass. The foreign
-        // owner left the image in GENERAL layout; the wait above covers the
-        // fragment stage this acquire synchronizes with.
-        unsafe {
-            record(
-                &graphics,
-                canvas.slot.command,
-                (FRAGMENT_SHADER, FRAGMENT_SHADER),
-                &barrier,
-            )
-        };
+        if let Some(index) = existing {
+            if is_implicit {
+                canvas.dmabufs.acquired[index].waited_implicit = true;
+            }
+        } else {
+            let image = &texture.0.image;
+            let barrier = ImageMemoryBarrier {
+                dst_access_mask: VK_ACCESS_SHADER_READ_BIT,
+                old_layout: VK_IMAGE_LAYOUT_GENERAL,
+                new_layout: VK_IMAGE_LAYOUT_GENERAL,
+                src_queue_family_index: FOREIGN_FAMILY,
+                dst_queue_family_index: image.family(),
+                image: image.image(),
+                subresource_range: color_range(),
+                ..Default::default()
+            };
 
-        canvas.dmabufs.entries.push(Entry {
+            // SAFETY: the upload phase records outside a render pass. The foreign
+            // owner left the image in GENERAL layout; the wait above covers the
+            // fragment stage this acquire synchronizes with.
+            unsafe {
+                record(
+                    &graphics,
+                    canvas.slot.command,
+                    (FRAGMENT_SHADER, FRAGMENT_SHADER),
+                    &barrier,
+                )
+            };
+
+            canvas.dmabufs.acquired.push(Acquired {
+                texture: texture.clone(),
+                waited_implicit: is_implicit,
+            });
+        }
+
+        let entry = Entry {
             id,
             texture: texture.clone(),
             set: texture.0.set(draw.alpha),
             signal_gain: draw.signal_gain,
             crop: draw.crop.unwrap_or_default(),
-        });
+        };
+        if let Some(existing) = canvas
+            .dmabufs
+            .entries
+            .iter_mut()
+            .find(|existing| existing.id == id)
+        {
+            *existing = entry;
+        } else {
+            canvas.dmabufs.entries.push(entry);
+        }
 
         Ok(())
     }

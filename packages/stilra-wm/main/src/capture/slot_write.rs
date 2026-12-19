@@ -6,6 +6,7 @@ use super::{
     copy::{self, Source},
     damage::FrameDamage,
     scale,
+    slot_covered::{self, SlotCovered},
     stream::Placement,
     target::Target,
 };
@@ -37,7 +38,11 @@ pub(super) struct Picture {
     pub(super) bounds: Rect,
     /// Card color instead of content; `None` while live.
     pub(super) card: Option<[u8; 4]>,
+    /// Solid fill color for `ExcludeMode::Mask` covered pieces (BGRx).
+    pub(super) mask: [u8; 4],
     pub(super) blur: bool,
+    /// Covered excluded pieces projected into slot coordinates, bottom to top.
+    pub(super) covered: Vec<SlotCovered>,
     pub(super) scaler: Arc<scale::Scaler>,
     /// Row pitch of the slot.
     pub(super) stride: usize,
@@ -46,11 +51,51 @@ pub(super) struct Picture {
 }
 
 impl Picture {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "captures the stream snapshot needed for one slot write"
+    )]
+    pub(super) fn build(
+        stream: &super::stream::Stream,
+        bounds: Rect,
+        stride: usize,
+        locked: bool,
+        mask: [u8; 4],
+        exclusion: Option<wm_core::config::ExcludeMode>,
+        covered: &[super::overlay::Covered],
+        cursor: Option<super::cursor::Draw>,
+    ) -> Self {
+        let card = if locked {
+            Some([0, 0, 0, 255])
+        } else {
+            card(stream.shown)
+                .or_else(|| (exclusion == Some(wm_core::config::ExcludeMode::Mask)).then_some(mask))
+        };
+        let blur = exclusion == Some(wm_core::config::ExcludeMode::Blur);
+        let covered = if card.is_none() && !blur {
+            slot_covered::project(stream, stream.placement, Some(bounds), covered)
+        } else {
+            Vec::new()
+        };
+
+        Self {
+            placement: stream.placement,
+            bounds,
+            card,
+            mask,
+            blur,
+            covered,
+            scaler: stream.scaler.clone(),
+            stride,
+            cursor,
+        }
+    }
+
     /// Only unscaled copies with bounded row overhead fit the compositor's budget.
     pub(super) fn reserve_inline(&self, damage: &FrameDamage, budget: &mut usize) -> bool {
         const ROW_COST: usize = 32;
 
-        if self.card.is_some() || self.blur || self.cursor.is_some() {
+        if self.card.is_some() || self.blur || !self.covered.is_empty() || self.cursor.is_some() {
             return false;
         }
 
@@ -115,6 +160,7 @@ fn write(
     source: &Source<'_>,
 ) -> io::Result<()> {
     let stride = picture.stride;
+    let redact_covered = picture.card.is_none() && !picture.blur && !picture.covered.is_empty();
 
     let direct = picture.card.is_none()
         && !picture.blur
@@ -122,161 +168,30 @@ fn write(
             placement.content == picture.bounds && placement.source == picture.bounds
         });
 
-    if direct {
+    if redact_covered {
+        // Subtract covered pieces before raw copying/scaling so unredacted secret
+        // pixels never touch the shared slot buffer, even transiently.
+        let uncovered = slot_covered::subtract(damage.rects(), &picture.covered);
+        if direct {
+            if !uncovered.is_empty() {
+                copy::run(source, &uncovered, target, 0)?;
+            }
+        } else {
+            write_placed(target, &uncovered, picture, source, stride)?;
+        }
+
+        slot_covered::apply(target, damage.rects(), picture, source)?;
+    } else if direct {
         copy::run(source, damage.rects(), target, 0)?;
     } else {
-        write_placed(target, damage, picture, source, stride)?;
+        write_placed(target, damage.rects(), picture, source, stride)?;
     }
 
     match &picture.cursor {
-        Some(draw) => super::stream_cursor::draw_in_slot(target, damage, draw),
+        Some(draw) => super::stream_cursor::draw_in_slot(target, picture.bounds, damage, draw),
         None => Ok(()),
     }
 }
 
-fn write_placed(
-    target: &Target,
-    damage: &FrameDamage,
-    picture: &Picture,
-    source: &Source<'_>,
-    stride: usize,
-) -> io::Result<()> {
-    for rect in damage.rects() {
-        let (Some(placement), None) = (picture.placement, picture.card) else {
-            scale::fill(target, stride, *rect, picture.card.unwrap_or(BARS))?;
-            continue;
-        };
-
-        for bar in outside(*rect, placement.content) {
-            scale::fill(target, stride, bar, BARS)?;
-        }
-
-        let inside = rect.clip(placement.content);
-
-        if inside.w <= 0 || inside.h <= 0 {
-            continue;
-        }
-
-        if picture.blur {
-            blur(&placement, inside, target, stride, source)?;
-        } else {
-            copy_content(&placement, inside, target, picture, source)?;
-        }
-    }
-
-    Ok(())
-}
-
-/// Frost the tree into the destination, sampling source pixels before the cursor.
-fn blur(
-    placement: &Placement,
-    inside: Rect,
-    target: &Target,
-    stride: usize,
-    source: &Source<'_>,
-) -> io::Result<()> {
-    use super::overlay::{FROST_BLOCK, mean};
-
-    let content = placement.content;
-    let area = placement.source;
-    let first_row = content.y + (inside.y - content.y) / FROST_BLOCK * FROST_BLOCK;
-    let first_column = content.x + (inside.x - content.x) / FROST_BLOCK * FROST_BLOCK;
-
-    for y in (first_row..inside.y + inside.h).step_by(FROST_BLOCK as usize) {
-        for x in (first_column..inside.x + inside.w).step_by(FROST_BLOCK as usize) {
-            let block = Rect::new(x, y, FROST_BLOCK, FROST_BLOCK).clip(content);
-            let left = (block.x - content.x) * area.w / content.w;
-            let top = (block.y - content.y) * area.h / content.h;
-            let right = (block.x + block.w - content.x) * area.w / content.w;
-            let bottom = (block.y + block.h - content.y) * area.h / content.h;
-            let sample = Rect::new(
-                area.x + left,
-                area.y + top,
-                (right - left).max(1),
-                (bottom - top).max(1),
-            );
-            let color = mean(source.frame, source.stride, sample);
-            scale::fill(target, stride, block.clip(inside), color)?;
-        }
-    }
-
-    Ok(())
-}
-
-/// Copy or box-filter the content part `inside` (slot pixels) of a damaged rectangle.
-fn copy_content(
-    placement: &Placement,
-    inside: Rect,
-    target: &Target,
-    picture: &Picture,
-    source: &Source<'_>,
-) -> io::Result<()> {
-    let area = placement.source;
-    let content = placement.content;
-    let stride = picture.stride;
-
-    // Content-local rectangle; the frame slice starts at the source origin and the
-    // target offset at the content origin, so both sides index from (0, 0).
-    let local = Rect::new(
-        inside.x - content.x,
-        inside.y - content.y,
-        inside.w,
-        inside.h,
-    );
-    let frame_start = area.y as usize * source.stride + area.x as usize * BYTES_PER_PIXEL;
-    let frame = &source.frame[frame_start..];
-    let offset = content.y as usize * stride + content.x as usize * BYTES_PER_PIXEL;
-
-    if (area.w, area.h) == (content.w, content.h) {
-        let shifted = Source {
-            frame,
-            stride: source.stride,
-            pool: source.pool,
-            lease: source.lease,
-        };
-
-        return copy::run(&shifted, &[local], target, offset);
-    }
-
-    let scaled = scale::Source {
-        frame,
-        stride: source.stride,
-        pool: source.pool,
-    };
-
-    scale::run(&scaled, &picture.scaler, local, target, offset, stride)
-}
-
-/// Parts of `rect` outside `content`: up to four bars (above, below, left, right).
-fn outside(rect: Rect, content: Rect) -> impl Iterator<Item = Rect> {
-    let right = rect.x + rect.w;
-    let bottom = rect.y + rect.h;
-    let content_right = content.x + content.w;
-    let content_bottom = content.y + content.h;
-    let middle_top = rect.y.max(content.y);
-    let middle_bottom = bottom.min(content_bottom);
-
-    [
-        Rect::new(rect.x, rect.y, rect.w, content.y.min(bottom) - rect.y),
-        Rect::new(
-            rect.x,
-            content_bottom.max(rect.y),
-            rect.w,
-            bottom - content_bottom.max(rect.y),
-        ),
-        Rect::new(
-            rect.x,
-            middle_top,
-            content.x.min(right) - rect.x,
-            middle_bottom - middle_top,
-        ),
-        Rect::new(
-            content_right.max(rect.x),
-            middle_top,
-            right - content_right.max(rect.x),
-            middle_bottom - middle_top,
-        ),
-    ]
-    .into_iter()
-    .filter(|bar| bar.w > 0 && bar.h > 0)
-}
+mod placed;
+use placed::write_placed;

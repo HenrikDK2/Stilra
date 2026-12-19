@@ -1,5 +1,6 @@
 use std::{
-    ffi::OsString,
+    collections::{HashMap, HashSet},
+    ffi::{OsStr, OsString},
     os::unix::ffi::OsStringExt,
     path::{Path, PathBuf},
 };
@@ -8,6 +9,13 @@ use stilra_dbus::Value;
 use stilra_os::filename::is_single_component;
 
 use super::super::{DirectoryAction, FileType, Mode, PickerRequest};
+
+/// Maximum filenames accepted in one `SaveFiles` portal request.
+pub(super) const MAX_SAVE_FILES: usize = 1024;
+/// Maximum file filters accepted in one portal request.
+const MAX_FILTERS: usize = 64;
+/// Maximum pattern/MIME rules accepted in one file filter.
+const MAX_FILTER_RULES: usize = 128;
 
 pub(super) struct Selection {
     pub filters: Vec<Value>,
@@ -24,28 +32,43 @@ impl Selection {
             return Ok(Vec::new());
         };
 
-        let mut selected = Vec::new();
+        let mut selected = Vec::with_capacity(self.names.len());
+        let mut seen = HashSet::with_capacity(self.names.len());
+        let mut next_suffix = HashMap::<&OsStr, usize>::new();
 
         for name in &self.names {
             let path = Path::new(name);
             let stem = path.file_stem().unwrap_or(name);
             let mut candidate = directory.join(name);
-            let mut number = 1;
 
-            // perf-ok: small bounded `selected`; linear scan beats building an index
-            while stilra_os::file_tree::entry_exists(&candidate)? || selected.contains(&candidate) {
-                let mut unique = stem.to_os_string();
-                unique.push(format!(" ({number})"));
+            if stilra_os::file_tree::entry_exists(&candidate)? || seen.contains(&candidate) {
+                let mut number = *next_suffix.get(name.as_os_str()).unwrap_or(&1);
 
-                if let Some(extension) = path.extension() {
-                    unique.push(".");
-                    unique.push(extension);
+                loop {
+                    let mut unique = stem.to_os_string();
+                    unique.push(format!(" ({number})"));
+
+                    if let Some(extension) = path.extension() {
+                        unique.push(".");
+                        unique.push(extension);
+                    }
+
+                    candidate = directory.join(unique);
+                    number = number
+                        .checked_add(1)
+                        .ok_or_else(|| std::io::Error::other("filename suffix overflow"))?;
+
+                    if !seen.contains(&candidate)
+                        && !stilra_os::file_tree::entry_exists(&candidate)?
+                    {
+                        break;
+                    }
                 }
 
-                candidate = directory.join(unique);
-                number += 1;
+                next_suffix.insert(name.as_os_str(), number);
             }
 
+            seen.insert(candidate.clone());
             selected.push(candidate);
         }
 
@@ -113,6 +136,11 @@ pub(super) fn decode(method: &str, body: &[Value]) -> Option<(String, PickerRequ
                 return None;
             };
 
+            if files.is_empty() || files.len() > MAX_SAVE_FILES {
+                return None;
+            }
+
+            names.reserve(files.len());
             for name in files {
                 let name = bytes(name)?;
 
@@ -121,10 +149,6 @@ pub(super) fn decode(method: &str, body: &[Value]) -> Option<(String, PickerRequ
                 }
 
                 names.push(name);
-            }
-
-            if names.is_empty() {
-                return None;
             }
 
             PickerRequest::directory(initial, DirectoryAction::SaveHere)
@@ -142,8 +166,12 @@ pub(super) fn decode(method: &str, body: &[Value]) -> Option<(String, PickerRequ
             _ => current.map_or(&[][..], std::slice::from_ref),
         };
 
+        if filters.len() > MAX_FILTERS {
+            return None;
+        }
+
         for item in filters {
-            if let Some(file_type) = filter(item) {
+            if let Some(file_type) = filter(item)? {
                 request.types.push(file_type);
                 accepted_filters.push(item.clone());
 
@@ -164,14 +192,18 @@ pub(super) fn decode(method: &str, body: &[Value]) -> Option<(String, PickerRequ
     ))
 }
 
-fn filter(value: &Value) -> Option<FileType> {
+fn filter(value: &Value) -> Option<Option<FileType>> {
     let Value::Struct(fields) = value else {
-        return None;
+        return Some(None);
     };
 
     let [Value::String(label), Value::Array(_, rules)] = fields.as_slice() else {
-        return None;
+        return Some(None);
     };
+
+    if rules.len() > MAX_FILTER_RULES {
+        return None;
+    }
 
     let mut patterns = Vec::new();
     let mut mimes = Vec::new();
@@ -188,11 +220,11 @@ fn filter(value: &Value) -> Option<FileType> {
         }
     }
 
-    Some(
+    Some(Some(
         FileType::new(label, [] as [&str; 0])
             .patterns(patterns)
             .mimes(mimes),
-    )
+    ))
 }
 
 fn bytes(value: &Value) -> Option<OsString> {
@@ -215,30 +247,5 @@ fn bytes(value: &Value) -> Option<OsString> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::{io::ErrorKind, os::unix::fs::symlink};
-
-    #[test]
-    fn save_files_distinguishes_taken_missing_and_unusable_destinations() {
-        let stage =
-            stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".chooser-").unwrap();
-        let folder = stage.path();
-        symlink("missing", folder.join("notes.txt")).unwrap();
-        let selection = Selection {
-            filters: vec![],
-            names: vec!["notes.txt".into(), "notes.txt".into()],
-        };
-
-        assert_eq!(
-            selection.paths(vec![folder.into()]).unwrap(),
-            [folder.join("notes (1).txt"), folder.join("notes (2).txt")]
-        );
-        let file = folder.join("regular");
-        std::fs::write(&file, []).unwrap();
-        assert_eq!(
-            selection.paths(vec![file]).unwrap_err().kind(),
-            ErrorKind::NotADirectory
-        );
-    }
-}
+#[path = "request_tests.rs"]
+mod tests;

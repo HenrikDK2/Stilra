@@ -1,7 +1,12 @@
-use std::{collections::HashSet, ffi::OsStr, os::unix::ffi::OsStrExt};
+use std::{
+    collections::HashSet,
+    ffi::OsStr,
+    os::unix::{ffi::OsStrExt, fs::MetadataExt},
+};
 
 use super::{
     super::{Item, Progress},
+    location::{shared_directory, validate},
     *,
 };
 

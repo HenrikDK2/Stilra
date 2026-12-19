@@ -14,7 +14,7 @@ pub enum Cap {
 #[derive(Default)]
 pub(crate) struct Stroke {
     points: Vec<Point>,
-    outline: Path,
+    pub(crate) outline: Path,
     segments: Vec<Segment>,
 }
 
@@ -273,6 +273,11 @@ impl Mask {
             segments,
         } = &mut self.stroke;
         outline.clear();
+
+        if self.scan.allowance == Some(0) {
+            self.pixels.fill(0);
+            return;
+        }
 
         let radius = f64::from(width) * 0.5;
 

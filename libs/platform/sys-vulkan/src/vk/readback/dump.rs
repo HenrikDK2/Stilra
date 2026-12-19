@@ -8,6 +8,7 @@ use super::super::target::Layout;
 use super::super::upload_region::region_copy;
 use super::{BYTES_PER_CODE, Canvas, Staging};
 use std::io::{Error, Result};
+use std::os::fd::OwnedFd;
 
 impl Canvas {
     /// Synchronous explicit dump. Normal presentation never maps the attachment.
@@ -27,6 +28,8 @@ impl Canvas {
         )?;
 
         self.slot.begin()?;
+        self.pending_layout = None;
+        self.pending_pq_layout = None;
         self.enter_attachment();
         self.transition(
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -46,10 +49,10 @@ impl Canvas {
         self.record_host_read_barrier();
 
         let submission = self.slot.submit();
-        self.slot.wait()?;
-        drop(submission?);
-
-        Ok(staging.dump_bytes().to_vec())
+        if submission.is_ok() {
+            self.commit_layouts();
+        }
+        self.await_dump(submission, staging)
     }
 
     /// Synchronous dump of the PQ code image as native XRGB2101010 words;
@@ -67,6 +70,8 @@ impl Canvas {
         let staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
 
         self.slot.begin()?;
+        self.pending_layout = None;
+        self.pending_pq_layout = None;
         self.acquire_pq();
         self.record_codes(
             image,
@@ -76,10 +81,10 @@ impl Canvas {
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();
-        self.slot.wait()?;
-        drop(submission?);
-
-        Ok(Some(staging.dump_bytes().to_vec()))
+        if submission.is_ok() {
+            self.commit_layouts();
+        }
+        self.await_dump(submission, staging).map(Some)
     }
 
     /// Test hook: synchronous dump of PQ swapchain image `index` itself (not the shared
@@ -98,6 +103,8 @@ impl Canvas {
         let current = std::mem::replace(&mut self.current, index);
 
         self.slot.begin()?;
+        self.pending_layout = None;
+        self.pending_pq_layout = None;
         self.acquire_pq();
         self.record_codes(
             image,
@@ -107,10 +114,27 @@ impl Canvas {
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();
+        if submission.is_ok() {
+            self.commit_layouts();
+        }
         self.current = current;
-        self.slot.wait()?;
+        self.await_dump(submission, staging).map(Some)
+    }
+
+    /// Waits for a dump's transfer into `staging` and copies the bytes out. A failed
+    /// wait (timeout or lost device) leaves the device free to write `staging`, so
+    /// the slot keeps it until the fence is reset, or leaks it with the slot.
+    fn await_dump(&mut self, submission: Result<OwnedFd>, staging: Staging) -> Result<Vec<u8>> {
+        if let Err(error) = self.slot.wait() {
+            self.slot.unfinished_read = Some(Box::new(staging));
+            return Err(error);
+        }
+
         drop(submission?);
 
-        Ok(Some(staging.dump_bytes().to_vec()))
+        Ok(staging.dump_bytes().to_vec())
     }
 }
+
+#[cfg(test)]
+pub(in crate::vk) mod tests;

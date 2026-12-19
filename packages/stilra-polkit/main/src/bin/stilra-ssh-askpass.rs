@@ -14,21 +14,51 @@ use stilra_ui::{
 
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Secret,
+    Confirm,
+    Notice,
+}
+
+fn classify_prompt(prompt: &str, hint: &str) -> (Mode, &'static str) {
+    if hint == "none" {
+        return (Mode::Notice, "SSH security key");
+    }
+
+    let host = prompt.contains("Are you sure you want to continue connecting (yes/no");
+    if host {
+        (Mode::Confirm, "Confirm SSH host key")
+    } else if hint == "confirm" {
+        (Mode::Confirm, "Confirm SSH request")
+    } else {
+        (Mode::Secret, "SSH authentication")
+    }
+}
+
+fn prompt_rows(lines: &[&str]) -> Option<usize> {
+    let rows = lines
+        .iter()
+        .map(|line| 1 + line.chars().count() / 48)
+        .sum::<usize>();
+    (rows <= 20).then_some(rows)
+}
+
 struct Dialog {
     field: stilra_ui::TextEdit<Credential>,
     focus: usize,
-    confirm: bool,
+    mode: Mode,
     done: Option<bool>,
     dirty: bool,
     controls: Cell<[Rect; 3]>,
 }
 
 impl Dialog {
-    fn new(confirm: bool) -> Self {
+    fn new(mode: Mode) -> Self {
         Self {
             field: Credential::field(2048),
-            focus: usize::from(confirm),
-            confirm,
+            focus: usize::from(mode != Mode::Secret),
+            mode,
             done: None,
             dirty: true,
             controls: Cell::new([Rect::default(); 3]),
@@ -49,11 +79,21 @@ impl Dialog {
 
         self.dirty = true;
 
+        if self.mode == Mode::Notice {
+            if let Input::Key(key) = event
+                && matches!(key.key, 1 | 28 | 96)
+                && !key.repeated
+            {
+                self.done = Some(true);
+            }
+            return;
+        }
+
         match event {
             Input::Key(key) => match key.key {
                 1 => self.done = Some(false),
                 15 => {
-                    let first = usize::from(self.confirm);
+                    let first = usize::from(self.mode == Mode::Confirm);
                     let count = 3 - first;
                     let step = if key.mods.shift() { count - 1 } else { 1 };
                     self.focus = first + (self.focus - first + step) % count;
@@ -83,35 +123,89 @@ impl Dialog {
     }
 }
 
+impl Dialog {
+    fn paint(
+        &self,
+        brush: &mut stilra_ui::Brush,
+        size: Size,
+        focused: bool,
+        pointer: stilra_app::overlay::PointerPaint<'_>,
+        (title, lines): (&str, &[&str]),
+    ) {
+        let width = size.width as i32;
+        let height = size.height as i32;
+        let panel = CredentialDialog::new(Rect::new(0, 0, width, height), height);
+        let inset = Modal::INSET;
+        let row = |y, h| panel.row(y, h);
+        panel.paint(brush);
+        DialogHeading::new(IconKind::Lock, title, "").paint(brush, row(inset, 44));
+        let mut top = 72;
+        let style = Style::new(13, 500);
+        let body_bottom = match self.mode {
+            Mode::Secret => height - 136,
+            Mode::Confirm => height - 64,
+            Mode::Notice => height - inset,
+        };
+
+        for line in lines {
+            let remaining = ((body_bottom - top) / 20).max(0) as usize;
+            if remaining == 0 {
+                break;
+            }
+            for text in brush
+                .text
+                .wrap(line, style, width - 2 * inset, remaining)
+                .to_vec()
+            {
+                brush.label_left(&text, style, row(top, 20), brush.theme.text2);
+                top += 20;
+            }
+        }
+
+        let mut input = Rect::default();
+
+        if self.mode == Mode::Secret {
+            let control = LabeledInput::new(row(height - 128, 56), "Secret");
+            control.paint_secret(brush, &self.field, false, false, focused && self.focus == 0);
+            input = control.input();
+        }
+
+        if self.mode == Mode::Notice {
+            self.controls.set([Rect::default(); 3]);
+        } else {
+            let [cancel, submit] = DialogActions::new(if self.mode == Mode::Confirm {
+                "Confirm"
+            } else {
+                "Submit"
+            })
+            .focus(self.focus.checked_sub(1))
+            .pointer_tint([pointer.amount(1), pointer.amount(2)])
+            .paint(brush, row(height - 56, Modal::ACTIONS));
+            self.controls.set([input, cancel, submit]);
+        }
+    }
+}
+
 fn run() -> Option<()> {
     stilra_sys::secret::disable_dumps().ok()?;
     let prompt = std::env::args_os().nth(1)?.into_string().ok()?;
-    let host = prompt.contains("Are you sure you want to continue connecting (yes/no");
     let hint = std::env::var("SSH_ASKPASS_PROMPT").unwrap_or_default();
+    let (mode, title) = classify_prompt(&prompt, &hint);
 
-    if hint == "none" {
-        return None;
-    }
-
-    let confirm = host || hint == "confirm";
-
-    let title = if host {
-        "Confirm SSH host key"
-    } else if confirm {
-        "Confirm SSH request"
-    } else {
-        "SSH authentication"
-    };
     let lines: Vec<_> = prompt.lines().collect();
     // Reserve extra rows for wrapping long hostnames and fingerprints.
-    let rows = lines.iter().map(|line| 1 + line.len() / 64).sum::<usize>();
+    let rows = prompt_rows(&lines)?;
 
-    if rows > 20 {
-        return None;
-    }
-
-    let height = 144 + rows as u32 * 24 + if confirm { 0 } else { 64 };
-    let mut model = Dialog::new(confirm);
+    let extra = match mode {
+        Mode::Secret => 64,
+        Mode::Confirm | Mode::Notice => 0,
+    };
+    let height = if mode == Mode::Notice {
+        96 + rows as u32 * 24
+    } else {
+        144 + rows as u32 * 24 + extra
+    };
+    let mut model = Dialog::new(mode);
 
     Overlay::dialog("stilra-ssh-askpass", Size::new(640, height))
         .run_edit(
@@ -134,46 +228,10 @@ fn run() -> Option<()> {
             },
             (
                 |dialog, brush, size: &Size, focused, pointer| {
-                    let width = size.width as i32;
-                    let height = size.height as i32;
-                    let panel = CredentialDialog::new(Rect::new(0, 0, width, height), height);
-                    let inset = Modal::INSET;
-                    let row = |y, h| panel.row(y, h);
-                    panel.paint(brush);
-                    DialogHeading::new(IconKind::Lock, title, "").paint(brush, row(inset, 44));
-                    let mut top = 72;
-                    let style = Style::new(13, 500);
-
-                    for line in &lines {
-                        for text in brush.text.wrap(line, style, width - 2 * inset, 20).to_vec() {
-                            brush.label_left(&text, style, row(top, 20), brush.theme.text2);
-                            top += 20;
-                        }
-                    }
-
-                    let mut input = Rect::default();
-
-                    if !confirm {
-                        let control = LabeledInput::new(row(height - 128, 56), "Secret");
-                        control.paint_secret(
-                            brush,
-                            &dialog.field,
-                            false,
-                            false,
-                            focused && dialog.focus == 0,
-                        );
-                        input = control.input();
-                    }
-
-                    let [cancel, submit] =
-                        DialogActions::new(if confirm { "Confirm" } else { "Submit" })
-                            .focus(dialog.focus.checked_sub(1))
-                            .pointer_tint([pointer.amount(1), pointer.amount(2)])
-                            .paint(brush, row(height - 56, Modal::ACTIONS));
-                    dialog.controls.set([input, cancel, submit]);
+                    dialog.paint(brush, *size, focused, pointer, (title, &lines));
                 },
                 |dialog, _| {
-                    (!confirm)
+                    (dialog.mode == Mode::Secret)
                         .then_some(ActiveField::new(&mut dialog.field).editing(dialog.focus == 0))
                 },
             ),
@@ -183,10 +241,14 @@ fn run() -> Option<()> {
         return None;
     }
 
+    if mode == Mode::Notice {
+        return Some(());
+    }
+
     // Write directly to OpenSSH's descriptor without buffering the secret in Stdout.
     let mut output = File::from(std::io::stdout().as_fd().try_clone_to_owned().ok()?);
 
-    if confirm {
+    if mode == Mode::Confirm {
         output.write_all(b"yes\n").ok()
     } else {
         model
@@ -201,5 +263,34 @@ fn main() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classify_prompt_accepts_fido2_none_mode() {
+        assert_eq!(
+            classify_prompt("Confirm user presence for key ED25519-SK", "none"),
+            (Mode::Notice, "SSH security key")
+        );
+        assert_eq!(
+            classify_prompt("Confirm use of key?", "confirm"),
+            (Mode::Confirm, "Confirm SSH request")
+        );
+        assert_eq!(
+            classify_prompt("Enter passphrase:", ""),
+            (Mode::Secret, "SSH authentication")
+        );
+    }
+
+    #[test]
+    fn prompt_rows_bounds_excessive_prompts() {
+        let ok = vec!["short line"; 5];
+        assert_eq!(prompt_rows(&ok), Some(5));
+        let too_many = vec!["short line"; 25];
+        assert_eq!(prompt_rows(&too_many), None);
     }
 }

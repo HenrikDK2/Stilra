@@ -91,7 +91,10 @@ impl Server {
             Some(Ownership::Denied) if self.name.queued() => {
                 self.watch = Some(NameWatch::name(bus, NAME)?);
             }
-            Some(Ownership::Denied | Ownership::Lost) => self.claim = Some(Claim::Lost),
+            Some(Ownership::Denied | Ownership::Lost) => {
+                self.history.available = false;
+                self.claim = Some(Claim::Lost);
+            }
             None => {}
         }
 
@@ -105,7 +108,10 @@ impl Server {
             ))?);
         }
 
-        if self.probe.is_some() && message.reply_serial == self.probe {
+        if self.probe.is_some()
+            && matches!(message.kind, Kind::Return | Kind::Error)
+            && message.reply_serial == self.probe
+        {
             self.probe = None;
 
             let owner = self

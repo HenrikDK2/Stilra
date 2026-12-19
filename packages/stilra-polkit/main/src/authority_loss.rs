@@ -2,7 +2,6 @@
 
 use super::{Agent, Outcome, RETRY_NS};
 use std::io;
-use stilra_polkit_agent::registration::Registration;
 
 impl Agent {
     /// Drop every request of the departed authority; its owner no longer awaits replies.
@@ -21,7 +20,7 @@ impl Agent {
     }
 
     pub(super) fn reregister(&mut self) -> io::Result<()> {
-        match Registration::open(&mut self.bus) {
+        match self.registration.reopen(&mut self.bus) {
             Ok(Some(mut registration)) => {
                 let pending = std::mem::take(&mut registration.pending);
                 self.registration = registration;

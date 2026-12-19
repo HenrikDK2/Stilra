@@ -36,7 +36,7 @@ pub fn stat_identity(text: &str) -> Option<(Key, &str, char)> {
     ))
 }
 
-fn reserved(pid: u32) -> bool {
+pub(crate) fn reserved(pid: u32) -> bool {
     pid <= 1 || pid == std::process::id()
 }
 

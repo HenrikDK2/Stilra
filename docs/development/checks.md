@@ -7,7 +7,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | Command | Purpose |
 | --- | --- |
 | `just prepush` | Pre-push (`stilra-dev prepush`) |
-| `tools/scripts/dev/q [-s] CMD` | Logged bounded view |
+| `bin/run CMD` | Logged bounded command ([devtools](devtools.md)) |
 | `just health` | One process; failures first |
 | `just lint-touched` | Clippy on changed crates |
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | Block until file or pattern |
@@ -17,8 +17,8 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just opt lint` | Expire `opt!` switches |
 | `just speed [FLAGS]` | Dev-loop timings; `--session` costs each tool |
 | `just verdict` | Affected code (CI) |
-| `just check-docs` | Hashes, docs, caps; pages 400, workflows 800; `tools/perf/techniques.toml` |
-| `just tool check-agent-context` | Guidance and entrypoints |
+| `bin/pre-review` | Pre-review (`stilra-dev` prepush + `bin/slowest`) |
+| `just check-docs` | Hashes, docs, caps (400 words); `tools/perf/techniques.toml` |
 | `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
 | `just tool check-shaders [--write]` | SPIR-V matches GLSL |
 | `just tool check-dead-pub` | Unused `pub` fn/type |
@@ -38,13 +38,11 @@ Logs `.target/logs/`. [Sharding](ci-performance.md), [caches](ci-cache.md).
 [Testing](testing.md): journeys, hardware.
 
 CI tests Files addresses, discovery, mounts; session shards use Cachix.
-Desktop jobs cover Polkit, panel history, notifications; repo-tools `stilra-dev`, `stilra-hot`. [CI triggers](README.md#ci-verification).
+Desktop jobs cover Polkit, panel history, notifications; repo-tools `stilra-dev` and `tools/devtools/`. [CI triggers](README.md#ci-verification).
 
 ## Documentation
 
-[Documentation checks](documentation.md#update-and-review) include uncommitted work.
-[CI setup action](../../.github/actions/setup/action.yml) installs `just`.
-[Hooks](../../CLAUDE.md#claude-code-hooks), cloud scripts, recipes run cached `stilra-dev`; `dev/run` digests logs. [Context](context.md) selects guidance.
+[Documentation checks](documentation.md#update-and-review) include uncommitted work; [CI setup](../../.github/actions/setup/action.yml) installs `just`. [Devtools](devtools.md) and [agent tools](agent-tools.md) wrap cached `stilra-dev`; [context](context.md) covers scoped reads.
 
 ## Build profile
 

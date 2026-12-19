@@ -78,7 +78,7 @@ impl Operations {
         match self.visible_dialog() {
             Some(
                 Dialog::Launcher(_, confirm)
-                | Dialog::Run(_, confirm)
+                | Dialog::Run(_, _, confirm)
                 | Dialog::Delete(_, _, confirm)
                 | Dialog::Elevate { confirm, .. },
             ) => confirm

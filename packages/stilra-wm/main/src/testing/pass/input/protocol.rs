@@ -24,6 +24,10 @@ pub(super) use wayland_protocols_misc::{
         zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1 as VirtualKeyboard,
     },
 };
+pub(super) use wayland_protocols_wlr::layer_shell::v1::client::{
+    zwlr_layer_shell_v1::ZwlrLayerShellV1 as LayerShell,
+    zwlr_layer_surface_v1::ZwlrLayerSurfaceV1 as LayerSurface,
+};
 pub(super) use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1 as PointerManager,
     zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 as VirtualPointer,
@@ -63,7 +67,8 @@ pub(super) struct Probe {
 
 noop_core!(
     Probe: WlCompositor, WlSurface, WlSeat, TextManager, TextInput, MethodManager, Method,
-    KeyboardManager, VirtualKeyboard, PointerManager, InhibitManager, Inhibitor, VirtualPointer
+    KeyboardManager, VirtualKeyboard, PointerManager, InhibitManager, Inhibitor, VirtualPointer,
+    LayerShell, LayerSurface
 );
 
 record_globals!(Probe);

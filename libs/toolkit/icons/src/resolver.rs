@@ -52,6 +52,9 @@ impl IconLookup {
     }
 
     pub fn named(&mut self, name: &str, size: u32, scale: u32) -> Option<Raster> {
+        if !theme::is_plain_name(name) {
+            return None;
+        }
         self.finish(Load {
             names: vec![name.to_owned()],
             appimage: usize::MAX,

@@ -24,7 +24,7 @@ impl Session<'_> {
     /// The driver refused the HDR modeset: the connector and the plan become SDR
     /// with `reason`, and the frame is drawn again. Only for an HDR output.
     fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<()> {
-        state.render.output_color.take();
+        let tuning = state.render.output_color.take().map(|color| color.tuning);
         stilra_log::warn!(
             "kms",
             "HDR {reason}; retrying SDR with {}",
@@ -32,11 +32,18 @@ impl Session<'_> {
         );
         self.plan.fall_back_to_sdr(reason.to_owned());
 
-        self.redraw_sdr(state)
+        self.redraw_sdr(state, tuning)
     }
 
-    fn redraw_sdr(&mut self, state: &mut State) -> Result<()> {
+    fn redraw_sdr(
+        &mut self,
+        state: &mut State,
+        tuning: Option<wm_core::config::ColorTuning>,
+    ) -> Result<()> {
         state.set_output_color(Default::default());
+        if let Some(tuning) = tuning {
+            crate::render::sdr_output::configure(state, &tuning);
+        }
         state.dirty.add(state.bounds());
 
         for p in &self.plan.color.settings {
@@ -92,19 +99,18 @@ impl Session<'_> {
 
         let b = &mut self.buffers[self.next];
 
-        let mut initial;
+        let mut initial = None;
 
         let req = if self.modeset {
-            initial = super::prepared::initial_request(&self.plan, &self.initial)?;
-            super::power::retrain(&self.power, &self.plan, &mut initial)?;
+            let mut req = super::prepared::initial_request(&self.plan, &self.initial)?;
+            super::power::retrain(&self.power, &self.plan, &mut req)?;
             Self::reattached_cursor_plane(&mut self.cursor_plane);
-
-            &mut initial
+            initial.insert(req)
         } else {
             &mut self.flip
         };
         req.set(self.plan.plane, &self.fb, b.fb_id().into())?;
-        super::scanout::apply(self.scanout_device.as_ref(), s, req)?;
+        super::scanout::apply(self.scanout_device.as_ref(), s, self.modeset, req)?;
         // opt-switch: owner=lead since=2026-12-17
         let primary = (self.plan.plane, s.bounds());
         self.clips
@@ -128,11 +134,10 @@ impl Session<'_> {
 
         if self.modeset && !reused {
             let wake = (&mut self.power, &mut self.uevents);
-
             match hdr_test_only(wake, self.poll, &self.plan, s, req) {
                 HdrProbe::Accepted => {}
-                HdrProbe::Woke => return Ok(()),
-                HdrProbe::Rejected(reason) => return self.fall_back_to_sdr(s, &reason),
+                HdrProbe::Woke => return self.abort_probe_wake(s),
+                HdrProbe::Rejected(reason) => return self.abort_probe_sdr(s, &reason),
             }
         }
 
@@ -146,7 +151,6 @@ impl Session<'_> {
             if self.flip_mode == super::FlipMode::Async {
                 self.flip_mode = super::FlipMode::Vsync;
             }
-
             commit(req, s)
         } else {
             self.retry_flip.submit(
@@ -157,10 +161,21 @@ impl Session<'_> {
             )
         };
 
-        self.clips.committed(
-            &self.plan.card,
-            result.is_ok() && !self.retry_flip.pending(),
-        );
+        let committed = result.is_ok() && !self.retry_flip.pending();
+        self.clips.committed(&self.plan.card, committed);
+        if let Some(p) = &mut self.cursor_plane {
+            p.committed(committed, self.modeset);
+        }
+        if let Some(color) = &mut self.crtc_color {
+            color.committed(s, committed);
+        }
+        if !committed
+            && !self.modeset
+            && changed
+            && let Some(prop) = &self.vrr
+        {
+            let _ = req.set(self.plan.crtc, prop, self.enabled.into());
+        }
 
         if self.retry_flip.defers(self.modeset, result.is_err()) {
             return self.repaint_after_flip(s, &result);
@@ -176,36 +191,75 @@ impl Session<'_> {
             enabled,
         );
 
-        if let Err(e) = result {
-            let wake = (&mut self.power, &mut self.uevents);
-
-            if self.modeset && super::power::wake_refused(wake, self.poll, &self.plan, s, &e) {
-                return Ok(());
-            }
-
-            if !self.modeset {
-                return Err(super::flip::rejected(s, e));
-            }
-
-            if s.render.output_color.is_some() {
-                return self.fall_back_to_sdr(s, &format!("modeset rejected ({e})"));
-            }
-
-            let Some(p) = self.cursor_plane.take() else {
-                return Err(e.into());
-            };
-
-            stilra_log::warn!("kms", "cursor plane rejected ({e}); using software cursor");
-            let paint = (&mut self.buffers, self.next, self.cursor, &self.plan);
-            software_cursor(&p, [req, &mut self.initial], s, paint)?;
-            let fb = self.buffers[self.next].fb_id();
-            req.set(self.plan.plane, &self.fb, fb.into())?;
-            commit(req, s)?;
-            self.buffers[self.next ^ 1].damage.add(s.bounds());
+        if let Err(e) = result
+            && self.handle_commit_error(s, (seq, reused), initial.as_mut(), e)?
+        {
+            return Ok(());
         }
 
         self.finish_frame(s, (enabled, changed), gpu)?;
         Ok(())
+    }
+
+    fn handle_commit_error(
+        &mut self,
+        s: &mut State,
+        (seq, reused): (u64, bool),
+        initial: Option<&mut drm::AtomicRequest>,
+        e: std::io::Error,
+    ) -> Result<bool> {
+        let wake = (&mut self.power, &mut self.uevents);
+        if self.modeset && super::power::wake_refused(wake, self.poll, &self.plan, s, &e) {
+            self.arm_wake_retry()?;
+            return Ok(true);
+        }
+        if !self.modeset {
+            return Err(super::flip::rejected(s, e));
+        }
+        if s.render.output_color.is_some() {
+            self.fall_back_to_sdr(s, &format!("modeset rejected ({e})"))?;
+            return Ok(true);
+        }
+        self.recover_modeset_cursor(s, (seq, reused), initial.unwrap(), e)?;
+        Ok(false)
+    }
+
+    fn recover_modeset_cursor(
+        &mut self,
+        s: &mut State,
+        (seq, reused): (u64, bool),
+        req: &mut drm::AtomicRequest,
+        e: std::io::Error,
+    ) -> Result<()> {
+        let Some(p) = self.cursor_plane.take() else {
+            return Err(e.into());
+        };
+        stilra_log::warn!("kms", "cursor plane rejected ({e}); using software cursor");
+        let paint = (&mut self.buffers, self.next, self.cursor, &self.plan);
+        software_cursor(&p, [req, &mut self.initial], s, paint)?;
+        let fb = self.buffers[self.next].fb_id();
+        req.set(self.plan.plane, &self.fb, fb.into())?;
+        let parts = (self.watchdog, &mut self.restore_color, &self.plan);
+        commit_atomic(parts, s, req, (seq, reused))?;
+        self.buffers[self.next ^ 1].damage.add(s.bounds());
+        Ok(())
+    }
+
+    fn abort_probe_wake(&mut self, state: &mut State) -> Result<()> {
+        if let Some(p) = &mut self.cursor_plane {
+            p.committed(false, true);
+        }
+        self.commit_crtc_color(state, false);
+        self.arm_wake_retry()?;
+        Ok(())
+    }
+
+    fn abort_probe_sdr(&mut self, state: &mut State, reason: &str) -> Result<()> {
+        if let Some(p) = &mut self.cursor_plane {
+            p.committed(false, true);
+        }
+        self.commit_crtc_color(state, false);
+        self.fall_back_to_sdr(state, reason)
     }
 }
 

@@ -32,6 +32,11 @@ impl Details {
         self.existing.is_dir() && self.incoming.is_dir()
     }
 
+    /// True when one side is a directory and the other is not.
+    pub fn type_mismatch(&self) -> bool {
+        self.existing.is_dir() != self.incoming.is_dir()
+    }
+
     pub fn newer(&self) -> bool {
         matches!((self.incoming.modified(), self.existing.modified()), (Ok(a), Ok(b)) if a > b)
     }
@@ -53,6 +58,7 @@ pub(super) struct Transfer<'a> {
     source: &'a Path,
     destination: &'a Path,
     progress: &'a Progress,
+    cache: &'a mut super::batch_cache::BatchCache,
     metadata: Metadata,
 }
 
@@ -62,12 +68,17 @@ impl<'a> Transfer<'a> {
         source: &'a Path,
         destination: &'a Path,
         progress: &'a Progress,
+        cache: &'a mut super::batch_cache::BatchCache,
     ) -> io::Result<Self> {
         let metadata = fs::symlink_metadata(source)?;
         let parent = destination
             .parent()
             .ok_or_else(|| io::Error::other("Destination has no parent"))?;
-        if metadata.is_dir() && parent.canonicalize()?.starts_with(source.canonicalize()?) {
+        if metadata.is_dir()
+            && cache
+                .canonicalize_dir(parent)?
+                .starts_with(cache.canonicalize_dir(source)?)
+        {
             return Err(io::Error::other("Cannot put a folder inside itself"));
         }
 
@@ -76,12 +87,13 @@ impl<'a> Transfer<'a> {
             source,
             destination,
             progress,
+            cache,
             metadata,
         })
     }
 
     pub fn run(
-        self,
+        mut self,
         answer: Option<Answer>,
         answers: &[Option<Answer>; 2],
     ) -> io::Result<Conflict> {
@@ -105,15 +117,20 @@ impl<'a> Transfer<'a> {
             incoming: self.metadata.clone(),
             same_file,
             replace_allowed: self.kind != Kind::Extract
-                && !crate::devices::is_virtual_fs(self.destination),
+                && !self.cache.is_virtual_fs(self.destination),
             existing_preview: None,
             incoming_preview: None,
             other_conflicts: 0,
         };
 
         let folders = details.folders();
+        let applied = if details.type_mismatch() {
+            answer
+        } else {
+            answer.or(answers[usize::from(folders)])
+        };
 
-        match answer.or(answers[usize::from(folders)]) {
+        match applied {
             Some(Answer::Skip) => Ok(Conflict::Skipped),
             Some(Answer::Keep) => self.keep_both(),
             Some(Answer::Merge) if folders && !same_file => Ok(Conflict::Merged),
@@ -128,7 +145,7 @@ impl<'a> Transfer<'a> {
         }
     }
 
-    fn keep_both(&self) -> io::Result<Conflict> {
+    fn keep_both(&mut self) -> io::Result<Conflict> {
         let names = files_core::conflict_names(self.destination).skip(2);
 
         for candidate in names {
@@ -146,8 +163,11 @@ impl<'a> Transfer<'a> {
         Err(io::Error::other("No available name"))
     }
 
-    fn replace(&self) -> io::Result<Conflict> {
-        if direct::is_virtual(self.source, self.destination) {
+    fn replace(&mut self) -> io::Result<Conflict> {
+        if self
+            .cache
+            .is_either_virtual_fs(self.source, self.destination)
+        {
             return direct::replace(self.kind, self.source, self.destination, self.progress)
                 .map(Conflict::Changed);
         }
@@ -164,7 +184,7 @@ impl<'a> Transfer<'a> {
         } else {
             None
         };
-        let backup = trash::put(self.destination, &self.progress.cancel)?;
+        let backup = trash::put_cached(self.destination, &self.progress.cancel, self.cache)?;
 
         let result = if let Some(stage) = &stage {
             publish_copy(stage, self.destination)
@@ -178,14 +198,14 @@ impl<'a> Transfer<'a> {
                 Ok(Conflict::Changed(changes))
             }
             Err(error) => {
-                let rollback = backup.apply(false).err();
+                let rollback = backup.apply(false, &AtomicBool::new(false)).err();
                 Err(merge_errors(error, rollback))
             }
         }
     }
 
-    fn publish(&self, destination: &Path) -> io::Result<Vec<Change>> {
-        if direct::is_virtual(self.source, destination) {
+    fn publish(&mut self, destination: &Path) -> io::Result<Vec<Change>> {
+        if self.cache.is_either_virtual_fs(self.source, destination) {
             return direct::publish(self.kind, self.source, destination, self.progress);
         }
 
@@ -206,7 +226,9 @@ impl<'a> Transfer<'a> {
                 Ok(vec![Change::Move(self.source.into(), destination.into())])
             }
             _ => {
-                move_path(self.source, destination, &self.progress.cancel)?;
+                move_path(self.source, destination, &self.progress.cancel, &|bytes| {
+                    self.progress.bytes.fetch_add(bytes, Ordering::Relaxed);
+                })?;
                 Ok(vec![Change::Move(self.source.into(), destination.into())])
             }
         }
@@ -252,12 +274,17 @@ fn preview(path: &Path, metadata: &Metadata) -> Option<Preview> {
     Preview::decode(&bytes, 56).ok()
 }
 
-pub(super) fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Result<()> {
+pub(super) fn move_path(
+    source: &Path,
+    destination: &Path,
+    cancel: &AtomicBool,
+    advance: &impl Fn(u64),
+) -> io::Result<()> {
     checkpoint(cancel)?;
 
     match exclusive(source, destination) {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            direct::move_copy(source, destination, cancel)
+            direct::move_copy(source, destination, cancel, advance)
         }
         result => result,
     }
@@ -292,3 +319,6 @@ pub(super) fn checkpoint(cancel: &AtomicBool) -> io::Result<()> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

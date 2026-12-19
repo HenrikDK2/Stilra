@@ -116,3 +116,135 @@ fn the_last_frame_import_reference_drops_at_confirmed_completion() {
     });
     assert_eq!(dependencies, 1);
 }
+
+#[test]
+fn shared_dmabuf_across_multiple_surfaces_deduplicates_barriers() {
+    let (_producer, mut canvas, texture) = match imported() {
+        Ok(imported) => imported,
+        Err(error) => {
+            eprintln!("skipped: Vulkan dma-buf retention unavailable: {error}");
+            return;
+        }
+    };
+    let weak = Rc::downgrade(&texture.0);
+    let mut uploads = canvas.uploads().unwrap();
+    uploads
+        .dmabuf(
+            7,
+            &texture,
+            DmabufDraw {
+                alpha: false,
+                signal_gain: 1.0,
+                writes: WriteFence::Explicit(None),
+                crop: Some([0, 0, 16, 16]),
+            },
+        )
+        .unwrap();
+    uploads
+        .dmabuf(
+            8,
+            &texture,
+            DmabufDraw {
+                alpha: true,
+                signal_gain: 0.5,
+                writes: WriteFence::Explicit(None),
+                crop: Some([16, 0, 16, 16]),
+            },
+        )
+        .unwrap();
+    // Rebinding surface 7 updates its entry without duplicating acquired textures or entries.
+    uploads
+        .dmabuf(
+            7,
+            &texture,
+            DmabufDraw {
+                alpha: false,
+                signal_gain: 0.75,
+                writes: WriteFence::Explicit(None),
+                crop: Some([0, 0, 32, 16]),
+            },
+        )
+        .unwrap();
+    drop(texture);
+
+    assert_eq!(uploads.canvas.dmabufs.acquired.len(), 1);
+    assert_eq!(uploads.canvas.dmabufs.entries.len(), 2);
+    let b7 = uploads.canvas.dmabufs.binding(7).unwrap();
+    let b8 = uploads.canvas.dmabufs.binding(8).unwrap();
+    assert_eq!(b7.signal_gain, 0.75);
+    assert_eq!(b7.crop, [0, 0, 32, 16]);
+    assert_eq!(b8.signal_gain, 0.5);
+    assert_eq!(b8.crop, [16, 0, 16, 16]);
+
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 16,
+    };
+    let mut paint = uploads.paint();
+    paint.blit(7, area, area, 1.).unwrap();
+    paint.blit(8, area, area, 1.).unwrap();
+    drop(paint.submit().unwrap());
+    canvas.reap_completed().unwrap();
+    assert_eq!(weak.strong_count(), 0);
+}
+
+#[test]
+fn explicit_none_then_implicit_on_shared_dmabuf_waits_implicit_once() {
+    let (_producer, mut canvas, texture) = match imported() {
+        Ok(imported) => imported,
+        Err(error) => {
+            eprintln!("skipped: Vulkan dma-buf retention unavailable: {error}");
+            return;
+        }
+    };
+    let mut uploads = canvas.uploads().unwrap();
+    uploads
+        .dmabuf(
+            7,
+            &texture,
+            DmabufDraw {
+                alpha: false,
+                signal_gain: 1.0,
+                writes: WriteFence::Explicit(None),
+                crop: None,
+            },
+        )
+        .unwrap();
+    assert_eq!(uploads.canvas.dmabufs.acquired.len(), 1);
+    assert!(
+        !uploads.canvas.dmabufs.acquired[0].waited_implicit,
+        "Explicit(None) must not mark implicit fence as waited"
+    );
+
+    uploads
+        .dmabuf(
+            8,
+            &texture,
+            DmabufDraw {
+                alpha: false,
+                signal_gain: 1.0,
+                writes: WriteFence::Implicit,
+                crop: None,
+            },
+        )
+        .unwrap();
+    assert_eq!(uploads.canvas.dmabufs.acquired.len(), 1);
+    assert!(
+        uploads.canvas.dmabufs.acquired[0].waited_implicit,
+        "subsequent Implicit bind on shared texture must wait on implicit writes"
+    );
+
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 16,
+    };
+    let mut paint = uploads.paint();
+    paint.blit(7, area, area, 1.).unwrap();
+    paint.blit(8, area, area, 1.).unwrap();
+    drop(paint.submit().unwrap());
+    canvas.reap_completed().unwrap();
+}

@@ -233,3 +233,33 @@ fn commits_queued_together_share_one_timeout_until_it_expires() {
     assert!(!std::rc::Rc::ptr_eq(&first, &third));
     assert!(!sync_file_ready(third.as_fd()).unwrap());
 }
+
+#[stilra_unit::test]
+fn invalid_fence_on_one_surface_does_not_starve_other_surfaces() {
+    use std::os::unix::net::UnixStream;
+
+    let mut case = TreeCase::new();
+    // Detach the subsurface tree so surface 0 and surface 1 drain independently.
+    for surface in &mut case.state.surfaces {
+        if let Some(commit) = surface.dma.queue.front_mut() {
+            commit.tree = None;
+        }
+    }
+
+    // Give surface 0 a hung-up UnixStream (POLLHUP -> sync_file_ready returns Err).
+    let (bad_fd, peer) = UnixStream::pair().unwrap();
+    drop(peer);
+    case.state.surfaces[0].dma.queue.front_mut().unwrap().fence = Some(bad_fd.into());
+    case.state.surfaces[1].dma.queue.front_mut().unwrap().fence = None;
+
+    case.state.ready_dma();
+
+    assert!(
+        case.state.surfaces[0].dma.queue_empty(),
+        "offending surface queue should be cleared on invalid fence"
+    );
+    assert!(
+        case.state.surfaces[1].dma.queue_empty(),
+        "healthy sibling surface must still drain its commit despite another client's invalid fence"
+    );
+}

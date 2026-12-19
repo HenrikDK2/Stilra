@@ -121,8 +121,9 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
     let poll = Arc::new(Poll::new()?);
     let first = directory.map(WindowRequest::folder);
     let mut awaiting_first_request = first.is_none();
+    let open_windows = Rc::new(std::cell::Cell::new(usize::from(first.is_some())));
 
-    let mut bus = match bus::start(&poll, first.as_ref())? {
+    let mut bus = match bus::start(&poll, first.as_ref(), open_windows.clone())? {
         bus::Startup::ExistingInstance => return Ok(()),
         bus::Startup::Local(bus) => bus,
     };
@@ -133,11 +134,7 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
     shared.0.openings.borrow_mut().extend(first);
 
     if let Some(bus) = &mut bus {
-        shared
-            .0
-            .openings
-            .borrow_mut()
-            .append(&mut bus.take_requests());
+        enqueue_openings(&shared, bus.take_requests());
     }
 
     let mut windows = BTreeMap::new();
@@ -152,12 +149,22 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
 
             awaiting_first_request = false;
 
+            if windows.len() >= bus::MAX_OPEN_WINDOWS {
+                stilra_log::warn!(
+                    "app",
+                    "files: Window limit ({}) reached; ignoring request",
+                    bus::MAX_OPEN_WINDOWS
+                );
+                continue;
+            }
+
             match WindowLoop::open(&config, request, shared.clone())
                 .and_then(|mut window| Ok(window.dispatch()?.then_some(window)))
             {
                 Ok(Some(window)) => {
                     poll.watch(window.runtime.as_fd(), next)?;
                     windows.insert(next, window);
+                    open_windows.set(windows.len());
                     next += 1;
                 }
                 Ok(None) => {}
@@ -165,6 +172,7 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
                 Err(error) => stilra_log::warn!("app", "files: Could not open window: {error}"),
             }
         }
+        open_windows.set(windows.len());
 
         if windows.is_empty() && (!awaiting_first_request || bus.is_none()) {
             shared.preferences().save(&config)?;
@@ -186,16 +194,13 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
                         window.app.window.closed = true;
                         window.keep_running()
                     });
+                    open_windows.set(windows.len());
                 }
             }
             BUS => {
                 if let Some(service) = &mut bus {
                     match service.dispatch() {
-                        Ok(()) => shared
-                            .0
-                            .openings
-                            .borrow_mut()
-                            .append(&mut service.take_requests()),
+                        Ok(()) => enqueue_openings(&shared, service.take_requests()),
                         Err(error) => {
                             stilra_log::warn!("app", "files: FileManager1: {error}");
                             bus = None;
@@ -208,10 +213,17 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
                     && !window.keep_running()
                 {
                     windows.remove(&token);
+                    open_windows.set(windows.len());
                 }
             }
         }
     }
+}
+
+fn enqueue_openings(shared: &Shared, requests: VecDeque<WindowRequest>) {
+    let mut openings = shared.0.openings.borrow_mut();
+    let room = bus::MAX_PENDING_REQUESTS.saturating_sub(openings.len());
+    openings.extend(requests.into_iter().take(room));
 }
 
 fn take_opening(shared: &Shared) -> Option<WindowRequest> {

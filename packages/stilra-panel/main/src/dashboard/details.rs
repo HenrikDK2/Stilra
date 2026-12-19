@@ -237,15 +237,16 @@ impl Screen {
         }
 
         let side = self.scale.physical(notices::APP_ICON_SIZE) as u32;
-        let rows = rows::snapshot(control, services, self.options.applications(), |app| {
-            content.icons.ready(app, side, switched || service_event)
-        });
-
-        let pairing = if control == Some(Control::Bluetooth) {
-            self.refresh_pairing(services, &rows)
-        } else {
-            None
-        };
+        let rows = rows::snapshot(
+            control,
+            services,
+            &mut content.text,
+            self.options.applications(),
+            |app| content.icons.ready(app, side, switched || service_event),
+        );
+        let pairing = (control == Some(Control::Bluetooth))
+            .then(|| self.refresh_pairing(services, &rows))
+            .flatten();
 
         if !switched && rows == self.options.rows {
             if let Some(index) = pairing {
@@ -302,10 +303,16 @@ impl Screen {
             _ => self.options.first_selectable(),
         });
 
+        if kept.is_none()
+            && matches!(
+                self.options.reply,
+                Some((Prompt::Reply(_) | Prompt::Password(_), _))
+            )
+        {
+            self.options.reply = None;
+        }
+
         if control == Some(Control::Notifications) {
-            if kept.is_none() {
-                self.options.reply = None;
-            }
             self.options.index_history();
         }
         self.damage_detail();

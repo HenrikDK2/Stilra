@@ -132,12 +132,14 @@ impl Guard {
         let folder = self.folder(account, share);
         match action {
             Action::Block { devices, secs } => {
-                let cause = |d: &Device| {
-                    let own = *d == source.device || *d == Device::Ip(source.ip);
-                    if own { source.device } else { *d }
-                };
-                self.blocks
-                    .extend(devices.iter().map(|d| (*d, now + secs, cause(d))));
+                let until = now.saturating_add(secs);
+                record_blocks(
+                    &mut self.blocks,
+                    &self.defense.bans,
+                    source,
+                    &devices,
+                    until,
+                );
                 // An unknown user name tells no owner apart: tell each owner.
                 let address = source.ip.to_string();
                 let targets: Vec<(u32, String)> = match &owner {
@@ -157,7 +159,10 @@ impl Guard {
                 }
                 self.dirty = true;
             }
-            Action::Ban { .. } => self.dirty = true,
+            Action::Ban { devices, .. } => {
+                prune_devices(&mut self.blocks, &devices);
+                self.dirty = true;
+            }
             Action::Disable { account } => {
                 self.disable(&account);
                 if let Some((uid, name)) = owner {
@@ -273,11 +278,127 @@ fn leave(root: &Path, uid: u32, serial: u64, notice: &Notice) -> io::Result<bool
     Ok(true)
 }
 
+/// Record temporary blocks, skipping already-banned devices and merging only
+/// when both device and cause match so releasing one cause cannot drop a block
+/// held for another cause.
+fn record_blocks(
+    blocks: &mut Vec<(Device, u64, Device)>,
+    bans: &stilra_samba_admin::devices::Bans,
+    source: Source,
+    devices: &[Device],
+    until: u64,
+) {
+    let cause = |d: &Device| {
+        let own = *d == source.device || *d == Device::Ip(source.ip);
+        if own { source.device } else { *d }
+    };
+    for d in devices {
+        if bans.is_banned(d) {
+            continue;
+        }
+        let c = cause(d);
+        if let Some(existing) = blocks
+            .iter_mut()
+            .find(|(dev, _, existing_cause)| dev == d && *existing_cause == c)
+        {
+            existing.1 = existing.1.max(until);
+        } else {
+            blocks.push((*d, until, c));
+        }
+    }
+}
+
+/// Prune temporary blocks for devices that were just permanently banned.
+fn prune_devices(blocks: &mut Vec<(Device, u64, Device)>, devices: &[Device]) {
+    blocks.retain(|(device, _, _)| !devices.contains(device));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::fs::MetadataExt;
     use stilra_os::file_tree::Stage;
+    use stilra_samba_admin::devices::{Bans, Entry, Reason};
+
+    #[test]
+    fn record_blocks_skips_banned_and_preserves_distinct_causes() {
+        let ip: IpAddr = "192.0.2.50".parse().unwrap();
+        let ip_dev = Device::Ip(ip);
+        let attacker = Device::Mac([2, 0, 0, 0, 0, 1]);
+        let legit = Device::Mac([2, 0, 0, 0, 0, 2]);
+        let banned_mac = Device::Mac([2, 0, 0, 0, 0, 9]);
+        let bans = Bans {
+            banned: vec![Entry {
+                key: banned_mac.to_string(),
+                reason: Reason::Source,
+                at: 100,
+                owner: None,
+            }],
+            strikes: Vec::new(),
+        };
+        let mut blocks = Vec::new();
+
+        // Already-banned device must not be added to temporary blocks.
+        record_blocks(
+            &mut blocks,
+            &bans,
+            Source {
+                device: banned_mac,
+                ip,
+            },
+            &[banned_mac],
+            1_600,
+        );
+        assert!(blocks.is_empty());
+
+        // Block IP for attacker, then again for attacker (merges to max until),
+        // then for a distinct legit cause (must NOT overwrite attacker's cause).
+        record_blocks(
+            &mut blocks,
+            &bans,
+            Source {
+                device: attacker,
+                ip,
+            },
+            &[ip_dev],
+            1_300,
+        );
+        record_blocks(
+            &mut blocks,
+            &bans,
+            Source {
+                device: attacker,
+                ip,
+            },
+            &[ip_dev],
+            1_600,
+        );
+        record_blocks(
+            &mut blocks,
+            &bans,
+            Source { device: legit, ip },
+            &[ip_dev],
+            1_900,
+        );
+        assert_eq!(
+            blocks,
+            vec![(ip_dev, 1_600, attacker), (ip_dev, 1_900, legit)]
+        );
+
+        // Releasing `legit` (as reload() does) must leave `attacker`'s block active.
+        blocks.retain(|(_, _, cause)| *cause != legit);
+        assert_eq!(blocks, vec![(ip_dev, 1_600, attacker)]);
+    }
+
+    #[test]
+    fn prune_devices_removes_newly_banned_blocks() {
+        let mac = Device::Mac([2, 0, 0, 0, 0, 9]);
+        let ip = Device::Ip("192.0.2.50".parse().unwrap());
+        let mut blocks = vec![(mac, 1_600, mac), (ip, 1_600, mac)];
+
+        prune_devices(&mut blocks, &[mac]);
+        assert_eq!(blocks, vec![(ip, 1_600, mac)]);
+    }
 
     #[test]
     fn notices_are_capped_and_never_handed_over_by_path() {

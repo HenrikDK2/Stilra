@@ -27,9 +27,9 @@ requests!(
                 return;
             };
 
-            if s.surface_mut(&surface)
-                .is_some_and(|surface| surface.has_role())
-            {
+            if s.surface_mut(&surface).is_some_and(|surface| {
+                surface.has_role() || surface.xdg.as_ref().is_some_and(Resource::is_alive)
+            }) {
                 obj.post_error(
                     zwlr_layer_shell_v1::Error::Role,
                     "surface already has a role",
@@ -128,18 +128,24 @@ fn adopt_popup(
     let (child, placement) = popup
         .data::<(wl_surface::WlSurface, super::positioner::Positioner)>()
         .unwrap();
-    if state
-        .surface_mut(child)
-        .is_some_and(|w| w.popup.is_some() || w.mapped)
+    if child == parent
+        || state.surface_mut(child).is_some_and(|w| {
+            w.has_assigned_role()
+                || w.pending_popup
+                    .as_ref()
+                    .is_some_and(|pending| pending.is_alive() && pending != popup)
+                || w.mapped
+        })
     {
         layer_obj.post_error(
             zwlr_layer_surface_v1::Error::InvalidSurfaceState,
-            "popup already parented",
+            "popup already parented or has a role",
         );
         return;
     }
 
     if let Some(w) = state.prepare(child) {
+        w.pending_popup = None;
         w.stack = parent_stack;
         w.popup = Some(Popup {
             role: popup.clone(),
@@ -147,6 +153,7 @@ fn adopt_popup(
             placement: *placement,
             grabbed: false,
             dismissed: false,
+            pending_configure: false,
         });
     }
 }

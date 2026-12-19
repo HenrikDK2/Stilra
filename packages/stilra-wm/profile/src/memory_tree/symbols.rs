@@ -3,8 +3,8 @@
 use crate::json::Value;
 use crate::symbol_modules::{stand_in, verify, with_build_id};
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::path::Path;
-use std::process::Command;
 
 /// `(function, file:line)` frames for each runtime return address (hex text).
 pub type Names = HashMap<String, Vec<(String, String)>>;
@@ -77,25 +77,8 @@ fn hex(text: &str) -> Option<i128> {
     i128::from_str_radix(&digits.replace('_', ""), 16).ok()
 }
 
-/// Python `hex(n)`.
-fn python_hex(number: i128) -> String {
-    if number < 0 {
-        format!("-{:#x}", -number)
-    } else {
-        format!("{number:#x}")
-    }
-}
-
 fn build_id(path: &str) -> Option<String> {
-    let output = Command::new("readelf").args(["-n", path]).output().ok()?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let start = text.find("Build ID: ")? + "Build ID: ".len();
-    let identifier: String = text[start..]
-        .chars()
-        .take_while(|char| matches!(char, '0'..='9' | 'a'..='f'))
-        .collect();
-
-    (!identifier.is_empty()).then_some(identifier)
+    crate::perf::elf_id(Path::new(path))
 }
 
 /// Separate debug info by build id (Nix `debug` output, /usr/lib/debug), else the module.
@@ -127,7 +110,7 @@ fn debug_file(path: &str) -> String {
                 .join(head)
                 .join(format!("{tail}.debug"))
         })
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| crate::perf::valid_module_path(candidate))
         .map_or_else(
             || path.to_owned(),
             |candidate| candidate.to_string_lossy().into_owned(),
@@ -140,14 +123,41 @@ fn file_name(path: &str) -> &str {
 }
 
 fn addr2line(path: &str, offsets: &[i128]) -> Option<HashMap<i128, Vec<(String, String)>>> {
-    let mut arguments: Vec<String> = ["-a", "-f", "-C", "-i", "-e"]
+    let target = debug_file(path);
+
+    if !crate::perf::valid_module_path(Path::new(&target)) {
+        return None;
+    }
+
+    let valid: Vec<i128> = offsets
         .iter()
-        .map(|text| (*text).to_owned())
+        .copied()
+        .filter(|offset| *offset >= 0)
         .collect();
-    arguments.push(debug_file(path));
-    arguments.extend(offsets.iter().map(|offset| python_hex(*offset)));
-    let output = Command::new("addr2line").args(&arguments).output().ok()?;
-    let text = String::from_utf8_lossy(&output.stdout);
+
+    if valid.is_empty() {
+        return Some(HashMap::new());
+    }
+
+    let input = crate::perf_symbols::hex_lines(&valid);
+    let result = crate::perf::command(
+        &[
+            OsStr::new("addr2line"),
+            OsStr::new("-a"),
+            OsStr::new("-f"),
+            OsStr::new("-C"),
+            OsStr::new("-i"),
+            OsStr::new("-e"),
+            OsStr::new(&target),
+        ],
+        Some(&input),
+    );
+
+    if result.returncode != 0 {
+        return None;
+    }
+
+    let text = result.stdout;
     let mut resolved: HashMap<i128, Vec<(String, String)>> = HashMap::new();
     let mut current: Option<i128> = None;
     let mut pending: Option<String> = None;
@@ -300,4 +310,26 @@ fn sampled_allocator_frames_do_not_hide_the_client_owner() {
     ];
     assert_eq!(primary(&frames), frames[2]);
     assert_eq!(primary(&frames[..2]).0, "?");
+}
+
+#[test]
+fn rejects_untrusted_module_paths_for_binutils() {
+    for bad in [
+        "@/etc/passwd",
+        "-n",
+        "--help",
+        "relative/libfoo.so",
+        "/dev/null",
+        "/tmp",
+    ] {
+        assert!(
+            !crate::perf::valid_module_path(Path::new(bad)),
+            "{bad:?} must be rejected"
+        );
+        assert!(build_id(bad).is_none(), "build_id accepted {bad:?}");
+        assert!(
+            addr2line(bad, &[0x10]).is_none(),
+            "addr2line accepted {bad:?}"
+        );
+    }
 }

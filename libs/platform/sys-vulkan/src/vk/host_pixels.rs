@@ -11,7 +11,7 @@ use std::cell::Cell;
 use std::io::{Error, Result};
 use std::ptr::{from_mut, from_ref, null, null_mut};
 use std::rc::Rc;
-use stilra_sys::memory::{PixelPin, orphaned_pixel_bytes};
+use stilra_sys::memory::{PixelPin, PixelRead, orphaned_pixel_bytes};
 
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
 const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
@@ -34,6 +34,9 @@ pub(super) struct HostPixels {
     /// Keeps the pages mapped until the last submission using the buffer completes.
     pin: PixelPin,
     last_recording: Cell<u64>,
+    /// Held from recording a transfer until its submission completes: the owner's CPU
+    /// writes copy the pixels to fresh pages instead of racing the device's reads.
+    read: Cell<Option<PixelRead>>,
 }
 
 impl HostPixels {
@@ -62,6 +65,7 @@ impl HostPixels {
             memory: null_mut(),
             pin: pin.clone(),
             last_recording: Cell::new(0),
+            read: Cell::new(None),
         };
 
         let external = ExternalMemoryBufferCreateInfo {
@@ -136,9 +140,18 @@ impl HostPixels {
         self.last_recording.get() == recording
     }
 
+    /// The buffer for a transfer recorded now; the pages count as device-read until
+    /// [`HostPixels::settle`] after the submission completes.
     pub(super) fn buffer(&self, recording: u64) -> Handle {
         self.last_recording.set(recording);
+        let read = self.read.take().unwrap_or_else(|| self.pin.device_read());
+        self.read.set(Some(read));
         self.buffer
+    }
+
+    /// Every submission that used the buffer completed: owner writes may land in place.
+    pub(super) fn settle(&self) {
+        drop(self.read.take());
     }
 }
 
@@ -212,8 +225,11 @@ impl Canvas {
         );
     }
 
-    /// Drops orphaned imports immediately once no GPU submission is in flight.
+    /// Drops orphaned imports immediately once no GPU submission is in flight, after
+    /// ending the device reads of the cached imports.
     pub(super) fn drop_orphaned_pixels(&mut self) {
+        self.pixels.values().for_each(HostPixels::settle);
+
         if !self.pixels.is_empty() && orphaned_pixel_bytes() != 0 {
             self.pixels.retain(|_, pixels| !pixels.pin.is_orphaned());
         }

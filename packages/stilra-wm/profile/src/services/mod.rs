@@ -223,5 +223,5 @@ pub fn write_service_evidence(
     envelope.insert("records", records);
     let mut text = json::dumps(&Value::Dict(envelope), Style::Spaced);
     text.push('\n');
-    fs::write(directory.join("services.evidence.json"), text)
+    crate::report::atomic(directory, "services.evidence.json", text.as_bytes())
 }

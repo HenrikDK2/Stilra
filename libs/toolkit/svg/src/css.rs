@@ -97,9 +97,8 @@ fn strip_comments(text: &str) -> String {
 
     while let Some(start) = rest.find("/*") {
         stripped.push_str(&rest[..start]);
-        rest = rest[start..]
-            .find("*/")
-            .map_or("", |end| &rest[start + end + 2..]);
+        let after = &rest[start + 2..];
+        rest = after.find("*/").map_or("", |end| &after[end + 2..]);
     }
 
     stripped.push_str(rest);
@@ -118,4 +117,16 @@ pub fn declarations(text: &str) -> Vec<(String, String)> {
         })
         .filter(|(name, _)| !name.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_comments;
+
+    #[test]
+    fn strip_comments_handles_slash_star_slash() {
+        assert_eq!(strip_comments("a/*/hidden*/b"), "ab");
+        assert_eq!(strip_comments("a/*/unclosed"), "a");
+        assert_eq!(strip_comments("a/**/b"), "ab");
+    }
 }

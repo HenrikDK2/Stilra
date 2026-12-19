@@ -299,6 +299,9 @@ impl App {
     }
 
     fn click_row(&mut self, index: usize) {
+        let Some(&id) = self.list.entries.visible().get(index) else {
+            return;
+        };
         self.clear_sidebar_focus();
         let mods = self.input.mods;
         let multiple = self
@@ -312,15 +315,17 @@ impl App {
             multiple && mods.shift(),
         );
         let now = self.seat.button_time();
+        let generation = self.navigation.generation;
+        let double_click_ms = self.settings.double_click_ms;
         let twice = self
             .input
-            .last_click
-            .take()
-            .is_some_and(|(previous, time)| previous == index && self.double_click(time, now));
+            .take_double_click(id, generation, now, |prev, cur| {
+                cur.wrapping_sub(prev) <= double_click_ms
+            });
         if !mods.ctrl() && !mods.shift() && (self.settings.single_click || twice) {
             self.open_row(index);
         } else {
-            self.input.last_click = Some((index, now));
+            self.input.last_click = Some((id, generation, now));
         }
 
         self.list_changed();

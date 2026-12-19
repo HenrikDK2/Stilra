@@ -11,6 +11,8 @@ use stilra_sys::{
 #[cfg(test)]
 mod tests;
 
+const ESRCH: i32 = 3;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Suspend,
@@ -56,10 +58,41 @@ fn apply_with(
     action: Action,
     set_nice: impl FnOnce(u32, i32) -> io::Result<()>,
 ) -> Result<(), Failure> {
+    apply_with_hook(key, uid, action, || {}, set_nice)
+}
+
+fn apply_with_hook(
+    key: Key,
+    uid: u32,
+    action: Action,
+    after_check: impl FnOnce(),
+    set_nice: impl FnOnce(u32, i32) -> io::Result<()>,
+) -> Result<(), Failure> {
+    if crate::reserved(key.pid) {
+        return Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
+    }
+    if let Action::Priority(nice) = action
+        && !(-20..=19).contains(&nice)
+    {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput).into());
+    }
+
     // Acquire the pidfd before checking identity. Never signal a numeric PID.
-    let process = PeerProcess::from_pid(key.pid)?;
+    let process = PeerProcess::from_pid(key.pid).map_err(|error| {
+        if error.raw_os_error() == Some(ESRCH) {
+            io::Error::new(io::ErrorKind::NotFound, "Process has exited")
+        } else {
+            error
+        }
+    })?;
     let target = Target::open(key, uid)?;
     let state = target.check()?;
+    after_check();
+    // If the pidfd is still alive after Target::check succeeded, both handles
+    // are guaranteed to reference the same live incarnation of key.pid.
+    if !process.is_alive() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "Process has exited").into());
+    }
     match action {
         Action::Suspend => process.suspend()?,
         Action::Resume => process.resume()?,
@@ -78,8 +111,11 @@ fn apply_with(
                 }
                 return Err(error.into());
             }
-            // The numeric setpriority interval remains; a failed postcheck is unconfirmed.
-            target.check().map_err(|_| Failure::Unconfirmed)?;
+            // The numeric setpriority interval remains; if the pidfd exited or
+            // the pinned /proc directory no longer matches, mark unconfirmed.
+            if !process.is_alive() || target.check().is_err() {
+                return Err(Failure::Unconfirmed);
+            }
         }
     }
     Ok(())

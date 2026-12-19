@@ -9,7 +9,9 @@ use wm_core::layout::Rect;
 
 mod candidate;
 mod model;
+mod planner;
 pub use candidate::Candidate;
+pub use planner::{MAX_SCOPED_REJECTS, Planner};
 
 /// Most overlay planes the planner assigns per output.
 pub const MAX_OVERLAYS: usize = 4;
@@ -85,6 +87,10 @@ pub struct PlaneModel {
     pub cursor: Option<PlaneCaps>,
     /// Formats a plane refused at import or test time; never planned on that plane again.
     pub rejected: Vec<(Slot, Format)>,
+    /// Bounded per-surface refusals; cleared when a surface changes buffer or leaves.
+    pub(crate) rejected_surfaces: Vec<(Slot, u32, Format)>,
+    /// Single-frame cursor plane refusal; cleared before the next frame.
+    pub(crate) cursor_refused_frame: bool,
     /// Planes accept every modifier of their formats: fake caps for tiled client buffers
     /// (`--planes tiled`), whose modifiers depend on the GPU.
     pub any_modifier: bool,
@@ -114,14 +120,14 @@ pub struct Cursor {
     pub format: Format,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Primary {
     /// The primary plane scans out this surface's buffer; nothing is composed.
     Scanout(u32),
     Compose,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CursorPath {
     Plane,
     Compose,
@@ -157,6 +163,9 @@ impl PlaneModel {
             && (caps.accepts(layer.format)
                 || self.any_modifier && caps.accepts(Format::linear(&layer.format.fourcc)))
             && !self.rejected.contains(&(slot, layer.format))
+            && !self
+                .rejected_surfaces
+                .contains(&(slot, layer.id, layer.format))
             && (caps.scale || same_size)
             && layer.rect.w <= caps.max_size.0
             && layer.rect.h <= caps.max_size.1
@@ -167,12 +176,13 @@ impl PlaneModel {
             return CursorPath::Hidden;
         };
 
-        let on_plane = self.cursor.as_ref().is_some_and(|caps| {
-            caps.accepts(cursor.format)
-                && !self.rejected.contains(&(Slot::Cursor, cursor.format))
-                && cursor.rect.w <= caps.max_size.0
-                && cursor.rect.h <= caps.max_size.1
-        });
+        let on_plane = !self.cursor_refused_frame
+            && self.cursor.as_ref().is_some_and(|caps| {
+                caps.accepts(cursor.format)
+                    && !self.rejected.contains(&(Slot::Cursor, cursor.format))
+                    && cursor.rect.w <= caps.max_size.0
+                    && cursor.rect.h <= caps.max_size.1
+            });
 
         if on_plane {
             CursorPath::Plane
@@ -318,91 +328,5 @@ impl std::fmt::Display for Plan {
         };
 
         write!(out, " cursor={cursor} composed={}", self.composed)
-    }
-}
-
-pub struct Planner {
-    model: PlaneModel,
-    /// Per-frame scratch, kept so planning does not allocate.
-    layers: Vec<Layer>,
-    composed_above: Vec<Rect>,
-    /// Output bounds of the last plan.
-    bounds: Rect,
-    current: Option<Plan>,
-    /// `Cursor::generation` the plan was made for: a bigger image leaves the plane.
-    cursor_generation: u64,
-}
-
-impl Planner {
-    pub fn new(model: PlaneModel) -> Box<Self> {
-        Box::new(Self {
-            model,
-            layers: Vec::new(),
-            composed_above: Vec::new(),
-            bounds: Rect::new(0, 0, 0, 0),
-            current: None,
-            cursor_generation: 0,
-        })
-    }
-
-    /// Whether the cursor image changed since the last plan; a size change can move the
-    /// cursor between its plane and composition.
-    #[inline]
-    pub fn cursor_changed(&self, generation: u64) -> bool {
-        self.cursor_generation != generation
-    }
-
-    /// Size of the cursor plane's buffers; `None` without a cursor plane.
-    #[inline]
-    pub fn cursor_buffer_size(&self) -> Option<(i32, i32)> {
-        self.model.cursor.as_ref().map(|caps| caps.max_size)
-    }
-
-    /// The plan traced last, if the planner ran.
-    #[inline]
-    pub fn current(&self) -> Option<Plan> {
-        self.current
-    }
-
-    /// The layer of surface `id` in the last plan.
-    #[inline]
-    pub fn layer(&self, id: u32) -> Option<&Layer> {
-        self.layers.iter().find(|layer| layer.id == id)
-    }
-
-    /// Never plan `format` on plane `slot` again; the next frame replans.
-    pub fn reject(&mut self, slot: Slot, format: Format) {
-        if !self.model.rejected.contains(&(slot, format)) {
-            self.model.rejected.push((slot, format));
-        }
-    }
-
-    /// Starts a frame: the emptied layer list the caller fills bottom to top.
-    #[inline]
-    pub fn begin(&mut self) -> &mut Vec<Layer> {
-        self.layers.clear();
-        &mut self.layers
-    }
-
-    /// Plans the layers of [`Self::begin`] with the pointer `cursor` of image `generation`
-    /// on an output of `bounds`. Returns the plan when it differs from the last one.
-    pub fn finish(&mut self, bounds: Rect, cursor: Cursor, generation: u64) -> Option<Plan> {
-        let next = plan(
-            &self.model,
-            bounds,
-            &self.layers,
-            Some(cursor),
-            &mut self.composed_above,
-        );
-        self.cursor_generation = generation;
-        self.bounds = bounds;
-
-        if self.current == Some(next) {
-            return None;
-        }
-
-        self.current = Some(next);
-
-        Some(next)
     }
 }

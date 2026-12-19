@@ -1,0 +1,11 @@
+[package]
+name = "kit"
+description = "Self-review tools for agents: mutate, load, slowest, profile, diff."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

@@ -1,6 +1,6 @@
 # Optimize resource use
 
-Select `--area performance`. Follow [profiling](profiling.md) and the [method](../agents/PERFORMANCE.md).
+Follow [profiling](profiling.md), [measuring](measuring.md), and the [stress loop](stress-loop.md).
 
 Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-greeter`, `-polkit`, `-screenshot` and libraries; `stilra-files`, `-image-viewer`, `-task-manager` on request. Reduce CPU, wakeups, GPU, VRAM, RAM duplication, copies, synchronization. Measure caches.
 
@@ -20,7 +20,7 @@ Inner loops: `run_pair(name, old, new)` or `run_switch(name, "opt-switch", routi
 
 ## Panel stress
 
-`just bench-stress` mixed runs report panel CPU and wakeups per phase. `--quick`: a small run. `--only NAME`: `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify` or a journey (also `contend-cpu|io|mem` load; `scale-windows|outputs|hidpi|hdr`: 60 windows, 3 outputs, scale 1.5, HDR; [stress loop](../agents/STRESS-LOOP.md)); `--smoke`: one in 10 s. `stress-batch` scores `contend-*` runs as veto metrics, `scale-*` runs by lag, plus frame pacing and input-to-photon gauges.
+`just bench-stress` mixed runs report panel CPU and wakeups per phase. `--quick`: a small run. `--only NAME`: `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify` or a journey (also `contend-cpu|io|mem` load; `scale-windows|outputs|hidpi|hdr`: 60 windows, 3 outputs, scale 1.5, HDR; [stress loop](stress-loop.md)); `--smoke`: one in 10 s. `stress-batch` scores `contend-*` runs as veto metrics, `scale-*` runs by lag, plus frame pacing and input-to-photon gauges.
 
 Mixed runs with rounds start service workloads on private buses (`--no-services` drops them): `--panel-services` (`panel-fixtures`), `--zerotier` (`stilra-fakes zerotier`) and `--notify-burst` (`stilra-notify` toasts).
 

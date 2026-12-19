@@ -76,6 +76,20 @@ impl State {
         self.arrange_windows(transient);
     }
 
+    fn prepare_arrange_scratch(&self, scratch: &mut parents::ArrangeScratch) {
+        self.model
+            .collect_arranged(&mut scratch.shown, &mut scratch.minimized);
+        scratch.full_by_monitor.clear();
+        for (monitor, output) in self.outputs.iter().enumerate() {
+            let full = self
+                .model
+                .current_on(monitor)
+                .filter(|&id| self.model.fullscreen(id))
+                .map(|id| (id, output.canvas));
+            scratch.full_by_monitor.push(full);
+        }
+    }
+
     fn arrange_windows(&mut self, transient: Option<u32>) {
         self.cancel_workspace_swipe();
         self.assign_surface_scales();
@@ -83,7 +97,6 @@ impl State {
         self.panel.dirty = true;
         self.x.windows_changed = true;
         let current = self.model.current();
-        let bounds = self.bounds();
         let locked = self.session_lock.locked();
         let hold_notifications = self.notification_hold();
         let focus = self.keyboard_target(transient.or(current));
@@ -95,9 +108,12 @@ impl State {
             .layout_change(self.model.active_workspace(), self.drag.is_some());
         let mut raised = None;
         let marks = self.indicator_marks(current);
+        let focused_monitor = self.model.focused_monitor();
+        let mut scratch = std::mem::take(&mut self.arrange_scratch);
+        self.prepare_arrange_scratch(&mut scratch);
 
         for s in &mut self.surfaces {
-            if s.x.floating {
+            if s.x.floating || s.drag_icon || s.popup.is_some() {
                 if locked && let Some(old) = s.rect.take() {
                     self.dirty.add(old);
                 }
@@ -105,18 +121,14 @@ impl State {
                 continue;
             }
 
-            if s.drag_icon || s.sub.is_some() || s.popup.is_some() || s.ime_popup.is_some() {
+            if s.sub.is_some() || s.ime_popup.is_some() {
                 continue;
             }
 
             // The fullscreen window focused on this surface's monitor, and its output.
-            let monitor = self.model.window_monitor(s.id);
-            let monitor = monitor.unwrap_or(self.model.focused_monitor());
-            let full = self
-                .model
-                .current_on(monitor)
-                .filter(|&id| self.model.fullscreen(id))
-                .map(|id| (id, self.outputs.get(monitor).map_or(bounds, |o| o.canvas)));
+            let info = scratch.shown.get(&s.id).copied();
+            let monitor = info.map_or(focused_monitor, |w| w.monitor);
+            let full = scratch.full_by_monitor.get(monitor).copied().flatten();
 
             let covered = super::layers::under_fullscreen(&self.model, &self.outputs, s);
             let lock_output = s
@@ -135,7 +147,7 @@ impl State {
             } else if let Some((id, area)) = full {
                 (s.id == id).then_some(area)
             } else {
-                self.model.rect(s.id)
+                info.map(|w| w.rect)
             };
             let active = s.layer.as_ref().map_or(activated, |_| focus) == Some(s.id);
             let full = full.map(|(id, _)| id);
@@ -144,7 +156,7 @@ impl State {
             let wanted = rect;
             // Client sizing and floating geometry must use the newly selected style.
             s.handle_style = marks.1;
-            let floating = self.model.floating(s.id);
+            let floating = info.is_some_and(|w| w.floating);
             let rect = wanted.map(|r| s.tile(r, floating, border));
             s.configure_arranged_layer(rect, &mut self.serial);
             let rect = rect.filter(|_| !(hold_notifications && s.is_notification()));
@@ -182,13 +194,14 @@ impl State {
             {
                 s.queue_arranged_toplevel(wanted, border, full == Some(s.id));
             } else if s.top.is_some()
-                && self.model.minimized(s.id)
+                && scratch.minimized.contains(&s.id)
                 && let Some((width, height, _, full)) = s.next_configure.or(s.configured)
             {
                 s.next_configure = Some((width, height, false, full));
             }
         }
 
+        self.arrange_scratch = scratch;
         self.finish_arrangement(raised, focus, locked);
     }
 

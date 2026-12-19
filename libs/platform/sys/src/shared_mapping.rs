@@ -4,7 +4,7 @@ use std::{
     io,
     os::fd::{AsFd, AsRawFd},
     ptr,
-    sync::atomic::{AtomicU32, AtomicU64, Ordering, fence},
+    sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence},
 };
 
 pub use crate::fault_guard::FaultGuard;
@@ -56,10 +56,19 @@ const _: () = assert!(size_of::<FileStatus>() == 144);
 /// Another process may change the bytes at any time, so no plain references
 /// into the mapping are exposed: `read` and `write` copy through bounds
 /// checks, and word accessors use atomics at checked, aligned offsets.
+///
+/// A peer may also shrink an unsealed file, after which touching the lost pages
+/// raises SIGBUS. Unless the file carries `F_SEAL_SHRINK`, every access runs under a
+/// [`FaultGuard`] that swaps the mapping for zero pages; the access and every later
+/// one then fail with "shared mapping truncated" instead of killing the process.
 pub struct SharedMapping {
     base: *mut c_void,
     len: usize,
     writable: bool,
+    /// The file is sealed against shrinking and covers the whole mapping.
+    sealed: bool,
+    /// A guarded access faulted: the mapping now holds private zero pages.
+    faulted: AtomicBool,
 }
 
 // SAFETY: the mapping is an owned address range; every access copies bytes
@@ -107,6 +116,8 @@ impl SharedMapping {
             base,
             len,
             writable,
+            sealed: crate::memory::size_sealed(fd.as_fd(), len),
+            faulted: AtomicBool::new(false),
         })
     }
 
@@ -132,9 +143,34 @@ impl SharedMapping {
     /// Make writes survive a peer shrinking the file until the guard ends.
     ///
     /// Map an unsealed peer pool, open a guard around each batch of writes and
-    /// drop the mapping when [`FaultGuard::finish`] reports a truncation.
+    /// drop the mapping when [`FaultGuard::finish`] reports a truncation. A fault
+    /// under this guard also fails every later access to the mapping.
     pub fn guard(&self) -> io::Result<FaultGuard<'_>> {
-        FaultGuard::new(self.base, self.len)
+        FaultGuard::with_fault(self.base, self.len, &self.faulted)
+    }
+
+    /// Run one access to the mapping. Sealed files cannot shrink; otherwise the access
+    /// runs under a guard, and a truncation before or during it is an error, never
+    /// SIGBUS and never the replacement zero pages passed off as the peer's bytes.
+    fn access<T>(&self, touch: impl FnOnce() -> T) -> io::Result<T> {
+        if self.faulted.load(Ordering::Acquire) {
+            return Err(truncated());
+        }
+
+        if self.sealed {
+            return Ok(touch());
+        }
+
+        let guard = FaultGuard::with_fault(self.base, self.len, &self.faulted)?;
+        let value = touch();
+
+        guard.finish().map_err(|_| truncated())?;
+
+        if self.faulted.load(Ordering::Acquire) {
+            return Err(truncated());
+        }
+
+        Ok(value)
     }
 
     /// Copy `destination.len()` bytes starting at `offset` out of the mapping.
@@ -142,16 +178,14 @@ impl SharedMapping {
         self.check_range(offset, destination.len())?;
 
         // SAFETY: the range is inside the live mapping and the destination
-        // is a distinct Rust buffer.
-        unsafe {
+        // is a distinct Rust buffer. `access` keeps a truncation from faulting.
+        self.access(|| unsafe {
             ptr::copy_nonoverlapping(
                 self.base.cast::<u8>().add(offset),
                 destination.as_mut_ptr(),
                 destination.len(),
             );
-        }
-
-        Ok(())
+        })
     }
 
     /// Copy `source` into the mapping at `offset`.
@@ -166,23 +200,22 @@ impl SharedMapping {
         self.check_range(offset, source.len())?;
 
         // SAFETY: the range is inside the live writable mapping and the
-        // source is a distinct Rust buffer.
-        unsafe {
+        // source is a distinct Rust buffer. `access` keeps a truncation from faulting.
+        self.access(|| unsafe {
             ptr::copy_nonoverlapping(
                 source.as_ptr(),
                 self.base.cast::<u8>().add(offset),
                 source.len(),
             );
-        }
-
-        Ok(())
+        })
     }
 
     /// Atomically loads the `u32` at `offset` (acquire). A relaxed load
     /// plus an acquire fence: std allows only relaxed loads on read-only
     /// memory, and the fence keeps acquire ordering.
     pub fn load_u32(&self, offset: usize) -> io::Result<u32> {
-        let value = self.atomic_u32(offset, false)?.load(Ordering::Relaxed);
+        let word = self.atomic_u32(offset, false)?;
+        let value = self.access(|| word.load(Ordering::Relaxed))?;
 
         fence(Ordering::Acquire);
 
@@ -191,15 +224,15 @@ impl SharedMapping {
 
     /// Atomically stores `value` at `offset` (release).
     pub fn store_u32(&self, offset: usize, value: u32) -> io::Result<()> {
-        self.atomic_u32(offset, true)?
-            .store(value, Ordering::Release);
-        Ok(())
+        let word = self.atomic_u32(offset, true)?;
+        self.access(|| word.store(value, Ordering::Release))
     }
 
     /// Atomically loads the `u64` at `offset` (acquire), as
     /// [`load_u32`](Self::load_u32).
     pub fn load_u64(&self, offset: usize) -> io::Result<u64> {
-        let value = self.atomic_u64(offset, false)?.load(Ordering::Relaxed);
+        let word = self.atomic_u64(offset, false)?;
+        let value = self.access(|| word.load(Ordering::Relaxed))?;
 
         fence(Ordering::Acquire);
 
@@ -208,33 +241,32 @@ impl SharedMapping {
 
     /// Atomically stores `value` at `offset` (release).
     pub fn store_u64(&self, offset: usize, value: u64) -> io::Result<()> {
-        self.atomic_u64(offset, true)?
-            .store(value, Ordering::Release);
-        Ok(())
+        let word = self.atomic_u64(offset, true)?;
+        self.access(|| word.store(value, Ordering::Release))
     }
 
     /// Replaces the `u32` at `offset` with `new` if it equals `current`;
     /// returns whether it did.
     pub fn compare_exchange_u32(&self, offset: usize, current: u32, new: u32) -> io::Result<bool> {
         let word = self.atomic_u32(offset, true)?;
-        let exchanged = word
-            .compare_exchange(current, new, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok();
 
-        Ok(exchanged)
+        self.access(|| {
+            word.compare_exchange(current, new, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        })
     }
 
     /// Replaces the `u32` at `offset` and returns the old value.
     pub fn swap_u32(&self, offset: usize, value: u32) -> io::Result<u32> {
-        Ok(self.atomic_u32(offset, true)?.swap(value, Ordering::AcqRel))
+        let word = self.atomic_u32(offset, true)?;
+        self.access(|| word.swap(value, Ordering::AcqRel))
     }
 
     /// Subtracts `value` (wrapping) from the `u32` at `offset` and returns
     /// the old value.
     pub fn fetch_sub_u32(&self, offset: usize, value: u32) -> io::Result<u32> {
-        Ok(self
-            .atomic_u32(offset, true)?
-            .fetch_sub(value, Ordering::AcqRel))
+        let word = self.atomic_u32(offset, true)?;
+        self.access(|| word.fetch_sub(value, Ordering::AcqRel))
     }
 
     fn atomic_u32(&self, offset: usize, write: bool) -> io::Result<&AtomicU32> {
@@ -293,6 +325,10 @@ impl SharedMapping {
     }
 }
 
+fn truncated() -> io::Error {
+    io::Error::other("shared mapping truncated")
+}
+
 /// Refuse a mapping longer than its backing file; touching the excess is SIGBUS.
 fn require_backing(raw_fd: i32, len: usize) -> io::Result<()> {
     let mut status = FileStatus::default();
@@ -320,3 +356,6 @@ impl Drop for SharedMapping {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

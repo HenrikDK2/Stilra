@@ -5,6 +5,7 @@ impl Painter<'_> {
     /// Ring `width` logical pixels wide inside the rounded `rect`.
     pub fn ring(&mut self, rect: Rect, radius: i32, width: i32, rgba: Rgba) {
         if rgba.alpha == 0
+            || width <= 0
             || rect.width <= 2 * width
             || rect.height <= 2 * width
             || !self.clip.intersects(rect)
@@ -21,6 +22,9 @@ impl Painter<'_> {
     }
 
     pub fn ring_pixels(&mut self, rect: Rect, radius: i32, width: i32, rgba: Rgba) {
+        if rgba.alpha == 0 || width <= 0 || rect.width <= 0 || rect.height <= 0 {
+            return;
+        }
         // Coverage exists only in the four corner squares and along the edges
         // between them; blend those disjoint parts so the empty interior is
         // never scanned. Rects too small for that are blended whole.
@@ -83,5 +87,20 @@ impl Painter<'_> {
         }
 
         self.canvas.set_clip(clip.raster());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Shapes;
+
+    #[test]
+    fn zero_width_ring_draws_nothing() {
+        let mut pixels = vec![0u32; 32 * 32];
+        let mut shapes = Shapes::default();
+        let mut painter = Painter::new(&mut pixels, (32, 32), 1, &mut shapes);
+        painter.ring(Rect::new(2, 2, 28, 28), 6, 0, Rgba::opaque(255, 255, 255));
+        assert!(pixels.iter().all(|&pixel| pixel == 0));
     }
 }

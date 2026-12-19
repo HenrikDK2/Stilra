@@ -148,11 +148,14 @@ impl Dispatch<ExtDataControlDeviceV1, ()> for Copy {
     fn event(
         _: &mut Self,
         _: &ExtDataControlDeviceV1,
-        _: ext_data_control_device_v1::Event,
+        event: ext_data_control_device_v1::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if let ext_data_control_device_v1::Event::DataOffer { id } = event {
+            id.destroy();
+        }
     }
 
     wayland_client::event_created_child!(Copy, ExtDataControlDeviceV1, [
