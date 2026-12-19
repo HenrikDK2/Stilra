@@ -120,9 +120,7 @@ impl Guard {
             strikes |= self.defense.release(device);
         }
         if let Some(bans) = read_bans() {
-            self.defense.merge(bans);
-            self.blocks
-                .retain(|(device, _, _)| !self.defense.bans.is_banned(device));
+            merge_reload_bans(&mut self.defense, &mut self.blocks, bans);
         }
         if strikes {
             self.save_bans();
@@ -361,10 +359,21 @@ fn index(interface: &str) -> Option<u32> {
     std::fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
+/// Adopt reloaded bans from disk and immediately prune any temporary blocks
+/// superseded by a permanent ban.
+pub(super) fn merge_reload_bans(
+    defense: &mut Defense,
+    blocks: &mut Vec<(Device, u64, Device)>,
+    bans: stilra_samba_admin::devices::Bans,
+) {
+    defense.merge(bans);
+    blocks.retain(|(device, _, _)| !defense.bans.is_banned(device));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use stilra_samba_admin::devices::{Entry, Reason};
+    use stilra_samba_admin::devices::{Bans, Entry, Reason};
 
     #[test]
     fn collect_drops_prunes_banned_and_expired_blocks_and_deduplicates() {
@@ -417,5 +426,27 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn merge_reload_bans_prunes_newly_banned_devices_from_blocks() {
+        let mac = Device::Mac([2, 0, 0, 0, 0, 9]);
+        let other = Device::Ip("192.0.2.44".parse().unwrap());
+        let mut defense = Defense::new(Bans::default());
+        let mut blocks = vec![(mac, 2_000, mac), (other, 2_000, other)];
+
+        let reloaded = Bans {
+            banned: vec![Entry {
+                key: mac.to_string(),
+                reason: Reason::Source,
+                at: 1_500,
+                owner: None,
+            }],
+            strikes: Vec::new(),
+        };
+        merge_reload_bans(&mut defense, &mut blocks, reloaded);
+
+        assert!(defense.bans.is_banned(&mac));
+        assert_eq!(blocks, vec![(other, 2_000, other)]);
     }
 }
