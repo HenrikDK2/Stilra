@@ -3,7 +3,9 @@
 
 use crate::json::Value;
 use crate::list;
-use crate::perf::{checked_debug, command, debug_roots, elf_id, parse_address, splitlines};
+use crate::perf::{
+    checked_debug, command, debug_roots, elf_id, parse_address, splitlines, valid_module_path,
+};
 use crate::perf_symbols::{hex_lines, load_segments, virtual_address};
 use crate::symbol_modules::{stand_in, verify};
 use crate::tally::{Counter, Ordered};
@@ -68,6 +70,12 @@ fn symbolize_file(
 ) -> HashMap<i128, Vec<Value>> {
     let path = module.to_string_lossy().into_owned();
     let path = path.as_str();
+
+    if !valid_module_path(module) {
+        problems.push(format!("mapped file invalid or gone: {path}"));
+        return HashMap::new();
+    }
+
     let build_id = elf_id(module);
     let mut debug = None;
 
@@ -83,8 +91,8 @@ fn symbolize_file(
 
     let target = debug.clone().unwrap_or_else(|| module.to_path_buf());
 
-    if !module.is_file() {
-        problems.push(format!("mapped file gone: {path}"));
+    if !valid_module_path(&target) {
+        problems.push(format!("symbol target invalid: {}", target.display()));
         return HashMap::new();
     }
 
@@ -264,4 +272,22 @@ pub fn resolve(data: &Value, problems: &mut Vec<String>) -> HashMap<i128, Vec<Va
     }
 
     table
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn symbolize_file_rejects_untrusted_module_paths() {
+        for bad in ["@/etc/passwd", "--help", "relative.so", "/tmp", "/dev/null"] {
+            let mut problems = Vec::new();
+            let result = symbolize_file(Path::new(bad), &[0x10], &mut problems);
+            assert!(result.is_empty(), "{bad:?} must not resolve");
+            assert!(
+                problems.iter().any(|p| p.contains("invalid or gone")),
+                "expected invalid-path problem for {bad:?}, got {problems:?}"
+            );
+        }
+    }
 }

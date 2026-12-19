@@ -219,7 +219,7 @@ impl Perf {
 
         let mut text = json::dumps(&identity, Style::Spaced);
         text.push('\n');
-        let _ = fs::write(self.directory.join("perf-status.json"), text);
+        let _ = crate::report::atomic(&self.directory, "perf-status.json", text.as_bytes());
     }
 }
 

@@ -261,9 +261,10 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
         "workload",
         options.workload.map(str::to_owned).or(described),
     );
-    fs::write(
-        directory.join("capture.json"),
-        crate::report::pretty(&Value::Dict(metadata)),
+    crate::report::atomic(
+        &directory,
+        "capture.json",
+        &crate::report::pretty(&Value::Dict(metadata)),
     )?;
     diagnostics::during(Stage::Report, || {
         crate::report::report(&directory, Some(&session.runtime))

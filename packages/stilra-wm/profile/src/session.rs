@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
-use std::os::unix::fs::{DirBuilderExt, FileTypeExt};
+use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -34,6 +34,8 @@ impl Session {
             ));
         }
 
+        host::validate_name(&display, "WAYLAND_DISPLAY")?;
+
         let runtime = PathBuf::from(runtime);
         let socket = host::normalized(&runtime.join(&display));
         let mut profile = socket.clone().into_os_string();
@@ -57,17 +59,8 @@ impl Session {
             .unwrap_or_else(|| host::home().join(".local/state"));
         let profiles = root.join("stilra/profiles");
 
-        if !profiles.is_dir() {
-            fs::create_dir_all(root.join("stilra"))
-                .map_err(|error| host::os_error(error, &root))?;
-
-            match fs::DirBuilder::new().mode(0o700).create(&profiles) {
-                Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
-                    return Err(host::os_error(error, &profiles));
-                }
-                _ => {}
-            }
-        }
+        host::validate_prefix(prefix)?;
+        host::create_private_dir(&profiles)?;
 
         host::mkdtemp(&format!("{prefix}{}-", host::utc_stamp()), &profiles)
     }
@@ -291,3 +284,24 @@ fn send_receive(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod security_tests {
+    use super::*;
+
+    #[test]
+    fn session_rejects_wayland_display_traversal() {
+        for bad in ["", ".", "..", "../escape", "a/b", "wayland..0", "a\0b"] {
+            assert!(
+                Session::with(bad.into(), "/run/user/1000".into()).is_err(),
+                "WAYLAND_DISPLAY={bad:?} must be rejected"
+            );
+        }
+
+        let ok = Session::with("wayland-0".into(), "/run/user/1000".into()).unwrap();
+        assert_eq!(
+            ok.profile,
+            PathBuf::from("/run/user/1000/wayland-0.profile")
+        );
+    }
+}
