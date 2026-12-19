@@ -17,6 +17,10 @@ impl Surface {
         self.layer.is_some() && self.layer_namespace == wm_core::config::NOTIFICATIONS_LAYER
     }
 
+    pub(crate) fn is_panel(&self) -> bool {
+        self.layer.is_some() && self.layer_namespace == "panel"
+    }
+
     pub(super) fn arranged_layer_rect(&self) -> Rect {
         let layout = self.layer_layout.to_physical(self.scale);
         let mut rect = layout.rect(self.layer_bounds);

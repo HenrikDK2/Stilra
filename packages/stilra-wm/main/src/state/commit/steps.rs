@@ -264,5 +264,9 @@ impl State {
         if let Some(id) = pass.opened {
             self.animate_open(id);
         }
+
+        if pass.mapped_layer.is_some() {
+            self.fade_panel_on_map(id);
+        }
     }
 }
