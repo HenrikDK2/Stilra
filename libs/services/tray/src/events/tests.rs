@@ -43,17 +43,23 @@ fn one_sender_cannot_take_every_slot() {
 
 #[test]
 fn dropping_items_in_snapshot_sends_remove_match() {
-    use std::io::Read;
+    use std::io::{Read, Write};
 
     let name = format!("stilra-tray-removematch-{}", std::process::id());
     let (listener, mut tray) = tray(&name);
     let (mut peer, _) = listener.accept().unwrap();
     peer.set_nonblocking(true).unwrap();
 
+    // Complete SASL EXTERNAL so queued D-Bus frames flush to `peer`.
+    tray.bus.flush().unwrap();
+    peer.write_all(b"OK 0123456789abcdef0123456789abcdef\r\n")
+        .unwrap();
+    let _ = tray.bus.poll_read().unwrap();
+
     tray.lookup("org.example.Gone", "/Item", None).unwrap();
     tray.bus.flush().unwrap();
     let mut drain = [0u8; 4096];
-    let _ = peer.read(&mut drain);
+    while peer.read(&mut drain).is_ok_and(|n| n > 0) {}
 
     let empty_snapshot = Message::bus("Get", vec![]).reply(vec![Value::Variant(Box::new(
         Value::Array(stilra_dbus::Type::Basic('s'), Vec::new()),
