@@ -198,7 +198,12 @@ mod tests {
         let mut cookies = Cookies::default();
         let mut held = Vec::new();
         for _ in 0..MAX_INHIBITS_PER_SENDER {
-            held.push(cookies.acquire(":1.10").unwrap());
+            held.push(
+                cookies
+                    .acquire(":1.10")
+                    .ok()
+                    .expect("within per-sender cap"),
+            );
         }
         assert_eq!(
             cookies.acquire(":1.10").unwrap_err().name,
@@ -211,7 +216,7 @@ mod tests {
         assert!(cookies.release(held[0], None).is_err());
 
         // Valid release frees one slot for the same sender.
-        cookies.release(held[0], Some(":1.10")).unwrap();
+        assert!(cookies.release(held[0], Some(":1.10")).is_ok());
         assert!(cookies.acquire(":1.10").is_ok());
 
         // Sender disconnect removes all its cookies and per-sender count.
@@ -228,7 +233,7 @@ mod tests {
         for s in 0..senders {
             let name = format!(":1.{s}");
             for _ in 0..MAX_INHIBITS_PER_SENDER {
-                cookies.acquire(&name).unwrap();
+                assert!(cookies.acquire(&name).is_ok());
             }
         }
         assert_eq!(cookies.owners.len(), MAX_INHIBITS_GLOBAL);

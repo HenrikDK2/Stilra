@@ -87,8 +87,8 @@ impl Portal {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{NAME, OBJECT_PATH, portal_objects};
     use super::*;
-    use crate::dbus::portal::{OBJECT_PATH, portal_objects};
     use stilra_dbus::{Kind, Value};
 
     #[test]
@@ -129,7 +129,7 @@ mod tests {
         // if an unprivileged call with `interface == None` reaches it.
         let mut objects = portal_objects();
         let mut call = Message::call(
-            crate::dbus::portal::NAME,
+            NAME,
             OBJECT_PATH,
             settings::NAME,
             "Read",
