@@ -4,10 +4,15 @@ use std::{
     os::{fd::OwnedFd, unix::net::UnixStream},
     path::{Path, PathBuf},
     process::Child,
+    time::{Duration, Instant},
 };
 
 use stilra_desktop::Launch;
 use stilra_sys::event::Signals;
+
+/// Uptime after which a companion crash is treated as an isolated incident
+/// rather than a tight crash loop, resetting the rapid-retry budget.
+const STABLE_UPTIME: Duration = Duration::from_secs(30);
 
 impl super::Programs {
     /// Report private recovery, mapped, and unlocked transitions without granting
@@ -58,6 +63,7 @@ pub struct Companion {
     name: &'static str,
     args: Option<Vec<OsString>>,
     child: Option<Child>,
+    started_at: Option<Instant>,
     retried: bool,
     status: Option<(UnixStream, u8)>,
     stay_down_on_success: bool,
@@ -77,6 +83,7 @@ impl Companion {
             name,
             args: None,
             child: None,
+            started_at: None,
             retried: false,
             status: None,
             stay_down_on_success: false,
@@ -91,6 +98,7 @@ impl Companion {
 
     fn stop(&mut self) {
         self.status = None;
+        self.started_at = None;
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
@@ -123,6 +131,7 @@ impl Companion {
         };
         signals.restore_in_child(launch.command_mut());
         self.child = Some(launch.command_mut().spawn()?);
+        self.started_at = Some(Instant::now());
         self.status = status;
 
         Ok(())
@@ -162,9 +171,21 @@ impl Companion {
     }
 
     pub fn reap(&mut self, socket: &str, signals: &Signals) -> std::io::Result<()> {
+        self.reap_with(Instant::now(), |companion| companion.start(socket, signals))
+    }
+
+    fn reap_with(
+        &mut self,
+        now: Instant,
+        restart: impl FnOnce(&mut Self) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
         if let Some(child) = &mut self.child
             && let Some(status) = child.try_wait()?
         {
+            let uptime = self
+                .started_at
+                .take()
+                .map(|started| now.saturating_duration_since(started));
             self.child = None;
             self.status = None;
 
@@ -176,12 +197,16 @@ impl Companion {
                 return Ok(());
             }
 
+            if uptime.is_some_and(|elapsed| elapsed >= STABLE_UPTIME) {
+                self.retried = false;
+            }
+
             if self.retried {
                 return Err(std::io::Error::other(format!("exited with {status}")));
             }
 
             self.retried = true;
-            self.start(socket, signals)?;
+            restart(self)?;
         }
 
         Ok(())
@@ -193,3 +218,6 @@ impl Drop for Companion {
         self.stop();
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -252,6 +252,8 @@ impl Session {
 
 /// A worker copy into one slot, and what its frame reports once it lands.
 pub(crate) struct InFlight {
+    /// The frame object this copy was submitted for; a replacement frame must not receive it.
+    pub(crate) frame: Option<super::FrameObject>,
     /// The lock began while the copy was pending; retry without publishing it.
     pub(crate) masked: bool,
     pub(crate) index: usize,

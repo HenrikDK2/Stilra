@@ -140,10 +140,9 @@ global!(xdg_wm_base::XdgWmBase);
 requests!(xdg_wm_base::XdgWmBase, (), |_s, obj, req, _ud, init| {
     match req {
         xdg_wm_base::Request::GetXdgSurface { id, surface } => {
-            if _s
-                .surface_mut(&surface)
-                .is_some_and(|surface| surface.has_role())
-            {
+            if _s.surface_mut(&surface).is_some_and(|surface| {
+                surface.has_role() || surface.xdg.as_ref().is_some_and(Resource::is_alive)
+            }) {
                 obj.post_error(xdg_wm_base::Error::Role, "surface already has a role");
                 return;
             }

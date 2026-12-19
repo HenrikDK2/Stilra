@@ -1,5 +1,13 @@
 //! Share worker writes and completion for one armed slot.
 
+#[path = "pace_copy/complete.rs"]
+mod complete;
+#[cfg(feature = "unit-tests")]
+#[path = "pace_copy/tests.rs"]
+mod tests;
+
+pub(in crate::capture) use complete::finish;
+
 use super::slot_pointer;
 use crate::capture::{
     CaptureEvent, TOKEN,
@@ -7,7 +15,7 @@ use crate::capture::{
     cursor::{self, Draw, Placed},
     damage::FrameDamage,
     hdr_stream::{self, XR30},
-    jobs::{Finished, Jobs, Outcome},
+    jobs::{Jobs, Outcome},
     slot_covered,
     slot_write::{self, Picture},
     stream::{Placement, Purpose, Stream},
@@ -36,6 +44,7 @@ fn embedded_cursor(
     mode: Mode,
     shown: Shown,
     placement: Option<Placement>,
+    bounds: Rect,
     pointer: Option<&Placed>,
 ) -> Option<Draw> {
     if mode != Mode::Embedded {
@@ -43,7 +52,7 @@ fn embedded_cursor(
     }
 
     let placed = slot_pointer(shown, placement, pointer, Mode::Embedded);
-    stream_cursor::clipped(placed, placement?.content)
+    stream_cursor::clipped(placed, placement?.content.clip(bounds))
 }
 
 /// What one stream's delivery reads, and the worker queue it hands the write to.
@@ -143,12 +152,15 @@ pub(super) fn deliver(
         return Ok(None);
     };
 
+    let bounds = ring.bounds();
+
     // Embedded pointer: a move or a new image fills the slot, the sprite rectangles
     // joining its damage; the sprite itself is drawn over the copied pixels.
     let draw = embedded_cursor(
         stream.cursor.mode,
         stream.shown,
         placement,
+        bounds,
         delivery.pointer,
     );
     let wanted = draw.as_ref().map(Draw::drawn);
@@ -186,7 +198,6 @@ pub(super) fn deliver(
     let target = ring.slots[index].target.clone();
     let dmabuf = ring.slots[index].dmabuf.clone();
     ring.slots[index].cursor = wanted;
-    let bounds = ring.bounds();
     let stride = ring.stride;
     let hdr = ring.fourcc == XR30;
 
@@ -219,7 +230,7 @@ pub(super) fn deliver(
         write_inline(&delivery, &target, &damage, &picture).map_err(|_| ())?;
         stream.protect = false;
         copy.submit_ns = start.map(|start| monotonic_ns() - start);
-        return complete(stream, copy, Outcome::Copied, 0);
+        return complete::complete(stream, copy, Outcome::Copied, 0);
     }
 
     let pq = hdr.then(|| delivery.pq.cloned()).flatten();
@@ -270,92 +281,4 @@ fn write_inline(
     };
 
     slot_write::write_sdr(target, damage, picture, &source, None)
-}
-
-/// Finish the stream's worker write: `ready` for the slot. `Err` means the stream must stop.
-pub(in crate::capture) fn finish(
-    stream: &mut Stream,
-    done: &Finished,
-) -> Result<Option<CaptureEvent>, ()> {
-    let Some(copy) = stream.copying.take() else {
-        return Ok(None);
-    };
-
-    complete(stream, copy, done.outcome, done.worker_ns)
-}
-
-fn complete(
-    stream: &mut Stream,
-    copy: StreamCopy,
-    outcome: Outcome,
-    worker_ns: u64,
-) -> Result<Option<CaptureEvent>, ()> {
-    let start = copy.submit_ns.map(|_| monotonic_ns());
-    let index = copy.index;
-
-    // The pool was replaced meanwhile: the new ring is fully damaged already.
-    let Some(ring) = stream.ring.as_mut().filter(|ring| {
-        ring.slots
-            .get(index)
-            .is_some_and(|slot| Arc::ptr_eq(&slot.target, &copy.target))
-    }) else {
-        return Ok(None);
-    };
-
-    if copy.masked && matches!(outcome, Outcome::Copied) {
-        ring.restore(index, &copy.damage);
-        ring.slots[index].cursor = None;
-        return Ok(None);
-    }
-
-    match outcome {
-        Outcome::Copied => {}
-        Outcome::Revoked => {
-            ring.restore(index, &copy.damage);
-            ring.slots[index].cursor = None;
-            stream.protect = true;
-            return Ok(None);
-        }
-        Outcome::Failed => return Err(()),
-    }
-
-    ring.written(index);
-
-    let pool = stream.pool.as_ref().ok_or(())?;
-    let crop = copy.crop;
-
-    for rect in copy.damage.rects() {
-        pool.damage(rect.x as u32, rect.y as u32, rect.w as u32, rect.h as u32);
-    }
-
-    stream.seq = stream.seq.wrapping_add(1);
-    let pts = copy.composed_ns;
-    pool.ready(
-        index as u32,
-        crop.x as u32,
-        crop.y as u32,
-        crop.w as u32,
-        crop.h as u32,
-        (pts >> 32) as u32,
-        pts as u32,
-        stream.seq,
-    );
-
-    stream.idle_traced = false;
-
-    crate::capture::trace::profile_ready(stream, pts);
-
-    let event = start
-        .zip(copy.submit_ns)
-        .map(|(start, submit_ns)| CaptureEvent::Frame {
-            id: stream.id,
-            seq: u64::from(stream.seq),
-            rects: copy.damage.rects().len(),
-            width: crop.w,
-            height: crop.h,
-            copy_ns: submit_ns + (monotonic_ns() - start),
-            worker_ns,
-        });
-
-    Ok(event)
 }

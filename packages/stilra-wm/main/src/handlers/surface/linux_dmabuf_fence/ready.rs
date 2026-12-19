@@ -36,7 +36,8 @@ impl State {
                         Ok(false) => {}
                         Err(_) => {
                             surface.obj.post_error(0u32, "invalid dma-buf fence");
-                            return;
+                            surface.dma.queue.clear();
+                            break;
                         }
                     }
                 }

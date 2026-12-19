@@ -34,6 +34,8 @@ pub struct Surface {
     pub effects: wm_core::config::Effects,
     pub force_opaque: bool,
     pub popup: Option<crate::handlers::Popup>,
+    /// Unparented `xdg_popup` awaiting `zwlr_layer_surface_v1.get_popup` adoption.
+    pub pending_popup: Option<wayland_protocols::xdg::shell::server::xdg_popup::XdgPopup>,
     pub sub: Option<Box<crate::handlers::Subsurface>>,
     /// Input method popup role: shown by the cursor while an input method is active.
     pub(crate) ime_popup: Option<crate::handlers::input_method::PopupRole>,

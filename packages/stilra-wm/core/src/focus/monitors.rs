@@ -217,9 +217,12 @@ impl Desktop {
             return;
         }
 
-        let window = self.spaces[from]
+        let mut window = self.spaces[from]
             .remove(id)
             .expect("workspace_of found the window");
+        window.column = None;
+        window.reservation = None;
+        window.placed_by_drop = false;
         self.spaces[to].windows.push(window);
         self.retile(from);
         self.focus(id);
@@ -270,3 +273,6 @@ impl Desktop {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

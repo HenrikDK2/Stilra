@@ -33,7 +33,12 @@ pub(super) fn copy_here(
             copy::run_redacted(delivery.source, damage.rects(), overlay, target, |target| {
                 match &job.draw {
                     // Blend over the already-redacted target, never the unredacted source frame.
-                    Some(draw) => super::stream_cursor::draw_in_slot(target, damage, draw),
+                    Some(draw) => super::stream_cursor::draw_in_slot(
+                        target,
+                        session.slots[index].crop,
+                        damage,
+                        draw,
+                    ),
                     None => Ok(()),
                 }
             })

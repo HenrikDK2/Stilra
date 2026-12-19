@@ -94,6 +94,7 @@ fn prepare_capture_masks_inflight_non_window_sessions_on_exclusion_change() {
 
     let mut session = Session::new(1, None, Content::Output { cursor: false });
     session.copying = Some(InFlight {
+        frame: None,
         masked: false,
         index: 0,
         damage: FrameDamage::full(bounds),

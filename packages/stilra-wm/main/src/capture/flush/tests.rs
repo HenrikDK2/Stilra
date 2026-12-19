@@ -210,3 +210,69 @@ fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
         "cursor sprite must still be drawn over the redacted pixels"
     );
 }
+
+#[stilra_unit::test]
+fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy() {
+    use crate::capture::{
+        damage::FrameDamage,
+        handoff,
+        jobs::{Finished, Outcome},
+        session::InFlight,
+    };
+
+    let mut case = LockedCapture::new(false);
+    // Perform one delivery so session.slots[0] is populated.
+    case.deliver();
+    assert_eq!(case.delivered(), 1);
+
+    let session_id = case.state.capture.sessions[0].id;
+    let handle = case._display.handle();
+    let old_obj = case
+        ._client
+        .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
+            &handle,
+            1,
+            FrameData::new(session_id),
+        )
+        .unwrap();
+    let new_obj = case
+        ._client
+        .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
+            &handle,
+            1,
+            FrameData::new(session_id),
+        )
+        .unwrap();
+
+    let crop = Rect::new(0, 0, case.state.w, case.state.h);
+    let session = &mut case.state.capture.sessions[0];
+    session.slots[0].target.begin().unwrap();
+    session.copying = Some(InFlight {
+        frame: Some(FrameObject::Ext(old_obj)),
+        masked: false,
+        index: 0,
+        damage: FrameDamage::full(crop),
+        cursor: None,
+        composed_ns: 1,
+        submit_ns: 0,
+    });
+    // The earlier frame was destroyed and replaced by a newly created frame before finish().
+    session.frame = Some(Frame::new(FrameObject::Ext(new_obj.clone()), crop));
+
+    let done = Finished {
+        owner: crate::capture::jobs::Owner::Session(session_id),
+        outcome: Outcome::Copied,
+        worker_ns: 0,
+        ring: None,
+    };
+    let mut trace = crate::trace::Trace::new(None, 0).unwrap();
+    handoff::finish(session, &done, &mut trace).unwrap();
+
+    assert!(
+        session
+            .frame
+            .as_ref()
+            .is_some_and(|frame| frame.object.is_ext(&new_obj)),
+        "in-flight copy for an earlier destroyed frame must not consume or complete the new frame"
+    );
+}

@@ -53,6 +53,7 @@ impl State {
             effects: Default::default(),
             force_opaque: false,
             popup: None,
+            pending_popup: None,
             ime_popup: None,
             sub: None,
             obj,
@@ -165,8 +166,14 @@ impl State {
     pub fn role_taken(&mut self, obj: &WlSurface) -> bool {
         self.cleanup();
 
-        self.surface_mut(obj)
-            .is_some_and(|surface| surface.has_role() || surface.x.window.is_some())
+        self.surface_mut(obj).is_some_and(|surface| {
+            surface.has_role()
+                || surface.x.window.is_some()
+                || surface
+                    .pending_popup
+                    .as_ref()
+                    .is_some_and(Resource::is_alive)
+        })
     }
 
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {

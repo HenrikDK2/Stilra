@@ -39,21 +39,31 @@ impl GlobalShortcuts {
             .as_deref()
             .is_some_and(WmLink::focused_shortcuts_supported);
 
-        for (id, trigger) in triggers {
-            let session = pending.session.clone();
-
+        let session = pending.session.clone();
+        for item in &mut pending.items {
             // perf-ok: security-sensitive path
-            let Some(item) = pending.items.iter_mut().find(|item| item.id == id) else {
-                continue;
-            };
+            let chosen = triggers
+                .iter()
+                .find(|(id, _)| *id == item.id)
+                .map(|(_, trigger)| trigger.as_str());
 
-            if !checked && item.trigger == trigger {
-                continue;
+            match chosen {
+                Some(trigger) => {
+                    if !checked && item.trigger == trigger {
+                        continue;
+                    }
+                    item.edited = item.trigger != trigger;
+                    item.trigger = trigger.to_owned();
+                    item.bind(&session, env.wm.as_deref_mut(), Approval::Given);
+                }
+                None if checked => {
+                    // v5 only ran check_shortcut before approval; bind the item so
+                    // wm and portal stay synchronized even when the dialog omits it.
+                    item.edited = false;
+                    item.bind(&session, env.wm.as_deref_mut(), Approval::Given);
+                }
+                None => {}
             }
-
-            item.edited = item.trigger != trigger;
-            item.trigger = trigger;
-            item.bind(&session, env.wm.as_deref_mut(), Approval::Given);
         }
 
         self.advance(pending, env)
@@ -63,13 +73,15 @@ impl GlobalShortcuts {
     /// Activated instead of handling local key events still needs a successful
     /// bind reply. Ignore unconfirmed edits made inside the global dialog.
     fn deny(&mut self, mut pending: Pending, env: &mut Env) -> io::Result<()> {
-        if let Some(session) = self.sessions.get(&pending.session) {
-            for item in &pending.items {
-                self.store.forget(&session.app_id, &item.id);
-            }
-        }
-
         if pending.focus_available == Some(true) {
+            if let Some(session) = self.sessions.get(&pending.session) {
+                for item in &pending.items {
+                    if !item.previously_approved {
+                        self.store.forget(&session.app_id, &item.id);
+                    }
+                }
+            }
+
             pending.approval = Approval::Focused;
             pending.remember = false;
             for item in &mut pending.items {
@@ -81,9 +93,14 @@ impl GlobalShortcuts {
         }
 
         // Without proof of ownership the normal client input path is the only one.
+        // Cancel must preserve already-approved persisted shortcuts and existing
+        // session bindings.
         if let Some(wm) = env.wm.as_deref_mut() {
+            let session = self.sessions.get(&pending.session);
             for item in &pending.items {
-                if !item.trigger.is_empty() {
+                let already_bound =
+                    session.is_some_and(|s| s.bound.iter().any(|bound| bound.id == item.id));
+                if !item.trigger.is_empty() && !already_bound {
                     wm.bind_shortcut(&pending.session, &item.id, "");
                 }
             }
@@ -106,6 +123,9 @@ impl GlobalShortcuts {
         let session = self.sessions.get_mut(&pending.session)?;
 
         for item in pending.items {
+            // A rebind replaces what the session held under this id once approved.
+            session.bound.retain(|bound| bound.id != item.id);
+
             if !matches!(item.verdict, Verdict::Bound | Verdict::Retired) {
                 continue;
             }

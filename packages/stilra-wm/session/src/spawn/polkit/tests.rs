@@ -83,3 +83,23 @@ fn a_running_agent_is_not_replaced() {
     assert!(!retried);
     stop(&mut child);
 }
+
+#[test]
+fn stop_kills_child_that_ignores_stdin_eof_within_grace() {
+    let mut child = Some(
+        Command::new("sleep")
+            .arg("60")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let started = std::time::Instant::now();
+    super::stop_with_grace(&mut child, std::time::Duration::from_millis(25));
+    assert!(child.is_none());
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "stop must not block waiting for a child that ignores EOF"
+    );
+}

@@ -167,3 +167,62 @@ fn manage_rejects_unknown_apps_concurrent_dialogs_and_rapid_reopen_spam() {
     assert!(h.with(|s, env| s.manage_dialog_at(APP, after, env)).is_ok());
     assert_eq!(h.dialogs.open.len(), 1);
 }
+
+#[test]
+fn cancel_preserves_already_approved_persisted_and_bound_shortcuts() {
+    let mut h = Fixture::new();
+    let session = h.session("one", APP);
+
+    // Approve and persist "talk".
+    let first = h.bind(&session, &[("talk", "CTRL+j")], false);
+    h.status(&session, "talk", true);
+    h.allow(h.ticket(), &[("talk", "CTRL+j")], true);
+    h.status(&session, "talk", true);
+    assert_eq!(h.response(first), 0);
+    assert_eq!(h.saved(APP, "talk"), Some("CTRL+j"));
+    assert_eq!(h.trigger(&session, "talk"), Some("CTRL+j"));
+
+    // Request a batch including already-approved "talk" plus unapproved "mute", then Cancel.
+    let second = h.bind(&session, &[("talk", "CTRL+j"), ("mute", "CTRL+m")], false);
+    h.status(&session, "talk", true);
+    h.status(&session, "mute", true);
+    h.answer(h.ticket(), BindOutcome::Deny);
+    assert_eq!(h.response(second), 1);
+
+    // Already-approved persisted and bound shortcut "talk" must remain intact.
+    assert_eq!(h.saved(APP, "talk"), Some("CTRL+j"));
+    assert_eq!(h.trigger(&session, "talk"), Some("CTRL+j"));
+    assert_eq!(h.wm.clears(&session, "talk"), 0);
+}
+
+#[test]
+fn allow_omitting_an_item_still_binds_it_in_wm() {
+    let mut h = Fixture::new();
+    let session = h.session("one", APP);
+
+    let call = h.bind(&session, &[("talk", "CTRL+j"), ("mute", "CTRL+m")], false);
+    h.status(&session, "talk", true);
+    h.status(&session, "mute", true);
+
+    // Dialog returns Allow with only "talk" in triggers, omitting "mute".
+    h.allow(h.ticket(), &[("talk", "CTRL+j")], true);
+
+    // Under v5 check mode, both "talk" and omitted "mute" must be sent as real
+    // Global binds to wm before completion so portal and wm stay in sync.
+    let binds: Vec<_> =
+        h.wm.commands()
+            .iter()
+            .filter(|cmd| cmd.scope == Scope::Global && !cmd.combo.is_empty())
+            .map(|cmd| cmd.id.as_str())
+            .collect();
+    assert!(binds.contains(&"talk"));
+    assert!(
+        binds.contains(&"mute"),
+        "omitted item must still be bound in wm, got {binds:?}"
+    );
+
+    h.status(&session, "talk", true);
+    h.status(&session, "mute", true);
+    assert_eq!(h.response(call), 0);
+    assert_eq!(h.trigger(&session, "mute"), Some("CTRL+m"));
+}
