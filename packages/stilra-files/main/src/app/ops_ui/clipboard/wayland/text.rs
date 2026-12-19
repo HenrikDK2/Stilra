@@ -90,7 +90,7 @@ impl App {
 
         if changed {
             if let Some(edit) = &mut self.ops.compress {
-                edit.refresh();
+                edit.refresh(&self.list.entries);
             }
             self.text_edit_changed(target);
         }
@@ -109,7 +109,7 @@ impl App {
             && Paste::new(token, bytes).apply(edit)
         {
             if let Some(edit) = &mut self.ops.compress {
-                edit.refresh();
+                edit.refresh(&self.list.entries);
             }
             self.text_edit_changed(target);
         }

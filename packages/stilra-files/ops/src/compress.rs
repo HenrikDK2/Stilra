@@ -123,18 +123,14 @@ impl Levels {
     }
 }
 
+mod probe;
+pub use probe::{free_name_among, measure_sources};
+
 /// The name `publish` picks: `name.ext`, else the first free `name (N).ext`.
 pub fn free_name(parent: &Path, name: &str, format: ArchiveFormat) -> String {
-    let suffix = format.suffix();
-
-    // perf-ok: each candidate is a file-system probe; the String is small next to symlink_metadata.
-    (1..=u32::MAX)
-        .map(|number| match number {
-            1 => format!("{name}.{suffix}"),
-            _ => format!("{name} ({number}).{suffix}"),
-        })
-        .find(|candidate| parent.join(candidate).symlink_metadata().is_err())
-        .unwrap_or_default()
+    free_name_among(name, format, |candidate| {
+        parent.join(candidate).symlink_metadata().is_ok()
+    })
 }
 
 pub fn valid_name(name: &OsStr) -> bool {

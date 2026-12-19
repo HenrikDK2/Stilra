@@ -21,24 +21,28 @@ fn edit() -> CompressEdit {
         renamed: None,
         ring: [Ease::default(); 7],
         open: Ease::default(),
+        measure_id: 0,
     }
 }
 
 fn press(edit: &mut CompressEdit, sym: u32) -> Option<Decision> {
-    edit.key(KeyEvent {
-        key: 0,
-        sym,
-        text: (32..127)
-            .contains(&sym)
-            .then(|| char::from_u32(sym).unwrap()),
-        mods: Default::default(),
-        repeated: false,
-    })
+    edit.key(
+        KeyEvent {
+            key: 0,
+            sym,
+            text: (32..127)
+                .contains(&sym)
+                .then(|| char::from_u32(sym).unwrap()),
+            mods: Default::default(),
+            repeated: false,
+        },
+        &Entries::default(),
+    )
 }
 
 fn click(edit: &mut CompressEdit, layout: Layout, rect: Rect) -> Option<Decision> {
     let (x, y) = rect.center();
-    edit.click(layout, x, y)
+    edit.click(layout, x, y, &Entries::default())
 }
 
 #[test]
@@ -184,4 +188,21 @@ fn archive_subtitle_keeps_the_size_beside_an_open_format_menu() {
 
     edit.summary = ("3 items".into(), None);
     assert_eq!(paint::subtitle(&mut text, &edit, width), "3 items");
+}
+
+#[test]
+fn refresh_uses_in_memory_entries_without_disk_probes() {
+    let mut entries = Entries::default();
+    entries.push(OsStr::new("Archive.zip"), EntryKind::File);
+    entries.push(OsStr::new("Archive (2).zip"), EntryKind::File);
+
+    let mut edit = edit();
+    // Point parent at a non-existent path so any disk stat would disagree with `entries`.
+    edit.parent = PathBuf::from("/nonexistent/path/for/h67/test");
+    edit.refresh(&entries);
+    assert_eq!(edit.renamed.as_deref(), Some("Archive (3).zip"));
+
+    // Switching format via key uses in-memory entries as well.
+    edit.pick_format(ArchiveFormat::Tar, &entries);
+    assert_eq!(edit.renamed, None);
 }

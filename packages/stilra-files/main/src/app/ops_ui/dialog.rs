@@ -87,6 +87,7 @@ impl Dialog {
     pub fn conflict(details: Box<Details>) -> Self {
         let focus = if details.replace_allowed
             && !details.folders()
+            && !details.type_mismatch()
             && !details.same_file
             && details.newer()
         {
@@ -132,7 +133,7 @@ impl Dialog {
         match self {
             Self::Conflict {
                 all: true, details, ..
-            } => Some(details.folders()),
+            } if !details.type_mismatch() => Some(details.folders()),
             _ => None,
         }
     }

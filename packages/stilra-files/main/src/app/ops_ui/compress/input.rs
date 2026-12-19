@@ -1,5 +1,6 @@
 use super::{App, CompressEdit, Ease, Focus, geometry::Geometry};
 use crate::app::{bindings, layout::Layout, theme::Animations};
+use files_core::Entries;
 use files_ops::compress::ArchiveFormat;
 use stilra_app::{ui::widgets::Decision, wl::KeyEvent};
 
@@ -20,7 +21,7 @@ impl CompressEdit {
         }
     }
 
-    pub(super) fn key(&mut self, event: KeyEvent) -> Option<Decision> {
+    pub(super) fn key(&mut self, event: KeyEvent, entries: &Entries) -> Option<Decision> {
         self.keyboard = true;
         let typing = self.focus == Focus::Name;
 
@@ -40,8 +41,8 @@ impl CompressEdit {
             _ if button => {}
             0x20 if format => self.menu = !self.menu,
             bindings::DOWN | bindings::UP if format && !self.menu => self.menu = true,
-            bindings::LEFT | bindings::UP if format => self.step(-1),
-            bindings::RIGHT | bindings::DOWN if format => self.step(1),
+            bindings::LEFT | bindings::UP if format => self.step(-1, entries),
+            bindings::RIGHT | bindings::DOWN if format => self.step(1, entries),
             _ if !typing => {
                 if let Some(field) = self.credential() {
                     stilra_app::text_field::key(field, event);
@@ -49,14 +50,20 @@ impl CompressEdit {
             }
             _ => {
                 stilra_app::text_field::key(&mut self.name, event);
-                self.refresh();
+                self.refresh(entries);
             }
         }
 
         None
     }
 
-    pub(super) fn click(&mut self, layout: Layout, x: i32, y: i32) -> Option<Decision> {
+    pub(super) fn click(
+        &mut self,
+        layout: Layout,
+        x: i32,
+        y: i32,
+        entries: &Entries,
+    ) -> Option<Decision> {
         self.keyboard = false;
         let geometry = Geometry::new(layout, self);
 
@@ -66,7 +73,7 @@ impl CompressEdit {
             self.menu = false;
 
             if let Some(index) = hit {
-                self.pick_format(ArchiveFormat::ALL[index]);
+                self.pick_format(ArchiveFormat::ALL[index], entries);
             }
         } else if geometry.actions[0].contains(x, y) {
             return Some(Decision::Cancel);
@@ -94,7 +101,7 @@ impl App {
         let Some(edit) = self.ops.compress.as_mut() else {
             return false;
         };
-        let decision = edit.key(event);
+        let decision = edit.key(event, &self.list.entries);
         self.compress_update(decision);
         true
     }
@@ -103,7 +110,7 @@ impl App {
         let Some(edit) = self.ops.compress.as_mut() else {
             return false;
         };
-        let decision = edit.click(self.layout, x, y);
+        let decision = edit.click(self.layout, x, y, &self.list.entries);
         self.compress_update(decision);
         true
     }
@@ -111,7 +118,10 @@ impl App {
     fn compress_update(&mut self, decision: Option<Decision>) {
         match decision {
             Some(Decision::Accept) => self.create_archive(),
-            Some(Decision::Cancel) => self.ops.compress = None,
+            Some(Decision::Cancel) => {
+                self.lanes.cancel(super::MEASURE_TOKEN);
+                self.ops.compress = None;
+            }
             None => {}
         }
         if let Some(edit) = self.ops.compress.as_mut() {

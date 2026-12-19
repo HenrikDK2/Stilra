@@ -32,6 +32,11 @@ impl Details {
         self.existing.is_dir() && self.incoming.is_dir()
     }
 
+    /// True when one side is a directory and the other is not.
+    pub fn type_mismatch(&self) -> bool {
+        self.existing.is_dir() != self.incoming.is_dir()
+    }
+
     pub fn newer(&self) -> bool {
         matches!((self.incoming.modified(), self.existing.modified()), (Ok(a), Ok(b)) if a > b)
     }
@@ -112,8 +117,13 @@ impl<'a> Transfer<'a> {
         };
 
         let folders = details.folders();
+        let applied = if details.type_mismatch() {
+            answer
+        } else {
+            answer.or(answers[usize::from(folders)])
+        };
 
-        match answer.or(answers[usize::from(folders)]) {
+        match applied {
             Some(Answer::Skip) => Ok(Conflict::Skipped),
             Some(Answer::Keep) => self.keep_both(),
             Some(Answer::Merge) if folders && !same_file => Ok(Conflict::Merged),
@@ -292,3 +302,6 @@ pub(super) fn checkpoint(cancel: &AtomicBool) -> io::Result<()> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

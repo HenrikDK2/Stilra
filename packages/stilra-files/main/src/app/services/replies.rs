@@ -189,6 +189,7 @@ impl App {
                 self.damage.add(self.layout.sidebar);
                 self.damage.add(self.layout.footer);
             }
+            Loaded::SourcesMeasured(request, size) => self.compress_measured(request, size),
             _ => {}
         }
     }
