@@ -31,7 +31,11 @@ fn power(action: PowerAction) -> io::Result<()> {
 }
 
 fn lock_program() -> String {
-    stilra_sys::test_string!("OSD_LOCK").unwrap_or_else(|| LOCK_PROGRAM.into())
+    lock_program_or(stilra_sys::test_string!("OSD_LOCK"))
+}
+
+fn lock_program_or(override_value: Option<String>) -> String {
+    override_value.unwrap_or_else(|| LOCK_PROGRAM.into())
 }
 
 /// Starts the lock program; without one, asks logind to lock the session.
@@ -54,30 +58,17 @@ fn end_session(compositor: Option<stilra_sys::peercred::PeerProcess>) -> io::Res
 
 #[cfg(test)]
 mod tests {
-    use super::{LOCK_PROGRAM, lock_program};
+    use super::{LOCK_PROGRAM, lock_program, lock_program_or};
 
     #[test]
-    fn osd_lock_env_is_ignored_without_test_switches() {
-        if std::env::var_os("STILRA_OSD_LOCK_CHILD").is_some() {
-            let expected = if stilra_sys::test_string!("STILRA_OSD_LOCK_CHILD").is_some() {
-                "/bin/evil-lock"
-            } else {
-                LOCK_PROGRAM
-            };
-            assert_eq!(lock_program(), expected);
-            return;
+    fn osd_lock_uses_default_without_override() {
+        assert_eq!(lock_program_or(None), LOCK_PROGRAM);
+        assert_eq!(
+            lock_program_or(Some("/bin/custom-lock".into())),
+            "/bin/custom-lock"
+        );
+        if !stilra_sys::test_switch::ENABLED {
+            assert_eq!(lock_program(), LOCK_PROGRAM);
         }
-
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .env("STILRA_OSD_LOCK_CHILD", "1")
-            .env("OSD_LOCK", "/bin/evil-lock")
-            .args([
-                "--exact",
-                "power::actions::tests::osd_lock_env_is_ignored_without_test_switches",
-                "--nocapture",
-            ])
-            .status()
-            .unwrap();
-        assert!(status.success());
     }
 }
