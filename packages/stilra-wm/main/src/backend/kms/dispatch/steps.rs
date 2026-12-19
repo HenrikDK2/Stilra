@@ -1,107 +1,18 @@
 //! Named steps of the KMS event dispatch: DRM events, the repaint wake and input devices.
 
+mod drm;
+#[cfg(feature = "unit-tests")]
+use drm::complete_kms_staging;
+
 use super::{chord, noop::is_noop, profile_input};
 use crate::backend::kms::{Session, key_state::Record, plan::Result};
 use crate::{state::State, trace::Event};
 use std::io;
-use stilra_sys_display::{drm::FlipEvent, evdev};
+use stilra_sys_display::evdev;
 use wayland_server::protocol::wl_pointer::{Axis, ButtonState};
 use wm_core::trace::InputId;
 
 impl Session<'_> {
-    pub(super) fn drm_events(&mut self, state: &mut State) -> Result<()> {
-        for event in self.plan.card.read_events(&mut [0; 4096])? {
-            let event = event?;
-
-            if self.vblank.complete(&event) {
-                self.timing
-                    .observe_callback(super::super::timing::timestamp(&event));
-                super::super::timing::complete_callback_vblank(state, &event);
-            } else if self.pending == Some(event.user_data) {
-                self.flip_completed(&event, state);
-            }
-        }
-
-        Ok(())
-    }
-
-    fn flip_completed(&mut self, event: &FlipEvent, state: &mut State) {
-        // A flip event we queued retires buffers and paces the next frame: it is work, so the
-        // wakeup `no_work` count (dispatches that reported none) must not include it.
-        stilra_sys::event::note_work();
-        super::super::timing::note_flip_event(event);
-        self.pending = None;
-        state.finish_dma_release();
-
-        // The fence signals before the flip it gates, so its time is known here.
-        if let Some(signalled) = state.gpu_signalled(&state.dma_poll.clone()) {
-            self.timing
-                .gpu_done_after(signalled, state.gpu_client_wait());
-        }
-
-        let cursor_only = self.cursor_flip.take() == Some(event.user_data);
-
-        if event.page_flip {
-            self.first_presented = true;
-            self.displayed = state.presented.clone();
-
-            // A cursor-plane commit queued nothing for the scanout to retire.
-            if !cursor_only {
-                self.scanout_flipped(state);
-            }
-        }
-
-        let asynchronous = event.page_flip && self.flip_mode == super::super::FlipMode::Async;
-
-        let refresh = if self.enabled {
-            0
-        } else {
-            self.plan.refresh_mhz()
-        };
-
-        if event.page_flip {
-            self.timing
-                .flip_landed(super::super::timing::timestamp(event));
-        }
-
-        if asynchronous {
-            self.timing.clear_anchor();
-        } else {
-            self.timing
-                .observe(super::super::timing::timestamp(event), self.enabled);
-        }
-        super::super::timing::complete(state, event, refresh, asynchronous);
-        complete_kms_staging(
-            state,
-            !state.dirty.is_empty() || self.due || self.deadline.is_some(),
-        );
-    }
-
-    /// The repaint timer fired. The wakeup counter counts every fire of the timer fd; the
-    /// `frame-repaint-wake` span exists only when a deadline was still armed. A fire whose
-    /// deadline was cancelled or reset meanwhile (`cancel_repaint`, a session reset) counts as
-    /// a wakeup with no span and no work, so wakeups >= spans by exactly those stale fires.
-    pub(super) fn repaint_wake(&mut self, state: &mut State) -> Result<()> {
-        self.timer.consume()?;
-
-        if let Some(deadline) = self.deadline.take() {
-            self.due = true;
-            // This wake starts the frame's composition: the flip event paced it,
-            // the deadline lets later commits and pointer motion into the frame.
-            stilra_sys::event::note_work();
-            self.timing.wake(deadline);
-            self.timing.woke(stilra_sys::time::monotonic_ns());
-            super::super::frame_trace::wake(state.seq.wrapping_add(1), deadline, || {
-                self.timing.next_vblank(deadline)
-            });
-            state
-                .trace
-                .push(Event::Number("kms-repaint-deadline", deadline));
-        }
-
-        Ok(())
-    }
-
     pub(super) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
         let mut batch = [evdev::InputEvent::default(); 32];
         // opt-switch: owner=lead since=2026-12-17
@@ -364,14 +275,6 @@ impl Session<'_> {
 }
 
 mod vt;
-
-fn complete_kms_staging(state: &mut State, frame_follows: bool) {
-    if let Some(gpu) = &mut state.render.gpu
-        && let Err(error) = gpu.core.staging_completed(&state.dma_poll, frame_follows)
-    {
-        stilra_log::warn!("kms", "gpu staging idle timer: {error}");
-    }
-}
 
 #[inline]
 fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {

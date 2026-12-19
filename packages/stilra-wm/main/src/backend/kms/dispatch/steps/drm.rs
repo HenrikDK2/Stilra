@@ -1,0 +1,109 @@
+use crate::backend::kms::{FlipMode, Session, frame_trace, plan::Result, timing};
+use crate::{state::State, trace::Event};
+use stilra_sys_display::drm::FlipEvent;
+
+impl Session<'_> {
+    pub(in crate::backend::kms::dispatch) fn drm_events(
+        &mut self,
+        state: &mut State,
+    ) -> Result<()> {
+        for event in self.plan.card.read_events(&mut [0; 4096])? {
+            let event = event?;
+
+            if self.vblank.complete(&event) {
+                self.timing.observe_callback(timing::timestamp(&event));
+                timing::complete_callback_vblank(state, &event);
+            } else if self.pending == Some(event.user_data) {
+                self.flip_completed(&event, state);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn flip_completed(&mut self, event: &FlipEvent, state: &mut State) {
+        // A flip event we queued retires buffers and paces the next frame: it is work, so the
+        // wakeup `no_work` count (dispatches that reported none) must not include it.
+        stilra_sys::event::note_work();
+        timing::note_flip_event(event);
+        self.pending = None;
+        state.finish_dma_release();
+
+        // The fence signals before the flip it gates, so its time is known here.
+        if let Some(signalled) = state.gpu_signalled(&state.dma_poll.clone()) {
+            self.timing
+                .gpu_done_after(signalled, state.gpu_client_wait());
+        }
+
+        let cursor_only = self.cursor_flip.take() == Some(event.user_data);
+
+        if event.page_flip {
+            self.first_presented = true;
+            self.displayed = state.presented.clone();
+
+            // A cursor-plane commit queued nothing for the scanout to retire.
+            if !cursor_only {
+                self.scanout_flipped(state);
+            }
+        }
+
+        let asynchronous = event.page_flip && self.flip_mode == FlipMode::Async;
+
+        let refresh = if self.enabled {
+            0
+        } else {
+            self.plan.refresh_mhz()
+        };
+
+        if event.page_flip {
+            self.timing.flip_landed(timing::timestamp(event));
+        }
+
+        if asynchronous {
+            self.timing.clear_anchor();
+        } else {
+            self.timing.observe(timing::timestamp(event), self.enabled);
+        }
+        timing::complete(state, event, refresh, asynchronous);
+        complete_kms_staging(
+            state,
+            !state.dirty.is_empty() || self.due || self.deadline.is_some(),
+        );
+    }
+
+    /// The repaint timer fired. The wakeup counter counts every fire of the timer fd; the
+    /// `frame-repaint-wake` span exists only when a deadline was still armed. A fire whose
+    /// deadline was cancelled or reset meanwhile (`cancel_repaint`, a session reset) counts as
+    /// a wakeup with no span and no work, so wakeups >= spans by exactly those stale fires.
+    pub(in crate::backend::kms::dispatch) fn repaint_wake(
+        &mut self,
+        state: &mut State,
+    ) -> Result<()> {
+        self.timer.consume()?;
+
+        if let Some(deadline) = self.deadline.take() {
+            self.due = true;
+            // This wake starts the frame's composition: the flip event paced it,
+            // the deadline lets later commits and pointer motion into the frame.
+            stilra_sys::event::note_work();
+            self.timing.wake(deadline);
+            self.timing.woke(stilra_sys::time::monotonic_ns());
+            frame_trace::wake(state.seq.wrapping_add(1), deadline, || {
+                self.timing.next_vblank(deadline)
+            });
+            state
+                .trace
+                .push(Event::Number("kms-repaint-deadline", deadline));
+        }
+
+        Ok(())
+    }
+}
+
+pub(super) fn complete_kms_staging(state: &mut State, frame_follows: bool) {
+    if let Some(gpu) = &mut state.render.gpu
+        && let Err(error) = gpu.core.staging_completed(&state.dma_poll, frame_follows)
+    {
+        stilra_log::warn!("kms", "gpu staging idle timer: {error}");
+    }
+}

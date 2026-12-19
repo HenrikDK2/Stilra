@@ -1,0 +1,105 @@
+use super::{ROLLUP_EVERY, Track};
+use crate::profile::resources::{Row, Source, drm, procfs};
+use std::fs;
+
+pub(super) fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) -> Row {
+    let mut row = track.last.unwrap_or(Row {
+        mono_ns: now,
+        pid: track.pid,
+        source: track.source,
+        heavy: false,
+        tick_cpu_ns: 0,
+        stat: track.stat,
+        voluntary: 0,
+        involuntary: 0,
+        rss: 0,
+        pss: 0,
+        pss_anon: 0,
+        pss_file: 0,
+        pss_shmem: 0,
+        drm: drm::Sample::default(),
+    });
+    row.mono_ns = now;
+    row.source = track.source;
+    row.stat = track.stat;
+    row.heavy = heavy;
+
+    // Per-thread status reads dominate a tick's cost: 1 Hz only; light ticks reuse the last row.
+    if heavy {
+        {
+            track.tids.clear();
+
+            if let Ok(entries) = fs::read_dir(format!("/proc/{}/task", track.pid)) {
+                track.tids.extend(
+                    entries
+                        .flatten()
+                        .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok()),
+                );
+            }
+        }
+
+        let (mut voluntary, mut involuntary) = (0, 0);
+        let mut buffer = [0; 2048];
+        let mut storage = [0; 96];
+
+        for tid in &track.tids {
+            let path = procfs::path(
+                &mut storage,
+                format_args!("/proc/{}/task/{tid}/status", track.pid),
+            );
+            let bytes = procfs::read(path, &mut buffer);
+            let (v, i) = procfs::switches(bytes);
+            voluntary += v;
+            involuntary += i;
+        }
+
+        row.voluntary = voluntary;
+        row.involuntary = involuntary;
+    }
+
+    if heavy {
+        heavy_fields(track, &mut row, heavy_n);
+    }
+
+    track.last = Some(row);
+
+    row
+}
+
+fn heavy_fields(track: &mut Track, row: &mut Row, heavy_n: u64) {
+    let mut buffer = [0; 2048];
+    let mut storage = [0; 96];
+
+    // smaps_rollup walks every VMA: ~2.2 ms for the vulkan wm (25 threads, driver mappings) vs
+    // 0.05-0.4 ms elsewhere, and 80% of a heavy tick. Take it every `ROLLUP_EVERY` heavy ticks and
+    // keep the last PSS split in between; RSS stays fresh from `statm`.
+    let rollup_due = heavy_n % ROLLUP_EVERY == 1 || row.pss == 0;
+
+    if matches!(track.source, Source::Client) || !rollup_due {
+        // Clients: RSS from `statm` (cheap); the PSS breakdown stays with our own processes.
+        let statm = procfs::read(
+            procfs::path(&mut storage, format_args!("/proc/{}/statm", track.pid)),
+            &mut buffer,
+        );
+        row.rss = procfs::statm_rss_kib(statm);
+    } else {
+        let rollup = procfs::rollup(procfs::read(
+            procfs::path(
+                &mut storage,
+                format_args!("/proc/{}/smaps_rollup", track.pid),
+            ),
+            &mut buffer,
+        ));
+        row.rss = rollup.rss;
+        row.pss = rollup.pss;
+        row.pss_anon = rollup.anon;
+        row.pss_file = rollup.file;
+        row.pss_shmem = rollup.shmem;
+    }
+
+    track.drm_heavy = track.drm_heavy.wrapping_add(1);
+    track
+        .drm_fds
+        .refresh_if_due(track.pid, row.mono_ns, track.drm_heavy);
+    row.drm = drm::read(track.pid, &track.drm_fds, row.mono_ns);
+}
