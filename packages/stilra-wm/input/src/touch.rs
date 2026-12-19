@@ -205,7 +205,7 @@ mod tests {
     #[test]
     fn duplicate_touch_down_does_not_insert_stuck_contact() {
         let display: Display<()> = Display::new().unwrap();
-        let handle = display.handle();
+        let mut handle = display.handle();
         let (server, _client_sock) = UnixStream::pair().unwrap();
         let client = handle.insert_client(server, Arc::new(DummyClient)).unwrap();
         let surface = client
