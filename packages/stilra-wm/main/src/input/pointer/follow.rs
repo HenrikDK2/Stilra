@@ -3,7 +3,23 @@
 //! ran for `wl_pointer.enter`; this module only decides what to do with it.
 
 use crate::state::{State, Surface};
+use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
+
+/// Poll token of the hover-focus dwell timer.
+pub(crate) const FOCUS_DWELL_TOKEN: u64 = (1 << 57) + 21;
+
+/// Hover dwell before focus-follows-mouse switches windows (~28 ms).
+/// Flushed immediately before any button press, scroll, or key press.
+const FOCUS_DWELL_NS: u64 = 28_000_000;
+
+#[derive(Default)]
+pub(super) struct HoverFocusDebounce {
+    pending: Option<u32>,
+    deadline_ns: u64,
+    timer: Option<Timer>,
+    armed: bool,
+}
 
 impl Surface {
     /// Window id when this surface is a toplevel a hover may focus. Popups,
@@ -17,22 +33,104 @@ impl Surface {
 
 impl State {
     /// Called on every real motion event with the window under the pointer.
-    /// The common case, pointer inside the focused window, costs one compare.
+    /// Coalesces rapid sweeps across windows behind a ~28 ms dwell timer so
+    /// fast sweeps do not trigger focus storms or break cursor-plane-only flips.
     pub(super) fn focus_hovered(&mut self, hovered: Option<u32>) {
+        if !self.seat.pointer_focus.follows_mouse || self.focus_locked() {
+            self.motion_out.hover_focus.pending = None;
+            return;
+        }
+
         let Some(id) = hovered else {
+            self.motion_out.hover_focus.pending = None;
             return;
         };
 
-        if !self.seat.pointer_focus.follows_mouse || self.model.current() == Some(id) {
+        if self.model.current() == Some(id) {
+            self.motion_out.hover_focus.pending = None;
             return;
         }
 
-        if self.focus_locked() {
+        // PERF: debounce hover-focus switches (~28 ms dwell) with lazy timer
+        // re-arming so rapid mouse sweeps between windows avoid focus storms,
+        // `arrange_windows()` churn, and `scene-dirty` cursor-plane refusals.
+        let deadline = monotonic_ns().saturating_add(FOCUS_DWELL_NS);
+        let debounce = &mut self.motion_out.hover_focus;
+        debounce.pending = Some(id);
+        debounce.deadline_ns = deadline;
+
+        if !debounce.armed {
+            if debounce.timer.is_none() {
+                debounce.timer = Timer::registered(&self.dma_poll, FOCUS_DWELL_TOKEN).ok();
+            }
+
+            if let Some(timer) = &debounce.timer {
+                if timer.set_at(deadline.max(1)).is_ok() {
+                    debounce.armed = true;
+                } else {
+                    self.flush_hover_focus();
+                }
+            } else {
+                self.flush_hover_focus();
+            }
+        }
+    }
+
+    /// The hover-focus dwell timer fired.
+    pub(crate) fn hover_focus_timer_fired(&mut self) {
+        if let Some(timer) = &mut self.motion_out.hover_focus.timer {
+            let _ = timer.consume();
+        }
+        self.motion_out.hover_focus.armed = false;
+
+        let Some(id) = self.motion_out.hover_focus.pending else {
+            return;
+        };
+
+        let now = monotonic_ns();
+        let deadline = self.motion_out.hover_focus.deadline_ns;
+        if now < deadline
+            && let Some(timer) = &self.motion_out.hover_focus.timer
+            && timer.set_at(deadline.max(1)).is_ok()
+        {
+            self.motion_out.hover_focus.armed = true;
             return;
         }
 
+        stilra_sys::event::note_work();
+        self.motion_out.hover_focus.pending = None;
+        self.apply_hover_focus(id);
+    }
+
+    /// Immediately applies any pending debounced hover-focus target.
+    /// Must be called before any pointer button press, scroll, or key press so
+    /// clicks and typing never misroute to the previously focused window.
+    pub(crate) fn flush_hover_focus(&mut self) {
+        let Some(id) = self.motion_out.hover_focus.pending.take() else {
+            return;
+        };
+
+        self.apply_hover_focus(id);
+    }
+
+    fn apply_hover_focus(&mut self, id: u32) {
+        if !self.seat.pointer_focus.follows_mouse
+            || self.focus_locked()
+            || self.model.current() == Some(id)
+        {
+            return;
+        }
+
+        if !self.surfaces.iter().any(|s| s.id == id && s.mapped) {
+            return;
+        }
+
+        let old = self.model.current();
         self.pointer_focus(id);
-        self.arrange();
+        // PERF: use lightweight focus-only update when window geometry did not change.
+        if !self.arrange_focus_only(old, id) {
+            self.arrange();
+        }
     }
 
     /// Moves keyboard focus to the output under the pointer once it crossed
@@ -73,5 +171,42 @@ impl State {
 
             exclusive_layer || popup_grab
         })
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    #[stilra_unit::test]
+    fn hover_focus_debounces_sweeps_and_flushes_immediately_on_input() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let a = state.surfaces[0].id;
+        let b = state.surfaces[1].id;
+        state.surfaces[0].mapped = true;
+        state.surfaces[1].mapped = true;
+        state.model.insert_with_geometry(a, None, None);
+        state.model.insert_with_geometry(b, None, None);
+        state.model.focus(a);
+        state.arrange();
+        state.dirty.clear();
+        state.seat.pointer_focus.follows_mouse = true;
+
+        // Rapid sweep onto B and back to A before dwell expires leaves focus on A
+        // and does not dirty the scene (cursor-plane-only remains eligible).
+        state.focus_hovered(Some(b));
+        assert_eq!(state.model.current(), Some(a));
+        assert_eq!(state.motion_out.hover_focus.pending, Some(b));
+        assert!(state.dirty.is_empty());
+
+        state.focus_hovered(Some(a));
+        assert_eq!(state.model.current(), Some(a));
+        assert_eq!(state.motion_out.hover_focus.pending, None);
+        assert!(state.dirty.is_empty());
+
+        // Hovering B and immediately flushing (as on click/key/scroll) switches focus to B.
+        state.focus_hovered(Some(b));
+        assert_eq!(state.model.current(), Some(a));
+        state.flush_hover_focus();
+        assert_eq!(state.model.current(), Some(b));
+        assert_eq!(state.motion_out.hover_focus.pending, None);
     }
 }

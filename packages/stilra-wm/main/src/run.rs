@@ -183,6 +183,11 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     'events: while !s.exit {
         latency.tick();
         let repaint_wait = kms.as_ref().and_then(|session| session.profile_wait(&s));
+        // PERF: park `profile-resources` when the compositor blocks idle with no
+        // pending damage or animations, and wake it as soon as an event arrives.
+        if s.dirty.is_empty() && !s.any_animation_active() {
+            profile::Control::set_idle(true);
+        }
         let count = backend::wait_batch(
             &headless,
             devices.as_ref(),
@@ -190,9 +195,13 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
             &poll,
             &mut batch,
         )?;
+        profile::Control::set_idle(false);
         drop(repaint_wait);
 
         let serial = s.serial;
+        let seq = s.seq;
+        s.motion_out.clear_coalesced_in_place();
+        let mut evdev_only = count > 0;
         let (mut last_token, mut x_sync) = (0, false);
 
         for &token in &batch[..count] {
@@ -203,57 +212,99 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
             let wake_began = stilra_sys::event::handler_start();
 
             match token {
-                profile::TOKEN => profile
-                    .as_mut()
-                    .unwrap()
-                    .dispatch(&mut s, config_path.as_deref())?,
-                ctl::TOKEN if control.is_some() => control.as_ref().unwrap().serve(|line| {
-                    let kms = Parts::new(devices.as_ref(), &mut kms, &poll, watchdog.as_ref());
-                    let mut target =
-                        ctl::Live::new(&mut s, &mut kms_options, kms, config_path.as_deref());
-                    ctl::run(&mut target, line).map_err(|refusal| refusal.0)
-                })?,
-                backend::kms::hdr_auto::TOKEN => hdr.fired()?,
-                profile::BISECT_TIMER => profile.as_mut().unwrap().expire_bisect(&mut s)?,
-                token if wake::owned(token) => wake::serve(&mut s, token, &poll, options.refresh)?,
-                autostart::TOKEN => starts.fired(&mut s, name)?,
+                profile::TOKEN => {
+                    evdev_only = false;
+                    profile
+                        .as_mut()
+                        .unwrap()
+                        .dispatch(&mut s, config_path.as_deref())?;
+                }
+                ctl::TOKEN if control.is_some() => {
+                    evdev_only = false;
+                    control.as_ref().unwrap().serve(|line| {
+                        let kms = Parts::new(devices.as_ref(), &mut kms, &poll, watchdog.as_ref());
+                        let mut target =
+                            ctl::Live::new(&mut s, &mut kms_options, kms, config_path.as_deref());
+                        ctl::run(&mut target, line).map_err(|refusal| refusal.0)
+                    })?;
+                }
+                backend::kms::hdr_auto::TOKEN => {
+                    evdev_only = false;
+                    hdr.fired()?;
+                }
+                profile::BISECT_TIMER => {
+                    evdev_only = false;
+                    profile.as_mut().unwrap().expire_bisect(&mut s)?;
+                }
+                token if wake::owned(token) => {
+                    evdev_only = false;
+                    wake::serve(&mut s, token, &poll, options.refresh)?;
+                }
+                autostart::TOKEN => {
+                    evdev_only = false;
+                    starts.fired(&mut s, name)?;
+                }
                 session::idle::screensaver::TOKEN => {
+                    evdev_only = false;
                     session::idle::screensaver::dispatch(&mut screensaver, &mut s, &poll)
                 }
-                spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
+                spawn::PORTAL_TOKEN => {
+                    evdev_only = false;
+                    s.programs.portal_fired(&mut handle);
+                }
                 9 => break 'events,
-                8 => reload.as_mut().unwrap().saved(s.seat.binding())?,
-                config::RELOAD_TOKEN => config::apply_saved(
-                    reload.as_mut().unwrap(),
-                    &mut s,
-                    &commands,
-                    &mut starts,
-                    xserver.as_mut(),
-                    (
-                        Parts::new(devices.as_ref(), &mut kms, &poll, watchdog.as_ref()),
-                        &mut kms_options,
-                    ),
-                )?,
+                8 => {
+                    evdev_only = false;
+                    reload.as_mut().unwrap().saved(s.seat.binding())?;
+                }
+                config::RELOAD_TOKEN => {
+                    evdev_only = false;
+                    config::apply_saved(
+                        reload.as_mut().unwrap(),
+                        &mut s,
+                        &commands,
+                        &mut starts,
+                        xserver.as_mut(),
+                        (
+                            Parts::new(devices.as_ref(), &mut kms, &poll, watchdog.as_ref()),
+                            &mut kms_options,
+                        ),
+                    )?;
+                }
                 handlers::security_context::BASE..xwayland::LISTENER => {
-                    s.security_ready(token, &mut handle)?
+                    evdev_only = false;
+                    s.security_ready(token, &mut handle)?;
                 }
                 xwayland::WIRE | xwayland::TRANSFER.. => {
+                    evdev_only = false;
                     if let Some(x) = &mut xserver {
                         x.update(&mut s, &poll, token)?;
                         x_sync = false;
                     }
                 }
                 xwayland::LISTENER => {
-                    session::xwayland_listener(xserver.as_mut().unwrap(), &poll, &s, &mut handle)?
+                    evdev_only = false;
+                    session::xwayland_listener(xserver.as_mut().unwrap(), &poll, &s, &mut handle)?;
                 }
-                xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
-                5 => headless.tick(&mut s, refresh)?,
-                1 => socket::accept_clients(socket.as_ref().unwrap(), &s, &mut handle)?,
+                xwayland::READY => {
+                    evdev_only = false;
+                    xserver.as_mut().unwrap().ready(&mut s, &poll)?;
+                }
+                5 => {
+                    evdev_only = false;
+                    headless.tick(&mut s, refresh)?;
+                }
+                1 => {
+                    evdev_only = false;
+                    socket::accept_clients(socket.as_ref().unwrap(), &s, &mut handle)?;
+                }
                 2 => {
+                    evdev_only = false;
                     s.dispatch_clients(&mut d)?;
                     s.update_dnd(0);
                 }
                 3 => {
+                    evdev_only = false;
                     if session::signal(
                         &mut s,
                         &poll,
@@ -266,6 +317,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
                     }
                 }
                 backend::kms::devices::TOKEN if devices.is_some() => {
+                    evdev_only = false;
                     backend::kms::devices::dispatch(
                         devices.as_ref().unwrap(),
                         &mut kms,
@@ -273,12 +325,25 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
                         &poll,
                         watchdog.as_ref().unwrap(),
                         &mut s,
-                    )?
+                    )?;
                 }
-                token if input_devices::source::owns(token) => s.read_fake_input(token)?,
-                token if kms.is_some() => kms.as_mut().unwrap().dispatch(token, &mut s)?,
-                _ if devices.is_some() => {}
-                token => headless.fake_event(token, &poll, &mut s)?,
+                token if input_devices::source::owns(token) => {
+                    evdev_only = false;
+                    s.read_fake_input(token)?;
+                }
+                token if kms.is_some() => {
+                    if token < (1 << 54) {
+                        evdev_only = false;
+                    }
+                    kms.as_mut().unwrap().dispatch(token, &mut s)?;
+                }
+                _ if devices.is_some() => {
+                    evdev_only = false;
+                }
+                token => {
+                    evdev_only = false;
+                    headless.fake_event(token, &poll, &mut s)?;
+                }
             }
 
             drop(handler);
@@ -312,7 +377,9 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         startup.take_if(|_| kms.as_ref().is_some_and(|active| active.presented()));
         s.flush_capture();
         headless.finish_dump(&mut s)?;
-        s.flush_client_events(&mut d)?;
+        if s.needs_client_flush(serial, seq, evdev_only) {
+            s.flush_client_events(&mut d)?;
+        }
         s.settle_shm();
         s.settle_fence_timer();
     }

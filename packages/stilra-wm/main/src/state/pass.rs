@@ -29,6 +29,7 @@ impl State {
             });
         }
 
+        self.flush_due_motion();
         self.flush_configures();
         #[cfg(feature = "testing")]
         crate::handlers::test_control::flush(self);
@@ -73,6 +74,28 @@ impl State {
         Ok(())
     }
 
+    /// Whether the end-of-turn `display.flush_clients()` can be skipped because
+    /// the turn only updated coalesced pointer motion in place and queued no
+    /// Wayland client events.
+    pub(crate) fn needs_client_flush(
+        &mut self,
+        previous_serial: u32,
+        previous_seq: u64,
+        evdev_only: bool,
+    ) -> bool {
+        let coalesced = self.motion_out.take_coalesced_in_place();
+        // PERF: skip `display.flush_clients()` on pure coalesced-in-place evdev
+        // turns where no client events were queued.
+        !(evdev_only
+            && coalesced
+            && self.serial == previous_serial
+            && self.seq == previous_seq
+            && !self.pointer_frame_queued.get()
+            && self.dirty.is_empty()
+            && !self.panel.dirty
+            && !self.any_animation_active())
+    }
+
     pub(crate) fn flush_client_events(
         &mut self,
         display: &mut Display<Self>,
@@ -87,5 +110,30 @@ impl State {
     fn flush_wayland(display: &mut Display<Self>) -> std::io::Result<()> {
         let _flush = stilra_trace::profile::span!("wayland-flush");
         display.flush_clients()
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    #[stilra_unit::test]
+    fn needs_client_flush_skips_only_pure_coalesced_evdev_turns() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        state.dirty.clear();
+        state.panel.dirty = false;
+        let serial = state.serial;
+        let seq = state.seq;
+
+        // Non-coalesced turn always flushes.
+        assert!(state.needs_client_flush(serial, seq, true));
+
+        // Pure coalesced-in-place evdev turn skips flush.
+        state.motion_out.set_coalesced_in_place_for_test();
+        assert!(!state.needs_client_flush(serial, seq, true));
+
+        // If serial advanced (click/key/focus) or non-evdev token ran, must flush.
+        state.motion_out.set_coalesced_in_place_for_test();
+        assert!(state.needs_client_flush(serial.wrapping_sub(1), seq, true));
+        state.motion_out.set_coalesced_in_place_for_test();
+        assert!(state.needs_client_flush(serial, seq, false));
     }
 }

@@ -229,6 +229,7 @@ impl State {
         if let Some(old) = s.rect.take() {
             self.dirty.add(old);
         }
+        self.motion_out.invalidate_hit_cache();
         crate::profile::storage::backing(s, crate::profile::storage::Change::Detach);
         s.x.transient_minimized = false;
 

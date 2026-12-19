@@ -10,6 +10,10 @@ use stilra_dbus::{
 use stilra_sys::event::Poll;
 
 const NAME: &str = "org.freedesktop.ScreenSaver";
+const NAME_OWNER_CHANGED_RULE: &str = concat!(
+    "type='signal',sender='org.freedesktop.DBus',",
+    "interface='org.freedesktop.DBus',member='NameOwnerChanged',arg2=''",
+);
 pub(crate) const TOKEN: u64 = 1 << 58;
 
 pub(crate) fn dispatch(service: &mut Option<ScreenSaver>, state: &mut crate::State, poll: &Poll) {
@@ -80,20 +84,60 @@ impl Cookies {
     }
 }
 
+/// Tracks whether the `NameOwnerChanged` D-Bus match rule is active.
+#[derive(Default)]
+struct MatchState {
+    subscribed: bool,
+    owner_checks: HashMap<u32, String>,
+}
+
+impl MatchState {
+    /// Returns `true` when `AddMatch` must be sent before recording a new cookie.
+    fn needs_subscribe(&self) -> bool {
+        !self.subscribed
+    }
+
+    fn mark_subscribed(&mut self) {
+        self.subscribed = true;
+    }
+
+    fn record_owner_check(&mut self, serial: u32, sender: &str) {
+        self.owner_checks.insert(serial, sender.to_owned());
+    }
+
+    fn handle_owner_reply(&mut self, serial: u32, has_owner: bool, cookies: &mut Cookies) {
+        if let Some(sender) = self.owner_checks.remove(&serial)
+            && !has_owner
+        {
+            cookies.remove_owner(&sender);
+        }
+    }
+
+    /// Returns `true` when `RemoveMatch` should be sent because no cookies remain.
+    fn take_unsubscribe(&mut self, has_cookies: bool) -> bool {
+        if self.subscribed && !has_cookies {
+            self.subscribed = false;
+            self.owner_checks.clear();
+            true
+        } else {
+            false
+        }
+    }
+}
+
 pub(crate) struct ScreenSaver {
     bus: Connection,
     name: OwnedName,
     objects: ObjectServer,
     cookies: Rc<RefCell<Cookies>>,
+    match_state: MatchState,
 }
 
 impl ScreenSaver {
     pub(crate) fn open(poll: &Poll) -> io::Result<Self> {
         let mut bus = Connection::session()?;
-        bus.add_match(concat!(
-            "type='signal',sender='org.freedesktop.DBus',",
-            "interface='org.freedesktop.DBus',member='NameOwnerChanged',arg2=''",
-        ))?;
+        // PERF: do not subscribe to NameOwnerChanged at startup; idle sessions
+        // with no active inhibitors should receive 0 D-Bus peer-disconnect wakeups.
         let name = own_name(&mut bus, NAME, DO_NOT_QUEUE)?;
         let cookies = Rc::new(RefCell::new(Cookies::default()));
         let mut objects = ObjectServer::default();
@@ -109,6 +153,7 @@ impl ScreenSaver {
             name,
             objects,
             cookies,
+            match_state: MatchState::default(),
         })
     }
 
@@ -124,7 +169,35 @@ impl ScreenSaver {
                 return Err(io::Error::other("ScreenSaver bus name unavailable"));
             }
 
+            if message.kind == Kind::Return
+                && let Some(serial) = message.reply_serial
+                && let [Value::Bool(has_owner)] = message.body.as_slice()
+            {
+                self.match_state.handle_owner_reply(
+                    serial,
+                    *has_owner,
+                    &mut self.cookies.borrow_mut(),
+                );
+            }
+
             if message.kind == Kind::Call && self.name.owned() {
+                // PERF: subscribe to NameOwnerChanged *before* storing an inhibitor
+                // cookie and verify via NameHasOwner so no inhibitor can leak if the
+                // peer disconnects while AddMatch is in flight.
+                let subscribing_inhibit = message.member.as_deref() == Some("Inhibit")
+                    && self.match_state.needs_subscribe();
+                if subscribing_inhibit {
+                    self.bus.add_match(NAME_OWNER_CHANGED_RULE)?;
+                    self.match_state.mark_subscribed();
+                    if let Some(sender) = message.sender.as_deref() {
+                        let serial = self.bus.send(stilra_dbus::Message::bus(
+                            "NameHasOwner",
+                            vec![Value::String(sender.into())],
+                        ))?;
+                        self.match_state.record_owner_check(serial, sender);
+                    }
+                }
+
                 for reply in self.objects.dispatch(&message) {
                     self.bus.send(reply)?;
                 }
@@ -140,11 +213,17 @@ impl ScreenSaver {
             }
         }
 
+        let has_cookies = !self.cookies.borrow().owners.is_empty();
+        // PERF: remove the NameOwnerChanged match as soon as the last inhibitor clears.
+        if self.match_state.take_unsubscribe(has_cookies) {
+            self.bus.remove_match(NAME_OWNER_CHANGED_RULE)?;
+        }
+
         if writing != self.bus.wants_write() {
             poll.interest(self.bus.as_fd(), TOKEN, true, self.bus.wants_write())?;
         }
 
-        Ok(!self.cookies.borrow().owners.is_empty())
+        Ok(has_cookies)
     }
 }
 
@@ -241,5 +320,39 @@ mod tests {
             cookies.acquire(":1.extra").unwrap_err().name,
             "org.freedesktop.DBus.Error.LimitsExceeded"
         );
+    }
+
+    #[test]
+    fn match_state_subscribes_only_while_cookies_active_and_clears_vanished_owner() {
+        let mut state = MatchState::default();
+        let mut cookies = Cookies::default();
+
+        // Idle start: not subscribed, no unsubscribe needed.
+        assert!(state.needs_subscribe());
+        assert!(!state.take_unsubscribe(false));
+
+        // First inhibit subscribes before storing cookie and tracks NameHasOwner.
+        state.mark_subscribed();
+        state.record_owner_check(42, ":1.55");
+        let cookie = cookies.acquire(":1.55").ok().unwrap();
+        assert!(!state.needs_subscribe());
+        assert!(!state.take_unsubscribe(!cookies.owners.is_empty()));
+
+        // If the peer vanished before AddMatch took effect, NameHasOwner=false clears it.
+        state.handle_owner_reply(42, false, &mut cookies);
+        assert!(cookies.owners.is_empty());
+        assert!(state.take_unsubscribe(!cookies.owners.is_empty()));
+        assert!(state.needs_subscribe());
+
+        // Normal acquire + release unsubscribes on the last cookie.
+        state.mark_subscribed();
+        let c1 = cookies.acquire(":1.60").ok().unwrap();
+        let c2 = cookies.acquire(":1.60").ok().unwrap();
+        assert!(cookies.release(c1, Some(":1.60")).is_ok());
+        assert!(!state.take_unsubscribe(!cookies.owners.is_empty()));
+        assert!(cookies.release(c2, Some(":1.60")).is_ok());
+        assert!(state.take_unsubscribe(!cookies.owners.is_empty()));
+        assert!(state.needs_subscribe());
+        let _ = cookie;
     }
 }

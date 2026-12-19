@@ -87,3 +87,47 @@ fn kms_flip_completion_arms_staging_idle_and_reclaims_oversized_upload() {
     assert!(!gpu.core.canvas.has_transient_uploads());
     assert_eq!(gpu.core.canvas.memory().upload_ring, 512 * 1024);
 }
+
+#[stilra_unit::test]
+fn rel_accumulator_combines_xy_and_classifies_routed_pointer_events() {
+    use super::{RelAccumulator, is_routed_pointer_event};
+    use stilra_sys_display::evdev::InputEvent;
+
+    let mut acc = RelAccumulator::default();
+    assert!(acc.take().is_none());
+
+    acc.add_x(3.0, Some(100));
+    acc.add_y(-5.0, Some(101));
+    acc.add_x(2.0, None);
+    assert_eq!(acc.take(), Some(((5.0, -5.0), Some(101))));
+    assert!(acc.take().is_none());
+
+    let rel_x = InputEvent {
+        kind: 2,
+        code: 0,
+        value: 4,
+        ..Default::default()
+    };
+    let syn = InputEvent {
+        kind: 0,
+        code: 0,
+        value: 0,
+        ..Default::default()
+    };
+    let btn_left = InputEvent {
+        kind: 1,
+        code: 272,
+        value: 1,
+        ..Default::default()
+    };
+    let key_a = InputEvent {
+        kind: 1,
+        code: 30,
+        value: 1,
+        ..Default::default()
+    };
+    assert!(is_routed_pointer_event(&rel_x));
+    assert!(is_routed_pointer_event(&syn));
+    assert!(is_routed_pointer_event(&btn_left));
+    assert!(!is_routed_pointer_event(&key_a));
+}

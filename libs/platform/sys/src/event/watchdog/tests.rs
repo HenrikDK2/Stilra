@@ -131,3 +131,34 @@ fn turns_never_arm_the_process_timer() {
     watchdog.restart();
     assert!(!itimer_real_armed());
 }
+
+#[test]
+fn idle_watchdog_has_zero_wakeups_and_wakes_on_stall() {
+    let (watchdog, killed) = watched(crate::time::monotonic_ns);
+
+    // Wait briefly until the watchdog thread enters its idle park.
+    let deadline = Instant::now() + Duration::from_millis(200);
+    while !watchdog.shared.parked.load(Acquire) {
+        assert!(
+            Instant::now() < deadline,
+            "watchdog never parked while idle"
+        );
+        std::thread::yield_now();
+    }
+
+    let wakeups_before = watchdog.shared.wakeups.load(Relaxed);
+    // Stay idle across multiple timeout intervals: 0 wakeups should occur.
+    std::thread::sleep(TIMEOUT * 3);
+    assert_eq!(
+        watchdog.shared.wakeups.load(Relaxed),
+        wakeups_before,
+        "idle watchdog must not wake periodically"
+    );
+    assert!(killed.try_recv().is_err());
+
+    // Starting a dispatch unparks the watchdog and a real stall still triggers promptly.
+    let started = Instant::now();
+    watchdog.restart();
+    killed.recv_timeout(TIMEOUT * 3 / 2 + SLACK).unwrap();
+    assert!(started.elapsed() >= TIMEOUT);
+}

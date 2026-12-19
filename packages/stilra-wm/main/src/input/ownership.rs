@@ -41,6 +41,7 @@ impl State {
         state: ButtonState,
         timestamp: Option<u64>,
     ) {
+        self.flush_hover_focus();
         self.source_button((time, button, state), Source::Backend, timestamp);
     }
 
@@ -51,6 +52,7 @@ impl State {
         profile: (wm_core::trace::InputId, Option<u64>),
         num_lock: Option<bool>,
     ) {
+        self.flush_hover_focus();
         let (time, key, down) = event;
         let lane = match &owner {
             Source::Keyboard(device) if self.ime_forwarding(&device.id()) => KeyLane::Forwarded,

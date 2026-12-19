@@ -58,6 +58,8 @@ impl State {
             return;
         }
 
+        self.invalidate_hit_cache();
+
         let locked = self.session_lock.locked();
 
         for _ in 0..self.surfaces.len() {
