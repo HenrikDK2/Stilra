@@ -9,9 +9,11 @@
 //! changes again; with 64 bits that is one in 2^64 per row and commit, and it can only
 //! affect the client's own window.
 
+mod hash;
 mod history;
 use super::Rect;
 use crate::state::Surface;
+pub(crate) use hash::{hash, hash_pair};
 pub(crate) use history::{PendingRows, RowHistory};
 use stilra_sys::memory::Mapping;
 
@@ -27,6 +29,7 @@ pub(super) struct Request {
     pub(super) source: usize,
     pub(super) previous: Vec<u64>,
     pub(super) epoch: u32,
+    pub(super) allow_abort: bool,
 }
 
 /// Outcome of diffing one commit against the surface's row table.
@@ -50,8 +53,11 @@ impl Surface {
     }
 }
 
-/// Rows hashed per incremental comparison batch when a known baseline exists.
+/// Rows hashed per incremental comparison batch when early-exit is enabled.
+/// Multiple of 4 so VAES `interleave` processes complete 4-row groups.
 const BATCH_ROWS: usize = 64;
+/// Matches `stilra_sys_pixels::row_hash` wide interleaving threshold.
+const INTERLEAVE_MIN_BYTES: usize = 16 * 1024 * 1024;
 
 /// Hashes the `rect.h` rows of `width` bytes at `source` (pitch `stride`) and compares
 /// them with `previous` (one hash per row of `rect`, or any other length when unknown).
@@ -65,11 +71,38 @@ pub(crate) fn diff(
     previous: &[u64],
     epoch: u32,
 ) -> Option<RowDiff> {
-    diff_counted(map, source, stride, rect, previous, epoch).0
+    diff_with_abort(map, source, stride, rect, previous, epoch, true)
 }
 
-fn hash_batch(image: &[u8], stride: usize, width: usize, batch_rows: usize, hashes: &mut Vec<u64>) {
-    if stilra_sys_pixels::row_hash::append(image, stride, width, hashes) {
+/// Like [`diff`], but only aborts early when `allow_abort` is true so callers keeping
+/// their baseline across a single dense frame (`score > 1`) retain complete hashes.
+pub(crate) fn diff_with_abort(
+    map: &Mapping,
+    source: usize,
+    stride: usize,
+    rect: Rect,
+    previous: &[u64],
+    epoch: u32,
+    allow_abort: bool,
+) -> Option<RowDiff> {
+    diff_counted(map, source, stride, rect, previous, epoch, allow_abort).0
+}
+
+fn hash_batch(
+    image: &[u8],
+    stride: usize,
+    width: usize,
+    batch_rows: usize,
+    hashes: &mut Vec<u64>,
+    prefer_interleave: bool,
+) {
+    if stilra_sys_pixels::row_hash::append_wide_batch(
+        image,
+        stride,
+        width,
+        hashes,
+        prefer_interleave,
+    ) {
         return;
     }
 
@@ -95,15 +128,18 @@ fn diff_counted(
     rect: Rect,
     previous: &[u64],
     epoch: u32,
+    allow_abort: bool,
 ) -> (Option<RowDiff>, usize) {
     let (width, rows) = (rect.w as usize * 4, rect.h as usize);
     let mut sample = crate::profile::pixels::Rows::begin(map, width, stride, rows, 1);
     let mut hashes = Vec::with_capacity(rows);
     let known = previous.len() == rows;
-    // Only abort early when enough rows have real hashes to exceed rows / 2.
-    // Unknown baselines still hash in full so reseeding captures every row.
-    let can_abort = known && previous.iter().filter(|&&h| h != UNKNOWN).count() * 2 > rows;
+    // Only abort early when caller allows discarding the baseline and enough rows
+    // have real hashes to exceed rows / 2 (unknown baselines always hash in full).
+    let can_abort =
+        allow_abort && known && previous.iter().filter(|&&h| h != UNKNOWN).count() * 2 > rows;
     let step = if can_abort { BATCH_ROWS } else { rows.max(1) };
+    let prefer_interleave = width.saturating_mul(rows) >= INTERLEAVE_MIN_BYTES;
 
     let mut bands = Vec::new();
     let mut open: Option<(usize, usize)> = None;
@@ -124,6 +160,7 @@ fn diff_counted(
                 width,
                 batch_rows,
                 &mut hashes,
+                prefer_interleave,
             );
 
             for row in start..end {
@@ -158,7 +195,9 @@ fn diff_counted(
         return (None, hashed_rows);
     }
 
-    if let Some(sample) = &mut sample
+    // Leave `sample.changed` unset (0 = unknown) on abort instead of reporting a truncated count.
+    if !aborted
+        && let Some(sample) = &mut sample
         && known
     {
         sample.changed(count);
@@ -196,81 +235,6 @@ fn band(rect: Rect, start: usize, end: usize) -> Rect {
         rect.w,
         (end - start + 1) as i32,
     )
-}
-
-const PRIME_1: u64 = 0x9E37_79B1_85EB_CA87;
-const PRIME_2: u64 = 0xC2B2_AE3D_27D4_EB4F;
-const PRIME_3: u64 = 0x1656_67B1_9E37_79F9;
-
-/// 64-bit hash of one row, four independent lanes of 8 bytes per step (the XXH64 round),
-/// so the multiplies overlap and the pass runs at memory speed. Never `UNKNOWN`.
-pub(crate) fn hash(row: &[u8]) -> u64 {
-    let mut lanes = LANES;
-    let (blocks, _) = row.as_chunks::<32>();
-
-    for block in blocks {
-        absorb(&mut lanes, block);
-    }
-
-    finish(lanes, row)
-}
-
-/// [`hash`] of two rows of one length at once: twice the independent multiply chains
-/// keep the core busy while the next lines load (about 25% faster from memory).
-pub(crate) fn hash_pair(first: &[u8], second: &[u8]) -> (u64, u64) {
-    let (mut one, mut two) = (LANES, LANES);
-    let (blocks_one, _) = first.as_chunks::<32>();
-    let (blocks_two, _) = second.as_chunks::<32>();
-
-    for (a, b) in blocks_one.iter().zip(blocks_two) {
-        absorb(&mut one, a);
-        absorb(&mut two, b);
-    }
-
-    (finish(one, first), finish(two, second))
-}
-
-const LANES: [u64; 4] = [
-    PRIME_1.wrapping_add(PRIME_2),
-    PRIME_2,
-    0,
-    PRIME_1.wrapping_neg(),
-];
-
-#[inline(always)]
-fn absorb(lanes: &mut [u64; 4], block: &[u8; 32]) {
-    let (words, _) = block.as_chunks::<8>();
-
-    for (lane, word) in lanes.iter_mut().zip(words) {
-        *lane = lane
-            .wrapping_add(u64::from_le_bytes(*word).wrapping_mul(PRIME_2))
-            .rotate_left(31)
-            .wrapping_mul(PRIME_1);
-    }
-}
-
-fn finish(lanes: [u64; 4], row: &[u8]) -> u64 {
-    let (_, tail) = row.as_chunks::<32>();
-    let mut hash = lanes[0]
-        .rotate_left(1)
-        .wrapping_add(lanes[1].rotate_left(7))
-        .wrapping_add(lanes[2].rotate_left(12))
-        .wrapping_add(lanes[3].rotate_left(18))
-        .wrapping_add(row.len() as u64);
-
-    for byte in tail {
-        hash = (hash ^ u64::from(*byte).wrapping_mul(PRIME_3))
-            .rotate_left(11)
-            .wrapping_mul(PRIME_1);
-    }
-
-    hash ^= hash >> 33;
-    hash = hash.wrapping_mul(PRIME_2);
-    hash ^= hash >> 29;
-    hash = hash.wrapping_mul(PRIME_3);
-    hash ^= hash >> 32;
-
-    hash.max(1)
 }
 
 #[cfg(feature = "unit-tests")]

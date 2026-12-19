@@ -127,6 +127,7 @@ fn background_diff_job_recovers_before_hashing() {
             source: 0,
             previous: expected.clone(),
             epoch: 7,
+            allow_abort: false,
         }),
     });
     assert!(stilra_sys::event::wait_readable(worker.as_fd(), Duration::from_secs(5)).unwrap());

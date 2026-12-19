@@ -78,7 +78,7 @@ fn an_unsealed_pool_is_refused_and_its_seals_stay_untouched() {
 #[test]
 fn unsealed_write_sealed_and_non_page_aligned_pools_fail_before_ioctl() {
     use std::os::unix::fs::FileExt;
-    use stilra_sys::syscall::{F_ADD_SEALS, F_SEAL_SHRINK, F_SEAL_WRITE};
+    use stilra_sys::syscall::{F_ADD_SEALS, F_SEAL_FUTURE_WRITE, F_SEAL_SHRINK, F_SEAL_WRITE};
 
     let unsealed = anonymous_file().unwrap();
     unsealed.set_len(8192).unwrap();
@@ -87,22 +87,24 @@ fn unsealed_write_sealed_and_non_page_aligned_pools_fail_before_ioctl() {
     assert!(super::ineligible(&error), "{error}");
     assert_eq!(error.raw_os_error(), None, "must fail before ioctl");
 
-    let write_sealed = anonymous_file().unwrap();
-    write_sealed.set_len(8192).unwrap();
-    // SAFETY: live descriptor, integer seal mask.
-    assert_eq!(
-        unsafe {
-            fcntl(
-                write_sealed.as_raw_fd(),
-                F_ADD_SEALS,
-                F_SEAL_SHRINK | F_SEAL_WRITE,
-            )
-        },
-        0
-    );
-    let error = super::check_pool(write_sealed.as_fd()).unwrap_err();
-    assert!(super::ineligible(&error), "{error}");
-    assert_eq!(error.raw_os_error(), None, "must fail before ioctl");
+    for seal_flag in [F_SEAL_WRITE, F_SEAL_FUTURE_WRITE] {
+        let write_sealed = anonymous_file().unwrap();
+        write_sealed.set_len(8192).unwrap();
+        // SAFETY: live descriptor, integer seal mask.
+        assert_eq!(
+            unsafe {
+                fcntl(
+                    write_sealed.as_raw_fd(),
+                    F_ADD_SEALS,
+                    F_SEAL_SHRINK | seal_flag,
+                )
+            },
+            0
+        );
+        let error = super::check_pool(write_sealed.as_fd()).unwrap_err();
+        assert!(super::ineligible(&error), "{error}");
+        assert_eq!(error.raw_os_error(), None, "must fail before ioctl");
+    }
 
     let unaligned = anonymous_file().unwrap();
     let len = 3 * 4096 + 100;

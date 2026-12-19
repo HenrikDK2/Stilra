@@ -90,13 +90,13 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
     let map = Mapping::new(&file, len).unwrap();
     let rect = Rect::new(0, 0, (width / 4) as i32, rows as i32);
 
-    let (base, hashed) = diff_counted(&map, 0, stride, rect, &[], 0);
+    let (base, hashed) = diff_counted(&map, 0, stride, rect, &[], 0, true);
     let base = base.unwrap();
     assert_eq!(hashed, rows);
 
     // Exactly 50% changed: must hash every row and return exact bands.
     file.write_all_at(&vec![1; stride * (rows / 2)], 0).unwrap();
-    let (half, half_hashed) = diff_counted(&map, 0, stride, rect, &base.hashes, 0);
+    let (half, half_hashed) = diff_counted(&map, 0, stride, rect, &base.hashes, 0, true);
     let half = half.unwrap();
     assert_eq!(half_hashed, rows);
     assert_eq!(
@@ -104,9 +104,16 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
         Some(vec![Rect::new(0, 0, 32, (rows / 2) as i32)])
     );
 
-    // All rows changed: must abort early well before hashing all rows.
+    // All rows changed with allow_abort=false (score > 1): preserves full baseline.
     file.write_all_at(&vec![2; len], 0).unwrap();
-    let (full, full_hashed) = diff_counted(&map, 0, stride, rect, &base.hashes, 0);
+    let (kept, kept_hashed) = diff_counted(&map, 0, stride, rect, &base.hashes, 0, false);
+    let kept = kept.unwrap();
+    assert_eq!(kept_hashed, rows);
+    assert_eq!(kept.hashes.len(), rows);
+    assert!(kept.bands.is_none());
+
+    // All rows changed with allow_abort=true (score <= 1): aborts early.
+    let (full, full_hashed) = diff_counted(&map, 0, stride, rect, &base.hashes, 0, true);
     let full = full.unwrap();
     assert!(full.bands.is_none());
     assert!(full.hashes.is_empty());
@@ -117,7 +124,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
 
     // All-unknown baseline still hashes every row to reseed.
     let unknowns = vec![UNKNOWN; rows];
-    let (reseed, reseed_hashed) = diff_counted(&map, 0, stride, rect, &unknowns, 0);
+    let (reseed, reseed_hashed) = diff_counted(&map, 0, stride, rect, &unknowns, 0, true);
     let reseed = reseed.unwrap();
     assert_eq!(reseed_hashed, rows);
     assert_eq!(reseed.hashes.len(), rows);

@@ -16,7 +16,7 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd, BorrowedFd};
 use std::os::unix::fs::OpenOptionsExt;
-use stilra_sys::syscall::{F_SEAL_SHRINK, F_SEAL_WRITE, fcntl};
+use stilra_sys::syscall::{F_SEAL_FUTURE_WRITE, F_SEAL_SHRINK, F_SEAL_WRITE, fcntl};
 
 // linux/magic.h.
 const TMPFS_MAGIC: i64 = 0x0102_1994;
@@ -187,7 +187,7 @@ pub fn check_pool(pool: BorrowedFd<'_>) -> io::Result<u64> {
     if seals < 0 || seals & F_SEAL_SHRINK == 0 {
         return Err(ineligible_error("pool lacks F_SEAL_SHRINK"));
     }
-    if seals & F_SEAL_WRITE != 0 {
+    if seals & (F_SEAL_WRITE | F_SEAL_FUTURE_WRITE) != 0 {
         return Err(ineligible_error("pool is write-sealed"));
     }
 

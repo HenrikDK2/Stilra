@@ -39,13 +39,14 @@ pub(super) fn run(mut job: Job) -> Done {
 
     if ok && let Some(request) = &job.diff {
         let (rect, table) = (request.rect, &request.previous);
-        found = diff::diff(
+        found = diff::diff_with_abort(
             &job.map,
             request.source,
             job.stride,
             rect,
             table,
             request.epoch,
+            request.allow_abort,
         );
         ok = found.is_some();
     }
