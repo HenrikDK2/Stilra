@@ -32,6 +32,12 @@ impl Picker {
         }
     }
 
+    pub fn field_ref(&self) -> &TextEdit {
+        match self {
+            Self::List { filter, .. } | Self::Manual(filter) => filter,
+        }
+    }
+
     fn refresh(&mut self, users: &[User]) {
         if let Self::List {
             filter,

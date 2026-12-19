@@ -192,7 +192,7 @@ impl Canvas {
             }
         }
 
-        self.target.layout = Layout::Attachment;
+        self.pending_layout = Some(Layout::Attachment);
     }
 
     /// Hands a swapchain image to KMS after the frame; headless targets stay attachments.
@@ -207,7 +207,7 @@ impl Canvas {
             VK_IMAGE_LAYOUT_GENERAL,
             false,
         );
-        self.target.layout = Layout::Foreign;
+        self.pending_layout = Some(Layout::Foreign);
     }
 
     pub(super) fn acquire_pq(&self) {
@@ -234,7 +234,21 @@ impl Canvas {
                 VK_IMAGE_LAYOUT_GENERAL,
                 false,
             );
-            self.pq_chain[self.current].layout = Layout::Foreign;
+            self.pending_pq_layout = Some((self.current, Layout::Foreign));
+        }
+    }
+
+    /// Applies layout transitions recorded for the current command buffer once
+    /// its submission succeeds, so an aborted `Paint` cannot desync image state.
+    pub(super) fn commit_layouts(&mut self) {
+        if let Some(layout) = self.pending_layout.take() {
+            self.target.layout = layout;
+        }
+
+        if let Some((index, layout)) = self.pending_pq_layout.take()
+            && let Some(target) = self.pq_chain.get_mut(index)
+        {
+            target.layout = layout;
         }
     }
 

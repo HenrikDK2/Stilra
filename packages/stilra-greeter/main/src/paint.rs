@@ -120,13 +120,24 @@ impl App {
                         u64::MAX
                     },
                 ));
-                screen.draw_rows(
-                    (Surface { size, scale }, rows),
-                    memory,
-                    painting,
-                    &view,
-                    (revision, wallpaper.as_mut(), output_name(&names, id)),
-                );
+                let draw = || {
+                    screen.draw_rows(
+                        (Surface { size, scale }, rows),
+                        memory,
+                        painting,
+                        &view,
+                        (revision, wallpaper.as_mut(), output_name(&names, id)),
+                    );
+                };
+                if view.field_focused {
+                    draw();
+                } else if let Some(picker) = &self.picker {
+                    self.secret.preserve_pointer_layout(|| {
+                        picker.field_ref().preserve_pointer_layout(draw)
+                    });
+                } else {
+                    self.secret.preserve_pointer_layout(draw);
+                }
             })?
             != 0;
 

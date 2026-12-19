@@ -260,9 +260,17 @@ impl ObjectMirror {
             }
 
             Kind::Signal if from_owner && self.accepts_signal(message) => {
+                const MAX_QUEUED_SIGNALS: usize = 4096;
+
                 let signal = ObjectSignal::take(message);
 
                 if self.snapshot.is_some() {
+                    if self.queued.len() >= MAX_QUEUED_SIGNALS {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            "too many queued object signals",
+                        ));
+                    }
                     self.queued.push(signal);
                     return Ok(false);
                 }

@@ -47,30 +47,79 @@ impl Registration {
     }
 
     pub fn open(bus: &mut Connection) -> io::Result<Option<Self>> {
+        Self::open_with(bus, None)
+    }
+
+    /// Re-register on an existing bus connection without re-adding the
+    /// `NameOwnerChanged` or unchanged `SessionRemoved` match rules.
+    pub fn reopen(&self, bus: &mut Connection) -> io::Result<Option<Self>> {
+        Self::open_with(bus, Some(&self.login))
+    }
+
+    fn open_with(bus: &mut Connection, previous_login: Option<&str>) -> io::Result<Option<Self>> {
         let mut pending = VecDeque::new();
-        bus.add_match(&owner_changed_rule(SERVICE))?;
-        let Some(owner) = authority_owner(|request| call(bus, request, BUS_NAME, &mut pending))?
-        else {
+        let owner_rule = owner_changed_rule(SERVICE);
+        let added_owner = previous_login.is_none();
+        if added_owner {
+            bus.add_match(&owner_rule)?;
+        }
+
+        let mut added_session: Option<String> = None;
+        let result = Self::register_inner(bus, previous_login, &mut pending, &mut added_session);
+
+        match result {
+            Ok(Some(registration)) => {
+                if let Some(old_login) = previous_login
+                    && old_login != registration.login
+                {
+                    let _ = bus.remove_match(&session_removed_rule(old_login));
+                }
+                Ok(Some(registration))
+            }
+            other => {
+                if let Some(rule) = added_session {
+                    let _ = bus.remove_match(&rule);
+                }
+                if added_owner {
+                    let _ = bus.remove_match(&owner_rule);
+                }
+                other
+            }
+        }
+    }
+
+    fn register_inner(
+        bus: &mut Connection,
+        previous_login: Option<&str>,
+        pending: &mut VecDeque<Message>,
+        added_session: &mut Option<String>,
+    ) -> io::Result<Option<Self>> {
+        let Some(owner) = authority_owner(|request| call(bus, request, BUS_NAME, pending))? else {
             return Ok(None);
         };
 
-        let Some(login) = unique_owner(bus, LOGIN, &mut pending)? else {
+        let Some(login) = unique_owner(bus, LOGIN, pending)? else {
             return Ok(None);
         };
 
-        Proxy::new("", MANAGER).watch_signal(bus, "SessionRemoved", Some(&login))?;
+        if previous_login != Some(login.as_str()) {
+            let rule = session_removed_rule(&login);
+            bus.add_match(&rule)?;
+            *added_session = Some(rule);
+        }
+
         let session_path = stilra_dbus::Proxy::new("/org/freedesktop/login1", MANAGER).call(
             &login,
             "GetSessionByPID",
             vec![Value::U32(std::process::id())],
         );
-        let result = call(bus, session_path, &login, &mut pending)?;
+        let result = call(bus, session_path, &login, pending)?;
         let [Value::Path(path)] = result.body.as_slice() else {
             return Ok(None);
         };
 
         let request = Proxy::new(path, "org.freedesktop.login1.Session").get(&login, "Id");
-        let result = call(bus, request, &login, &mut pending)?;
+        let result = call(bus, request, &login, pending)?;
         let [Value::Variant(id)] = result.body.as_slice() else {
             return Ok(None);
         };
@@ -88,7 +137,7 @@ impl Registration {
             bus,
             registration(&owner, session, Some(&locale)),
             &owner,
-            &mut pending,
+            pending,
         )?;
 
         if reply.kind != Kind::Return {
@@ -110,7 +159,7 @@ impl Registration {
             owner,
             login,
             session: session.clone(),
-            pending,
+            pending: std::mem::take(pending),
         }))
     }
 
@@ -146,6 +195,10 @@ impl Registration {
             _ => None,
         }
     }
+}
+
+fn session_removed_rule(login: &str) -> String {
+    format!("type='signal',sender='{login}',interface='{MANAGER}',member='SessionRemoved'")
 }
 
 fn authority_owner(

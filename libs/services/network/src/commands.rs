@@ -93,9 +93,13 @@ impl Network {
         let (member, first) = if let Some(profile) = network.saved_profile(&point) {
             ("ActivateConnection", Value::Path(profile.into()))
         } else if point.open {
-            ("AddAndActivateConnection", settings(None)?)
+            ("AddAndActivateConnection", settings(None, point.key_mgmt)?)
         } else if let Some(password) = password {
-            ("AddAndActivateConnection", settings(Some(password))?)
+            bus.protect_credentials();
+            (
+                "AddAndActivateConnection",
+                settings(Some(password), point.key_mgmt)?,
+            )
         } else {
             return Err(io::Error::other(
                 "secured access point needs a saved profile or a password",
@@ -141,9 +145,12 @@ impl Network {
     }
 }
 
+/// `NM_SETTING_SECRET_FLAG_AGENT_OWNED`: store the PSK in the user's secret agent, not plaintext.
+const AGENT_OWNED: u32 = 1;
+
 /// Connection settings (`a{sa{sv}}`) for a new profile: empty for an open network,
-/// or a WPA key for a secured one. NetworkManager fills in the rest from the access point.
-fn settings(password: Option<&str>) -> io::Result<Value> {
+/// or a WPA/SAE key for a secured one. NetworkManager fills in the rest from the access point.
+fn settings(password: Option<&str>, key_mgmt: &str) -> io::Result<Value> {
     let Type::Array(entry) = Type::parse("a{sa{sv}}")?.remove(0) else {
         unreachable!()
     };
@@ -153,8 +160,9 @@ fn settings(password: Option<&str>) -> io::Result<Value> {
     };
 
     let security = Value::dict_sv([
-        ("key-mgmt".into(), Value::String("wpa-psk".into())),
+        ("key-mgmt".into(), Value::String(key_mgmt.into())),
         ("psk".into(), Value::String(password.into())),
+        ("psk-flags".into(), Value::U32(AGENT_OWNED)),
     ]);
     let section = Value::Entry(
         Box::new(Value::String("802-11-wireless-security".into())),
@@ -162,4 +170,35 @@ fn settings(password: Option<&str>) -> io::Result<Value> {
     );
 
     Ok(Value::Array(*entry, vec![section]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secured_settings_use_requested_key_mgmt_and_agent_owned_psk_flags() {
+        let Value::Array(_, sections) = settings(Some("passphrase"), "sae").unwrap() else {
+            panic!("expected settings array");
+        };
+        let [Value::Entry(name, dict)] = sections.as_slice() else {
+            panic!("expected single security section");
+        };
+        assert_eq!(**name, Value::String("802-11-wireless-security".into()));
+        let Value::Array(_, entries) = dict.as_ref() else {
+            panic!("expected dict array");
+        };
+        let has = |k: &str, v: Value| {
+            entries.iter().any(|entry| {
+                matches!(
+                    entry,
+                    Value::Entry(key, val)
+                        if **key == Value::String(k.into())
+                        && matches!(val.as_ref(), Value::Variant(inner) if **inner == v)
+                )
+            })
+        };
+        assert!(has("key-mgmt", Value::String("sae".into())));
+        assert!(has("psk-flags", Value::U32(AGENT_OWNED)));
+    }
 }

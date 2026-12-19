@@ -215,11 +215,19 @@ impl App {
         };
 
         let background = self.painting.background();
+        let secret = &self.secret;
         let painted = self.screens.paint(|id, screen, size, memory| {
             view.focused = output == Some(id);
-            screen.draw(size, memory, &mut self.painting, &view, |width, height| {
-                crate::background::blurred(self.compositor, id, width, height, background)
-            });
+            let draw = || {
+                screen.draw(size, memory, &mut self.painting, &view, |width, height| {
+                    crate::background::blurred(self.compositor, id, width, height, background)
+                });
+            };
+            if view.focused {
+                draw();
+            } else {
+                secret.preserve_pointer_layout(draw);
+            }
         })?;
 
         // Start the entrance once content is on screen, then draw its first moving frame.

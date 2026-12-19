@@ -302,13 +302,18 @@ impl Connection {
     }
 
     fn read_available(&mut self, packed_bytes: bool, messages: &mut Vec<Message>) -> Result<()> {
-        let mut chunk = [0; READ_CHUNK_SIZE];
+        const MAX_POLL_MESSAGES: usize = 1024;
+        const MAX_POLL_BYTES: usize = 4 * 1024 * 1024;
 
-        loop {
+        let mut chunk = [0; READ_CHUNK_SIZE];
+        let mut read_bytes = 0usize;
+
+        while messages.len() < MAX_POLL_MESSAGES && read_bytes < MAX_POLL_BYTES {
             match self.read_chunk(&mut chunk) {
                 Ok(0) if !messages.is_empty() && self.input.is_empty() => break,
                 Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
                 Ok(received) => {
+                    read_bytes = read_bytes.saturating_add(received);
                     if self.sensitive {
                         sensitive::append(&mut self.input, &chunk[..received]);
                         erase(&mut chunk[..received]);
