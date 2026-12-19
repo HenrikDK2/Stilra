@@ -31,19 +31,31 @@ fn mode(
 fn invalid_drm_modes_never_produce_nan_or_inf_and_are_skipped_by_select() {
     let zero_all = mode(0, 1920, 0, 1080, 0, true);
     let zero_htotal = mode(148_500, 1920, 0, 1080, 1125, true);
-    let zero_vtotal = mode(148_500, 1920, 2200, 1080, 0, true);
+    let missing_vert_total = mode(148_500, 1920, 2200, 1080, 0, true);
     let zero_clock = mode(0, 1920, 2200, 1080, 1125, true);
     let zero_dim = mode(148_500, 0, 2200, 1080, 1125, true);
     let valid = mode(148_500, 1920, 2200, 1080, 1125, false);
 
-    for bad in [zero_all, zero_htotal, zero_vtotal, zero_clock, zero_dim] {
+    for bad in [
+        zero_all,
+        zero_htotal,
+        missing_vert_total,
+        zero_clock,
+        zero_dim,
+    ] {
         let rate = hz(&bad);
         assert!(rate.is_finite() && rate == 0.0, "unexpected hz={rate}");
     }
 
     assert!(
         select(
-            &[zero_all, zero_htotal, zero_vtotal, zero_clock, zero_dim],
+            &[
+                zero_all,
+                zero_htotal,
+                missing_vert_total,
+                zero_clock,
+                zero_dim
+            ],
             None,
             None
         )
