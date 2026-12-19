@@ -59,7 +59,7 @@ pub(super) fn location_cached(
     Ok((root, original.to_owned(), false))
 }
 
-fn shared_directory(path: &Path) -> bool {
+pub(super) fn shared_directory(path: &Path) -> bool {
     path.symlink_metadata()
         .is_ok_and(|metadata| metadata.is_dir() && metadata.mode() & 0o1000 != 0)
 }
@@ -72,7 +72,7 @@ pub(super) fn trash_directory(path: &Path, uid: u32, home: bool) -> io::Result<(
     }
 }
 
-fn validate(path: &Path, uid: u32, home: bool) -> io::Result<()> {
+pub(super) fn validate(path: &Path, uid: u32, home: bool) -> io::Result<()> {
     let metadata = path.symlink_metadata()?;
     // Existing home trashes may have been created with the desktop's umask.
     let forbidden = if home { 0o022 } else { 0o077 };
