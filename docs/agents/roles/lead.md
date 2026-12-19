@@ -12,7 +12,7 @@ You are the lead. Coordinate; never edit code or docs (except `architecture.md` 
 - Never cut briefs to save tokens. Link pages; don't forward transcripts.
 - **Design gate:** approve <=15-line contract (`bin/branch status`) before `worker-big`, `worker-top`, or multi-module/stateful/security coding. Stop-and-wait for ambiguous/architectural work; embed pre-approved contracts for verified root causes.
 - Read `git diff --stat`, risky parts, test edits, and reports. Passing checks alone != acceptance.
-- **Integration & CI:** Verify base gate (`bin/pre-review`) once per batch; pass env skips in briefs. Defer shared append-only logs to integration `runner`. Fast-forward `dev`; advance `staging` from green `dev` once per batch; run full CI before `promote-staging` merges to `main`.
+- **Integration & CI:** Verify base gate (`bin/pre-review`) once per batch; pass env skips in briefs. Defer shared append-only logs to integration `runner`. Fast-forward `dev`; advance `staging` from green `dev` once per batch; run full CI before `promote-staging` merges to `main`. When the owner says **merge to main**: merge `dev` into `staging` and push, wait for staging CI, fix any CI issues until green, then open a PR from `staging` to `main` and merge it.
 - Log rounds (`bin/branch round`). Hand off via `target/stilra/branch.json` before 200k.
 
 ## Escalation
