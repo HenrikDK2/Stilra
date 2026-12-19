@@ -183,27 +183,18 @@ requests!(
                     return;
                 };
 
-                if !s.dma_release.syncobj.try_reserve_timeline(&client.id()) {
-                    init.init(id, None);
-                    obj.post_error(
-                        manager::Error::InvalidTimeline,
-                        "too many syncobj timelines",
-                    );
-                    return;
-                }
-
-                match device.import(fd.as_fd()) {
+                match s
+                    .dma_release
+                    .syncobj
+                    .import_timeline_with(&client.id(), || device.import(fd.as_fd()))
+                {
                     Ok(timeline) => {
-                        init.init(id, Some(Arc::new(timeline)));
+                        init.init(id, Some(timeline));
                     }
-                    Err(_) => {
-                        s.dma_release.syncobj.release_timeline(&client.id());
+                    Err(message) => {
                         // The object exists only to be named by the fatal error.
                         init.init(id, None);
-                        obj.post_error(
-                            manager::Error::InvalidTimeline,
-                            "cannot import the syncobj timeline",
-                        );
+                        obj.post_error(manager::Error::InvalidTimeline, message);
                     }
                 }
             }
@@ -251,10 +242,19 @@ impl Surface {
         }
 
         let Some(buffer) = buffer else {
+            if self.sub.is_some() && matches!(self.pending, staged::Update::Clear) {
+                let cleared = std::mem::take(&mut sync.cached);
+                releases.signal_now(cleared.release);
+            }
             return true;
         };
 
-        let replaces_cached = self.sub.is_some() && sync.cached.release.is_some();
+        let replaces_cached = self.sub.is_some()
+            && sync
+                .cached
+                .release
+                .as_ref()
+                .is_some_and(|point| releases.contains(point));
         if !replaces_cached
             && releases.count_for_client(buffer) >= release::MAX_RELEASE_POINTS_PER_CLIENT
         {

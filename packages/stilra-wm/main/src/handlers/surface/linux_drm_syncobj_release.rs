@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::os::fd::AsFd;
 use std::sync::Arc;
 
+use stilra_sys_display::drm::syncobj::Timeline;
 use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
 use wayland_server::{Resource, backend::ClientId, protocol::wl_buffer::WlBuffer};
 
@@ -29,6 +30,12 @@ impl Releases {
             .iter()
             .filter(|(known, _)| known.id().same_client_as(&buffer.id()))
             .count()
+    }
+
+    pub(super) fn contains(&self, point: &Point) -> bool {
+        self.points.iter().any(|(_, known)| {
+            Arc::ptr_eq(&known.timeline, &point.timeline) && known.value == point.value
+        })
     }
 
     pub(super) fn add(&mut self, buffer: &WlBuffer, point: Point) {
@@ -65,6 +72,25 @@ impl Releases {
             *count = count.saturating_sub(1);
             if *count == 0 {
                 self.timelines.remove(client);
+            }
+        }
+    }
+
+    /// Reserves a per-client timeline slot before importing and rolls it back on failure.
+    pub(super) fn import_timeline_with(
+        &mut self,
+        client: &ClientId,
+        import: impl FnOnce() -> std::io::Result<Timeline>,
+    ) -> Result<Arc<Timeline>, &'static str> {
+        if !self.try_reserve_timeline(client) {
+            return Err("too many syncobj timelines");
+        }
+
+        match import() {
+            Ok(timeline) => Ok(Arc::new(timeline)),
+            Err(_) => {
+                self.release_timeline(client);
+                Err("cannot import the syncobj timeline")
             }
         }
     }
@@ -127,6 +153,9 @@ fn signal(buffer: Option<&WlBuffer>, point: &Point) {
     };
 }
 
+#[cfg(feature = "unit-tests")]
+#[path = "linux_drm_syncobj_bounds_tests.rs"]
+mod bounds_tests;
 #[cfg(feature = "unit-tests")]
 #[path = "linux_drm_syncobj_release_tests.rs"]
 mod tests;
