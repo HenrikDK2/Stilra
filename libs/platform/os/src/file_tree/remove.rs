@@ -27,26 +27,34 @@ pub fn crosses_device(root: u64, child: u64) -> bool {
     root != child
 }
 
-fn mounts() -> Vec<Mount> {
-    fs::read("/proc/self/mountinfo")
-        .map(|bytes| parse(&bytes).collect())
-        .unwrap_or_default()
+fn mounts_from(raw: io::Result<Vec<u8>>) -> io::Result<Vec<Mount>> {
+    let bytes = raw?;
+    let table: Vec<Mount> = parse(&bytes).collect();
+    if table.is_empty() {
+        return Err(io::Error::other("Mount table is unavailable"));
+    }
+
+    Ok(table)
 }
 
-/// Fails when a mount point lies inside `path`. Resolves the directory itself,
-/// not a final symlink.
-pub fn refuse_mounts(path: &Path) -> io::Result<()> {
+pub(super) fn refuse_mounts_in(path: &Path, raw: io::Result<Vec<u8>>) -> io::Result<()> {
     if !fs::symlink_metadata(path)?.is_dir() {
         return Ok(());
     }
 
     let root: PathBuf = fs::canonicalize(path)?;
-    let table = mounts();
+    let table = mounts_from(raw)?;
 
     match mount_inside(&table, &root) {
         Some(point) => Err(mounted_error(point)),
         None => Ok(()),
     }
+}
+
+/// Fails when a mount point lies inside `path`. Resolves the directory itself,
+/// not a final symlink. Fails closed when `/proc/self/mountinfo` is unreadable.
+pub fn refuse_mounts(path: &Path) -> io::Result<()> {
+    refuse_mounts_in(path, fs::read("/proc/self/mountinfo"))
 }
 
 fn walk(path: &Path, device: u64) -> io::Result<()> {

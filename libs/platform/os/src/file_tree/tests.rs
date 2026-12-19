@@ -89,6 +89,34 @@ fn mount_points_inside_a_tree_are_found_but_its_own_root_and_siblings_are_not() 
 }
 
 #[test]
+fn refuse_mounts_fails_closed_on_unreadable_or_empty_mountinfo() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".refuse-mounts-").unwrap();
+    let tree = area.path().join("tree");
+    fs::create_dir(&tree).unwrap();
+    let canonical = fs::canonicalize(&tree).unwrap();
+
+    let read_err = remove::refuse_mounts_in(
+        &tree,
+        Err(io::Error::new(io::ErrorKind::PermissionDenied, "denied")),
+    );
+    assert!(read_err.is_err());
+
+    let empty_err = remove::refuse_mounts_in(&tree, Ok(Vec::new()));
+    assert!(empty_err.is_err());
+
+    let bind = format!(
+        "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+         22 21 8:1 /other {}/mnt rw - ext4 /dev/sda1 rw\n",
+        canonical.display()
+    );
+    let inside_err = remove::refuse_mounts_in(&tree, Ok(bind.into_bytes()));
+    assert!(inside_err.is_err());
+
+    let clean = b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n".to_vec();
+    assert!(remove::refuse_mounts_in(&tree, Ok(clean)).is_ok());
+}
+
+#[test]
 fn removal_deletes_a_plain_tree_and_never_follows_links() {
     let area = Stage::with_prefix(&std::env::temp_dir(), ".remove-test-").unwrap();
     let outside = area.path().join("outside");

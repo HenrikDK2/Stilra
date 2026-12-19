@@ -1,14 +1,22 @@
-//! Drops this process's page-table entries for clean file-backed mappings.
+//! Reclaims clean file-backed mappings using non-destructive `madvise` hints.
 //!
-//! `MADV_PAGEOUT` skips pages other processes map, so a shared library (`libLLVM`, radv) keeps
-//! counting in our RSS. `MADV_DONTNEED` on a read-only or executable file mapping unmaps only
-//! our PTEs: the pages stay in the page cache and refault from the file on the next touch.
-//! Writable, private-dirty and anonymous (COW'd, relocated) ranges are never selected, since
-//! `DONTNEED` on those would discard data.
-use std::fs;
+//! Ranges parsed from `/proc/self/smaps` are unowned across threads: another thread can
+//! unmap or remap an address range into private or anonymous memory before `madvise` runs.
+//! Destructive `MADV_DONTNEED` would zero live private memory (UB), so this module only
+//! issues non-destructive `MADV_PAGEOUT` (falling back to `MADV_COLD` on `EINVAL` for
+//! older kernels), which never discards or alters memory contents.
+use std::{fs, io};
 
-/// `MADV_DONTNEED` from `<asm-generic/mman-common.h>`.
-const MADV_DONTNEED: i32 = 4;
+/// Non-destructive `madvise` hints from `<asm-generic/mman-common.h>`.
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Advice {
+    Cold = 20,
+    Pageout = 21,
+}
+
+/// `EINVAL` on Linux.
+const EINVAL: i32 = 22;
 
 unsafe extern "C" {
     fn madvise(addr: *mut std::ffi::c_void, len: usize, advice: i32) -> i32;
@@ -32,7 +40,8 @@ impl Map<'_> {
     fn is_clean_file(&self) -> bool {
         let perms = self.perms.as_bytes();
 
-        perms.len() >= 2
+        self.end > self.start
+            && perms.len() >= 2
             && perms[0] == b'r'
             && perms[1] == b'-'
             && self.inode != 0
@@ -77,7 +86,9 @@ fn parse(smaps: &str) -> Vec<Map<'_>> {
 
             match first {
                 "Rss:" => map.rss_kib = kib().unwrap_or(0),
-                "Private_Dirty:" | "Shared_Dirty:" => map.dirty_kib += kib().unwrap_or(0),
+                "Private_Dirty:" | "Shared_Dirty:" => {
+                    map.dirty_kib = map.dirty_kib.saturating_add(kib().unwrap_or(0));
+                }
                 "Anonymous:" => map.anonymous_kib = kib().unwrap_or(0),
                 _ => {}
             }
@@ -96,24 +107,56 @@ fn select(smaps: &str, min_rss_kib: u64, want: impl Fn(&str) -> bool) -> Vec<(us
         .collect()
 }
 
-/// Release this process's resident pages of clean file mappings whose path passes `want` and
-/// that hold at least `min_rss_kib` resident. Returns the number of ranges released.
-pub fn release(min_rss_kib: u64, want: impl Fn(&str) -> bool) -> usize {
-    let Ok(smaps) = fs::read_to_string("/proc/self/smaps") else {
-        return 0;
-    };
+fn advise_range(start: usize, len: usize, advice: Advice) -> io::Result<()> {
+    // SAFETY: `Advice` only admits non-destructive hints (`MADV_PAGEOUT`, `MADV_COLD`).
+    // Even if a concurrent thread unmaps or remaps `[start, start + len)` into private or
+    // anonymous memory after `/proc/self/smaps` was read, neither hint zeroes or alters
+    // live memory contents.
+    if unsafe { madvise(start as *mut std::ffi::c_void, len, advice as i32) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+fn release_with(
+    smaps: &str,
+    min_rss_kib: u64,
+    want: impl Fn(&str) -> bool,
+    mut advise: impl FnMut(usize, usize, Advice) -> io::Result<()>,
+) -> usize {
     let mut released = 0;
 
-    for (start, end) in select(&smaps, min_rss_kib, want) {
-        // SAFETY: the range was a clean file mapping when smaps was read (no dirty or
-        // anonymous page, not writable); DONTNEED only drops our PTEs, so a touch refaults
-        // identical contents from the file.
-        if unsafe { madvise(start as *mut _, end - start, MADV_DONTNEED) } == 0 {
+    for (start, end) in select(smaps, min_rss_kib, want) {
+        let Some(len) = end.checked_sub(start).filter(|&len| len > 0) else {
+            continue;
+        };
+
+        let advised = match advise(start, len, Advice::Pageout) {
+            Ok(()) => true,
+            Err(error) if error.raw_os_error() == Some(EINVAL) => {
+                advise(start, len, Advice::Cold).is_ok()
+            }
+            Err(_) => false,
+        };
+
+        if advised {
             released += 1;
         }
     }
 
     released
+}
+
+/// Advise the kernel to reclaim clean file mappings whose path passes `want` and
+/// that hold at least `min_rss_kib` resident, using `MADV_PAGEOUT` (falling back to
+/// `MADV_COLD` on `EINVAL`). Returns the number of ranges successfully advised.
+pub fn release(min_rss_kib: u64, want: impl Fn(&str) -> bool) -> usize {
+    let Ok(smaps) = fs::read_to_string("/proc/self/smaps") else {
+        return 0;
+    };
+
+    release_with(&smaps, min_rss_kib, want, advise_range)
 }
 
 #[cfg(test)]
@@ -199,6 +242,14 @@ mod tests {
     }
 
     #[test]
+    fn inverted_and_empty_ranges_are_skipped() {
+        let smaps = entry("2000-1000", "r--p", 5, "/lib/libx.so", 8, (0, 0))
+            + &entry("2000-2000", "r--p", 5, "/lib/libx.so", 8, (0, 0));
+
+        assert!(picked(&smaps).is_empty());
+    }
+
+    #[test]
     fn filters_by_name_and_resident_size() {
         let smaps = entry(
             "1000-2000",
@@ -215,6 +266,69 @@ mod tests {
             [(0x1000, 0x2000)]
         );
         assert_eq!(select(&smaps, 256, |_| true).len(), 2);
+    }
+
+    #[test]
+    fn release_uses_pageout_and_falls_back_to_cold_on_einval() {
+        assert_eq!(Advice::Cold as i32, 20);
+        assert_eq!(Advice::Pageout as i32, 21);
+
+        let smaps = entry("1000-2000", "r--p", 5, "/lib/a.so", 8, (0, 0))
+            + &entry("3000-5000", "r--p", 6, "/lib/b.so", 8, (0, 0))
+            + &entry("6000-7000", "r--p", 7, "/lib/c.so", 8, (0, 0));
+        let mut calls = Vec::new();
+
+        let released = release_with(
+            &smaps,
+            0,
+            |_| true,
+            |start, len, advice| {
+                calls.push((start, len, advice));
+                match (start, advice) {
+                    (0x1000, Advice::Pageout) => Ok(()),
+                    (0x3000, Advice::Pageout) => Err(io::Error::from_raw_os_error(EINVAL)),
+                    (0x3000, Advice::Cold) => Ok(()),
+                    (0x6000, Advice::Pageout) => Err(io::Error::from_raw_os_error(12)),
+                    _ => unreachable!("unexpected madvise call: {start:#x} {advice:?}"),
+                }
+            },
+        );
+
+        assert_eq!(released, 2);
+        assert_eq!(
+            calls,
+            [
+                (0x1000, 0x1000, Advice::Pageout),
+                (0x3000, 0x2000, Advice::Pageout),
+                (0x3000, 0x2000, Advice::Cold),
+                (0x6000, 0x1000, Advice::Pageout),
+            ]
+        );
+    }
+
+    #[test]
+    fn advise_range_preserves_private_anonymous_memory() {
+        // Simulate the C7 race: a range parsed from smaps is concurrently remapped to
+        // private anonymous memory before madvise runs. MADV_DONTNEED would zero these
+        // bytes immediately; MADV_PAGEOUT / MADV_COLD must keep them intact.
+        const SENTINEL: u64 = 0xdead_beef_cafe_babe;
+        let mut map = crate::anon_map::AnonMap::<u64>::new(512, c"stilra:c7-test").unwrap();
+        assert!((0..512).all(|_| map.push(SENTINEL)));
+
+        let start = map.as_slice().as_ptr().addr();
+        let end = start + map.resident_bytes();
+        let smaps = entry(
+            &format!("{start:x}-{end:x}"),
+            "r--p",
+            5,
+            "/lib/concurrently-remapped.so",
+            4,
+            (0, 0),
+        );
+
+        let released = release_with(&smaps, 0, |_| true, advise_range);
+        assert_eq!(released, 1);
+        assert!(map.as_slice().iter().all(|&word| word == SENTINEL));
     }
 
     #[test]

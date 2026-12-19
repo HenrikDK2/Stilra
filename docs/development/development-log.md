@@ -28,7 +28,7 @@ Files fused listing, parallel thumbnails, upload bench; tests use the [result ca
 
 [Upstream pins](upstream-pins.md) guard ABIs.
 
-[Host-tool launcher](launchers.md#host-tools) is std-only Rust, built by `rustc`. [Nightly pin](checks.md) brought lint fixes.
+[Host-tool launcher](launchers.md#host-tools): std-only Rust via `rustc`. [Nightly pin](checks.md): lint fixes.
 
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 
@@ -54,7 +54,7 @@ Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
 Upload profiles keep mixed routes; Settings defer MCP schemas.
 
-Hardening: fuzzing, cargo-deny, sanitizers ([hardening](hardening.md)).
+Hardening: fuzzing, cargo-deny, sanitizers ([hardening](hardening.md)), `clean_maps` `MADV_PAGEOUT`/`MADV_COLD`, fail-closed elevated mounts/subtrees.
 
 Nix inventory lists `stilra-vmtest`; `stilra-bench` uses workspace `stilra-fixtures`.
 
