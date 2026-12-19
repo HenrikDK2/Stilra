@@ -12,7 +12,7 @@ use crate::{Rect, Rgba};
 use cache::Lru;
 use fit::{fit_label, fit_middle, line_end};
 pub use label::Label;
-pub use prewarm::add_default_fonts_ready;
+pub use prewarm::{FontsReadyGuard, add_default_fonts_ready};
 use shaper::Shaper;
 use stilra_raster::Canvas;
 use stilra_scale::Scale;

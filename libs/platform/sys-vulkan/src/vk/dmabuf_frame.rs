@@ -81,6 +81,11 @@ struct Sync {
     semaphores: Vec<Handle>,
 }
 
+struct Acquired {
+    texture: DmabufTexture,
+    waited_implicit: bool,
+}
+
 /// Client dma-bufs drawn by the frame being recorded or in flight.
 #[derive(Default)]
 pub(super) struct DmabufFrame {
@@ -88,7 +93,7 @@ pub(super) struct DmabufFrame {
     /// Surface id, texture and the descriptor set its quads bind.
     entries: Vec<Entry>,
     /// Unique dma-buf textures acquired from the foreign queue family this frame.
-    acquired: Vec<DmabufTexture>,
+    acquired: Vec<Acquired>,
     /// Semaphores of `sync` the submission waits on, from the front.
     waiting: usize,
     /// Wait stage per waited semaphore; all `FRAGMENT_SHADER`.
@@ -223,8 +228,8 @@ impl DmabufFrame {
     /// Records the release of every drawn dma-buf back to its foreign owner.
     /// Call outside a render pass, after the last draw.
     pub fn release(&self, graphics: &QuadPipelines, command: Handle) {
-        for texture in &self.acquired {
-            let image = &texture.0.image;
+        for acquired in &self.acquired {
+            let image = &acquired.texture.0.image;
             let barrier = ImageMemoryBarrier {
                 src_access_mask: VK_ACCESS_SHADER_READ_BIT,
                 old_layout: VK_IMAGE_LAYOUT_GENERAL,
@@ -252,10 +257,10 @@ impl DmabufFrame {
     /// Publishes `completion` as an implicit read fence on every drawn dma-buf,
     /// so client writes wait for the frame.
     pub fn publish(&self, completion: BorrowedFd<'_>) {
-        for texture in &self.acquired {
+        for acquired in &self.acquired {
             // Best effort: the buffer stays unreleased until the frame completes,
             // so a failed import only loses protection against misbehaving clients.
-            let _ = import_sync_file(texture.0.fd(), Access::Read, completion);
+            let _ = import_sync_file(acquired.texture.0.fd(), Access::Read, completion);
         }
     }
 }
@@ -298,20 +303,28 @@ impl Uploads<'_> {
 
         canvas.remove_texture(id);
 
-        let already_acquired = canvas
+        let existing = canvas
             .dmabufs
             .acquired
             .iter()
-            .any(|existing| Rc::ptr_eq(&existing.0, &texture.0));
+            .position(|acquired| Rc::ptr_eq(&acquired.texture.0, &texture.0));
+        let waited_implicit =
+            existing.is_some_and(|index| canvas.dmabufs.acquired[index].waited_implicit);
+        let is_implicit = matches!(draw.writes, WriteFence::Implicit);
         let graphics = canvas.target.graphics.clone();
 
-        if !already_acquired || matches!(draw.writes, WriteFence::Explicit(Some(_))) {
+        if matches!(draw.writes, WriteFence::Explicit(Some(_))) || (is_implicit && !waited_implicit)
+        {
             canvas
                 .dmabufs
                 .wait_for_writes(&graphics, texture, draw.writes, id)?;
         }
 
-        if !already_acquired {
+        if let Some(index) = existing {
+            if is_implicit {
+                canvas.dmabufs.acquired[index].waited_implicit = true;
+            }
+        } else {
             let image = &texture.0.image;
             let barrier = ImageMemoryBarrier {
                 dst_access_mask: VK_ACCESS_SHADER_READ_BIT,
@@ -336,7 +349,10 @@ impl Uploads<'_> {
                 )
             };
 
-            canvas.dmabufs.acquired.push(texture.clone());
+            canvas.dmabufs.acquired.push(Acquired {
+                texture: texture.clone(),
+                waited_implicit: is_implicit,
+            });
         }
 
         let entry = Entry {

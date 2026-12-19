@@ -189,3 +189,62 @@ fn shared_dmabuf_across_multiple_surfaces_deduplicates_barriers() {
     canvas.reap_completed().unwrap();
     assert_eq!(weak.strong_count(), 0);
 }
+
+#[test]
+fn explicit_none_then_implicit_on_shared_dmabuf_waits_implicit_once() {
+    let (_producer, mut canvas, texture) = match imported() {
+        Ok(imported) => imported,
+        Err(error) => {
+            eprintln!("skipped: Vulkan dma-buf retention unavailable: {error}");
+            return;
+        }
+    };
+    let mut uploads = canvas.uploads().unwrap();
+    uploads
+        .dmabuf(
+            7,
+            &texture,
+            DmabufDraw {
+                alpha: false,
+                signal_gain: 1.0,
+                writes: WriteFence::Explicit(None),
+                crop: None,
+            },
+        )
+        .unwrap();
+    assert_eq!(uploads.canvas.dmabufs.acquired.len(), 1);
+    assert!(
+        !uploads.canvas.dmabufs.acquired[0].waited_implicit,
+        "Explicit(None) must not mark implicit fence as waited"
+    );
+
+    uploads
+        .dmabuf(
+            8,
+            &texture,
+            DmabufDraw {
+                alpha: false,
+                signal_gain: 1.0,
+                writes: WriteFence::Implicit,
+                crop: None,
+            },
+        )
+        .unwrap();
+    assert_eq!(uploads.canvas.dmabufs.acquired.len(), 1);
+    assert!(
+        uploads.canvas.dmabufs.acquired[0].waited_implicit,
+        "subsequent Implicit bind on shared texture must wait on implicit writes"
+    );
+
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 16,
+    };
+    let mut paint = uploads.paint();
+    paint.blit(7, area, area, 1.).unwrap();
+    paint.blit(8, area, area, 1.).unwrap();
+    drop(paint.submit().unwrap());
+    canvas.reap_completed().unwrap();
+}
