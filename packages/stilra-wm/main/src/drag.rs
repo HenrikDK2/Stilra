@@ -62,14 +62,27 @@ impl State {
     }
 
     pub fn update_stack_roots(&mut self) {
-        let index = crate::state::SurfaceIndex::build(&self.surfaces);
-        let floating: std::collections::HashSet<u32> = self.model.stack().collect();
-
-        for i in 0..self.surfaces.len() {
-            let root = self.surfaces[index.root(&self.surfaces, i)].id;
-            self.surfaces[i].stack_root = floating.contains(&root).then_some(root);
+        let mut floating = std::mem::take(&mut self.arrange_scratch.floating);
+        floating.clear();
+        floating.extend(self.model.stack());
+        if floating.is_empty() {
+            for s in &mut self.surfaces {
+                s.stack_root = None;
+            }
+        } else if self.surfaces.iter().any(crate::state::Surface::is_child) {
+            let mut index = std::mem::take(&mut self.arrange_scratch.parents);
+            index.rebuild(&self.surfaces);
+            for i in 0..self.surfaces.len() {
+                let root = self.surfaces[index.root(&self.surfaces, i)].id;
+                self.surfaces[i].stack_root = floating.contains(&root).then_some(root);
+            }
+            self.arrange_scratch.parents = index;
+        } else {
+            for s in &mut self.surfaces {
+                s.stack_root = floating.contains(&s.id).then_some(s.id);
+            }
         }
-
+        self.arrange_scratch.floating = floating;
         // Stacking changed: a peek whose window left the screen or rose ends.
         self.peek_validate();
     }

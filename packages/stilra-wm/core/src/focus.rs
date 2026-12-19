@@ -11,6 +11,7 @@ mod stack;
 mod storage;
 mod tile_drop;
 mod tiling;
+pub use monitors::ArrangedWindow;
 pub use tile_drop::TileDrop;
 
 use crate::config::App;

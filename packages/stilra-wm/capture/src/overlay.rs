@@ -99,12 +99,24 @@ impl Overlay<'_> {
 
     /// Restore hidden content's underlay, then mask or frost covered pieces, within `damage`.
     pub fn apply(&self, target: &Target, damage: &[Rect]) -> io::Result<()> {
+        let zero = [0u8; MASK_RUN * 4];
+
         for piece in self.restored {
             for rect in damage {
                 let part = piece.rect.clip(*rect);
 
                 if !part.is_empty() {
-                    target.write_rows(self.underlay, self.stride, part, 0..part.h as usize, 0)?;
+                    if self.underlay.is_empty() {
+                        fill(target, part, &zero)?;
+                    } else {
+                        target.write_rows(
+                            self.underlay,
+                            self.stride,
+                            part,
+                            0..part.h as usize,
+                            0,
+                        )?;
+                    }
                 }
             }
         }

@@ -130,14 +130,39 @@ impl State {
     }
 
     pub(super) fn commit_tree(&mut self, root: &WlSurface, cached: bool) {
+        let has_direct_child = self
+            .surfaces
+            .iter()
+            .any(|surface| surface.sub.as_ref().is_some_and(|sub| sub.parent == *root));
+
+        if !has_direct_child {
+            if cached {
+                self.apply_cache(root, None);
+            } else {
+                self.commit_now(root, None, None);
+            }
+
+            self.position_children();
+            return;
+        }
+
         let mut pending = std::mem::take(&mut self.child_queue);
         pending.push((root.clone(), false));
         let mut members = Vec::new();
         let mut layout = Vec::new();
-        let children = Children::build(&self.surfaces);
+        let mut children = std::mem::take(&mut self.arrange_scratch.children);
+        for indices in children.values_mut() {
+            indices.clear();
+        }
+        for (index, surface) in self.surfaces.iter().enumerate() {
+            if let Some(sub) = &surface.sub {
+                children.entry(sub.parent.id()).or_default().push(index);
+            }
+        }
 
         while let Some((parent, inherited)) = pending.pop() {
-            for &index in children.of(&parent) {
+            let indices = children.get(&parent.id()).map_or(&[][..], Vec::as_slice);
+            for &index in indices {
                 let surface = &mut self.surfaces[index];
                 let Some(sub) = surface.sub.as_mut() else {
                     continue;
@@ -163,6 +188,7 @@ impl State {
             }
         }
 
+        self.arrange_scratch.children = children;
         self.child_queue = pending;
 
         if members.is_empty() && layout.is_empty() {

@@ -67,42 +67,42 @@ impl Host {
     pub fn close_bind(&mut self, ticket: u64) {
         self.waiting_binds
             .retain(|request| request.ticket != ticket);
+        self.bind_answers
+            .retain(|(answered, _)| *answered != ticket);
 
         if self.bind.as_ref().is_some_and(|bind| bind.ticket == ticket) {
             self.bind = None;
+            self.advance();
         }
     }
 
     /// Opens the next waiting dialog when the globals are bound and none is up.
     pub(super) fn show_waiting_bind(&mut self) {
-        let ready = self.link.as_ref().is_some_and(|link| link.state.ready());
-
-        if !ready || self.bind.is_some() {
-            return;
-        }
-
-        let Some(request) = self.waiting_binds.pop_front() else {
-            return;
-        };
-
         let Some(link) = &mut self.link else {
             return;
         };
 
-        let Some(surface) = link.overlay(Kind::Bind, None, None) else {
-            self.bind_answers.push((request.ticket, BindOutcome::Deny));
+        if !link.state.ready() || self.bind.is_some() {
             return;
-        };
+        }
 
-        self.bind = Some(ActiveBind {
-            ticket: request.ticket,
-            ui: BindUi::new(request),
-            motion: stilra_app::pointer::Motion::new(),
-            surface,
-            frost: stilra_app::FrostRegion::default(),
-        });
+        while let Some(request) = self.waiting_binds.pop_front() {
+            let Some(surface) = link.overlay(Kind::Bind, None, None) else {
+                self.bind_answers.push((request.ticket, BindOutcome::Deny));
+                continue;
+            };
 
-        let _ = link.connection.flush();
+            self.bind = Some(ActiveBind {
+                ticket: request.ticket,
+                ui: BindUi::new(request),
+                motion: stilra_app::pointer::Motion::new(),
+                surface,
+                frost: stilra_app::FrostRegion::default(),
+            });
+
+            let _ = link.connection.flush();
+            break;
+        }
     }
 
     /// The user answered: the dialog closes and the portal hears it.

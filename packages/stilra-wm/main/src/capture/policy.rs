@@ -229,6 +229,8 @@ pub(crate) struct Policy {
     pub(crate) pending: Vec<Pending>,
     /// Lists that stay empty until their client is allowed.
     gated: Vec<List>,
+    /// Bumped whenever rules or saved grants change, so cursor sessions can cache verdicts.
+    pub(super) generation: u64,
 }
 
 impl Policy {
@@ -259,11 +261,13 @@ impl Policy {
             file,
             pending: Vec::new(),
             gated: Vec::new(),
+            generation: 0,
         }
     }
 
     /// Applies `screenshare.direct` and the apps' `share-direct` rules; startup and every reload.
     pub(crate) fn configure(&mut self, share: &Screenshare, apps: &[App]) {
+        self.generation = self.generation.wrapping_add(1);
         self.default = share.direct.unwrap_or(self.fallback);
         self.remember = share.settings.remember;
 

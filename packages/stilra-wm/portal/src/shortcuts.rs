@@ -166,7 +166,9 @@ impl GlobalShortcuts {
         app_id: &str,
         env: &mut Env,
     ) -> io::Result<()> {
-        if self.sessions.contains_key(session_handle) {
+        const MAX_SESSIONS: usize = 64;
+
+        if self.sessions.contains_key(session_handle) || self.sessions.len() >= MAX_SESSIONS {
             return env.bus.send(response(call, RESPONSE_OTHER, vec![]));
         }
 

@@ -23,6 +23,7 @@ impl State {
         device: &mut dyn Device,
         cursor: Option<CursorImage>,
         software_cursor: bool,
+        clips_damage: &mut Vec<wm_core::layout::Rect>,
     ) -> (bool, bool) {
         let Some(mut gpu) = self.render.gpu.take() else {
             return (self.scan_out(device, cursor).is_some(), false);
@@ -64,6 +65,8 @@ impl State {
                         }
 
                         gpu.core.direct = false;
+                        clips_damage.clear();
+                        clips_damage.extend(self.dirty.iter());
                         self.dirty.clear();
                         self.render.gpu = Some(gpu);
                         let submit_id = self.gpu_profile_submit_id().unwrap_or(0);

@@ -204,7 +204,14 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
 
     let frame = shader(&output.frame_transform(), true);
     let scene = super::effects::scene(state);
-    let areas = pq_areas(state);
+    let single = [state.bounds()];
+    let mixed;
+    let areas: &[Rect] = if !state.mixed_hdr() {
+        &single
+    } else {
+        mixed = pq_areas(state);
+        &mixed
+    };
     let pq: Vec<Rect> = state
         .dirty
         .iter()

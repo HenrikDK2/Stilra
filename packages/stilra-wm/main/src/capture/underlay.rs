@@ -17,26 +17,11 @@ use crate::state::State;
 
 const BYTES_PER_PIXEL: usize = 4;
 
-/// Saved pixels, laid out like `State.frame`.
-///
-/// Allocated at output size while hidden content exists and a capture reads
-/// the frame; zeroed allocation commits pages only where saves write.
+/// Marker for capture underlay state: Vulkan readback already carries the
+/// underlay in `frame`, and CPU copies fill zeroed pixels on the fly without
+/// retaining a full-screen 33 MiB buffer.
 #[derive(Default)]
-pub(crate) struct Underlay {
-    pixels: Vec<u8>,
-}
-
-impl Underlay {
-    fn reserve(&mut self, len: usize) {
-        if self.pixels.len() != len {
-            self.pixels = vec![0; len];
-        }
-    }
-
-    fn release(&mut self) {
-        self.pixels = Vec::new();
-    }
-}
+pub(crate) struct Underlay;
 
 impl Capture {}
 
@@ -44,7 +29,7 @@ impl Capture {}
 /// Vulkan (`gpu`) readback in `frame` already holds the underlay (render/gpu/underlay.rs).
 pub(crate) fn overlay<'a>(
     exclude: &'a Exclusions,
-    (underlay, gpu): (&'a Underlay, bool),
+    (_underlay, gpu): (&'a Underlay, bool),
     frame: &'a [u8],
     width: i32,
     mask: [u8; 4],
@@ -57,7 +42,7 @@ pub(crate) fn overlay<'a>(
         restored: &exclude.layout.restored,
         covered: &exclude.layout.covered,
         mask,
-        underlay: if gpu { frame } else { &underlay.pixels },
+        underlay: if gpu { frame } else { &[] },
         frame,
         stride: width as usize * BYTES_PER_PIXEL,
     })
@@ -68,9 +53,8 @@ impl State {
     /// output, so this compose saves what hidden content covers.
     pub(crate) fn prepare_capture(&mut self) {
         if !self.capture.reads_frame() {
-            if !self.capture.underlay.pixels.is_empty() || !self.capture.exclude.is_empty() {
+            if !self.capture.exclude.is_empty() {
                 self.capture.exclude.clear();
-                self.capture.underlay.release();
             }
 
             return;
@@ -106,12 +90,6 @@ impl State {
                     copy.masked = true;
                 }
             }
-        }
-
-        // Kept while the capture lasts, so hidden content coming and going does not reallocate.
-        if !self.capture.exclude.layout.restored.is_empty() {
-            let len = self.w as usize * self.h as usize * BYTES_PER_PIXEL;
-            self.capture.underlay.reserve(len);
         }
     }
 }

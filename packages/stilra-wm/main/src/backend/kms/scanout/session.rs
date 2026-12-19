@@ -89,16 +89,21 @@ impl Session<'_> {
                 .kms_cursor_rect((plane.images.size().0 as i32, plane.images.size().1 as i32)),
         });
 
-        let (client, gpu) = state.kms_compose(device, cursor, software_cursor);
+        let (client, gpu) =
+            state.kms_compose(device, cursor, software_cursor, self.clips.scratch());
 
         if client {
+            // Record direct-scanout damage clips before clearing dirty.
+            self.clips.record(state.dirty.iter());
             // The composed buffers are hidden; leaving scanout repaints them in full.
             state.dirty.clear();
 
             for buffer in &mut self.buffers {
                 buffer.damage.clear();
             }
-        } else if self.scanned_out && !gpu {
+        } else if gpu {
+            self.clips.commit_scratch();
+        } else if self.scanned_out {
             state.dirty.add(state.bounds());
 
             for buffer in &mut self.buffers {

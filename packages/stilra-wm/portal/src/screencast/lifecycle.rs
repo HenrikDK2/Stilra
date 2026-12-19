@@ -192,6 +192,11 @@ impl ScreenCast {
                 if !app_key.is_empty()
                     && let Some(selection) = &pending.selection
                 {
+                    if !self.last_source.contains_key(&app_key)
+                        && self.last_source.len() >= super::MAX_LAST_SOURCES
+                    {
+                        self.last_source.pop_first();
+                    }
                     self.last_source
                         .insert(app_key.clone(), selection.source.clone());
                 }

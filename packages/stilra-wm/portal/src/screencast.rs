@@ -55,6 +55,11 @@ pub struct Services<'a> {
     pub remember: bool,
 }
 
+/// Upper bound on live ScreenCast sessions to prevent unbounded memory growth.
+const MAX_SESSIONS: usize = 64;
+/// Upper bound on cached per-app last sources.
+pub(super) const MAX_LAST_SOURCES: usize = 64;
+
 /// Sessions keyed by session object path.
 #[derive(Default)]
 pub struct ScreenCast {
@@ -113,6 +118,14 @@ impl ScreenCast {
             stilra_log::warn!(
                 "app",
                 "wm-portal: CreateSession refused: duplicate session handle"
+            );
+            return bus.send(response(call, RESPONSE_OTHER, vec![]));
+        }
+
+        if self.sessions.len() >= MAX_SESSIONS {
+            stilra_log::warn!(
+                "app",
+                "wm-portal: CreateSession refused: session limit ({MAX_SESSIONS}) reached"
             );
             return bus.send(response(call, RESPONSE_OTHER, vec![]));
         }

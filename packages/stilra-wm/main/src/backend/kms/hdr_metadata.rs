@@ -29,7 +29,7 @@ impl Session<'_> {
         let tried = request
             .set(self.plan.connector, &property, blob.into())
             .and_then(|()| request.commit(drm::TEST_ONLY, 0))
-            .and_then(|()| request.commit(0, 0));
+            .and_then(|()| request.commit(drm::NONBLOCK, 0));
         self.restore_color.committed(&self.plan.color, &tried);
 
         if let Err(error) = tried {

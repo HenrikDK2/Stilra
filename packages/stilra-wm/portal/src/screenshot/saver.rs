@@ -10,11 +10,26 @@ use std::{
     io,
     os::fd::BorrowedFd,
     path::PathBuf,
-    sync::mpsc::{Receiver, Sender, channel},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+        mpsc::{Receiver, Sender, channel},
+    },
     thread,
 };
 
 use stilra_sys::eventfd::EventFd;
+
+/// Upper bound on concurrent screenshot encode/write worker threads.
+const MAX_ACTIVE_JOBS: usize = 4;
+
+struct JobGuard(Arc<AtomicUsize>);
+
+impl Drop for JobGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 /// A finished write for the job with `key`.
 pub(super) struct Finished {
@@ -39,6 +54,7 @@ pub(super) struct Saver {
     wake: EventFd,
     sender: Sender<Finished>,
     receiver: Receiver<Finished>,
+    active_jobs: Arc<AtomicUsize>,
 }
 
 impl Saver {
@@ -49,6 +65,7 @@ impl Saver {
             wake: EventFd::new(0, false)?,
             sender,
             receiver,
+            active_jobs: Arc::new(AtomicUsize::new(0)),
         })
     }
 
@@ -59,9 +76,24 @@ impl Saver {
         self.wake.as_fd()
     }
 
+    fn try_acquire_job(&self) -> io::Result<JobGuard> {
+        self.active_jobs
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+                (count < MAX_ACTIVE_JOBS).then_some(count + 1)
+            })
+            .map(|_| JobGuard(Arc::clone(&self.active_jobs)))
+            .map_err(|_| {
+                io::Error::new(
+                    io::ErrorKind::WouldBlock,
+                    "too many concurrent screenshot encodes",
+                )
+            })
+    }
+
     /// Starts encoding `image` into the screenshots folder; with `copy`, the PNG then also
     /// becomes the clipboard selection until another client replaces it.
     pub(super) fn start(&self, key: u64, image: Image, copy: bool) -> io::Result<()> {
+        let guard = self.try_acquire_job()?;
         let sender = self.sender.clone();
         let wake = self.wake.try_clone()?;
         milestone("service:screenshot-queued", [key, 0, 0]);
@@ -69,6 +101,7 @@ impl Saver {
         thread::Builder::new()
             .name("screenshot".into())
             .spawn(move || {
+                let _guard = guard;
                 let (result, png) = match stage("service:screenshot-encode", [key, 0, 0], || {
                     save::encode(&image)
                 }) {
@@ -94,6 +127,9 @@ impl Saver {
                 if sender.send(finished).is_ok() {
                     let _ = wake.signal(1);
                 }
+
+                // Release the encode slot before blocking on clipboard paste requests.
+                drop(_guard);
 
                 // Blocks serving pastes until another client takes the clipboard.
                 if let (true, Some(bytes)) = (copy, png)
@@ -143,5 +179,20 @@ mod tests {
         let path = accepted.publish().unwrap();
         assert_eq!(fs::read(path).unwrap(), b"fixture");
         clipboard.recv().unwrap();
+    }
+
+    #[test]
+    fn active_jobs_cap_refuses_excess_concurrent_encodes() {
+        let saver = Saver::new().unwrap();
+        let mut guards = Vec::new();
+        for _ in 0..MAX_ACTIVE_JOBS {
+            guards.push(saver.try_acquire_job().unwrap());
+        }
+        assert_eq!(
+            saver.try_acquire_job().unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        guards.pop();
+        assert!(saver.try_acquire_job().is_ok());
     }
 }

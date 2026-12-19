@@ -19,9 +19,11 @@ pub(super) struct Clips {
     blob: Option<u32>,
     /// The reused request carries a nonzero value that must be reset.
     armed: bool,
-    /// This frame's partial damage, when a dumb buffer showed it.
-    frame: Option<Vec<Rect>>,
-    /// The previous frame landed in a dumb buffer, so the screen shows it entirely.
+    /// This frame's partial damage, reused across frames to avoid per-frame allocations.
+    frame: Vec<Rect>,
+    /// Whether `frame` holds recorded damage for this frame.
+    has_frame: bool,
+    /// The previous frame landed with recorded damage, so the screen shows it entirely.
     steady: bool,
 }
 
@@ -53,12 +55,27 @@ fn encode(rects: &[Rect], bounds: Rect) -> Option<Vec<u8>> {
 impl Clips {
     /// A new frame starts: nothing is known about its damage yet.
     pub(super) fn begin(&mut self) {
-        self.frame = None;
+        self.frame.clear();
+        self.has_frame = false;
     }
 
-    /// The dumb buffer of this frame was painted for `damage`.
+    /// Mutable scratch buffer for paths (GPU targets) that collect damage before clearing `dirty`.
+    pub(super) fn scratch(&mut self) -> &mut Vec<Rect> {
+        self.frame.clear();
+        self.has_frame = false;
+        &mut self.frame
+    }
+
+    /// Marks damage written into `scratch()` as this frame's clips.
+    pub(super) fn commit_scratch(&mut self) {
+        self.has_frame = true;
+    }
+
+    /// Records the primary plane's damage for this frame (dumb, GPU target, or direct scanout).
     pub(super) fn record(&mut self, damage: impl Iterator<Item = Rect>) {
-        self.frame = Some(damage.collect());
+        self.frame.clear();
+        self.frame.extend(damage);
+        self.has_frame = true;
     }
 
     /// Sets the plane's clips in `request`, or resets them for a frame without.
@@ -116,8 +133,8 @@ impl Clips {
         }
 
         let blob = self
-            .frame
-            .as_deref()
+            .has_frame
+            .then_some(self.frame.as_slice())
             .filter(|_| self.steady)
             .and_then(|rects| encode(rects, bounds))
             .and_then(|bytes| create_blob(&bytes));
@@ -138,7 +155,7 @@ impl Clips {
     }
 
     /// The request was committed or refused: free its blob and remember whether the
-    /// screen now shows this frame's dumb buffer.
+    /// screen now shows this frame's recorded buffer.
     pub(super) fn committed(&mut self, card: &drm::Card, landed: bool) {
         self.committed_with(landed, |blob| {
             let _ = card.destroy_blob(blob);
@@ -150,7 +167,7 @@ impl Clips {
             destroy_blob(blob);
         }
 
-        self.steady = landed && self.frame.is_some();
+        self.steady = landed && self.has_frame;
     }
 
     /// Drops cached property and flip state when `Session::install` replaces `self.flip`.
@@ -162,7 +179,8 @@ impl Clips {
         self.prop = None;
         self.looked_up = false;
         self.armed = false;
-        self.frame = None;
+        self.frame.clear();
+        self.has_frame = false;
         self.steady = false;
     }
 }
@@ -279,5 +297,31 @@ mod tests {
         let mut destroyed = Vec::new();
         clips.committed_with(false, |blob| destroyed.push(blob));
         assert_eq!(destroyed, [77]);
+    }
+
+    #[stilra_unit::test]
+    fn scratch_damage_arms_clips_on_steady_gpu_frames() {
+        let bounds = Rect::new(0, 0, 100, 50);
+        let mut clips = Clips {
+            steady: true,
+            ..Default::default()
+        };
+        clips.begin();
+        clips.scratch().push(Rect::new(4, 4, 16, 16));
+        clips.commit_scratch();
+        let mut set_to = None;
+        clips
+            .attach_with(
+                bounds,
+                false,
+                |_| Some(99),
+                |value| {
+                    set_to = Some(value);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(set_to, Some(99));
+        assert!(clips.armed);
     }
 }

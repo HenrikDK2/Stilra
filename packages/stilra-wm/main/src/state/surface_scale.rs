@@ -159,14 +159,20 @@ impl State {
         }
 
         // Scale changes leave the surface list and its parent links as they are.
-        let mut parents = None;
-
-        for index in 0..self.surfaces.len() {
-            if self.surfaces[index].is_child() {
-                let parents = (self.outputs.len() > 1)
-                    .then(|| &*parents.get_or_insert_with(|| SurfaceIndex::build(&self.surfaces)));
-                self.sync_surface_scale_in(index, parents);
+        if self.surfaces.iter().any(Surface::is_child) {
+            let mut parents = std::mem::take(&mut self.arrange_scratch.parents);
+            let multi_output = self.outputs.len() > 1;
+            if multi_output {
+                parents.rebuild(&self.surfaces);
             }
+
+            for index in 0..self.surfaces.len() {
+                if self.surfaces[index].is_child() {
+                    self.sync_surface_scale_in(index, multi_output.then_some(&parents));
+                }
+            }
+
+            self.arrange_scratch.parents = parents;
         }
     }
 
@@ -177,13 +183,21 @@ impl State {
         };
 
         self.sync_surface_scale(root);
-        let parents = SurfaceIndex::build(&self.surfaces);
+
+        if !self.surfaces.iter().any(Surface::is_child) {
+            return;
+        }
+
+        let mut parents = std::mem::take(&mut self.arrange_scratch.parents);
+        parents.rebuild(&self.surfaces);
 
         for index in 0..self.surfaces.len() {
             if self.surfaces[index].is_child() && parents.root(&self.surfaces, index) == root {
                 self.sync_surface_scale_in(index, Some(&parents));
             }
         }
+
+        self.arrange_scratch.parents = parents;
     }
 
     /// Moves surface `index` to `scale`: resamples its image, recomputes its
