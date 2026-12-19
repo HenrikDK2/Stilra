@@ -129,10 +129,14 @@ impl XwmHost for State {
     }
 
     fn set_x_text(&mut self, text: Option<Arc<[u8]>>) {
+        if !self.x_clipboard_allowed() {
+            return;
+        }
+
         match text {
-            Some(text) if self.x_clipboard_allowed() => State::set_x_text(self, Some(text)),
+            Some(text) => State::set_x_text(self, Some(text)),
             None if self.clipboard.x_text.is_some() => State::set_x_text(self, None),
-            _ => {}
+            None => {}
         }
     }
 

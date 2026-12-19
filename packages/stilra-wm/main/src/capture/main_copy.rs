@@ -93,16 +93,22 @@ pub(super) fn copy_here(
 }
 
 pub(super) fn trace_format(session: &mut Session, index: usize, bounds: Rect, trace: &mut Trace) {
-    let kind = session.slots[index].target.kind();
+    let slot = &session.slots[index];
+    let kind = slot.target.kind();
+    let fourcc = if slot.hdr {
+        *b"XR30"
+    } else {
+        session.content.fourcc()
+    };
 
-    if session.format.replace(kind) == Some(kind) {
+    if session.format.replace((kind, fourcc)) == Some((kind, fourcc)) {
         return;
     }
 
     trace.push(Event::Capture(CaptureEvent::Format {
         id: session.id,
         kind,
-        fourcc: session.content.fourcc(),
+        fourcc,
         width: bounds.w,
         height: bounds.h,
     }));

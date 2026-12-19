@@ -58,6 +58,8 @@ struct CursorPlane {
     x: drm::ScalarProperty,
     y: drm::ScalarProperty,
     images: cursor::CursorImages,
+    /// Reused across cursor-only flips so updating properties is allocation-free.
+    request: drm::AtomicRequest,
     /// The plane shows the cursor; false while the software cursor draws an image too large for it.
     visible: bool,
     /// Visibility staged for the in-flight atomic commit, applied only on commit success.

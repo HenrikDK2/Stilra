@@ -88,6 +88,8 @@ pub(crate) struct Exclusions {
     /// Visible surfaces bottom to top, as `State.surfaces` indices with their
     /// rule mode; kept for its allocation.
     order: Vec<(usize, Option<ExcludeMode>)>,
+    /// Surface id -> index map for `sort`, kept for its allocation.
+    indices: std::collections::HashMap<u32, usize>,
     /// Rectangle lists for subtraction, kept for their allocations.
     cuts: Vec<Rect>,
     pieces: Vec<Rect>,
@@ -255,17 +257,17 @@ impl Exclusions {
         };
 
         // Index of each surface id, the first one winning as a front-to-back scan would.
-        let mut indices = std::collections::HashMap::with_capacity(scene.surfaces.len());
+        self.indices.clear();
 
         for (index, surface) in scene.surfaces.iter().enumerate() {
-            indices.entry(surface.id).or_insert(index);
+            self.indices.entry(surface.id).or_insert(index);
         }
 
         for surface in ordered
             .ordered()
             .filter(|surface| drawn_rect(surface).is_some())
         {
-            let index = indices.get(&surface.id).copied().unwrap_or_default();
+            let index = self.indices.get(&surface.id).copied().unwrap_or_default();
             let mode = self.mode(surface, scene.surfaces);
             self.order.push((index, mode));
         }

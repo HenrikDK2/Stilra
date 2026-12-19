@@ -235,6 +235,23 @@ impl State {
         if surface.downscaled() {
             return surface.outline_corners;
         }
+        // A native-scaled texture holds the buffer-size image.
+        let (width, height) = surface
+            .native_scaled_image()
+            .map_or((surface.image_w, surface.image_h), |image| {
+                (image.width, image.height)
+            });
+        let Some(bytes) = (width.max(0) as usize)
+            .checked_mul(height.max(0) as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+        else {
+            return surface.outline_corners;
+        };
+        // Avoid stalling the main thread with a multi-megabyte sync GPU readback.
+        const MAX_SYNC_CORNER_READBACK_BYTES: usize = 256 * 1024;
+        if bytes == 0 || bytes > MAX_SYNC_CORNER_READBACK_BYTES {
+            return surface.outline_corners;
+        }
         let Some(mut gpu) = self.render.gpu.take() else {
             return surface.outline_corners;
         };
@@ -244,13 +261,6 @@ impl State {
             self.seq,
             crate::profile::storage::Read::Corners,
         );
-        // A native-scaled texture holds the buffer-size image.
-        let (width, height) = surface
-            .native_scaled_image()
-            .map_or((surface.image_w, surface.image_h), |image| {
-                (image.width, image.height)
-            });
-        let bytes = width.max(0) as usize * height.max(0) as usize * 4;
         let read = gpu.read_pixels(surface.id, bytes);
         self.render.gpu = Some(gpu);
         let surface = &mut self.surfaces[index];

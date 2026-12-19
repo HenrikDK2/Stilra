@@ -81,6 +81,9 @@ pub(crate) struct Pickers {
     /// Keyboard focus as last seen, and the wm-wide focus counter.
     focused: Option<wl_surface::WlSurface>,
     focus_counter: u32,
+    /// Scratch sets reused across `flush_share` passes.
+    listed_ids: HashSet<u32>,
+    slots: HashMap<u32, usize>,
 }
 
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
@@ -131,15 +134,18 @@ impl State {
 
         let mut sent = std::mem::take(&mut self.share.picker.sent);
         let mut outputs = std::mem::take(&mut self.share.picker.sent_outputs);
+        let mut listed_ids = std::mem::take(&mut self.share.picker.listed_ids);
+        let mut slots = std::mem::take(&mut self.share.picker.slots);
         let objects = &self.share.picker.objects;
         let mut changed = output::sync(&mut outputs, self, objects);
 
-        let listed_ids: HashSet<u32> = self
-            .surfaces
-            .iter()
-            .filter(|surface| listed(surface))
-            .map(|surface| surface.id)
-            .collect();
+        listed_ids.clear();
+        listed_ids.extend(
+            self.surfaces
+                .iter()
+                .filter(|surface| listed(surface))
+                .map(|surface| surface.id),
+        );
 
         sent.retain(|held| {
             let alive = listed_ids.contains(&held.handle);
@@ -156,7 +162,7 @@ impl State {
         });
 
         // Slot of each sent handle, the first one winning as a front-to-back scan would.
-        let mut slots = HashMap::with_capacity(sent.len());
+        slots.clear();
 
         for (slot, held) in sent.iter().enumerate() {
             slots.entry(held.handle).or_insert(slot);
@@ -199,6 +205,8 @@ impl State {
 
         self.share.picker.sent = sent;
         self.share.picker.sent_outputs = outputs;
+        self.share.picker.listed_ids = listed_ids;
+        self.share.picker.slots = slots;
     }
 
     fn track_focus(&mut self) {

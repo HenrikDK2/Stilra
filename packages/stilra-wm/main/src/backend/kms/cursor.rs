@@ -170,6 +170,7 @@ pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane>> {
         x: prop("CRTC_X")?,
         y: prop("CRTC_Y")?,
         images,
+        request: card.atomic_request(),
         visible: true,
         pending_visible: None,
         flip_stale: true,

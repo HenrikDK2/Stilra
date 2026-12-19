@@ -38,12 +38,12 @@ fn route(surface: u32, stage: u64, miss: Option<Miss>, cause: Cause, bounds: Rec
 
 impl State {
     /// Whether the state lets a frame copy `damage` from a client buffer: a frame will come.
-    fn gpu_copy_eligible(&self, damage: &[Rect]) -> Result<(), Miss> {
+    fn gpu_copy_eligible(&self, has_damage: bool) -> Result<(), Miss> {
         // Whole-image damage is not row-diffed here: the diff copies every row out of
         // the pool and hashes it on the CPU (two passes over the buffer per commit),
         // while the import copies from the client's pages on the GPU for no CPU time.
         // The diff stays the CPU path's way to shrink the upload.
-        if damage.is_empty() {
+        if !has_damage {
             return Err(Miss::NoDamage);
         }
 
@@ -68,8 +68,11 @@ impl State {
             return false;
         }
 
-        let damage = super::shm_copy::clipped(self.surfaces[index].damage.iter(), bounds);
-        let answer = self.gpu_copy_eligible(&damage).and_then(|()| {
+        let has_damage = self.surfaces[index]
+            .damage
+            .iter()
+            .any(|rect| !rect.clip(bounds).is_empty());
+        let answer = self.gpu_copy_eligible(has_damage).and_then(|()| {
             let gpu = self.render.gpu.as_mut().ok_or(Miss::Direct)?;
 
             if gpu.imports_shm(resource) {
@@ -112,7 +115,10 @@ impl State {
 
         let surface = &self.surfaces[index];
         let id = surface.id;
-        let damage = super::shm_copy::clipped(surface.damage.iter(), bounds);
+        let has_damage = surface
+            .damage
+            .iter()
+            .any(|rect| !rect.clip(bounds).is_empty());
         // A copy made off the loop comes with its commit and is used.
         let eligible = if self
             .applying_copy
@@ -121,7 +127,12 @@ impl State {
         {
             Err(Miss::Prepared)
         } else {
-            self.gpu_copy_eligible(&damage)
+            self.gpu_copy_eligible(has_damage)
+        };
+        let damage = if eligible.is_ok() {
+            super::shm_copy::clipped(self.surfaces[index].damage.iter(), bounds)
+        } else {
+            Vec::new()
         };
         let Some(gpu) = &mut self.render.gpu else {
             return false;

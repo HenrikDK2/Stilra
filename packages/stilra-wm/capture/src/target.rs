@@ -332,3 +332,7 @@ impl Target {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "target_tests.rs"]
+mod tests;
