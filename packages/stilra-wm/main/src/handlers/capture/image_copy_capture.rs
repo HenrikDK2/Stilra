@@ -35,6 +35,7 @@ pub(crate) enum SessionData {
 }
 
 /// User data of an `ext_image_copy_capture_cursor_session_v1`.
+#[derive(Default)]
 pub(crate) struct CursorData {
     /// Id in `Capture.cursors`; `None` beyond the session limit, which gets no events.
     id: Option<u32>,

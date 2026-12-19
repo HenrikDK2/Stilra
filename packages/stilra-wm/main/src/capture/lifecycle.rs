@@ -64,6 +64,10 @@ impl State {
         let session = self.capture.sessions.remove(index);
         let reads_frame = session.reads_frame();
 
+        if session.held {
+            self.forget_dead_consents();
+        }
+
         if session.is_sharing() {
             self.panel_capture_ended(id);
         }

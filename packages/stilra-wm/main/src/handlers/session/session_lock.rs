@@ -275,6 +275,7 @@ impl State {
         self.session_lock.owner = None;
         self.reset_lock_presentation();
         self.capture_lock_changed();
+        self.foreign.changed();
         self.trace.push(Event::Number("session-lock", 0));
         self.session_changed();
     }
@@ -333,6 +334,7 @@ impl State {
 
     /// Lock state changed: redraw everything, move focus and pointer.
     fn session_changed(&mut self) {
+        self.portal_shortcuts_release_all();
         self.cancel_input_drag();
         self.seat.pointer_focus.grab.cancel();
         self.cancel_touches();

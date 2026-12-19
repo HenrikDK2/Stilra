@@ -237,7 +237,8 @@ impl State {
         };
 
         let mut held = held.remove(index);
-        held.end(time);
+        let release_time = if self.session_lock.locked() { 0 } else { time };
+        held.end(release_time);
 
         if self.trace.enabled() {
             let text = format!("shortcut {}:0", held.id);
@@ -261,5 +262,38 @@ impl State {
         for key in keys {
             self.portal_shortcut_release(0, key);
         }
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+    use crate::handlers::share::Bind;
+    use std::{os::unix::net::UnixStream, sync::Arc};
+
+    #[stilra_unit::test]
+    fn held_global_shortcut_is_released_when_locked_without_timestamp_leak() {
+        let (harness, _peer) = crate::testing::PassHarness::new(false);
+        let (display, mut state) = harness.into_parts();
+        let mut handle = display.handle();
+        let (server, _portal_peer) = UnixStream::pair().unwrap();
+        let portal = handle
+            .insert_client(server, Arc::new(crate::spawn::PortalPeer))
+            .unwrap();
+        let bind = portal
+            .create_resource::<WmShareV1, _, State>(&handle, 5, Bind::default())
+            .unwrap();
+        let combo = Combo {
+            modifiers: wm_core::keymap::Mods::default(),
+            key: 30,
+        };
+        state.bind_shortcut(&bind, "s1".into(), "a".into(), "a", Scope::Global);
+        assert!(state.global_shortcut_press(1234, combo));
+        assert_eq!(state.share.shortcuts.held.len(), 1);
+
+        state.session_lock.set_locked(true);
+        state.portal_shortcuts_release_all();
+        assert!(state.share.shortcuts.held.is_empty());
+        assert!(!state.portal_shortcut_release(9999, 30));
     }
 }

@@ -26,6 +26,8 @@ pub struct Primary {
     pub(super) control: Option<Arc<dyn ControlSource>>,
     /// Bumped on every offer round; older offers can no longer be received.
     generation: u64,
+    /// Bumped on every data-control announcement; stale data-control offers cannot receive.
+    pub(super) control_generation: u64,
 }
 
 impl Primary {
@@ -221,11 +223,14 @@ impl State {
     /// Tells every data-control device the primary selection changed.
     fn announce_primary_controls(&mut self) {
         self.clipboard.controls.retain(|device| device.is_alive());
+        self.clipboard.primary.control_generation =
+            self.clipboard.primary.control_generation.wrapping_add(1);
 
+        let generation = self.clipboard.primary.control_generation;
         let owner = self.clipboard.primary.owner();
 
         for device in &self.clipboard.controls {
-            device.announce_primary(owner.as_ref());
+            device.announce_primary(owner.as_ref(), generation);
         }
     }
 

@@ -77,6 +77,16 @@ fn handle(stream: UnixStream, greeter: u32) -> io::Result<()> {
     Timer::sleep(HOLD)
 }
 
+fn accept_next(next: io::Result<UnixStream>) -> Option<UnixStream> {
+    match next {
+        Ok(stream) => Some(stream),
+        Err(e) => {
+            eprintln!("display keeper accept failed: {e}");
+            None
+        }
+    }
+}
+
 pub(super) fn run() -> io::Result<()> {
     if peercred::effective_uid() != owner()? {
         return Err(invalid());
@@ -91,10 +101,24 @@ pub(super) fn run() -> io::Result<()> {
     }
     let listener = stilra_os::private_socket::bind_group_stream(SOCKET.as_ref())?;
     for stream in listener.incoming() {
-        if let Err(e) = handle(stream?, greeter) {
+        let Some(stream) = accept_next(stream) else {
+            continue;
+        };
+        if let Err(e) = handle(stream, greeter) {
             eprintln!("display keeper refused handoff: {e}")
         }
         let _ = fs::remove_file(ORIGINAL);
     }
     Ok(())
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+
+    #[stilra_unit::test]
+    fn transient_accept_error_is_skipped_without_exiting() {
+        let err = io::Error::new(io::ErrorKind::ConnectionAborted, "transient");
+        assert!(accept_next(Err(err)).is_none());
+    }
 }

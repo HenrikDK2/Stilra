@@ -168,3 +168,28 @@ fn ordinary_wayland_text_remains_available_to_x() {
         Some("text/plain".to_owned())
     );
 }
+
+#[stilra_unit::test]
+fn x_text_pending_writes_are_capped() {
+    use super::super::data_control::MAX_PENDING_WRITES;
+    use std::os::fd::OwnedFd;
+
+    let owner = Owner::XText(Arc::from(TEXT));
+    let mut writes = Vec::new();
+    for _ in 0..(MAX_PENDING_WRITES + 16) {
+        let (write_end, _read_end) = UnixStream::pair().unwrap();
+        owner.send("text/plain", OwnedFd::from(write_end), &mut writes);
+    }
+    assert_eq!(writes.len(), MAX_PENDING_WRITES);
+}
+
+#[stilra_unit::test]
+fn announce_controls_bumps_control_generation() {
+    let mut case = ClipboardCase::new(&["text/plain"]);
+    let before = case.state.clipboard.control_generation;
+    case.state.announce_controls();
+    assert_eq!(
+        case.state.clipboard.control_generation,
+        before.wrapping_add(1)
+    );
+}

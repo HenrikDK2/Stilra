@@ -36,11 +36,20 @@ pub(crate) struct Pending {
     lists: Vec<List>,
 }
 
+/// Most gated lists tracked per consent dialog.
+const MAX_PENDING_LISTS: usize = 32;
+
 impl Pending {
     fn add(&mut self, held: Held) {
         match held {
             Held::Session(id) => self.sessions.push(id),
-            Held::List(list) => self.lists.push(list),
+            Held::List(list) => {
+                if self.lists.len() < MAX_PENDING_LISTS
+                    && !self.lists.iter().any(|existing| existing == &list)
+                {
+                    self.lists.push(list);
+                }
+            }
         }
     }
 }
@@ -264,17 +273,25 @@ impl State {
         self.end_capture(id, StopReason::Denied);
     }
 
-    /// Drop dialogs of clients that disconnected; the portal cancels them.
+    /// Drop dialogs of disconnected clients or whose held sessions and lists all died; the portal cancels them.
     pub(crate) fn forget_dead_consents(&mut self) {
         self.policy.forget_dead_lists();
 
         let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.policy.pending)
             .into_iter()
+            .map(|mut pending| {
+                pending
+                    .sessions
+                    .retain(|id| self.capture.sessions.iter().any(|s| s.id == *id));
+                pending.lists.retain(List::is_alive);
+                pending
+            })
             .partition(|pending| {
                 pending
                     .client
                     .get_data::<Origin>()
                     .is_some_and(Origin::is_gone)
+                    || (pending.sessions.is_empty() && pending.lists.is_empty())
             });
 
         self.policy.pending = live;

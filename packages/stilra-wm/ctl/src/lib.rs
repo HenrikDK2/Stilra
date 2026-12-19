@@ -10,7 +10,7 @@ use std::{
     io::{self, Write},
     os::{fd::AsFd, unix::net::UnixListener},
     path::PathBuf,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use stilra_os::private_socket;
@@ -19,6 +19,8 @@ use stilra_sys::event::Poll;
 pub const TOKEN: u64 = (1 << 57) + 17;
 const LINE_LIMIT: u64 = 512;
 const PEER_TIMEOUT: Duration = Duration::from_millis(250);
+const MAX_PEERS_PER_TURN: usize = 8;
+const TURN_BUDGET: Duration = PEER_TIMEOUT;
 
 pub struct Endpoint {
     listener: UnixListener,
@@ -48,14 +50,33 @@ impl Endpoint {
         poll.watch(self.listener.as_fd(), TOKEN)
     }
 
-    /// Answers every waiting client; `handle` gets the request line.
+    /// Answers waiting clients within a bounded per-turn budget; `handle` gets the request line.
+    /// Transient accept/peer setup errors are logged so one bad client never kills the compositor.
     pub fn serve(&self, mut handle: impl FnMut(&str) -> Result<String, String>) -> io::Result<()> {
-        loop {
-            let Some(mut stream) = private_socket::accept_owner(&self.listener)? else {
-                return Ok(());
+        let started = Instant::now();
+
+        for _ in 0..MAX_PEERS_PER_TURN {
+            let Some(remaining) = TURN_BUDGET.checked_sub(started.elapsed()) else {
+                break;
+            };
+            if remaining.is_zero() {
+                break;
+            }
+
+            let mut stream = match private_socket::accept_owner(&self.listener) {
+                Ok(Some(stream)) => stream,
+                Ok(None) => return Ok(()),
+                Err(error) => {
+                    stilra_log::warn!("ctl", "control socket accept failed: {error}");
+                    return Ok(());
+                }
             };
 
-            private_socket::bound_peer(&stream, PEER_TIMEOUT)?;
+            if let Err(error) = private_socket::bound_peer(&stream, remaining.min(PEER_TIMEOUT)) {
+                stilra_log::warn!("ctl", "control socket peer setup failed: {error}");
+                continue;
+            }
+
             let reply = private_socket::reply(
                 private_socket::read_line(&stream, LINE_LIMIT)
                     .map_err(|error| error.to_string())
@@ -65,6 +86,8 @@ impl Endpoint {
             // A client that left early is not the compositor's problem.
             let _ = stream.write_all(reply.as_bytes());
         }
+
+        Ok(())
     }
 }
 
@@ -103,5 +126,40 @@ impl From<String> for Refusal {
 impl From<&str> for Refusal {
     fn from(text: &str) -> Self {
         Self(text.to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::{fs::PermissionsExt, net::UnixStream};
+
+    #[test]
+    fn serve_bounds_turn_time_across_stalled_peers_and_recovers() {
+        let dir = std::env::temp_dir().join(format!("stilra-ctl-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let endpoint = Endpoint::bind(dir.as_os_str(), "wayland-0").unwrap();
+        let sock = dir.join("wayland-0.stilra-ctl");
+
+        // Connect three stalled peers that never send a line, plus one early-disconnect peer.
+        let stalled: Vec<_> = (0..3)
+            .map(|_| UnixStream::connect(&sock).unwrap())
+            .collect();
+        drop(UnixStream::connect(&sock).unwrap());
+
+        let started = Instant::now();
+        endpoint.serve(|line| Ok(line.to_owned())).unwrap();
+        let elapsed = started.elapsed();
+
+        // Must stop after the single turn budget (~250ms), not N * 250ms (750ms+).
+        assert!(
+            elapsed < Duration::from_millis(600),
+            "serve blocked too long: {elapsed:?}"
+        );
+        drop(stalled);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -9,12 +9,12 @@ pub(crate) mod access;
 mod grants;
 mod identity;
 mod list;
+mod state;
 use grants::{recordable, saved_file, saved_records};
 use identity::{Image, Peer};
 pub(crate) use list::List;
 
-use super::{CaptureEvent, Source, StopReason};
-use crate::{handlers::share::consent::Pending, state::State, trace::Event};
+use crate::handlers::share::consent::Pending;
 
 use std::{
     collections::BTreeMap,
@@ -228,7 +228,7 @@ pub(crate) struct Policy {
     file: Option<PathBuf>,
     pub(crate) pending: Vec<Pending>,
     /// Lists that stay empty until their client is allowed.
-    gated: Vec<List>,
+    gated: list::GatedLists,
 }
 
 impl Policy {
@@ -258,7 +258,7 @@ impl Policy {
             saved,
             file,
             pending: Vec::new(),
-            gated: Vec::new(),
+            gated: list::GatedLists::default(),
         }
     }
 
@@ -345,11 +345,11 @@ impl Policy {
     }
 
     pub(crate) fn gate(&mut self, list: List) {
-        self.gated.push(list);
+        self.gated.gate(list);
     }
 
     pub(crate) fn ungate(&mut self, list: &List) {
-        self.gated.retain(|held| held != list);
+        self.gated.ungate(list);
     }
 
     pub(crate) fn nothing_gated(&self) -> bool {
@@ -357,52 +357,12 @@ impl Policy {
     }
 
     pub(crate) fn forget_dead_lists(&mut self) {
-        self.gated.retain(List::is_alive);
+        self.gated.forget_dead();
     }
 
     /// Whether `list` may announce toplevels.
     pub(crate) fn lists(&self, list: &List) -> bool {
-        self.gated.is_empty() || !self.gated.contains(list)
-    }
-}
-
-impl State {
-    /// What a direct client's new pixel capture session needs.
-    pub(crate) fn admit(&self, client: &Client) -> Verdict {
-        self.admit_for(client, Grant::Capture)
-    }
-
-    /// What a direct client's request for `grant` needs. Asking needs a portal that can show the dialog.
-    pub(crate) fn admit_for(&self, client: &Client, grant: Grant) -> Verdict {
-        match self.policy.verdict(client.get_data::<Origin>(), grant) {
-            Verdict::Ask if self.ready_bind().is_none() => Verdict::Deny,
-            verdict => verdict,
-        }
-    }
-
-    /// Title of the toplevel a source names; `None` for the output or a window gone already.
-    pub(crate) fn source_title(&self, source: Option<&Source>) -> Option<String> {
-        let Some(Source::Toplevel {
-            surface,
-            generation,
-        }) = source
-        else {
-            return None;
-        };
-
-        self.surfaces
-            .iter()
-            .find(|s| s.id == *surface && s.map_generation == *generation)
-            .map(|s| s.title.clone())
-    }
-
-    /// Trace a direct session refused at creation; it never gets a capture session.
-    pub(crate) fn refuse_direct(&mut self) {
-        let id = self.capture.allocate_id();
-        let reason = StopReason::Denied;
-
-        self.trace
-            .push(Event::Capture(CaptureEvent::Stop { id, reason }));
+        self.gated.allows(list)
     }
 }
 

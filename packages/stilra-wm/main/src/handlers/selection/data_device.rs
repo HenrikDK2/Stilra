@@ -15,6 +15,7 @@ pub struct Clipboard {
     /// Primary selection, independent of the clipboard.
     pub(super) primary: super::primary_selection::Primary,
     generation: u64,
+    pub(super) control_generation: u64,
     pub native_changed: bool,
     pub x_text: Option<std::sync::Arc<[u8]>>,
     pub writes: Vec<(std::fs::File, std::sync::Arc<[u8]>)>,
