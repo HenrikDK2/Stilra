@@ -170,13 +170,15 @@ mod tests {
         protocol::{wl_surface, wl_touch},
     };
 
+    struct DummyState;
+
     struct DummyClient;
     impl ClientData for DummyClient {
         fn initialized(&self, _: ClientId) {}
         fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
     }
 
-    impl Dispatch<wl_surface::WlSurface, ()> for () {
+    impl Dispatch<wl_surface::WlSurface, ()> for DummyState {
         fn request(
             _: &mut Self,
             _: &Client,
@@ -189,7 +191,7 @@ mod tests {
         }
     }
 
-    impl Dispatch<wl_touch::WlTouch, ()> for () {
+    impl Dispatch<wl_touch::WlTouch, ()> for DummyState {
         fn request(
             _: &mut Self,
             _: &Client,
@@ -204,15 +206,15 @@ mod tests {
 
     #[test]
     fn duplicate_touch_down_does_not_insert_stuck_contact() {
-        let display: Display<()> = Display::new().unwrap();
+        let display: Display<DummyState> = Display::new().unwrap();
         let mut handle = display.handle();
         let (server, _client_sock) = UnixStream::pair().unwrap();
         let client = handle.insert_client(server, Arc::new(DummyClient)).unwrap();
         let surface = client
-            .create_resource::<wl_surface::WlSurface, _, ()>(&handle, 1, ())
+            .create_resource::<wl_surface::WlSurface, _, DummyState>(&handle, 1, ())
             .unwrap();
         let wl_touch = client
-            .create_resource::<wl_touch::WlTouch, _, ()>(&handle, 1, ())
+            .create_resource::<wl_touch::WlTouch, _, DummyState>(&handle, 1, ())
             .unwrap();
 
         let mut touches = vec![Touch::new(wl_touch)];

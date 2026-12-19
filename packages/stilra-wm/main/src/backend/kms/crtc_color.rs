@@ -179,14 +179,18 @@ impl Session<'_> {
 
     /// Finalizes or rolls back a staged CRTC LUT update after an atomic commit.
     pub(super) fn commit_crtc_color(&mut self, state: &mut State, ok: bool) {
-        let Some(color) = &mut self.crtc_color else {
-            return;
-        };
+        if let Some(color) = &mut self.crtc_color {
+            color.committed(state, ok);
+        }
+    }
+}
 
-        if let Some((prev_active, pending)) = color.staged.take()
+impl CrtcColor {
+    pub(super) fn committed(&mut self, state: &mut State, ok: bool) {
+        if let Some((prev_active, pending)) = self.staged.take()
             && !ok
         {
-            color.active = prev_active;
+            self.active = prev_active;
             sdr_hardware::rollback(state, prev_active, pending);
         }
     }

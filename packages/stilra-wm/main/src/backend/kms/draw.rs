@@ -182,13 +182,15 @@ impl Session<'_> {
         if let Some(p) = &mut self.cursor_plane {
             p.committed(committed, self.modeset);
         }
-        self.commit_crtc_color(s, committed);
+        if let Some(color) = &mut self.crtc_color {
+            color.committed(s, committed);
+        }
         if !committed
             && !self.modeset
             && changed
             && let Some(prop) = &self.vrr
         {
-            let _ = self.flip.set(self.plan.crtc, prop, self.enabled.into());
+            let _ = req.set(self.plan.crtc, prop, self.enabled.into());
         }
 
         if self.retry_flip.defers(self.modeset, result.is_err()) {
