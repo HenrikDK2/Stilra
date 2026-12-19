@@ -19,7 +19,7 @@ Packages depend on their component, libraries; libraries use their own or lower 
 
 Confine unsafe to `sys*` wrappers. Use `stilra-log` for operators. Never copy code across components. Gate overrides and virtual clocks behind test switches; exclude from releases. Fuzz crates stay standalone ([hardening](hardening.md)). Development builds use one `dev` profile (opt-level 1 dependencies, macros 0, no ThinLTO), workspace feature unification, pinned nightly; releases and Nix use the stable pin ([checks](checks.md)).
 
-Harnesses reuse `stilra-test` for children; app journeys drive `journey-wm`. `stilra-trace`, `stilra-microbench`: benches. `stilra-sys`: identities, bench counters, env writes, `user_paths`; `sys-{dmabuf,net,proc}` hold rarities.
+Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stilra-microbench`: benches. `stilra-sys`: identities, counters, `user_paths`, lazy SHM, idle-parked watchdog; `sys-{dmabuf,net,proc}`: rarities (lazy pixel pool).
 
 Reuse implementations; record verdicts in [dependency register](../../tools/scripts/checks/baselines/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates need proof own code cannot be faster. Profiles name packages.
 

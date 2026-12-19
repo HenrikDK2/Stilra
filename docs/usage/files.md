@@ -6,25 +6,23 @@ Use **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports pas
 
 ## Selection and views
 
-**Ctrl+1** selects Details, **Ctrl+2** Grid. [Selection](../contracts/files.md#existing-behavior) supports Ctrl-click, Shift and dragging. **Ctrl+H** shows hidden files. **Ctrl+scroll** zooms.
+**Ctrl+1** Details, **Ctrl+2** Grid. [Selection](../contracts/files.md#existing-behavior) supports Ctrl-click, Shift and dragging; the footer totals selected sizes. In Details, drop on non-Name columns, headers, or empty pathbar for the current folder (right-click headers/pathbar for its menu). **Ctrl+H** toggles hidden files; **Ctrl+scroll** zooms.
 
 ## Navigation and devices
 
-Breadcrumbs start at Home within your home folder, otherwise at the drive. Root shows only the drive. Use **Ctrl+L** (path) or **Alt+Up** (parent).
-
-**Ctrl+D** bookmarks this folder.
+Breadcrumbs start at Home inside home, else the drive. Use **Ctrl+L** (path), **Alt+Up** (parent), **Ctrl+D** (bookmark).
 
 ## Network shares
 
-Under **Network**, choose **Connect to server**. Pick a server or enter its name or IP. Choose a folder and **Connect**, or enter `\\server\share` or `smb://server/share`. **Ctrl+L** accepts SMB URLs. **F5** refreshes discovery. **Esc** returns or cancels.
+Under **Network**, choose **Connect to server** (or `\\server\share`, `smb://server/share`, **Ctrl+L**). **F5** refreshes; **Esc** cancels.
 
-**Saved** reconnects bookmarks. **This computer** opens local shares. Right-click a folder and choose **[Share on network](samba.md)**; the panel lists every waiting device with **Allow** and **Block**, and says why sharing is off.
+**Saved** reconnects bookmarks; **This computer** opens local shares. Right-click a folder for **[Share on network](samba.md)**; the panel lists waiting devices (**Allow**/**Block**) and why sharing is off.
 
-Requires GVfs with SMB support. See [troubleshooting](troubleshooting.md#network-folders-and-sign-in).
+Requires GVfs with SMB support ([troubleshooting](troubleshooting.md#network-folders-and-sign-in)).
 
 ## Moving and deleting
 
-Reopened menus reflect shortcut overrides. **Paste into** appears when available. In default menus, **Shift+right-click** replaces **Move to Trash** with **Delete permanently**, live while open. Permanent deletion, including **Shift+Delete**, asks first. Folders containing mounts are never trashed or deleted. Inside Trash, **Restore** moves items back without replacing anything; dropping files on the sidebar **Trash** moves them there, and dropping ones already in Trash asks to delete them. Permission errors may offer Polkit authentication.
+Reopened menus reflect shortcut overrides; **Paste into** appears when available. Holding **Shift** swaps **Move to Trash** → **Delete permanently** and **Extract** → **Extract and Trash Archive** live. Permanent deletion (**Shift+Delete**) asks first; folders with mounts are protected. In Trash, **Restore** never overwrites; dropping on sidebar **Trash** moves there (or asks to delete if already in Trash). Permission errors may prompt Polkit.
 
 Cross-filesystem moves verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain. Closing cancels operations.
 
