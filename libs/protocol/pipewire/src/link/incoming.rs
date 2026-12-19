@@ -74,6 +74,7 @@ impl Receiver {
             };
 
         if received.bytes == 0 {
+            self.incoming.clear();
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
                 "PipeWire daemon closed the connection",
@@ -81,14 +82,17 @@ impl Receiver {
         }
 
         if received.fds_truncated {
+            self.incoming.clear();
             return Err(invalid_data("PipeWire daemon sent too many fds at once"));
+        }
+
+        if self.cursor.receive(self.incoming.len()).is_err() {
+            self.incoming.clear();
+            return Err(invalid_data("PipeWire daemon queued too many fds"));
         }
 
         let arrival_offset = self.filled;
         self.filled += received.bytes;
-        self.cursor
-            .receive(self.incoming.len())
-            .map_err(|_| invalid_data("PipeWire daemon queued too many fds"))?;
         self.fds
             .extend(self.incoming.drain(..).map(|fd| (arrival_offset, Some(fd))));
 

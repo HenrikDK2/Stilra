@@ -55,6 +55,12 @@ pub(super) fn validate_slot(
 
 /// Checks that a crop fits within the slot's stride and mapped byte length.
 pub(super) fn crop_in_slot(slot: &Slot, (x, y): (u32, u32), (width, height): (u32, u32)) -> bool {
+    if width == 0 {
+        return false;
+    }
+    let Some(last_offset) = height.checked_sub(1) else {
+        return false;
+    };
     let Some(row_end) = (x as usize)
         .checked_add(width as usize)
         .and_then(|right| right.checked_mul(BPP))
@@ -66,7 +72,7 @@ pub(super) fn crop_in_slot(slot: &Slot, (x, y): (u32, u32), (width, height): (u3
     }
 
     let Some(end) = (y as usize)
-        .checked_add((height - 1) as usize)
+        .checked_add(last_offset as usize)
         .and_then(|last_row| last_row.checked_mul(slot.stride))
         .and_then(|row_offset| slot.offset.checked_add(row_offset))
         .and_then(|row_offset| row_offset.checked_add(row_end))

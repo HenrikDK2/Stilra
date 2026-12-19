@@ -210,13 +210,15 @@ impl Dispatch<WmSharePoolV1, Subject> for State {
                 stride,
                 size,
             } => {
+                if slot >= SLOTS || slot as usize != entry.slots.len() {
+                    return;
+                }
+
                 let Ok(pixels) = SlotPixels::map(&fd, offset, stride, size) else {
                     return;
                 };
 
-                if slot as usize == entry.slots.len() {
-                    entry.slots.push(pixels);
-                }
+                entry.slots.push(pixels);
             }
             wm_share_pool_v1::Event::Done { .. } => {
                 // First frame at once; the pacing timer takes over after it.

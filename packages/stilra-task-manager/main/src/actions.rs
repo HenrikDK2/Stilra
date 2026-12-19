@@ -56,6 +56,16 @@ fn apply_with(
     action: Action,
     set_nice: impl FnOnce(u32, i32) -> io::Result<()>,
 ) -> Result<(), Failure> {
+    apply_with_hook(key, uid, action, || {}, set_nice)
+}
+
+fn apply_with_hook(
+    key: Key,
+    uid: u32,
+    action: Action,
+    after_check: impl FnOnce(),
+    set_nice: impl FnOnce(u32, i32) -> io::Result<()>,
+) -> Result<(), Failure> {
     if crate::reserved(key.pid) {
         return Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
     }
@@ -69,6 +79,7 @@ fn apply_with(
     let process = PeerProcess::from_pid(key.pid)?;
     let target = Target::open(key, uid)?;
     let state = target.check()?;
+    after_check();
     // If the pidfd is still alive after Target::check succeeded, both handles
     // are guaranteed to reference the same live incarnation of key.pid.
     if !process.is_alive() {

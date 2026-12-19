@@ -106,6 +106,9 @@ fn slot_memfd_validation_rejects_oversized_unaligned_and_overflowing_layouts() {
 #[test]
 fn read_rejects_slot_whose_stride_is_smaller_than_crop_row() {
     let mut preview = thumbnail(100, 100);
+    let slot = preview.slots[0].as_ref().unwrap();
+    assert!(!crop_in_slot(slot, (0, 0), (0, 1)));
+    assert!(!crop_in_slot(slot, (0, 0), (1, 0)));
     // Tamper stride to be smaller than width * 4; read must reject without modifying image.
     preview.slots[0].as_mut().unwrap().stride = 100 * 4 - 4;
     assert!(!preview.read(0, (0, 0), (100, 100)));

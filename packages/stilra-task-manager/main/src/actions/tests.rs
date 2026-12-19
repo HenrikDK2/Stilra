@@ -194,3 +194,28 @@ fn exited_target_never_invokes_set_nice() {
         Failure::Other(ref e) if e.kind() == io::ErrorKind::NotFound
     ));
 }
+
+#[test]
+fn target_exiting_between_check_and_liveness_guard_never_invokes_set_nice() {
+    let (mut child, key) = child();
+    let mut invoked = false;
+    let err = apply_with_hook(
+        key,
+        effective_uid(),
+        Action::Priority(10),
+        || {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        },
+        |_, _| {
+            invoked = true;
+            Ok(())
+        },
+    )
+    .unwrap_err();
+    assert!(!invoked);
+    assert!(matches!(
+        err,
+        Failure::Other(ref e) if e.kind() == io::ErrorKind::NotFound
+    ));
+}
