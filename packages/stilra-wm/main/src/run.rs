@@ -312,7 +312,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         .and_then(session::greeter::Greeter::started_stilra)
         && let Some(session) = kms.as_mut()
     {
-        session.handoff(ending);
+        session.handoff(ending, &mut s);
     }
 
     drop(greeter);
