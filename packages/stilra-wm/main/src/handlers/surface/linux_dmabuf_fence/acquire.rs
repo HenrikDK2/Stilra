@@ -114,26 +114,27 @@ pub(super) fn fence_timeout(
     if share
         && let Some((timer, armed)) = shared.as_ref()
         && now.saturating_sub(*armed) < SHARE_WINDOW_NS
-        && let Some(timer) = timer.upgrade()
+        && let Some(upgraded_timer) = timer.upgrade()
         && FENCE_TIMERS.with(|cell| {
-            let pool = cell.borrow();
-            pool.0 == poll_id
-                && pool
+            let timers_pool = cell.borrow();
+            timers_pool.0 == poll_id
+                && timers_pool
                     .1
                     .iter()
-                    .any(|entry| entry.armed && Rc::ptr_eq(&entry.timer, &timer))
+                    .any(|entry| entry.armed && Rc::ptr_eq(&entry.timer, &upgraded_timer))
         })
-        && !sync_file_ready(timer.as_fd()).unwrap_or(true)
+        && !sync_file_ready(upgraded_timer.as_fd()).unwrap_or(true)
     {
         stilra_sys::opt_active!("shared-fence-timer");
 
-        return Some(timer);
+        return Some(upgraded_timer);
     }
 
     let reused = FENCE_TIMERS.with(|cell| {
-        let mut pool = cell.borrow_mut();
-        prepare_pool(&mut pool, poll_id);
-        pool.1
+        let mut pool_ref = cell.borrow_mut();
+        prepare_pool(&mut pool_ref, poll_id);
+        pool_ref
+            .1
             .iter_mut()
             .find(|entry| Rc::strong_count(&entry.timer) == 1)
             .and_then(|entry| {
@@ -152,10 +153,10 @@ pub(super) fn fence_timeout(
             let timer = Rc::new(Timer::registered(poll, TOKEN).ok()?);
             timer.set(FENCE_TIMEOUT_NS).ok()?;
             FENCE_TIMERS.with(|cell| {
-                let mut pool = cell.borrow_mut();
-                prepare_pool(&mut pool, poll_id);
-                if pool.1.len() < 4 {
-                    pool.1.push(PooledTimer {
+                let mut pool_ref = cell.borrow_mut();
+                prepare_pool(&mut pool_ref, poll_id);
+                if pool_ref.1.len() < 4 {
+                    pool_ref.1.push(PooledTimer {
                         timer: Rc::clone(&timer),
                         armed: true,
                     });

@@ -59,6 +59,16 @@ const BATCH_ROWS: usize = 64;
 /// Matches `stilra_sys_pixels::row_hash` wide interleaving threshold.
 const INTERLEAVE_MIN_BYTES: usize = 16 * 1024 * 1024;
 
+pub(crate) struct DiffParams<'a> {
+    pub map: &'a Mapping,
+    pub source: usize,
+    pub stride: usize,
+    pub rect: Rect,
+    pub previous: &'a [u64],
+    pub epoch: u32,
+    pub allow_abort: bool,
+}
+
 /// Hashes the `rect.h` rows of `width` bytes at `source` (pitch `stride`) and compares
 /// them with `previous` (one hash per row of `rect`, or any other length when unknown).
 /// Aborts early once more than half of the known rows have changed.
@@ -71,21 +81,21 @@ pub(crate) fn diff(
     previous: &[u64],
     epoch: u32,
 ) -> Option<RowDiff> {
-    diff_with_abort(map, source, stride, rect, previous, epoch, true)
+    diff_with_abort(DiffParams {
+        map,
+        source,
+        stride,
+        rect,
+        previous,
+        epoch,
+        allow_abort: true,
+    })
 }
 
 /// Like [`diff`], but only aborts early when `allow_abort` is true so callers keeping
 /// their baseline across a single dense frame (`score > 1`) retain complete hashes.
-pub(crate) fn diff_with_abort(
-    map: &Mapping,
-    source: usize,
-    stride: usize,
-    rect: Rect,
-    previous: &[u64],
-    epoch: u32,
-    allow_abort: bool,
-) -> Option<RowDiff> {
-    diff_counted(map, source, stride, rect, previous, epoch, allow_abort).0
+pub(crate) fn diff_with_abort(params: DiffParams<'_>) -> Option<RowDiff> {
+    diff_counted(params).0
 }
 
 fn hash_batch(
@@ -121,15 +131,16 @@ fn hash_batch(
     }
 }
 
-fn diff_counted(
-    map: &Mapping,
-    source: usize,
-    stride: usize,
-    rect: Rect,
-    previous: &[u64],
-    epoch: u32,
-    allow_abort: bool,
-) -> (Option<RowDiff>, usize) {
+fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
+    let DiffParams {
+        map,
+        source,
+        stride,
+        rect,
+        previous,
+        epoch,
+        allow_abort,
+    } = params;
     let (width, rows) = (rect.w as usize * 4, rect.h as usize);
     let mut sample = crate::profile::pixels::Rows::begin(map, width, stride, rows, 1);
     let mut hashes = Vec::with_capacity(rows);

@@ -267,7 +267,9 @@ mod tests {
     #[stilra_unit::test]
     fn small_pools_stay_resident_without_rearming_the_timer() {
         const LEN: usize = 127 * 4096;
-        assert!(LEN < MIN_DISCARD_BYTES);
+        const {
+            assert!(LEN < MIN_DISCARD_BYTES);
+        }
         let file = anonymous_file().unwrap();
         file.set_len(LEN as u64).unwrap();
         std::fs::write(

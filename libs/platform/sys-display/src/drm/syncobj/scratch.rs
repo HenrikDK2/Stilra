@@ -37,10 +37,7 @@ impl ScratchPool {
     }
 
     pub(super) fn drain_all(&mut self) -> Vec<u32> {
-        self.0
-            .get_mut()
-            .map(|pool| std::mem::take(pool))
-            .unwrap_or_default()
+        self.0.get_mut().map(std::mem::take).unwrap_or_default()
     }
 
     pub(super) fn with_handle<T>(

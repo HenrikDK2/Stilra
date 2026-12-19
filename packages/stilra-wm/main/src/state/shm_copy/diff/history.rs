@@ -142,15 +142,15 @@ impl RowHistory {
                 return Ok(None);
             }
         };
-        let found = super::diff_with_abort(
-            read().ok_or(())?,
-            buffer.offset,
-            buffer.stride,
-            bounds,
+        let found = super::diff_with_abort(super::DiffParams {
+            map: read().ok_or(())?,
+            source: buffer.offset,
+            stride: buffer.stride,
+            rect: bounds,
             previous,
-            self.epoch,
-            self.allow_abort(),
-        );
+            epoch: self.epoch,
+            allow_abort: self.allow_abort(),
+        });
         Ok(self.install(found.ok_or(())?))
     }
 

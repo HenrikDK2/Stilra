@@ -90,8 +90,8 @@ fn unsealed_write_sealed_and_non_page_aligned_pools_fail_before_ioctl() {
     for seal_flag in [F_SEAL_WRITE, F_SEAL_FUTURE_WRITE] {
         let write_sealed = anonymous_file().unwrap();
         write_sealed.set_len(8192).unwrap();
-        // SAFETY: live descriptor, integer seal mask.
         assert_eq!(
+            // SAFETY: live descriptor, integer seal mask.
             unsafe {
                 fcntl(
                     write_sealed.as_raw_fd(),

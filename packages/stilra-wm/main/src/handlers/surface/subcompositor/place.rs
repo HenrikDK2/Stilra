@@ -4,6 +4,7 @@ use crate::state::Surface;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use wayland_server::{Resource, backend::ObjectId};
+use wm_core::layout::Rect;
 
 thread_local! {
     static SURFACE_INDEX: RefCell<HashMap<ObjectId, usize>> = RefCell::new(HashMap::new());
@@ -44,6 +45,24 @@ pub(super) fn stage_place(
 }
 
 impl State {
+    fn update_surface_rect(
+        &mut self,
+        slot: usize,
+        rect: Option<Rect>,
+        stack: i8,
+        old_rect: Option<Rect>,
+    ) {
+        if let Some(old) = old_rect {
+            self.dirty.add(old);
+        }
+        if let Some(new_rect) = rect {
+            self.dirty.add(new_rect);
+        }
+        let surf = &mut self.surfaces[slot];
+        surf.rect = rect;
+        surf.stack = stack;
+    }
+
     pub fn position_children(&mut self) {
         if self.surfaces.iter().all(|surface| surface.sub.is_none()) {
             return;
@@ -84,19 +103,7 @@ impl State {
                         });
 
                     if surface.rect != rect || surface.stack != stack {
-                        if let Some(old_rect) = surface.rect {
-                            self.dirty.add(old_rect);
-                        }
-
-                        if let Some(new_rect) = rect {
-                            self.dirty.add(new_rect);
-                        }
-
-                        if let Some(surface) = self.surfaces.get_mut(slot) {
-                            surface.rect = rect;
-                            surface.stack = stack;
-                        }
-
+                        self.update_surface_rect(slot, rect, stack, surface.rect);
                         changed = true;
                     }
                 }
