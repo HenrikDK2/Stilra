@@ -106,7 +106,7 @@ fn record_cover(state: &State, damage: Rect, uncovered: &[Rect]) {
 
 fn paint_preview(
     frame: &mut Paint<'_>,
-    zone: crate::render::tile_preview::Zone,
+    zone: crate::animation::Zone,
     colors: crate::render::tile_preview::Colors,
     damage: Rect,
 ) -> Result<()> {
