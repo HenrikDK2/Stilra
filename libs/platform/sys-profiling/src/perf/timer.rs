@@ -14,7 +14,15 @@ mod handler;
 
 use super::CpuSample;
 use handler::*;
-use std::{fs, io, os::fd::RawFd, ptr, sync::atomic::Ordering::*};
+use std::{
+    fs, io,
+    os::fd::RawFd,
+    ptr,
+    sync::atomic::{AtomicBool, Ordering::*},
+};
+
+const MAX_HZ: u64 = 1_000_000_000;
+static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 struct Thread {
     tid: u32,
@@ -34,15 +42,31 @@ pub(super) struct TimerSampler {
 
 impl TimerSampler {
     pub(super) fn open(hz: u64) -> io::Result<Self> {
-        global()?;
+        if hz == 0 || hz > MAX_HZ {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "sampling frequency must be between 1 and 1_000_000_000 Hz",
+            ));
+        }
+
+        if ACTIVE
+            .compare_exchange(false, true, AcqRel, Acquire)
+            .is_err()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::ResourceBusy,
+                "timer sampler already active",
+            ));
+        }
 
         let mut sampler = Self {
-            interval_ns: 1_000_000_000 / hz.max(1) as i64,
+            interval_ns: (1_000_000_000 / hz) as i64,
             threads: Vec::new(),
             lost: 0,
             uncovered: 0,
         };
 
+        global()?;
         sampler.refresh();
 
         if sampler.threads.is_empty() {
@@ -87,7 +111,9 @@ impl TimerSampler {
             return Err(error);
         }
 
-        let spec = [0, self.interval_ns, 0, self.interval_ns];
+        let sec = self.interval_ns / 1_000_000_000;
+        let nsec = self.interval_ns % 1_000_000_000;
+        let spec = [sec, nsec, sec, nsec];
         slot.state.store(ARMED, Release);
         // SAFETY: `timer` was just created; `spec` is {interval, value} as two timespecs.
         let armed = unsafe { timer_settime(timer, 0, &spec, ptr::null_mut()) };
@@ -229,12 +255,17 @@ impl Drop for TimerSampler {
 
             release_slot(Self::slot(thread.slot));
         }
+
+        ACTIVE.store(false, Release);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     fn spin(ms: u64) {
         let start = std::time::Instant::now();
@@ -250,7 +281,29 @@ mod tests {
     }
 
     #[test]
+    fn rejects_invalid_frequency_and_concurrent_open() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(
+            TimerSampler::open(0).err().map(|e| e.kind()),
+            Some(io::ErrorKind::InvalidInput)
+        );
+        assert_eq!(
+            TimerSampler::open(MAX_HZ + 1).err().map(|e| e.kind()),
+            Some(io::ErrorKind::InvalidInput)
+        );
+
+        let first = TimerSampler::open(199).unwrap();
+        assert_eq!(
+            TimerSampler::open(199).err().map(|e| e.kind()),
+            Some(io::ErrorKind::ResourceBusy)
+        );
+        drop(first);
+        assert!(TimerSampler::open(199).is_ok());
+    }
+
+    #[test]
     fn stray_process_signal_is_ignored() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _sampler = TimerSampler::open(199).unwrap();
         // SAFETY: signalling ourselves with a signal whose action is our handler.
         assert_eq!(unsafe { kill(std::process::id() as i32, SAMPLE_SIGNAL) }, 0);
@@ -259,6 +312,7 @@ mod tests {
 
     #[test]
     fn samples_cpu_burn_and_stays_silent_when_idle() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut sampler = TimerSampler::open(199).unwrap();
         let mut out = Vec::new();
         std::thread::sleep(std::time::Duration::from_millis(300));

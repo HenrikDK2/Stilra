@@ -120,8 +120,7 @@ impl Device {
 
     /// Kernel event time on CLOCK_MONOTONIC if the device accepted that clock.
     pub fn event_timestamp_ns(&self, event: &InputEvent) -> Option<u64> {
-        self.1
-            .then(|| event.seconds as u64 * 1_000_000_000 + event.microseconds as u64 * 1000)
+        self.1.then(|| timestamp_ns(event)).flatten()
     }
 
     /// Metadata of the open node, which can differ from a replacement at its path.
@@ -131,6 +130,12 @@ impl Device {
 
     /// Run the evdev read request `number`, which fills `buffer`.
     fn query(&self, number: usize, buffer: &mut [u8]) -> io::Result<usize> {
+        if number > 0xff {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid evdev ioctl number",
+            ));
+        }
         let request = io_read(EVDEV_IOCTL_TYPE, number, buffer.len());
 
         // SAFETY: private callers pass evdev read request numbers, and the
@@ -284,8 +289,22 @@ pub struct Capabilities {
     properties: [u8; 4],
 }
 
+fn timestamp_ns(event: &InputEvent) -> Option<u64> {
+    let seconds = u64::try_from(event.seconds).ok()?;
+    let micros = u64::try_from(event.microseconds).ok()?;
+    if micros >= 1_000_000 {
+        return None;
+    }
+
+    seconds
+        .checked_mul(1_000_000_000)?
+        .checked_add(micros * 1_000)
+}
+
 fn has_code(bitmap: &[u8], code: usize) -> bool {
-    bitmap[code / 8] & (1 << (code % 8)) != 0
+    bitmap
+        .get(code / 8)
+        .is_some_and(|byte| byte & (1 << (code % 8)) != 0)
 }
 
 impl Capabilities {

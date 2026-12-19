@@ -77,7 +77,9 @@ pub(super) fn lookup(table: &[f32], values: __m256) -> __m256 {
 /// a ten-mantissa-bit bin.
 #[target_feature(enable = "avx2")]
 pub(super) fn encode_code(table: &[f32], light: __m256) -> __m256i {
-    let bits = _mm256_castps_si256(_mm256_max_ps(_mm256_setzero_ps(), light));
+    // Zero must be the second operand: x86 vmaxps returns the second operand when
+    // the first is NaN, mapping NaN and negative inputs to 0.0.
+    let bits = _mm256_castps_si256(_mm256_max_ps(light, _mm256_setzero_ps()));
     let index = clamp_bin(table_bin(bits), table.len() - 1);
 
     // SAFETY: index is clamped to the nonempty encode table.
@@ -87,4 +89,44 @@ pub(super) fn encode_code(table: &[f32], light: __m256) -> __m256i {
         _mm256_mul_ps(encoded, _mm256_set1_ps(CODE_MAX_10)),
         _mm256_set1_ps(0.5),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encode_code_maps_nan_and_negative_to_zero() {
+        if !std::arch::is_x86_feature_detected!("avx2") {
+            return;
+        }
+
+        let table = [0.0f32, 0.25, 0.5, 1.0];
+        let input = [
+            f32::NAN,
+            -1.0,
+            -0.0,
+            0.0,
+            1.0,
+            f32::NEG_INFINITY,
+            f32::NAN,
+            0.0,
+        ];
+        let mut out = [0i32; 8];
+
+        // SAFETY: AVX2 is checked above and arrays hold 8 elements.
+        unsafe {
+            let light = _mm256_loadu_ps(input.as_ptr());
+            let codes = encode_code(&table, light);
+            _mm256_storeu_si256(out.as_mut_ptr().cast(), codes);
+        }
+
+        assert_eq!(out[0], 0);
+        assert_eq!(out[1], 0);
+        assert_eq!(out[2], 0);
+        assert_eq!(out[3], 0);
+        assert_eq!(out[5], 0);
+        assert_eq!(out[6], 0);
+        assert_eq!(out[4], 1023);
+    }
 }
