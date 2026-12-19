@@ -57,13 +57,16 @@ impl Planner {
         self.current = None;
     }
 
-    /// Whether the cursor must be drawn in composition (refused or planned as composed).
+    /// Whether the cursor plane is currently refused for the active cursor state.
     #[inline]
-    pub fn cursor_composed(&self) -> bool {
+    pub fn cursor_refused(&self) -> bool {
         self.model.cursor_refused_frame
-            || self
-                .current
-                .is_some_and(|plan| plan.cursor == super::CursorPath::Compose)
+    }
+
+    /// Whether the cursor plane is refused for `(generation, rect)` without mutating state.
+    #[inline]
+    pub fn cursor_refused_for(&self, generation: u64, rect: Rect) -> bool {
+        self.model.cursor_refused_frame && self.cursor_refused_for == Some((generation, rect))
     }
 
     /// The layer of surface `id` in the last plan.
@@ -111,8 +114,9 @@ impl Planner {
         self.model.cursor_refused_frame = true;
     }
 
-    /// Clears a prior cursor plane refusal once the cursor image or position changes.
-    pub fn sync_cursor_refusal(&mut self, generation: u64, rect: Rect) {
+    /// Clears a prior cursor plane refusal once the cursor image or position changes,
+    /// returning whether the cursor plane remains refused.
+    pub fn sync_cursor_refusal(&mut self, generation: u64, rect: Rect) -> bool {
         if self
             .cursor_refused_for
             .is_some_and(|refused| refused != (generation, rect))
@@ -120,6 +124,7 @@ impl Planner {
             self.cursor_refused_for = None;
             self.model.cursor_refused_frame = false;
         }
+        self.model.cursor_refused_frame
     }
 
     /// Starts a frame: the emptied layer list the caller fills bottom to top.
@@ -218,18 +223,20 @@ mod tests {
         let rect = Rect::new(10, 10, 8, 8);
 
         planner.refuse_cursor(1, rect);
-        planner.sync_cursor_refusal(1, rect);
+        assert!(planner.sync_cursor_refusal(1, rect));
+        assert!(planner.cursor_refused());
+        assert!(planner.cursor_refused_for(1, rect));
         planner.begin();
         let composed = planner.finish(bounds, cursor(), 1).unwrap();
         assert_eq!(composed.cursor, CursorPath::Compose);
-        assert!(planner.cursor_composed());
 
         // Moving the cursor or changing its image clears the refusal.
-        planner.sync_cursor_refusal(1, Rect::new(12, 10, 8, 8));
+        assert!(!planner.cursor_refused_for(1, Rect::new(12, 10, 8, 8)));
+        assert!(!planner.sync_cursor_refusal(1, Rect::new(12, 10, 8, 8)));
+        assert!(!planner.cursor_refused());
         planner.begin();
         let restored = planner.finish(bounds, cursor(), 1).unwrap();
         assert_eq!(restored.cursor, CursorPath::Plane);
-        assert!(!planner.cursor_composed());
 
         for id in 0..=(MAX_SCOPED_REJECTS as u32 + 5) {
             planner.reject_surface(Slot::Overlay(0), id, format);

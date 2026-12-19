@@ -271,12 +271,10 @@ impl Session<'_> {
         // SDR output, ICC grid) the frame draws the pointer, in the GPU light pass
         // (`render/gpu/cursor.rs`) or, composing on the CPU, as PQ codes. This only
         // says the pointer is not on the plane; it never forces a CPU compose.
-        let cursor_composed = state
-            .planes
-            .as_ref()
-            .is_some_and(|planner| planner.cursor_composed());
+        let size = (plane.images.size().0 as i32, plane.images.size().1 as i32);
+        let cursor_refused = cursor_plane_refused(state, size);
         let software = state.profile_capture.software_cursor()
-            || cursor_composed
+            || cursor_refused
             || !plane.fits(&state.cursor)
             || !ColorFacts::allowed(state);
 
@@ -340,4 +338,38 @@ fn only_an_explicitly_hidden_pointer_can_move_without_a_frame() {
     assert!(!state.cursor_motion_needs_frame());
     state.cursor.source = surface;
     assert!(state.cursor_motion_needs_frame());
+}
+
+fn cursor_plane_refused(state: &mut crate::state::State, plane_size: (i32, i32)) -> bool {
+    let rect = state.kms_cursor_rect(plane_size);
+    let generation = state.cursor.generation();
+    state
+        .planes
+        .as_mut()
+        .is_some_and(|planner| planner.sync_cursor_refusal(generation, rect))
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn cursor_refusal_recovers_via_cursor_in_software_check_after_move() {
+    let (_display, mut state, _client) = super::cursor_state();
+    let model: crate::render::planes::PlaneModel = "default".parse().unwrap();
+    state.planes = Some(crate::render::planes::Planner::new(model));
+    let size = (64, 64);
+    let rect = state.kms_cursor_rect(size);
+    let generation = state.cursor.generation();
+
+    state
+        .planes
+        .as_mut()
+        .unwrap()
+        .refuse_cursor(generation, rect);
+    // Unchanged cursor stays in software mode.
+    assert!(cursor_plane_refused(&mut state, size));
+    assert!(state.planes.as_ref().unwrap().cursor_refused());
+
+    // Moving the pointer clears the refusal so the plane path recovers.
+    state.hover.position.0 += 4.0;
+    assert!(!cursor_plane_refused(&mut state, size));
+    assert!(!state.planes.as_ref().unwrap().cursor_refused());
 }

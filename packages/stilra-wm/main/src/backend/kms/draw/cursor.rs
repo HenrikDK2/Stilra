@@ -32,6 +32,12 @@ impl Session<'_> {
             return Some(Refusal::NoPlane);
         };
 
+        let cursor_size = (plane.images.size().0 as i32, plane.images.size().1 as i32);
+        let cursor_rect = state.kms_cursor_rect(cursor_size);
+        let cursor_refused = state.planes.as_ref().is_some_and(|planner| {
+            planner.cursor_refused_for(state.cursor.generation(), cursor_rect)
+        });
+
         [
             (!self.cursor_moved, Refusal::NotMoved),
             (!state.dirty.is_empty(), Refusal::Dirty),
@@ -50,11 +56,7 @@ impl Session<'_> {
             (!plane.visible, Refusal::Hidden),
             (!plane.fits(&state.cursor), Refusal::DoesNotFit),
             (
-                state.profile_capture.software_cursor()
-                    || state
-                        .planes
-                        .as_ref()
-                        .is_some_and(|planner| planner.cursor_composed()),
+                state.profile_capture.software_cursor() || cursor_refused,
                 Refusal::SoftwareCursor,
             ),
             (state.capture.blocks_direct(), Refusal::Capture),
