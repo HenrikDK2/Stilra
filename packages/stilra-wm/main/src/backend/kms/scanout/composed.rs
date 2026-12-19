@@ -304,12 +304,12 @@ impl State {
         Some((frame, stale.collect()))
     }
 
-    /// Every swapchain image already shows the current scene.
-    pub(crate) fn gpu_images_clean(&self) -> bool {
+    /// The currently shown swapchain image already shows the current scene.
+    pub(crate) fn gpu_shown_clean(&self) -> bool {
         self.scanout
             .as_ref()
             .and_then(|scanout| scanout.gpu.targets.as_ref())
-            .is_some_and(GpuTargets::clean)
+            .is_some_and(GpuTargets::shown_clean)
     }
 
     /// Run after scene damage is complete and before coalescing for paint.
