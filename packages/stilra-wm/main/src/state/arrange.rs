@@ -90,7 +90,89 @@ impl State {
         }
     }
 
+    /// Lightweight focus-only update when hover-focus switches between two
+    /// mapped non-floating, non-fullscreen windows whose geometry did not
+    /// change. Avoids full `arrange_windows()`, layer re-layout, XWayland sync
+    /// for native Wayland windows, and unrelated-surface dirtying.
+    /// Returns `false` if a full `arrange()` is required.
+    pub(crate) fn arrange_focus_only(&mut self, old: Option<u32>, new: u32) -> bool {
+        if self.session_lock.locked()
+            || self.drag.is_some()
+            || self.render.anim.overview.visible()
+            || self.model.floating(new)
+            || old.is_some_and(|id| self.model.floating(id))
+            || self.model.fullscreen(new)
+            || old.is_some_and(|id| self.model.fullscreen(id))
+            || self.focus_locked()
+        {
+            return false;
+        }
+
+        let new_ready = self.surfaces.iter().any(|s| {
+            s.id == new
+                && s.mapped
+                && s.rect.is_some()
+                && s.layer.is_none()
+                && !s.x.floating
+                && s.popup.is_none()
+        });
+        if !new_ready {
+            return false;
+        }
+
+        // PERF: lightweight focus-only update skips full arrange_windows() /
+        // layer layout / subsurface repositioning / unrelated-surface dirtying.
+        let marks = self.indicator_marks(Some(new));
+        let change = self
+            .render
+            .anim
+            .layout_change(self.model.active_workspace(), false);
+        let mut x_touched = false;
+
+        for s in &mut self.surfaces {
+            if s.layer.is_some()
+                || s.popup.is_some()
+                || s.sub.is_some()
+                || s.drag_icon
+                || s.x.floating
+            {
+                continue;
+            }
+            let active = s.id == new;
+            let was_active = s.active;
+            let marked_changed = s.marked != marks.0;
+            if active == was_active && !marked_changed {
+                continue;
+            }
+            if s.x.window.is_some() && (active || was_active) {
+                x_touched = true;
+            }
+            s.handle_style = marks.1;
+            damage_arrangement(&mut self.dirty, s, s.rect, s.border, active, false);
+            s.marked = marks.0;
+            if self.render.anim.focus(s, active, &change, &mut self.dirty) {
+                self.trace.push(Event::Animation("focus", s.id, true));
+            }
+            s.active = active;
+            if active != was_active
+                && s.top.is_some()
+                && let Some((w, h, _, full)) = s.next_configure.or(s.configured)
+            {
+                s.next_configure = Some((w, h, active, full));
+            }
+        }
+
+        self.foreign.changed();
+        self.panel.dirty = true;
+        if x_touched {
+            self.x.windows_changed = true;
+        }
+        self.change_focus(Some(new));
+        true
+    }
+
     fn arrange_windows(&mut self, transient: Option<u32>) {
+        self.invalidate_hit_cache();
         self.cancel_workspace_swipe();
         self.assign_surface_scales();
         self.foreign.changed();

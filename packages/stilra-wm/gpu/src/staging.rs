@@ -80,7 +80,15 @@ impl StagingIdle {
 
         let timer = match &self.timer {
             Some(timer) => timer,
-            None => self.timer.insert(Timer::registered(poll, STAGING_IDLE)?),
+            None => {
+                // PERF: Cap glibc malloc arenas once early when GPU staging is initialized
+                // so worker threads do not hold excess idle arena slack.
+                static ARENA_LIMIT: std::sync::Once = std::sync::Once::new();
+                ARENA_LIMIT.call_once(|| {
+                    let _ = stilra_sys::memory::limit_malloc_arenas(2);
+                });
+                self.timer.insert(Timer::registered(poll, STAGING_IDLE)?)
+            }
         };
 
         timer.set_at(deadline)
@@ -110,6 +118,9 @@ impl StagingIdle {
         }
 
         self.plan.trimmed();
+        // PERF: Reclaim idle glibc heap slack once on transition to idle after
+        // GPU upload staging is trimmed (never on hot frame paths).
+        stilra_sys::memory::release_unused_heap();
 
         Ok(())
     }

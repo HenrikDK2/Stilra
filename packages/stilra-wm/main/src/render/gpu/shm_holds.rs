@@ -179,24 +179,31 @@ impl Holds {
         self.imports.forget(buffer);
     }
 
-    /// Arms the deadline timer for the oldest hold, or disarms it with none left. A
-    /// timer armed for an older hold stays: it re-arms when it fires early.
+    /// Arms the deadline timer when holds are pending and the timer is not yet
+    /// armed. Disarming is lazy: when the last hold is consumed by a frame, we
+    /// leave the one-shot timer armed so active frames avoid a pair of
+    /// `timerfd_settime` syscalls per frame; when it fires with nothing pending,
+    /// `expire_shm_holds` consumes it and leaves `armed = false`.
     fn sync_timer(&mut self) {
-        let oldest = self.pending.values().filter_map(Pending::since_ns).min();
-
-        if oldest.is_some() == self.armed {
+        // PERF: lazy timer disarm (like `StagingIdle`) eliminates per-frame
+        // `timerfd_settime` disarm/re-arm churn on continuous SHM commits.
+        if self.armed {
             return;
         }
+
+        let Some(oldest) = self.pending.values().filter_map(Pending::since_ns).min() else {
+            return;
+        };
 
         // Holds exist only with a timer (`Renderer::hold_shm`).
         let Some(timer) = &self.timer else {
             return;
         };
 
-        let deadline = oldest.map_or(0, |since| since.saturating_add(DEADLINE_NS).max(1));
+        let deadline = oldest.saturating_add(DEADLINE_NS).max(1);
 
         if timer.set_at(deadline).is_ok() {
-            self.armed = oldest.is_some();
+            self.armed = true;
         }
     }
 }

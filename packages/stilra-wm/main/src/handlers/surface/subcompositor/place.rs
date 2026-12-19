@@ -68,6 +68,8 @@ impl State {
             return;
         }
 
+        self.invalidate_hit_cache();
+
         // Surfaces are not reordered below, so one cleared scratch index serves every pass.
         SURFACE_INDEX.with(|cell| {
             let mut index = cell.borrow_mut();

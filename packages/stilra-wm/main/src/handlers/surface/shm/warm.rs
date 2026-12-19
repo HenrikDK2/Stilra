@@ -14,7 +14,9 @@ use crate::state::State;
 pub(crate) const TOKEN: u64 = 20;
 const _: () = assert!(TOKEN == crate::capture::IDLE_PAGES + 1);
 /// A pool is released between one and two periods after its last read.
-const PERIOD_NS: u64 = 15_000_000_000;
+// PERF: Evict quiet client SHM page-table entries after 3–6 s instead of 15–30 s
+// so hidden/idle windows drop compositor SHM PSS promptly.
+const PERIOD_NS: u64 = 3_000_000_000;
 /// Small pools (panels, notifications, cursors) stay mapped to avoid periodic refaults.
 const MIN_DISCARD_BYTES: usize = 1 << 20;
 /// Keep a small allocation for ordinary pool turnover.
@@ -288,5 +290,37 @@ mod tests {
             "small pool must not keep the sweep timer armed"
         );
         assert_eq!(resident_kib(LEN), LEN / 1024, "small pool stays resident");
+    }
+
+    #[stilra_unit::test]
+    fn lazy_udmabuf_pool_stays_unmapped_in_warm_pools_until_cpu_read() {
+        const LEN: usize = 769 * 4096;
+        let file = Arc::new(anonymous_file().unwrap());
+        file.set_len(LEN as u64).unwrap();
+        std::fs::write(
+            format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&*file)),
+            vec![9; LEN],
+        )
+        .unwrap();
+
+        let map = Arc::new(Mapping::lazy(file, LEN).unwrap());
+        let mut warm = WarmPools::default();
+        warm.track(&map);
+
+        // Zero-copy udmabuf path never touches CPU mapping: 0 mapped bytes, no sweep.
+        assert!(!map.is_mapped());
+        assert_eq!(warm.memory_spans(), (0, 0));
+        assert!(!warm.sweep());
+        assert!(!map.is_mapped());
+
+        // First CPU read maps lazily, becomes tracked by WarmPools, and evicts on quiet sweep.
+        let mut copy = vec![0; LEN];
+        assert!(map.copy_rows(0, LEN, &mut copy, LEN, LEN, 1));
+        assert!(map.is_mapped());
+        assert_eq!(warm.memory_spans(), (LEN, LEN));
+        assert_eq!(resident_kib(LEN), LEN / 1024);
+        assert!(warm.sweep(), "read in this period stays warm");
+        assert!(!warm.sweep(), "quiet period evicts resident pages");
+        assert_eq!(resident_kib(LEN), 0);
     }
 }

@@ -164,24 +164,29 @@ impl State {
             })
     }
 
-    /// Whether the surface's texture can be its only copy: no reader of its pixels is
-    /// active and the texture shows everything committed so far.
-    fn texture_only_ok(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> bool {
-        self.texture_gate(surface, gpu) == 0
-    }
-
     /// `gate` bits for every reason the texture cannot be the surface's only copy.
     fn texture_gate(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> u32 {
+        self.texture_gate_with_upload(surface, gpu.takes_commits(surface))
+    }
+
+    fn texture_gate_with_upload(&self, surface: &Surface, uploaded: bool) -> u32 {
         let shown = surface.rect.is_some() || surface.visual.is_some();
+        // PERF: A hidden mapped surface whose GPU texture already holds all committed
+        // pixels (`uploaded == true`) has no deferred software damage, so allow
+        // `release_uploaded_pixels` to drop its parked CPU / `scaling.other.pixels`
+        // buffer instead of pinning 40+ MiB across workspaces.
         // Firefox and GTK set the default sRGB description; it is what every
         // surface without one has, so only another description blocks.
         let color = *surface.current_color() != stilra_color::ColorDescription::default();
         let checks = [
-            // A hidden surface that is already textured-only stays so: the frame uploads
-            // its commits (`gpu::compose`) and readers read the texture back. One with
-            // pixels keeps them until it shows, because hidden workspaces defer the
-            // upload of pixel damage.
-            (!surface.mapped || (!shown && !surface.lazy), gate::HIDDEN),
+            // A hidden surface that is already textured-only or has no un-uploaded
+            // software damage can drop its CPU pixels: the frame uploads its future
+            // commits (`gpu::compose`) and readers read the texture back. One with
+            // un-uploaded pixels keeps them until it shows.
+            (
+                !surface.mapped || (!shown && !surface.lazy && !uploaded),
+                gate::HIDDEN,
+            ),
             (surface.ten_bit, gate::TEN_BIT),
             (surface.pixels_lost, gate::PIXELS_LOST),
             (surface.captured, gate::CAPTURED),
@@ -202,7 +207,7 @@ impl State {
                 self.render.gpu.is_none() && self.capture.blocks_lazy(),
                 gate::CAPTURE_BLOCKS,
             ),
-            (!gpu.takes_commits(surface), gate::TEXTURE),
+            (!uploaded, gate::TEXTURE),
         ];
 
         checks.iter().fold(0, |mask, (blocked, bit)| {
@@ -213,12 +218,19 @@ impl State {
     /// After a frame uploaded every surface's damage, frees the CPU pixels of textured
     /// surfaces; later commits go to staging and readers read the texture back.
     pub(crate) fn release_uploaded_pixels(&mut self, gpu: &crate::gpu::Renderer) {
+        self.release_uploaded_pixels_with(|surface| gpu.takes_commits(surface));
+    }
+
+    fn release_uploaded_pixels_with(&mut self, uploaded: impl Fn(&Surface) -> bool) {
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
             let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
             let held = surface.native_pixels_held() || (bytes > 0 && surface.pixels.len() == bytes);
 
-            if !surface.lazy && held && self.texture_only_ok(surface, gpu) {
+            if (!surface.lazy || surface.native_pixels_held())
+                && held
+                && self.texture_gate_with_upload(surface, uploaded(surface)) == 0
+            {
                 let surface = &mut self.surfaces[index];
                 surface.enter_lazy();
                 surface.drop_native_pixels();
@@ -263,25 +275,33 @@ impl State {
             Some(Prepared::Copied {
                 mut regions, diff, ..
             }) if matches => {
-                surface.rows.copied(diff);
+                if regions.is_empty() && diff.is_none() {
+                    // PERF: A coalesced burst commit queued behind an in-flight copy/hash
+                    // skipped speculative staging and stale-epoch hashing; diff once
+                    // inline against the fresh row table here.
+                    (regions, PendingRows::Inline)
+                } else {
+                    surface.rows.copied(diff);
 
-                // A hash-only job brought no rows: the damage copies below.
-                if !regions.is_empty() && regions.iter_mut().all(|(_, rows)| gpu.commit_owns(rows))
-                {
-                    let mut copy = surface.commit_copy_span(bounds, 2);
-                    super::shm::set_copied(
-                        &mut copy,
-                        damages.iter().map(super::shm::area_px).sum(),
-                    );
+                    // A hash-only job brought no rows: the damage copies below.
+                    if !regions.is_empty()
+                        && regions.iter_mut().all(|(_, rows)| gpu.commit_owns(rows))
+                    {
+                        let mut copy = surface.commit_copy_span(bounds, 2);
+                        super::shm::set_copied(
+                            &mut copy,
+                            damages.iter().map(super::shm::area_px).sum(),
+                        );
 
-                    for (rect, rows) in regions {
-                        let _ = gpu.commit_attach(surface.id, rect, rows);
+                        for (rect, rows) in regions {
+                            let _ = gpu.commit_attach(surface.id, rect, rows);
+                        }
+
+                        return true;
                     }
 
-                    return true;
+                    (regions, PendingRows::Copied)
                 }
-
-                (regions, PendingRows::Copied)
             }
             // Damage or the waiting commits changed since the copy started.
             Some(
@@ -395,3 +415,48 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests;
+
+#[cfg(feature = "unit-tests")]
+mod hidden_release_tests {
+    use super::*;
+    use crate::handlers::viewporter::Swapped;
+
+    #[stilra_unit::test]
+    fn hidden_uploaded_scaled_surface_drops_parked_pixels_without_gpu() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let native_bytes = 64 * 64 * 4;
+        let surface = &mut state.surfaces[1];
+        surface.mapped = true;
+        surface.rect = None;
+        surface.visual = None;
+        surface.alpha = false;
+        surface.lazy = false;
+        surface.image_w = 96;
+        surface.image_h = 96;
+        surface.scaling.other = Some(Box::new(Swapped {
+            pixels: PixelStorage::new(native_bytes),
+            width: 64,
+            height: 64,
+        }));
+        surface.scaling.gpu_pixels = Some(Default::default());
+
+        // Un-uploaded software damage keeps scaling.other.pixels intact.
+        state.release_uploaded_pixels_with(|_| false);
+        assert!(state.surfaces[1].native_pixels_held());
+        assert!(!state.surfaces[1].lazy);
+
+        // Captured surfaces keep scaling.other.pixels even when uploaded.
+        state.surfaces[1].captured = true;
+        state.release_uploaded_pixels_with(|_| true);
+        assert!(state.surfaces[1].native_pixels_held());
+        state.surfaces[1].captured = false;
+
+        // Hidden mapped surface with uploaded GPU texture drops scaling.other.pixels to 0 B.
+        state.release_uploaded_pixels_with(|_| true);
+        let surface = &state.surfaces[1];
+        assert!(surface.lazy);
+        let parked = surface.scaling.other.as_deref().unwrap();
+        assert!(parked.pixels.is_empty());
+        assert_eq!(parked.pixels.backing_len(), 0);
+    }
+}

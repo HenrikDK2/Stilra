@@ -154,6 +154,10 @@ impl Mapping {
             return false;
         }
 
+        let Some(base) = self.ensure_mapped() else {
+            return false;
+        };
+
         self.note_read();
         let mut source = [MaybeUninit::<IoVec>::uninit(); PACKED_ROWS_PER_BATCH];
         let batch_rows = rows.min(PACKED_ROWS_PER_BATCH);
@@ -164,7 +168,7 @@ impl Mapping {
 
             for (row, slot) in source[..count].iter_mut().enumerate() {
                 slot.write(IoVec {
-                    ptr: (self.base + start + row * stride) as *mut _,
+                    ptr: (base + start + row * stride) as *mut _,
                     len: width,
                 });
             }
@@ -310,8 +314,11 @@ impl Mapping {
                 }
 
                 if !packed {
+                    let Some(base) = self.ensure_mapped() else {
+                        return false;
+                    };
                     *source = IoVec {
-                        ptr: (self.base + offset) as *mut _,
+                        ptr: (base + offset) as *mut _,
                         len,
                     };
                 }
@@ -335,8 +342,11 @@ impl Mapping {
             }
 
             if packed {
+                let Some(base) = self.ensure_mapped() else {
+                    return false;
+                };
                 sources[0] = IoVec {
-                    ptr: (self.base + start) as *mut _,
+                    ptr: (base + start) as *mut _,
                     len: total,
                 };
                 source_count = 1;

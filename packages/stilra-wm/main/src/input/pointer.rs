@@ -1,6 +1,7 @@
 mod coalesce;
 pub(crate) use coalesce::{Coalesce, TOKEN as MOTION};
 mod follow;
+pub(crate) use follow::FOCUS_DWELL_TOKEN as FOCUS_DWELL;
 mod grab;
 mod hit;
 mod recorder;

@@ -17,6 +17,18 @@ impl App {
             return;
         }
 
+        if let PointerEvent::Button {
+            pressed: true,
+            button,
+            x,
+            y,
+        } = event
+            && self.is_renaming()
+            && (button == BUTTON_RIGHT || !self.rename_contains(x as i32, y as i32))
+        {
+            self.finish_name_on_click_away();
+        }
+
         if self.details_pointer(event) || self.sidebar_grip_pointer(event) {
             self.update_main_feedback(event);
             return;
@@ -226,6 +238,22 @@ impl App {
                     None,
                 )
             }
+        } else if is_current_folder_context_area(
+            self.layout,
+            self.pathbar.edit.is_some(),
+            self.filter.query.is_some(),
+            self.pathbar
+                .drop_target(x, y)
+                .is_some_and(|(_, path)| path != self.current()),
+            (x, y),
+        ) {
+            self.clear_sidebar_focus();
+            (
+                MenuKind::Empty {
+                    show_sort: self.settings.grid.active,
+                },
+                None,
+            )
         } else {
             return;
         };
@@ -329,5 +357,96 @@ impl App {
         }
 
         self.list_changed();
+    }
+}
+
+pub(super) fn is_current_folder_context_area(
+    layout: crate::app::layout::Layout,
+    path_editing: bool,
+    filtering: bool,
+    on_parent_crumb: bool,
+    (x, y): (i32, i32),
+) -> bool {
+    layout.columns.contains(x, y)
+        || (!path_editing && !filtering && !on_parent_crumb && layout.path.contains(x, y))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::{grid::Grid, layout::Layout};
+    use stilra_app::wl::Size;
+
+    #[test]
+    fn current_folder_context_area_covers_columns_and_empty_pathbar() {
+        let size = Size {
+            width: 900,
+            height: 600,
+        };
+        let list_layout = Layout::initial(size, 200, Grid::default(), None, None);
+        let col_pt = list_layout.columns.center();
+        let path_pt = list_layout.path.center();
+
+        assert!(is_current_folder_context_area(
+            list_layout,
+            false,
+            false,
+            false,
+            col_pt
+        ));
+        assert!(is_current_folder_context_area(
+            list_layout,
+            false,
+            false,
+            false,
+            path_pt
+        ));
+        assert!(!is_current_folder_context_area(
+            list_layout,
+            true,
+            false,
+            false,
+            path_pt
+        ));
+        assert!(!is_current_folder_context_area(
+            list_layout,
+            false,
+            true,
+            false,
+            path_pt
+        ));
+        assert!(!is_current_folder_context_area(
+            list_layout,
+            false,
+            false,
+            true,
+            path_pt
+        ));
+        assert!(!is_current_folder_context_area(
+            list_layout,
+            false,
+            false,
+            false,
+            list_layout.footer.center()
+        ));
+
+        let mut grid = Grid::default();
+        grid.active = true;
+        let grid_layout = Layout::initial(size, 200, grid, None, None);
+        assert_eq!(grid_layout.columns.height, 0);
+        assert!(!is_current_folder_context_area(
+            grid_layout,
+            false,
+            false,
+            false,
+            col_pt
+        ));
+        assert!(is_current_folder_context_area(
+            grid_layout,
+            false,
+            false,
+            false,
+            grid_layout.path.center()
+        ));
     }
 }

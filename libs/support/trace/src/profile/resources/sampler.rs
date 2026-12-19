@@ -1,13 +1,14 @@
 //! The sampler thread: one wake per tick, no per-tick heap growth after warm-up.
 use super::{
-    CLIENTS, COMPONENTS, CPU_NS, HEAVY_CPU_NS, HEAVY_TICKS, IDLE_CPU_NS, IDLE_ELAPSED_NS,
-    LIGHT_CPU_NS, RING, ROWS, RUNNING, Row, Source, TICKS, drm,
+    ACTIVITY_GEN, CLIENTS, COMPONENTS, COMPOSITOR_IDLE, CPU_NS, HEAVY_CPU_NS, HEAVY_TICKS,
+    IDLE_CPU_NS, IDLE_ELAPSED_NS, LIGHT_CPU_NS, RING, ROWS, RUNNING, Row, SAMPLER_PARKED, Source,
+    TICKS, drm,
     procfs::{self, Stat, thread_cpu_ns},
 };
 
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::Ordering::{Acquire, Relaxed, Release, SeqCst};
 use std::time::Duration;
 use stilra_sys::time::monotonic_ns;
 
@@ -55,9 +56,13 @@ pub(super) fn run(hz: u64) {
     let (mut window, mut used) = ((0u64, 0u64), f64::MAX);
     // One schedstat read per tick: the previous tick's end is this tick's start (we sleep between).
     let mut before = thread_cpu_ns();
+    let mut last_activity_gen = ACTIVITY_GEN.load(Acquire);
 
-    while RUNNING.load(Relaxed) {
+    while RUNNING.load(Acquire) {
         let now = monotonic_ns();
+        let gen_before = ACTIVITY_GEN.load(Acquire);
+        let idle_for_tick = COMPOSITOR_IDLE.load(Acquire) && gen_before == last_activity_gen;
+        last_activity_gen = gen_before;
         // The wait before this tick was at the idle cadence: count the tick toward the idle cost.
         let idle_tick = period == SECOND && fast != SECOND;
         let heavy = since_heavy >= heavy_every;
@@ -97,6 +102,25 @@ pub(super) fn run(hz: u64) {
         CPU_NS.store(after, Relaxed);
         before = after;
         tick += 1;
+
+        // PERF: when the compositor stayed idle across the previous wait with no
+        // intervening activity, we just recorded the idle-entry sample; park
+        // infinitely (0 wakeups/s) until `set_idle(false)` or `stop()` wakes us.
+        if idle_for_tick && COMPOSITOR_IDLE.load(SeqCst) && RUNNING.load(Acquire) {
+            SAMPLER_PARKED.store(true, SeqCst);
+            if COMPOSITOR_IDLE.load(SeqCst)
+                && ACTIVITY_GEN.load(SeqCst) == gen_before
+                && RUNNING.load(SeqCst)
+            {
+                std::thread::park();
+            }
+            SAMPLER_PARKED.store(false, Release);
+            before = thread_cpu_ns();
+            next = monotonic_ns();
+            last_activity_gen = ACTIVITY_GEN.load(Acquire);
+            continue;
+        }
+
         next = (next + period).max(now);
         let left = next.saturating_sub(monotonic_ns());
         std::thread::park_timeout(Duration::from_nanos(left));

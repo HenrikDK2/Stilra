@@ -83,8 +83,11 @@ impl Mapping {
             return Ok(false);
         }
 
-        let guard =
-            FaultGuard::with_fault(self.base as *mut std::ffi::c_void, self.len, &self.faulted)?;
+        let Some(base) = self.ensure_mapped() else {
+            return Ok(false);
+        };
+
+        let guard = FaultGuard::with_fault(base as *mut std::ffi::c_void, self.len, &self.faulted)?;
 
         if !self.readable() {
             return Ok(false);
@@ -96,7 +99,7 @@ impl Mapping {
         // range, so every read stays on mapped memory. Another process may write the
         // bytes concurrently; u8 has no invalid values and the bytes are untrusted
         // pixels, never Rust state (as in `image`).
-        visit(unsafe { std::slice::from_raw_parts((self.base + offset) as *const u8, span) });
+        visit(unsafe { std::slice::from_raw_parts((base + offset) as *const u8, span) });
 
         Ok(guard.finish().is_ok())
     }

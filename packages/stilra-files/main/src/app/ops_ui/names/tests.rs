@@ -65,3 +65,142 @@ fn list_edit_box_starts_after_the_icon_so_it_never_covers_it() {
     assert!(edit.x >= icon.right(), "{edit:?} covers {icon:?}");
     assert!(edit.right() <= name.right());
 }
+
+#[test]
+fn inline_rename_contains_only_its_edit_box_so_clicks_outside_exit() {
+    use crate::app::grid::Grid;
+    use stilra_app::Size;
+
+    let layout = Layout::initial(
+        Size {
+            width: 900,
+            height: 600,
+        },
+        200,
+        Grid::default(),
+        None,
+        None,
+    );
+    let mut entries = files_core::Entries::default();
+    let alpha = entries
+        .push("alpha.txt".as_ref(), files_core::Kind::File)
+        .unwrap();
+    let beta = entries
+        .push("beta.txt".as_ref(), files_core::Kind::File)
+        .unwrap();
+    entries.view(files_core::Sort::default(), false, "");
+
+    let edit = NameEdit {
+        path: PathBuf::from("/tmp/alpha.txt"),
+        target: Some(alpha),
+        placeholder: None,
+        create: Kind::Rename,
+        edit: TextEdit::new("alpha.txt".into(), 5),
+    };
+
+    let row0 = layout.list.cell(0, 0);
+    let edit_rect = layout.name_edit(row0);
+    let row1 = layout.list.cell(1, 0);
+    let _ = beta;
+
+    // Inside the rename box -> stays in rename.
+    assert!(edit.contains(
+        layout,
+        0,
+        &entries,
+        edit_rect.center().0,
+        edit_rect.center().1
+    ));
+
+    // Clicking another row, empty list space, sidebar, or header -> outside rename box (exits).
+    assert!(!edit.contains(layout, 0, &entries, row1.center().0, row1.center().1));
+    assert!(!edit.contains(
+        layout,
+        0,
+        &entries,
+        layout.list.area().center().0,
+        layout.list.area().bottom() - 10
+    ));
+    assert!(!edit.contains(
+        layout,
+        0,
+        &entries,
+        layout.sidebar.center().0,
+        layout.sidebar.center().1
+    ));
+    assert!(!edit.contains(
+        layout,
+        0,
+        &entries,
+        layout.header.center().0,
+        layout.header.center().1
+    ));
+}
+
+#[test]
+fn scrolled_offscreen_or_clipped_rename_box_rejects_stale_and_out_of_list_clicks() {
+    use crate::app::grid::Grid;
+    use stilra_app::{
+        Size,
+        ui::{Scale, Shapes, Theme, Widgets},
+    };
+
+    let layout = Layout::initial(
+        Size {
+            width: 900,
+            height: 400,
+        },
+        200,
+        Grid::default(),
+        None,
+        None,
+    );
+    let mut entries = files_core::Entries::default();
+    let alpha = entries
+        .push("alpha.txt".as_ref(), files_core::Kind::File)
+        .unwrap();
+    for i in 0..20 {
+        entries
+            .push(format!("file-{i:02}.txt").as_ref(), files_core::Kind::File)
+            .unwrap();
+    }
+    entries.view(files_core::Sort::default(), false, "");
+
+    let edit = NameEdit {
+        path: PathBuf::from("/tmp/alpha.txt"),
+        target: Some(alpha),
+        placeholder: None,
+        create: Kind::Rename,
+        edit: TextEdit::new("alpha.txt".into(), 5),
+    };
+
+    // Paint at scroll = 0 so `edit.edit` caches its pointer layout at row 0.
+    let mut text = Text::hermetic();
+    let theme = Theme::default();
+    let mut shapes = Shapes::default();
+    let mut pixels = vec![0u32; (layout.full.width * layout.full.height) as usize];
+    Widgets::new(&mut text, &theme, &mut shapes).draw(
+        &mut pixels,
+        layout.full,
+        Scale::ONE,
+        |brush| edit.paint(brush, layout, 0, Some(0)),
+    );
+
+    let row0 = layout.list.cell(0, 0);
+    let old_rect = layout.name_edit(row0);
+    let (old_x, old_y) = old_rect.center();
+    assert!(edit.edit.pointer_over(old_x, old_y));
+    assert!(edit.contains(layout, 0, &entries, old_x, old_y));
+
+    // Scroll row 0 completely off-screen: stale `pointer_over` must NOT keep rename open.
+    let offscreen_scroll = row0.height * 3;
+    assert!(!edit.contains(layout, offscreen_scroll, &entries, old_x, old_y));
+
+    // Partially scroll row 0 behind the column header: clipped upper part rejects clicks,
+    // visible lower part inside `layout.list.area()` still accepts clicks.
+    let partial_scroll = row0.height / 2;
+    let clipped_y = layout.columns.bottom() - 4;
+    assert!(!edit.contains(layout, partial_scroll, &entries, old_x, clipped_y));
+    let visible_y = layout.list.area().y + 6;
+    assert!(edit.contains(layout, partial_scroll, &entries, old_x, visible_y));
+}

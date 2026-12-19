@@ -39,7 +39,13 @@ impl State {
             s.opaque = region;
         }
 
-        std::mem::take(&mut s.pending_input_region).apply(&mut s.input_region);
+        let pending_input = std::mem::take(&mut s.pending_input_region);
+        let input_region_changed =
+            !matches!(pending_input, crate::state::InputRegionUpdate::Preserve);
+        pending_input.apply(&mut s.input_region);
+        if input_region_changed {
+            self.motion_out.invalidate_hit_cache();
+        }
 
         let blur_changed = s
             .blur
@@ -263,6 +269,10 @@ impl State {
 
         if let Some(id) = pass.opened {
             self.animate_open(id);
+        }
+
+        if pass.mapped_layer.is_some() {
+            self.fade_panel_on_map(id);
         }
     }
 }

@@ -167,11 +167,41 @@ impl Session<'_> {
 
                 continue;
             }
-            for event in &batch[..count] {
-                if self.input_event(slot, event, routed, state)? {
+
+            // PERF: read monotonic_ns() once per evdev batch instead of per event.
+            let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
+            let profiling = stilra_trace::profile::enabled();
+            let mut rel = RelAccumulator::default();
+            let mut routed_start: Option<usize> = None;
+
+            for idx in 0..count {
+                let event = &batch[idx];
+                let dropped = self.inputs[slot].as_ref().unwrap().keys.dropped();
+
+                // PERF: batch contiguous non-keyboard pointer records on combo
+                // keyboard+mouse devices into a single `route_records` call.
+                if routed && !dropped && is_routed_pointer_event(event) {
+                    if profiling {
+                        let id = state.trace.next_input_id();
+                        profile_input(&self.inputs[slot].as_ref().unwrap().device, event, slot, id);
+                    }
+                    routed_start.get_or_insert(idx);
+                    continue;
+                }
+
+                if let Some(start) = routed_start.take() {
+                    self.route_records(slot, &batch[start..idx], state);
+                }
+
+                if self.input_event(slot, event, (routed, time), &mut rel, state)? {
                     return Ok(());
                 }
             }
+
+            if let Some(start) = routed_start.take() {
+                self.route_records(slot, &batch[start..count], state);
+            }
+            rel.flush(time, state);
 
             if drained {
                 return Ok(());
@@ -184,18 +214,22 @@ impl Session<'_> {
         &mut self,
         slot: usize,
         event: &evdev::InputEvent,
-        routed: bool,
+        (routed, time): (bool, u32),
+        rel: &mut RelAccumulator,
         state: &mut State,
     ) -> Result<bool> {
         let id = state.trace.next_input_id();
-        profile_input(&self.inputs[slot].as_ref().unwrap().device, event, slot, id);
-        let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
+        let profiling = stilra_trace::profile::enabled();
+        if profiling {
+            profile_input(&self.inputs[slot].as_ref().unwrap().device, event, slot, id);
+        }
         let device = self.inputs[slot].as_mut().unwrap();
 
         match device.keys.record(event) {
             Record::Ignore => return Ok(false),
             Record::Dispatch => {}
             Record::Resync => {
+                rel.flush(time, state);
                 if let Some(enabled) = device.device.num_lock_led().ok().flatten() {
                     state.set_num_lock(enabled);
                 }
@@ -212,35 +246,31 @@ impl Session<'_> {
             }
         }
 
-        if routed
-            && matches!(
-                (event.kind, event.code),
-                (0, 0) | (2 | 3, _) | (1, 272..=279)
-            )
-        {
+        if routed && is_routed_pointer_event(event) {
             self.route_records(slot, std::slice::from_ref(event), state);
             return Ok(false);
         }
 
-        let source = if stilra_trace::profile::enabled() {
+        let source = if profiling {
             device.device.event_timestamp_ns(event)
         } else {
             None
         };
         match (event.kind, event.code) {
+            // PERF: coalesce REL_X/REL_Y within an EV_SYN frame into one relative move.
+            (2, 0) => rel.add_x(f64::from(event.value), source),
+            (2, 1) => rel.add_y(f64::from(event.value), source),
+            (0, 0) => rel.flush(time, state),
             // EV_LED / LED_NUML reports the kernel's effective indicator.
             (0x11, 0) if device.typing_keyboard => state.set_num_lock(event.value != 0),
             (1, code) if device.keys.transition(event, &mut self.held) => {
+                // Flush any accumulated pointer motion before key/button delivery.
+                rel.flush(time, state);
                 return self.key_press(slot, event, (id, time, source), code, state);
             }
-            (2, code @ 0..=1) => {
-                let delta = f64::from(event.value);
-
-                // Deltas are logical; the pointer stays on the outputs.
-                let delta = if code == 0 { (delta, 0.) } else { (0., delta) };
-                state.pointer_relative(time, delta, delta, source);
-            }
             (2, code @ (6 | 8)) => {
+                rel.flush(time, state);
+                state.flush_hover_focus();
                 state.note_input();
                 state.flush_motion();
 
@@ -340,6 +370,60 @@ fn complete_kms_staging(state: &mut State, frame_follows: bool) {
         && let Err(error) = gpu.core.staging_completed(&state.dma_poll, frame_follows)
     {
         stilra_log::warn!("kms", "gpu staging idle timer: {error}");
+    }
+}
+
+#[inline]
+fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {
+    matches!(
+        (event.kind, event.code),
+        (0, 0) | (2 | 3, _) | (1, 272..=279)
+    )
+}
+
+/// Accumulates `REL_X`/`REL_Y` events within an `EV_SYN` frame so diagonal
+/// pointer packets dispatch as a single relative motion instead of two.
+#[derive(Default)]
+struct RelAccumulator {
+    dx: f64,
+    dy: f64,
+    source: Option<u64>,
+}
+
+impl RelAccumulator {
+    #[inline]
+    fn add_x(&mut self, dx: f64, source: Option<u64>) {
+        self.dx += dx;
+        if source.is_some() {
+            self.source = source;
+        }
+    }
+
+    #[inline]
+    fn add_y(&mut self, dy: f64, source: Option<u64>) {
+        self.dy += dy;
+        if source.is_some() {
+            self.source = source;
+        }
+    }
+
+    #[inline]
+    fn take(&mut self) -> Option<((f64, f64), Option<u64>)> {
+        if self.dx == 0.0 && self.dy == 0.0 {
+            self.source = None;
+            return None;
+        }
+        let delta = (self.dx, self.dy);
+        self.dx = 0.0;
+        self.dy = 0.0;
+        Some((delta, self.source.take()))
+    }
+
+    #[inline]
+    fn flush(&mut self, time: u32, state: &mut State) {
+        if let Some((delta, source)) = self.take() {
+            state.pointer_relative(time, delta, delta, source);
+        }
     }
 }
 

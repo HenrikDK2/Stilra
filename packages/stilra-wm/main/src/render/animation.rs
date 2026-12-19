@@ -89,6 +89,7 @@ pub struct Animations {
     pub(crate) indicator: indicator::Indicator,
     preview: preview::Preview,
     session: Vec<session::Reveal>,
+    panel_fades: Vec<session::PanelFade>,
     login: login::Login,
     pub(crate) peek: peek::Peek,
     /// Workspace shown at the last arrangement.
@@ -143,6 +144,7 @@ impl Animations {
     /// Any animation runs and needs the frame clock.
     pub fn active(&self) -> bool {
         !self.session.is_empty()
+            || !self.panel_fades.is_empty()
             || !self.tracks.is_empty()
             || !self.ghosts.is_empty()
             || !self.fades.is_empty()
@@ -167,7 +169,8 @@ impl Animations {
     /// Windows are drawn away from their committed geometry; shortcuts that
     /// present or keep a client image 1:1 must stay off.
     pub fn moving(&self) -> bool {
-        !self.tracks.is_empty()
+        !self.panel_fades.is_empty()
+            || !self.tracks.is_empty()
             || !self.ghosts.is_empty()
             || self.preview.shown.is_some()
             || self.peek.shown()

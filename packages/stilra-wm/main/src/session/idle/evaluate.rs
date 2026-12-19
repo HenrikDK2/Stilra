@@ -86,6 +86,7 @@ impl State {
 
             // Awake with a timer armed: the timer finds the new input time when it fires.
             if self.idle.away(!self.idle_watches_suppressed()) {
+                self.motion_out.note_client_event();
                 self.idle_wake(true);
                 self.idle_evaluate(now);
             }
@@ -100,6 +101,7 @@ impl State {
             let inhibited = self.idle_inhibited();
 
             if inhibited != self.idle.was_inhibited {
+                self.motion_out.note_client_event();
                 let now = stilra_sys::time::monotonic_ns();
                 self.idle_evaluate(now);
             }

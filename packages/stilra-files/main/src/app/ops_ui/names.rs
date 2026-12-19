@@ -39,6 +39,32 @@ impl NameEdit {
         entries.visible().iter().position(|&entry| entry == id)
     }
 
+    pub(super) fn contains(
+        &self,
+        layout: Layout,
+        scroll: i32,
+        entries: &files_core::Entries,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        let list = layout.list.area();
+        if !list.contains(x, y) {
+            return false;
+        }
+        let row = self.row(entries);
+        let cell = layout
+            .list
+            .cell(row.unwrap_or(0), if row.is_some() { scroll } else { 0 });
+        if !cell.intersects(list) {
+            return false;
+        }
+        if layout.name_edit(cell).intersection(list).contains(x, y) {
+            return true;
+        }
+        // Wrapped grid caption edits can extend below `name_edit(cell)`.
+        layout.columns.height == 0 && self.edit.pointer_over(x, y)
+    }
+
     pub fn paint(&self, brush: &mut Brush, layout: Layout, scroll: i32, row: Option<usize>) {
         let row = layout
             .list
@@ -88,6 +114,30 @@ impl App {
         let name = self.ops.name.as_ref()?;
 
         Some((name.row(&self.list.entries)?, &name.edit))
+    }
+
+    pub(in crate::app) fn is_renaming(&self) -> bool {
+        self.ops.name.is_some()
+    }
+
+    pub(in crate::app) fn rename_contains(&self, x: i32, y: i32) -> bool {
+        self.ops.name.as_ref().is_some_and(|name| {
+            name.contains(self.layout, self.list.scroll, &self.list.entries, x, y)
+        })
+    }
+
+    /// Exits an active inline rename/create when the user clicks outside its edit box.
+    /// Commits a valid name (matching Properties rename behavior) or dismisses an invalid one.
+    pub(in crate::app) fn finish_name_on_click_away(&mut self) {
+        let Some(name) = self.ops.name.as_ref() else {
+            return;
+        };
+
+        if is_single_component(name.edit.value().as_ref()) {
+            self.commit_name(0);
+        } else {
+            self.dismiss_name();
+        }
     }
 
     /// Wrapped line count of the open name editor at a caption label width.

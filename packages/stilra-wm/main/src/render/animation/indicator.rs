@@ -138,24 +138,29 @@ impl State {
         self.indicator_sync()
     }
 
-    /// Reflects machine state: arms or disarms the hold timer and reports a
+    /// Reflects machine state: arms the hold timer lazily and reports a
     /// visibility change.
     fn indicator_sync(&mut self) -> bool {
         let indicator = &mut self.render.anim.indicator;
 
-        // Touch the timer only when its deadline changes: key events sync often.
+        // PERF: lazy timer arming/disarming — only issue `timerfd_settime` when
+        // a deadline exists and no timer is currently armed. If the deadline is
+        // extended or cleared while armed, `expire_indicator` re-arms or stays
+        // idle when the existing one-shot fires.
         let deadline = indicator.machine.deadline();
 
-        if deadline != indicator.armed {
-            if indicator.timer.is_none() && deadline.is_some() {
+        if let Some(deadline) = deadline
+            && indicator.armed.is_none()
+        {
+            if indicator.timer.is_none() {
                 indicator.timer = Timer::registered(&self.dma_poll, TOKEN).ok();
             }
 
-            if let Some(timer) = &indicator.timer {
-                let _ = timer.set_at(deadline.unwrap_or(0));
+            if let Some(timer) = &indicator.timer
+                && timer.set_at(deadline.max(1)).is_ok()
+            {
+                indicator.armed = Some(deadline);
             }
-
-            indicator.armed = deadline;
         }
 
         let visible = indicator.machine.visible();
@@ -168,6 +173,7 @@ impl State {
         if let Some(timer) = &mut self.render.anim.indicator.timer {
             let _ = timer.consume();
         }
+        self.render.anim.indicator.armed = None;
 
         self.render.anim.indicator.machine.expire(monotonic_ns());
 

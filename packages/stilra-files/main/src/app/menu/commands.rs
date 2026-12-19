@@ -251,6 +251,7 @@ impl Choice<'_> {
                 | Self::Properties
                 | Self::DeviceProperties
                 | Self::ExtractHere
+                | Self::ExtractTrash
                 | Self::Terminal
                 | Self::Hidden
                 | Self::Compress

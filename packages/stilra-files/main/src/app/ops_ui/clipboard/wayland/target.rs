@@ -37,43 +37,70 @@ struct Hit<'a> {
     spring: bool,
 }
 
+fn list_or_chrome_drop_hit<'a>(
+    layout: crate::app::layout::Layout,
+    entries: &'a files_core::Entries,
+    scroll: i32,
+    grid: bool,
+    current: &'a Path,
+    at: (i32, i32),
+) -> Option<Hit<'a>> {
+    let list = layout.list.area();
+
+    if list.contains(at.0, at.1) {
+        if let Some(row) = layout.list.hit(at.0, at.1, scroll, entries.visible().len()) {
+            let id = entries.visible()[row];
+            if entries.kind(id).is_some_and(files_core::Kind::is_directory) {
+                let cell = layout.list.cell(row, scroll);
+                if grid || layout.fields(cell)[0].contains(at.0, at.1) {
+                    return Some(Hit {
+                        area: cell.intersection(list),
+                        parent: current,
+                        child: Some(entries.name(id)?),
+                        drive: false,
+                        spring: true,
+                    });
+                }
+            }
+        }
+
+        return Some(Hit {
+            area: list,
+            parent: current,
+            child: None,
+            drive: false,
+            spring: false,
+        });
+    }
+
+    if layout.columns.contains(at.0, at.1) {
+        return Some(Hit {
+            area: list,
+            parent: current,
+            child: None,
+            drive: false,
+            spring: false,
+        });
+    }
+
+    None
+}
+
 impl App {
     fn drop_hit(&self, at: (i32, i32)) -> Option<Hit<'_>> {
         if self.ops.overlays_list() || self.menu.is_some() || self.flash.open() {
             return None;
         }
 
-        let list = self.layout.list.area();
-
-        if list.contains(at.0, at.1) {
-            if let Some(row) = self.list.hit(self.layout, at.0, at.1) {
-                let entries = &self.list.entries;
-                let id = entries.visible()[row];
-
-                if !entries.kind(id)?.is_directory() {
-                    return None;
-                }
-
-                return Some(Hit {
-                    area: self
-                        .layout
-                        .list
-                        .cell(row, self.list.scroll)
-                        .intersection(list),
-                    parent: self.current(),
-                    child: Some(entries.name(id)?),
-                    drive: false,
-                    spring: true,
-                });
-            }
-
-            return Some(Hit {
-                area: list,
-                parent: self.current(),
-                child: None,
-                drive: false,
-                spring: false,
-            });
+        if let Some(hit) = list_or_chrome_drop_hit(
+            self.layout,
+            &self.list.entries,
+            self.list.scroll,
+            self.settings.grid.active,
+            self.current(),
+            at,
+        ) {
+            return Some(hit);
         }
 
         if self.layout.sidebar.contains(at.0, at.1) {
@@ -88,14 +115,25 @@ impl App {
         }
 
         if self.filter.query.is_none() {
-            let (area, parent) = self.pathbar.drop_target(at.0, at.1)?;
-            return Some(Hit {
-                area,
-                parent,
-                child: None,
-                drive: false,
-                spring: parent != self.current(),
-            });
+            if let Some((area, parent)) = self.pathbar.drop_target(at.0, at.1) {
+                return Some(Hit {
+                    area,
+                    parent,
+                    child: None,
+                    drive: false,
+                    spring: parent != self.current(),
+                });
+            }
+
+            if self.pathbar.edit.is_none() && self.layout.path.contains(at.0, at.1) {
+                return Some(Hit {
+                    area: self.layout.list.area(),
+                    parent: self.current(),
+                    child: None,
+                    drive: false,
+                    spring: false,
+                });
+            }
         }
 
         None
@@ -356,4 +394,124 @@ impl App {
 
 fn scaled(ns: u64) -> u64 {
     ns * u64::from(stilra_os::time::scale())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::{grid::Grid, layout::Layout};
+    use files_core::{Entries, Kind, Sort};
+    use stilra_app::wl::Size;
+
+    fn sample_layout(grid: bool) -> Layout {
+        let mut g = Grid::default();
+        g.active = grid;
+        Layout::initial(
+            Size {
+                width: 900,
+                height: 400,
+            },
+            200,
+            g,
+            None,
+            None,
+        )
+    }
+
+    #[test]
+    fn list_drop_targets_root_on_files_non_name_columns_and_column_header() {
+        let layout = sample_layout(false);
+        let mut entries = Entries::default();
+        entries.push("docs".as_ref(), Kind::Directory).unwrap();
+        entries.push("notes.txt".as_ref(), Kind::File).unwrap();
+        entries.view(Sort::default(), false, "");
+        let current = Path::new("/home/test");
+        let list = layout.list.area();
+
+        // Directory row: Name column targets the subfolder; Size/Modified/Type target root.
+        let dir_cell = layout.list.cell(0, 0);
+        let fields = layout.fields(dir_cell);
+        let on_name =
+            list_or_chrome_drop_hit(layout, &entries, 0, false, current, fields[0].center())
+                .expect("name column hit");
+        assert_eq!(on_name.parent, current);
+        assert_eq!(on_name.child, Some(OsStr::new("docs")));
+        assert_eq!(on_name.area, dir_cell.intersection(list));
+        assert!(on_name.spring);
+
+        for other_col in &fields[1..] {
+            let hit =
+                list_or_chrome_drop_hit(layout, &entries, 0, false, current, other_col.center())
+                    .expect("non-name column hit");
+            assert_eq!(hit.parent, current);
+            assert_eq!(hit.child, None);
+            assert_eq!(hit.area, list);
+            assert!(!hit.spring);
+        }
+
+        // File row targets current folder root instead of None.
+        let file_cell = layout.list.cell(1, 0);
+        let on_file = list_or_chrome_drop_hit(
+            layout,
+            &entries,
+            0,
+            false,
+            current,
+            layout.fields(file_cell)[0].center(),
+        )
+        .expect("file row drops into current folder");
+        assert_eq!(on_file.parent, current);
+        assert_eq!(on_file.child, None);
+        assert_eq!(on_file.area, list);
+        assert!(!on_file.spring);
+
+        // Column header bar targets current folder root and highlights list.
+        let on_columns =
+            list_or_chrome_drop_hit(layout, &entries, 0, false, current, layout.columns.center())
+                .expect("column header drops into current folder");
+        assert_eq!(on_columns.parent, current);
+        assert_eq!(on_columns.child, None);
+        assert_eq!(on_columns.area, list);
+        assert!(!on_columns.spring);
+    }
+
+    #[test]
+    fn grid_drop_targets_subfolder_anywhere_on_dir_tile_and_root_on_file_tile() {
+        let layout = sample_layout(true);
+        let mut entries = Entries::default();
+        entries.push("docs".as_ref(), Kind::Directory).unwrap();
+        entries.push("notes.txt".as_ref(), Kind::File).unwrap();
+        entries.view(Sort::default(), false, "");
+        let current = Path::new("/home/test");
+
+        let dir_cell = layout.list.cell(0, 0);
+        let hit = list_or_chrome_drop_hit(layout, &entries, 0, true, current, dir_cell.center())
+            .expect("grid dir tile hit");
+        assert_eq!(hit.child, Some(OsStr::new("docs")));
+        assert!(hit.spring);
+
+        let file_cell = layout.list.cell(1, 0);
+        let hit = list_or_chrome_drop_hit(layout, &entries, 0, true, current, file_cell.center())
+            .expect("grid file tile drops into root");
+        assert_eq!(hit.child, None);
+        assert_eq!(hit.area, layout.list.area());
+    }
+
+    #[test]
+    fn list_view_scroll_range_adds_two_trailing_rows_when_full() {
+        let list_layout = sample_layout(false);
+        let row_h = list_layout.list.cell(0, 0).height;
+        assert_eq!(list_layout.max_scroll(0), 0);
+        assert_eq!(list_layout.max_scroll(2), 0);
+
+        let many = 30;
+        let base = list_layout.list.max_scroll(many);
+        assert_eq!(list_layout.max_scroll(many), base + 2 * row_h);
+
+        let grid_layout = sample_layout(true);
+        assert_eq!(
+            grid_layout.max_scroll(many),
+            grid_layout.list.max_scroll(many)
+        );
+    }
 }

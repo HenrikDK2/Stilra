@@ -45,7 +45,12 @@ const SIGUSR1: u32 = 10;
 /// Empty every set; nothing shared means nothing allowed.
 pub fn close(backend: Backend) -> io::Result<()> {
     let _ = std::fs::remove_file(stilra_share_guard::runtime::ALLOWED);
-    let _ = std::fs::write(stilra_share_guard::runtime::WSDD, "");
+    if !std::fs::read_to_string(stilra_share_guard::runtime::WSDD)
+        .unwrap_or_default()
+        .is_empty()
+    {
+        let _ = std::fs::write(stilra_share_guard::runtime::WSDD, "");
+    }
     // Owners stop seeing networks: nothing is reachable any more.
     let _ = std::fs::remove_file(stilra_samba_admin::reach::REACH);
     let _ = stilra_samba_admin::view::publish();

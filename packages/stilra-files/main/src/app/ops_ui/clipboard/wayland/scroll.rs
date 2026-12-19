@@ -11,10 +11,7 @@ impl App {
             return 0;
         }
 
-        let max = self
-            .layout
-            .list
-            .max_scroll(self.list.entries.visible().len());
+        let max = self.layout.max_scroll(self.list.entries.visible().len());
 
         let step = if at.1 < list.y + EDGE {
             -12

@@ -266,7 +266,22 @@ fn draw_row(
     leading: bool,
     #[cfg(feature = "icons")] icons: Option<&mut Icons>,
 ) {
-    brush.tint(row, 8, brush.theme.hover, tint);
+    if item.is_shifted() && item.enabled {
+        let base = crate::Rgba {
+            alpha: 26,
+            ..brush.theme.danger
+        };
+        brush.painter.fill(row, 8, base);
+        if tint > 0.0 {
+            let hover = crate::Rgba {
+                alpha: 32,
+                ..brush.theme.danger
+            };
+            brush.tint(row, 8, hover, tint);
+        }
+    } else {
+        brush.tint(row, 8, brush.theme.hover, tint);
+    }
 
     if item.kind == Kind::Heading {
         brush.label_left(item.label, LABEL, row.inset(INSET), brush.theme.accent_text);
@@ -304,8 +319,31 @@ fn draw_row(
 
     if !item.shortcut.is_empty() {
         let width = label_width(brush.text, item.shortcut, SHORTCUT, brush.painter.scale());
-        let shortcut = Rect::new(label.right() - width, row.y, width, row.height);
-        brush.label_left(item.shortcut, SHORTCUT, shortcut, brush.theme.text2);
+        if item.is_shifted() && item.enabled {
+            const PILL_PAD: i32 = 5;
+            const PILL_HEIGHT: i32 = 18;
+            let pill_width = width + PILL_PAD * 2;
+            let pill = Rect::new(
+                label.right() - pill_width,
+                row.y + (row.height - PILL_HEIGHT) / 2,
+                pill_width,
+                PILL_HEIGHT,
+            );
+            let fill = crate::Rgba {
+                alpha: 36,
+                ..brush.theme.danger
+            };
+            let border = crate::Rgba {
+                alpha: 88,
+                ..brush.theme.danger
+            };
+            brush.frame(pill, 5, fill, Some(border));
+            let shortcut = Rect::new(pill.x + PILL_PAD, row.y, width, row.height);
+            brush.label_left(item.shortcut, SHORTCUT, shortcut, brush.theme.danger);
+        } else {
+            let shortcut = Rect::new(label.right() - width, row.y, width, row.height);
+            brush.label_left(item.shortcut, SHORTCUT, shortcut, brush.theme.text2);
+        }
         label.width -= width + GAP;
     } else if item.is_submenu() {
         let arrow = Rect::new(label.right() - ICON, row.y, ICON, row.height);

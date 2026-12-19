@@ -6,9 +6,8 @@ pub use background::Background;
 
 use std::{
     any::Any,
-    cell::Cell,
+    cell::OnceCell,
     io,
-    marker::PhantomData,
     ops::Range,
     panic::{AssertUnwindSafe, catch_unwind, resume_unwind},
     sync::{
@@ -74,34 +73,59 @@ impl Slot {
 }
 
 /// Fixed set of worker threads that split row ranges with the calling thread.
+///
+/// Worker threads are spawned lazily on the first multi-worker dispatch so
+/// GPU-rendered sessions that never invoke software row jobs keep zero idle
+/// `wm-pixel-*` threads.
 pub struct Pool {
+    /// Target number of worker threads (excluding the caller).
+    worker_count: usize,
     /// Mailbox and thread of each worker; the caller is not listed.
-    workers: Vec<(Arc<Slot>, JoinHandle<()>)>,
-    /// Makes the pool `!Sync`: only the owning thread can dispatch or wait on these slots.
-    single_caller: PhantomData<Cell<()>>,
+    /// `OnceCell` is `!Sync`, preserving the single-caller dispatch invariant.
+    workers: OnceCell<Vec<(Arc<Slot>, JoinHandle<()>)>>,
 }
 
 impl Pool {
     /// Count includes the caller, which computes the first range.
+    ///
+    /// Spawns zero threads until the first multi-worker [`Pool::run_rows`] call.
     pub fn new(count: usize) -> io::Result<Self> {
-        let mut pool = Self {
-            workers: Vec::new(),
-            single_caller: PhantomData,
-        };
+        Ok(Self {
+            worker_count: count.saturating_sub(1),
+            workers: OnceCell::new(),
+        })
+    }
 
-        for index in 1..count {
-            let slot = Arc::new(Slot {
-                state: Mutex::new(Message::Idle),
-                changed: Condvar::new(),
-            });
-            let worker = slot.clone();
-            let handle = Builder::new()
-                .name(format!("wm-pixel-{index}"))
-                .spawn(move || worker.work())?;
-            pool.workers.push((slot, handle));
-        }
+    /// Number of worker threads currently spawned by this pool.
+    pub fn spawned_workers(&self) -> usize {
+        self.workers.get().map_or(0, Vec::len)
+    }
 
-        Ok(pool)
+    /// Lazily spawn `wm-pixel-1..=worker_count` on first multi-worker dispatch.
+    fn ensure_workers(&self) -> &[(Arc<Slot>, JoinHandle<()>)] {
+        // PERF: Defer spawning `wm-pixel-*` threads until first software row job
+        // so GPU-rendered sessions incur zero idle thread stacks and glibc arenas.
+        self.workers.get_or_init(|| {
+            let mut workers = Vec::with_capacity(self.worker_count);
+
+            for index in 1..=self.worker_count {
+                let slot = Arc::new(Slot {
+                    state: Mutex::new(Message::Idle),
+                    changed: Condvar::new(),
+                });
+                let worker = slot.clone();
+
+                match Builder::new()
+                    .name(format!("wm-pixel-{index}"))
+                    .spawn(move || worker.work())
+                {
+                    Ok(handle) => workers.push((slot, handle)),
+                    Err(_) => break,
+                }
+            }
+
+            workers
+        })
     }
 
     /// Call `band_job` on disjoint ranges covering `0..rows` and return when all finish.
@@ -118,7 +142,15 @@ impl Pool {
             return;
         }
 
-        let jobs = (rows / min_rows_per_job.max(1)).clamp(1, self.workers.len() + 1);
+        let jobs = (rows / min_rows_per_job.max(1)).clamp(1, self.worker_count + 1);
+
+        if jobs == 1 {
+            band_job(0..rows);
+            return;
+        }
+
+        let spawned = self.ensure_workers();
+        let jobs = jobs.min(spawned.len() + 1);
 
         if jobs == 1 {
             band_job(0..rows);
@@ -145,7 +177,7 @@ impl Pool {
             }
         };
 
-        let workers = &self.workers[..jobs - 1];
+        let workers = &spawned[..jobs - 1];
         // SAFETY: every dispatched invocation finishes before we return or resume
         // unwinding. Only this caller can dispatch. Range arithmetic fits in rows.
         let scoped = unsafe { std::mem::transmute::<&Job<'_>, &'static Job<'static>>(&distribute) };
@@ -205,9 +237,47 @@ impl Pool {
 
 impl Drop for Pool {
     fn drop(&mut self) {
-        for (slot, thread) in self.workers.drain(..) {
-            slot.send(Message::Stop);
-            thread.join().expect("pixel worker terminated");
+        if let Some(workers) = self.workers.get_mut() {
+            for (slot, thread) in workers.drain(..) {
+                slot.send(Message::Stop);
+                thread.join().expect("pixel worker terminated");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn pool_spawns_zero_threads_on_construction_and_runs_lazily_on_first_job() {
+        let pool = Pool::new(4).unwrap();
+        assert_eq!(pool.spawned_workers(), 0, "Pool::new must spawn 0 workers");
+
+        // Single-band work stays on the caller thread without spawning workers.
+        let single_rows = AtomicUsize::new(0);
+        pool.run_rows(8, 16, &|range| {
+            single_rows.fetch_add(range.len(), Ordering::Relaxed);
+        });
+        assert_eq!(single_rows.load(Ordering::Relaxed), 8);
+        assert_eq!(
+            pool.spawned_workers(),
+            0,
+            "single-band dispatch must not spawn workers"
+        );
+
+        // Multi-band work lazily spawns the worker threads and processes all rows.
+        let mut buf = vec![0usize; 64 * 4];
+        pool.run_rows_mut(&mut buf, 4, 4, |first_row, slice| {
+            for (i, row) in slice.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                row.fill(first_row + i + 1);
+            }
+        });
+        assert_eq!(pool.spawned_workers(), 3);
+        for row in 0..64 {
+            assert_eq!(&buf[row * 4..(row + 1) * 4], &[row + 1; 4]);
         }
     }
 }

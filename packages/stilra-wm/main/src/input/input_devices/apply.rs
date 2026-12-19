@@ -55,6 +55,7 @@ impl State {
                 | Event::TouchDown { .. }
                 | Event::TouchMotion { .. }
                 | Event::Tablet(_) => {
+                    self.motion_out.note_client_event();
                     self.note_input();
                     let index = *output_index.get_or_insert_with(|| {
                         self.outputs
@@ -70,13 +71,16 @@ impl State {
                     }
                 }
                 Event::TouchUp { .. } | Event::TouchFrame | Event::TouchCancel => {
+                    self.motion_out.note_client_event();
                     self.touch_event(id, time, 0, event);
                 }
                 Event::TabletPadMotion(motion) => {
+                    self.motion_out.note_client_event();
                     self.note_input();
                     self.seat.handlers.tablets.pad_motion(id, time, motion);
                 }
                 Event::TabletPadButton { button, down } => {
+                    self.motion_out.note_client_event();
                     self.note_input();
                     self.seat
                         .handlers
@@ -127,6 +131,7 @@ impl State {
         let source = monotonic.then(|| raw_time.saturating_mul(1000));
         match event {
             Event::Key { code, down } => {
+                self.motion_out.note_client_event();
                 let input = self.trace.next_input_id();
                 self.source_key(
                     (time, u32::from(code), down),
@@ -143,6 +148,7 @@ impl State {
                 self.native_pointer_relative(time, (dx, dy), unaccelerated, source);
             }
             Event::Button { code, down } => {
+                self.motion_out.note_client_event();
                 let state = if down {
                     ButtonState::Pressed
                 } else {
@@ -153,8 +159,12 @@ impl State {
             }
             Event::Scroll { dx, dy } => self.pointer_scroll(id, time, dx, dy, AxisSource::Finger),
             Event::Wheel { dx, dy } => self.pointer_scroll(id, time, dx, dy, AxisSource::Wheel),
-            Event::ScrollEnd => self.pointer_scroll_end(time),
+            Event::ScrollEnd => {
+                self.motion_out.note_client_event();
+                self.pointer_scroll_end(time);
+            }
             gesture => {
+                self.motion_out.note_client_event();
                 self.note_input();
                 self.gesture_event(id, time, raw_time, gesture);
             }
@@ -197,6 +207,8 @@ impl State {
     }
 
     fn pointer_scroll(&mut self, id: usize, time: u32, dx: f64, dy: f64, source: AxisSource) {
+        self.motion_out.note_client_event();
+        self.flush_hover_focus();
         self.flush_motion();
         self.note_input();
 

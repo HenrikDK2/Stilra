@@ -13,7 +13,10 @@ use std::{
     path::PathBuf,
     sync::{
         Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        atomic::{
+            AtomicBool, AtomicU64,
+            Ordering::{Acquire, Relaxed, Release, SeqCst},
+        },
     },
     thread::JoinHandle,
 };
@@ -24,6 +27,13 @@ const MAX_ROWS_PER_TICK: usize = 24;
 const DEFAULT_HZ: u64 = 4;
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
+/// True while the compositor event loop is idle with no pending frames.
+pub(super) static COMPOSITOR_IDLE: AtomicBool = AtomicBool::new(false);
+/// True while the sampler thread is infinitely parked waiting for activity.
+pub(super) static SAMPLER_PARKED: AtomicBool = AtomicBool::new(false);
+/// Monotonic counter bumped on compositor activity transitions so short frame
+/// gaps never park the sampler.
+pub(super) static ACTIVITY_GEN: AtomicU64 = AtomicU64::new(0);
 static RING: Mutex<Ring> = Mutex::new(Ring::new());
 static HANDLE: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 static CLIENTS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
@@ -142,7 +152,10 @@ pub fn start() {
     .iter()
     .for_each(|counter| counter.store(0, Relaxed));
     STARTED_NS.store(stilra_sys::time::monotonic_ns(), Relaxed);
-    RUNNING.store(true, Relaxed);
+    COMPOSITOR_IDLE.store(false, SeqCst);
+    SAMPLER_PARKED.store(false, SeqCst);
+    ACTIVITY_GEN.fetch_add(1, Release);
+    RUNNING.store(true, SeqCst);
     let handle = std::thread::Builder::new()
         .name("profile-resources".into())
         .spawn(move || sampler::run(hz))
@@ -152,11 +165,42 @@ pub fn start() {
 
 /// Stop sampling. History stays readable until [`release`] or the next start.
 pub fn stop() {
-    RUNNING.store(false, Relaxed);
+    RUNNING.store(false, SeqCst);
 
     if let Some(handle) = HANDLE.lock().unwrap().take() {
         handle.thread().unpark();
         let _ = handle.join();
+    }
+    SAMPLER_PARKED.store(false, Release);
+}
+
+/// Tell the resource sampler whether the compositor event loop is idle.
+///
+/// When idle persists across a tick, the sampler records one idle-entry sample
+/// and then parks with 0 wakeups/s until woken by `set_idle(false)` or `stop()`.
+pub fn set_idle(idle: bool) {
+    // PERF: single relaxed load when profiling is off.
+    if !RUNNING.load(Relaxed) {
+        return;
+    }
+
+    if !idle {
+        ACTIVITY_GEN.fetch_add(1, Release);
+    }
+
+    if COMPOSITOR_IDLE.load(Acquire) == idle {
+        return;
+    }
+
+    COMPOSITOR_IDLE.store(idle, SeqCst);
+
+    // PERF: only lock/unpark when waking a parked sampler thread.
+    if !idle
+        && SAMPLER_PARKED.load(SeqCst)
+        && let Ok(guard) = HANDLE.lock()
+        && let Some(handle) = guard.as_ref()
+    {
+        handle.thread().unpark();
     }
 }
 
@@ -217,11 +261,15 @@ pub fn overhead() -> Overhead {
 }
 
 #[cfg(test)]
+pub(super) static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn release_frees_ring_and_reset_allocates_lazily() {
+        let _guard = TEST_LOCK.lock().unwrap();
         let mut ring = Ring::new();
         ring.reset(1024);
         assert_eq!(ring.rows.capacity(), 0);

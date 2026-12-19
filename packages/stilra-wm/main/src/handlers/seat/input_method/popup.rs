@@ -65,6 +65,7 @@ impl State {
 
     /// Places every popup by the active text field's cursor, or hides it.
     pub(crate) fn position_input_popups(&mut self) {
+        self.invalidate_hit_cache();
         let bounds = self.bounds();
         let cursor = self.ime.cursor().and_then(|(surface, rectangle)| {
             let field = self

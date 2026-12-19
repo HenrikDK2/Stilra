@@ -240,6 +240,13 @@ impl Control {
             state.profile_capture.frame(now, ns, period, ns > period);
         }
     }
+
+    /// Notify the resource sampler when the compositor event loop enters or
+    /// leaves blocking idle so `STILRA_PROFILE=1` incurs 0 wakeups/s at idle.
+    pub(crate) fn set_idle(idle: bool) {
+        // PERF: parks `profile-resources` on idle and wakes it on compositor activity.
+        profile::resources::set_idle(idle);
+    }
 }
 
 /// `message`, plus a clear warning when the recording lost events (a full ring or a slow disk).

@@ -152,23 +152,48 @@ fn backdrop(
     backdrops: &Backdrops,
     opacity: f32,
 ) -> Result<bool> {
-    // The full-window live backdrop is part of the opening image. A separate
-    // opaque reconstruction would erase the scene below the fading client.
-    if surface.backdrop.full_window() && place.opacity < 1.0 {
+    // A smooth or full-window live backdrop is part of the fading surface.
+    // A separate opaque reconstruction would erase the scene below it.
+    if surface.backdrop.smooth() && place.opacity < 1.0 {
+        if place.opacity <= 0.0 {
+            return Ok(true);
+        }
         let shown = place.image.clip(place.content).clip(clip);
         if visible(shown)
-            && place.opacity > 0.0
             && surface.solid_pixel.is_none()
             && !lazy::without_texture(surface)
             && let Some(blurred) = backdrops.get(&surface.id)
-            && let Some(mut draw) = frame.frosted_client(blurred, surface.id, area(place.image))
         {
-            draw.blend_piece(
-                area(shown),
-                place.opacity,
-                (opacity / place.opacity).min(1.0),
-            )?;
-            return Ok(true);
+            let client_opacity = (opacity / place.opacity).min(1.0);
+            if surface.backdrop.full_window() {
+                if let Some(mut draw) = frame.frosted_client(blurred, surface.id, area(place.image))
+                {
+                    draw.blend_piece(area(shown), place.opacity, client_opacity)?;
+                    return Ok(true);
+                }
+                return Ok(false);
+            }
+
+            let blur_pieces: Vec<Rect> = effects::pieces(surface, shown).collect();
+            if blur_pieces.is_empty() {
+                return Ok(false);
+            }
+            if frame.can_frost(blurred, surface.id) {
+                // Blit only the unfiltered parts (rounded edges, shadows, gaps)
+                // so blurred pieces blend once over the live scene.
+                if !surface.blur.covers_at(place.image, shown) {
+                    for rect in subtract_rects(shown, &blur_pieces) {
+                        frame.blit(surface.id, area(place.image), area(rect), opacity)?;
+                    }
+                }
+                if let Some(mut draw) = frame.frosted_client(blurred, surface.id, area(place.image))
+                {
+                    for rect in blur_pieces {
+                        draw.blend_piece(area(rect), place.opacity, client_opacity)?;
+                    }
+                    return Ok(true);
+                }
+            }
         }
         return Ok(false);
     }
@@ -251,4 +276,68 @@ fn record_draw(
     span.set_arg(1, pixels(area));
     span.set_arg(2, flags);
     span.set_arg(3, if solid.is_some() { 3 } else { 2 });
+}
+
+/// Pieces of `base` not covered by any rectangle in `cutouts`.
+fn subtract_rects(base: Rect, cutouts: &[Rect]) -> Vec<Rect> {
+    let mut parts = vec![base];
+    for &cut in cutouts {
+        let mut next = Vec::with_capacity(parts.len());
+        for rect in parts {
+            let overlap = rect.clip(cut);
+            if !visible(overlap) {
+                next.push(rect);
+                continue;
+            }
+            if overlap.y > rect.y {
+                next.push(Rect::new(rect.x, rect.y, rect.w, overlap.y - rect.y));
+            }
+            let overlap_bottom = overlap.y + overlap.h;
+            let rect_bottom = rect.y + rect.h;
+            if overlap_bottom < rect_bottom {
+                next.push(Rect::new(
+                    rect.x,
+                    overlap_bottom,
+                    rect.w,
+                    rect_bottom - overlap_bottom,
+                ));
+            }
+            if overlap.x > rect.x {
+                next.push(Rect::new(rect.x, overlap.y, overlap.x - rect.x, overlap.h));
+            }
+            let overlap_right = overlap.x + overlap.w;
+            let rect_right = rect.x + rect.w;
+            if overlap_right < rect_right {
+                next.push(Rect::new(
+                    overlap_right,
+                    overlap.y,
+                    rect_right - overlap_right,
+                    overlap.h,
+                ));
+            }
+        }
+        parts = next;
+        if parts.is_empty() {
+            break;
+        }
+    }
+    parts
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn subtract_rects_partitions_unfiltered_panel_edges_without_overlap() {
+    let panel = Rect::new(0, 0, 72, 200);
+    let pills = [Rect::new(8, 12, 56, 60), Rect::new(8, 100, 56, 80)];
+    let strips = subtract_rects(panel, &pills);
+    let area = |r: Rect| i64::from(r.w) * i64::from(r.h);
+    let remaining: i64 = strips.iter().copied().map(area).sum();
+    let covered: i64 = pills.iter().copied().map(area).sum();
+    assert_eq!(remaining + covered, area(panel));
+    for strip in &strips {
+        for pill in &pills {
+            assert!(!visible(strip.clip(*pill)));
+        }
+    }
+    assert!(subtract_rects(panel, &[panel]).is_empty());
 }

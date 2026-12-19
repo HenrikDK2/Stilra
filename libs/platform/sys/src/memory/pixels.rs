@@ -86,6 +86,7 @@ impl PixelMemory {
                 #[cfg(feature = "test-switches")]
                 portable: None,
                 base: address as usize,
+                lazy: None,
                 len,
                 sealed: false,
                 faulted: Default::default(),

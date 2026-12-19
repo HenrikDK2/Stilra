@@ -31,8 +31,47 @@ pub(crate) struct Coalesce {
     sent_ns: u64,
     timer: Option<Timer>,
     armed: bool,
+    /// True when the current event-loop turn updated a held motion in place.
+    coalesced_in_place: bool,
+    /// True when any non-coalesced client-event path (touch, tablet, scroll,
+    /// button, key, gesture, idle resume) ran on the current turn.
+    client_events_queued: bool,
     /// During client dispatch, the first pending absolute deadline, or zero if flushed.
     deferred: Option<u64>,
+    /// O(1) pointer hit-test cache (`input/pointer/hit.rs`).
+    pub(super) hit_cache: super::hit::HitCacheState,
+    /// Debounced hover-focus state (`input/pointer/follow.rs`).
+    pub(super) hover_focus: super::follow::HoverFocusDebounce,
+}
+
+impl Coalesce {
+    pub(crate) fn clear_coalesced_in_place(&mut self) {
+        self.coalesced_in_place = false;
+        self.client_events_queued = false;
+    }
+
+    pub(crate) fn take_coalesced_in_place(&mut self) -> bool {
+        std::mem::take(&mut self.coalesced_in_place)
+    }
+
+    #[inline]
+    pub(crate) fn note_client_event(&mut self) {
+        self.client_events_queued = true;
+    }
+
+    pub(crate) fn take_client_events_queued(&mut self) -> bool {
+        std::mem::take(&mut self.client_events_queued)
+    }
+
+    #[inline]
+    pub(crate) fn invalidate_hit_cache(&self) {
+        self.hit_cache.invalidate();
+    }
+
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn set_coalesced_in_place_for_test(&mut self) {
+        self.coalesced_in_place = true;
+    }
 }
 
 struct Held {
@@ -72,6 +111,7 @@ impl State {
             held.time = time;
             held.local = local;
             held.dispatch_ns = at_ns;
+            self.motion_out.coalesced_in_place = true;
             return;
         }
 
@@ -155,6 +195,19 @@ impl State {
         self.motion_out.sent_ns = 0;
     }
 
+    /// Sends the held motion if its coalescing interval has already elapsed,
+    /// piggybacking on an existing frame pass to avoid a separate timer wakeup.
+    pub(crate) fn flush_due_motion(&mut self) {
+        if self.motion_out.held.is_none() {
+            return;
+        }
+
+        // PERF: piggyback due motion flush on an already-awake event-loop pass.
+        if monotonic_ns().saturating_sub(self.motion_out.sent_ns) >= self.motion_interval() {
+            self.flush_motion();
+        }
+    }
+
     /// The hold timer fired.
     pub(crate) fn motion_timer_fired(&mut self) {
         if let Some(timer) = &mut self.motion_out.timer {
@@ -162,7 +215,12 @@ impl State {
         }
 
         self.motion_out.armed = false;
-        self.flush_motion();
+        // PERF: count real coalesced motion deliveries as work so the timer
+        // does not inflate `no_work_dispatches`.
+        if self.motion_out.held.is_some() {
+            stilra_sys::event::note_work();
+            self.flush_motion();
+        }
     }
 
     /// A virtual pointer frame often flushes motion in the same dispatch.
