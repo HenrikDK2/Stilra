@@ -49,7 +49,7 @@ pub(crate) fn overlay<'a>(
     width: i32,
     mask: [u8; 4],
 ) -> Option<Overlay<'a>> {
-    if exclude.is_empty() {
+    if !exclude.has_overlay() {
         return None;
     }
 
@@ -80,11 +80,24 @@ impl State {
             surfaces: &self.surfaces,
             model: &self.model,
             banner: self.banner.as_ref().map(|banner| banner.rect),
+            overview: self
+                .render
+                .anim
+                .overview
+                .coverage(&self.outputs, self.session_lock.locked()),
             bounds: self.bounds(),
             background: self.desktop_pixel(),
         };
 
-        self.capture.exclude.update(&scene, &mut self.dirty);
+        if self.capture.exclude.update(&scene, &mut self.dirty) {
+            for stream in &mut self.capture.streams {
+                if stream.window.is_none()
+                    && let Some(copy) = &mut stream.copying
+                {
+                    copy.masked = true;
+                }
+            }
+        }
 
         // Kept while the capture lasts, so hidden content coming and going does not reallocate.
         if !self.capture.exclude.layout.restored.is_empty() {

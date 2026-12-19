@@ -175,10 +175,17 @@ impl State {
             };
             stream.report_cursor(pointer);
 
+            let covered = if stream.window.is_some() {
+                &[][..]
+            } else {
+                &self.capture.exclude.layout.covered
+            };
+
             let delivery = Delivery {
                 frame: &self.frame,
                 window_pixels,
                 exclusion,
+                covered,
                 mask,
                 offset,
                 pq: pq.as_ref().filter(|_| stream.pq_offered),

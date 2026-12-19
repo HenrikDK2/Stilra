@@ -104,7 +104,7 @@ impl Session<'_> {
             &mut self.flip
         };
         req.set(self.plan.plane, &self.fb, b.fb_id().into())?;
-        super::scanout::apply(self.scanout_device.as_ref(), s, req)?;
+        super::scanout::apply(self.scanout_device.as_ref(), s, self.modeset, req)?;
         // opt-switch: owner=lead since=2026-12-17
         let primary = (self.plan.plane, s.bounds());
         self.clips

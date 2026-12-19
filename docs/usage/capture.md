@@ -49,9 +49,9 @@ permission; only the panel may close or move them.
 ## Capture settings
 
 The `screenshare` block in [configuration](configuration.md#defaults) controls
-quality, notification hiding, remembered permissions and excluded windows.
+quality, notifications, remembered permissions and excluded windows (redacted across overlaps and Overview).
 [Application rules](configuration.md#application-rules) grant per-app permissions.
-Toasts are held while locked or sharing.
+Toasts hold while locked or sharing.
 Apps can also request [global shortcuts](shortcuts.md#global-shortcuts) for background actions.
 
 The private Wayland protocols (share, panel, launcher, test control) are generated once in `libs/protocol/protocols`.

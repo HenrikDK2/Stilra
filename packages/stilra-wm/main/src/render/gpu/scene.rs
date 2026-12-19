@@ -49,7 +49,7 @@ pub(super) fn paint_region(
     region: Rect,
 ) -> Result<()> {
     let damage = state.dirty.iter().map(|damage| damage.clip(region));
-    paint_rects(state, frame, backdrops, damage, true)
+    paint_rects(state, frame, backdrops, damage, true, None)
 }
 
 /// Paints every pixel of `region`, ignoring damage: offscreen layers start
@@ -60,7 +60,33 @@ pub(super) fn paint_whole(
     backdrops: &Backdrops,
     region: Rect,
 ) -> Result<()> {
-    paint_rects(state, frame, backdrops, std::iter::once(region), false)
+    paint_rects(
+        state,
+        frame,
+        backdrops,
+        std::iter::once(region),
+        false,
+        None,
+    )
+}
+
+/// Like [`paint_whole`], omitting surfaces matching `exclude` (plus ghosts and banner)
+/// for capture-redacted offscreen layers.
+pub(super) fn paint_whole_excluding(
+    state: &State,
+    frame: &mut Paint<'_>,
+    backdrops: &Backdrops,
+    region: Rect,
+    exclude: &crate::capture::exclude::Exclusions,
+) -> Result<()> {
+    paint_rects(
+        state,
+        frame,
+        backdrops,
+        std::iter::once(region),
+        false,
+        Some(exclude),
+    )
 }
 
 use super::occlusion::{paint_area, pixels};
@@ -84,6 +110,7 @@ fn paint_rects(
     backdrops: &Backdrops,
     damages: impl Iterator<Item = Rect>,
     report: bool,
+    exclude: Option<&crate::capture::exclude::Exclusions>,
 ) -> Result<()> {
     let scene = effects::scene(state);
     let background = background(scene.background);
@@ -99,6 +126,7 @@ fn paint_rects(
             scene
                 .paint_stage(layer, split)
                 .filter(|s| s.rect.is_some() || s.visual.is_some())
+                .filter(|s| exclude.is_none_or(|ex| ex.mode(s, &state.surfaces).is_none()))
                 .map(|s| (layer, s)),
         );
     }
@@ -162,7 +190,7 @@ fn paint_rects(
             }
 
             // Closing snapshots sit above the windows they leave behind.
-            if layer == i8::from(split) && !covered {
+            if layer == i8::from(split) && !covered && exclude.is_none() {
                 for ghost in &state.render.anim.ghosts {
                     ghost::draw_ghost(frame, ghost, damage)?;
                 }
@@ -175,7 +203,9 @@ fn paint_rects(
             }
         }
 
-        super::banner::draw(state, frame, damage)?;
+        if exclude.is_none() {
+            super::banner::draw(state, frame, damage)?;
+        }
 
         if let Some(flash) = state
             .bell_flash_rect()

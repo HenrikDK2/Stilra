@@ -112,9 +112,19 @@ impl Scanout {
         self.planes.iter().copied().find(|plane| plane.slot == slot)
     }
 
+    /// Drops any staged plane assignments and fences, forcing re-validation on next scanout.
+    pub(in crate::backend::kms) fn clear_request(&mut self) {
+        self.request.clear();
+        self.fences.clear();
+        self.tested = None;
+    }
+
     /// The backend committed `request`: its framebuffers are queued for display.
     pub(crate) fn committed(&mut self) {
         self.imports.queue(&self.request);
+        if self.fake.is_none() {
+            self.request.clear();
+        }
         self.fences.clear();
         self.gpu.committed();
     }

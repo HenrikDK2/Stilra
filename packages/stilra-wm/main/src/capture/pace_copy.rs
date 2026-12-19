@@ -8,6 +8,7 @@ use crate::capture::{
     damage::FrameDamage,
     hdr_stream::{self, XR30},
     jobs::{Finished, Jobs, Outcome},
+    slot_covered,
     slot_write::{self, Picture},
     stream::{Placement, Purpose, Stream},
     stream_cursor::{self, Mode},
@@ -23,6 +24,7 @@ use std::{
 };
 
 use stilra_sys::{event::Poll, memory::PixelLease, time::monotonic_ns};
+use wm_capture::overlay::Covered;
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -55,6 +57,7 @@ pub(super) struct Delivery<'a> {
     pub(super) locked: bool,
     pub(super) mask: [u8; 4],
     pub(super) exclusion: Option<wm_core::config::ExcludeMode>,
+    pub(super) covered: &'a [Covered],
     pub(super) composed_ns: u64,
     pub(super) jobs: &'a mut Jobs,
     pub(super) poll: &'a Poll,
@@ -131,6 +134,7 @@ pub(super) fn deliver(
         return Ok(None);
     }
 
+    let placement = stream.placement;
     let Some(ring) = &mut stream.ring else {
         return Ok(None);
     };
@@ -144,7 +148,7 @@ pub(super) fn deliver(
     let draw = embedded_cursor(
         stream.cursor.mode,
         stream.shown,
-        stream.placement,
+        placement,
         delivery.pointer,
     );
     let wanted = draw.as_ref().map(Draw::drawn);
@@ -178,29 +182,28 @@ pub(super) fn deliver(
     let start = (stream.purpose == Purpose::Stream
         && (trace.enabled() || stilra_trace::profile::enabled()))
     .then(monotonic_ns);
-    let damage = ring.begin_write(index);
+    let mut damage = ring.begin_write(index);
     let target = ring.slots[index].target.clone();
     let dmabuf = ring.slots[index].dmabuf.clone();
     ring.slots[index].cursor = wanted;
-
-    let picture = Picture {
-        placement: stream.placement,
-        bounds: ring.bounds(),
-        card: if delivery.locked {
-            Some([0, 0, 0, 255])
-        } else {
-            slot_write::card(stream.shown).or_else(|| {
-                (delivery.exclusion == Some(wm_core::config::ExcludeMode::Mask))
-                    .then_some(delivery.mask)
-            })
-        },
-        scaler: stream.scaler.clone(),
-        blur: delivery.exclusion == Some(wm_core::config::ExcludeMode::Blur),
-        stride: ring.stride,
-        cursor: draw,
-    };
-
+    let bounds = ring.bounds();
+    let stride = ring.stride;
     let hdr = ring.fourcc == XR30;
+
+    let picture = Picture::build(
+        stream,
+        bounds,
+        stride,
+        delivery.locked,
+        delivery.mask,
+        delivery.exclusion,
+        delivery.covered,
+        draw,
+    );
+    if let Some(placement) = placement {
+        slot_covered::expand_damage(&mut damage, placement.content, bounds, &picture.covered);
+    }
+
     let mut copy = StreamCopy {
         masked: false,
         live: stream.shown == Shown::Live,

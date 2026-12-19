@@ -6,6 +6,7 @@ use super::{
     copy::{self, Source},
     damage::FrameDamage,
     scale,
+    slot_covered::{self, SlotCovered},
     stream::Placement,
     target::Target,
 };
@@ -37,7 +38,11 @@ pub(super) struct Picture {
     pub(super) bounds: Rect,
     /// Card color instead of content; `None` while live.
     pub(super) card: Option<[u8; 4]>,
+    /// Solid fill color for `ExcludeMode::Mask` covered pieces (BGRx).
+    pub(super) mask: [u8; 4],
     pub(super) blur: bool,
+    /// Covered excluded pieces projected into slot coordinates, bottom to top.
+    pub(super) covered: Vec<SlotCovered>,
     pub(super) scaler: Arc<scale::Scaler>,
     /// Row pitch of the slot.
     pub(super) stride: usize,
@@ -46,11 +51,51 @@ pub(super) struct Picture {
 }
 
 impl Picture {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "captures the stream snapshot needed for one slot write"
+    )]
+    pub(super) fn build(
+        stream: &super::stream::Stream,
+        bounds: Rect,
+        stride: usize,
+        locked: bool,
+        mask: [u8; 4],
+        exclusion: Option<wm_core::config::ExcludeMode>,
+        covered: &[super::overlay::Covered],
+        cursor: Option<super::cursor::Draw>,
+    ) -> Self {
+        let card = if locked {
+            Some([0, 0, 0, 255])
+        } else {
+            card(stream.shown)
+                .or_else(|| (exclusion == Some(wm_core::config::ExcludeMode::Mask)).then_some(mask))
+        };
+        let blur = exclusion == Some(wm_core::config::ExcludeMode::Blur);
+        let covered = if card.is_none() && !blur {
+            slot_covered::project(stream, stream.placement, Some(bounds), covered)
+        } else {
+            Vec::new()
+        };
+
+        Self {
+            placement: stream.placement,
+            bounds,
+            card,
+            mask,
+            blur,
+            covered,
+            scaler: stream.scaler.clone(),
+            stride,
+            cursor,
+        }
+    }
+
     /// Only unscaled copies with bounded row overhead fit the compositor's budget.
     pub(super) fn reserve_inline(&self, damage: &FrameDamage, budget: &mut usize) -> bool {
         const ROW_COST: usize = 32;
 
-        if self.card.is_some() || self.blur || self.cursor.is_some() {
+        if self.card.is_some() || self.blur || !self.covered.is_empty() || self.cursor.is_some() {
             return false;
         }
 
@@ -115,6 +160,7 @@ fn write(
     source: &Source<'_>,
 ) -> io::Result<()> {
     let stride = picture.stride;
+    let redact_covered = picture.card.is_none() && !picture.blur && !picture.covered.is_empty();
 
     let direct = picture.card.is_none()
         && !picture.blur
@@ -122,10 +168,23 @@ fn write(
             placement.content == picture.bounds && placement.source == picture.bounds
         });
 
-    if direct {
+    if redact_covered {
+        // Subtract covered pieces before raw copying/scaling so unredacted secret
+        // pixels never touch the shared slot buffer, even transiently.
+        let uncovered = slot_covered::subtract(damage.rects(), &picture.covered);
+        if direct {
+            if !uncovered.is_empty() {
+                copy::run(source, &uncovered, target, 0)?;
+            }
+        } else {
+            write_placed(target, &uncovered, picture, source, stride)?;
+        }
+
+        slot_covered::apply(target, damage.rects(), picture, source)?;
+    } else if direct {
         copy::run(source, damage.rects(), target, 0)?;
     } else {
-        write_placed(target, damage, picture, source, stride)?;
+        write_placed(target, damage.rects(), picture, source, stride)?;
     }
 
     match &picture.cursor {
@@ -136,12 +195,12 @@ fn write(
 
 fn write_placed(
     target: &Target,
-    damage: &FrameDamage,
+    rects: &[Rect],
     picture: &Picture,
     source: &Source<'_>,
     stride: usize,
 ) -> io::Result<()> {
-    for rect in damage.rects() {
+    for rect in rects {
         let (Some(placement), None) = (picture.placement, picture.card) else {
             scale::fill(target, stride, *rect, picture.card.unwrap_or(BARS))?;
             continue;
@@ -181,14 +240,16 @@ fn blur(
     let area = placement.source;
     let first_row = content.y + (inside.y - content.y) / FROST_BLOCK * FROST_BLOCK;
     let first_column = content.x + (inside.x - content.x) / FROST_BLOCK * FROST_BLOCK;
+    let cw = i64::from(content.w.max(1));
+    let ch = i64::from(content.h.max(1));
 
     for y in (first_row..inside.y + inside.h).step_by(FROST_BLOCK as usize) {
         for x in (first_column..inside.x + inside.w).step_by(FROST_BLOCK as usize) {
             let block = Rect::new(x, y, FROST_BLOCK, FROST_BLOCK).clip(content);
-            let left = (block.x - content.x) * area.w / content.w;
-            let top = (block.y - content.y) * area.h / content.h;
-            let right = (block.x + block.w - content.x) * area.w / content.w;
-            let bottom = (block.y + block.h - content.y) * area.h / content.h;
+            let left = (i64::from(block.x - content.x) * i64::from(area.w) / cw) as i32;
+            let top = (i64::from(block.y - content.y) * i64::from(area.h) / ch) as i32;
+            let right = (i64::from(block.x + block.w - content.x) * i64::from(area.w) / cw) as i32;
+            let bottom = (i64::from(block.y + block.h - content.y) * i64::from(area.h) / ch) as i32;
             let sample = Rect::new(
                 area.x + left,
                 area.y + top,
