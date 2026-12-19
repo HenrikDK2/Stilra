@@ -48,14 +48,14 @@ pub(super) fn make_popup(
     wm_base: &XdgWmBase,
     compositor: &WlCompositor,
     parent: &XdgSurface,
-    q: &wayland_client::QueueHandle<Probe>,
+    queue: &wayland_client::QueueHandle<Probe>,
 ) -> (WlSurface, XdgSurface, XdgPopup) {
-    let surface = compositor.create_surface(q, ());
-    let xdg = wm_base.get_xdg_surface(&surface, q, ());
-    let pos = wm_base.create_positioner(q, ());
+    let surface = compositor.create_surface(queue, ());
+    let xdg = wm_base.get_xdg_surface(&surface, queue, ());
+    let pos = wm_base.create_positioner(queue, ());
     pos.set_size(100, 80);
     pos.set_anchor_rect(0, 0, 10, 10);
-    let popup = xdg.get_popup(Some(parent), &pos, q, ());
+    let popup = xdg.get_popup(Some(parent), &pos, queue, ());
     (surface, xdg, popup)
 }
 

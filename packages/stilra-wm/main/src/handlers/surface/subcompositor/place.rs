@@ -18,14 +18,14 @@ pub(in super::super) fn is_valid_sibling(
 }
 
 pub(super) fn stage_place(
-    s: &mut State,
+    state: &mut State,
     obj: &wl_subsurface::WlSubsurface,
     surface: &WlSurface,
     parent: &WlSurface,
     sibling: WlSurface,
     above: bool,
 ) {
-    if !is_valid_sibling(&s.surfaces, parent, &sibling) {
+    if !is_valid_sibling(&state.surfaces, parent, &sibling) {
         obj.post_error(
             wl_subsurface::Error::BadSurface,
             "surface is not a sibling or parent",
@@ -33,7 +33,7 @@ pub(super) fn stage_place(
         return;
     }
     let seq = NEXT_PLACE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if let Some(sub) = s.surface_mut(surface).and_then(|w| w.sub.as_mut()) {
+    if let Some(sub) = state.surface_mut(surface).and_then(|w| w.sub.as_mut()) {
         sub.place = Some((sibling, above, seq));
     }
 }
