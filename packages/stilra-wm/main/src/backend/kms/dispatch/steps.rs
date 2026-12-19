@@ -71,6 +71,10 @@ impl Session<'_> {
                 .observe(super::super::timing::timestamp(event), self.enabled);
         }
         super::super::timing::complete(state, event, refresh, asynchronous);
+        complete_kms_staging(
+            state,
+            !state.dirty.is_empty() || self.due || self.deadline.is_some(),
+        );
     }
 
     /// The repaint timer fired. The wakeup counter counts every fire of the timer fd; the
@@ -327,44 +331,18 @@ impl Session<'_> {
 
         Ok(false)
     }
+}
 
-    /// A Ctrl+Alt+Fn VT switch key; `true` when the key was consumed.
-    fn vt_key(
-        &mut self,
-        code: u16,
-        (down, ctrl_alt): (bool, bool),
-        id: InputId,
-        state: &mut State,
-    ) -> bool {
-        if !matches!(code, 59..=68 | 87..=88) {
-            return false;
-        }
+mod vt;
 
-        let vt = if code <= 68 { code - 58 } else { code - 76 };
-        let bit = 1 << (vt - 1);
-
-        if down && ctrl_alt {
-            state.trace.push(Event::Key(id, true));
-            wm_profile_report::frames::gauges::request(
-                wm_profile_report::frames::gauges::VT_SWITCH,
-            );
-            self.vt_keys |= bit;
-            stilra_log::info!("logind", vt = vt, "switch VT");
-            let result = self.devices.borrow_mut().seat.switch_vt(vt.into());
-
-            if let Err(error) = result {
-                stilra_log::warn!("logind", vt = vt, "VT failed: {error}");
-            }
-
-            return true;
-        }
-
-        if !down && self.vt_keys & bit != 0 {
-            state.trace.push(Event::Key(id, false));
-            self.vt_keys &= !bit;
-            return true;
-        }
-
-        false
+fn complete_kms_staging(state: &mut State, frame_follows: bool) {
+    if let Some(gpu) = &mut state.render.gpu
+        && let Err(error) = gpu.core.staging_completed(&state.dma_poll, frame_follows)
+    {
+        stilra_log::warn!("kms", "gpu staging idle timer: {error}");
     }
 }
+
+#[cfg(feature = "unit-tests")]
+#[path = "steps_tests.rs"]
+mod tests;

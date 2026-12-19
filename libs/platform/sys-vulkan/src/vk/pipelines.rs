@@ -128,6 +128,8 @@ impl QuadPipelines {
         unsafe { (state.functions.destroy_shader)(state.device.device, vertex, null()) };
         result?;
         state.create_output_layouts()?;
+        state.release_cache();
+        super::llvm_trim::release_radeon(state.device.driver());
 
         Ok(state)
     }
@@ -333,7 +335,7 @@ impl QuadPipelines {
 impl Drop for QuadPipelines {
     fn drop(&mut self) {
         let device = self.device.device;
-        self.save_cache();
+        self.release_cache();
 
         // SAFETY: state owns every handle, including during partial construction.
         // Destroy functions accept null handles.
@@ -358,7 +360,6 @@ impl Drop for QuadPipelines {
             for pass in [self.pass, self.layer_pass, self.float_pass] {
                 (self.functions.destroy_pass)(device, pass, null());
             }
-            (self.functions.destroy_cache)(device, self.cache, null());
         }
     }
 }
