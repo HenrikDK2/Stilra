@@ -25,17 +25,28 @@ pub(super) fn copy_here(
     let target = &session.slots[index].target;
     let start = stilra_sys::time::monotonic_ns();
 
-    let draw = |target: &wm_capture::target::Target| match &job.draw {
-        Some(draw) => cursor::draw(delivery.source, target, draw),
-        None => Ok(()),
-    };
-
     let copied = match delivery.overlay {
         _ if delivery.masked => copy::run_then(delivery.source, &[], target, |target| {
             super::overlay::black(target, damage.rects())
         }),
-        Some(overlay) => copy::run_redacted(delivery.source, damage.rects(), overlay, target, draw),
-        None => copy::run_then(delivery.source, damage.rects(), target, draw),
+        Some(overlay) => {
+            copy::run_redacted(delivery.source, damage.rects(), overlay, target, |target| {
+                match &job.draw {
+                    // Blend over the already-redacted target, never the unredacted source frame.
+                    Some(draw) => super::stream_cursor::draw_in_slot(target, damage, draw),
+                    None => Ok(()),
+                }
+            })
+        }
+        None => copy::run_then(
+            delivery.source,
+            damage.rects(),
+            target,
+            |target| match &job.draw {
+                Some(draw) => cursor::draw(delivery.source, target, draw),
+                None => Ok(()),
+            },
+        ),
     };
 
     if copied.is_err() {

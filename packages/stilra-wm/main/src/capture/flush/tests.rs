@@ -180,3 +180,33 @@ fn lock_repaints_every_pixel_of_buffers_already_captured() {
         "pre-lock content must not survive in the buffer"
     );
 }
+
+#[stilra_unit::test]
+fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
+    let mut case = LockedCapture::new(false);
+    let mask = case.state.desktop_pixel();
+    assert!(
+        !mask.contains(&SHOWN),
+        "test sentinel must differ from desktop mask color"
+    );
+
+    case.state.capture.sessions[0].content = Content::Output { cursor: true };
+    case.state.hover.position = (16.0, 16.0);
+    let covered = wm_capture::overlay::Covered {
+        rect: Rect::new(0, 0, case.state.w, case.state.h),
+        mode: wm_core::config::ExcludeMode::Mask,
+    };
+    case.state.capture.exclude.layout.covered.push(covered);
+    case.deliver();
+
+    assert_eq!(case.delivered(), 1);
+    let pixels = case.pixels();
+    assert!(
+        !pixels.contains(&SHOWN),
+        "cursor blending over an excluded rect leaked cleartext source pixels"
+    );
+    assert!(
+        pixels.as_chunks::<4>().0.iter().any(|&px| px != mask),
+        "cursor sprite must still be drawn over the redacted pixels"
+    );
+}

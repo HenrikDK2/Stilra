@@ -206,24 +206,29 @@ fn list_answers_never_allow_pixel_capture() {
 
 #[stilra_unit::test]
 fn pointer_answers_never_allow_pixel_capture_or_listing() {
-    let mut case = ConsentCase::new();
-    let id = case.state.capture.allocate_id();
-    case.state.start_capture(id, None, Content::Cursor, None);
-    let subject = Subject {
-        permission: Permission::Cursor,
-        kind: SourceKind::Output,
-        label: "Output",
-    };
-    let handle = case.display.handle();
-    case.state
-        .hold(&case.client, &handle, Held::Session(id), &subject);
-    case.answer_first(Answer::Session);
+    for answer in [Answer::Session, Answer::Always] {
+        let mut case = ConsentCase::new();
+        let id = case.state.capture.allocate_id();
+        case.state.start_capture(id, None, Content::Cursor, None);
+        let subject = Subject {
+            permission: Permission::Cursor,
+            kind: SourceKind::Output,
+            label: "Output",
+        };
+        let handle = case.display.handle();
+        case.state
+            .hold(&case.client, &handle, Held::Session(id), &subject);
+        case.answer_first(answer);
 
-    let client = case.client.clone();
-    assert!(!case.held(id));
-    assert!(case.state.admit_for(&client, Grant::Cursor) == Verdict::Allow);
-    assert!(case.state.admit(&client) == Verdict::Ask);
-    assert!(case.state.admit_for(&client, Grant::List) == Verdict::Ask);
+        let client = case.client.clone();
+        assert!(!case.held(id));
+        assert!(case.state.admit_for(&client, Grant::Cursor) == Verdict::Allow);
+        assert!(
+            case.state.admit(&client) == Verdict::Ask,
+            "pointer consent must not grant pixel capture"
+        );
+        assert!(case.state.admit_for(&client, Grant::List) == Verdict::Ask);
+    }
 }
 
 #[stilra_unit::test]
