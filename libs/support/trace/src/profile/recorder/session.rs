@@ -3,7 +3,7 @@
 //! then appends one zstd segment under `~/.local/state/stilra/profiles/session-<boot>-<pid>/`.
 use super::Sample;
 use std::{
-    fs, io,
+    fs,
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     sync::{
@@ -13,9 +13,12 @@ use std::{
 };
 
 pub(super) mod capture;
+mod dump;
 mod segment;
 mod status;
 
+pub(super) use dump::append_to;
+use dump::{prune, write_atomic};
 pub use status::{link_segments, write_status};
 
 const GIB: u64 = 1 << 30;
@@ -268,90 +271,5 @@ fn writer(shared: &'static Shared) {
             });
             prune(&mut state, MAX_BYTES.load(Relaxed).min(shared.cap_bytes));
         }
-    }
-}
-
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let temporary = path.with_extension("tmp");
-    fs::write(&temporary, bytes)?;
-
-    fs::rename(&temporary, path)
-}
-
-/// Drop the oldest segments over `cap` and leave a marker the report shows.
-fn prune(state: &mut State, cap: u64) {
-    let mut pruned = false;
-
-    while state.disk_bytes > cap && state.segments.len() > 1 {
-        let segment = state.segments.remove(0);
-        let _ = fs::remove_file(&segment.path);
-        state.disk_bytes -= segment.bytes;
-        state.pruned_segments += 1;
-        state.pruned_bytes += segment.bytes;
-        state.pruned_before_ns = state.pruned_before_ns.max(segment.last_ns);
-        pruned = true;
-    }
-
-    if pruned {
-        let marker = format!(
-            "{{\"pruned_segments\":{},\"pruned_bytes\":{},\"pruned_before_ns\":{},\
-             \"cap_bytes\":{cap}}}\n",
-            state.pruned_segments, state.pruned_bytes, state.pruned_before_ns
-        );
-        let _ = write_atomic(&state.dir.join("pruned.json"), marker.as_bytes());
-    }
-}
-
-/// Merge queued blocks and recent segments directly into the dump's sample storage.
-pub(super) fn append_to(samples: &mut Vec<Sample>, window: &std::ops::Range<u64>) {
-    let Some(shared) = SHARED.get().filter(|_| active()) else {
-        return;
-    };
-
-    let (blocks, segments) = {
-        let state = shared.state.lock().unwrap();
-        (state.blocks.clone(), state.segments.clone())
-    };
-
-    let queued = blocks
-        .iter()
-        .flat_map(|block| block.iter().copied())
-        .filter(|sample| window.contains(&sample.timestamp_ns));
-    let recent = segments
-        .iter()
-        .rev()
-        .filter(|info| info.last_ns >= window.start);
-
-    // Reserve whole segments together using the writer's in-memory counts. Partial
-    // windows and files pruned during the dump can change the final size, so each
-    // append still checks capacity and only successful reads charge the budget.
-    let mut expected = 0;
-    let mut reserve = queued.clone().count();
-    for info in recent.clone() {
-        if expected >= DECODE_BUDGET {
-            break;
-        }
-        expected += info.samples;
-        if info.first_ns >= window.start && info.last_ns < window.end {
-            reserve += info.samples;
-        }
-    }
-    samples.reserve_exact(reserve);
-    samples.extend(queued);
-
-    let mut decoded = 0;
-    for info in recent {
-        if decoded >= DECODE_BUDGET {
-            break;
-        }
-
-        let Some(block) = fs::read(&info.path)
-            .ok()
-            .and_then(|file| segment::decode(&file))
-        else {
-            continue;
-        };
-        decoded += block.len();
-        super::pending::append_window(samples, &block, window);
     }
 }

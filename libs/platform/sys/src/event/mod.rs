@@ -63,8 +63,15 @@ unsafe extern "C" {
     fn epoll_wait(epoll_fd: i32, events: *mut EpollEvent, max_events: i32, timeout_ms: i32) -> i32;
 }
 
+/// Maximum events drained per `epoll_wait` syscall.
+const MAX_BATCH: usize = 64;
+
+/// Monotonic identifier assigned to each `Poll` instance so caches can distinguish
+/// a live `Poll` from a later one that reused the same file descriptor number.
+static NEXT_POLL_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 /// An epoll instance. Callers identify each watched descriptor by a token.
-pub struct Poll(OwnedFd);
+pub struct Poll(OwnedFd, u64);
 
 impl AsFd for Poll {
     fn as_fd(&self) -> BorrowedFd<'_> {
@@ -76,10 +83,17 @@ impl Poll {
     pub fn new() -> io::Result<Self> {
         // SAFETY: epoll_create1 takes no pointers.
         let fd = check(unsafe { epoll_create1(EPOLL_CLOEXEC) })?;
+        let id = NEXT_POLL_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
         // SAFETY: a successful epoll_create1 returns a fresh descriptor that
         // nothing else owns.
-        Ok(Self(unsafe { OwnedFd::from_raw_fd(fd) }))
+        Ok(Self(unsafe { OwnedFd::from_raw_fd(fd) }, id))
+    }
+
+    /// Unique identifier for this `Poll` instance (never reused within a process).
+    #[inline]
+    pub fn id(&self) -> u64 {
+        self.1
     }
 
     /// Report `token` whenever `fd` is readable.
@@ -99,6 +113,12 @@ impl Poll {
             .expect("infinite epoll wait cannot time out"))
     }
 
+    /// Block until at least one watched descriptor is ready and fill `out` with up to
+    /// `out.len().min(64)` ready tokens. Returns the number of tokens written.
+    pub fn wait_batch(&self, out: &mut [u64]) -> io::Result<usize> {
+        self.next_batch(WAIT_FOREVER, out)
+    }
+
     /// Return a ready token without blocking, or `None` when nothing is ready.
     pub fn try_wait(&self) -> io::Result<Option<u64>> {
         self.next(0)
@@ -114,21 +134,47 @@ impl Poll {
     /// Wait up to `timeout_ms` for one ready token, retrying on `EINTR`.
     /// Returns `None` when the timeout expires first.
     fn next(&self, timeout_ms: i32) -> io::Result<Option<u64>> {
-        let mut event = EpollEvent::default();
+        let mut token = 0;
+        let count = self.next_batch(timeout_ms, std::slice::from_mut(&mut token))?;
+        Ok((count == 1).then_some(token))
+    }
+
+    /// Wait up to `timeout_ms` for ready tokens, retrying on `EINTR`, storing up to
+    /// `out.len().min(MAX_BATCH)` tokens in `out` and recording wakeup accounting for each.
+    pub(super) fn next_batch(&self, timeout_ms: i32, out: &mut [u64]) -> io::Result<usize> {
+        if out.is_empty() {
+            return Ok(0);
+        }
+
+        let limit = out.len().min(MAX_BATCH);
+        let mut events = [EpollEvent::default(); MAX_BATCH];
 
         // Journey builds: a blocking wait parks this loop for the harness virtual clock.
         #[cfg(feature = "test-switches")]
         let _park = (timeout_ms != 0).then(vclock_park::Park::new);
 
         loop {
-            // SAFETY: the epoll descriptor is live and `event` is writable
-            // storage for the single result that max_events = 1 allows.
-            let ready_count = unsafe { epoll_wait(self.0.as_raw_fd(), &mut event, 1, timeout_ms) };
+            // SAFETY: the epoll descriptor is live and `events` is writable
+            // storage for at least `limit` entries (bounded by MAX_BATCH).
+            let ready_count = unsafe {
+                epoll_wait(
+                    self.0.as_raw_fd(),
+                    events.as_mut_ptr(),
+                    limit as i32,
+                    timeout_ms,
+                )
+            };
 
-            if ready_count == 1 {
-                let token = event.token;
-                wakeups::record(Some(token));
-                return Ok(Some(token));
+            if ready_count > 0 {
+                let count = (ready_count as usize).min(limit);
+
+                for (slot, event) in out[..count].iter_mut().zip(&events[..count]) {
+                    let token = event.token;
+                    *slot = token;
+                    wakeups::record(Some(token));
+                }
+
+                return Ok(count);
             }
 
             if ready_count == 0 {
@@ -136,7 +182,7 @@ impl Poll {
                     wakeups::record(None);
                 }
 
-                return Ok(None);
+                return Ok(0);
             }
 
             let error = io::Error::last_os_error();
@@ -161,5 +207,35 @@ impl Poll {
         // kernel only reads.
         check(unsafe { epoll_ctl(self.0.as_raw_fd(), operation, fd.as_raw_fd(), event) })?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::eventfd::EventFd;
+
+    #[test]
+    fn wait_batch_drains_multiple_ready_tokens_and_ids_are_unique() {
+        let first = Poll::new().unwrap();
+        let second = Poll::new().unwrap();
+        assert_ne!(first.id(), second.id());
+
+        let ev1 = EventFd::new(0, false).unwrap();
+        let ev2 = EventFd::new(0, false).unwrap();
+        let ev3 = EventFd::new(0, false).unwrap();
+        first.watch(ev1.as_fd(), 11).unwrap();
+        first.watch(ev2.as_fd(), 22).unwrap();
+        first.watch(ev3.as_fd(), 33).unwrap();
+        ev1.signal(1).unwrap();
+        ev2.signal(1).unwrap();
+        ev3.signal(1).unwrap();
+
+        let mut batch = [0u64; 8];
+        let count = first.wait_batch(&mut batch).unwrap();
+        assert_eq!(count, 3);
+        let mut seen = batch[..count].to_vec();
+        seen.sort_unstable();
+        assert_eq!(seen, [11, 22, 33]);
     }
 }

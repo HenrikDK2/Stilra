@@ -81,8 +81,27 @@ const FENCE_TIMEOUT_NS: u64 = 1_000_000_000;
 /// `FENCE_TIMEOUT_NS - SHARE_WINDOW_NS`.
 const SHARE_WINDOW_NS: u64 = 100_000_000;
 
+struct PooledTimer {
+    timer: Rc<Timer>,
+    armed: bool,
+}
+
+thread_local! {
+    /// Persistent registered fence timeout timers for the active `Poll::id()`.
+    static FENCE_TIMERS: std::cell::RefCell<(u64, Vec<PooledTimer>)> =
+        const { std::cell::RefCell::new((0, Vec::new())) };
+}
+
+fn prepare_pool(pool: &mut (u64, Vec<PooledTimer>), poll_id: u64) {
+    if pool.0 != poll_id {
+        pool.0 = poll_id;
+        pool.1.clear();
+    }
+}
+
 /// The timeout of a commit queued now: a timer armed less than `SHARE_WINDOW_NS` ago and not
-/// expired is shared (one timerfd, epoll registration and arming per window, not per commit).
+/// expired is shared; otherwise a persistent registered idle timer is re-armed and reused so
+/// deferred DMA-BUF commits avoid `timerfd_create`/`epoll_ctl`/`close` churn.
 pub(super) fn fence_timeout(
     poll: &Poll,
     shared: &mut Option<(Weak<Timer>, u64)>,
@@ -90,26 +109,121 @@ pub(super) fn fence_timeout(
     // opt-switch: owner=lead since=2026-12-17
     let share = stilra_sys::opt!("shared-fence-timer");
     let now = stilra_sys::time::monotonic_ns();
+    let poll_id = poll.id();
 
     if share
         && let Some((timer, armed)) = shared.as_ref()
         && now.saturating_sub(*armed) < SHARE_WINDOW_NS
-        && let Some(timer) = timer.upgrade()
-        && !sync_file_ready(timer.as_fd()).unwrap_or(true)
+        && let Some(upgraded_timer) = timer.upgrade()
+        && FENCE_TIMERS.with(|cell| {
+            let timers_pool = cell.borrow();
+            timers_pool.0 == poll_id
+                && timers_pool
+                    .1
+                    .iter()
+                    .any(|entry| entry.armed && Rc::ptr_eq(&entry.timer, &upgraded_timer))
+        })
+        && !sync_file_ready(upgraded_timer.as_fd()).unwrap_or(true)
     {
         stilra_sys::opt_active!("shared-fence-timer");
 
-        return Some(timer);
+        return Some(upgraded_timer);
     }
 
-    let timer = Rc::new(Timer::registered(poll, TOKEN).ok()?);
-    timer.set(FENCE_TIMEOUT_NS).ok()?;
+    let reused = FENCE_TIMERS.with(|cell| {
+        let mut pool_ref = cell.borrow_mut();
+        prepare_pool(&mut pool_ref, poll_id);
+        pool_ref
+            .1
+            .iter_mut()
+            .find(|entry| Rc::strong_count(&entry.timer) == 1)
+            .and_then(|entry| {
+                if sync_file_ready(entry.timer.as_fd()).unwrap_or(false) {
+                    let _ = entry.timer.consume_shared();
+                }
+                entry.timer.set(FENCE_TIMEOUT_NS).ok()?;
+                entry.armed = true;
+                Some(Rc::clone(&entry.timer))
+            })
+    });
+
+    let timer = match reused {
+        Some(timer) => timer,
+        None => {
+            let timer = Rc::new(Timer::registered(poll, TOKEN).ok()?);
+            timer.set(FENCE_TIMEOUT_NS).ok()?;
+            FENCE_TIMERS.with(|cell| {
+                let mut pool_ref = cell.borrow_mut();
+                prepare_pool(&mut pool_ref, poll_id);
+                if pool_ref.1.len() < 4 {
+                    pool_ref.1.push(PooledTimer {
+                        timer: Rc::clone(&timer),
+                        armed: true,
+                    });
+                }
+            });
+            timer
+        }
+    };
 
     if share {
         *shared = Some((Rc::downgrade(&timer), now));
     }
 
     Some(timer)
+}
+
+impl State {
+    /// Disarm and drain any persistent fence timer no longer held by a deferred commit.
+    pub(crate) fn settle_fence_timer(&mut self) {
+        let poll_id = self.dma_poll.id();
+        let disarmed = FENCE_TIMERS.with(|cell| {
+            let mut pool = cell.borrow_mut();
+            if pool.0 != poll_id {
+                return false;
+            }
+            let mut any = false;
+            for entry in &mut pool.1 {
+                if entry.armed && Rc::strong_count(&entry.timer) == 1 {
+                    let _ = entry.timer.set(0);
+                    let _ = entry.timer.consume_shared();
+                    entry.armed = false;
+                    any = true;
+                }
+            }
+            any
+        });
+        if disarmed {
+            self.fence_timer = None;
+        }
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+    use std::os::fd::AsRawFd;
+
+    #[stilra_unit::test]
+    fn persistent_fence_timer_reuses_fd_and_disarms_when_idle() {
+        let (harness, _client) = crate::testing::PassHarness::new(false);
+        let (_display, mut state) = harness.into_parts();
+        let first = fence_timeout(&state.dma_poll, &mut state.fence_timer).unwrap();
+        let first_fd = first.as_fd().as_raw_fd();
+        drop(first);
+
+        state.settle_fence_timer();
+        assert!(state.fence_timer.is_none());
+
+        // Next commit reuses the exact same registered timerfd without recreating it.
+        let second = fence_timeout(&state.dma_poll, &mut state.fence_timer).unwrap();
+        assert_eq!(second.as_fd().as_raw_fd(), first_fd);
+        assert!(!sync_file_ready(second.as_fd()).unwrap());
+        drop(second);
+
+        state.settle_fence_timer();
+        assert!(state.fence_timer.is_none());
+    }
 }
 
 pub(super) fn implicit_fence(

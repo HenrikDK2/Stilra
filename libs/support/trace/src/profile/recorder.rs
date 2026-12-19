@@ -30,7 +30,7 @@ const LANES: usize = 16;
 /// Storage is acquired as events arrive; 128 MiB holds a 10 s capture at ~130k events/s.
 const DEFAULT_RING_MIB: usize = 128;
 /// Processes without a registered control thread (everything but the wm) record far less.
-const OTHER_RING_MIB: usize = 16;
+const OTHER_RING_MIB: usize = 2;
 const MAX_RING_MIB: usize = 256;
 const MIB: usize = 1024 * 1024;
 static RING_BYTES: OnceLock<usize> = OnceLock::new();

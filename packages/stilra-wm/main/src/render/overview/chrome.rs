@@ -9,7 +9,6 @@ pub(super) struct Chrome {
     text: Option<Text>,
     shapes: Shapes,
     argb: Vec<u32>,
-    bytes: Vec<u8>,
     generation: u64,
 }
 
@@ -44,20 +43,26 @@ impl Chrome {
             key.enabled,
         );
 
-        // Sized first: extending from a flattened iterator went byte by byte.
-        self.bytes.resize(self.argb.len() * 4, 0);
-        for (bytes, pixel) in self.bytes.as_chunks_mut::<4>().0.iter_mut().zip(&self.argb) {
-            bytes.copy_from_slice(&pixel.to_le_bytes());
-        }
         self.generation = self.generation.wrapping_add(1);
         self.key = Some(key);
+    }
+
+    pub(super) fn release(&mut self) {
+        if self.key.is_none() && self.text.is_none() && self.argb.capacity() == 0 {
+            return;
+        }
+
+        self.key = None;
+        self.text = None;
+        self.shapes = Shapes::default();
+        self.argb = Vec::new();
     }
 
     pub(super) fn pixels(&self) -> Option<(Rect, &[u8], u64)> {
         let area = self.key.as_ref()?.cards.grid.bounds();
         Some((
             Rect::new(area.x, area.y, area.width, area.height),
-            &self.bytes,
+            stilra_sys::memory::pixel_bytes(&self.argb),
             self.generation,
         ))
     }
@@ -66,6 +71,7 @@ impl Chrome {
 impl State {
     pub(crate) fn prepare_overview(&mut self) {
         if !self.render.anim.overview.visible() || self.session_lock.locked() {
+            self.render.anim.overview.chrome.release();
             return;
         }
 
@@ -108,5 +114,43 @@ impl State {
             },
             theme,
         );
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+
+    #[stilra_unit::test]
+    fn release_drops_chrome_buffers_and_keeps_generation() {
+        let mut chrome = Chrome::default();
+        let output = stilra_ui_core::Rect::new(0, 0, 1280, 720);
+        let cards = Cards {
+            grid: stilra_ui_core::widgets::WorkspaceGrid::new(output, 2, 1.0),
+            workspaces: [0; WORKSPACES],
+            count: 2,
+        };
+        let key = Key {
+            cards,
+            states: [[0; 3]; WORKSPACES],
+            enabled: true,
+            theme: [0; 7],
+        };
+        let theme = Theme::default();
+        chrome.prepare(key, &theme);
+
+        let (rect, bytes, first_gen) = chrome.pixels().expect("prepared chrome");
+        assert!(rect.w > 0 && rect.h > 0);
+        assert_eq!(bytes.len(), chrome.argb.len() * 4);
+        assert_eq!(bytes, stilra_sys::memory::pixel_bytes(&chrome.argb));
+        assert!(chrome.text.is_some());
+        assert!(chrome.argb.capacity() > 0);
+
+        chrome.release();
+        assert!(chrome.pixels().is_none());
+        assert!(chrome.key.is_none());
+        assert!(chrome.text.is_none());
+        assert_eq!(chrome.argb.capacity(), 0);
+        assert_eq!(chrome.generation, first_gen);
     }
 }

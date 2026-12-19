@@ -13,11 +13,19 @@
 use crate::shm_route::{Step, tag};
 use std::fs::OpenOptions;
 use std::io;
+use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd, BorrowedFd};
 use std::os::unix::fs::OpenOptionsExt;
+use stilra_sys::syscall::{F_SEAL_FUTURE_WRITE, F_SEAL_SHRINK, F_SEAL_WRITE, fcntl};
 
 // linux/magic.h.
 const TMPFS_MAGIC: i64 = 0x0102_1994;
+const F_GET_SEALS: i32 = 1034;
+const AT_EMPTY_PATH: i32 = 0x1000;
+const STATX_TYPE: u32 = 1;
+const STATX_SIZE: u32 = 0x200;
+const S_IFMT: u16 = 0o170000;
+const S_IFREG: u16 = 0o100000;
 const O_NONBLOCK: i32 = 0o4000;
 const O_NOCTTY: i32 = 0o400;
 // linux/fs.h.
@@ -28,8 +36,33 @@ const SYS_CACHESTAT: i64 = 451;
 const ENOSYS: i32 = 38;
 const PAGE: u64 = 4096;
 
+#[repr(C)]
+struct RawStatx {
+    mask: u32,
+    block_size: u32,
+    attributes: u64,
+    links: u32,
+    uid: u32,
+    gid: u32,
+    mode: u16,
+    spare: u16,
+    inode: u64,
+    size: u64,
+    blocks: u64,
+    attributes_mask: u64,
+    times: [u64; 8],
+    rest: [u64; 16],
+}
+
 unsafe extern "C" {
     fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
+    fn statx(
+        dir: i32,
+        name: *const std::ffi::c_char,
+        flags: i32,
+        mask: u32,
+        out: *mut RawStatx,
+    ) -> i32;
     fn syscall(number: i64, ...) -> i64;
 }
 
@@ -51,6 +84,30 @@ pub fn unwritten(error: &io::Error) -> bool {
     error.get_ref().is_some_and(|inner| inner.is::<Unwritten>())
 }
 
+/// Error of a pool that cannot be wrapped as a udmabuf (not shmem, not regular,
+/// missing `F_SEAL_SHRINK`, or write-sealed). Every buffer on the pool fails alike.
+#[derive(Debug)]
+pub struct Ineligible(&'static str);
+
+impl std::fmt::Display for Ineligible {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.0)
+    }
+}
+
+impl std::error::Error for Ineligible {}
+
+/// Whether `error` rejected the whole pool rather than one buffer range or hole.
+pub fn ineligible(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<Ineligible>())
+}
+
+fn ineligible_error(reason: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, Ineligible(reason))
+}
+
 #[repr(C)]
 struct CachestatRange {
     off: u64,
@@ -67,9 +124,31 @@ struct Cachestat {
     nr_recently_evicted: u64,
 }
 
+/// Stats `pool` directly via `statx(AT_EMPTY_PATH)` without reopening `/proc/self/fd`.
+fn file_stat(pool: BorrowedFd<'_>) -> io::Result<(u16, u64)> {
+    let mut out = MaybeUninit::<RawStatx>::zeroed();
+    // SAFETY: empty NUL-terminated path, live descriptor, writable `struct statx`.
+    if unsafe {
+        statx(
+            pool.as_raw_fd(),
+            c"".as_ptr(),
+            AT_EMPTY_PATH,
+            STATX_TYPE | STATX_SIZE,
+            out.as_mut_ptr(),
+        )
+    } != 0
+    {
+        return Err(tag(io::Error::last_os_error(), Step::Populated));
+    }
+
+    // SAFETY: kernel filled the struct; all fields accept any bit pattern.
+    let out = unsafe { out.assume_init() };
+    Ok((out.mode, out.size))
+}
+
 /// Pages of `[start, start + len)` that exist in shmem file `fd`, in memory or in
 /// swap; None when the kernel has no `cachestat`.
-fn existing_pages(fd: i32, start: u64, len: u64) -> Option<io::Result<u64>> {
+pub(super) fn existing_pages(fd: i32, start: u64, len: u64) -> Option<io::Result<u64>> {
     let range = CachestatRange { off: start, len };
     let mut counts = Cachestat::default();
     // SAFETY: both pointers name live structs laid out as the kernel's for this call.
@@ -89,32 +168,44 @@ fn missing_pages() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, Unwritten)
 }
 
-/// Fails unless `pool` is a shmem file whose pages `[start, start + len)` all exist.
-/// The client's file offset stays untouched: the search runs on a second open of
-/// the file, and a pool that cannot be opened again is refused.
-pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
-    let refuse = |reason| io::Error::new(io::ErrorKind::InvalidInput, reason);
-
-    if stilra_sys::memory::file_system(pool).map_err(|e| tag(e, Step::Populated))? != TMPFS_MAGIC {
-        return Err(refuse("pool is not a shmem file"));
+/// Checks pool-wide udmabuf requirements (regular shmem file, `F_SEAL_SHRINK` set,
+/// `F_SEAL_WRITE` absent) and returns the pool's current byte length.
+pub fn check_pool(pool: BorrowedFd<'_>) -> io::Result<u64> {
+    if stilra_sys::memory::file_system(pool).map_err(|error| tag(error, Step::Populated))?
+        != TMPFS_MAGIC
+    {
+        return Err(ineligible_error("pool is not a shmem file"));
     }
 
+    let (mode, size) = file_stat(pool)?;
+    if mode & S_IFMT != S_IFREG {
+        return Err(ineligible_error("pool is not a regular file"));
+    }
+
+    // SAFETY: F_GET_SEALS takes a live descriptor and no pointer arguments.
+    let seals = unsafe { fcntl(pool.as_raw_fd(), F_GET_SEALS) };
+    if seals < 0 || seals & F_SEAL_SHRINK == 0 {
+        return Err(ineligible_error("pool lacks F_SEAL_SHRINK"));
+    }
+    if seals & (F_SEAL_WRITE | F_SEAL_FUTURE_WRITE) != 0 {
+        return Err(ineligible_error("pool is write-sealed"));
+    }
+
+    Ok(size)
+}
+
+/// Checks that pages `[start, start + len)` exist in shmem `pool` of known byte `size`.
+/// Uses `cachestat(2)` directly on `pool`; reopens `/proc/self/fd` only on `ENOSYS` fallback.
+pub(super) fn populated_with_size(
+    pool: BorrowedFd<'_>,
+    start: u64,
+    len: u64,
+    size: u64,
+) -> io::Result<()> {
     let end = start
         .checked_add(len)
         .and_then(|end| i64::try_from(end).ok())
-        .ok_or_else(|| refuse("range overflows"))?;
-    let own = OpenOptions::new()
-        .read(true)
-        .custom_flags(O_NONBLOCK | O_NOCTTY)
-        .open(format!("/proc/self/fd/{}", pool.as_raw_fd()))
-        .map_err(|error| tag(error, Step::Reopen))?;
-    let meta = own
-        .metadata()
-        .map_err(|error| tag(error, Step::Populated))?;
-    if !meta.is_file() {
-        return Err(refuse("pool is not a regular file"));
-    }
-    let size = meta.len();
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "range overflows"))?;
 
     // Pages kept past the end of the file belong to no buffer. The page holding the
     // last byte does: pools sized `stride * height` rarely end on a page boundary.
@@ -122,7 +213,7 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
         return Err(missing_pages());
     }
 
-    if let Some(existing) = existing_pages(own.as_raw_fd(), start, len) {
+    if let Some(existing) = existing_pages(pool.as_raw_fd(), start, len) {
         return if existing.map_err(|error| tag(error, Step::Cachestat))? >= len.div_ceil(PAGE) {
             Ok(())
         } else {
@@ -130,6 +221,11 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
         };
     }
 
+    let own = OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK | O_NOCTTY)
+        .open(format!("/proc/self/fd/{}", pool.as_raw_fd()))
+        .map_err(|error| tag(error, Step::Reopen))?;
     let start = start as i64;
     let seek = |whence| {
         // SAFETY: integer arguments on a live descriptor this function owns.
@@ -150,148 +246,23 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::populated;
-    use std::io::{Seek, SeekFrom};
-    use std::os::fd::{AsFd, AsRawFd, FromRawFd};
-    use std::os::unix::fs::FileExt;
-    use stilra_sys::memory::anonymous_file;
-
-    const FALLOC_FL_KEEP_SIZE: i32 = 1;
-    const FALLOC_FL_PUNCH_HOLE: i32 = 2;
-    const MFD_HUGETLB: u32 = 4;
-
-    unsafe extern "C" {
-        fn fallocate(fd: i32, mode: i32, offset: i64, len: i64) -> i32;
-        fn memfd_create(name: *const std::ffi::c_char, flags: u32) -> i32;
+/// Fails unless `pool` is a shmem file whose pages `[start, start + len)` all exist.
+/// The client's file offset stays untouched.
+pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
+    if stilra_sys::memory::file_system(pool).map_err(|error| tag(error, Step::Populated))?
+        != TMPFS_MAGIC
+    {
+        return Err(ineligible_error("pool is not a shmem file"));
     }
 
-    #[test]
-    fn ranges_with_holes_are_refused() {
-        let mut pool = anonymous_file().unwrap();
-        pool.set_len(4 * 4096).unwrap();
-
-        // Sized but never written: pinning it would allocate every page here.
-        assert!(populated(pool.as_fd(), 0, 4 * 4096).is_err());
-
-        pool.write_all_at(&[1; 3 * 4096], 0).unwrap();
-        assert!(populated(pool.as_fd(), 0, 3 * 4096).is_ok());
-        assert!(populated(pool.as_fd(), 4096, 4096).is_ok());
-        assert!(
-            populated(pool.as_fd(), 0, 4 * 4096).is_err(),
-            "last page is a hole"
-        );
-        assert!(
-            populated(pool.as_fd(), 3 * 4096, 4096).is_err(),
-            "starts in a hole"
-        );
-        assert!(
-            populated(pool.as_fd(), 4 * 4096, 4096).is_err(),
-            "past the end"
-        );
-        assert!(populated(pool.as_fd(), u64::MAX - 4095, 4096).is_err());
-
-        // Pages kept past the end of the file do not stand in for a hole inside it.
-        // SAFETY: integer arguments on a live descriptor.
-        let kept = unsafe { fallocate(pool.as_raw_fd(), FALLOC_FL_KEEP_SIZE, 4 * 4096, 8 * 4096) };
-        assert_eq!(kept, 0);
-        assert!(populated(pool.as_fd(), 0, 4 * 4096).is_err());
-
-        // A hole punched later is seen on the next import.
-        let punch = FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE;
-        // SAFETY: as above.
-        assert_eq!(unsafe { fallocate(pool.as_raw_fd(), punch, 4096, 4096) }, 0);
-        assert!(populated(pool.as_fd(), 0, 3 * 4096).is_err());
-        assert!(populated(pool.as_fd(), 0, 4096).is_ok());
-
-        // The search does not move the offset the client shares with this descriptor.
-        pool.seek(SeekFrom::Start(123)).unwrap();
-        assert!(populated(pool.as_fd(), 0, 4096).is_ok());
-        assert_eq!(pool.stream_position().unwrap(), 123);
+    let (mode, size) = file_stat(pool)?;
+    if mode & S_IFMT != S_IFREG {
+        return Err(ineligible_error("pool is not a regular file"));
     }
 
-    #[test]
-    fn last_partial_page_of_the_file_counts() {
-        // Stilra's and Gecko's pools are exactly `stride * height` bytes long.
-        let len = 3 * 4096 + 100;
-        let pool = anonymous_file().unwrap();
-        pool.set_len(len).unwrap();
-        pool.write_all_at(&vec![1; len as usize], 0).unwrap();
-
-        assert!(populated(pool.as_fd(), 0, 4 * 4096).is_ok());
-        assert!(populated(pool.as_fd(), 3 * 4096, 4096).is_ok());
-        assert!(
-            populated(pool.as_fd(), 0, 5 * 4096).is_err(),
-            "a whole page past the end"
-        );
-    }
-
-    #[test]
-    fn reserved_pages_exist() {
-        let pool = anonymous_file().unwrap();
-        pool.set_len(4 * 4096).unwrap();
-        let error = populated(pool.as_fd(), 0, 4 * 4096).unwrap_err();
-        assert!(super::unwritten(&error), "{error}");
-
-        // posix_fallocate reserves pages that SEEK_DATA still calls holes.
-        // SAFETY: integer arguments on a live descriptor.
-        assert_eq!(unsafe { fallocate(pool.as_raw_fd(), 0, 0, 4 * 4096) }, 0);
-
-        if super::existing_pages(pool.as_raw_fd(), 0, 4096).is_none() {
-            eprintln!("skipped: no cachestat here");
-            return;
-        }
-
-        assert!(populated(pool.as_fd(), 0, 4 * 4096).is_ok());
-        assert!(populated(pool.as_fd(), 4096, 3 * 4096 - 100).is_ok());
-    }
-
-    #[test]
-    fn files_that_are_not_shmem_are_refused() {
-        let file = std::fs::File::open("/proc/self/exe").unwrap();
-        assert!(populated(file.as_fd(), 0, 4096).is_err());
-
-        // SAFETY: a NUL-terminated name; the result is checked before use.
-        let huge = unsafe { memfd_create(c"huge".as_ptr(), MFD_HUGETLB) };
-
-        if huge < 0 {
-            eprintln!("skipped: no hugetlb memfd here");
-            return;
-        }
-
-        // SAFETY: a descriptor this test just created and owns.
-        let huge = unsafe { std::fs::File::from_raw_fd(huge) };
-        assert!(populated(huge.as_fd(), 0, 2 << 20).is_err());
-    }
-
-    #[test]
-    fn tmpfs_fifo_is_refused_without_blocking() {
-        use std::ffi::CString;
-        use std::os::unix::ffi::OsStrExt;
-        use std::os::unix::fs::OpenOptionsExt;
-
-        unsafe extern "C" {
-            fn mkfifo(path: *const std::ffi::c_char, mode: u32) -> i32;
-        }
-
-        let path = std::path::PathBuf::from(format!(
-            "/dev/shm/stilra-fifo-test-{}-{}",
-            std::process::id(),
-            stilra_sys::time::monotonic_ns()
-        ));
-        let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
-        // SAFETY: c_path is NUL-terminated.
-        if unsafe { mkfifo(c_path.as_ptr(), 0o600) } != 0 {
-            return;
-        }
-        let fifo = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(super::O_NONBLOCK)
-            .open(&path)
-            .unwrap();
-        let result = populated(fifo.as_fd(), 0, 4096);
-        let _ = std::fs::remove_file(&path);
-        assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::InvalidInput);
-    }
+    populated_with_size(pool, start, len, size)
 }
+
+#[cfg(test)]
+#[path = "backing_tests.rs"]
+mod tests;

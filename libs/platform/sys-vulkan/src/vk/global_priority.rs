@@ -1,16 +1,20 @@
-//! Optional HIGH queue priority (`VK_KHR_global_priority` / `VK_EXT_global_priority`).
+//! Optional elevated queue priority (`VK_KHR_global_priority` / `VK_EXT_global_priority`).
 //!
 //! Under client load the compositor's GPU jobs wait in the gfx queue behind client work;
-//! a HIGH queue is scheduled ahead of it. amdgpu needs `CAP_SYS_NICE` for HIGH on a render
-//! node and otherwise fails device creation with `VK_ERROR_NOT_PERMITTED_KHR`. The request
-//! is made only while the process holds it (`stilra_sys::privilege`), raised into effective
-//! for that one `vkCreateDevice`; without it, or once dropped, the device keeps the default.
+//! a REALTIME or HIGH queue is scheduled ahead of it. amdgpu needs `CAP_SYS_NICE` on a
+//! render node and otherwise fails device creation with `VK_ERROR_NOT_PERMITTED_KHR`.
+//! The request is made only while the process holds it (`stilra_sys::privilege`), raised
+//! into effective for `vkCreateDevice`; without it, or once dropped, the device keeps the
+//! default.
 use super::ffi::DeviceQueueGlobalPriorityCreateInfo;
 use std::ffi::CStr;
 use stilra_sys::privilege::Nice;
 
 /// `VK_QUEUE_GLOBAL_PRIORITY_HIGH_KHR`.
 const PRIORITY_HIGH: u32 = 512;
+
+/// `VK_QUEUE_GLOBAL_PRIORITY_REALTIME_KHR`.
+const PRIORITY_REALTIME: u32 = 1024;
 
 /// What happened to the global-priority request, logged once at device open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,7 +23,7 @@ pub enum Outcome {
     Off,
     /// The device lacks the extension.
     Unsupported,
-    /// Device creation succeeded with a HIGH queue.
+    /// Device creation succeeded with a REALTIME or HIGH queue.
     Granted,
     /// Device creation failed with the request (`VkResult` code, usually
     /// `VK_ERROR_NOT_PERMITTED_KHR`); the device was created with the default priority.
@@ -56,13 +60,13 @@ impl Outcome {
         }
     }
 
-    /// Whether HIGH was wanted and the queue fell back to the default priority.
+    /// Whether elevated priority was wanted and the queue fell back to the default priority.
     pub fn fell_back(self) -> bool {
         matches!(self, Self::Denied(_) | Self::Missing | Self::Dropped)
     }
 }
 
-/// Why no HIGH priority is requested, or `None` to request it.
+/// Why no elevated priority is requested, or `None` to request it.
 pub(super) fn skipped(extension: Option<&CStr>) -> Option<Outcome> {
     // opt-switch: owner=lead since=2026-12-17
     let switch = extension.is_some() && stilra_sys::opt!("vk-global-priority");
@@ -86,8 +90,8 @@ fn decide(extension: bool, switch: bool, nice: Nice) -> Option<Outcome> {
     }
 }
 
-/// Creates the device through `attempt`, first with a HIGH global priority chained to the
-/// queue unless `skipped` says why not, then without it if that failed.
+/// Creates the device through `attempt`, probing REALTIME then HIGH global priority
+/// chained to the queue unless `skipped` says why not, then falling back to default.
 /// `attempt` receives the chain to attach to the queue create info, if any.
 pub(super) fn create(
     skipped: Option<Outcome>,
@@ -97,19 +101,27 @@ pub(super) fn create(
         return (attempt(None), outcome);
     }
 
-    let high = DeviceQueueGlobalPriorityCreateInfo {
-        global_priority: PRIORITY_HIGH,
-        ..Default::default()
-    };
-    // CAP_SYS_NICE is effective for this one call: the device-creation thread and threads
-    // it creates (Mesa's) hold it until the drop, which runs before any client.
-    let result = stilra_sys::privilege::with_nice(|| attempt(Some(&high)));
+    // CAP_SYS_NICE is effective only for these device-creation attempts: the calling
+    // thread and threads Mesa creates hold it until the drop before any client starts.
+    let result = stilra_sys::privilege::with_nice(|| {
+        let mut last = 0;
+        for global_priority in [PRIORITY_REALTIME, PRIORITY_HIGH] {
+            let info = DeviceQueueGlobalPriorityCreateInfo {
+                global_priority,
+                ..Default::default()
+            };
+            last = attempt(Some(&info));
+            if last == 0 {
+                return Ok(());
+            }
+        }
+        Err(last)
+    });
 
-    if result == 0 {
-        return (result, Outcome::Granted);
+    match result {
+        Ok(()) => (0, Outcome::Granted),
+        Err(code) => (attempt(None), Outcome::Denied(code)),
     }
-
-    (attempt(None), Outcome::Denied(result))
 }
 
 #[cfg(test)]

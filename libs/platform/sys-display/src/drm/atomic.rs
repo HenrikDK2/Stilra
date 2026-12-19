@@ -1,6 +1,6 @@
 use super::{
-    COLOR_ENCODING, COLOR_PIPELINE, COLOR_RANGE, COLORSPACE, Card, HDR_OUTPUT_METADATA, MAX_BPC,
-    VRR_ENABLED, invalid,
+    COLOR_ENCODING, COLOR_PIPELINE, COLOR_RANGE, COLORSPACE, Card, HDR_OUTPUT_METADATA,
+    LINK_STATUS, MAX_BPC, VRR_ENABLED, invalid,
 };
 
 use std::io;
@@ -39,42 +39,48 @@ pub struct ScalarProperty {
     id: u32,
 }
 
+/// Whether `key` is an atomic property the compositor sets as a plain scalar value.
+fn is_scalar_property(key: &str) -> bool {
+    matches!(
+        key,
+        "ACTIVE"
+            | "GAMMA_LUT"
+            | "DEGAMMA_LUT"
+            | "CTM"
+            | "MODE_ID"
+            | "CRTC_ID"
+            | "FB_ID"
+            | "CRTC_X"
+            | "CRTC_Y"
+            | "CRTC_W"
+            | "CRTC_H"
+            | "SRC_X"
+            | "SRC_Y"
+            | "SRC_W"
+            | "SRC_H"
+            | "rotation"
+            | "alpha"
+            | "zpos"
+            | "pixel blend mode"
+            | "IN_FENCE_FD"
+            | "FB_DAMAGE_CLIPS"
+            | VRR_ENABLED
+            | HDR_OUTPUT_METADATA
+            | COLORSPACE
+            | MAX_BPC
+            | COLOR_PIPELINE
+            | COLOR_ENCODING
+            | COLOR_RANGE
+            | LINK_STATUS
+    )
+}
+
 impl Card {
     /// Validate that property `id` is one the compositor sets as a plain scalar value.
     pub fn scalar_property(&self, id: u32) -> io::Result<ScalarProperty> {
         let (key, _) = self.property(id, 0)?;
 
-        if !matches!(
-            key.as_str(),
-            "ACTIVE"
-                | "GAMMA_LUT"
-                | "DEGAMMA_LUT"
-                | "CTM"
-                | "MODE_ID"
-                | "CRTC_ID"
-                | "FB_ID"
-                | "CRTC_X"
-                | "CRTC_Y"
-                | "CRTC_W"
-                | "CRTC_H"
-                | "SRC_X"
-                | "SRC_Y"
-                | "SRC_W"
-                | "SRC_H"
-                | "rotation"
-                | "alpha"
-                | "zpos"
-                | "pixel blend mode"
-                | "IN_FENCE_FD"
-                | "FB_DAMAGE_CLIPS"
-                | VRR_ENABLED
-                | HDR_OUTPUT_METADATA
-                | COLORSPACE
-                | MAX_BPC
-                | COLOR_PIPELINE
-                | COLOR_ENCODING
-                | COLOR_RANGE
-        ) {
+        if !is_scalar_property(&key) {
             return Err(io::Error::other("unsupported atomic scalar property"));
         }
         Ok(ScalarProperty {
@@ -160,5 +166,30 @@ impl AtomicRequest {
         };
 
         self.card.rw(DRM_IOCTL_MODE_ATOMIC_NR, &mut request)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scalar_property_allowlist_includes_link_status_and_dpms_properties() {
+        for name in [
+            "ACTIVE",
+            "MODE_ID",
+            "CRTC_ID",
+            "FB_ID",
+            VRR_ENABLED,
+            HDR_OUTPUT_METADATA,
+            COLORSPACE,
+            MAX_BPC,
+            LINK_STATUS,
+        ] {
+            assert!(is_scalar_property(name), "{name} must be allowed");
+        }
+        assert!(!is_scalar_property("DPMS"));
+        assert!(!is_scalar_property("EDID"));
+        assert!(!is_scalar_property(""));
     }
 }

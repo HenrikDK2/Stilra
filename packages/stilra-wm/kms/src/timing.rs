@@ -1,126 +1,24 @@
+mod lead;
+
+use lead::*;
 use stilra_sys_display::drm::FlipEvent;
 
-const INITIAL_LEAD_NS: u64 = 4_000_000;
-const MIN_LEAD_NS: u64 = 2_000_000;
-const SHORT_LEAD_NS: u64 = 1_000_000;
-const MARGIN_NS: u64 = 500_000;
-const MISS_BUMP_NS: u64 = 1_000_000;
-const DECAY_NS: u64 = 100_000;
-const WINDOW: usize = 64;
-const BURST: usize = 8;
-
-/// The repaint-lead floor. Measured demand plus margin is about 1 ms, so the
-/// 2 ms floor binds on every frame. Misses still widen the lead above it.
-fn floor() -> u64 {
-    // opt-switch: owner=lead since=2026-12-16
-    if stilra_sys::opt!("kms-lead-floor-1ms") {
-        stilra_sys::opt_active!("kms-lead-floor-1ms");
-        SHORT_LEAD_NS
-    } else {
-        MIN_LEAD_NS
-    }
-}
-
-/// Leave at least 30% of the period for new commits unless the floor wins.
-fn cap(period: u64) -> u64 {
-    (period / 10 * 7).max(floor())
-}
-
-/// Recent frame demand as an adaptive repaint lead. A sample is the time from the
-/// repaint deadline to the frame being ready: timer wake delay, CPU compose and, for a
-/// GPU frame, completion of the render fence. Software frames have no fence term.
-struct Lead {
-    samples: [u64; WINDOW],
-    next: usize,
-    peaks: [usize; 2],
-    held: u64,
-}
-
-impl Lead {
-    fn new() -> Self {
-        Self {
-            samples: [0; WINDOW],
-            next: 0,
-            peaks: [0, 1],
-            held: INITIAL_LEAD_NS,
-        }
-    }
-
-    /// Rises at once, decays by `DECAY_NS` per frame, or with `kms-lead-tail` by a
-    /// quarter of the excess over the target (at least `DECAY_NS`).
-    fn push(&mut self, demand: u64, period: u64) {
-        self.replace(self.next, demand);
-        self.next = (self.next + 1) % WINDOW;
-        let target = self.target(period);
-        let mut step = DECAY_NS;
-        // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("kms-lead-tail") {
-            stilra_sys::opt_active!("kms-lead-tail");
-            step = step.max(self.held.saturating_sub(target) / 4);
-        }
-        self.held = target.max(self.held.saturating_sub(step));
-    }
-
-    /// A late flip and its measured demand describe one frame. Counting both
-    /// would turn an isolated stall into evidence of repeated slow frames.
-    fn late_flip(&mut self, period: u64) {
-        let last = (self.next + WINDOW - 1) % WINDOW;
-        let bumped = self.get(period).saturating_add(MISS_BUMP_NS);
-        self.replace(last, self.samples[last].max(bumped));
-        self.held = bumped.saturating_add(MARGIN_NS).min(cap(period));
-    }
-
-    /// Only losing one of the two largest samples can expose an unknown peak.
-    fn replace(&mut self, slot: usize, demand: u64) {
-        let [first, second] = self.peaks;
-        let threshold = self.samples[second];
-        self.samples[slot] = demand;
-        if demand >= threshold {
-            self.peaks = [if slot == first { second } else { first }, slot];
-        } else if slot == first || slot == second {
-            let other = if slot == first { second } else { first };
-            let mut runner = slot;
-            for i in 0..WINDOW {
-                if i != other && self.samples[i] > self.samples[runner] {
-                    runner = i;
-                }
-            }
-            self.peaks = [other, runner];
-        } else {
-            return;
-        }
-
-        if self.samples[self.peaks[1]] >= self.samples[self.peaks[0]] {
-            self.peaks.swap(0, 1);
-        }
-    }
-
-    fn target(&self, period: u64) -> u64 {
-        // Only the largest sample can exceed the runner-up. Use that
-        // isolated peak only while it is still in the short burst window.
-        let [peak, repeated] = self.peaks;
-        let age = (self.next + WINDOW - 1 - peak) % WINDOW;
-        self.samples[if age < BURST { peak } else { repeated }]
-            .saturating_add(MARGIN_NS)
-            .clamp(floor(), cap(period))
-    }
-
-    fn get(&self, period: u64) -> u64 {
-        self.held.clamp(floor(), cap(period))
-    }
-}
-
-/// Fixed refresh grid anchored by the latest synchronized DRM completion.
+/// Refresh pacing anchored by the latest synchronized DRM completion (fixed grid or VRR).
 #[derive(Default)]
 pub struct Timing {
     anchor: Option<u64>,
+    last_flip: Option<u64>,
+    variable: bool,
     period: u64,
     lead: Option<Lead>,
+    gpu_baseline: GpuBaseline,
     armed: Option<u64>,
     expected: Option<u64>,
     /// When the compositor's own work for the current frame was done, client
     /// waits excluded. `None` while unknown (no measurement, or a lost fence).
     ready: Option<u64>,
+    /// True when the current frame's GPU fence suffered non-compositor GFX-ring contention.
+    contended: bool,
     /// When the repaint timer was serviced for `armed`.
     woke: u64,
     /// A GPU frame whose render fence has not been reported yet.
@@ -139,11 +37,15 @@ impl Timing {
     pub fn new(refresh_mhz: i32) -> Self {
         Self {
             anchor: None,
+            last_flip: None,
+            variable: false,
             period: 1_000_000_000_000 / refresh_mhz.max(1) as u64,
             lead: None,
+            gpu_baseline: GpuBaseline::default(),
             armed: None,
             expected: None,
             ready: None,
+            contended: false,
             woke: 0,
             gpu: None,
         }
@@ -160,6 +62,7 @@ impl Timing {
         self.armed = Some(deadline);
         self.expected = Some(self.next_vblank(deadline));
         self.ready = None;
+        self.contended = false;
     }
 
     /// The timer was serviced at `now`, after the deadline it was set for.
@@ -171,6 +74,7 @@ impl Timing {
     /// deadline it ran.
     pub fn frame_done(&mut self, now: u64) {
         if let Some(deadline) = self.armed.take() {
+            self.contended = false;
             self.demand(deadline, self.woke, now, now);
         }
     }
@@ -188,15 +92,25 @@ impl Timing {
 
     /// The render fence of the submitted GPU frame signalled at `now`.
     pub fn gpu_done(&mut self, now: u64) {
-        if let Some(frame) = self.gpu.take() {
-            self.demand(frame.deadline, frame.woke, frame.done, now);
-        }
+        self.gpu_done_measured(now, None, None);
     }
 
     /// As `gpu_done`, but the time the frame sat waiting for clients' unfinished
     /// writes (`client_wait`: when the last such fence signalled) is not demand:
     /// a slow game frame must not lengthen the lead of every later frame.
     pub fn gpu_done_after(&mut self, now: u64, client_wait: Option<u64>) {
+        self.gpu_done_measured(now, client_wait, None);
+    }
+
+    /// As `gpu_done_after`, additionally excluding non-compositor GFX-ring queue wait
+    /// either via an explicit on-GPU duration (`gpu_duration_ns`) or via the rolling
+    /// compositor GPU baseline when transient contention spikes occur.
+    pub fn gpu_done_measured(
+        &mut self,
+        now: u64,
+        client_wait: Option<u64>,
+        gpu_duration_ns: Option<u64>,
+    ) {
         // opt-switch: owner=lead since=2026-12-16
         let wait = client_wait.filter(|_| stilra_sys::opt!("lead-excl-client-wait"));
         if wait.is_some() {
@@ -205,10 +119,22 @@ impl Timing {
         let Some(frame) = self.gpu.take() else {
             return;
         };
-        let ready = match wait {
-            Some(signal) => now - signal.clamp(frame.done, now).saturating_sub(frame.done),
-            None => now,
+        let end = now.max(frame.done);
+        let after_client = match wait {
+            Some(signal) => end - signal.clamp(frame.done, end).saturating_sub(frame.done),
+            None => end,
         };
+        let gpu_ns = after_client.saturating_sub(frame.done);
+        let (effective_gpu_ns, contended) = match gpu_duration_ns {
+            Some(exec_ns) => {
+                let effective = exec_ns.min(gpu_ns);
+                self.gpu_baseline.record(effective);
+                (effective, gpu_ns.saturating_sub(effective) > MARGIN_NS)
+            }
+            None => self.gpu_baseline.filter(gpu_ns),
+        };
+        self.contended = contended;
+        let ready = frame.done.saturating_add(effective_gpu_ns);
         self.demand(frame.deadline, frame.woke, frame.done, ready);
     }
 
@@ -218,6 +144,7 @@ impl Timing {
         self.gpu = None;
         self.expected = None;
         self.ready = None;
+        self.contended = false;
     }
 
     /// Records one frame's demand, split into wake delay, compose and GPU time.
@@ -236,24 +163,33 @@ impl Timing {
     /// A flip landing a refresh late means the lead was too short, whatever we
     /// measured. With `kms-lead-tail` only a frame whose own compose or GPU time
     /// ran up to the vblank counts; a frame the compositor finished in time was
-    /// held back by a client or a buffer that was not ready.
+    /// held back by a client, GFX-ring contention or a buffer that was not ready.
     pub fn flip_landed(&mut self, timestamp: u64) {
         // The fence report never arrived (it signals before the flip); keep the CPU
         // part. The GPU time is unknown, so the frame still counts as self-caused.
         let lost_fence = self.gpu.take().inspect(|frame| {
+            self.contended = false;
             self.demand(frame.deadline, frame.woke, frame.done, frame.done);
         });
         let ready = self.ready.take().filter(|_| lost_fence.is_none());
+        let contended = std::mem::take(&mut self.contended);
 
         if let Some(expected) = self.expected.take()
-            && timestamp > expected + self.period / 2
+            && timestamp > expected.saturating_add(self.period / 2)
         {
             // opt-switch: owner=lead since=2026-12-16
             let tail = stilra_sys::opt!("kms-lead-tail");
             if tail {
                 stilra_sys::opt_active!("kms-lead-tail");
             }
-            let own = !tail || ready.is_none_or(|ready| ready + MARGIN_NS > expected);
+            let own = !tail
+                || ready.is_none_or(|ready| {
+                    if contended {
+                        ready > expected
+                    } else {
+                        ready.saturating_add(MARGIN_NS) > expected
+                    }
+                });
             if own {
                 self.lead
                     .get_or_insert_with(Lead::new)
@@ -269,6 +205,16 @@ impl Timing {
 
     pub fn observe(&mut self, timestamp: u64, variable: bool) {
         self.anchor = (!variable).then_some(timestamp);
+        self.last_flip = Some(timestamp);
+        self.variable = variable;
+    }
+
+    /// Clears pacing anchors after an asynchronous (tearing) flip that is not
+    /// bound to vblank or VRR minimum-period pacing.
+    pub fn clear_anchor(&mut self) {
+        self.anchor = None;
+        self.last_flip = None;
+        self.variable = false;
     }
 
     pub fn observe_callback(&mut self, timestamp: u64) {
@@ -287,12 +233,16 @@ impl Timing {
         self.observe(timestamp(event), variable);
     }
 
-    /// Repaint ahead of the next vblank, or immediately inside its lead window.
+    /// Repaint ahead of the next vblank (or VRR earliest flip), or immediately inside
+    /// its lead window or once past the VRR minimum period.
     pub fn deadline(&self, now: u64) -> Option<u64> {
         self.deadline_with_lead(now, self.lead())
     }
 
     pub fn deadline_with_lead(&self, now: u64, lead_ns: u64) -> Option<u64> {
+        if self.variable {
+            return self.vrr_deadline_with_lead(now, None, lead_ns);
+        }
         let anchor = self.anchor?;
         if self.period == 0 {
             return None;
@@ -304,9 +254,41 @@ impl Timing {
         (deadline > now).then_some(deadline)
     }
 
+    /// VRR repaint deadline: `max(last_flip + min_period_ns, commit_target_ns) - lead`.
+    /// Returns `None` (start immediately) when `now` is already at or past
+    /// `last_flip + min_period_ns` so late frames are never delayed.
+    pub fn vrr_deadline(&self, now: u64, commit_target_ns: Option<u64>) -> Option<u64> {
+        self.vrr_deadline_with_lead(now, commit_target_ns, self.lead())
+    }
+
+    pub fn vrr_deadline_with_lead(
+        &self,
+        now: u64,
+        commit_target_ns: Option<u64>,
+        lead_ns: u64,
+    ) -> Option<u64> {
+        let last_flip = self.last_flip?;
+        if self.period == 0 {
+            return None;
+        }
+        let min_present = last_flip.saturating_add(self.period);
+        if now >= min_present {
+            return None;
+        }
+        let target = commit_target_ns.map_or(min_present, |target| min_present.max(target));
+        let deadline = target.saturating_sub(lead_ns.min(cap(self.period)));
+
+        (deadline > now).then_some(deadline)
+    }
+
     pub fn next_vblank(&self, now: u64) -> u64 {
         if self.period == 0 {
             return now;
+        }
+        if self.variable {
+            return self
+                .last_flip
+                .map_or(now, |last| last.saturating_add(self.period).max(now));
         }
         let anchor = self.anchor.unwrap_or(now);
 
@@ -343,5 +325,7 @@ pub fn note_flip_event(event: &FlipEvent) {
 
 #[cfg(test)]
 mod fake_display;
+#[cfg(test)]
+mod pacing_tests;
 #[cfg(test)]
 mod tests;

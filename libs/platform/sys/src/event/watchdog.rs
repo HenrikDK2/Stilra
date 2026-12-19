@@ -100,17 +100,26 @@ impl StallWatchdog {
 
     /// Wait for the next ready token while the stamp tracks dispatch time.
     pub fn wait(&self, poll: &Poll) -> io::Result<u64> {
+        let mut token = 0;
+        let _ = self.wait_batch(poll, std::slice::from_mut(&mut token))?;
+        Ok(token)
+    }
+
+    /// Wait for a batch of ready tokens while the stamp tracks dispatch time.
+    pub fn wait_batch(&self, poll: &Poll, out: &mut [u64]) -> io::Result<usize> {
         // Events kept arriving: the loop is busy, not stalled.
-        if let Some(token) = poll.next(0)? {
+        let count = poll.next_batch(0, out)?;
+
+        if count > 0 {
             self.restart();
-            return Ok(token);
+            return Ok(count);
         }
 
         self.shared.stamp.store(IDLE, Release);
-        let token = poll.wait()?;
+        let count = poll.wait_batch(out)?;
         self.restart();
 
-        Ok(token)
+        Ok(count)
     }
 }
 

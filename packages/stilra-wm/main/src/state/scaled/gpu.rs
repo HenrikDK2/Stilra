@@ -69,18 +69,16 @@ impl State {
 }
 
 impl Surface {
-    /// Keep a physical-sized fallback for software while a host copy is pending.
+    /// Keep geometry updated without eagerly mapping CPU fallback pixels while
+    /// GPU-sampled in place; fallback paths allocate in `import_lease`/`import_cpu`.
     pub(crate) fn resize_sampled(&mut self, (width, height): (i32, i32)) {
         (self.image_w, self.image_h) = (width, height);
-        let rows = height as usize;
-        let bytes = width as usize * 4 * rows;
 
-        if self.pixels.len() != bytes {
-            self.pixels = PixelStorage::new(bytes);
+        if !self.pixels.is_empty() {
+            self.pixels = PixelStorage::default();
         }
 
-        self.solid_rows
-            .resize(if self.alpha { rows } else { 0 }, None);
+        self.solid_rows.clear();
     }
 
     pub(super) fn project_sampled_damage(&mut self, placement: Placement) {
@@ -192,5 +190,25 @@ impl Surface {
                 }
             }
         }
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+
+    #[stilra_unit::test]
+    fn resize_sampled_drops_pixels_without_eager_allocation() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let surface = &mut state.surfaces[1];
+        surface.alpha = true;
+        surface.pixels = PixelStorage::new(64 * 64 * 4);
+        surface.solid_rows = vec![None; 64];
+
+        surface.resize_sampled((128, 72));
+        assert_eq!((surface.image_w, surface.image_h), (128, 72));
+        assert!(surface.pixels.is_empty());
+        assert_eq!(surface.pixels.backing_len(), 0);
+        assert!(surface.solid_rows.is_empty());
     }
 }

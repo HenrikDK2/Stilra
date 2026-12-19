@@ -38,6 +38,15 @@ pub(super) const VK_ACCESS_MEMORY_READ_BIT: u32 = 0x8000;
 /// `VK_ACCESS_MEMORY_WRITE_BIT` from vulkan_core.h.
 pub(super) const VK_ACCESS_MEMORY_WRITE_BIT: u32 = 0x10000;
 
+/// `VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT` from vulkan_core.h.
+pub(super) const VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT: u32 = 0x1;
+
+/// `VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT` from vulkan_core.h.
+pub(super) const VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT: u32 = 0x80;
+
+/// `VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT` from vulkan_core.h.
+pub(super) const VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT: u32 = 0x400;
+
 /// `VK_PIPELINE_STAGE_TRANSFER_BIT` from vulkan_core.h.
 pub(super) const VK_PIPELINE_STAGE_TRANSFER_BIT: u32 = 0x1000;
 
@@ -70,6 +79,9 @@ pub(super) const VK_COMPONENT_SWIZZLE_ONE: u32 = 2;
 
 /// `VK_FORMAT_B8G8R8A8_UNORM` from vulkan_core.h.
 pub(super) const VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
+
+/// `VK_ACCESS_COLOR_ATTACHMENT_READ_BIT` from vulkan_core.h.
+pub(super) const VK_ACCESS_COLOR_ATTACHMENT_READ_BIT: u32 = 0x80;
 
 /// `VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT` from vulkan_core.h.
 pub(super) const VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT: u32 = 0x100;

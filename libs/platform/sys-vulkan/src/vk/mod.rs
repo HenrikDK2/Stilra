@@ -121,6 +121,8 @@ pub struct Device {
     /// Device-level function table, also used by other `vk` modules.
     functions: DeviceFns,
     modifier_fns: Option<ModifierFns>,
+    /// Cached dma-buf transfer-source import capability and `vkGetMemoryFdPropertiesKHR`.
+    shm_import: shm_source::ShmImportCache,
     queue: Handle,
     /// Queue family of `queue`, with graphics and compute support.
     family: u32,
@@ -200,7 +202,7 @@ impl Device {
         Ok(device)
     }
 
-    /// Pages out `libLLVM` that a non-lavapipe driver keeps resident but never runs.
+    /// Drops resident `libLLVM` pages that a non-lavapipe driver keeps mapped but never runs.
     fn release_llvm(&self) {
         llvm_trim::release(&self.driver);
     }
@@ -294,6 +296,7 @@ impl Device {
             .flatten();
         let mut result = Self {
             modifier_fns: None,
+            shm_import: std::sync::OnceLock::new(),
             instance,
             physical: selected.physical,
             memory_budget: selected.memory_budget,

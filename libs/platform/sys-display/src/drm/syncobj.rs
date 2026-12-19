@@ -9,6 +9,7 @@ use std::{
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
     path::Path,
+    sync::Arc,
 };
 
 use stilra_sys::{event::Poll, eventfd::EventFd};
@@ -89,9 +90,26 @@ const _: () = {
     assert!(size_of::<Eventfd>() == 24 && offset_of!(Eventfd, fd) == 16);
 };
 
+mod scratch;
+
+use scratch::destroy_handle;
+
+struct SyncInner {
+    card: Card,
+    scratch: scratch::ScratchPool,
+}
+
+impl Drop for SyncInner {
+    fn drop(&mut self) {
+        for handle in self.scratch.drain_all() {
+            destroy_handle(&self.card, handle);
+        }
+    }
+}
+
 /// A render node whose driver supports timeline syncobjs.
 #[derive(Clone)]
-pub struct SyncDevice(Card);
+pub struct SyncDevice(Arc<SyncInner>);
 
 /// Where a timeline point stands.
 pub enum PointState {
@@ -124,7 +142,7 @@ pub mod fake;
 impl SyncDevice {
     /// The first render node (`/dev/dri/renderD*`, in name order) with timeline syncobjs.
     pub fn open() -> Option<Self> {
-        let mut nodes = std::fs::read_dir("/dev/dri")
+        let mut nodes: Vec<_> = std::fs::read_dir("/dev/dri")
             .ok()?
             .filter_map(Result::ok)
             .map(|entry| entry.path())
@@ -133,21 +151,25 @@ impl SyncDevice {
                     .and_then(|name| name.to_str())
                     .is_some_and(|name| name.starts_with("renderD"))
             })
-            .collect::<Vec<_>>();
+            .collect();
         nodes.sort_unstable();
-
         nodes.iter().find_map(|path| Self::open_node(path).ok())
     }
 
     /// Opens `path` when its driver supports timeline syncobjs.
     pub fn open_node(path: &Path) -> io::Result<Self> {
         let card = Card::open(path, true)?;
-
         if card.capability(DRM_CAP_SYNCOBJ_TIMELINE)? == 0 {
             return Err(io::Error::from(io::ErrorKind::Unsupported));
         }
+        Ok(Self(Arc::new(SyncInner {
+            card,
+            scratch: scratch::ScratchPool::default(),
+        })))
+    }
 
-        Ok(Self(card))
+    fn ioctl<T>(&self, number: usize, request: &mut T) -> io::Result<()> {
+        self.0.card.rw(number, request)
     }
 
     /// Imports the syncobj behind a `drm_syncobj` file descriptor.
@@ -158,22 +180,22 @@ impl SyncDevice {
             fd: fd.as_raw_fd(),
             pad: 0,
         };
-
-        self.0.rw(DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE_NR, &mut request)?;
-
+        self.ioctl(DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE_NR, &mut request)?;
         Ok(self.adopt(request.handle))
     }
 
-    /// Creates a timeline with no submitted point.
-    pub fn create(&self) -> io::Result<Timeline> {
+    fn create_handle(&self) -> io::Result<u32> {
         let mut request = Create {
             handle: 0,
             flags: 0,
         };
+        self.ioctl(DRM_IOCTL_SYNCOBJ_CREATE_NR, &mut request)?;
+        Ok(request.handle)
+    }
 
-        self.0.rw(DRM_IOCTL_SYNCOBJ_CREATE_NR, &mut request)?;
-
-        Ok(self.adopt(request.handle))
+    /// Creates a timeline with no submitted point.
+    pub fn create(&self) -> io::Result<Timeline> {
+        Ok(self.adopt(self.create_handle()?))
     }
 
     fn adopt(&self, handle: u32) -> Timeline {
@@ -183,6 +205,16 @@ impl SyncDevice {
                 handle,
             },
         }
+    }
+
+    /// Run `operation` with a reusable binary syncobj handle, avoiding per-frame
+    /// `CREATE`/`DESTROY` ioctls in `Timeline::state()` and `signal_with()`.
+    fn with_scratch<T>(&self, operation: impl FnOnce(u32) -> io::Result<T>) -> io::Result<T> {
+        self.0.scratch.with_handle(
+            || self.create_handle(),
+            |handle| destroy_handle(&self.0.card, handle),
+            operation,
+        )
     }
 
     /// Moves the fence at `point` of `source` to `point` of `target`.
@@ -195,8 +227,7 @@ impl SyncDevice {
             flags: 0,
             pad: 0,
         };
-
-        self.0.rw(DRM_IOCTL_SYNCOBJ_TRANSFER_NR, &mut request)
+        self.ioctl(DRM_IOCTL_SYNCOBJ_TRANSFER_NR, &mut request)
     }
 
     /// Runs one of the timeline-array ioctls on a single (handle, point) pair.
@@ -208,13 +239,11 @@ impl SyncDevice {
             count_handles: 1,
             flags: 0,
         };
-
-        self.0.rw(number, &mut request)
+        self.ioctl(number, &mut request)
     }
 }
 
 impl Timeline {
-    /// The kernel syncobj behind this timeline.
     fn kernel(&self) -> (&SyncDevice, u32) {
         match &self.backend {
             Backend::Kernel { device, handle } => (device, *handle),
@@ -229,11 +258,9 @@ impl Timeline {
         if let Backend::Fake(fake) = &self.backend {
             return Ok(fake.signaled(point));
         }
-
         let (device, handle) = self.kernel();
         let mut value = 0;
         device.array(DRM_IOCTL_SYNCOBJ_QUERY_NR, handle, &mut value)?;
-
         Ok(value >= point)
     }
 
@@ -243,43 +270,23 @@ impl Timeline {
         if let Backend::Fake(fake) = &self.backend {
             return fake.state(point);
         }
-
         if self.signaled(point)? {
             return Ok(PointState::Signaled);
         }
-
         let (device, handle) = self.kernel();
-        let binary = device.create()?;
-        let binary_handle = binary.kernel().1;
-
-        match device.transfer((handle, point), (binary_handle, 0)) {
-            Ok(()) => {}
-            // The kernel finds no fence at or after an unsubmitted point.
-            Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
-                return Ok(PointState::Unsubmitted);
+        device.with_scratch(|binary_handle| {
+            match device.transfer((handle, point), (binary_handle, 0)) {
+                Ok(()) => {}
+                // The kernel finds no fence at or after an unsubmitted point.
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
+                    return Ok(PointState::Unsubmitted);
+                }
+                Err(error) => return Err(error),
             }
-            Err(error) => return Err(error),
-        }
-
-        let mut request = Handle {
-            handle: binary_handle,
-            flags: SYNC_FILE,
-            fd: -1,
-            pad: 0,
-        };
-
-        device
-            .0
-            .rw(DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD_NR, &mut request)?;
-
-        // SAFETY: on success HANDLE_TO_FD installed a new fd that nothing else owns.
-        Ok(PointState::Pending(unsafe {
-            OwnedFd::from_raw_fd(request.fd)
-        }))
+            export_fd(device, binary_handle, SYNC_FILE).map(PointState::Pending)
+        })
     }
 
-    /// An eventfd the kernel signals once `point` signals, or with `available` once a
-    /// fence for it is submitted.
     fn eventfd(&self, point: u64, available: bool) -> io::Result<EventFd> {
         let (device, handle) = self.kernel();
         let eventfd = EventFd::new(0, false)?;
@@ -290,9 +297,7 @@ impl Timeline {
             fd: eventfd.as_fd().as_raw_fd(),
             pad: 0,
         };
-
-        device.0.rw(DRM_IOCTL_SYNCOBJ_EVENTFD_NR, &mut request)?;
-
+        device.ioctl(DRM_IOCTL_SYNCOBJ_EVENTFD_NR, &mut request)?;
         Ok(eventfd)
     }
 
@@ -302,10 +307,8 @@ impl Timeline {
         if let Backend::Fake(fake) = &self.backend {
             return fake.watch(point, poll, token);
         }
-
         let wake = self.eventfd(point, false)?;
         poll.watch(wake.as_fd(), token)?;
-
         Ok(wake.into_fd())
     }
 
@@ -315,7 +318,6 @@ impl Timeline {
         if let Backend::Fake(fake) = &self.backend {
             return fake.signal(point);
         }
-
         let (device, handle) = self.kernel();
         let mut value = point;
         device.array(DRM_IOCTL_SYNCOBJ_TIMELINE_SIGNAL_NR, handle, &mut value)
@@ -327,22 +329,17 @@ impl Timeline {
         if let Backend::Fake(fake) = &self.backend {
             return fake.signal_with(point, fence);
         }
-
         let (device, handle) = self.kernel();
-        let binary = device.create()?;
-        let binary_handle = binary.kernel().1;
-        let mut request = Handle {
-            handle: binary_handle,
-            flags: SYNC_FILE,
-            fd: fence.as_raw_fd(),
-            pad: 0,
-        };
-
-        device
-            .0
-            .rw(DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE_NR, &mut request)?;
-
-        device.transfer((binary_handle, 0), (handle, point))
+        device.with_scratch(|binary_handle| {
+            let mut request = Handle {
+                handle: binary_handle,
+                flags: SYNC_FILE,
+                fd: fence.as_raw_fd(),
+                pad: 0,
+            };
+            device.ioctl(DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE_NR, &mut request)?;
+            device.transfer((binary_handle, 0), (handle, point))
+        })
     }
 
     /// A `drm_syncobj` file descriptor another process can import.
@@ -351,22 +348,21 @@ impl Timeline {
         if let Backend::Fake(_) = &self.backend {
             return Err(io::Error::from(io::ErrorKind::Unsupported));
         }
-
         let (device, handle) = self.kernel();
-        let mut request = Handle {
-            handle,
-            flags: 0,
-            fd: -1,
-            pad: 0,
-        };
-
-        device
-            .0
-            .rw(DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD_NR, &mut request)?;
-
-        // SAFETY: on success HANDLE_TO_FD installed a new fd that nothing else owns.
-        Ok(unsafe { OwnedFd::from_raw_fd(request.fd) })
+        export_fd(device, handle, 0)
     }
+}
+
+fn export_fd(device: &SyncDevice, handle: u32, flags: u32) -> io::Result<OwnedFd> {
+    let mut request = Handle {
+        handle,
+        flags,
+        fd: -1,
+        pad: 0,
+    };
+    device.ioctl(DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD_NR, &mut request)?;
+    // SAFETY: on success HANDLE_TO_FD installed a new fd that nothing else owns.
+    Ok(unsafe { OwnedFd::from_raw_fd(request.fd) })
 }
 
 impl Drop for Timeline {
@@ -377,13 +373,6 @@ impl Drop for Timeline {
         };
         #[cfg(not(feature = "fake-timeline"))]
         let Backend::Kernel { device, handle } = &self.backend;
-
-        let mut request = Create {
-            handle: *handle,
-            flags: 0,
-        };
-
-        // Best effort: a failed destroy only leaks the handle until the device closes.
-        let _ = device.0.rw(DRM_IOCTL_SYNCOBJ_DESTROY_NR, &mut request);
+        destroy_handle(&device.0.card, *handle);
     }
 }

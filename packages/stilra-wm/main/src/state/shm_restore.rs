@@ -11,6 +11,9 @@ use crate::handlers::Buffer;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::{Resource, Weak};
 
+/// Pools at or above this size are never pinned strongly across buffer destruction.
+const LARGE_POOL_BYTES: usize = 1024 * 1024;
+
 pub(super) enum Source {
     Live(Weak<WlBuffer>),
     Hashed(WlBuffer),
@@ -18,11 +21,16 @@ pub(super) enum Source {
 
 impl Surface {
     pub(super) fn note_shm_source(&mut self, buffer: &WlBuffer) {
-        self.shm_source = Some(if self.lazy && self.rows.complete() {
-            Source::Hashed(buffer.clone())
-        } else {
-            Source::Live(buffer.downgrade())
-        });
+        let large_pool = buffer
+            .data::<Buffer>()
+            .is_some_and(|shm| shm.map.mapped_bytes() >= LARGE_POOL_BYTES);
+        self.shm_source = Some(
+            if self.lazy && self.rows.complete() && buffer.is_alive() && !large_pool {
+                Source::Hashed(buffer.clone())
+            } else {
+                Source::Live(buffer.downgrade())
+            },
+        );
     }
 
     /// Once the hashes are gone we cannot verify a destroyed buffer.
@@ -193,5 +201,42 @@ mod tests {
         surface.pending = crate::handlers::staged::Update::Clear;
         state.leave_lazy_for_other_buffer(1, false);
         assert!(state.surfaces[1].shm_source.is_none());
+    }
+
+    #[stilra_unit::test]
+    fn large_pool_destroyed_buffer_is_not_pinned() {
+        let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
+        let handle = display.handle();
+        let surface = &mut state.surfaces[1];
+        let client = surface.obj.client().unwrap();
+        // 512 * 512 * 4 = 1 MiB == LARGE_POOL_BYTES.
+        let buffer = Buffer::test_shm(&client, 512, 512);
+        let mapping = Arc::downgrade(&buffer.map);
+        let bounds = Rect::new(0, 0, buffer.w, buffer.h);
+        surface.set_shm_image(bounds, &buffer);
+        surface.lazy = true;
+        surface.rows.seed(vec![1; 512]);
+        let resource = client
+            .create_resource::<WlBuffer, _, State>(&handle, 1, buffer)
+            .unwrap();
+        surface.note_shm_source(&resource);
+        assert!(matches!(surface.shm_source, Some(Source::Live(_))));
+
+        handle
+            .backend_handle()
+            .destroy_object::<State>(&resource.id())
+            .unwrap();
+        drop(resource);
+        if let Err(error) = display
+            .backend()
+            .dispatch_single_client(&mut state, client.id())
+        {
+            assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+        }
+
+        assert!(
+            mapping.upgrade().is_none(),
+            "large destroyed SHM pool must not remain strongly pinned"
+        );
     }
 }

@@ -128,7 +128,7 @@ type Spoil = Box<dyn for<'a> Fn(&mut Recording, &mut Image<'a>)>;
 #[stilra_unit::test]
 fn any_doubt_hands_off_black() {
     let bytes = source();
-    // A stale dma-buf frame, a GPU scanout or the timeout exit offer no source.
+    // A stale dma-buf frame, a client scanout or the timeout exit offer no source.
     let mut empty = device();
     let (id, content) = neutral::frame(&mut empty, None, || 0).unwrap();
     assert_eq!((empty.frames[id].is_none(), content), (true, false));
@@ -178,4 +178,52 @@ fn only_the_presented_ending_may_copy() {
     assert!(copies(Ending::Shown, true));
     assert!(!copies(Ending::TimedOut, true));
     assert!(!copies(Ending::Shown, false));
+}
+
+#[stilra_unit::test]
+fn gpu_readback_only_runs_for_clean_gpu_scanout_frames() {
+    assert!(gpu_eligible(true, false, false, false));
+    assert!(!gpu_eligible(false, false, false, false));
+    assert!(!gpu_eligible(true, true, false, false));
+    assert!(!gpu_eligible(true, false, true, false));
+    assert!(!gpu_eligible(true, false, false, true));
+}
+
+#[stilra_unit::test]
+fn gpu_dump_produces_matching_neutral_frame_for_hdr_sdr_and_xr30() {
+    let packed: Vec<u8> = (0..W * H * 4).map(|i| (i % 251) as u8 + 1).collect();
+
+    let hdr = GpuFrame::from_dump((W, H), Some(XR30), FORMAT, |is_hdr| {
+        assert!(is_hdr);
+        Ok(Some(packed.clone()))
+    })
+    .expect("HDR dump");
+    let mut dev = device();
+    let (id, content) = neutral::frame(&mut dev, Some(hdr.image()), || 0).unwrap();
+    assert!(content);
+    assert_eq!(dev.frames[id].as_ref().unwrap().0, XR30);
+
+    let sdr = GpuFrame::from_dump((W, H), None, FORMAT, |is_hdr| {
+        assert!(!is_hdr);
+        Ok(Some(packed.clone()))
+    })
+    .expect("SDR dump");
+    let mut dev = device();
+    let (id, content) = neutral::frame(&mut dev, Some(sdr.image()), || 0).unwrap();
+    assert!(content);
+    assert_eq!(dev.frames[id].as_ref().unwrap().0, FORMAT);
+
+    let xr30_sdr = GpuFrame::from_dump((1, 1), None, XR30, |is_hdr| {
+        assert!(!is_hdr);
+        Ok(Some(vec![0x00, 0x80, 0xff, 0xff]))
+    })
+    .expect("XR30 SDR dump");
+    assert_eq!(xr30_sdr.format, XR30);
+    let word = u32::from_le_bytes(xr30_sdr.bytes[..4].try_into().unwrap());
+    assert_eq!((word >> 20) & 0x3ff, 0x3ff);
+    assert_eq!((word >> 10) & 0x3ff, 0x202);
+    assert_eq!(word & 0x3ff, 0);
+
+    assert!(GpuFrame::from_dump((W, H), Some(XR30), FORMAT, |_| Ok(None)).is_none());
+    assert!(GpuFrame::from_dump((W, H), None, FORMAT, |_| Err(io::Error::other("lost"))).is_none());
 }

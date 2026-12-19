@@ -148,197 +148,22 @@ fn release_with(
     released
 }
 
+mod pinned;
+pub use pinned::release_pinned;
+
 /// Advise the kernel to reclaim clean file mappings whose path passes `want` and
-/// that hold at least `min_rss_kib` resident, using `MADV_PAGEOUT` (falling back to
-/// `MADV_COLD` on `EINVAL`). Returns the number of ranges successfully advised.
+/// that hold at least `min_rss_kib` resident. Pinned ELF targets (main executable,
+/// `libLLVM*`, `libvulkan_radeon.so`) use `MADV_DONTNEED` on verified read-only
+/// `PT_LOAD` segments; remaining clean file mappings use non-destructive
+/// `MADV_PAGEOUT` (falling back to `MADV_COLD` on `EINVAL`).
 pub fn release(min_rss_kib: u64, want: impl Fn(&str) -> bool) -> usize {
+    let pinned = pinned::release_pinned_idle(&want);
     let Ok(smaps) = fs::read_to_string("/proc/self/smaps") else {
-        return 0;
+        return pinned;
     };
 
-    release_with(&smaps, min_rss_kib, want, advise_range)
+    pinned + release_with(&smaps, min_rss_kib, want, advise_range)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn entry(
-        range: &str,
-        perms: &str,
-        inode: u32,
-        path: &str,
-        rss: u32,
-        (dirty, anon): (u32, u32),
-    ) -> String {
-        format!(
-            "{range} {perms} 00000000 00:1 {inode} {path}\nSize: 100 kB\nRss: {rss} kB\n\
-             Shared_Dirty: 0 kB\nPrivate_Dirty: {dirty} kB\nAnonymous: {anon} kB\n"
-        )
-    }
-
-    fn picked(smaps: &str) -> Vec<(usize, usize)> {
-        select(smaps, 0, |_| true)
-    }
-
-    #[test]
-    fn clean_read_only_and_executable_file_ranges_are_selected() {
-        let smaps = entry(
-            "1000-2000",
-            "r--p",
-            5,
-            "/nix/store/x/libLLVM.so",
-            64,
-            (0, 0),
-        ) + &entry(
-            "3000-4000",
-            "r-xp",
-            5,
-            "/nix/store/x/libLLVM.so",
-            32,
-            (0, 0),
-        );
-
-        assert_eq!(picked(&smaps), [(0x1000, 0x2000), (0x3000, 0x4000)]);
-    }
-
-    #[test]
-    fn writable_ranges_are_skipped() {
-        let smaps = entry("1000-2000", "rw-p", 5, "/lib/libx.so", 8, (0, 0));
-
-        assert!(picked(&smaps).is_empty());
-    }
-
-    #[test]
-    fn private_dirty_ranges_are_skipped() {
-        let smaps = entry("1000-2000", "r--p", 5, "/lib/libx.so", 8, (4, 0));
-
-        assert!(picked(&smaps).is_empty());
-    }
-
-    #[test]
-    fn anonymous_cow_ranges_are_skipped() {
-        // A relocated RELRO range: read-only again but its pages are COW copies.
-        let smaps = entry("1000-2000", "r--p", 5, "/lib/libx.so", 8, (0, 8));
-
-        assert!(picked(&smaps).is_empty());
-    }
-
-    #[test]
-    fn anonymous_and_special_mappings_are_skipped() {
-        let smaps = entry("1000-2000", "r--p", 0, "", 8, (0, 0))
-            + &entry("3000-4000", "r--p", 0, "[vdso]", 8, (0, 0))
-            + &entry(
-                "5000-6000",
-                "r--s",
-                9,
-                "/memfd:stilra:wm (deleted)",
-                8,
-                (0, 0),
-            )
-            + &entry("7000-8000", "r--s", 9, "/dev/dri/renderD128", 8, (0, 0));
-
-        assert!(picked(&smaps).is_empty());
-    }
-
-    #[test]
-    fn inverted_and_empty_ranges_are_skipped() {
-        let smaps = entry("2000-1000", "r--p", 5, "/lib/libx.so", 8, (0, 0))
-            + &entry("2000-2000", "r--p", 5, "/lib/libx.so", 8, (0, 0));
-
-        assert!(picked(&smaps).is_empty());
-    }
-
-    #[test]
-    fn filters_by_name_and_resident_size() {
-        let smaps = entry(
-            "1000-2000",
-            "r--p",
-            5,
-            "/x/libvulkan_radeon.so",
-            512,
-            (0, 0),
-        ) + &entry("3000-4000", "r--p", 6, "/x/libtiny.so", 4, (0, 0))
-            + &entry("5000-6000", "r--p", 7, "/x/libother.so", 600, (0, 0));
-
-        assert_eq!(
-            select(&smaps, 256, |path| path.contains("radeon")),
-            [(0x1000, 0x2000)]
-        );
-        assert_eq!(select(&smaps, 256, |_| true).len(), 2);
-    }
-
-    #[test]
-    fn release_uses_pageout_and_falls_back_to_cold_on_einval() {
-        assert_eq!(Advice::Cold as i32, 20);
-        assert_eq!(Advice::Pageout as i32, 21);
-
-        let smaps = entry("1000-2000", "r--p", 5, "/lib/a.so", 8, (0, 0))
-            + &entry("3000-5000", "r--p", 6, "/lib/b.so", 8, (0, 0))
-            + &entry("6000-7000", "r--p", 7, "/lib/c.so", 8, (0, 0));
-        let mut calls = Vec::new();
-
-        let released = release_with(
-            &smaps,
-            0,
-            |_| true,
-            |start, len, advice| {
-                calls.push((start, len, advice));
-                match (start, advice) {
-                    (0x1000, Advice::Pageout) => Ok(()),
-                    (0x3000, Advice::Pageout) => Err(io::Error::from_raw_os_error(EINVAL)),
-                    (0x3000, Advice::Cold) => Ok(()),
-                    (0x6000, Advice::Pageout) => Err(io::Error::from_raw_os_error(12)),
-                    _ => unreachable!("unexpected madvise call: {start:#x} {advice:?}"),
-                }
-            },
-        );
-
-        assert_eq!(released, 2);
-        assert_eq!(
-            calls,
-            [
-                (0x1000, 0x1000, Advice::Pageout),
-                (0x3000, 0x2000, Advice::Pageout),
-                (0x3000, 0x2000, Advice::Cold),
-                (0x6000, 0x1000, Advice::Pageout),
-            ]
-        );
-    }
-
-    #[test]
-    fn advise_range_preserves_private_anonymous_memory() {
-        // Simulate the C7 race: a range parsed from smaps is concurrently remapped to
-        // private anonymous memory before madvise runs. MADV_DONTNEED would zero these
-        // bytes immediately; MADV_PAGEOUT / MADV_COLD must keep them intact.
-        const SENTINEL: u64 = 0xdead_beef_cafe_babe;
-        let mut map = crate::anon_map::AnonMap::<u64>::new(512, c"stilra:c7-test").unwrap();
-        assert!((0..512).all(|_| map.push(SENTINEL)));
-
-        let start = map.as_slice().as_ptr().addr();
-        let end = start + map.resident_bytes();
-        let smaps = entry(
-            &format!("{start:x}-{end:x}"),
-            "r--p",
-            5,
-            "/lib/concurrently-remapped.so",
-            4,
-            (0, 0),
-        );
-
-        let released = release_with(&smaps, 0, |_| true, advise_range);
-        assert_eq!(released, 1);
-        assert!(map.as_slice().iter().all(|&word| word == SENTINEL));
-    }
-
-    #[test]
-    fn release_keeps_file_contents_intact() {
-        let data = std::fs::read("/proc/self/exe").unwrap();
-        let exe = std::fs::canonicalize("/proc/self/exe").unwrap();
-        let exe = exe.to_string_lossy().into_owned();
-
-        // A just-linked binary can be page-cache dirty and then correctly selects nothing.
-        release(0, |path| path == exe);
-        assert_eq!(std::fs::read("/proc/self/exe").unwrap(), data);
-    }
-}
+mod tests;

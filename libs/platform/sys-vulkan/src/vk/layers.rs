@@ -4,18 +4,19 @@
 //! any render pass that wrote them. effect_pool.rs hands each request its
 //! own image while its output is in use, then keeps images across frames.
 use super::constants::{
-    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
-    VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_LAYOUT_GENERAL,
-    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_TYPE_2D, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-    VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_QUEUE_FAMILY_IGNORED,
-    VK_SAMPLE_COUNT_1_BIT,
+    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+    VK_ACCESS_SHADER_READ_BIT, VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_FORMAT_B8G8R8A8_UNORM,
+    VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_TYPE_2D,
+    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT,
+    VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_QUEUE_FAMILY_IGNORED, VK_SAMPLE_COUNT_1_BIT,
 };
 use super::ffi::*;
 use super::pipelines::{
     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_VIEW_TYPE_2D,
 };
 
-use super::texture::{color_range, record_image_barrier};
+use super::texture::{color_range, record_image_barrier_stages};
 
 use super::{QuadPipelines, check};
 use std::io::Result;
@@ -232,15 +233,25 @@ impl EffectImage {
     /// Records the barrier for `stage` of a render pass into this image.
     pub(super) fn barrier(&self, command: Handle, stage: Stage) {
         let written = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        let color_out = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        let frag = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 
-        let (src_access_mask, dst_access_mask, old_layout) = match stage {
-            Stage::Discard => (0, written, VK_IMAGE_LAYOUT_UNDEFINED),
+        let (src_stage, dst_stage, src_access_mask, dst_access_mask, old_layout) = match stage {
+            Stage::Discard => (frag, color_out, 0, written, VK_IMAGE_LAYOUT_UNDEFINED),
             Stage::Preserve => (
+                color_out | frag,
+                color_out,
                 written | VK_ACCESS_SHADER_READ_BIT,
-                written,
+                written | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT,
                 VK_IMAGE_LAYOUT_GENERAL,
             ),
-            Stage::Written => (written, VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL),
+            Stage::Written => (
+                color_out,
+                frag,
+                written,
+                VK_ACCESS_SHADER_READ_BIT,
+                VK_IMAGE_LAYOUT_GENERAL,
+            ),
         };
 
         let barrier = ImageMemoryBarrier {
@@ -258,7 +269,9 @@ impl EffectImage {
         // SAFETY: callers record outside a render pass. Discard is used only
         // where the pass overwrites everything later read; preserving and
         // written images are in GENERAL after their first pass.
-        unsafe { record_image_barrier(&self.graphics, command, &barrier) };
+        unsafe {
+            record_image_barrier_stages(&self.graphics, command, src_stage, dst_stage, &barrier);
+        }
     }
 
     pub(super) fn bytes(&self) -> usize {

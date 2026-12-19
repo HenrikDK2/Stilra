@@ -77,7 +77,7 @@ impl Session<'_> {
                 return Ok(None);
             }
 
-            if !enabled && self.wait_for_repaint(state.seq.wrapping_add(1))? {
+            if !pacing::may_tear(state) && self.wait_for_repaint(state.seq.wrapping_add(1))? {
                 return Ok(None);
             }
         }

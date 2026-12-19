@@ -127,7 +127,11 @@ impl Canvas {
         }
 
         if self.pq_chain.is_empty() {
-            self.chain.pop();
+            if let Some(Some(dropped)) = self.chain.pop()
+                && let Some(hdr) = &mut self.hdr
+            {
+                hdr.forget_view(dropped.view);
+            }
         } else {
             self.pq_chain.pop();
         }

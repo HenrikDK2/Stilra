@@ -1,6 +1,22 @@
 use super::{PixelMemory, orphaned_pixel_bytes};
 
 #[test]
+fn touched_tracks_mutable_access_without_mincore() {
+    let empty = PixelMemory::default();
+    assert!(!empty.touched());
+
+    let mut pixels = PixelMemory::new(4096);
+    assert!(!pixels.touched());
+    let _read = &pixels[0];
+    assert!(!pixels.touched());
+    pixels[0] = 42;
+    assert!(pixels.touched());
+
+    let dense = PixelMemory::for_full_write(2 * 1024 * 1024);
+    assert!(!dense.touched());
+}
+
+#[test]
 fn readers_share_a_lazy_lease_and_release_before_resize() {
     let mut pixels = PixelMemory::new(4096);
     pixels[0] = 37;

@@ -1,12 +1,14 @@
 //! Surface textures the GPU draws instead of uploading: the SDR shadow of a
 //! sampled HDR dma-buf (`Uploads::convert`).
 use super::super::constants::{
-    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-    VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED,
+    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+    VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_FORMAT_A2R10G10B10_UNORM_PACK32,
+    VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED,
 };
 use super::super::ffi::*;
 use super::super::{Format, QuadPipelines, check};
-use super::{Texture, color_range, record_image_barrier};
+use super::{Texture, color_range, record_image_barrier_stages};
 use std::io::Result;
 use std::ptr::null;
 use std::rc::Rc;
@@ -85,13 +87,20 @@ impl Texture {
         before: bool,
     ) {
         let written = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        let (src_access_mask, dst_access_mask) = if before {
+        let (src_stage, dst_stage, src_access_mask, dst_access_mask) = if before {
             (
+                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
-                written,
+                written | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT,
             )
         } else {
-            (written, VK_ACCESS_SHADER_READ_BIT)
+            (
+                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                written,
+                VK_ACCESS_SHADER_READ_BIT,
+            )
         };
 
         let barrier = ImageMemoryBarrier {
@@ -108,6 +117,8 @@ impl Texture {
 
         // SAFETY: callers record outside a render pass after `initialize` moved the
         // image to GENERAL, where it stays.
-        unsafe { record_image_barrier(&self.graphics, command, &barrier) };
+        unsafe {
+            record_image_barrier_stages(&self.graphics, command, src_stage, dst_stage, &barrier);
+        }
     }
 }

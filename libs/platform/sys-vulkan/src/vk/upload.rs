@@ -1,6 +1,6 @@
 use super::canvas::{Area, Canvas, Paint};
 use super::constants::{
-    VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+    VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
     VK_PIPELINE_STAGE_TRANSFER_BIT,
 };
 use super::ffi::*;
@@ -67,6 +67,7 @@ impl Canvas {
         if self.uploads.unflushed.replace(false) {
             self.memory_barrier(
                 VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                 VK_ACCESS_TRANSFER_WRITE_BIT,
                 VK_ACCESS_SHADER_READ_BIT,
             );
@@ -79,7 +80,8 @@ impl Canvas {
     pub(super) fn before_upload(&self) {
         if self.uploads.sampled.replace(false) {
             self.memory_barrier(
-                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,
                 VK_ACCESS_SHADER_READ_BIT,
                 VK_ACCESS_TRANSFER_WRITE_BIT,
             );
@@ -92,13 +94,20 @@ impl Canvas {
     pub(super) fn order_upload_writes(&self) {
         self.memory_barrier(
             VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT,
             VK_ACCESS_TRANSFER_WRITE_BIT,
             VK_ACCESS_TRANSFER_WRITE_BIT,
         );
     }
 
-    /// Records a global memory barrier from `src_stage` to every later command.
-    fn memory_barrier(&self, src_stage: u32, src_access_mask: u32, dst_access_mask: u32) {
+    /// Records a global memory barrier between `src_stage` and `dst_stage`.
+    fn memory_barrier(
+        &self,
+        src_stage: u32,
+        dst_stage: u32,
+        src_access_mask: u32,
+        dst_access_mask: u32,
+    ) {
         let barrier = MemoryBarrier {
             src_access_mask,
             dst_access_mask,
@@ -111,7 +120,7 @@ impl Canvas {
             (self.target.graphics.functions.barrier)(
                 self.slot.command,
                 src_stage,
-                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                dst_stage,
                 0,
                 1,
                 &barrier,
@@ -243,6 +252,7 @@ impl Uploads<'_> {
         }
 
         canvas.remove_texture(id);
+        canvas.dmabufs.forget_sampled(id);
 
         let graphics = canvas.target.graphics.clone();
         let texture = Texture::new(graphics, width, height, alpha, format, linear)?;

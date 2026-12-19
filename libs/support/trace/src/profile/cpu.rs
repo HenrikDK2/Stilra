@@ -126,7 +126,7 @@ pub fn start() {
     }
 }
 
-/// Stop sampling after a final drain. Samples stay readable until the next start.
+/// Stop sampling after a final drain. Samples stay readable until [`release`] or the next start.
 pub fn stop() {
     let Some(running) = RUNNING.lock().unwrap().take() else {
         return;
@@ -135,6 +135,12 @@ pub fn stop() {
     STOP.store(true, Relaxed);
     let _ = running.wake.signal(1);
     let _ = running.handle.join();
+}
+
+/// Stop sampling and drop all retained CPU samples and deduplicated stacks.
+pub fn release() {
+    stop();
+    *STORE.lock().unwrap() = None;
 }
 
 /// Whether kernel-mode samples are recorded (`None` before sampling starts) and how many were taken.
@@ -314,5 +320,29 @@ fn absorb(batch: &mut Vec<stilra_sys_profiling::perf::CpuSample>, lost: u64, unc
             stack,
             source,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_drops_retained_store() {
+        let mut store = Store {
+            status: "test".into(),
+            ..Store::default()
+        };
+        store.rows.push(Row {
+            time_ns: 1,
+            tid_kernel: 1,
+            stack: 0,
+            source: 0,
+        });
+        *STORE.lock().unwrap() = Some(store);
+        assert!(stats().is_some());
+
+        release();
+        assert!(stats().is_none());
     }
 }

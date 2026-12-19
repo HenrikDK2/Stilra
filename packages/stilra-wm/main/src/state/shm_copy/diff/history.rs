@@ -64,6 +64,13 @@ impl RowHistory {
         damage == [bounds] && bytes >= super::super::THRESHOLD && self.enabled()
     }
 
+    /// Early-exit abort discards the baseline, so only allow it when a dense
+    /// frame would enter `DIFF_RETRY` backoff anyway (`score <= 1`), never while
+    /// `score > 1` keeps the baseline for the next commit.
+    pub(crate) fn allow_abort(&self) -> bool {
+        self.score <= 1 && !self.mostly_unknown()
+    }
+
     pub(in crate::state::shm_copy) fn request(
         &self,
         damage: &[Rect],
@@ -75,6 +82,7 @@ impl RowHistory {
             source,
             previous: self.hashes.clone(),
             epoch: self.epoch,
+            allow_abort: self.allow_abort(),
         })
     }
 
@@ -134,14 +142,15 @@ impl RowHistory {
                 return Ok(None);
             }
         };
-        let found = diff(
-            read().ok_or(())?,
-            buffer.offset,
-            buffer.stride,
-            bounds,
+        let found = super::diff_with_abort(super::DiffParams {
+            map: read().ok_or(())?,
+            source: buffer.offset,
+            stride: buffer.stride,
+            rect: bounds,
             previous,
-            self.epoch,
-        );
+            epoch: self.epoch,
+            allow_abort: self.allow_abort(),
+        });
         Ok(self.install(found.ok_or(())?))
     }
 

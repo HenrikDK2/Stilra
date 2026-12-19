@@ -13,19 +13,37 @@ fn denied_priority_falls_back_to_the_default_queue() {
 
     assert_eq!(result, 0);
     assert_eq!(outcome, Outcome::Denied(NOT_PERMITTED));
-    assert_eq!(chains, [Some(512), None]);
+    assert_eq!(chains, [Some(1024), Some(512), None]);
+}
+
+#[test]
+fn realtime_denied_falls_back_to_high_priority() {
+    let mut chains = Vec::new();
+    let (result, outcome) = create(None, |chain| {
+        let priority = chain.map(|info| info.global_priority);
+        chains.push(priority);
+        match priority {
+            Some(1024) => NOT_PERMITTED,
+            Some(512) => 0,
+            _ => panic!("should stop once HIGH succeeds"),
+        }
+    });
+
+    assert_eq!(result, 0);
+    assert_eq!(outcome, Outcome::Granted);
+    assert_eq!(chains, [Some(1024), Some(512)]);
 }
 
 #[test]
 fn granted_priority_creates_the_device_once() {
-    let mut attempts = 0;
+    let mut chains = Vec::new();
     let (result, outcome) = create(None, |chain| {
-        attempts += 1;
-        assert!(chain.is_some());
+        chains.push(chain.map(|info| info.global_priority));
         0
     });
 
-    assert_eq!((result, outcome, attempts), (0, Outcome::Granted, 1));
+    assert_eq!((result, outcome), (0, Outcome::Granted));
+    assert_eq!(chains, [Some(1024)]);
 }
 
 #[test]

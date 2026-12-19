@@ -71,9 +71,10 @@ impl Light<'_> {
         canvas.after_capture(framebuffer, extent, (frame, shown), overlay)?;
         canvas.release_pq();
 
-        match canvas.tune.take() {
-            Some(tune) => canvas.submit_tuned(tune),
-            None => canvas.submit_frame(),
+        if canvas.tune.is_active() {
+            canvas.submit_tuned()
+        } else {
+            canvas.submit_frame()
         }
     }
 }
@@ -149,11 +150,7 @@ impl Canvas {
         }
 
         let extent = self.target.extent;
-        let mut paint = Paint {
-            canvas: self,
-            origin: (0, 0),
-            extent,
-        };
+        let mut paint = Paint::new(self, (0, 0), extent);
 
         let output = Area {
             x: 0,

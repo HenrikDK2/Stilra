@@ -7,10 +7,17 @@ mod tests;
 
 pub(super) use neutral::Image;
 
-use super::{Buffer, Phase, Session, buffer::OwnedFramebuffer, plan::Result, prepared};
+use super::{
+    Buffer, Phase, Session,
+    buffer::OwnedFramebuffer,
+    plan::{FORMAT, Result},
+    prepared,
+};
+use crate::state::State;
 use neutral::Device;
 use std::io;
 use stilra_login::greeter::Ending;
+use stilra_sys_display::drm::XR30;
 
 /// Whether the neutral frame may carry the greeter's picture, here and in the session.
 pub(super) fn copy_enabled() -> bool {
@@ -25,6 +32,92 @@ fn copies(ending: Ending, enabled: bool) -> bool {
 
 fn eligible(phase: Phase, presented: bool, modeset: bool) -> bool {
     phase == Phase::Active && presented && !modeset
+}
+
+fn gpu_eligible(shown_gpu: bool, scanned_out: bool, veil_active: bool, indicator: bool) -> bool {
+    shown_gpu && !scanned_out && !veil_active && !indicator
+}
+
+/// Tightly packed pixels read back from the last presented Vulkan scanout target.
+struct GpuFrame {
+    format: u32,
+    width: usize,
+    height: usize,
+    bytes: Vec<u8>,
+}
+
+impl GpuFrame {
+    fn image(&self) -> Image<'_> {
+        Image {
+            format: self.format,
+            width: self.width,
+            height: self.height,
+            pitch: self.width.saturating_mul(4),
+            bytes: &self.bytes,
+        }
+    }
+
+    fn from_dump(
+        (width, height): (usize, usize),
+        hdr_format: Option<u32>,
+        sdr_format: u32,
+        dump: impl FnOnce(bool) -> io::Result<Option<Vec<u8>>>,
+    ) -> Option<Self> {
+        let is_hdr = hdr_format.is_some();
+        let mut bytes = match dump(is_hdr) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => {
+                stilra_log::warn!("kms", "greeter GPU frame unavailable; handing off black");
+                return None;
+            }
+            Err(error) => {
+                stilra_log::warn!(
+                    "kms",
+                    "greeter GPU frame not read back ({error}); handing off black"
+                );
+                return None;
+            }
+        };
+        let format = match hdr_format {
+            Some(format) => format,
+            None if sdr_format == XR30 => {
+                expand_bgra_to_xr30(&mut bytes);
+                XR30
+            }
+            None => FORMAT,
+        };
+        Some(Self {
+            format,
+            width,
+            height,
+            bytes,
+        })
+    }
+}
+
+/// BGRA8 pixels to XRGB2101010 words in place (an XR30-only plane showing SDR).
+fn expand_bgra_to_xr30(bytes: &mut [u8]) {
+    let expand = |channel: u8| (u32::from(channel) << 2) | (u32::from(channel) >> 6);
+    for pixel in bytes.as_chunks_mut::<4>().0 {
+        let [blue, green, red, _] = *pixel;
+        *pixel = (expand(red) << 20 | expand(green) << 10 | expand(blue)).to_le_bytes();
+    }
+}
+
+fn read_gpu_frame(plan: &wm_kms::Plan, gpu: &mut crate::gpu::Renderer) -> Option<GpuFrame> {
+    let size = (
+        usize::from(plan.mode.hdisplay),
+        usize::from(plan.mode.vdisplay),
+    );
+    let hdr_format = plan.color.hdr.as_ref().map(|hdr| hdr.format);
+    let canvas = &mut gpu.core.canvas;
+    GpuFrame::from_dump(size, hdr_format, plan.color.sdr_format, |is_hdr| {
+        if is_hdr {
+            canvas.dump_codes()
+        } else {
+            canvas.dump().map(Some)
+        }
+    })
 }
 
 /// A failed commit leaves ordinary framebuffer cleanup armed. CLOSEFB is
@@ -63,12 +156,12 @@ impl Device for Plane<'_> {
 }
 
 impl Session<'_> {
-    pub(crate) fn handoff(&mut self, ending: Ending) {
+    pub(crate) fn handoff(&mut self, ending: Ending, state: &mut State) {
         if !eligible(self.phase, self.first_presented, self.modeset) {
             return;
         }
         // Only the greeter's presented final frame may carry over; its timeout
-        // exit, a GPU or client scanout, or a released buffer hand off black.
+        // exit, a client direct scanout, or a released/unreadable frame hand off black.
         let copy = copies(ending, copy_enabled());
         if copy {
             stilra_sys::opt_active!("login-handoff-copy");
@@ -78,9 +171,33 @@ impl Session<'_> {
             buffers,
             fb,
             vrr,
+            shown_gpu,
+            scanned_out,
             ..
         } = self;
-        let source = buffers.iter_mut().filter(|_| copy).find_map(Buffer::shown);
+        let gpu_source;
+        let source = if copy {
+            let dumb = buffers.iter_mut().find_map(Buffer::shown);
+            if dumb.is_some() {
+                dumb
+            } else if gpu_eligible(
+                *shown_gpu,
+                *scanned_out,
+                state.veil_active(),
+                !state.capture.indicator.strips.is_empty(),
+            ) {
+                gpu_source = state
+                    .render
+                    .gpu
+                    .as_mut()
+                    .and_then(|gpu| read_gpu_frame(plan, gpu));
+                gpu_source.as_ref().map(GpuFrame::image)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let result = transfer(
             || crate::keeper::prepare(plan),
             || {
