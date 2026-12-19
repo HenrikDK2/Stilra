@@ -327,6 +327,6 @@ fn stream_composed_ns(composed_ns: u64, is_window: bool) -> u64 {
     }
 }
 
-fn stream_covered(is_output: bool, covered: &[wm_core::layout::Rect]) -> &[wm_core::layout::Rect] {
+fn stream_covered<T>(is_output: bool, covered: &[T]) -> &[T] {
     if is_output { covered } else { &[] }
 }
