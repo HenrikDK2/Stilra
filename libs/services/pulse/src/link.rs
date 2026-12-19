@@ -162,14 +162,16 @@ impl Link {
 mod tests {
     use super::Link;
     use std::{
-        os::{fd::AsRawFd, unix::net::UnixListener},
+        os::{fd::AsRawFd, unix::fs::PermissionsExt},
         sync::{
             Arc,
             atomic::{AtomicUsize, Ordering},
         },
         thread,
-        time::{SystemTime, UNIX_EPOCH},
+        time::{Duration, SystemTime, UNIX_EPOCH},
     };
+    use stilra_os::private_socket;
+    use stilra_sys::event::Timer;
 
     #[test]
     fn failed_handshake_does_not_busy_loop_reconnecting() {
@@ -180,21 +182,32 @@ mod tests {
         let dir =
             std::env::temp_dir().join(format!("stilra-pulse-link-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
         let socket_path = dir.join("native");
-        let listener = UnixListener::bind(&socket_path).unwrap();
-        listener.set_nonblocking(true).unwrap();
+        let listener = private_socket::bind_stream(&socket_path).unwrap();
 
         let accepts = Arc::new(AtomicUsize::new(0));
         let accepts_server = accepts.clone();
+        let (reject_tx, reject_rx) = std::sync::mpsc::channel::<()>();
         let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
         let server = thread::spawn(move || {
+            let mut held = Vec::new();
+            let mut rejecting = false;
             while stop_rx.try_recv().is_err() {
+                if !rejecting && reject_rx.try_recv().is_ok() {
+                    rejecting = true;
+                    held.clear();
+                }
                 if let Ok((stream, _)) = listener.accept() {
                     accepts_server.fetch_add(1, Ordering::SeqCst);
-                    // Reject immediately by closing before AUTH succeeds.
-                    drop(stream);
+                    if rejecting {
+                        // Reject immediately by closing before AUTH succeeds.
+                        drop(stream);
+                    } else {
+                        held.push(stream);
+                    }
                 } else {
-                    thread::sleep(std::time::Duration::from_millis(1));
+                    Timer::sleep(Duration::from_millis(1)).unwrap();
                 }
             }
         });
@@ -203,27 +216,28 @@ mod tests {
         assert!(link.client.is_some(), "initial connect should succeed");
         let client_fd = link.client.as_ref().unwrap().fd().as_raw_fd();
 
-        // Wait until the server has accepted and closed the connection.
+        // Wait until the server has accepted, then close the connection before AUTH succeeds.
         for _ in 0..500 {
             if accepts.load(Ordering::SeqCst) >= 1 {
                 break;
             }
-            thread::sleep(std::time::Duration::from_millis(1));
+            Timer::sleep(Duration::from_millis(1)).unwrap();
         }
         assert_eq!(accepts.load(Ordering::SeqCst), 1);
+        let _ = reject_tx.send(());
 
         // Dispatching the closed uninitialized client must drop it and NOT reconnect.
         for _ in 0..50 {
             if link.dispatch(client_fd) {
                 break;
             }
-            thread::sleep(std::time::Duration::from_millis(1));
+            Timer::sleep(Duration::from_millis(1)).unwrap();
         }
         assert!(
             link.client.is_none(),
             "uninitialized client disconnect must wait for watch instead of reconnecting"
         );
-        thread::sleep(std::time::Duration::from_millis(10));
+        Timer::sleep(Duration::from_millis(10)).unwrap();
         assert_eq!(
             accepts.load(Ordering::SeqCst),
             1,

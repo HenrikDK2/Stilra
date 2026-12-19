@@ -59,7 +59,7 @@ pub struct DmabufDraw<'a> {
 
 struct Entry {
     id: u32,
-    texture: DmabufTexture,
+    acquired: usize,
     set: Handle,
     signal_gain: f32,
     crop: [i32; 4],
@@ -90,7 +90,7 @@ struct Acquired {
 #[derive(Default)]
 pub(super) struct DmabufFrame {
     sync: Option<Sync>,
-    /// Surface id, texture and the descriptor set its quads bind.
+    /// Surface id, acquired texture index and the descriptor set its quads bind.
     entries: Vec<Entry>,
     /// Unique dma-buf textures acquired from the foreign queue family this frame.
     acquired: Vec<Acquired>,
@@ -129,7 +129,7 @@ impl DmabufFrame {
             .iter()
             .find(|entry| entry.id == id)
             .map(|entry| {
-                let texture = &entry.texture.0;
+                let texture = &self.acquired[entry.acquired].texture.0;
                 Binding {
                     set: entry.set,
                     ycbcr: texture.ycbcr(),
@@ -320,10 +320,11 @@ impl Uploads<'_> {
                 .wait_for_writes(&graphics, texture, draw.writes, id)?;
         }
 
-        if let Some(index) = existing {
+        let acquired = if let Some(index) = existing {
             if is_implicit {
                 canvas.dmabufs.acquired[index].waited_implicit = true;
             }
+            index
         } else {
             let image = &texture.0.image;
             let barrier = ImageMemoryBarrier {
@@ -349,15 +350,17 @@ impl Uploads<'_> {
                 )
             };
 
+            let index = canvas.dmabufs.acquired.len();
             canvas.dmabufs.acquired.push(Acquired {
                 texture: texture.clone(),
                 waited_implicit: is_implicit,
             });
-        }
+            index
+        };
 
         let entry = Entry {
             id,
-            texture: texture.clone(),
+            acquired,
             set: texture.0.set(draw.alpha),
             signal_gain: draw.signal_gain,
             crop: draw.crop.unwrap_or_default(),

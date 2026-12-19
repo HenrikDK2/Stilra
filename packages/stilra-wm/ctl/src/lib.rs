@@ -10,7 +10,7 @@ use std::{
     io::{self, Write},
     os::{fd::AsFd, unix::net::UnixListener},
     path::PathBuf,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use stilra_os::private_socket;
@@ -53,10 +53,11 @@ impl Endpoint {
     /// Answers waiting clients within a bounded per-turn budget; `handle` gets the request line.
     /// Transient accept/peer setup errors are logged so one bad client never kills the compositor.
     pub fn serve(&self, mut handle: impl FnMut(&str) -> Result<String, String>) -> io::Result<()> {
-        let started = Instant::now();
+        let started = stilra_sys::time::instant();
 
         for _ in 0..MAX_PEERS_PER_TURN {
-            let Some(remaining) = TURN_BUDGET.checked_sub(started.elapsed()) else {
+            let elapsed = stilra_sys::time::instant().saturating_duration_since(started);
+            let Some(remaining) = TURN_BUDGET.checked_sub(elapsed) else {
                 break;
             };
             if remaining.is_zero() {
@@ -150,9 +151,9 @@ mod tests {
             .collect();
         drop(UnixStream::connect(&sock).unwrap());
 
-        let started = Instant::now();
+        let started = stilra_sys::time::instant();
         endpoint.serve(|line| Ok(line.to_owned())).unwrap();
-        let elapsed = started.elapsed();
+        let elapsed = stilra_sys::time::instant().saturating_duration_since(started);
 
         // Must stop after the single turn budget (~250ms), not N * 250ms (750ms+).
         assert!(

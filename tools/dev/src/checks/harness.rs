@@ -29,7 +29,7 @@ fn collect_markdown(dir: &Path, out: &mut Vec<PathBuf>) {
         return;
     };
     let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
-    paths.sort();
+    paths.sort_unstable();
 
     for path in paths {
         if path.is_dir() {

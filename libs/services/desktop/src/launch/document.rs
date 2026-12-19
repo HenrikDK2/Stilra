@@ -65,7 +65,7 @@ impl Launch {
 fn default_handler(path: &Path) -> Option<Launch> {
     XDG_CACHE.with(|cell| {
         let mut cache = cell.borrow_mut();
-        let now = Instant::now();
+        let now = stilra_sys::time::instant();
         let refresh = cache
             .as_ref()
             .is_none_or(|(at, _, _)| now.duration_since(*at) >= XDG_CACHE_TTL);

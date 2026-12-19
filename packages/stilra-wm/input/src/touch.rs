@@ -1,20 +1,19 @@
 //! Wayland touch sequences. Each contact keeps its down surface until up.
 
+use std::collections::HashMap;
 use wayland_server::{
     Resource,
     protocol::{wl_surface::WlSurface, wl_touch::WlTouch},
 };
 
 struct Contact {
-    device: usize,
-    slot: u32,
     id: i32,
     surface: WlSurface,
 }
 
 pub struct Touch {
     object: WlTouch,
-    contacts: Vec<Contact>,
+    contacts: HashMap<(usize, u32), Contact>,
     next_id: i32,
     pending: bool,
 }
@@ -23,7 +22,7 @@ impl Touch {
     pub fn new(object: WlTouch) -> Self {
         Self {
             object,
-            contacts: Vec::new(),
+            contacts: HashMap::new(),
             next_id: 0,
             pending: false,
         }
@@ -63,12 +62,10 @@ pub fn down(
     surface: &WlSurface,
     (x, y): (f64, f64),
 ) {
-    if touches.iter().any(|touch| {
-        touch
-            .contacts
-            .iter()
-            .any(|c| c.device == device && c.slot == slot)
-    }) {
+    if touches
+        .iter()
+        .any(|touch| touch.contacts.contains_key(&(device, slot)))
+    {
         return;
     }
 
@@ -80,12 +77,13 @@ pub fn down(
         let id = touch.next_id;
         touch.next_id = id.wrapping_add(1);
         touch.object.down(serial, time, surface, id, x, y);
-        touch.contacts.push(Contact {
-            device,
-            slot,
-            id,
-            surface: surface.clone(),
-        });
+        touch.contacts.insert(
+            (device, slot),
+            Contact {
+                id,
+                surface: surface.clone(),
+            },
+        );
         touch.pending = true;
     }
 }
@@ -99,13 +97,7 @@ pub fn motion(
     locate: impl Fn(&WlSurface) -> Option<(f64, f64)>,
 ) {
     for touch in touches {
-        // perf-ok: small bounded `contacts`; linear scan beats building an index
-        let Some(contact) = touch
-            // perf-ok: small bounded `contacts`; linear scan beats building an index
-            .contacts
-            .iter()
-            .find(|c| c.device == device && c.slot == slot)
-        else {
+        let Some(contact) = touch.contacts.get(&(device, slot)) else {
             continue;
         };
         let Some((x, y)) = locate(&contact.surface) else {
@@ -120,14 +112,7 @@ pub fn motion(
 
 pub fn up(touches: &mut [Touch], (device, slot): (usize, u32), serial: u32, time: u32) {
     for touch in touches {
-        // perf-ok: small bounded `contacts`; linear scan beats building an index
-        if let Some(index) = touch
-            // perf-ok: small bounded `contacts`; linear scan beats building an index
-            .contacts
-            .iter()
-            .position(|c| c.device == device && c.slot == slot)
-        {
-            let contact = touch.contacts.swap_remove(index);
+        if let Some(contact) = touch.contacts.remove(&(device, slot)) {
             touch.object.up(serial, time, contact.id);
             touch.pending = true;
         }
@@ -136,8 +121,7 @@ pub fn up(touches: &mut [Touch], (device, slot): (usize, u32), serial: u32, time
 
 pub fn cancel_device(touches: &mut [Touch], device: usize) {
     for touch in touches {
-        // perf-ok: small fixed list (active touch points)
-        if touch.contacts.iter().any(|c| c.device == device) {
+        if touch.contacts.keys().any(|&(d, _)| d == device) {
             touch.cancel();
         }
     }
@@ -152,7 +136,7 @@ pub fn cancel_all(touches: &mut [Touch]) {
 /// Cancels sequences whose surface died and drops destroyed `wl_touch` objects.
 pub fn cleanup(touches: &mut Vec<Touch>) {
     touches.retain_mut(|touch| {
-        if touch.contacts.iter().any(|c| !c.surface.is_alive()) {
+        if touch.contacts.values().any(|c| !c.surface.is_alive()) {
             touch.cancel();
         }
 

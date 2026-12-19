@@ -137,9 +137,13 @@ impl Planner {
     /// Plans the layers of [`Self::begin`] with the pointer `cursor` of image `generation`
     /// on an output of `bounds`. Returns the plan when it differs from the last one.
     pub fn finish(&mut self, bounds: Rect, cursor: Cursor, generation: u64) -> Option<Plan> {
-        self.model
-            .rejected_surfaces
-            .retain(|&(_, id, _)| self.layers.iter().any(|layer| layer.id == id));
+        if !self.model.rejected_surfaces.is_empty() {
+            let active: std::collections::HashSet<u32> =
+                self.layers.iter().map(|layer| layer.id).collect();
+            self.model
+                .rejected_surfaces
+                .retain(|&(_, id, _)| active.contains(&id));
+        }
 
         let next = plan(
             &self.model,

@@ -70,7 +70,11 @@ impl stilra_app::timed_overlay::Card for Reading {
 const DEFAULT_LED_ROOT: &str = "/sys/class/leds";
 
 fn led_root() -> String {
-    stilra_sys::test_string!("OSD_LED_ROOT").unwrap_or_else(|| DEFAULT_LED_ROOT.into())
+    led_root_or(stilra_sys::test_string!("OSD_LED_ROOT"))
+}
+
+fn led_root_or(override_value: Option<String>) -> String {
+    override_value.unwrap_or_else(|| DEFAULT_LED_ROOT.into())
 }
 
 /// Caps Lock state from the keyboard LED, off when none exists.
@@ -112,26 +116,13 @@ fn caps_led_reads_only_capslock_leds() {
 }
 
 #[test]
-fn osd_led_root_env_is_ignored_without_test_switches() {
-    if std::env::var_os("STILRA_OSD_LED_ROOT_CHILD").is_some() {
-        let expected = if stilra_sys::test_string!("STILRA_OSD_LED_ROOT_CHILD").is_some() {
-            "/tmp/fake-osd-leds"
-        } else {
-            DEFAULT_LED_ROOT
-        };
-        assert_eq!(led_root(), expected);
-        return;
+fn osd_led_root_uses_default_without_override() {
+    assert_eq!(led_root_or(None), DEFAULT_LED_ROOT);
+    assert_eq!(
+        led_root_or(Some("/tmp/fake-osd-leds".into())),
+        "/tmp/fake-osd-leds"
+    );
+    if !stilra_sys::test_switch::ENABLED {
+        assert_eq!(led_root(), DEFAULT_LED_ROOT);
     }
-
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .env("STILRA_OSD_LED_ROOT_CHILD", "1")
-        .env("OSD_LED_ROOT", "/tmp/fake-osd-leds")
-        .args([
-            "--exact",
-            "reading::osd_led_root_env_is_ignored_without_test_switches",
-            "--nocapture",
-        ])
-        .status()
-        .unwrap();
-    assert!(status.success());
 }

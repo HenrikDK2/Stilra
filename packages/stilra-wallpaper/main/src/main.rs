@@ -131,7 +131,8 @@ impl State {
                         settings.path.is_none() || settings.mode == stilra_image::Mode::Solid
                     });
 
-                if (screen.next.is_some() || solid_ready) && paint_due {
+                if (screen.next.is_some() && paint_due) || (solid_ready && screen.current.is_none())
+                {
                     screen.paint(&mut view, queue, now, self.measure, self.solids.as_ref())?;
                 }
 

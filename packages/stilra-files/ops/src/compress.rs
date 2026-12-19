@@ -126,13 +126,6 @@ impl Levels {
 mod probe;
 pub use probe::{free_name_among, measure_sources};
 
-/// The name `publish` picks: `name.ext`, else the first free `name (N).ext`.
-pub fn free_name(parent: &Path, name: &str, format: ArchiveFormat) -> String {
-    free_name_among(name, format, |candidate| {
-        parent.join(candidate).symlink_metadata().is_ok()
-    })
-}
-
 pub fn valid_name(name: &OsStr) -> bool {
     is_single_component(name) && !name.as_bytes().contains(&0)
 }

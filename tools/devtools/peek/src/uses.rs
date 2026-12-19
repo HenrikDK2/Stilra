@@ -45,7 +45,7 @@ fn hits(path: &str, text: &str, query: &Query) -> Option<Hits> {
     if lines.is_empty() {
         return None;
     }
-    let defined: Vec<usize> = items_of(text, &tokens)
+    let defined: std::collections::HashSet<usize> = items_of(text, &tokens)
         .iter()
         .filter(|i: &&Item| i.name == query.name && i.kind != "impl")
         .filter(|i| query.parent.is_none_or(|p| i.parent == p))

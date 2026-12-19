@@ -311,12 +311,12 @@ impl State {
     pub(crate) fn forget_dead_consents(&mut self) {
         self.policy.forget_dead_lists();
 
+        let live_sessions: std::collections::HashSet<u32> =
+            self.capture.sessions.iter().map(|s| s.id).collect();
         let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.policy.pending)
             .into_iter()
             .map(|mut pending| {
-                pending
-                    .sessions
-                    .retain(|id| self.capture.sessions.iter().any(|s| s.id == *id));
+                pending.sessions.retain(|id| live_sessions.contains(id));
                 pending.lists.retain(List::is_alive);
                 pending
             })

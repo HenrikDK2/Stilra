@@ -106,10 +106,10 @@ impl State {
     /// the surface itself when its object is also gone.
     fn remove_gone_surfaces(&mut self) -> bool {
         let mut changed = false;
-        let mut gone_ids = Vec::new();
+        let mut gone_ids = std::collections::HashSet::new();
         self.surfaces.retain_mut(|s| {
             if s.gone() {
-                gone_ids.push(s.id);
+                gone_ids.insert(s.id);
                 let alive = s.obj.is_alive();
 
                 if !alive
