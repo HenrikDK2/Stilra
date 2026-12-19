@@ -56,8 +56,10 @@ fn size_fades_interpolates_expires_and_scales_with_o1_lookup() {
         );
     }
 
-    let mut list = List::default();
-    list.entries = entries;
+    let mut list = List {
+        entries,
+        ..Default::default()
+    };
     let base = Rgba {
         red: 200,
         green: 200,

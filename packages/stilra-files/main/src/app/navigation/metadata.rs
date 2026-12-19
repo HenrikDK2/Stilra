@@ -192,37 +192,35 @@ impl App {
                 }
             }
 
-            match data {
-                Some(data) => {
-                    if let Some(id) = id.or_else(|| entries.push(&name, data.kind)) {
-                        if change && data.kind.is_directory() {
-                            self.navigation.folder_sizes.rewind();
-                        }
-
-                        reorder |= entries.kind(id) != Some(data.kind);
-                        entries.set_kind(id, data.kind);
-                        let blank = entries.size(id).is_none();
-                        entries.set_metadata(id, data.size, data.modified);
-
-                        if let Some(&index) = visible_rows.get(&id) {
-                            if blank
-                                && entries.size(id).is_some()
-                                && let Some(now) = fade_from
-                            {
-                                self.list.size_fades.insert(id, now);
-                            }
-
-                            let row = self.layout.list.cell(index, self.list.scroll);
-                            self.damage.add(row.intersection(self.layout.list.area()));
-                        }
-                    }
+            let Some(data) = data else {
+                if change && let Some(id) = id {
+                    entries.remove(id);
                 }
-                None if change => {
-                    if let Some(id) = id {
-                        entries.remove(id);
-                    }
+                continue;
+            };
+            let Some(id) = id.or_else(|| entries.push(&name, data.kind)) else {
+                continue;
+            };
+
+            if change && data.kind.is_directory() {
+                self.navigation.folder_sizes.rewind();
+            }
+
+            reorder |= entries.kind(id) != Some(data.kind);
+            entries.set_kind(id, data.kind);
+            let blank = entries.size(id).is_none();
+            entries.set_metadata(id, data.size, data.modified);
+
+            if let Some(&index) = visible_rows.get(&id) {
+                if blank
+                    && entries.size(id).is_some()
+                    && let Some(now) = fade_from
+                {
+                    self.list.size_fades.insert(id, now);
                 }
-                None => {}
+
+                let row = self.layout.list.cell(index, self.list.scroll);
+                self.damage.add(row.intersection(self.layout.list.area()));
             }
         }
 
