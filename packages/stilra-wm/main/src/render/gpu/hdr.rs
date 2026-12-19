@@ -19,7 +19,7 @@ use std::io::Result;
 use std::os::fd::OwnedFd;
 use stilra_color::Transform;
 use stilra_sys_vulkan::shaders::Color;
-use stilra_sys_vulkan::vk::{Area, Format, Paint, Shown, Uploads};
+use stilra_sys_vulkan::vk::{Format, Paint, Shown, Uploads};
 use wm_core::layout::Rect;
 
 /// Bit of a native-image texture id; below the closing-snapshot bit.
@@ -117,18 +117,23 @@ impl NativeImages {
     }
 }
 
-/// Whether texture `id` is a native image of a surface still painting in output space.
+/// Whether texture `id` is a native image of a shown surface painting in output space.
 pub(super) fn native_shown(state: &State, id: u32) -> bool {
-    id & NATIVE_TEXTURE != 0
-        && state.surfaces.iter().any(|surface| {
-            native_texture(surface.id) == id
-                && surface.mapped
-                && surface
-                    .hdr
-                    .as_deref()
-                    .and_then(Image::output_path)
-                    .is_some()
-        })
+    if id & NATIVE_TEXTURE == 0 {
+        return false;
+    }
+
+    let overview = state.render.anim.overview.visible();
+    state.surfaces.iter().any(|surface| {
+        native_texture(surface.id) == id
+            && surface.mapped
+            && (surface.rect.is_some() || surface.visual.is_some() || overview || surface.captured)
+            && surface
+                .hdr
+                .as_deref()
+                .and_then(Image::output_path)
+                .is_some()
+    })
 }
 
 pub(super) fn native_texture(id: u32) -> u32 {
@@ -151,66 +156,6 @@ pub(super) fn shader(transform: &Transform, opaque: bool) -> Color {
     }
 }
 
-/// Damage on SDR outputs beside an HDR output, which SDR tuning shades.
-fn sdr_damage(state: &State) -> Vec<Area> {
-    let heads = state.outputs.iter().filter(|output| !output.hdr);
-    let areas: Vec<Rect> = heads.map(|output| output.canvas).collect();
-
-    state
-        .dirty
-        .iter()
-        .flat_map(|damage| areas.iter().map(move |area| damage.clip(*area)))
-        .map(|damage| damage.clip(state.bounds()))
-        .filter(|damage| visible(*damage))
-        .map(area)
-        .collect()
-}
-
-/// The veil over SDR outputs' `damage` after the capture copy, as black fills.
-fn sdr_shade(state: &State, damage: &[Area]) -> Vec<(Area, [f32; 4])> {
-    if !super::display::veil_after_capture(state) {
-        return Vec::new();
-    }
-
-    let rects = damage
-        .iter()
-        .map(|a| Rect::new(a.x, a.y, a.width as i32, a.height as i32));
-
-    rects
-        .flat_map(move |rect| state.veil_areas(rect))
-        .map(|(rect, alpha)| (area(rect), [0., 0., 0., f32::from(alpha) / 255.]))
-        .collect()
-}
-
-/// Where the frame is PQ: every HDR output when outputs mix, else the whole canvas.
-pub(super) fn pq_areas(state: &State) -> Vec<Rect> {
-    if !state.mixed_hdr() {
-        return vec![state.bounds()];
-    }
-
-    let heads = state.outputs.iter().filter(|output| output.hdr);
-
-    heads.map(|output| output.canvas).collect()
-}
-
-fn pq_damage(state: &State, bounds: Rect) -> Vec<Rect> {
-    let single = [state.bounds()];
-    let mixed;
-    let areas: &[Rect] = if !state.mixed_hdr() {
-        &single
-    } else {
-        mixed = pq_areas(state);
-        &mixed
-    };
-    state
-        .dirty
-        .iter()
-        .flat_map(|damage| areas.iter().map(move |area| damage.clip(*area)))
-        .map(|damage| damage.clip(bounds))
-        .filter(|damage| visible(*damage))
-        .collect()
-}
-
 /// Submits the painted SDR frame; on an HDR output first converts every
 /// damaged rect into output light and PQ codes. With mixed outputs only HDR
 /// outputs convert: SDR outputs keep the SDR frame, the CPU path's per-output split.
@@ -220,120 +165,105 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         return paint.submit_with_overlay(&shade, super::scene::indicator(state, false));
     };
 
-    let frame = shader(&output.frame_transform(), true);
-    let scene = super::effects::scene(state);
-    let pq = pq_damage(state, scene.bounds);
+    super::hdr_direct::with_scratch(|scratch| {
+        let frame = shader(&output.frame_transform(), true);
+        let scene = super::effects::scene(state);
+        scratch.prepare(state, &scene, output);
 
-    // Display-only codes, after captures copied the frame: a veil a capture must not
-    // show, then the pointer over the frame's SDR codes.
-    let mut shown = Vec::new();
-    let veiled = super::display::veil_after_capture(state);
-    let mut pointer_veil = 0;
+        // Display-only codes, after captures copied the frame: a veil a capture must not
+        // show, then the pointer over the frame's SDR codes.
+        scratch.shown.clear();
+        let veiled = super::display::veil_after_capture(state);
+        let mut pointer_veil = 0;
 
-    if veiled {
-        for &damage in &pq {
-            for (clip, alpha) in state.veil_areas(damage) {
-                shown.push(Shown::Veil {
-                    clip: area(clip),
-                    alpha,
-                });
+        if veiled {
+            for &damage in &scratch.pq {
+                for (clip, alpha) in state.veil_areas(damage) {
+                    scratch.shown.push(Shown::Veil {
+                        clip: area(clip),
+                        alpha,
+                    });
+                }
+            }
+
+            let pointer = state
+                .cursor
+                .pass
+                .map(|at| sprite_rect(at, state.cursor.image()));
+            let veil = pointer.and_then(|rect| state.veil_areas(rect.clip(state.bounds())).next());
+            pointer_veil = veil.map_or(0, |(_, alpha)| alpha);
+        }
+
+        super::cursor::shown(state, &scratch.pq, pointer_veil, &mut scratch.shown);
+
+        let icc = output.icc_grid().map(|_| {
+            let mut params = frame;
+            params.dst[1] = output.icc_peak();
+            params
+        });
+
+        // Opaque sources only: write PQ codes directly, without the light image.
+        // opt-switch: owner=lead since=2026-12-16
+        let direct = stilra_sys::opt!("hdr-direct-encode")
+            && super::hdr_direct::encodes_directly(
+                &scratch.layers,
+                &scratch.pq,
+                &scratch.shown,
+                icc.is_some(),
+            );
+        let mut light = if direct {
+            paint.light_encoded()?
+        } else {
+            paint.light()?
+        };
+
+        for &damage in &scratch.pq {
+            // An opaque image over all of `damage` replaces the frame there.
+            if !super::hdr_direct::covered(&scratch.layers, damage) {
+                light.frame(area(damage), &frame)?;
+                record_pass(1, damage, &frame);
+            }
+
+            // Bottom to top, so translucent images blend over lower ones once.
+            for layer in &scratch.layers {
+                let clip = layer.content.clip(damage);
+                if !visible(clip) {
+                    continue;
+                }
+                let texture = native_texture(layer.id);
+                light.texture(texture, area(layer.buffer), area(clip), &layer.transform)?;
+                record_pass(2, clip, &layer.transform);
             }
         }
 
-        let pointer = state
-            .cursor
-            .pass
-            .map(|at| sprite_rect(at, state.cursor.image()));
-        let veil = pointer.and_then(|rect| state.veil_areas(rect.clip(state.bounds())).next());
-        pointer_veil = veil.map_or(0, |(_, alpha)| alpha);
-    }
+        // SDR outputs beside HDR ones: tuning, then the veil a capture must not show.
+        scratch.prepare_sdr(state);
+        let tuning = state.render.sdr_output.as_ref().map(|tuned| {
+            (
+                super::color::LUT,
+                shader(&tuned.transform, true),
+                scratch.sdr_damage.as_slice(),
+            )
+        });
 
-    super::cursor::shown(state, &pq, pointer_veil, &mut shown);
-
-    let icc = output.icc_grid().map(|_| {
-        let mut params = frame;
-        params.dst[1] = output.icc_peak();
-        params
-    });
-
-    // Opaque sources only: write PQ codes directly, without the light image.
-    // opt-switch: owner=lead since=2026-12-16
-    let direct = stilra_sys::opt!("hdr-direct-encode")
-        && super::hdr_direct::encodes_directly(&scene, state, &pq, &shown, icc.is_some());
-    let mut light = if direct {
-        paint.light_encoded()?
-    } else {
-        paint.light()?
-    };
-
-    for &damage in &pq {
-        // An opaque image over all of `damage` replaces the frame there.
-        if !super::hdr_direct::covered(&scene, state, damage) {
-            light.frame(area(damage), &frame)?;
-            record_pass(1, damage, &frame);
+        if tuning.is_some() || !scratch.sdr_shade.is_empty() {
+            light.tune(tuning, &scratch.sdr_shade)?;
         }
 
-        // Bottom to top, so translucent images blend over lower ones once.
-        for surface in scene.ordered() {
-            if state.overlay_shows(surface.id) {
-                continue;
+        let result = light.submit(
+            scratch.pq.iter().copied().map(area),
+            icc.as_ref().map(|params| (super::color::LUT, params)),
+            (&frame, &scratch.shown),
+            super::scene::indicator(state, true),
+        );
+        // Encoded light has no ENCODE pass.
+        if result.is_ok() && !direct && stilra_trace::profile::enabled() {
+            for &damage in &scratch.pq {
+                record_pass(if icc.is_some() { 4 } else { 3 }, damage, &frame);
             }
-
-            let Some(image) = surface.hdr.as_deref() else {
-                continue;
-            };
-
-            let Some(path) = image.output_path().filter(|_| surface.rect.is_some()) else {
-                continue;
-            };
-
-            let buffer = surface.buffer_rect();
-            let clip = buffer.clip(surface.content()).clip(damage);
-
-            if !visible(clip) {
-                continue;
-            }
-
-            let (_, _, source) = image.native();
-            // "direct" and "copy" images are opaque; "over" blends by coverage.
-            let transform = output.surface_transform(source, path == "copy");
-            let transform = shader(&transform, path != "over");
-            let texture = native_texture(surface.id);
-            light.texture(texture, area(buffer), area(clip), &transform)?;
-            record_pass(2, clip, &transform);
         }
-    }
-
-    // SDR outputs beside HDR ones: tuning, then the veil a capture must not show.
-    let sdr = if state.mixed_hdr() {
-        sdr_damage(state)
-    } else {
-        Vec::new()
-    };
-    let shade = sdr_shade(state, &sdr);
-    let tuning = state
-        .render
-        .sdr_output
-        .as_ref()
-        .map(|tuned| (super::color::LUT, shader(&tuned.transform, true), sdr));
-
-    if tuning.is_some() || !shade.is_empty() {
-        light.tune(tuning, shade)?;
-    }
-
-    let result = light.submit(
-        pq.iter().copied().map(area),
-        icc.as_ref().map(|params| (super::color::LUT, params)),
-        (&frame, &shown),
-        super::scene::indicator(state, true),
-    );
-    // Encoded light has no ENCODE pass.
-    if result.is_ok() && !direct && stilra_trace::profile::enabled() {
-        for damage in pq {
-            record_pass(if icc.is_some() { 4 } else { 3 }, damage, &frame);
-        }
-    }
-    result
+        result
+    })
 }
 
 fn record_pass(pass: u64, damage: Rect, color: &Color) {

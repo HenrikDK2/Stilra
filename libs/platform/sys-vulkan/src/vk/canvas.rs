@@ -20,6 +20,7 @@ use std::io::{Error, Result};
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 
+mod bind;
 mod fill;
 mod resize;
 mod retention;
@@ -89,7 +90,7 @@ pub struct Canvas {
     /// The scene pass painted the scene image, which the light pass samples (sdr.rs).
     pub(super) scene_light: bool,
     /// SDR tuning the light pass runs after its code pass.
-    pub(super) tune: Option<super::sdr::Tune>,
+    pub(super) tune: super::sdr::Tune,
     /// Displayed-frame mirror for CPU scanout buffers, and SDR display sprites.
     pub(super) mirror: super::mirror::Mirror,
     /// Ten-bit PQ copies of sampled surfaces for host readers (`Uploads::read_pq`).
@@ -137,7 +138,7 @@ impl Canvas {
             capture_codes_area: None,
             capture_patches: Vec::new(),
             scene_light: false,
-            tune: None,
+            tune: Default::default(),
             mirror: Default::default(),
             pq_reads: Default::default(),
             pending_layout: None,
@@ -169,6 +170,9 @@ impl Canvas {
         self.pq_reads.reap();
         self.commits.complete();
         self.effects.reap_completed();
+        if self.slot.confirmed() {
+            self.evict_idle_hdr();
+        }
 
         // opt-switch: owner=lead since=2026-12-17
         if stilra_sys::opt!("vk-pipeline-prebuild") {
@@ -194,7 +198,7 @@ impl Canvas {
         self.capture_codes_area = None;
         self.capture_patches.clear();
         self.scene_light = false;
-        self.tune = None;
+        self.tune.clear();
 
         for id in self.created.drain(..) {
             self.textures.remove(&id);
@@ -209,6 +213,7 @@ impl Canvas {
         self.uploads.rewind();
         self.commits.stats.end_frame();
         self.effects.rewind();
+        self.evict_idle_hdr();
 
         Ok(Uploads { canvas: self })
     }
@@ -249,12 +254,7 @@ impl Canvas {
         };
 
         let extent = self.target.extent;
-
-        Paint {
-            canvas: self,
-            origin: (0, 0),
-            extent,
-        }
+        Paint::new(self, (0, 0), extent)
     }
 
     /// Records a full memory barrier moving the attachment between layouts.
@@ -296,65 +296,12 @@ pub struct Paint<'a> {
     pub(super) origin: (i32, i32),
     /// Drawable size from `origin`.
     pub(super) extent: Extent2D,
+    pub(super) bound_pipeline: Handle,
+    pub(super) bound_layout: Handle,
+    pub(super) bound_set: Handle,
 }
 
 impl Paint<'_> {
-    /// Sets the viewport to `area` and the scissor to `clip`, both in output
-    /// coordinates. Fails unless `clip` lies inside the drawable extent and
-    /// `area` is nonempty.
-    pub(super) fn set_area(&mut self, area: Area, clip: Area) -> Result<()> {
-        let (origin_x, origin_y) = self.origin;
-        let clip = Area {
-            x: clip.x - origin_x,
-            y: clip.y - origin_y,
-            ..clip
-        };
-
-        let clip_right = u64::from(clip.x as u32) + u64::from(clip.width);
-        let clip_bottom = u64::from(clip.y as u32) + u64::from(clip.height);
-
-        if clip.x < 0
-            || clip.y < 0
-            || clip_right > u64::from(self.extent.width)
-            || clip_bottom > u64::from(self.extent.height)
-            || area.width == 0
-            || area.height == 0
-        {
-            return Err(Error::other("invalid quad bounds"));
-        }
-
-        let target = &self.canvas.target;
-        let viewport = Viewport {
-            x: (area.x - origin_x) as f32,
-            y: (area.y - origin_y) as f32,
-            width: area.width as f32,
-            height: area.height as f32,
-            max_depth: 1.0,
-            ..Default::default()
-        };
-
-        let scissor = Rect2D {
-            offset: Offset2D {
-                x: clip.x,
-                y: clip.y,
-            },
-            extent: Extent2D {
-                width: clip.width,
-                height: clip.height,
-            },
-        };
-
-        let functions = &target.graphics.functions;
-
-        // SAFETY: positive viewport and output-clipped scissor; both states are dynamic.
-        unsafe {
-            (functions.viewport)(self.canvas.slot.command, 0, 1, &viewport);
-            (functions.scissor)(self.canvas.slot.command, 0, 1, &scissor);
-        }
-
-        Ok(())
-    }
-
     pub fn submit(self) -> Result<OwnedFd> {
         let canvas = self.canvas;
 

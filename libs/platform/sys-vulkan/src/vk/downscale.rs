@@ -241,11 +241,7 @@ fn draw(
         );
     }
 
-    let mut paint = Paint {
-        canvas,
-        origin: (0, 0),
-        extent,
-    };
+    let mut paint = Paint::new(canvas, (0, 0), extent);
     let mut drawn = Ok(());
     for &scissor in scissors {
         drawn = drawn.and(paint.set_area(area(spec.physical), scissor));
