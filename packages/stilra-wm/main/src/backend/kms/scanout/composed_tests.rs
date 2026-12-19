@@ -235,8 +235,7 @@ fn hold_error_drops_gpu_target_and_returns_no_gpu_primary() {
     let (scanout, _fbs) = target_history(&mut device);
     state.scanout = Some(scanout);
 
-    let (_client_primary, gpu_primary) =
-        state.recover_hold_error(&mut device, None, |state| state.drop_gpu_targets());
+    let (_client_primary, gpu_primary) = state.recover_hold_error(&mut device, None);
 
     assert!(
         !gpu_primary,

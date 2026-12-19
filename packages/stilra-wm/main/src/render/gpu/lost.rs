@@ -29,20 +29,21 @@ pub fn open_into(
 
 /// Bounds recovery to one retry per compose so a failing lavapipe fallback
 /// returns the error instead of recursing until stack overflow.
-pub(super) fn recover_or_fail<T>(
+pub(super) fn recover_or_fail<C, T>(
+    ctx: &mut C,
     retry: bool,
     cause: Error,
-    recover: impl FnOnce(Error),
-    retry_compose: impl FnOnce() -> Result<T>,
+    recover: impl FnOnce(&mut C, Error),
+    retry_compose: impl FnOnce(&mut C) -> Result<T>,
 ) -> Result<T> {
     if !retry {
         let returned = Error::new(cause.kind(), cause.to_string());
-        recover(cause);
+        recover(ctx, cause);
         return Err(returned);
     }
 
-    recover(cause);
-    retry_compose()
+    recover(ctx, cause);
+    retry_compose(ctx)
 }
 
 impl State {
@@ -103,10 +104,11 @@ impl State {
     ) -> Result<()> {
         self.dirty.add(self.bounds());
         recover_or_fail(
+            self,
             retry,
             cause,
-            |cause| self.gpu_lost(gpu, cause, poll),
-            || self.headless_compose_inner(poll, false),
+            |state, cause| state.gpu_lost(gpu, cause, poll),
+            |state| state.headless_compose_inner(poll, false),
         )
     }
 

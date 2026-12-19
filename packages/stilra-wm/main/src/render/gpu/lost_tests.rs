@@ -4,23 +4,23 @@ use std::io::{Error, ErrorKind};
 
 #[stilra_unit::test]
 fn persistent_fallback_failure_bounds_recovery_to_one_retry() {
-    fn compose(retry: bool, attempts: &mut usize, recoveries: &mut usize) -> std::io::Result<()> {
-        *attempts += 1;
+    fn compose(counts: &mut (usize, usize), retry: bool) -> std::io::Result<()> {
+        counts.0 += 1;
         let cause = Error::new(ErrorKind::OutOfMemory, "lavapipe compose failed");
         recover_or_fail(
+            counts,
             retry,
             cause,
-            |_| *recoveries += 1,
-            || compose(false, attempts, recoveries),
+            |counts, _| counts.1 += 1,
+            |counts| compose(counts, false),
         )
     }
 
-    let mut attempts = 0;
-    let mut recoveries = 0;
-    let err = compose(true, &mut attempts, &mut recoveries).unwrap_err();
+    let mut counts = (0, 0);
+    let err = compose(&mut counts, true).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::OutOfMemory);
-    assert_eq!(attempts, 2, "initial compose + one fallback retry");
-    assert_eq!(recoveries, 2);
+    assert_eq!(counts.0, 2, "initial compose + one fallback retry");
+    assert_eq!(counts.1, 2);
 }
 
 #[stilra_unit::test]

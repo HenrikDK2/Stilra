@@ -87,16 +87,18 @@ impl Clips {
                 .and_then(|property| card.scalar_property(property.id).ok());
         }
 
-        let Some(prop) = &self.prop else {
+        let Some(prop) = self.prop.take() else {
             return Ok(());
         };
 
-        self.attach_with(
+        let result = self.attach_with(
             bounds,
             modeset,
             |bytes| card.create_blob(bytes).ok(),
-            |value| request.set(plane, prop, value),
-        )
+            |value| request.set(plane, &prop, value),
+        );
+        self.prop = Some(prop);
+        result
     }
 
     fn attach_with(
@@ -206,7 +208,7 @@ mod tests {
 
         // Frame 1: arm a damage-clip blob in the reused `self.flip` request.
         clips.begin();
-        clips.record([Rect::new(10, 5, 20, 8)]);
+        clips.record([Rect::new(10, 5, 20, 8)].into_iter());
         clips
             .attach_with(
                 bounds,
@@ -261,7 +263,7 @@ mod tests {
             ..Default::default()
         };
         clips.begin();
-        clips.record([Rect::new(10, 5, 20, 8)]);
+        clips.record([Rect::new(10, 5, 20, 8)].into_iter());
         let err = clips
             .attach_with(
                 bounds,
