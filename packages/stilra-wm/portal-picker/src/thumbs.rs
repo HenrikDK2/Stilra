@@ -20,6 +20,8 @@ use wayland_client::{Connection, Dispatch, QueueHandle};
 pub const MAX_WIDTH: u32 = 320;
 pub const MAX_HEIGHT: u32 = 200;
 const SLOTS: u32 = 2;
+/// Upper bound on one thumbnail memfd mapping (16x raw 320x200x4 = 256 KiB).
+const MAX_SLOT_BYTES: usize = 4 * 1024 * 1024;
 
 /// Thumbnail refresh interval: 3 frames per second.
 pub const INTERVAL_MS: u64 = 333;
@@ -214,7 +216,7 @@ impl Dispatch<WmSharePoolV1, Subject> for State {
                     return;
                 }
 
-                let Ok(pixels) = SlotPixels::map(&fd, offset, stride, size) else {
+                let Ok(pixels) = SlotPixels::map(&fd, offset, stride, size, MAX_SLOT_BYTES) else {
                     return;
                 };
 
