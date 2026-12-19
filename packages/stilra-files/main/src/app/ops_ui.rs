@@ -308,14 +308,14 @@ impl Operations {
         &self,
         brush: &mut Brush,
         layout: Layout,
-        scroll: i32,
+        (scroll, entries): (i32, &files_core::Entries),
         separate_dialog: bool,
         tint: &impl Fn(Target) -> f32,
     ) {
         self.paint_folder_pick(brush, layout, tint);
 
         if let Some(name) = &self.name {
-            name.paint(brush, layout, scroll);
+            name.paint(brush, layout, scroll, name.row(entries));
         }
 
         if let Some(pill) = self.pill(layout)

@@ -32,15 +32,16 @@ impl List {
                 ItemPreview::Icon(IconKind::Executable, false)
             }
             None if kind == Kind::File => {
-                let Some(name) = name.and_then(OsStr::to_str) else {
+                let Some(raw) = name else {
                     return ItemPreview::Icon(IconKind::File, false);
                 };
 
-                if stilra_desktop::is_app_image(Path::new(name)) {
+                if stilra_desktop::is_app_image(Path::new(raw)) {
                     return ItemPreview::Icon(IconKind::Executable, false);
                 }
 
-                match self.types.icon(name) {
+                let name = raw.to_string_lossy();
+                match self.types.icon(&name) {
                     (Some(art), glyph) => ItemPreview::FileIcon(art, glyph),
                     (None, glyph) => ItemPreview::Icon(glyph, false),
                 }

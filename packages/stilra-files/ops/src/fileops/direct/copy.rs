@@ -17,57 +17,12 @@ use super::{checkpoint, cleanup::Copy};
 
 mod policy;
 mod rollback;
+mod validate;
 pub(super) use policy::Policy;
 #[cfg(test)]
 pub(super) use policy::ignore_unsupported;
 pub(super) use rollback::IncompleteRollback;
-
-pub(super) fn same_entry(left: &Metadata, right: &Metadata) -> bool {
-    (left.dev(), left.ino()) == (right.dev(), right.ino())
-}
-
-pub(super) fn validate_target(
-    source: &Path,
-    destination: &Path,
-    metadata: &Metadata,
-    replace: bool,
-) -> io::Result<()> {
-    if metadata.is_dir() {
-        let parent = destination.parent().ok_or(io::ErrorKind::InvalidInput)?;
-
-        if parent.canonicalize()?.starts_with(source.canonicalize()?) {
-            return Err(io::Error::other("Cannot put a folder inside itself"));
-        }
-    }
-
-    if !replace {
-        return Ok(());
-    }
-
-    let existing = match destination.symlink_metadata() {
-        Ok(existing) => existing,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
-    };
-
-    if same_entry(metadata, &existing) {
-        return Err(io::Error::other("Source and destination are the same item"));
-    }
-
-    if existing.is_dir() {
-        let parent = source.parent().ok_or(io::ErrorKind::InvalidInput)?;
-        let name = source.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-        let entry = parent.canonicalize()?.join(name);
-
-        if entry.starts_with(destination.canonicalize()?) {
-            return Err(io::Error::other(
-                "Cannot replace a folder containing the source",
-            ));
-        }
-    }
-
-    Ok(())
-}
+pub(super) use validate::{same_entry, validate_target};
 
 pub(super) fn copy_tree(
     source: &Path,
@@ -185,69 +140,141 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
         destination: &Path,
         replace: bool,
     ) -> io::Result<()> {
-        checkpoint(self.cancel)?;
-        let metadata = source.symlink_metadata()?;
-        let kind = metadata.file_type();
-
-        let output = if kind.is_symlink() {
-            let target = fs::read_link(source)?;
-            self.prepare(destination, replace)?;
-            symlink(target, destination)?;
-            let output = destination.symlink_metadata()?;
-            self.remember(destination, &output);
-            output
-        } else if kind.is_dir() {
-            self.copy_directory(source, original, destination, &metadata, replace)?
-        } else if kind.is_file() {
-            self.copy_file(source, destination, &metadata, replace)?
-        } else {
-            return Err(io::Error::new(io::ErrorKind::Unsupported, "Special file"));
-        };
-
-        if !same_entry(&output, &destination.symlink_metadata()?) {
-            return Err(io::Error::other("Destination changed during copy"));
+        enum Frame {
+            Enter {
+                source: PathBuf,
+                original: PathBuf,
+                destination: PathBuf,
+                replace: bool,
+            },
+            FinishDir {
+                source: PathBuf,
+                original: PathBuf,
+                destination: PathBuf,
+                metadata: Metadata,
+                created: Metadata,
+            },
         }
 
-        self.copies
-            .push(Copy::new(original, &metadata, destination, &output));
+        let mut stack = vec![Frame::Enter {
+            source: source.to_path_buf(),
+            original: original.to_path_buf(),
+            destination: destination.to_path_buf(),
+            replace,
+        }];
+
+        while let Some(frame) = stack.pop() {
+            checkpoint(self.cancel)?;
+            match frame {
+                Frame::Enter {
+                    source,
+                    original,
+                    destination,
+                    replace,
+                } => {
+                    let metadata = source.symlink_metadata()?;
+                    let kind = metadata.file_type();
+
+                    if kind.is_dir() {
+                        let (created, children) =
+                            self.enter_directory(&source, &destination, &metadata, replace)?;
+                        stack.push(Frame::FinishDir {
+                            source: source.clone(),
+                            original: original.clone(),
+                            destination: destination.clone(),
+                            metadata,
+                            created,
+                        });
+                        for name in children.into_iter().rev() {
+                            stack.push(Frame::Enter {
+                                source: source.join(&name),
+                                original: original.join(&name),
+                                destination: destination.join(&name),
+                                replace: false,
+                            });
+                        }
+                        continue;
+                    }
+
+                    let output = if kind.is_symlink() {
+                        let target = fs::read_link(&source)?;
+                        self.prepare(&destination, replace)?;
+                        symlink(target, &destination)?;
+                        let output = destination.symlink_metadata()?;
+                        self.remember(&destination, &output);
+                        output
+                    } else if kind.is_file() {
+                        self.copy_file(&source, &destination, &metadata, replace)?
+                    } else {
+                        return Err(io::Error::new(io::ErrorKind::Unsupported, "Special file"));
+                    };
+
+                    if !same_entry(&output, &destination.symlink_metadata()?) {
+                        return Err(io::Error::other("Destination changed during copy"));
+                    }
+
+                    self.copies
+                        .push(Copy::new(&original, &metadata, &destination, &output));
+                }
+                Frame::FinishDir {
+                    source,
+                    original,
+                    destination,
+                    metadata,
+                    created,
+                } => {
+                    let output =
+                        self.finish_directory(&source, &destination, &metadata, &created)?;
+                    if !same_entry(&output, &destination.symlink_metadata()?) {
+                        return Err(io::Error::other("Destination changed during copy"));
+                    }
+                    self.copies
+                        .push(Copy::new(&original, &metadata, &destination, &output));
+                }
+            }
+        }
 
         Ok(())
     }
 
-    fn copy_directory(
+    fn enter_directory(
         &mut self,
         source: &Path,
-        original: &Path,
         destination: &Path,
         metadata: &Metadata,
         replace: bool,
+    ) -> io::Result<(Metadata, Vec<std::ffi::OsString>)> {
+        let input = stilra_sys::fs::open_directory(source)?;
+        if !same_entry(metadata, &input.metadata()?) {
+            return Err(io::Error::other("Source changed during copy"));
+        }
+        let mut children = Vec::new();
+        for entry in fs::read_dir(format!("/proc/self/fd/{}", input.as_raw_fd()))? {
+            children.push(entry?.file_name());
+        }
+        drop(input);
+        self.prepare(destination, replace)?;
+        DirBuilder::new().mode(0o700).create(destination)?;
+        let created = destination.symlink_metadata()?;
+        self.remember(destination, &created);
+        Ok((created, children))
+    }
+
+    fn finish_directory(
+        &mut self,
+        source: &Path,
+        destination: &Path,
+        metadata: &Metadata,
+        created: &Metadata,
     ) -> io::Result<Metadata> {
         let input = stilra_sys::fs::open_directory(source)?;
         if !same_entry(metadata, &input.metadata()?) {
             return Err(io::Error::other("Source changed during copy"));
         }
-        let entries = fs::read_dir(format!("/proc/self/fd/{}", input.as_raw_fd()))?;
-        self.prepare(destination, replace)?;
-        DirBuilder::new().mode(0o700).create(destination)?;
-        let created = destination.symlink_metadata()?;
-        self.remember(destination, &created);
-
-        for entry in entries {
-            let entry = entry?;
-            self.copy_entry(
-                &entry.path(),
-                &original.join(entry.file_name()),
-                &destination.join(entry.file_name()),
-                false,
-            )?;
-        }
-
         let output = stilra_sys::fs::open_directory(destination)?;
-
-        if !same_entry(&created, &output.metadata()?) {
+        if !same_entry(created, &output.metadata()?) {
             return Err(io::Error::other("Destination changed during copy"));
         }
-
         self.policy.finish(&input, &output, metadata, true)?;
         output.metadata()
     }

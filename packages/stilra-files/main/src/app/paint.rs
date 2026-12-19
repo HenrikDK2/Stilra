@@ -153,7 +153,13 @@ impl App {
 
                 paint_list_feedback(brush, body_drop, marquee);
 
-                ops.paint(brush, layout, list.scroll, separate_dialog, &operation_tint);
+                ops.paint(
+                    brush,
+                    layout,
+                    (list.scroll, &list.entries),
+                    separate_dialog,
+                    &operation_tint,
+                );
                 let modals = (ops, flash, self.picker.as_ref(), network);
                 paint_modals(brush, (layout, overlay_layer), modals, tints);
 

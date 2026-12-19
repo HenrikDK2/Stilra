@@ -150,7 +150,10 @@ pub fn decode_all(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+    use std::{
+        fs,
+        io::{Seek, SeekFrom},
+    };
 
     #[test]
     fn decode_opened_enforces_limits_and_cancellation_without_reopening_path() {
@@ -160,21 +163,23 @@ mod tests {
             stilra_os::random::hex(6).unwrap()
         ));
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("sample.bin");
-        fs::write(&path, b"0123456789").unwrap();
+        let path = dir.join("sample.ppm");
+        fs::write(&path, b"P3 1 1 255 255 0 0\n").unwrap();
 
-        let file = open_regular(&path).unwrap();
-        // Replace the path on disk after open; decode_opened must never re-open it.
-        fs::write(&path, b"replacement").unwrap();
-
-        let tight = super::super::Limits {
-            bytes: 4,
-            ..super::super::Limits::default()
-        };
-        assert!(decode_opened(&file, (32, 32), tight, || false).is_none());
+        let mut file = open_regular(&path).unwrap();
+        // Replace the path on disk with a blue pixel after open; decode_opened must decode red from the fd.
+        fs::write(&path, b"P3 1 1 255 0 0 255\n").unwrap();
 
         let normal = super::super::Limits::default();
-        assert!(decode_opened(&file, (32, 32), normal, || true).is_none());
+        let tile = decode_opened(&file, (1, 1), normal, || false).expect("valid red PNM");
+        assert_eq!(tile.pixels, [0xffff_0000]);
+
+        file.seek(SeekFrom::Start(0)).unwrap();
+        let tight = super::super::Limits { bytes: 4, ..normal };
+        assert!(decode_opened(&file, (1, 1), tight, || false).is_none());
+
+        file.seek(SeekFrom::Start(0)).unwrap();
+        assert!(decode_opened(&file, (1, 1), normal, || true).is_none());
 
         let _ = fs::remove_dir_all(&dir);
     }

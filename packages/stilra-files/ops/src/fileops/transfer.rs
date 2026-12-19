@@ -216,7 +216,9 @@ impl<'a> Transfer<'a> {
                 Ok(vec![Change::Move(self.source.into(), destination.into())])
             }
             _ => {
-                move_path(self.source, destination, &self.progress.cancel)?;
+                move_path(self.source, destination, &self.progress.cancel, &|bytes| {
+                    self.progress.bytes.fetch_add(bytes, Ordering::Relaxed);
+                })?;
                 Ok(vec![Change::Move(self.source.into(), destination.into())])
             }
         }
@@ -262,12 +264,17 @@ fn preview(path: &Path, metadata: &Metadata) -> Option<Preview> {
     Preview::decode(&bytes, 56).ok()
 }
 
-pub(super) fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Result<()> {
+pub(super) fn move_path(
+    source: &Path,
+    destination: &Path,
+    cancel: &AtomicBool,
+    advance: &impl Fn(u64),
+) -> io::Result<()> {
     checkpoint(cancel)?;
 
     match exclusive(source, destination) {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            direct::move_copy(source, destination, cancel)
+            direct::move_copy(source, destination, cancel, advance)
         }
         result => result,
     }

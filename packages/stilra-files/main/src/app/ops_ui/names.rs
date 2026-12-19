@@ -24,7 +24,8 @@ use place::place_new;
 
 pub(super) struct NameEdit {
     path: PathBuf,
-    row: Option<usize>,
+    /// Live entry being renamed or created so row index stays valid across reloads/sorts.
+    target: Option<EntryId>,
     /// Stand-in entry that holds the new item's sorted place while its name is edited.
     placeholder: Option<EntryId>,
     /// `Rename` for an existing row, otherwise the item kind to create.
@@ -33,11 +34,15 @@ pub(super) struct NameEdit {
 }
 
 impl NameEdit {
-    pub fn paint(&self, brush: &mut Brush, layout: Layout, scroll: i32) {
-        let row = layout.list.cell(
-            self.row.unwrap_or(0),
-            if self.row.is_some() { scroll } else { 0 },
-        );
+    pub(super) fn row(&self, entries: &files_core::Entries) -> Option<usize> {
+        let id = self.target?;
+        entries.visible().iter().position(|&entry| entry == id)
+    }
+
+    pub fn paint(&self, brush: &mut Brush, layout: Layout, scroll: i32, row: Option<usize>) {
+        let row = layout
+            .list
+            .cell(row.unwrap_or(0), if row.is_some() { scroll } else { 0 });
 
         if !row.intersects(layout.list.area()) || !row.intersects(brush.painter.clip()) {
             return;
@@ -82,7 +87,7 @@ impl App {
     pub(in crate::app) fn renaming(&self) -> Option<(usize, &TextEdit)> {
         let name = self.ops.name.as_ref()?;
 
-        Some((name.row?, &name.edit))
+        Some((name.row(&self.list.entries)?, &name.edit))
     }
 
     /// Wrapped line count of the open name editor at a caption label width.
@@ -116,9 +121,10 @@ impl App {
             .to_string_lossy()
             .into_owned();
         let prefix = path.file_stem().unwrap_or_default().to_string_lossy().len();
+        let target = self.list.entries.visible().get(row).copied();
         self.ops.name = Some(NameEdit {
             path,
-            row: Some(row),
+            target,
             placeholder: None,
             create: Kind::Rename,
             edit: TextEdit::new(name, prefix),
@@ -145,14 +151,26 @@ impl App {
         };
         let sort = self.settings.sort;
         let hidden = self.settings.hidden;
-        let (placeholder, row) =
-            match place_new(&mut self.list.entries, &name, entry_kind, sort, hidden) {
-                Some((id, row)) => (Some(id), Some(row)),
-                None => (None, None),
-            };
+        let filter = self.filter.query.as_ref().map_or("", TextEdit::value);
+        let folders_only = self
+            .picker
+            .as_ref()
+            .is_some_and(|picker| picker.mode().directories_only());
+        let (placeholder, row) = match place_new(
+            &mut self.list.entries,
+            &name,
+            entry_kind,
+            sort,
+            hidden,
+            filter,
+            folders_only,
+        ) {
+            Some((id, row)) => (Some(id), Some(row)),
+            None => (None, None),
+        };
         self.ops.name = Some(NameEdit {
             path: self.current().to_owned(),
-            row,
+            target: placeholder,
             placeholder,
             create: kind,
             edit: TextEdit::new(name, prefix),
@@ -187,9 +205,9 @@ impl App {
 
         match event.sym {
             bindings::ESC => self.dismiss_name(),
-            bindings::ENTER | bindings::TAB | bindings::ISO_LEFT_TAB => {
-                self.commit_name(event.sym != bindings::ENTER)
-            }
+            bindings::ENTER => self.commit_name(0),
+            sym if event.mods.reverse_tab(sym) => self.commit_name(-1),
+            bindings::TAB => self.commit_name(1),
             _ if wrapped_motion(&mut name.edit, &mut self.text, event) => {}
             _ => {
                 stilra_app::text_field::key(&mut name.edit, event);
@@ -201,7 +219,7 @@ impl App {
         true
     }
 
-    fn commit_name(&mut self, advance: bool) {
+    fn commit_name(&mut self, step: isize) {
         let Some(name) = self.ops.name.as_ref() else {
             return;
         };
@@ -214,7 +232,7 @@ impl App {
         }
 
         let renaming = name.create == Kind::Rename;
-        let row = name.row.filter(|_| renaming);
+        let row = name.row(&self.list.entries).filter(|_| renaming);
 
         let job = if renaming {
             (name
@@ -241,8 +259,8 @@ impl App {
             self.enqueue(job);
         }
 
-        if advance
-            && let Some(next) = row.map(|row| row + 1)
+        if step != 0
+            && let Some(next) = row.and_then(|row| row.checked_add_signed(step))
             && let Some((path, _)) = self.row_path(next)
         {
             self.list.choose(next, self.layout, false, false);
@@ -261,6 +279,33 @@ mod tests {
 
         assert_eq!(edit.value(), "New folder");
         assert_eq!(edit.selection(), 0.."New folder".len());
+    }
+
+    #[test]
+    fn name_edit_row_tracks_entry_across_reorders() {
+        let mut entries = files_core::Entries::default();
+        let alpha = entries
+            .push("alpha".as_ref(), files_core::Kind::File)
+            .unwrap();
+        let zebra = entries
+            .push("zebra".as_ref(), files_core::Kind::File)
+            .unwrap();
+        entries.view(files_core::Sort::default(), false, "");
+
+        let edit = NameEdit {
+            path: PathBuf::from("/tmp/zebra"),
+            target: Some(zebra),
+            placeholder: None,
+            create: Kind::Rename,
+            edit: TextEdit::new("zebra".into(), 5),
+        };
+        assert_eq!(edit.row(&entries), Some(1));
+
+        let mut descending = files_core::Sort::default();
+        descending.descending = true;
+        entries.view(descending, false, "");
+        assert_eq!(entries.visible(), &[zebra, alpha]);
+        assert_eq!(edit.row(&entries), Some(0));
     }
 
     #[test]

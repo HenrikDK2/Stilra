@@ -36,8 +36,9 @@ impl Engine {
         }
 
         if matches!(job.kind, Kind::Undo | Kind::Redo) {
-            return match self.0.replay(job.kind == Kind::Redo) {
+            return match self.0.replay(job.kind == Kind::Redo, &job.progress.cancel) {
                 Ok(()) => Notice::Done("ok"),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => Notice::Done("cancel"),
                 Err(error) => Self::failure(job.kind, None, &error),
             };
         }

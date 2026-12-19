@@ -55,7 +55,9 @@ pub(super) fn commit_add(
 
     if let Err(error) = (ops.publish_view)() {
         list.pop();
-        let _ = (ops.save_people)(list);
+        if let Err(rollback) = (ops.save_people)(list) {
+            eprintln!("stilra-samba-admin: rolling back people.json failed: {rollback:?}");
+        }
         (ops.delete_samba)(&person.account);
         remove_userdb(ops.userdb, &person.account, person.uid);
         return Err(error);
@@ -69,8 +71,12 @@ pub(super) fn commit_add(
         });
     if let Err(error) = handover {
         list.pop();
-        let _ = (ops.save_people)(list);
-        let _ = (ops.publish_view)();
+        if let Err(rollback) = (ops.save_people)(list) {
+            eprintln!("stilra-samba-admin: rolling back people.json failed: {rollback:?}");
+        }
+        if let Err(rollback) = (ops.publish_view)() {
+            eprintln!("stilra-samba-admin: rolling back published view failed: {rollback:?}");
+        }
         (ops.delete_samba)(&person.account);
         remove_userdb(ops.userdb, &person.account, person.uid);
         return Err(error);
