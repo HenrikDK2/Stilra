@@ -1,5 +1,5 @@
 use super::complete_kms_staging;
-use crate::render::gpu::STAGING_IDLE;
+use crate::render::gpu::{CAPTURE, STAGING_IDLE};
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
 
@@ -63,8 +63,17 @@ fn kms_flip_completion_arms_staging_idle_and_reclaims_oversized_upload() {
             > 512 * 1024
     );
 
+    // Complete fence handling just as flip_completed + event loop do: hardware sync_files
+    // carry a kernel timestamp immediately, while software Vulkan's EventFd fallback arms CAPTURE.
+    if state.gpu_signalled(&poll).is_none() {
+        assert_eq!(poll.wait_timeout(50).unwrap(), Some(CAPTURE));
+        state.gpu_wake(CAPTURE, &poll, 60_000).unwrap();
+    }
+    let gpu = state.render.gpu.as_ref().unwrap();
+    assert!(!gpu.core.capture.holds_fence());
+    assert!(gpu.core.canvas.has_transient_uploads());
+
     // While a follow-up frame is pending, STAGING_IDLE must not arm yet.
-    assert!(state.gpu_signalled(&poll).is_some());
     complete_kms_staging(&mut state, true);
     assert_eq!(poll.try_wait().unwrap(), None);
 

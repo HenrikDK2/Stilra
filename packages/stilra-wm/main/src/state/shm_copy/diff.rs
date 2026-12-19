@@ -73,6 +73,7 @@ pub(crate) struct DiffParams<'a> {
 /// them with `previous` (one hash per row of `rect`, or any other length when unknown).
 /// Aborts early once more than half of the known rows have changed.
 /// None when the pool is unreadable.
+#[cfg(any(test, feature = "unit-tests"))]
 pub(crate) fn diff(
     map: &Mapping,
     source: usize,
@@ -92,7 +93,7 @@ pub(crate) fn diff(
     })
 }
 
-/// Like [`diff`], but only aborts early when `allow_abort` is true so callers keeping
+/// Like `diff`, but only aborts early when `allow_abort` is true so callers keeping
 /// their baseline across a single dense frame (`score > 1`) retain complete hashes.
 pub(crate) fn diff_with_abort(params: DiffParams<'_>) -> Option<RowDiff> {
     diff_counted(params).0

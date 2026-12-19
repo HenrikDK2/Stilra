@@ -76,9 +76,9 @@ fn cached_target_view_sets_skip_descriptor_updates_when_rotating() {
     let stats = sim_counters::take();
     assert_eq!(stats.descriptor_updates, 0);
 
-    // Dropping a cached view removes its entry cleanly.
-    let dropped_view = canvas.chain[1].as_ref().unwrap().view;
-    canvas.hdr.as_mut().unwrap().forget_view(dropped_view);
+    // Dropping a non-current cached target removes its descriptor set cleanly.
+    canvas.select(0);
+    assert!(canvas.shrink_scanout(1));
     assert_eq!(canvas.hdr.as_ref().unwrap().frame_sets.len(), 1);
 }
 

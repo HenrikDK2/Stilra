@@ -63,7 +63,7 @@ Renderer options, profiles and GPU recovery are in [CLI](cli.md#renderer-selecti
 ## Updates and app buffers
 
 Hidden windows receive frames only for captures, previews.
-KMS sends frame callbacks once a flip queues content; repaint lead floor: 1 ms, and modesets clear staged plane requests. A late flip widens the lead only when compose or GPU time caused it, not a late client or buffer, then decays. Flip events count as wakeup work.
+KMS sends frame callbacks once a flip queues content; repaint lead floor: 1 ms, modesets clear staged planes, and DPMS wakes honor `link-status`. Late flips widen lead only for compose/GPU overrun, then decay. Idle flips trim upload staging; flip events count as wakeup work.
 Vulkan ([loader-free startup priority](cli.md#renderer-selection-and-recovery)) samples GPU buffers, converting HDR, ten-bit; early open logs `loader`.
 Shared-memory buffers import where supported, else copy.
 Gauges: [trace format](../reference/trace.md).
