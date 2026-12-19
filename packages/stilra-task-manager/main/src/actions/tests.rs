@@ -137,3 +137,60 @@ fn ending_one_child_leaves_a_sibling_available_for_a_separate_action() {
     apply(second_key, Action::ForceEnd).unwrap();
     assert_eq!(second.wait().unwrap().signal(), Some(9));
 }
+
+#[test]
+fn reserved_pids_and_invalid_nice_fail_before_set_nice() {
+    let mut invoked = false;
+    for pid in [0, 1, std::process::id()] {
+        let key = Key {
+            pid,
+            start_ticks: 1,
+        };
+        let err = apply_with(key, effective_uid(), Action::Priority(0), |_, _| {
+            invoked = true;
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            Failure::Other(ref e) if e.kind() == io::ErrorKind::PermissionDenied
+        ));
+    }
+
+    for bad_nice in [-21, 20, i32::MIN, i32::MAX] {
+        let key = Key {
+            pid: u32::MAX - 1,
+            start_ticks: 1,
+        };
+        let err = apply_with(key, effective_uid(), Action::Priority(bad_nice), |_, _| {
+            invoked = true;
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            Failure::Other(ref e) if e.kind() == io::ErrorKind::InvalidInput
+        ));
+    }
+
+    assert!(!invoked);
+}
+
+#[test]
+fn exited_target_never_invokes_set_nice() {
+    let (mut child, key) = child();
+    child.kill().unwrap();
+    child.wait().unwrap();
+
+    let mut invoked = false;
+    let err = apply_with(key, effective_uid(), Action::Priority(10), |_, _| {
+        invoked = true;
+        Ok(())
+    })
+    .unwrap_err();
+    assert!(!invoked);
+    assert!(matches!(
+        err,
+        Failure::Other(ref e) if e.kind() == io::ErrorKind::NotFound
+    ));
+}

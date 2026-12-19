@@ -48,7 +48,20 @@ unsafe extern "C" {
     fn socket(domain: i32, kind: i32, protocol: i32) -> i32;
     fn bind(fd: i32, address: *const Address, length: u32) -> i32;
     fn send(fd: i32, buf: *const u8, len: usize, flags: i32) -> isize;
-    fn recv(fd: i32, buffer: *mut c_void, length: usize, flags: i32) -> isize;
+    fn recvfrom(
+        fd: i32,
+        buffer: *mut c_void,
+        length: usize,
+        flags: i32,
+        sender: *mut Address,
+        sender_length: *mut u32,
+    ) -> isize;
+}
+
+fn is_kernel_sender(sender: &Address, sender_length: u32) -> bool {
+    sender_length as usize >= size_of::<Address>()
+        && sender.family == AF_NETLINK
+        && sender.port == 0
 }
 
 fn open(extra: i32) -> io::Result<OwnedFd> {
@@ -95,13 +108,17 @@ impl RouteMonitor {
         let mut lost = false;
         let mut buffer = [0u8; 8192];
         for _ in 0..64 {
-            // SAFETY: the socket is live and the buffer is writable for its length.
+            let mut sender = Address::default();
+            let mut sender_length = size_of::<Address>() as u32;
+            // SAFETY: the socket is live and each output points to writable storage.
             let received = unsafe {
-                recv(
+                recvfrom(
                     self.0.as_raw_fd(),
                     buffer.as_mut_ptr().cast(),
                     buffer.len(),
                     MSG_TRUNC,
+                    &mut sender,
+                    &mut sender_length,
                 )
             };
             if received < 0 {
@@ -112,6 +129,8 @@ impl RouteMonitor {
                     _ if error.raw_os_error() == Some(ENOBUFS) => lost = true,
                     _ => return Err(error),
                 }
+            } else if !is_kernel_sender(&sender, sender_length) {
+                continue;
             } else if received as usize > buffer.len() {
                 lost = true;
             } else if out.len() + received as usize <= MAX_DUMP {
@@ -148,14 +167,28 @@ pub fn dump_neighbors() -> io::Result<Vec<u8>> {
     let mut out = Vec::new();
     let mut buffer = vec![0u8; 32 * 1024];
     loop {
-        // SAFETY: the socket is live and the buffer is writable for its length.
-        let received = unsafe { recv(fd.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len(), 0) };
+        let mut sender = Address::default();
+        let mut sender_length = size_of::<Address>() as u32;
+        // SAFETY: the socket is live and each output points to writable storage.
+        let received = unsafe {
+            recvfrom(
+                fd.as_raw_fd(),
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+                0,
+                &mut sender,
+                &mut sender_length,
+            )
+        };
         if received < 0 {
             let error = io::Error::last_os_error();
             if error.kind() == io::ErrorKind::Interrupted {
                 continue;
             }
             return Err(error);
+        }
+        if !is_kernel_sender(&sender, sender_length) {
+            continue;
         }
         let chunk = &buffer[..received as usize];
         if out.len() + chunk.len() > MAX_DUMP {
@@ -221,5 +254,32 @@ mod tests {
         let monitor = RouteMonitor::subscribe().unwrap();
         let mut out = Vec::new();
         assert!(!monitor.drain(&mut out).unwrap());
+    }
+
+    #[test]
+    fn rejects_non_kernel_and_truncated_netlink_senders() {
+        let valid_len = size_of::<Address>() as u32;
+        let kernel = Address {
+            family: AF_NETLINK,
+            padding: 0,
+            port: 0,
+            groups: GROUP_LINK,
+        };
+        assert!(is_kernel_sender(&kernel, valid_len));
+        assert!(!is_kernel_sender(
+            &Address {
+                port: 1234,
+                ..kernel
+            },
+            valid_len
+        ));
+        assert!(!is_kernel_sender(
+            &Address {
+                family: 0,
+                ..kernel
+            },
+            valid_len
+        ));
+        assert!(!is_kernel_sender(&kernel, valid_len - 1));
     }
 }

@@ -147,20 +147,22 @@ impl Connection {
 pub fn argb32_format(reply: &[u8]) -> Option<u32> {
     let count = u32::from_le_bytes(reply.get(8..12)?.try_into().ok()?) as usize;
     let formats = reply.get(32..)?;
+    let available = count.min(formats.len() / PICT_FORMAT_INFO_LEN);
 
-    (0..count).find_map(|index| {
-        let info = formats.get(index * PICT_FORMAT_INFO_LEN..)?;
-        let info = info.get(..PICT_FORMAT_INFO_LEN)?;
-        let field = |at: usize| u16::from_le_bytes([info[at], info[at + 1]]);
-        // Red, green, blue, alpha: (shift, mask) pairs from byte 8.
-        let argb = info[4] == PICT_TYPE_DIRECT
-            && info[5] == ARGB_DEPTH
-            && [(8, 16), (12, 8), (16, 0), (20, 24)]
-                .into_iter()
-                .all(|(at, shift)| field(at) == shift && field(at + 2) == 0xff);
+    formats
+        .chunks_exact(PICT_FORMAT_INFO_LEN)
+        .take(available)
+        .find_map(|info| {
+            let field = |at: usize| u16::from_le_bytes([info[at], info[at + 1]]);
+            // Red, green, blue, alpha: (shift, mask) pairs from byte 8.
+            let argb = info[4] == PICT_TYPE_DIRECT
+                && info[5] == ARGB_DEPTH
+                && [(8, 16), (12, 8), (16, 0), (20, 24)]
+                    .into_iter()
+                    .all(|(at, shift)| field(at) == shift && field(at + 2) == 0xff);
 
-        argb.then(|| u32::from_le_bytes(info[..4].try_into().unwrap()))
-    })
+            argb.then(|| u32::from_le_bytes([info[0], info[1], info[2], info[3]]))
+        })
 }
 
 #[cfg(test)]
@@ -191,5 +193,33 @@ mod tests {
 
         assert_eq!(argb32_format(&reply), Some(3));
         assert_eq!(argb32_format(&reply[..40]), None);
+    }
+
+    #[test]
+    fn malformed_huge_count_returns_immediately_without_spinning() {
+        let mut reply = vec![0; 32];
+        reply[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+        let start = std::time::Instant::now();
+        assert_eq!(argb32_format(&reply), None);
+        assert!(
+            start.elapsed() < std::time::Duration::from_millis(50),
+            "argb32_format spun on huge count: {:?}",
+            start.elapsed()
+        );
+    }
+
+    #[test]
+    fn short_empty_zero_count_and_truncated_replies_return_none() {
+        assert_eq!(argb32_format(&[]), None);
+        assert_eq!(argb32_format(&[0; 31]), None);
+
+        let mut zero_count = vec![0; 32];
+        zero_count.extend(info(7, 32, [16, 8, 0, 24]));
+        assert_eq!(argb32_format(&zero_count), None);
+
+        let mut truncated = vec![0; 32];
+        truncated[8..12].copy_from_slice(&1u32.to_le_bytes());
+        truncated.extend(&info(7, 32, [16, 8, 0, 24])[..PICT_FORMAT_INFO_LEN - 1]);
+        assert_eq!(argb32_format(&truncated), None);
     }
 }

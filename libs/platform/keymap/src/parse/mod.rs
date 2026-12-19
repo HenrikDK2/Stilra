@@ -32,6 +32,7 @@ pub(crate) struct Source<'a> {
 
     pub modifiers: ModifierNames<'a>,
     pub types: Vec<TypeDef<'a>>,
+    pub type_indices: HashMap<&'a str, usize>,
     pub interprets: Vec<Interpret>,
 
     /// Field values set by `interpret.field = value;` for later interprets.

@@ -10,15 +10,10 @@ use crate::pixels::Pixels;
 use stilra_sys::shared_mapping::SharedMapping;
 use wayland_client::{Dispatch, QueueHandle};
 
-const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
-const MAX_WIDTH: u32 = 320;
-const MAX_HEIGHT: u32 = 200;
+mod slot;
+use slot::{BPP, MAX_HEIGHT, MAX_WIDTH, Slot, crop_fits, crop_in_slot, validate_slot};
 
-struct Slot {
-    memory: SharedMapping,
-    offset: usize,
-    stride: usize,
-}
+const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 
 /// Retains the latest image and arms one capture at a time. Drop to stop capture.
 ///
@@ -35,6 +30,7 @@ pub struct Thumbnail {
     pool: Option<WmSharePoolV1>,
     slots: [Option<Slot>; 2],
     maximum: (u32, u32),
+    pool_size: (u32, u32),
     xrgb: bool,
     private: bool,
     visible: bool,
@@ -48,6 +44,7 @@ impl Thumbnail {
             pool: None,
             slots: [None, None],
             maximum: (0, 0),
+            pool_size: (0, 0),
             xrgb: false,
             private: false,
             visible: false,
@@ -103,6 +100,7 @@ impl Thumbnail {
                     && (1..=MAX_HEIGHT).contains(&self.maximum.1) =>
             {
                 self.release_pool();
+                self.pool_size = self.maximum;
                 self.pool = Some(object.buffer_pool(
                     serial,
                     2,
@@ -137,6 +135,7 @@ impl Thumbnail {
         }
 
         self.slots = [None, None];
+        self.pool_size = (0, 0);
     }
 
     fn stopped(&mut self) -> bool {
@@ -160,14 +159,22 @@ impl Thumbnail {
                 stride,
                 size,
             } => {
-                if let Some(slot) = self.slots.get_mut(slot as usize)
-                    && let Ok(memory) = SharedMapping::read_only(fd, size as usize)
-                {
-                    *slot = Some(Slot {
-                        memory,
-                        offset: offset as usize,
-                        stride: stride as usize,
-                    });
+                let dims = if self.pool_size != (0, 0) {
+                    self.pool_size
+                } else {
+                    self.maximum
+                };
+                if let Some(slot) = self.slots.get_mut(slot as usize) {
+                    *slot = None;
+                    if let Some((offset, stride, size)) = validate_slot(dims, offset, stride, size)
+                        && let Ok(memory) = SharedMapping::read_only(fd, size)
+                    {
+                        *slot = Some(Slot {
+                            memory,
+                            offset,
+                            stride,
+                        });
+                    }
                 }
             }
             pool::Event::Done { .. } => object.capture(0),
@@ -195,12 +202,14 @@ impl Thumbnail {
             return false;
         };
 
-        if !crop_fits(self.maximum, (x, y), (width, height)) {
+        if !crop_fits(self.maximum, (x, y), (width, height))
+            || !crop_in_slot(slot, (x, y), (width, height))
+        {
             return false;
         }
 
-        let mut row = [0; MAX_WIDTH as usize * 4];
-        let row = &mut row[..width as usize * 4];
+        let mut row = [0; MAX_WIDTH as usize * BPP];
+        let row = &mut row[..width as usize * BPP];
         self.image.pixels.clear();
 
         // Reserve once for the frame. Preserve the growth thresholds of
@@ -228,7 +237,7 @@ impl Thumbnail {
                 .and_then(|row_offset| slot.offset.checked_add(row_offset))
                 .and_then(|row_offset| {
                     (x as usize)
-                        .checked_mul(4)
+                        .checked_mul(BPP)
                         .and_then(|col_offset| row_offset.checked_add(col_offset))
                 })
             else {
@@ -262,18 +271,6 @@ impl Drop for Thumbnail {
         self.release_pool();
         self.session.stop(Reason::Client);
     }
-}
-
-/// A crop inside the announced maximum that also fits the fixed thumbnail bounds;
-/// a later Constraints event may announce a larger maximum than `MAX_WIDTH` / `MAX_HEIGHT`.
-fn crop_fits(maximum: (u32, u32), (x, y): (u32, u32), (width, height): (u32, u32)) -> bool {
-    width != 0
-        && height != 0
-        && width <= MAX_WIDTH
-        && height <= MAX_HEIGHT
-        && x.checked_add(width).is_some_and(|right| right <= maximum.0)
-        && y.checked_add(height)
-            .is_some_and(|bottom| bottom <= maximum.1)
 }
 
 #[cfg(test)]

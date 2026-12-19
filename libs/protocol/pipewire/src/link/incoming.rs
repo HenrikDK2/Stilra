@@ -32,7 +32,9 @@ pub(super) enum Fill {
 /// Bytes and fds read from the daemon and not yet handled.
 ///
 /// Invariant: `start <= filled <= buffer.len()`; `fds` holds the
-/// [`FdCursor`]'s queue, an entry becomes `None` once taken.
+/// [`FdCursor`]'s queue, storing `(arrival_offset, Option<OwnedFd>)` where
+/// `arrival_offset` is the buffer offset of the `recvmsg` that delivered the
+/// fd, and the fd becomes `None` once taken.
 pub(super) struct Receiver {
     buffer: Vec<u8>,
     /// First byte of the next undecoded message.
@@ -42,7 +44,7 @@ pub(super) struct Receiver {
     cursor: FdCursor,
     /// Landing area of one `recvmsg`, moved into `fds` right after.
     incoming: Vec<OwnedFd>,
-    fds: Vec<Option<OwnedFd>>,
+    fds: Vec<(usize, Option<OwnedFd>)>,
 }
 
 impl Receiver {
@@ -82,17 +84,19 @@ impl Receiver {
             return Err(invalid_data("PipeWire daemon sent too many fds at once"));
         }
 
+        let arrival_offset = self.filled;
         self.filled += received.bytes;
         self.cursor
             .receive(self.incoming.len())
             .map_err(|_| invalid_data("PipeWire daemon queued too many fds"))?;
-        self.fds.extend(self.incoming.drain(..).map(Some));
+        self.fds
+            .extend(self.incoming.drain(..).map(|fd| (arrival_offset, Some(fd))));
 
         Ok(Fill::Data)
     }
 
-    /// The next complete message whose fds have arrived, with the queue
-    /// range of its fds for [`take_fd`](Self::take_fd).
+    /// The next complete message whose fds arrived within its byte range,
+    /// with the queue range of its fds for [`take_fd`](Self::take_fd).
     pub(super) fn next_frame(&mut self) -> io::Result<Option<(Frame<'_>, Range<usize>)>> {
         let pending = &self.buffer[self.start..self.filled];
 
@@ -103,11 +107,24 @@ impl Receiver {
         };
 
         let n_fds = frame.header.n_fds;
+        let frame_end = self.start + frame.consumed;
 
-        // Fds travel no later than their message's first byte; wait for
-        // the rest of a message whose fds were split over several sends.
-        if self.cursor.unclaimed() < n_fds as usize {
-            return Ok(None);
+        // Fds travel no later than their message's bytes (even when split over
+        // multiple sends, each send carries at least one byte of the message).
+        // Once all bytes of the frame have arrived, missing fds or fds that
+        // arrived with a later message are a protocol error — never wait and
+        // steal a subsequent message's fds.
+        let claimed_start = self.fds.len() - self.cursor.unclaimed();
+        let claimed_end = claimed_start
+            .checked_add(n_fds as usize)
+            .filter(|&end| end <= self.fds.len())
+            .ok_or_else(|| invalid_data("PipeWire message claims missing fds"))?;
+
+        if self.fds[claimed_start..claimed_end]
+            .iter()
+            .any(|&(arrival_offset, _)| arrival_offset >= frame_end)
+        {
+            return Err(invalid_data("PipeWire message claims missing fds"));
         }
 
         let fds = self
@@ -115,7 +132,7 @@ impl Receiver {
             .take(n_fds)
             .map_err(|_| invalid_data("PipeWire message claims missing fds"))?;
 
-        self.start += frame.consumed;
+        self.start = frame_end;
 
         Ok(Some((frame, fds)))
     }
@@ -134,20 +151,24 @@ impl Receiver {
 
         self.fds
             .get_mut(position)
-            .and_then(Option::take)
+            .and_then(|(_, fd)| fd.take())
             .ok_or_else(|| invalid_data("fd already taken"))
     }
 
     /// Drops handled bytes and fds (closing fds no event took). Call only
     /// between messages: fd ranges handed out before become invalid.
     pub(super) fn compact(&mut self) {
+        let shift = self.start;
         self.buffer.copy_within(self.start..self.filled, 0);
-        self.filled -= self.start;
+        self.filled -= shift;
         self.start = 0;
 
         let handled_fds = self.cursor.compact();
 
         self.fds.drain(..handled_fds);
+        for (arrival_offset, _) in &mut self.fds {
+            *arrival_offset = arrival_offset.saturating_sub(shift);
+        }
     }
 
     /// Ensures free space for the next read: compacts, then grows when a
@@ -174,3 +195,6 @@ impl Receiver {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;
