@@ -202,7 +202,7 @@ impl Device {
         Ok(device)
     }
 
-    /// Pages out `libLLVM` that a non-lavapipe driver keeps resident but never runs.
+    /// Drops resident `libLLVM` pages that a non-lavapipe driver keeps mapped but never runs.
     fn release_llvm(&self) {
         llvm_trim::release(&self.driver);
     }
