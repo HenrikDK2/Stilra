@@ -16,7 +16,10 @@ use std::{
     process::{Command, Stdio},
 };
 
-use super::trusted::{find_tool, is_trusted_mode, trusted_dir, verified_tool};
+use super::trusted::{find_tool, trusted_dir, verified_tool};
+
+mod subtree;
+use subtree::{SubtreePolicy, verify_recursive_subtree_with};
 
 const O_NOFOLLOW: i32 = 0o400000;
 const O_DIRECTORY: i32 = 0o200000;
@@ -205,99 +208,12 @@ pub(super) fn verified_elevated_target(
     Ok((locked_parent.join(name), dir, target))
 }
 
-/// Verify a directory and its entire subtree before elevated recursive `chown`.
-/// Walks strictly via `O_DIRECTORY | O_NOFOLLOW` and `O_PATH | O_NOFOLLOW` anchored
-/// to `/proc/self/fd/<dirfd>/<name>` (no path re-resolution). Rejects non-root or
-/// group/world-writable directories, non-root interior entries, symbolic links,
-/// cross-device mounts, and unreadable directories (fail closed).
-fn verify_recursive_subtree_with(
-    display_path: &Path,
-    parent_dir: &File,
-    name: &OsStr,
-    expected: Seen,
-    is_trusted_dir: impl Fn(&fs::Metadata) -> bool,
-    is_trusted_entry: impl Fn(&fs::Metadata) -> bool,
-) -> io::Result<()> {
-    let refuse = |why: &str| io::Error::other(format!("{}: {why}", display_path.display()));
-    let root_dir = open_dir_nofollow(&proc_fd_child(parent_dir, name))?;
-    let root_meta = root_dir.metadata()?;
-
-    if !root_meta.is_dir() || Seen::from_metadata(&root_meta) != expected {
-        return Err(refuse("Changed during verification"));
-    }
-
-    if !is_trusted_dir(&root_meta) {
-        return Err(refuse(
-            "Refusing elevated recursive ownership change on mutable or non-root directory",
-        ));
-    }
-
-    let root_entries = fs::read_dir(format!("/proc/self/fd/{}", root_dir.as_raw_fd()))?;
-    let mut stack = vec![(root_dir, root_entries)];
-
-    while let Some(next_entry) = stack.last_mut().map(|(_, entries)| entries.next()) {
-        let Some(entry) = next_entry else {
-            stack.pop();
-            continue;
-        };
-        let entry = entry?;
-        let child_name = entry.file_name();
-        let next_dir = {
-            let (dir, _) = stack
-                .last()
-                .ok_or_else(|| refuse("Subtree traversal state lost"))?;
-            let child = open_path(&proc_fd_child(dir, &child_name), 0)?;
-            let child_meta = child.metadata()?;
-
-            if child_meta.file_type().is_symlink() {
-                return Err(refuse(
-                    "Refusing elevated recursive ownership change containing symbolic links",
-                ));
-            }
-
-            if child_meta.is_dir() {
-                if child_meta.dev() != expected.dev {
-                    return Err(refuse(
-                        "Refusing elevated recursive ownership change across mount points",
-                    ));
-                }
-
-                if !is_trusted_dir(&child_meta) {
-                    return Err(refuse(
-                        "Refusing elevated recursive ownership change across mutable or non-root subtree",
-                    ));
-                }
-
-                let child_dir = open_dir_nofollow(&proc_fd_child(dir, &child_name))?;
-                let opened_meta = child_dir.metadata()?;
-
-                if Seen::from_metadata(&opened_meta) != Seen::from_metadata(&child_meta)
-                    || !is_trusted_dir(&opened_meta)
-                {
-                    return Err(refuse("Changed during verification"));
-                }
-
-                let child_entries =
-                    fs::read_dir(format!("/proc/self/fd/{}", child_dir.as_raw_fd()))?;
-                Some((child_dir, child_entries))
-            } else if !is_trusted_entry(&child_meta) {
-                return Err(refuse(
-                    "Refusing elevated recursive ownership change across non-root subtree",
-                ));
-            } else {
-                None
-            }
-        };
-
-        if let Some(frame) = next_dir {
-            stack.push(frame);
-        }
-    }
-
-    Ok(())
-}
-
-pub(super) fn verified_elevated_chown_target(path: &Path, recursive: bool) -> io::Result<PathBuf> {
+fn verified_elevated_chown_target_with(
+    path: &Path,
+    recursive: bool,
+    mountinfo: impl FnOnce() -> io::Result<Vec<u8>>,
+    policy: &SubtreePolicy<'_>,
+) -> io::Result<PathBuf> {
     let (target_path, parent_dir, target) = verified_elevated_target(
         path,
         "Refusing elevated ownership change under mutable or non-root ancestor",
@@ -311,7 +227,7 @@ pub(super) fn verified_elevated_chown_target(path: &Path, recursive: bool) -> io
             &target_path,
             parent_meta.dev(),
             target_meta.dev(),
-            fs::read("/proc/self/mountinfo"),
+            mountinfo(),
             "Mount points are not modified recursively",
         )?;
 
@@ -324,8 +240,7 @@ pub(super) fn verified_elevated_chown_target(path: &Path, recursive: bool) -> io
                 &parent_dir,
                 name,
                 Seen::from_metadata(&target_meta),
-                |meta| is_trusted_mode(meta.uid(), meta.mode()),
-                |meta| meta.uid() == 0,
+                policy,
             )?;
         }
     }
@@ -333,11 +248,20 @@ pub(super) fn verified_elevated_chown_target(path: &Path, recursive: bool) -> io
     Ok(target_path)
 }
 
-/// Re-check one path by walking its ancestor chain via `O_PATH | O_DIRECTORY | O_NOFOLLOW`.
-/// Refuses `/`, symlinks in ancestors, mount points (including mounts inside the target),
-/// unreadable mountinfo, changed entries, and any mutable ancestor, including non-root-owned
-/// children of the sticky Nix store.
-fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
+pub(super) fn verified_elevated_chown_target(path: &Path, recursive: bool) -> io::Result<PathBuf> {
+    verified_elevated_chown_target_with(
+        path,
+        recursive,
+        || fs::read("/proc/self/mountinfo"),
+        &SubtreePolicy::production(),
+    )
+}
+
+fn removable_with(
+    path: &Path,
+    seen: Seen,
+    mountinfo: impl FnOnce() -> io::Result<Vec<u8>>,
+) -> io::Result<PathBuf> {
     let refuse = |why: &str| io::Error::other(format!("{}: {why}", path.display()));
     let (target_path, dir, target) = verified_elevated_target(
         path,
@@ -355,11 +279,19 @@ fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
         &target_path,
         parent_meta.dev(),
         now.dev,
-        fs::read("/proc/self/mountinfo"),
+        mountinfo(),
         "Mount points are not removed",
     )?;
 
     Ok(target_path)
+}
+
+/// Re-check one path by walking its ancestor chain via `O_PATH | O_DIRECTORY | O_NOFOLLOW`.
+/// Refuses `/`, symlinks in ancestors, mount points (including mounts inside the target),
+/// unreadable mountinfo, changed entries, and any mutable ancestor, including non-root-owned
+/// children of the sticky Nix store.
+fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
+    removable_with(path, seen, || fs::read("/proc/self/mountinfo"))
 }
 
 #[cfg(test)]

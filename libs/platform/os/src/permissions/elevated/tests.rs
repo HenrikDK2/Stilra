@@ -1,33 +1,19 @@
-use std::os::unix::fs::{PermissionsExt, symlink};
-
 use super::*;
 
-fn temp_dir(label: &str) -> PathBuf {
-    let dir = PathBuf::from(format!(
-        "/tmp/stilra-elev-{label}-{}-{}",
-        std::process::id(),
-        crate::random::hex(4).unwrap()
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    fs::set_permissions(&dir, fs::Permissions::from_mode(0o1777)).unwrap();
-    dir
-}
+const CLEAN_MOUNTS: &[u8] = b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n";
 
-fn subtree_fixture(label: &str) -> (PathBuf, PathBuf, PathBuf, File, Seen, u32) {
-    let dir = temp_dir(label);
-    let root = dir.join("root");
-    let sub = root.join("sub");
-    fs::create_dir_all(&sub).unwrap();
-    fs::write(sub.join("data"), b"x").unwrap();
-    fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
-    fs::set_permissions(&sub, fs::Permissions::from_mode(0o755)).unwrap();
-
-    let parent_fd = open_path(&dir, O_DIRECTORY).unwrap();
-    let root_meta = fs::symlink_metadata(&root).unwrap();
-    let root_seen = Seen::from_metadata(&root_meta);
-    let my_uid = root_meta.uid();
-
-    (dir, root, sub, parent_fd, root_seen, my_uid)
+fn trusted_non_mount_dir() -> PathBuf {
+    for candidate in ["/etc", "/usr/bin", "/usr", "/var"] {
+        let path = Path::new(candidate);
+        if let Ok((_, parent_dir, target)) = verified_elevated_target(path, "untrusted")
+            && let (Ok(pm), Ok(tm)) = (parent_dir.metadata(), target.metadata())
+            && tm.is_dir()
+            && pm.dev() == tm.dev()
+        {
+            return path.to_path_buf();
+        }
+    }
+    panic!("no trusted root-owned non-mount directory found");
 }
 
 #[test]
@@ -72,31 +58,26 @@ fn check_mounts_rejects_bind_mount_inside_target_and_unreadable_or_empty_mountin
         )
         .is_ok()
     );
-
-    let cross_dev = check_mounts(
-        target,
-        100,
-        101,
-        Ok(sibling),
-        "Mount points are not removed",
-    )
-    .unwrap_err();
     assert!(
-        cross_dev
-            .to_string()
-            .contains("Mount points are not removed"),
-        "{cross_dev}"
+        check_mounts(
+            target,
+            100,
+            101,
+            Ok(sibling),
+            "Mount points are not removed"
+        )
+        .is_err()
     );
-
-    let unreadable = check_mounts(
-        target,
-        100,
-        100,
-        Err(io::Error::new(io::ErrorKind::PermissionDenied, "denied")),
-        "Mount points are not removed",
+    assert!(
+        check_mounts(
+            target,
+            100,
+            100,
+            Err(io::Error::new(io::ErrorKind::PermissionDenied, "denied")),
+            "Mount points are not removed",
+        )
+        .is_err()
     );
-    assert!(unreadable.is_err());
-
     let empty = check_mounts(
         target,
         100,
@@ -112,130 +93,97 @@ fn check_mounts_rejects_bind_mount_inside_target_and_unreadable_or_empty_mountin
 }
 
 #[test]
-fn verify_recursive_subtree_rejects_untrusted_and_writable_dirs() {
-    let (dir, root, sub, parent_fd, root_seen, my_uid) = subtree_fixture("chown-dirs");
+fn removable_rejects_live_mount_inner_bind_mount_and_unreadable_mountinfo() {
+    let proc_path = Path::new("/proc");
+    let proc_seen = Seen::of(proc_path).unwrap();
+    let err = removable(proc_path, proc_seen).unwrap_err();
+    assert!(
+        err.to_string().contains("Mount points are not removed"),
+        "{err}"
+    );
 
-    if my_uid != 0 {
-        let err = verify_recursive_subtree_with(
-            &root,
-            &parent_fd,
-            OsStr::new("root"),
-            root_seen,
-            |meta| is_trusted_mode(meta.uid(), meta.mode()),
-            |meta| meta.uid() == 0,
-        )
-        .unwrap_err();
-        assert!(
-            err.to_string().contains("mutable or non-root directory"),
-            "{err}"
-        );
-    }
+    let dir = trusted_non_mount_dir();
+    let seen = Seen::of(&dir).unwrap();
+    assert_eq!(
+        removable_with(&dir, seen, || Ok(CLEAN_MOUNTS.to_vec())).unwrap(),
+        dir
+    );
 
-    let owner_dir = |meta: &fs::Metadata| meta.uid() == my_uid && meta.mode() & 0o022 == 0;
-    let owner_entry = |meta: &fs::Metadata| meta.uid() == my_uid;
+    let bind_inside = format!(
+        "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+         22 21 8:1 /other {}/mnt rw - ext4 /dev/sda1 rw\n",
+        dir.display()
+    );
+    let inside_err = removable_with(&dir, seen, || Ok(bind_inside.into_bytes())).unwrap_err();
+    assert!(
+        inside_err
+            .to_string()
+            .contains("Contains a mounted filesystem"),
+        "{inside_err}"
+    );
 
-    verify_recursive_subtree_with(
-        &root,
-        &parent_fd,
-        OsStr::new("root"),
-        root_seen,
-        owner_dir,
-        owner_entry,
-    )
-    .unwrap();
-
-    for mode in [0o775, 0o757, 0o1777] {
-        fs::set_permissions(&sub, fs::Permissions::from_mode(mode)).unwrap();
-        let err = verify_recursive_subtree_with(
-            &root,
-            &parent_fd,
-            OsStr::new("root"),
-            root_seen,
-            owner_dir,
-            owner_entry,
-        )
-        .unwrap_err();
-        assert!(
-            err.to_string().contains("mutable or non-root subtree"),
-            "mode {mode:#o}: {err}"
-        );
-    }
-
-    fs::set_permissions(&sub, fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(verified_elevated_chown_target(&root, true).is_err());
-    fs::remove_dir_all(&dir).unwrap();
+    let unreadable = removable_with(&dir, seen, || {
+        Err(io::Error::new(io::ErrorKind::PermissionDenied, "denied"))
+    });
+    assert!(unreadable.is_err());
 }
 
 #[test]
-fn verify_recursive_subtree_rejects_symlinks_non_root_files_unreadable_and_swapped() {
-    let (dir, root, sub, parent_fd, root_seen, my_uid) = subtree_fixture("chown-items");
-    let owner_dir = |meta: &fs::Metadata| meta.uid() == my_uid && meta.mode() & 0o022 == 0;
-    let owner_entry = |meta: &fs::Metadata| meta.uid() == my_uid;
-
-    let link = sub.join("link");
-    symlink("/etc/passwd", &link).unwrap();
-    let link_err = verify_recursive_subtree_with(
-        &root,
-        &parent_fd,
-        OsStr::new("root"),
-        root_seen,
-        owner_dir,
-        owner_entry,
-    )
-    .unwrap_err();
-    assert!(
-        link_err.to_string().contains("symbolic links"),
-        "{link_err}"
+fn verified_elevated_chown_target_enforces_mounts_and_subtree_when_recursive() {
+    let proc_path = Path::new("/proc");
+    assert_eq!(
+        verified_elevated_chown_target(proc_path, false).unwrap(),
+        proc_path
     );
-    fs::remove_file(&link).unwrap();
+    let err = verified_elevated_chown_target(proc_path, true).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("Mount points are not modified recursively"),
+        "{err}"
+    );
 
-    if my_uid != 0 {
-        let file_err = verify_recursive_subtree_with(
-            &root,
-            &parent_fd,
-            OsStr::new("root"),
-            root_seen,
-            owner_dir,
-            |meta| meta.uid() == 0,
-        )
-        .unwrap_err();
-        assert!(
-            file_err.to_string().contains("non-root subtree"),
-            "{file_err}"
-        );
-
-        fs::set_permissions(&sub, fs::Permissions::from_mode(0o000)).unwrap();
-        let unreadable = verify_recursive_subtree_with(
-            &root,
-            &parent_fd,
-            OsStr::new("root"),
-            root_seen,
-            owner_dir,
-            owner_entry,
-        );
-        fs::set_permissions(&sub, fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(unreadable.is_err());
-    }
-
-    let wrong_seen = Seen {
-        ino: root_seen.ino.wrapping_add(1),
-        ..root_seen
+    let dir = trusted_non_mount_dir();
+    let bind_inside = format!(
+        "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+         22 21 8:1 /other {}/mnt rw - ext4 /dev/sda1 rw\n",
+        dir.display()
+    );
+    let accept = SubtreePolicy {
+        is_trusted_dir: &|_| true,
+        is_trusted_entry: &|_| true,
+        child_dev: &MetadataExt::dev,
     };
-    let swapped_err = verify_recursive_subtree_with(
-        &root,
-        &parent_fd,
-        OsStr::new("root"),
-        wrong_seen,
-        owner_dir,
-        owner_entry,
-    )
-    .unwrap_err();
+    let inside_err =
+        verified_elevated_chown_target_with(&dir, true, || Ok(bind_inside.into_bytes()), &accept)
+            .unwrap_err();
     assert!(
-        swapped_err
+        inside_err
             .to_string()
-            .contains("Changed during verification"),
-        "{swapped_err}"
+            .contains("Contains a mounted filesystem"),
+        "{inside_err}"
+    );
+    assert!(
+        verified_elevated_chown_target_with(
+            &dir,
+            true,
+            || Err(io::Error::new(io::ErrorKind::PermissionDenied, "denied")),
+            &accept,
+        )
+        .is_err()
     );
 
-    fs::remove_dir_all(&dir).unwrap();
+    let reject_dirs = SubtreePolicy {
+        is_trusted_dir: &|_| false,
+        is_trusted_entry: &|_| true,
+        child_dev: &MetadataExt::dev,
+    };
+    let subtree_err =
+        verified_elevated_chown_target_with(&dir, true, || Ok(CLEAN_MOUNTS.to_vec()), &reject_dirs)
+            .unwrap_err();
+    assert!(
+        subtree_err
+            .to_string()
+            .contains("mutable or non-root directory"),
+        "{subtree_err}"
+    );
 }

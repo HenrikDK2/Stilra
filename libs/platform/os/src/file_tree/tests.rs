@@ -104,16 +104,33 @@ fn refuse_mounts_fails_closed_on_unreadable_or_empty_mountinfo() {
     let empty_err = remove::refuse_mounts_in(&tree, Ok(Vec::new()));
     assert!(empty_err.is_err());
 
+    let malformed_err =
+        remove::refuse_mounts_in(&tree, Ok(b"not valid mountinfo\ngarbage\n".to_vec()));
+    assert!(malformed_err.is_err());
+
     let bind = format!(
         "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
          22 21 8:1 /other {}/mnt rw - ext4 /dev/sda1 rw\n",
         canonical.display()
     );
-    let inside_err = remove::refuse_mounts_in(&tree, Ok(bind.into_bytes()));
+    let inside_err = remove::refuse_mounts_in(&tree, Ok(bind.as_bytes().to_vec()));
     assert!(inside_err.is_err());
 
+    // Relative path to the same directory must canonicalize and still reject inner mounts.
+    let cwd = std::env::current_dir().unwrap();
+    let mut relative = PathBuf::new();
+    for component in cwd.components() {
+        if matches!(component, std::path::Component::Normal(_)) {
+            relative.push("..");
+        }
+    }
+    relative.push(canonical.strip_prefix("/").unwrap());
+    assert!(!relative.is_absolute());
+    assert!(remove::refuse_mounts_in(&relative, Ok(bind.into_bytes())).is_err());
+
     let clean = b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n".to_vec();
-    assert!(remove::refuse_mounts_in(&tree, Ok(clean)).is_ok());
+    assert!(remove::refuse_mounts_in(&tree, Ok(clean.clone())).is_ok());
+    assert!(remove::refuse_mounts_in(&relative, Ok(clean)).is_ok());
 }
 
 #[test]
