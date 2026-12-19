@@ -2,10 +2,10 @@
 //! decoder state. Only the disk cache, which has one writer, is reached through the shared
 //! loader's mutex, held for one lookup or insert and never across a decode.
 
-use std::sync::Mutex;
+use std::{io::Read, sync::Mutex};
 
-use stilra_app::program_artwork::{Access, Lookup, is_pe_name, native_candidate};
-use stilra_image::thumbnail::Key;
+use stilra_app::program_artwork::{is_pe_name, native_candidate};
+use stilra_image::thumbnail::{Key, Tile};
 use stilra_sys::{fs::open_regular, time::monotonic_ns};
 
 use super::{Admission, Loader, Ready, Request, Result};
@@ -14,7 +14,6 @@ use super::{Admission, Loader, Ready, Request, Result};
 pub(crate) struct Decoder {
     admission: Admission,
     icons: Option<stilra_icons::IconLookup>,
-    artwork: Lookup,
 }
 
 impl Decoder {
@@ -52,16 +51,12 @@ impl Decoder {
         }
     }
 
-    fn image(
-        &mut self,
-        request: &Request,
-        shared: &Mutex<Loader>,
-    ) -> Option<(stilra_image::thumbnail::Tile, bool)> {
+    fn image(&mut self, request: &Request, shared: &Mutex<Loader>) -> Option<(Tile, bool)> {
         let (size, limits) = (request.size, request.limits);
         let file = open_regular(&request.path).ok()?;
         let metadata = file.metadata().ok()?;
 
-        if limits.bytes == 0 || metadata.len() > limits.bytes {
+        if limits.bytes == 0 || metadata.len() > limits.bytes || request.cancelled() {
             return None;
         }
 
@@ -71,20 +66,33 @@ impl Decoder {
             return Some((tile, true));
         }
 
-        let tile = self
-            .artwork
-            .lookup(&request.path, size, limits, Access::Listing(None), || {
-                request.cancelled()
-            })?
-            .tile?;
+        let tile = decode_opened(&file, size, limits, || request.cancelled())?;
 
         // A file changed during the decode must not be cached under its old identity.
         if !request.cancelled() && Key::new(&file.metadata().ok()?, size) == key {
             shared.lock().unwrap().remember(key, &tile, limits);
+            Some((tile, false))
+        } else {
+            None
         }
-
-        Some((tile, false))
     }
+}
+
+/// Decodes an already-opened regular image file without re-opening its path.
+fn decode_opened(
+    file: &std::fs::File,
+    size: (usize, usize),
+    limits: super::Limits,
+    cancelled: impl Fn() -> bool,
+) -> Option<Tile> {
+    let mut bytes = Vec::new();
+    file.take(limits.bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > limits.bytes || cancelled() {
+        return None;
+    }
+    Tile::decode(&bytes, size, limits.pixels).ok()
 }
 
 /// Decodes every path to a tile and returns how many produced one: sequentially under the
@@ -137,4 +145,37 @@ pub fn decode_all(
         }
     });
     count.into_inner()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn decode_opened_enforces_limits_and_cancellation_without_reopening_path() {
+        let dir = std::env::temp_dir().join(format!(
+            "stilra-thumb-parallel-{}-{}",
+            std::process::id(),
+            stilra_os::random::hex(6).unwrap()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("sample.bin");
+        fs::write(&path, b"0123456789").unwrap();
+
+        let file = open_regular(&path).unwrap();
+        // Replace the path on disk after open; decode_opened must never re-open it.
+        fs::write(&path, b"replacement").unwrap();
+
+        let tight = super::super::Limits {
+            bytes: 4,
+            ..super::super::Limits::default()
+        };
+        assert!(decode_opened(&file, (32, 32), tight, || false).is_none());
+
+        let normal = super::super::Limits::default();
+        assert!(decode_opened(&file, (32, 32), normal, || true).is_none());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

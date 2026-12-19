@@ -16,10 +16,10 @@ pub(super) use restore::restore;
 
 pub(super) struct Stored {
     source: PathBuf,
-    destination: PathBuf,
+    pub(super) destination: PathBuf,
     record: PathBuf,
     contents: String,
-    direct: bool,
+    pub(super) direct: bool,
     archive: Option<Box<Stamp>>,
 }
 

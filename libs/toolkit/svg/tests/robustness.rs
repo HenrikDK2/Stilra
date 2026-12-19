@@ -309,3 +309,21 @@ fn crossing_clip_path_and_multi_element_abort_cleanly() {
         "hostile crossing clipPath SVG took {elapsed:?}, expected <100ms"
     );
 }
+
+#[test]
+fn deep_nested_layers_at_max_canvas_hit_memory_budget() {
+    let mut source = String::from(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">"#,
+    );
+    for _ in 0..24 {
+        source.push_str(r#"<g opacity="0.5">"#);
+    }
+    source.push_str(r#"<rect width="16" height="16" fill="red"/>"#);
+    for _ in 0..24 {
+        source.push_str("</g>");
+    }
+    source.push_str("</svg>");
+
+    let result = render(&source, 4096, 4096);
+    assert_eq!(result.err(), Some("svg too complex"));
+}

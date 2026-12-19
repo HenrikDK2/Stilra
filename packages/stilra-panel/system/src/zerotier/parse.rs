@@ -82,11 +82,51 @@ fn network(value: &Value, health: Health) -> Option<Network> {
         interface: value
             .get("portDeviceName")
             .as_str()
-            .filter(|s| !s.is_empty() && s.len() < 16 && !s.contains(char::is_control))
+            .filter(|s| valid_interface(s))
             .map(str::to_owned),
         neighbors: None,
         devices: None,
         members_updated_at: None,
         peers: None,
     })
+}
+
+pub(super) fn valid_interface(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() < 16
+        && name != "."
+        && name != ".."
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn port_device_name_rejects_path_traversal() {
+        for bad in [
+            "",
+            ".",
+            "..",
+            "../eth0",
+            "../../etc",
+            "zt1/ifindex",
+            "zt 1",
+            "zt1\n",
+            "0123456789abcdef",
+        ] {
+            assert!(!valid_interface(bad), "expected reject for {bad:?}");
+            let body = format!(
+                r#"[{{"nwid":"0123456789abcdef","status":"OK","portDeviceName":{bad:?}}}]"#
+            );
+            let parsed = networks(body.as_bytes(), Health::Online).unwrap();
+            assert_eq!(parsed[0].interface, None, "accepted traversal {bad:?}");
+        }
+        for good in ["zt1", "ztyqzc7q4a", "eth0", "br-0", "vlan.10"] {
+            assert!(valid_interface(good), "expected accept for {good:?}");
+        }
+    }
 }

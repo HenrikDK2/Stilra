@@ -63,6 +63,63 @@ pub fn trusted(tables: &[&str], port: u16) -> bool {
     any
 }
 
+/// Whether `/proc/net/tcp` (or `tcp6`) shows an established server socket for
+/// the connected loopback `local <-> peer` pair owned by uid 0 (and no non-root
+/// socket for that pair). Verifying the connected peer closes the TOCTOU window
+/// between checking the listener and sending `X-ZT1-Auth`.
+pub fn trusted_peer(
+    tables: &[&str],
+    local: std::net::SocketAddr,
+    peer: std::net::SocketAddr,
+) -> bool {
+    let mut found = false;
+    for table in tables {
+        for line in table.lines().skip(1) {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            let [_, local_address, rem_address, state, _, _, _, uid, ..] = fields[..] else {
+                continue;
+            };
+            if state != "01" {
+                continue;
+            }
+            if !addr_matches(local_address, peer) || !addr_matches(rem_address, local) {
+                continue;
+            }
+            if uid != "0" {
+                return false;
+            }
+            found = true;
+        }
+    }
+    found
+}
+
+fn addr_matches(entry: &str, expected: std::net::SocketAddr) -> bool {
+    let Some((address, port)) = entry.split_once(':') else {
+        return false;
+    };
+    if u16::from_str_radix(port, 16) != Ok(expected.port()) {
+        return false;
+    }
+    match expected.ip() {
+        std::net::IpAddr::V4(v4) => {
+            let hex = format!("{:08X}", u32::from_ne_bytes(v4.octets()));
+            address == hex || address == format!("0000000000000000FFFF0000{hex}")
+        }
+        std::net::IpAddr::V6(v6) => {
+            let o = v6.octets();
+            let hex = format!(
+                "{:08X}{:08X}{:08X}{:08X}",
+                u32::from_ne_bytes([o[0], o[1], o[2], o[3]]),
+                u32::from_ne_bytes([o[4], o[5], o[6], o[7]]),
+                u32::from_ne_bytes([o[8], o[9], o[10], o[11]]),
+                u32::from_ne_bytes([o[12], o[13], o[14], o[15]]),
+            );
+            address == hex
+        }
+    }
+}
+
 /// ZeroTier names its taps `zt` plus up to 13 letters and digits.
 pub fn tap(name: &str) -> bool {
     name.strip_prefix("zt").is_some_and(|rest| {
@@ -124,5 +181,64 @@ mod tests {
         for name in ["wlp2s0", "eth0", "zt", "ztwlan0-x", "zt0123456789abcd", ""] {
             assert!(!tap(name), "{name}");
         }
+    }
+
+    #[test]
+    fn established_peer_must_belong_to_root() {
+        use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+
+        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 45000);
+        let peer = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 9993);
+        let est = |l_addr: &str, l_port: u16, r_addr: &str, r_port: u16, state: &str, uid: u32| {
+            format!(
+                "   0: {l_addr}:{l_port:04X} {r_addr}:{r_port:04X} {state} 00000000:00000000 00:00000000 00000000 {uid:5}        0 12345 1 0000\n"
+            )
+        };
+
+        let root_v4 = format!(
+            "{HEAD}{}",
+            est("0100007F", 9993, "0100007F", 45000, "01", 0)
+        );
+        let user_v4 = format!(
+            "{HEAD}{}",
+            est("0100007F", 9993, "0100007F", 45000, "01", 1000)
+        );
+        let listen_v4 = format!(
+            "{HEAD}{}",
+            est("0100007F", 9993, "0100007F", 45000, "0A", 0)
+        );
+        let mapped_v6 = format!(
+            "{HEAD}{}",
+            est(
+                "0000000000000000FFFF00000100007F",
+                9993,
+                "0000000000000000FFFF00000100007F",
+                45000,
+                "01",
+                0
+            )
+        );
+
+        assert!(trusted_peer(&[&root_v4], local, peer));
+        assert!(trusted_peer(&[HEAD, &mapped_v6], local, peer));
+        assert!(!trusted_peer(&[&user_v4], local, peer));
+        assert!(!trusted_peer(&[&root_v4, &user_v4], local, peer));
+        assert!(!trusted_peer(&[&listen_v4], local, peer));
+        assert!(!trusted_peer(&[HEAD], local, peer));
+
+        let local6 = SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), 45000);
+        let peer6 = SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), 9993);
+        let root_v6 = format!(
+            "{HEAD}{}",
+            est(
+                "00000000000000000000000001000000",
+                9993,
+                "00000000000000000000000001000000",
+                45000,
+                "01",
+                0
+            )
+        );
+        assert!(trusted_peer(&[&root_v6], local6, peer6));
     }
 }

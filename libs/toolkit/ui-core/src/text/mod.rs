@@ -222,7 +222,7 @@ impl Text {
 
         fit_label(
             &mut self.shaper,
-            &mut self.ends,
+            None,
             value,
             style.at(height, scale),
             (width, scale),
@@ -275,7 +275,7 @@ impl Text {
                 if middle {
                     fit_middle(shaper, text, style, limit)
                 } else {
-                    fit_label(shaper, ends, text, style, (limit, scale))
+                    fit_label(shaper, Some(ends), text, style, (limit, scale))
                 }
             })
             .as_ref()

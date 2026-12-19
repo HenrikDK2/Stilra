@@ -15,49 +15,56 @@ pub(super) fn line_end(
     limit: i32,
 ) -> usize {
     // Wrapping must make progress even when the first unit is too wide.
-    match fitting_end(shaper, ends, text, style, limit) {
+    match fitting_end(shaper, Some(ends), text, style, limit) {
         0 => text_units(text).next().map_or(0, |(_, first)| first.len()),
         end => end,
     }
 }
 
+fn measure_fitting_end(shaper: &mut Shaper, text: &str, style: Style, limit: i32) -> usize {
+    let mut boundaries = [0; MAX_LINE_CHARS + 1];
+    let mut count = 0;
+
+    for (start, unit) in text_units(text).take(MAX_LINE_CHARS) {
+        count += 1;
+        boundaries[count] = start + unit.len();
+    }
+
+    // A label is its rounded-up advance plus a one pixel margin per side.
+    let first_wide = shaper
+        .with_layout(text, style, |layout| {
+            boundaries[1..=count]
+                .partition_point(|&end| layout.measure(&text[..end]).ceil() as i32 + 2 <= limit)
+        })
+        .unwrap_or(count);
+
+    boundaries[first_wide]
+}
+
 fn fitting_end(
     shaper: &mut Shaper,
-    ends: &mut Lru<(Style, i32), usize>,
+    ends: Option<&mut Lru<(Style, i32), usize>>,
     text: &str,
     style: Style,
     limit: i32,
 ) -> usize {
-    *ends.get_or_insert_with((style, limit), text, || {
-        let mut boundaries = [0; MAX_LINE_CHARS + 1];
-        let mut count = 0;
-
-        for (start, unit) in text_units(text).take(MAX_LINE_CHARS) {
-            count += 1;
-            boundaries[count] = start + unit.len();
-        }
-
-        // A label is its rounded-up advance plus a one pixel margin per side.
-        let first_wide = shaper
-            .with_layout(text, style, |layout| {
-                boundaries[1..=count]
-                    .partition_point(|&end| layout.measure(&text[..end]).ceil() as i32 + 2 <= limit)
-            })
-            .unwrap_or(count);
-
-        boundaries[first_wide]
-    })
+    match ends {
+        Some(ends) => *ends.get_or_insert_with((style, limit), text, || {
+            measure_fitting_end(shaper, text, style, limit)
+        }),
+        None => measure_fitting_end(shaper, text, style, limit),
+    }
 }
 
 /// Fit an end ellipsis to whole logical pixels.
 pub(super) fn fit_label(
     shaper: &mut Shaper,
-    ends: &mut Lru<(Style, i32), usize>,
+    mut ends: Option<&mut Lru<(Style, i32), usize>>,
     text: &str,
     style: Style,
     (limit, scale): (i32, Scale),
 ) -> Option<Label> {
-    let end = fitting_end(shaper, ends, text, style, limit);
+    let end = fitting_end(shaper, ends.as_deref_mut(), text, style, limit);
 
     if end == text.len() {
         return shaper.shape(text, style);

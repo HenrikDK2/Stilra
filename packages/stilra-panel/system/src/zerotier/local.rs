@@ -102,6 +102,9 @@ impl Client for Local {
         let indexes: Vec<(u32, &str)> = devices
             .iter()
             .filter_map(|dev| {
+                if !super::parse::valid_interface(dev) {
+                    return None;
+                }
                 let text = std::fs::read_to_string(format!("/sys/class/net/{dev}/ifindex")).ok()?;
                 Some((text.trim().parse().ok()?, *dev))
             })
