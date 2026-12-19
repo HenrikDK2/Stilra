@@ -197,17 +197,7 @@ struct TemporaryDirectory(PathBuf);
 
 impl TemporaryDirectory {
     fn new(prefix: &str) -> std::io::Result<Self> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static SERIAL: AtomicU64 = AtomicU64::new(0);
-        let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |time| time.as_nanos());
-        let path =
-            std::env::temp_dir().join(format!("{prefix}{}-{nanos:x}-{serial}", std::process::id()));
-        std::fs::create_dir(&path)?;
-
-        Ok(Self(path))
+        crate::host::mkdtemp(prefix, &std::env::temp_dir()).map(Self)
     }
 }
 
@@ -334,3 +324,23 @@ pub fn decode(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod temp_dir_tests {
+    use super::TemporaryDirectory;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn temporary_directory_is_private_and_rejects_traversal() {
+        assert!(TemporaryDirectory::new("../escape").is_err());
+        assert!(TemporaryDirectory::new("a/b").is_err());
+
+        let dir = TemporaryDirectory::new("stilra-decode-test-").unwrap();
+        let mode = std::fs::symlink_metadata(&dir.0)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o700);
+    }
+}

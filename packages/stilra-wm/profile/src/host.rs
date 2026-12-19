@@ -6,7 +6,7 @@ use crate::obj;
 use std::fmt::Write;
 use std::fs;
 use std::io::{self, Read};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
@@ -118,6 +118,13 @@ pub fn create_private_dir(directory: &Path) -> io::Result<()> {
     if metadata.uid() != uid() {
         return Err(value_error(format!(
             "refusing directory not owned by current user: {}",
+            directory.display()
+        )));
+    }
+
+    if metadata.permissions().mode() & 0o077 != 0 {
+        return Err(value_error(format!(
+            "refusing group- or world-accessible directory: {}",
             directory.display()
         )));
     }
@@ -303,7 +310,6 @@ mod tests {
 
     #[test]
     fn mkdtemp_rejects_traversal_prefixes_and_sets_private_mode() {
-        use std::os::unix::fs::PermissionsExt;
         let root = std::env::temp_dir().join(format!("stilra-profile-host-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         create_private_dir(&root).unwrap();
@@ -324,7 +330,7 @@ mod tests {
 
     #[test]
     fn create_private_dir_rejects_symlinks_and_sets_0700() {
-        use std::os::unix::fs::{PermissionsExt, symlink};
+        use std::os::unix::fs::symlink;
         let root = std::env::temp_dir().join(format!("stilra-profile-priv-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let real = root.join("real");
@@ -339,6 +345,14 @@ mod tests {
         assert!(
             create_private_dir(&link).is_err(),
             "symlink directory must be rejected"
+        );
+
+        let shared = root.join("shared");
+        fs::create_dir(&shared).unwrap();
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(
+            create_private_dir(&shared).is_err(),
+            "group/world-accessible directory must be rejected"
         );
         let _ = fs::remove_dir_all(&root);
     }
