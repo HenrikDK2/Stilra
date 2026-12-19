@@ -130,8 +130,7 @@ impl Dialog {
         size: Size,
         focused: bool,
         pointer: stilra_app::overlay::PointerPaint<'_>,
-        title: &str,
-        lines: &[&str],
+        (title, lines): (&str, &[&str]),
     ) {
         let width = size.width as i32;
         let height = size.height as i32;
@@ -229,7 +228,7 @@ fn run() -> Option<()> {
             },
             (
                 |dialog, brush, size: &Size, focused, pointer| {
-                    dialog.paint(brush, *size, focused, pointer, title, &lines);
+                    dialog.paint(brush, *size, focused, pointer, (title, &lines));
                 },
                 |dialog, _| {
                     (dialog.mode == Mode::Secret)
