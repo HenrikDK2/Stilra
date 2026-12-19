@@ -50,8 +50,12 @@ impl Surface {
     }
 }
 
+/// Rows hashed per incremental comparison batch when a known baseline exists.
+const BATCH_ROWS: usize = 64;
+
 /// Hashes the `rect.h` rows of `width` bytes at `source` (pitch `stride`) and compares
 /// them with `previous` (one hash per row of `rect`, or any other length when unknown).
+/// Aborts early once more than half of the known rows have changed.
 /// None when the pool is unreadable.
 pub(crate) fn diff(
     map: &Mapping,
@@ -61,54 +65,98 @@ pub(crate) fn diff(
     previous: &[u64],
     epoch: u32,
 ) -> Option<RowDiff> {
+    diff_counted(map, source, stride, rect, previous, epoch).0
+}
+
+fn hash_batch(image: &[u8], stride: usize, width: usize, batch_rows: usize, hashes: &mut Vec<u64>) {
+    if stilra_sys_pixels::row_hash::append(image, stride, width, hashes) {
+        return;
+    }
+
+    let row = |index: usize| &image[index * stride..index * stride + width];
+    let mut index = 0;
+
+    while index + 1 < batch_rows {
+        let (first, second) = hash_pair(row(index), row(index + 1));
+        hashes.push(first);
+        hashes.push(second);
+        index += 2;
+    }
+
+    if index < batch_rows {
+        hashes.push(hash(row(index)));
+    }
+}
+
+fn diff_counted(
+    map: &Mapping,
+    source: usize,
+    stride: usize,
+    rect: Rect,
+    previous: &[u64],
+    epoch: u32,
+) -> (Option<RowDiff>, usize) {
     let (width, rows) = (rect.w as usize * 4, rect.h as usize);
     let mut sample = crate::profile::pixels::Rows::begin(map, width, stride, rows, 1);
     let mut hashes = Vec::with_capacity(rows);
+    let known = previous.len() == rows;
+    // Only abort early when enough rows have real hashes to exceed rows / 2.
+    // Unknown baselines still hash in full so reseeding captures every row.
+    let can_abort = known && previous.iter().filter(|&&h| h != UNKNOWN).count() * 2 > rows;
+    let step = if can_abort { BATCH_ROWS } else { rows.max(1) };
+
+    let mut bands = Vec::new();
+    let mut open: Option<(usize, usize)> = None;
+    let mut count = 0usize;
+    let mut known_changed = 0usize;
+    let mut aborted = false;
 
     // One pass over the pool pages in place: no kernel copy into scratch first.
     let read = map.read_image(source, stride, width, rows, |image| {
-        if stilra_sys_pixels::row_hash::append(image, stride, width, &mut hashes) {
-            return;
-        }
+        for start in (0..rows).step_by(step) {
+            let end = (start + step).min(rows);
+            let batch_rows = end - start;
+            let slice_start = start * stride;
+            let slice_len = (batch_rows - 1) * stride + width;
+            hash_batch(
+                &image[slice_start..slice_start + slice_len],
+                stride,
+                width,
+                batch_rows,
+                &mut hashes,
+            );
 
-        let row = |index: usize| &image[index * stride..index * stride + width];
-        let mut index = 0;
+            for row in start..end {
+                let is_unknown = !known || previous[row] == UNKNOWN;
+                if is_unknown || previous[row] != hashes[row] {
+                    count += 1;
+                    if !is_unknown {
+                        known_changed += 1;
+                    }
+                    open = match open {
+                        Some((band_start, band_end)) if row <= band_end + GAP => {
+                            Some((band_start, row))
+                        }
+                        Some((band_start, band_end)) => {
+                            bands.push(band(rect, band_start, band_end));
+                            Some((row, row))
+                        }
+                        None => Some((row, row)),
+                    };
+                }
+            }
 
-        while index + 1 < rows {
-            let (first, second) = hash_pair(row(index), row(index + 1));
-            hashes.push(first);
-            hashes.push(second);
-            index += 2;
-        }
-
-        if index < rows {
-            hashes.push(hash(row(index)));
+            if can_abort && known_changed * 2 > rows {
+                aborted = true;
+                break;
+            }
         }
     });
 
-    if !read || hashes.len() != rows {
-        return None;
+    let hashed_rows = hashes.len();
+    if !read || (!aborted && hashed_rows != rows) {
+        return (None, hashed_rows);
     }
-
-    let known = previous.len() == rows;
-    let changed = |row: usize| !known || previous[row] == UNKNOWN || previous[row] != hashes[row];
-    let mut bands = Vec::new();
-    let mut open: Option<(usize, usize)> = None;
-    let mut count = 0;
-
-    for row in (0..rows).filter(|row| changed(*row)) {
-        count += 1;
-        open = match open {
-            Some((start, end)) if row <= end + GAP => Some((start, row)),
-            Some((start, end)) => {
-                bands.push(band(rect, start, end));
-                Some((row, row))
-            }
-            None => Some((row, row)),
-        };
-    }
-
-    bands.extend(open.map(|(start, end)| band(rect, start, end)));
 
     if let Some(sample) = &mut sample
         && known
@@ -116,12 +164,29 @@ pub(crate) fn diff(
         sample.changed(count);
     }
 
-    Some(RowDiff {
-        hashes,
-        bands: (known && count * 2 <= rows).then_some(bands),
-        known,
-        epoch,
-    })
+    if aborted {
+        return (
+            Some(RowDiff {
+                hashes: Vec::new(),
+                bands: None,
+                known,
+                epoch,
+            }),
+            hashed_rows,
+        );
+    }
+
+    bands.extend(open.map(|(start, end)| band(rect, start, end)));
+
+    (
+        Some(RowDiff {
+            hashes,
+            bands: (known && count * 2 <= rows).then_some(bands),
+            known,
+            epoch,
+        }),
+        hashed_rows,
+    )
 }
 
 fn band(rect: Rect, start: usize, end: usize) -> Rect {

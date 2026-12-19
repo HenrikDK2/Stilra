@@ -134,17 +134,21 @@ pub struct OutputMemory(Mapping);
 impl OutputMemory {
     /// Create a buffer peers can map read-only: future writes are sealed too.
     pub fn new(len: usize) -> io::Result<(Self, File)> {
-        Self::create(len, FIXED_SIZE_SEALS | F_SEAL_FUTURE_WRITE)
+        Self::create(len, len, FIXED_SIZE_SEALS | F_SEAL_FUTURE_WRITE)
     }
 
-    /// libwayland-server maps wl_shm pools read-write, even for XRGB backgrounds.
+    /// libwayland-server maps wl_shm pools read-write. The memfd length rounds up to
+    /// whole pages for `udmabuf_create`; the mapping keeps logical `len` for bounds checks.
     pub fn wayland_pool(len: usize) -> io::Result<(Self, File)> {
-        Self::create(len, FIXED_SIZE_SEALS)
+        let file_len = len
+            .checked_next_multiple_of(4096)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "pool size overflow"))?;
+        Self::create(len, file_len, FIXED_SIZE_SEALS)
     }
 
-    fn create(len: usize, seals: i32) -> io::Result<(Self, File)> {
+    fn create(len: usize, file_len: usize, seals: i32) -> io::Result<(Self, File)> {
         let file = anonymous_file()?;
-        file.set_len(len as u64)?;
+        file.set_len(file_len as u64)?;
 
         // Map before sealing: F_SEAL_FUTURE_WRITE refuses new writable mappings.
         let mapping = Self(map_shared(file.as_raw_fd(), len, PROT_READ | PROT_WRITE)?);
@@ -266,6 +270,8 @@ mod pixels;
 mod portable;
 mod resident;
 mod scatter;
+#[cfg(test)]
+mod wayland_pool_tests;
 
 pub use heap::tune_heap;
 pub use mapping::file_system;

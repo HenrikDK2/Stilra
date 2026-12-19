@@ -17,7 +17,7 @@ use std::os::fd::{BorrowedFd, OwnedFd};
 mod backing;
 mod budget;
 mod pending;
-pub use backing::{Unwritten, populated, unwritten};
+pub use backing::{Ineligible, Unwritten, check_pool, ineligible, populated, unwritten};
 pub use budget::{Budget, Limits};
 pub use pending::Pending;
 
@@ -40,10 +40,24 @@ pub fn pages(offset: u64, span: u64) -> Option<(u64, u64)> {
     (span > 0).then_some((start, end - start))
 }
 
-/// Wraps the `span` bytes at `offset` of `pool`. Fails for pools the kernel refuses.
+fn check_range_fits(start: u64, len: u64, file_size: u64) -> io::Result<()> {
+    if start.checked_add(len).is_none_or(|end| end > file_size) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "range exceeds pool size",
+        ));
+    }
+
+    Ok(())
+}
+
+/// Wraps the `span` bytes at `offset` of `pool`. Fails before `UDMABUF_CREATE` when
+/// the pool lacks `F_SEAL_SHRINK`, is write-sealed, or is shorter than the page range.
 pub fn wrap(device: &Udmabuf, pool: BorrowedFd<'_>, offset: u64, span: u64) -> io::Result<Range> {
     let (start, len) = pages(offset, span)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "empty or overflowing range"))?;
+    let file_size = check_pool(pool)?;
+    check_range_fits(start, len, file_size)?;
     let dmabuf = device.create(pool, start, len)?;
 
     Ok(Range {
@@ -122,10 +136,10 @@ pub fn admit(layout: &Layout, limit: u64) -> io::Result<(u64, u64)> {
     Ok((span, len))
 }
 
-/// Wraps the image at `layout` of `pool` when [`admit`] allows it and the pool holds
-/// every page already ([`populated`]). The returned range holds every byte of the
-/// image, so copies bounded by `Range::len` stay inside the client's own pages. Never
-/// changes the pool's seals or its file offset.
+/// Wraps the image at `layout` of `pool` when [`admit`] allows it, the pool passes
+/// [`check_pool`] with `end <= file_size`, and every page exists already. The returned
+/// range holds every byte of the image, so copies bounded by `Range::len` stay inside
+/// the client's own pages. Never changes the pool's seals or its file offset.
 pub fn wrap_image(
     device: &Udmabuf,
     pool: BorrowedFd<'_>,
@@ -135,9 +149,17 @@ pub fn wrap_image(
     let (span, _) = admit(layout, limit)?;
     let (start, len) = pages(layout.offset, span)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "range overflows"))?;
+    let file_size = check_pool(pool)?;
+    check_range_fits(start, len, file_size)?;
+    backing::populated_with_size(pool, start, len, file_size)?;
 
-    populated(pool, start, len)?;
-    wrap(device, pool, layout.offset, span)
+    let dmabuf = device.create(pool, start, len)?;
+
+    Ok(Range {
+        dmabuf,
+        offset: (layout.offset - start) as u32,
+        len,
+    })
 }
 
 #[cfg(test)]
