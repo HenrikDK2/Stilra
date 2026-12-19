@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf};
+use std::{fmt::Write, fs, path::PathBuf};
 
 use super::ArchiveFormat;
 
@@ -14,7 +14,6 @@ pub fn free_name_among(name: &str, format: ArchiveFormat, taken: impl Fn(&str) -
 
     for number in 2..=u32::MAX {
         candidate.clear();
-        use std::fmt::Write;
         let _ = write!(&mut candidate, "{name} ({number}).{suffix}");
         if !taken(&candidate) {
             return candidate;
