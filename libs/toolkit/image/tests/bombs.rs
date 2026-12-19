@@ -1,6 +1,9 @@
 //! Tiny hostile headers claiming 64 Mpixel (256 MiB) images must fail before allocating.
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "shared TIFF fixture also provides helpers for tiff.rs and robustness.rs"
+)]
 mod tiff_fixture;
 
 use stilra_image::{Image, Png, decode};
