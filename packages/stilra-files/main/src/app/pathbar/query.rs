@@ -112,7 +112,7 @@ fn resolve_submitted_path(current: &std::path::Path, value: &str) -> PathBuf {
             .strip_prefix(trimmed_current)
             .and_then(|suffix| suffix.strip_prefix('/'))
     {
-        return current.join(rest);
+        return current.join(rest.trim_start_matches('/'));
     }
     current.join(value)
 }
@@ -129,6 +129,10 @@ mod tests {
         assert_eq!(resolve_submitted_path(&raw, &lossy), raw);
         assert_eq!(
             resolve_submitted_path(&raw, &format!("{lossy}/sub")),
+            raw.join("sub")
+        );
+        assert_eq!(
+            resolve_submitted_path(&raw, &format!("{lossy}//sub")),
             raw.join("sub")
         );
         assert_eq!(

@@ -172,7 +172,7 @@ mod tests {
 
         let normal = super::super::Limits::default();
         let tile = decode_opened(&file, (1, 1), normal, || false).expect("valid red PNM");
-        assert_eq!(tile.pixels, [0xffff_0000]);
+        assert_eq!(&*tile.pixels, &[0xffff_0000]);
 
         file.seek(SeekFrom::Start(0)).unwrap();
         let tight = super::super::Limits { bytes: 4, ..normal };

@@ -159,7 +159,7 @@ impl Copied {
             }
 
             let entry = trash::put_for_undo(&self.path, cancel)?;
-            self.verify_trashed(&entry, cancel)?;
+            self.verify_trashed(&entry)?;
             *stored = Some(entry);
         }
 
@@ -168,11 +168,11 @@ impl Copied {
 
     /// A replacement may have raced the pre-check before the rename into Trash.
     /// Verify the moved inode and restore (propagating any restore failure) if mismatched.
-    fn verify_trashed(&self, entry: &trash::Stored, cancel: &AtomicBool) -> io::Result<()> {
+    fn verify_trashed(&self, entry: &trash::Stored) -> io::Result<()> {
         if !entry.direct {
             let moved = entry.destination.symlink_metadata()?;
             if (moved.dev(), moved.ino()) != self.identity.get() {
-                entry.apply(false, cancel)?;
+                entry.apply(false, &AtomicBool::new(false))?;
                 return Err(io::Error::other("Copied item has been replaced"));
             }
         }
@@ -286,7 +286,7 @@ mod tests {
 
         // Post-trash mismatch restores the raced item via verify_trashed.
         let staged_trash = trash::put_for_undo(&path, &cancel).unwrap();
-        let err = copied.verify_trashed(&staged_trash, &cancel).unwrap_err();
+        let err = copied.verify_trashed(&staged_trash).unwrap_err();
         assert!(err.to_string().contains("replaced"));
         assert_eq!(fs::read(&path).unwrap(), b"new");
 

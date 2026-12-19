@@ -106,7 +106,7 @@ pub(super) fn put_unchanged(
     // restore as Undo, leaving the recovery record intact if the path is busy.
     if let Err(error) = stamp.verify_move(&stored.destination) {
         stored.archive = None;
-        stored.apply(false, cancel)?;
+        stored.apply(false, &AtomicBool::new(false))?;
         return Err(error);
     }
     Ok(stored)

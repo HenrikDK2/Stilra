@@ -188,7 +188,7 @@ impl<'a> Transfer<'a> {
                 Ok(Conflict::Changed(changes))
             }
             Err(error) => {
-                let rollback = backup.apply(false).err();
+                let rollback = backup.apply(false, &AtomicBool::new(false)).err();
                 Err(merge_errors(error, rollback))
             }
         }
