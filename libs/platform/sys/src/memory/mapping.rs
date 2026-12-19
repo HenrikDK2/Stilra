@@ -286,6 +286,17 @@ impl Mapping {
         self.sealed
     }
 
+    /// Logical byte length of the pool, regardless of whether a [`Mapping::lazy`]
+    /// VMA has been mapped into this process yet.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether the logical byte length of this pool is zero.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
     /// Mapped bytes, including any pages that have yet to become resident.
     /// Returns 0 while a [`Mapping::lazy`] pool has not been mapped for CPU reads.
     pub fn mapped_bytes(&self) -> usize {
