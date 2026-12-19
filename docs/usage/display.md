@@ -32,27 +32,15 @@ Wayland apps can supply color descriptions.
 
 ## Animations
 
-`animations` sets transition speed and duration; `animations = off` disables them.
-Reduced motion is respected.
+`animations` sets transition speed and duration (`off` disables them); reduced motion is respected. The panel fades with login/lock transitions.
 
 ## Appearance
 
-Files, Properties and Task Manager blur the visible scene behind them (28 px smooth blur,
-7% visibility). Opaque windows hide the wallpaper.
-The [panel](panel.md) blurs live content. Separate Files and panel menus
-use the `popover` tint. Embedded menus stay opaque.
+Files, Properties and Task Manager blur the visible scene (28 px smooth blur, 7% visibility). Opaque windows hide wallpaper. The [panel](panel.md) blurs live content. Separate Files and panel menus use `popover`; embedded menus stay opaque.
 
-In `theme`, `glass` overrides the 93% opaque window tint
-(popover color, default `#14161ced`).
-Opaque tints, `frost = off` or unsupported blur give solid backgrounds.
-Positive and error text follow `theme`.
-Per-app rules override opacity, blur and frost. Whole-window blur
-or frost samples live content.
-In `files`, `translucent = no` disables glass for Files and Properties.
+`theme` `glass` overrides the 93% window tint (default `#14161ced`). Opaque tints, `frost = off` or unsupported blur give solid backgrounds. Positive and error text follow `theme`. Per-app rules override opacity, blur and frost. Whole-window blur/frost samples live content. In `files`, `translucent = no` disables glass.
 
-`wallpaper` supports images, slideshows, fill, fit, center and tile.
-Unreadable PNG, JPEG or WebP images use placeholders or solid colors.
-Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
+`wallpaper` supports images, slideshows, fill, fit, center and tile. Unreadable PNG, JPEG or WebP images use placeholders or solid colors. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
 
 Restart GTK apps after portal updates for grayscale smoothing at fractional scales.
 
@@ -62,8 +50,8 @@ Renderer options, profiles and GPU recovery are in [CLI](cli.md#renderer-selecti
 
 ## Updates and app buffers
 
-Hidden windows receive frames only for captures, previews.
-KMS sends frame callbacks once a flip queues content; repaint lead floor: 1 ms, modesets clear staged planes, and DPMS wakes honor `link-status`. Late flips widen lead only for compose/GPU overrun, then decay. Idle flips trim upload staging; flip events count as wakeup work.
+Hidden windows receive frames only for captures, previews; uploaded scaled surfaces drop parked CPU pixels.
+KMS sends frame callbacks once a flip queues content; repaint lead floor: 1 ms, modesets clear staged planes, and DPMS wakes honor `link-status`. Late flips widen lead only for compose/GPU overrun, then decay. Idle flips trim staging and heap; flip events count as wakeup work.
 Vulkan ([loader-free startup priority](cli.md#renderer-selection-and-recovery)) samples GPU buffers, converting HDR, ten-bit; early open logs `loader`.
 Shared-memory buffers import where supported, else copy.
 Gauges: [trace format](../reference/trace.md).
