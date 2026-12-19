@@ -133,28 +133,12 @@ impl Manager {
                 window,
                 atom,
                 time,
-                deleted: false,
-            } if window == self.owner && atom == a.check => self.note_focus_clock(time),
-            Event::Property {
-                window,
-                atom,
-                time,
-                deleted: false,
-            } if window == self.settings.owner && atom == a.xsettings => {
-                self.claim_settings(time)?
-            }
+                deleted,
+            } => self.property_event(window, atom, time, deleted)?,
             Event::SelectionClear {
                 owner, selection, ..
             } if owner == self.settings.owner && selection == a.xsettings_selection => {
                 self.close_settings()?;
-            }
-            Event::Property { window, atom, .. }
-                if self.windows.contains_key(&window)
-                    && a.window_properties().contains(&atom)
-                    && self.can_track_reply() =>
-            {
-                let seq = a.read(&mut self.conn, window, atom)?;
-                self.replies.insert(seq, Reply::Property(window, atom));
             }
 
             Event::ConfigureRequest { .. } => self.configure_request(event, host)?,
@@ -163,6 +147,28 @@ impl Manager {
             _ => {}
         }
 
+        Ok(())
+    }
+
+    fn property_event(
+        &mut self,
+        window: u32,
+        atom: u32,
+        time: u32,
+        deleted: bool,
+    ) -> io::Result<()> {
+        let a = self.atoms.as_ref().unwrap();
+        if !deleted && window == self.owner && atom == a.check {
+            self.note_focus_clock(time);
+        } else if !deleted && window == self.settings.owner && atom == a.xsettings {
+            self.claim_settings(time)?;
+        } else if self.windows.contains_key(&window)
+            && a.window_properties().contains(&atom)
+            && self.can_track_reply()
+        {
+            let seq = a.read(&mut self.conn, window, atom)?;
+            self.replies.insert(seq, Reply::Property(window, atom));
+        }
         Ok(())
     }
 
