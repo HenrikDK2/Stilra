@@ -46,8 +46,10 @@ impl GlobalShortcuts {
         match (member, call.body.as_slice()) {
             ("List", []) => env.bus.send(call.reply(vec![self.list_managed()])),
             ("Manage", [Value::String(app_id)]) if !app_id.is_empty() => {
-                self.manage_dialog(app_id, env);
-                env.bus.send(call.reply(vec![]))
+                match self.manage_dialog(app_id, env) {
+                    Ok(()) => env.bus.send(call.reply(vec![])),
+                    Err((name, message)) => env.bus.send(call.error(name, message)),
+                }
             }
             ("Revoke", [Value::String(app_id), Value::String(id)]) => {
                 self.revoke(app_id, id, env)?;

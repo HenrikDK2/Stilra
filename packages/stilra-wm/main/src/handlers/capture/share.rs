@@ -208,10 +208,13 @@ impl Dispatch<WmShareV1, Bind> for State {
             }
             manager::Request::UnbindShortcuts { session } => state.unbind_shortcuts(bind, &session),
             manager::Request::SetIdleInhibit { handle, enabled } => {
+                const MAX_PORTAL_INHIBITS: usize = 128;
                 let key = (bind.id(), handle);
 
                 if enabled != 0 {
-                    state.idle.portal_inhibits.insert(key);
+                    if state.idle.portal_inhibits.len() < MAX_PORTAL_INHIBITS {
+                        state.idle.portal_inhibits.insert(key);
+                    }
                 } else {
                     state.idle.portal_inhibits.remove(&key);
                 }

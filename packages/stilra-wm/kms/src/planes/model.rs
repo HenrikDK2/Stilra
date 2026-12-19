@@ -102,6 +102,8 @@ impl std::str::FromStr for PlaneModel {
             overlays: (0..overlays).map(|_| overlay_caps(scale, blend)).collect(),
             cursor: cursor.map(cursor_caps),
             rejected: Vec::new(),
+            rejected_surfaces: Vec::new(),
+            cursor_refused_frame: false,
             any_modifier,
         })
     }

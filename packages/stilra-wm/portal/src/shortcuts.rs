@@ -82,6 +82,8 @@ pub struct GlobalShortcuts {
     /// Manage edits waiting for wm's verdict.
     edits: Vec<Edit>,
     management: Vec<Management>,
+    /// Last time a management dialog was opened or answered, for DoS cooldown.
+    last_manage: Option<std::time::Instant>,
     /// Last approval dialog ticket handed out.
     next_ticket: u64,
     store: Store,
@@ -94,6 +96,7 @@ impl GlobalShortcuts {
             pending: Vec::new(),
             edits: Vec::new(),
             management: Vec::new(),
+            last_manage: None,
             next_ticket: 0,
             store: Store::load(),
         }

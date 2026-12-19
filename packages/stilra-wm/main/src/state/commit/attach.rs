@@ -33,6 +33,9 @@ impl State {
             let next = next.filter(|_| role);
 
             if s.dma.current != next {
+                if let Some(planner) = &mut self.planes {
+                    planner.clear_surface_rejections(s.id);
+                }
                 self.dma_release
                     .retire(std::mem::replace(&mut s.dma.current, next));
             }

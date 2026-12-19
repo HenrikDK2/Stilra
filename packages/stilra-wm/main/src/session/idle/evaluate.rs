@@ -91,7 +91,7 @@ impl State {
             }
         }
 
-        if !self.idle.inhibitors.is_empty()
+        if !self.idle.active_inhibitor_surfaces.is_empty()
             || !self.idle.portal_inhibits.is_empty()
             || self.idle.screensaver_inhibited
             || self.idle.was_inhibited
@@ -114,19 +114,12 @@ impl State {
     /// An inhibitor with a visible surface, a portal inhibit, or a fullscreen window when
     /// configured keeps the session awake.
     fn idle_inhibited(&self) -> bool {
-        let visible = |surface: &_| {
-            self.surfaces
-                .iter()
-                .any(|s| s.obj == *surface && s.rect.is_some())
-        };
-
         !self.idle.portal_inhibits.is_empty()
             || self.idle.screensaver_inhibited
-            || self
-                .idle
-                .inhibitors
-                .iter()
-                .any(|i| !i.waiting_for_wake && i.object.is_alive() && visible(&i.surface))
+            || (!self.idle.active_inhibitor_surfaces.is_empty()
+                && self.surfaces.iter().any(|s| {
+                    s.rect.is_some() && self.idle.active_inhibitor_surfaces.contains(&s.obj.id())
+                }))
             || self.idle.config.inhibit_fullscreen
                 && self.model.has_fullscreen()
                 && self.fullscreen_visible()
@@ -159,8 +152,15 @@ impl State {
 
         self.idle.fired = [false; super::stages::COUNT];
 
+        let mut woke_inhibitor = false;
         for inhibitor in &mut self.idle.inhibitors {
-            inhibitor.waiting_for_wake = false;
+            if inhibitor.waiting_for_wake {
+                inhibitor.waiting_for_wake = false;
+                woke_inhibitor = true;
+            }
+        }
+        if woke_inhibitor {
+            self.idle.rebuild_active_inhibitor_surfaces();
         }
 
         if !self.idle_watches_suppressed() {

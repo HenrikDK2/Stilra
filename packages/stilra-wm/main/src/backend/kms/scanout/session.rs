@@ -48,6 +48,9 @@ fn reset_for_modeset(state: &mut State, scanned_out: &mut bool) {
     if let Some(scanout) = &mut state.scanout {
         scanout.clear_request();
     }
+    if let Some(planner) = &mut state.planes {
+        planner.clear_all_surface_rejections();
+    }
     *scanned_out = false;
 }
 

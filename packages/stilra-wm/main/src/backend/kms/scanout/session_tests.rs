@@ -33,6 +33,7 @@ fn staged_scanout(fake: Option<FakeDevice>) -> Box<Scanout> {
     let mut keys = [None; MAX_PLANES];
     keys[0] = Some(Key {
         plane: 1,
+        surface: None,
         format: Format::linear(b"XR24"),
         source: Rect::new(0, 0, 64, 32),
         destination: Rect::new(0, 0, 64, 32),

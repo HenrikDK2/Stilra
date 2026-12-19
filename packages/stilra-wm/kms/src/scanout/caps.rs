@@ -207,6 +207,8 @@ pub fn model(
             overlays: overlay_caps,
             cursor: cursor_caps,
             rejected: refused,
+            rejected_surfaces: Vec::new(),
+            cursor_refused_frame: false,
             any_modifier: false,
         },
         planes: kms_planes,
