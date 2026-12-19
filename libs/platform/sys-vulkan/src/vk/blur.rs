@@ -175,11 +175,7 @@ impl Uploads<'_> {
         );
 
         Ok(Layer {
-            paint: Paint {
-                canvas,
-                origin: (area.x, area.y),
-                extent,
-            },
+            paint: Paint::new(canvas, (area.x, area.y), extent),
             image,
             area,
         })
@@ -202,15 +198,10 @@ impl Paint<'_> {
             ..push(blurred.spec, 2, &mut self.canvas.effects.kernels)
         };
 
-        let canvas = &self.canvas;
-        let graphics = &canvas.target.graphics;
-        let functions = &graphics.functions;
-        let command = canvas.slot.command;
-
         let set = match blurred.source {
-            Cells::Pool(index) => canvas.effects.get(index).set,
+            Cells::Pool(index) => self.canvas.effects.get(index).set,
             Cells::Cache(id) => {
-                let cache = canvas.effects.cached(id);
+                let cache = self.canvas.effects.cached(id);
                 cache
                     .ok_or_else(|| Error::other("dropped blur cache"))?
                     .image
@@ -225,31 +216,43 @@ impl Paint<'_> {
             push.norm = client_opacity;
         }
         let sets = [set, client_set];
-        let (pipeline, layout, count) = if client.is_some() {
-            (
-                graphics.output_pipeline(OutputPipeline::Frosted)?,
-                graphics.hdr.two_set_layout,
-                2,
-            )
-        } else {
-            (graphics.pipelines[BLUR_PIPELINE], graphics.layout, 1)
+        let (pipeline, layout, count) = {
+            let graphics = &self.canvas.target.graphics;
+            if client.is_some() {
+                (
+                    graphics.output_pipeline(OutputPipeline::Frosted)?,
+                    graphics.hdr.two_set_layout,
+                    2,
+                )
+            } else {
+                (graphics.pipelines[BLUR_PIPELINE], graphics.layout, 1)
+            }
         };
 
         // SAFETY: a pass is active. Set zero samples finished cells, and
         // only the two-set layout reads the uploaded client at set one.
         // Both fragment push ranges accept the same BLUR constants.
         unsafe {
-            (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            (functions.bind_set)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                layout,
-                0,
-                count,
-                sets.as_ptr(),
-                0,
-                null(),
-            );
+            self.bind_pipeline(pipeline);
+            if count == 1 {
+                self.bind_set(layout, set);
+            } else {
+                let functions = &self.canvas.target.graphics.functions;
+                let command = self.canvas.slot.command;
+                (functions.bind_set)(
+                    command,
+                    VK_PIPELINE_BIND_POINT_GRAPHICS,
+                    layout,
+                    0,
+                    count,
+                    sets.as_ptr(),
+                    0,
+                    null(),
+                );
+                self.invalidate_sets();
+            }
+            let functions = &self.canvas.target.graphics.functions;
+            let command = self.canvas.slot.command;
             (functions.push)(
                 command,
                 layout,

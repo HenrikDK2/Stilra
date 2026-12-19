@@ -108,6 +108,48 @@ fn fail(step: Step, errno: i32, message: &str) -> ShmFailure {
     }
 }
 
+/// Cached dma-buf transfer-source capability check and `vkGetMemoryFdPropertiesKHR`.
+pub(super) type ShmImportCache =
+    std::sync::OnceLock<std::result::Result<FdImportFns, (i32, &'static str)>>;
+
+impl super::Device {
+    /// Returns cached `vkGetMemoryFdPropertiesKHR` after confirming dma-buf
+    /// transfer-source buffer import is supported by this device.
+    fn shm_import(&self) -> std::result::Result<&FdImportFns, ShmFailure> {
+        /// `ENOTSUP`.
+        const UNSUPPORTED: i32 = 95;
+
+        let cached = self.shm_import.get_or_init(|| {
+            if !self.copy_supported {
+                return Err((UNSUPPORTED, "no dma-buf import"));
+            }
+
+            let query = PhysicalDeviceExternalBufferInfo {
+                usage: BUFFER_USAGE_TRANSFER_SRC,
+                handle_type: DMA_BUF,
+                ..Default::default()
+            };
+            let mut caps = ExternalBufferProperties::default();
+
+            // SAFETY: live physical device; the output is writable storage.
+            unsafe {
+                (self.instance.functions.external_buffer)(self.physical, &query, &mut caps);
+            }
+
+            if caps.external_memory_properties.external_memory_features & FEATURE_IMPORTABLE == 0 {
+                return Err((UNSUPPORTED, "no buffer import"));
+            }
+
+            FdImportFns::load(self.instance.functions.device_proc, self.device)
+                .map_err(|_| (0, "missing vkGetMemoryFdPropertiesKHR"))
+        });
+
+        cached
+            .as_ref()
+            .map_err(|&(errno, message)| fail(Step::VkCaps, errno, message))
+    }
+}
+
 impl Canvas {
     /// Imports `len` bytes of `dmabuf` as a transfer source. Fails when the device
     /// cannot import dma-bufs into buffers; callers then copy on the CPU.
@@ -122,34 +164,12 @@ impl Canvas {
         dmabuf: BorrowedFd<'_>,
         len: u64,
     ) -> std::result::Result<ShmSource, ShmFailure> {
-        /// `ENOTSUP`.
-        const UNSUPPORTED: i32 = 95;
-
         let graphics = self.target.graphics.clone();
         let device = &graphics.device;
 
         injected(Step::VkCaps)?;
 
-        if !device.copy_supported {
-            return Err(fail(Step::VkCaps, UNSUPPORTED, "no dma-buf import"));
-        }
-
-        let query = PhysicalDeviceExternalBufferInfo {
-            usage: BUFFER_USAGE_TRANSFER_SRC,
-            handle_type: DMA_BUF,
-            ..Default::default()
-        };
-
-        let mut caps = ExternalBufferProperties::default();
-
-        // SAFETY: live physical device; the output is writable storage.
-        unsafe {
-            (device.instance.functions.external_buffer)(device.physical, &query, &mut caps);
-        }
-
-        if caps.external_memory_properties.external_memory_features & FEATURE_IMPORTABLE == 0 {
-            return Err(fail(Step::VkCaps, UNSUPPORTED, "no buffer import"));
-        }
+        let fds = device.shm_import()?;
 
         let external = ExternalMemoryBufferCreateInfo {
             handle_types: DMA_BUF,
@@ -163,12 +183,6 @@ impl Canvas {
             ..Default::default()
         };
 
-        let fds = FdImportFns::load(device.instance.functions.device_proc, device.device).map_err(
-            |error| ShmFailure {
-                cause: Cause::of(&error, Step::VkCaps),
-                error,
-            },
-        )?;
         let mut imported = Imported {
             graphics: graphics.clone(),
             buffer: null_mut(),
@@ -317,5 +331,17 @@ mod tests {
         assert_eq!(vk_errno(-4), 19);
         assert_eq!(vk_errno(-1_000_072_003), 22);
         assert_eq!(vk_errno(-3), 5);
+    }
+
+    #[test]
+    fn shm_import_populates_device_cache_once() {
+        let Ok(device) = super::super::Device::open(0) else {
+            return eprintln!("skipped: no Vulkan device");
+        };
+        assert!(device.shm_import.get().is_none());
+        let first = device.shm_import().is_ok();
+        assert!(device.shm_import.get().is_some());
+        let second = device.shm_import().is_ok();
+        assert_eq!(first, second);
     }
 }

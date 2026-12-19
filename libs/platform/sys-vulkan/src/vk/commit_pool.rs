@@ -19,12 +19,14 @@ const LARGE: usize = 1 << 20;
 /// Idle buffers kept for the next commits: at most this many, holding at most
 /// `FREE_BYTES`. Older ones are freed first; `trim` frees the rest when idle.
 const FREE_BUFFERS: usize = 8;
-const FREE_BYTES: usize = 16 << 20;
+const FREE_BYTES: usize = 4 << 20;
+/// Total spare capacity retained across all textures.
+const SPARE_BYTES: usize = 8 << 20;
 /// How long a texture's spare waits for the next commit. A burst of commits (typing,
 /// scrolling, video) reuses it; after a pause the next commit allocates again.
 pub(super) const SPARE_NS: u64 = 3_000_000_000;
 /// Reusable buffers serve requests down to this fraction of their size.
-const SPARE_FIT: usize = 4;
+pub(super) const SPARE_FIT: usize = 4;
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
 pub(super) const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 
@@ -73,8 +75,30 @@ impl CommitCopies {
         }
     }
 
-    /// Keeps `staging` as texture `id`'s spare when it is the larger one.
+    /// Evicts oldest spares other than `keep_id` until total spare bytes fit `SPARE_BYTES`.
+    fn trim_spare_budget(&mut self, keep_id: u32) {
+        let mut total: usize = self.spare.values().map(|(staging, _)| staging.len()).sum();
+
+        while total > SPARE_BYTES {
+            let Some((&evict_id, (staging, _))) = self
+                .spare
+                .iter()
+                .filter(|&(&id, _)| id != keep_id)
+                .min_by_key(|(_, (_, at))| *at)
+            else {
+                break;
+            };
+            total -= staging.len();
+            self.spare.remove(&evict_id);
+        }
+    }
+
+    /// Keeps `staging` as texture `id`'s spare when it is the larger one and within budget.
     pub(super) fn recycle_for(&mut self, id: u32, staging: Staging) {
+        if staging.len() > SPARE_BYTES {
+            return;
+        }
+
         let now = monotonic_ns();
 
         match self.spare.remove(&id) {
@@ -86,6 +110,7 @@ impl CommitCopies {
             old => {
                 self.spare.insert(id, (staging, now));
                 old.into_iter().for_each(|(old, _)| self.recycle(old));
+                self.trim_spare_budget(id);
             }
         }
     }
@@ -250,5 +275,50 @@ mod tests {
         assert_eq!(copies.memory()[3], 8 * GRANULE);
         copies.expire_spares(at + SPARE_NS);
         assert_eq!(copies.bytes(), 0);
+    }
+
+    #[test]
+    fn free_and_spare_budgets_evict_oversized_buffers() {
+        let Ok(device) = crate::vk::Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+        let graphics = Rc::new(crate::vk::QuadPipelines::new(Rc::new(device)).unwrap());
+        let mut copies = CommitCopies::default();
+
+        // Buffers over SPARE_BYTES are dropped instead of pinned as spares.
+        let oversized = Staging::new(
+            graphics.clone(),
+            SPARE_BYTES + LARGE,
+            BUFFER_USAGE_TRANSFER_SRC,
+        )
+        .unwrap();
+        copies.recycle_for(1, oversized);
+        assert_eq!(copies.memory()[3], 0);
+
+        // Two 6 MiB spares exceed SPARE_BYTES (8 MiB): the older one is evicted.
+        for id in [2u32, 3u32] {
+            let buffer =
+                Staging::new(graphics.clone(), 6 << 20, BUFFER_USAGE_TRANSFER_SRC).unwrap();
+            copies.recycle_for(id, buffer);
+        }
+        assert!(copies.memory()[3] <= SPARE_BYTES);
+        assert_eq!(copies.memory()[3], 6 << 20);
+
+        // Free list is capped at FREE_BYTES (4 MiB).
+        for _ in 0..3 {
+            let buffer =
+                Staging::new(graphics.clone(), 2 << 20, BUFFER_USAGE_TRANSFER_SRC).unwrap();
+            copies.recycle(buffer);
+        }
+        assert!(copies.memory()[2] <= FREE_BYTES);
+        assert_eq!(copies.memory()[2], 4 << 20);
+    }
+
+    #[test]
+    fn budget_caps_are_tightened() {
+        assert_eq!(FREE_BYTES, 4 << 20);
+        assert_eq!(SPARE_BYTES, 8 << 20);
+        assert_eq!(SPARE_FIT, 4);
     }
 }

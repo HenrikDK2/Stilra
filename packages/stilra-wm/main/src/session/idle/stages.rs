@@ -58,6 +58,10 @@ impl State {
             stilra_sys_proc::clean_maps::release(IDLE_ZAP_MIN_KIB, |_| true);
         }
 
+        if matches!(stage, Stage::Dim | Stage::Lock) {
+            stilra_sys::memory::release_unused_heap();
+        }
+
         self.trace
             .push(Event::Text(format!("idle {}", stage.name()).into()));
 

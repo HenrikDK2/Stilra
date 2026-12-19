@@ -92,6 +92,8 @@ pub(super) struct DmabufFrame {
     sync: Option<Sync>,
     /// Surface id, acquired texture index and the descriptor set its quads bind.
     entries: Vec<Entry>,
+    /// Texture ids recently bound via `Uploads::dmabuf` (persists across frames).
+    sampled: Vec<u32>,
     /// Unique dma-buf textures acquired from the foreign queue family this frame.
     acquired: Vec<Acquired>,
     /// Semaphores of `sync` the submission waits on, from the front.
@@ -105,6 +107,14 @@ pub(super) struct DmabufFrame {
 }
 
 impl DmabufFrame {
+    pub fn is_sampled(&self, id: u32) -> bool {
+        self.sampled.contains(&id)
+    }
+
+    pub fn forget_sampled(&mut self, id: u32) {
+        self.sampled.retain(|&entry| entry != id);
+    }
+
     /// The device finished this frame. Keep dependency records for the profiler,
     /// but release image references even when no later frame resets the command.
     pub fn complete(&mut self) {
@@ -302,6 +312,9 @@ impl Uploads<'_> {
         let canvas = &mut self.canvas;
 
         canvas.remove_texture(id);
+        if !canvas.dmabufs.sampled.contains(&id) {
+            canvas.dmabufs.sampled.push(id);
+        }
 
         let existing = canvas
             .dmabufs

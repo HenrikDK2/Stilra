@@ -14,7 +14,9 @@ use crate::state::State;
 pub(crate) const TOKEN: u64 = 20;
 const _: () = assert!(TOKEN == crate::capture::IDLE_PAGES + 1);
 /// A pool is released between one and two periods after its last read.
-const PERIOD_NS: u64 = 2_000_000_000;
+const PERIOD_NS: u64 = 15_000_000_000;
+/// Small pools (panels, notifications, cursors) stay mapped to avoid periodic refaults.
+const MIN_DISCARD_BYTES: usize = 1 << 20;
 /// Keep a small allocation for ordinary pool turnover.
 const TRACKED_RESERVE: usize = 32;
 
@@ -66,7 +68,10 @@ impl WarmPools {
                 return false;
             };
 
-            if map.take_read() {
+            if map.mapped_bytes() < MIN_DISCARD_BYTES {
+                map.take_read();
+                *resident = false;
+            } else if map.take_read() {
                 *resident = true;
             } else if std::mem::take(resident) {
                 map.discard_idle_pages();
@@ -257,5 +262,31 @@ mod tests {
         assert!(!warm.sweep());
         assert!(warm.pools.is_empty());
         assert!(warm.pools.capacity() <= TRACKED_RESERVE);
+    }
+
+    #[stilra_unit::test]
+    fn small_pools_stay_resident_without_rearming_the_timer() {
+        const LEN: usize = 127 * 4096;
+        const {
+            assert!(LEN < MIN_DISCARD_BYTES);
+        }
+        let file = anonymous_file().unwrap();
+        file.set_len(LEN as u64).unwrap();
+        std::fs::write(
+            format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&file)),
+            vec![3; LEN],
+        )
+        .unwrap();
+        let map = Arc::new(Mapping::new(&file, LEN).unwrap());
+        let mut warm = WarmPools::default();
+        warm.track(&map);
+        let mut copy = vec![0; LEN];
+        assert!(map.copy_rows(0, LEN, &mut copy, LEN, LEN, 1));
+        assert_eq!(resident_kib(LEN), LEN / 1024);
+        assert!(
+            !warm.sweep(),
+            "small pool must not keep the sweep timer armed"
+        );
+        assert_eq!(resident_kib(LEN), LEN / 1024, "small pool stays resident");
     }
 }

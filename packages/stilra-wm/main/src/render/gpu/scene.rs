@@ -118,9 +118,27 @@ fn paint_preview(
     })
 }
 
+/// Reuses an empty `Vec`'s heap allocation for a different reference lifetime.
+fn reuse_vec<T, U>(mut vec: Vec<T>) -> Vec<U> {
+    vec.clear();
+    vec.into_iter().map(|_| unreachable!()).collect()
+}
+
+type SceneScratch = (super::occlusion::Visible, Vec<(i8, &'static Surface)>);
+
 thread_local! {
-    static SCENE_VISIBLE: std::cell::RefCell<super::occlusion::Visible> =
-        std::cell::RefCell::new(super::occlusion::Visible::default());
+    static SCENE_SCRATCH: std::cell::Cell<SceneScratch> =
+        std::cell::Cell::new(Default::default());
+}
+
+struct ScratchGuard<'s>(super::occlusion::Visible, Vec<(i8, &'s Surface)>);
+
+impl Drop for ScratchGuard<'_> {
+    fn drop(&mut self) {
+        let vis = std::mem::take(&mut self.0);
+        let stack = reuse_vec(std::mem::take(&mut self.1));
+        SCENE_SCRATCH.with(|cell| cell.set((vis, stack)));
+    }
 }
 
 fn paint_rects(
@@ -131,106 +149,101 @@ fn paint_rects(
     report: bool,
     exclude: Option<&crate::capture::exclude::Exclusions>,
 ) -> Result<()> {
-    SCENE_VISIBLE.with(|cell| {
-        let mut borrowed = cell.try_borrow_mut().ok();
-        let mut fallback = borrowed.is_none().then(super::occlusion::Visible::default);
-        let visibility = borrowed
-            .as_deref_mut()
-            .unwrap_or_else(|| fallback.as_mut().expect("fallback initialized"));
-        let scene = effects::scene(state);
-        let background = background(scene.background);
-        let preview = state.tile_preview_zone();
-        let colors = state.tile_preview_colors();
-        let split = preview.is_some();
-        let layers = *LAYERS.start()..=*LAYERS.end() + i8::from(split);
-        let mut stack: Vec<(i8, &Surface)> = Vec::with_capacity(state.surfaces.len());
+    let (vis, stack) = SCENE_SCRATCH.with(|cell| cell.take());
+    let mut guard = ScratchGuard(vis, reuse_vec(stack));
+    let (visibility, stack) = (&mut guard.0, &mut guard.1);
+    let scene = effects::scene(state);
+    let background = background(scene.background);
+    let preview = state.tile_preview_zone();
+    let colors = state.tile_preview_colors();
+    let split = preview.is_some();
+    let layers = *LAYERS.start()..=*LAYERS.end() + i8::from(split);
+
+    for layer in layers.clone() {
+        // A window leaving its workspace can still paint at its animated tile.
+        stack.extend(
+            scene
+                .paint_stage(layer, split)
+                .filter(|s| s.rect.is_some() || s.visual.is_some())
+                .filter(|s| exclude.is_none_or(|ex| ex.mode(s, &state.surfaces).is_none()))
+                .map(|s| (layer, s)),
+        );
+    }
+
+    let empty_backdrops = Backdrops::new();
+    let occlusion_backdrops = if exclude.is_some() {
+        &empty_backdrops
+    } else {
+        backdrops
+    };
+    let draw_backdrops = exclude.is_none().then_some(backdrops);
+    let (mut painted, mut dirty_px) = (0u64, 0u64);
+
+    for damage in damages {
+        if !visible(damage) {
+            continue;
+        }
+
+        dirty_px += pixels(damage);
+        visibility.compute(state, stack, damage, occlusion_backdrops);
+        if report {
+            record_cover(state, damage, &visibility.open);
+        }
+
+        // A stack can fully cover the damage even when no individual surface
+        // does. Below that point the preview and ghosts cannot show.
+        let mut covered = visibility.first.is_some();
+        let mut next = visibility.first.unwrap_or(0);
+
+        for &piece in &visibility.open {
+            painted += pixels(piece);
+            frame.overwrite(area(piece), background)?;
+        }
 
         for layer in layers.clone() {
-            // A window leaving its workspace can still paint at its animated tile.
-            stack.extend(
-                scene
-                    .paint_stage(layer, split)
-                    .filter(|s| s.rect.is_some() || s.visual.is_some())
-                    .filter(|s| exclude.is_none_or(|ex| ex.mode(s, &state.surfaces).is_none()))
-                    .map(|s| (layer, s)),
-            );
-        }
-
-        let empty_backdrops = Backdrops::new();
-        let occlusion_backdrops = if exclude.is_some() {
-            &empty_backdrops
-        } else {
-            backdrops
-        };
-        let draw_backdrops = exclude.is_none().then_some(backdrops);
-        let (mut painted, mut dirty_px) = (0u64, 0u64);
-
-        for damage in damages {
-            if !visible(damage) {
-                continue;
+            if layer == 1
+                && !covered
+                && let Some(rect) = preview
+            {
+                paint_preview(frame, rect, colors, damage)?;
             }
 
-            dirty_px += pixels(damage);
-            visibility.compute(state, &stack, damage, occlusion_backdrops);
-            if report {
-                record_cover(state, damage, &visibility.open);
-            }
+            while let Some(&(at, surface)) = stack.get(next)
+                && at == layer
+            {
+                let index = next;
+                next += 1;
 
-            // A stack can fully cover the damage even when no individual surface
-            // does. Below that point the preview and ghosts cannot show.
-            let mut covered = visibility.first.is_some();
-            let mut next = visibility.first.unwrap_or(0);
-
-            for &piece in &visibility.open {
-                painted += pixels(piece);
-                frame.overwrite(area(piece), background)?;
-            }
-
-            for layer in layers.clone() {
-                if layer == 1
-                    && !covered
-                    && let Some(rect) = preview
-                {
-                    paint_preview(frame, rect, colors, damage)?;
+                covered = false;
+                let pieces = visibility.of(index);
+                if pieces.is_empty() {
+                    continue;
                 }
 
-                while let Some(&(at, surface)) = stack.get(next)
-                    && at == layer
-                {
-                    let index = next;
-                    next += 1;
+                let _paint_time = state.frame_log.time_surface(surface.id);
 
-                    covered = false;
-                    let pieces = visibility.of(index);
-                    if pieces.is_empty() {
-                        continue;
-                    }
-
-                    let _paint_time = state.frame_log.time_surface(surface.id);
-
-                    for &piece in pieces {
-                        painted += surface.rect.map_or(0, |tile| pixels(tile.clip(piece)));
-                        draw(state, frame, surface, piece, draw_backdrops, true)?;
-                    }
-                }
-
-                // Closing snapshots sit above the windows they leave behind.
-                if layer == i8::from(split) && !covered && exclude.is_none() {
-                    for ghost in &state.render.anim.ghosts {
-                        ghost::draw_ghost(frame, ghost, damage)?;
-                    }
+                for &piece in pieces {
+                    painted += surface.rect.map_or(0, |tile| pixels(tile.clip(piece)));
+                    draw(state, frame, surface, piece, draw_backdrops, true)?;
                 }
             }
 
-            draw::paint_overlays(state, frame, damage, exclude.is_none())?;
+            // Closing snapshots sit above the windows they leave behind.
+            if layer == i8::from(split) && !covered && exclude.is_none() {
+                for ghost in &state.render.anim.ghosts {
+                    ghost::draw_ghost(frame, ghost, damage)?;
+                }
+            }
         }
 
-        if report {
-            paint_area(state, painted, dirty_px);
-        }
+        draw::paint_overlays(state, frame, damage, exclude.is_none())?;
+    }
 
-        Ok(())
-    })
+    if report {
+        paint_area(state, painted, dirty_px);
+    }
+
+    Ok(())
 }
 
 /// A lone static wallpaper covering every sample replaces the desktop fill.

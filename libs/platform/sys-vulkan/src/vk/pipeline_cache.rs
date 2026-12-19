@@ -144,6 +144,21 @@ impl QuadPipelines {
             let _ = std::fs::remove_file(&temporary);
         }
     }
+
+    /// Saves any newly compiled entries to disk and destroys the in-memory
+    /// `VkPipelineCache` so RADV releases its shader cache blob.
+    pub(super) fn release_cache(&mut self) {
+        if self.cache.is_null() {
+            return;
+        }
+
+        self.save_cache();
+        let cache = std::mem::replace(&mut self.cache, null_mut());
+
+        // SAFETY: `cache` is a live pipeline cache of this device and no
+        // pipeline creation is running concurrently.
+        unsafe { (self.functions.destroy_cache)(self.device.device, cache, null()) };
+    }
 }
 
 #[cfg(test)]
@@ -168,5 +183,23 @@ mod tests {
 
         data[4] = 2;
         assert!(!valid(&data, 0x10de, 0x2204, &uuid), "version");
+    }
+
+    #[test]
+    fn static_pipelines_release_cache_and_lazy_pipelines_still_build() {
+        let Ok(device) = Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+        let graphics = QuadPipelines::new(std::rc::Rc::new(device)).unwrap();
+        assert!(
+            graphics.cache.is_null(),
+            "in-memory VkPipelineCache must be destroyed after static pipelines build"
+        );
+
+        let shadow = graphics
+            .output_pipeline(super::super::hdr_pipelines::OutputPipeline::Shadow)
+            .unwrap();
+        assert!(!shadow.is_null());
     }
 }

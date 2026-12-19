@@ -56,7 +56,11 @@ impl Power {
         }
 
         match (self.off, dark) {
-            (true, true) => Step::Hold,
+            (true, true) => {
+                self.waking = false;
+                self.retry_at = None;
+                Step::Hold
+            }
             (true, false) if self.retry_at.is_some_and(|at| now < at) => Step::Hold,
             (true, false) => {
                 self.waking = true;
@@ -75,12 +79,10 @@ impl Power {
     /// The wake modeset landed.
     pub(crate) fn woke(&mut self) -> bool {
         let woke = std::mem::take(&mut self.waking);
-
         if woke {
             self.off = false;
             self.retry_at = None;
         }
-
         woke
     }
 
@@ -111,23 +113,55 @@ pub(super) fn set_active<D: Device>(
     device.commit(&request, drm::ALLOW_MODESET, 0)
 }
 
-/// A wake modeset also retrains a link the sink dropped in standby.
-pub(super) fn retrain(power: &Power, plan: &Plan, request: &mut drm::AtomicRequest) -> Result<()> {
-    if !power.waking {
-        return Ok(());
+/// Resets `link-status` to `Good` (0) in `request` when the connector exposes it.
+pub(super) fn retrain_with<D: Device>(
+    device: &D,
+    connector: u32,
+    request: &mut D::Request,
+) -> io::Result<()> {
+    if let Some(link) = device
+        .properties(connector, drm::CONNECTOR)?
+        .get(drm::LINK_STATUS)
+    {
+        device.set(request, connector, link.id, 0)?;
     }
-
-    let connector = plan.card.properties(plan.connector, drm::CONNECTOR)?;
-
-    if let Some(link) = connector.get("link-status") {
-        request.set(plan.connector, &plan.card.scalar_property(link.id)?, 0)?;
-    }
-
     Ok(())
 }
 
-/// The wake modeset failed. A disconnected connector keeps the output dark and its place
-/// in the layout; any other refusal takes the ordinary modeset fallbacks.
+/// A wake modeset also retrains a link the sink dropped in standby.
+pub(super) fn retrain(power: &Power, plan: &Plan, request: &mut drm::AtomicRequest) -> Result<()> {
+    if power.waking
+        && let Err(error) = retrain_with(&plan.card, plan.connector, request)
+    {
+        stilra_log::warn!("kms", "display wake link-status skipped ({error})");
+    }
+    Ok(())
+}
+
+/// Records a refused wake and returns `true` when `power` was waking.
+pub(super) fn record_wake_refusal(
+    power: &mut Power,
+    state: &mut State,
+    now: u64,
+    gone: bool,
+    error: &io::Error,
+) -> bool {
+    if !power.waking {
+        return false;
+    }
+    power.wake_refused(now);
+    state.trace.push(Event::Number("kms-power-refused", 1));
+    let why = if gone {
+        "waits for its connector"
+    } else {
+        "refused; retrying"
+    };
+    stilra_log::warn!("kms", "display wake {why} ({error})");
+    true
+}
+
+/// Wake modeset failed: keep the output dark and retry on DRM uevents or [`RETRY_NS`],
+/// whether the connector dropped or the driver transiently refused wake.
 pub(super) fn wake_refused(
     (power, uevents): (&mut Power, &mut Option<DrmMonitor>),
     poll: &Poll,
@@ -135,29 +169,23 @@ pub(super) fn wake_refused(
     state: &mut State,
     error: &io::Error,
 ) -> bool {
+    if !power.waking {
+        return false;
+    }
     let gone = plan
         .card
         .connector(plan.connector)
         .is_ok_and(|connector| connector.connection != 1);
-
-    if !power.waking || !gone {
-        return false;
-    }
-
-    power.wake_refused(stilra_sys::time::monotonic_ns());
-    state.trace.push(Event::Number("kms-power-refused", 1));
-    stilra_log::warn!("kms", "display wake waits for its connector ({error})");
+    record_wake_refusal(power, state, stilra_sys::time::monotonic_ns(), gone, error);
 
     if uevents.is_none() {
-        let watched = DrmMonitor::subscribe()
-            .and_then(|monitor| poll.watch(monitor.as_fd(), TOKEN).map(|()| monitor));
-
-        match watched {
+        match DrmMonitor::subscribe()
+            .and_then(|monitor| poll.watch(monitor.as_fd(), TOKEN).map(|()| monitor))
+        {
             Ok(monitor) => *uevents = Some(monitor),
             Err(error) => stilra_log::warn!("kms", "connector watch: {error}"),
         }
     }
-
     true
 }
 
@@ -167,13 +195,11 @@ impl Session<'_> {
         if self.phase != Phase::Active {
             return Ok(false);
         }
-
         let dark = state.output_may_sleep(state.outputs[0].id);
         let settled = self.pending.is_none()
             && !self.retry_flip.pending()
             && !self.vblank.pending()
             && !self.modeset;
-
         match self
             .power
             .step(dark, settled, stilra_sys::time::monotonic_ns())
@@ -188,11 +214,9 @@ impl Session<'_> {
                 self.modeset = true;
                 self.cursor_moved = true;
                 state.dirty.add(state.bounds());
-
                 for buffer in &mut self.buffers {
                     buffer.damage.add(state.bounds());
                 }
-
                 Ok(false)
             }
         }
@@ -211,12 +235,10 @@ impl Session<'_> {
             stilra_log::warn!("kms", "display power-off refused ({error}); showing black");
             return Ok(());
         }
-
         self.vblank.cancel(state);
         self.cancel_repaint()?;
         state.trace.push(Event::Number("kms-power", 0));
         stilra_log::info!("kms", "display powered off");
-
         Ok(())
     }
 
@@ -234,27 +256,35 @@ impl Session<'_> {
         if !self.power.woke() {
             return;
         }
-
         if let Some(monitor) = self.uevents.take() {
             let _ = self.poll.unwatch(monitor.as_fd());
         }
-
         state.trace.push(Event::Number("kms-power", 1));
         stilra_log::info!("kms", "display powered on");
     }
 
     /// A DRM uevent while a wake waits: try again at the next draw.
     pub(super) fn power_uevent(&mut self) -> io::Result<()> {
-        if let Some(monitor) = &self.uevents
-            && monitor.changed()?
-        {
+        let changed = match &self.uevents {
+            Some(monitor) => match monitor.changed() {
+                Ok(changed) => changed,
+                Err(error) => {
+                    stilra_log::warn!("kms", "connector watch read: {error}");
+                    if let Some(monitor) = self.uevents.take() {
+                        let _ = self.poll.unwatch(monitor.as_fd());
+                    }
+                    false
+                }
+            },
+            None => false,
+        };
+        if changed {
             wm_profile_report::frames::gauges::request(
                 wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
             );
             self.power.retry_at = None;
             self.cancel_repaint()?;
         }
-
         Ok(())
     }
 
@@ -265,7 +295,6 @@ impl Session<'_> {
             self.timer.set_at(at)?;
             self.deadline = Some(at);
         }
-
         Ok(())
     }
 }

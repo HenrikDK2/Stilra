@@ -1,9 +1,11 @@
 use super::constants::{
-    VK_ACCESS_TRANSFER_WRITE_BIT, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_ONE,
-    VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_UNDEFINED,
-    VK_IMAGE_TYPE_2D, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT,
-    VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-    VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_QUEUE_FAMILY_IGNORED, VK_SAMPLE_COUNT_1_BIT,
+    VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_COMPONENT_SWIZZLE_IDENTITY,
+    VK_COMPONENT_SWIZZLE_ONE, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL,
+    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_TYPE_2D, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+    VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+    VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED,
+    VK_SAMPLE_COUNT_1_BIT,
 };
 use super::ffi::*;
 use super::pipelines::{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_IMAGE_VIEW_TYPE_2D};
@@ -280,7 +282,7 @@ impl Texture {
     pub fn initialize(&self, command: Handle, recording: u64) {
         let barrier = ImageMemoryBarrier {
             src_access_mask: 0,
-            dst_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
+            dst_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT,
             old_layout: VK_IMAGE_LAYOUT_UNDEFINED,
             new_layout: VK_IMAGE_LAYOUT_GENERAL,
             src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
@@ -292,7 +294,15 @@ impl Texture {
 
         // SAFETY: callers record outside a render pass, once, before any other
         // command uses this fresh texture.
-        unsafe { record_image_barrier(&self.graphics, command, &barrier) };
+        unsafe {
+            record_image_barrier_stages(
+                &self.graphics,
+                command,
+                VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                &barrier,
+            )
+        };
     }
 }
 
@@ -318,13 +328,39 @@ pub(super) unsafe fn record_image_barrier(
     command: Handle,
     barrier: &ImageMemoryBarrier,
 ) {
+    // SAFETY: upheld by the caller.
+    unsafe {
+        record_image_barrier_stages(
+            graphics,
+            command,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            barrier,
+        )
+    };
+}
+
+/// Records one image barrier between explicit `src_stage` and `dst_stage` masks.
+///
+/// # Safety
+///
+/// `command` must be a command buffer of `graphics`' device in the recording
+/// state, outside a render pass, and `barrier.image` must be in
+/// `barrier.old_layout` when the barrier executes.
+pub(super) unsafe fn record_image_barrier_stages(
+    graphics: &QuadPipelines,
+    command: Handle,
+    src_stage: u32,
+    dst_stage: u32,
+    barrier: &ImageMemoryBarrier,
+) {
     // SAFETY: upheld by the caller; no memory or buffer barriers are passed,
     // so their null arrays have zero length.
     unsafe {
         (graphics.functions.barrier)(
             command,
-            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            src_stage,
+            dst_stage,
             0,
             0,
             null(),

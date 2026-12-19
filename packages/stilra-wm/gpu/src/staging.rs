@@ -188,4 +188,49 @@ mod tests {
         plan.trimmed();
         assert_eq!(plan.completed(false), None, "nothing left to trim");
     }
+
+    #[test]
+    fn staging_idle_arms_and_reclaims_oversized_upload_staging() {
+        use std::rc::Rc;
+        use stilra_sys_vulkan::vk::{Area, Device, QuadPipelines};
+
+        let Ok(device) = Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+        let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+        let mut canvas = Canvas::new(graphics, 64, 64).unwrap();
+        let mut uploads = canvas.uploads().unwrap();
+        uploads.texture(1, 512, 512, true).unwrap();
+        let pixels = vec![0xffu8; 512 * 512 * 4];
+        uploads
+            .write(
+                1,
+                Area {
+                    x: 0,
+                    y: 0,
+                    width: 512,
+                    height: 512,
+                },
+                &pixels,
+                &[],
+            )
+            .unwrap();
+        drop(uploads.paint().submit().unwrap());
+        canvas.completed().unwrap();
+
+        assert!(canvas.has_transient_uploads());
+        assert!(canvas.memory().upload_ring > 512 * 1024);
+
+        let poll = Poll::new().unwrap();
+        let mut staging = StagingIdle::default();
+        staging.submitted();
+        staging.completed(&poll, false, &canvas).unwrap();
+        assert!(staging.timer.is_some(), "STAGING_IDLE timer must be armed");
+
+        assert_eq!(poll.wait().unwrap(), STAGING_IDLE);
+        staging.expire(&mut canvas).unwrap();
+        assert!(!canvas.has_transient_uploads());
+        assert_eq!(canvas.memory().upload_ring, 512 * 1024);
+    }
 }

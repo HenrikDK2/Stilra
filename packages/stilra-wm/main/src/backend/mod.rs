@@ -51,21 +51,26 @@ pub(crate) fn draw(
     Ok(())
 }
 
-pub(crate) fn wait(
+pub(crate) fn wait_batch(
     headless: &headless::Events,
     devices: Option<&RefCell<kms::devices::Devices>>,
     watchdog: Option<&StallWatchdog>,
     poll: &Poll,
-) -> io::Result<u64> {
+    out: &mut [u64],
+) -> io::Result<usize> {
     // Synchronous logind calls may buffer seat signals while reading replies.
     if headless.seat_events_pending()
         || devices.is_some_and(|devices| devices.borrow().seat.has_events())
     {
-        return Ok(kms::devices::TOKEN);
+        if let Some(slot) = out.first_mut() {
+            *slot = kms::devices::TOKEN;
+            return Ok(1);
+        }
+        return Ok(0);
     }
 
     match watchdog {
-        Some(watchdog) => watchdog.wait(poll),
-        None => poll.wait(),
+        Some(watchdog) => watchdog.wait_batch(poll, out),
+        None => poll.wait_batch(out),
     }
 }

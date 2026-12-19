@@ -223,10 +223,14 @@ impl Renderer {
 
         if signalled.is_some() {
             self.canvas.reap_completed()?;
-        } else {
-            self.canvas.release_unused_upload();
         }
+        self.canvas.release_unused_upload();
         Ok(signalled)
+    }
+
+    /// Arms or updates the idle staging trim timer after a KMS flip completes.
+    pub fn staging_completed(&mut self, poll: &Poll, frame_follows: bool) -> Result<()> {
+        self.staging.completed(poll, frame_follows, &self.canvas)
     }
 
     /// The capture fence signalled: notes when, for pacing and the profiler.
@@ -242,7 +246,9 @@ impl Renderer {
         }
 
         self.publish_gpu_profile();
-        self.canvas.reap_completed()
+        self.canvas.reap_completed()?;
+        self.canvas.release_unused_upload();
+        Ok(())
     }
 
     /// Copies the finished capture readback into `targets`.

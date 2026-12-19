@@ -1,4 +1,4 @@
-use super::commit_pool::SPARE_NS;
+use super::commit_pool::{SPARE_FIT, SPARE_NS};
 use super::ffi::*;
 use super::{QuadPipelines, check};
 use std::cell::Cell;
@@ -43,6 +43,11 @@ pub(super) struct UploadRing {
     pub(super) unflushed: Cell<bool>,
     /// A pass that may sample textures was recorded this frame.
     pub(super) sampled: Cell<bool>,
+}
+
+fn chunk_oversized(index: usize, used: usize, chunk_len: usize, size: usize) -> bool {
+    let limit = chunk_capacity(size).saturating_mul(SPARE_FIT);
+    index > 0 && used == 0 && chunk_len > limit
 }
 
 impl UploadRing {
@@ -140,8 +145,10 @@ impl UploadRing {
     ) -> Result<(&mut Staging, usize, bool)> {
         while let Some(chunk) = self.chunks.get_mut(self.index) {
             let offset = chunk.used.next_multiple_of(alignment);
+            // A small overflow must not refresh an oversized transient chunk past its expiry.
+            let oversized = chunk_oversized(self.index, chunk.used, chunk.staging.len(), size);
 
-            if chunk.staging.len().saturating_sub(offset) >= size {
+            if !oversized && chunk.staging.len().saturating_sub(offset) >= size {
                 break;
             }
 
@@ -341,66 +348,5 @@ impl Drop for Staging {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn flowing_frames_release_only_unused_upload_chunks() {
-        let Ok(device) = crate::vk::Device::open(0) else {
-            eprintln!("skipped: no Vulkan device");
-            return;
-        };
-        let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
-        let mut ring = UploadRing::new(&graphics).unwrap();
-        let small = LARGE_CHUNK_STEP;
-        let large = 2 * small;
-        let reserve = |ring: &mut UploadRing, size| ring.reserve(&graphics, size, 4).unwrap().2;
-
-        assert!(reserve(&mut ring, small));
-        assert!(reserve(&mut ring, large));
-        ring.rewind_at(0);
-
-        // Skip the middle chunk, reusing the larger one just before expiry.
-        assert!(!reserve(&mut ring, large));
-        ring.rewind_at(SPARE_NS - 1);
-        assert_eq!(ring.capacity_bytes(), RETAINED_BYTES + small + large);
-        ring.rewind_at(SPARE_NS);
-        assert_eq!(ring.capacity_bytes(), RETAINED_BYTES + small + large);
-        assert!(!reserve(&mut ring, large - 4));
-        ring.release_unused();
-        assert_eq!(ring.capacity_bytes(), RETAINED_BYTES + large);
-
-        // Removing the skipped chunk preserves the cursor in the active one.
-        let (_, offset, grew) = ring.reserve(&graphics, 4, 4).unwrap();
-        assert!(!grew);
-        assert_eq!(offset, large - 4);
-        ring.rewind_at(SPARE_NS + 1);
-        assert!(!reserve(&mut ring, 4));
-        ring.rewind_at(2 * SPARE_NS + 1);
-        ring.release_unused();
-        assert_eq!(ring.capacity_bytes(), RETAINED_BYTES);
-        assert!(!ring.has_transient_chunks());
-
-        // Simultaneous expiry must not stack multiple frees in a single frame.
-        assert!(reserve(&mut ring, small));
-        assert!(reserve(&mut ring, large));
-        ring.rewind_at(3 * SPARE_NS);
-        ring.rewind_at(4 * SPARE_NS);
-        ring.release_unused();
-        assert_eq!(ring.chunks.len(), 2);
-
-        // A new write before presentation cancels expiry, even for a late flip.
-        ring.rewind_at(4 * SPARE_NS + 1);
-        assert!(!reserve(&mut ring, small));
-        ring.release_unused();
-        assert_eq!(ring.capacity_bytes(), RETAINED_BYTES + small);
-    }
-
-    #[test]
-    fn large_chunks_round_to_one_mib_instead_of_doubling() {
-        assert_eq!(chunk_capacity(1), MIN_CHUNK_SIZE);
-        assert_eq!(chunk_capacity(300 * 1024), 512 * 1024);
-        assert_eq!(chunk_capacity(LARGE_CHUNK_STEP), LARGE_CHUNK_STEP);
-        assert_eq!(chunk_capacity(42 * (1 << 20) + 4096), 43 * (1 << 20));
-    }
-}
+#[path = "staging/tests.rs"]
+mod tests;

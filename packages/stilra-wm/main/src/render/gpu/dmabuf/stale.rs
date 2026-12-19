@@ -36,7 +36,7 @@ impl Imports {
 
     /// Marks `surface.pixels` as not holding the sampled buffer, sized for it.
     pub(super) fn stale_pixels(&mut self, surface: &mut Surface, mode: Sampling) {
-        if self.stale.insert(surface.id, mode).is_none() {
+        if self.stale.insert(surface.id, mode).is_none() || surface.pixels.touched() {
             surface.solid_rows.clear();
             // GPU frames resumed after a readback (capture, lease import, software
             // frame): the pages it filled and the host buffer are dead weight until the
@@ -51,5 +51,49 @@ impl Imports {
         }
 
         surface.resize_sampled((surface.image_w, surface.image_h));
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+
+    #[stilra_unit::test]
+    fn stale_pixels_reclaims_repopulated_cpu_pixels_on_repeat_calls() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let mut imports = Imports::default();
+        let surface = &mut state.surfaces[1];
+        surface.image_w = 64;
+        surface.image_h = 64;
+
+        let mut pixels = PixelStorage::new(64 * 64 * 4);
+        assert!(!pixels.touched());
+        pixels[0] = 1;
+        assert!(pixels.touched());
+        surface.pixels = pixels;
+
+        imports.stale_pixels(surface, Sampling::Gain(1.0));
+        assert!(!surface.pixels.touched());
+        assert_eq!(surface.pixels.resident_bytes(), 0);
+
+        // Repeat call on untouched mapping keeps it in place without mincore work.
+        let backing_before = surface.pixels.backing_len();
+        imports.stale_pixels(surface, Sampling::Gain(1.0));
+        assert!(!surface.pixels.touched());
+        assert_eq!(surface.pixels.backing_len(), backing_before);
+
+        // Simulate fallback/readback refilling CPU pixels without clearing `stale`.
+        let mut refilled = PixelStorage::new(64 * 64 * 4);
+        refilled[0] = 2;
+        assert!(refilled.touched());
+        surface.pixels = refilled;
+
+        imports.stale_pixels(surface, Sampling::Gain(1.0));
+        assert!(!surface.pixels.touched());
+        assert_eq!(
+            surface.pixels.resident_bytes(),
+            0,
+            "already-stale surface must still drop repopulated CPU pixels"
+        );
     }
 }

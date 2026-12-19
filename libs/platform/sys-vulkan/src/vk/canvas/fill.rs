@@ -1,6 +1,4 @@
-use super::super::pipelines::{
-    FILL_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
-};
+use super::super::pipelines::{FILL_PIPELINE, QUAD_VERTEX_COUNT, VK_SHADER_STAGE_FRAGMENT_BIT};
 
 use super::{Area, Paint, Result};
 
@@ -10,11 +8,6 @@ impl Paint<'_> {
         self.set_area(area, area)?;
 
         let graphics = &self.canvas.target.graphics;
-        let functions = &graphics.functions;
-        let command = self.canvas.slot.command;
-        let push_size = size_of::<[f32; 4]>() as u32;
-
-        // An opaque colour replaces the destination, so blending is skipped.
         let pipeline = if rgba[3] == 1.0 {
             graphics.opaque[FILL_PIPELINE]
         } else {
@@ -23,13 +16,16 @@ impl Paint<'_> {
 
         // SAFETY: pass is active, push matches FILL's fragment-stage vec4.
         unsafe {
-            (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            self.bind_pipeline(pipeline);
+            let graphics = &self.canvas.target.graphics;
+            let functions = &graphics.functions;
+            let command = self.canvas.slot.command;
             (functions.push)(
                 command,
                 graphics.layout,
                 VK_SHADER_STAGE_FRAGMENT_BIT,
                 0,
-                push_size,
+                size_of::<[f32; 4]>() as u32,
                 rgba.as_ptr().cast(),
             );
             (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);

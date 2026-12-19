@@ -211,3 +211,28 @@ fn interleaved_rows_match_independent_aes_across_a_partial_group() {
     assert!(append(image, stride, width, &mut actual));
     assert_eq!(actual, expected);
 }
+
+#[test]
+fn append_wide_batch_matches_append_on_wide_rows() {
+    let width = 16 * 1024 + 64;
+    let stride = width + 64;
+    let rows = 8usize;
+    let mut storage = vec![0u8; (rows - 1) * stride + width];
+    for row in 0..rows {
+        let slice = &mut storage[row * stride..row * stride + width];
+        for (idx, byte) in slice.iter_mut().enumerate() {
+            *byte = (idx.wrapping_mul(31) ^ row.wrapping_mul(17)) as u8;
+        }
+    }
+    let mut normal = Vec::new();
+    let mut batched = Vec::new();
+    assert!(append(&storage, stride, width, &mut normal));
+    assert!(append_wide_batch(
+        &storage,
+        stride,
+        width,
+        &mut batched,
+        true
+    ));
+    assert_eq!(batched, normal);
+}

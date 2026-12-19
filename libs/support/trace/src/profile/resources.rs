@@ -83,9 +83,13 @@ impl Ring {
     }
 
     fn reset(&mut self, cap: usize) {
-        self.rows = Vec::with_capacity(cap);
+        self.rows = Vec::new();
         self.cap = cap;
         self.next = 0;
+    }
+
+    fn release(&mut self) {
+        *self = Self::new();
     }
 
     fn push(&mut self, row: Row) {
@@ -146,7 +150,7 @@ pub fn start() {
     *HANDLE.lock().unwrap() = handle;
 }
 
-/// Stop sampling. History stays readable until the next start.
+/// Stop sampling. History stays readable until [`release`] or the next start.
 pub fn stop() {
     RUNNING.store(false, Relaxed);
 
@@ -154,6 +158,12 @@ pub fn stop() {
         handle.thread().unpark();
         let _ = handle.join();
     }
+}
+
+/// Stop sampling and free the retained ring buffer.
+pub fn release() {
+    stop();
+    RING.lock().unwrap().release();
 }
 
 /// Publish the Wayland client pids the compositor knows about.
@@ -203,5 +213,47 @@ pub fn overhead() -> Overhead {
         idle_elapsed_ns: IDLE_ELAPSED_NS.load(Relaxed),
         ring_reserved: ring.cap * size,
         ring_resident: ring.rows.len() * size,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_frees_ring_and_reset_allocates_lazily() {
+        let mut ring = Ring::new();
+        ring.reset(1024);
+        assert_eq!(ring.rows.capacity(), 0);
+        assert_eq!(ring.cap, 1024);
+
+        ring.push(Row {
+            mono_ns: 1,
+            pid: 1,
+            source: Source::Stilra,
+            heavy: false,
+            tick_cpu_ns: 0,
+            stat: Stat::default(),
+            voluntary: 0,
+            involuntary: 0,
+            rss: 0,
+            pss: 0,
+            pss_anon: 0,
+            pss_file: 0,
+            pss_shmem: 0,
+            drm: drm::Sample::default(),
+        });
+        assert!(ring.rows.capacity() > 0);
+
+        ring.release();
+        assert_eq!(ring.rows.capacity(), 0);
+        assert_eq!(ring.cap, 0);
+        assert_eq!(ring.next, 0);
+
+        *RING.lock().unwrap() = ring;
+        release();
+        let cost = overhead();
+        assert_eq!(cost.ring_reserved, 0);
+        assert_eq!(cost.ring_resident, 0);
     }
 }
