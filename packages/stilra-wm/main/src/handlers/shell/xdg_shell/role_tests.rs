@@ -5,7 +5,7 @@ use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
 
 #[stilra_unit::test]
-fn duplicate_xdg_surface_dual_role_and_popup_cycles_are_rejected() {
+fn duplicate_xdg_surface_and_dual_role_are_rejected() {
     // 1) Duplicate GetXdgSurface on the same wl_surface posts a protocol error.
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
@@ -55,8 +55,11 @@ fn duplicate_xdg_surface_dual_role_and_popup_cycles_are_rejected() {
         pump(&mut client, &mut state).is_err(),
         "GetToplevel after parentless GetPopup must raise AlreadyConstructed"
     );
+}
 
-    // 3) Cyclic popup chain (A -> B -> A) is rejected and inside_popup_grab terminates.
+#[stilra_unit::test]
+fn popup_cycles_are_rejected_and_grab_walk_terminates() {
+    // 1) Cyclic popup chain (A -> B -> A) is rejected with a protocol error.
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let mut client = peer::Peer::<Probe>::new(stream);
@@ -85,7 +88,7 @@ fn duplicate_xdg_surface_dual_role_and_popup_cycles_are_rejected() {
         "cyclic popup parent chain must raise a protocol error"
     );
 
-    // Even if a cyclic parent link were constructed in state, inside_popup_grab must terminate.
+    // 2) Even if a cyclic parent link were constructed in state, inside_popup_grab must terminate.
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let mut client = peer::Peer::<Probe>::new(stream);

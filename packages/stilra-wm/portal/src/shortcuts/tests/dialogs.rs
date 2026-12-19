@@ -212,7 +212,7 @@ fn allow_omitting_an_item_still_binds_it_in_wm() {
     let binds: Vec<_> =
         h.wm.commands()
             .iter()
-            .filter(|cmd| cmd.scope == Scope::Global && !cmd.combo.is_empty())
+            .filter(|cmd| cmd.scope == Scope::Global && !cmd.trigger.is_empty())
             .map(|cmd| cmd.id.as_str())
             .collect();
     assert!(binds.contains(&"talk"));

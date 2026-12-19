@@ -5,11 +5,11 @@ use crate::{config::Config, keymap::Mods};
 fn adopt_clears_stale_column_before_cross_monitor_retile() {
     let config = Config::parse(
         r#"
-        layout "three" {
-            columns 1 1 1
+        layout three {
+            columns = 33% 33% 34%
         }
-        layout "one" {
-            columns 1
+        layout one {
+            columns = 100%
         }
         "#,
         Mods::default(),
