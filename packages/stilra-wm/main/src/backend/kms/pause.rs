@@ -54,6 +54,7 @@ impl Session<'_> {
         restore_for_pause(cooperative, || self.restore_output());
 
         self.begin_pause(state);
+        self.clips.reset(&self.plan.card);
         state.clear_scanout(&self.plan.card);
         state.planes = None;
         if let Err(error) = self.poll.unwatch(self.plan.card.as_fd()) {

@@ -118,7 +118,7 @@ impl Clips {
             .as_deref()
             .filter(|_| self.steady)
             .and_then(|rects| encode(rects, bounds))
-            .and_then(create_blob);
+            .and_then(|bytes| create_blob(&bytes));
 
         if blob.is_none() && !self.armed {
             return Ok(());
