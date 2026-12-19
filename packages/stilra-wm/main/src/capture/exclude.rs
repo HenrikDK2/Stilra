@@ -4,7 +4,7 @@
 //! content is sorted into two kinds. Hidden content has no other surface over
 //! it: compose saves the pixels underneath (`underlay.rs`) and every copy
 //! restores them, so it is gone for real. Covered content has other surfaces
-//! partly over it: its visible pieces are masked or frosted after the copy.
+//! partly over it: its visible pieces are masked or frosted instead of copied.
 //! Any change damages old and new rectangles, so every buffer catches up.
 
 use crate::{render::Damage, state::Surface};

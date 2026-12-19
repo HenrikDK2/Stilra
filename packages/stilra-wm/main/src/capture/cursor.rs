@@ -319,7 +319,7 @@ impl State {
             return false;
         };
 
-        match self.admit(&client) {
+        match self.admit_for(&client, super::policy::Grant::Cursor) {
             Verdict::Allow => true,
             Verdict::Deny => false,
             Verdict::Ask => self.capture.sessions.iter().any(|session| {

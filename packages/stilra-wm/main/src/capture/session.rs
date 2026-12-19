@@ -179,6 +179,13 @@ impl Session {
         }
     }
 
+    /// Damage every pixel of every tracked buffer.
+    pub(crate) fn damage_all(&mut self) {
+        for slot in &mut self.slots {
+            slot.damage = FrameDamage::full(slot.crop);
+        }
+    }
+
     /// Index of the slot for `buffer` showing `crop`, creating it with full damage
     /// on first use or when the crop changed.
     pub(crate) fn slot(&mut self, buffer: &WlBuffer, crop: Rect) -> Result<usize, Refused> {

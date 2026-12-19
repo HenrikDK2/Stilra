@@ -39,6 +39,23 @@ pub(crate) enum Verdict {
     Deny,
 }
 
+/// What a consent answer covers. Pixel capture includes the narrower
+/// permissions; listing toplevels or following the pointer grants nothing else.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Grant {
+    Capture,
+    Cursor,
+    List,
+}
+
+impl Grant {
+    const ALL: usize = 3;
+
+    fn index(self) -> usize {
+        self as usize
+    }
+}
+
 #[derive(PartialEq, Eq)]
 enum ClientRole {
     Public,
@@ -59,8 +76,8 @@ pub(crate) struct Origin {
     /// The list global is not advertised: `deny` applied when the client connected.
     list_hidden: bool,
     role: ClientRole,
-    /// Allowed until the client disconnects (consent answer `session`).
-    allowed: AtomicBool,
+    /// Allowed until the client disconnects (consent answer `session`), per [`Grant`].
+    allowed: [AtomicBool; Grant::ALL],
     /// Consent was denied: later sessions stop at creation, no second dialog.
     denied: AtomicBool,
     gone: AtomicBool,
@@ -100,7 +117,7 @@ impl Origin {
             list_hidden: invalid,
             role: ClientRole::Public,
             exe,
-            allowed: AtomicBool::new(false),
+            allowed: Default::default(),
             denied: AtomicBool::new(invalid),
             gone: AtomicBool::new(false),
             sandbox: None,
@@ -141,8 +158,16 @@ impl Origin {
         }
     }
 
-    pub(crate) fn allow_for_connection(&self) {
-        self.allowed.store(true, Ordering::Relaxed);
+    /// Allow `grant` until the client disconnects; nothing broader.
+    pub(crate) fn allow_for_connection(&self, grant: Grant) {
+        self.allowed[grant.index()].store(true, Ordering::Relaxed);
+    }
+
+    /// Whether a `session` answer covers `grant`: its own, or pixel capture's.
+    fn allowed_for_connection(&self, grant: Grant) -> bool {
+        [Grant::Capture, grant]
+            .iter()
+            .any(|held| self.allowed[held.index()].load(Ordering::Relaxed))
     }
 
     pub(crate) fn deny_for_connection(&self) {
@@ -292,7 +317,7 @@ impl Policy {
         self.default
     }
 
-    fn verdict(&self, origin: Option<&Origin>) -> Verdict {
+    fn verdict(&self, origin: Option<&Origin>, grant: Grant) -> Verdict {
         let Some(origin) = origin else {
             return match self.default {
                 Direct::Allow => Verdict::Allow,
@@ -312,7 +337,7 @@ impl Policy {
         match self.mode(origin) {
             Direct::Allow => Verdict::Allow,
             Direct::Deny => Verdict::Deny,
-            Direct::Ask if origin.allowed.load(Ordering::Relaxed) && origin.image().is_some() => {
+            Direct::Ask if origin.allowed_for_connection(grant) && origin.image().is_some() => {
                 Verdict::Allow
             }
             Direct::Ask => Verdict::Ask,
@@ -342,9 +367,14 @@ impl Policy {
 }
 
 impl State {
-    /// What a direct client's new session needs. Asking needs a portal that can show the dialog.
+    /// What a direct client's new pixel capture session needs.
     pub(crate) fn admit(&self, client: &Client) -> Verdict {
-        match self.policy.verdict(client.get_data::<Origin>()) {
+        self.admit_for(client, Grant::Capture)
+    }
+
+    /// What a direct client's request for `grant` needs. Asking needs a portal that can show the dialog.
+    pub(crate) fn admit_for(&self, client: &Client, grant: Grant) -> Verdict {
+        match self.policy.verdict(client.get_data::<Origin>(), grant) {
             Verdict::Ask if self.ready_bind().is_none() => Verdict::Deny,
             verdict => verdict,
         }

@@ -5,7 +5,7 @@
 //! source; excluded-content copies still run here on the main thread, in row
 //! bands on the pixel pool.
 
-use crate::target::Target;
+use crate::{overlay::Overlay, target::Target};
 use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
@@ -59,6 +59,27 @@ pub fn run_then(
     copied.and(ended)
 }
 
+/// [`run_then`] for a copy drawing excluded content: only damage outside the
+/// overlay's pieces is copied, then `overlay` writes the pieces (underlay, mask
+/// or frost sampled from its source frame) before `finish` draws.
+///
+/// The client may read its shared buffer at any time, so excluded pixels
+/// never enter it, even when the overlay pass fails partway.
+pub fn run_redacted(
+    source: &Source<'_>,
+    damage: &[Rect],
+    overlay: &Overlay<'_>,
+    target: &Target,
+    finish: impl FnOnce(&Target) -> io::Result<()>,
+) -> io::Result<()> {
+    let uncovered = overlay.uncovered(damage);
+
+    run_then(source, &uncovered, target, |target| {
+        overlay.apply(target, damage)?;
+        finish(target)
+    })
+}
+
 fn copy_rect(source: &Source<'_>, rect: Rect, target: &Target, shift: usize) -> io::Result<()> {
     let rows = rect.h as usize;
     let min_rows = MIN_PIXELS_PER_JOB.div_ceil(rect.w as usize).max(1);
@@ -110,3 +131,6 @@ fn copy_bands(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

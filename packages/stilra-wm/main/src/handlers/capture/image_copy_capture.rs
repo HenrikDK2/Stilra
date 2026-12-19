@@ -141,7 +141,8 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                 let source = source.data::<Source>().copied();
                 let admitted = source.is_some()
                     && state.capture.live() < MAX_SESSIONS
-                    && state.admit(client) == Verdict::Allow;
+                    && state.admit_for(client, crate::capture::policy::Grant::Cursor)
+                        == Verdict::Allow;
                 let id = admitted.then(|| state.capture.allocate_id());
 
                 let data = CursorData {

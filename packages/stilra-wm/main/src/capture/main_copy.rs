@@ -25,21 +25,18 @@ pub(super) fn copy_here(
     let target = &session.slots[index].target;
     let start = stilra_sys::time::monotonic_ns();
 
-    let copy_rects = if delivery.masked { &[] } else { damage.rects() };
-    let copied = copy::run_then(delivery.source, copy_rects, target, |target| {
-        if delivery.masked {
-            return super::overlay::black(target, damage.rects());
-        }
+    let draw = |target: &wm_capture::target::Target| match &job.draw {
+        Some(draw) => cursor::draw(delivery.source, target, draw),
+        None => Ok(()),
+    };
 
-        if let Some(overlay) = delivery.overlay {
-            overlay.apply(target, damage.rects())?;
-        }
-
-        match &job.draw {
-            Some(draw) => cursor::draw(delivery.source, target, draw),
-            None => Ok(()),
-        }
-    });
+    let copied = match delivery.overlay {
+        _ if delivery.masked => copy::run_then(delivery.source, &[], target, |target| {
+            super::overlay::black(target, damage.rects())
+        }),
+        Some(overlay) => copy::run_redacted(delivery.source, damage.rects(), overlay, target, draw),
+        None => copy::run_then(delivery.source, damage.rects(), target, draw),
+    };
 
     if copied.is_err() {
         fail(session, FailureReason::Unknown);

@@ -11,7 +11,7 @@ use super::protocol::{
 use crate::{
     capture::{
         CaptureEvent, Source, StopReason,
-        policy::{List, Origin, Verdict},
+        policy::{Grant, List, Origin, Verdict},
     },
     state::State,
     trace::Event,
@@ -51,6 +51,17 @@ pub(crate) enum Permission {
     Source(Source),
     Cursor,
     List,
+}
+
+impl Permission {
+    /// What answering this dialog may allow beyond the held requests.
+    fn grant(self) -> Grant {
+        match self {
+            Self::Source(_) => Grant::Capture,
+            Self::Cursor => Grant::Cursor,
+            Self::List => Grant::List,
+        }
+    }
 }
 
 /// The permission being requested and its display label.
@@ -112,7 +123,7 @@ impl State {
 
     /// Gate a new toplevel list by the direct-capture policy.
     pub(crate) fn gate_list(&mut self, client: &Client, handle: &DisplayHandle, list: &List) {
-        match self.admit(client) {
+        match self.admit_for(client, Grant::List) {
             Verdict::Allow => {}
             Verdict::Deny => self.policy.gate(list.clone()),
             Verdict::Ask => {
@@ -203,17 +214,15 @@ impl State {
                 }
             }
             allowed => {
-                match allowed {
-                    Answer::Session => {
-                        if let Some(origin) = origin {
-                            origin.allow_for_connection();
-                        }
+                let grant = pending.permission.grant();
+
+                match (allowed, origin) {
+                    (Answer::Session, Some(origin)) => origin.allow_for_connection(grant),
+                    // Saved grants authorize pixel capture: narrower answers last the connection.
+                    (Answer::Always, Some(origin)) if grant == Grant::Capture => {
+                        self.policy.save(origin);
                     }
-                    Answer::Always => {
-                        if let Some(origin) = origin {
-                            self.policy.save(origin);
-                        }
-                    }
+                    (Answer::Always, Some(origin)) => origin.allow_for_connection(grant),
                     _ => {}
                 }
 

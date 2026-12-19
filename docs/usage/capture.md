@@ -35,7 +35,8 @@ mode; **Mod+Shift+X** stops every capture. Sharing controls also stop individual
 shares and revoke remembered permissions.
 
 Pausing or enabling private mode discards unfinished visible frames before the
-paused or private view is delivered. Locking replaces captured content with black.
+paused or private view is delivered. Locking replaces captured content with black
+in every share, screenshot and direct capture, 10-bit buffers included.
 Revoking a saved permission also cancels a share still starting from that permission.
 
 A PipeWire release whose shared-memory layout Stilra does not support fails the share with
@@ -45,6 +46,9 @@ For direct capture requests, an **Allow once** answer covers the exact source
 shown in that request. Windows or displays with matching labels need separate
 answers. Listing windows, with either toplevel protocol, is a separate
 permission; only the panel may close or move them.
+Allowing a request to list windows or follow the pointer, for the session or
+always, allows only that until the app disconnects; it never allows capturing
+screens or windows. Only capture answers are remembered.
 
 ## Capture settings
 

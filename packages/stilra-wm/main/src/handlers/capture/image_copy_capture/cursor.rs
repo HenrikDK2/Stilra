@@ -27,7 +27,7 @@ impl Dispatch<ExtImageCopyCaptureCursorSessionV1, CursorData> for State {
             return;
         }
 
-        let verdict = state.admit(client);
+        let verdict = state.admit_for(client, crate::capture::policy::Grant::Cursor);
         let refused = data.id.is_none() || verdict == Verdict::Deny;
 
         if refused || state.capture.live() >= MAX_SESSIONS {

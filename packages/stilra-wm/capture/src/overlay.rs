@@ -1,6 +1,6 @@
-//! What a capture copy draws over the composed pixels for excluded content:
+//! What a capture copy draws instead of the composed pixels for excluded content:
 //! the underlay restored under hidden content, then masks and frost over
-//! covered pieces (the compositor builds the layout).
+//! covered pieces (the compositor builds the layout). The raw copy skips them all.
 
 use crate::{damage::FrameDamage, target::Target};
 
@@ -53,6 +53,29 @@ pub struct Overlay<'a> {
 }
 
 impl Overlay<'_> {
+    /// The parts of `damage` outside every restored and covered piece: the only
+    /// pixels a raw copy may write. Hidden or covered content never reaches the
+    /// buffer, not even until [`Self::apply`] replaces it, since the client maps
+    /// the buffer shared and reads it whenever it likes.
+    pub fn uncovered(&self, damage: &[Rect]) -> Vec<Rect> {
+        let mut pieces = damage.to_vec();
+        let mut next = Vec::with_capacity(pieces.len());
+        let cuts = self.restored.iter().map(|piece| piece.rect);
+        let cuts = cuts.chain(self.covered.iter().map(|covered| covered.rect));
+
+        for cut in cuts {
+            next.clear();
+
+            for piece in &pieces {
+                next.extend_from_slice(piece.subtract(cut).as_slice());
+            }
+
+            std::mem::swap(&mut pieces, &mut next);
+        }
+
+        pieces
+    }
+
     /// Damage whole frosted pieces the damage touches, so frost redoes their blocks.
     ///
     /// Masks are a fill, the same pixels under any damage split.
