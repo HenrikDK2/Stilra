@@ -150,7 +150,9 @@ pub fn argb32_format(reply: &[u8]) -> Option<u32> {
     let available = count.min(formats.len() / PICT_FORMAT_INFO_LEN);
 
     formats
-        .chunks_exact(PICT_FORMAT_INFO_LEN)
+        .as_chunks::<PICT_FORMAT_INFO_LEN>()
+        .0
+        .iter()
         .take(available)
         .find_map(|info| {
             let field = |at: usize| u16::from_le_bytes([info[at], info[at + 1]]);
