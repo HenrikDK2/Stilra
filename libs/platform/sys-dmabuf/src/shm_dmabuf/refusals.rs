@@ -74,3 +74,48 @@ fn an_unsealed_pool_is_refused_and_its_seals_stay_untouched() {
     assert!(wrap_image(&device, pool.as_fd(), &layout(0, 16, 4, 4), 64 << 20).is_ok());
     assert!(wrap_image(&device, pool.as_fd(), &layout(8192, 16, 4, 4), 64 << 20).is_err());
 }
+
+#[test]
+fn unsealed_write_sealed_and_non_page_aligned_pools_fail_before_ioctl() {
+    use std::os::unix::fs::FileExt;
+    use stilra_sys::syscall::{F_ADD_SEALS, F_SEAL_FUTURE_WRITE, F_SEAL_SHRINK, F_SEAL_WRITE};
+
+    let unsealed = anonymous_file().unwrap();
+    unsealed.set_len(8192).unwrap();
+    unsealed.write_all_at(&[1; 8192], 0).unwrap();
+    let error = super::check_pool(unsealed.as_fd()).unwrap_err();
+    assert!(super::ineligible(&error), "{error}");
+    assert_eq!(error.raw_os_error(), None, "must fail before ioctl");
+
+    for seal_flag in [F_SEAL_WRITE, F_SEAL_FUTURE_WRITE] {
+        let write_sealed = anonymous_file().unwrap();
+        write_sealed.set_len(8192).unwrap();
+        // SAFETY: live descriptor, integer seal mask.
+        assert_eq!(
+            unsafe {
+                fcntl(
+                    write_sealed.as_raw_fd(),
+                    F_ADD_SEALS,
+                    F_SEAL_SHRINK | seal_flag,
+                )
+            },
+            0
+        );
+        let error = super::check_pool(write_sealed.as_fd()).unwrap_err();
+        assert!(super::ineligible(&error), "{error}");
+        assert_eq!(error.raw_os_error(), None, "must fail before ioctl");
+    }
+
+    let unaligned = anonymous_file().unwrap();
+    let len = 3 * 4096 + 100;
+    unaligned.set_len(len).unwrap();
+    unaligned.write_all_at(&vec![2; len as usize], 0).unwrap();
+    stilra_sys::memory::seal_size(&unaligned).unwrap();
+    let file_size = super::check_pool(unaligned.as_fd()).unwrap();
+    assert_eq!(file_size, len);
+    let (start, pinned) = super::pages(0, len).unwrap();
+    assert_eq!((start, pinned), (0, 4 * 4096));
+    let error = super::check_range_fits(start, pinned, file_size).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    assert!(!super::ineligible(&error), "size mismatch is per-buffer");
+}

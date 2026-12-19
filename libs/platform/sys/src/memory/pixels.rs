@@ -4,7 +4,10 @@
 //! access or drop first asks outstanding leases to finish and waits for them.
 //! A device transfer reading the pages holds a [`PixelRead`]; mutable access then
 //! moves the owner to a private copy instead of writing under the transfer.
+mod lease;
 mod pin;
+use lease::Leases;
+pub use lease::PixelLease;
 pub use pin::{PixelPin, PixelRead};
 
 use super::{MAP_FAILED, Mapping, mmap};
@@ -13,8 +16,8 @@ use std::ffi::c_void;
 use std::io;
 use std::ops::{Deref, DerefMut, Range};
 use std::sync::{
-    Arc, Condvar, Mutex, OnceLock,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+    Arc, OnceLock,
+    atomic::{AtomicUsize, Ordering},
 };
 
 /// Bytes of pixel mappings whose owner was dropped or replaced while a [`PixelPin`] (a GPU
@@ -48,37 +51,8 @@ pub struct PixelMemory {
     map: Option<Arc<Mapping>>,
     /// Most surfaces never lend their pixels to a background reader.
     leases: OnceLock<Arc<Leases>>,
-}
-
-/// Count of live leases and the owner's request to have the pixels back.
-#[derive(Default)]
-struct Leases {
-    live: AtomicUsize,
-    revoked: AtomicBool,
-    lock: Mutex<()>,
-    /// Signalled when `live` drops to zero.
-    released: Condvar,
-}
-
-/// Read access to part of a [`PixelMemory`] from another thread.
-///
-/// The owner cannot write or free the pixels while a lease lives; it waits.
-/// Long readers check [`PixelLease::revoked`] between chunks and stop early
-/// when the owner wants to write.
-///
-/// ```text
-/// use stilra_sys::memory::PixelMemory;
-///
-/// let mut pixels = PixelMemory::new(4096);
-/// let lease = pixels.lend(0..16);
-/// let reader = std::thread::spawn(move || lease.bytes().iter().map(|b| *b as u32).sum::<u32>());
-/// assert_eq!(reader.join().unwrap(), 0);
-/// pixels[0] = 1; // waits for leases, none left
-/// ```
-pub struct PixelLease {
-    base: usize,
-    len: usize,
-    leases: Arc<Leases>,
+    /// Set on mutable access so callers can check in O(1) without calling `mincore(2)`.
+    touched: bool,
 }
 
 impl PixelMemory {
@@ -121,22 +95,30 @@ impl PixelMemory {
                 device_reads: Default::default(),
             })),
             leases: OnceLock::new(),
+            touched: false,
         }
     }
 
     /// Fresh storage for a dense image. All pages will be written, so Linux can
     /// use transparent huge pages to reduce the number of first-write faults.
     pub fn for_full_write(len: usize) -> Self {
-        let mut pixels = Self::new(len);
+        let pixels = Self::new(len);
 
-        if len >= 2 * 1024 * 1024 {
+        if let Some(map) = &pixels.map
+            && len >= 2 * 1024 * 1024
+        {
             // MADV_HUGEPAGE from <asm-generic/mman-common.h>. Only a hint.
             const MADV_HUGEPAGE: i32 = 14;
             // SAFETY: this new private anonymous mapping owns the entire page range.
-            unsafe { super::madvise(pixels.as_mut_ptr().cast(), len, MADV_HUGEPAGE) };
+            unsafe { super::madvise(map.base as *mut c_void, len, MADV_HUGEPAGE) };
         }
 
         pixels
+    }
+
+    /// Whether mutable access has occurred since allocation (O(1), no syscall).
+    pub fn touched(&self) -> bool {
+        self.touched
     }
 
     /// Bytes of the storage that are resident: mapped pages nobody wrote count nothing.
@@ -148,15 +130,6 @@ impl PixelMemory {
     /// Resizes the mapping, preserving its prefix and returning excess pages on shrink.
     /// Outstanding leases are reclaimed before the mapping can move. A failed resize
     /// leaves the original mapping intact.
-    ///
-    /// ```text
-    /// use stilra_sys::memory::PixelMemory;
-    /// let mut pixels = PixelMemory::new(4096);
-    /// pixels[0] = 123;
-    /// pixels.resize(8192)?;
-    /// assert_eq!(pixels[0], 123);
-    /// assert_eq!(pixels[4096], 0);
-    /// ```
     pub fn resize(&mut self, len: usize) -> io::Result<()> {
         let layout = Layout::array::<u8>(len).map_err(io::Error::other)?;
 
@@ -201,7 +174,9 @@ impl PixelMemory {
         if old_len < len {
             let old_page_end = old_len.next_multiple_of(page_size()).min(len);
             // New pages are empty. Clear the part that may share the old trailing page.
-            self[old_len..old_page_end].fill(0);
+            if old_len < old_page_end {
+                self[old_len..old_page_end].fill(0);
+            }
         }
 
         Ok(())
@@ -260,21 +235,9 @@ impl PixelMemory {
 
     /// Ask live leases to finish and block until all have dropped.
     fn reclaim(&self) {
-        let Some(leases) = self.leases.get() else {
-            return;
-        };
-
-        if leases.live.load(Ordering::Acquire) == 0 {
-            return;
+        if let Some(leases) = self.leases.get() {
+            leases.reclaim();
         }
-
-        leases.revoked.store(true, Ordering::Relaxed);
-        let guard = leases.lock.lock().unwrap();
-        let _guard = leases
-            .released
-            .wait_while(guard, |_| leases.live.load(Ordering::Acquire) != 0)
-            .unwrap();
-        leases.revoked.store(false, Ordering::Relaxed);
     }
 }
 
@@ -298,6 +261,7 @@ impl DerefMut for PixelMemory {
             return &mut [];
         };
 
+        self.touched = true;
         // SAFETY: the exclusive borrow covers this private writable mapping and its full
         // extent, and `reclaim` waited until no lease reads it.
         unsafe { std::slice::from_raw_parts_mut(map.base as *mut u8, map.len) }
@@ -316,35 +280,6 @@ impl Drop for PixelMemory {
         {
             ORPHANED.fetch_add(map.len, Ordering::Relaxed);
             map.orphaned.store(true, Ordering::Release);
-        }
-    }
-}
-
-impl PixelLease {
-    pub fn bytes(&self) -> &[u8] {
-        if self.len == 0 {
-            return &[];
-        }
-
-        // SAFETY: the range lies inside the owner's live mapping (checked in `lend`). The
-        // owner neither writes nor unmaps it before this lease drops: mutable access and
-        // drop wait in `reclaim` until `live` is zero, and `lend` borrows the owner so no
-        // writer borrow existed at creation.
-        unsafe { std::slice::from_raw_parts(self.base as *const u8, self.len) }
-    }
-
-    /// The owner is waiting to write: finish soon and drop the lease.
-    pub fn revoked(&self) -> bool {
-        self.leases.revoked.load(Ordering::Relaxed)
-    }
-}
-
-impl Drop for PixelLease {
-    fn drop(&mut self) {
-        if self.leases.live.fetch_sub(1, Ordering::Release) == 1 {
-            // Take the lock so the owner cannot miss the wake between its check and wait.
-            let _guard = self.leases.lock.lock().unwrap();
-            self.leases.released.notify_all();
         }
     }
 }

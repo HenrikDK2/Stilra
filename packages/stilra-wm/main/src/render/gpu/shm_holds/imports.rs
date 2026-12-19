@@ -1,24 +1,28 @@
 //! The udmabuf import of each client buffer, and what bounds them.
 mod candidate;
+mod expect;
 mod failed;
+mod pool_cache;
 mod seen;
+mod source;
 pub(super) use seen::Seen;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-use super::failure::{Failures, wrap_cause};
+use super::failure::Failures;
 use super::miss::{Miss, UNWRITTEN_RETRY_NS, next_backoff};
-use crate::render::gpu::shm_import::ShmImport;
+use pool_cache::PoolCache;
 use std::collections::HashMap;
-use std::os::fd::AsFd;
 use stilra_sys_dmabuf::shm_dmabuf::{
     self, Budget, CLIENT_PIN_LIMIT, Layout, Limits, TOTAL_PIN_LIMIT,
 };
-use stilra_sys_dmabuf::shm_route::{Cause, Step};
-use stilra_sys_vulkan::vk::{Canvas, ShmSource};
+use stilra_sys_dmabuf::shm_route::Cause;
+#[cfg(feature = "unit-tests")]
+use stilra_sys_dmabuf::shm_route::Step;
+use stilra_sys_vulkan::vk::ShmSource;
+#[cfg(feature = "unit-tests")]
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
-use wayland_server::protocol::wl_buffer::WlBuffer;
 
 /// Images below this copy on the CPU: the copy costs less than holding the buffer.
 const MIN_BYTES: u64 = 64 << 10;
@@ -65,6 +69,7 @@ enum Slot<S> {
 /// `S` is the import a hit returns; tests stand a plain value in for the Vulkan buffer.
 pub(super) struct Imports<S = ShmSource> {
     slots: HashMap<ObjectId, Slot<S>>,
+    pools: PoolCache,
     budget: Budget<ClientId>,
     /// Largest dma-buf the udmabuf driver creates.
     limit: u64,
@@ -79,6 +84,7 @@ impl<S> Default for Imports<S> {
     fn default() -> Self {
         Self {
             slots: HashMap::new(),
+            pools: PoolCache::default(),
             budget: Budget::new(LIMITS),
             limit: shm_dmabuf::size_limit(),
             miss: None,
@@ -89,16 +95,6 @@ impl<S> Default for Imports<S> {
 }
 
 impl<S: Clone> Imports<S> {
-    /// Whether the commit of `resource` being prepared is expected to be held, so
-    /// that no CPU copy starts for it off the loop. Counts the commit as seen.
-    pub(super) fn expects(&mut self, resource: &WlBuffer, now: u64) -> bool {
-        let candidate = Self::candidate(resource).map(|(_, layout, client)| (layout, client));
-        let answer = self.expect(resource.id(), candidate, now);
-        self.miss = answer.err();
-
-        answer.is_ok()
-    }
-
     /// The step and errno of the last `Miss::Refused` answer; none for other answers.
     pub(super) fn cause(&self) -> Cause {
         if self.miss == Some(Miss::Refused) {
@@ -112,108 +108,6 @@ impl<S: Clone> Imports<S> {
         self.cause = cause;
 
         Miss::Refused
-    }
-
-    pub(super) fn expect(
-        &mut self,
-        key: ObjectId,
-        candidate: Option<(Layout, ClientId)>,
-        now: u64,
-    ) -> Result<(), Miss> {
-        let (seen, retrying) = match self.slots.get(&key) {
-            Some(Slot::Imported { .. }) => return Ok(()),
-            Some(Slot::Refused(cause)) => return Err(self.refused(*cause)),
-            Some(Slot::Backoff {
-                retry_at, cause, ..
-            }) if now < *retry_at => return Err(self.refused(*cause)),
-            Some(Slot::Backoff { .. }) => (Some(Seen::Committed), true),
-            Some(Slot::Unwritten { retry_at, .. }) if now < *retry_at => {
-                return Err(Miss::Unwritten);
-            }
-            Some(Slot::Unwritten { .. }) => (Some(Seen::Committed), true),
-            Some(Slot::Seen(seen)) => (Some(*seen), false),
-            None => (None, false),
-        };
-
-        // opt-switch: owner=lead since=2026-12-16
-        let retry = stilra_sys::opt!("shm-import-retry");
-        if retry {
-            stilra_sys::opt_active!("shm-import-retry");
-        }
-
-        if let Some(cause) = self.failures.blocked(retry, now) {
-            return Err(self.refused(cause));
-        }
-
-        let (layout, client) = candidate.ok_or(Miss::Small)?;
-        let (seen, import) = Seen::again(seen, true);
-
-        // A retry keeps its backoff until it succeeds.
-        if !retrying {
-            self.slots.insert(key, Slot::Seen(seen));
-        }
-
-        if !import {
-            return Err(Miss::SeenOnce);
-        }
-
-        let (_, len) = shm_dmabuf::admit(&layout, self.limit).map_err(|_| Miss::Layout)?;
-
-        // A client at its limits keeps its copies off the loop.
-        if self.budget.allows(&client, len) || self.budget.crowding(&client, len).is_some() {
-            Ok(())
-        } else {
-            Err(Miss::Limits)
-        }
-    }
-}
-
-impl Imports<ShmSource> {
-    /// The import of shm buffer `resource`, whose commit is applying: made on the
-    /// buffer's second commit. None when the buffer is refused, seen for the first
-    /// time, or its client is at a limit.
-    pub(super) fn source(
-        &mut self,
-        import: &ShmImport,
-        canvas: &Canvas,
-        resource: &WlBuffer,
-        now: u64,
-    ) -> Option<(ShmSource, usize)> {
-        let answer = self.import(import, canvas, resource, now);
-        self.miss = answer.as_ref().err().copied();
-
-        answer.ok()
-    }
-
-    fn import(
-        &mut self,
-        import: &ShmImport,
-        canvas: &Canvas,
-        resource: &WlBuffer,
-        now: u64,
-    ) -> Result<(ShmSource, usize), Miss> {
-        let ShmImport::Udmabuf(device) = import else {
-            return Err(self.refused(Cause::new(Step::CopyRoute, 0)));
-        };
-
-        let candidate = Self::candidate(resource);
-        let buffer = candidate.as_ref().map(|(buffer, ..)| *buffer);
-        let keyed = candidate.map(|(_, layout, client)| (layout, client));
-
-        failed::name(buffer, canvas);
-        self.import_with(resource.id(), keyed, now, |layout, limit| {
-            let buffer = buffer.ok_or((false, Cause::NONE))?;
-
-            shm_dmabuf::wrap_image(device, buffer.file.as_fd(), layout, limit)
-                .map_err(|error| (shm_dmabuf::unwritten(&error), wrap_cause(&error)))
-                .and_then(|range| {
-                    let source = canvas
-                        .import_shm_step(range.dmabuf.as_fd(), range.len)
-                        .map_err(|failure| (false, failure.cause))?;
-
-                    Ok((source, range.offset as usize, range.len))
-                })
-        })
     }
 }
 
@@ -292,9 +186,7 @@ impl<S: Clone> Imports<S> {
             }
         }
 
-        let imported = attempt(&layout, self.limit);
-
-        let (source, offset, len) = match imported {
+        let (source, offset, len) = match attempt(&layout, self.limit) {
             Ok(imported) => imported,
             // The client may still draw the missing pages: try again later.
             Err((true, _)) => {

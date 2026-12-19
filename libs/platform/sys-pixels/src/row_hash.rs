@@ -6,6 +6,19 @@ use std::arch::x86_64::*;
 /// Returns false without touching the output when the caller should fall back
 /// to its portable hash. The choice is stable for the life of the process.
 pub fn append(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) -> bool {
+    append_wide_batch(image, stride, width, hashes, false)
+}
+
+/// Like [`append`], keeping the 4-way interleaved VAES kernel active for batches
+/// of a large full image (`prefer_interleave`) so incremental early-exit checks do
+/// not lose wide interleaving on steady-state frames.
+pub fn append_wide_batch(
+    image: &[u8],
+    stride: usize,
+    width: usize,
+    hashes: &mut Vec<u64>,
+    prefer_interleave: bool,
+) -> bool {
     if width < 64
         || stride < width
         || image.len() % stride != width % stride
@@ -16,7 +29,7 @@ pub fn append(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) 
 
     if is_x86_feature_detected!("vaes") && is_x86_feature_detected!("avx2") {
         // SAFETY: the checks above cover AES, VAES and AVX2.
-        unsafe { append_wide(image, stride, width, hashes) }
+        unsafe { append_wide(image, stride, width, hashes, prefer_interleave) }
     } else {
         // SAFETY: AES was checked above. SSE2 is baseline on x86-64.
         unsafe { append_aes(image, stride, width, hashes) }
@@ -25,14 +38,20 @@ pub fn append(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) 
 }
 
 #[target_feature(enable = "aes,vaes,avx2")]
-fn append_wide(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) {
+fn append_wide(
+    image: &[u8],
+    stride: usize,
+    width: usize,
+    hashes: &mut Vec<u64>,
+    prefer_interleave: bool,
+) {
     // Keep the single-stream kernel for narrow or small images and any
     // incomplete group left after interleaving large images.
     const MIN_BYTES: usize = 16 * 1024 * 1024;
     const MIN_WIDTH: usize = 16 * 1024;
     let image = if width >= MIN_WIDTH
-        && image.len() >= MIN_BYTES
-        && image.chunks(stride).len() * width >= MIN_BYTES
+        && (prefer_interleave
+            || (image.len() >= MIN_BYTES && image.chunks(stride).len() * width >= MIN_BYTES))
     {
         interleave(image, stride, width, hashes)
     } else {

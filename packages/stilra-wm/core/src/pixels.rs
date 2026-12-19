@@ -30,6 +30,11 @@ impl PixelStorage {
         self.bytes.resident_bytes()
     }
 
+    /// Whether mutable access has occurred since allocation (O(1), no syscall).
+    pub fn touched(&self) -> bool {
+        self.bytes.touched()
+    }
+
     pub fn new(len: usize) -> Self {
         stilra_sys::memory::PixelMemory::new(len).into()
     }
