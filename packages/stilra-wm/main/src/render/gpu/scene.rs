@@ -104,6 +104,20 @@ fn record_cover(state: &State, damage: Rect, uncovered: &[Rect]) {
     });
 }
 
+fn paint_preview(
+    frame: &mut Paint<'_>,
+    zone: crate::render::tile_preview::Zone,
+    colors: crate::render::tile_preview::Colors,
+    damage: Rect,
+) -> Result<()> {
+    paint_zone::<std::io::Error>(zone, colors, damage, |piece, color| {
+        if visible(piece) {
+            frame.fill(area(piece), premultiplied(color))?;
+        }
+        Ok(())
+    })
+}
+
 thread_local! {
     static SCENE_VISIBLE: std::cell::RefCell<super::occlusion::Visible> =
         std::cell::RefCell::new(super::occlusion::Visible::default());
@@ -177,13 +191,7 @@ fn paint_rects(
                     && !covered
                     && let Some(rect) = preview
                 {
-                    paint_zone::<std::io::Error>(rect, colors, damage, |piece, color| {
-                        if visible(piece) {
-                            frame.fill(area(piece), premultiplied(color))?;
-                        }
-
-                        Ok(())
-                    })?;
+                    paint_preview(frame, rect, colors, damage)?;
                 }
 
                 while let Some(&(at, surface)) = stack.get(next)

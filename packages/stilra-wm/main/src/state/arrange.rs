@@ -76,6 +76,20 @@ impl State {
         self.arrange_windows(transient);
     }
 
+    fn prepare_arrange_scratch(&self, scratch: &mut parents::ArrangeScratch) {
+        self.model
+            .collect_arranged(&mut scratch.shown, &mut scratch.minimized);
+        scratch.full_by_monitor.clear();
+        for (monitor, output) in self.outputs.iter().enumerate() {
+            let full = self
+                .model
+                .current_on(monitor)
+                .filter(|&id| self.model.fullscreen(id))
+                .map(|id| (id, output.canvas));
+            scratch.full_by_monitor.push(full);
+        }
+    }
+
     fn arrange_windows(&mut self, transient: Option<u32>) {
         self.cancel_workspace_swipe();
         self.assign_surface_scales();
@@ -96,17 +110,7 @@ impl State {
         let marks = self.indicator_marks(current);
         let focused_monitor = self.model.focused_monitor();
         let mut scratch = std::mem::take(&mut self.arrange_scratch);
-        self.model
-            .collect_arranged(&mut scratch.shown, &mut scratch.minimized);
-        scratch.full_by_monitor.clear();
-        for (monitor, output) in self.outputs.iter().enumerate() {
-            let full = self
-                .model
-                .current_on(monitor)
-                .filter(|&id| self.model.fullscreen(id))
-                .map(|id| (id, output.canvas));
-            scratch.full_by_monitor.push(full);
-        }
+        self.prepare_arrange_scratch(&mut scratch);
 
         for s in &mut self.surfaces {
             if s.x.floating || s.drag_icon || s.popup.is_some() {

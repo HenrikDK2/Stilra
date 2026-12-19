@@ -23,6 +23,7 @@ use stilra_sys::eventfd::EventFd;
 /// Upper bound on concurrent screenshot encode/write worker threads.
 const MAX_ACTIVE_JOBS: usize = 4;
 
+#[derive(Debug)]
 struct JobGuard(Arc<AtomicUsize>);
 
 impl Drop for JobGuard {
