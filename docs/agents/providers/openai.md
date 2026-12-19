@@ -15,4 +15,4 @@ Provider config mappings only; shared pages name roles only. Routing rules live 
 | scout | `openai/gpt-6-luna#low` | Cheapest | $0.10 / $0.50 |
 | reviewer-docs | `openai/gpt-6-luna#medium` | Cheapest | $0.10 / $0.50 |
 
-Approved by owner & verified 2026-12-18 (<=272k input; cache reads: `gpt-6.3-astra` $0.40, `gpt-6.2-sol` $0.10, `gpt-6.1-terra` $0.05, `gpt-6-luna` $0.01).
+Rates apply to <=272k input; cache reads: `gpt-6.3-astra` $0.40, `gpt-6.2-sol` $0.10, `gpt-6.1-terra` $0.05, `gpt-6-luna` $0.01.

@@ -1,12 +1,12 @@
 # Agent guide
 
-For the owner and lead; others skip this page. All agent instructions live inside `docs/agents/`.
+For `lead`; other roles skip this page. All agent instructions live inside `docs/agents/`.
 
 ## Roles (`roles/`)
 
 | Role | Use for |
 | --- | --- |
-| [lead](roles/lead.md) | Planning, briefs, acceptance, talking to the owner |
+| [lead](roles/lead.md) | Planning, briefs, acceptance, final reporting |
 | [runner](roles/runner.md) | Mechanical edits, reruns, collecting results, docs-only writing |
 | [scout](roles/scout.md) | Web, docs and code lookups |
 | [worker](roles/worker.md) | Fixes, features, tests, docs inside a code change |
@@ -29,4 +29,4 @@ Effort follows the agent: `worker` high, `worker-big` extra high; else medium; l
 
 Investigate -> brief -> `DONE` or `BLOCKED` -> review -> integrate to `dev` -> `staging` CI -> `promote-staging` to `main`. Parallel agents use separate Git worktrees from `origin/dev`. After a fix, a scout searches for the same mistake elsewhere.
 
-Tool results cut at 400 lines or 8,000 bytes; auto-compaction triggers at 200k tokens. Roles are guard rails; `staging` CI, review, and owner approval protect us. Agents may change CPU cap only via `bin/cpu-cap` ([CPU cap](../development/cpu-cap.md)).
+Tool results cut at 400 lines or 8,000 bytes; auto-compaction triggers at 200k tokens. Roles are guard rails; `staging` CI, review, and explicit approval protect us. Agents may change CPU cap only via `bin/cpu-cap` ([CPU cap](../development/cpu-cap.md)).

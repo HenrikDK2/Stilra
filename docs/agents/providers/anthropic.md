@@ -15,4 +15,4 @@ Provider config mappings only; shared pages name roles only. Routing rules live 
 | scout | `claude-agent/haiku#medium` | Cheapest | $0.10 / $0.50 |
 | reviewer-docs | `claude-agent/haiku#medium` | Cheapest | $0.10 / $0.50 |
 
-Approved by owner & verified 2026-12-18 (cache reads: Opus 5.5 $0.20, Sonnet 5.5 $0.10, Haiku 5.5 $0.01; Haiku >100k input is $0.50/$2.50).
+Cache reads: Opus 5.5 $0.20, Sonnet 5.5 $0.10, Haiku 5.5 $0.01; Haiku >100k input is $0.50/$2.50.
