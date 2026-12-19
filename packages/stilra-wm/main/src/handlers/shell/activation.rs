@@ -1,10 +1,11 @@
 //! `xdg_activation_v1`: a client passes focus to another window with a token.
 //!
-//! Tokens are valid when the requesting client has keyboard focus, or names a
-//! recent input serial while it has keyboard or pointer focus. Processes the wm
-//! starts get a valid token in `XDG_ACTIVATION_TOKEN`. Activating with a valid,
-//! fresh token focuses the window (switching workspace); anything else marks
-//! the window urgent and leaves focus alone.
+//! Tokens are valid while unlocked when the requesting client has keyboard focus
+//! on the named surface, or names a current input press serial delivered to that
+//! client. Processes the wm starts get a valid token in `XDG_ACTIVATION_TOKEN`.
+//! Activating with a valid, fresh token while unlocked focuses the window
+//! (switching workspace); anything else marks the window urgent and leaves focus
+//! alone.
 
 use crate::handlers::desktop::panel::wm_launch_metadata_v1 as metadata;
 use crate::handlers::protocol_trace::ProtocolEvent;
@@ -25,9 +26,6 @@ const KEPT_TOKENS: usize = 32;
 
 /// Live tokens one client may hold; its older ones are forgotten.
 const CLIENT_TOKENS: usize = 8;
-
-/// How many input serials back still count as recent.
-const RECENT_SERIALS: u32 = 64;
 
 /// What a client set on a token before `commit`.
 #[derive(Default)]
@@ -233,6 +231,10 @@ requests!(
 impl State {
     /// Whether the client of `object` may pass focus on with this request.
     fn token_valid(&self, object: &token::XdgActivationTokenV1, request: &TokenRequest) -> bool {
+        if self.session_lock.locked() {
+            return false;
+        }
+
         let owns = |surface: Option<&wl_surface::WlSurface>| {
             surface.is_some_and(|surface| surface.id().same_client_as(&object.id()))
         };
@@ -243,14 +245,36 @@ impl State {
             return true;
         }
 
-        let recent = request
-            .serial
-            .is_some_and(|serial| self.serial.wrapping_sub(serial) < RECENT_SERIALS);
+        let Some(serial) = request.serial else {
+            return false;
+        };
 
-        recent && (has_keyboard || owns(self.hover.over.as_ref()))
+        if let Some(surface) = request.surface.as_ref()
+            && !owns(Some(surface))
+        {
+            return false;
+        }
+
+        let client_surface = request
+            .surface
+            .as_ref()
+            .or_else(|| self.focused.as_ref().filter(|s| owns(Some(s))))
+            .or_else(|| self.hover.over.as_ref().filter(|s| owns(Some(s))))
+            .or_else(|| {
+                self.surfaces
+                    .iter()
+                    .find(|s| owns(Some(&s.obj)))
+                    .map(|s| &s.obj)
+            });
+
+        client_surface.is_some_and(|surface| self.popup_grab_allowed(surface, serial))
     }
 
     fn activate_with(&mut self, name: &str, surface: &wl_surface::WlSurface) {
+        if self.session_lock.locked() {
+            return;
+        }
+
         let Some((id, mapped, app_id)) = self
             .surfaces
             .iter()

@@ -23,6 +23,10 @@ impl Popup {
 
 impl State {
     pub fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
+        if self.session_lock.locked() {
+            return None;
+        }
+
         let popup = self.surfaces.iter().find(|s| s.id == id)?.popup.as_ref()?;
 
         if popup.dismissed {
@@ -40,39 +44,53 @@ impl State {
     }
 
     pub fn position_popups(&mut self) {
-        for i in 0..self.surfaces.len() {
-            let Some(s) = self.surfaces.get(i) else {
-                continue;
-            };
+        if self.surfaces.iter().all(|s| s.popup.is_none()) {
+            return;
+        }
 
-            if s.popup.is_none() {
-                continue;
+        for _ in 0..self.surfaces.len() {
+            let mut changed = false;
+
+            for i in 0..self.surfaces.len() {
+                let Some(s) = self.surfaces.get(i) else {
+                    continue;
+                };
+
+                if s.popup.is_none() {
+                    continue;
+                }
+
+                let border = s.outline_corners.rounded();
+                let rect = self
+                    .popup_rect(s.id)
+                    .filter(|_| s.mapped)
+                    .map(|(_, placed)| {
+                        if border {
+                            let size = s.geometry_rect();
+                            Rect::new(placed.x, placed.y, size.w, size.h)
+                                .inset_by(-s.border_width())
+                        } else {
+                            placed
+                        }
+                    });
+
+                if s.rect != rect || s.border != border {
+                    if let Some(old) = s.rect {
+                        self.dirty.add(old)
+                    }
+
+                    if let Some(new) = rect {
+                        self.dirty.add(new)
+                    }
+
+                    self.surfaces[i].rect = rect;
+                    self.surfaces[i].border = border;
+                    changed = true;
+                }
             }
 
-            let border = s.outline_corners.rounded();
-            let rect = self
-                .popup_rect(s.id)
-                .filter(|_| s.mapped)
-                .map(|(_, placed)| {
-                    if border {
-                        let size = s.geometry_rect();
-                        Rect::new(placed.x, placed.y, size.w, size.h).inset_by(-s.border_width())
-                    } else {
-                        placed
-                    }
-                });
-
-            if s.rect != rect || s.border != border {
-                if let Some(old) = s.rect {
-                    self.dirty.add(old)
-                }
-
-                if let Some(new) = rect {
-                    self.dirty.add(new)
-                }
-
-                self.surfaces[i].rect = rect;
-                self.surfaces[i].border = border;
+            if !changed {
+                break;
             }
         }
     }
@@ -331,3 +349,135 @@ requests!(
         }
     }
 );
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+    use crate::testing::{PassHarness, peer};
+    use std::collections::BTreeMap;
+    use stilra_wlclient::noop_core;
+    use wayland_client::protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface};
+    use wayland_protocols::{
+        ext::session_lock::v1::client::{
+            ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager,
+            ext_session_lock_v1::ExtSessionLockV1 as Lock,
+        },
+        xdg::shell::client::{
+            xdg_popup::XdgPopup, xdg_positioner::XdgPositioner, xdg_surface::XdgSurface,
+            xdg_toplevel::XdgToplevel, xdg_wm_base::XdgWmBase,
+        },
+    };
+
+    #[derive(Default)]
+    struct Probe {
+        globals: BTreeMap<String, u32>,
+    }
+
+    peer::record_globals!(Probe);
+    noop_core!(
+        Probe: WlCompositor, WlSurface, XdgWmBase, XdgSurface, XdgToplevel, XdgPositioner,
+        XdgPopup, LockManager, Lock
+    );
+
+    fn make_popup(
+        wm_base: &XdgWmBase,
+        compositor: &WlCompositor,
+        parent: &XdgSurface,
+        q: &wayland_client::QueueHandle<Probe>,
+    ) -> (WlSurface, XdgSurface, XdgPopup) {
+        let surface = compositor.create_surface(q, ());
+        let xdg = wm_base.get_xdg_surface(&surface, q, ());
+        let pos = wm_base.create_positioner(q, ());
+        pos.set_size(100, 80);
+        pos.set_anchor_rect(0, 0, 10, 10);
+        let popup = xdg.get_popup(Some(parent), &pos, q, ());
+        (surface, xdg, popup)
+    }
+
+    fn rect_of(state: &State, id: u32) -> Option<Rect> {
+        state.surfaces.iter().find(|s| s.id == id).unwrap().rect
+    }
+
+    #[stilra_unit::test]
+    fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
+        let (harness, stream) = PassHarness::new(false);
+        let (mut display, mut state) = harness.into_parts();
+        let mut client = peer::Peer::<Probe>::new(stream);
+        let mut pump = |client: &mut peer::Peer<Probe>, state: &mut State| {
+            client.dispatch();
+            display.dispatch_clients(state).unwrap();
+            display.flush_clients().unwrap();
+            client.dispatch();
+        };
+        pump(&mut client, &mut state);
+
+        let q = client.queue.handle();
+        let compositor: WlCompositor = client.bind_default();
+        let wm_base: XdgWmBase = client.bind_default();
+
+        let top_surf = compositor.create_surface(&q, ());
+        let top_xdg = wm_base.get_xdg_surface(&top_surf, &q, ());
+        let _top_role = top_xdg.get_toplevel(&q, ());
+        let (_p1_surf, p1_xdg, _p1_role) = make_popup(&wm_base, &compositor, &top_xdg, &q);
+        let (_p2_surf, _p2_xdg, _p2_role) = make_popup(&wm_base, &compositor, &p1_xdg, &q);
+        pump(&mut client, &mut state);
+
+        let top_id = state.surfaces.iter().find(|s| s.top.is_some()).unwrap().id;
+        let popups: Vec<u32> = state
+            .surfaces
+            .iter()
+            .filter(|s| s.popup.is_some())
+            .map(|s| s.id)
+            .collect();
+        let [p1_id, p2_id] = popups[..] else {
+            panic!("expected 2 popups");
+        };
+
+        state.model.insert_with_geometry(top_id, None, None);
+        for s in &mut state.surfaces {
+            s.mapped = true;
+            s.image_w = 100;
+            s.image_h = 80;
+        }
+        // Reverse order so nested child popup (p2) is visited before parent popup (p1).
+        state.surfaces.reverse();
+        assert!(
+            state.surfaces.iter().position(|s| s.id == p2_id).unwrap()
+                < state.surfaces.iter().position(|s| s.id == p1_id).unwrap()
+        );
+
+        state.arrange();
+        assert!(rect_of(&state, p1_id).is_some(), "parent popup positioned");
+        assert!(rect_of(&state, p2_id).is_some(), "nested popup positioned");
+
+        // 1) Locking clears both parent and nested child popup rects and blocks popup_rect().
+        let lock = client.bind_default::<LockManager>().lock(&q, ());
+        pump(&mut client, &mut state);
+        assert!(state.session_lock.locked());
+        assert!(rect_of(&state, p1_id).is_none(), "parent cleared on lock");
+        assert!(rect_of(&state, p2_id).is_none(), "child cleared on lock");
+        assert!(state.popup_rect(p2_id).is_none());
+
+        // 2) Unlock restores both; hiding the toplevel while unlocked clears nested child
+        //    in a single position_popups() call (proves fixed-point convergence).
+        state.prepare_present();
+        state.seq += 1;
+        let seq = state.seq;
+        state.lock_frame_shown(seq);
+        pump(&mut client, &mut state);
+        lock.unlock_and_destroy();
+        pump(&mut client, &mut state);
+        assert!(!state.session_lock.locked());
+        assert!(rect_of(&state, p2_id).is_some());
+
+        state
+            .surfaces
+            .iter_mut()
+            .find(|s| s.id == top_id)
+            .unwrap()
+            .rect = None;
+        state.position_popups();
+        assert!(rect_of(&state, p1_id).is_none(), "parent cleared on hide");
+        assert!(rect_of(&state, p2_id).is_none(), "child cleared on hide");
+    }
+}

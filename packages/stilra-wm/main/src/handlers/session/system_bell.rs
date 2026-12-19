@@ -45,6 +45,7 @@ impl State {
     fn flash_bell(&mut self, surface: Option<u32>) -> std::io::Result<()> {
         if !self.bell_flash.enabled
             || self.session_lock.locked()
+            || self.greeter
             || self.bell_flash.output.is_some()
         {
             return Ok(());
@@ -107,15 +108,36 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, bell::XdgSystemBellV1, _>(1, ());
 }
 
-global!(bell::XdgSystemBellV1);
+restricted!(bell::XdgSystemBellV1);
 
 requests!(
     bell::XdgSystemBellV1,
     (),
-    |state, _object, req, _data, _init| {
+    |state, object, req, _data, _init| {
         let bell::Request::Ring { surface } = req else {
             return;
         };
+
+        if state.session_lock.locked() || state.greeter {
+            return;
+        }
+
+        let Some(client) = object.client() else {
+            return;
+        };
+
+        if !crate::handlers::session::security_context::unrestricted(&client) {
+            return;
+        }
+
+        let focused = state
+            .focused
+            .as_ref()
+            .is_some_and(|focused| focused.id().same_client_as(&object.id()));
+
+        if state.focused.is_some() && !focused {
+            return;
+        }
 
         let surface = surface.and_then(|surface| state.surface_mut(&surface).map(|s| s.id));
         state.trace.push(Event::Protocol(
@@ -131,3 +153,130 @@ requests!(
         }
     }
 );
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+    use crate::capture::policy::Origin;
+    use crate::handlers::session::security_context::Sandbox;
+    use crate::testing::{PassHarness, peer};
+    use std::{collections::BTreeMap, os::unix::net::UnixStream, sync::Arc};
+    use stilra_wlclient::noop_core;
+    use wayland_client::protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface};
+    use wayland_protocols::{
+        ext::session_lock::v1::client::{
+            ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager,
+            ext_session_lock_v1::ExtSessionLockV1 as Lock,
+        },
+        xdg::system_bell::v1::client::xdg_system_bell_v1::XdgSystemBellV1,
+    };
+
+    #[derive(Default)]
+    struct Probe {
+        globals: BTreeMap<String, u32>,
+    }
+
+    peer::record_globals!(Probe);
+    noop_core!(Probe: WlCompositor, WlSurface, XdgSystemBellV1, LockManager, Lock);
+
+    #[stilra_unit::test]
+    fn system_bell_blocked_for_sandboxed_unfocused_locked_and_greeter() {
+        let (harness, stream_a) = PassHarness::new(false);
+        let (mut display, mut state) = harness.into_parts();
+        state.configure_bell_flash(true);
+        let stream_b = peer::connect(&display, &state.policy);
+        let (server_s, stream_s) = UnixStream::pair().unwrap();
+        let sandbox = Arc::new(Sandbox {
+            engine: "test".into(),
+            app_id: "org.test.Sandbox".into(),
+            instance_id: "1".into(),
+        });
+        let origin_s = Origin::new(&server_s, &state.policy).sandboxed(sandbox);
+        display
+            .handle()
+            .insert_client(server_s, Arc::new(origin_s))
+            .unwrap();
+
+        let mut peer_a = peer::Peer::<Probe>::new(stream_a);
+        let mut peer_b = peer::Peer::<Probe>::new(stream_b);
+        let mut peer_s = peer::Peer::<Probe>::new(stream_s);
+        let mut pump = |a: &mut peer::Peer<Probe>,
+                        b: &mut peer::Peer<Probe>,
+                        s: &mut peer::Peer<Probe>,
+                        st: &mut State| {
+            a.dispatch();
+            b.dispatch();
+            s.dispatch();
+            display.dispatch_clients(st).unwrap();
+            display.flush_clients().unwrap();
+            a.dispatch();
+            b.dispatch();
+            s.dispatch();
+        };
+        pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
+
+        // 1) Sandboxed client must not even see xdg_system_bell_v1.
+        assert!(
+            !peer_s.probe.globals.contains_key("xdg_system_bell_v1"),
+            "sandboxed client must not see xdg_system_bell_v1"
+        );
+
+        let comp_a: WlCompositor = peer_a.bind_default();
+        let _surf_a = comp_a.create_surface(&peer_a.queue.handle(), ());
+        let bell_a: XdgSystemBellV1 = peer_a.bind_default();
+        let bell_b: XdgSystemBellV1 = peer_b.bind_default();
+        pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
+
+        // Focus client A's surface.
+        let obj_a = state.surfaces[0].obj.clone();
+        state.focused = Some(obj_a);
+
+        // 2) Unfocused client B cannot ring the bell while A has focus.
+        bell_b.ring(None);
+        pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
+        assert!(
+            state.bell_flash_rect().is_none(),
+            "unfocused client must be blocked"
+        );
+
+        // 3) Locked session blocks even the focused client.
+        let lock = peer_a
+            .bind_default::<LockManager>()
+            .lock(&peer_a.queue.handle(), ());
+        pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
+        assert!(state.session_lock.locked());
+        bell_a.ring(None);
+        pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
+        assert!(
+            state.bell_flash_rect().is_none(),
+            "locked session must block bell"
+        );
+        state.prepare_present();
+        state.seq += 1;
+        let seq = state.seq;
+        state.lock_frame_shown(seq);
+        pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
+        lock.unlock_and_destroy();
+        pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
+        assert!(!state.session_lock.locked());
+
+        // Restore focus to A after unlock.
+        let obj_a = state.surfaces[0].obj.clone();
+        state.focused = Some(obj_a);
+
+        // 4) Greeter blocks bell.
+        state.greeter = true;
+        bell_a.ring(None);
+        pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
+        assert!(state.bell_flash_rect().is_none(), "greeter must block bell");
+        state.greeter = false;
+
+        // 5) Unlocked, non-greeter, unrestricted focused client succeeds.
+        bell_a.ring(None);
+        pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
+        assert!(
+            state.bell_flash_rect().is_some(),
+            "focused unrestricted client should ring bell when unlocked"
+        );
+    }
+}
