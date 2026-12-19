@@ -15,6 +15,8 @@ pub struct Planner {
     current: Option<Plan>,
     /// `Cursor::generation` the plan was made for: a bigger image leaves the plane.
     cursor_generation: u64,
+    /// Cursor `(generation, rect)` for which the cursor plane was refused.
+    cursor_refused_for: Option<(u64, Rect)>,
 }
 
 impl Planner {
@@ -26,6 +28,7 @@ impl Planner {
             bounds: Rect::new(0, 0, 0, 0),
             current: None,
             cursor_generation: 0,
+            cursor_refused_for: None,
         })
     }
 
@@ -46,6 +49,21 @@ impl Planner {
     #[inline]
     pub fn current(&self) -> Option<Plan> {
         self.current
+    }
+
+    /// Drops the last plan so composition does not skip overlays after a fallback frame.
+    #[inline]
+    pub fn clear_current(&mut self) {
+        self.current = None;
+    }
+
+    /// Whether the cursor must be drawn in composition (refused or planned as composed).
+    #[inline]
+    pub fn cursor_composed(&self) -> bool {
+        self.model.cursor_refused_frame
+            || self
+                .current
+                .is_some_and(|plan| plan.cursor == super::CursorPath::Compose)
     }
 
     /// The layer of surface `id` in the last plan.
@@ -80,15 +98,28 @@ impl Planner {
             .retain(|&(_, id, _)| id != surface);
     }
 
-    /// Clears all scoped surface and frame cursor refusals (e.g. on modeset).
+    /// Clears all scoped surface and cursor refusals (e.g. on modeset).
     pub fn clear_all_surface_rejections(&mut self) {
         self.model.rejected_surfaces.clear();
         self.model.cursor_refused_frame = false;
+        self.cursor_refused_for = None;
     }
 
-    /// Temporarily disables or re-enables the cursor plane for the current frame.
-    pub fn set_cursor_refused_frame(&mut self, refused: bool) {
-        self.model.cursor_refused_frame = refused;
+    /// Retains a cursor plane refusal until cursor image, position, or modeset changes.
+    pub fn refuse_cursor(&mut self, generation: u64, rect: Rect) {
+        self.cursor_refused_for = Some((generation, rect));
+        self.model.cursor_refused_frame = true;
+    }
+
+    /// Clears a prior cursor plane refusal once the cursor image or position changes.
+    pub fn sync_cursor_refusal(&mut self, generation: u64, rect: Rect) {
+        if self
+            .cursor_refused_for
+            .is_some_and(|refused| refused != (generation, rect))
+        {
+            self.cursor_refused_for = None;
+            self.model.cursor_refused_frame = false;
+        }
     }
 
     /// Starts a frame: the emptied layer list the caller fills bottom to top.
@@ -180,20 +211,25 @@ mod tests {
     }
 
     #[test]
-    fn frame_cursor_refusal_is_temporary_and_scoped_rejections_are_capped() {
+    fn cursor_refusal_persists_until_cursor_changes_and_scoped_rejections_are_capped() {
         let bounds = Rect::new(0, 0, 100, 100);
         let format = Format::linear(b"XR24");
         let mut planner = Planner::new("default".parse().unwrap());
+        let rect = Rect::new(10, 10, 8, 8);
 
-        planner.set_cursor_refused_frame(true);
+        planner.refuse_cursor(1, rect);
+        planner.sync_cursor_refusal(1, rect);
         planner.begin();
-        let composed = planner.finish(bounds, cursor(), 0).unwrap();
+        let composed = planner.finish(bounds, cursor(), 1).unwrap();
         assert_eq!(composed.cursor, CursorPath::Compose);
+        assert!(planner.cursor_composed());
 
-        planner.set_cursor_refused_frame(false);
+        // Moving the cursor or changing its image clears the refusal.
+        planner.sync_cursor_refusal(1, Rect::new(12, 10, 8, 8));
         planner.begin();
-        let restored = planner.finish(bounds, cursor(), 0).unwrap();
+        let restored = planner.finish(bounds, cursor(), 1).unwrap();
         assert_eq!(restored.cursor, CursorPath::Plane);
+        assert!(!planner.cursor_composed());
 
         for id in 0..=(MAX_SCOPED_REJECTS as u32 + 5) {
             planner.reject_surface(Slot::Overlay(0), id, format);

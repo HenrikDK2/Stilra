@@ -180,13 +180,13 @@ impl State {
     ) -> Option<u32> {
         let mut scanout = self.scanout.take()?;
 
-        if let Some(planner) = &mut self.planes {
-            planner.set_cursor_refused_frame(false);
+        if let (Some(planner), Some(c)) = (&mut self.planes, cursor) {
+            planner.sync_cursor_refusal(self.cursor.generation(), c.rect);
         }
 
         let mut cursor_allowed = cursor;
 
-        // Each refusal scopes out one surface, cursor frame, or GPU target, ending within MAX_PLANES.
+        // Each refusal scopes out one surface, cursor state, or GPU target, ending within MAX_PLANES.
         let settled = retry::tested_within(MAX_PLANES + 1, || {
             match self.build_request(&mut scanout, device, cursor_allowed) {
                 Ok(fb) => Some(fb),
@@ -198,8 +198,8 @@ impl State {
 
                     if slot == Slot::Cursor {
                         cursor_allowed = None;
-                        if let Some(planner) = &mut self.planes {
-                            planner.set_cursor_refused_frame(true);
+                        if let (Some(planner), Some(c)) = (&mut self.planes, cursor) {
+                            planner.refuse_cursor(self.cursor.generation(), c.rect);
                         }
                     } else if let Some(surface_id) = surface {
                         if let Some(planner) = &mut self.planes {
@@ -218,20 +218,22 @@ impl State {
         });
 
         // Never commit an untested request: fall back to composite-only for this frame,
-        // preserving `self.planes` so subsequent frames can still scan out.
+        // clearing the saved plan so composition paints overlays and preserving `self.planes`.
         let primary = settled.unwrap_or_else(|| {
-            let saved = self.planes.take();
-            let fb = self
-                .build_request(&mut scanout, device, None)
-                .ok()
-                .flatten();
+            let mut saved = self.planes.take();
+            let fb = match self.build_request(&mut scanout, device, None) {
+                Ok(fb) => fb,
+                Err(_) => {
+                    scanout.clear_request();
+                    None
+                }
+            };
+            if let Some(planner) = &mut saved {
+                planner.clear_current();
+            }
             self.planes = saved;
             fb
         });
-
-        if let Some(planner) = &mut self.planes {
-            planner.set_cursor_refused_frame(false);
-        }
 
         // A GPU frame traces its request once the render fence is attached.
         if !scanout.gpu.awaits_fence(primary.is_some()) {
@@ -323,12 +325,21 @@ impl State {
             });
 
             if let Some(shown) = &shown {
+                // Omit on-screen `(x, y)` so 1px cursor moves do not trigger TEST_ONLY,
+                // while keeping size and edge-clipping distinct and Slot::Cursor in keys.
+                let bounds = self.bounds();
+                let clipped = shown.destination.clip(bounds) != shown.destination;
+                let destination = if clipped {
+                    shown.destination
+                } else {
+                    Rect::new(0, 0, shown.destination.w, shown.destination.h)
+                };
                 scanout.keys[key_index(Slot::Cursor)] = Some(Key {
                     plane: plane.id,
                     surface: None,
                     format: Format::linear(b"AR24"),
                     source: shown.source,
-                    destination: shown.destination,
+                    destination,
                 });
             }
 

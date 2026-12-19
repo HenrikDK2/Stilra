@@ -208,16 +208,11 @@ impl Dispatch<WmShareV1, Bind> for State {
             }
             manager::Request::UnbindShortcuts { session } => state.unbind_shortcuts(bind, &session),
             manager::Request::SetIdleInhibit { handle, enabled } => {
-                const MAX_PORTAL_INHIBITS: usize = 128;
-                let key = (bind.id(), handle);
-
-                if enabled != 0 {
-                    if state.idle.portal_inhibits.len() < MAX_PORTAL_INHIBITS {
-                        state.idle.portal_inhibits.insert(key);
-                    }
-                } else {
-                    state.idle.portal_inhibits.remove(&key);
-                }
+                set_portal_inhibit(
+                    &mut state.idle.portal_inhibits,
+                    (bind.id(), handle),
+                    enabled != 0,
+                );
             }
             _ => {}
         }
@@ -265,5 +260,57 @@ impl State {
             bind.data::<Bind>()
                 .is_some_and(|data| data.ready.load(Ordering::Relaxed))
         })
+    }
+}
+
+const MAX_PORTAL_INHIBITS: usize = 128;
+
+fn set_portal_inhibit<K: Eq + std::hash::Hash>(
+    inhibits: &mut std::collections::HashSet<K>,
+    key: K,
+    enabled: bool,
+) -> bool {
+    if enabled {
+        inhibits.len() < MAX_PORTAL_INHIBITS && inhibits.insert(key)
+    } else {
+        inhibits.remove(&key)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn share_portal_inhibits_enforces_cap_and_allows_release() {
+        let mut inhibits = std::collections::HashSet::new();
+        for i in 0..MAX_PORTAL_INHIBITS {
+            assert!(set_portal_inhibit(
+                &mut inhibits,
+                (1u32, format!("h{i}")),
+                true
+            ));
+        }
+        assert_eq!(inhibits.len(), MAX_PORTAL_INHIBITS);
+        // Cap + 1 is rejected; table size stays bounded.
+        assert!(!set_portal_inhibit(
+            &mut inhibits,
+            (1u32, "overflow".into()),
+            true
+        ));
+        assert_eq!(inhibits.len(), MAX_PORTAL_INHIBITS);
+
+        // Removing an entry frees a slot for a new inhibit.
+        assert!(set_portal_inhibit(
+            &mut inhibits,
+            (1u32, "h0".into()),
+            false
+        ));
+        assert!(set_portal_inhibit(
+            &mut inhibits,
+            (1u32, "overflow".into()),
+            true
+        ));
+        assert_eq!(inhibits.len(), MAX_PORTAL_INHIBITS);
     }
 }

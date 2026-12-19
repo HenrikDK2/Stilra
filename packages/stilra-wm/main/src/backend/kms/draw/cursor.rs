@@ -50,7 +50,11 @@ impl Session<'_> {
             (!plane.visible, Refusal::Hidden),
             (!plane.fits(&state.cursor), Refusal::DoesNotFit),
             (
-                state.profile_capture.software_cursor(),
+                state.profile_capture.software_cursor()
+                    || state
+                        .planes
+                        .as_ref()
+                        .is_some_and(|planner| planner.cursor_composed()),
                 Refusal::SoftwareCursor,
             ),
             (state.capture.blocks_direct(), Refusal::Capture),

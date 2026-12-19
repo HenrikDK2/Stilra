@@ -271,7 +271,12 @@ impl Session<'_> {
         // SDR output, ICC grid) the frame draws the pointer, in the GPU light pass
         // (`render/gpu/cursor.rs`) or, composing on the CPU, as PQ codes. This only
         // says the pointer is not on the plane; it never forces a CPU compose.
+        let cursor_composed = state
+            .planes
+            .as_ref()
+            .is_some_and(|planner| planner.cursor_composed());
         let software = state.profile_capture.software_cursor()
+            || cursor_composed
             || !plane.fits(&state.cursor)
             || !ColorFacts::allowed(state);
 
