@@ -27,9 +27,6 @@ pub(super) const VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL: u32 = 7;
 /// `VK_ACCESS_NONE`.
 pub(super) const VK_ACCESS_NONE: u32 = 0;
 
-/// `VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT`.
-pub(super) const VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT: u32 = 0x1;
-
 /// `VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT`.
 #[cfg(any(test, feature = "flow-client"))]
 pub(super) const VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT: u32 = 0x2000;

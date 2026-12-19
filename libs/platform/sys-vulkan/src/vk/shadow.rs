@@ -120,11 +120,7 @@ pub(super) fn draw(
         width,
         height,
     };
-    let mut paint = Paint {
-        canvas,
-        origin: (0, 0),
-        extent,
-    };
+    let mut paint = Paint::new(canvas, (0, 0), extent);
     let drawn = paint.set_area(whole, whole);
     let functions = &graphics.functions;
 

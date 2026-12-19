@@ -20,11 +20,26 @@ use std::os::fd::OwnedFd;
 use std::ptr::{from_ref, null};
 
 /// What a light pass draws for SDR outputs after its code pass and the capture copy.
+#[derive(Default)]
 pub(super) struct Tune {
-    /// The tuning LUT, transform and damage, reading the scene image.
-    pub(super) pass: Option<(u32, Color, Vec<Area>)>,
+    /// The tuning LUT and transform, reading the scene image.
+    pass: Option<(u32, Color)>,
+    /// Damage rects shaded by `pass`; storage is reused across frames.
+    damage: Vec<Area>,
     /// Display-only fills blended over the target (a veil captures must not show).
-    pub(super) shade: Vec<(Area, [f32; 4])>,
+    shade: Vec<(Area, [f32; 4])>,
+}
+
+impl Tune {
+    pub(super) fn clear(&mut self) {
+        self.pass = None;
+        self.damage.clear();
+        self.shade.clear();
+    }
+
+    pub(super) fn is_active(&self) -> bool {
+        self.pass.is_some() || !self.shade.is_empty()
+    }
 }
 
 impl<'a> Uploads<'a> {
@@ -93,11 +108,7 @@ impl Canvas {
 
         begin(self, graphics.layer_pass, scene.framebuffer, render_area);
 
-        Ok(Paint {
-            canvas: self,
-            extent,
-            origin: (0, 0),
-        })
+        Ok(Paint::new(self, (0, 0), extent))
     }
 
     /// Ends the scene pass and makes the scene image readable.
@@ -111,13 +122,26 @@ impl Canvas {
     }
 
     /// Runs the SDR output passes a light pass recorded (`Light::tune`), then submits.
-    pub(super) fn submit_tuned(&mut self, tune: Tune) -> Result<OwnedFd> {
-        let output = match tune.pass {
-            Some((lut, transform, damage)) => self.tune_from_scene((lut, &transform), damage)?,
-            None => self.begin_pass(),
-        };
+    pub(super) fn submit_tuned(&mut self) -> Result<OwnedFd> {
+        let pass = self.tune.pass.take();
+        let damage = std::mem::take(&mut self.tune.damage);
+        let shade = std::mem::take(&mut self.tune.shade);
 
-        output.submit_with_overlay(&tune.shade, std::iter::empty())
+        let result = (|| {
+            let output = match pass {
+                Some((lut, transform)) => {
+                    self.tune_from_scene((lut, &transform), damage.iter().copied())?
+                }
+                None => self.begin_pass(),
+            };
+
+            output.submit_with_overlay(&shade, std::iter::empty())
+        })();
+
+        self.tune.damage = damage;
+        self.tune.shade = shade;
+        self.tune.clear();
+        result
     }
 
     /// Begins the output pass and shades `damage` from the finished scene image.
@@ -150,7 +174,7 @@ impl Canvas {
         // SAFETY: both sets and the pipeline match this layout and render pass.
         // Resources remain owned by the canvas until the frame completes.
         unsafe {
-            (graphics.functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            output.bind_pipeline(pipeline);
             (graphics.functions.bind_set)(
                 command,
                 VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -161,6 +185,7 @@ impl Canvas {
                 0,
                 null(),
             );
+            output.invalidate_sets();
             (graphics.functions.push)(
                 command,
                 layout,
@@ -195,8 +220,8 @@ impl Light<'_> {
     /// `Uploads::scene`), then blends the display-only `shade` over the target.
     pub fn tune(
         &mut self,
-        tuning: Option<(u32, Color, Vec<Area>)>,
-        shade: Vec<(Area, [f32; 4])>,
+        tuning: Option<(u32, Color, &[Area])>,
+        shade: &[(Area, [f32; 4])],
     ) -> Result<()> {
         let canvas = &mut self.paint.canvas;
 
@@ -206,10 +231,12 @@ impl Light<'_> {
             ));
         }
 
-        canvas.tune = Some(super::sdr::Tune {
-            pass: tuning,
-            shade,
-        });
+        canvas.tune.clear();
+        if let Some((lut, color, damage)) = tuning {
+            canvas.tune.pass = Some((lut, color));
+            canvas.tune.damage.extend_from_slice(damage);
+        }
+        canvas.tune.shade.extend_from_slice(shade);
 
         Ok(())
     }

@@ -3,16 +3,13 @@ use super::dmabuf_frame::Binding;
 use super::{Area, Paint};
 use crate::shaders;
 use std::io::{Error, Result};
-use std::ptr::{from_ref, null};
+use std::ptr::from_ref;
 
 /// Index of the `shaders::BLIT` pipeline in `QuadPipelines::pipelines`.
 const BLIT_PIPELINE: usize = 1;
 
 /// Index of the `shaders::ROUNDED` pipeline in `QuadPipelines::pipelines`.
 const ROUNDED_PIPELINE: usize = 2;
-
-/// `VK_PIPELINE_BIND_POINT_GRAPHICS`.
-const BIND_POINT_GRAPHICS: u32 = 0;
 
 /// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
 const STAGE_FRAGMENT: u32 = 0x10;
@@ -32,6 +29,18 @@ enum Texture<'a> {
 }
 
 const _: () = assert!(size_of::<RoundedDraw>() == 40);
+
+struct ResolvedQuad {
+    id: u32,
+    set: super::ffi::Handle,
+    has_ycbcr: bool,
+    ycbcr_bottom: Option<[f32; 2]>,
+    height: u32,
+    signal_gain: f32,
+    crop: [i32; 4],
+    pipeline: super::ffi::Handle,
+    layout: super::ffi::Handle,
+}
 
 impl Paint<'_> {
     /// Draws texture `id` into `viewport`, clipped to `scissor`, at `opacity`.
@@ -55,18 +64,12 @@ impl Paint<'_> {
         self.textured(Texture::Surface(id), viewport, scissor, Some(style), 1.0)
     }
 
-    /// Binds the texture and the pipeline for `style`, pushes its fragment parameters
-    /// and draws one quad. Without a style, the push constant is `opacity`.
-    fn textured(
+    fn resolve_quad(
         &mut self,
         texture: Texture<'_>,
-        viewport: Area,
-        scissor: Area,
-        style: Option<shaders::Rounded>,
+        rounded: bool,
         opacity: f32,
-    ) -> Result<()> {
-        self.set_area(viewport, scissor)?;
-        let canvas = &mut self.canvas;
+    ) -> Result<ResolvedQuad> {
         let rgba = |set| Binding {
             set,
             ycbcr: None,
@@ -74,9 +77,7 @@ impl Paint<'_> {
             signal_gain: 1.0,
             crop: [0; 4],
         };
-
-        // Whether every sampled texel has alpha one: an uploaded texture whose
-        // view swizzles alpha to one. Imported buffers and layers may not.
+        let canvas = &mut self.canvas;
         let mut opaque_texels = false;
 
         let (id, binding) = match texture {
@@ -92,19 +93,16 @@ impl Paint<'_> {
                         rgba(texture.set(canvas.recording))
                     }
                 };
-
                 (id, binding)
             }
             Texture::Layer(layer) => {
                 let image = canvas.effects.get(layer.image);
                 let mut binding = rgba(image.set);
-
                 if image.width != layer.area.width || image.height != layer.area.height {
                     // The pool rounds up allocations and can reuse larger images.
                     // Only the recorded render area contains this layer.
                     binding.crop = [0, 0, layer.area.width as i32, layer.area.height as i32];
                 }
-
                 (0, binding)
             }
         };
@@ -122,23 +120,13 @@ impl Paint<'_> {
         }
 
         let graphics = &canvas.target.graphics;
-        let functions = &graphics.functions;
-        let cmd = canvas.slot.command;
-
-        let rounded = style.map(|style| RoundedDraw { style, signal_gain });
-        let blit = shaders::Blit {
-            opacity,
-            signal_gain,
-            crop,
+        let index = if rounded {
+            ROUNDED_PIPELINE
+        } else {
+            BLIT_PIPELINE
         };
-
-        let (index, len, ptr) = match &rounded {
-            Some(style) => (ROUNDED_PIPELINE, size_of_val(style), from_ref(style).cast()),
-            None => (BLIT_PIPELINE, size_of_val(&blit), from_ref(&blit).cast()),
-        };
-
         // Opaque texels at full opacity replace the destination; skip blending.
-        let opaque = opaque_texels && opacity == 1.0 && rounded.is_none();
+        let opaque = opaque_texels && opacity == 1.0 && !rounded;
         let simple = opaque && signal_gain == 1.0 && crop[2] == 0;
 
         // Y'CbCr textures sample through their conversion's pipelines.
@@ -150,35 +138,79 @@ impl Paint<'_> {
             None => (graphics.pipelines[index], graphics.layout),
         };
 
-        let first_set = 0;
-        let set_count = 1;
+        Ok(ResolvedQuad {
+            id,
+            set,
+            has_ycbcr: ycbcr.is_some(),
+            ycbcr_bottom: ycbcr.and_then(|pipeline| pipeline.bottom),
+            height,
+            signal_gain,
+            crop,
+            pipeline,
+            layout,
+        })
+    }
+
+    /// Binds the texture and the pipeline for `style`, pushes its fragment parameters
+    /// and draws one quad. Without a style, the push constant is `opacity`.
+    fn textured(
+        &mut self,
+        texture: Texture<'_>,
+        viewport: Area,
+        scissor: Area,
+        style: Option<shaders::Rounded>,
+        opacity: f32,
+    ) -> Result<()> {
+        self.set_area(viewport, scissor)?;
+        let quad = self.resolve_quad(texture, style.is_some(), opacity)?;
+
+        let rounded = style.map(|style| RoundedDraw {
+            style,
+            signal_gain: quad.signal_gain,
+        });
+        let blit = shaders::Blit {
+            opacity,
+            signal_gain: quad.signal_gain,
+            crop: quad.crop,
+        };
+        let (len, ptr) = match &rounded {
+            Some(style) => (size_of_val(style), from_ref(style).cast()),
+            None => (size_of_val(&blit), from_ref(&blit).cast()),
+        };
 
         // SAFETY: view, set, sampler, push range and pipeline share the canvas layout.
         // Shader payload lives through recording, texture lives through completion.
         unsafe {
-            (functions.bind_pipeline)(cmd, BIND_POINT_GRAPHICS, pipeline);
-            (functions.bind_set)(
-                cmd,
-                BIND_POINT_GRAPHICS,
-                layout,
-                first_set,
-                set_count,
-                &set,
-                0,
-                null(),
-            );
-            (functions.push)(cmd, layout, STAGE_FRAGMENT, 0, len as u32, ptr);
+            self.bind_pipeline(quad.pipeline);
+            self.bind_set(quad.layout, quad.set);
+            let functions = &self.canvas.target.graphics.functions;
+            let cmd = self.canvas.slot.command;
+            (functions.push)(cmd, quad.layout, STAGE_FRAGMENT, 0, len as u32, ptr);
 
-            if let Some([kr, kb]) = ycbcr.and_then(|pipeline| pipeline.bottom) {
-                let phase = [kr, kb, 1.0 / height as f32, f32::from(rounded.is_some())];
-                (functions.push)(cmd, layout, STAGE_FRAGMENT, 48, 16, phase.as_ptr().cast());
+            if let Some([kr, kb]) = quad.ycbcr_bottom {
+                let phase = [
+                    kr,
+                    kb,
+                    1.0 / quad.height as f32,
+                    f32::from(rounded.is_some()),
+                ];
+                (functions.push)(
+                    cmd,
+                    quad.layout,
+                    STAGE_FRAGMENT,
+                    48,
+                    16,
+                    phase.as_ptr().cast(),
+                );
             }
 
             (functions.draw)(cmd, QUAD_VERTICES, 1, 0, 0);
         }
 
-        if ycbcr.is_some() {
-            canvas.slot.gpu_surface_boundary("gpu-dmabuf-color", id);
+        if quad.has_ycbcr {
+            self.canvas
+                .slot
+                .gpu_surface_boundary("gpu-dmabuf-color", quad.id);
         }
 
         Ok(())

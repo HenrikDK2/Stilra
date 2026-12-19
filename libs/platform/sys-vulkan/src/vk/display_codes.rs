@@ -70,11 +70,7 @@ impl Canvas {
         };
 
         begin(self, graphics.hdr.pass, framebuffer, render_area);
-        let mut paint = Paint {
-            canvas: self,
-            extent,
-            origin: (0, 0),
-        };
+        let mut paint = Paint::new(self, (0, 0), extent);
 
         if !shown.is_empty() {
             paint.display(frame, shown)?;
@@ -116,9 +112,7 @@ impl Paint<'_> {
         let pipeline = graphics.output_pipeline(OutputPipeline::Display)?;
 
         // SAFETY: the code pass is active and DISPLAY matches it.
-        unsafe {
-            (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-        }
+        unsafe { self.bind_pipeline(pipeline) };
 
         for &item in shown {
             let (viewport, clip, sprite, veil, mode) = match item {
@@ -161,6 +155,7 @@ impl Paint<'_> {
                     0,
                     null(),
                 );
+                self.invalidate_sets();
                 (functions.push)(
                     command,
                     graphics.hdr.display_layout,
