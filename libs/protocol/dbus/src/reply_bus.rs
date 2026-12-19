@@ -92,6 +92,27 @@ impl<T> ReplyTracker<T> {
         None
     }
 
+    /// Take a reply only when `matches_sender` accepts the pending entry and message.
+    /// Wrong-sender replies leave the pending entry intact.
+    pub fn take_matching(
+        &mut self,
+        message: &Message,
+        matches_sender: impl FnOnce(&T, &Message) -> bool,
+    ) -> Option<T> {
+        if !matches!(message.kind, Kind::Return | Kind::Error) {
+            return None;
+        }
+
+        let serial = message.reply_serial?;
+        message.sender.as_ref()?;
+
+        if matches_sender(self.awaiting.get(&serial)?, message) {
+            return self.awaiting.remove(&serial);
+        }
+
+        None
+    }
+
     /// Discard every pending context, for example when a service owner changes.
     pub fn clear(&mut self) {
         self.awaiting.clear();
@@ -174,12 +195,14 @@ impl<T> ReplyBus<T> {
 
     /// Takes a reply only when its sender matches the pending entry's expected owner
     /// (or the bus broker for `Kind::Error`). Wrong-sender replies leave the entry intact.
-    pub fn take_from_owner(
+    pub fn take_from_owner<'o>(
         &mut self,
         message: &Message,
-        owner_of: impl FnOnce(&T) -> Option<&str>,
+        owner_of: impl FnOnce(&T) -> Option<&'o str>,
     ) -> Option<T> {
-        self.replies.take_from_owner(message, owner_of)
+        self.replies.take_matching(message, |awaiting, msg| {
+            msg.is_reply_from(owner_of(awaiting))
+        })
     }
 }
 
