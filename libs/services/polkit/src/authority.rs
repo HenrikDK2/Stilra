@@ -91,9 +91,8 @@ impl Challenge {
 
 impl Challenge {
     fn erase_cookie(&mut self) {
-        // SAFETY: Exclusive owner of `cookie`; overwriting bytes with 0x00 preserves UTF-8.
-        stilra_sys::secret::erase(unsafe { self.cookie.as_bytes_mut() });
-        self.cookie.clear();
+        let mut bytes = std::mem::take(&mut self.cookie).into_bytes();
+        stilra_sys::secret::erase(&mut bytes);
     }
 }
 
@@ -119,9 +118,8 @@ mod tests {
         challenge.erase_cookie();
         assert!(challenge.cookie.is_empty());
 
-        let mut cookie = String::from("secret-polkit-cookie-token");
-        // SAFETY: Exclusive owner of `cookie`; overwriting bytes with 0x00 preserves UTF-8.
-        stilra_sys::secret::erase(unsafe { cookie.as_bytes_mut() });
-        assert!(cookie.as_bytes().iter().all(|&b| b == 0));
+        let mut bytes = String::from("secret-polkit-cookie-token").into_bytes();
+        stilra_sys::secret::erase(&mut bytes);
+        assert!(bytes.iter().all(|&b| b == 0));
     }
 }

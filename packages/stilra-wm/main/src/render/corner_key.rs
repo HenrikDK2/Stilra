@@ -229,6 +229,9 @@ impl State {
     /// for it into a temporary image, detects, and drops the image again. The surface
     /// stays textured-only and its staged commits still upload with the next frame.
     fn detect_textured_corners(&mut self, index: usize) -> Corners {
+        // Avoid stalling the main thread with a multi-megabyte sync GPU readback.
+        const MAX_SYNC_CORNER_READBACK_BYTES: usize = 256 * 1024;
+
         let surface = &self.surfaces[index];
 
         // A downscale target holds no buffer-size image to read.
@@ -247,8 +250,6 @@ impl State {
         else {
             return surface.outline_corners;
         };
-        // Avoid stalling the main thread with a multi-megabyte sync GPU readback.
-        const MAX_SYNC_CORNER_READBACK_BYTES: usize = 256 * 1024;
         if bytes == 0 || bytes > MAX_SYNC_CORNER_READBACK_BYTES {
             return surface.outline_corners;
         }

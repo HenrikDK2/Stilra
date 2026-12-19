@@ -134,8 +134,13 @@ impl State {
                 && let Some(cached) = surface.cursor_pixels.take()
             {
                 let mut pixels = crate::state::PixelStorage::new(cached.image.pixels.len() * 4);
-                for (dst, &px) in pixels.chunks_exact_mut(4).zip(&cached.image.pixels) {
-                    dst.copy_from_slice(&px.to_le_bytes());
+                for (dst, &px) in pixels
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .zip(&cached.image.pixels)
+                {
+                    *dst = px.to_le_bytes();
                 }
                 surface.pixels = pixels;
                 surface.image_w = cached.image.width as i32;
