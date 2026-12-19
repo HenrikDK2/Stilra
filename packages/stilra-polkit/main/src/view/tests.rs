@@ -118,3 +118,13 @@ fn moving_details_retest_the_stationary_pointer_and_reverse_by_keyboard() {
     assert!(dialog.can_submit());
     assert!(dialog.outcome == Outcome::Open);
 }
+
+#[test]
+fn can_submit_allows_empty_answer_for_active_prompt() {
+    let mut dialog = prompt();
+    dialog.answer.clear();
+    assert!(dialog.can_submit());
+
+    dialog.prompt = None;
+    assert!(!dialog.can_submit());
+}

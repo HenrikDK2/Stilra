@@ -52,16 +52,56 @@ impl InputLock {
     }
 }
 
+/// Most relative pointer objects one client may hold at once.
+pub(crate) const MAX_RELATIVE_POINTERS_PER_CLIENT: usize = 64;
+
 global!(manager::ZwpRelativePointerManagerV1);
 
 requests!(
     manager::ZwpRelativePointerManagerV1,
     (),
-    |state, _manager, request, _data, init| {
+    |state, manager, request, _data, init| {
         if let manager::Request::GetRelativePointer { id, .. } = request {
-            state.input_lock.relative.push(init.init(id, ()));
+            let object = init.init(id, ());
+            state.input_lock.relative.retain(Resource::is_alive);
+            let count = state
+                .input_lock
+                .relative
+                .iter()
+                .filter(|pointer| pointer.id().same_client_as(&object.id()))
+                .count();
+            if count >= MAX_RELATIVE_POINTERS_PER_CLIENT {
+                manager.post_error(0u32, "too many relative pointers");
+                return;
+            }
+            state.input_lock.relative.push(object);
         }
     }
 );
 
-requests!(relative::ZwpRelativePointerV1);
+impl Dispatch<relative::ZwpRelativePointerV1, ()> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        object: &relative::ZwpRelativePointerV1,
+        request: relative::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        crate::handlers::pending::note(state, object, request.opcode());
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        object: &relative::ZwpRelativePointerV1,
+        _: &(),
+    ) {
+        state.input_lock.relative.retain(|known| known != object);
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+#[path = "relative_tests.rs"]
+mod tests;

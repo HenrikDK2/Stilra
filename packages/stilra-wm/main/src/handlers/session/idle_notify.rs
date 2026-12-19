@@ -7,27 +7,45 @@ use wayland_protocols::ext::idle_notify::v1::server::{
     ext_idle_notification_v1 as notification, ext_idle_notifier_v1 as notifier,
 };
 
+/// Most idle notifications one client may hold at once.
+const MAX_WATCHES_PER_CLIENT: usize = 16;
+
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, notifier::ExtIdleNotifierV1, _>(2, ());
 }
 
-global!(notifier::ExtIdleNotifierV1);
+// Sandboxed clients must not observe session-wide input/idle timing.
+restricted!(notifier::ExtIdleNotifierV1);
 
 requests!(
     notifier::ExtIdleNotifierV1,
     (),
-    |state, _notifier, request, _data, init| {
+    |state, notifier, request, _data, init| {
         let (id, timeout, respects_inhibitors) = match request {
             notifier::Request::GetIdleNotification { id, timeout, .. } => (id, timeout, true),
             notifier::Request::GetInputIdleNotification { id, timeout, .. } => (id, timeout, false),
             _ => return,
         };
 
+        let object = init.init(id, ());
+        state.idle.cleanup();
+
+        let count = state
+            .idle
+            .watches
+            .iter()
+            .filter(|watch| watch.object.id().same_client_as(&object.id()))
+            .count();
+        if count >= MAX_WATCHES_PER_CLIENT {
+            notifier.post_error(0u32, "too many idle notifications");
+            return;
+        }
+
         let timeout_ns = state.idle.watch_timeout_ns(timeout);
         let now = stilra_sys::time::monotonic_ns();
 
         state.idle.watches.push(Watch {
-            object: init.init(id, ()),
+            object,
             timeout_ms: timeout,
             timeout_ns,
             created_ns: now,

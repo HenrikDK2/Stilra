@@ -17,6 +17,11 @@ impl Submission {
         if self.pending && !self.confirmed {
             let dev = &self.graphics.device;
 
+            #[cfg(test)]
+            if self.fail_next_wait.replace(false) {
+                return dev.check_fence(super::super::VK_TIMEOUT, "vkWaitForFences");
+            }
+
             // SAFETY: wait only for a fence attached to a successful submission.
             unsafe {
                 dev.check_fence(

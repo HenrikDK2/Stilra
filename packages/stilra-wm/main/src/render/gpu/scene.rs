@@ -49,7 +49,7 @@ pub(super) fn paint_region(
     region: Rect,
 ) -> Result<()> {
     let damage = state.dirty.iter().map(|damage| damage.clip(region));
-    paint_rects(state, frame, backdrops, damage, true)
+    paint_rects(state, frame, backdrops, damage, true, None)
 }
 
 /// Paints every pixel of `region`, ignoring damage: offscreen layers start
@@ -60,7 +60,33 @@ pub(super) fn paint_whole(
     backdrops: &Backdrops,
     region: Rect,
 ) -> Result<()> {
-    paint_rects(state, frame, backdrops, std::iter::once(region), false)
+    paint_rects(
+        state,
+        frame,
+        backdrops,
+        std::iter::once(region),
+        false,
+        None,
+    )
+}
+
+/// Like [`paint_whole`], omitting surfaces matching `exclude` (plus ghosts and banner)
+/// for capture-redacted offscreen layers.
+pub(super) fn paint_whole_excluding(
+    state: &State,
+    frame: &mut Paint<'_>,
+    backdrops: &Backdrops,
+    region: Rect,
+    exclude: &crate::capture::exclude::Exclusions,
+) -> Result<()> {
+    paint_rects(
+        state,
+        frame,
+        backdrops,
+        std::iter::once(region),
+        false,
+        Some(exclude),
+    )
 }
 
 use super::occlusion::{paint_area, pixels};
@@ -78,128 +104,133 @@ fn record_cover(state: &State, damage: Rect, uncovered: &[Rect]) {
     });
 }
 
+fn paint_preview(
+    frame: &mut Paint<'_>,
+    zone: crate::animation::Zone,
+    colors: crate::render::tile_preview::Colors,
+    damage: Rect,
+) -> Result<()> {
+    paint_zone::<std::io::Error>(zone, colors, damage, |piece, color| {
+        if visible(piece) {
+            frame.fill(area(piece), premultiplied(color))?;
+        }
+        Ok(())
+    })
+}
+
+thread_local! {
+    static SCENE_VISIBLE: std::cell::RefCell<super::occlusion::Visible> =
+        std::cell::RefCell::new(super::occlusion::Visible::default());
+}
+
 fn paint_rects(
     state: &State,
     frame: &mut Paint<'_>,
     backdrops: &Backdrops,
     damages: impl Iterator<Item = Rect>,
     report: bool,
+    exclude: Option<&crate::capture::exclude::Exclusions>,
 ) -> Result<()> {
-    let scene = effects::scene(state);
-    let background = background(scene.background);
-    let preview = state.tile_preview_zone();
-    let colors = state.tile_preview_colors();
-    let split = preview.is_some();
-    let layers = *LAYERS.start()..=*LAYERS.end() + i8::from(split);
-    let mut stack: Vec<(i8, &Surface)> = Vec::new();
-
-    for layer in layers.clone() {
-        // A window leaving its workspace can still paint at its animated tile.
-        stack.extend(
-            scene
-                .paint_stage(layer, split)
-                .filter(|s| s.rect.is_some() || s.visual.is_some())
-                .map(|s| (layer, s)),
-        );
-    }
-
-    let mut visibility = super::occlusion::Visible::default();
-    let (mut painted, mut dirty_px) = (0u64, 0u64);
-
-    for damage in damages {
-        if !visible(damage) {
-            continue;
-        }
-
-        dirty_px += pixels(damage);
-        visibility.compute(state, &stack, damage, backdrops);
-        if report {
-            record_cover(state, damage, &visibility.open);
-        }
-
-        // A stack can fully cover the damage even when no individual surface
-        // does. Below that point the preview and ghosts cannot show.
-        let mut covered = visibility.first.is_some();
-        let mut next = visibility.first.unwrap_or(0);
-
-        for &piece in &visibility.open {
-            painted += pixels(piece);
-            frame.overwrite(area(piece), background)?;
-        }
+    SCENE_VISIBLE.with(|cell| {
+        let mut borrowed = cell.try_borrow_mut().ok();
+        let mut fallback = borrowed.is_none().then(super::occlusion::Visible::default);
+        let visibility = borrowed
+            .as_deref_mut()
+            .unwrap_or_else(|| fallback.as_mut().expect("fallback initialized"));
+        let scene = effects::scene(state);
+        let background = background(scene.background);
+        let preview = state.tile_preview_zone();
+        let colors = state.tile_preview_colors();
+        let split = preview.is_some();
+        let layers = *LAYERS.start()..=*LAYERS.end() + i8::from(split);
+        let mut stack: Vec<(i8, &Surface)> = Vec::with_capacity(state.surfaces.len());
 
         for layer in layers.clone() {
-            if layer == 1
-                && !covered
-                && let Some(rect) = preview
-            {
-                paint_zone::<std::io::Error>(rect, colors, damage, |piece, color| {
-                    if visible(piece) {
-                        frame.fill(area(piece), premultiplied(color))?;
+            // A window leaving its workspace can still paint at its animated tile.
+            stack.extend(
+                scene
+                    .paint_stage(layer, split)
+                    .filter(|s| s.rect.is_some() || s.visual.is_some())
+                    .filter(|s| exclude.is_none_or(|ex| ex.mode(s, &state.surfaces).is_none()))
+                    .map(|s| (layer, s)),
+            );
+        }
+
+        let empty_backdrops = Backdrops::new();
+        let occlusion_backdrops = if exclude.is_some() {
+            &empty_backdrops
+        } else {
+            backdrops
+        };
+        let draw_backdrops = exclude.is_none().then_some(backdrops);
+        let (mut painted, mut dirty_px) = (0u64, 0u64);
+
+        for damage in damages {
+            if !visible(damage) {
+                continue;
+            }
+
+            dirty_px += pixels(damage);
+            visibility.compute(state, &stack, damage, occlusion_backdrops);
+            if report {
+                record_cover(state, damage, &visibility.open);
+            }
+
+            // A stack can fully cover the damage even when no individual surface
+            // does. Below that point the preview and ghosts cannot show.
+            let mut covered = visibility.first.is_some();
+            let mut next = visibility.first.unwrap_or(0);
+
+            for &piece in &visibility.open {
+                painted += pixels(piece);
+                frame.overwrite(area(piece), background)?;
+            }
+
+            for layer in layers.clone() {
+                if layer == 1
+                    && !covered
+                    && let Some(rect) = preview
+                {
+                    paint_preview(frame, rect, colors, damage)?;
+                }
+
+                while let Some(&(at, surface)) = stack.get(next)
+                    && at == layer
+                {
+                    let index = next;
+                    next += 1;
+
+                    covered = false;
+                    let pieces = visibility.of(index);
+                    if pieces.is_empty() {
+                        continue;
                     }
 
-                    Ok(())
-                })?;
-            }
+                    let _paint_time = state.frame_log.time_surface(surface.id);
 
-            while let Some(&(at, surface)) = stack.get(next)
-                && at == layer
-            {
-                let index = next;
-                next += 1;
-
-                covered = false;
-                let pieces = visibility.of(index);
-                if pieces.is_empty() {
-                    continue;
+                    for &piece in pieces {
+                        painted += surface.rect.map_or(0, |tile| pixels(tile.clip(piece)));
+                        draw(state, frame, surface, piece, draw_backdrops, true)?;
+                    }
                 }
 
-                let _paint_time = state.frame_log.time_surface(surface.id);
-
-                for &piece in pieces {
-                    painted += surface.rect.map_or(0, |tile| pixels(tile.clip(piece)));
-                    draw(state, frame, surface, piece, backdrops, true)?;
+                // Closing snapshots sit above the windows they leave behind.
+                if layer == i8::from(split) && !covered && exclude.is_none() {
+                    for ghost in &state.render.anim.ghosts {
+                        ghost::draw_ghost(frame, ghost, damage)?;
+                    }
                 }
             }
 
-            // Closing snapshots sit above the windows they leave behind.
-            if layer == i8::from(split) && !covered {
-                for ghost in &state.render.anim.ghosts {
-                    ghost::draw_ghost(frame, ghost, damage)?;
-                }
-            }
+            draw::paint_overlays(state, frame, damage, exclude.is_none())?;
         }
 
-        for (rect, color) in state.render.anim.session_shades(damage) {
-            if visible(rect) {
-                frame.fill(area(rect), premultiplied(color.to_u32().to_be_bytes()))?;
-            }
+        if report {
+            paint_area(state, painted, dirty_px);
         }
 
-        super::banner::draw(state, frame, damage)?;
-
-        if let Some(flash) = state
-            .bell_flash_rect()
-            .map(|rect| rect.clip(damage))
-            .filter(|rect| visible(*rect))
-        {
-            frame.fill(
-                area(flash),
-                premultiplied(state.theme.bell_flash.to_u32().to_be_bytes()),
-            )?;
-        }
-
-        if state.veil_active() && !super::display::veil_after_capture(state) {
-            for (shade, alpha) in state.veil_areas(damage) {
-                frame.fill(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
-            }
-        }
-    }
-
-    if report {
-        paint_area(state, painted, dirty_px);
-    }
-
-    Ok(())
+        Ok(())
+    })
 }
 
 /// A lone static wallpaper covering every sample replaces the desktop fill.
@@ -252,7 +283,7 @@ pub(super) fn paint_below(
         .take_while(|surface| surface.id != target.id);
 
     for surface in lower {
-        draw(state, frame, surface, source, backdrops, false)?;
+        draw(state, frame, surface, source, Some(backdrops), false)?;
     }
 
     Ok(())

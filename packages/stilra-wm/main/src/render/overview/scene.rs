@@ -11,6 +11,8 @@ pub(crate) struct Scene<'a> {
     pub overview: &'a Overview,
     pub outputs: &'a [crate::output::outputs::Output],
     pub effects: bool,
+    /// When set (capture redaction), surfaces matching any exclude rule are omitted.
+    pub exclude: Option<&'a crate::capture::exclude::Exclusions>,
 }
 
 impl<'a> Scene<'a> {
@@ -20,6 +22,14 @@ impl<'a> Scene<'a> {
             overview: &state.render.anim.overview,
             outputs: &state.outputs,
             effects: state.render.effects_enabled,
+            exclude: None,
+        }
+    }
+
+    pub fn with_exclusions(self, exclude: &'a crate::capture::exclude::Exclusions) -> Self {
+        Self {
+            exclude: Some(exclude),
+            ..self
         }
     }
 
@@ -84,6 +94,13 @@ impl<'a> Scene<'a> {
             let Some(root) = surfaces.iter().find(|surface| surface.id == id) else {
                 continue;
             };
+
+            if self
+                .exclude
+                .is_some_and(|exclude| exclude.mode(root, surfaces).is_some())
+            {
+                continue;
+            }
 
             let fullscreen = self.desktop.model.fullscreen(id);
 
@@ -191,6 +208,13 @@ impl<'a> Scene<'a> {
         border: bool,
         draw: &mut impl FnMut(&Surface, Picture<'_>, Visual) -> Result<(), E>,
     ) -> Result<(), E> {
+        if self
+            .exclude
+            .is_some_and(|exclude| exclude.mode(surface, self.desktop.surfaces).is_some())
+        {
+            return Ok(());
+        }
+
         let tile = crate::animation::map(base, source, target);
 
         if !surface.mapped || tile.clip(target).is_empty() {

@@ -195,6 +195,7 @@ impl State {
                 && surface.callback_visible(hidden.as_deref().unwrap(), overview, pointer)
             {
                 crate::profile::surfaces::callback_sent(surface);
+                surface.submitted_callbacks = 0;
                 let count = std::mem::take(&mut surface.committed_callbacks);
 
                 for callback in surface.callbacks.drain(..count) {

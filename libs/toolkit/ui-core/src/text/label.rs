@@ -82,6 +82,10 @@ impl Label {
         }
     }
 
+    pub(super) fn byte_len(&self) -> usize {
+        self.mask.pixels.len() + self.colors.len() * std::mem::size_of::<ColorRun>()
+    }
+
     pub fn horizontal_ink(&self, minimum: u8) -> Option<std::ops::Range<i32>> {
         let mut ink = self.mask.horizontal_ink(minimum);
         for color in &self.colors {

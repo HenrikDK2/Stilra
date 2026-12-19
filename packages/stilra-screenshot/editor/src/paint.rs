@@ -92,6 +92,7 @@ impl Model<'_> {
         name: &str,
         bounds: Rect,
         pixels: &mut [u32],
+        scratch: &mut Vec<u32>,
         size: Size,
         scale: Scale,
         shapes: &mut Shapes,
@@ -148,18 +149,20 @@ impl Model<'_> {
 
                 let marked = !selection.marks.is_empty();
                 if selection.window.is_some() || marked {
-                    let mut rendered = std::borrow::Cow::Borrowed(source.pixels.as_slice());
-                    if marked {
-                        selection
-                            .marks
-                            .render(rendered.to_mut(), extent(source.size), text);
-                    }
+                    let rendered: &[u32] = if marked {
+                        scratch.clear();
+                        scratch.extend_from_slice(&source.pixels);
+                        selection.marks.render(scratch, extent(source.size), text);
+                        scratch.as_slice()
+                    } else {
+                        source.pixels.as_slice()
+                    };
                     blit(
                         pixels,
                         size,
                         area.scaled(scale),
                         source,
-                        &rendered,
+                        rendered,
                         crop.scaled(scale),
                     );
                 }

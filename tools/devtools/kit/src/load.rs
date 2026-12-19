@@ -1,0 +1,106 @@
+//! `load N -- CMD...`: run CMD beside N busy loops, then list its slowest tests.
+
+use std::collections::BTreeMap;
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::{Outcome, code_byte, root, say, sayln, spawn, split_command, timing};
+
+/// Slowest tests shown.
+const SHOWN: usize = 10;
+/// Log lines shown when the command fails.
+const TAIL: usize = 30;
+
+/// The loop count before `--`.
+fn loops(before: &[String]) -> Result<usize, String> {
+    match before {
+        [n] => n.parse().map_err(|_| format!("`{n}` is not a loop count")),
+        _ => Err("usage: bin/load N -- CMD...".to_string()),
+    }
+}
+
+/// Spins until `stop` is set.
+fn busy(stop: &AtomicBool) {
+    let mut n = 0u64;
+    while !stop.load(Ordering::Relaxed) {
+        n = std::hint::black_box(n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1));
+    }
+}
+
+/// Runs `command` while `count` threads spin; returns its code and log.
+fn under_load(
+    count: usize,
+    command: &[String],
+    name: &str,
+) -> Result<(i32, String, String), String> {
+    let log = spawn::log_path(&root()?, name)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let spinners: Vec<_> = (0..count)
+        .map(|_| {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || busy(&stop))
+        })
+        .collect();
+    let mut cmd = Command::new(&command[0]);
+    cmd.args(&command[1..]).envs(timing::NEXTEST_ENV);
+    let result = spawn::logged(&mut cmd, &log);
+    stop.store(true, Ordering::Relaxed);
+    for spinner in spinners {
+        spinner
+            .join()
+            .map_err(|_| "a busy loop panicked".to_string())?;
+    }
+    let (code, text) = result?;
+    Ok((code, text, log.display().to_string()))
+}
+
+pub fn main(args: &[String], out: &mut String) -> Outcome {
+    let (before, command) = split_command(args)?;
+    let count = loops(before)?;
+    let (code, text, log) = under_load(count, command, "load")?;
+    let mut times = BTreeMap::new();
+    timing::record(&mut times, &text);
+    let ranked = timing::ranked(&times);
+    sayln!(
+        out,
+        "load: {count} busy loops; `{}` exited {code}; log {log}",
+        command.join(" ")
+    );
+    if ranked.is_empty() {
+        sayln!(
+            out,
+            "load: no timed tests in the output (is CMD cargo nextest?)"
+        );
+    } else {
+        say!(
+            out,
+            "slowest of {}:\n{}",
+            ranked.len(),
+            timing::show(&ranked[..ranked.len().min(SHOWN)])
+        );
+    }
+    if code != 0 {
+        say!(out, "{}", spawn::tail(&text, TAIL));
+    }
+    Ok(code_byte(code))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_count_before_the_command() {
+        assert_eq!(loops(&["4".to_string()]), Ok(4));
+        assert!(loops(&["four".to_string()]).is_err());
+        assert!(loops(&[]).is_err());
+        assert!(loops(&["1".to_string(), "2".to_string()]).is_err());
+    }
+
+    #[test]
+    fn spinners_stop_when_told() {
+        let stop = AtomicBool::new(true);
+        busy(&stop);
+    }
+}

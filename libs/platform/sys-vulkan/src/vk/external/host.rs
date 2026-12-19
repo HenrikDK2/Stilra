@@ -32,7 +32,7 @@ pub(super) struct Mapping {
 impl Mapping {
     /// Map at least `size` bytes starting at a multiple of `alignment`, which
     /// is a multiple of `page_size`.
-    fn new(size: usize, alignment: usize, page_size: usize) -> Result<Self> {
+    pub(super) fn new(size: usize, alignment: usize, page_size: usize) -> Result<Self> {
         let len = size
             .checked_add(alignment - page_size)
             .filter(|n| *n <= isize::MAX as usize)

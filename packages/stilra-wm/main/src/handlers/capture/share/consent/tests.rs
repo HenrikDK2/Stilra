@@ -163,3 +163,118 @@ fn one_answer_releases_repeated_requests_for_the_exact_source() {
     );
     assert!(case.state.policy.pending.is_empty());
 }
+
+impl ConsentCase {
+    fn answer_first(&mut self, answer: Answer) {
+        let consent = self.state.policy.pending[0].consent.clone();
+        self.state.finish_consent(&consent, answer, true);
+    }
+}
+
+#[stilra_unit::test]
+fn list_answers_never_allow_pixel_capture() {
+    for answer in [Answer::Session, Answer::Always] {
+        let mut case = ConsentCase::new();
+        let list = case.list();
+        case.answer_first(answer);
+
+        assert!(
+            case.state.policy.lists(&list),
+            "the answer releases the list"
+        );
+        let client = case.client.clone();
+        assert!(
+            case.state.admit_for(&client, Grant::List) == Verdict::Allow,
+            "later lists of this connection need no dialog"
+        );
+        assert!(
+            case.state.admit(&client) == Verdict::Ask,
+            "listing windows must not grant screen or window capture"
+        );
+        assert!(
+            case.state.admit_for(&client, Grant::Cursor) == Verdict::Ask,
+            "listing windows must not grant the pointer"
+        );
+        let later = case.list();
+        assert!(case.state.policy.lists(&later), "a later list is not gated");
+        assert!(
+            case.state.policy.pending.is_empty(),
+            "nor asked about again"
+        );
+    }
+}
+
+#[stilra_unit::test]
+fn pointer_answers_never_allow_pixel_capture_or_listing() {
+    for answer in [Answer::Session, Answer::Always] {
+        let mut case = ConsentCase::new();
+        let id = case.state.capture.allocate_id();
+        case.state.start_capture(id, None, Content::Cursor, None);
+        let subject = Subject {
+            permission: Permission::Cursor,
+            kind: SourceKind::Output,
+            label: "Output",
+        };
+        let handle = case.display.handle();
+        case.state
+            .hold(&case.client, &handle, Held::Session(id), &subject);
+        case.answer_first(answer);
+
+        let client = case.client.clone();
+        assert!(!case.held(id));
+        assert!(case.state.admit_for(&client, Grant::Cursor) == Verdict::Allow);
+        assert!(
+            case.state.admit(&client) == Verdict::Ask,
+            "pointer consent must not grant pixel capture"
+        );
+        assert!(case.state.admit_for(&client, Grant::List) == Verdict::Ask);
+    }
+}
+
+#[stilra_unit::test]
+fn capture_session_answer_still_covers_listing_and_pointer() {
+    let mut case = ConsentCase::new();
+    let approved = case.capture(Source::Output(1), "Output");
+    case.answer_first(Answer::Session);
+
+    let client = case.client.clone();
+    assert!(!case.held(approved));
+    for grant in [Grant::Capture, Grant::Cursor, Grant::List] {
+        assert!(case.state.admit_for(&client, grant) == Verdict::Allow);
+    }
+}
+
+#[stilra_unit::test]
+fn ending_held_session_cancels_zombie_consent_modal() {
+    let mut case = ConsentCase::new();
+    let id = case.capture(Source::Output(1), "Output");
+    assert_eq!(case.state.policy.pending.len(), 1);
+
+    case.state.end_capture(id, StopReason::Client);
+    assert!(
+        case.state.policy.pending.is_empty(),
+        "consent modal must not outlive its only held session"
+    );
+}
+
+#[stilra_unit::test]
+fn pending_lists_are_deduplicated_and_capped() {
+    let mut case = ConsentCase::new();
+    let first = case.list();
+    let subject = Subject {
+        permission: Permission::List,
+        kind: SourceKind::Toplevel,
+        label: "",
+    };
+    let handle = case.display.handle();
+    for _ in 0..4 {
+        case.state
+            .hold(&case.client, &handle, Held::List(first.clone()), &subject);
+    }
+    assert_eq!(case.state.policy.pending[0].lists.len(), 1);
+
+    for _ in 0..(MAX_PENDING_LISTS + 8) {
+        let _ = case.list();
+    }
+    assert_eq!(case.state.policy.pending[0].lists.len(), MAX_PENDING_LISTS);
+}

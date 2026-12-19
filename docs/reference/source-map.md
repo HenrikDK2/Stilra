@@ -1,6 +1,6 @@
 # Source map
 
-Use `just layout WORD` for a filtered view, or `just layout --tests WORD` for a crate's test files, journeys and owning doc. The command reads the first fenced block; preserve its indentation. Packages own behavior; shared libraries provide mechanisms.
+Use `bin/peek find WORD` to locate symbols and files, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
 
 ```text
 packages/<component>/<crate>/
@@ -124,17 +124,17 @@ libs/
     journey-boot/    test-only lib; bin journey-boot: real-session greeter/lock/terminal/notifications/profiler/Firefox/dmabuf, gate/ram
 tools/
   dev/               bin stilra-dev; depends only on stilra-tool-common
-  hot/               bin stilra-hot: agent hooks, ctx, read, section, layout, q; tiny, rarely changes
-    src/checks/      check-* / lint / documentation links
+    src/checks/      check-* / lint / documentation links / harness parity
     src/ops/         gate/verdict/test-crates/review
     src/tables/      `tables` command: checked-in keysym and filename-fold generators (just tables)
     tests/           tooling/launcher tests
+  devtools/          standalone Cargo workspace (peek, run, kit) backing bin/* agent helpers
   common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
   zerotier-import/   bin stilra-zerotier-import: offline ZeroTier member directory importer (std only, NixOS unit)
   bench/             bin stilra-bench: stress, crate benches; no stilra-dev dependency on it
 tools/scripts/             thin wrappers; logic in stilra-dev/stilra-bench
-  dev/               dev shell, ctx/read/layout wrappers, private session/sandbox, cloud-setup, tty-check (wrapper of `stilra-dev tty-check`)
+  dev/               dev shell, private session/sandbox, cloud-setup, tty-check (wrapper of `stilra-dev tty-check`)
   checks/            lint baselines/allowlists/caps, dependency register, shader pin; checks implemented in tools/dev
 nix/                 packages, NixOS/Home Manager modules, VM test: nix/tests/session.nix
   sunity-cursors.nix  compositor cursor theme

@@ -66,13 +66,20 @@ impl stilra_app::timed_overlay::Card for Reading {
     }
 }
 
-/// Caps Lock LED directories, replaceable for tests.
-const LED_ROOT_VARIABLE: &str = "OSD_LED_ROOT";
+/// Caps Lock LED directories, replaceable only in test builds via `OSD_LED_ROOT`.
 const DEFAULT_LED_ROOT: &str = "/sys/class/leds";
+
+fn led_root() -> String {
+    led_root_or(stilra_sys::test_string!("OSD_LED_ROOT"))
+}
+
+fn led_root_or(override_value: Option<String>) -> String {
+    override_value.unwrap_or_else(|| DEFAULT_LED_ROOT.into())
+}
 
 /// Caps Lock state from the keyboard LED, off when none exists.
 pub fn caps_led() -> bool {
-    let root = std::env::var(LED_ROOT_VARIABLE).unwrap_or_else(|_| DEFAULT_LED_ROOT.into());
+    let root = led_root();
 
     caps_led_in(std::path::Path::new(&root))
 }
@@ -106,4 +113,16 @@ fn caps_led_reads_only_capslock_leds() {
     led("input1::capslock", "1\n");
     assert!(caps_led_in(&root));
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn osd_led_root_uses_default_without_override() {
+    assert_eq!(led_root_or(None), DEFAULT_LED_ROOT);
+    assert_eq!(
+        led_root_or(Some("/tmp/fake-osd-leds".into())),
+        "/tmp/fake-osd-leds"
+    );
+    if !stilra_sys::test_switch::ENABLED {
+        assert_eq!(led_root(), DEFAULT_LED_ROOT);
+    }
 }

@@ -111,13 +111,21 @@ impl Subscription {
                 changed = true;
             }
 
+            let Some(fallback) = state.outputs.first().map(|output| output.id) else {
+                continue;
+            };
             let output = state.model.monitor_of_workspace(index).map_or_else(
                 || {
                     state
                         .output_by_id(workspace.output)
-                        .map_or(state.outputs[0].id, |output| output.id)
+                        .map_or(fallback, |output| output.id)
                 },
-                |monitor| state.outputs[monitor].id,
+                |monitor| {
+                    state
+                        .outputs
+                        .get(monitor)
+                        .map_or(fallback, |output| output.id)
+                },
             );
 
             if workspace.output == output {
@@ -203,6 +211,12 @@ impl GlobalDispatch<Manager, ()> for State {
             pending: None,
         };
 
+        let capabilities = if crate::handlers::desktop::panel::is_trusted_panel(state, client) {
+            space::WorkspaceCapabilities::Activate
+        } else {
+            space::WorkspaceCapabilities::empty()
+        };
+
         for i in 0..10 {
             let Ok(handle) = client.create_resource::<Space, _, State>(dh, 1, (manager.clone(), i))
             else {
@@ -211,7 +225,7 @@ impl GlobalDispatch<Manager, ()> for State {
             manager.workspace(&handle);
             handle.name((i + 1).to_string());
             handle.coordinates((i as u32).to_ne_bytes().to_vec());
-            handle.capabilities(space::WorkspaceCapabilities::Activate);
+            handle.capabilities(capabilities);
             let flags = flags(state, i);
             handle.state(flags);
             sub.handles.push(Workspace {
@@ -231,8 +245,12 @@ requests!(group::ExtWorkspaceGroupHandleV1);
 requests!(
     space::ExtWorkspaceHandleV1,
     (Manager, usize),
-    |state, _obj, req, data, _init| {
+    |state, obj, req, data, _init| {
         if matches!(req, space::Request::Activate)
+            && !state.session_lock.locked()
+            && obj.client().is_some_and(|client| {
+                crate::handlers::desktop::panel::is_trusted_panel(state, &client)
+            })
             && let Some(sub) = state
                 .panel
                 .groups
@@ -246,7 +264,7 @@ requests!(
 impl Dispatch<Manager, ()> for State {
     fn request(
         state: &mut State,
-        _: &Client,
+        client: &Client,
         obj: &Manager,
         req: manager::Request,
         _: &(),
@@ -255,12 +273,16 @@ impl Dispatch<Manager, ()> for State {
     ) {
         match req {
             manager::Request::Commit => {
-                if let Some(i) = state
+                let pending = state
                     .panel
                     .groups
                     .iter_mut()
                     .find(|sub| sub.manager == *obj)
-                    .and_then(|sub| sub.pending.take())
+                    .and_then(|sub| sub.pending.take());
+
+                if let Some(i) = pending
+                    && !state.session_lock.locked()
+                    && crate::handlers::desktop::panel::is_trusted_panel(state, client)
                 {
                     state
                         .trace
@@ -282,3 +304,6 @@ impl Dispatch<Manager, ()> for State {
         state.panel.groups.retain(|sub| sub.manager != *obj);
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

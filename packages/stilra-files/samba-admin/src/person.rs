@@ -83,8 +83,7 @@ fn random_bytes<const N: usize>() -> Result<[u8; N], Error> {
     stilra_os::random::bytes().map_err(|_| Error::Failed)
 }
 
-/// `create` adds a disabled Samba account; a share's change enables it.
-fn set_password(account: &str, create: bool, out: &mut File) -> Result<(), Error> {
+fn generate_password() -> Result<Vec<u8>, Error> {
     let mut pool = Vec::new();
     let mut failed = false;
     let mut text = people::password(|| {
@@ -101,6 +100,12 @@ fn set_password(account: &str, create: bool, out: &mut File) -> Result<(), Error
     }
     let mut line = std::mem::take(&mut text).into_bytes();
     line.push(b'\n');
+    Ok(line)
+}
+
+/// `create` adds a disabled Samba account; a share's change enables it.
+fn set_password(account: &str, create: bool, out: &mut File) -> Result<(), Error> {
+    let mut line = generate_password()?;
     let result = samba::set_password(account, create, &line).and_then(|()| {
         out.write_all(&line).map_err(|error| {
             eprintln!("stilra-samba-admin: handing over the password failed: {error}");
@@ -110,6 +115,9 @@ fn set_password(account: &str, create: bool, out: &mut File) -> Result<(), Error
     secret::erase(&mut line);
     result
 }
+
+mod commit;
+use commit::{AddOps, commit_add};
 
 /// `add NAME FOLDER [view|edit]`: prints the account name and its password
 /// on stdout. The person waits for FOLDER: Samba refuses them until a share
@@ -155,6 +163,7 @@ pub(super) fn add(owner: u32, args: &[String]) -> Result<(), Error> {
         }
     }
     let (account, uid) = chosen.ok_or(Error::Conflict)?;
+    let mut line = generate_password()?;
     let person = Person {
         account,
         name: display.clone(),
@@ -164,20 +173,23 @@ pub(super) fn add(owner: u32, args: &[String]) -> Result<(), Error> {
         pending: Some(folder.clone()),
         permission,
     };
-    let shell = "/run/current-system/sw/bin/nologin";
-    AtomicWrite::new(record(&person.account))
-        .mode(0o644)
-        .write(person.user_record(gid, shell).as_bytes())
-        .map_err(|_| Error::Failed)?;
-    let link = Path::new(USERDB).join(format!("{uid}.user"));
-    let _ = fs::remove_file(&link);
-    std::os::unix::fs::symlink(format!("{}.user", person.account), &link)
-        .map_err(|_| Error::Failed)?;
-    list.push(person.clone());
-    save(&list)?;
-    stilra_samba_admin::view::publish().map_err(|_| Error::Failed)?;
-    writeln!(out, "{}", person.account).map_err(|_| Error::Failed)?;
-    set_password(&person.account, true, &mut out)
+    let mut add_samba = |acct: &str, pw: &[u8]| samba::set_password(acct, true, pw);
+    let mut delete_samba = |acct: &str| {
+        let _ = samba::delete(acct);
+    };
+    let mut save_people = |people: &[Person]| save(people);
+    let mut publish_view = || stilra_samba_admin::view::publish().map_err(|_| Error::Failed);
+    let mut ops = AddOps {
+        userdb: Path::new(USERDB),
+        add_samba: &mut add_samba,
+        delete_samba: &mut delete_samba,
+        save_people: &mut save_people,
+        publish_view: &mut publish_view,
+        out: &mut out,
+    };
+    let result = commit_add(&mut list, person, gid, &line, &mut ops);
+    secret::erase(&mut line);
+    result
 }
 
 /// `password ACCOUNT`: a new password, printed once.

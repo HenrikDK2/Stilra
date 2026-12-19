@@ -58,8 +58,14 @@ struct CursorPlane {
     x: drm::ScalarProperty,
     y: drm::ScalarProperty,
     images: cursor::CursorImages,
+    /// Reused across cursor-only flips so updating properties is allocation-free.
+    request: drm::AtomicRequest,
     /// The plane shows the cursor; false while the software cursor draws an image too large for it.
     visible: bool,
+    /// Visibility staged for the in-flight atomic commit, applied only on commit success.
+    pending_visible: Option<bool>,
+    /// Set when a commit bypassed `self.flip` or failed, so `self.flip` must rewrite cursor props.
+    flip_stale: bool,
 }
 
 struct KeyboardPointer {

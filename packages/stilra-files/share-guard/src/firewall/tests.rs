@@ -72,14 +72,110 @@ fn ipset_stages_each_set_and_swaps_it_in() {
         lines[0],
         "create stilra-ban4-next hash:ip family inet timeout 0 -exist"
     );
-    assert!(lines.contains(&"add stilra-ban4-next 192.0.2.9 timeout 0"));
-    assert!(lines.contains(&"add stilra-ban6-next fd00::9 timeout 3600"));
-    assert!(lines.contains(&"add stilra-allow4-next 10.147.17.0/24,ztabc"));
+    assert!(lines.contains(&"add stilra-ban4-next 192.0.2.9 timeout 0 -exist"));
+    assert!(lines.contains(&"add stilra-ban6-next fd00::9 timeout 3600 -exist"));
+    assert!(lines.contains(&"add stilra-allow4-next 10.147.17.0/24,ztabc -exist"));
     let ban = text.find("swap stilra-ban4-next").unwrap();
     let allow = text.find("swap stilra-allow4-next").unwrap();
     assert!(ban < allow);
     // Without a joined network a ZeroTier ban has no address to drop yet.
     assert!(!text.contains("89:e9"));
+}
+
+#[test]
+fn duplicate_drop_targets_keep_permanent_ban_and_longer_timeout() {
+    let ip4: IpAddr = "192.0.2.9".parse().unwrap();
+    let ip4_rev: IpAddr = "192.0.2.10".parse().unwrap();
+    let ip6: IpAddr = "fd00::9".parse().unwrap();
+    let network = 0x8056_c2e2_1c00_0001;
+    let zt_node = 0x89_e92c_eee5;
+    let zt_mac = zerotier::mac(zt_node, network);
+    let zt_mac_str = format_mac(&zt_mac);
+    let drops = vec![
+        // Permanent first, then 10m block (must stay permanent, never downgrade).
+        Drop {
+            device: Device::Ip(ip4),
+            secs: None,
+        },
+        Drop {
+            device: Device::Ip(ip4),
+            secs: Some(600),
+        },
+        // 10m block first, then permanent (permanent must still win).
+        Drop {
+            device: Device::Ip(ip4_rev),
+            secs: Some(600),
+        },
+        Drop {
+            device: Device::Ip(ip4_rev),
+            secs: None,
+        },
+        // Two temporary blocks: longer timeout wins.
+        Drop {
+            device: Device::Ip(ip6),
+            secs: Some(300),
+        },
+        Drop {
+            device: Device::Ip(ip6),
+            secs: Some(900),
+        },
+        // ZeroTier permanent ban colliding with temporary MAC block & duplicate network ID.
+        Drop {
+            device: Device::ZeroTier(zt_node),
+            secs: None,
+        },
+        Drop {
+            device: Device::Mac(zt_mac),
+            secs: Some(600),
+        },
+        // Zero-second timeout must never be emitted (ipset treats timeout 0 as permanent).
+        Drop {
+            device: Device::Ip("192.0.2.11".parse().unwrap()),
+            secs: Some(0),
+        },
+    ];
+
+    let [nft_bans, _] = scripts(
+        Backend::Nftables,
+        &drops,
+        &[network, network],
+        &BTreeSet::new(),
+    );
+    assert_eq!(nft_bans.matches("192.0.2.9").count(), 1);
+    assert_eq!(nft_bans.matches("192.0.2.10").count(), 1);
+    assert!(!nft_bans.contains("192.0.2.9 timeout"));
+    assert!(!nft_bans.contains("192.0.2.10 timeout"));
+    assert!(!nft_bans.contains("192.0.2.11"));
+    assert!(nft_bans.contains("fd00::9 timeout 900s"));
+    assert!(!nft_bans.contains("timeout 300s"));
+    assert_eq!(nft_bans.matches(&zt_mac_str).count(), 1);
+    assert!(!nft_bans.contains(&format!("{zt_mac_str} timeout")));
+
+    let [ipset_bans, _] = scripts(
+        Backend::Iptables,
+        &drops,
+        &[network, network],
+        &BTreeSet::new(),
+    );
+    let add_lines: Vec<_> = ipset_bans
+        .lines()
+        .filter(|l| l.starts_with("add "))
+        .collect();
+    assert!(add_lines.iter().all(|l| l.ends_with(" -exist")));
+    assert_eq!(ipset_bans.matches("192.0.2.9").count(), 1);
+    assert!(ipset_bans.contains("add stilra-ban4-next 192.0.2.9 timeout 0 -exist"));
+    assert_eq!(ipset_bans.matches("192.0.2.10").count(), 1);
+    assert!(ipset_bans.contains("add stilra-ban4-next 192.0.2.10 timeout 0 -exist"));
+    assert!(!ipset_bans.contains("192.0.2.11"));
+    assert!(ipset_bans.contains("add stilra-ban6-next fd00::9 timeout 900 -exist"));
+    assert_eq!(ipset_bans.matches(&zt_mac_str).count(), 1);
+    assert!(ipset_bans.contains(&format!(
+        "add stilra-banmac-next {zt_mac_str} timeout 0 -exist"
+    )));
+
+    if let Some(result) = loads(&[nft_bans]) {
+        assert_eq!(result, [true]);
+    }
 }
 
 fn overlapping() -> BTreeSet<Pair> {
@@ -135,7 +231,9 @@ const SETS: &str = "table inet nixos-fw {\n\
 /// Load `scripts` into a fresh network namespace after the module's set
 /// declarations; `None` without nft and user namespaces here.
 fn loads(scripts: &[String]) -> Option<Vec<bool>> {
-    let dir = std::env::temp_dir().join(format!("stilra-fw-{}", std::process::id()));
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("stilra-fw-{}-{id}", std::process::id()));
     std::fs::create_dir_all(&dir).ok()?;
     let mut files = vec![SETS.to_owned()];
     files.extend(scripts.iter().cloned());
@@ -173,3 +271,5 @@ fn the_generated_script_loads_into_nft_even_with_overlapping_prefixes() {
     };
     assert_eq!(result, [true, true, false]);
 }
+
+mod iptables_reload;

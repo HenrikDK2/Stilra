@@ -110,16 +110,20 @@ impl Slider {
         Rect::new(
             area.x + LEFT,
             area.center().1 - 3,
-            area.width - LEFT - RIGHT - trailing,
+            (area.width - LEFT - RIGHT - trailing).max(0),
             6,
         )
     }
 
     /// Percentage under pointer column `x`, clamped to 0..=100.
     pub fn percent_at(track: Rect, x: i32) -> u8 {
-        let offset = (x - track.x).clamp(0, track.width);
+        if track.width <= 0 {
+            return 0;
+        }
 
-        (offset * 100 / track.width.max(1)) as u8
+        let offset = x.saturating_sub(track.x).clamp(0, track.width);
+
+        (i64::from(offset) * 100 / i64::from(track.width)) as u8
     }
 
     /// The part of the track covered by the level.
@@ -227,5 +231,19 @@ impl Slider {
 
             brush.painter.glyph(slot, icon, rect, 14, brush.theme.text1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn narrow_track_and_non_positive_width_do_not_panic() {
+        let track = Slider::control_track(Rect::new(0, 0, 10, 32), true);
+        assert_eq!(track.width, 0);
+        assert_eq!(Slider::percent_at(track, 5), 0);
+        assert_eq!(Slider::percent_at(Rect::new(0, 0, -10, 6), 5), 0);
+        assert_eq!(Slider::percent_at(Rect::new(10, 0, 100, 6), 60), 50);
     }
 }

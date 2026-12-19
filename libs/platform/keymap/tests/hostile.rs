@@ -108,3 +108,64 @@ fn repeat_info_extremes() {
         None
     );
 }
+
+#[test]
+fn adversarial_many_types_and_entries_parse_in_linear_time() {
+    use std::fmt::Write;
+    let mut text = String::from("xkb_keymap { xkb_types { ");
+    for i in 0..8_000 {
+        let _ = write!(
+            text,
+            "type \"T{i}\" {{ modifiers = Shift; map[Shift] = Level2; }}; "
+        );
+    }
+    // Single type with many repeated map/preserve entries.
+    text.push_str("type \"BIG\" { modifiers = Shift+Lock+Control+Mod1+Mod2+Mod3+Mod4+Mod5; ");
+    for i in 0..4_000 {
+        let m = if i % 2 == 0 { "Shift" } else { "Control" };
+        let _ = write!(text, "map[{m}] = Level2; preserve[{m}] = {m}; ");
+    }
+    text.push_str("}; }; };");
+
+    let start = std::time::Instant::now();
+    let parsed = Keymap::parse(&text).expect("parses");
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(2),
+        "many types/entries took {:?}",
+        start.elapsed()
+    );
+    assert!(parsed.lookup(10, &ModifierState::default()).is_none());
+}
+
+#[test]
+fn adversarial_many_interprets_and_modifier_map_compile_in_linear_time() {
+    use std::fmt::Write;
+    let mut text = String::from("xkb_keymap { xkb_keycodes { ");
+    for code in 9..1_009 {
+        let _ = write!(text, "<K{code}> = {code}; ");
+    }
+    text.push_str("}; xkb_compatibility { ");
+    // Many non-matching interprets for the same keysym and wildcard.
+    for _ in 0..8_000 {
+        text.push_str("interpret a+Exactly(Mod5) { repeat = False; }; ");
+        text.push_str("interpret Any+Exactly(Mod4) { repeat = False; }; ");
+    }
+    text.push_str("interpret a+AnyOfOrNone(all) { repeat = False; }; ");
+    text.push_str("}; xkb_symbols { ");
+    for code in 9..1_009 {
+        let _ = write!(text, "key <K{code}> {{ [ a, A, a, A ] }}; ");
+    }
+    for _ in 0..4_000 {
+        text.push_str("modifier_map Shift { a }; ");
+    }
+    text.push_str("}; };");
+
+    let start = std::time::Instant::now();
+    let parsed = Keymap::parse(&text).expect("parses");
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(2),
+        "many interprets/modifier_map took {:?}",
+        start.elapsed()
+    );
+    assert!(!parsed.repeats(1));
+}

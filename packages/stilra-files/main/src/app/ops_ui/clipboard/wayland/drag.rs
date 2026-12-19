@@ -20,6 +20,28 @@ pub(super) struct ActiveDrag {
     pub dropped: bool,
 }
 
+impl Press {
+    fn release_row(
+        &self,
+        generation: u64,
+        hit_row: Option<usize>,
+        entries: &files_core::Entries,
+    ) -> Option<usize> {
+        if !self.click_on_release || self.generation != generation {
+            return None;
+        }
+        let row = hit_row?;
+        (entries.visible().get(row) == Some(&self.entry)).then_some(row)
+    }
+
+    fn drag_row(&self, generation: u64, entries: &files_core::Entries) -> Option<usize> {
+        if self.generation != generation {
+            return None;
+        }
+        entries.visible().iter().position(|&id| id == self.entry)
+    }
+}
+
 impl App {
     /// Pointer motion or buttons reach the source window only once its drag is over.
     fn end_drag_on_pointer(&mut self, event: &PointerEvent) {
@@ -53,11 +75,13 @@ impl App {
 
                 if !pressed {
                     if let Some(press) = clipboard.press.take()
-                        && press.click_on_release
-                        && press.generation == self.navigation.generation
-                        && self.list.hit(self.layout, at.0, at.1) == Some(press.row)
+                        && let Some(row) = press.release_row(
+                            self.navigation.generation,
+                            self.list.hit(self.layout, at.0, at.1),
+                            &self.list.entries,
+                        )
                     {
-                        self.primary_click(at, Some(press.row));
+                        self.primary_click(at, Some(row));
                         return true;
                     }
 
@@ -69,9 +93,10 @@ impl App {
                     .list
                     .hit(self.layout, at.0, at.1)
                     .filter(|_| self.menu.is_none() && !self.ops.overlays_list())
-                    .map(|row| Press {
+                    .and_then(|row| self.list.entries.visible().get(row).copied())
+                    .map(|entry| Press {
                         at,
-                        row,
+                        entry,
                         serial: self.seat.serial(),
                         generation: self.navigation.generation,
                         click_on_release,
@@ -98,17 +123,18 @@ impl App {
             _ => return false,
         };
 
-        let Some(press) = press.filter(|press| press.generation == self.navigation.generation)
-        else {
+        let Some(press) = press else {
             return false;
         };
-        let Some((path, kind)) = self.row_path(press.row) else {
+        let Some(row) = press.drag_row(self.navigation.generation, &self.list.entries) else {
+            return false;
+        };
+        let Some((path, kind)) = self.row_path(row) else {
             return false;
         };
 
         self.release_item_click();
-        let id = self.list.entries.visible()[press.row];
-        let preview = self.list.preview(id, Some(&self.thumbnails));
+        let preview = self.list.preview(press.entry, Some(&self.thumbnails));
 
         let mut paths = self.selected_paths();
 
@@ -204,3 +230,6 @@ impl App {
         )
     }
 }
+
+#[cfg(test)]
+mod tests;

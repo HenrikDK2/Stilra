@@ -33,7 +33,7 @@ requests!(
     effect::ExtBackgroundEffectSurfaceV1,
     wl_surface::WlSurface,
     |state, object, req, resource, _init| {
-        let Some(surface) = state.surface_mut(resource) else {
+        let Some(surface) = state.surface_mut(resource).filter(|_| resource.is_alive()) else {
             if matches!(req, effect::Request::SetBlurRegion { .. }) {
                 object.post_error(
                     effect::Error::SurfaceDestroyed,
@@ -106,7 +106,7 @@ requests!(
     kde_effect::OrgKdeKwinBlur,
     wl_surface::WlSurface,
     |state, object, request, data, _init| {
-        let Some(surface) = state.surface_mut(data) else {
+        let Some(surface) = state.surface_mut(data).filter(|_| data.is_alive()) else {
             return;
         };
 

@@ -4,7 +4,7 @@ mod chrome;
 mod input;
 mod scene;
 
-pub(super) use scene::Scene;
+pub(crate) use scene::Scene;
 
 pub(super) const SCRIM: f32 = 0.23;
 
@@ -131,6 +131,20 @@ impl Overview {
 
     pub(super) fn amount(&self) -> f32 {
         self.entry.value(self.now)
+    }
+
+    /// Output rectangle covered by Overview this frame (`amount() > 0.0` and unlocked).
+    pub(crate) fn coverage(
+        &self,
+        outputs: &[crate::output::outputs::Output],
+        locked: bool,
+    ) -> Option<Rect> {
+        if locked || self.amount() <= 0.0 {
+            return None;
+        }
+
+        let bounds = outputs.get(self.output?)?.canvas;
+        (bounds.w > 0 && bounds.h > 0).then_some(bounds)
     }
 
     fn outgoing(&self) -> Option<(usize, f32)> {

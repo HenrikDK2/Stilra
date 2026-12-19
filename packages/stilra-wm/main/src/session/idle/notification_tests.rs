@@ -53,6 +53,8 @@ fn zero_timeout_notifications_alternate_when_input_resumes() {
         assert_eq!(pair.events(&watch), [Idled]);
         pair.input();
         pair.pump();
+        assert_eq!(pair.events(&watch), [Idled, Resumed]);
+        pair.expire();
         assert_eq!(pair.events(&watch), [Idled, Resumed, Idled]);
     }
 }
@@ -71,4 +73,117 @@ fn input_restarts_a_nonzero_notification_timeout() {
         pair.expire();
         assert_eq!(pair.events(&watch), [Idled, Resumed, Idled]);
     }
+}
+
+#[stilra_unit::test]
+fn sandboxed_client_cannot_see_idle_notifier_global() {
+    use crate::{
+        capture::policy::Origin,
+        handlers::security_context::Sandbox,
+        testing::{PassHarness, peer},
+    };
+    use std::{collections::BTreeMap, os::unix::net::UnixStream, sync::Arc};
+    use wayland_client::Proxy;
+    use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
+
+    #[derive(Default)]
+    struct Globals {
+        globals: BTreeMap<String, u32>,
+    }
+    peer::record_globals!(Globals);
+
+    let (harness, unrestricted_stream) = PassHarness::new(false);
+    let (mut display, mut state) = harness.into_parts();
+    let (server, sandboxed_stream) = UnixStream::pair().unwrap();
+    let origin = Origin::new(&server, &state.policy).sandboxed(Arc::new(Sandbox {
+        engine: "flatpak".into(),
+        app_id: "org.example.Sandboxed".into(),
+        instance_id: "1".into(),
+    }));
+    display
+        .handle()
+        .insert_client(server, Arc::new(origin))
+        .unwrap();
+
+    let mut peers = [
+        Some(peer::Peer::<Globals>::new(unrestricted_stream)),
+        Some(peer::Peer::<Globals>::new(sandboxed_stream)),
+    ];
+    peer::pump(&mut peers, || {
+        display.dispatch_clients(&mut state).unwrap();
+        state.flush_client_events(&mut display).unwrap();
+    });
+
+    let name = ExtIdleNotifierV1::interface().name;
+    assert!(peers[0].as_ref().unwrap().probe.globals.contains_key(name));
+    assert!(!peers[1].as_ref().unwrap().probe.globals.contains_key(name));
+}
+
+#[stilra_unit::test]
+fn idle_watches_are_suppressed_while_locked_or_in_greeter() {
+    use std::time::Duration;
+
+    for greeter in [false, true] {
+        let mut pair = Pair::new();
+        pair.state.idle.config.dim = Some(Duration::from_millis(1));
+        pair.state.idle.config.on_battery = 1.;
+        let zero = pair.watch(0, 0, true);
+        let timed = pair.watch(0, 20, false);
+        assert_eq!(pair.events(&zero), [Idled]);
+        assert!(pair.events(&timed).is_empty());
+
+        if greeter {
+            pair.state.greeter = true;
+            pair.state.idle_session_lock_changed();
+        } else {
+            pair.state.session_lock.set_locked(true);
+            pair.state.idle_session_lock_changed();
+        }
+        pair.pump();
+
+        // While locked or in greeter, input and elapsed deadlines emit zero watch events,
+        // while built-in idle stages still fire and wake on input.
+        pair.evaluate(monotonic_ns() + 100 * NANOS_PER_MILLISECOND);
+        assert!(pair.state.idle.veil.active());
+        assert_eq!(pair.events(&zero), [Idled]);
+        assert!(pair.events(&timed).is_empty());
+
+        pair.input();
+        pair.pump();
+        assert!(!pair.state.idle.veil.active());
+        assert_eq!(pair.events(&zero), [Idled]);
+        assert!(pair.events(&timed).is_empty());
+
+        if !greeter {
+            pair.state.session_lock.set_locked(false);
+            pair.state.idle_session_lock_changed();
+            pair.pump();
+            assert_eq!(pair.events(&zero), [Idled, Resumed]);
+            pair.evaluate(monotonic_ns() + 100 * NANOS_PER_MILLISECOND);
+            assert_eq!(pair.events(&zero), [Idled, Resumed, Idled]);
+            assert_eq!(pair.events(&timed), [Idled]);
+        }
+    }
+}
+
+#[stilra_unit::test]
+fn per_client_idle_watch_cap_rejects_excess_watches() {
+    let mut pair = Pair::new();
+    let mut watches = Vec::new();
+    for _ in 0..16 {
+        watches.push(pair.watch(0, 10_000, false));
+    }
+    assert_eq!(pair.state.idle.watches.len(), 16);
+
+    // Destroying one frees a slot before the cap is exceeded.
+    watches.pop().unwrap().object.destroy();
+    pair.pump();
+    assert_eq!(pair.state.idle.watches.len(), 15);
+    watches.push(pair.watch(0, 10_000, false));
+    assert_eq!(pair.state.idle.watches.len(), 16);
+
+    // A 17th live watch from the same client is rejected with a protocol error.
+    let err = pair.watch_expect_error(0, 10_000);
+    assert!(err, "17th watch must trigger a protocol error");
+    assert!(pair.state.idle.watches.len() <= 16);
 }

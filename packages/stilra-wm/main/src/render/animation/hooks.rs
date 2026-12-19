@@ -244,9 +244,11 @@ impl State {
         self.render.anim.session.clear();
         self.render.anim.fades.clear();
         self.render.anim.preview = Default::default();
+        self.render.anim.peek = Default::default();
 
         for surface in &mut self.surfaces {
             surface.visual = None;
+            surface.lift = 0;
             surface.border_color = surface.outline_color(false);
         }
     }
@@ -279,86 +281,7 @@ impl State {
         });
         self.trace.push(Event::Animation("open", id, true));
     }
-
-    /// Keeps a closing window's last buffer for the close animation. Call
-    /// before the surface drops its pixels.
-    pub(crate) fn animate_close(&mut self, index: usize) {
-        let surface = &mut self.surfaces[index];
-        let id = surface.id;
-
-        self.render.anim.tracks.retain(|track| track.id != id);
-
-        // The closing snapshot owns the pixels. Stop drawing the live surface
-        // at its last animated position, even when it closes without a snapshot.
-        if let Some(visual) = surface.visual.take() {
-            self.dirty.window(surface, visual.tile, visual.visible());
-        }
-
-        let eligible = window(surface)
-            && surface.held.is_none()
-            && !self.model.fullscreen(id)
-            && !self.capture.exclude.hides(id)
-            && self.drag.as_ref().is_none_or(|drag| drag.id != id);
-
-        let mut decision = stilra_trace::profile::span!(
-            "close-decision",
-            [
-                id.into(),
-                surface.commit_generation,
-                u64::from(surface.lazy),
-                u64::from(surface.rect.is_some()) + 1
-            ]
-        );
-        let Some(base) = surface.rect.filter(|_| eligible) else {
-            return;
-        };
-
-        let now = stilra_sys::time::monotonic_ns();
-
-        // Checked first: with animations off nothing reads the pixels back.
-        if self
-            .render
-            .anim
-            .clock(self.render.anim.settings.close, now)
-            .is_none()
-        {
-            if let Some(span) = &mut decision {
-                span.set_arg(3, 4);
-            }
-            return;
-        }
-
-        if let Some(span) = &mut decision {
-            span.set_arg(3, 3);
-        }
-        self.materialize_pixels(index, crate::profile::storage::Read::Close);
-        let surface = &mut self.surfaces[index];
-        surface.materialize_scaled_pixels();
-        // The animation starts once the snapshot exists: reading a textured-only
-        // window's pixels back takes time that must not come out of its close animation.
-        let now = stilra_sys::time::monotonic_ns();
-
-        let Some(clock) = self.render.anim.clock(self.render.anim.settings.close, now) else {
-            return;
-        };
-
-        let surface = &mut self.surfaces[index];
-
-        if !crate::render::animated::Picture::of(surface, base).complete() {
-            return;
-        }
-
-        let path = Path::Zoom {
-            from: 1.0,
-            to: ZOOM,
-            fade_in: false,
-            base: Some(base),
-        };
-
-        self.render
-            .anim
-            .ghosts
-            .push(Ghost::take(surface, clock, path));
-        self.trace.push(Event::Animation("close", id, true));
-    }
 }
+
+#[path = "close.rs"]
+mod close;

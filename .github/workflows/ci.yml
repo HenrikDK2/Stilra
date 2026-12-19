@@ -86,7 +86,7 @@ jobs:
           compression-level: 1
           retention-days: 1
 
-  # Documentation and agent-context rules; always run, on the prebuilt tools only.
+  # Documentation and harness rules; always run, on the prebuilt tools only.
   docs:
     needs: tools
     runs-on: ubuntu-24.04
@@ -100,13 +100,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Check documentation and agent context
+      - name: Check documentation and agent harness
         shell: bash tools/scripts/dev/run --tee ci-docs -- bash --noprofile --norc -euo pipefail {0}
         run: |
           "$STILRA_DEV_BIN" check-audited-hashes
           "$STILRA_DEV_BIN" lint docs
           "$STILRA_DEV_BIN" check-docs
-          "$STILRA_DEV_BIN" check-agent-context
+          "$STILRA_DEV_BIN" check-harness
           "$STILRA_DEV_BIN" check-docs-sync --base "$STILRA_BASE_SHA"
       - uses: ./.github/actions/command-costs
         if: always()
@@ -873,11 +873,16 @@ jobs:
           nix: 'true'
           devshell: 'true'
           cache: flow
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
       - name: Test the repository tools
         shell: bash tools/scripts/dev/run --tee ci-test-repository-tools -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          $ND cargo nextest run --locked -p stilra-dev -p stilra-hot -p stilra-tool-common -p stilra-login
+          $ND cargo nextest run --locked -p stilra-dev -p stilra-tool-common -p stilra-login
           $ND cargo test --locked --doc -p stilra-login
+          $ND cargo test --locked --manifest-path tools/devtools/Cargo.toml
+          node --test .opencode/compact/logic.test.ts
       - uses: ./.github/actions/command-costs
         if: always()
         with:

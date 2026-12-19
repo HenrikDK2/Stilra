@@ -1,13 +1,21 @@
+mod popup;
+#[cfg(feature = "unit-tests")]
+mod role_tests;
+#[cfg(feature = "unit-tests")]
+mod tests;
+
 use super::positioner::Positioner;
 use crate::handlers::*;
 use std::sync::Mutex;
 use wm_core::layout::Rect;
+
 pub struct Popup {
     pub role: xdg_popup::XdgPopup,
     pub parent: wl_surface::WlSurface,
     pub(super) placement: Positioner,
     pub grabbed: bool,
     pub dismissed: bool,
+    pub(crate) pending_configure: bool,
 }
 
 impl Popup {
@@ -21,160 +29,18 @@ impl Popup {
     }
 }
 
-impl State {
-    pub fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
-        let popup = self.surfaces.iter().find(|s| s.id == id)?.popup.as_ref()?;
-
-        if popup.dismissed {
-            return None;
-        }
-
-        let parent = self
-            .surfaces
-            .iter()
-            .find(|s| s.obj == popup.parent && s.rect.is_some())?;
-
-        let content = parent.content();
-
-        Some((content, popup.placed(content, parent.scale, self.bounds())?))
-    }
-
-    pub fn position_popups(&mut self) {
-        for i in 0..self.surfaces.len() {
-            let Some(s) = self.surfaces.get(i) else {
-                continue;
-            };
-
-            if s.popup.is_none() {
-                continue;
-            }
-
-            let border = s.outline_corners.rounded();
-            let rect = self
-                .popup_rect(s.id)
-                .filter(|_| s.mapped)
-                .map(|(_, placed)| {
-                    if border {
-                        let size = s.geometry_rect();
-                        Rect::new(placed.x, placed.y, size.w, size.h).inset_by(-s.border_width())
-                    } else {
-                        placed
-                    }
-                });
-
-            if s.rect != rect || s.border != border {
-                if let Some(old) = s.rect {
-                    self.dirty.add(old)
-                }
-
-                if let Some(new) = rect {
-                    self.dirty.add(new)
-                }
-
-                self.surfaces[i].rect = rect;
-                self.surfaces[i].border = border;
-            }
-        }
-    }
-
-    /// Ends every active popup grab (`popup_done`) without rearranging.
-    pub(crate) fn release_popup_grabs(&mut self) {
-        for popup in self
-            .surfaces
-            .iter_mut()
-            .filter_map(|s| s.popup.as_mut())
-            .filter(|p| p.grabbed && !p.dismissed)
-        {
-            popup.dismissed = true;
-            popup.role.popup_done();
-        }
-    }
-
-    /// Whether `surface` is a popup nested under the focused grabbing popup.
-    /// A client may map a submenu without its own grab; pressing it stays
-    /// inside the grab instead of dismissing the menu chain.
-    pub(crate) fn inside_popup_grab(&self, surface: Option<&wl_surface::WlSurface>) -> bool {
-        let Some(focused) = self.focused.as_ref().filter(|focused| {
-            // perf-ok: one scan per pointer press.
-            self.surfaces.iter().any(|s| {
-                s.obj == **focused && s.popup.as_ref().is_some_and(|p| p.grabbed && !p.dismissed)
-            })
-        }) else {
-            return false;
-        };
-        let mut current = surface.cloned();
-
-        while let Some(child) = current {
-            // perf-ok: popup chain of one surface, a few hops deep.
-            let Some(popup) = self
-                .surfaces
-                .iter()
-                .find(|s| s.obj == child)
-                .and_then(|s| s.popup.as_ref())
-            else {
-                return false;
-            };
-
-            if popup.parent == *focused {
-                return true;
-            }
-
-            current = Some(popup.parent.clone());
-        }
-
-        false
-    }
-
-    /// Escape closes the innermost popup first: a submenu mapped without its
-    /// own grab under the grabbing popup, otherwise the grabbing popup.
-    pub(crate) fn dismiss_innermost_popup(&mut self) -> bool {
-        let nested = self
-            .surfaces
-            .iter()
-            .rev()
-            .filter(|s| s.rect.is_some())
-            .filter(|s| s.popup.as_ref().is_some_and(|p| !p.grabbed && !p.dismissed))
-            .map(|s| s.obj.clone())
-            .find(|obj| self.inside_popup_grab(Some(obj)));
-
-        let Some(popup) = nested
-            .and_then(|obj| self.surface_mut(&obj))
-            .and_then(|s| s.popup.as_mut())
-        else {
-            return self.dismiss_popup();
-        };
-
-        popup.dismissed = true;
-        popup.role.popup_done();
-        self.arrange();
-
-        true
-    }
-
-    pub fn dismiss_popup(&mut self) -> bool {
-        if let Some(p) = self
-            .surfaces
-            .iter_mut()
-            .rev()
-            .filter(|s| s.rect.is_some())
-            .filter_map(|s| s.popup.as_mut())
-            .find(|p| p.grabbed && !p.dismissed)
-        {
-            p.dismissed = true;
-            p.role.popup_done();
-            self.arrange();
-            true
-        } else {
-            false
-        }
-    }
-}
-
 requests!(
     xdg_surface::XdgSurface,
     wl_surface::WlSurface,
     |s, obj, req, surface, init| {
         match req {
+            xdg_surface::Request::Destroy => {
+                if let Some(surf) = s.surface_mut(surface)
+                    && surf.xdg.as_ref() == Some(obj)
+                {
+                    surf.xdg = None;
+                }
+            }
             xdg_surface::Request::AckConfigure { serial } => {
                 if let Some(top) = s.surface_mut(surface) {
                     top.size.acked(serial);
@@ -258,19 +124,32 @@ requests!(
                     return;
                 }
 
-                if let Some(parent) =
-                    parent.and_then(|p| p.data::<wl_surface::WlSurface>().cloned())
-                    && let Some(w) = s.prepare(surface)
-                {
-                    w.border = false;
-                    w.tiled_outline = false;
-                    w.popup = Some(Popup {
-                        role,
-                        parent,
-                        placement,
-                        grabbed: false,
-                        dismissed: false,
-                    });
+                if let Some(parent) = parent {
+                    let Some(parent) = parent.data::<wl_surface::WlSurface>().cloned() else {
+                        role.post_error(0u32, "missing popup parent");
+                        return;
+                    };
+
+                    if s.popup_parent_creates_cycle(surface, &parent) {
+                        role.post_error(0u32, "cyclic popup parent");
+                        return;
+                    }
+
+                    if let Some(w) = s.prepare(surface) {
+                        w.pending_popup = None;
+                        w.border = false;
+                        w.tiled_outline = false;
+                        w.popup = Some(Popup {
+                            role,
+                            parent,
+                            placement,
+                            grabbed: false,
+                            dismissed: false,
+                            pending_configure: false,
+                        });
+                    }
+                } else if let Some(w) = s.surface_mut(surface) {
+                    w.pending_popup = Some(role);
                 }
             }
             _ => {}
@@ -284,6 +163,13 @@ requests!(
         let surface = &data.0;
 
         match req {
+            xdg_popup::Request::Destroy => {
+                if let Some(w) = s.surface_mut(surface)
+                    && w.pending_popup.as_ref() == Some(role)
+                {
+                    w.pending_popup = None;
+                }
+            }
             xdg_popup::Request::Grab { serial, .. } => {
                 let allowed = s.popup_grab_allowed(surface, serial);
 

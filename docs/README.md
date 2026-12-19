@@ -18,14 +18,14 @@
 
 | Task | Guide |
 | --- | --- |
-| Prepare the development environment | [Get started](development/README.md), [developer launchers](development/launchers.md) |
+| Prepare the development environment | [Get started](development/README.md), [developer launchers](development/launchers.md), [developer tools](development/devtools.md), [CPU cap](development/cpu-cap.md) |
 | Find components and APIs | [Architecture](development/architecture.md) |
 | Implement code and interactions | [Coding style](development/coding-style.md), [Design](development/design.md) |
-| Choose and run checks | [Checks](development/checks.md) |
+| Choose and run checks | [Checks](development/checks.md), [agent tools](development/agent-tools.md), [quality gates](development/quality-gates.md) |
 | Test journeys and hardware | [Testing](development/testing.md) |
 | Check compositor output | [WM pixels](development/wm-pixels.md) |
 | Package components | [Nix source and build contracts](development/nix-packaging.md) |
-| Optimize resource use | [Methodology](development/performance.md), [profiling](development/profiling.md), [CI costs](development/ci-performance.md), [CI cache](development/ci-cache.md) |
+| Optimize resource use | [Methodology](development/performance.md), [measuring](development/measuring.md), [stress loop](development/stress-loop.md), [profiling](development/profiling.md), [CI costs](development/ci-performance.md), [CI cache](development/ci-cache.md) |
 | Load scoped context and find source | [Context commands](development/context.md) |
 | Maintain documentation | [Documentation rules](development/documentation.md) |
 | Record internal changes | [Development log](development/development-log.md) |

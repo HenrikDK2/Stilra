@@ -57,6 +57,13 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
         return Err("TIFF image larger than its data allows");
     }
 
+    // Validate every strip/tile before allocating the full output pixel plane.
+    for (index, &(_, length)) in plan.layout.units.iter().enumerate() {
+        let top = index / units_across * unit_height;
+        let (_, expected) = unit_metrics(&plan, top)?;
+        check_unit_size(expected, length, plan.compression)?;
+    }
+
     let mut image = Image {
         width: plan.width,
         height: plan.height,
@@ -73,6 +80,37 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     Ok(image)
 }
 
+fn unit_metrics(plan: &Plan, top: usize) -> Result<(usize, usize), Error> {
+    let (unit_width, unit_height) = plan.layout.unit;
+    // Strips end at the image edge; tiles are always stored whole.
+    let rows = if plan.layout.tiled {
+        unit_height
+    } else {
+        unit_height.min(plan.height - top)
+    };
+    let row_bytes = unit_width
+        .checked_mul(plan.samples)
+        .ok_or("unsupported image dimensions")?;
+    let expected = rows
+        .checked_mul(row_bytes)
+        .ok_or("unsupported image dimensions")?;
+
+    Ok((row_bytes, expected))
+}
+
+fn check_unit_size(
+    expected: usize,
+    data_len: usize,
+    compression: ifd::Compression,
+) -> Result<(), Error> {
+    // A unit cannot decode to more than its data can expand to: no big up-front buffer.
+    if expected > FREE_UNIT_BYTES && expected / max_expansion(compression) > data_len {
+        return Err("TIFF unit larger than its data allows");
+    }
+
+    Ok(())
+}
+
 /// Decodes one strip or tile and writes its visible part at `(left, top)`.
 fn place(
     plan: &Plan,
@@ -80,23 +118,9 @@ fn place(
     (left, top): (usize, usize),
     image: &mut Image,
 ) -> Result<(), Error> {
-    let (unit_width, unit_height) = plan.layout.unit;
-
-    // Strips end at the image edge; tiles are always stored whole.
-    let rows = if plan.layout.tiled {
-        unit_height
-    } else {
-        unit_height.min(plan.height - top)
-    };
-    let row_bytes = unit_width * plan.samples;
-    let expected = rows
-        .checked_mul(row_bytes)
-        .ok_or("unsupported image dimensions")?;
-
-    // A unit cannot decode to more than its data can expand to: no big up-front buffer.
-    if expected > FREE_UNIT_BYTES && expected / max_expansion(plan.compression) > data.len() {
-        return Err("TIFF unit larger than its data allows");
-    }
+    let (unit_width, _) = plan.layout.unit;
+    let (row_bytes, expected) = unit_metrics(plan, top)?;
+    check_unit_size(expected, data.len(), plan.compression)?;
 
     let mut raw = compress::unit(data, plan.compression, expected)?;
 

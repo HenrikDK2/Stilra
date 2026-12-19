@@ -87,8 +87,14 @@ pub fn resolve(
         stream_size: stream_size(options.size.as_deref(), logical, mode.scale),
         refresh_hz,
         fps: options.fps,
-        position: (mode.x + logical.x, mode.y + logical.y),
-        size: (logical.width as i32, logical.height as i32),
+        position: (
+            mode.x.checked_add(logical.x)?,
+            mode.y.checked_add(logical.y)?,
+        ),
+        size: (
+            i32::try_from(logical.width).ok()?,
+            i32::try_from(logical.height).ok()?,
+        ),
     })
 }
 

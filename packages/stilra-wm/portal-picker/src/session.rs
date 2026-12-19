@@ -46,6 +46,7 @@ pub enum Event {
 }
 
 pub struct OutputName {
+    pub global_name: u32,
     pub proxy: WlOutput,
     pub name: String,
 }
@@ -89,6 +90,24 @@ impl State {
             .map(|(_, name)| name.as_str())
     }
 
+    pub(crate) fn record_enter(&mut self, kind: Kind, name: String) {
+        self.entered
+            .retain(|(entered, existing)| !(*entered == kind && existing == &name));
+        self.entered.push((kind, name));
+        self.events.push(Event::Entered(kind));
+    }
+
+    pub(crate) fn record_leave(&mut self, kind: Kind, name: &str) {
+        self.entered
+            .retain(|(entered, existing)| !(*entered == kind && existing == name));
+    }
+
+    pub(crate) fn remove_output_by_name(&mut self, name: &str) {
+        if !name.is_empty() {
+            self.entered.retain(|(_, existing)| existing != name);
+        }
+    }
+
     /// Frost staging for dialog cards; the cards stay opaque without it.
     pub fn frost(&self) -> Option<stilra_app::Frost> {
         let compositor = self.globals.compositor.as_ref()?;
@@ -117,63 +136,81 @@ impl Dispatch<WlRegistry, ()> for State {
         _: &Connection,
         queue: &QueueHandle<Self>,
     ) {
-        let wl_registry::Event::Global {
-            name,
-            interface,
-            version,
-        } = event
-        else {
-            return;
-        };
-        let globals = &mut state.globals;
+        match event {
+            wl_registry::Event::GlobalRemove { name } => {
+                if let Some(pos) = state
+                    .globals
+                    .outputs
+                    .iter()
+                    .position(|output| output.global_name == name)
+                {
+                    let removed = state.globals.outputs.swap_remove(pos);
+                    removed.proxy.release();
+                    state.remove_output_by_name(&removed.name);
+                }
+            }
+            wl_registry::Event::Global {
+                name,
+                interface,
+                version,
+            } => {
+                let globals = &mut state.globals;
 
-        match interface.as_str() {
-            "wp_cursor_shape_manager_v1" => {
-                globals.cursor_shapes = Some(registry.bind(name, 1, queue, ()))
-            }
-            "wl_compositor" => {
-                globals.compositor = Some(registry.bind(name, version.min(6), queue, ()))
-            }
-            "ext_background_effect_manager_v1" => {
-                let supported = Arc::new(AtomicBool::new(false));
-                let manager = registry.bind(name, 1, queue, supported.clone());
-                globals.frost = Some((manager, supported));
-            }
-            "wl_shm" => globals.shm = Some(registry.bind(name, 1, queue, ())),
-            "wp_fractional_scale_manager_v1" => globals
-                .scaling
-                .set_fractional_manager(registry.bind(name, 1, queue, ())),
-            "wp_viewporter" => {
-                let viewport: WpViewporter = registry.bind(name, 1, queue, ());
-                globals.scaling.set_viewporter(viewport.clone());
-                globals.solid.set_viewporter(viewport);
-            }
-            "zwlr_layer_shell_v1" => {
-                globals.shell = Some(registry.bind(name, version.min(4), queue, ()))
-            }
-            "wl_seat" => state
-                .seat
-                .attach(registry.bind(name, version.min(5), queue, ())),
-            "wl_data_device_manager" => {
-                globals.data_manager = Some(registry.bind(name, version.min(3), queue, ()));
-            }
-            "wl_output" if version >= 4 => {
-                let proxy = registry.bind(name, 4, queue, ());
+                match interface.as_str() {
+                    "wp_cursor_shape_manager_v1" => {
+                        globals.cursor_shapes = Some(registry.bind(name, 1, queue, ()))
+                    }
+                    "wl_compositor" => {
+                        globals.compositor = Some(registry.bind(name, version.min(6), queue, ()))
+                    }
+                    "ext_background_effect_manager_v1" => {
+                        let supported = Arc::new(AtomicBool::new(false));
+                        let manager = registry.bind(name, 1, queue, supported.clone());
+                        globals.frost = Some((manager, supported));
+                    }
+                    "wl_shm" => globals.shm = Some(registry.bind(name, 1, queue, ())),
+                    "wp_fractional_scale_manager_v1" => globals
+                        .scaling
+                        .set_fractional_manager(registry.bind(name, 1, queue, ())),
+                    "wp_viewporter" => {
+                        let viewport: WpViewporter = registry.bind(name, 1, queue, ());
+                        globals.scaling.set_viewporter(viewport.clone());
+                        globals.solid.set_viewporter(viewport);
+                    }
+                    "zwlr_layer_shell_v1" => {
+                        globals.shell = Some(registry.bind(name, version.min(4), queue, ()))
+                    }
+                    "wl_seat" => state
+                        .seat
+                        .attach(registry.bind(name, version.min(5), queue, ())),
+                    "wl_data_device_manager" => {
+                        globals.data_manager = Some(registry.bind(name, version.min(3), queue, ()));
+                    }
+                    "wl_output" if version >= 4 => {
+                        let proxy = registry.bind(name, 4, queue, ());
 
-                globals.outputs.push(OutputName {
-                    proxy,
-                    name: String::new(),
-                });
-            }
-            _ => globals.solid.announced(registry, name, &interface, queue),
-        }
+                        globals.outputs.push(OutputName {
+                            global_name: name,
+                            proxy,
+                            name: String::new(),
+                        });
+                    }
+                    _ => globals.solid.announced(registry, name, &interface, queue),
+                }
 
-        if state.clipboard.is_none()
-            && let Some(manager) = &globals.data_manager
-            && let Some(seat) = state.seat.wl_seat()
-        {
-            state.clipboard =
-                stilra_app::text_field::Clipboard::from_manager(manager.clone(), seat, queue).ok();
+                if state.clipboard.is_none()
+                    && let Some(manager) = &globals.data_manager
+                    && let Some(seat) = state.seat.wl_seat()
+                {
+                    state.clipboard = stilra_app::text_field::Clipboard::from_manager(
+                        manager.clone(),
+                        seat,
+                        queue,
+                    )
+                    .ok();
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -233,21 +270,35 @@ impl Dispatch<WlSurface, Kind> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_surface::Event::PreferredBufferScale { factor } = event {
-            state
-                .events
-                .push(Event::BufferScale(*kind, surface.clone(), factor));
-        }
-
-        if let wl_surface::Event::Enter { output } = event
-            && let Some(known) = state
-                .globals
-                .outputs
-                .iter()
-                .find(|known| known.proxy == output)
-        {
-            state.entered.push((*kind, known.name.clone()));
-            state.events.push(Event::Entered(*kind));
+        match event {
+            wl_surface::Event::PreferredBufferScale { factor } => {
+                state
+                    .events
+                    .push(Event::BufferScale(*kind, surface.clone(), factor));
+            }
+            wl_surface::Event::Enter { output } => {
+                if let Some(name) = state
+                    .globals
+                    .outputs
+                    .iter()
+                    .find(|known| known.proxy == output)
+                    .map(|known| known.name.clone())
+                {
+                    state.record_enter(*kind, name);
+                }
+            }
+            wl_surface::Event::Leave { output } => {
+                if let Some(name) = state
+                    .globals
+                    .outputs
+                    .iter()
+                    .find(|known| known.proxy == output)
+                    .map(|known| known.name.clone())
+                {
+                    state.record_leave(*kind, &name);
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -261,5 +312,24 @@ impl LayerHandler for State {
 
     fn layer_closed(&mut self, kind: Kind) {
         self.events.push(Event::Closed(kind));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leave_and_output_removal_clear_entered_outputs() {
+        let mut state = State::default();
+        state.record_enter(Kind::Picker, "DP-1".into());
+        state.record_enter(Kind::Picker, "DP-2".into());
+        assert_eq!(state.output_of(Kind::Picker), Some("DP-2"));
+
+        state.record_leave(Kind::Picker, "DP-2");
+        assert_eq!(state.output_of(Kind::Picker), Some("DP-1"));
+
+        state.remove_output_by_name("DP-1");
+        assert_eq!(state.output_of(Kind::Picker), None);
     }
 }

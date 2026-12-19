@@ -6,10 +6,11 @@
 use core::arch::x86_64::*;
 
 /// Bit position of red and green in XRGB8888 words; blue is at zero.
-const CHANNEL_SHIFTS_8: [u32; 3] = [16, 8, 0];
+const RED_SHIFT_8: i32 = 16;
+const GREEN_SHIFT_8: i32 = 8;
 
 /// Mask of one 8-bit channel code.
-const CODE_MASK_8: u32 = 255;
+const CODE_MASK_8: i32 = 255;
 
 /// Bit position of red and green in XRGB2101010 words; blue is at zero.
 const RED_SHIFT_10: i32 = 20;
@@ -80,9 +81,19 @@ fn sdr_avx(
     for (block, (source, destination)) in source_blocks.zip(destination_blocks).enumerate() {
         let start = block * 8 % DITHER_TILE;
 
-        // SAFETY: `start` is 0 or 8, so the eight floats lie inside `window`.
-        let threshold = unsafe { _mm256_loadu_ps(window.as_ptr().add(start)) };
-        let light = CHANNEL_SHIFTS_8.map(|shift| decode_channel(source, shift, decode));
+        // SAFETY: `start` is 0 or 8, so the eight floats lie inside `window`, and `source`
+        // holds eight `u32` pixels.
+        let (threshold, words) = unsafe {
+            (
+                _mm256_loadu_ps(window.as_ptr().add(start)),
+                _mm256_loadu_si256(source.as_ptr().cast()),
+            )
+        };
+        let light = [
+            decode_channel::<RED_SHIFT_8>(words, decode),
+            decode_channel::<GREEN_SHIFT_8>(words, decode),
+            decode_channel::<0>(words, decode),
+        ];
         let [red, green, blue] = matrix.map(|row| codes.lookup(mix(light, row), threshold));
 
         // SAFETY: the unaligned store writes the eight words of `destination`.
@@ -97,13 +108,18 @@ fn sdr_avx(
     src.len() / 8 * 8
 }
 
-/// Decode the 8-bit channel at `shift` of eight pixels to linear light.
+/// Decode the 8-bit channel at `SHIFT` of eight pixels to linear light.
 #[target_feature(enable = "avx2")]
-fn decode_channel(pixels: &[u32; 8], shift: u32, decode: &[f32; 256]) -> __m256 {
-    let lanes = pixels.map(|pixel| decode[((pixel >> shift) & CODE_MASK_8) as usize]);
+fn decode_channel<const SHIFT: i32>(words: __m256i, decode: &[f32; 256]) -> __m256 {
+    let shifted = if SHIFT == 0 {
+        words
+    } else {
+        _mm256_srli_epi32::<SHIFT>(words)
+    };
+    let index = _mm256_and_si256(shifted, _mm256_set1_epi32(CODE_MASK_8));
 
-    // SAFETY: the unaligned load reads the eight floats of `lanes`.
-    unsafe { _mm256_loadu_ps(lanes.as_ptr()) }
+    // SAFETY: every lane of `index` is masked to `0..=255`, inside `&[f32; 256]`.
+    unsafe { _mm256_i32gather_ps::<4>(decode.as_ptr(), index) }
 }
 
 /// Dot product of linear RGB with one matrix row.
@@ -199,4 +215,43 @@ pub(crate) fn rgb10_codes(words: __m256i) -> [__m256i; 3] {
         words,
     ]
     .map(|channel| _mm256_and_si256(channel, _mm256_set1_epi32(CODE_MASK_10)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sdr_gather_decodes_each_channel_independently() {
+        if !std::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let mut decode = [0.0f32; 256];
+        for (i, slot) in decode.iter_mut().enumerate() {
+            *slot = i as f32 / 255.0;
+        }
+        let identity: Matrix = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let codes = vec![CODE_MAX_10; 4096];
+        let window = [0.5f32; 2 * DITHER_TILE];
+        let src = [
+            0x00ff_0000,
+            0x0000_ff00,
+            0x0000_00ff,
+            0x0000_0000,
+            0xffff_ffff,
+            0x0080_0000,
+            0x0000_8000,
+            0x0000_0080,
+        ];
+        let mut dst = [0u32; 8];
+        assert_eq!(
+            sdr(&src, &mut dst, (&decode, &identity, &codes), &window, false),
+            8
+        );
+        assert_eq!(dst[0], (1023 << 20));
+        assert_eq!(dst[1], (1023 << 10));
+        assert_eq!(dst[2], 1023);
+        assert_eq!(dst[3], 0);
+        assert_eq!(dst[4], (1023 << 20) | (1023 << 10) | 1023);
+    }
 }

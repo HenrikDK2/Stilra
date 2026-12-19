@@ -99,6 +99,19 @@ fn matching(spec: &Value, location: &Location) -> bool {
 /// GVfs exports a stable-name child below runtime/gvfs or the ~/.gvfs fallback.
 /// Keep checks lexical: stat or canonicalize can perform network I/O through FUSE.
 pub(super) fn mounted(body: &[Value], location: &Location) -> io::Result<Option<PathBuf>> {
+    let runtime = stilra_os::xdg::runtime_dir();
+    let home = std::env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    mounted_in(body, location, runtime.as_deref(), home.as_deref())
+}
+
+pub(super) fn mounted_in(
+    body: &[Value],
+    location: &Location,
+    runtime_dir: Option<&std::path::Path>,
+    home_dir: Option<&std::path::Path>,
+) -> io::Result<Option<PathBuf>> {
     let [Value::Struct(values)] = body else {
         return Err(invalid());
     };
@@ -116,16 +129,18 @@ pub(super) fn mounted(body: &[Value], location: &Location) -> io::Result<Option<
         ));
     }
     let path = PathBuf::from(std::ffi::OsString::from_vec(path));
+    let expected_runtime = runtime_dir.map(|dir| dir.join("gvfs"));
+    let expected_home = home_dir.map(|dir| dir.join(".gvfs"));
+    let valid_parent = path.parent().is_some_and(|parent| {
+        expected_runtime.as_deref() == Some(parent) || expected_home.as_deref() == Some(parent)
+    });
     if !path.is_absolute()
         || path
             .as_os_str()
             .as_bytes()
             .split(|byte| *byte == b'/')
             .any(|part| matches!(part, b"." | b".."))
-        || !path
-            .parent()
-            .and_then(|parent| parent.file_name())
-            .is_some_and(|parent| parent == "gvfs" || parent == ".gvfs")
+        || !valid_parent
     {
         return Err(invalid());
     }

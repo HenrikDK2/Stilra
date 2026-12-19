@@ -5,7 +5,12 @@
 //! Only the final, confirmed scope can produce signals.
 mod answer;
 mod owner;
+mod pending;
 mod retire;
+
+pub use pending::Pending;
+use pending::{Item, Verdict};
+
 use super::{
     Bound, Env, GlobalShortcuts, bound_response,
     request::{Request, parse_requests},
@@ -21,19 +26,6 @@ use crate::{
 use std::io;
 use stilra_dbus::{Message, Value};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Verdict {
-    /// wm has not answered yet.
-    Waiting,
-    /// Bound, or no trigger to bind.
-    Bound,
-    Rejected,
-    /// Old bind and clearing-bind verdicts still owned by this request.
-    Retiring(u8),
-    /// Revoked; completion must not change a newer stored approval.
-    Retired,
-}
-
 /// Whether the dialog applies to a call and what the user said.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Approval {
@@ -44,86 +36,6 @@ enum Approval {
     /// A revoke invalidated an approved call's reopened refusal dialog.
     Reopened,
     Focused,
-}
-
-/// A shortcut of a call being judged and approved.
-struct Item {
-    id: String,
-    description: String,
-    /// App preference, independent of stored global settings or dialog edits.
-    preferred: String,
-    /// The trigger in the spec's spelling; what the store remembers.
-    trigger: String,
-    trigger_description: String,
-    verdict: Verdict,
-    /// The user changed the trigger: a refusal reopens the dialog.
-    edited: bool,
-}
-
-/// A BindShortcuts call waiting for wm's verdicts or for the user.
-pub struct Pending {
-    pub call: Message,
-    session: String,
-    pub(super) ticket: u64,
-    /// The dialog is up.
-    pub(super) asking: bool,
-    approval: Approval,
-    /// None while resolving the caller via D-Bus and wm.
-    focus_available: Option<bool>,
-    remember: bool,
-    items: Vec<Item>,
-}
-
-impl Item {
-    fn new(request: Request, trigger: String) -> Self {
-        Self {
-            id: request.id,
-            description: request.description,
-            preferred: request.preferred_trigger,
-            trigger,
-            trigger_description: String::new(),
-            verdict: Verdict::Waiting,
-            edited: false,
-        }
-    }
-
-    /// Sends the trigger to wm; the verdict follows as `shortcut_status`.
-    fn bind(&mut self, session: &str, wm: Option<&mut WmLink>, approval: Approval) {
-        self.verdict = Verdict::Rejected;
-        self.trigger_description.clear();
-
-        let Some(trigger) = Trigger::parse(&self.trigger) else {
-            // A blank or invalid replacement must also release any older wm grab.
-            if let Some(wm) = wm {
-                wm.bind_shortcut(session, &self.id, "");
-            }
-            if self.trigger.is_empty() {
-                self.verdict = Verdict::Bound;
-            } else {
-                stilra_log::info!(
-                    "action",
-                    trigger = self.trigger.as_str(),
-                    "global shortcut trigger does not parse"
-                );
-            }
-            return;
-        };
-
-        let Some(wm) = wm.filter(|wm| wm.shortcuts_supported()) else {
-            return;
-        };
-
-        match approval {
-            Approval::Needed | Approval::Reopened if wm.focused_shortcuts_supported() => {
-                wm.check_shortcut(session, &self.id, &trigger.combo)
-            }
-            Approval::Focused => wm.bind_focused_shortcut(session, &self.id, &trigger.combo),
-            _ => wm.bind_shortcut(session, &self.id, &trigger.combo),
-        }
-
-        self.trigger_description = trigger.description;
-        self.verdict = Verdict::Waiting;
-    }
 }
 
 impl GlobalShortcuts {
@@ -157,9 +69,6 @@ impl GlobalShortcuts {
         let mut items = Vec::new();
 
         for request in requests {
-            // A rebind replaces what the session held under this id.
-            session.bound.retain(|bound| bound.id != request.id);
-
             // Check the requested chord before granting configured access.
             let remembered = self.store.trigger(&session.app_id, &request.id);
             let (trigger, approved) = preferences.propose(
@@ -170,7 +79,7 @@ impl GlobalShortcuts {
             );
 
             all_authorized &= approved;
-            items.push(Item::new(request, trigger));
+            items.push(Item::new(request, trigger, approved));
         }
 
         self.next_ticket += 1;
@@ -294,23 +203,5 @@ impl GlobalShortcuts {
         }
 
         self.finish(pending, env)
-    }
-
-    fn session_app(&self, session: &str) -> String {
-        self.sessions
-            .get(session)
-            .map(|session| session.app_id.clone())
-            .unwrap_or_default()
-    }
-
-    /// Removes and returns the waiting binds of a session.
-    pub(super) fn take_pending(&mut self, session_handle: &str) -> Vec<Pending> {
-        let (closed, kept) = std::mem::take(&mut self.pending)
-            .into_iter()
-            .partition(|pending| pending.session == session_handle);
-
-        self.pending = kept;
-
-        closed
     }
 }

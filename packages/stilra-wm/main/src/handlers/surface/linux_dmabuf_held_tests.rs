@@ -240,3 +240,32 @@ fn destroyed_client_gets_no_release_and_live_ones_only_one() {
         assert!(!scene.state.dma_release.pending());
     }
 }
+
+/// Submitting again before `finish_dma_release` (e.g. after abandoning a pending flip)
+/// must merge into `submitted` rather than swapping unreleased buffers back into `next`.
+#[stilra_unit::test]
+fn double_submit_without_finish_does_not_swap_unreleased_buffers_back_into_next() {
+    let mut scene = Scene::new(2);
+    let (first, second) = (scene.test_buffer(0), scene.test_buffer(1));
+
+    scene.state.dma_release.retire(Some(first.clone()));
+    scene.state.dma_release.submit();
+    assert!(!scene.state.dma_release.pending());
+
+    scene.state.dma_release.retire(Some(second.clone()));
+    scene.state.dma_release.submit();
+    assert!(
+        !scene.state.dma_release.pending(),
+        "unreleased buffer from previous submit must not be swapped back into next"
+    );
+
+    scene.state.finish_dma_release();
+    let mut released = scene.released();
+    released.sort_unstable();
+    let mut expected = vec![
+        (0, first.id().protocol_id()),
+        (1, second.id().protocol_id()),
+    ];
+    expected.sort_unstable();
+    assert_eq!(released, expected);
+}

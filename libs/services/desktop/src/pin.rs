@@ -1,7 +1,6 @@
 use crate::{DesktopEntry, Locale, application_dirs, read_app_image_icon};
 use std::{
     fmt::Write as _,
-    fs::{self, File},
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, Read},
     os::unix::fs::PermissionsExt,
@@ -70,11 +69,8 @@ impl DroppedApp {
 
     fn prepare_canonical(path: PathBuf, app_id: Option<&str>) -> io::Result<Self> {
         let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "expected a local app");
-        let metadata = fs::metadata(&path)?;
-
-        if !metadata.is_file() {
-            return Err(invalid());
-        }
+        let file = stilra_sys::fs::open_regular(&path).map_err(|_| invalid())?;
+        let metadata = file.metadata()?;
 
         let name = path
             .file_stem()
@@ -88,9 +84,7 @@ impl DroppedApp {
 
         if path.extension().is_some_and(|ext| ext == "desktop") {
             let mut text = String::new();
-            File::open(&path)?
-                .take(1024 * 1024 + 1)
-                .read_to_string(&mut text)?;
+            file.take(1024 * 1024 + 1).read_to_string(&mut text)?;
 
             if text.len() > 1024 * 1024 {
                 return Err(invalid());
@@ -138,10 +132,12 @@ impl DroppedApp {
             .flatten()
             .and_then(|desktop| desktop.startup_wm_class);
         let path = path.to_str().ok_or_else(invalid)?;
-        let artwork = read_app_image_icon(&File::open(path)?, 2 * 1024 * 1024);
+        let artwork = read_app_image_icon(&file, 2 * 1024 * 1024);
         let artwork_path = artwork.as_ref().map(|bytes| {
             let extension = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
                 "png"
+            } else if bytes.starts_with(b"\x1f\x8b") {
+                "svgz"
             } else {
                 "svg"
             };

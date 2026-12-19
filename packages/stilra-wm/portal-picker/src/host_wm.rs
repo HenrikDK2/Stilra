@@ -101,13 +101,11 @@ impl Host {
 
     /// Dialogs that waited for the globals, one at a time.
     pub(super) fn show_waiting_consent(&mut self) {
-        let ready = self.link.as_ref().is_some_and(|link| link.state.ready());
+        while self.consent.is_none() && self.link.as_ref().is_some_and(|link| link.state.ready()) {
+            let Some(request) = self.waiting_consent.pop_front() else {
+                break;
+            };
 
-        if !ready || self.consent.is_some() {
-            return;
-        }
-
-        if let Some(request) = self.waiting_consent.pop_front() {
             self.show_consent(request);
         }
     }
@@ -131,6 +129,7 @@ impl Host {
             request
                 .object
                 .answer(stilra_share_protocol::client::wm_share_consent_v1::Answer::Deny);
+            let _ = link.connection.flush();
             return;
         };
 
@@ -156,9 +155,15 @@ impl Host {
     pub fn consent_cancelled(&mut self, object: &WmShareConsentV1) {
         use wayland_client::Proxy;
 
-        if self.consent_id().is_some_and(|id| id == object.id()) {
+        let cancelled = object.id();
+        self.waiting_consent
+            .retain(|request| request.object.id() != cancelled);
+
+        if self.consent_id().is_some_and(|id| id == cancelled) {
             self.consent = None;
             self.arm_at = None;
+            self.advance();
+            self.schedule();
         }
     }
 }

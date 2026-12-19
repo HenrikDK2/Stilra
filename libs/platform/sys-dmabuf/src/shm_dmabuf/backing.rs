@@ -11,12 +11,15 @@
 //! (libwayland's `os_create_anonymous_file`, GTK) and has not written yet, which
 //! `SEEK_DATA` reports as holes. Kernels without `cachestat` use `SEEK_DATA`/`SEEK_HOLE`.
 use crate::shm_route::{Step, tag};
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
+use std::os::unix::fs::OpenOptionsExt;
 
 // linux/magic.h.
 const TMPFS_MAGIC: i64 = 0x0102_1994;
+const O_NONBLOCK: i32 = 0o4000;
+const O_NOCTTY: i32 = 0o400;
 // linux/fs.h.
 const SEEK_DATA: i32 = 3;
 const SEEK_HOLE: i32 = 4;
@@ -100,12 +103,18 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
         .checked_add(len)
         .and_then(|end| i64::try_from(end).ok())
         .ok_or_else(|| refuse("range overflows"))?;
-    let own = File::open(format!("/proc/self/fd/{}", pool.as_raw_fd()))
+    let own = OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK | O_NOCTTY)
+        .open(format!("/proc/self/fd/{}", pool.as_raw_fd()))
         .map_err(|error| tag(error, Step::Reopen))?;
-    let size = own
+    let meta = own
         .metadata()
-        .map_err(|error| tag(error, Step::Populated))?
-        .len();
+        .map_err(|error| tag(error, Step::Populated))?;
+    if !meta.is_file() {
+        return Err(refuse("pool is not a regular file"));
+    }
+    let size = meta.len();
 
     // Pages kept past the end of the file belong to no buffer. The page holding the
     // last byte does: pools sized `stride * height` rarely end on a page boundary.
@@ -254,5 +263,35 @@ mod tests {
         // SAFETY: a descriptor this test just created and owns.
         let huge = unsafe { std::fs::File::from_raw_fd(huge) };
         assert!(populated(huge.as_fd(), 0, 2 << 20).is_err());
+    }
+
+    #[test]
+    fn tmpfs_fifo_is_refused_without_blocking() {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::OpenOptionsExt;
+
+        unsafe extern "C" {
+            fn mkfifo(path: *const std::ffi::c_char, mode: u32) -> i32;
+        }
+
+        let path = std::path::PathBuf::from(format!(
+            "/dev/shm/stilra-fifo-test-{}-{}",
+            std::process::id(),
+            stilra_sys::time::monotonic_ns()
+        ));
+        let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
+        // SAFETY: c_path is NUL-terminated.
+        if unsafe { mkfifo(c_path.as_ptr(), 0o600) } != 0 {
+            return;
+        }
+        let fifo = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(super::O_NONBLOCK)
+            .open(&path)
+            .unwrap();
+        let result = populated(fifo.as_fd(), 0, 4096);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::InvalidInput);
     }
 }

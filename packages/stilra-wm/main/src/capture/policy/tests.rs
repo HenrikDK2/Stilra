@@ -1,4 +1,4 @@
-use super::{Origin, Policy, recordable, saved_records};
+use super::{Grant, Origin, Policy, recordable, saved_records};
 use std::os::unix::net::UnixStream;
 
 #[stilra_unit::test]
@@ -61,7 +61,10 @@ fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
         ..Screenshare::default()
     };
     state.apply_apps(Vec::new(), share.clone());
-    assert!(matches!(state.policy.verdict(Some(&origin)), Verdict::Ask));
+    assert!(matches!(
+        state.policy.verdict(Some(&origin), Grant::Capture),
+        Verdict::Ask
+    ));
     state.policy.saved.clear();
     state.policy.save(&origin);
     assert!(state.policy.saved.is_empty());
@@ -72,16 +75,22 @@ fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     app.pattern = origin.exe.rsplit('/').next().unwrap().to_owned();
     app.share_direct = Some(Direct::Deny);
     state.apply_apps(vec![app], share.clone());
-    assert!(matches!(state.policy.verdict(Some(&origin)), Verdict::Deny));
+    assert!(matches!(
+        state.policy.verdict(Some(&origin), Grant::Capture),
+        Verdict::Deny
+    ));
     share.settings.remember = Remember::Ask;
     state.apply_apps(Vec::new(), share.clone());
     assert!(matches!(
-        state.policy.verdict(Some(&origin)),
+        state.policy.verdict(Some(&origin), Grant::Capture),
         Verdict::Allow
     ));
     share.settings.remember = Remember::Never;
     state.apply_apps(Vec::new(), share);
-    assert!(matches!(state.policy.verdict(Some(&origin)), Verdict::Ask));
+    assert!(matches!(
+        state.policy.verdict(Some(&origin), Grant::Capture),
+        Verdict::Ask
+    ));
 }
 
 #[stilra_unit::test]
@@ -146,12 +155,18 @@ fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
     rule.panel_control = Some(true);
     rule.share_direct = Some(Direct::Allow);
     policy.configure(&Screenshare::default(), std::slice::from_ref(&rule));
-    assert!(matches!(policy.verdict(Some(&first)), Verdict::Ask));
+    assert!(matches!(
+        policy.verdict(Some(&first), Grant::Capture),
+        Verdict::Ask
+    ));
     assert!(!policy.panel_allowed(&first, None));
 
     rule.pattern = path.to_str().unwrap().into();
     policy.configure(&Screenshare::default(), std::slice::from_ref(&rule));
-    assert!(matches!(policy.verdict(Some(&first)), Verdict::Allow));
+    assert!(matches!(
+        policy.verdict(Some(&first), Grant::Capture),
+        Verdict::Allow
+    ));
     assert!(policy.panel_allowed(&first, None));
     policy.save(&first);
     policy.saved = saved_records(&fs::read_to_string(sandbox.join("grants")).unwrap()).collect();
@@ -159,14 +174,17 @@ fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
 
     let (_changed, mut peer, changed) = connect(&policy);
     assert!(policy.panel_allowed(&changed, None));
-    changed.allow_for_connection();
+    changed.allow_for_connection(Grant::Capture);
     peer.write_all(&[1]).unwrap();
     let mut ready = [0];
     peer.read_exact(&mut ready).unwrap();
     assert_eq!(&ready, b"R");
     assert!(changed.changed_image());
     assert!(!policy.panel_allowed(&changed, None));
-    assert!(matches!(policy.verdict(Some(&changed)), Verdict::Ask));
+    assert!(matches!(
+        policy.verdict(Some(&changed), Grant::Capture),
+        Verdict::Ask
+    ));
 
     let replacement = sandbox.join("replacement");
     fs::copy(&executable, &replacement).unwrap();
@@ -174,11 +192,17 @@ fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
     let (_second, _socket, second) = connect(&policy);
     policy.configure(&Screenshare::default(), std::slice::from_ref(&rule));
     for origin in [&first, &second] {
-        assert!(matches!(policy.verdict(Some(origin)), Verdict::Ask));
+        assert!(matches!(
+            policy.verdict(Some(origin), Grant::Capture),
+            Verdict::Ask
+        ));
         assert!(!policy.panel_allowed(origin, None));
     }
     policy.configure(&Screenshare::default(), &[]);
-    assert!(matches!(policy.verdict(Some(&second)), Verdict::Ask));
+    assert!(matches!(
+        policy.verdict(Some(&second), Grant::Capture),
+        Verdict::Ask
+    ));
 }
 
 #[stilra_unit::test]

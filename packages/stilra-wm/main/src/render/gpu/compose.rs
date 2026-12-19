@@ -180,7 +180,8 @@ impl Renderer {
             *prepared = (uploaded, monotonic_ns());
         }
 
-        super::underlay::patch(state, &mut uploads, &backdrops, self.core.capture.area())?;
+        let readback = self.core.capture.area();
+        super::underlay::patch(state, &mut uploads, &backdrops, readback)?;
         wm_gpu::dumb::mirror_damage(
             &mut self.core.mirror,
             state.dirty.iter(),
@@ -189,7 +190,7 @@ impl Renderer {
         )?;
 
         Ok((
-            record_and_submit(state, uploads, &backdrops, probe, job)?,
+            record_and_submit(state, uploads, &backdrops, readback, probe, job)?,
             refiltered,
         ))
     }
@@ -207,10 +208,11 @@ fn record_and_submit(
     state: &State,
     mut uploads: Uploads<'_>,
     backdrops: &effects::Backdrops,
+    readback: Option<wm_core::layout::Rect>,
     probe: Probe,
     job: u64,
 ) -> Result<OwnedFd> {
-    let overview = overview::prepare(state, &mut uploads, backdrops)?;
+    let overview = overview::prepare(state, &mut uploads, backdrops, readback)?;
 
     if let Some(output) = state
         .render

@@ -51,6 +51,9 @@ fn record(bytes: &[u8]) -> Record {
     }
 }
 
+/// Maximum distinct event names accepted in a single segment.
+const MAX_NAMES: usize = 65_536;
+
 /// `(names, records)` of one segment file, or `None` when truncated, foreign or undecodable.
 pub fn decode(data: &[u8]) -> Option<(Vec<String>, Vec<Record>)> {
     let unpacked;
@@ -66,9 +69,15 @@ pub fn decode(data: &[u8]) -> Option<(Vec<String>, Vec<Record>)> {
         return None;
     }
 
-    let count = u32_at(data, 4)?;
+    let count = usize::try_from(u32_at(data, 4)?).ok()?;
     let mut offset = 8;
-    let mut names = Vec::new();
+
+    // Each name entry consumes at least a 2-byte length prefix.
+    if count > MAX_NAMES || count > (data.len().saturating_sub(offset)) / 2 {
+        return None;
+    }
+
+    let mut names = Vec::with_capacity(count);
 
     for _ in 0..count {
         let length = usize::from(u16_at(data, offset)?);
@@ -77,15 +86,11 @@ pub fn decode(data: &[u8]) -> Option<(Vec<String>, Vec<Record>)> {
         offset += length;
     }
 
-    let total = u32_at(data, offset)? as usize;
+    let total = usize::try_from(u32_at(data, offset)?).ok()?;
     offset += 4;
-    let end = data.len().min(offset + total * RECORD_SIZE);
-    let body = &data[offset.min(end)..end];
-
-    // Python's `iter_unpack` rejects a truncated body; such a segment counts as unreadable.
-    if body.len() % RECORD_SIZE != 0 {
-        return None;
-    }
+    let expected = total.checked_mul(RECORD_SIZE)?;
+    let end = offset.checked_add(expected)?;
+    let body = data.get(offset..end)?;
 
     Some((
         names,
@@ -160,4 +165,33 @@ pub fn encode(names: &[&str], records: &[Record]) -> Vec<u8> {
     }
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncated_record_body_and_excessive_name_count_return_none() {
+        let rec = Record {
+            name: 0,
+            stamp: 100,
+            duration: 50,
+            args: [0; 4],
+            thread: 1,
+            counter: 0,
+        };
+        let encoded = encode(&["tick"], &[rec, rec]);
+        assert_eq!(decode(&encoded).unwrap().1.len(), 2);
+
+        // Truncated right on a RECORD_SIZE boundary (1 of 2 records present) must fail.
+        let truncated = &encoded[..encoded.len() - RECORD_SIZE];
+        assert!(decode(truncated).is_none());
+
+        // Huge name count claiming more names than bytes available must fail immediately.
+        let mut huge_names = MAGIC.to_vec();
+        huge_names.extend(u32::MAX.to_le_bytes());
+        huge_names.extend(0u32.to_le_bytes());
+        assert!(decode(&huge_names).is_none());
+    }
 }

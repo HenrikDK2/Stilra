@@ -56,10 +56,11 @@ pub(super) fn prepare(
     state: &State,
     uploads: &mut Uploads<'_>,
     backdrops: &Backdrops,
+    readback: Option<Rect>,
 ) -> Result<Frame> {
     let amount = state.render.anim.overview.amount();
     let desktop = Scene::from_state(state, effects::scene(state));
-    let mut result = Frame {
+    let empty = Frame {
         frost: None,
         transition: None,
         cards: None,
@@ -67,16 +68,67 @@ pub(super) fn prepare(
     };
 
     if amount <= 0.0 || state.session_lock.locked() {
-        return Ok(result);
+        return Ok(empty);
     }
 
     let Some(bounds) = desktop.bounds().filter(|bounds| visible(*bounds)) else {
-        return Ok(result);
+        return Ok(empty);
+    };
+
+    let result = build(state, &desktop, uploads, backdrops, bounds, amount)?;
+
+    if state.capture.exclude.overview_redacted()
+        && let Some(readback) = readback
+    {
+        let part = bounds.clip(readback).clip(state.bounds());
+
+        if visible(part) {
+            let redacted = desktop.with_exclusions(&state.capture.exclude);
+            let capture = build(state, &redacted, uploads, backdrops, bounds, amount)?;
+            let mut patch = uploads.layer(area(part))?;
+            patch.overwrite(area(part), [0.0; 4])?;
+
+            if let Some((_, blur)) = &capture.frost {
+                patch.blurred(blur, area(part))?;
+            } else if let Some((_, image)) = &capture.transition {
+                patch.layer_image(image, area(part), 1.0)?;
+            }
+
+            patch.fill(area(part), [0.0, 0.0, 0.0, SCRIM * amount])?;
+
+            if let Some((rect, image)) = &capture.cards {
+                let cards_part = rect.clip(part);
+                if visible(cards_part) {
+                    patch.layer_image(image, area(cards_part), amount)?;
+                }
+            }
+
+            let image = patch.finish();
+            uploads.patch_capture(image)?;
+        }
+    }
+
+    Ok(result)
+}
+
+fn build(
+    state: &State,
+    desktop: &Scene<'_>,
+    uploads: &mut Uploads<'_>,
+    backdrops: &Backdrops,
+    bounds: Rect,
+    amount: f32,
+) -> Result<Frame> {
+    let mut result = Frame {
+        frost: None,
+        transition: None,
+        cards: None,
+        amount,
     };
 
     let outgoing = if let Some((workspace, weight)) = desktop.outgoing() {
         let mut layer = uploads.layer(area(bounds))?;
-        paint_workspace(&desktop, &mut layer, workspace, bounds)?;
+        paint_workspace(desktop, &mut layer, workspace, bounds)?;
         Some((layer.finish(), weight))
     } else {
         None
@@ -84,7 +136,11 @@ pub(super) fn prepare(
 
     let mut layer = uploads.layer(area(bounds))?;
     // The blur samples the whole layer, so draw all of it, not only the damage.
-    scene::paint_whole(state, &mut layer, backdrops, bounds)?;
+    if let Some(exclude) = desktop.exclude {
+        scene::paint_whole_excluding(state, &mut layer, backdrops, bounds, exclude)?;
+    } else {
+        scene::paint_whole(state, &mut layer, backdrops, bounds)?;
+    }
 
     if let Some((image, weight)) = &outgoing {
         layer.layer_image(image, area(bounds), *weight)?;
@@ -122,7 +178,7 @@ pub(super) fn prepare(
         layer.blit(CHROME_TEXTURE, area(rect), area(rect), 1.0)?;
 
         for (workspace, clip) in desktop.previews() {
-            paint_workspace(&desktop, &mut layer, workspace, clip)?;
+            paint_workspace(desktop, &mut layer, workspace, clip)?;
         }
 
         result.cards = Some((rect, layer.finish()));

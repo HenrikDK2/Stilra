@@ -103,12 +103,16 @@ impl Region {
 
     /// Cache output coverage on the opaque-region snapshot, outside the paint path.
     pub fn cache_coverage(&mut self, bounds: Rect) {
-        if self.covers(bounds) {
+        if bounds.w <= 0 || bounds.h <= 0 || self.covers(bounds) {
             return;
         }
 
-        let right = bounds.x + bounds.w;
-        let bottom = bounds.y + bounds.h;
+        let (Some(right), Some(bottom)) = (
+            bounds.x.checked_add(bounds.w),
+            bounds.y.checked_add(bounds.h),
+        ) else {
+            return;
+        };
         let mut y = bounds.y;
 
         while y < bottom {
@@ -195,5 +199,14 @@ mod tests {
         let disjoint = region.disjoint();
         assert!(disjoint.len() <= MAX_RECTS);
         assert!(start.elapsed() < std::time::Duration::from_millis(100));
+    }
+
+    #[test]
+    fn cache_coverage_ignores_empty_and_overflowing_bounds() {
+        let mut region = Region::default();
+        region.cache_coverage(Rect::new(0, 0, 0, 10));
+        region.cache_coverage(Rect::new(0, 0, 10, -1));
+        region.cache_coverage(Rect::new(i32::MAX, 0, 10, 10));
+        assert!(region.is_empty());
     }
 }

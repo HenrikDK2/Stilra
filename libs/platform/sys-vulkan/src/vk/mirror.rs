@@ -26,6 +26,8 @@ const BYTES: usize = 4;
 #[derive(Default)]
 pub(super) struct Mirror {
     staging: Option<Staging>,
+    /// Whether at least one full copy into `staging` has been submitted.
+    pub(super) ready: bool,
     /// Regions this submission copies; empty: the mirror is not read this frame.
     regions: Vec<Area>,
     /// The mirror holds PQ codes (HDR output) rather than BGRA pixels.
@@ -52,12 +54,14 @@ impl Uploads<'_> {
         if mirror.staging.is_none() || mirror.codes != codes {
             let size = extent.width as usize * extent.height as usize * BYTES;
             let graphics = canvas.target.graphics.clone();
-            mirror.staging = Some(Staging::readback(
-                graphics,
-                size,
-                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-            )?);
+            let staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
+            staging.zero();
+            mirror.staging = Some(staging);
             mirror.codes = codes;
+            mirror.ready = false;
+        }
+
+        if !mirror.ready {
             mirror.regions.push(Area {
                 x: 0,
                 y: 0,
@@ -100,6 +104,10 @@ impl Canvas {
             return Ok(None);
         };
 
+        if !self.mirror.ready {
+            return Ok(None);
+        }
+
         self.completed()?;
 
         Ok(Some(staging.dump_bytes()))
@@ -112,14 +120,14 @@ impl Canvas {
 
     /// Records this submission's mirror copies, after every draw. SDR frames are read
     /// from the attachment (left in its color-attachment layout), PQ codes from the
-    /// code image (kept in GENERAL).
-    pub(super) fn record_mirror(&mut self) {
+    /// code image (kept in GENERAL). Returns whether any copy was recorded.
+    pub(super) fn record_mirror(&mut self) -> bool {
         let Some(staging) = &self.mirror.staging else {
-            return;
+            return false;
         };
 
         if self.mirror.regions.is_empty() {
-            return;
+            return false;
         }
 
         let width = self.target.extent.width;
@@ -188,5 +196,41 @@ impl Canvas {
         self.record_host_read_barrier();
         self.slot.gpu_boundary("gpu-mirror-readback");
         self.mirror.regions.clear();
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vk::{Device, QuadPipelines};
+    use std::rc::Rc;
+
+    #[test]
+    fn aborted_paint_keeps_mirror_unready_and_layout_undefined() {
+        let Ok(device) = Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+        let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+        let mut canvas = Canvas::new(graphics, 16, 16).unwrap();
+
+        {
+            let mut uploads = canvas.uploads().unwrap();
+            uploads.mirror_output(false, std::iter::empty()).unwrap();
+            let _aborted_paint = uploads.paint();
+        }
+
+        assert!(canvas.mirror().unwrap().is_none());
+        assert!(canvas.dump().is_err());
+
+        let mut uploads = canvas.uploads().unwrap();
+        let regions = uploads.mirror_output(false, std::iter::empty()).unwrap();
+        assert_eq!(regions.len(), 1);
+        assert_eq!((regions[0].width, regions[0].height), (16, 16));
+        let fence = uploads.paint().submit().unwrap();
+        drop(fence);
+        assert!(canvas.mirror().unwrap().is_some());
+        assert!(canvas.dump().is_ok());
     }
 }

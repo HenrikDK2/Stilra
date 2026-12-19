@@ -130,7 +130,13 @@ impl Harness {
         surface.id
     }
 
-    fn source(&mut self, manager: &WmShareV1, source: Source) -> WmShareSourceV1 {
+    fn source(
+        &mut self,
+        manager: &WmShareV1,
+        source: Source,
+        width: u32,
+        height: u32,
+    ) -> WmShareSourceV1 {
         let q = self.queue.handle();
         let output = self.state.outputs[0].name.clone();
         match source {
@@ -138,8 +144,7 @@ impl Harness {
             Source::Ultrawide => manager.ultrawide_source(output, UltrawidePart::Center, &q, ()),
             Source::Toplevel => manager.toplevel_source(self.window(), &q, ()),
             _ => {
-                let region =
-                    manager.region_source(output, 0, 0, SIDE as u32, SIDE as u32, 0, &q, ());
+                let region = manager.region_source(output, 0, 0, width, height, 0, &q, ());
                 match source {
                     Source::Switchable => manager.switchable_source(&region, &q, ()),
                     Source::Thumbnail => {
@@ -153,8 +158,16 @@ impl Harness {
     }
 
     pub(super) fn open(&mut self, source: Source) -> Opened {
+        self.open_sized(source, SIDE, SIDE)
+    }
+
+    pub(super) fn open_sized(&mut self, source: Source, width: usize, height: usize) -> Opened {
+        self.state.w = width as i32;
+        self.state.h = height as i32;
+        self.state.outputs[0].canvas = Rect::new(0, 0, width as i32, height as i32);
+        self.state.frame = PixelStorage::new(width * height * 4);
         let manager = self.bind::<WmShareV1>();
-        let source = self.source(&manager, source);
+        let source = self.source(&manager, source, width as u32, height as u32);
         let session = manager.create_session(
             &source,
             CursorMode::Hidden,
@@ -186,20 +199,42 @@ impl Harness {
         Opened { manager, session }
     }
 
+    pub(super) fn state_mut(&mut self) -> &mut State {
+        &mut self.state
+    }
+
     pub(super) fn start_copy(&mut self, pixel: [u8; 4], pts: u64) {
-        for target in self.state.frame.as_chunks_mut::<4>().0 {
-            target.copy_from_slice(&pixel);
-        }
+        self.start_copy_pixels(
+            |frame, _, _| {
+                for target in frame.as_chunks_mut::<4>().0 {
+                    target.copy_from_slice(&pixel);
+                }
+            },
+            [0; 4],
+            pts,
+        );
+    }
+
+    pub(super) fn start_copy_pixels(
+        &mut self,
+        paint: impl FnOnce(&mut [u8], usize, usize),
+        mask: [u8; 4],
+        pts: u64,
+    ) {
+        let canvas = self.state.outputs[0].canvas;
+        let (w, h) = (canvas.w as usize, canvas.h as usize);
+        paint(&mut self.state.frame, w, h);
         let delivery = Delivery {
             frame: &self.state.frame,
             window_pixels: None,
             offset: 0,
             pq: None,
-            stride: SIDE * 4,
+            stride: w * 4,
             pointer: None,
             locked: self.state.session_lock.locked(),
-            mask: [0; 4],
+            mask,
             exclusion: None,
+            covered: &self.state.capture.exclude.layout.covered,
             composed_ns: pts,
             jobs: &mut self.state.capture.jobs,
             poll: &self.state.dma_poll,
@@ -248,6 +283,15 @@ impl Harness {
         let ready = &self.probe.ready[0];
         assert_eq!((ready.seq, ready.pts), (1, pts));
         assert_eq!(ready.pixels, pixel.repeat(SIDE * SIDE));
+    }
+
+    pub(super) fn last_ready_pixels(&self) -> &[u8] {
+        &self
+            .probe
+            .ready
+            .last()
+            .expect("expected a ready frame")
+            .pixels
     }
 
     pub(super) fn lock(&mut self) -> ExtSessionLockV1 {

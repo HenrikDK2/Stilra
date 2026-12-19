@@ -50,3 +50,54 @@ fn hidden_waiter_ids_survive_surface_reordering_and_changed_coverage() {
     state.surfaces[1].committed_callbacks = 0;
     assert!(!state.pending_callbacks());
 }
+
+#[stilra_unit::test]
+fn callbacks_drain_clears_completed_callbacks_and_prevents_underflow() {
+    let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
+    let surface = &mut state.surfaces[0];
+    surface.rect = Some(Rect::new(0, 0, 16, 16));
+    surface.image_w = 16;
+    surface.image_h = 16;
+    let count = surface.committed_callbacks;
+    assert!(count > 0);
+    surface.completed_callbacks = count;
+    surface.submitted_callbacks = count;
+
+    state.callbacks(Some(60));
+    display.flush_clients().unwrap();
+
+    let surface = &state.surfaces[0];
+    assert_eq!(surface.committed_callbacks, 0);
+    assert_eq!(surface.completed_callbacks, 0);
+    assert_eq!(surface.submitted_callbacks, 0);
+
+    // Subsequent headless tick must not underflow `committed_callbacks -= completed_callbacks`.
+    state.headless_tick(60);
+    assert_eq!(state.surfaces[0].committed_callbacks, 0);
+    assert_eq!(state.surfaces[0].completed_callbacks, 0);
+}
+
+#[stilra_unit::test]
+fn hidden_surface_with_completed_callbacks_is_pending_and_not_stranded() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    state.cursor.source = None;
+    for surface in &mut state.surfaces {
+        surface.rect = None;
+    }
+
+    let count = state.surfaces[0].committed_callbacks;
+    assert!(count > 0);
+    state.surfaces[0].completed_callbacks = count;
+    state.surfaces[1].committed_callbacks = 0;
+
+    assert!(
+        state.pending_callbacks(),
+        "completed callbacks on a now-hidden surface must still trigger a tick"
+    );
+
+    state.callbacks(Some(60));
+
+    assert_eq!(state.surfaces[0].completed_callbacks, 0);
+    assert_eq!(state.surfaces[0].committed_callbacks, 0);
+    assert!(!state.pending_callbacks());
+}

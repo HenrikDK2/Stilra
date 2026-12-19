@@ -116,3 +116,24 @@ fn a_refused_signal_is_not_retried_and_never_panics() {
     assert_eq!(rig.fake.signaled(), 0);
     assert!(rig.scene.state.dma_release.syncobj.points.is_empty());
 }
+
+#[stilra_unit::test]
+fn dead_buffer_with_syncobj_point_is_retired_and_signaled() {
+    let mut rig = Rig::new();
+    let dead = rig.buffer(5);
+    rig.scene.display.handle().backend_handle().kill_client(
+        rig.scene.clients[0].0.id(),
+        wayland_server::backend::DisconnectReason::ConnectionClosed,
+    );
+    rig.scene
+        .display
+        .dispatch_clients(&mut rig.scene.state)
+        .unwrap();
+    assert!(!dead.is_alive());
+
+    rig.scene.state.dma_release.retire(Some(dead));
+    assert!(rig.scene.state.dma_release.pending());
+    rig.scene.state.dma_release.submit();
+    rig.finish();
+    assert_eq!(rig.fake.log(), [Signal::Cpu(5)]);
+}

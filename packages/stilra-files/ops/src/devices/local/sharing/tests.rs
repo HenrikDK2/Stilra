@@ -166,7 +166,7 @@ fn add_checks_all_names_rechecks_target_and_verifies_access_before_success() {
                     format!("[Work files]\npath={path}\nusershare_acl=S-1-1-0:R,\nguest_ok=n\n");
                 String::new()
             }
-            ("net", ["-s", CONFIG, "usershare", "delete", "Work files"]) => {
+            ("net", ["-s", CONFIG, "usershare", "delete", "--", "Work files"]) => {
                 owned.borrow_mut().clear();
                 String::new()
             }

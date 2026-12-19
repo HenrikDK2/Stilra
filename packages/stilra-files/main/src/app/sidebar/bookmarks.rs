@@ -211,16 +211,18 @@ impl App {
         let editor = &mut self.sidebar.edits;
 
         if editor.writing.is_none()
-            && let Some((file, edit)) = editor.pending.pop_front()
+            && let Some((file, edit)) = editor.pending.front().cloned()
         {
             let restoring = matches!(edit, Edit::Restore(..));
             let target = file.clone();
             let task = Task::BookmarkEdit(Box::new(move || edit.write(&target)));
 
             if self.lanes.load(EDIT_TOKEN, None, Priority::Visible, task) {
+                editor.pending.pop_front();
                 editor.writing = Some((file, restoring));
             } else {
                 self.report("Bookmark loader is busy".into());
+                self.close_bookmark_gap();
             }
         }
     }

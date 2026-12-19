@@ -52,6 +52,7 @@ pub(super) fn item(id: &str, trigger: &str) -> Item {
             preferred_trigger: trigger.into(),
         },
         trigger.into(),
+        false,
     )
 }
 
@@ -70,6 +71,7 @@ impl Owner {
                 pending: vec![pending(approval)],
                 edits: Vec::new(),
                 management: Vec::new(),
+                last_manage: None,
                 next_ticket: 1,
                 store: Store::in_memory(),
             },

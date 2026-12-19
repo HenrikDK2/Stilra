@@ -93,7 +93,39 @@ pub struct Manager {
     root_cursor: root_cursor::RootCursor,
 }
 
+/// Upper bound on tracked X11 windows to bound memory against rogue clients.
+pub(super) const MAX_WINDOWS: usize = 2048;
+/// Upper bound on in-flight X11 reply expectations.
+pub(super) const MAX_REPLIES: usize = 4096;
+
+pub(super) fn insert_window(
+    windows: &mut HashMap<u32, Window>,
+    window: u32,
+) -> Option<&mut Window> {
+    if !windows.contains_key(&window) && windows.len() >= MAX_WINDOWS {
+        stilra_log::warn!(
+            "xwayland",
+            "ignoring X11 window {window:#x}: tracked window limit ({MAX_WINDOWS}) reached"
+        );
+        return None;
+    }
+
+    Some(windows.entry(window).or_default())
+}
+
+pub(super) fn within_reply_cap(len: usize) -> bool {
+    len < MAX_REPLIES
+}
+
 impl Manager {
+    pub(super) fn window_entry(&mut self, window: u32) -> Option<&mut Window> {
+        insert_window(&mut self.windows, window)
+    }
+
+    pub(super) fn can_track_reply(&self) -> bool {
+        within_reply_cap(self.replies.len())
+    }
+
     pub fn new(
         stream: UnixStream,
         poll: &Poll,
@@ -239,8 +271,14 @@ impl Manager {
         }
     }
 
-    pub fn transfer(&mut self, token: u64, poll: &Poll) -> io::Result<()> {
-        self.selection.service(&mut self.conn, poll, token)
+    pub fn transfer(&mut self, token: u64, host: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
+        self.selection.service(
+            &mut self.conn,
+            poll,
+            token,
+            host.x_clipboard_allowed(),
+            host.locked(),
+        )
     }
 }
 

@@ -11,21 +11,16 @@ use std::{
 
 /// Regions this process named, kept in-process too: the kernel label is missing on kernels
 /// without `CONFIG_ANON_VMA_NAME`, and the profiler must still attribute them.
-const REGIONS: usize = 256;
+type Region = (usize, usize, &'static CStr);
 
-type Region = (usize, usize, Option<&'static CStr>);
-
-static REGISTRY: Mutex<[Region; REGIONS]> = Mutex::new([(0, 0, None); REGIONS]);
+static REGISTRY: Mutex<Vec<Region>> = Mutex::new(Vec::new());
 
 fn remember(start: usize, len: usize, label: &'static CStr) {
     let mut table = REGISTRY.lock().unwrap_or_else(PoisonError::into_inner);
-    let slot = table
-        .iter()
-        .position(|row| row.0 == start)
-        .or_else(|| table.iter().position(|row| row.2.is_none()));
-
-    if let Some(slot) = slot {
-        table[slot] = (start, len, Some(label));
+    if let Some(row) = table.iter_mut().find(|row| row.0 == start) {
+        *row = (start, len, label);
+    } else {
+        table.push((start, len, label));
     }
 }
 
@@ -55,8 +50,8 @@ pub fn unname(address: *const c_void) {
     let start = address.addr() & !4095;
     let mut table = REGISTRY.lock().unwrap_or_else(PoisonError::into_inner);
 
-    if let Some(row) = table.iter_mut().find(|row| row.0 == start) {
-        *row = (0, 0, None);
+    if let Some(slot) = table.iter().position(|row| row.0 == start) {
+        table.swap_remove(slot);
     }
 }
 
@@ -66,7 +61,7 @@ pub fn regions() -> Vec<(usize, usize, &'static str)> {
 
     table
         .iter()
-        .filter_map(|row| Some((row.0, row.1, row.2?.to_str().ok()?)))
+        .filter_map(|&(start, len, label)| Some((start, len, label.to_str().ok()?)))
         .collect()
 }
 
@@ -102,6 +97,29 @@ pub fn name(address: *const c_void, len: usize, label: &'static CStr) {
             start as c_ulong,
             (end - start) as c_ulong,
             label.as_ptr().addr() as c_ulong,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_retains_more_than_256_regions_and_unname_removes_them() {
+        let base = 0x1000_0000usize;
+        for i in 0..300usize {
+            remember(base + i * 4096, 4096, c"stilra:test");
+        }
+        let all = regions();
+        assert!(all.iter().any(|&(start, _, _)| start == base + 299 * 4096));
+        for i in 0..300usize {
+            unname((base + i * 4096) as *const c_void);
+        }
+        assert!(
+            !regions()
+                .iter()
+                .any(|&(start, _, _)| start >= base && start < base + 300 * 4096)
         );
     }
 }

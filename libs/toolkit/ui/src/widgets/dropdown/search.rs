@@ -39,6 +39,10 @@ impl DropdownSearch {
 
     pub fn set_count(&mut self, count: usize) {
         self.window.set_count(count);
+
+        if self.focused.is_some_and(|index| index >= count) {
+            self.focused = None;
+        }
     }
 
     /// Wheel or touchpad travel leaves the keyboard focus behind.
@@ -82,13 +86,14 @@ impl DropdownSearch {
 
     /// Moves the keyboard focus one enabled row and glides just far enough to show it.
     pub fn step(&mut self, direction: i32, enabled: &[bool], now: u64) {
-        let first = self.window.first();
+        let len = enabled.len();
+        let first = self.window.first().min(len);
 
         let next = match (self.focused, direction > 0) {
-            (Some(index), true) => (index + 1..enabled.len()).find(|&index| enabled[index]),
-            (Some(index), false) => (0..index).rev().find(|&index| enabled[index]),
-            (None, true) => (first..enabled.len()).find(|&index| enabled[index]),
-            (None, false) => (0..(first + VISIBLE).min(enabled.len()))
+            (Some(index), true) => (index.saturating_add(1)..len).find(|&index| enabled[index]),
+            (Some(index), false) => (0..index.min(len)).rev().find(|&index| enabled[index]),
+            (None, true) => (first..len).find(|&index| enabled[index]),
+            (None, false) => (0..first.saturating_add(VISIBLE).min(len))
                 .rev()
                 .find(|&index| enabled[index]),
         };
@@ -216,5 +221,22 @@ impl DropdownSearch {
                 brush.theme.text3,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn step_handles_stale_focus_after_list_shrinks() {
+        let mut search = DropdownSearch::new(true);
+        search.set_count(5);
+        search.focused = Some(4);
+        search.step(-1, &[true, false], 0);
+        assert_eq!(search.focused(), Some(0));
+        search.focused = Some(4);
+        search.step(1, &[], 0);
+        assert_eq!(search.focused(), Some(4));
     }
 }

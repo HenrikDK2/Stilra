@@ -159,6 +159,8 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
             wl_registry::Event::GlobalRemove { name } if state.seat_name == Some(*name) => {
                 stilra_wlclient::seat::remove(state);
                 state.seat_name = None;
+                state.text_clipboard = None;
+                state.dock_drop = None;
             }
             _ => (),
         }

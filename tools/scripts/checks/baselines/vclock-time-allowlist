@@ -35,7 +35,6 @@ libs/support/journey-boot/src/session.rs
 # Extraction-space sampling moved from archiver.rs and follows external writes.
 packages/stilra-files/ops/src/archiver/space.rs
 packages/stilra-files/ops/src/archiver_progress.rs
-packages/stilra-files/ops/src/properties/details.rs
 packages/stilra-panel/main/src/content.rs
 packages/stilra-panel/main/src/dashboard/details.rs
 packages/stilra-panel/main/src/dashboard/live.rs

@@ -60,8 +60,9 @@ impl State {
         }
 
         // PQ copies take no sprite or mask: excluded content turns them off per frame,
-        // whatever was offered when the session started.
+        // whatever was offered when the session started. A locked session reads none.
         let hdr_ready = composed
+            && !locked
             && self.capture.exclude.is_empty()
             && self.capture.sessions.iter().any(Session::wants_hdr)
             && self.fill_hdr_bytes();
@@ -133,7 +134,8 @@ impl State {
                 bounds,
                 cursor,
                 overlay,
-                masked: false,
+                // A locked session shows nothing to any capture, lock surface included.
+                masked: locked,
                 composed_ns: capture_time(session.content, self.capture.composed_ns, moved_ns),
                 prepare_ns: 0,
                 trace: &mut self.trace,
@@ -207,11 +209,17 @@ fn capture_bounds(session: &Session, outputs: &[Output], bounds: Rect) -> Option
 }
 
 fn capture_time(content: Content, composed_ns: u64, moved_ns: u64) -> u64 {
-    // Frames showing the cursor are at least as new as its last move.
-    if matches!(content, Content::Output { cursor: true }) {
-        composed_ns.max(moved_ns)
+    let base = if composed_ns == 0 {
+        stilra_sys::time::monotonic_ns()
     } else {
         composed_ns
+    };
+
+    // Frames showing the cursor are at least as new as its last move.
+    if matches!(content, Content::Output { cursor: true } | Content::Cursor) {
+        base.max(moved_ns)
+    } else {
+        base
     }
 }
 
@@ -294,7 +302,8 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
 
     let mut delivery = delivery;
 
-    if session.slots[index].hdr && delivery.use_hdr().is_none() {
+    // Masked frames write zeros, black in XRGB2101010 too: no PQ source needed.
+    if session.slots[index].hdr && !delivery.masked && delivery.use_hdr().is_none() {
         fail(session, FailureReason::BufferConstraints);
         return Ok(());
     }
@@ -372,3 +381,6 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         _ => copy_here(session, &job, delivery),
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

@@ -120,7 +120,7 @@ fn screen_geometry(device: &evdev::Device) -> Option<Spec> {
 /// Reads the pad size and resolution; both axes share the horizontal range if one fails.
 fn pad_geometry(device: &evdev::Device) -> PadGeometry {
     let range = device.absolute_range(ABS_MT_POSITION_X).unwrap_or_default();
-    let width = (range.maximum - range.minimum).max(1);
+    let width = range.maximum.saturating_sub(range.minimum).max(1);
 
     let per_mm = if range.resolution > 0 {
         range.resolution
@@ -143,6 +143,14 @@ fn pad_geometry(device: &evdev::Device) -> PadGeometry {
     }
 }
 
+pub(super) fn event_time_us(event: &evdev::InputEvent) -> u64 {
+    event
+        .seconds
+        .saturating_mul(1_000_000)
+        .saturating_add(event.microseconds)
+        .max(0) as u64
+}
+
 impl Session<'_> {
     /// Decodes a batch of records of a routed device and moves the hardware cursor.
     pub(super) fn route_records(
@@ -155,7 +163,7 @@ impl Session<'_> {
 
         for (record, event) in records.iter_mut().zip(batch) {
             *record = Raw {
-                time_us: (event.seconds * 1_000_000 + event.microseconds) as u64,
+                time_us: event_time_us(event),
                 kind: event.kind,
                 code: event.code,
                 value: event.value,

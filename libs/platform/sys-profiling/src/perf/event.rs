@@ -68,29 +68,53 @@ impl Ring {
         unsafe { &*self.base.cast::<u8>().add(offset).cast::<AtomicU64>() }
     }
 
+    /// The data area as the kernel describes it, or `None` when that lies outside our
+    /// mapping (the metadata words are never trusted to index memory).
+    fn data_area(&self) -> Option<RingArea> {
+        let offset = self.word(DATA_OFFSET).load(Relaxed) as usize;
+        let size = self.word(DATA_SIZE).load(Relaxed) as usize;
+        let len = if size == 0 { self.map_len - PAGE } else { size };
+        let start = if offset == 0 { PAGE } else { offset };
+
+        if start < PAGE || len < 8 || start.checked_add(len).is_none_or(|end| end > self.map_len) {
+            return None;
+        }
+
+        Some(RingArea {
+            // SAFETY: `start + len <= map_len`, checked above, keeps the pointer in the mapping.
+            base: unsafe { self.base.cast::<u8>().add(start) },
+            len,
+        })
+    }
+
     fn drain(&self, out: &mut Vec<CpuSample>, lost: &mut u64) {
         let head = self.word(HEAD).load(Acquire);
         let mut tail = self.word(TAIL).load(Relaxed);
-        let offset = self.word(DATA_OFFSET).load(Relaxed) as usize;
-        let size = self.word(DATA_SIZE).load(Relaxed) as usize;
-        let data = if size == 0 { self.map_len - PAGE } else { size };
-        let start = if offset == 0 { PAGE } else { offset };
-        // SAFETY: `start + data` lies inside the mapping.
-        let ring = unsafe { std::slice::from_raw_parts(self.base.cast::<u8>().add(start), data) };
-        let mut scratch = Vec::new();
+        let Some(ring) = self.data_area() else {
+            return;
+        };
+
+        // The ring holds at most `ring.len` unread bytes; a larger gap means corrupt
+        // metadata or `head < tail` and would otherwise loop up to `u64::MAX / 8` times.
+        if head.wrapping_sub(tail) > ring.len as u64 {
+            return;
+        }
+        let mut header = [0u8; 8];
+        let mut body = Vec::new();
 
         while head.wrapping_sub(tail) >= 8 {
-            let at = tail as usize % data;
-            let header = copy(ring, at, 8, &mut scratch);
-            let kind = u32::from_ne_bytes(header[0..4].try_into().unwrap());
-            let length = usize::from(u16::from_ne_bytes(header[6..8].try_into().unwrap()));
+            let at = (tail % ring.len as u64) as usize;
+            ring.copy(at, &mut header);
+            let kind = u32::from_ne_bytes([header[0], header[1], header[2], header[3]]);
+            let length = usize::from(u16::from_ne_bytes([header[6], header[7]]));
 
-            if length < 8 || head.wrapping_sub(tail) < length as u64 {
+            // A record longer than the ring or the published bytes is corrupt or unfinished.
+            if length < 8 || length > ring.len || head.wrapping_sub(tail) < length as u64 {
                 break;
             }
 
-            let mut whole = Vec::new();
-            let body = copy(ring, at, length, &mut whole);
+            body.resize(length, 0);
+            ring.copy(at, &mut body);
 
             match kind {
                 RECORD_SAMPLE => {
@@ -105,10 +129,36 @@ impl Ring {
                 _ => {}
             }
 
-            tail += length as u64;
+            tail = tail.wrapping_add(length as u64);
         }
 
         self.word(TAIL).store(tail, Release);
+    }
+}
+
+/// The ring's data area. The kernel keeps writing the bytes past `head`, so no Rust
+/// reference ever covers the area: [`RingArea::copy`] copies only published records.
+struct RingArea {
+    base: *const u8,
+    len: usize,
+}
+
+impl RingArea {
+    /// Copy `out.len()` (at most `len`) bytes starting at `at < len`, wrapping at the end.
+    fn copy(&self, at: usize, out: &mut [u8]) {
+        assert!(
+            at < self.len && out.len() <= self.len,
+            "ring copy out of bounds"
+        );
+        let first = out.len().min(self.len - at);
+
+        // SAFETY: both source spans lie inside the data area (asserted above) and the
+        // kernel published them (`tail..head`), so it does not write them concurrently;
+        // `out` is a distinct Rust buffer.
+        unsafe {
+            ptr::copy_nonoverlapping(self.base.add(at), out.as_mut_ptr(), first);
+            ptr::copy_nonoverlapping(self.base, out.as_mut_ptr().add(first), out.len() - first);
+        }
     }
 }
 
@@ -307,17 +357,6 @@ impl PerfSampler {
         for ring in &self.rings {
             ring.drain(out, &mut self.lost);
         }
-    }
-}
-
-fn copy<'a>(ring: &'a [u8], at: usize, length: usize, scratch: &'a mut Vec<u8>) -> &'a [u8] {
-    if at + length <= ring.len() {
-        &ring[at..at + length]
-    } else {
-        scratch.clear();
-        scratch.extend_from_slice(&ring[at..]);
-        scratch.extend_from_slice(&ring[..length - (ring.len() - at)]);
-        scratch
     }
 }
 

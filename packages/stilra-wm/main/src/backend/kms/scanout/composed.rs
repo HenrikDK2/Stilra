@@ -176,6 +176,7 @@ impl Scanout {
 
         self.keys[key_index(plane.slot)] = Some(Key {
             plane: plane.id,
+            surface: None,
             format: targets.format(index),
             source: targets.size,
             destination: targets.size,

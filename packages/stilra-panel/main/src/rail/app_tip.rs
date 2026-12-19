@@ -151,11 +151,15 @@ impl Screen {
         };
 
         let Some(rail) = &self.rail else { return };
+        let Some(widget) = rail.widgets.get(index) else {
+            self.tip_hover = None;
+            return;
+        };
 
         if let Some((name, description)) = self
             .tray_tip(index)
             .map(|(name, description)| (name.into(), description.into()))
-            .or_else(|| indicator_tip(rail.widgets[index].kind, content))
+            .or_else(|| indicator_tip(widget.kind, content))
             && (!name.trim().is_empty() || !description.trim().is_empty())
         {
             self.tip = Some(Tip { name, description });
@@ -167,7 +171,7 @@ impl Screen {
             return;
         };
 
-        let running = matches!(rail.widgets[index].kind, Kind::Dock(windows) if windows.count > 0);
+        let running = matches!(widget.kind, Kind::Dock(windows) if windows.count > 0);
 
         if previews && running {
             let windows = desktop.app_windows(&app.ids);
@@ -239,19 +243,25 @@ impl State {
 
     /// Starts or cancels the tooltip timer after hover changes.
     pub fn arm_tooltip(&mut self, timer: &Timeout) -> io::Result<()> {
-        for (_, screen) in self.screens.iter_mut() {
-            if !std::mem::take(&mut screen.tip_arm) {
-                continue;
-            }
+        let mut changed = false;
 
-            if screen.tip_hover.is_some() {
-                timer.reset(DELAY / stilra_os::time::scale())?;
-            } else {
-                timer.cancel()?;
-            }
+        for (_, screen) in self.screens.iter_mut() {
+            changed |= std::mem::take(&mut screen.tip_arm);
         }
 
-        Ok(())
+        if !changed {
+            return Ok(());
+        }
+
+        if self
+            .screens
+            .iter()
+            .any(|(_, screen)| screen.tip_hover.is_some())
+        {
+            timer.reset(DELAY / stilra_os::time::scale())
+        } else {
+            timer.cancel()
+        }
     }
 
     /// The tooltip delay passed.

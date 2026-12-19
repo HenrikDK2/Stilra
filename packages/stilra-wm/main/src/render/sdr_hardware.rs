@@ -166,6 +166,19 @@ pub(crate) fn defer(state: &mut State, pending: Pending) {
     state.render.sdr_hardware.pending.get_or_insert(pending);
 }
 
+/// Rolls back an `applied` update whose atomic commit failed, restoring the prior
+/// hardware-LUT active flag and shader stage before re-queueing `pending`.
+pub(crate) fn rollback(state: &mut State, prev_active: bool, pending: Pending) {
+    state.render.sdr_hardware.active = prev_active;
+    if !prev_active {
+        unpark(state);
+    } else if let Some(stage) = state.render.sdr_output.take() {
+        state.render.sdr_hardware.parked = Some(stage);
+    }
+    defer(state, pending);
+    state.dirty.add(state.bounds());
+}
+
 /// The simulated display (`--kms-fake clock`) with `WM_TEST_KMS_GAMMA_LUT=SIZE`: a CRTC
 /// with SIZE-entry tables and a CTM that accepts every TEST_ONLY.
 pub(crate) fn simulate(state: &mut State, size: Option<u32>) {

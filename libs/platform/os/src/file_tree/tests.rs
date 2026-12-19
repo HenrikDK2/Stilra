@@ -89,6 +89,51 @@ fn mount_points_inside_a_tree_are_found_but_its_own_root_and_siblings_are_not() 
 }
 
 #[test]
+fn refuse_mounts_fails_closed_on_unreadable_or_empty_mountinfo() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".refuse-mounts-").unwrap();
+    let tree = area.path().join("tree");
+    fs::create_dir(&tree).unwrap();
+    let canonical = fs::canonicalize(&tree).unwrap();
+
+    let read_err = remove::refuse_mounts_in(
+        &tree,
+        Err(io::Error::new(io::ErrorKind::PermissionDenied, "denied")),
+    );
+    assert!(read_err.is_err());
+
+    let empty_err = remove::refuse_mounts_in(&tree, Ok(Vec::new()));
+    assert!(empty_err.is_err());
+
+    let malformed_err =
+        remove::refuse_mounts_in(&tree, Ok(b"not valid mountinfo\ngarbage\n".to_vec()));
+    assert!(malformed_err.is_err());
+
+    let bind = format!(
+        "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+         22 21 8:1 /other {}/mnt rw - ext4 /dev/sda1 rw\n",
+        canonical.display()
+    );
+    let inside_err = remove::refuse_mounts_in(&tree, Ok(bind.as_bytes().to_vec()));
+    assert!(inside_err.is_err());
+
+    // Relative path to the same directory must canonicalize and still reject inner mounts.
+    let cwd = std::env::current_dir().unwrap();
+    let mut relative = PathBuf::new();
+    for component in cwd.components() {
+        if matches!(component, std::path::Component::Normal(_)) {
+            relative.push("..");
+        }
+    }
+    relative.push(canonical.strip_prefix("/").unwrap());
+    assert!(!relative.is_absolute());
+    assert!(remove::refuse_mounts_in(&relative, Ok(bind.into_bytes())).is_err());
+
+    let clean = b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n".to_vec();
+    assert!(remove::refuse_mounts_in(&tree, Ok(clean.clone())).is_ok());
+    assert!(remove::refuse_mounts_in(&relative, Ok(clean)).is_ok());
+}
+
+#[test]
 fn removal_deletes_a_plain_tree_and_never_follows_links() {
     let area = Stage::with_prefix(&std::env::temp_dir(), ".remove-test-").unwrap();
     let outside = area.path().join("outside");
@@ -179,4 +224,56 @@ fn copy_keeps_user_attributes_and_acls_where_supported() {
     if has_acl {
         assert_eq!(stilra_sys_net::xattr::get(&copied, access).unwrap(), blob);
     }
+}
+
+#[test]
+fn make_directories_writable_never_chmods_symlink_target() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".chmod-link-").unwrap();
+    let outside = area.path().join("outside");
+    let tree = area.path().join("tree");
+    fs::create_dir(&outside).unwrap();
+    fs::create_dir(&tree).unwrap();
+    fs::set_permissions(&outside, fs::Permissions::from_mode(0o500)).unwrap();
+    symlink(&outside, tree.join("escape")).unwrap();
+
+    make_directories_writable(&tree);
+
+    let mode = outside.symlink_metadata().unwrap().mode() & 0o777;
+    fs::set_permissions(&outside, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        mode, 0o500,
+        "symlink target directory permissions must never be modified"
+    );
+}
+
+#[test]
+fn stage_cleanup_removes_unreadable_nested_directory() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".stage-unreadable-").unwrap();
+    let stage = Stage::with_prefix(area.path(), ".inner-").unwrap();
+    let locked = stage.path().join("locked");
+    fs::create_dir(&locked).unwrap();
+    fs::write(locked.join("payload"), b"data").unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let stage_path = stage.path().to_path_buf();
+
+    stage.cleanup().unwrap();
+    assert!(!entry_exists(&stage_path).unwrap());
+}
+
+#[test]
+fn make_directories_writable_never_crosses_device_boundary() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".chmod-dev-").unwrap();
+    let mounted = area.path().join("mounted");
+    fs::create_dir(&mounted).unwrap();
+    fs::set_permissions(&mounted, fs::Permissions::from_mode(0o500)).unwrap();
+    let other_dev = mounted.symlink_metadata().unwrap().dev().wrapping_add(1);
+
+    make_directories_writable_on_device(&mounted, other_dev);
+
+    let mode = mounted.symlink_metadata().unwrap().mode() & 0o777;
+    fs::set_permissions(&mounted, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        mode, 0o500,
+        "directory on a different device must never be chmodded"
+    );
 }

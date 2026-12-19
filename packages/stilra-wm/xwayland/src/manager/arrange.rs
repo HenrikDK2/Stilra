@@ -12,6 +12,12 @@ impl Manager {
 
         self.selection
             .expire(&mut self.conn, poll, stilra_sys::time::monotonic_ns())?;
+        self.selection.prune_disallowed(
+            &mut self.conn,
+            poll,
+            host.x_clipboard_allowed(),
+            host.locked(),
+        )?;
         self.selection.writes(host, poll);
 
         if host.take_native_changed() {

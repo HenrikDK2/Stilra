@@ -70,10 +70,15 @@ impl<P: Default + Dispatch<WlRegistry, ()> + 'static> Peer<P> {
 
     /// Flushes requests, reads and dispatches every available event, flushes the replies.
     pub fn dispatch(&mut self) {
-        self.connection.flush().unwrap();
-        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+        self.try_dispatch()
             .unwrap_or_else(|error| panic!("test client dispatch failed: {error}"));
-        self.connection.flush().unwrap();
+    }
+
+    pub fn try_dispatch(&mut self) -> Result<(), String> {
+        self.connection.flush().map_err(|e| e.to_string())?;
+        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+            .map_err(|e| e.to_string())?;
+        self.connection.flush().map_err(|e| e.to_string())
     }
 
     /// Shuts the transport down even while a duplicate descriptor keeps it open.

@@ -52,11 +52,14 @@ impl<T: Send + 'static, R: Send + 'static> Jobs<T, R> {
             let _ = self.sender.send((then, fallback()));
             return self.wake.signal(1);
         }
-        let (sender, wake, running) = (
-            self.sender.clone(),
-            self.wake.try_clone()?,
-            self.running.clone(),
-        );
+        let wake = match self.wake.try_clone() {
+            Ok(wake) => wake,
+            Err(error) => {
+                self.running.fetch_sub(1, Ordering::AcqRel);
+                return Err(error);
+            }
+        };
+        let (sender, running) = (self.sender.clone(), self.running.clone());
         // The thread owns `then` only once it started; a failed start hands it back.
         let (handoff, start) = mpsc::sync_channel::<T>(1);
         let spawned = thread::Builder::new()

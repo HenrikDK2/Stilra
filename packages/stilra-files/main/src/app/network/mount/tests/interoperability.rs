@@ -38,25 +38,28 @@ fn subdirectory_mount_and_lookup_keep_the_requested_remote_path() {
         Some(b"/Allowed/Deep Folder".to_vec())
     );
     let location = fixture.service.active.as_ref().unwrap().location.clone();
+    let mount_path = test_gvfs_root().join("shared");
     fixture
         .daemon
         .bus
-        .send(lookup.reply(vec![record(&location, "/run/user/1000/gvfs/shared")]))
+        .send(lookup.reply(vec![record(&location, mount_path.to_str().unwrap())]))
         .unwrap();
     let reply = fixture.client.reply(lookup.serial);
+    let expected = mount_path.join("Allowed/Deep Folder");
     assert!(matches!(
         fixture.dispatch(&reply),
-        Some(Event::Ready { path: Some(path), .. })
-            if path == Path::new("/run/user/1000/gvfs/shared/Allowed/Deep Folder")
+        Some(Event::Ready { path: Some(path), .. }) if path == expected
     ));
 }
 
 #[test]
 fn legacy_fuse_root_is_accepted_without_filesystem_access() {
     let location = Location::parse("smb://nas/shared/docs").unwrap();
+    let runtime = Some(Path::new("/run/user/1000"));
+    let home = Some(Path::new("/home/example"));
     let root = "/home/example/.gvfs/smb-share:server=nas,share=shared";
     assert_eq!(
-        protocol::mounted(&[record(&location, root)], &location).unwrap(),
+        protocol::mounted_in(&[record(&location, root)], &location, runtime, home).unwrap(),
         Some(PathBuf::from(root).join("docs"))
     );
     for invalid in [
@@ -64,8 +67,12 @@ fn legacy_fuse_root_is_accepted_without_filesystem_access() {
         "/home/example/.gvfs/./shared",
         "/home/example/.gvfs/../shared",
         "/home/example/.gvfs/shared/nested",
+        "/tmp/gvfs/shared",
+        "/home/other/.gvfs/shared",
     ] {
-        assert!(protocol::mounted(&[record(&location, invalid)], &location).is_err());
+        assert!(
+            protocol::mounted_in(&[record(&location, invalid)], &location, runtime, home).is_err()
+        );
     }
 }
 

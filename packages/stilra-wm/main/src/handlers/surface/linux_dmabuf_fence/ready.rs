@@ -36,7 +36,8 @@ impl State {
                         Ok(false) => {}
                         Err(_) => {
                             surface.obj.post_error(0u32, "invalid dma-buf fence");
-                            return;
+                            surface.dma.queue.clear();
+                            break;
                         }
                     }
                 }
@@ -292,3 +293,6 @@ impl State {
 #[cfg(feature = "unit-tests")]
 #[path = "tree_tests.rs"]
 mod tests;
+#[cfg(feature = "unit-tests")]
+#[path = "udmabuf_tests.rs"]
+mod udmabuf_tests;

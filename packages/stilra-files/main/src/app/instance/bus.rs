@@ -1,4 +1,10 @@
-use std::{cell::RefCell, collections::VecDeque, io, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    io,
+    rc::Rc,
+    sync::Arc,
+};
 
 use stilra_dbus::{
     Interface, Message, MethodError, ObjectServer, SessionInstance, SessionLaunch, Type, Value,
@@ -14,6 +20,13 @@ const STANDALONE_NAME: &str = "org.stilra.Files";
 const PATH: &str = "/org/freedesktop/FileManager1";
 const SHOW_FOLDERS: &str = "ShowFolders";
 
+/// Maximum concurrent file manager windows owned by one instance.
+pub(super) const MAX_OPEN_WINDOWS: usize = 32;
+/// Maximum queued window-open requests waiting to be serviced.
+pub(super) const MAX_PENDING_REQUESTS: usize = 32;
+/// Maximum URIs accepted in a single FileManager1 D-Bus method call.
+pub(super) const MAX_URIS_PER_CALL: usize = 64;
+
 pub(super) enum Startup {
     ExistingInstance,
     Local(Option<Service>),
@@ -24,7 +37,11 @@ pub(super) struct Service {
     requests: Rc<RefCell<VecDeque<WindowRequest>>>,
 }
 
-pub(super) fn start(poll: &Arc<Poll>, first: Option<&WindowRequest>) -> io::Result<Startup> {
+pub(super) fn start(
+    poll: &Arc<Poll>,
+    first: Option<&WindowRequest>,
+    open_windows: Rc<Cell<usize>>,
+) -> io::Result<Startup> {
     let name = if stilra_log::in_session() {
         NAME
     } else {
@@ -37,7 +54,7 @@ pub(super) fn start(poll: &Arc<Poll>, first: Option<&WindowRequest>) -> io::Resu
         BUS,
         STARTUP_DEADLINE,
         name,
-        || request_server(&requests),
+        || request_server(&requests, &open_windows),
         first.map(|request| move || folder_call(name, request)),
     )?;
 
@@ -72,7 +89,10 @@ impl Service {
     }
 }
 
-fn request_server(requests: &Rc<RefCell<VecDeque<WindowRequest>>>) -> io::Result<ObjectServer> {
+fn request_server(
+    requests: &Rc<RefCell<VecDeque<WindowRequest>>>,
+    open_windows: &Rc<Cell<usize>>,
+) -> io::Result<ObjectServer> {
     let mut interface = Interface::default();
 
     for (method, action) in [
@@ -81,20 +101,9 @@ fn request_server(requests: &Rc<RefCell<VecDeque<WindowRequest>>>) -> io::Result
         ("ShowItemProperties", Action::Properties),
     ] {
         let requests = requests.clone();
+        let open_windows = open_windows.clone();
         interface.method(method, "ass", "", move |call| {
-            let [Value::Array(Type::Basic(_), values), Value::String(_)] = call.body.as_slice()
-            else {
-                return Err(invalid_uri());
-            };
-            let paths = values
-                .iter()
-                .map(|value| match value {
-                    Value::String(uri) => file_uri::decode(uri).ok_or_else(invalid_uri),
-                    _ => Err(invalid_uri()),
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            requests.borrow_mut().extend(action.windows(paths));
-            Ok(vec![])
+            enqueue_request(action, &call.body, &requests, open_windows.get())
         })?;
     }
 
@@ -104,9 +113,130 @@ fn request_server(requests: &Rc<RefCell<VecDeque<WindowRequest>>>) -> io::Result
     Ok(objects)
 }
 
+fn enqueue_request(
+    action: Action,
+    body: &[Value],
+    requests: &RefCell<VecDeque<WindowRequest>>,
+    open_windows: usize,
+) -> Result<Vec<Value>, MethodError> {
+    let [Value::Array(Type::Basic(_), values), Value::String(_)] = body else {
+        return Err(invalid_uri());
+    };
+    if values.len() > MAX_URIS_PER_CALL {
+        return Err(too_many_requests());
+    }
+
+    let paths = values
+        .iter()
+        .map(|value| match value {
+            Value::String(uri) => file_uri::decode(uri).ok_or_else(invalid_uri),
+            _ => Err(invalid_uri()),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let new_windows = action.windows(paths);
+    let mut queue = requests.borrow_mut();
+    let pending = queue.len();
+
+    if pending.saturating_add(new_windows.len()) > MAX_PENDING_REQUESTS
+        || open_windows
+            .saturating_add(pending)
+            .saturating_add(new_windows.len())
+            > MAX_OPEN_WINDOWS
+    {
+        return Err(too_many_requests());
+    }
+
+    queue.extend(new_windows);
+    Ok(vec![])
+}
+
 fn invalid_uri() -> MethodError {
     MethodError {
         name: "org.freedesktop.DBus.Error.InvalidArgs".into(),
         message: "Expected local file URIs".into(),
+    }
+}
+
+fn too_many_requests() -> MethodError {
+    MethodError {
+        name: "org.freedesktop.DBus.Error.LimitsExceeded".into(),
+        message: "Too many open or pending file manager windows".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn call_body(uris: impl IntoIterator<Item = String>) -> Vec<Value> {
+        vec![
+            Value::Array(
+                Value::String(String::new()).ty(),
+                uris.into_iter().map(Value::String).collect(),
+            ),
+            Value::String(String::new()),
+        ]
+    }
+
+    #[test]
+    fn rejects_invalid_and_oversized_uri_lists_without_mutating_queue() {
+        let queue = RefCell::new(VecDeque::new());
+
+        let err = enqueue_request(
+            Action::Folders,
+            &call_body(["http://example.com".into()]),
+            &queue,
+            0,
+        )
+        .unwrap_err();
+        assert_eq!(err.name, "org.freedesktop.DBus.Error.InvalidArgs");
+        assert!(queue.borrow().is_empty());
+
+        let over_uris = (0..=MAX_URIS_PER_CALL).map(|i| format!("file:///tmp/dir-{i}"));
+        let err = enqueue_request(Action::Folders, &call_body(over_uris), &queue, 0).unwrap_err();
+        assert_eq!(err.name, "org.freedesktop.DBus.Error.LimitsExceeded");
+        assert!(queue.borrow().is_empty());
+    }
+
+    #[test]
+    fn enforces_pending_queue_and_open_window_caps() {
+        let queue = RefCell::new(VecDeque::new());
+        let cap = MAX_PENDING_REQUESTS.min(MAX_OPEN_WINDOWS);
+
+        for i in 0..cap {
+            assert!(
+                enqueue_request(
+                    Action::Folders,
+                    &call_body([format!("file:///tmp/dir-{i}")]),
+                    &queue,
+                    0,
+                )
+                .is_ok()
+            );
+        }
+        assert_eq!(queue.borrow().len(), cap);
+
+        // Cap + 1 is rejected without altering existing queued requests.
+        let err = enqueue_request(
+            Action::Folders,
+            &call_body(["file:///tmp/overflow".into()]),
+            &queue,
+            0,
+        )
+        .unwrap_err();
+        assert_eq!(err.name, "org.freedesktop.DBus.Error.LimitsExceeded");
+        assert_eq!(queue.borrow().len(), cap);
+
+        // Existing open windows count against MAX_OPEN_WINDOWS.
+        queue.borrow_mut().clear();
+        let err = enqueue_request(
+            Action::Folders,
+            &call_body(["file:///tmp/extra".into()]),
+            &queue,
+            MAX_OPEN_WINDOWS,
+        )
+        .unwrap_err();
+        assert_eq!(err.name, "org.freedesktop.DBus.Error.LimitsExceeded");
+        assert!(queue.borrow().is_empty());
     }
 }

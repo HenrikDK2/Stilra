@@ -19,7 +19,7 @@ use wm_core::layout::Rect;
 const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
 /// The protocol object a frame is delivered through.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum FrameObject {
     Ext(ExtImageCopyCaptureFrameV1),
     Wlr(ZwlrScreencopyFrameV1),

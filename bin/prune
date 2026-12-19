@@ -1,0 +1,120 @@
+#!/bin/sh
+# prune [--yes] [--hours N]: free disk held by idle worktrees. Dry run unless --yes.
+# Run it in any worktree of the repository.
+usage() {
+    cat <<'TEXT'
+prune [--yes] [--hours N]: free disk held by idle worktrees under .worktrees/.
+Default is a dry run. A worktree is idle when no file in it changed in N hours (default 12).
+  merged into dev/main, no local files, idle   git worktree remove (never --force; the branch stays)
+  any other idle worktree                      delete target/debug and target/tmp
+.worktrees/page and .worktrees/handoffs are never touched.
+TEXT
+}
+
+yes=0
+hours=12
+while [ $# -gt 0 ]; do
+    case $1 in
+        --yes) yes=1 ;;
+        --hours)
+            [ $# -ge 2 ] || { echo "prune: --hours needs a number" >&2; exit 2; }
+            shift
+            hours=$1
+            ;;
+        -h | --help) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+    shift
+done
+case $hours in
+    # At most six digits, so hours * 60 cannot overflow.
+    [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9] | [1-9][0-9][0-9][0-9][0-9] | [1-9][0-9][0-9][0-9][0-9][0-9]) ;;
+    *) hours= ;;
+esac
+[ -n "$hours" ] || { echo "prune: --hours needs a whole number of at least 1 and at most 999999, without leading zeros" >&2; exit 2; }
+
+common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+main=${common%/.git}
+trees=$main/.worktrees
+if git -C "$main" rev-parse --verify --quiet origin/dev >/dev/null 2>&1; then
+    base_ref="origin/dev"
+elif git -C "$main" rev-parse --verify --quiet dev >/dev/null 2>&1; then
+    base_ref="dev"
+else
+    base_ref="main"
+fi
+merged=$(git -C "$main" branch --merged "$base_ref" --format='%(refname:short)') || exit 1
+kb_total=0
+status=0
+
+# Whether any file outside .git changed within the idle window.
+# A find that fails stops prune: not knowing is never idle.
+active() {
+    recent=$(find "$1" -name .git -prune -o -type f -mmin "-$((hours * 60))" -print -quit) || {
+        echo "prune: cannot search $1; stopping" >&2
+        exit 1
+    }
+    [ -n "$recent" ]
+}
+
+# Whether the worktree holds anything git would lose, apart from its build output.
+# Ignored and untracked files count; the user's showUntrackedFiles setting must not hide them.
+# Returns 0 for local files, 1 for none, 2 when git status fails.
+local_files() {
+    listing=$(git -C "$1" status --porcelain --ignored --untracked-files=all 2>&1) || return 2
+    printf '%s\n' "$listing" | cut -c4- | grep -qv '^target/\|^\.target/\|^$'
+}
+
+kb() { du -sk "$1" 2>/dev/null | cut -f1; }
+
+git -C "$main" worktree list --porcelain | while read -r key value; do
+    case $key in
+        worktree) path=$value; branch= ;;
+        branch) branch=${value#refs/heads/} ;;
+        '') [ -n "$path" ] && printf '%s\t%s\n' "$path" "$branch"; path= ;;
+    esac
+done >"${TMPDIR:-/tmp}/prune.$$"
+trap 'rm -f "${TMPDIR:-/tmp}/prune.$$" "${TMPDIR:-/tmp}/prune.kb.$$"' EXIT
+: >"${TMPDIR:-/tmp}/prune.kb.$$"
+
+while IFS="$(printf '\t')" read -r path branch; do
+    case $path in "$trees"/*) ;; *) continue ;; esac
+    name=${path#"$trees"/}
+    case $name in page | handoffs | */*) continue ;; esac
+    [ -d "$path" ] || continue
+    if active "$path"; then
+        echo "keep   $name: changed within $hours h"
+        continue
+    fi
+    size=$(kb "$path")
+    local_files "$path"
+    found=$?
+    if [ "$found" = 2 ]; then
+        echo "skip   $name: git status failed"
+        status=1
+        continue
+    fi
+    if [ -n "$branch" ] && printf '%s\n' "$merged" | grep -qx -- "$branch" && [ "$found" = 1 ]; then
+        echo "remove $name: merged, clean, $((size / 1024)) MB"
+        if [ "$yes" = 1 ]; then
+            git -C "$main" worktree remove "$path" || { status=1; continue; }
+        fi
+        echo "$size" >>"${TMPDIR:-/tmp}/prune.kb.$$"
+        continue
+    fi
+    freed=0
+    for dir in target/debug target/tmp .target/debug .target/tmp; do
+        [ -d "$path/$dir" ] || continue
+        part=$(kb "$path/$dir")
+        freed=$((freed + part))
+        if [ "$yes" = 1 ]; then rm -rf "${path:?}/$dir" || status=1; fi
+    done
+    if [ "$freed" -gt 0 ]; then
+        echo "trim   $name: target/debug and target/tmp, $((freed / 1024)) MB"
+        echo "$freed" >>"${TMPDIR:-/tmp}/prune.kb.$$"
+    fi
+done <"${TMPDIR:-/tmp}/prune.$$"
+
+total=$(awk '{ s += $1 } END { printf "%.2f", s / 1048576 }' "${TMPDIR:-/tmp}/prune.kb.$$")
+if [ "$yes" = 1 ]; then echo "freed $total GB"; else echo "would free $total GB (run with --yes)"; fi
+exit $status

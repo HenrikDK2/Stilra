@@ -1,5 +1,9 @@
 //! KMS session glue: builds the plane request each frame and merges it into the commit.
-use super::{CardDevice, CursorImage};
+#[cfg(feature = "unit-tests")]
+#[path = "session_tests.rs"]
+mod tests;
+
+use super::{CardDevice, CursorImage, request::Assignment};
 use crate::{
     backend::kms::{Session, plan::Result},
     state::State,
@@ -8,17 +12,46 @@ use crate::{
 use stilra_sys_display::drm;
 
 /// Adds the plane request to `out`, after the primary framebuffer was set, so a client
-/// framebuffer replaces the composed one.
+/// framebuffer replaces the composed one. Skipped on modeset frames, which commit the
+/// initial request and composed buffer directly.
 pub(in crate::backend::kms) fn apply(
     device: Option<&CardDevice>,
     state: &State,
+    modeset: bool,
     out: &mut drm::AtomicRequest,
 ) -> Result<()> {
-    if let (Some(scanout), Some(device)) = (&state.scanout, device) {
-        device.apply(scanout.request(), out)?;
+    apply_with(state, modeset, |request| {
+        if let Some(device) = device {
+            device.apply(request, out)?;
+        }
+        Ok(())
+    })
+}
+
+fn apply_with(
+    state: &State,
+    modeset: bool,
+    apply: impl FnOnce(&[Assignment]) -> Result<()>,
+) -> Result<()> {
+    if modeset {
+        return Ok(());
+    }
+
+    if let Some(scanout) = &state.scanout {
+        apply(scanout.request())?;
     }
 
     Ok(())
+}
+
+fn reset_for_modeset(state: &mut State, scanned_out: &mut bool) {
+    if let Some(scanout) = &mut state.scanout {
+        scanout.clear_request();
+    }
+    if let Some(planner) = &mut state.planes {
+        planner.clear_all_surface_rejections();
+    }
+    *scanned_out = false;
 }
 
 impl Session<'_> {
@@ -30,8 +63,10 @@ impl Session<'_> {
         software_cursor: bool,
     ) -> Result<bool> {
         // A plane-only request cannot be validated on an inactive CRTC.
-        // Use the initial modeset request and its composed buffer first.
+        // Use the initial modeset request and its composed buffer first, and
+        // drop any previous frame's plane request and closed fence references.
         if self.modeset {
+            reset_for_modeset(state, &mut self.scanned_out);
             return Ok(false);
         }
 
@@ -54,16 +89,25 @@ impl Session<'_> {
                 .kms_cursor_rect((plane.images.size().0 as i32, plane.images.size().1 as i32)),
         });
 
-        let (client, gpu) = state.kms_compose(device, cursor, software_cursor);
+        let (client, gpu) =
+            state.kms_compose(device, cursor, software_cursor, self.clips.scratch());
 
         if client {
+            // Record direct-scanout damage clips before clearing dirty.
+            self.clips.record(
+                super::super::damage_clips::ClipSource::Direct,
+                state.dirty.iter(),
+            );
             // The composed buffers are hidden; leaving scanout repaints them in full.
             state.dirty.clear();
 
             for buffer in &mut self.buffers {
                 buffer.damage.clear();
             }
-        } else if self.scanned_out && !gpu {
+        } else if gpu {
+            self.clips
+                .commit_scratch(super::super::damage_clips::ClipSource::Gpu);
+        } else if self.scanned_out {
             state.dirty.add(state.bounds());
 
             for buffer in &mut self.buffers {

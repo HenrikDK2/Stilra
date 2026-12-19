@@ -21,6 +21,10 @@ impl Raster {
 
 /// Reads and scales the icon at `path` to `side` pixels; `None` when unreadable.
 pub fn load(path: &Path, side: u32) -> Option<Raster> {
+    if side == 0 {
+        return None;
+    }
+
     let bytes = stilra_sys::fs::read_regular_limited(path, MAX_FILE).ok()?;
 
     decode(&bytes, side)
@@ -35,6 +39,10 @@ fn decode_image(bytes: &[u8]) -> Result<stilra_image::Image, stilra_image::Error
 }
 
 pub(super) fn decode(bytes: &[u8], side: u32) -> Option<Raster> {
+    if side == 0 {
+        return None;
+    }
+
     if let Ok(image) = decode_image(bytes) {
         return Some(scale_image(&image, side));
     }
@@ -50,6 +58,14 @@ pub(super) fn decode(bytes: &[u8], side: u32) -> Option<Raster> {
 /// Fits a straight-alpha image into a `side` square, keeping its aspect ratio.
 pub(super) fn scale_image(image: &stilra_image::Image, side: u32) -> Raster {
     let side_pixels = side as usize;
+
+    if side_pixels == 0 || image.width == 0 || image.height == 0 {
+        return Raster {
+            side,
+            pixels: vec![0; side_pixels.saturating_mul(side_pixels)],
+        };
+    }
+
     let mut image = std::borrow::Cow::Borrowed(image);
 
     // Bilinear sampling alone aliases when shrinking by more than 2x.
@@ -146,5 +162,18 @@ mod tests {
             Some("image exceeds pixel limit")
         );
         assert!(super::decode(&huge_webp(), 32).is_none());
+    }
+
+    #[test]
+    fn zero_side_returns_immediately_without_looping() {
+        assert!(super::decode(b"<svg/>", 0).is_none());
+        let image = stilra_image::Image {
+            width: 4,
+            height: 4,
+            pixels: vec![0xffff_ffff; 16],
+        };
+        let raster = super::scale_image(&image, 0);
+        assert_eq!(raster.side, 0);
+        assert!(raster.pixels.is_empty());
     }
 }

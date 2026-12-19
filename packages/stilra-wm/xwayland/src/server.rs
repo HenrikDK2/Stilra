@@ -1,13 +1,13 @@
 //! The compositor retains both display listeners across Xwayland generations.
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, DirBuilder, File, OpenOptions},
     io::{self, Read, Write},
     os::{
         fd::AsFd,
         linux::net::SocketAddrExt,
         unix::{
             ffi::OsStrExt,
-            fs::OpenOptionsExt,
+            fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
             net::{SocketAddr, UnixListener, UnixStream},
         },
     },
@@ -17,7 +17,9 @@ use std::{
 
 use stilra_sys::{
     event::{Poll, Signals},
+    fs::open_directory,
     inherit::descriptor,
+    peercred::effective_uid,
 };
 
 use wayland_server::DisplayHandle;
@@ -56,10 +58,45 @@ impl Drop for Running {
     }
 }
 
+/// Returns true only when `uid` is root or the current effective UID, and
+/// group/world write permissions are absent unless protected by the sticky bit.
+fn safe_socket_dir_meta(uid: u32, mode: u32, euid: u32) -> bool {
+    let owner_ok = uid == 0 || uid == euid;
+    let perm = mode & 0o7777;
+    let writable_by_others = perm & 0o022 != 0;
+    let sticky = perm & 0o1000 != 0;
+    owner_ok && (!writable_by_others || sticky)
+}
+
+/// Opens `path` with `O_DIRECTORY | O_NOFOLLOW` and validates ownership and mode via `fstat`.
+fn verify_socket_dir(path: &Path) -> io::Result<File> {
+    let dir = open_directory(path)?;
+    let meta = dir.metadata()?;
+    if !meta.is_dir() || !safe_socket_dir_meta(meta.uid(), meta.mode(), effective_uid()) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("unsafe X11 socket directory: {}", path.display()),
+        ));
+    }
+    Ok(dir)
+}
+
+/// Verifies `dir` and creates/verifies `dir/.X11-unix` without following symlinks.
+fn open_verified_socket_dir(dir: &Path) -> io::Result<(File, File, PathBuf)> {
+    let parent_fd = verify_socket_dir(dir)?;
+    let sockets = dir.join(".X11-unix");
+    match DirBuilder::new().mode(0o700).create(&sockets) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
+    }
+    let sockets_fd = verify_socket_dir(&sockets)?;
+    Ok((parent_fd, sockets_fd, sockets))
+}
+
 impl Server {
     pub fn reserve(dir: &Path, runtime: &Path, headless: bool) -> io::Result<Self> {
-        let sockets = dir.join(".X11-unix");
-        fs::create_dir_all(&sockets)?;
+        let (_parent_fd, _sockets_fd, sockets) = open_verified_socket_dir(dir)?;
 
         // The flow runner shares one directory scan across its fresh sessions.
         // The hint can go stale, so still try every display under the normal locks.
@@ -227,7 +264,7 @@ impl Server {
         let result = if token == WIRE {
             m.dispatch(state, poll)
         } else if token >= TRANSFER {
-            m.transfer(token, poll)
+            m.transfer(token, state, poll)
         } else {
             Ok(())
         }
@@ -312,3 +349,6 @@ impl Server {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

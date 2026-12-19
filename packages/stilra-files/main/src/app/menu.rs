@@ -337,7 +337,7 @@ impl MenuData {
 /// Whether the menu offers Compress, and whether it is enabled. A lone archive is
 /// already compressed; with others selected it joins the new archive.
 fn compress_row(app: &App, kind: MenuKind, targeted: bool) -> Option<bool> {
-    let archive_alone = matches!(kind, MenuKind::Archive { .. }) && app.selected_paths().len() <= 1;
+    let archive_alone = matches!(kind, MenuKind::Archive { .. }) && app.selected_at_most_one();
 
     (targeted
         && !archive_alone

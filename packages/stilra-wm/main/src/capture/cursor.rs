@@ -229,6 +229,8 @@ pub(crate) struct CursorSession {
     source: super::Source,
     /// Last report; `None` until `enter`.
     sent: Option<Sent>,
+    /// Cached policy verdict keyed by `(policy_gen, denied, conn_allowed, has_portal)`.
+    cached_verdict: Option<((u64, bool, bool, bool), Verdict)>,
 }
 
 impl CursorSession {
@@ -238,6 +240,7 @@ impl CursorSession {
             object,
             source,
             sent: None,
+            cached_verdict: None,
         }
     }
 
@@ -289,11 +292,13 @@ impl State {
     /// Send cursor sessions the pointer position: `pointer` is the image on
     /// the output; toplevel sources get it relative to their window.
     pub(crate) fn report_cursors(&mut self, pointer: Option<&Placed>) {
-        for index in 0..self.capture.cursors.len() {
-            let cursor = &self.capture.cursors[index];
-            let allowed = self.cursor_allowed(&cursor.object);
+        let has_portal = self.ready_bind().is_some();
 
-            let placed = match cursor.source {
+        for index in 0..self.capture.cursors.len() {
+            let allowed = self.cursor_allowed(index, has_portal);
+            let source = self.capture.cursors[index].source;
+
+            let placed = match source {
                 _ if !allowed || self.session_lock.locked() => None,
                 super::Source::Output(id) => self
                     .outputs
@@ -312,14 +317,24 @@ impl State {
         }
     }
 
-    /// Whether the client of `object` may follow the pointer: allowed by
-    /// policy, or under `ask` while it holds a session the user let through.
-    fn cursor_allowed(&self, object: &CursorObject) -> bool {
-        let Some(client) = object.client() else {
+    /// Whether the client of cursor session `index` may follow the pointer:
+    /// allowed by policy, or under `ask` while it holds a session the user let through.
+    fn cursor_allowed(&mut self, index: usize, has_portal: bool) -> bool {
+        let Some(client) = self.capture.cursors[index].object.client() else {
             return false;
         };
 
-        match self.admit(&client) {
+        let key = self.policy.cursor_cache_key(&client, has_portal);
+        let verdict = match self.capture.cursors[index].cached_verdict {
+            Some((cached_key, verdict)) if cached_key == key => verdict,
+            _ => {
+                let verdict = self.admit_for(&client, super::policy::Grant::Cursor);
+                self.capture.cursors[index].cached_verdict = Some((key, verdict));
+                verdict
+            }
+        };
+
+        match verdict {
             Verdict::Allow => true,
             Verdict::Deny => false,
             Verdict::Ask => self.capture.sessions.iter().any(|session| {

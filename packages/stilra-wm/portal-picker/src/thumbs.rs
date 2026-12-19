@@ -20,6 +20,8 @@ use wayland_client::{Connection, Dispatch, QueueHandle};
 pub const MAX_WIDTH: u32 = 320;
 pub const MAX_HEIGHT: u32 = 200;
 const SLOTS: u32 = 2;
+/// Upper bound on one thumbnail memfd mapping (16x raw 320x200x4 = 256 KiB).
+const MAX_SLOT_BYTES: usize = 4 * 1024 * 1024;
 
 /// Thumbnail refresh interval: 3 frames per second.
 pub const INTERVAL_MS: u64 = 333;
@@ -34,6 +36,20 @@ struct Entry {
     /// Pool ready and no capture pending.
     idle: bool,
     next_slot: usize,
+}
+
+impl Entry {
+    fn destroy_pool(&mut self) {
+        if let Some(pool) = self.pool.take() {
+            pool.destroy();
+        }
+        self.slots.clear();
+    }
+
+    fn stop(mut self) {
+        self.destroy_pool();
+        self.session.stop(Reason::Client);
+    }
 }
 
 #[derive(Default)]
@@ -63,7 +79,7 @@ impl Thumbs {
             let entry = self.entries.remove(index);
 
             self.images.forget(&entry.subject);
-            entry.session.stop(Reason::Client);
+            entry.stop();
         }
 
         for subject in wanted {
@@ -122,7 +138,7 @@ impl Thumbs {
 
     pub fn stop_all(&mut self) {
         for entry in self.entries.drain(..) {
-            entry.session.stop(Reason::Client);
+            entry.stop();
         }
 
         self.images = Images::default();
@@ -164,6 +180,7 @@ impl Dispatch<WmShareSessionV1, Subject> for State {
                     return;
                 };
 
+                entry.destroy_pool();
                 let share_pool = session.buffer_pool(
                     serial,
                     SLOTS,
@@ -177,11 +194,10 @@ impl Dispatch<WmShareSessionV1, Subject> for State {
                 );
 
                 entry.pool = Some(share_pool);
-                entry.slots.clear();
             }
             wm_share_session_v1::Event::Stopped { .. } => {
                 entry.idle = false;
-                entry.pool = None;
+                entry.destroy_pool();
             }
             _ => {}
         }
@@ -191,7 +207,7 @@ impl Dispatch<WmShareSessionV1, Subject> for State {
 impl Dispatch<WmSharePoolV1, Subject> for State {
     fn event(
         state: &mut Self,
-        _: &WmSharePoolV1,
+        pool: &WmSharePoolV1,
         event: wm_share_pool_v1::Event,
         subject: &Subject,
         _: &Connection,
@@ -201,6 +217,9 @@ impl Dispatch<WmSharePoolV1, Subject> for State {
         let Some(entry) = thumbs.entry(subject) else {
             return;
         };
+        if entry.pool.as_ref() != Some(pool) {
+            return;
+        }
 
         match event {
             wm_share_pool_v1::Event::SlotMemfd {
@@ -210,13 +229,15 @@ impl Dispatch<WmSharePoolV1, Subject> for State {
                 stride,
                 size,
             } => {
-                let Ok(pixels) = SlotPixels::map(&fd, offset, stride, size) else {
+                if slot >= SLOTS || slot as usize != entry.slots.len() {
+                    return;
+                }
+
+                let Ok(pixels) = SlotPixels::map(&fd, offset, stride, size, MAX_SLOT_BYTES) else {
                     return;
                 };
 
-                if slot as usize == entry.slots.len() {
-                    entry.slots.push(pixels);
-                }
+                entry.slots.push(pixels);
             }
             wm_share_pool_v1::Event::Done { .. } => {
                 // First frame at once; the pacing timer takes over after it.

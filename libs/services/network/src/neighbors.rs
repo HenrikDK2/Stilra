@@ -8,7 +8,6 @@
 
 use crate::Mac;
 use std::{io, net::IpAddr};
-use stilra_sys::event::Timer;
 use stilra_sys_net::netlink;
 
 /// `ATF_COM`: the kernel completed address resolution for this entry.
@@ -41,16 +40,12 @@ impl NeighborTable {
         Ok(Self::from_dump(&netlink::dump_neighbors()?, &interfaces()))
     }
 
-    /// Read the table, nudging `wanted` `(interface, address)` neighbours that
-    /// the kernel has not confirmed (an idle gateway goes stale) and re-reading
-    /// until they are or about a second passed. Those still unconfirmed stay unresolved.
-    pub fn read_confirming(wanted: &[(String, IpAddr)]) -> io::Result<Self> {
-        settle(
-            wanted,
-            Self::read,
-            |(interface, ip)| nudge(interface, *ip),
-            |duration| Timer::sleep(duration).map_err(io::Error::other),
-        )
+    /// Trigger asynchronous kernel ARP/NDP re-verification for each unconfirmed
+    /// `(interface, address)` pair without blocking the caller's event loop.
+    pub fn nudge_missing(wanted: &[(String, IpAddr)]) {
+        for (interface, ip) in wanted {
+            nudge(interface, *ip);
+        }
     }
 
     /// Confirmed (reachable or permanent) entries of an rtnetlink neighbour dump, named by `(index, name)` pairs.
@@ -91,11 +86,14 @@ const RESOLVED: u16 = netlink::REACHABLE | PERMANENT;
 const PERMANENT: u16 = 0x80;
 
 /// How often and how many times a nudged neighbour is looked up again.
+#[cfg(test)]
 const POLLS: u32 = 10;
+#[cfg(test)]
 const POLL_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// Read once; if some `wanted` entry is unconfirmed, `probe` each such entry
 /// once and re-read every [`POLL_EVERY`] for up to [`POLLS`] times.
+#[cfg(test)]
 fn settle(
     wanted: &[(String, IpAddr)],
     mut read: impl FnMut() -> io::Result<NeighborTable>,

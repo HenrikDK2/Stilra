@@ -192,8 +192,7 @@ impl ScreenCast {
                 if !app_key.is_empty()
                     && let Some(selection) = &pending.selection
                 {
-                    self.last_source
-                        .insert(app_key.clone(), selection.source.clone());
+                    self.record_last_source(app_key.clone(), selection.source.clone());
                 }
 
                 finish_start(pending, app_key, &streams, services)
@@ -211,11 +210,12 @@ impl ScreenCast {
                     .send(response(&pending.call, RESPONSE_OTHER, vec![]))
             }
             StreamEvent::Ended { .. } if session.phase == Phase::Started => {
-                self.sessions.remove(&path);
-
-                services
-                    .bus
-                    .send(Message::signal(&path, SESSION, "Closed", vec![]))
+                let Some(removed) = self.sessions.remove(&path) else {
+                    return Ok(());
+                };
+                let mut signal = Message::signal(&path, SESSION, "Closed", vec![]);
+                signal.destination = Some(removed.frontend);
+                services.bus.send(signal)
             }
             _ => Ok(()),
         }

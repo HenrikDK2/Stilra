@@ -1,6 +1,6 @@
 //! Linux evdev input records and capability discovery.
 use crate::device::INPUT_MAJOR;
-use stilra_sys::syscall::{O_NONBLOCK, check, io_read, io_write, ioctl};
+use stilra_sys::syscall::{O_NONBLOCK, io_read, io_write, ioctl};
 
 mod kind;
 
@@ -112,15 +112,15 @@ impl Device {
 
         let clock = stilra_sys::time::CLOCK_MONOTONIC;
         // SAFETY: EVIOCSCLOCKID reads one initialized clock id from this pointer.
-        let monotonic = unsafe { ioctl(file.as_raw_fd(), SET_CLOCK, &clock) } == 0;
+        let monotonic =
+            crate::retry_eintr(|| unsafe { ioctl(file.as_raw_fd(), SET_CLOCK, &clock) }).is_ok();
 
         Ok(Self(file, monotonic))
     }
 
     /// Kernel event time on CLOCK_MONOTONIC if the device accepted that clock.
     pub fn event_timestamp_ns(&self, event: &InputEvent) -> Option<u64> {
-        self.1
-            .then(|| event.seconds as u64 * 1_000_000_000 + event.microseconds as u64 * 1000)
+        self.1.then(|| timestamp_ns(event)).flatten()
     }
 
     /// Metadata of the open node, which can differ from a replacement at its path.
@@ -130,12 +130,20 @@ impl Device {
 
     /// Run the evdev read request `number`, which fills `buffer`.
     fn query(&self, number: usize, buffer: &mut [u8]) -> io::Result<usize> {
+        if number > 0xff {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid evdev ioctl number",
+            ));
+        }
         let request = io_read(EVDEV_IOCTL_TYPE, number, buffer.len());
 
         // SAFETY: private callers pass evdev read request numbers, and the
         // request encodes the length of `buffer`, so the kernel writes at
         // most that many bytes into this live, writable slice.
-        let written = check(unsafe { ioctl(self.0.as_raw_fd(), request, buffer.as_mut_ptr()) })?;
+        let written = crate::retry_eintr(|| unsafe {
+            ioctl(self.0.as_raw_fd(), request, buffer.as_mut_ptr())
+        })?;
 
         Ok(written as usize)
     }
@@ -266,7 +274,9 @@ impl Device {
     /// Only use on a dedicated seat.
     pub fn grab(&self, enable: bool) -> io::Result<()> {
         // SAFETY: EVIOCGRAB takes its integer argument by value, not a pointer.
-        check(unsafe { ioctl(self.0.as_raw_fd(), EVIOCGRAB, usize::from(enable)) })?;
+        crate::retry_eintr(|| unsafe {
+            ioctl(self.0.as_raw_fd(), EVIOCGRAB, usize::from(enable))
+        })?;
         Ok(())
     }
 }
@@ -279,8 +289,22 @@ pub struct Capabilities {
     properties: [u8; 4],
 }
 
+fn timestamp_ns(event: &InputEvent) -> Option<u64> {
+    let seconds = u64::try_from(event.seconds).ok()?;
+    let micros = u64::try_from(event.microseconds).ok()?;
+    if micros >= 1_000_000 {
+        return None;
+    }
+
+    seconds
+        .checked_mul(1_000_000_000)?
+        .checked_add(micros * 1_000)
+}
+
 fn has_code(bitmap: &[u8], code: usize) -> bool {
-    bitmap[code / 8] & (1 << (code % 8)) != 0
+    bitmap
+        .get(code / 8)
+        .is_some_and(|byte| byte & (1 << (code % 8)) != 0)
 }
 
 impl Capabilities {

@@ -62,6 +62,7 @@ pub(super) fn opened(current: Option<Export>) -> Sharing {
     let mut sharing = Sharing::new(
         "/home/alex/Pictures/Photos".into(),
         Rect::new(40, 60, 104, 120),
+        stilra_time::TimeZone::utc(),
     );
     sharing.pending = Some(Action::Inspect);
     sharing.receive(&Action::Inspect, Ok(status(current)));

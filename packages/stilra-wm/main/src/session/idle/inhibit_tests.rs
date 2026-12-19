@@ -269,3 +269,32 @@ fn fullscreen_inhibition_follows_placement_across_multiple_windows() {
     pair.visible(&first, false);
     assert!(!pair.state.idle.was_inhibited);
 }
+
+#[stilra_unit::test]
+fn active_inhibitor_surface_index_deduplicates_and_tracks_lifecycle() {
+    let mut pair = Pair::new();
+    let hidden = pair.surface(0, false);
+    let mut held = Vec::new();
+    for _ in 0..16 {
+        held.push(pair.queue_inhibit(0, &hidden));
+    }
+    pair.pump();
+    assert_eq!(pair.state.idle.inhibitors.len(), 16);
+    assert_eq!(pair.state.idle.active_inhibitor_surfaces.len(), 1);
+    assert!(!pair.state.idle.was_inhibited);
+
+    pair.visible(&hidden, true);
+    assert!(pair.state.idle.was_inhibited);
+
+    for inhibitor in held.drain(..15) {
+        inhibitor.destroy();
+    }
+    pair.pump();
+    assert_eq!(pair.state.idle.active_inhibitor_surfaces.len(), 1);
+    assert!(pair.state.idle.was_inhibited);
+
+    held.pop().unwrap().destroy();
+    pair.pump();
+    assert!(pair.state.idle.active_inhibitor_surfaces.is_empty());
+    assert!(!pair.state.idle.was_inhibited);
+}

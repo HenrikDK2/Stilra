@@ -28,9 +28,12 @@ impl Stop {
 
     /// The description the client sent, once it closed its side; `None` when it sent none.
     pub fn workload(&mut self) -> Option<String> {
+        const MAX_WORKLOAD: u64 = 16 * 1024;
         let _ = self.client.set_read_timeout(Some(WORKLOAD_WAIT));
         // A timeout or reset keeps whatever arrived.
-        let _ = self.client.read_to_end(&mut self.rest);
+        let _ = (&self.client)
+            .take(MAX_WORKLOAD)
+            .read_to_end(&mut self.rest);
 
         crate::workload::clean(&String::from_utf8_lossy(&self.rest))
     }

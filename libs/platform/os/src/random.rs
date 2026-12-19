@@ -1,21 +1,15 @@
-//! Random bytes from the kernel (`/dev/urandom`).
+//! Random bytes from the kernel (`getrandom(2)`).
 //!
 //! ```no_run
 //! let seed = u64::from_ne_bytes(stilra_os::random::bytes().unwrap());
 //! let id = stilra_os::random::hex(16).unwrap();
 //! ```
 
-use std::{
-    fs::File,
-    io::{self, Read},
-};
-
-/// Kernel random source.
-const RANDOM_DEVICE: &str = "/dev/urandom";
+use std::io;
 
 /// Fill `buffer` with random bytes.
 pub fn fill(buffer: &mut [u8]) -> io::Result<()> {
-    File::open(RANDOM_DEVICE)?.read_exact(buffer)
+    stilra_sys::random::fill(buffer)
 }
 
 /// `N` random bytes.
@@ -44,5 +38,12 @@ mod tests {
             text.bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         );
+    }
+
+    #[test]
+    fn fill_handles_empty_and_nonzero_slices() {
+        super::fill(&mut []).unwrap();
+        let bytes: [u8; 32] = super::bytes().unwrap();
+        assert!(bytes.iter().any(|&b| b != 0));
     }
 }

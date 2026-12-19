@@ -193,6 +193,24 @@ pub(super) fn pq_areas(state: &State) -> Vec<Rect> {
     heads.map(|output| output.canvas).collect()
 }
 
+fn pq_damage(state: &State, bounds: Rect) -> Vec<Rect> {
+    let single = [state.bounds()];
+    let mixed;
+    let areas: &[Rect] = if !state.mixed_hdr() {
+        &single
+    } else {
+        mixed = pq_areas(state);
+        &mixed
+    };
+    state
+        .dirty
+        .iter()
+        .flat_map(|damage| areas.iter().map(move |area| damage.clip(*area)))
+        .map(|damage| damage.clip(bounds))
+        .filter(|damage| visible(*damage))
+        .collect()
+}
+
 /// Submits the painted SDR frame; on an HDR output first converts every
 /// damaged rect into output light and PQ codes. With mixed outputs only HDR
 /// outputs convert: SDR outputs keep the SDR frame, the CPU path's per-output split.
@@ -204,14 +222,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
 
     let frame = shader(&output.frame_transform(), true);
     let scene = super::effects::scene(state);
-    let areas = pq_areas(state);
-    let pq: Vec<Rect> = state
-        .dirty
-        .iter()
-        .flat_map(|damage| areas.iter().map(move |area| damage.clip(*area)))
-        .map(|damage| damage.clip(scene.bounds))
-        .filter(|damage| visible(*damage))
-        .collect();
+    let pq = pq_damage(state, scene.bounds);
 
     // Display-only codes, after captures copied the frame: a veil a capture must not
     // show, then the pointer over the frame's SDR codes.
@@ -337,56 +348,6 @@ fn record_pass(pass: u64, damage: Rect, color: &Color) {
     );
 }
 
-/// Mixed outputs: the dump shows SDR outputs from the SDR target, each 8-bit code
-/// widened to ten bits as the CPU path's mixed dump does. The share indicator is
-/// display-only: the light pass draws it over HDR outputs' codes, never into the SDR
-/// target (captures read it), so SDR outputs get it here.
-pub(super) fn widen_sdr_outputs(state: &State, codes: &mut [u8], sdr: &[u8]) {
-    let width = state.w as usize;
-    let wide = |code: u8| u32::from(code) * 4 + (u32::from(code) >> 6);
-    let pack = |[blue, green, red, _]: [u8; 4]| wide(red) << 20 | wide(green) << 10 | wide(blue);
+mod mixed;
 
-    for output in state.outputs.iter().filter(|output| !output.hdr) {
-        let area = output.canvas.clip(state.bounds());
-        widen_area(codes, sdr, width, area, &pack);
-
-        for strip in &state.capture.indicator.strips {
-            let rect = strip.rect.clip(area);
-            let word = pack(strip.pixel(false, false).to_le_bytes()).to_le_bytes();
-
-            for y in rect.y..rect.y + rect.h {
-                let start = (y as usize * width + rect.x as usize) * 4;
-                let row = codes.get_mut(start..start + rect.w.max(0) as usize * 4);
-
-                for code in row.into_iter().flat_map(|row| row.as_chunks_mut::<4>().0) {
-                    *code = word;
-                }
-            }
-        }
-    }
-}
-
-fn widen_area(
-    codes: &mut [u8],
-    sdr: &[u8],
-    width: usize,
-    area: Rect,
-    pack: &dyn Fn([u8; 4]) -> u32,
-) {
-    for y in area.y..area.y + area.h {
-        let start = (y as usize * width + area.x as usize) * 4;
-        let end = start + area.w as usize * 4;
-        let (Some(words), Some(pixels)) = (codes.get_mut(start..end), sdr.get(start..end)) else {
-            continue;
-        };
-
-        for (word, pixel) in words
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(pixels.as_chunks::<4>().0)
-        {
-            *word = pack(*pixel).to_le_bytes();
-        }
-    }
-}
+pub(super) use mixed::widen_sdr_outputs;

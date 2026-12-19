@@ -1,3 +1,0 @@
-# Per-agent target; retain earlier protective compaction for smaller contexts.
-model_auto_compact_token_limit = 300000
-model_auto_compact_token_limit_scope = "total"

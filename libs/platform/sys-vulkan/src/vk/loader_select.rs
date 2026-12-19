@@ -32,18 +32,23 @@ pub(super) fn blocked(env: impl Fn(&str) -> Option<String>, manifest: &str) -> O
 
 /// `*` matches any run of characters, everything else matches itself.
 fn glob(pattern: &str, text: &str) -> bool {
-    match pattern.split_once('*') {
-        None => pattern == text,
-        Some((head, rest)) => {
-            let Some(text) = text.strip_prefix(head) else {
-                return false;
-            };
+    let mut parts = pattern.split('*');
+    let first = parts.next().unwrap_or_default();
+    let Some(last) = parts.next_back() else {
+        return first == text;
+    };
+    let Some(mut rest) = text.strip_prefix(first).and_then(|s| s.strip_suffix(last)) else {
+        return false;
+    };
 
-            (0..=text.len())
-                .filter(|index| text.is_char_boundary(*index))
-                .any(|index| glob(rest, &text[index..]))
-        }
+    for segment in parts {
+        let Some(pos) = rest.find(segment) else {
+            return false;
+        };
+        rest = &rest[pos + segment.len()..];
     }
+
+    true
 }
 
 /// Manifest file name and library path of the first plain ICD manifest for `driver`. Unusual
@@ -118,6 +123,18 @@ mod tests {
                 "{key}"
             );
         }
+    }
+
+    #[test]
+    fn glob_handles_many_wildcards_without_backtracking() {
+        let pattern = format!("{}b", "*a".repeat(32));
+        let text = "a".repeat(64);
+        assert!(!glob(&pattern, &text));
+        assert!(glob(&pattern, &format!("{text}b")));
+        assert!(!glob("ab*bc", "abc"));
+        assert!(glob("ab*bc", "abbc"));
+        assert!(glob("**", ""));
+        assert!(glob("*", "radeon_icd.json"));
     }
 
     #[test]

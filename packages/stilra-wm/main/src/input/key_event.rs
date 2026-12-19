@@ -40,9 +40,7 @@ impl State {
             return KeyDispatch::Other;
         }
 
-        if !self.session_lock.locked() {
-            self.pass_xkey(time, key, down);
-        }
+        self.pass_xkey(time, key, down);
 
         if !down {
             return self.release_key(event, id, dispatch.as_ref());

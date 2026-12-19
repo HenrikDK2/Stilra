@@ -2,7 +2,7 @@ use std::{
     fs,
     io::{self, Read, Seek},
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{Command, ExitStatus},
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
@@ -10,54 +10,28 @@ use std::{
 use stilra_image::{Image, ImageMetadata, Preview};
 use stilra_os::mountinfo;
 use stilra_sys::fs::{open_regular, statvfs};
+use stilra_sys_proc::process_output::{run_timeout, run_timeout_stdin};
 
 use super::{Checksum, Storage};
 
 const HEADER_LIMIT: usize = 256 * 1024;
 const PREVIEW_LIMIT: u64 = 16 * 1024 * 1024;
+const FFPROBE_TIMEOUT: Duration = Duration::from_secs(5);
+const FFPROBE_OUTPUT_LIMIT: usize = 64 * 1024;
+const CHECKSUM_TIMEOUT: Duration = Duration::from_secs(600);
+const CHECKSUM_OUTPUT_LIMIT: usize = 1024;
+const GETENT_TIMEOUT: Duration = Duration::from_secs(2);
+const GETENT_OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 
-/// Runs `command` to completion, killing it as soon as `stop` is set.
-fn output_until(mut command: Command, stop: &AtomicBool) -> io::Result<Output> {
-    let mut child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let mut pipe = child.stdout.take().expect("piped stdout");
-    let reader = std::thread::spawn(move || {
-        let mut stdout = Vec::new();
-        let _ = pipe.read_to_end(&mut stdout);
-        stdout
-    });
-
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {}
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = reader.join();
-
-                return Err(error);
-            }
-        }
-
-        if stop.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = reader.join();
-
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "Stopped"));
-        }
-
-        std::thread::sleep(Duration::from_millis(20));
-    };
-
-    Ok(Output {
-        status,
-        stdout: reader.join().unwrap_or_default(),
-        stderr: Vec::new(),
-    })
+/// Runs `command` with prepared stdin until completion, `timeout`, or `stop`,
+/// capping stdout at `limit` bytes without sleep-polling.
+fn output_until(
+    command: Command,
+    stop: &AtomicBool,
+    timeout: Duration,
+    limit: usize,
+) -> io::Result<(ExitStatus, Vec<u8>)> {
+    run_timeout_stdin(command, timeout, || stop.load(Ordering::Relaxed), limit)
 }
 
 pub(super) fn read(path: &Path, mime: &str, stop: &AtomicBool) -> (Vec<String>, Option<Image>) {
@@ -124,28 +98,28 @@ fn media(mut file: fs::File, stop: &AtomicBool, probe: impl Fn() -> Command) -> 
             ])
             .stdin(input);
 
-        output_until(command, stop)
+        output_until(command, stop, FFPROBE_TIMEOUT, FFPROBE_OUTPUT_LIMIT)
     };
 
     // fd: keeps stdin seekable for duration and bitrate. Older ffprobe
     // versions reject the protocol before reading the shared file offset.
     let first = file.try_clone().and_then(|input| run(input, "fd", "fd:"));
-    let result = first.and_then(|result| {
-        if !result.status.success()
-            && result.stdout.is_empty()
+    let result = first.and_then(|(status, stdout)| {
+        if !status.success()
+            && stdout.is_empty()
             && !stop.load(Ordering::Relaxed)
             && file.stream_position()? == 0
         {
             run(file, "pipe", "pipe:0")
         } else {
-            Ok(result)
+            Ok((status, stdout))
         }
     });
-    let Ok(result) = result else {
+    let Ok((_, stdout)) = result else {
         return Vec::new();
     };
 
-    let output = String::from_utf8_lossy(&result.stdout);
+    let output = String::from_utf8_lossy(&stdout);
     let mut details = Vec::new();
 
     for line in output.lines() {
@@ -197,13 +171,13 @@ pub(super) fn checksum(path: &Path, algorithm: Checksum, stop: &AtomicBool) -> i
 
     let mut process = Command::new(command);
     process.stdin(open_regular(path)?);
-    let output = output_until(process, stop)?;
+    let (status, stdout) = output_until(process, stop, CHECKSUM_TIMEOUT, CHECKSUM_OUTPUT_LIMIT)?;
 
-    if !output.status.success() {
+    if !status.success() {
         return Err(io::Error::other(format!("{command} failed")));
     }
 
-    let result = String::from_utf8_lossy(&output.stdout);
+    let result = String::from_utf8_lossy(&stdout);
 
     result
         .split_ascii_whitespace()
@@ -227,11 +201,17 @@ pub(super) fn login_uids() -> std::ops::RangeInclusive<u32> {
 }
 
 fn account_records(database: &str) -> String {
-    let Ok(output) = Command::new("getent").arg(database).output() else {
+    let mut cmd = Command::new("getent");
+    cmd.arg(database);
+    let Ok((status, stdout)) = run_timeout(cmd, GETENT_TIMEOUT, || false, GETENT_OUTPUT_LIMIT)
+    else {
         return String::new();
     };
+    if !status.success() {
+        return String::new();
+    }
 
-    String::from_utf8_lossy(&output.stdout).into_owned()
+    String::from_utf8_lossy(&stdout).into_owned()
 }
 
 pub(super) fn accounts(database: &str) -> Vec<(u32, String)> {

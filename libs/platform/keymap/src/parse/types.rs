@@ -4,6 +4,7 @@ use super::Source;
 use super::cursor::{Cursor, numbered_name};
 use crate::Error;
 use crate::lexer::TokenKind;
+use std::collections::HashMap;
 
 pub(crate) struct TypeDef<'a> {
     pub name: &'a str,
@@ -52,18 +53,23 @@ pub(super) fn parse_statement<'a>(
         entries: Vec::new(),
         level_count: 1,
     };
+    let mut entry_indices = HashMap::new();
 
     while !cursor.eat(b'}') {
         if cursor.peek().is_none() {
             return Err(cursor.error("unterminated type"));
         }
 
-        parse_field(cursor, source, &mut definition)?;
+        parse_field(cursor, source, &mut definition, &mut entry_indices)?;
     }
 
     cursor.expect(b';', "expected ; after type")?;
-    source.types.retain(|existing| existing.name != name);
-    source.types.push(definition);
+    if let Some(&index) = source.type_indices.get(name) {
+        source.types[index] = definition;
+    } else {
+        source.type_indices.insert(name, source.types.len());
+        source.types.push(definition);
+    }
     Ok(())
 }
 
@@ -71,6 +77,7 @@ fn parse_field<'a>(
     cursor: &mut Cursor<'a>,
     source: &Source<'a>,
     definition: &mut TypeDef<'a>,
+    entry_indices: &mut HashMap<u32, usize>,
 ) -> Result<(), Error> {
     let field = cursor.ident("expected type field")?;
 
@@ -83,13 +90,13 @@ fn parse_field<'a>(
             let modifiers = bracketed_mask(cursor, source)?;
             cursor.expect(b'=', "expected = after map")?;
             let level = parse_level(cursor)?;
-            entry(definition, modifiers).level = level;
+            entry(definition, entry_indices, modifiers).level = level;
             definition.level_count = definition.level_count.max(level + 1);
         }
         "preserve" => {
             let modifiers = bracketed_mask(cursor, source)?;
             cursor.expect(b'=', "expected = after preserve")?;
-            entry(definition, modifiers).preserve = source.modifiers.mask(cursor)?;
+            entry(definition, entry_indices, modifiers).preserve = source.modifiers.mask(cursor)?;
         }
         "level_name" | "levelname" => {
             cursor.expect(b'[', "expected [ after level_name")?;
@@ -117,20 +124,19 @@ fn bracketed_mask<'a>(cursor: &mut Cursor<'a>, source: &Source<'a>) -> Result<u3
 }
 
 /// Entry for `modifiers`, created at level 1 when only `preserve` names it.
-fn entry<'d>(definition: &'d mut TypeDef<'_>, modifiers: u32) -> &'d mut TypeEntryDef {
-    let index = definition
-        .entries
-        .iter()
-        .position(|existing| existing.modifiers == modifiers);
-
-    let index = index.unwrap_or_else(|| {
+fn entry<'d>(
+    definition: &'d mut TypeDef<'_>,
+    entry_indices: &mut HashMap<u32, usize>,
+    modifiers: u32,
+) -> &'d mut TypeEntryDef {
+    let index = *entry_indices.entry(modifiers).or_insert_with(|| {
+        let index = definition.entries.len();
         definition.entries.push(TypeEntryDef {
             modifiers,
             level: 0,
             preserve: 0,
         });
-
-        definition.entries.len() - 1
+        index
     });
 
     &mut definition.entries[index]

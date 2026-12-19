@@ -16,15 +16,19 @@ pub use download::TextureReadTiming;
 use super::commit_pool::{BUFFER_USAGE_TRANSFER_SRC, Pending, bucket};
 use super::commit_stats::CommitStats;
 use super::{Format, Uploads};
-use std::io::{Error, Result};
+use std::io::{Error, ErrorKind, Result};
 
 const BYTES_PER_PIXEL: usize = 4;
 
 fn covers(outer: Area, inner: Area) -> bool {
+    let outer_right = i64::from(outer.x) + i64::from(outer.width);
+    let inner_right = i64::from(inner.x) + i64::from(inner.width);
+    let outer_bottom = i64::from(outer.y) + i64::from(outer.height);
+    let inner_bottom = i64::from(inner.y) + i64::from(inner.height);
     outer.x <= inner.x
         && outer.y <= inner.y
-        && outer.x + outer.width as i32 >= inner.x + inner.width as i32
-        && outer.y + outer.height as i32 >= inner.y + inner.height as i32
+        && outer_right >= inner_right
+        && outer_bottom >= inner_bottom
 }
 
 pub(super) enum Destination {
@@ -62,24 +66,62 @@ impl Canvas {
         let list = self.commits.pending.get(&id).map_or(&[][..], Vec::as_slice);
         let extent = list.iter().map(|pending| pending.area).reduce(|a, b| {
             let (x, y) = (a.x.min(b.x), a.y.min(b.y));
-            let right = (a.x + a.width as i32).max(b.x + b.width as i32);
-            let bottom = (a.y + a.height as i32).max(b.y + b.height as i32);
+            let right =
+                (i64::from(a.x) + i64::from(a.width)).max(i64::from(b.x) + i64::from(b.width));
+            let bottom =
+                (i64::from(a.y) + i64::from(a.height)).max(i64::from(b.y) + i64::from(b.height));
 
             Area {
                 x,
                 y,
-                width: (right - x) as u32,
-                height: (bottom - y) as u32,
+                width: (right - i64::from(x)) as u32,
+                height: (bottom - i64::from(y)) as u32,
             }
         });
 
         (list.len(), extent)
     }
 
+    /// Validates that texture `id` exists and `rect` is a non-empty sub-rectangle inside it,
+    /// returning the packed BGRA byte count.
+    pub(super) fn commit_rect_bytes(&self, id: u32, rect: Area) -> Result<usize> {
+        let texture = self
+            .textures
+            .get(&id)
+            .ok_or_else(|| Error::new(ErrorKind::NotFound, "unknown texture"))?;
+        if texture.pixel_bytes != BYTES_PER_PIXEL {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "commit texture format is not 4-byte BGRA",
+            ));
+        }
+
+        let (tex_w, tex_h, _) = texture.dimensions;
+        let x_end = i64::from(rect.x) + i64::from(rect.width);
+        let y_end = i64::from(rect.y) + i64::from(rect.height);
+        if rect.x < 0
+            || rect.y < 0
+            || rect.width == 0
+            || rect.height == 0
+            || x_end > i64::from(tex_w)
+            || y_end > i64::from(tex_h)
+        {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "commit rect out of texture bounds",
+            ));
+        }
+
+        (rect.width as usize)
+            .checked_mul(rect.height as usize)
+            .and_then(|pixels| pixels.checked_mul(BYTES_PER_PIXEL))
+            .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "commit byte size overflow"))
+    }
+
     /// Reserves packed BGRA rows for `rect` of texture `id`; the next frame uploads
     /// them in order. Earlier copies that `rect` overwrites are dropped.
     pub fn commit_reserve(&mut self, id: u32, rect: Area) -> Result<&mut [u8]> {
-        let size = rect.width as usize * rect.height as usize * BYTES_PER_PIXEL;
+        let size = self.commit_rect_bytes(id, rect)?;
         // An identical pending upload is unsubmitted and fully replaced. Move its
         // buffer to the tail so intervening overlaps still paint in commit order.
         let replaced = self.commits.pending.get_mut(&id).and_then(|list| {

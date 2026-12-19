@@ -89,6 +89,10 @@ impl Power {
         self.retry_at = Some(now.saturating_add(RETRY_NS));
     }
 
+    pub(super) fn retry_at(&self) -> Option<u64> {
+        self.retry_at
+    }
+
     #[cfg(feature = "unit-tests")]
     pub(crate) fn off(&self) -> bool {
         self.off
@@ -248,6 +252,18 @@ impl Session<'_> {
                 wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
             );
             self.power.retry_at = None;
+            self.cancel_repaint()?;
+        }
+
+        Ok(())
+    }
+
+    /// Arms the repaint timer for `RETRY_NS` after a refused DPMS wake so recovery
+    /// does not rely solely on DRM uevents.
+    pub(super) fn arm_wake_retry(&mut self) -> io::Result<()> {
+        if let Some(at) = self.power.retry_at() {
+            self.timer.set_at(at)?;
+            self.deadline = Some(at);
         }
 
         Ok(())

@@ -140,10 +140,9 @@ global!(xdg_wm_base::XdgWmBase);
 requests!(xdg_wm_base::XdgWmBase, (), |_s, obj, req, _ud, init| {
     match req {
         xdg_wm_base::Request::GetXdgSurface { id, surface } => {
-            if _s
-                .surface_mut(&surface)
-                .is_some_and(|surface| surface.has_role())
-            {
+            if _s.surface_mut(&surface).is_some_and(|surface| {
+                surface.has_role() || surface.xdg.as_ref().is_some_and(Resource::is_alive)
+            }) {
                 obj.post_error(xdg_wm_base::Error::Role, "surface already has a role");
                 return;
             }
@@ -214,12 +213,15 @@ tracked_requests!(
             xdg_toplevel::Request::SetParent { parent } => {
                 s.foreign_links.forget_child(surface);
                 s.foreign.changed();
-                let parent = parent.and_then(|p| {
-                    s.surfaces
-                        .iter()
-                        .find(|w| w.top.as_ref() == Some(&p))
-                        .map(|w| w.id)
-                });
+                let child_id = s.surfaces[index].id;
+                let parent = parent
+                    .and_then(|p| {
+                        s.surfaces
+                            .iter()
+                            .find(|w| w.top.as_ref() == Some(&p))
+                            .map(|w| w.id)
+                    })
+                    .filter(|&p| !s.parent_would_cycle(child_id, p));
                 let top = &mut s.surfaces[index];
                 top.parent_id = parent;
 

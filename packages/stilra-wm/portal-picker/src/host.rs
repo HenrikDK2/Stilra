@@ -227,40 +227,38 @@ impl Host {
         self.show_waiting_bind();
         self.show_waiting_access();
 
-        let ready = self.link.as_ref().is_some_and(|link| link.state.ready());
+        while self.active.is_none() && self.link.as_ref().is_some_and(|link| link.state.ready()) {
+            let Some(request) = self.waiting.pop_front() else {
+                break;
+            };
 
-        if self.active.is_some() || !ready {
-            return;
+            self.start(request);
         }
-
-        let Some(request) = self.waiting.pop_front() else {
-            return;
-        };
-
-        self.start(request);
     }
 
     fn start(&mut self, request: PickRequest) {
         let Some(link) = &mut self.link else {
+            self.outcomes.push((request.ticket, PickOutcome::Failed));
             return;
         };
 
         if !link.state.ready() {
+            self.waiting.push_front(request);
             return;
         }
 
         let color = request.kind == PickKind::Color;
+        let kind = if color { Kind::Color } else { Kind::Picker };
+        let scrim = (!color).then(|| self.look.get_or_insert_with(Look::load).theme.overlay_scrim);
+        let Some(surface) = link.overlay(kind, None, scrim) else {
+            self.outcomes.push((request.ticket, PickOutcome::Failed));
+            return;
+        };
 
         // A color pick shows no sources, so it needs no catalog feed.
         if !color && link.state.feed.object.is_none() {
             link.state.feed.object = Some(link.share.get_picker(&link.queue.handle(), ()));
         }
-
-        let kind = if color { Kind::Color } else { Kind::Picker };
-        let scrim = (!color).then(|| self.look.get_or_insert_with(Look::load).theme.overlay_scrim);
-        let Some(surface) = link.overlay(kind, None, scrim) else {
-            return;
-        };
 
         let purpose = match request.kind {
             PickKind::ScreenCast => Purpose::ScreenCast,

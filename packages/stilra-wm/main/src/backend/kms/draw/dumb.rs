@@ -20,7 +20,10 @@ pub(super) fn paint_dumb(
             return Err("no renderer to compose the dumb buffer".into());
         };
 
-        clips.record(damage.iter().copied());
+        clips.record(
+            super::super::damage_clips::ClipSource::Dumb,
+            damage.iter().copied(),
+        );
 
         for &r in &damage {
             for b in buffers.iter_mut() {
@@ -36,7 +39,10 @@ pub(super) fn paint_dumb(
         return Ok(true);
     }
 
-    clips.record(state.dirty.iter());
+    clips.record(
+        super::super::damage_clips::ClipSource::Dumb,
+        state.dirty.iter(),
+    );
 
     for r in state.dirty.iter() {
         for b in buffers.iter_mut() {

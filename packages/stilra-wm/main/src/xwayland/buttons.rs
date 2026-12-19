@@ -46,11 +46,8 @@ impl crate::State {
     /// Sends a freshly pressed non-primary button to Xwayland while another client is under
     /// the pointer.
     pub(crate) fn pass_xbutton(&mut self, time: u32, button: u32) {
-        if !forwards(
-            self.x.keys,
-            button,
-            self.greeter || self.session_lock.locked(),
-        ) || self.xwayland_under_pointer()
+        if !forwards(self.x.keys, button, self.shortcuts_inhibited())
+            || self.xwayland_under_pointer()
         {
             return;
         }

@@ -1,6 +1,6 @@
-//! What a capture copy draws over the composed pixels for excluded content:
+//! What a capture copy draws instead of the composed pixels for excluded content:
 //! the underlay restored under hidden content, then masks and frost over
-//! covered pieces (the compositor builds the layout).
+//! covered pieces (the compositor builds the layout). The raw copy skips them all.
 
 use crate::{damage::FrameDamage, target::Target};
 
@@ -53,6 +53,29 @@ pub struct Overlay<'a> {
 }
 
 impl Overlay<'_> {
+    /// The parts of `damage` outside every restored and covered piece: the only
+    /// pixels a raw copy may write. Hidden or covered content never reaches the
+    /// buffer, not even until [`Self::apply`] replaces it, since the client maps
+    /// the buffer shared and reads it whenever it likes.
+    pub fn uncovered(&self, damage: &[Rect]) -> Vec<Rect> {
+        let mut pieces = damage.to_vec();
+        let mut next = Vec::with_capacity(pieces.len());
+        let cuts = self.restored.iter().map(|piece| piece.rect);
+        let cuts = cuts.chain(self.covered.iter().map(|covered| covered.rect));
+
+        for cut in cuts {
+            next.clear();
+
+            for piece in &pieces {
+                next.extend_from_slice(piece.subtract(cut).as_slice());
+            }
+
+            std::mem::swap(&mut pieces, &mut next);
+        }
+
+        pieces
+    }
+
     /// Damage whole frosted pieces the damage touches, so frost redoes their blocks.
     ///
     /// Masks are a fill, the same pixels under any damage split.
@@ -76,12 +99,24 @@ impl Overlay<'_> {
 
     /// Restore hidden content's underlay, then mask or frost covered pieces, within `damage`.
     pub fn apply(&self, target: &Target, damage: &[Rect]) -> io::Result<()> {
+        let zero = [0u8; MASK_RUN * 4];
+
         for piece in self.restored {
             for rect in damage {
                 let part = piece.rect.clip(*rect);
 
                 if !part.is_empty() {
-                    target.write_rows(self.underlay, self.stride, part, 0..part.h as usize, 0)?;
+                    if self.underlay.is_empty() {
+                        fill(target, part, &zero)?;
+                    } else {
+                        target.write_rows(
+                            self.underlay,
+                            self.stride,
+                            part,
+                            0..part.h as usize,
+                            0,
+                        )?;
+                    }
                 }
             }
         }
@@ -140,7 +175,7 @@ impl Overlay<'_> {
 }
 
 pub fn mean(frame: &[u8], stride: usize, block: Rect) -> [u8; 4] {
-    let mut sums = [0_u32; 3];
+    let mut sums = [0_u64; 3];
 
     for y in block.y..block.y + block.h {
         let start = y as usize * stride + block.x as usize * 4;
@@ -148,12 +183,12 @@ pub fn mean(frame: &[u8], stride: usize, block: Rect) -> [u8; 4] {
 
         for pixel in row.as_chunks::<4>().0 {
             for channel in 0..3 {
-                sums[channel] += u32::from(pixel[channel]);
+                sums[channel] += u64::from(pixel[channel]);
             }
         }
     }
 
-    let count = (block.w * block.h).max(1) as u32;
+    let count = (i64::from(block.w) * i64::from(block.h)).max(1) as u64;
 
     [
         (sums[0] / count) as u8,
@@ -183,4 +218,19 @@ fn fill(target: &Target, part: Rect, row: &[u8; MASK_RUN * 4]) -> io::Result<()>
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mean;
+    use wm_core::layout::Rect;
+
+    #[test]
+    fn mean_widens_accumulators_past_u32_overflow() {
+        // 4100 * 4120 = 16_892_000 pixels; 255 * 16_892_000 = 4_307_460_000 > u32::MAX.
+        // stride = 0 reuses one 4100-pixel white row across 4120 rows in 16 KiB of RAM.
+        let row = [0xFFu8; 4100 * 4];
+        let got = mean(&row, 0, Rect::new(0, 0, 4100, 4120));
+        assert_eq!(got, [0xFF, 0xFF, 0xFF, 0xFF]);
+    }
 }

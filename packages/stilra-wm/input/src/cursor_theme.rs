@@ -5,7 +5,12 @@
 //! search path from `XCURSOR_PATH` or the XDG icon directories, `Inherits=` in
 //! `index.theme`. Files are read with positioned reads, one image per load.
 
-use std::{fs::File, os::unix::fs::FileExt, path::PathBuf};
+use std::{
+    fs::File,
+    io::Read,
+    os::unix::fs::FileExt,
+    path::{Path, PathBuf},
+};
 
 /// A cursor image: premultiplied ARGB8888 pixels, row-major, `width * height` long.
 #[derive(Debug, PartialEq, Eq)]
@@ -79,6 +84,34 @@ const IMAGE_CHUNK: u32 = 0xfffd_0002;
 const MAX_TOC: u32 = 512;
 const MAX_SIDE: u32 = 256;
 const MAX_INHERIT_DEPTH: usize = 8;
+const MAX_INDEX_BYTES: usize = 64 * 1024;
+
+fn is_safe_component(name: &str) -> bool {
+    !name.is_empty() && !name.contains(['/', '\\', '\0']) && name != "." && name != ".."
+}
+
+const O_NONBLOCK: i32 = 0o4000;
+const O_NOCTTY: i32 = 0o400;
+
+fn open_regular_nonblocking(path: &Path) -> Option<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK | O_NOCTTY)
+        .open(path)
+        .ok()?;
+    file.metadata().ok()?.is_file().then_some(file)
+}
+
+fn read_index(path: &Path) -> Option<String> {
+    let file = open_regular_nonblocking(path)?;
+
+    let mut bytes = Vec::new();
+    file.take(MAX_INDEX_BYTES as u64)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
 
 impl Theme {
     pub fn new(name: &str, size: u32, roots: Vec<PathBuf>) -> Self {
@@ -127,7 +160,10 @@ impl Theme {
     }
 
     fn load_from(&self, theme: &str, names: &[&str], visited: &mut Vec<String>) -> Option<Image> {
-        if visited.len() >= MAX_INHERIT_DEPTH || visited.iter().any(|seen| seen == theme) {
+        if !is_safe_component(theme)
+            || visited.len() >= MAX_INHERIT_DEPTH
+            || visited.iter().any(|seen| seen == theme)
+        {
             return None;
         }
 
@@ -137,7 +173,10 @@ impl Theme {
             let cursors = root.join(theme).join("cursors");
 
             for name in names {
-                if let Ok(file) = File::open(cursors.join(name))
+                if !is_safe_component(name) {
+                    continue;
+                }
+                if let Some(file) = open_regular_nonblocking(&cursors.join(name))
                     && let Some(image) = read_image(&file, self.size)
                 {
                     return Some(image);
@@ -156,10 +195,14 @@ impl Theme {
 
     /// Themes named by `Inherits=` in the first `index.theme` found for `theme`.
     fn inherits(&self, theme: &str) -> Vec<String> {
+        if !is_safe_component(theme) {
+            return Vec::new();
+        }
+
         let index = self
             .roots
             .iter()
-            .find_map(|root| std::fs::read_to_string(root.join(theme).join("index.theme")).ok());
+            .find_map(|root| read_index(&root.join(theme).join("index.theme")));
 
         let Some(index) = index else {
             return Vec::new();
@@ -171,7 +214,7 @@ impl Theme {
             .filter_map(|rest| rest.trim_start().strip_prefix('='))
             .flat_map(|list| list.split([',', ';']))
             .map(str::trim)
-            .filter(|name| !name.is_empty())
+            .filter(|name| is_safe_component(name))
             .map(str::to_owned)
             .collect()
     }
@@ -291,24 +334,5 @@ fn read_image(file: &File, size: u32) -> Option<Image> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn table_offset_overflow_is_not_a_panic() {
-        let words = [MAGIC, u32::MAX - 40, 1, 12];
-        let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
-        let path = std::env::temp_dir().join(format!("stilra-xcursor-{}", std::process::id()));
-        std::fs::write(&path, bytes).unwrap();
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .unwrap()
-            .set_len((1 << 32) + 64)
-            .unwrap();
-        let file = File::open(&path).unwrap();
-        std::fs::remove_file(&path).unwrap();
-
-        assert!(read_image(&file, 24).is_none());
-    }
-}
+#[path = "cursor_theme_tests.rs"]
+mod tests;

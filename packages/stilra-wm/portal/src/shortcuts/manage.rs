@@ -46,8 +46,10 @@ impl GlobalShortcuts {
         match (member, call.body.as_slice()) {
             ("List", []) => env.bus.send(call.reply(vec![self.list_managed()])),
             ("Manage", [Value::String(app_id)]) if !app_id.is_empty() => {
-                self.manage_dialog(app_id, env);
-                env.bus.send(call.reply(vec![]))
+                match self.manage_dialog(app_id, env) {
+                    Ok(()) => env.bus.send(call.reply(vec![])),
+                    Err((name, message)) => env.bus.send(call.error(name, message)),
+                }
             }
             ("Revoke", [Value::String(app_id), Value::String(id)]) => {
                 self.revoke(app_id, id, env)?;
@@ -257,13 +259,17 @@ impl GlobalShortcuts {
 
     /// `ShortcutsChanged(session, shortcuts)`.
     fn changed(&self, session: &str, shortcuts: &[&super::Bound], env: &mut Env) -> io::Result<()> {
+        let Some(owner) = self.sessions.get(session) else {
+            return Ok(());
+        };
         let body = vec![Value::Path(session.into()), shortcut_array(shortcuts)];
-
-        env.bus.send(Message::signal(
+        let mut signal = Message::signal(
             crate::portal::OBJECT_PATH,
             super::INTERFACE,
             "ShortcutsChanged",
             body,
-        ))
+        );
+        signal.destination = Some(owner.frontend.clone());
+        env.bus.send(signal)
     }
 }

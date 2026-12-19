@@ -9,7 +9,10 @@ pub const LEAVE_MS: u64 = 160;
 /// Nominal length of a keystroke's dot growth.
 pub const POP_MS: u64 = 110;
 /// Time between animation frames when the compositor offers no pacing.
-pub const FRAME_NS: u64 = 16_000_000;
+pub const FRAME_NS: u64 = 16_666_667;
+/// Stall fallback when a Wayland frame callback is already in flight, so 60Hz/30Hz
+/// outputs are paced by the compositor rather than woken early by a timer.
+pub const PACED_FALLBACK_NS: u64 = 50_000_000;
 
 /// How far into view each group of the sign-in surface is: 0 hidden, 1 settled.
 #[derive(Clone, Copy, Debug, PartialEq)]

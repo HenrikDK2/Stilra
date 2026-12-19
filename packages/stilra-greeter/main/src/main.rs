@@ -37,6 +37,8 @@ enum Stage {
     Prompt(Prompt),
     /// Greetd accepted the session; the content leaves before the greeter exits.
     Leaving,
+    /// Exit animation finished; painting one final sharp frame on every output.
+    Finishing(u64),
     /// The final, sharp frame was committed at this time; exit once it is on screen.
     Shown(u64),
     Exit(i32),

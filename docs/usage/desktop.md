@@ -21,8 +21,9 @@ Persistent constraints can resume when the window becomes eligible again.
 
 Keys and buttons held by several devices stay pressed until the last device
 releases them. Disconnecting a device releases its own input. Session handoff
-cancels active drags and resets held input. Input-method forwarding shares held
-keys with focused app shortcuts without duplicating presses.
+and session lock cancel active window and drag-and-drop grabs and reset held
+input. Input-method forwarding shares held keys with focused app shortcuts
+without duplicating presses.
 
 **Mod+W** opens live workspace previews. Select with the mouse or Tab, then release
 the opening modifiers. Escape cancels. **Mod+Tab** cycles layouts.
@@ -52,5 +53,7 @@ on demand by default. Clipboard support is shared; clipboard managers need
 [application permission](configuration.md#application-rules).
 Text restored by an authorized clipboard manager is available to focused X11 apps,
 subject to the same lock and clipboard permissions as other native text.
+Exclusive overlay prompts (such as authentication dialogs) inhibit shortcuts and
+block X11 key and button forwarding while mapped.
 
 Wayland XML bindings (blur, panel, launcher) are generated in `libs/protocol/protocols`.

@@ -299,11 +299,11 @@ fn problems_in(files: &[String]) -> Vec<String> {
 }
 
 pub fn check() -> Result<()> {
-    if ["AGENTS.md", "CLAUDE.md", "docs/agents"]
+    if [".claude", ".opencode", "docs/agents"]
         .iter()
         .any(|path| repo::root().join(path).exists())
     {
-        crate::ops::agent_context::validate()?;
+        super::harness::check()?;
     }
 
     let files = git::working_files(&[])?;

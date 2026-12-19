@@ -5,7 +5,7 @@ use crate::{
     bus::Bus,
     capture::WmRequest,
     environment,
-    frontend::{ACCESS_DENIED, Frontend, OwnerChange},
+    frontend::{Frontend, OwnerChange},
     grants::Grants,
     picker::{self, Picker},
     screencast::{self, GrantNotice, ScreenCast, Services},
@@ -23,6 +23,8 @@ use stilra_sys::event::Poll;
 
 #[path = "portal/access.rs"]
 mod access;
+#[path = "portal/dispatch.rs"]
+mod dispatch;
 #[path = "portal/events.rs"]
 mod events;
 #[path = "portal/inhibit.rs"]
@@ -57,7 +59,7 @@ pub struct Portal {
     screenshots: Screenshots,
     access: HashMap<String, Message>,
     shortcuts: GlobalShortcuts,
-    inhibits: std::collections::HashSet<String>,
+    inhibits: inhibit::Inhibits,
     wm: Option<WmLink>,
     /// Grant changes from the last ScreenCast step, mirrored to wm.
     notices: Vec<GrantNotice>,
@@ -273,57 +275,6 @@ impl Portal {
         }
 
         Ok(())
-    }
-
-    fn method_call(&mut self, call: &Message) -> io::Result<()> {
-        let interface = call.interface.as_deref().unwrap_or("");
-        let is_portal = interface.starts_with("org.freedesktop.impl.portal.");
-
-        if interface == shortcuts::MANAGE {
-            return self.manage_call(call);
-        }
-
-        if !is_portal {
-            for reply in self.objects.dispatch(call) {
-                self.bus.send(reply)?;
-            }
-
-            return Ok(());
-        }
-
-        if !self.frontend.allows(call.sender.as_deref()) {
-            return self
-                .bus
-                .send(call.error(ACCESS_DENIED, "caller is not the portal frontend"));
-        }
-
-        if interface == settings::NAME {
-            for reply in self.objects.dispatch(call) {
-                self.bus.send(reply)?;
-            }
-
-            return Ok(());
-        }
-
-        if self.handles_access(call) {
-            return self.access_call(call);
-        }
-
-        if self.screenshots.handles(call) {
-            return self.screenshot_call(call);
-        }
-
-        if self.shortcuts.handles(call) {
-            return self.shortcuts_call(call);
-        }
-
-        if self.handles_inhibit(call) {
-            return self.inhibit_call(call);
-        }
-
-        let (mut services, screencast) = self.services();
-
-        screencast.call(call, &mut services)
     }
 
     /// A new frontend owner ends the sessions of the old one.

@@ -99,7 +99,13 @@ pub(super) fn modeset_props(
     place(primary, w, h)?;
 
     if let Some(cursor) = cursor {
-        place(cursor, 64, 64)?;
+        let (cw, ch) = choice
+            .card
+            .cursor_size()
+            .ok()
+            .filter(|&(w, h)| (1..=1024).contains(&w) && (1..=1024).contains(&h))
+            .unwrap_or((64, 64));
+        place(cursor, cw, ch)?;
     }
 
     Ok(props)

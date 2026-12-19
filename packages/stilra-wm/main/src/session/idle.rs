@@ -77,6 +77,8 @@ pub(crate) struct Idle {
     scale: u32,
     /// Monotonic time of the last input seen by the loop.
     last_input_ns: u64,
+    /// Earliest monotonic time a zero-timeout watch may re-idle after input.
+    reidle_after_ns: u64,
     /// Input arrived since the loop last read the clock.
     pub(crate) input_seen: bool,
     /// Monotonic time the session last stopped being inhibited; idle counts from here.
@@ -87,6 +89,9 @@ pub(crate) struct Idle {
     /// Stages that already ran since the last input.
     fired: [bool; stages::COUNT],
     pub(crate) inhibitors: Vec<Inhibitor>,
+    /// Active (`!waiting_for_wake`) inhibitor surface IDs, avoiding `O(I * S)` scans.
+    pub(super) active_inhibitor_surfaces:
+        std::collections::HashSet<wayland_server::backend::ObjectId>,
     /// Portal handles are owned by the private Wayland bind.
     pub(crate) portal_inhibits:
         std::collections::HashSet<(wayland_server::backend::ObjectId, String)>,
@@ -115,12 +120,14 @@ impl Idle {
             timer: Timer::new()?,
             scale: 1,
             last_input_ns: stilra_sys::time::monotonic_ns(),
+            reidle_after_ns: 0,
             input_seen: false,
             released_ns: 0,
             was_inhibited: false,
             deadline: None,
             fired: [false; stages::COUNT],
             inhibitors: Vec::new(),
+            active_inhibitor_surfaces: Default::default(),
             portal_inhibits: Default::default(),
             screensaver_inhibited: false,
             suspend: Suspend::default(),
@@ -142,11 +149,25 @@ impl Idle {
 
     /// Stage entry defines the idle-policy phase, not measured hardware or lock success.
     pub(crate) fn inhibit(&mut self, object: ZwpIdleInhibitorV1, surface: WlSurface) {
+        let waiting_for_wake = self.fired.contains(&true);
+        if !waiting_for_wake {
+            self.active_inhibitor_surfaces.insert(surface.id());
+        }
         self.inhibitors.push(Inhibitor {
             object,
             surface,
-            waiting_for_wake: self.fired.contains(&true),
+            waiting_for_wake,
         });
+    }
+
+    pub(super) fn rebuild_active_inhibitor_surfaces(&mut self) {
+        self.active_inhibitor_surfaces.clear();
+        for inhibitor in &self.inhibitors {
+            if !inhibitor.waiting_for_wake && inhibitor.object.is_alive() {
+                self.active_inhibitor_surfaces
+                    .insert(inhibitor.surface.id());
+            }
+        }
     }
 
     /// Releases dead protocol resources without changing activity or timer deadlines.
@@ -161,8 +182,12 @@ impl Idle {
             return;
         }
         self.watches.retain(|watch| watch.object.is_alive());
+        let before = self.inhibitors.len();
         self.inhibitors
             .retain(|inhibitor| inhibitor.object.is_alive());
+        if self.inhibitors.len() != before {
+            self.rebuild_active_inhibitor_surfaces();
+        }
         self.power_objects.retain(Resource::is_alive);
     }
 
@@ -177,9 +202,9 @@ impl Idle {
     }
 
     /// Whether any stage, notification or client power request left the awake state.
-    fn away(&self) -> bool {
+    fn away(&self, include_watches: bool) -> bool {
         self.fired.contains(&true)
             || !self.outputs_off.is_empty()
-            || self.watches.iter().any(|w| w.idled)
+            || (include_watches && self.watches.iter().any(|w| w.idled))
     }
 }

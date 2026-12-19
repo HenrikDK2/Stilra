@@ -6,7 +6,7 @@ use crate::obj;
 use std::fmt::Write;
 use std::fs;
 use std::io::{self, Read};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
@@ -67,9 +67,75 @@ pub fn identity() -> io::Result<Value> {
     })
 }
 
+/// Reject a single path segment (e.g. `--label`, `WAYLAND_DISPLAY`, or file name)
+/// that is empty or could traverse directories.
+pub fn validate_name(value: &str, kind: &str) -> io::Result<()> {
+    if value.is_empty()
+        || value == "."
+        || value == ".."
+        || value.contains('/')
+        || value.contains('\0')
+        || value.contains("..")
+    {
+        return Err(value_error(format!("invalid {kind}: {value:?}")));
+    }
+
+    Ok(())
+}
+
+/// Reject a temporary-directory prefix that could traverse out of its parent directory.
+pub fn validate_prefix(prefix: &str) -> io::Result<()> {
+    if prefix == "."
+        || prefix == ".."
+        || prefix.contains('/')
+        || prefix.contains('\0')
+        || prefix.contains("..")
+    {
+        return Err(value_error(format!("invalid directory prefix: {prefix:?}")));
+    }
+
+    Ok(())
+}
+
+/// Create `directory` (and missing parents) with mode `0o700`, and verify it is a
+/// real directory (never a symlink) owned by this user.
+pub fn create_private_dir(directory: &Path) -> io::Result<()> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)
+        .map_err(|error| os_error(error, directory))?;
+
+    let metadata = fs::symlink_metadata(directory).map_err(|error| os_error(error, directory))?;
+
+    if !metadata.file_type().is_dir() {
+        return Err(value_error(format!(
+            "refusing non-directory or symlink path: {}",
+            directory.display()
+        )));
+    }
+
+    if metadata.uid() != uid() {
+        return Err(value_error(format!(
+            "refusing directory not owned by current user: {}",
+            directory.display()
+        )));
+    }
+
+    if metadata.permissions().mode() & 0o077 != 0 {
+        return Err(value_error(format!(
+            "refusing group- or world-accessible directory: {}",
+            directory.display()
+        )));
+    }
+
+    Ok(())
+}
+
 /// `tempfile.mkdtemp(prefix=prefix, dir=directory)`: a fresh 0700 directory.
 pub fn mkdtemp(prefix: &str, directory: &Path) -> io::Result<PathBuf> {
     const CHARACTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
+    validate_prefix(prefix)?;
     let directory = std::path::absolute(directory)?;
 
     for _ in 0..100 {
@@ -78,6 +144,13 @@ pub fn mkdtemp(prefix: &str, directory: &Path) -> io::Result<PathBuf> {
             .map(|byte| CHARACTERS[usize::from(*byte) % CHARACTERS.len()] as char)
             .collect();
         let path = directory.join(format!("{prefix}{name}"));
+
+        if path.parent() != Some(directory.as_path()) {
+            return Err(value_error(format!(
+                "temporary directory escaped parent: {}",
+                path.display()
+            )));
+        }
 
         match fs::DirBuilder::new().mode(0o700).create(&path) {
             Ok(()) => return Ok(path),
@@ -233,5 +306,54 @@ mod tests {
         );
         assert_eq!(normalized(Path::new("./a//b/")), PathBuf::from("a/b"));
         assert_eq!(normalized(Path::new("./")), PathBuf::from("."));
+    }
+
+    #[test]
+    fn mkdtemp_rejects_traversal_prefixes_and_sets_private_mode() {
+        let root = std::env::temp_dir().join(format!("stilra-profile-host-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        create_private_dir(&root).unwrap();
+
+        for bad in [".", "..", "../escape", "a/b", "x..y", "a\0b"] {
+            assert!(
+                mkdtemp(bad, &root).is_err(),
+                "prefix {bad:?} must be rejected"
+            );
+        }
+
+        let created = mkdtemp("ok-", &root).unwrap();
+        assert_eq!(created.parent(), Some(root.as_path()));
+        let mode = fs::symlink_metadata(&created).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn create_private_dir_rejects_symlinks_and_sets_0700() {
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!("stilra-profile-priv-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let real = root.join("real");
+        create_private_dir(&real).unwrap();
+        assert_eq!(
+            fs::symlink_metadata(&real).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+
+        let link = root.join("link");
+        symlink(&real, &link).unwrap();
+        assert!(
+            create_private_dir(&link).is_err(),
+            "symlink directory must be rejected"
+        );
+
+        let shared = root.join("shared");
+        fs::create_dir(&shared).unwrap();
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(
+            create_private_dir(&shared).is_err(),
+            "group/world-accessible directory must be rejected"
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 }

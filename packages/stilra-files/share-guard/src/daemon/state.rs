@@ -120,7 +120,7 @@ impl Guard {
             strikes |= self.defense.release(device);
         }
         if let Some(bans) = read_bans() {
-            self.defense.merge(bans);
+            merge_reload_bans(&mut self.defense, &mut self.blocks, bans);
         }
         if strikes {
             self.save_bans();
@@ -271,23 +271,7 @@ impl Guard {
     /// allow list never keeps a ban from applying.
     pub fn apply_firewall(&mut self) -> io::Result<()> {
         let now = devices::now();
-        self.blocks.retain(|(_, until, _)| *until > now);
-        let mut drops: Vec<Drop> = self
-            .defense
-            .bans
-            .banned
-            .iter()
-            .filter_map(|e| {
-                Some(Drop {
-                    device: Device::parse(&e.key)?,
-                    secs: None,
-                })
-            })
-            .collect();
-        drops.extend(self.blocks.iter().map(|(device, until, _)| Drop {
-            device: *device,
-            secs: Some(until - now),
-        }));
+        let drops = collect_drops(&self.defense.bans.banned, &mut self.blocks, now);
         let networks: Vec<u64> = self.allowed.zerotier.values().copied().collect();
         let union = pairs::union(&self.allowed.shares);
         let scripts = firewall::scripts(self.backend, &drops, &networks, &union);
@@ -300,43 +284,54 @@ impl Guard {
     }
 }
 
-/// One datagram makes the kernel resolve a gateway that has no neighbour
-/// entry yet; the resulting neighbour event triggers a refresh. Each gateway
-/// is probed once until the links change again.
-fn probe_gateways(
-    active: &stilra_network::ActiveNetworks,
-    probed: &mut std::collections::BTreeSet<std::net::IpAddr>,
-) {
-    for connection in active.known().unwrap_or_default() {
-        for gateway in connection.gateways.iter().filter(|g| g.mac.is_none()) {
-            if !probed.insert(gateway.ip) {
-                continue;
-            }
-            let target = match gateway.ip {
-                // A link-local router is only reachable through its interface.
-                std::net::IpAddr::V6(v6) if v6.is_unicast_link_local() => {
-                    let Some(scope) = connection.interface.as_deref().and_then(index) else {
-                        continue;
-                    };
-                    std::net::SocketAddrV6::new(v6, 9, 0, scope).into()
-                }
-                ip => std::net::SocketAddr::new(ip, 9),
-            };
-            let bind = if target.is_ipv4() {
-                "0.0.0.0:0"
-            } else {
-                "[::]:0"
-            };
-            if let Ok(socket) = std::net::UdpSocket::bind(bind) {
-                let _ = socket.send_to(&[], target);
-            }
+/// Build the deduplicated drop list for the firewall, pruning expired and
+/// permanently banned entries from `blocks` so a temporary block can never
+/// downgrade a permanent ban or produce duplicate ipset additions.
+pub(super) fn collect_drops(
+    banned: &[stilra_samba_admin::devices::Entry],
+    blocks: &mut Vec<(Device, u64, Device)>,
+    now: u64,
+) -> Vec<Drop> {
+    let mut permanent = std::collections::BTreeSet::new();
+    for entry in banned {
+        if let Some(device) = Device::parse(&entry.key) {
+            permanent.insert(device);
         }
     }
+    blocks.retain(|(device, until, _)| *until > now && !permanent.contains(device));
+    let mut temporary: BTreeMap<Device, u64> = BTreeMap::new();
+    for (device, until, _) in blocks.iter() {
+        let secs = *until - now;
+        temporary
+            .entry(*device)
+            .and_modify(|current| *current = (*current).max(secs))
+            .or_insert(secs);
+    }
+    let mut drops: Vec<Drop> = permanent
+        .into_iter()
+        .map(|device| Drop { device, secs: None })
+        .collect();
+    drops.extend(temporary.into_iter().map(|(device, secs)| Drop {
+        device,
+        secs: Some(secs),
+    }));
+    drops
 }
 
-fn index(interface: &str) -> Option<u32> {
-    let path = std::path::Path::new("/sys/class/net")
-        .join(interface)
-        .join("ifindex");
-    std::fs::read_to_string(path).ok()?.trim().parse().ok()
+mod gateway;
+
+use gateway::probe_gateways;
+
+/// Adopt reloaded bans from disk and immediately prune any temporary blocks
+/// superseded by a permanent ban.
+pub(super) fn merge_reload_bans(
+    defense: &mut Defense,
+    blocks: &mut Vec<(Device, u64, Device)>,
+    bans: stilra_samba_admin::devices::Bans,
+) {
+    defense.merge(bans);
+    blocks.retain(|(device, _, _)| !defense.bans.is_banned(device));
 }
+
+#[cfg(test)]
+mod tests;

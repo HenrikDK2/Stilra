@@ -214,3 +214,113 @@ fn candidacy_must_hold_for_the_debounce_before_it_is_sent() {
 
     assert!(counter.sent.is_empty());
 }
+
+#[stilra_unit::test]
+fn dmabuf_feedback_enforces_cap_and_prunes_dead_watches() {
+    use wayland_client::protocol::{wl_compositor, wl_surface};
+
+    #[derive(Default)]
+    struct Client {
+        compositor: Option<wl_compositor::WlCompositor>,
+        dmabuf: Option<client_manager::ZwpLinuxDmabufV1>,
+    }
+
+    impl wayland_client::Dispatch<wl_registry::WlRegistry, ()> for Client {
+        fn event(
+            state: &mut Self,
+            registry: &wl_registry::WlRegistry,
+            event: wl_registry::Event,
+            _: &(),
+            _: &Connection,
+            queue: &QueueHandle<Self>,
+        ) {
+            if let wl_registry::Event::Global {
+                name, interface, ..
+            } = event
+            {
+                match interface.as_str() {
+                    "wl_compositor" => state.compositor = Some(registry.bind(name, 6, queue, ())),
+                    "zwp_linux_dmabuf_v1" => state.dmabuf = Some(registry.bind(name, 4, queue, ())),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    stilra_wlclient::noop_core!(Client: wl_compositor::WlCompositor, wl_surface::WlSurface);
+    wayland_client::delegate_noop!(Client: ignore client_manager::ZwpLinuxDmabufV1);
+    wayland_client::delegate_noop!(Client: ignore client_feedback::ZwpLinuxDmabufFeedbackV1);
+
+    let (harness, socket) = crate::testing::PassHarness::new(false);
+    let (mut display, mut state) = harness.into_parts();
+    let connection = Connection::from_socket(socket).unwrap();
+    let mut queue = connection.new_event_queue::<Client>();
+    let handle = queue.handle();
+    let mut client = Client::default();
+
+    connection.display().get_registry(&handle, ());
+    connection.flush().unwrap();
+    display.dispatch_clients(&mut state).unwrap();
+    display.flush_clients().unwrap();
+    queue.blocking_dispatch(&mut client).unwrap();
+
+    let surface = client
+        .compositor
+        .as_ref()
+        .unwrap()
+        .create_surface(&handle, ());
+    let dmabuf = client.dmabuf.as_ref().unwrap().clone();
+
+    let mut feedbacks = Vec::new();
+    for i in 0..MAX_FEEDBACK_PER_CLIENT {
+        if i % 2 == 0 {
+            feedbacks.push(dmabuf.get_surface_feedback(&surface, &handle, ()));
+        } else {
+            feedbacks.push(dmabuf.get_default_feedback(&handle, ()));
+        }
+    }
+
+    connection.flush().unwrap();
+    display.dispatch_clients(&mut state).unwrap();
+    display.flush_clients().unwrap();
+    crate::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
+
+    let total = state.render.copier.listeners.len() + state.render.copier.watches.len();
+    assert_eq!(total, MAX_FEEDBACK_PER_CLIENT);
+
+    // Destroying the surface must prune dead surface watches on update_surface_feedback.
+    surface.destroy();
+    connection.flush().unwrap();
+    display.dispatch_clients(&mut state).unwrap();
+    let planner = Planner::new("default".parse().unwrap());
+    state.update_surface_feedback(&planner);
+    assert!(
+        state.render.copier.watches.is_empty(),
+        "watches for a destroyed surface must be pruned"
+    );
+
+    // Refill back to cap with default feedback, then verify cap + 1 disconnects client.
+    let current = state.render.copier.listeners.len() + state.render.copier.watches.len();
+    for _ in current..MAX_FEEDBACK_PER_CLIENT {
+        feedbacks.push(dmabuf.get_default_feedback(&handle, ()));
+    }
+    connection.flush().unwrap();
+    display.dispatch_clients(&mut state).unwrap();
+    display.flush_clients().unwrap();
+    crate::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
+
+    let _extra = dmabuf.get_default_feedback(&handle, ());
+    connection.flush().unwrap();
+    display.dispatch_clients(&mut state).unwrap();
+    display.flush_clients().unwrap();
+    assert!(
+        crate::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
+        "cap + 1 dmabuf feedback object must disconnect client"
+    );
+
+    // Disconnect must prune all listeners and watches immediately.
+    drop((feedbacks, client, queue, connection));
+    display.dispatch_clients(&mut state).unwrap();
+    assert!(state.render.copier.listeners.is_empty());
+    assert!(state.render.copier.watches.is_empty());
+}

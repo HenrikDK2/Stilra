@@ -36,8 +36,9 @@ impl Engine {
         }
 
         if matches!(job.kind, Kind::Undo | Kind::Redo) {
-            return match self.0.replay(job.kind == Kind::Redo) {
+            return match self.0.replay(job.kind == Kind::Redo, &job.progress.cancel) {
                 Ok(()) => Notice::Done("ok"),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => Notice::Done("cancel"),
                 Err(error) => Self::failure(job.kind, None, &error),
             };
         }
@@ -100,7 +101,7 @@ impl Engine {
             match job.step(&item, answer) {
                 Ok(None) => Self::completed(job),
                 Ok(Some(mut conflict)) => {
-                    conflict.other_conflicts = Self::other_conflicts(job, conflict.folders());
+                    conflict.other_conflicts = Self::other_conflicts(job, &conflict);
                     job.pending.push_front(item);
                     return Notice::Conflict(conflict);
                 }
@@ -159,7 +160,11 @@ impl Engine {
         Notice::Done("ok")
     }
 
-    fn other_conflicts(job: &Job, folders: bool) -> usize {
+    fn other_conflicts(job: &Job, current: &Details) -> usize {
+        if current.type_mismatch() {
+            return 0;
+        }
+        let folders = current.folders();
         job.pending
             .iter()
             .filter(|item| {
@@ -170,13 +175,14 @@ impl Engine {
                 let Ok(existing) = destination.symlink_metadata() else {
                     return false;
                 };
+                let Ok(source) = item.source.symlink_metadata() else {
+                    return false;
+                };
+                if existing.is_dir() != source.is_dir() {
+                    return false;
+                }
 
-                let same = existing.is_dir()
-                    && item
-                        .source
-                        .symlink_metadata()
-                        .is_ok_and(|source| source.is_dir());
-                same == folders
+                (existing.is_dir() && source.is_dir()) == folders
             })
             .count()
     }

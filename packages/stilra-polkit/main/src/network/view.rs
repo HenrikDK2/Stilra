@@ -14,7 +14,8 @@ impl Dialog {
         self.identity
             .as_ref()
             .is_none_or(|edit| !edit.value().is_empty())
-            && self.fields.iter().all(|field| !field.value.is_empty())
+            && (self.empty_policy == super::EmptyPolicy::AllowEmpty
+                || self.fields.iter().all(|field| !field.value.is_empty()))
     }
 
     pub(super) fn hit(&self, _: &Size, x: f64, y: f64) -> PointerHit<usize> {

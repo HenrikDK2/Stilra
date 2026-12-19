@@ -1,21 +1,29 @@
 //! Who may talk to the prompter: the user's own `gnome-keyring-daemon`, which
-//! owns `org.freedesktop.secrets`, or `gcr-ssh-agent` (SSH key passphrases), each
-//! running a root-owned program file.
+//! owns `org.freedesktop.secrets`, or `gcr-ssh-agent` (SSH key passphrases)
+//! running inside its systemd user service cgroup — each running an untraced,
+//! root-owned program file in the same mount namespace with only trusted
+//! executable memory mappings inside its runtime closure.
 
 use std::{
     collections::VecDeque,
     fs, io,
     os::fd::{AsFd, AsRawFd, BorrowedFd},
     os::unix::fs::MetadataExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 use stilra_dbus::{Connection, Kind, Message, Value};
+
+mod elf;
+mod maps;
+
+use maps::trusted_maps;
 
 const BUS: &str = "org.freedesktop.DBus";
 const SECRETS: &str = "org.freedesktop.secrets";
 const KEYRING: &str = "gnome-keyring-daemon";
-/// Owns no bus name; trusted by its program file alone.
+/// Owns no bus name; trusted only when running in its systemd user service cgroup.
 const SSH_AGENT: &str = "gcr-ssh-agent";
+const SSH_AGENT_UNIT: &str = "gcr-ssh-agent.service";
 
 struct Credentials<'a> {
     uid: u32,
@@ -95,7 +103,7 @@ pub fn allowed(
         return Ok(false);
     };
 
-    if !same_user(&credentials) {
+    if !same_user(&credentials) || !same_mount_namespace(credentials.pid) {
         return Ok(false);
     }
 
@@ -104,9 +112,20 @@ pub fn allowed(
         return Ok(true);
     }
 
-    let trusted = match trusted_program(credentials.pid) {
-        Some(SSH_AGENT) => true,
-        Some(KEYRING) => {
+    let Some((program, exe_path)) = trusted_program(credentials.pid) else {
+        return Ok(false);
+    };
+
+    if !untraced(credentials.pid)
+        || !clean_environ(credentials.pid)
+        || !trusted_maps(credentials.pid, &exe_path)
+    {
+        return Ok(false);
+    }
+
+    let trusted = match program {
+        SSH_AGENT => trusted_ssh_agent_cgroup(credentials.pid, credentials.uid),
+        KEYRING => {
             let reply = ask(bus, "GetNameOwner", SECRETS, pending)?;
             reply.kind == Kind::Return
                 && matches!(reply.body.first(), Some(Value::String(owner)) if owner == sender)
@@ -114,9 +133,11 @@ pub fn allowed(
         _ => false,
     };
 
-    // The executable and bus-owner checks use a numeric PID or name. Ensure
-    // the original process did not disappear while those checks ran.
+    // The executable, procfs, and bus-owner checks use a numeric PID or name.
+    // Ensure the original process did not disappear or acquire a tracer while
+    // those checks ran.
     Ok(trusted
+        && untraced(credentials.pid)
         && credentials
             .pidfd
             .is_none_or(|fd| fdinfo_pid(fd) == Some(credentials.pid)))
@@ -130,10 +151,22 @@ fn same_user(credentials: &Credentials<'_>) -> bool {
     own.is_ok_and(|own| own == credentials.uid && peer.is_ok_and(|peer| peer == own))
 }
 
+/// Reject peers running in a different mount namespace (e.g. `unshare -rm`
+/// bind-mounting an attacker library over a trusted path).
+fn same_mount_namespace(pid: u32) -> bool {
+    let Ok(own) = fs::read_link("/proc/self/ns/mnt") else {
+        return false;
+    };
+    let Ok(peer) = fs::read_link(format!("/proc/{pid}/ns/mnt")) else {
+        return false;
+    };
+    own == peer
+}
+
 /// A known program, as a root-owned file nobody else can write, under root-owned
 /// non-writable ancestor directories. Nix wraps programs as `.name-wrapped`, and
 /// a replaced executable reads ` (deleted)`.
-fn trusted_program(pid: u32) -> Option<&'static str> {
+fn trusted_program(pid: u32) -> Option<(&'static str, PathBuf)> {
     let exe = format!("/proc/{pid}/exe");
     let running = fs::metadata(&exe).ok()?;
 
@@ -175,10 +208,89 @@ fn trusted_program(pid: u32) -> Option<&'static str> {
         }
     }
 
-    Some(program)
+    Some((program, path))
 }
 
-fn trusted_ancestors(path: &std::path::Path) -> bool {
+/// Reject processes currently attached by ptrace (`TracerPid != 0`) or whose
+/// `/proc/{pid}/status` cannot be read.
+fn untraced(pid: u32) -> bool {
+    fs::read_to_string(format!("/proc/{pid}/status"))
+        .is_ok_and(|status| status_is_untraced(&status))
+}
+
+fn status_is_untraced(status: &str) -> bool {
+    let mut tracer = None;
+    for line in status.lines() {
+        if let Some(value) = line.strip_prefix("TracerPid:") {
+            let Ok(pid) = value.trim().parse::<u32>() else {
+                return false;
+            };
+            if tracer.replace(pid).is_some() {
+                return false;
+            }
+        }
+    }
+    tracer == Some(0)
+}
+
+/// Defense-in-depth: reject processes whose `/proc/{pid}/environ` sets dynamic
+/// loader injection variables (`LD_PRELOAD`, `LD_AUDIT`), or is unreadable.
+fn clean_environ(pid: u32) -> bool {
+    fs::read(format!("/proc/{pid}/environ")).is_ok_and(|bytes| environ_is_clean(&bytes))
+}
+
+fn environ_is_clean(bytes: &[u8]) -> bool {
+    for entry in bytes.split(|b| *b == 0) {
+        if entry.starts_with(b"LD_PRELOAD=") || entry.starts_with(b"LD_AUDIT=") {
+            return false;
+        }
+    }
+    true
+}
+
+/// `gcr-ssh-agent` owns no D-Bus name, so require it to run inside its own
+/// systemd user service cgroup (not an interactive shell, app scope, or
+/// delegated sub-cgroup).
+fn trusted_ssh_agent_cgroup(pid: u32, uid: u32) -> bool {
+    fs::read_to_string(format!("/proc/{pid}/cgroup"))
+        .is_ok_and(|cgroup| cgroup_is_ssh_agent(&cgroup, uid))
+}
+
+fn cgroup_is_ssh_agent(cgroup: &str, uid: u32) -> bool {
+    let mut unified = None;
+    for line in cgroup.lines() {
+        if let Some(path) = line.strip_prefix("0::")
+            && unified.replace(path).is_some()
+        {
+            return false;
+        }
+    }
+    let Some(path) = unified else {
+        return false;
+    };
+    let prefix = format!("/user.slice/user-{uid}.slice/user@{uid}.service/");
+    let Some(rest) = path.strip_prefix(&prefix) else {
+        return false;
+    };
+    let mut segments = rest.split('/');
+    let Some(last) = segments.next_back() else {
+        return false;
+    };
+    if last != SSH_AGENT_UNIT {
+        return false;
+    }
+    // Every intermediate segment must be a systemd slice, never a delegated
+    // `.scope` or `.service` where an unprivileged process could create a
+    // spoofed `gcr-ssh-agent.service` child cgroup.
+    segments.all(|seg| {
+        seg.len() > ".slice".len()
+            && seg.ends_with(".slice")
+            && !seg.starts_with('.')
+            && !seg.contains("..")
+    })
+}
+
+fn trusted_ancestors(path: &Path) -> bool {
     let Some(parent) = path.parent() else {
         return false;
     };
@@ -188,49 +300,21 @@ fn trusted_ancestors(path: &std::path::Path) -> bool {
             meta.is_dir()
                 && meta.uid() == 0
                 && (meta.mode() & 0o022 == 0
-                    || dir == std::path::Path::new("/nix/store") && meta.mode() & 0o7777 == 0o1775)
+                    || dir == Path::new("/nix/store") && meta.mode() & 0o7777 == 0o1775)
         })
     })
 }
 
-#[test]
-fn an_unusable_process_descriptor_cannot_fall_back_to_a_recycled_pid() {
-    // Older buses only supply numeric credentials. If ProcessFD is supplied,
-    // a failed pidfd lookup must invalidate even an otherwise usable PID.
-    let numeric = [
-        ("ProcessID".into(), Value::U32(std::process::id())),
-        (
-            "UnixUserID".into(),
-            Value::U32(stilra_sys::peercred::effective_uid()),
-        ),
-    ];
-    let call = Message::bus("GetConnectionCredentials", vec![]);
-    let mut reply = call.reply(vec![Value::dict_sv(numeric.clone())]);
-    assert!(credentials(&reply).is_some());
-    reply.body = vec![Value::dict_sv(
-        numeric
-            .into_iter()
-            .chain([("ProcessFD".into(), Value::Fd(0))]),
-    )];
-    reply.fds.push(std::sync::Arc::new(
-        fs::File::open("/dev/null").unwrap().into(),
-    ));
-    assert!(credentials(&reply).is_none());
+fn trusted_ancestors_strict(path: &Path) -> bool {
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+
+    parent.ancestors().all(|dir| {
+        fs::symlink_metadata(dir)
+            .is_ok_and(|meta| meta.is_dir() && meta.uid() == 0 && meta.mode() & 0o022 == 0)
+    })
 }
 
-#[test]
-fn untrusted_ancestors_and_unprivileged_self_are_rejected() {
-    // A shared sticky directory, whatever the runner's own /tmp is (a sandbox's is private).
-    let shared = std::env::temp_dir().join(format!("stilra-ancestors-{}", std::process::id()));
-    fs::create_dir_all(&shared).unwrap();
-    fs::set_permissions(
-        &shared,
-        std::os::unix::fs::PermissionsExt::from_mode(0o1777),
-    )
-    .unwrap();
-    let rejected = !trusted_ancestors(&shared.join("gcr-ssh-agent"));
-    fs::remove_dir_all(&shared).unwrap();
-    assert!(rejected);
-    assert!(!trusted_ancestors(std::path::Path::new("gcr-ssh-agent")));
-    assert!(trusted_program(std::process::id()).is_none());
-}
+#[cfg(test)]
+mod tests;

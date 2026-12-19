@@ -10,6 +10,10 @@ use std::io;
 
 pub const MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 pub const PROPS: &str = "org.freedesktop.DBus.Properties";
+const MAX_QUEUED_SIGNALS: usize = 4096;
+
+#[cfg(test)]
+mod tests;
 
 /// One path touched by a snapshot or signal.
 ///
@@ -263,6 +267,12 @@ impl ObjectMirror {
                 let signal = ObjectSignal::take(message);
 
                 if self.snapshot.is_some() {
+                    if self.queued.len() >= MAX_QUEUED_SIGNALS {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            "too many queued object signals",
+                        ));
+                    }
                     self.queued.push(signal);
                     return Ok(false);
                 }

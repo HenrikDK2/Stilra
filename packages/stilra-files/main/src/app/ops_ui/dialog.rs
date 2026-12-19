@@ -14,7 +14,7 @@ pub(in crate::app) use pointer::Target;
 
 use std::path::PathBuf;
 
-use files_ops::fileops::{Answer, Details, Job, Kind};
+use files_ops::fileops::{Answer, Details, Job, Kind, Stamp};
 use stilra_app::{
     ui::{
         IconKind, Rect,
@@ -34,7 +34,7 @@ pub(super) enum Dialog {
     },
     Launcher(Box<files_ops::launcher::Launcher>, ConfirmDialog),
     /// Running a program that is not an installed application.
-    Run(PathBuf, ConfirmDialog),
+    Run(PathBuf, Stamp, ConfirmDialog),
     Delete(Kind, Vec<PathBuf>, ConfirmDialog),
     Conflict {
         details: Box<Details>,
@@ -87,6 +87,7 @@ impl Dialog {
     pub fn conflict(details: Box<Details>) -> Self {
         let focus = if details.replace_allowed
             && !details.folders()
+            && !details.type_mismatch()
             && !details.same_file
             && details.newer()
         {
@@ -132,7 +133,7 @@ impl Dialog {
         match self {
             Self::Conflict {
                 all: true, details, ..
-            } => Some(details.folders()),
+            } if !details.type_mismatch() => Some(details.folders()),
             _ => None,
         }
     }
@@ -253,8 +254,12 @@ impl App {
         }
 
         if self.ops.pill_hit(self.layout, x, y) {
-            self.ops.sheet = !self.ops.sheet;
-            self.operation_damage();
+            if self.ops.sheet {
+                self.hide_operation_sheet();
+            } else {
+                self.ops.sheet = true;
+                self.operation_damage();
+            }
             return true;
         }
 
@@ -270,7 +275,7 @@ impl App {
         match self.ops.confirmation.as_mut().or(self.ops.dialog.as_mut()) {
             Some(
                 Dialog::Launcher(_, confirm)
-                | Dialog::Run(_, confirm)
+                | Dialog::Run(_, _, confirm)
                 | Dialog::Delete(_, _, confirm)
                 | Dialog::Elevate { confirm, .. },
             ) => {
@@ -325,7 +330,7 @@ impl App {
                 Some(Dialog::Launcher(entry, _)) => {
                     self.launch_application(&entry.id, entry.terminal, entry.argv, entry.directory)
                 }
-                Some(Dialog::Run(path, _)) => self.run_file(&path),
+                Some(Dialog::Run(path, stamp, _)) => self.run_file(&path, stamp),
                 Some(Dialog::Delete(kind, paths, _)) => {
                     self.enqueue(Job::new(kind, paths, None));
                 }

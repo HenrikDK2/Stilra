@@ -13,6 +13,12 @@ pub(super) enum Action {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EmptyPolicy {
+    RequireNonEmpty,
+    AllowEmpty,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Choice {
     Submit,
     Cancel,
@@ -31,6 +37,7 @@ impl Dialog {
             title,
             submit,
             reserve_error: labels.len() > 1,
+            empty_policy: EmptyPolicy::AllowEmpty,
             connection: subtitle,
             challenge: message,
             icon: IconKind::Lock,
@@ -102,5 +109,22 @@ impl Dialog {
         result
             .map(drop)
             .map_err(|error| io::Error::other(error.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_keyring_dialog_allows_empty_password_submission() {
+        let dialog = Dialog::plain(
+            "Create keyring",
+            "Default keyring".into(),
+            None,
+            &["Password", "Confirm password"],
+            "Continue".into(),
+        );
+        assert!(dialog.complete());
     }
 }

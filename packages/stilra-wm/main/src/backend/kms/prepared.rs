@@ -132,6 +132,7 @@ impl Session<'_> {
         let buffers = std::mem::replace(&mut self.buffers, prepared.buffers);
         let cursor = std::mem::replace(&mut self.cursor_plane, prepared.cursor_plane);
         state.retire_buffers(self.plan.crtc, buffers, cursor);
+        self.clips.reset(&self.plan.card);
         self.plan = prepared.plan;
         // The new requests hold bypass tables: the stage is offered to them afresh.
         self.crtc_color = super::crtc_color::CrtcColor::new(&self.plan);
@@ -142,7 +143,9 @@ impl Session<'_> {
         self.vrr = prepared.vrr;
         self.next = 0;
         self.modeset = true;
-        self.pending = None;
+        if self.pending.take().is_some() {
+            state.finish_dma_release();
+        }
         self.flip_mode = super::FlipMode::Vsync;
         self.retry_flip.cancel();
         self.timing = timing::Timing::new(self.plan.refresh_mhz());

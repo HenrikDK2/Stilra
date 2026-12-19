@@ -75,7 +75,7 @@ impl App {
             return;
         }
         let anchor = self.sharing_anchor(&path);
-        let mut sharing = Sharing::new(path, anchor);
+        let mut sharing = Sharing::new(path, anchor, self.zone.clone());
         sharing.here = self.network.here();
         self.network.active = crate::app::network::Active::Sharing(Box::new(sharing));
         self.network.watch_here();

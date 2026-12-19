@@ -64,6 +64,7 @@ impl State {
             frame: PixelStorage::default(),
             dirty: Damage::full(w, h),
             child_queue: Vec::new(),
+            arrange_scratch: Default::default(),
             color_protocol: Default::default(),
             surfaces: Vec::new(),
             model: Desktop::new(layouts, w, h),

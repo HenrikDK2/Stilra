@@ -56,7 +56,7 @@ fn bash_hits(command: &str) -> [bool; 5] {
             || command.contains(&format!(" {needle}"))
             || command.contains(&format!("/{needle}"))
     };
-    let ctx = word("ctx ") || command.contains("agent-context");
+    let ctx = word("ctx ") || command.contains("bin/peek");
     let q = word("q ") || word("q -s ");
     let dev = command.contains("scripts/dev/dev ");
     let just = word("just ");

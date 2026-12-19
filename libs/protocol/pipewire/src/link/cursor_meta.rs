@@ -100,9 +100,10 @@ impl NodeLink {
 
         let pixels = write_cursor(bytes, &value, bitmap)?;
 
-        if let Some((_, _, source)) = image
-            && pixels.len() == source.len()
-        {
+        if let Some((_, _, source)) = image {
+            if pixels.len() != source.len() {
+                return Err(Error::Malformed("cursor image length mismatch"));
+            }
             pixels.copy_from_slice(source);
         }
 

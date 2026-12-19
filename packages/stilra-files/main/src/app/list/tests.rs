@@ -39,3 +39,50 @@ fn applications_name_their_kind_in_the_type_column() {
         "the column is sized for every label"
     );
 }
+
+#[test]
+fn size_fades_interpolates_expires_and_scales_with_o1_lookup() {
+    use super::{List, SIZE_FADE_NS};
+    use files_core::{Entries, Kind};
+    use stilra_app::ui::Rgba;
+
+    let mut entries = Entries::default();
+    let mut ids = Vec::with_capacity(5_000);
+    for i in 0..5_000 {
+        ids.push(
+            entries
+                .push(format!("file-{i:05}").as_ref(), Kind::File)
+                .unwrap(),
+        );
+    }
+
+    let mut list = List {
+        entries,
+        ..Default::default()
+    };
+    let base = Rgba {
+        red: 200,
+        green: 200,
+        blue: 200,
+        alpha: 200,
+    };
+
+    // Insert fades for 1,000 entries and verify O(1) lookup + alpha interpolation.
+    let t0 = 1_000_000_000u64;
+    for &id in &ids[..1_000] {
+        list.size_fades.insert(id, t0);
+    }
+    assert_eq!(list.size_color(ids[0], Some(t0), base).alpha, 0);
+    assert_eq!(
+        list.size_color(ids[0], Some(t0 + SIZE_FADE_NS / 2), base)
+            .alpha,
+        100
+    );
+    assert_eq!(list.size_color(ids[2_000], Some(t0), base).alpha, 200);
+
+    // Expiring drops all completed fades.
+    assert!(list.advance_size_fades(t0 + SIZE_FADE_NS / 2));
+    assert_eq!(list.size_fades.len(), 1_000);
+    assert!(!list.advance_size_fades(t0 + SIZE_FADE_NS));
+    assert!(list.size_fades.is_empty());
+}

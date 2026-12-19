@@ -1,0 +1,3 @@
+#!/bin/sh
+# diff [BASE] FILE: one file's changes since the merge base with BASE (default origin/dev), capped.
+exec "$(dirname -- "$0")/kit" diff "$@"

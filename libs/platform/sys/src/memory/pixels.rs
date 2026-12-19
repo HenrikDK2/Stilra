@@ -2,8 +2,10 @@
 //!
 //! Background jobs may read the pixels through a [`PixelLease`]; any mutable
 //! access or drop first asks outstanding leases to finish and waits for them.
+//! A device transfer reading the pages holds a [`PixelRead`]; mutable access then
+//! moves the owner to a private copy instead of writing under the transfer.
 mod pin;
-pub use pin::PixelPin;
+pub use pin::{PixelPin, PixelRead};
 
 use super::{MAP_FAILED, Mapping, mmap};
 use std::alloc::{Layout, handle_alloc_error};
@@ -116,6 +118,7 @@ impl PixelMemory {
                 read: Default::default(),
                 uncached: Default::default(),
                 orphaned: Default::default(),
+                device_reads: Default::default(),
             })),
             leases: OnceLock::new(),
         }
@@ -172,6 +175,10 @@ impl PixelMemory {
             return Err(io::Error::other("pixels are pinned"));
         };
 
+        if map.device_reads.load(Ordering::Acquire) != 0 {
+            return Err(io::Error::other("pixels are being read by a device"));
+        }
+
         let old_len = map.len;
 
         // SAFETY: this mapping owns the anonymous range, no leases remain, and the
@@ -217,6 +224,40 @@ impl PixelMemory {
         }
     }
 
+    /// Copy-on-write: while a device may read the pages through a [`PixelRead`], move
+    /// this owner to fresh pages holding the same bytes, so the coming CPU write never
+    /// races the transfer. The pins keep the old pages, counted as orphaned, until the
+    /// device is done. Runs after `reclaim`, so no lease still points at the old pages.
+    fn leave_device_reads(&mut self) {
+        let Some(map) = &self.map else {
+            return;
+        };
+
+        if map.device_reads.load(Ordering::Acquire) == 0 {
+            return;
+        }
+
+        let len = map.len;
+        let mut fresh = Self::new(len);
+        let new = fresh.map.take().expect("nonempty pixels map");
+
+        // SAFETY: both mappings are live, `len` bytes long and distinct; the device only
+        // reads the old pages and no lease or writer borrows either one.
+        unsafe {
+            std::ptr::copy_nonoverlapping(map.base as *const u8, new.base as *mut u8, len);
+        }
+
+        let old = self.map.replace(new);
+
+        // As in `Drop`: the pins of the in-flight transfer still hold the old pages.
+        if let Some(old) = old
+            && Arc::strong_count(&old) > 1
+        {
+            ORPHANED.fetch_add(old.len, Ordering::Relaxed);
+            old.orphaned.store(true, Ordering::Release);
+        }
+    }
+
     /// Ask live leases to finish and block until all have dropped.
     fn reclaim(&self) {
         let Some(leases) = self.leases.get() else {
@@ -251,6 +292,7 @@ impl Deref for PixelMemory {
 impl DerefMut for PixelMemory {
     fn deref_mut(&mut self) -> &mut [u8] {
         self.reclaim();
+        self.leave_device_reads();
 
         let Some(map) = &mut self.map else {
             return &mut [];
@@ -308,43 +350,4 @@ impl Drop for PixelLease {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{PixelMemory, orphaned_pixel_bytes};
-
-    #[test]
-    fn readers_share_a_lazy_lease_and_release_before_resize() {
-        let mut pixels = PixelMemory::new(4096);
-        pixels[0] = 37;
-        assert!(pixels.leases.get().is_none());
-        let first = pixels.lend(0..1);
-        let second = pixels.lend(0..16);
-        assert!(std::sync::Arc::ptr_eq(&first.leases, &second.leases));
-        drop(first);
-        let reader = std::thread::spawn(move || {
-            while !second.revoked() {
-                std::thread::yield_now();
-            }
-            assert_eq!(second.bytes()[0], 37);
-        });
-        pixels.resize(8192).unwrap();
-        reader.join().unwrap();
-        assert!(!pixels.lend(0..1).revoked());
-    }
-
-    /// Only this test orphans pins in this test binary, so the counter is exact here.
-    #[test]
-    fn orphaned_pins_count_until_they_drop() {
-        let pixels = PixelMemory::new(3 * 4096);
-        let pin = pixels.pin().unwrap();
-        assert_eq!(orphaned_pixel_bytes(), 0);
-        drop(pixels);
-        assert_eq!(orphaned_pixel_bytes(), 3 * 4096);
-        drop(pin);
-        assert_eq!(orphaned_pixel_bytes(), 0);
-
-        let pixels = PixelMemory::new(4096);
-        drop(pixels.pin());
-        drop(pixels);
-        assert_eq!(orphaned_pixel_bytes(), 0);
-    }
-}
+mod tests;

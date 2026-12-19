@@ -49,6 +49,7 @@ impl Rows {
 pub(super) fn snapshot(
     control: Option<Control>,
     services: &Services,
+    text: &mut stilra_ui::Text,
     applications: bool,
     ready: impl FnMut(&str) -> bool,
 ) -> Vec<Row> {
@@ -61,7 +62,7 @@ pub(super) fn snapshot(
         Some(Control::Ethernet) => ethernet(&mut rows, services),
         Some(Control::Vpn) => vpn(&mut rows, services),
         Some(Control::Bluetooth) => bluetooth(&mut rows, services),
-        Some(Control::Notifications) => rows.0 = super::notices::rows(services, ready),
+        Some(Control::Notifications) => rows.0 = super::notices::rows(services, text, ready),
         _ => {}
     }
 

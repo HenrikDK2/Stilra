@@ -12,16 +12,19 @@ use crate::{Rect, Rgba};
 use cache::Lru;
 use fit::{fit_label, fit_middle, line_end};
 pub use label::Label;
-pub use prewarm::add_default_fonts_ready;
+pub use prewarm::{FontsReadyGuard, add_default_fonts_ready};
 use shaper::Shaper;
 use stilra_raster::Canvas;
 use stilra_scale::Scale;
 
 /// Shaped labels kept; the least recently drawn goes first.
 const LABEL_CACHE: usize = 512;
+const LABEL_CACHE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Wrapped paragraphs and fitted line ends kept.
 const LAYOUT_CACHE: usize = 256;
+const FITTED_CACHE_BYTES: usize = 8 * 1024 * 1024;
+const LAYOUT_CACHE_BYTES: usize = 2 * 1024 * 1024;
 
 /// Font size, weight and family of a run of text. Sizes are pixels at scale 1.
 ///
@@ -122,10 +125,10 @@ impl Text {
     pub fn new(font: &str, mono: &str) -> Self {
         Self {
             shaper: Shaper::new(font, mono),
-            labels: Lru::new(LABEL_CACHE),
-            fitted: Lru::new(LAYOUT_CACHE),
-            ends: Lru::new(LAYOUT_CACHE),
-            wraps: Lru::new(LAYOUT_CACHE),
+            labels: Lru::new(LABEL_CACHE, LABEL_CACHE_BYTES),
+            fitted: Lru::new(LAYOUT_CACHE, FITTED_CACHE_BYTES),
+            ends: Lru::new(LAYOUT_CACHE, LAYOUT_CACHE_BYTES),
+            wraps: Lru::new(LAYOUT_CACHE, LAYOUT_CACHE_BYTES),
         }
     }
 
@@ -207,6 +210,7 @@ impl Text {
         height: i32,
         scale: Scale,
     ) -> Option<Label> {
+        self.sync_fonts();
         self.shaper.shape(text, style.at(height, scale))
     }
 
@@ -222,7 +226,7 @@ impl Text {
 
         fit_label(
             &mut self.shaper,
-            &mut self.ends,
+            None,
             value,
             style.at(height, scale),
             (width, scale),
@@ -275,7 +279,7 @@ impl Text {
                 if middle {
                     fit_middle(shaper, text, style, limit)
                 } else {
-                    fit_label(shaper, ends, text, style, (limit, scale))
+                    fit_label(shaper, Some(ends), text, style, (limit, scale))
                 }
             })
             .as_ref()

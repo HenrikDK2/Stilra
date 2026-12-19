@@ -1,8 +1,8 @@
-//! Process-global state of the timer sampler: slot table, probe pipe, wake eventfd and the
+//! Process-global state of the timer sampler: slot table, wake eventfd and the
 //! async-signal-safe `SIGURG` handler that records frame-pointer stacks.
 use stilra_sys::{
     event::{SignalAction, SignalSet, sigaction},
-    syscall::{MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, PROT_WRITE, mmap},
+    syscall::{IoVec, MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, PROT_WRITE, mmap},
     time::monotonic_ns,
 };
 
@@ -32,8 +32,9 @@ pub(super) const SLOTS: usize = 256;
 pub(super) const RING: usize = 64;
 const WATERMARK: u32 = (RING / 2) as u32;
 pub(super) const DEPTH: usize = 64;
-/// Bytes probed per `write`; frames within a probed span need no further syscall.
-const PROBE: usize = 512;
+/// Bytes copied per `process_vm_readv`; frames within a copied window need no further syscall.
+const WINDOW: usize = 512;
+const PAGE: usize = 4096;
 const USER_LIMIT: usize = 0x0000_8000_0000_0000;
 
 pub(super) const FREE: u32 = 0;
@@ -52,8 +53,16 @@ unsafe extern "C" {
     pub(super) fn timer_delete(timer: usize) -> i32;
     fn write(fd: i32, buffer: *const c_void, len: usize) -> isize;
     pub(super) fn read(fd: i32, buffer: *mut c_void, len: usize) -> isize;
-    fn pipe2(fds: *mut [i32; 2], flags: i32) -> i32;
     fn eventfd(initial: u32, flags: i32) -> i32;
+    fn getpid() -> i32;
+    fn process_vm_readv(
+        pid: i32,
+        local: *const IoVec,
+        local_count: usize,
+        remote: *const IoVec,
+        remote_count: usize,
+        flags: usize,
+    ) -> isize;
     pub(super) fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
     fn __errno_location() -> *mut i32;
 }
@@ -87,8 +96,6 @@ pub(super) struct Slot {
 
 pub(super) static TABLE: AtomicPtr<Slot> = AtomicPtr::new(ptr::null_mut());
 pub(super) static WAKE_FD: AtomicI32 = AtomicI32::new(-1);
-static PROBE_WRITE: AtomicI32 = AtomicI32::new(-1);
-static PROBE_READ: AtomicI32 = AtomicI32::new(-1);
 static GLOBAL: OnceLock<Result<(), String>> = OnceLock::new();
 
 pub(super) fn global() -> io::Result<()> {
@@ -119,13 +126,6 @@ fn init() -> Result<(), String> {
         return Err(format!("mmap: {}", io::Error::last_os_error()));
     }
 
-    let mut pipe = [0i32; 2];
-
-    // SAFETY: `pipe` is a valid two-int array.
-    if unsafe { pipe2(&mut pipe, O_NONBLOCK_CLOEXEC) } < 0 {
-        return Err(format!("pipe2: {}", io::Error::last_os_error()));
-    }
-
     // SAFETY: plain eventfd creation.
     let wake = unsafe { eventfd(0, O_NONBLOCK_CLOEXEC) };
 
@@ -145,45 +145,53 @@ fn init() -> Result<(), String> {
         return Err(format!("sigaction: {}", io::Error::last_os_error()));
     }
 
-    PROBE_WRITE.store(pipe[1], Relaxed);
-    PROBE_READ.store(pipe[0], Relaxed);
     WAKE_FD.store(wake, Relaxed);
     TABLE.store(table.cast(), Release);
 
     Ok(())
 }
 
-/// Probe how many bytes at `address` the kernel can read (0 when none), without faulting.
-///
-/// # Safety
-/// Async-signal-safe; only touches the probe pipe descriptors.
-unsafe fn probe(address: usize) -> usize {
-    let (writer, reader) = (PROBE_WRITE.load(Relaxed), PROBE_READ.load(Relaxed));
-    // SAFETY: the kernel validates the user range and returns EFAULT/short count instead of
-    // faulting; the pipe is non-blocking.
-    let wrote = unsafe { write(writer, address as *const c_void, PROBE) };
+/// Copy up to [`WINDOW`] bytes at `address` into `window` through the kernel; returns the
+/// bytes copied (0 when none). `process_vm_readv` on our own pid validates every page as it
+/// copies, so a page that is unmapped, even by another thread mid-walk, fails with `EFAULT`
+/// instead of faulting. The remote span is split at the page boundary because a partial
+/// transfer never splits one iovec. Async-signal-safe: two syscalls, no allocation; the
+/// handler saves and restores `errno` around them.
+fn read_window(address: usize, window: &mut [u8; WINDOW]) -> usize {
+    let page_end = (address | (PAGE - 1)) + 1;
+    let first = (page_end - address).min(WINDOW);
+    let remote = [
+        IoVec {
+            ptr: address as *mut c_void,
+            len: first,
+        },
+        IoVec {
+            ptr: page_end as *mut c_void,
+            len: WINDOW - first,
+        },
+    ];
+    let local = IoVec {
+        ptr: window.as_mut_ptr().cast(),
+        len: WINDOW,
+    };
+    let spans = if first == WINDOW { 1 } else { 2 };
 
-    if wrote <= 0 {
-        return 0;
-    }
+    // SAFETY: `local` describes the exclusive `window` buffer of WINDOW bytes; the remote
+    // spans total WINDOW bytes and are only read, validated by the kernel.
+    let copied = unsafe { process_vm_readv(getpid(), &local, 1, remote.as_ptr(), spans, 0) };
 
-    let mut sink = [0u8; PROBE];
-
-    // SAFETY: drains at most what was written into a stack buffer of that size.
-    unsafe { read(reader, sink.as_mut_ptr().cast(), wrote as usize) };
-
-    wrote as usize
+    // -1 (EFAULT, ESRCH) means nothing at `address` is readable: the walk ends there.
+    usize::try_from(copied).unwrap_or(0)
 }
 
 /// Frame-pointer walk from the interrupted context; returns the number of frames stored.
-///
-/// # Safety
-/// Async-signal-safe; every dereference is covered by a successful [`probe`].
-unsafe fn walk(ip: u64, sp: u64, fp: u64, out: &mut [u64; DEPTH]) -> usize {
+/// Never dereferences the walked stack: every saved pair comes from a [`read_window`] copy.
+fn walk(ip: u64, sp: u64, fp: u64, out: &mut [u64; DEPTH]) -> usize {
     out[0] = ip;
     let mut count = 1;
     let mut fp = fp as usize;
     let mut floor = sp as usize;
+    let mut window = [0u8; WINDOW];
     let (mut low, mut high) = (0usize, 0usize);
 
     while count < DEPTH {
@@ -192,18 +200,25 @@ unsafe fn walk(ip: u64, sp: u64, fp: u64, out: &mut [u64; DEPTH]) -> usize {
         }
 
         if fp < low || fp + 16 > high {
-            // SAFETY: see function contract.
-            let readable = unsafe { probe(fp) };
+            let copied = read_window(fp, &mut window);
 
-            if readable < 16 {
+            if copied < 16 {
                 break;
             }
 
-            (low, high) = (fp, fp + readable);
+            (low, high) = (fp, fp + copied);
         }
 
-        // SAFETY: `[fp, fp + 16)` lies in the span just probed.
-        let (next, ret) = unsafe { (*(fp as *const usize), *((fp + 8) as *const usize)) };
+        // `fp + 16 <= high` keeps the pair inside the copied bytes; never panic here.
+        let Some(pair) = window.get(fp - low..fp - low + 16) else {
+            break;
+        };
+        let word = |bytes: &[u8]| {
+            let mut word = [0u8; 8];
+            word.copy_from_slice(bytes);
+            usize::from_ne_bytes(word)
+        };
+        let (next, ret) = (word(&pair[..8]), word(&pair[8..]));
 
         if ret == 0 {
             break;
@@ -298,15 +313,12 @@ unsafe fn record_pinned(slot: &Slot, context: *mut u8) {
     // SAFETY: this handler is the sole producer for the pinned slot, and the consumer reads
     // the entry only after `head` is published below.
     let entry = unsafe { &mut *slot.samples[head as usize % RING].get() };
-    // SAFETY: see `walk`.
-    let len = unsafe {
-        walk(
-            register(REG_RIP),
-            register(REG_RSP),
-            register(REG_RBP),
-            &mut entry.frames,
-        )
-    };
+    let len = walk(
+        register(REG_RIP),
+        register(REG_RSP),
+        register(REG_RBP),
+        &mut entry.frames,
+    );
 
     entry.time_ns = monotonic_ns();
     entry.len = len as u32;
@@ -320,3 +332,6 @@ unsafe fn record_pinned(slot: &Slot, context: *mut u8) {
         unsafe { write(wake, ptr::from_ref(&one).cast(), 8) };
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -171,17 +171,10 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/support/journey-boot", TESTING),
     ("libs/support/wm-control", TESTING),
     ("tools", TOOLING),
-    ("tools/dev/src/ops/agent_context.rs", CONTEXT),
-    ("tools/dev/src/ops/agent_documents.rs", CONTEXT),
-    ("tools/dev/src/ops/agent_manifest.rs", CONTEXT),
-    ("tools/dev/src/ops/agent_manifest_path.rs", CONTEXT),
-    ("tools/dev/src/ops/agent_options.rs", CONTEXT),
-    ("tools/dev/src/ops/agent_packet.rs", CONTEXT),
+    ("tools/dev/src/checks/harness.rs", CONTEXT),
     ("tools/dev/src/ops/agent_paths.rs", CONTEXT),
     ("tools/dev/src/ops/agent_routes.rs", CONTEXT),
-    ("tools/dev/tests/agent_context.rs", CONTEXT),
-    ("tools/dev/tests/agent_scope", CONTEXT),
-    ("tools/dev/tests/agent_incremental", CONTEXT),
+    ("tools/dev/tests/harness.rs", CONTEXT),
     ("tools/dev/src/ops/docs.rs", &[SOURCE_MAP]),
     ("tools/bench", PERFORMANCE),
     ("tools/bench/src/stress/hidden", HIDDEN_WORKSPACE),
@@ -252,14 +245,4 @@ pub fn select(path: &str) -> Vec<&'static str> {
         .filter(|(prefix, _)| path == *prefix || beneath(path, prefix) || beneath(prefix, path))
         .flat_map(|(_, docs)| docs.iter().copied())
         .collect()
-}
-
-pub fn classifies(path: &str) -> bool {
-    ROUTES
-        .iter()
-        .any(|(prefix, _)| path == *prefix || beneath(path, prefix))
-}
-
-pub fn documents() -> impl Iterator<Item = &'static str> {
-    ROUTES.iter().flat_map(|(_, docs)| docs.iter().copied())
 }

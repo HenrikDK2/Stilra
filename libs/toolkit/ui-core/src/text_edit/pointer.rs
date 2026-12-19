@@ -157,4 +157,34 @@ impl<B: TextStorage> TextEdit<B> {
             },
         )));
     }
+
+    /// Runs `paint` without overwriting the cached pointer layout, so painting an
+    /// unfocused mirror of the same field on another monitor does not clobber the
+    /// focused monitor's hit-testing coordinates.
+    pub fn preserve_pointer_layout<R>(&self, paint: impl FnOnce() -> R) -> R {
+        let saved = self.pointer.layout.get();
+        let result = paint();
+        self.pointer.layout.set(saved);
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserve_pointer_layout_keeps_focused_screen_bounds() {
+        let edit = TextEdit::default();
+        let focused = Rect::new(100, 200, 300, 40);
+        let unfocused = Rect::new(800, 900, 300, 40);
+
+        edit.mask_geometry(focused, 110, 12, 0);
+        edit.preserve_pointer_layout(|| {
+            edit.mask_geometry(unfocused, 810, 12, 0);
+        });
+
+        assert!(edit.pointer_over(150, 220));
+        assert!(!edit.pointer_over(850, 920));
+    }
 }

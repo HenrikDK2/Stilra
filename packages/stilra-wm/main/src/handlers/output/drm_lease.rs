@@ -52,6 +52,7 @@ impl FakeLeases {
 
     fn restore(&mut self, display: &DisplayHandle) {
         self.active = None;
+        self.bindings.retain(|binding| binding.device.is_alive());
 
         for binding in &mut self.bindings {
             binding.advertise(display);
@@ -91,10 +92,16 @@ struct LeaseRequest {
     connector: Mutex<Option<connector::WpDrmLeaseConnectorV1>>,
 }
 
-requests!(
-    device::WpDrmLeaseDeviceV1,
-    (),
-    |_state, object, message, _data, init| {
+impl Dispatch<device::WpDrmLeaseDeviceV1, ()> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        object: &device::WpDrmLeaseDeviceV1,
+        message: device::Request,
+        _: &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
         match message {
             device::Request::CreateLeaseRequest { id } => {
                 init.init(
@@ -105,11 +112,29 @@ requests!(
                     },
                 );
             }
-            device::Request::Release => object.released(),
+            device::Request::Release => {
+                state
+                    .fake_leases
+                    .bindings
+                    .retain(|binding| binding.device != *object);
+                object.released();
+            }
             _ => {}
         }
     }
-);
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        object: &device::WpDrmLeaseDeviceV1,
+        _: &(),
+    ) {
+        state
+            .fake_leases
+            .bindings
+            .retain(|binding| binding.device != *object);
+    }
+}
 
 requests!(
     connector::WpDrmLeaseConnectorV1,
@@ -199,4 +224,27 @@ impl Dispatch<lease::WpDrmLeaseV1, ()> for State {
             state.fake_leases.restore(&handle.into());
         }
     }
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn destroyed_lease_device_is_pruned_from_fake_leases() {
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let client = scene.clients[0].0.clone();
+    let dev = client
+        .create_resource::<device::WpDrmLeaseDeviceV1, _, State>(&scene.display.handle(), 1, ())
+        .unwrap();
+    scene.state.fake_leases.bindings.push(Binding {
+        device: dev.clone(),
+        connector: None,
+    });
+    assert_eq!(scene.state.fake_leases.bindings.len(), 1);
+
+    <State as Dispatch<device::WpDrmLeaseDeviceV1, ()>>::destroyed(
+        &mut scene.state,
+        client.id(),
+        &dev,
+        &(),
+    );
+    assert!(scene.state.fake_leases.bindings.is_empty());
 }

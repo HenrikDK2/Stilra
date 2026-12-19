@@ -8,10 +8,13 @@ pub(super) fn place_new(
     name: &str,
     kind: files_core::Kind,
     sort: Sort,
-    hidden: bool,
+    (hidden, filter, folders_only): (bool, &str, bool),
 ) -> Option<(EntryId, usize)> {
     let id = entries.push(name.as_ref(), kind)?;
-    entries.view(sort, hidden, "");
+    entries.view(sort, hidden, filter);
+    if folders_only {
+        entries.retain_folders();
+    }
 
     let row = entries.visible().iter().position(|&entry| entry == id);
 
@@ -24,7 +27,10 @@ pub(super) fn place_new(
         }
         None => {
             entries.remove(id);
-            entries.view(sort, hidden, "");
+            entries.view(sort, hidden, filter);
+            if folders_only {
+                entries.retain_folders();
+            }
             None
         }
     }
@@ -65,7 +71,7 @@ mod tests {
             "New folder",
             Kind::Directory,
             Sort::default(),
-            false,
+            (false, "", false),
         )
         .unwrap();
 
@@ -77,8 +83,14 @@ mod tests {
     #[test]
     fn new_file_goes_after_the_folders_at_its_name_order() {
         let mut entries = listing();
-        let (id, row) =
-            place_new(&mut entries, "New file", Kind::File, Sort::default(), false).unwrap();
+        let (id, row) = place_new(
+            &mut entries,
+            "New file",
+            Kind::File,
+            Sort::default(),
+            (false, "", false),
+        )
+        .unwrap();
 
         assert_eq!(row, 3, "{:?}", names(&entries));
         assert_eq!(entries.visible()[row], id);
@@ -93,12 +105,29 @@ mod tests {
             "New folder",
             Kind::Directory,
             Sort::default(),
-            false,
+            (false, "", false),
         )
         .unwrap();
         entries.remove(id);
         entries.view(Sort::default(), false, "");
 
         assert_eq!(names(&entries), before);
+    }
+
+    #[test]
+    fn place_new_preserves_active_filter_and_drops_hidden_placeholder() {
+        let mut entries = listing();
+        entries.view(Sort::default(), false, "zeta");
+        assert_eq!(names(&entries), ["zeta"]);
+
+        let placed = place_new(
+            &mut entries,
+            "New folder",
+            Kind::Directory,
+            Sort::default(),
+            (false, "zeta", false),
+        );
+        assert!(placed.is_none());
+        assert_eq!(names(&entries), ["zeta"]);
     }
 }

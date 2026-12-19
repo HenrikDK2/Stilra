@@ -122,27 +122,37 @@ impl Viewer {
         }
 
         // The chooser shares this wake; drain it before polling the chooser reply.
-        self.dirty |= self.loader.receive(Some(&mut self.view)).unwrap_or(false);
+        match self.loader.receive(Some(&mut self.view)) {
+            Ok(changed) => self.dirty |= changed,
+            Err(error) => stilra_log::warn!("loader", "{error}"),
+        }
 
-        if let Some(reply) = self
-            .chooser
-            .as_ref()
-            .and_then(|chooser| chooser.reply.try_recv().ok())
-        {
-            self.chooser = None;
+        if let Some(chooser) = &self.chooser {
+            match chooser.reply.try_recv() {
+                Ok(reply) => {
+                    self.chooser = None;
 
-            match reply {
-                Ok(Some(path)) => {
-                    self.folder = path.parent().map(PathBuf::from);
-                    let (paths, index) = neighbors(path);
-                    self.view = ImageView::new(paths, index, &mut self.loader);
+                    match reply {
+                        Ok(Some(path)) => {
+                            self.folder = path.parent().map(PathBuf::from);
+                            let (paths, index) = neighbors(path);
+                            self.view = ImageView::new(paths, index, &mut self.loader);
+                        }
+                        Ok(None) => {}
+                        Err(error) => stilra_log::warn!("chooser", "{error}"),
+                    }
+
+                    self.view.focus_open();
+                    self.dirty = true;
                 }
-                Ok(None) => {}
-                Err(error) => stilra_log::warn!("chooser", "{error}"),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.chooser = None;
+                    stilra_log::warn!("chooser", "file chooser exited unexpectedly");
+                    self.view.focus_open();
+                    self.dirty = true;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
             }
-
-            self.view.focus_open();
-            self.dirty = true;
         }
 
         self.dirty |= self.view.animating();

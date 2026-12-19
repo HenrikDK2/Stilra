@@ -137,7 +137,33 @@ impl Subscription {
     }
 }
 
+/// Most foreign-toplevel list subscriptions one client may hold.
+const MAX_SUBSCRIPTIONS_PER_CLIENT: usize = 16;
+/// Hard cap across all clients on live or retained subscriptions.
+const MAX_TOTAL_SUBSCRIPTIONS: usize = 256;
+
 impl State {
+    fn too_many_foreign_subscriptions(&mut self, client: &Client) -> bool {
+        self.foreign
+            .subscriptions
+            .retain(|sub| sub.manager.alive() || sub.entries.values().any(Entry::alive));
+        if self.foreign.subscriptions.len() >= MAX_TOTAL_SUBSCRIPTIONS {
+            return true;
+        }
+        self.foreign
+            .subscriptions
+            .iter()
+            .filter(|sub| {
+                sub.manager.alive()
+                    && match &sub.manager {
+                        Manager::Ext(list) => list.client().is_some_and(|c| c.id() == client.id()),
+                        Manager::Wlr(list) => list.client().is_some_and(|c| c.id() == client.id()),
+                    }
+            })
+            .count()
+            >= MAX_SUBSCRIPTIONS_PER_CLIENT
+    }
+
     fn subscribe(&mut self, manager: Manager) {
         let display = match &manager {
             Manager::Ext(m) => m.handle(),
@@ -152,11 +178,19 @@ impl State {
             entries: BTreeMap::new(),
         };
 
-        subscription.update(self, &display);
+        if self.session_lock.locked() {
+            self.foreign.changed();
+        } else {
+            subscription.update(self, &display);
+        }
         self.foreign.subscriptions.push(subscription);
     }
 
     pub fn flush_foreign(&mut self, display: &DisplayHandle) {
+        if self.session_lock.locked() {
+            return;
+        }
+
         self.flush_panel_icons(display, self.foreign.dirty);
 
         if !std::mem::take(&mut self.foreign.dirty) {
@@ -194,6 +228,10 @@ impl GlobalDispatch<ext_list::ExtForeignToplevelListV1, ()> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         let list = init.init(new, ());
+        if state.too_many_foreign_subscriptions(client) {
+            list.finished();
+            return;
+        }
         state.gate_list(client, handle, &List::Ext(list.clone()));
         state.subscribe(Manager::Ext(list));
     }
@@ -214,6 +252,10 @@ impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, ()> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         let list = init.init(new, ());
+        if state.too_many_foreign_subscriptions(client) {
+            list.finished();
+            return;
+        }
 
         // The panel lists windows without asking; every other client needs the consent
         // that `ext_foreign_toplevel_list_v1` needs.
@@ -232,3 +274,25 @@ impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, ()> for State {
 
 #[path = "foreign_toplevel_requests.rs"]
 mod requests;
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    #[stilra_unit::test]
+    fn flush_foreign_preserves_dirty_while_locked_and_flushes_on_unlock() {
+        let (harness, _peer) = crate::testing::PassHarness::new(false);
+        let (display, mut state) = harness.into_parts();
+        let dh = display.handle();
+
+        state.session_lock.set_locked(true);
+        state.foreign.changed();
+        state.flush_foreign(&dh);
+        assert!(
+            state.foreign.dirty,
+            "locked flush_foreign must not drain or stream updates"
+        );
+
+        state.session_lock.set_locked(false);
+        state.flush_foreign(&dh);
+        assert!(!state.foreign.dirty);
+    }
+}

@@ -5,11 +5,15 @@
 //! the NetworkManager secret agent and Secret Service.
 
 use crate::System;
-use std::{fs, io, path::PathBuf};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 use stilra_os::{AtomicWrite, xdg};
 
 /// UUIDs are short; ignore anything larger than a corrupt or hostile file.
 const MAX_LEN: usize = 64;
+const READ_LIMIT: u64 = (MAX_LEN + 16) as u64;
 
 pub(crate) struct VpnMemory {
     file: Option<PathBuf>,
@@ -18,14 +22,17 @@ pub(crate) struct VpnMemory {
     resumed: bool,
 }
 
+fn read_uuid(file: &Path) -> Option<String> {
+    let bytes = stilra_sys::fs::read_regular_limited(file, READ_LIMIT).ok()?;
+    let text = String::from_utf8(bytes).ok()?;
+    let uuid = text.trim();
+    (!uuid.is_empty() && uuid.len() <= MAX_LEN).then(|| uuid.to_owned())
+}
+
 impl VpnMemory {
     pub(crate) fn load() -> Self {
         let file = xdg::state_home().map(|dir| dir.join("stilra/panel-vpn"));
-        let uuid = file
-            .as_deref()
-            .and_then(|file| fs::read_to_string(file).ok())
-            .map(|text| text.trim().to_owned())
-            .filter(|text| !text.is_empty() && text.len() <= MAX_LEN);
+        let uuid = file.as_deref().and_then(read_uuid);
 
         Self {
             file,
@@ -99,5 +106,29 @@ impl System {
         {
             self.last_error = Some(error.to_string());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{READ_LIMIT, read_uuid};
+    use std::fs;
+
+    #[test]
+    fn read_uuid_accepts_valid_uuid_and_rejects_oversized_files() {
+        let dir = std::env::temp_dir().join(format!("stilra-vpn-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let valid = dir.join("valid");
+        let huge = dir.join("huge");
+        fs::write(&valid, "  12345678-1234-1234-1234-1234567890ab\n").unwrap();
+        fs::write(&huge, "x".repeat(READ_LIMIT as usize + 32)).unwrap();
+
+        assert_eq!(
+            read_uuid(&valid).as_deref(),
+            Some("12345678-1234-1234-1234-1234567890ab")
+        );
+        assert_eq!(read_uuid(&huge), None);
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

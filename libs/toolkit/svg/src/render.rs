@@ -25,11 +25,14 @@ const MAX_LAYERS: u32 = 1024;
 /// Clip path children per document.
 const MAX_CLIP_CHILDREN: u32 = 4096;
 
-/// Flattened points, edges and stroke outline commands per document.
+/// Flattened points, edges, stroke outline commands and crossing-split work per document.
 const MAX_CURVE_POINTS: usize = 2 << 20;
 
 /// Canvas pixels touched by fills, paints, layers and clips per document.
 const MAX_PIXEL_OPS: u64 = 2_000_000_000;
+
+/// Simultaneous active offscreen layer memory per document (128 MiB).
+const MAX_LAYER_BYTES: usize = 128 << 20;
 
 pub struct Renderer<'a, 'd> {
     document: &'d Document<'a>,
@@ -41,6 +44,8 @@ pub struct Renderer<'a, 'd> {
     layers: u32,
     clips: u32,
     pixel_ops: u64,
+    layer_bytes: usize,
+    layer_budget_exceeded: bool,
 }
 
 /// Elements that only define content for other elements.
@@ -75,6 +80,8 @@ impl<'a, 'd> Renderer<'a, 'd> {
             layers: 0,
             clips: 0,
             pixel_ops: 0,
+            layer_bytes: 0,
+            layer_budget_exceeded: false,
         }
     }
 
@@ -84,6 +91,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
             || self.layers > MAX_LAYERS
             || self.clips > MAX_CLIP_CHILDREN
             || self.pixel_ops > MAX_PIXEL_OPS
+            || self.layer_budget_exceeded
             || self.mask.curve_points_exhausted()
     }
 
@@ -101,6 +109,10 @@ impl<'a, 'd> Renderer<'a, 'd> {
         target: &mut Pixmap,
     ) {
         for child in parent.elements() {
+            if self.exhausted() {
+                break;
+            }
+
             self.element(child, matrix, style, target);
         }
     }
@@ -147,17 +159,36 @@ impl<'a, 'd> Renderer<'a, 'd> {
         self.layers = self.layers.saturating_add(1);
         self.charge(3);
 
+        let bytes = (self.width as usize)
+            .saturating_mul(self.height as usize)
+            .saturating_mul(4);
+        let next_bytes = self.layer_bytes.saturating_add(bytes);
+        if next_bytes > MAX_LAYER_BYTES {
+            self.layer_budget_exceeded = true;
+            return;
+        }
+
         if self.exhausted() {
             return;
         }
 
+        self.layer_bytes = next_bytes;
         let mut layer = Pixmap::new(self.width, self.height);
         self.content(element, matrix, style, 1., &mut layer);
-        let clip = own
-            .clip_path
-            .as_deref()
-            .and_then(|id| self.clip(id, matrix));
-        target.draw_layer(&layer, own.opacity, clip.as_deref());
+
+        if !self.exhausted() {
+            let clip = own
+                .clip_path
+                .as_deref()
+                .and_then(|id| self.clip(id, matrix));
+
+            if !self.exhausted() {
+                target.draw_layer(&layer, own.opacity, clip.as_deref());
+            }
+        }
+
+        drop(layer);
+        self.layer_bytes -= bytes;
     }
 
     fn content(
@@ -224,6 +255,10 @@ impl<'a, 'd> Renderer<'a, 'd> {
 
             self.mask.fill(&geometry.path, rule);
 
+            if self.exhausted() {
+                break;
+            }
+
             for (total, &value) in coverage.iter_mut().zip(&self.mask.pixels) {
                 *total = (*total).max(value);
             }
@@ -256,6 +291,11 @@ impl<'a, 'd> Renderer<'a, 'd> {
         if let Some(source) = fill {
             self.charge(2);
             self.mask.fill(&geometry.path, style.fill_rule);
+
+            if self.exhausted() {
+                return;
+            }
+
             target.paint(&self.mask.pixels, &source);
         }
 
@@ -271,6 +311,11 @@ impl<'a, 'd> Renderer<'a, 'd> {
         if let Some(source) = stroke.filter(|_| width > 0.) {
             self.charge(2);
             self.stroke_mask(&geometry.path, width, style.line_cap);
+
+            if self.exhausted() {
+                return;
+            }
+
             target.paint(&self.mask.pixels, &source);
         }
     }
@@ -297,3 +342,6 @@ impl<'a, 'd> Renderer<'a, 'd> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

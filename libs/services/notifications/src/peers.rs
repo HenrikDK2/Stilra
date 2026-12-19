@@ -8,7 +8,9 @@
 use std::{collections::HashMap, io, os::unix::fs::MetadataExt, time::Duration};
 use stilra_dbus::{Connection, Message, Value, wait_reply};
 
-const TIMEOUT_NS: u64 = Duration::from_millis(500).as_nanos() as u64;
+/// Local dbus-daemon answers GetConnectionCredentials in <1ms; cap wait tightly
+/// so a stalled bus cannot freeze the notification daemon main loop for 500ms.
+const TIMEOUT_NS: u64 = Duration::from_millis(50).as_nanos() as u64;
 const MAX_CACHED: usize = 256;
 
 /// Process identity of a bus connection, from `GetConnectionCredentials`.

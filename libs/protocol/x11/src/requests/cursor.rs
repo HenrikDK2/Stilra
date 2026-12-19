@@ -42,6 +42,12 @@ impl Connection {
             return Err(bad());
         }
 
+        let max_words = self.setup.as_ref().ok_or_else(bad)?.max_request_words as usize;
+        // PutImage header (1 word) + 5 fixed words + 1 word per pixel.
+        if 1usize.saturating_add(5).saturating_add(pixels.len()) > max_words {
+            return Err(bad());
+        }
+
         let size = u32::from(width) | u32::from(height) << 16;
         let depth = u32::from(ARGB_DEPTH);
         self.request(
@@ -51,16 +57,11 @@ impl Connection {
             &[],
         )?;
         self.request(OPCODE_CREATE_GC, 0, &[gc, pixmap, 0], &[])?;
-        let bytes: Vec<u8> = pixels
-            .iter()
-            .flat_map(|pixel| pixel.to_le_bytes())
-            .collect();
-
-        self.request(
+        self.request_words(
             OPCODE_PUT_IMAGE,
             IMAGE_FORMAT_ZPIXMAP,
             &[pixmap, gc, size, 0, depth << 8],
-            &bytes,
+            pixels,
         )
     }
 
@@ -147,49 +148,26 @@ impl Connection {
 pub fn argb32_format(reply: &[u8]) -> Option<u32> {
     let count = u32::from_le_bytes(reply.get(8..12)?.try_into().ok()?) as usize;
     let formats = reply.get(32..)?;
+    let available = count.min(formats.len() / PICT_FORMAT_INFO_LEN);
 
-    (0..count).find_map(|index| {
-        let info = formats.get(index * PICT_FORMAT_INFO_LEN..)?;
-        let info = info.get(..PICT_FORMAT_INFO_LEN)?;
-        let field = |at: usize| u16::from_le_bytes([info[at], info[at + 1]]);
-        // Red, green, blue, alpha: (shift, mask) pairs from byte 8.
-        let argb = info[4] == PICT_TYPE_DIRECT
-            && info[5] == ARGB_DEPTH
-            && [(8, 16), (12, 8), (16, 0), (20, 24)]
-                .into_iter()
-                .all(|(at, shift)| field(at) == shift && field(at + 2) == 0xff);
+    formats
+        .as_chunks::<PICT_FORMAT_INFO_LEN>()
+        .0
+        .iter()
+        .take(available)
+        .find_map(|info| {
+            let field = |at: usize| u16::from_le_bytes([info[at], info[at + 1]]);
+            // Red, green, blue, alpha: (shift, mask) pairs from byte 8.
+            let argb = info[4] == PICT_TYPE_DIRECT
+                && info[5] == ARGB_DEPTH
+                && [(8, 16), (12, 8), (16, 0), (20, 24)]
+                    .into_iter()
+                    .all(|(at, shift)| field(at) == shift && field(at + 2) == 0xff);
 
-        argb.then(|| u32::from_le_bytes(info[..4].try_into().unwrap()))
-    })
+            argb.then(|| u32::from_le_bytes([info[0], info[1], info[2], info[3]]))
+        })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn info(id: u32, depth: u8, shifts: [u16; 4]) -> Vec<u8> {
-        let mut bytes = id.to_le_bytes().to_vec();
-        bytes.extend([PICT_TYPE_DIRECT, depth, 0, 0]);
-
-        for shift in shifts {
-            bytes.extend(shift.to_le_bytes());
-            bytes.extend(0xffu16.to_le_bytes());
-        }
-
-        bytes.extend([0; 4]);
-
-        bytes
-    }
-
-    #[test]
-    fn finds_the_argb_format_among_others() {
-        let mut reply = vec![0; 32];
-        reply[8..12].copy_from_slice(&3u32.to_le_bytes());
-        reply.extend(info(1, 24, [16, 8, 0, 0]));
-        reply.extend(info(2, 32, [0, 8, 16, 24]));
-        reply.extend(info(3, 32, [16, 8, 0, 24]));
-
-        assert_eq!(argb32_format(&reply), Some(3));
-        assert_eq!(argb32_format(&reply[..40]), None);
-    }
-}
+#[path = "cursor_tests.rs"]
+mod tests;

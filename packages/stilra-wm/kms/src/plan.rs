@@ -7,6 +7,8 @@ mod hdr_tests;
 mod inputs;
 mod layout;
 pub(crate) mod matrix;
+#[cfg(test)]
+mod mode_tests;
 mod report;
 mod restore;
 mod rotation;
@@ -98,7 +100,15 @@ pub struct Plan {
     pub props: Vec<(u32, String, u32, u64)>,
 }
 
+fn valid_mode(m: &Mode) -> bool {
+    m.hdisplay > 0 && m.vdisplay > 0 && m.clock > 0 && m.htotal > 0 && m.vtotal > 0
+}
+
 fn hz(m: &Mode) -> f64 {
+    if !valid_mode(m) {
+        return 0.0;
+    }
+
     f64::from(m.clock) * 1000.0 / f64::from(m.htotal) / f64::from(m.vtotal)
         * if m.flags & 16 != 0 { 2.0 } else { 1.0 }
         / if m.flags & 32 != 0 { 2.0 } else { 1.0 }
@@ -114,9 +124,14 @@ fn select(
         let (size, h) = spec.split_once('@').ok_or("expected WxH@Hz")?;
         let (w, y) = size.split_once('x').ok_or("expected WxH@Hz")?;
         let (w, y, h) = (w.parse::<u16>()?, y.parse::<u16>()?, h.parse::<f64>()?);
+        if !h.is_finite() || h <= 0.0 {
+            return Err("invalid refresh rate".into());
+        }
         return modes
             .iter()
-            .filter(|m| m.hdisplay == w && m.vdisplay == y && (hz(m) - h).abs() < 0.51)
+            .filter(|m| {
+                valid_mode(m) && m.hdisplay == w && m.vdisplay == y && (hz(m) - h).abs() < 0.51
+            })
             .min_by(|a, b| (hz(a) - h).abs().total_cmp(&(hz(b) - h).abs()))
             .copied()
             .ok_or_else(|| "requested mode unavailable".into());
@@ -128,14 +143,15 @@ fn select(
         .filter(|m| m.preferred_by.contains(&stilra_display::Source::DisplayId))
         .find_map(|m| {
             modes.iter().find(|k| {
-                u32::from(k.hdisplay) == m.timing.width
+                valid_mode(k)
+                    && u32::from(k.hdisplay) == m.timing.width
                     && u32::from(k.vdisplay) == m.timing.height
                     && (hz(k) - m.timing.refresh_hz()).abs() < 0.1
             })
         });
     preferred
-        .or_else(|| modes.iter().find(|m| m.mode_type & 8 != 0))
-        .or(modes.first())
+        .or_else(|| modes.iter().find(|m| valid_mode(m) && m.mode_type & 8 != 0))
+        .or_else(|| modes.iter().find(|m| valid_mode(m)))
         .copied()
         .ok_or_else(|| "no modes".into())
 }
@@ -154,7 +170,12 @@ impl Plan {
     }
 
     pub fn refresh_mhz(&self) -> i32 {
-        (hz(&self.mode) * 1000.).round() as i32
+        let mhz = (hz(&self.mode) * 1000.).round();
+        if mhz.is_finite() && mhz >= 1.0 {
+            mhz.min(f64::from(i32::MAX)) as i32
+        } else {
+            0
+        }
     }
 }
 

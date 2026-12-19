@@ -93,3 +93,43 @@ fn permission_actions_and_checkbox_fit_the_minimum_window() {
         assert!(ops.pointer_target(layout, Some(card), x, y) == Some(Target::Answer(answer)));
     }
 }
+
+#[test]
+fn type_mismatch_conflict_never_prefocuses_replace_or_applies_to_all() {
+    use std::time::{Duration, SystemTime};
+
+    use files_ops::fileops::{Answer, Details};
+    use stilra_os::file_tree::Stage;
+
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".files-dialog-h47-").unwrap();
+    let existing_dir = dir.path().join("existing_dir");
+    let incoming_file = dir.path().join("incoming_file");
+    std::fs::create_dir(&existing_dir).unwrap();
+    let file = std::fs::File::create(&incoming_file).unwrap();
+    let existing_mtime = std::fs::symlink_metadata(&existing_dir)
+        .unwrap()
+        .modified()
+        .unwrap_or_else(|_| SystemTime::now());
+    file.set_modified(existing_mtime + Duration::from_secs(60))
+        .unwrap();
+
+    let details = Box::new(Details {
+        destination: existing_dir.clone(),
+        existing: std::fs::symlink_metadata(&existing_dir).unwrap(),
+        incoming: std::fs::symlink_metadata(&incoming_file).unwrap(),
+        same_file: false,
+        replace_allowed: true,
+        existing_preview: None,
+        incoming_preview: None,
+        other_conflicts: 0,
+    });
+    assert!(details.type_mismatch());
+    assert!(details.newer());
+
+    let mut dialog = Dialog::conflict(details);
+    assert!(dialog.selected() == Some(Answer::Skip));
+    if let Dialog::Conflict { all, .. } = &mut dialog {
+        *all = true;
+    }
+    assert_eq!(dialog.all(), None);
+}

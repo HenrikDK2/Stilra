@@ -46,22 +46,54 @@ impl GlobalShortcuts {
         items.into_values().collect()
     }
 
-    pub(super) fn manage_dialog(&mut self, app_id: &str, env: &mut Env) {
-        if self.management.iter().any(|open| open.0.app_id == app_id) {
-            return;
+    pub(super) fn manage_dialog(
+        &mut self,
+        app_id: &str,
+        env: &mut Env,
+    ) -> Result<(), (&'static str, &'static str)> {
+        self.manage_dialog_at(app_id, stilra_sys::time::instant(), env)
+    }
+
+    pub(in crate::shortcuts) fn manage_dialog_at(
+        &mut self,
+        app_id: &str,
+        now: std::time::Instant,
+        env: &mut Env,
+    ) -> Result<(), (&'static str, &'static str)> {
+        const LIMITS_EXCEEDED: &str = "org.freedesktop.DBus.Error.LimitsExceeded";
+        const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
+        const MANAGE_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(2);
+
+        if !self.management.is_empty() {
+            return Err((LIMITS_EXCEEDED, "shortcut manager already open"));
         }
 
+        if self
+            .last_manage
+            .is_some_and(|last| now.saturating_duration_since(last) < MANAGE_COOLDOWN)
+        {
+            return Err((LIMITS_EXCEEDED, "shortcut manager rate limited"));
+        }
+
+        let items = self.managed_items(app_id);
+
+        if items.is_empty() {
+            return Err((INVALID_ARGS, "no shortcuts for app"));
+        }
+
+        self.last_manage = Some(now);
         self.next_ticket += 1;
         let request = BindRequest {
             ticket: self.next_ticket,
             app_id: app_id.into(),
             manage: true,
             focus_available: false,
-            items: self.managed_items(app_id),
+            items,
         };
 
         env.picker.bind(request.clone());
         self.management.push(Management(request));
+        Ok(())
     }
 
     pub(in crate::shortcuts) fn management_answer(
@@ -79,6 +111,7 @@ impl GlobalShortcuts {
         };
 
         let Management(request) = self.management.remove(index);
+        self.last_manage = Some(stilra_sys::time::instant());
 
         if let BindOutcome::Allow { triggers, .. } = outcome {
             let current = self.managed_items(&request.app_id);

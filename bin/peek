@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run the built peek directly; go through dev-env only to build it.
+case $0 in */*) root=${0%/*}/.. ;; *) root=.. ;; esac
+bin=$root/target/devtools/release/peek
+for source in "$root"/tools/devtools/Cargo.toml "$root"/tools/devtools/peek/Cargo.toml "$root"/tools/devtools/peek/src/*; do
+    if [ ! -x "$bin" ] || [ "$source" -nt "$bin" ]; then
+        exec "$root/tools/devtools/dev-env" peek "$@"
+    fi
+done
+exec "$bin" "$@"

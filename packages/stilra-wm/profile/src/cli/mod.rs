@@ -89,10 +89,20 @@ fn dispatch(parsed: &Parsed) -> io::Result<u8> {
         }
         "report" => {
             let path = directory(parsed);
+            let path = if path.is_file() {
+                crate::session_segments::unpack(&path)?
+            } else {
+                path
+            };
             let data = crate::report::report(&path, None)?;
 
             if let Some(peer) = &parsed.peer {
                 let peer = host::normalized(Path::new(peer));
+                let peer = if peer.is_file() {
+                    crate::session_segments::unpack(&peer)?
+                } else {
+                    peer
+                };
                 let other = crate::report::report(&peer, None)?;
                 crate::scores::write_pair(&path, &peer, &data, &other)?;
             }

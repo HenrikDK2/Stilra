@@ -88,9 +88,11 @@ impl Client {
 
     pub fn start(&mut self, command: &[String], desktop: &str) -> io::Result<Reply> {
         // greetd joins cmd with spaces and runs it through the user's shell.
+        // Leave safe bare words unquoted so non-POSIX shells such as Nushell
+        // execute the command instead of evaluating a single-quoted string literal.
         let words = command
             .iter()
-            .map(|word| json::quote(&format!("'{}'", word.replace('\'', "'\\''"))))
+            .map(|word| json::quote(&shell_word(word)))
             .collect::<Vec<_>>()
             .join(",");
         let desktop = json::quote(&format!("XDG_CURRENT_DESKTOP={desktop}"));
@@ -165,12 +167,34 @@ fn reply(response: &str) -> io::Result<Reply> {
     }
 }
 
+fn shell_word(word: &str) -> String {
+    if !word.is_empty()
+        && word.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric()
+                || matches!(byte, b'/' | b'.' | b'-' | b'_' | b'+' | b':' | b'@' | b'=')
+        })
+    {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn decode(frame: &[u8]) -> Result<Reply, io::ErrorKind> {
         read_reply(frame, &mut Vec::new()).map_err(|error| error.kind())
+    }
+
+    #[test]
+    fn shell_word_leaves_plain_commands_unquoted_for_nushell_and_quotes_specials() {
+        assert_eq!(shell_word("/usr/bin/stilra-wm"), "/usr/bin/stilra-wm");
+        assert_eq!(shell_word("--config=/etc/stilra"), "--config=/etc/stilra");
+        assert_eq!(shell_word("arg with space"), "'arg with space'");
+        assert_eq!(shell_word("it's"), "'it'\\''s'");
+        assert_eq!(shell_word(""), "''");
     }
 
     #[test]

@@ -85,6 +85,7 @@ struct Entry {
 #[derive(Default)]
 pub(super) struct BlurCaches {
     entries: HashMap<u32, Entry>,
+    live: HashSet<u32>,
 }
 
 impl BlurCaches {
@@ -137,18 +138,20 @@ pub(super) fn prepare(
     let enabled = state.render.effects_enabled;
     // Walking the stack visits every layer and every floating root. A flat
     // scan can rule out all backdrops before we need the stack membership.
-    let live: HashSet<u32> = if enabled && scene.surfaces.iter().any(|s| filtered(enabled, s)) {
-        scene
-            .ordered()
-            .filter(|s| filtered(enabled, s))
-            .map(|s| s.id)
-            .collect()
-    } else {
-        HashSet::new()
-    };
+    caches.live.clear();
+    if enabled && scene.surfaces.iter().any(|s| filtered(enabled, s)) {
+        caches.live.extend(
+            scene
+                .ordered()
+                .filter(|s| filtered(enabled, s))
+                .map(|s| s.id),
+        );
+    }
 
+    let live = &caches.live;
     caches.entries.retain(|id, _| live.contains(id));
     uploads.retain_blur_caches(|id| live.contains(&id));
+    let any_live = !live.is_empty();
 
     let mut frame = Frame {
         state,
@@ -159,7 +162,7 @@ pub(super) fn prepare(
         refiltered: 0,
     };
 
-    if live.is_empty() {
+    if !any_live {
         if !state.render.anim.overview.visible() {
             frame.uploads.release_effects();
         }

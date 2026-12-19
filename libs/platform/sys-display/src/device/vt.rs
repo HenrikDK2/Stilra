@@ -12,7 +12,7 @@ use std::{
     },
 };
 
-use stilra_sys::syscall::{check, io_none, ioctl};
+use stilra_sys::syscall::{io_none, ioctl};
 
 // linux/vt.h console requests.
 const VT_GETMODE: usize = 0x5601;
@@ -96,7 +96,7 @@ fn read_value<T: Default>(file: &File, request: usize) -> io::Result<T> {
 
     // SAFETY: private callers pair each read request with writable storage
     // of the UAPI type the kernel fills.
-    check(unsafe { ioctl(file.as_raw_fd(), request, &mut value) })?;
+    crate::retry_eintr(|| unsafe { ioctl(file.as_raw_fd(), request, &mut value) })?;
 
     Ok(value)
 }
@@ -140,12 +140,12 @@ impl Saved {
     /// Run a console request that takes an integer argument by value.
     fn set_scalar(&self, request: usize, value: i32) -> io::Result<()> {
         // SAFETY: callers pass console requests that take a scalar argument.
-        check(unsafe { ioctl(self.file.as_raw_fd(), request, value) }).map(drop)
+        crate::retry_eintr(|| unsafe { ioctl(self.file.as_raw_fd(), request, value) }).map(drop)
     }
 
     fn set_mode(&self, mode: &Mode) -> io::Result<()> {
         // SAFETY: VT_SETMODE copies one struct vt_mode from the live `mode`.
-        check(unsafe { ioctl(self.file.as_raw_fd(), VT_SETMODE, mode) }).map(drop)
+        crate::retry_eintr(|| unsafe { ioctl(self.file.as_raw_fd(), VT_SETMODE, mode) }).map(drop)
     }
 
     /// Restore keyboard, display and VT modes and drop DRM master.
@@ -162,10 +162,12 @@ impl Saved {
                 return;
             }
 
-            ioctl(console, KDSKBMODE, self.keyboard);
-            ioctl(console, KDSETMODE, self.display);
-            ioctl(console, VT_SETMODE, &self.mode);
-            ioctl(self.card.as_fd().as_raw_fd(), DRM_IOCTL_DROP_MASTER, 0);
+            let _ = crate::retry_eintr(|| ioctl(console, KDSKBMODE, self.keyboard));
+            let _ = crate::retry_eintr(|| ioctl(console, KDSETMODE, self.display));
+            let _ = crate::retry_eintr(|| ioctl(console, VT_SETMODE, &self.mode));
+            let _ = crate::retry_eintr(|| {
+                ioctl(self.card.as_fd().as_raw_fd(), DRM_IOCTL_DROP_MASTER, 0)
+            });
         }
     }
 }

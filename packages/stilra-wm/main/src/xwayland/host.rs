@@ -87,6 +87,10 @@ impl XwmHost for State {
         std::mem::take(&mut self.clipboard.native_changed)
     }
 
+    fn locked(&self) -> bool {
+        self.session_lock.locked()
+    }
+
     fn x_clipboard_allowed(&self) -> bool {
         !self.session_lock.locked()
             && self.focused.as_ref().is_some_and(|focused| {
@@ -125,10 +129,14 @@ impl XwmHost for State {
     }
 
     fn set_x_text(&mut self, text: Option<Arc<[u8]>>) {
+        if !self.x_clipboard_allowed() {
+            return;
+        }
+
         match text {
-            Some(text) if self.x_clipboard_allowed() => State::set_x_text(self, Some(text)),
+            Some(text) => State::set_x_text(self, Some(text)),
             None if self.clipboard.x_text.is_some() => State::set_x_text(self, None),
-            _ => {}
+            None => {}
         }
     }
 
@@ -168,7 +176,9 @@ impl XwmHost for State {
     }
 
     fn set_floating(&mut self, id: u32, on: bool) {
-        self.client_set_floating(id, on);
+        if !self.session_lock.locked() {
+            self.client_set_floating(id, on);
+        }
     }
 
     fn pid_changed(&mut self, window: u32, pid: u32) {
@@ -201,6 +211,8 @@ impl XwmHost for State {
             State::set_x_text(self, None);
         }
 
+        self.x.passed_keys.fill(0);
+        self.x.buttons = 0;
         self.clipboard.writes.clear();
         let mut changed = false;
 

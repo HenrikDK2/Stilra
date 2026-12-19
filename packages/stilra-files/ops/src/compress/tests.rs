@@ -136,3 +136,43 @@ fn encryption_never_launches_the_path_helper() {
         assert!(!dir.join("protected.zip").exists());
     }
 }
+
+#[test]
+fn free_name_among_resolves_clashes_in_memory() {
+    use std::collections::HashSet;
+
+    assert_eq!(
+        free_name_among("Archive", ArchiveFormat::Zip, |_| false),
+        "Archive.zip"
+    );
+
+    let mut taken = HashSet::new();
+    taken.insert("Archive.zip".to_owned());
+    for n in 2..=500 {
+        taken.insert(format!("Archive ({n}).zip"));
+    }
+    assert_eq!(
+        free_name_among("Archive", ArchiveFormat::Zip, |name| taken.contains(name)),
+        "Archive (501).zip"
+    );
+}
+
+#[test]
+fn measure_sources_sums_files_and_caps_huge_trees() {
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".files-measure-").unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("sub")).unwrap();
+    fs::write(root.join("a.bin"), [0u8; 12]).unwrap();
+    fs::write(root.join("sub/b.bin"), [0u8; 30]).unwrap();
+    assert_eq!(
+        measure_sources(&[root.join("a.bin"), root.join("sub")]),
+        Some(42)
+    );
+
+    let big = root.join("big");
+    fs::create_dir(&big).unwrap();
+    for i in 0..5005 {
+        fs::write(big.join(format!("f{i}")), b"").unwrap();
+    }
+    assert_eq!(measure_sources(&[big]), None);
+}

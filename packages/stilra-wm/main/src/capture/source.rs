@@ -130,12 +130,15 @@ impl ShareSource {
                 let area = match pin {
                     None => output_crop(output, *rect),
                     Some(pin) => match desktop.toplevel(pin.handle) {
-                        Some(top) => Rect::new(
-                            top.x.saturating_add(pin.dx),
-                            top.y.saturating_add(pin.dy),
-                            output.scale.to_physical(rect.w),
-                            output.scale.to_physical(rect.h),
-                        ),
+                        Some(top) => {
+                            let cropped = output_crop(output, *rect);
+                            Rect::new(
+                                top.x.saturating_add(pin.dx),
+                                top.y.saturating_add(pin.dy),
+                                cropped.w,
+                                cropped.h,
+                            )
+                        }
                         None => return Resolved::Gone,
                     },
                 };

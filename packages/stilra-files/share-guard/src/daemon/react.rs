@@ -132,12 +132,14 @@ impl Guard {
         let folder = self.folder(account, share);
         match action {
             Action::Block { devices, secs } => {
-                let cause = |d: &Device| {
-                    let own = *d == source.device || *d == Device::Ip(source.ip);
-                    if own { source.device } else { *d }
-                };
-                self.blocks
-                    .extend(devices.iter().map(|d| (*d, now + secs, cause(d))));
+                let until = now.saturating_add(secs);
+                record_blocks(
+                    &mut self.blocks,
+                    &self.defense.bans,
+                    source,
+                    &devices,
+                    until,
+                );
                 // An unknown user name tells no owner apart: tell each owner.
                 let address = source.ip.to_string();
                 let targets: Vec<(u32, String)> = match &owner {
@@ -157,7 +159,10 @@ impl Guard {
                 }
                 self.dirty = true;
             }
-            Action::Ban { .. } => self.dirty = true,
+            Action::Ban { devices, .. } => {
+                prune_devices(&mut self.blocks, &devices);
+                self.dirty = true;
+            }
             Action::Disable { account } => {
                 self.disable(&account);
                 if let Some((uid, name)) = owner {
@@ -273,53 +278,41 @@ fn leave(root: &Path, uid: u32, serial: u64, notice: &Notice) -> io::Result<bool
     Ok(true)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::os::unix::fs::MetadataExt;
-    use stilra_os::file_tree::Stage;
-
-    #[test]
-    fn notices_are_capped_and_never_handed_over_by_path() {
-        let stage = Stage::with_prefix(Path::new("/tmp"), ".notices-").unwrap();
-        let uid = stilra_sys::peercred::effective_uid();
-        let notice = Notice::lockout("Anna", "Photos");
-        for serial in 0..notice::MAX_WAITING as u64 {
-            assert!(leave(stage.path(), uid, serial, &notice).unwrap());
+/// Record temporary blocks, skipping already-banned devices and merging only
+/// when both device and cause match so releasing one cause cannot drop a block
+/// held for another cause.
+fn record_blocks(
+    blocks: &mut Vec<(Device, u64, Device)>,
+    bans: &stilra_samba_admin::devices::Bans,
+    source: Source,
+    devices: &[Device],
+    until: u64,
+) {
+    let cause = |d: &Device| {
+        let own = *d == source.device || *d == Device::Ip(source.ip);
+        if own { source.device } else { *d }
+    };
+    for d in devices {
+        if bans.is_banned(d) {
+            continue;
         }
-        assert!(!leave(stage.path(), uid, 99, &notice).unwrap());
-        let directory = stage.path().join(uid.to_string());
-        let meta = fs::metadata(&directory).unwrap();
-        assert_eq!((meta.uid(), meta.mode() & 0o777), (uid, 0o700));
-        assert_eq!(
-            fs::read_dir(&directory).unwrap().count(),
-            notice::MAX_WAITING
-        );
-    }
-
-    #[test]
-    fn a_planted_symlink_neither_loses_the_notice_nor_lends_its_permissions() {
-        let stage = Stage::with_prefix(Path::new("/tmp"), ".notices-").unwrap();
-        let uid = stilra_sys::peercred::effective_uid();
-        let directory = stage.path().join(uid.to_string());
-        let target = stage.path().join("target");
-        fs::write(&target, "mine").unwrap();
-        fs::set_permissions(&target, fs::Permissions::from_mode(0o777)).unwrap();
-        fs::create_dir_all(&directory).unwrap();
-        let now = stilra_samba_admin::devices::now();
-        for at in now.saturating_sub(2)..now + 3 {
-            std::os::unix::fs::symlink(&target, directory.join(format!("{at}-1.json"))).unwrap();
+        let c = cause(d);
+        if let Some(existing) = blocks
+            .iter_mut()
+            .find(|(dev, _, existing_cause)| dev == d && *existing_cause == c)
+        {
+            existing.1 = existing.1.max(until);
+        } else {
+            blocks.push((*d, until, c));
         }
-        let notice = Notice::lockout("Anna", "Photos");
-        assert!(leave(stage.path(), uid, 1, &notice).unwrap());
-        assert_eq!(fs::read_to_string(&target).unwrap(), "mine");
-        assert_eq!(fs::metadata(&target).unwrap().mode() & 0o777, 0o777);
-        let made: Vec<_> = fs::read_dir(&directory)
-            .unwrap()
-            .flatten()
-            .filter(|e| !e.file_type().unwrap().is_symlink())
-            .collect();
-        assert_eq!(made.len(), 1);
-        assert_eq!(made[0].metadata().unwrap().mode() & 0o777, 0o644);
     }
 }
+
+/// Prune temporary blocks for devices that were just permanently banned.
+fn prune_devices(blocks: &mut Vec<(Device, u64, Device)>, devices: &[Device]) {
+    let banned: std::collections::BTreeSet<Device> = devices.iter().copied().collect();
+    blocks.retain(|(device, _, _)| !banned.contains(device));
+}
+
+#[cfg(test)]
+mod tests;

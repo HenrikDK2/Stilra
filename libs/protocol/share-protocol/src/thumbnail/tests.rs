@@ -65,3 +65,52 @@ fn growing_crop_reuses_storage_and_stop_releases_it() {
     assert_eq!(preview.image.pixels.capacity(), 0);
     assert!(!preview.stopped());
 }
+
+#[test]
+fn slot_memfd_validation_rejects_oversized_unaligned_and_overflowing_layouts() {
+    use slot::MAX_SLOT_BYTES;
+
+    let dims = (320, 200);
+    let min_stride = 320 * 4;
+    let min_size = min_stride * 200;
+
+    // Exact valid fit and cap boundary are accepted.
+    assert_eq!(
+        validate_slot(dims, 0, min_stride, min_size),
+        Some((0, min_stride as usize, min_size as usize))
+    );
+    assert!(validate_slot(dims, 0, min_stride, MAX_SLOT_BYTES as u32).is_some());
+
+    // Zero size, cap + 1, and u32::MAX (4 GiB) are rejected before mmap.
+    assert_eq!(validate_slot(dims, 0, min_stride, 0), None);
+    assert_eq!(
+        validate_slot(dims, 0, min_stride, MAX_SLOT_BYTES as u32 + 1),
+        None
+    );
+    assert_eq!(validate_slot(dims, 0, min_stride, u32::MAX), None);
+
+    // Zero stride and stride < width * 4 are rejected.
+    assert_eq!(validate_slot(dims, 0, 0, min_size), None);
+    assert_eq!(validate_slot(dims, 0, min_stride - 1, min_size), None);
+
+    // Offset >= size, offset + required > size, and arithmetic overflow are rejected.
+    assert_eq!(validate_slot(dims, min_size, min_stride, min_size), None);
+    assert_eq!(validate_slot(dims, 1, min_stride, min_size), None);
+    assert_eq!(validate_slot(dims, u32::MAX, min_stride, min_size), None);
+    assert_eq!(
+        validate_slot(dims, 0, u32::MAX, MAX_SLOT_BYTES as u32),
+        None
+    );
+}
+
+#[test]
+fn read_rejects_slot_whose_stride_is_smaller_than_crop_row() {
+    let mut preview = thumbnail(100, 100);
+    let slot = preview.slots[0].as_ref().unwrap();
+    assert!(!crop_in_slot(slot, (0, 0), (0, 1)));
+    assert!(!crop_in_slot(slot, (0, 0), (1, 0)));
+    // Tamper stride to be smaller than width * 4; read must reject without modifying image.
+    preview.slots[0].as_mut().unwrap().stride = 100 * 4 - 4;
+    assert!(!preview.read(0, (0, 0), (100, 100)));
+    assert!(preview.image().is_none());
+}

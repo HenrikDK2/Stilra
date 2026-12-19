@@ -81,7 +81,6 @@ impl State {
         let surface = &mut self.surfaces[index];
         // opt-switch: owner=lead since=2026-12-16
         let gpu_fence = stilra_sys::opt!("gpu-implicit-fence");
-        let gpu_buffer = is_gpu_buffer(surface);
         let (timing_blocked, plain) = timing_state(surface, tree.is_some());
 
         let acquire = if timing_blocked {
@@ -168,6 +167,15 @@ impl State {
             }
         }
 
+        if fence.is_some() && self.fenced_commits(index) >= FENCED_PER_CLIENT {
+            self.surfaces[index]
+                .obj
+                .post_error(0u32, "too many fenced commits");
+            return true;
+        }
+
+        let surface = &mut self.surfaces[index];
+
         if explicit_wait {
             let event = crate::trace::Event::Number("syncobj-wait", surface.id.into());
             self.trace.push(event);
@@ -177,19 +185,11 @@ impl State {
         commit.fence_timeout = commit
             .fence
             .as_ref()
-            .filter(|_| gpu_buffer && gpu_fence)
             .and_then(|_| fence_timeout(&self.dma_poll, &mut self.fence_timer));
         commit.tree = tree.cloned();
         commit.shm_copy = shm_copy;
         commit.timing_blocked |= tree.is_some();
-        let fenced = commit.fence_timeout.is_some();
         commit.enqueue(surface, &mut self.commit_scheduler);
-
-        if fenced && self.fenced_commits(index) > FENCED_PER_CLIENT {
-            self.surfaces[index]
-                .obj
-                .post_error(0u32, "too many fenced commits");
-        }
 
         true
     }
@@ -367,13 +367,4 @@ fn timing_state(surface: &crate::state::Surface, tree: bool) -> (bool, bool) {
             .is_some();
 
     (blocked, !tree && !timing.wait && timing.at.is_none())
-}
-
-/// Whether the surface's pending buffer is a GPU dma-buf (no CPU mapping).
-fn is_gpu_buffer(surface: &crate::state::Surface) -> bool {
-    surface
-        .pending
-        .as_set()
-        .and_then(|buffer| buffer.data::<Image>())
-        .is_some_and(|image| image.map.is_none())
 }

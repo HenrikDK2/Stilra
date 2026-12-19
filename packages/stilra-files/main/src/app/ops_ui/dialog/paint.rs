@@ -135,8 +135,10 @@ impl Operations {
                 if let Some(kind) = elevate {
                     area.y += modal::HINT_GAP;
                     Modal::paint_detail(brush, modal::elevate_hint(*kind), area, 2);
-                    let label = "Apply to all remaining permission errors in this job";
-                    paint_check(brush, checkbox(card), label, *all, tint(Target::All));
+                    if self.paused.as_ref().is_some_and(|job| job.remaining() > 1) {
+                        let label = "Apply to all remaining permission errors in this job";
+                        paint_check(brush, checkbox(card), label, *all, tint(Target::All));
+                    }
                 }
             }
             Some(

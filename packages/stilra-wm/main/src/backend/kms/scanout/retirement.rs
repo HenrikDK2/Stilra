@@ -80,11 +80,29 @@ fn modeset<Card>(
     });
 }
 
+fn clear_held<Card>(held: &mut Vec<Retired<Card>>, mut remove: impl FnMut(&Card, u32)) {
+    for retired in held.drain(..) {
+        for fb in retired.framebuffers {
+            remove(&retired.card, fb);
+        }
+    }
+}
+
 impl State {
     pub(in crate::backend::kms) fn retire_scanout(&mut self, card: &drm::Card) {
         if let Some(scanout) = self.scanout.take() {
             hold(&mut self.scanout_retirement.held, card.clone(), scanout);
         }
+    }
+
+    /// Removes every framebuffer owned by `state.scanout` and any pending retirements
+    /// on VT pause, so `drm_file` does not leak imported KMS FBs across pauses.
+    pub(in crate::backend::kms) fn clear_scanout(&mut self, card: &drm::Card) {
+        self.retire_scanout(card);
+        clear_held(&mut self.scanout_retirement.held, |card, fb| {
+            let _ = card.remove_fb(fb);
+        });
+        self.scanout_retirement.buffers.clear();
     }
 
     /// These allocations already own their FB IDs; retain their RAII owners intact.

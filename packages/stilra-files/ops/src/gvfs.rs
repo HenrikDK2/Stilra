@@ -49,11 +49,17 @@ pub fn discover() -> Vec<GvfsDevice> {
 
 fn discover_with(gio: &Path, gvfs_dir: Option<&Path>) -> Vec<GvfsDevice> {
     let mut devices = Vec::new();
+    let mut cmd = Command::new(gio);
+    cmd.args(["mount", "-li"]);
 
-    if let Ok(output) = Command::new(gio).args(["mount", "-li"]).output()
-        && output.status.success()
+    if let Ok((status, stdout)) = stilra_sys_proc::process_output::run_timeout(
+        cmd,
+        std::time::Duration::from_secs(3),
+        || false,
+        256 * 1024,
+    ) && status.success()
     {
-        devices.extend(parse_gio_mount_li(&String::from_utf8_lossy(&output.stdout)));
+        devices.extend(parse_gio_mount_li(&String::from_utf8_lossy(&stdout)));
     }
 
     if let Some(dir) = gvfs_dir {
@@ -168,16 +174,25 @@ fn perform_with(gio: &Path, action: &GvfsAction) -> io::Result<String> {
         }
     }
 
-    let output = cmd.output()?;
+    cmd.stdin(std::process::Stdio::null());
+    let deadline = stilra_sys::time::instant() + std::time::Duration::from_secs(15);
+    let (status, stdout, stderr) =
+        stilra_sys_proc::process_output::read_until(cmd, deadline, |out| {
+            use std::io::Read;
+            let mut bytes = Vec::new();
+            let _ = io::Read::take(&mut *out, 64 * 1024).read_to_end(&mut bytes);
+            let _ = io::copy(out, &mut io::sink());
+            Ok(bytes)
+        })?;
 
-    if output.status.success() {
+    if status.success() {
         Ok(if is_smb {
             String::new()
         } else {
-            String::from_utf8_lossy(&output.stdout).into_owned()
+            String::from_utf8_lossy(&stdout).into_owned()
         })
     } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stderr = String::from_utf8_lossy(&stderr);
 
         Err(io::Error::other(if is_smb {
             smb::map_error(&stderr)

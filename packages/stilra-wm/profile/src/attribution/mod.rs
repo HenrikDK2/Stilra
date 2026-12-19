@@ -9,7 +9,6 @@ use crate::evidence::{CLOCK_DOMAIN, SCHEMA_VERSION, unavailable};
 use crate::json::{self, Dict, Style, Value};
 use crate::obj;
 use links::{INPUT_KINDS, analyze_frames};
-use std::fs;
 use std::io;
 use std::path::Path;
 
@@ -104,7 +103,7 @@ fn write_evidence(
 
     let mut text = json::dumps(&sidecar, Style::Spaced);
     text.push('\n');
-    fs::write(directory.join("frames.evidence.json"), text)
+    crate::report::atomic(directory, "frames.evidence.json", text.as_bytes())
 }
 
 /// frame_evidence.collect_frame_evidence: writes `frames.evidence.json`.

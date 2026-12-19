@@ -14,16 +14,19 @@ const ROOT_FILES: &[&str] = &[
     "flake.lock",
     "flake.nix",
 ];
-const AGENT_ENTRY_POINTS: &[&str] = &[
-    "AGENTS.md",
-    "CLAUDE.md",
-    ".codex/config.toml",
-    ".claude/settings.json",
-];
+const AGENT_ENTRY_POINTS: &[&str] = &["AGENTS.md", ".claude/CLAUDE.md"];
 /// Configuration that a tool finds only at a fixed path (cargo-nextest).
 const TOOL_ENTRY_POINTS: &[&str] = &[".config/nextest.toml"];
 const ROOT_DIRS: &[&str] = &[
-    ".cargo", ".github", "docs", "libs", "nix", "packages", "tools",
+    ".cargo",
+    ".github",
+    ".opencode",
+    "bin",
+    "docs",
+    "libs",
+    "nix",
+    "packages",
+    "tools",
 ];
 
 /// Keep tracked files under their owning directory, except tool-discovered root entry points.
@@ -92,9 +95,9 @@ mod tests {
         for name in [
             "README.md",
             "AGENTS.md",
-            "CLAUDE.md",
-            ".codex/config.toml",
-            ".claude/settings.json",
+            ".claude/CLAUDE.md",
+            ".opencode/opencode.jsonc",
+            "bin/run",
             "Cargo.toml",
             "flake.nix",
             "docs/README.md",

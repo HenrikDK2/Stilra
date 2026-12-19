@@ -1,10 +1,12 @@
 //! Who is locked out: display name and avatar picture.
 
 use std::path::Path;
-use stilra_image::{Mode, decode, render};
+use stilra_image::{Mode, decode_within, render};
 
 /// Side of the normalized avatar image in pixels.
 pub const AVATAR: usize = stilra_ui::widgets::sign_in::PICTURE_SIDE;
+/// Maximum decoded pixel count for an avatar source before downscaling.
+const AVATAR_MAX_PIXELS: usize = 4 * 1024 * 1024;
 
 /// Name shown under the avatar and the picture, when the account has one.
 ///
@@ -54,8 +56,32 @@ fn picture(user: &str) -> Option<Vec<u32>> {
         .or_else(|| Identity::account_picture(user))
 }
 
+fn decode_avatar(bytes: &[u8]) -> Result<stilra_image::Image, stilra_image::Error> {
+    decode_within(bytes, AVATAR_MAX_PIXELS)
+}
+
 fn read_picture(path: &Path) -> Option<Vec<u32>> {
-    let image = decode(&super::wallpaper::read(path, 8 * 1024 * 1024)?).ok()?;
+    let image = decode_avatar(&super::wallpaper::read(path, 8 * 1024 * 1024)?).ok()?;
 
     render(Some(&image), AVATAR, AVATAR, Mode::Fill, 0).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_avatar_rejects_images_over_pixel_limit() {
+        // Minimal PNG signature + IHDR chunk declaring 2049x2049 (> 4 Mi pixels).
+        let mut png = Vec::with_capacity(33);
+        png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&2049u32.to_be_bytes());
+        png.extend_from_slice(&2049u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0]);
+        png.extend_from_slice(&0u32.to_be_bytes());
+
+        assert_eq!(decode_avatar(&png).err(), Some("image exceeds pixel limit"));
+    }
 }

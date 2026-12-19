@@ -21,6 +21,16 @@ pub(crate) fn target(
     Target::new(view(buffer), crop, fourcc, hdr_allowed)
 }
 
+/// Validate `buffer` constraints without mapping it; see [`Target::check_constraints`].
+pub(crate) fn check_constraints(
+    buffer: &WlBuffer,
+    crop: Rect,
+    fourcc: [u8; 4],
+    hdr_allowed: bool,
+) -> Result<(), Refused> {
+    Target::check_constraints(view(buffer), crop, fourcc, hdr_allowed)
+}
+
 fn view(buffer: &WlBuffer) -> ClientBuffer<'_> {
     if let Some(shm) = buffer.data::<Buffer>() {
         return ClientBuffer::Shm(Shm {

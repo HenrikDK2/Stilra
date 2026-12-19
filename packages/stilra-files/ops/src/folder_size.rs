@@ -1,7 +1,8 @@
 //! Parallel recursive folder measurement for the Details Size column.
 
 use std::{
-    fs,
+    collections::HashSet,
+    fs, io,
     num::NonZeroUsize,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
@@ -26,6 +27,7 @@ struct Queue {
 struct Walk<'a> {
     queue: Mutex<Queue>,
     ready: Condvar,
+    seen_inodes: Mutex<HashSet<(u64, u64)>>,
     bytes: AtomicU64,
     device: u64,
     stop: &'a AtomicBool,
@@ -55,6 +57,7 @@ pub fn measure(path: &Path, stop: &AtomicBool) -> Option<u64> {
             ..Queue::default()
         }),
         ready: Condvar::new(),
+        seen_inodes: Mutex::new(HashSet::new()),
         bytes: AtomicU64::new(0),
         device: metadata.dev(),
         stop,
@@ -123,8 +126,10 @@ impl Walk<'_> {
 
     /// Adds file bytes of `folder` and collects its subfolders on the same filesystem.
     fn read(&self, folder: &Path, found: &mut Vec<PathBuf>) -> bool {
-        let Ok(entries) = fs::read_dir(folder) else {
-            return false;
+        let entries = match fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return true,
+            Err(_) => return false,
         };
 
         let mut bytes = 0u64;
@@ -134,13 +139,17 @@ impl Walk<'_> {
                 return true;
             }
 
-            let Ok(entry) = entry else {
-                return false;
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(_) => return false,
             };
 
             // DirEntry::metadata never follows a symbolic link.
-            let Ok(metadata) = entry.metadata() else {
-                return false;
+            let metadata = match entry.metadata() {
+                Ok(metadata) => metadata,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(_) => return false,
             };
 
             if metadata.is_dir() {
@@ -148,6 +157,14 @@ impl Walk<'_> {
                     found.push(entry.path());
                 }
             } else {
+                if metadata.nlink() > 1 {
+                    let Ok(mut seen) = self.seen_inodes.lock() else {
+                        return false;
+                    };
+                    if !seen.insert((metadata.dev(), metadata.ino())) {
+                        continue;
+                    }
+                }
                 // A symbolic link counts its own length, like the Properties scan.
                 bytes = bytes.saturating_add(metadata.len());
             }
@@ -156,5 +173,28 @@ impl Walk<'_> {
         self.bytes.fetch_add(bytes, Ordering::Relaxed);
 
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::measure;
+    use std::{fs, sync::atomic::AtomicBool};
+
+    #[test]
+    fn hardlinks_are_counted_once() {
+        let root = std::env::temp_dir().join(format!(
+            "stilra-folder-size-hardlink-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let first = root.join("a");
+        let second = root.join("b");
+        fs::write(&first, [1u8; 64]).unwrap();
+        fs::hard_link(&first, &second).unwrap();
+
+        assert_eq!(measure(&root, &AtomicBool::new(false)), Some(64));
+        let _ = fs::remove_dir_all(&root);
     }
 }

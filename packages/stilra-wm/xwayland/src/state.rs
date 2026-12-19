@@ -10,6 +10,8 @@ pub struct XState {
     pub keys: Keys,
     /// Non-primary buttons (bit = code - 274) pressed over a native window and sent to Xwayland.
     pub buttons: u8,
+    /// Keys pressed over a native window and forwarded to Xwayland via `--xwayland-keys all`.
+    pub passed_keys: [u64; 12],
     pub close: Vec<u32>,
     pub windows_changed: bool,
 }

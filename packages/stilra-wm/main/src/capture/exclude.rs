@@ -4,10 +4,16 @@
 //! content is sorted into two kinds. Hidden content has no other surface over
 //! it: compose saves the pixels underneath (`underlay.rs`) and every copy
 //! restores them, so it is gone for real. Covered content has other surfaces
-//! partly over it: its visible pieces are masked or frosted after the copy.
+//! partly over it: its visible pieces are masked or frosted instead of copied.
 //! Any change damages old and new rectangles, so every buffer catches up.
 
 use crate::{render::Damage, state::Surface};
+#[cfg(feature = "unit-tests")]
+#[path = "exclude_anim_tests.rs"]
+mod anim_tests;
+#[cfg(feature = "unit-tests")]
+#[path = "exclude_tests.rs"]
+mod tests;
 use wm_core::{
     config::{ExcludeMode, ExcludeRule},
     layout::Rect,
@@ -30,6 +36,9 @@ pub(crate) struct Layout {
     /// hidden content over it, whose pixels it saves before that content draws.
     pub(crate) restored: Vec<Piece>,
     pub(crate) covered: Vec<Covered>,
+    /// Overview covers an output while excluded content exists (any workspace) or
+    /// the banner overlaps Overview; the GPU capture patch redacts Overview itself.
+    overview_redacted: bool,
 }
 
 impl Layout {
@@ -37,6 +46,7 @@ impl Layout {
         self.hidden.clear();
         self.restored.clear();
         self.covered.clear();
+        self.overview_redacted = false;
     }
 
     /// Cover all of `rect` with `mode`, or nothing for `None`; `true` when that changed.
@@ -78,6 +88,8 @@ pub(crate) struct Exclusions {
     /// Visible surfaces bottom to top, as `State.surfaces` indices with their
     /// rule mode; kept for its allocation.
     order: Vec<(usize, Option<ExcludeMode>)>,
+    /// Surface id -> index map for `sort`, kept for its allocation.
+    indices: std::collections::HashMap<u32, usize>,
     /// Rectangle lists for subtraction, kept for their allocations.
     cuts: Vec<Rect>,
     pieces: Vec<Rect>,
@@ -89,6 +101,8 @@ pub(crate) struct Scene<'a> {
     pub(crate) surfaces: &'a [Surface],
     pub(crate) model: &'a wm_core::focus::Desktop,
     pub(crate) banner: Option<Rect>,
+    pub(crate) overview: Option<Rect>,
+    pub(crate) has_ghosts: bool,
     pub(crate) bounds: Rect,
     pub(crate) background: [u8; 4],
 }
@@ -108,8 +122,29 @@ impl Exclusions {
         self.layout.hidden.contains(&id)
     }
 
+    /// True only when no capture redaction (desktop or overview) is active.
     pub(crate) fn is_empty(&self) -> bool {
-        self.layout.hidden.is_empty() && self.layout.covered.is_empty()
+        self.layout.hidden.is_empty()
+            && self.layout.covered.is_empty()
+            && !self.layout.overview_redacted
+    }
+
+    /// Whether CPU capture copies need an underlay/covered overlay pass.
+    pub(crate) fn has_overlay(&self) -> bool {
+        !self.layout.restored.is_empty() || !self.layout.covered.is_empty()
+    }
+
+    /// Whether Overview's GPU capture patch must redact excluded content.
+    pub(crate) fn overview_redacted(&self) -> bool {
+        self.layout.overview_redacted
+    }
+
+    /// Whether any mapped surface on any workspace matches an exclude rule.
+    pub(crate) fn any_excluded(&self, surfaces: &[Surface]) -> bool {
+        !self.rules.is_empty()
+            && surfaces
+                .iter()
+                .any(|surface| surface.mapped && self.mode(surface, surfaces).is_some())
     }
 
     /// Forget the layout once no capture reads the output.
@@ -117,10 +152,20 @@ impl Exclusions {
         self.layout.clear();
     }
 
-    /// Rebuild the layout; a change damages old and new rectangles in `dirty`.
-    pub(crate) fn update(&mut self, scene: &Scene<'_>, dirty: &mut Damage) {
+    /// Rebuild the layout; a change damages old and new rectangles in `dirty`
+    /// and returns `true`.
+    pub(crate) fn update(&mut self, scene: &Scene<'_>, dirty: &mut Damage) -> bool {
         self.next.clear();
         self.order.clear();
+
+        if let Some(overview) = scene.overview {
+            let banner_on_overview = scene
+                .banner
+                .is_some_and(|banner| !banner.clip(overview).is_empty());
+            let ghosts_with_rules = !self.rules.is_empty() && scene.has_ghosts;
+            self.next.overview_redacted =
+                self.any_excluded(scene.surfaces) || banner_on_overview || ghosts_with_rules;
+        }
 
         // Without rules only the banner can be hidden: skip walking the surfaces.
         if !self.rules.is_empty() {
@@ -133,38 +178,43 @@ impl Exclusions {
             };
 
             let surface = &scene.surfaces[index];
-            let rect = surface.rect.unwrap_or_default().clip(scene.bounds);
+            let rect = drawn_rect(surface).unwrap_or_default().clip(scene.bounds);
 
-            // Excluded content above does not count: it is hidden or covered itself.
-            let shown = self.order[position + 1..]
-                .iter()
-                .filter(|(_, mode)| mode.is_none())
-                .map(|&(index, _)| &scene.surfaces[index]);
+            for part in outside_overview(rect, scene.overview) {
+                // Excluded content above does not count: it is hidden or covered itself.
+                let shown = self.order[position + 1..]
+                    .iter()
+                    .filter(|(_, mode)| mode.is_none())
+                    .map(|&(index, _)| &scene.surfaces[index]);
 
-            let overlapped = shown
-                .clone()
-                .any(|other| !other.rect.unwrap_or_default().clip(rect).is_empty());
+                let overlapped = shown
+                    .clone()
+                    .any(|other| !drawn_rect(other).unwrap_or_default().clip(part).is_empty());
 
-            if !overlapped {
-                self.hide(surface.id, rect);
-                continue;
+                if !overlapped {
+                    self.hide(surface.id, part);
+                    continue;
+                }
+
+                self.cuts.clear();
+                self.cuts.extend(shown.filter_map(opaque_area));
+                self.pieces.clear();
+                self.pieces.push(part);
+
+                for cut in 0..self.cuts.len() {
+                    self.subtract(self.cuts[cut]);
+                }
+
+                let covered = self.pieces.iter().map(|&rect| Covered { rect, mode });
+                self.next.covered.extend(covered);
             }
-
-            self.cuts.clear();
-            self.cuts.extend(shown.filter_map(opaque_area));
-            self.pieces.clear();
-            self.pieces.push(rect);
-
-            for cut in 0..self.cuts.len() {
-                self.subtract(self.cuts[cut]);
-            }
-
-            let covered = self.pieces.iter().map(|&rect| Covered { rect, mode });
-            self.next.covered.extend(covered);
         }
 
         if let Some(banner) = scene.banner {
-            self.hide(BANNER, banner.clip(scene.bounds));
+            let banner = banner.clip(scene.bounds);
+            for part in outside_overview(banner, scene.overview) {
+                self.hide(BANNER, part);
+            }
         }
 
         // Hidden pixels restored over a frosted piece would show through: mask it.
@@ -180,14 +230,21 @@ impl Exclusions {
         }
 
         if self.next == self.layout {
-            return;
+            return false;
         }
 
         for rect in self.layout.rects().chain(self.next.rects()) {
             dirty.add(rect);
         }
 
+        if self.layout.overview_redacted != self.next.overview_redacted
+            && let Some(overview) = scene.overview
+        {
+            dirty.add(overview);
+        }
+
         std::mem::swap(&mut self.layout, &mut self.next);
+        true
     }
 
     /// Fill `order` with the visible surfaces and their modes.
@@ -200,14 +257,17 @@ impl Exclusions {
         };
 
         // Index of each surface id, the first one winning as a front-to-back scan would.
-        let mut indices = std::collections::HashMap::with_capacity(scene.surfaces.len());
+        self.indices.clear();
 
         for (index, surface) in scene.surfaces.iter().enumerate() {
-            indices.entry(surface.id).or_insert(index);
+            self.indices.entry(surface.id).or_insert(index);
         }
 
-        for surface in ordered.ordered().filter(|surface| surface.rect.is_some()) {
-            let index = indices.get(&surface.id).copied().unwrap_or_default();
+        for surface in ordered
+            .ordered()
+            .filter(|surface| drawn_rect(surface).is_some())
+        {
+            let index = self.indices.get(&surface.id).copied().unwrap_or_default();
             let mode = self.mode(surface, scene.surfaces);
             self.order.push((index, mode));
         }
@@ -250,7 +310,13 @@ impl Exclusions {
 
     /// Add hidden content at `rect`, owning the part no lower hidden content owns.
     fn hide(&mut self, id: u32, rect: Rect) {
-        self.next.hidden.push(id);
+        if rect.is_empty() {
+            return;
+        }
+
+        if !self.next.hidden.contains(&id) {
+            self.next.hidden.push(id);
+        }
         self.pieces.clear();
         self.pieces.push(rect);
 
@@ -273,6 +339,29 @@ impl Exclusions {
 
         std::mem::swap(&mut self.pieces, &mut self.remainder);
     }
+}
+
+/// Pieces of `rect` not covered by `overview`.
+fn outside_overview(rect: Rect, overview: Option<Rect>) -> impl Iterator<Item = Rect> {
+    let mut out = [Rect::default(); 4];
+    let mut len = 0;
+
+    if !rect.is_empty() {
+        match overview {
+            Some(cover) => {
+                for piece in rect.subtract(cover).as_slice() {
+                    out[len] = *piece;
+                    len += 1;
+                }
+            }
+            None => {
+                out[0] = rect;
+                len = 1;
+            }
+        }
+    }
+
+    out.into_iter().take(len)
 }
 
 fn stronger(held: Option<ExcludeMode>, mode: ExcludeMode) -> ExcludeMode {
@@ -300,10 +389,23 @@ fn parent<'a>(surface: &Surface, all: &'a [Surface]) -> Option<&'a Surface> {
     all.iter().find(|other| other.id == id)
 }
 
+/// Rectangle a surface currently draws into: its animated visual, else its tile.
+fn drawn_rect(surface: &Surface) -> Option<Rect> {
+    surface
+        .visual
+        .map(|visual| visual.visible())
+        .or(surface.rect)
+}
+
 /// The part of `surface` compose paints opaquely: its tile when the buffer
 /// fills the content, else only the buffer, like damage culling.
+/// Surfaces that are translucent, animating, or have rounded corners are not opaque.
 fn opaque_area(surface: &Surface) -> Option<Rect> {
-    if surface.alpha || !surface.full_opacity() {
+    if surface.alpha
+        || !surface.full_opacity()
+        || surface.visual.is_some()
+        || surface.outline_corners.rounded()
+    {
         return None;
     }
 

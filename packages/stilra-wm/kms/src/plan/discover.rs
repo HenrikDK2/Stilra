@@ -76,7 +76,12 @@ fn find_crtc(card: &Card, res: &Resources, connector: &Connector) -> Result<u32>
         }
 
         for (i, &id) in res.crtcs.iter().enumerate() {
-            if e.possible_crtcs & (1 << i) != 0 && card.crtc(id)?.mode_valid == 0 {
+            if u32::try_from(i)
+                .ok()
+                .and_then(|shift| 1u32.checked_shl(shift))
+                .is_some_and(|bit| e.possible_crtcs & bit != 0)
+                && card.crtc(id)?.mode_valid == 0
+            {
                 return Ok(id);
             }
         }
@@ -99,7 +104,7 @@ fn find_planes(
         pipe,
         ..
     } = *choice;
-    let bit = 1 << pipe;
+    let bit = 1u32.checked_shl(pipe).ok_or("CRTC pipe out of range")?;
     let mut primary: Option<(drm::Plane, super::hdr::ConnectorPlan)> = None;
     let mut cursor = None;
 
