@@ -76,7 +76,14 @@ fn apply_with_hook(
     }
 
     // Acquire the pidfd before checking identity. Never signal a numeric PID.
-    let process = PeerProcess::from_pid(key.pid)?;
+    const ESRCH: i32 = 3;
+    let process = PeerProcess::from_pid(key.pid).map_err(|error| {
+        if error.raw_os_error() == Some(ESRCH) {
+            io::Error::new(io::ErrorKind::NotFound, "Process has exited")
+        } else {
+            error
+        }
+    })?;
     let target = Target::open(key, uid)?;
     let state = target.check()?;
     after_check();

@@ -112,7 +112,7 @@ fn parses_valid_scm_credentials_and_rejects_malformed_control_data() {
     );
 
     // Invalid cmsg_len smaller than header yields None.
-    let mut bad_len = encoded.clone();
+    let mut bad_len = encoded;
     bad_len[0..8].copy_from_slice(&4usize.to_ne_bytes());
     assert_eq!(parse_credentials(&bad_len), None);
 }
