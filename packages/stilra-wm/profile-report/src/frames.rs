@@ -23,7 +23,17 @@ pub fn write(
     outputs: &[(u64, String)],
     app_ids: &BTreeMap<u64, String>,
 ) -> io::Result<()> {
-    run(out, snapshot, outputs, app_ids).map(drop)
+    write_with_gauges(out, snapshot, outputs, app_ids).map(drop)
+}
+
+/// Write `frames.jsonl` and return the owner gauges from the same analysis pass.
+pub fn write_with_gauges(
+    out: &mut impl Write,
+    snapshot: &Snapshot,
+    outputs: &[(u64, String)],
+    app_ids: &BTreeMap<u64, String>,
+) -> io::Result<Gauges> {
+    run(out, snapshot, outputs, app_ids)
 }
 
 /// The owner gauges of a snapshot: the frame pass without its rows.

@@ -188,7 +188,12 @@ impl Connection {
 
     /// Reads one chunk. Drain next_packet between reads. WouldBlock ends an edge-triggered drain.
     pub fn read(&mut self) -> io::Result<usize> {
-        if self.start != 0 {
+        if self.start == self.rx.len() {
+            self.rx.clear();
+            self.start = 0;
+        } else if self.start >= self.rx.len() / 2
+            || (self.start > 0 && self.rx.capacity() - self.rx.len() < self.read_scratch.len())
+        {
             self.rx.drain(..self.start);
             self.start = 0;
         }
@@ -292,6 +297,37 @@ impl Connection {
         self.tx.extend(extra);
         self.tx
             .resize(self.tx.len() + pad(extra.len()) - extra.len(), 0);
+        self.seq = self.seq.wrapping_add(1);
+
+        Ok(self.seq)
+    }
+
+    /// Queues one request whose body is already 32-bit words, avoiding a temporary byte `Vec`.
+    fn request_words(
+        &mut self,
+        opcode: u8,
+        arg: u8,
+        header: &[u32],
+        body: &[u32],
+    ) -> io::Result<u16> {
+        let length_in_words = 1usize
+            .checked_add(header.len())
+            .and_then(|n| n.checked_add(body.len()))
+            .ok_or_else(bad)?;
+        let max_words = self.setup.as_ref().ok_or_else(bad)?.max_request_words as usize;
+
+        if length_in_words > max_words {
+            return Err(bad());
+        }
+
+        self.tx.reserve(length_in_words * 4);
+        self.tx.extend([opcode, arg]);
+        self.tx.extend((length_in_words as u16).to_le_bytes());
+
+        for word in header.iter().chain(body) {
+            self.tx.extend(word.to_le_bytes());
+        }
+
         self.seq = self.seq.wrapping_add(1);
 
         Ok(self.seq)

@@ -57,16 +57,11 @@ impl Connection {
             &[],
         )?;
         self.request(OPCODE_CREATE_GC, 0, &[gc, pixmap, 0], &[])?;
-        let bytes: Vec<u8> = pixels
-            .iter()
-            .flat_map(|pixel| pixel.to_le_bytes())
-            .collect();
-
-        self.request(
+        self.request_words(
             OPCODE_PUT_IMAGE,
             IMAGE_FORMAT_ZPIXMAP,
             &[pixmap, gc, size, 0, depth << 8],
-            &bytes,
+            pixels,
         )
     }
 

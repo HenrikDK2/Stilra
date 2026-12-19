@@ -21,7 +21,7 @@ use std::{
 /// let system = TimeZone::load().unwrap_or_else(|_| TimeZone::utc());
 /// let _ = system.local_time(0);
 /// ```
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TimeZone {
     /// Sorted `(unix_seconds, utc_offset_seconds)` pairs.
     transitions: Vec<(i64, i32)>,

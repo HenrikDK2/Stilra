@@ -135,16 +135,20 @@ fn dump(
 
     // The dump's loop block up to queueing the worker; also in this capture as `dump-block`.
     let block_ns = stilra_sys::time::monotonic_ns().saturating_sub(started_ns);
-    // The owner gauges are a second pass over the same samples, on the worker.
-    let gauge_snapshot = Arc::clone(&shared);
-    let (gauge_outputs, gauge_app_ids) = (outputs.clone(), app_ids.clone());
-    writer.file(directory.join("profiler.json"), move |out| {
-        let gauges = frames::gauges(gauge_snapshot.get(), &gauge_outputs, &gauge_app_ids)?;
-        evidence::overhead(out, rings, overwritten, block_ns, &gauges)
-    });
+    // Write `frames.jsonl` first so `profiler.json` reuses its gauges without a second pass.
+    let computed_gauges = Arc::new(OnceLock::new());
+    let store_gauges = Arc::clone(&computed_gauges);
     let snapshot = Arc::clone(&shared);
     writer.file(directory.join("frames.jsonl"), move |out| {
-        frames::write(out, snapshot.get(), &outputs, &app_ids)
+        let gauges = frames::write_with_gauges(out, snapshot.get(), &outputs, &app_ids)?;
+        let _ = store_gauges.set(gauges);
+        Ok(())
+    });
+    writer.file(directory.join("profiler.json"), move |out| {
+        let gauges = computed_gauges
+            .get()
+            .ok_or_else(|| io::Error::other("no frame gauges"))?;
+        evidence::overhead(out, rings, overwritten, block_ns, gauges)
     });
 
     let reply = format!("ok {}", directory.display());
