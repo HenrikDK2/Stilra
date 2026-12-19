@@ -199,6 +199,10 @@ impl State {
                 self.apply_cache(member, Some(&tree));
             }
         }
+
+        if Rc::strong_count(&tree) == 1 {
+            self.apply_tree_layout(&tree);
+        }
     }
 
     /// Whether a commit of `obj` (subsurface role `own`) applies no subsurface state:

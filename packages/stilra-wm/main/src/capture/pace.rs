@@ -175,11 +175,10 @@ impl State {
             };
             stream.report_cursor(pointer);
 
-            let covered = stream
-                .window
-                .is_none()
-                .then_some(self.capture.exclude.layout.covered.as_slice())
-                .unwrap_or(&[]);
+            let covered = stream_covered(
+                stream.window.is_none(),
+                &self.capture.exclude.layout.covered,
+            );
             let delivery = Delivery {
                 frame: &self.frame,
                 window_pixels,
@@ -326,4 +325,8 @@ fn stream_composed_ns(composed_ns: u64, is_window: bool) -> u64 {
     } else {
         composed_ns
     }
+}
+
+fn stream_covered(is_output: bool, covered: &[wm_core::layout::Rect]) -> &[wm_core::layout::Rect] {
+    if is_output { covered } else { &[] }
 }
