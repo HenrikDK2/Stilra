@@ -18,6 +18,8 @@ pub enum EditError {
     DuplicateBlock(String),
     /// The block has no closing `}`.
     UnclosedBlock(String),
+    /// A block name, key, or value contains characters that could break or inject config syntax.
+    InvalidSetting(String),
     /// Reading or writing the file failed.
     Io(io::Error),
 }
@@ -27,6 +29,7 @@ impl fmt::Display for EditError {
         match self {
             Self::DuplicateBlock(block) => write!(formatter, "duplicate {block} block"),
             Self::UnclosedBlock(block) => write!(formatter, "unclosed {block} block"),
+            Self::InvalidSetting(detail) => write!(formatter, "invalid config setting: {detail}"),
             Self::Io(error) => error.fmt(formatter),
         }
     }
@@ -38,6 +41,30 @@ impl From<io::Error> for EditError {
     fn from(error: io::Error) -> Self {
         Self::Io(error)
     }
+}
+
+fn validate_settings<V: AsRef<str>>(block: &str, settings: &[(&str, V)]) -> Result<(), EditError> {
+    if block.is_empty()
+        || block.contains(|c: char| c.is_whitespace() || c.is_control() || "{}#=".contains(c))
+    {
+        return Err(EditError::InvalidSetting("invalid block name".into()));
+    }
+
+    for (key, value) in settings {
+        if key.is_empty()
+            || key.contains(|c: char| c.is_whitespace() || c.is_control() || "{}#=".contains(c))
+        {
+            return Err(EditError::InvalidSetting("invalid setting key".into()));
+        }
+
+        if value.as_ref().contains(['\r', '\n', '\0']) {
+            return Err(EditError::InvalidSetting(format!(
+                "setting {key} contains a newline or NUL"
+            )));
+        }
+    }
+
+    Ok(())
 }
 
 /// Sets `settings` in the unnamed top-level `block` of `source` and returns the new text.
@@ -61,6 +88,8 @@ pub fn set_block_settings<V: AsRef<str>>(
     block: &str,
     settings: &[(&str, V)],
 ) -> Result<String, EditError> {
+    validate_settings(block, settings)?;
+
     let mut editor = Editor {
         block,
         settings,
@@ -212,6 +241,40 @@ impl From<EditError> for io::Error {
         match error {
             EditError::Io(error) => error,
             error => Self::new(io::ErrorKind::InvalidData, error.to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EditError, set_block_settings};
+
+    #[test]
+    fn set_block_settings_rejects_newlines_and_nul_in_values() {
+        let source = "panel {\n    dock = foot\n}\n";
+        for bad in ["foot\nstartup = evil", "foot\rstartup = evil", "foot\0bar"] {
+            let err = set_block_settings(source, "panel", &[("dock", bad)]).unwrap_err();
+            assert!(
+                matches!(err, EditError::InvalidSetting(_)),
+                "expected InvalidSetting for {bad:?}, got {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn set_block_settings_rejects_invalid_block_or_key_names() {
+        let source = "";
+        for bad_block in ["", "panel\nexec", "panel {", "panel}"] {
+            assert!(matches!(
+                set_block_settings(source, bad_block, &[("dock", "foot")]),
+                Err(EditError::InvalidSetting(_))
+            ));
+        }
+        for bad_key in ["", "dock\nfoo", "dock=1", "dock#comment", "dock}"] {
+            assert!(matches!(
+                set_block_settings(source, "panel", &[(bad_key, "foot")]),
+                Err(EditError::InvalidSetting(_))
+            ));
         }
     }
 }

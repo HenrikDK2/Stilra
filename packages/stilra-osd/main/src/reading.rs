@@ -66,13 +66,16 @@ impl stilra_app::timed_overlay::Card for Reading {
     }
 }
 
-/// Caps Lock LED directories, replaceable for tests.
-const LED_ROOT_VARIABLE: &str = "OSD_LED_ROOT";
+/// Caps Lock LED directories, replaceable only in test builds via `OSD_LED_ROOT`.
 const DEFAULT_LED_ROOT: &str = "/sys/class/leds";
+
+fn led_root() -> String {
+    stilra_sys::test_string!("OSD_LED_ROOT").unwrap_or_else(|| DEFAULT_LED_ROOT.into())
+}
 
 /// Caps Lock state from the keyboard LED, off when none exists.
 pub fn caps_led() -> bool {
-    let root = std::env::var(LED_ROOT_VARIABLE).unwrap_or_else(|_| DEFAULT_LED_ROOT.into());
+    let root = led_root();
 
     caps_led_in(std::path::Path::new(&root))
 }
@@ -106,4 +109,29 @@ fn caps_led_reads_only_capslock_leds() {
     led("input1::capslock", "1\n");
     assert!(caps_led_in(&root));
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn osd_led_root_env_is_ignored_without_test_switches() {
+    if std::env::var_os("STILRA_OSD_LED_ROOT_CHILD").is_some() {
+        let expected = if stilra_sys::test_string!("STILRA_OSD_LED_ROOT_CHILD").is_some() {
+            "/tmp/fake-osd-leds"
+        } else {
+            DEFAULT_LED_ROOT
+        };
+        assert_eq!(led_root(), expected);
+        return;
+    }
+
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .env("STILRA_OSD_LED_ROOT_CHILD", "1")
+        .env("OSD_LED_ROOT", "/tmp/fake-osd-leds")
+        .args([
+            "--exact",
+            "reading::osd_led_root_env_is_ignored_without_test_switches",
+            "--nocapture",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
 }
