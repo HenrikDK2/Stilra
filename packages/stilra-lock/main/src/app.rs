@@ -218,7 +218,7 @@ impl App {
         let secret = &self.secret;
         let painted = self.screens.paint(|id, screen, size, memory| {
             view.focused = output == Some(id);
-            let draw = || {
+            let mut draw = || {
                 screen.draw(size, memory, &mut self.painting, &view, |width, height| {
                     crate::background::blurred(self.compositor, id, width, height, background)
                 });

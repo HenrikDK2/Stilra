@@ -175,7 +175,7 @@ fn reopen_does_not_add_duplicate_match_rules() {
         .bus
         .remove_match(&owner_changed_rule(SERVICE))
         .unwrap();
-    let reply = client.reply(serial);
+    let reply = client.receive(|msg| msg.reply_serial == Some(serial));
     assert_eq!(reply.kind, Kind::Error);
     assert_eq!(
         reply.error_name.as_deref(),

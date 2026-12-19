@@ -113,10 +113,10 @@ impl TimerSampler {
 
         let sec = self.interval_ns / 1_000_000_000;
         let nsec = self.interval_ns % 1_000_000_000;
-        let spec = [sec, nsec, sec, nsec];
+        let timerspec = [sec, nsec, sec, nsec];
         slot.state.store(ARMED, Release);
-        // SAFETY: `timer` was just created; `spec` is {interval, value} as two timespecs.
-        let armed = unsafe { timer_settime(timer, 0, &spec, ptr::null_mut()) };
+        // SAFETY: `timer` was just created; `timerspec` is {interval, value} as two timespecs.
+        let armed = unsafe { timer_settime(timer, 0, &timerspec, ptr::null_mut()) };
 
         if armed < 0 {
             let error = io::Error::last_os_error();

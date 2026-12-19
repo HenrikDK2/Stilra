@@ -120,7 +120,7 @@ impl App {
                         u64::MAX
                     },
                 ));
-                let draw = || {
+                let mut draw = || {
                     screen.draw_rows(
                         (Surface { size, scale }, rows),
                         memory,
