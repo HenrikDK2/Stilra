@@ -84,9 +84,9 @@ fn request(bus: &mut Connection, member: &str, tid: u64, priority: Value) -> boo
 
 fn reply(bus: &mut Connection, call: Message) -> Option<Message> {
     wait_reply(bus, call, TIMEOUT_NS, |serial, messages| {
-        messages
-            .into_iter()
-            .find(|msg| msg.reply_serial == Some(serial))
+        messages.into_iter().find(|msg| {
+            matches!(msg.kind, Kind::Return | Kind::Error) && msg.reply_serial == Some(serial)
+        })
     })
     .ok()
     .filter(|reply| reply.kind == Kind::Return)

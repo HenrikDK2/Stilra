@@ -136,6 +136,8 @@ impl DroppedApp {
         let artwork_path = artwork.as_ref().map(|bytes| {
             let extension = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
                 "png"
+            } else if bytes.starts_with(b"\x1f\x8b") {
+                "svgz"
             } else {
                 "svg"
             };

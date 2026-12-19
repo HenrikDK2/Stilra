@@ -86,7 +86,10 @@ impl SessionInstance {
             service.dispatch_with(|ownership, message| {
                 outcome = ownership.or(outcome.take());
 
-                if forwarding.is_some() && message.reply_serial == forwarding {
+                if forwarding.is_some()
+                    && matches!(message.kind, Kind::Return | Kind::Error)
+                    && message.reply_serial == forwarding
+                {
                     reply = Some(forward_result(message, service_label(name)));
                 }
             })?;
