@@ -129,9 +129,13 @@ fn adopt_popup(
         .data::<(wl_surface::WlSurface, super::positioner::Positioner)>()
         .unwrap();
     if child == parent
-        || state
-            .surface_mut(child)
-            .is_some_and(|w| w.has_role() || w.mapped)
+        || state.surface_mut(child).is_some_and(|w| {
+            w.has_assigned_role()
+                || w.pending_popup
+                    .as_ref()
+                    .is_some_and(|pending| pending.is_alive() && pending != popup)
+                || w.mapped
+        })
     {
         layer_obj.post_error(
             zwlr_layer_surface_v1::Error::InvalidSurfaceState,

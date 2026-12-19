@@ -100,10 +100,8 @@ impl Surface {
             })
     }
 
-    /// Whether the surface plays a role: toplevel, popup, layer, subsurface,
-    /// X11 window or input method popup. The Xwayland client's cursor surface
-    /// has no X role, so it stays a cursor candidate.
-    pub(crate) fn has_role(&self) -> bool {
+    /// Whether the surface has an assigned role (excluding an unparented `pending_popup`).
+    pub(crate) fn has_assigned_role(&self) -> bool {
         self.drag_icon
             || self.top.is_some()
             || self.xrole
@@ -113,6 +111,17 @@ impl Surface {
             || self.sub.is_some()
             || self.popup.is_some()
             || self.ime_popup.is_some()
+    }
+
+    /// Whether the surface plays a role: toplevel, popup (including unparented
+    /// `xdg_popup`), layer, subsurface, X11 window or input method popup.
+    /// The Xwayland client's cursor surface has no X role, so it stays a cursor candidate.
+    pub(crate) fn has_role(&self) -> bool {
+        self.has_assigned_role()
+            || self
+                .pending_popup
+                .as_ref()
+                .is_some_and(wayland_server::Resource::is_alive)
     }
 
     /// The tile drawn for this window when wm wants it at `rect`. A bordered

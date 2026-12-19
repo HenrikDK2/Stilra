@@ -1,7 +1,7 @@
 //! Apply the chosen scope after the permission dialog has closed.
 use super::{
-    Approval, BindOutcome, Bound, Env, GlobalShortcuts, Pending, RESPONSE_CANCELLED, Verdict,
-    WmLink, bound_response, io, response,
+    Approval, BindOutcome, Bound, Env, GlobalShortcuts, Pending, RESPONSE_CANCELLED, Trigger,
+    Verdict, WmLink, bound_response, io, response,
 };
 
 impl GlobalShortcuts {
@@ -56,7 +56,7 @@ impl GlobalShortcuts {
                     item.trigger = trigger.to_owned();
                     item.bind(&session, env.wm.as_deref_mut(), Approval::Given);
                 }
-                None if checked => {
+                None if checked && item.verdict != Verdict::Retired => {
                     // v5 only ran check_shortcut before approval; bind the item so
                     // wm and portal stay synchronized even when the dialog omits it.
                     item.edited = false;
@@ -94,14 +94,25 @@ impl GlobalShortcuts {
 
         // Without proof of ownership the normal client input path is the only one.
         // Cancel must preserve already-approved persisted shortcuts and existing
-        // session bindings.
+        // session bindings, restoring prior wm triggers if pre-v5 bound tentatively.
         if let Some(wm) = env.wm.as_deref_mut() {
+            let checked = wm.focused_shortcuts_supported();
             let session = self.sessions.get(&pending.session);
             for item in &pending.items {
-                let already_bound =
-                    session.is_some_and(|s| s.bound.iter().any(|bound| bound.id == item.id));
-                if !item.trigger.is_empty() && !already_bound {
-                    wm.bind_shortcut(&pending.session, &item.id, "");
+                let existing =
+                    session.and_then(|s| s.bound.iter().find(|bound| bound.id == item.id));
+                match existing {
+                    Some(bound) if !checked && bound.trigger != item.trigger => {
+                        let combo = Trigger::parse(&bound.trigger)
+                            .map(|trigger| trigger.combo)
+                            .unwrap_or_default();
+                        wm.bind_shortcut(&pending.session, &item.id, &combo);
+                    }
+                    Some(_) => {}
+                    None if !item.trigger.is_empty() => {
+                        wm.bind_shortcut(&pending.session, &item.id, "");
+                    }
+                    None => {}
                 }
             }
         }
