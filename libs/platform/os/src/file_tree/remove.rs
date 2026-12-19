@@ -54,6 +54,18 @@ fn refuse_mounts_fd(dir: &File, raw: io::Result<Vec<u8>>) -> io::Result<()> {
     }
 }
 
+fn refuse_mounts_in_table(dir: &File, mounts: &[Mount]) -> io::Result<()> {
+    if mounts.is_empty() {
+        return Err(io::Error::other("Mount table is unavailable"));
+    }
+    let root: PathBuf = fs::canonicalize(format!("/proc/self/fd/{}", dir.as_raw_fd()))?;
+
+    match mount_inside(mounts, &root) {
+        Some(point) => Err(mounted_error(point)),
+        None => Ok(()),
+    }
+}
+
 pub(super) fn refuse_mounts_in(path: &Path, raw: io::Result<Vec<u8>>) -> io::Result<()> {
     match stilra_sys::fs::open_directory(path) {
         Ok(dir) => refuse_mounts_fd(&dir, raw),
@@ -65,7 +77,20 @@ pub(super) fn refuse_mounts_in(path: &Path, raw: io::Result<Vec<u8>>) -> io::Res
 /// Fails when a mount point lies inside `path`. Resolves the directory itself,
 /// not a final symlink. Fails closed when `/proc/self/mountinfo` is unreadable.
 pub fn refuse_mounts(path: &Path) -> io::Result<()> {
-    refuse_mounts_in(path, fs::read("/proc/self/mountinfo"))
+    match stilra_sys::fs::open_directory(path) {
+        Ok(dir) => refuse_mounts_fd(&dir, fs::read("/proc/self/mountinfo")),
+        Err(error) if is_non_directory_or_link(&error) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Same as [`refuse_mounts`], reusing a pre-parsed mount table for batch operations.
+pub fn refuse_mounts_with(path: &Path, mounts: &[Mount]) -> io::Result<()> {
+    match stilra_sys::fs::open_directory(path) {
+        Ok(dir) => refuse_mounts_in_table(&dir, mounts),
+        Err(error) if is_non_directory_or_link(&error) => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn walk_dir(dir: &File, device: u64) -> io::Result<()> {

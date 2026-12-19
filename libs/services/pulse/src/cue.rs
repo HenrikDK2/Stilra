@@ -66,7 +66,9 @@ impl Environment {
         Self {
             path: var("PATH").unwrap_or_default(),
             data_dirs,
-            scratch: var("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from),
+            scratch: var("XDG_RUNTIME_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_default(),
         }
     }
 
@@ -107,26 +109,24 @@ pub struct Plan {
 pub fn plan(cue: Cue, environment: &Environment) -> Option<Plan> {
     let player = environment.player()?;
 
-    Some(match environment.themed(cue) {
-        Some(file) => Plan {
+    match environment.themed(cue) {
+        Some(file) => Some(Plan {
             player,
             file,
             generated: false,
-        },
+        }),
         None => {
-            static NEXT_CUE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-            let seq = NEXT_CUE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-
-            Plan {
-                player,
-                file: environment.scratch.join(format!(
-                    "stilra-cue-{}-{seq}-{cue:?}.wav",
-                    std::process::id()
-                )),
-                generated: true,
+            if environment.scratch.as_os_str().is_empty() {
+                return None;
             }
+            let nonce = stilra_os::random::hex(12).ok()?;
+            Some(Plan {
+                player,
+                file: environment.scratch.join(format!("stilra-cue-{nonce}.wav")),
+                generated: true,
+            })
         }
-    })
+    }
 }
 
 /// Plays a cue without blocking: argv only, no shell, output discarded, child reaped by a
@@ -137,7 +137,6 @@ pub fn play(cue: Cue, environment: &Environment) -> io::Result<bool> {
     };
 
     if plan.generated {
-        let _ = fs::remove_file(&plan.file);
         tone::write(&plan.file, cue)?;
     }
 
@@ -161,6 +160,21 @@ pub fn play(cue: Cue, environment: &Environment) -> io::Result<bool> {
     });
 
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_cue_returns_none_when_scratch_is_empty() {
+        let env = Environment {
+            path: OsString::from("/usr/bin:/bin"),
+            data_dirs: Vec::new(),
+            scratch: PathBuf::new(),
+        };
+        assert!(plan(Cue::Muted, &env).is_none());
+    }
 }
 
 fn remove(plan: &Plan) {

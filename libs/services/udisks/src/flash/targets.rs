@@ -249,8 +249,8 @@ fn target(
         return None;
     }
 
-    let vendor = drive.string("Vendor").unwrap_or_default();
-    let model = drive.string("Model").unwrap_or_default();
+    let vendor = crate::model::sanitize_device_text(drive.string("Vendor").unwrap_or_default());
+    let model = crate::model::sanitize_device_text(drive.string("Model").unwrap_or_default());
     let eject = if drive.flag("CanPowerOff") == Some(true)
         && !drive.string("SiblingId").is_some_and(|id| {
             !id.is_empty()

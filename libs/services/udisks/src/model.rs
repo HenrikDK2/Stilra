@@ -41,7 +41,7 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
         .map(|(path, properties)| {
             let disk = Disk {
                 path: path.into(),
-                model: properties.string("Model").unwrap_or_default().into(),
+                model: sanitize_device_text(properties.string("Model").unwrap_or_default()),
                 size: properties.wide_number("Size").unwrap_or_default(),
                 removable: properties.flag("Removable").unwrap_or(false),
                 can_power_off: properties.flag("CanPowerOff").unwrap_or(false),
@@ -84,7 +84,7 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
         disk.volumes.push(Volume {
             path: path.into(),
             device: device_number(number),
-            label: block.string("IdLabel").unwrap_or_default().into(),
+            label: sanitize_device_text(block.string("IdLabel").unwrap_or_default()),
             size: block.wide_number("Size").unwrap_or_default(),
             mounts,
         });
@@ -93,6 +93,26 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
     disks.retain(|_, disk| !disk.volumes.is_empty());
 
     disks
+}
+
+pub(crate) fn sanitize_device_text(raw: &str) -> String {
+    const MAX_CHARS: usize = 128;
+
+    raw.trim()
+        .chars()
+        .filter(|ch| {
+            !ch.is_control()
+                && !matches!(
+                    ch,
+                    '\u{061C}'
+                        | '\u{200E}'
+                        | '\u{200F}'
+                        | '\u{202A}'..='\u{202E}'
+                        | '\u{2066}'..='\u{2069}'
+                )
+        })
+        .take(MAX_CHARS)
+        .collect()
 }
 
 pub(super) fn device_number(number: u64) -> [u32; 2] {
@@ -117,4 +137,18 @@ pub(super) fn byte_path(value: &Value) -> Option<PathBuf> {
     let path = PathBuf::from(OsString::from_vec(bytes));
 
     path.is_absolute().then_some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_device_text;
+
+    #[test]
+    fn sanitize_device_text_strips_control_and_bidi_characters() {
+        assert_eq!(
+            sanitize_device_text("  SanDisk\x1b[31m\u{202E} Ultra\n "),
+            "SanDisk[31m Ultra"
+        );
+        assert_eq!(sanitize_device_text(&"x".repeat(200)).chars().count(), 128);
+    }
 }

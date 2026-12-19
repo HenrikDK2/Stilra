@@ -121,7 +121,7 @@ pub(super) fn stop(
 }
 
 fn delete(name: &str, command: &impl Fn(&str, &[&str]) -> Option<String>) -> Result<(), Error> {
-    command("net", &["-s", CONFIG, "usershare", "delete", name]).ok_or(Error::Failed)?;
+    command("net", &["-s", CONFIG, "usershare", "delete", "--", name]).ok_or(Error::Failed)?;
     Ok(())
 }
 

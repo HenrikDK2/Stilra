@@ -165,3 +165,13 @@ fn batched_named_icons_match_one_at_a_time() {
     assert_eq!(format!("{one:?}"), format!("{all:?}"));
     assert_eq!(all.iter().flatten().count(), 15);
 }
+
+#[test]
+fn named_rejects_absolute_and_traversal_paths() {
+    let mut lookup = super::IconLookup(Resolver {
+        themes: crate::themes::Themes::with_chain(Vec::new(), Vec::new()),
+        applications: (Desktop::NONE.applications)(),
+    });
+    assert!(lookup.named("/etc/passwd", 16, 1).is_none());
+    assert!(lookup.named("../secret", 16, 1).is_none());
+}

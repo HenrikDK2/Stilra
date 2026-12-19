@@ -37,10 +37,36 @@ pub(super) fn is_virtual_fs_in(path: &Path, mountinfo: &[u8], runtime_dir: Optio
     stilra_os::mountinfo::parse(mountinfo)
         .filter(|mount| check.starts_with(&mount.point))
         .max_by_key(|mount| mount.point.components().count())
-        .is_some_and(|mount| {
-            matches!(mount.filesystem.as_str(), "fuse" | "fuseblk")
-                || mount.filesystem.starts_with("fuse.")
-        })
+        .is_some_and(|mount| is_fuse_mount(&mount))
+}
+
+/// Checks whether `path` resides on a FUSE filesystem or GVfs using pre-parsed
+/// mounts and an already-resolved path when available.
+pub(crate) fn is_virtual_fs_in_mounts(
+    path: &Path,
+    mounts: Option<&[Mount]>,
+    runtime_dir: Option<&Path>,
+    resolved: Option<&Path>,
+) -> bool {
+    let check = resolved.unwrap_or(path);
+
+    if is_gvfs_path(check, runtime_dir) || is_gvfs_path(path, runtime_dir) {
+        return true;
+    }
+
+    let Some(mounts) = mounts else {
+        return false;
+    };
+
+    mounts
+        .iter()
+        .filter(|mount| check.starts_with(&mount.point))
+        .max_by_key(|mount| mount.point.components().count())
+        .is_some_and(is_fuse_mount)
+}
+
+fn is_fuse_mount(mount: &Mount) -> bool {
+    matches!(mount.filesystem.as_str(), "fuse" | "fuseblk") || mount.filesystem.starts_with("fuse.")
 }
 
 fn resolve_for_mount(path: &Path) -> Option<PathBuf> {

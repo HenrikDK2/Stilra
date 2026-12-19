@@ -19,9 +19,12 @@ use stilra_scale::Scale;
 
 /// Shaped labels kept; the least recently drawn goes first.
 const LABEL_CACHE: usize = 512;
+const LABEL_CACHE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Wrapped paragraphs and fitted line ends kept.
 const LAYOUT_CACHE: usize = 256;
+const FITTED_CACHE_BYTES: usize = 8 * 1024 * 1024;
+const LAYOUT_CACHE_BYTES: usize = 2 * 1024 * 1024;
 
 /// Font size, weight and family of a run of text. Sizes are pixels at scale 1.
 ///
@@ -122,10 +125,10 @@ impl Text {
     pub fn new(font: &str, mono: &str) -> Self {
         Self {
             shaper: Shaper::new(font, mono),
-            labels: Lru::new(LABEL_CACHE),
-            fitted: Lru::new(LAYOUT_CACHE),
-            ends: Lru::new(LAYOUT_CACHE),
-            wraps: Lru::new(LAYOUT_CACHE),
+            labels: Lru::new(LABEL_CACHE, LABEL_CACHE_BYTES),
+            fitted: Lru::new(LAYOUT_CACHE, FITTED_CACHE_BYTES),
+            ends: Lru::new(LAYOUT_CACHE, LAYOUT_CACHE_BYTES),
+            wraps: Lru::new(LAYOUT_CACHE, LAYOUT_CACHE_BYTES),
         }
     }
 

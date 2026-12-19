@@ -317,7 +317,7 @@ fn check_identity(expected: &Metadata, file: &File) -> io::Result<()> {
     Ok(())
 }
 
-pub use remove::{crosses_device, mount_inside, refuse_mounts, remove};
+pub use remove::{crosses_device, mount_inside, refuse_mounts, refuse_mounts_with, remove};
 
 #[cfg(test)]
 #[path = "file_tree/tests.rs"]

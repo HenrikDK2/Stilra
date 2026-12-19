@@ -1,3 +1,4 @@
+mod batch_cache;
 pub mod clipboard;
 mod direct;
 mod elevate;
@@ -149,6 +150,7 @@ pub struct Job {
     pub(crate) compress: Option<Box<Compression>>,
     answers: [Option<Answer>; 2],
     elevation: elevate::Elevation,
+    cache: batch_cache::BatchCache,
 }
 
 impl Job {
@@ -184,6 +186,7 @@ impl Job {
             stage: None,
             compress: None,
             elevation: Default::default(),
+            cache: batch_cache::BatchCache::default(),
         }
     }
 
@@ -246,9 +249,11 @@ impl Job {
             Kind::File => {
                 self.changes.push(Change::File(Created::new(source)?));
             }
-            Kind::Trash => self
-                .changes
-                .push(Change::Trash(trash::put(source, &self.progress.cancel)?)),
+            Kind::Trash => self.changes.push(Change::Trash(trash::put_cached(
+                source,
+                &self.progress.cancel,
+                &mut self.cache,
+            )?)),
             Kind::Copy | Kind::Move | Kind::Rename | Kind::Extract => {
                 return self.transfer(
                     source,
@@ -272,7 +277,13 @@ impl Job {
             return Ok(None);
         }
 
-        let transfer = Transfer::new(self.kind, source, destination, &self.progress)?;
+        let transfer = Transfer::new(
+            self.kind,
+            source,
+            destination,
+            &self.progress,
+            &mut self.cache,
+        )?;
 
         match transfer.run(answer, &self.answers)? {
             Conflict::Ask(details) => return Ok(Some(details)),

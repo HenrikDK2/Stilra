@@ -133,11 +133,24 @@ impl Themes {
         // A search falls back to the closest size, so a name without any file is
         // missing at every other side too.
         if !files {
-            self.absent.insert(name.to_owned());
+            self.note_absent(name);
         }
 
         self.store(&key, None);
         None
+    }
+
+    fn note_absent(&mut self, name: &str) {
+        const MAX_ABSENT: usize = 4096;
+        const MAX_ABSENT_NAME_BYTES: usize = 256;
+
+        if name.len() > MAX_ABSENT_NAME_BYTES {
+            return;
+        }
+        if self.absent.len() >= MAX_ABSENT {
+            self.absent.clear();
+        }
+        self.absent.insert(name.to_owned());
     }
 
     /// [`Self::named`] for many icons, decoding the files the cache lacks on several threads.
@@ -171,7 +184,7 @@ impl Themes {
                     match self.first_file(name, side) {
                         Some(path) => misses.push((index, path)),
                         None => {
-                            self.absent.insert(name.to_owned());
+                            self.note_absent(name);
                             self.store(&keys[index], None);
                         }
                     }
@@ -239,5 +252,23 @@ fn warn_unavailable(requested: &[&str], chain: &[Theme]) {
             fallback = chain.first().map(|theme| theme.name.as_str()),
             "icon theme unavailable"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absent_cache_bounds_entry_count_and_oversized_names() {
+        let mut themes = Themes::with_chain(Vec::new(), Vec::new());
+        let oversized = "x".repeat(300);
+        themes.note_absent(&oversized);
+        assert!(themes.absent.is_empty());
+
+        for i in 0..5000 {
+            themes.note_absent(&format!("missing-icon-{i}"));
+        }
+        assert!(themes.absent.len() <= 4096);
     }
 }

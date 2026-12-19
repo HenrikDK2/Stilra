@@ -1,7 +1,5 @@
 use std::{
-    fs::{self, DirBuilder, OpenOptions},
-    io::{self, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    fs, io,
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
@@ -9,9 +7,12 @@ use std::{
 use super::{Stamp, transfer::checkpoint};
 
 mod empty;
+mod location;
 mod restore;
 pub(crate) use empty::{contains, is_root, roots};
 pub(super) use empty::{delete, empty_item, forget, pending, remove_record};
+pub(super) use location::effective_uid;
+use location::{location, location_cached, trash_directory, write_record};
 pub(super) use restore::restore;
 
 pub(super) struct Stored {
@@ -96,6 +97,23 @@ pub(super) fn put(source: &Path, cancel: &AtomicBool) -> io::Result<Stored> {
     put_with(source, cancel, None, crate::devices::is_virtual_fs)
 }
 
+pub(super) fn put_cached(
+    source: &Path,
+    cancel: &AtomicBool,
+    cache: &mut super::batch_cache::BatchCache,
+) -> io::Result<Stored> {
+    checkpoint(cancel)?;
+
+    if cache.is_virtual_fs(source) {
+        return Err(io::Error::new(io::ErrorKind::Unsupported, TrashUnsupported));
+    }
+
+    let uid = cache.effective_uid()?;
+    let location = location_cached(source, uid, cache)?;
+
+    put_at_cached(source, cancel, uid, location, (false, None), Some(cache))
+}
+
 pub(super) fn put_unchanged(
     source: &Path,
     cancel: &AtomicBool,
@@ -171,9 +189,20 @@ pub(super) fn put_at(
     source: &Path,
     cancel: &AtomicBool,
     uid: u32,
-    (root, original, home): (PathBuf, PathBuf, bool),
+    target: (PathBuf, PathBuf, bool),
     direct: bool,
     expected: Option<Stamp>,
+) -> io::Result<Stored> {
+    put_at_cached(source, cancel, uid, target, (direct, expected), None)
+}
+
+fn put_at_cached(
+    source: &Path,
+    cancel: &AtomicBool,
+    uid: u32,
+    (root, original, home): (PathBuf, PathBuf, bool),
+    (direct, expected): (bool, Option<Stamp>),
+    mut cache: Option<&mut super::batch_cache::BatchCache>,
 ) -> io::Result<Stored> {
     let files = root.join("files");
     let info = root.join("info");
@@ -184,16 +213,26 @@ pub(super) fn put_at(
 
     // Trashing a folder with a mount inside would carry that mount's content
     // to Trash, where Empty Trash would later reach it.
-    stilra_os::file_tree::refuse_mounts(source)?;
+    match cache.as_deref_mut() {
+        Some(cache) => cache.refuse_mounts(source)?,
+        None => stilra_os::file_tree::refuse_mounts(source)?,
+    }
 
     for directory in [&root, &files, &info] {
         trash_directory(directory, uid, home)?;
     }
 
-    if source.symlink_metadata()?.is_dir()
-        && files.canonicalize()?.starts_with(source.canonicalize()?)
-    {
-        return Err(io::Error::other("Cannot move this folder to Trash"));
+    if source.symlink_metadata()?.is_dir() {
+        let (files_canon, source_canon) = match cache {
+            Some(cache) => (
+                cache.canonicalize_dir(&files)?,
+                cache.canonicalize_dir(source)?,
+            ),
+            None => (files.canonicalize()?, source.canonicalize()?),
+        };
+        if files_canon.starts_with(source_canon) {
+            return Err(io::Error::other("Cannot move this folder to Trash"));
+        }
     }
 
     let name = source
@@ -257,106 +296,6 @@ pub(super) fn put_at(
     }
 
     Err(io::Error::other("No available Trash name"))
-}
-
-fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf, bool)> {
-    let data = stilra_os::xdg::data_home()
-        .ok_or_else(|| io::Error::other("Trash location unavailable"))?;
-    fs::create_dir_all(&data)?;
-
-    let metadata = source.symlink_metadata()?;
-
-    if metadata.dev() == data.metadata()?.dev() {
-        return Ok((data.join("Trash"), source.to_owned(), true));
-    }
-
-    let absolute = source
-        .parent()
-        .zip(source.file_name())
-        .ok_or_else(|| io::Error::other("Missing file name"))?;
-    let absolute = absolute.0.canonicalize()?.join(absolute.1);
-    let mounts = fs::read("/proc/self/mountinfo")?;
-    let mount = stilra_os::mountinfo::parse(&mounts)
-        .filter(|mount| absolute.starts_with(&mount.point))
-        .max_by_key(|mount| mount.point.components().count())
-        .ok_or_else(|| io::Error::other("Cannot find the mount for this item"))?;
-    let original = absolute
-        .strip_prefix(&mount.point)
-        .expect("mount contains path");
-    if original.as_os_str().is_empty() {
-        return Err(io::Error::other("Cannot move a mount point to Trash"));
-    }
-
-    let shared = mount.point.join(".Trash");
-    let fallback = mount.point.join(format!(".Trash-{uid}"));
-
-    let root = if shared_directory(&shared) {
-        let private = shared.join(uid.to_string());
-
-        if trash_directory(&private, uid, false).is_ok() {
-            private
-        } else {
-            fallback
-        }
-    } else {
-        fallback
-    };
-
-    Ok((root, original.to_owned(), false))
-}
-
-fn shared_directory(path: &Path) -> bool {
-    path.symlink_metadata()
-        .is_ok_and(|metadata| metadata.is_dir() && metadata.mode() & 0o1000 != 0)
-}
-
-fn trash_directory(path: &Path, uid: u32, home: bool) -> io::Result<()> {
-    match DirBuilder::new().mode(0o700).create(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => validate(path, uid, home),
-        Err(error) => Err(error),
-    }
-}
-
-fn validate(path: &Path, uid: u32, home: bool) -> io::Result<()> {
-    let metadata = path.symlink_metadata()?;
-    // Existing home trashes may have been created with the desktop's umask.
-    let forbidden = if home { 0o022 } else { 0o077 };
-
-    if metadata.is_dir() && metadata.uid() == uid && metadata.mode() & forbidden == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "The Trash folder has an unsafe owner or mode: \
-             it must belong to you and not be writable by others",
-        ))
-    }
-}
-
-pub(super) fn effective_uid() -> io::Result<u32> {
-    fs::read_to_string("/proc/self/status")?
-        .lines()
-        .find_map(|line| line.strip_prefix("Uid:"))
-        .and_then(|fields| fields.split_whitespace().nth(1))
-        .and_then(|uid| uid.parse().ok())
-        .ok_or_else(|| io::Error::other("Cannot read effective user ID"))
-}
-
-fn write_record(path: &Path, contents: &str) -> io::Result<()> {
-    let mut file = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(path)?;
-    let result = file
-        .write_all(contents.as_bytes())
-        .and_then(|()| file.sync_all());
-    if result.is_err() {
-        let _ = fs::remove_file(path);
-    }
-
-    result
 }
 
 #[cfg(test)]
