@@ -66,6 +66,7 @@ fn refuse_mounts_in_table(dir: &File, mounts: &[Mount]) -> io::Result<()> {
     }
 }
 
+#[cfg(test)]
 pub(super) fn refuse_mounts_in(path: &Path, raw: io::Result<Vec<u8>>) -> io::Result<()> {
     match stilra_sys::fs::open_directory(path) {
         Ok(dir) => refuse_mounts_fd(&dir, raw),
