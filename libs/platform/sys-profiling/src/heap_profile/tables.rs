@@ -82,16 +82,23 @@ fn mmap_zeroed(len: usize) -> *mut c_void {
     }
 }
 
-/// Map sample tables and counting filter on demand. Safe before enabling sampling.
-pub(super) fn ensure_mapped() -> bool {
-    if !TABLES_PTR.load(Acquire).is_null() && !FILTER_PTR.load(Acquire).is_null() {
-        return true;
-    }
-
+fn with_lock<R>(body: impl FnOnce() -> R) -> R {
     while LOCK.swap(true, Acquire) {
         std::hint::spin_loop();
     }
 
+    let result = body();
+    LOCK.store(false, Release);
+    result
+}
+
+/// Map sample tables and counting filter on demand. Safe before enabling sampling.
+#[cfg(test)]
+pub(super) fn ensure_mapped() -> bool {
+    with_lock(ensure_mapped_locked)
+}
+
+fn ensure_mapped_locked() -> bool {
     if TABLES_PTR.load(Relaxed).is_null() {
         let pointer = mmap_zeroed(TABLES_BYTES).cast::<Tables>();
         if !pointer.is_null() {
@@ -106,31 +113,38 @@ pub(super) fn ensure_mapped() -> bool {
         }
     }
 
-    let ok = !TABLES_PTR.load(Relaxed).is_null() && !FILTER_PTR.load(Relaxed).is_null();
-    LOCK.store(false, Release);
-
-    ok
+    !TABLES_PTR.load(Relaxed).is_null() && !FILTER_PTR.load(Relaxed).is_null()
 }
 
-/// Return resident pages of both mappings to the kernel when no live samples remain.
+/// Map tables (if needed) and enable sampling under `LOCK` so concurrent release cannot race.
+pub(super) fn enable_locked(update: impl FnOnce()) -> bool {
+    with_lock(|| {
+        let ok = ensure_mapped_locked();
+        if ok {
+            update();
+            ENABLED.store(true, Release);
+        }
+        ok
+    })
+}
+
+/// Disable sampling and release resident pages if empty, serialized under `LOCK`.
+pub(super) fn disable_and_release() -> bool {
+    with_lock(|| {
+        ENABLED.store(false, Release);
+        release_locked_if_empty()
+    })
+}
+
+/// Return resident pages of both mappings to the kernel when disabled and empty.
 /// Virtual addresses stay mapped so concurrent `on_free` reads never fault.
+#[cfg(test)]
 pub(super) fn release_if_empty() -> bool {
-    if TABLES_PTR.load(Acquire).is_null() && FILTER_PTR.load(Acquire).is_null() {
-        return false;
-    }
-
-    while LOCK.swap(true, Acquire) {
-        std::hint::spin_loop();
-    }
-
-    let released = release_locked_if_empty();
-    LOCK.store(false, Release);
-
-    released
+    with_lock(release_locked_if_empty)
 }
 
 fn release_locked_if_empty() -> bool {
-    if LIVE.load(Acquire) != 0 {
+    if LIVE.load(Acquire) != 0 || ENABLED.load(Acquire) {
         return false;
     }
 
@@ -154,22 +168,41 @@ fn release_locked_if_empty() -> bool {
     !tables.is_null() || !filter.is_null()
 }
 
+/// Store a sample and update `FILTER_COUNTS` + `LIVE` under the same `LOCK`.
+/// Returns `None` when disabled or unmapped, `Some(true)` on insert, `Some(false)` when full.
+pub(super) fn record(pointer: usize, weight: u64, at_ns: u64, frames: &[usize]) -> Option<bool> {
+    if !ENABLED.load(Acquire) || TABLES_PTR.load(Acquire).is_null() {
+        return None;
+    }
+
+    with_lock(|| {
+        if !ENABLED.load(Acquire) {
+            return None;
+        }
+        let table = TABLES_PTR.load(Relaxed);
+        (!table.is_null()).then(|| {
+            // SAFETY: `LOCK` gives exclusive access; zero-filled mmap is valid for `Tables`.
+            let stored = store(unsafe { &mut *table }, pointer, weight, at_ns, frames);
+            if stored {
+                filter_add(bucket(pointer), 1);
+                LIVE.fetch_add(1, Release);
+            }
+            stored
+        })
+    })
+}
+
 /// Runs `body` with the table lock held if tables are mapped. `body` must not allocate.
 pub(super) fn locked_if_mapped<R>(body: impl FnOnce(&mut Tables) -> R) -> Option<R> {
     if TABLES_PTR.load(Acquire).is_null() {
         return None;
     }
 
-    while LOCK.swap(true, Acquire) {
-        std::hint::spin_loop();
-    }
-
-    let pointer = TABLES_PTR.load(Relaxed);
-    // SAFETY: the lock gives this thread exclusive access; zero-filled mmap is valid for `Tables`.
-    let result = (!pointer.is_null()).then(|| body(unsafe { &mut *pointer }));
-    LOCK.store(false, Release);
-
-    result
+    with_lock(|| {
+        let pointer = TABLES_PTR.load(Relaxed);
+        // SAFETY: `LOCK` gives exclusive access; zero-filled mmap is valid for `Tables`.
+        (!pointer.is_null()).then(|| body(unsafe { &mut *pointer }))
+    })
 }
 
 pub(super) fn bucket(pointer: usize) -> usize {
@@ -267,33 +300,32 @@ pub(super) fn store(
 #[inline(never)]
 pub(super) fn forget(pointer: *mut u8) {
     let address = pointer.addr();
-    let mut became_empty = false;
-    let removed = locked_if_mapped(|tables| {
+    if TABLES_PTR.load(Acquire).is_null() {
+        return;
+    }
+
+    with_lock(|| {
+        let table = TABLES_PTR.load(Relaxed);
+        if table.is_null() {
+            return;
+        }
+        // SAFETY: `LOCK` gives exclusive access; zero-filled mmap is valid for `Tables`.
+        let tables = unsafe { &mut *table };
         for step in 0..ENTRIES {
             let slot = &mut tables.entries[(address >> 4).wrapping_add(step) % ENTRIES];
-
             if slot.pointer == address {
                 slot.pointer = TOMBSTONE;
-                return true;
+                filter_sub(bucket(address), 1);
+                if LIVE.fetch_sub(1, Release) == 1 && !ENABLED.load(Acquire) {
+                    release_locked_if_empty();
+                }
+                break;
             }
-
             if slot.pointer == EMPTY {
                 break;
             }
         }
-
-        false
-    })
-    .unwrap_or(false);
-
-    if removed {
-        filter_sub(bucket(address), 1);
-        became_empty = LIVE.fetch_sub(1, Release) == 1;
-    }
-
-    if became_empty && !ENABLED.load(Acquire) {
-        release_if_empty();
-    }
+    });
 }
 
 #[cfg(test)]
@@ -315,6 +347,7 @@ mod tests {
 
     #[test]
     fn release_if_empty_drops_resident_pages() {
+        ENABLED.store(false, Release);
         assert!(ensure_mapped());
         let filter = FILTER_PTR.load(Acquire);
         let tables = TABLES_PTR.load(Acquire);
@@ -323,8 +356,7 @@ mod tests {
         locked_if_mapped(|data| data.used_stacks = 1).unwrap();
         filter_sub(0, 1);
 
-        // Save/restore in case another test holds a live sample.
-        if LIVE.load(Acquire) == 0 {
+        if LIVE.load(Acquire) == 0 && !ENABLED.load(Acquire) {
             assert!(release_if_empty());
             let mut vec = [0u8; 1];
             // SAFETY: `filter` is page-aligned and maps at least `PAGE_SIZE`; `vec` holds 1 byte.
