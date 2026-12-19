@@ -38,9 +38,7 @@ UI core, sys split; `journey-wm` journeys.
 
 Files fixtures configure palette, motion, viewer; resolves shortcuts, splits network operations, rejects stale metadata, caps history, heap.
 
-[Trusted networks](../usage/samba.md#trusted-networks) pin router keys.
-
-ZeroTier clips blur, sleeps closed; Rust imports directories.
+[Trusted networks](../usage/samba.md#trusted-networks) pin keys. ZeroTier clips blur, sleeps closed; Rust imports directories.
 
 Apps share clipboard readiness, key symbols, menu sizing, configs.
 
@@ -48,9 +46,9 @@ Smoke: compiled catalogs; fakes replace syncobj, flips; Nix checks components, a
 
 WM row history tracks generations, retries; delayed comparisons need full copies.
 
-WM checks callbacks, retention, frosted bindings; wallpaper blurs skip intermediate layers.
+WM checks callbacks, retention, frosted bindings; wallpaper skips intermediate blur layers.
 
-Profile stages share a retention list; dump worker reads smaps; captures [spill to disk](profile-capture.md#lost-events).
+Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events).
 
 Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
@@ -58,7 +56,7 @@ Upload profiles keep mixed routes; Settings defer MCP schemas.
 
 Hardening: fuzzing, cargo-deny, sanitizers ([hardening](hardening.md)).
 
-Nix inventory lists `stilra-vmtest`; `stilra-bench` takes `stilra-fixtures` via workspace.
+Nix inventory lists `stilra-vmtest`; `stilra-bench` uses workspace `stilra-fixtures`.
 
 ## CI performance
 
@@ -68,4 +66,4 @@ Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simula
 
 KMS `--dry-run` needs VT. `wm-flow-client` CI, lint.
 
-WM unit tests build once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s.
+WM unit tests build once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s. Harness migrated (`tools/devtools`, `bin/`, `.opencode/`, `check-harness`); `tools/hot` removed.

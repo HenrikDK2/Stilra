@@ -32,3 +32,7 @@ Corpora and crashes stay in `.target/harden/fuzz/NAME/`; any file in `crashes/` 
 ## CI
 
 The `advisories` and `fuzz` jobs of [CI](../../.github/workflows/ci.yml) run on `staging` pushes: advisories, then each target for 20 s in one job.
+
+## Security-sensitive areas
+
+High-priority areas (design contract + top-tier review): greeter/login, lock/DPMS, Polkit, portal, Wayland/IPC parsing, Files share-guard, `CAP_SYS_NICE`, cache trust, `unsafe` code, and Nix service units. Triage weights: `sec` critical ×8, high ×5, medium ×3, low ×1; `bug` crash/data loss ×4, wrong behavior ×2, cosmetic ×1 (×2 if reachable from an untrusted client or file).

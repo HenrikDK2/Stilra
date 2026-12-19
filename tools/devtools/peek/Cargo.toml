@@ -1,0 +1,11 @@
+[package]
+name = "peek"
+description = "Read code and docs in small pieces: outline, symbol, uses, find, section."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

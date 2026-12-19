@@ -1,8 +1,8 @@
 name: Publish tools
 
 # Prebuilt host tools for agent sessions: the binary goes into the public Cachix cache `stilra` and the pin
-# `tools-<tool>-<key>` (key = source closure, tool-key) names it, so a fresh checkout fetches `stilra-hot`
-# and `stilra-dev` instead of compiling them. Sessions read without credentials
+# `tools-<tool>-<key>` (key = source closure, tool-key) names it, so a fresh checkout fetches `stilra-dev`
+# instead of compiling it. Sessions read without credentials
 # (tools/scripts/dev/lib/tool-fetch). No GitHub releases or tags; only CACHIX_AUTH_TOKEN writes.
 on:
   workflow_dispatch:
@@ -34,7 +34,7 @@ jobs:
         run: |
           pins=$(curl -fsSL --max-time 20 https://app.cachix.org/api/v1/cache/stilra/pin || echo '[]')
           missing=()
-          for tool in hot dev; do
+          for tool in dev; do
             key=$(tools/scripts/dev/lib/tool-key "$tool" .)
             echo "$tool=$key" >> "$GITHUB_OUTPUT"
             grep -qF "\"tools-$tool-$key\"" <<<"$pins" || missing+=("$tool")
@@ -58,7 +58,6 @@ jobs:
         if: steps.keys.outputs.missing != ''
         env:
           MISSING: ${{ steps.keys.outputs.missing }}
-          KEY_HOT: ${{ steps.keys.outputs.hot }}
           KEY_DEV: ${{ steps.keys.outputs.dev }}
         run: |
           for tool in $MISSING; do

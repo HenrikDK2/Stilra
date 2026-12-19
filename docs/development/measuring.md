@@ -1,0 +1,21 @@
+# Measuring
+
+How to measure speed so a loaded machine cannot excuse a result. Use `bin/measure` for isolated timing runs, `just bench --counters` for crate counters, and `just stress` / `just stress-batch` for desktop workloads ([performance](performance.md), [stress loop](stress-loop.md)).
+
+## Rules
+
+- The worst case counts, not the average: measure the largest input and the slowest path (p95/p99 frame time, lag, peak allocations).
+- Gate tests avoid raw wall-clock assertions. Prefer thread CPU time, voluntary context switches, allocation counts (`CountingAlloc`), and work-count scaling.
+- "It's the machine" is accepted only with deterministic counters (thread CPU or user instructions via `perf stat`) plus a scaling test that passes.
+- Briefs and reviews state pass marks as numbers (e.g., max CPU time, 0 allocations, bounded work across 10 vs 60 windows), never "fast".
+- Cloud Lavapipe GPU, VRAM, pacing, and latency numbers are `simulated` A/B evidence only; hardware absolutes require an owner capture.
+- Wall-clock reports go through `bin/measure` and state the cores and load it printed.
+
+## Crate benchmarks & counters
+
+- `just bench CRATE [FILTER] --counters` compares `origin/dev` with the working tree and checks allocations, bytes, peak bytes (`CountingAlloc`), context switches, and syscalls.
+- `just compile-bench --base REF --head REF [--prefixes]` measures rebuild cost in warm lanes (`sccache` off) using user instructions (`perf stat`), falling back to wall time.
+
+## bin/measure
+
+`bin/measure CMD...` takes an exclusive lock (one timing run at a time across agents) and pins `CMD` to four cores (the last four, or `MEASURE_CORES`). It prints the cores and load.

@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::process::ExitCode;
 
 const MAX_DAYS: i64 = 14;
-const DOC: &str = "docs/agents/PERFORMANCE.md";
+const DOC: &str = "docs/development/stress-loop.md";
 const TAG: &str = "opt-switch:";
 const REGISTRY: &str = "libs/platform/sys/src/opt/registry.rs";
 /// Macro openers that name a switch; the first two need an owner tag outside tests.

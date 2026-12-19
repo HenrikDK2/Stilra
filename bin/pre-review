@@ -1,0 +1,91 @@
+#!/bin/sh
+# pre-review [--base REF]: run Stilra gate + slowest tests, log telemetry, print DONE evidence block.
+set -eu
+
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+root=$(cd "$here/.." && pwd)
+
+base=""
+while [ $# -gt 0 ]; do
+    case $1 in
+        --base)
+            [ $# -ge 2 ] || { echo "pre-review: --base needs a ref" >&2; exit 2; }
+            shift
+            base=$1
+            ;;
+        -h | --help)
+            echo "usage: bin/pre-review [--base REF]"
+            echo "Runs Stilra gate (tools/scripts/dev/stilra-dev gate via bin/run) and bin/slowest (--base REF),"
+            echo "logs JSONL telemetry, and prints commit + diff stat + DONE evidence template."
+            exit 0
+            ;;
+        *)
+            echo "pre-review: unknown argument '$1'" >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+if [ -z "$base" ]; then
+    if git -C "$root" rev-parse --verify --quiet origin/dev >/dev/null 2>&1; then
+        base="origin/dev"
+    elif git -C "$root" rev-parse --verify --quiet dev >/dev/null 2>&1; then
+        base="dev"
+    else
+        base="main"
+    fi
+fi
+
+metrics_dir="$root/target/agent-metrics"
+mkdir -p "$metrics_dir"
+
+gate_ok=1
+if "$here/run" "$root/tools/scripts/dev/stilra-dev" gate; then
+    gate_ok=0
+fi
+
+slow_ok=1
+slow_out=""
+if [ "$gate_ok" -eq 0 ]; then
+    if slow_out=$("$here/slowest" --base "$base" 2>&1); then
+        slow_ok=0
+    fi
+fi
+
+branch=$(git -C "$root" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
+commit=$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo "none")
+dirty=0
+if [ -n "$(git -C "$root" status --porcelain 2>/dev/null)" ]; then
+    dirty=1
+fi
+ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+printf '{"ts":"%s","branch":"%s","commit":"%s","base":"%s","gate_pass":%s,"slowest_pass":%s,"dirty":%s}\n' \
+    "$ts" "$branch" "$commit" "$base" \
+    "$([ "$gate_ok" -eq 0 ] && echo true || echo false)" \
+    "$([ "$slow_ok" -eq 0 ] && echo true || echo false)" \
+    "$([ "$dirty" -eq 1 ] && echo true || echo false)" \
+    >> "$metrics_dir/pre-review.jsonl"
+
+if [ "$gate_ok" -ne 0 ]; then
+    echo "pre-review: FAIL gate" >&2
+    exit 1
+fi
+if [ "$slow_ok" -ne 0 ]; then
+    printf '%s\n' "$slow_out" >&2
+    echo "pre-review: FAIL slowest" >&2
+    exit 1
+fi
+
+echo "pre-review: PASS ($branch @ $commit vs $base)"
+if [ "$dirty" -eq 1 ]; then
+    echo "pre-review: WARN uncommitted changes exist; commit before DONE"
+fi
+git -C "$root" diff --stat "$base"...HEAD 2>/dev/null || true
+echo "---"
+echo "DONE $commit"
+echo "mutate: <fill bin/mutate results>"
+echo "alloc: <fill per-thread allocation count or n/a>"
+echo "timing: all <1 s"
+echo "gaps: none"

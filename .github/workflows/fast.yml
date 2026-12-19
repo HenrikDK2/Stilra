@@ -102,10 +102,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Check documentation and agent policy
+      - name: Check documentation and agent harness
         run: |
           "$STILRA_DEV_BIN" check-docs
-          "$STILRA_DEV_BIN" check-agent-context
+          "$STILRA_DEV_BIN" check-harness
 
   # Hand-written upstream ABIs (nix/upstream-pins.toml) must match the release in flake.lock's
   # nixpkgs, so a `nix flake update` that moves one fails here, not on a user's screen share.

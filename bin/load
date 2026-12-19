@@ -1,0 +1,3 @@
+#!/bin/sh
+# load N -- CMD...: run CMD beside N busy loops, inside the CPU cap; list its slowest tests.
+exec "$(dirname -- "$0")/kit" load "$@"

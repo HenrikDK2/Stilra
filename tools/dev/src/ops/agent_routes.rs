@@ -47,35 +47,6 @@ pub const NIX: &[&str] = &[
     "docs/development/testing.md",
 ];
 
-const AREAS: &[(&str, &[&str])] = &[
-    ("general", GENERAL),
-    ("ui", UI),
-    ("rendering", RENDERING),
-    ("input", INPUT),
-    ("session", SESSION),
-    ("config", CONFIG),
-    ("performance", PERFORMANCE),
-    ("dependencies", DEPENDENCIES),
-    ("testing", TESTING),
-    ("tooling", TOOLING),
-    ("nix", NIX),
-];
-
-pub fn names() -> String {
-    AREAS
-        .iter()
-        .map(|(name, _)| *name)
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-pub fn area(name: &str) -> Option<&'static [&'static str]> {
-    AREAS
-        .iter()
-        .find(|(candidate, _)| *candidate == name)
-        .map(|(_, docs)| *docs)
-}
-
 pub fn for_path(path: &str) -> Vec<&'static str> {
     let mut documents = agent_paths::select(path);
     let parts: Vec<&str> = path.split('/').collect();
@@ -110,16 +81,4 @@ pub fn for_path(path: &str) -> Vec<&'static str> {
     }
 
     documents
-}
-
-pub fn classifies(path: &str) -> bool {
-    agent_paths::classifies(path)
-}
-
-pub fn documents() -> Vec<&'static str> {
-    AREAS
-        .iter()
-        .flat_map(|(_, docs)| docs.iter().copied())
-        .chain(agent_paths::documents())
-        .collect()
 }

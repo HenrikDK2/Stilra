@@ -53,7 +53,7 @@ lint-preflight:
 prepush:
     @tools/scripts/dev/stilra-dev prepush
 
-# Fast static tree health before parallel work, no tree builds or tests: fmt, opt lint, docs, line limit, agent context, build shape, scoped Clippy. Runs every check, lists failing rules first, exits non-zero if any failed (also through a pipe).
+# Fast static tree health before parallel work, no tree builds or tests: fmt, opt lint, docs, line limit, agent harness, build shape, scoped Clippy. Runs every check, lists failing rules first, exits non-zero if any failed (also through a pipe).
 health:
     @tools/scripts/dev/stilra-dev health
 
@@ -101,11 +101,6 @@ compile-bench *args:
 [positional-arguments]
 tool *args:
     @tools/scripts/dev/stilra-dev "$@"
-
-# Emit scoped guidance; --list/--explain inspect it, --since reuses a same-session manifest.
-[positional-arguments]
-agent-context +args:
-    @env -u STILRA_DEV_BIN tools/scripts/dev/stilra-dev agent-context "$@"
 
 [private]
 lint-format:
@@ -326,23 +321,10 @@ bench-stress *args:
     target=${CARGO_TARGET_DIR:-.target}
     tools/scripts/dev/run --tail 220 bench-stress -- tools/scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
 
-# Print a numbered file or inclusive line range.
-[private]
-[no-exit-message]
-[positional-arguments]
-read +args:
-    @tools/scripts/dev/read "$@"
-
 # Check the pinned toolchain and local caches without downloading dependencies.
 [positional-arguments]
 doctor *args:
     @tools/scripts/dev/doctor "$@"
-
-# Print architecture layout entries matching words, with parents and children.
-[no-exit-message]
-[positional-arguments]
-layout +words:
-    @tools/scripts/dev/layout "$@"
 
 # Review branch changes against main, optionally scoped to paths.
 [private]
@@ -350,17 +332,6 @@ layout +words:
 [positional-arguments]
 review *paths:
     @tools/scripts/dev/stilra-dev review "$@"
-
-# Print one section of a Markdown doc by heading text. `file` may be a path or a docs name.
-[positional-arguments]
-section file heading:
-    @./tools/scripts/dev/section "$@"
-
-# Deterministic code retrieval: find, show, outline, impact (see tools/scripts/dev/ctx).
-[no-exit-message]
-[positional-arguments]
-ctx +args:
-    @tools/scripts/dev/ctx "$@"
 
 # Explain the Nix source selection and declared runtime inputs of a Rust component.
 [positional-arguments]

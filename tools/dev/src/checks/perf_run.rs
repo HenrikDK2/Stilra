@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const DOC: &str = "docs/agents/PERFORMANCE.md#static-check";
+const DOC: &str = "docs/agents/checklists/performance.md";
 
 fn sources() -> Result<Vec<String>> {
     let listing = process::stdout(

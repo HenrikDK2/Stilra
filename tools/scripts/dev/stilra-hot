@@ -1,6 +1,0 @@
-#!/usr/bin/env bash
-# Hot-path tools (hooks, ctx, read, section, layout, q): tools/hot, a tiny crate that rarely changes.
-dir=${BASH_SOURCE[0]%/*}; _tr_root=$dir/../../..
-[[ -n ${STILRA_HOT_BIN:-} ]] && exec "$STILRA_HOT_BIN" "$@"
-source "$dir/lib/tool-run"
-tool_run hot "$@"

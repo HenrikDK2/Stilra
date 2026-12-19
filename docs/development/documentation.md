@@ -17,9 +17,9 @@ Under `docs/`, use `usage/` for installation and desktop behavior, `development/
 
 Lead with the action. Use plain, short sentences and descriptive headings. Keep common commands, examples and limitations; link details.
 
-Caps are maximums, not targets: aim for 100–250 words, maximum **400 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. Pages under `docs/agents/workflows/` cap at 800 words. `just doc-budget <path>` shows words left.
+Caps are maximums, not targets: aim for 100–250 words, warn at 340, maximum **400 whitespace-separated words** including code and Markdown ([doc-audit](../agents/rules/doc-audit.md)). Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. `just doc-budget <path>` shows words left.
 
-Never cram or invent abbreviations. At the cap, split into an on-demand page; index lines name each section's purpose.
+Never cram or invent abbreviations. At 340 words, compress or split into a focused sibling page; index lines name each section's purpose.
 
 ## Update and review
 

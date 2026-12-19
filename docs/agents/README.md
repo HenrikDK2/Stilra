@@ -1,27 +1,32 @@
-# AI agent instructions
+# Agent guide
 
-Owner/launcher guide; exclude from worker context. Native entrypoints load [shared rules](SHARED.md) through [AGENTS.md](../../AGENTS.md). Default to [lead](LEAD.md); the lead must explicitly assign [worker](WORKER.md) when creating agents.
+For the owner and lead; others skip this page. All agent instructions live inside `docs/agents/`.
 
-## Context and launch
+## Roles (`roles/`)
 
-Use [context retrieval](../development/context.md) to choose source paths, inspect costs, supply a packet and refresh it during the same task. Supply the deduplicated packet as instructions to an independent session. Lists and manifests do not prove reading; confirm delivery before reuse. New requests require fresh initialization. Load missing/changed guidance and recompute on scope expansion. Add explicit areas for cross-cutting work, especially `--area ui` for visual/interaction work.
+| Role | Use for |
+| --- | --- |
+| [lead](roles/lead.md) | Planning, briefs, acceptance, talking to the owner |
+| [runner](roles/runner.md) | Mechanical edits, reruns, collecting results, docs-only writing |
+| [scout](roles/scout.md) | Web, docs and code lookups |
+| [worker](roles/worker.md) | Fixes, features, tests, docs inside a code change |
+| [worker-big](roles/worker.md) | Multi-crate features, design-heavy changes, rejected-branch takeovers |
+| [worker-top](roles/worker.md) | Takeovers after repeated rejects; concurrency, crafted-input, flaky-timing |
+| [researcher](roles/researcher.md) | Claims that could change a decision |
+| [reviewer](roles/reviewer.md) | Breaking risky changes |
+| [reviewer-light](roles/reviewer-light.md) | Small code branches |
+| [reviewer-docs](roles/reviewer-docs.md) | Docs-only review and doc-health audits |
 
-Unmatched paths warn in every mode. CI requires every workspace component to have a route or explicit general classification. Retrieve exact reference data only when needed.
+Effort follows the agent: `worker` high, `worker-big` extra high; else medium; low for trivial tasks. **Security work always runs at high** (greeter/login, lock/DPMS, Polkit, portal, Wayland/IPC parsing, Files share-guard, `CAP_SYS_NICE`, cache trust, `unsafe`, Nix service units).
 
-Codex reads AGENTS.md; [settings](../../.codex/config.toml) set compaction. Claude [imports it](../../CLAUDE.md); [settings](../../.claude/settings.json) set compaction. [Copilot](../../.github/copilot-instructions.md) links it; API launchers supply instructions.
+## Structure
 
-## Task records
+- **Rules:** [shared](rules/shared.md), [shared-shell](rules/shared-shell.md), [token-quality](rules/token-quality.md), [doc-audit](rules/doc-audit.md).
+- **Checklists:** [failure checklists](checklists/README.md), [common rejects](checklists/rejects.md).
+- **Providers:** [OpenCode](providers/opencode.md), [Anthropic](providers/anthropic.md), [OpenAI](providers/openai.md), [Google](providers/google.md).
 
-Clarify unresolved intent and priorities. Record scope, findings, evidence, coverage, exclusions, uncertainties, ranked opportunities, constraints, dependencies and verification criteria before implementation assignments.
+## Flow & limits
 
-Follow the [investigation gate](LEAD.md#investigation-before-implementation): refined → investigated → prioritized → planned → assigned → submitted → review → accepted. Revisions return to assigned; changed scope returns affected work to investigation. Workers investigate. Research never authorizes implementation.
+Investigate -> brief -> `DONE` or `BLOCKED` -> review -> integrate to `dev` -> `staging` CI -> `promote-staging` to `main`. Parallel agents use separate Git worktrees from `origin/dev`. After a fix, a scout searches for the same mistake elsewhere.
 
-Keep facts, assumptions, decisions, artifacts and checks distinct. Blocked pauses only dependent work. The lead coordinates and reviews evidence for acceptance. Workers perform all substantive work. Submission and passing checks are not acceptance.
-
-## Isolation and compaction
-
-Keep roles immutable; never fork lead history or share conversation/response IDs. Remove worker user-contact/delegation tools; restrict write scope. Workers return parent-directed SUBMITTED/BLOCKED records. Strict isolation requires excluding lead policies, owner guide, history and retrieval sources from worker mounts/tools, including Git history/remotes. Context filtering alone is not enforcement.
-
-Target 300,000 active-context tokens or earlier safe runtime limit, not a working-context goal. Preserve role, authority, task record, blockers, review state and next actions; refresh changed guidance. Compaction grants no permissions or acceptance.
-
-Use quiet execution and runtime status events. See [documentation](../development/documentation.md) and [checks](../development/checks.md). CI cannot establish comprehension, isolation or visual quality.
+Tool results cut at 400 lines or 8,000 bytes; auto-compaction triggers at 200k tokens. Roles are guard rails; `staging` CI, review, and owner approval protect us. Agents may change CPU cap only via `bin/cpu-cap` ([CPU cap](../development/cpu-cap.md)).

@@ -22,6 +22,7 @@ const PURE: &[&str] = &[
     "check-desktop",
     "check-perf",
     "check-ui-home",
+    "check-harness",
 ];
 /// Checks that print nothing on success: the dispatcher adds one `<name>: ok` line.
 const SILENT: &[&str] = &[
@@ -33,7 +34,7 @@ const SILENT: &[&str] = &[
     "check-perf",
     "check-ui-home",
     "check-build-shape",
-    "check-agent-context",
+    "check-harness",
     "check-test-switches",
     "check-docs",
     "check-quality",

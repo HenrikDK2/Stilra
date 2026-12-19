@@ -4,7 +4,7 @@
 
 ## Host tools
 
-`stilra-dev`, `stilra-hot`, `stilra-bench` and `stilra-launch` execute Cargo's selected artifact, including custom targets. Nonempty `STILRA_*_BIN` overrides bypass preparation. The validator is the std-only [launcher](../../tools/launcher) crate: `tools/scripts/dev/lib/launcher` compiles it with plain `rustc` into `~/.cache/stilra-launcher` (or `$XDG_CACHE_HOME`), keyed by the SHA-256 of its sources. `just check-docs` and `just agent-context` always validate, ignoring overrides.
+`stilra-dev`, `stilra-bench` and `stilra-launch` execute Cargo's selected artifact, including custom targets. Nonempty `STILRA_*_BIN` overrides bypass preparation. The validator is the std-only [launcher](../../tools/launcher) crate: `tools/scripts/dev/lib/launcher` compiles it with plain `rustc` into `~/.cache/stilra-launcher` (or `$XDG_CACHE_HOME`), keyed by the SHA-256 of its sources. `just check-docs` always validates, ignoring overrides.
 
 Validation records worktree, inputs, compiler contents and executable identity. Warm runs scan the inventory once, locked. Only supported pinned graphs and configurations skip Cargo. Unsupported compiler or dependency reuse stops validation. Rebuild only untrusted development artifacts, preserving releases.
 
@@ -38,4 +38,4 @@ Runtime directories require caller ownership and mode `0700` before control acce
 
 [Launcher tests](../../tools/launch/tests) cover Cargo exits for direct and Rustup compilers. Verify [sandbox](testing.md#harness) and Nix integration separately.
 
-Prebuilt downloads and the `stilra-hot` split: [prebuilt tools](prebuilt-tools.md).
+Prebuilt downloads: [prebuilt tools](prebuilt-tools.md). Agent wrappers: [developer tools](devtools.md).
