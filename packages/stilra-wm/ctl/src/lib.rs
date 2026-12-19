@@ -160,6 +160,18 @@ mod tests {
             "serve blocked too long: {elapsed:?}"
         );
         drop(stalled);
+
+        // Verify a healthy peer recovers and is served cleanly on the next turn.
+        let mut healthy = UnixStream::connect(&sock).unwrap();
+        healthy
+            .set_read_timeout(Some(Duration::from_millis(250)))
+            .unwrap();
+        healthy.write_all(b"ping\n").unwrap();
+        endpoint.serve(|line| Ok(line.to_owned())).unwrap();
+        let mut reply = String::new();
+        std::io::Read::read_to_string(&mut healthy, &mut reply).unwrap();
+        assert_eq!(reply, "ok ping\n");
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

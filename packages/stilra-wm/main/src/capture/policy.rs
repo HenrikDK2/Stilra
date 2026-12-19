@@ -344,8 +344,8 @@ impl Policy {
         }
     }
 
-    pub(crate) fn gate(&mut self, list: List) {
-        self.gated.gate(list);
+    pub(crate) fn gate(&mut self, list: List) -> bool {
+        self.gated.gate(list)
     }
 
     pub(crate) fn ungate(&mut self, list: &List) {

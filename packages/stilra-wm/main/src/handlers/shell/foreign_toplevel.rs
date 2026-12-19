@@ -139,9 +139,17 @@ impl Subscription {
 
 /// Most foreign-toplevel list subscriptions one client may hold.
 const MAX_SUBSCRIPTIONS_PER_CLIENT: usize = 16;
+/// Hard cap across all clients on live or retained subscriptions.
+const MAX_TOTAL_SUBSCRIPTIONS: usize = 256;
 
 impl State {
-    fn too_many_foreign_subscriptions(&self, client: &Client) -> bool {
+    fn too_many_foreign_subscriptions(&mut self, client: &Client) -> bool {
+        self.foreign
+            .subscriptions
+            .retain(|sub| sub.manager.alive() || sub.entries.values().any(Entry::alive));
+        if self.foreign.subscriptions.len() >= MAX_TOTAL_SUBSCRIPTIONS {
+            return true;
+        }
         self.foreign
             .subscriptions
             .iter()

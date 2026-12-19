@@ -37,13 +37,31 @@ global!(manager::WpColorManagerV1, |_s, obj| {
     obj.done();
 });
 
+/// Most color-management output objects one client may track at once.
+const MAX_OUTPUTS_PER_CLIENT: usize = 32;
+/// Most color-management surface-feedback objects one client may track at once.
+const MAX_FEEDBACK_PER_CLIENT: usize = 64;
+
+fn client_count<R: Resource>(items: &[R], new: &R) -> usize {
+    items
+        .iter()
+        .filter(|item| item.is_alive() && item.id().same_client_as(&new.id()))
+        .count()
+}
+
 requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
     use manager::Request::*;
 
     match req {
         GetOutput { id, output } => {
             let output = crate::handlers::output::output_id(&output);
-            s.color_protocol.outputs.push(init.init(id, output));
+            let handle = init.init(id, output);
+            if client_count(&s.color_protocol.outputs, &handle) >= MAX_OUTPUTS_PER_CLIENT {
+                s.color_protocol.outputs.retain(Resource::is_alive);
+            }
+            if client_count(&s.color_protocol.outputs, &handle) < MAX_OUTPUTS_PER_CLIENT {
+                s.color_protocol.outputs.push(handle);
+            }
         }
         GetSurface { id, surface } => {
             init.init(id, surface.clone());
@@ -60,7 +78,14 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
         }
         GetSurfaceFeedback { id, surface } => {
             let f = init.init(id, surface);
-            s.color_protocol.feedback.push(f);
+            if client_count(&s.color_protocol.feedback, &f) >= MAX_FEEDBACK_PER_CLIENT {
+                s.color_protocol.feedback.retain(|entry| {
+                    entry.is_alive() && entry.data::<WlSurface>().is_some_and(Resource::is_alive)
+                });
+            }
+            if client_count(&s.color_protocol.feedback, &f) < MAX_FEEDBACK_PER_CLIENT {
+                s.color_protocol.feedback.push(f);
+            }
         }
         CreateParametricCreator { obj } => {
             init.init(obj, Mutex::new(creator::Params::default()));
@@ -85,6 +110,12 @@ mod tests {
         };
 
         assert_ne!(color.next_id(), 0);
+    }
+
+    #[stilra_unit::test]
+    fn per_client_limits_are_bounded() {
+        assert!(super::MAX_OUTPUTS_PER_CLIENT > 0);
+        assert!(super::MAX_FEEDBACK_PER_CLIENT > 0);
     }
 }
 

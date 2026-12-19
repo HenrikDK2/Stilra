@@ -171,6 +171,16 @@ impl<T> ReplyBus<T> {
     pub fn take_awaiting(&mut self, message: &Message) -> Option<T> {
         self.replies.take_awaiting(message)
     }
+
+    /// Takes a reply only when its sender matches the pending entry's expected owner
+    /// (or the bus broker for `Kind::Error`). Wrong-sender replies leave the entry intact.
+    pub fn take_from_owner(
+        &mut self,
+        message: &Message,
+        owner_of: impl FnOnce(&T) -> Option<&str>,
+    ) -> Option<T> {
+        self.replies.take_from_owner(message, owner_of)
+    }
 }
 
 impl<T> AsFd for ReplyBus<T> {

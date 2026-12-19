@@ -118,8 +118,16 @@ mod tests {
             .cursors
             .push(CursorSession::new(1, object, Source::Output(1)));
         assert_eq!(state.capture.cursors.len(), 1);
+        assert!(crate::handlers::image_copy_capture::cursor_session_active(
+            &state,
+            Some(1)
+        ));
 
         state.stop_all_captures();
         assert!(state.capture.cursors.is_empty());
+        assert!(!crate::handlers::image_copy_capture::cursor_session_active(
+            &state,
+            Some(1)
+        ));
     }
 }

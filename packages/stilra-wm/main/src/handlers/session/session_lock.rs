@@ -333,7 +333,7 @@ impl State {
     }
 
     /// Lock state changed: redraw everything, move focus and pointer.
-    fn session_changed(&mut self) {
+    pub(crate) fn session_changed(&mut self) {
         self.portal_shortcuts_release_all();
         self.cancel_input_drag();
         self.seat.pointer_focus.grab.cancel();

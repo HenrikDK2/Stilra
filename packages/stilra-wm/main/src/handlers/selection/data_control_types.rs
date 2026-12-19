@@ -58,9 +58,31 @@ pub(in crate::handlers::selection) struct ControlOffer {
     pub(in crate::handlers::selection) primary: bool,
 }
 
+impl ControlOffer {
+    pub(in crate::handlers::selection) fn receive(
+        &self,
+        state: &mut State,
+        mime: &str,
+        fd: OwnedFd,
+    ) {
+        if state.session_lock.locked() {
+            return;
+        }
+        let current = if self.primary {
+            state.clipboard.primary.control_generation
+        } else {
+            state.clipboard.control_generation
+        };
+        if current == self.generation {
+            self.owner.send(mime, fd, &mut state.clipboard.writes);
+        }
+    }
+}
+
 /// A data-control device of either protocol.
 pub(crate) trait ControlDevice: Send + Sync {
     fn is_alive(&self) -> bool;
+    fn same_client(&self, id: &ObjectId) -> bool;
 
     /// Offers the current selection, or announces that there is none.
     fn announce(&self, owner: Option<&Owner>, generation: u64);

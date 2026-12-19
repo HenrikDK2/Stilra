@@ -32,7 +32,19 @@ impl List {
             Self::Wlr(list) => list.is_alive(),
         }
     }
+
+    pub(crate) fn finish(&self) {
+        if self.is_alive() {
+            match self {
+                Self::Ext(list) => list.finished(),
+                Self::Wlr(list) => list.finished(),
+            }
+        }
+    }
 }
+
+/// Hard cap on gated window lists tracked at once.
+const MAX_GATED_LISTS: usize = 256;
 
 /// Lists that stay empty until their client is allowed, indexed by `ObjectId` for O(1) checks.
 #[derive(Default)]
@@ -41,8 +53,19 @@ pub(super) struct GatedLists {
 }
 
 impl GatedLists {
-    pub(super) fn gate(&mut self, list: List) {
-        self.entries.insert(list.id(), list);
+    pub(super) fn gate(&mut self, list: List) -> bool {
+        let id = list.id();
+        if self.entries.contains_key(&id) {
+            return true;
+        }
+        if self.entries.len() >= MAX_GATED_LISTS {
+            self.forget_dead();
+        }
+        if self.entries.len() >= MAX_GATED_LISTS {
+            return false;
+        }
+        self.entries.insert(id, list);
+        true
     }
 
     pub(super) fn ungate(&mut self, list: &List) {

@@ -23,6 +23,7 @@ use wayland_protocols::ext::image_copy_capture::v1::server::{
 };
 
 mod cursor;
+pub(crate) use cursor::cursor_session_active;
 #[path = "image_copy_capture/frame.rs"]
 mod frame_dispatch;
 
@@ -137,13 +138,25 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
             manager::Request::CreatePointerCursorSession {
                 session, source, ..
             } => {
-                // Only already-allowed clients may allocate cursor sessions; denied or
-                // unapproved (`ask`) clients cannot exhaust the global capture session cap.
+                // Allow `ask` clients (default config) to create cursor sessions while
+                // bounding per-client count so unapproved clients cannot exhaust MAX_SESSIONS;
+                // `report_cursors` and `GetCaptureSession` still enforce consent.
+                const MAX_CURSORS_PER_CLIENT: usize = 4;
                 let source = source.data::<Source>().copied();
+                let verdict = state.admit_for(client, crate::capture::policy::Grant::Cursor);
+                let client_cursors = state
+                    .capture
+                    .cursors
+                    .iter()
+                    .filter(|c| {
+                        c.object.is_alive()
+                            && c.object.client().is_some_and(|cl| cl.id() == client.id())
+                    })
+                    .count();
                 let admitted = source.is_some()
                     && state.capture.live() < MAX_SESSIONS
-                    && state.admit_for(client, crate::capture::policy::Grant::Cursor)
-                        == Verdict::Allow;
+                    && client_cursors < MAX_CURSORS_PER_CLIENT
+                    && verdict != Verdict::Deny;
                 let id = admitted.then(|| state.capture.allocate_id());
 
                 let data = CursorData {
@@ -218,5 +231,42 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
         if let SessionData::Capture(id) = data {
             state.end_capture(*id, StopReason::Client);
         }
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+    use crate::handlers::share::{Bind, protocol::wm_share_v1::WmShareV1};
+    use std::{
+        os::unix::net::UnixStream,
+        sync::{Arc, atomic::Ordering},
+    };
+
+    #[stilra_unit::test]
+    fn cursor_verdict_under_ask_is_not_denied_when_portal_is_ready() {
+        let (harness, _peer) = crate::testing::PassHarness::new(false);
+        let (display, mut state) = harness.into_parts();
+        state.policy.default = wm_core::config::Direct::Ask;
+        let mut handle = display.handle();
+
+        let (server, _client_peer) = UnixStream::pair().unwrap();
+        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let client = handle.insert_client(server, Arc::new(origin)).unwrap();
+
+        let (p_server, _portal_peer) = UnixStream::pair().unwrap();
+        let portal = handle
+            .insert_client(p_server, Arc::new(crate::spawn::PortalPeer))
+            .unwrap();
+        let bind_data = Bind::default();
+        bind_data.ready.store(true, Ordering::Relaxed);
+        let bind = portal
+            .create_resource::<WmShareV1, _, State>(&handle, 5, bind_data)
+            .unwrap();
+        state.share.binds.push(bind);
+
+        let verdict = state.admit_for(&client, crate::capture::policy::Grant::Cursor);
+        assert!(verdict == Verdict::Ask);
+        assert!(verdict != Verdict::Deny);
     }
 }

@@ -8,6 +8,8 @@ use wayland_protocols::wp::presentation_time::server::{wp_presentation, wp_prese
 use wp_presentation_feedback::{Kind, WpPresentationFeedback};
 
 const SECOND: u64 = 1_000_000_000;
+/// Most uncommitted presentation feedback objects queued on one surface.
+const MAX_PENDING_FEEDBACK: usize = 64;
 
 pub fn register(d: &DisplayHandle) {
     d.create_global::<State, wp_presentation::WpPresentation, _>(2, ());
@@ -25,7 +27,9 @@ requests!(
             let feedback = init.init(callback, ());
             crate::handlers::pending::mark(s, &surface);
 
-            if let Some(surface) = s.surface_mut(&surface) {
+            if let Some(surface) = s.surface_mut(&surface)
+                && surface.presentation.pending.len() < MAX_PENDING_FEEDBACK
+            {
                 surface.presentation.pending.push(feedback);
             } else {
                 feedback.discarded();

@@ -75,11 +75,23 @@ macro_rules! control_protocol {
                     init.init(id, SourceMimes::default());
                 }
                 $manager::Request::GetDataDevice { id, .. } => {
+                    const MAX_CONTROL_DEVICES_PER_CLIENT: usize = 16;
                     let device = init.init(id, ());
                     if !access::can_manage(&device) {
                         if !device.client().as_ref().is_some_and(access::clipboard) {
                             device.finished();
                         }
+                        return;
+                    }
+                    s.clipboard.controls.retain(|d| d.is_alive());
+                    let client_devices = s
+                        .clipboard
+                        .controls
+                        .iter()
+                        .filter(|d| d.same_client(&device.id()))
+                        .count();
+                    if client_devices >= MAX_CONTROL_DEVICES_PER_CLIENT {
+                        device.finished();
                         return;
                     }
                     device.announce(s.clipboard.owner().as_ref(), s.clipboard.control_generation);
@@ -164,17 +176,9 @@ macro_rules! control_protocol {
             super::data_control::ControlOffer,
             |s, offer, req, data, _init| {
                 if let $offer::Request::Receive { mime_type, fd } = req
-                    && !s.session_lock.locked()
                     && access::can_manage(offer)
                 {
-                    let current = if data.primary {
-                        s.clipboard.primary.control_generation
-                    } else {
-                        s.clipboard.control_generation
-                    };
-                    if current == data.generation {
-                        data.owner.send(&mime_type, fd, &mut s.clipboard.writes);
-                    }
+                    data.receive(s, &mime_type, fd);
                 }
             }
         );
@@ -220,6 +224,10 @@ macro_rules! control_protocol {
         impl ControlDevice for $device::$Device {
             fn is_alive(&self) -> bool {
                 Resource::is_alive(self) && access::can_manage(self)
+            }
+
+            fn same_client(&self, id: &ObjectId) -> bool {
+                Resource::id(self).same_client_as(id)
             }
 
             fn announce(&self, owner: Option<&Owner>, generation: u64) {

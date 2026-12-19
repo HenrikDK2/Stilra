@@ -338,6 +338,15 @@ impl State {
         if let Some(span) = &mut decision {
             span.set_arg(3, 3);
         }
+        if self
+            .capture
+            .exclude
+            .mode(&self.surfaces[index], &self.surfaces)
+            .is_some()
+        {
+            return;
+        }
+
         self.materialize_pixels(index, crate::profile::storage::Read::Close);
         let surface = &mut self.surfaces[index];
         surface.materialize_scaled_pixels();
