@@ -23,10 +23,6 @@ impl Popup {
 
 impl State {
     pub fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
-        if self.session_lock.locked() {
-            return None;
-        }
-
         let popup = self.surfaces.iter().find(|s| s.id == id)?.popup.as_ref()?;
 
         if popup.dismissed {
@@ -48,6 +44,8 @@ impl State {
             return;
         }
 
+        let locked = self.session_lock.locked();
+
         for _ in 0..self.surfaces.len() {
             let mut changed = false;
 
@@ -61,18 +59,40 @@ impl State {
                 }
 
                 let border = s.outline_corners.rounded();
-                let rect = self
-                    .popup_rect(s.id)
-                    .filter(|_| s.mapped)
-                    .map(|(_, placed)| {
-                        if border {
-                            let size = s.geometry_rect();
-                            Rect::new(placed.x, placed.y, size.w, size.h)
-                                .inset_by(-s.border_width())
-                        } else {
-                            placed
-                        }
-                    });
+                let placed = (!locked).then(|| self.popup_rect(s.id)).flatten();
+
+                // A popup whose initial commit arrived while locked (parent had no rect)
+                // receives its first configure once unlocked and its parent is placed.
+                if !s.mapped
+                    && s.configured.is_none()
+                    && let Some((parent, r)) = placed
+                {
+                    let (local_x, local_y, w, h) = s.scale.rect_to_logical((
+                        r.x.saturating_sub(parent.x),
+                        r.y.saturating_sub(parent.y),
+                        r.w,
+                        r.h,
+                    ));
+                    self.serial = self.serial.wrapping_add(1);
+                    let serial = self.serial;
+                    let surf = &mut self.surfaces[i];
+
+                    if let (Some(p), Some(x)) = (&surf.popup, &surf.xdg) {
+                        p.role.configure(local_x, local_y, w, h);
+                        x.configure(serial);
+                        surf.configured = Some((r.w, r.h, false, false));
+                    }
+                }
+
+                let s = &self.surfaces[i];
+                let rect = placed.filter(|_| s.mapped).map(|(_, placed)| {
+                    if border {
+                        let size = s.geometry_rect();
+                        Rect::new(placed.x, placed.y, size.w, size.h).inset_by(-s.border_width())
+                    } else {
+                        placed
+                    }
+                });
 
                 if s.rect != rect || s.border != border {
                     if let Some(old) = s.rect {
@@ -371,13 +391,32 @@ mod tests {
     #[derive(Default)]
     struct Probe {
         globals: BTreeMap<String, u32>,
+        popup_configures: usize,
     }
 
     peer::record_globals!(Probe);
     noop_core!(
         Probe: WlCompositor, WlSurface, XdgWmBase, XdgSurface, XdgToplevel, XdgPositioner,
-        XdgPopup, LockManager, Lock
+        LockManager, Lock
     );
+
+    impl wayland_client::Dispatch<XdgPopup, ()> for Probe {
+        fn event(
+            state: &mut Self,
+            _: &XdgPopup,
+            event: wayland_protocols::xdg::shell::client::xdg_popup::Event,
+            _: &(),
+            _: &wayland_client::Connection,
+            _: &wayland_client::QueueHandle<Self>,
+        ) {
+            if matches!(
+                event,
+                wayland_protocols::xdg::shell::client::xdg_popup::Event::Configure { .. }
+            ) {
+                state.popup_configures += 1;
+            }
+        }
+    }
 
     fn make_popup(
         wm_base: &XdgWmBase,
@@ -479,5 +518,65 @@ mod tests {
         state.position_popups();
         assert!(rect_of(&state, p1_id).is_none(), "parent cleared on hide");
         assert!(rect_of(&state, p2_id).is_none(), "child cleared on hide");
+    }
+
+    #[stilra_unit::test]
+    fn popup_created_while_locked_receives_configure_on_unlock() {
+        let (harness, stream) = PassHarness::new(false);
+        let (mut display, mut state) = harness.into_parts();
+        let mut client = peer::Peer::<Probe>::new(stream);
+        let mut pump = |client: &mut peer::Peer<Probe>, state: &mut State| {
+            client.dispatch();
+            display.dispatch_clients(state).unwrap();
+            display.flush_clients().unwrap();
+            client.dispatch();
+        };
+        pump(&mut client, &mut state);
+
+        let q = client.queue.handle();
+        let compositor: WlCompositor = client.bind_default();
+        let wm_base: XdgWmBase = client.bind_default();
+
+        let top_surf = compositor.create_surface(&q, ());
+        let top_xdg = wm_base.get_xdg_surface(&top_surf, &q, ());
+        let _top_role = top_xdg.get_toplevel(&q, ());
+        pump(&mut client, &mut state);
+
+        let top_id = state.surfaces.iter().find(|s| s.top.is_some()).unwrap().id;
+        state.model.insert_with_geometry(top_id, None, None);
+        state.surfaces[0].mapped = true;
+        state.surfaces[0].image_w = 200;
+        state.surfaces[0].image_h = 200;
+        state.arrange();
+
+        // Lock session, then create and commit a popup while locked.
+        let lock = client.bind_default::<LockManager>().lock(&q, ());
+        pump(&mut client, &mut state);
+        assert!(state.session_lock.locked());
+
+        let (p_surf, _p_xdg, _p_role) = make_popup(&wm_base, &compositor, &top_xdg, &q);
+        p_surf.commit();
+        pump(&mut client, &mut state);
+        let popup_id = state
+            .surfaces
+            .iter()
+            .find(|s| s.popup.is_some())
+            .unwrap()
+            .id;
+        assert!(rect_of(&state, popup_id).is_none());
+
+        // Unlock: the popup must receive its deferred initial configure.
+        state.prepare_present();
+        state.seq += 1;
+        let seq = state.seq;
+        state.lock_frame_shown(seq);
+        pump(&mut client, &mut state);
+        lock.unlock_and_destroy();
+        pump(&mut client, &mut state);
+        assert!(!state.session_lock.locked());
+        assert!(
+            client.probe.popup_configures > 0,
+            "popup created while locked must receive its configure after unlock"
+        );
     }
 }

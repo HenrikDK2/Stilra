@@ -249,6 +249,10 @@ impl State {
             return false;
         };
 
+        if !(has_keyboard || owns(self.hover.over.as_ref())) {
+            return false;
+        }
+
         if let Some(surface) = request.surface.as_ref()
             && !owns(Some(surface))
         {

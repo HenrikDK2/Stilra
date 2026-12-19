@@ -209,6 +209,28 @@ mod security_tests {
             Some(&obj_b),
             "real press serial must activate window B"
         );
+
+        // Compositor-driven focus change (e.g. Super+N / Alt+Tab) moves focus back to A
+        // and clears hover on B without replacing `grab_press` (which still holds B's press).
+        // B's stale press serial must now be rejected.
+        state.hover.over = None;
+        state.model.focus(id_a);
+        state.arrange();
+        assert_eq!(state.focused.as_ref(), Some(&obj_a));
+
+        let tok_stale = act_b.get_activation_token(&peer_b.queue.handle(), ());
+        tok_stale.set_serial(press_serial, &seat_b);
+        tok_stale.commit();
+        pump(&mut peer_a, &mut peer_b, &mut state);
+
+        let stale_token = peer_b.probe.tokens.pop().expect("token done");
+        act_b.activate(stale_token, &sb);
+        pump(&mut peer_a, &mut peer_b, &mut state);
+        assert_eq!(
+            state.focused.as_ref(),
+            Some(&obj_a),
+            "stale press serial must not steal focus after compositor-driven focus change"
+        );
     }
 
     #[stilra_unit::test]
