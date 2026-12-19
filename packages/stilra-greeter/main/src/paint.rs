@@ -17,7 +17,7 @@ fn output_name(names: &[(OutputId, String)], id: OutputId) -> Option<&str> {
 }
 
 fn account_row_entries<'a>(
-    users: &'a [super::User],
+    users: &'a [super::choices::User],
     portraits: &'a [(usize, Option<Vec<u32>>)],
     visible: std::ops::Range<usize>,
     entries: &mut [Account<'a>; AccountRow::CAPACITY],
