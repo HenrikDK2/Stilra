@@ -3,26 +3,69 @@ use super::Point;
 use crate::handlers::linux_dmabuf::Image;
 use crate::state::State;
 
+use std::collections::HashMap;
 use std::os::fd::AsFd;
+use std::sync::Arc;
 
 use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
-use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wayland_server::{Resource, backend::ClientId, protocol::wl_buffer::WlBuffer};
 
-/// Release points whose buffer wm may still read.
+/// Most pending explicit-sync release points one client may hold at once.
+pub(super) const MAX_RELEASE_POINTS_PER_CLIENT: usize = 256;
+
+/// Most imported DRM syncobj timeline handles one client may hold at once.
+pub(super) const MAX_TIMELINES_PER_CLIENT: usize = 256;
+
+/// Release points whose buffer wm may still read, plus per-client timeline counts.
 #[derive(Default)]
 pub(crate) struct Releases {
     points: Vec<(WlBuffer, Point)>,
+    timelines: HashMap<ClientId, usize>,
 }
 
 impl Releases {
+    pub(super) fn count_for_client(&self, buffer: &WlBuffer) -> usize {
+        self.points
+            .iter()
+            .filter(|(known, _)| known.id().same_client_as(&buffer.id()))
+            .count()
+    }
+
     pub(super) fn add(&mut self, buffer: &WlBuffer, point: Point) {
         self.points.push((buffer.clone(), point));
     }
 
-    /// Signals a point whose commit never used its buffer.
+    /// Signals a point whose commit never used its buffer and removes it from pending points.
     pub(super) fn signal_now(&mut self, point: Option<Point>) {
         if let Some(point) = point {
+            if let Some(index) = self.points.iter().rposition(|(_, known)| {
+                Arc::ptr_eq(&known.timeline, &point.timeline) && known.value == point.value
+            }) {
+                self.points.swap_remove(index);
+            }
+
             signal(None, &point);
+        }
+    }
+
+    /// Reserves one timeline slot for `client`, returning `false` at the cap.
+    pub(super) fn try_reserve_timeline(&mut self, client: &ClientId) -> bool {
+        let count = self.timelines.get(client).copied().unwrap_or(0);
+        if count >= MAX_TIMELINES_PER_CLIENT {
+            return false;
+        }
+
+        self.timelines.insert(client.clone(), count + 1);
+        true
+    }
+
+    /// Releases one timeline slot for `client`, removing the map entry at zero.
+    pub(super) fn release_timeline(&mut self, client: &ClientId) {
+        if let Some(count) = self.timelines.get_mut(client) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.timelines.remove(client);
+            }
         }
     }
 }

@@ -39,6 +39,11 @@ impl Point {
             value: (u64::from(high) << 32) | u64::from(low),
         })
     }
+
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn for_test(timeline: Arc<Timeline>, value: u64) -> Self {
+        Self { timeline, value }
+    }
 }
 
 /// The acquire and release points of one commit.
@@ -57,6 +62,16 @@ pub(crate) struct SurfaceSync {
     /// A synchronized subsurface's commit waiting for its parent.
     pub(crate) cached: Points,
     shown: ShownAcquire<OwnedFd>,
+}
+
+#[cfg(feature = "unit-tests")]
+impl SurfaceSync {
+    pub(super) fn with_object(object: surface::WpLinuxDrmSyncobjSurfaceV1) -> Self {
+        Self {
+            object: Some(object),
+            ..Default::default()
+        }
+    }
 }
 
 /// How KMS and Vulkan synchronize with the shown buffer.
@@ -162,28 +177,39 @@ requests!(
 
                 state.object = Some(sync);
             }
-            manager::Request::ImportTimeline { id, fd } => match device.import(fd.as_fd()) {
-                Ok(timeline) => {
-                    init.init(id, Some(Arc::new(timeline)));
-                }
-                Err(_) => {
-                    // The object exists only to be named by the fatal error.
+            manager::Request::ImportTimeline { id, fd } => {
+                let Some(client) = obj.client() else {
+                    init.init(id, None);
+                    return;
+                };
+
+                if !s.dma_release.syncobj.try_reserve_timeline(&client.id()) {
                     init.init(id, None);
                     obj.post_error(
                         manager::Error::InvalidTimeline,
-                        "cannot import the syncobj timeline",
+                        "too many syncobj timelines",
                     );
+                    return;
                 }
-            },
+
+                match device.import(fd.as_fd()) {
+                    Ok(timeline) => {
+                        init.init(id, Some(Arc::new(timeline)));
+                    }
+                    Err(_) => {
+                        s.dma_release.syncobj.release_timeline(&client.id());
+                        // The object exists only to be named by the fatal error.
+                        init.init(id, None);
+                        obj.post_error(
+                            manager::Error::InvalidTimeline,
+                            "cannot import the syncobj timeline",
+                        );
+                    }
+                }
+            }
             _ => {}
         }
     }
-);
-
-requests!(
-    timeline::WpLinuxDrmSyncobjTimelineV1,
-    Option<Arc<Timeline>>,
-    |_s, _obj, _req, _data, _init| {}
 );
 
 impl SurfaceSync {
@@ -228,14 +254,23 @@ impl Surface {
             return true;
         };
 
+        let replaces_cached = self.sub.is_some() && sync.cached.release.is_some();
+        if !replaces_cached
+            && releases.count_for_client(buffer) >= release::MAX_RELEASE_POINTS_PER_CLIENT
+        {
+            object.post_error(0u32, "too many pending release points");
+            return false;
+        }
+
         let points = std::mem::take(&mut sync.pending);
-        releases.add(buffer, points.release.clone().unwrap());
 
         if self.sub.is_some() {
             // A cached commit replaced before it applied never used its buffer.
             let replaced = std::mem::replace(&mut sync.cached, points);
             releases.signal_now(replaced.release);
+            releases.add(buffer, sync.cached.release.clone().unwrap());
         } else {
+            releases.add(buffer, points.release.clone().unwrap());
             sync.pending = points;
         }
 

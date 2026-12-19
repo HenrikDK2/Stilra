@@ -7,6 +7,7 @@ use wl_surface::WlSurface;
 pub(crate) const MAX_SUBSURFACE_DEPTH: usize = 64;
 #[cfg(feature = "unit-tests")]
 mod caching;
+mod depth;
 
 pub struct Subsurface {
     pub role: wl_subsurface::WlSubsurface,
@@ -72,32 +73,20 @@ requests!(
             // Request-created objects use Resource::post_error on the sender.
             // DataInit::post_error only handles global binds.
             let role = init.init(id, surface.clone());
-            let mut ancestor = Some(&parent);
-            let mut depth = 0;
 
-            while let Some(p) = ancestor {
-                if p == &surface {
+            match depth::validate_attachment(&s.surfaces, &surface, &parent) {
+                Ok(()) => {}
+                Err(depth::AttachmentError::Cycle) => {
                     obj.post_error(wl_subcompositor::Error::BadParent, "cyclic subsurface");
                     return;
                 }
-
-                depth += 1;
-
-                if depth > MAX_SUBSURFACE_DEPTH {
+                Err(depth::AttachmentError::TooDeep) => {
                     obj.post_error(
                         wl_subcompositor::Error::BadParent,
                         "subsurface chain too deep",
                     );
                     return;
                 }
-
-                // perf-ok: ancestors of one new subsurface, bounded by MAX_SUBSURFACE_DEPTH.
-                ancestor = s
-                    .surfaces
-                    .iter()
-                    .find(|w| &w.obj == p)
-                    .and_then(|w| w.sub.as_ref())
-                    .map(|r| &r.parent);
             }
 
             if s.surface_mut(&surface)

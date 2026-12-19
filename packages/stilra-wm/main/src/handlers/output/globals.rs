@@ -6,6 +6,9 @@ use wayland_protocols::xdg::xdg_output::zv1::server::{
 
 pub(crate) type XdgOutput = xdg_output::ZxdgOutputV1;
 
+/// Most `wl_output` or `zxdg_output_v1` objects one client may hold at once.
+pub(crate) const MAX_OUTPUTS_PER_CLIENT: usize = 64;
+
 /// Registers the xdg-output manager and one `wl_output` global per output.
 pub fn register(display: &DisplayHandle, state: &mut State) {
     display.create_global::<State, xdg_output_manager::ZxdgOutputManagerV1, _>(3, ());
@@ -30,6 +33,17 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
         init: &mut DataInit<'_, State>,
     ) {
         let out = init.init(new, *id);
+
+        s.wl_outputs.retain(Resource::is_alive);
+        let count = s
+            .wl_outputs
+            .iter()
+            .filter(|known| known.id().same_client_as(&out.id()))
+            .count();
+        if count >= MAX_OUTPUTS_PER_CLIENT {
+            out.post_error(0u32, "too many wl_output binds");
+            return;
+        }
 
         // A client can bind a global the compositor removed a moment ago.
         let Some(output) = s.outputs.iter().find(|output| output.id == *id) else {
@@ -118,12 +132,23 @@ global!(xdg_output_manager::ZxdgOutputManagerV1);
 requests!(
     xdg_output_manager::ZxdgOutputManagerV1,
     (),
-    |state, _manager, req, _data, init| {
+    |state, manager, req, _data, init| {
         let xdg_output_manager::Request::GetXdgOutput { id, output } = req else {
             return;
         };
 
         let object = init.init(id, output);
+        state.xdg_outputs.retain(Resource::is_alive);
+        let count = state
+            .xdg_outputs
+            .iter()
+            .filter(|known| known.id().same_client_as(&object.id()))
+            .count();
+        if count >= MAX_OUTPUTS_PER_CLIENT {
+            manager.post_error(0u32, "too many xdg outputs");
+            return;
+        }
+
         send_xdg_output(state, &object, true);
 
         // Version 3 drops xdg_output.done; wl_output.done ends the batch.
@@ -139,15 +164,31 @@ requests!(
     }
 );
 
-requests!(
-    xdg_output::ZxdgOutputV1,
-    wl_output::WlOutput,
-    |state, object, req, _data, _init| {
+impl Dispatch<xdg_output::ZxdgOutputV1, wl_output::WlOutput> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        object: &xdg_output::ZxdgOutputV1,
+        req: xdg_output::Request,
+        _: &wl_output::WlOutput,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        crate::handlers::pending::note(state, object, req.opcode());
         if let xdg_output::Request::Destroy = req {
             state.xdg_outputs.retain(|known| known != object);
         }
     }
-);
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        object: &xdg_output::ZxdgOutputV1,
+        _: &wl_output::WlOutput,
+    ) {
+        state.xdg_outputs.retain(|known| known != object);
+    }
+}
 
 /// Logical position and size, plus stable metadata on the first batch.
 fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1, initial: bool) {
@@ -219,3 +260,7 @@ impl State {
         }
     }
 }
+
+#[cfg(feature = "unit-tests")]
+#[path = "bounds_tests.rs"]
+mod bounds_tests;

@@ -292,3 +292,6 @@ impl State {
 #[cfg(feature = "unit-tests")]
 #[path = "tree_tests.rs"]
 mod tests;
+#[cfg(feature = "unit-tests")]
+#[path = "udmabuf_tests.rs"]
+mod udmabuf_tests;

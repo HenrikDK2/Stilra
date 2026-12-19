@@ -11,6 +11,9 @@ use wayland_server::Resource;
 /// (the debounce of wlroots' scene, `DMABUF_FEEDBACK_DEBOUNCE_FRAMES`).
 pub(crate) const DEBOUNCE_FRAMES: u32 = 30;
 
+/// Most linux-dmabuf feedback objects (default + surface) one client may hold at once.
+pub(crate) const MAX_FEEDBACK_PER_CLIENT: usize = 64;
+
 /// A SCANOUT tranche: table `indices` for the display's device `target`.
 pub(crate) struct Tranche<'a> {
     pub(crate) indices: &'a [u16],
@@ -36,6 +39,7 @@ impl Tranche<'_> {
 pub(crate) struct Watch {
     pub(super) obj: feedback::ZwpLinuxDmabufFeedbackV1,
     surface: wl_surface::WlSurface,
+    surface_id: Option<u32>,
     debounce: Debounce,
 }
 
@@ -49,10 +53,15 @@ struct Debounce {
 }
 
 impl Watch {
-    fn new(obj: feedback::ZwpLinuxDmabufFeedbackV1, surface: wl_surface::WlSurface) -> Self {
+    fn new(
+        obj: feedback::ZwpLinuxDmabufFeedbackV1,
+        surface: wl_surface::WlSurface,
+        surface_id: Option<u32>,
+    ) -> Self {
         Self {
             obj,
             surface,
+            surface_id,
             debounce: Debounce::default(),
         }
     }
@@ -82,6 +91,35 @@ impl Debounce {
 }
 
 impl State {
+    /// Prunes dead dmabuf feedback objects and checks whether `obj`'s client is under cap.
+    pub(super) fn can_add_dmabuf_feedback(
+        &mut self,
+        obj: &feedback::ZwpLinuxDmabufFeedbackV1,
+    ) -> bool {
+        self.render.copier.listeners.retain(Resource::is_alive);
+        self.render
+            .copier
+            .watches
+            .retain(|watch| watch.obj.is_alive() && watch.surface.is_alive());
+
+        let count = self
+            .render
+            .copier
+            .listeners
+            .iter()
+            .filter(|known| known.id().same_client_as(&obj.id()))
+            .count()
+            + self
+                .render
+                .copier
+                .watches
+                .iter()
+                .filter(|watch| watch.obj.id().same_client_as(&obj.id()))
+                .count();
+
+        count < MAX_FEEDBACK_PER_CLIENT
+    }
+
     /// Registers a surface feedback object. Without the switch it follows the default
     /// feedback.
     pub(super) fn watch_surface_feedback(
@@ -92,7 +130,15 @@ impl State {
         // opt-switch: owner=lead since=2026-12-17
         if stilra_sys::opt!("dmabuf-scanout-feedback") {
             stilra_sys::opt_active!("dmabuf-scanout-feedback");
-            self.render.copier.watches.push(Watch::new(obj, surface));
+            let surface_id = self
+                .surfaces
+                .iter()
+                .find(|candidate| candidate.obj == surface)
+                .map(|candidate| candidate.id);
+            self.render
+                .copier
+                .watches
+                .push(Watch::new(obj, surface, surface_id));
         } else {
             self.render.copier.listeners.push(obj);
         }
@@ -116,27 +162,27 @@ impl State {
             |device| device.to_ne_bytes().to_vec(),
         );
 
-        for watch in &mut watches {
-            let id = self
-                .surfaces
-                .iter()
-                .find(|surface| surface.obj == watch.surface)
-                .map(|surface| surface.id);
-            let indices = id
+        watches.retain_mut(|watch| {
+            if !watch.obj.is_alive() || !watch.surface.is_alive() {
+                return false;
+            }
+
+            let indices = watch
+                .surface_id
                 .and_then(|id| planner.candidate(id))
                 .map(|candidate| table.indices(&candidate.formats, accepted))
                 .unwrap_or_default();
 
-            if watch.obj.is_alive()
-                && let Some(indices) = watch.debounce.observe(indices)
-            {
+            if let Some(indices) = watch.debounce.observe(indices) {
                 let tranche = (!indices.is_empty()).then_some(Tranche {
                     indices,
                     target: &target,
                 });
                 table.send_with(watch.obj.clone(), tranche);
             }
-        }
+
+            true
+        });
 
         self.render.copier.watches = watches;
     }

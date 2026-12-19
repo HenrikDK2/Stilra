@@ -156,7 +156,7 @@ impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
 requests!(
     manager::ZwpLinuxDmabufV1,
     (Shared, parameters::Account),
-    |s, _obj, req, data, init| {
+    |s, manager, req, data, init| {
         match req {
             manager::Request::CreateParams { params_id } => {
                 s.render.copier.prepare(s.render.gpu.as_ref());
@@ -164,6 +164,10 @@ requests!(
             }
             manager::Request::GetDefaultFeedback { id } => {
                 let obj = init.init(id, ());
+                if !s.can_add_dmabuf_feedback(&obj) {
+                    manager.post_error(0u32, "too many dmabuf feedback objects");
+                    return;
+                }
                 // Mesa allocates its EGL swapchain from the initial feedback.
                 s.render.copier.prepare(s.render.gpu.as_ref());
                 s.render.copier.initial_feedback(obj.clone(), &data.0);
@@ -171,6 +175,10 @@ requests!(
             }
             manager::Request::GetSurfaceFeedback { id, surface } => {
                 let obj = init.init(id, ());
+                if !s.can_add_dmabuf_feedback(&obj) {
+                    manager.post_error(0u32, "too many dmabuf feedback objects");
+                    return;
+                }
                 s.render.copier.prepare(s.render.gpu.as_ref());
                 s.render.copier.initial_feedback(obj.clone(), &data.0);
                 s.watch_surface_feedback(obj, surface);

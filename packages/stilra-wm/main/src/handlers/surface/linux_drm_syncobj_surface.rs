@@ -1,7 +1,8 @@
 //! Requests of a surface's `wp_linux_drm_syncobj_surface_v1`: stage acquire and
 //! release points for the next commit.
-use super::{Point, surface};
+use super::{Point, Timeline, surface, timeline};
 use crate::handlers::*;
+use std::sync::Arc;
 use wayland_server::protocol::wl_surface::WlSurface;
 
 impl Dispatch<surface::WpLinuxDrmSyncobjSurfaceV1, WlSurface> for State {
@@ -57,6 +58,31 @@ impl Dispatch<surface::WpLinuxDrmSyncobjSurfaceV1, WlSurface> for State {
             .filter(|state| state.object.as_ref() == Some(obj))
         {
             state.forget();
+        }
+    }
+}
+
+impl Dispatch<timeline::WpLinuxDrmSyncobjTimelineV1, Option<Arc<Timeline>>> for State {
+    fn request(
+        wm: &mut Self,
+        _: &Client,
+        obj: &timeline::WpLinuxDrmSyncobjTimelineV1,
+        req: timeline::Request,
+        _: &Option<Arc<Timeline>>,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        crate::handlers::pending::note(wm, obj, req.opcode());
+    }
+
+    fn destroyed(
+        wm: &mut Self,
+        client: wayland_server::backend::ClientId,
+        _: &timeline::WpLinuxDrmSyncobjTimelineV1,
+        data: &Option<Arc<Timeline>>,
+    ) {
+        if data.is_some() {
+            wm.dma_release.syncobj.release_timeline(&client);
         }
     }
 }
