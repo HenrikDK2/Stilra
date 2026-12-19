@@ -98,6 +98,7 @@ pub const EDID: &str = "EDID";
 pub const COLOR_PIPELINE: &str = "COLOR_PIPELINE";
 pub const COLOR_ENCODING: &str = "COLOR_ENCODING";
 pub const COLOR_RANGE: &str = "COLOR_RANGE";
+pub const LINK_STATUS: &str = "link-status";
 
 /// Properties of one KMS object, keyed by property name.
 pub type Properties = BTreeMap<String, Property>;

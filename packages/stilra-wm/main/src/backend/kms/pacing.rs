@@ -63,9 +63,16 @@ impl Session<'_> {
     }
 
     pub(super) fn queue_vblank(&mut self, state: &mut State) -> io::Result<bool> {
-        let cookie = self
+        let cookie = match self
             .vblank
-            .request(|cookie| self.plan.card.next_vblank(self.plan.pipe, cookie))?;
+            .request(|cookie| self.plan.card.next_vblank(self.plan.pipe, cookie))
+        {
+            Ok(cookie) => cookie,
+            Err(error) => {
+                stilra_log::warn!("kms", "vblank request failed ({error}); using page flip");
+                return Ok(false);
+            }
+        };
         let Some(cookie) = cookie else {
             return Ok(false);
         };
