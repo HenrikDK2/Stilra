@@ -83,7 +83,7 @@ impl Overlay {
             self.canvas.paint(physical, memory, |pixels| {
                 if let Some(clip) = partial {
                     clear_damage_rect(pixels, physical, clip.scaled(scale), self.background);
-                    let mut painter = Painter::in_buffer(
+                    let mut ctx = Painter::in_buffer(
                         pixels,
                         logical,
                         (physical.width, physical.height),
@@ -91,7 +91,7 @@ impl Overlay {
                         shapes,
                     )
                     .with_clip(clip);
-                    paint(&mut painter, size);
+                    paint(&mut ctx, size);
                 } else {
                     shapes.begin_frost(frost.supported());
                     pixels.fill(self.background);

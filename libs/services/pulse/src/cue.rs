@@ -162,6 +162,12 @@ pub fn play(cue: Cue, environment: &Environment) -> io::Result<bool> {
     Ok(true)
 }
 
+fn remove(plan: &Plan) {
+    if plan.generated {
+        let _ = fs::remove_file(&plan.file);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,11 +180,5 @@ mod tests {
             scratch: PathBuf::new(),
         };
         assert!(plan(Cue::Muted, &env).is_none());
-    }
-}
-
-fn remove(plan: &Plan) {
-    if plan.generated {
-        let _ = fs::remove_file(&plan.file);
     }
 }

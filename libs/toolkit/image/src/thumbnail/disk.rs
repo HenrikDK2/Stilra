@@ -327,15 +327,20 @@ fn read_vectored_exact(
     mut second: &mut [u8],
 ) -> io::Result<()> {
     while !first.is_empty() || !second.is_empty() {
-        let mut slices = [IoSliceMut::new(first), IoSliceMut::new(second)];
-        let active: &mut [IoSliceMut<'_>] = if first.is_empty() {
-            &mut slices[1..]
-        } else if second.is_empty() {
-            &mut slices[..1]
-        } else {
-            &mut slices[..]
+        let first_empty = first.is_empty();
+        let second_empty = second.is_empty();
+        let read = {
+            let mut slices = [IoSliceMut::new(first), IoSliceMut::new(second)];
+            let active: &mut [IoSliceMut<'_>] = if first_empty {
+                &mut slices[1..]
+            } else if second_empty {
+                &mut slices[..1]
+            } else {
+                &mut slices[..]
+            };
+            reader.read_vectored(active)
         };
-        match reader.read_vectored(active) {
+        match read {
             Ok(0) => {
                 return Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
