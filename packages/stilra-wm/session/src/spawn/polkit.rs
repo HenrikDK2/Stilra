@@ -178,16 +178,18 @@ fn stop_with_grace(child: &mut Option<Child>, grace: std::time::Duration) {
     };
     drop(child.stdin.take());
 
-    let deadline = std::time::Instant::now() + grace;
+    let deadline = stilra_sys::time::instant() + grace;
     loop {
         match child.try_wait() {
             Ok(Some(_)) | Err(_) => return,
             Ok(None) => {}
         }
-        let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) else {
+        let Some(remaining) = deadline.checked_duration_since(stilra_sys::time::instant()) else {
             break;
         };
-        std::thread::sleep(remaining.min(STOP_POLL));
+        if stilra_sys::event::Timer::sleep(remaining.min(STOP_POLL)).is_err() {
+            break;
+        }
     }
 
     let _ = child.kill();

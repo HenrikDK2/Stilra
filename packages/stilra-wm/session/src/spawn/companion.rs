@@ -131,7 +131,7 @@ impl Companion {
         };
         signals.restore_in_child(launch.command_mut());
         self.child = Some(launch.command_mut().spawn()?);
-        self.started_at = Some(Instant::now());
+        self.started_at = Some(stilra_sys::time::instant());
         self.status = status;
 
         Ok(())
@@ -171,7 +171,9 @@ impl Companion {
     }
 
     pub fn reap(&mut self, socket: &str, signals: &Signals) -> std::io::Result<()> {
-        self.reap_with(Instant::now(), |companion| companion.start(socket, signals))
+        self.reap_with(stilra_sys::time::instant(), |companion| {
+            companion.start(socket, signals)
+        })
     }
 
     fn reap_with(

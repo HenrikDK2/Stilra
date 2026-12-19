@@ -51,7 +51,7 @@ impl GlobalShortcuts {
         app_id: &str,
         env: &mut Env,
     ) -> Result<(), (&'static str, &'static str)> {
-        self.manage_dialog_at(app_id, std::time::Instant::now(), env)
+        self.manage_dialog_at(app_id, stilra_sys::time::instant(), env)
     }
 
     pub(in crate::shortcuts) fn manage_dialog_at(
@@ -111,7 +111,7 @@ impl GlobalShortcuts {
         };
 
         let Management(request) = self.management.remove(index);
-        self.last_manage = Some(std::time::Instant::now());
+        self.last_manage = Some(stilra_sys::time::instant());
 
         if let BindOutcome::Allow { triggers, .. } = outcome {
             let current = self.managed_items(&request.app_id);

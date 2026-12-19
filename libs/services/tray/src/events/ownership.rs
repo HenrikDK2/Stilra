@@ -134,6 +134,7 @@ impl Tray {
     }
 
     pub(super) fn watched_item_names(&self) -> Vec<String> {
+        let mut seen = std::collections::HashSet::new();
         let mut names = Vec::new();
 
         for name in self
@@ -142,7 +143,7 @@ impl Tray {
             .map(|entry| &entry.name)
             .chain(self.lookups.iter().map(|entry| &entry.name))
         {
-            if !names.iter().any(|seen| seen == name) {
+            if seen.insert(name.as_str()) {
                 names.push(name.clone());
             }
         }

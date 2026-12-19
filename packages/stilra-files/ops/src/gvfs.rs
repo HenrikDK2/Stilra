@@ -175,7 +175,7 @@ fn perform_with(gio: &Path, action: &GvfsAction) -> io::Result<String> {
     }
 
     cmd.stdin(std::process::Stdio::null());
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    let deadline = stilra_sys::time::instant() + std::time::Duration::from_secs(15);
     let (status, stdout, stderr) =
         stilra_sys_proc::process_output::read_until(cmd, deadline, |out| {
             use std::io::Read;

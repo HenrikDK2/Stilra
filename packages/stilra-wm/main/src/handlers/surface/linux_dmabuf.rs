@@ -273,8 +273,10 @@ impl Release {
         if self.submitted.is_empty() {
             std::mem::swap(&mut self.next, &mut self.submitted);
         } else {
+            let mut seen: std::collections::HashSet<_> =
+                self.submitted.iter().map(Resource::id).collect();
             for buffer in self.next.drain(..) {
-                if !self.submitted.contains(&buffer) {
+                if seen.insert(buffer.id()) {
                     self.submitted.push(buffer);
                 }
             }
