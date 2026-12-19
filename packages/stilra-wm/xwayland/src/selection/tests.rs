@@ -103,7 +103,9 @@ fn completed_send_unregisters_a_shared_destination() {
     let mut selection = Selection::default();
     let (mut receiver, _duplicate) = watched_send(&mut selection, &poll);
     let (mut conn, _peer) = connection();
-    selection.service(&mut conn, &poll, TOKEN).unwrap();
+    selection
+        .service(&mut conn, &poll, TOKEN, false, false)
+        .unwrap();
     let mut bytes = [0; 4];
     receiver.read_exact(&mut bytes).unwrap();
     assert_eq!(&bytes, b"text");
@@ -118,7 +120,9 @@ fn failed_send_unregisters_a_shared_destination() {
     let (receiver, _duplicate) = watched_send(&mut selection, &poll);
     drop(receiver);
     let (mut conn, _peer) = connection();
-    selection.service(&mut conn, &poll, TOKEN).unwrap();
+    selection
+        .service(&mut conn, &poll, TOKEN, false, false)
+        .unwrap();
     assert!(selection.transfers.is_empty());
     assert_eq!(poll.try_wait().unwrap(), None);
 }
@@ -151,11 +155,15 @@ fn completed_receive_keeps_partial_data_and_unregisters_its_socket() {
     let (mut writer, _duplicate) = watched_receive(&mut selection, &poll);
     let (mut conn, mut peer) = ready_connection();
     writer.write_all(b"part").unwrap();
-    selection.service(&mut conn, &poll, TOKEN).unwrap();
+    selection
+        .service(&mut conn, &poll, TOKEN, true, false)
+        .unwrap();
     assert_eq!(selection.count(true), 1);
     writer.write_all(b"more").unwrap();
     drop(writer);
-    selection.service(&mut conn, &poll, TOKEN).unwrap();
+    selection
+        .service(&mut conn, &poll, TOKEN, true, false)
+        .unwrap();
     assert!(selection.transfers.is_empty());
     assert_eq!(poll.try_wait().unwrap(), None);
     conn.flush().unwrap();
@@ -173,7 +181,77 @@ fn x_connection_error_unregisters_the_receive_socket() {
     let (writer, _duplicate) = watched_receive(&mut selection, &poll);
     let (mut conn, _peer) = connection();
     drop(writer);
-    assert!(selection.service(&mut conn, &poll, TOKEN).is_err());
+    assert!(
+        selection
+            .service(&mut conn, &poll, TOKEN, true, false)
+            .is_err()
+    );
+    assert!(selection.transfers.is_empty());
+    assert_eq!(poll.try_wait().unwrap(), None);
+}
+
+#[test]
+fn receive_transfer_refuses_without_property_write_when_disallowed_or_locked() {
+    let poll = Poll::new().unwrap();
+    let mut selection = Selection::default();
+    let (mut writer, _duplicate) = watched_receive(&mut selection, &poll);
+    let (mut conn, mut peer) = ready_connection();
+    writer.write_all(b"secret").unwrap();
+    drop(writer);
+    // Focus left X11 or session locked before transfer completed: must refuse
+    // with property=0 and never write clipboard bytes to the X11 property.
+    selection
+        .service(&mut conn, &poll, TOKEN, false, false)
+        .unwrap();
+    assert!(selection.transfers.is_empty());
+    assert_eq!(poll.try_wait().unwrap(), None);
+    conn.flush().unwrap();
+    let mut bytes = [0; 44];
+    peer.read_exact(&mut bytes).unwrap();
+    assert_notify(&bytes, 0);
+    assert_eq!(
+        peer.read(&mut bytes).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn prune_disallowed_cancels_receives_on_focus_loss_and_all_transfers_on_lock() {
+    let poll = Poll::new().unwrap();
+    let (mut conn, mut peer) = ready_connection();
+    let mut selection = Selection::default();
+    let (_writer, _dup_r) = watched_receive(&mut selection, &poll);
+    let (socket, _receiver) = UnixStream::pair().unwrap();
+    let file = File::from(OwnedFd::from(socket));
+    let send_token = TOKEN + 1;
+    poll.watch(file.as_fd(), send_token).unwrap();
+    selection.transfers.insert(
+        send_token,
+        (
+            0,
+            Transfer::Send {
+                file,
+                text: Arc::from(&b"x"[..]),
+                offset: 0,
+            },
+        ),
+    );
+
+    // Focus moved to Wayland (unlocked): Receive is refused, Send stays alive.
+    selection
+        .prune_disallowed(&mut conn, &poll, false, false)
+        .unwrap();
+    assert_eq!(selection.count(true), 0);
+    assert_eq!(selection.count(false), 1);
+    conn.flush().unwrap();
+    let mut bytes = [0; 44];
+    peer.read_exact(&mut bytes).unwrap();
+    assert_notify(&bytes, 0);
+
+    // Session locked: remaining Send transfer is also cancelled and unwatched.
+    selection
+        .prune_disallowed(&mut conn, &poll, false, true)
+        .unwrap();
     assert!(selection.transfers.is_empty());
     assert_eq!(poll.try_wait().unwrap(), None);
 }

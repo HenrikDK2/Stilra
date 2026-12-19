@@ -239,8 +239,14 @@ impl Manager {
         }
     }
 
-    pub fn transfer(&mut self, token: u64, poll: &Poll) -> io::Result<()> {
-        self.selection.service(&mut self.conn, poll, token)
+    pub fn transfer(&mut self, token: u64, host: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
+        self.selection.service(
+            &mut self.conn,
+            poll,
+            token,
+            host.x_clipboard_allowed(),
+            host.locked(),
+        )
     }
 }
 

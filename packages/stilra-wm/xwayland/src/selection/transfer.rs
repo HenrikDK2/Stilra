@@ -34,6 +34,25 @@ impl AsFd for Transfer {
 }
 
 impl Transfer {
+    /// Sends a refusal `SelectionNotify` (property = 0) for a cancelled Receive transfer.
+    pub(super) fn refuse_request(&self, conn: &mut Connection) -> io::Result<()> {
+        if let Self::Receive {
+            request:
+                Event::SelectionRequest {
+                    requestor,
+                    selection,
+                    target,
+                    time,
+                    ..
+                },
+            ..
+        } = self
+        {
+            conn.selection_notify(*requestor, *selection, *target, 0, *time)?;
+        }
+        Ok(())
+    }
+
     /// Advances a ready transfer; true means it still needs service.
     pub(super) fn service(&mut self, conn: &mut Connection) -> io::Result<bool> {
         match self {
