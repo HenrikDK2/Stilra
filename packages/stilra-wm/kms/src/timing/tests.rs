@@ -312,3 +312,31 @@ mod flip_delay {
         assert_eq!(timing.lead(), floor());
     }
 }
+
+#[test]
+fn high_refresh_500hz_and_above_does_not_underflow_deadline() {
+    for refresh_mhz in [500_000, 540_000, 1_000_000, 2_000_000] {
+        let mut timing = Timing::new(refresh_mhz);
+        timing.observe(0, false);
+        let expected = timing
+            .period
+            .saturating_sub(INITIAL_LEAD_NS.min(cap(timing.period)));
+        assert_eq!(timing.deadline(0), (expected > 0).then_some(expected));
+        assert_eq!(
+            timing.deadline_with_lead(0, INITIAL_LEAD_NS),
+            (expected > 0).then_some(expected)
+        );
+    }
+
+    // Period strictly smaller than `floor()` would panic on `vblank - cap(period)` without saturating_sub.
+    let mut ultra = Timing::new(2_000_000);
+    ultra.observe(0, false);
+    assert!(ultra.period < floor());
+    assert_eq!(ultra.deadline(0), None);
+    assert_eq!(ultra.deadline(100), None);
+
+    let mut zero = Timing::default();
+    zero.observe(0, false);
+    assert_eq!(zero.deadline(100), None);
+    assert_eq!(zero.next_vblank(100), 100);
+}

@@ -59,8 +59,9 @@ impl State {
                     if self.has_gpu_target() {
                         // Watched only for a capture; the flip reads the signal time.
                         if let Err(error) = gpu.core.capture.hold(fence, &self.dma_poll) {
-                            self.gpu_lost(gpu, error, &self.dma_poll.clone());
-                            return (false, true);
+                            return self.recover_hold_error(device, cursor, |state| {
+                                state.gpu_lost(gpu, error, &state.dma_poll.clone());
+                            });
                         }
 
                         gpu.core.direct = false;
@@ -105,5 +106,15 @@ impl State {
         }
 
         (client, false)
+    }
+
+    pub(crate) fn recover_hold_error(
+        &mut self,
+        device: &mut dyn Device,
+        cursor: Option<CursorImage>,
+        on_lost: impl FnOnce(&mut Self),
+    ) -> (bool, bool) {
+        on_lost(self);
+        (self.scan_out(device, cursor).is_some(), false)
     }
 }

@@ -270,8 +270,21 @@ impl Release {
     }
 
     pub(crate) fn submit(&mut self) {
-        std::mem::swap(&mut self.next, &mut self.submitted);
-        std::mem::swap(&mut self.next_shm, &mut self.submitted_shm);
+        if self.submitted.is_empty() {
+            std::mem::swap(&mut self.next, &mut self.submitted);
+        } else {
+            for buffer in self.next.drain(..) {
+                if !self.submitted.contains(&buffer) {
+                    self.submitted.push(buffer);
+                }
+            }
+        }
+
+        if self.submitted_shm.is_empty() {
+            std::mem::swap(&mut self.next_shm, &mut self.submitted_shm);
+        } else {
+            self.submitted_shm.append(&mut self.next_shm);
+        }
     }
 }
 

@@ -18,10 +18,21 @@ pub(super) fn disarm(
     Ok(())
 }
 
+/// Best-effort output restore during VT pause: a failure must never abort the
+/// pause before logind receives `PauseDeviceComplete`.
+pub(super) fn restore_for_pause(cooperative: bool, restore: impl FnOnce() -> io::Result<()>) {
+    if cooperative && let Err(error) = restore() {
+        stilra_log::warn!("kms", "pause: restore output failed: {error}");
+    }
+}
+
 impl Session<'_> {
     fn begin_pause(&mut self, state: &mut State) {
         self.phase = Phase::Paused;
         self.retry_flip.cancel();
+        if self.pending.take().is_some() {
+            state.finish_dma_release();
+        }
 
         self.vblank.cancel(state);
     }
@@ -40,14 +51,18 @@ impl Session<'_> {
     }
 
     pub fn pause(&mut self, state: &mut State, cooperative: bool) -> Result<()> {
-        if cooperative {
-            self.restore_output()?;
-        }
+        restore_for_pause(cooperative, || self.restore_output());
 
         self.begin_pause(state);
-        self.poll.unwatch(self.plan.card.as_fd())?;
+        state.clear_scanout(&self.plan.card);
+        state.planes = None;
+        if let Err(error) = self.poll.unwatch(self.plan.card.as_fd()) {
+            stilra_log::warn!("kms", "pause: unwatch card failed: {error}");
+        }
         self.release_inputs(state);
-        self.cancel_repaint()?;
+        if let Err(error) = self.cancel_repaint() {
+            stilra_log::warn!("kms", "pause: cancel repaint failed: {error}");
+        }
         Ok(())
     }
 

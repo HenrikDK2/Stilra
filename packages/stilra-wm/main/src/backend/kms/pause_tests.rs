@@ -16,3 +16,17 @@ fn replacement_disarm_reports_errors_and_clears_an_armed_timer_on_success() {
     disarm(Some(1), || timer.set_at(0)).unwrap();
     assert_eq!(poll.try_wait().unwrap(), None);
 }
+
+#[stilra_unit::test]
+fn cooperative_restore_failure_does_not_abort_vt_pause() {
+    let mut called = false;
+    super::restore_for_pause(true, || {
+        called = true;
+        Err(io::Error::other("EACCES: drm master revoked"))
+    });
+    assert!(called);
+
+    super::restore_for_pause(false, || {
+        panic!("non-cooperative pause must not call restore_output")
+    });
+}

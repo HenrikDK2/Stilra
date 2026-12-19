@@ -91,20 +91,42 @@ impl Clips {
             return Ok(());
         };
 
-        let bytes = self
+        self.attach_with(
+            bounds,
+            modeset,
+            |bytes| card.create_blob(bytes).ok(),
+            |value| request.set(plane, prop, value),
+        )
+    }
+
+    fn attach_with(
+        &mut self,
+        bounds: Rect,
+        modeset: bool,
+        create_blob: impl FnOnce(&[u8]) -> Option<u32>,
+        set: impl FnOnce(u64) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        if modeset {
+            // Modeset commits a fresh `initial` request, not the reused `self.flip`.
+            // Leave `self.armed` untouched so the next non-modeset flip still resets
+            // any destroyed blob ID left in `self.flip`.
+            return Ok(());
+        }
+
+        let blob = self
             .frame
             .as_deref()
-            .filter(|_| self.steady && !modeset)
-            .and_then(|rects| encode(rects, bounds));
-        let blob = bytes.and_then(|bytes| card.create_blob(&bytes).ok());
+            .filter(|_| self.steady)
+            .and_then(|rects| encode(rects, bounds))
+            .and_then(create_blob);
 
         if blob.is_none() && !self.armed {
             return Ok(());
         }
 
-        request.set(plane, prop, blob.map_or(0, u64::from))?;
-        self.armed = blob.is_some();
         self.blob = blob;
+        set(blob.map_or(0, u64::from))?;
+        self.armed = blob.is_some();
 
         if blob.is_some() {
             stilra_sys::opt_active!("kms-damage-clips");
@@ -116,11 +138,30 @@ impl Clips {
     /// The request was committed or refused: free its blob and remember whether the
     /// screen now shows this frame's dumb buffer.
     pub(super) fn committed(&mut self, card: &drm::Card, landed: bool) {
+        self.committed_with(landed, |blob| {
+            let _ = card.destroy_blob(blob);
+        });
+    }
+
+    fn committed_with(&mut self, landed: bool, destroy_blob: impl FnOnce(u32)) {
+        if let Some(blob) = self.blob.take() {
+            destroy_blob(blob);
+        }
+
+        self.steady = landed && self.frame.is_some();
+    }
+
+    /// Drops cached property and flip state when `Session::install` replaces `self.flip`.
+    pub(super) fn reset(&mut self, card: &drm::Card) {
         if let Some(blob) = self.blob.take() {
             let _ = card.destroy_blob(blob);
         }
 
-        self.steady = landed && self.frame.is_some();
+        self.prop = None;
+        self.looked_up = false;
+        self.armed = false;
+        self.frame = None;
+        self.steady = false;
     }
 }
 
@@ -151,5 +192,90 @@ mod tests {
 
         let many = vec![Rect::new(0, 0, 1, 1); MAX_RECTS + 1];
         assert!(encode(&many, bounds).is_none());
+    }
+
+    #[stilra_unit::test]
+    fn modeset_does_not_disarm_reused_flip_damage_clips() {
+        let bounds = Rect::new(0, 0, 100, 50);
+        let mut clips = Clips {
+            steady: true,
+            ..Default::default()
+        };
+        let mut flip_sets = Vec::new();
+        let mut destroyed = Vec::new();
+
+        // Frame 1: arm a damage-clip blob in the reused `self.flip` request.
+        clips.begin();
+        clips.record([Rect::new(10, 5, 20, 8)]);
+        clips
+            .attach_with(
+                bounds,
+                false,
+                |_| Some(42),
+                |value| {
+                    flip_sets.push(value);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(flip_sets, [42]);
+        assert!(clips.armed);
+        clips.committed_with(true, |blob| destroyed.push(blob));
+        assert_eq!(destroyed, [42]);
+
+        // Frame 2: modeset commits `initial`, not `self.flip`; `self.armed` must stay true.
+        clips.begin();
+        clips
+            .attach_with(
+                bounds,
+                true,
+                |_| panic!("modeset must not create damage clips"),
+                |_| panic!("modeset must not clear flip armed state"),
+            )
+            .unwrap();
+        assert!(clips.armed);
+        clips.committed_with(true, |_| {});
+
+        // Frame 3: next normal flip with no clips must reset `self.flip` to 0.
+        clips.begin();
+        clips
+            .attach_with(
+                bounds,
+                false,
+                |_| None,
+                |value| {
+                    flip_sets.push(value);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(flip_sets, [42, 0]);
+        assert!(!clips.armed);
+    }
+
+    #[stilra_unit::test]
+    fn failed_attach_set_preserves_armed_and_retains_blob_for_cleanup() {
+        let bounds = Rect::new(0, 0, 100, 50);
+        let mut clips = Clips {
+            steady: true,
+            ..Default::default()
+        };
+        clips.begin();
+        clips.record([Rect::new(10, 5, 20, 8)]);
+        let err = clips
+            .attach_with(
+                bounds,
+                false,
+                |_| Some(77),
+                |_| Err(std::io::Error::other("set failed")),
+            )
+            .unwrap_err();
+        assert_eq!(err.to_string(), "set failed");
+        assert!(!clips.armed);
+        assert_eq!(clips.blob, Some(77));
+
+        let mut destroyed = Vec::new();
+        clips.committed_with(false, |blob| destroyed.push(blob));
+        assert_eq!(destroyed, [77]);
     }
 }

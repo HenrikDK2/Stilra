@@ -27,6 +27,24 @@ pub fn open_into(
     Ok(())
 }
 
+/// Bounds recovery to one retry per compose so a failing lavapipe fallback
+/// returns the error instead of recursing until stack overflow.
+pub(super) fn recover_or_fail<T>(
+    retry: bool,
+    cause: Error,
+    recover: impl FnOnce(Error),
+    retry_compose: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if !retry {
+        let returned = Error::new(cause.kind(), cause.to_string());
+        recover(cause);
+        return Err(returned);
+    }
+
+    recover(cause);
+    retry_compose()
+}
+
 impl State {
     /// Rebuilds on lavapipe after `cause` on `gpu`, which this consumes. Surfaces keep
     /// their pixels except texture-only ones (`forget_lazy_pixels`: their clients are
@@ -81,11 +99,15 @@ impl State {
         gpu: Renderer,
         cause: Error,
         poll: &Poll,
+        retry: bool,
     ) -> Result<()> {
         self.dirty.add(self.bounds());
-        self.gpu_lost(gpu, cause, poll);
-
-        self.headless_compose(poll)
+        recover_or_fail(
+            retry,
+            cause,
+            |cause| self.gpu_lost(gpu, cause, poll),
+            || self.headless_compose_inner(poll, false),
+        )
     }
 
     /// Handles a poll wakeup of the renderer: a frame fence or the retry timer.
@@ -139,3 +161,7 @@ impl State {
         Ok(())
     }
 }
+
+#[cfg(feature = "unit-tests")]
+#[path = "lost_tests.rs"]
+mod tests;

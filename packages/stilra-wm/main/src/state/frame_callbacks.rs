@@ -68,6 +68,10 @@ impl State {
         let mut waiting_placed = 0;
 
         for surface in &self.surfaces {
+            if surface.completed_callbacks > 0 {
+                return true;
+            }
+
             if surface.rect.is_some() {
                 if surface.timing.ready || surface.ready_feedback() {
                     return true;
@@ -231,6 +235,9 @@ impl State {
                     crate::profile::surfaces::callback_sent(s);
                 }
 
+                s.completed_callbacks = 0;
+                s.submitted_callbacks = 0;
+
                 for cb in s
                     .callbacks
                     .drain(..std::mem::take(&mut s.committed_callbacks))
@@ -238,6 +245,18 @@ impl State {
                     cb.done(now)
                 }
             } else {
+                let completed = std::mem::take(&mut s.completed_callbacks);
+
+                if completed > 0 {
+                    crate::profile::surfaces::callback_sent(s);
+                    s.submitted_callbacks = s.submitted_callbacks.saturating_sub(completed);
+                    s.committed_callbacks -= completed;
+
+                    for cb in s.callbacks.drain(..completed) {
+                        cb.done(now);
+                    }
+                }
+
                 throttled += s.committed_callbacks as u64;
             }
         }
