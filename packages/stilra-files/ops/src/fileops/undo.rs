@@ -308,7 +308,7 @@ mod tests {
         let b = dir.join("b");
         fs::write(&b, b"data").unwrap();
         let mut history = History::default();
-        history.record(vec![Change::Move(a.clone(), b.clone())]);
+        history.record(vec![Change::Move(a, b.clone())]);
 
         let cancelled = AtomicBool::new(true);
         let err = history.replay(false, &cancelled).unwrap_err();

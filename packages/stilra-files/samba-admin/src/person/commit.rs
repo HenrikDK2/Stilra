@@ -7,12 +7,17 @@ fn remove_userdb(dir: &Path, account: &str, uid: u32) {
     let _ = fs::remove_file(dir.join(format!("{account}.user")));
 }
 
+type AddSambaFn<'a> = &'a mut dyn FnMut(&str, &[u8]) -> Result<(), Error>;
+type DeleteSambaFn<'a> = &'a mut dyn FnMut(&str);
+type SavePeopleFn<'a> = &'a mut dyn FnMut(&[Person]) -> Result<(), Error>;
+type PublishViewFn<'a> = &'a mut dyn FnMut() -> Result<(), Error>;
+
 pub(super) struct AddOps<'a> {
     pub userdb: &'a Path,
-    pub add_samba: &'a mut dyn FnMut(&str, &[u8]) -> Result<(), Error>,
-    pub delete_samba: &'a mut dyn FnMut(&str),
-    pub save_people: &'a mut dyn FnMut(&[Person]) -> Result<(), Error>,
-    pub publish_view: &'a mut dyn FnMut() -> Result<(), Error>,
+    pub add_samba: AddSambaFn<'a>,
+    pub delete_samba: DeleteSambaFn<'a>,
+    pub save_people: SavePeopleFn<'a>,
+    pub publish_view: PublishViewFn<'a>,
     pub out: &'a mut dyn Write,
 }
 

@@ -147,13 +147,7 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
                 destination: PathBuf,
                 replace: bool,
             },
-            FinishDir {
-                source: PathBuf,
-                original: PathBuf,
-                destination: PathBuf,
-                metadata: Metadata,
-                created: Metadata,
-            },
+            FinishDir(Box<(PathBuf, PathBuf, PathBuf, Metadata, Metadata)>),
         }
 
         let mut stack = vec![Frame::Enter {
@@ -178,13 +172,13 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
                     if kind.is_dir() {
                         let (created, children) =
                             self.enter_directory(&source, &destination, &metadata, replace)?;
-                        stack.push(Frame::FinishDir {
-                            source: source.clone(),
-                            original: original.clone(),
-                            destination: destination.clone(),
+                        stack.push(Frame::FinishDir(Box::new((
+                            source.clone(),
+                            original.clone(),
+                            destination.clone(),
                             metadata,
                             created,
-                        });
+                        ))));
                         for name in children.into_iter().rev() {
                             stack.push(Frame::Enter {
                                 source: source.join(&name),
@@ -216,13 +210,8 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
                     self.copies
                         .push(Copy::new(&original, &metadata, &destination, &output));
                 }
-                Frame::FinishDir {
-                    source,
-                    original,
-                    destination,
-                    metadata,
-                    created,
-                } => {
+                Frame::FinishDir(dir) => {
+                    let (source, original, destination, metadata, created) = *dir;
                     let output =
                         self.finish_directory(&source, &destination, &metadata, &created)?;
                     if !same_entry(&output, &destination.symlink_metadata()?) {
