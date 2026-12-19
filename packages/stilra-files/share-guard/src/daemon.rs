@@ -58,7 +58,9 @@ pub fn close(backend: Backend) -> io::Result<()> {
 pub fn apply(backend: Backend, script: &str) -> io::Result<()> {
     match backend {
         Backend::Nftables => tools::feed(option_env!("STILRA_NFT"), &["-f", "-"], script),
-        Backend::Iptables => tools::feed(option_env!("STILRA_IPSET"), &["restore"], script),
+        Backend::Iptables => {
+            tools::feed(option_env!("STILRA_IPSET"), &["-exist", "restore"], script)
+        }
     }
 }
 

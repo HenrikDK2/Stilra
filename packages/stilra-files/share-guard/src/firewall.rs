@@ -4,7 +4,11 @@
 //! keeps a ban from applying, and an empty allow set drops every SMB
 //! connection. Allow sets are interval sets, which refuse overlapping
 //! prefixes: each interface keeps only prefixes no wider prefix covers.
-use std::{collections::BTreeSet, fmt::Write, net::IpAddr};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+};
 use stilra_samba_admin::{devices::Device, network::format_mac};
 
 use super::{pairs::Pair, zerotier};
@@ -34,25 +38,60 @@ struct Elements {
     allow6: Vec<(String, String)>,
 }
 
+/// Merge a duplicate drop target: permanent (`None`) always wins over a
+/// temporary block, and between two temporary blocks the longer timeout wins.
+fn merge_timeout(existing: &mut Option<u64>, incoming: Option<u64>) {
+    *existing = match (*existing, incoming) {
+        (None, _) | (_, None) => None,
+        (Some(a), Some(b)) => Some(a.max(b)),
+    };
+}
+
+fn insert_drop<K: Ord>(map: &mut BTreeMap<K, Option<u64>>, key: K, secs: Option<u64>) {
+    map.entry(key)
+        .and_modify(|current| merge_timeout(current, secs))
+        .or_insert(secs);
+}
+
+fn format_timeout(secs: Option<u64>) -> String {
+    secs.map_or(String::new(), |s| format!(" timeout {s}s"))
+}
+
 fn elements(drops: &[Drop], zerotier_networks: &[u64], allow: &BTreeSet<Pair>) -> Elements {
-    let mut out = Elements::default();
+    let mut ban4: BTreeMap<Ipv4Addr, Option<u64>> = BTreeMap::new();
+    let mut ban6: BTreeMap<Ipv6Addr, Option<u64>> = BTreeMap::new();
+    let mut banmac: BTreeMap<[u8; 6], Option<u64>> = BTreeMap::new();
     for drop in drops {
-        // perf-ok: one ban entry per dropped device; each pushed String is the output itself.
-        let timeout = drop
-            .secs
-            .map_or(String::new(), |s| format!(" timeout {s}s"));
+        if drop.secs == Some(0) {
+            continue;
+        }
         match drop.device {
-            Device::Ip(IpAddr::V4(ip)) => out.ban4.push(format!("{ip}{timeout}")),
-            Device::Ip(IpAddr::V6(ip)) => out.ban6.push(format!("{ip}{timeout}")),
-            Device::Mac(mac) => out.banmac.push(format!("{}{timeout}", format_mac(&mac))),
+            Device::Ip(IpAddr::V4(ip)) => insert_drop(&mut ban4, ip, drop.secs),
+            Device::Ip(IpAddr::V6(ip)) => insert_drop(&mut ban6, ip, drop.secs),
+            Device::Mac(mac) => insert_drop(&mut banmac, mac, drop.secs),
             Device::ZeroTier(node) => {
                 for network in zerotier_networks {
-                    let mac = zerotier::mac(node, *network);
-                    out.banmac.push(format!("{}{timeout}", format_mac(&mac)));
+                    insert_drop(&mut banmac, zerotier::mac(node, *network), drop.secs);
                 }
             }
         }
     }
+    let mut out = Elements {
+        // perf-ok: one ban entry per deduplicated dropped device; each String is the output itself.
+        ban4: ban4
+            .into_iter()
+            .map(|(ip, secs)| format!("{ip}{}", format_timeout(secs)))
+            .collect(),
+        ban6: ban6
+            .into_iter()
+            .map(|(ip, secs)| format!("{ip}{}", format_timeout(secs)))
+            .collect(),
+        banmac: banmac
+            .into_iter()
+            .map(|(mac, secs)| format!("{}{}", format_mac(&mac), format_timeout(secs)))
+            .collect(),
+        ..Elements::default()
+    };
     for pair in collapse(allow) {
         let net = format!("{}/{}", pair.prefix.address, pair.prefix.length);
         let list = if pair.prefix.address.is_ipv4() {
@@ -115,7 +154,7 @@ fn ipset_set(out: &mut String, name: &str, kind: &str, items: &[String]) {
     let staged = format!("{name}-next");
     let _ = writeln!(out, "create {staged} {kind} -exist\nflush {staged}");
     for item in items {
-        let _ = writeln!(out, "add {staged} {item}");
+        let _ = writeln!(out, "add {staged} {item} -exist");
     }
     let _ = writeln!(out, "swap {staged} {name}\ndestroy {staged}");
 }

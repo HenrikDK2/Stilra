@@ -136,8 +136,19 @@ impl Guard {
                     let own = *d == source.device || *d == Device::Ip(source.ip);
                     if own { source.device } else { *d }
                 };
-                self.blocks
-                    .extend(devices.iter().map(|d| (*d, now + secs, cause(d))));
+                let until = now.saturating_add(secs);
+                for d in &devices {
+                    if self.defense.bans.is_banned(d) {
+                        continue;
+                    }
+                    let c = cause(d);
+                    if let Some(existing) = self.blocks.iter_mut().find(|(dev, _, _)| dev == d) {
+                        existing.1 = existing.1.max(until);
+                        existing.2 = c;
+                    } else {
+                        self.blocks.push((*d, until, c));
+                    }
+                }
                 // An unknown user name tells no owner apart: tell each owner.
                 let address = source.ip.to_string();
                 let targets: Vec<(u32, String)> = match &owner {
@@ -157,7 +168,11 @@ impl Guard {
                 }
                 self.dirty = true;
             }
-            Action::Ban { .. } => self.dirty = true,
+            Action::Ban { devices, .. } => {
+                self.blocks
+                    .retain(|(device, _, _)| !devices.contains(device));
+                self.dirty = true;
+            }
             Action::Disable { account } => {
                 self.disable(&account);
                 if let Some((uid, name)) = owner {

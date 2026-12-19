@@ -53,20 +53,40 @@ let
     ${ipset} flush stilra-allow4
     ${ipset} flush stilra-allow6
     for family in iptables ip6tables; do
-      set=stilra-allow4; ban=stilra-ban4
-      if [ "$family" = ip6tables ]; then set=stilra-allow6; ban=stilra-ban6; fi
-      while $family -w -D INPUT -p tcp --dport 445 -j stilra-share 2>/dev/null; do :; done
-      $family -w -N stilra-share 2>/dev/null || $family -w -F stilra-share
-      $family -w -A stilra-share -m set --match-set "$ban" src -j DROP
-      $family -w -A stilra-share -m set --match-set stilra-banmac src -j DROP
-      $family -w -A stilra-share -m conntrack --ctstate NEW -m hashlimit \
-        --hashlimit-above 30/min --hashlimit-burst 30 --hashlimit-mode srcip \
-        --hashlimit-name "stilra-$family" -j DROP
-      $family -w -A stilra-share -m set --match-set "$set" src,src -j ACCEPT
-      $family -w -A stilra-share -m conntrack --ctstate NEW -m limit --limit 10/min \
-        --limit-burst 5 -j LOG --log-prefix "stilra-share refused: " --log-level 6
-      $family -w -A stilra-share -j DROP
-      $family -w -I INPUT 1 -p tcp --dport 445 -j stilra-share
+      set=stilra-allow4; ban=stilra-ban4; restore=iptables-restore
+      if [ "$family" = ip6tables ]; then set=stilra-allow6; ban=stilra-ban6; restore=ip6tables-restore; fi
+      # Replace stilra-share and insert the INPUT jump atomically so reloads
+      # never open a fail-open window on trustedInterfaces.
+      $restore -w --noflush <<EOF
+    *filter
+    :stilra-share - [0:0]
+    -A stilra-share -m set --match-set $ban src -j DROP
+    -A stilra-share -m set --match-set stilra-banmac src -j DROP
+    -A stilra-share -m conntrack --ctstate NEW -m hashlimit --hashlimit-above 30/min --hashlimit-burst 30 --hashlimit-mode srcip --hashlimit-name stilra-$family -j DROP
+    -A stilra-share -m set --match-set $set src,src -j ACCEPT
+    -A stilra-share -m conntrack --ctstate NEW -m limit --limit 10/min --limit-burst 5 -j LOG --log-prefix "stilra-share refused: " --log-level 6
+    -A stilra-share -j DROP
+    -I INPUT 1 -p tcp --dport 445 -j stilra-share
+    COMMIT
+    EOF
+      # Remove any stale duplicate jump rules below rule 1 without ever
+      # leaving INPUT unprotected.
+      n=0
+      dups=""
+      while IFS= read -r line; do
+        case "$line" in
+          -P*) continue ;;
+        esac
+        n=$((n + 1))
+        if [ "$n" -gt 1 ] && [ "$line" = "-A INPUT -p tcp -m tcp --dport 445 -j stilra-share" ]; then
+          dups="$n $dups"
+        fi
+      done <<EOF
+    $($family -w -S INPUT)
+    EOF
+      for idx in $dups; do
+        $family -w -D INPUT "$idx" 2>/dev/null || true
+      done
     done
   '';
   wsdd = config.services.samba-wsdd;

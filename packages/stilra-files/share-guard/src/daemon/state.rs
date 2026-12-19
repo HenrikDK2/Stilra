@@ -121,6 +121,8 @@ impl Guard {
         }
         if let Some(bans) = read_bans() {
             self.defense.merge(bans);
+            self.blocks
+                .retain(|(device, _, _)| !self.defense.bans.is_banned(device));
         }
         if strikes {
             self.save_bans();
@@ -271,23 +273,7 @@ impl Guard {
     /// allow list never keeps a ban from applying.
     pub fn apply_firewall(&mut self) -> io::Result<()> {
         let now = devices::now();
-        self.blocks.retain(|(_, until, _)| *until > now);
-        let mut drops: Vec<Drop> = self
-            .defense
-            .bans
-            .banned
-            .iter()
-            .filter_map(|e| {
-                Some(Drop {
-                    device: Device::parse(&e.key)?,
-                    secs: None,
-                })
-            })
-            .collect();
-        drops.extend(self.blocks.iter().map(|(device, until, _)| Drop {
-            device: *device,
-            secs: Some(until - now),
-        }));
+        let drops = collect_drops(&self.defense.bans.banned, &mut self.blocks, now);
         let networks: Vec<u64> = self.allowed.zerotier.values().copied().collect();
         let union = pairs::union(&self.allowed.shares);
         let scripts = firewall::scripts(self.backend, &drops, &networks, &union);
@@ -298,6 +284,40 @@ impl Guard {
             .collect();
         results.into_iter().collect()
     }
+}
+
+/// Build the deduplicated drop list for the firewall, pruning expired and
+/// permanently banned entries from `blocks` so a temporary block can never
+/// downgrade a permanent ban or produce duplicate ipset additions.
+pub(super) fn collect_drops(
+    banned: &[stilra_samba_admin::devices::Entry],
+    blocks: &mut Vec<(Device, u64, Device)>,
+    now: u64,
+) -> Vec<Drop> {
+    let mut permanent = std::collections::BTreeSet::new();
+    for entry in banned {
+        if let Some(device) = Device::parse(&entry.key) {
+            permanent.insert(device);
+        }
+    }
+    blocks.retain(|(device, until, _)| *until > now && !permanent.contains(device));
+    let mut temporary: BTreeMap<Device, u64> = BTreeMap::new();
+    for (device, until, _) in blocks.iter() {
+        let secs = *until - now;
+        temporary
+            .entry(*device)
+            .and_modify(|current| *current = (*current).max(secs))
+            .or_insert(secs);
+    }
+    let mut drops: Vec<Drop> = permanent
+        .into_iter()
+        .map(|device| Drop { device, secs: None })
+        .collect();
+    drops.extend(temporary.into_iter().map(|(device, secs)| Drop {
+        device,
+        secs: Some(secs),
+    }));
+    drops
 }
 
 /// One datagram makes the kernel resolve a gateway that has no neighbour
@@ -339,4 +359,63 @@ fn index(interface: &str) -> Option<u32> {
         .join(interface)
         .join("ifindex");
     std::fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stilra_samba_admin::devices::{Entry, Reason};
+
+    #[test]
+    fn collect_drops_prunes_banned_and_expired_blocks_and_deduplicates() {
+        let mac = Device::Mac([2, 0, 0, 0, 0, 9]);
+        let ip_banned = Device::Ip("192.0.2.9".parse().unwrap());
+        let ip_temp = Device::Ip("192.0.2.20".parse().unwrap());
+        let ip_expired = Device::Ip("192.0.2.30".parse().unwrap());
+
+        let banned = vec![
+            Entry {
+                key: mac.to_string(),
+                reason: Reason::Source,
+                at: 100,
+                owner: None,
+            },
+            Entry {
+                key: ip_banned.to_string(),
+                reason: Reason::Source,
+                at: 100,
+                owner: None,
+            },
+        ];
+        let now = 1_000;
+        let mut blocks = vec![
+            (mac, now + 600, mac),
+            (ip_expired, now, ip_expired),
+            (ip_temp, now + 300, ip_temp),
+            (ip_temp, now + 900, ip_temp),
+        ];
+
+        let drops = collect_drops(&banned, &mut blocks, now);
+
+        // Banned and expired blocks must be pruned from state.
+        assert!(blocks.iter().all(|(d, _, _)| *d == ip_temp));
+        // Permanent bans stay permanent and temporary duplicates keep the max timeout.
+        assert_eq!(
+            drops,
+            vec![
+                Drop {
+                    device: mac,
+                    secs: None,
+                },
+                Drop {
+                    device: ip_banned,
+                    secs: None,
+                },
+                Drop {
+                    device: ip_temp,
+                    secs: Some(900),
+                },
+            ]
+        );
+    }
 }
