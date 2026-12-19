@@ -86,6 +86,7 @@ pub(super) fn prepare(
             let redacted = desktop.with_exclusions(&state.capture.exclude);
             let capture = build(state, &redacted, uploads, backdrops, bounds, amount)?;
             let mut patch = uploads.layer(area(part))?;
+            patch.overwrite(area(part), [0.0; 4])?;
 
             if let Some((_, blur)) = &capture.frost {
                 patch.blurred(blur, area(part))?;

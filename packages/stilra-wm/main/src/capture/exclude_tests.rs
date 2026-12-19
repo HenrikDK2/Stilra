@@ -1,5 +1,8 @@
 //! Regression tests for C5b: Overview capture redaction and full-screen underlay suppression.
 
+#[path = "exclude_lifecycle_tests.rs"]
+mod lifecycle;
+
 use super::{Exclusions, Scene};
 use crate::{render::Damage, state::State};
 use wm_core::{
@@ -55,6 +58,7 @@ fn update(
         model: &state.model,
         banner: None,
         overview,
+        has_ghosts: !state.render.anim.ghosts.is_empty(),
         bounds: state.bounds(),
         background: state.desktop_pixel(),
     };

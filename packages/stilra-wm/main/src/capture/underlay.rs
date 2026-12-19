@@ -85,6 +85,7 @@ impl State {
                 .anim
                 .overview
                 .coverage(&self.outputs, self.session_lock.locked()),
+            has_ghosts: !self.render.anim.ghosts.is_empty(),
             bounds: self.bounds(),
             background: self.desktop_pixel(),
         };
@@ -93,6 +94,14 @@ impl State {
             for stream in &mut self.capture.streams {
                 if stream.window.is_none()
                     && let Some(copy) = &mut stream.copying
+                {
+                    copy.masked = true;
+                }
+            }
+
+            for session in &mut self.capture.sessions {
+                if session.window.is_none()
+                    && let Some(copy) = &mut session.copying
                 {
                     copy.masked = true;
                 }

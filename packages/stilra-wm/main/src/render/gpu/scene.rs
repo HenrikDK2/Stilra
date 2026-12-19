@@ -131,6 +131,13 @@ fn paint_rects(
         );
     }
 
+    let empty_backdrops = Backdrops::new();
+    let occlusion_backdrops = if exclude.is_some() {
+        &empty_backdrops
+    } else {
+        backdrops
+    };
+    let draw_backdrops = exclude.is_none().then_some(backdrops);
     let mut visibility = super::occlusion::Visible::default();
     let (mut painted, mut dirty_px) = (0u64, 0u64);
 
@@ -140,7 +147,7 @@ fn paint_rects(
         }
 
         dirty_px += pixels(damage);
-        visibility.compute(state, &stack, damage, backdrops);
+        visibility.compute(state, &stack, damage, occlusion_backdrops);
         if report {
             record_cover(state, damage, &visibility.open);
         }
@@ -185,7 +192,7 @@ fn paint_rects(
 
                 for &piece in pieces {
                     painted += surface.rect.map_or(0, |tile| pixels(tile.clip(piece)));
-                    draw(state, frame, surface, piece, backdrops, true)?;
+                    draw(state, frame, surface, piece, draw_backdrops, true)?;
                 }
             }
 
@@ -197,32 +204,7 @@ fn paint_rects(
             }
         }
 
-        for (rect, color) in state.render.anim.session_shades(damage) {
-            if visible(rect) {
-                frame.fill(area(rect), premultiplied(color.to_u32().to_be_bytes()))?;
-            }
-        }
-
-        if exclude.is_none() {
-            super::banner::draw(state, frame, damage)?;
-        }
-
-        if let Some(flash) = state
-            .bell_flash_rect()
-            .map(|rect| rect.clip(damage))
-            .filter(|rect| visible(*rect))
-        {
-            frame.fill(
-                area(flash),
-                premultiplied(state.theme.bell_flash.to_u32().to_be_bytes()),
-            )?;
-        }
-
-        if state.veil_active() && !super::display::veil_after_capture(state) {
-            for (shade, alpha) in state.veil_areas(damage) {
-                frame.fill(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
-            }
-        }
+        draw::paint_overlays(state, frame, damage, exclude.is_none())?;
     }
 
     if report {
@@ -282,7 +264,7 @@ pub(super) fn paint_below(
         .take_while(|surface| surface.id != target.id);
 
     for surface in lower {
-        draw(state, frame, surface, source, backdrops, false)?;
+        draw(state, frame, surface, source, Some(backdrops), false)?;
     }
 
     Ok(())

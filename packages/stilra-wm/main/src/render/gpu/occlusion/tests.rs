@@ -157,7 +157,8 @@ fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
                     )
                     .unwrap();
                 for surface in &state.surfaces {
-                    scene::draw(&state, &mut frame, surface, damage, &backdrops, true).unwrap();
+                    scene::draw(&state, &mut frame, surface, damage, Some(&backdrops), true)
+                        .unwrap();
                 }
             }
             drop(frame.submit().unwrap());

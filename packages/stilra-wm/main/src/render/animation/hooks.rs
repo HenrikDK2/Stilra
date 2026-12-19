@@ -294,10 +294,17 @@ impl State {
             self.dirty.window(surface, visual.tile, visual.visible());
         }
 
+        let excluded = self.capture.exclude.hides(id)
+            || self
+                .capture
+                .exclude
+                .mode(&self.surfaces[index], &self.surfaces)
+                .is_some();
+        let surface = &self.surfaces[index];
         let eligible = window(surface)
             && surface.held.is_none()
             && !self.model.fullscreen(id)
-            && !self.capture.exclude.hides(id)
+            && !excluded
             && self.drag.as_ref().is_none_or(|drag| drag.id != id);
 
         let mut decision = stilra_trace::profile::span!(

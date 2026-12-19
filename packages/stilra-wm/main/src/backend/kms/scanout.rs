@@ -65,6 +65,7 @@ pub(crate) struct Scanout {
     fences: Vec<OwnedFd>,
     traced: Vec<Assignment>,
     fake: Option<FakeDevice>,
+    is_fake: bool,
     /// GPU scanout targets and this frame's image; see `composed.rs`.
     pub(crate) gpu: composed::Composed,
 }
@@ -89,6 +90,7 @@ impl Scanout {
             fences: Vec::new(),
             traced: Vec::new(),
             fake: None,
+            is_fake: false,
             gpu: composed::Composed::new(model),
         })
     }
@@ -100,6 +102,7 @@ impl Scanout {
 
         let mut scanout = Self::new(planes, 7, model);
         scanout.fake = Some(device);
+        scanout.is_fake = true;
 
         scanout
     }
@@ -122,7 +125,7 @@ impl Scanout {
     /// The backend committed `request`: its framebuffers are queued for display.
     pub(crate) fn committed(&mut self) {
         self.imports.queue(&self.request);
-        if self.fake.is_none() {
+        if !self.is_fake {
             self.request.clear();
         }
         self.fences.clear();

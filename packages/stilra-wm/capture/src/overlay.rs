@@ -140,7 +140,7 @@ impl Overlay<'_> {
 }
 
 pub fn mean(frame: &[u8], stride: usize, block: Rect) -> [u8; 4] {
-    let mut sums = [0_u32; 3];
+    let mut sums = [0_u64; 3];
 
     for y in block.y..block.y + block.h {
         let start = y as usize * stride + block.x as usize * 4;
@@ -148,12 +148,12 @@ pub fn mean(frame: &[u8], stride: usize, block: Rect) -> [u8; 4] {
 
         for pixel in row.as_chunks::<4>().0 {
             for channel in 0..3 {
-                sums[channel] += u32::from(pixel[channel]);
+                sums[channel] += u64::from(pixel[channel]);
             }
         }
     }
 
-    let count = (block.w * block.h).max(1) as u32;
+    let count = (i64::from(block.w) * i64::from(block.h)).max(1) as u64;
 
     [
         (sums[0] / count) as u8,
@@ -183,4 +183,19 @@ fn fill(target: &Target, part: Rect, row: &[u8; MASK_RUN * 4]) -> io::Result<()>
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mean;
+    use wm_core::layout::Rect;
+
+    #[test]
+    fn mean_widens_accumulators_past_u32_overflow() {
+        // 4100 * 4120 = 16_892_000 pixels; 255 * 16_892_000 = 4_307_460_000 > u32::MAX.
+        // stride = 0 reuses one 4100-pixel white row across 4120 rows in 16 KiB of RAM.
+        let row = [0xFFu8; 4100 * 4];
+        let got = mean(&row, 0, Rect::new(0, 0, 4100, 4120));
+        assert_eq!(got, [0xFF, 0xFF, 0xFF, 0xFF]);
+    }
 }

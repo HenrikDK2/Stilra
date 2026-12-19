@@ -97,6 +97,7 @@ pub(crate) struct Scene<'a> {
     pub(crate) model: &'a wm_core::focus::Desktop,
     pub(crate) banner: Option<Rect>,
     pub(crate) overview: Option<Rect>,
+    pub(crate) has_ghosts: bool,
     pub(crate) bounds: Rect,
     pub(crate) background: [u8; 4],
 }
@@ -156,7 +157,9 @@ impl Exclusions {
             let banner_on_overview = scene
                 .banner
                 .is_some_and(|banner| !banner.clip(overview).is_empty());
-            self.next.overview_redacted = self.any_excluded(scene.surfaces) || banner_on_overview;
+            let ghosts_with_rules = !self.rules.is_empty() && scene.has_ghosts;
+            self.next.overview_redacted =
+                self.any_excluded(scene.surfaces) || banner_on_overview || ghosts_with_rules;
         }
 
         // Without rules only the banner can be hidden: skip walking the surfaces.

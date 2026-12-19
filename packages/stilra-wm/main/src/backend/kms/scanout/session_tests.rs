@@ -110,3 +110,23 @@ fn modeset_skips_scanout_apply_even_with_staged_request() {
     .unwrap();
     assert_eq!(applied.len(), 2, "normal flips still apply scanout.request");
 }
+
+#[stilra_unit::test]
+fn scan_out_fake_preserves_cursor_plane_for_move_fake_cursor_plane() {
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    let model: PlaneModel = "default".parse().unwrap();
+    let device: FakeDevice = "default".parse().unwrap();
+    state.scanout = Some(Scanout::fake(device, &model));
+
+    state.scan_out_fake();
+
+    assert!(
+        state.fake_cursor_attached(),
+        "scan_out_fake() must preserve cursor plane assignments across committed() while fake is taken"
+    );
+    assert!(
+        state.move_fake_cursor_plane(Rect::new(10, 20, 64, 64)),
+        "move_fake_cursor_plane() must update the retained cursor plane assignment"
+    );
+}

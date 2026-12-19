@@ -8,12 +8,48 @@ use std::io::{Error, Result};
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
 
+pub(super) fn paint_overlays(
+    state: &State,
+    frame: &mut Paint<'_>,
+    damage: Rect,
+    show_banner: bool,
+) -> Result<()> {
+    for (rect, color) in state.render.anim.session_shades(damage) {
+        if visible(rect) {
+            frame.fill(area(rect), premultiplied(color.to_u32().to_be_bytes()))?;
+        }
+    }
+
+    if show_banner {
+        super::super::banner::draw(state, frame, damage)?;
+    }
+
+    if let Some(flash) = state
+        .bell_flash_rect()
+        .map(|rect| rect.clip(damage))
+        .filter(|rect| visible(*rect))
+    {
+        frame.fill(
+            area(flash),
+            premultiplied(state.theme.bell_flash.to_u32().to_be_bytes()),
+        )?;
+    }
+
+    if state.veil_active() && !super::super::display::veil_after_capture(state) {
+        for (shade, alpha) in state.veil_areas(damage) {
+            frame.fill(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
+        }
+    }
+
+    Ok(())
+}
+
 pub(in super::super) fn draw(
     state: &State,
     frame: &mut Paint<'_>,
     surface: &Surface,
     damage: Rect,
-    backdrops: &Backdrops,
+    backdrops: Option<&Backdrops>,
     focus: bool,
 ) -> Result<()> {
     // Animated windows draw at their animated rectangle and opacity.
@@ -63,8 +99,12 @@ pub(in super::super) fn draw(
         place.opacity
     };
 
-    let fused = effects::filtered(state.render.effects_enabled, surface)
-        && backdrop(frame, surface, &place, clip, backdrops, opacity)?;
+    let fused = match backdrops {
+        Some(backdrops) if effects::filtered(state.render.effects_enabled, surface) => {
+            backdrop(frame, surface, &place, clip, backdrops, opacity)?
+        }
+        _ => false,
+    };
 
     if let Some(color) = solid_color(state, surface) {
         solid(frame, &place, clip, color, opacity)?;
