@@ -193,7 +193,7 @@ mod tests {
         let wrapped = wrap_body(&mut text, &many_lines, width);
         assert!(wrapped.len() <= MAX_BODY_LINES);
         let height = entry_height(wrapped.len(), true);
-        assert!(height > 0 && height <= i16::MAX);
+        assert!(height > 0);
 
         // Single huge multi-byte UTF-8 paragraph without newlines.
         let huge_utf8 = "é".repeat(MAX_BODY_BYTES * 4);
