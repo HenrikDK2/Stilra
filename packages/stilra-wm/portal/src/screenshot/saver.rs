@@ -77,17 +77,24 @@ impl Saver {
     }
 
     fn try_acquire_job(&self) -> io::Result<JobGuard> {
-        self.active_jobs
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-                (count < MAX_ACTIVE_JOBS).then_some(count + 1)
-            })
-            .map(|_| JobGuard(Arc::clone(&self.active_jobs)))
-            .map_err(|_| {
-                io::Error::new(
+        let mut current = self.active_jobs.load(Ordering::Acquire);
+        loop {
+            if current >= MAX_ACTIVE_JOBS {
+                return Err(io::Error::new(
                     io::ErrorKind::WouldBlock,
                     "too many concurrent screenshot encodes",
-                )
-            })
+                ));
+            }
+            match self.active_jobs.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Ok(JobGuard(Arc::clone(&self.active_jobs))),
+                Err(next) => current = next,
+            }
+        }
     }
 
     /// Starts encoding `image` into the screenshots folder; with `copy`, the PNG then also

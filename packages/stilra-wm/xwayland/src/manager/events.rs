@@ -134,32 +134,27 @@ impl Manager {
                 atom,
                 time,
                 deleted: false,
-            } if window == self.owner && atom == a.check => {
-                self.note_focus_clock(time);
-            }
+            } if window == self.owner && atom == a.check => self.note_focus_clock(time),
             Event::Property {
                 window,
                 atom,
                 time,
                 deleted: false,
             } if window == self.settings.owner && atom == a.xsettings => {
-                self.claim_settings(time)?;
+                self.claim_settings(time)?
             }
             Event::SelectionClear {
                 owner, selection, ..
             } if owner == self.settings.owner && selection == a.xsettings_selection => {
                 self.close_settings()?;
             }
-
             Event::Property { window, atom, .. }
                 if self.windows.contains_key(&window)
                     && a.window_properties().contains(&atom)
                     && self.can_track_reply() =>
             {
-                self.replies.insert(
-                    a.read(&mut self.conn, window, atom)?,
-                    Reply::Property(window, atom),
-                );
+                let seq = a.read(&mut self.conn, window, atom)?;
+                self.replies.insert(seq, Reply::Property(window, atom));
             }
 
             Event::ConfigureRequest { .. } => self.configure_request(event, host)?,

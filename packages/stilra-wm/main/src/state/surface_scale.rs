@@ -22,7 +22,7 @@ impl Surface {
     }
 
     /// Root surfaces place themselves; subsurfaces and popups follow their parent.
-    fn is_child(&self) -> bool {
+    pub(crate) fn is_child(&self) -> bool {
         self.sub.is_some() || self.popup.is_some()
     }
 }

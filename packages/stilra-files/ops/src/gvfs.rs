@@ -180,7 +180,7 @@ fn perform_with(gio: &Path, action: &GvfsAction) -> io::Result<String> {
         stilra_sys_proc::process_output::read_until(cmd, deadline, |out| {
             use std::io::Read;
             let mut bytes = Vec::new();
-            let _ = out.by_ref().take(64 * 1024).read_to_end(&mut bytes);
+            let _ = io::Read::take(&mut *out, 64 * 1024).read_to_end(&mut bytes);
             let _ = io::copy(out, &mut io::sink());
             Ok(bytes)
         })?;
