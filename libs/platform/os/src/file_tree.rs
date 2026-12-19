@@ -122,10 +122,20 @@ impl Drop for Stage {
 }
 
 fn remove_stage(path: &Path) -> io::Result<()> {
-    if remove::remove(path).is_ok() {
-        return Ok(());
+    match remove::remove(path) {
+        Ok(()) => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
+        Err(error) => {
+            return Err(io::Error::other(format!(
+                "Could not clean up {}: {error}",
+                path.display()
+            )));
+        }
     }
 
+    remove::refuse_mounts(path).map_err(|error| {
+        io::Error::other(format!("Could not clean up {}: {error}", path.display()))
+    })?;
     make_directories_writable(path);
 
     remove::remove(path).map_err(|error| {
@@ -134,10 +144,26 @@ fn remove_stage(path: &Path) -> io::Result<()> {
 }
 
 fn make_directories_writable(path: &Path) {
+    let Ok(metadata) = path.symlink_metadata() else {
+        return;
+    };
+
+    if !metadata.is_dir() {
+        return;
+    }
+
+    make_directories_writable_on_device(path, metadata.dev());
+}
+
+fn make_directories_writable_on_device(path: &Path, root_dev: u64) {
     let dir = match stilra_sys::fs::open_directory(path) {
         Ok(dir) => dir,
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            if !path.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+            let Ok(meta) = path.symlink_metadata() else {
+                return;
+            };
+
+            if !meta.is_dir() || remove::crosses_device(root_dev, meta.dev()) {
                 return;
             }
 
@@ -150,11 +176,19 @@ fn make_directories_writable(path: &Path) {
         Err(_) => return,
     };
 
+    let Ok(meta) = dir.metadata() else {
+        return;
+    };
+
+    if remove::crosses_device(root_dev, meta.dev()) {
+        return;
+    }
+
     let _ = dir.set_permissions(fs::Permissions::from_mode(0o700));
 
     if let Ok(entries) = fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd())) {
         for entry in entries.flatten() {
-            make_directories_writable(&entry.path());
+            make_directories_writable_on_device(&entry.path(), root_dev);
         }
     }
 }

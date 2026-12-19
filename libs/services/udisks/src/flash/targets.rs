@@ -84,9 +84,18 @@ fn swap_devices_from(
     raw: &[u8],
     mut resolve: impl FnMut(&Path, bool) -> io::Result<[u32; 2]>,
 ) -> io::Result<Vec<[u32; 2]>> {
+    let mut lines = raw.split(|&b| b == b'\n');
+    let Some(header) = lines.next() else {
+        return Err(io::Error::other("Empty /proc/swaps"));
+    };
+
+    if !header.starts_with(b"Filename") {
+        return Err(io::Error::other("Malformed /proc/swaps header"));
+    }
+
     let mut devices = Vec::new();
 
-    for line in raw.split(|&b| b == b'\n').skip(1) {
+    for line in lines {
         let mut fields = line
             .split(|&b| b == b' ' || b == b'\t')
             .filter(|f| !f.is_empty());
@@ -104,32 +113,53 @@ fn swap_devices_from(
     Ok(devices)
 }
 
-pub(super) fn targets(objects: &Objects, generation: u64) -> io::Result<Vec<Target>> {
-    let mounts = fs::read("/proc/self/mountinfo")?;
+/// Returns `Ok(None)` when a protected mount or active swap resides on a
+/// multi-device filesystem (`zfs`/`bcachefs`) whose members cannot be enumerated,
+/// signalling the caller to fail closed with an empty target list.
+fn collect_protected_devices(
+    mounts_raw: &[u8],
+    swaps_raw: &[u8],
+    resolve_swap: impl FnMut(&Path, bool) -> io::Result<[u32; 2]>,
+) -> io::Result<Option<(BTreeSet<[u32; 2]>, bool)>> {
+    let parsed_mounts: Vec<_> = stilra_os::mountinfo::parse(mounts_raw).collect();
     let mut system = BTreeSet::new();
     let mut btrfs = false;
 
-    for mount in stilra_os::mountinfo::parse(&mounts).filter(|mount| protected(&mount.point)) {
+    for mount in parsed_mounts.iter().filter(|mount| protected(&mount.point)) {
         if matches!(mount.filesystem.as_str(), "zfs" | "bcachefs") {
-            return Ok(Vec::new());
+            return Ok(None);
         }
 
         system.insert(mount.device);
         btrfs |= mount.filesystem == "btrfs";
     }
 
-    let swaps = fs::read("/proc/swaps")?;
-    for device in swap_devices_from(&swaps, |path, is_partition| {
-        let meta = fs::metadata(path)?;
-        let raw = if is_partition {
-            meta.rdev()
-        } else {
-            meta.dev()
-        };
-        Ok(device_number(raw))
-    })? {
+    for device in swap_devices_from(swaps_raw, resolve_swap)? {
         system.insert(device);
+
+        for mount in parsed_mounts.iter().filter(|mount| mount.device == device) {
+            if matches!(mount.filesystem.as_str(), "zfs" | "bcachefs") {
+                return Ok(None);
+            }
+
+            btrfs |= mount.filesystem == "btrfs";
+        }
     }
+
+    Ok(Some((system, btrfs)))
+}
+
+pub(super) fn targets(objects: &Objects, generation: u64) -> io::Result<Vec<Target>> {
+    let mounts = fs::read("/proc/self/mountinfo")?;
+    let swaps = fs::read("/proc/swaps")?;
+    let Some((mut system, btrfs)) = collect_protected_devices(&mounts, &swaps, |path, is_part| {
+        let meta = fs::metadata(path)?;
+        let raw = if is_part { meta.rdev() } else { meta.dev() };
+        Ok(device_number(raw))
+    })?
+    else {
+        return Ok(Vec::new());
+    };
 
     if btrfs {
         // Mountinfo can report an anonymous dev_t for a multi-device filesystem.
@@ -370,5 +400,37 @@ mod tests {
         // Malformed /proc/swaps line must fail closed.
         let malformed = b"Filename Type Size Used Priority\n/dev/sda2\n";
         assert!(swap_devices_from(malformed, |_, _| Ok([8, 2])).is_err());
+
+        // Empty or headerless /proc/swaps must fail closed.
+        assert!(swap_devices_from(b"", |_, _| Ok([8, 2])).is_err());
+        assert!(swap_devices_from(b"/dev/sda2 partition 1024 0 -2\n", |_, _| Ok([8, 2])).is_err());
+    }
+
+    #[test]
+    fn swapfile_on_non_protected_btrfs_zfs_or_bcachefs_mount_is_protected() {
+        let swaps = b"Filename Type Size Used Priority\n/mnt/usb/swapfile file 2097148 0 -2\n";
+
+        // Swapfile on a removable Btrfs mount (anonymous dev 0:42) must trigger Btrfs scanning.
+        let btrfs_mounts = b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+                             42 21 0:42 / /mnt/usb rw - btrfs /dev/sdb1 rw\n";
+        let (system, btrfs) = collect_protected_devices(btrfs_mounts, swaps, |_, _| Ok([0, 42]))
+            .unwrap()
+            .expect("btrfs returns device set with btrfs=true");
+        assert!(btrfs, "btrfs swapfile on /mnt/usb must set btrfs = true");
+        assert!(system.contains(&[0, 42]));
+
+        // Swapfile on a removable ZFS or bcachefs mount must fail closed (Ok(None)).
+        for fs_type in ["zfs", "bcachefs"] {
+            let mounts = format!(
+                "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+                 42 21 0:42 / /mnt/usb rw - {fs_type} pool/usb rw\n"
+            );
+            let result =
+                collect_protected_devices(mounts.as_bytes(), swaps, |_, _| Ok([0, 42])).unwrap();
+            assert!(
+                result.is_none(),
+                "{fs_type} swapfile on /mnt/usb must fail closed"
+            );
+        }
     }
 }

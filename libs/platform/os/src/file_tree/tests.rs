@@ -259,3 +259,21 @@ fn stage_cleanup_removes_unreadable_nested_directory() {
     stage.cleanup().unwrap();
     assert!(!entry_exists(&stage_path).unwrap());
 }
+
+#[test]
+fn make_directories_writable_never_crosses_device_boundary() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".chmod-dev-").unwrap();
+    let mounted = area.path().join("mounted");
+    fs::create_dir(&mounted).unwrap();
+    fs::set_permissions(&mounted, fs::Permissions::from_mode(0o500)).unwrap();
+    let other_dev = mounted.symlink_metadata().unwrap().dev().wrapping_add(1);
+
+    make_directories_writable_on_device(&mounted, other_dev);
+
+    let mode = mounted.symlink_metadata().unwrap().mode() & 0o777;
+    fs::set_permissions(&mounted, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        mode, 0o500,
+        "directory on a different device must never be chmodded"
+    );
+}
