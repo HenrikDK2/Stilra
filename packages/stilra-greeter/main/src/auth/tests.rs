@@ -185,7 +185,7 @@ fn start_acceptance_keeps_the_private_signal_out_of_greetd() {
         Some(client),
     );
     let request = peer.exchange("start_session", &PeerReply::Success).unwrap();
-    assert_eq!(request.cmd, ["'stilra-session'"]);
+    assert_eq!(request.cmd, ["stilra-session"]);
     assert_eq!(
         request.env,
         ["XDG_SESSION_TYPE=wayland", "XDG_CURRENT_DESKTOP=wm"]

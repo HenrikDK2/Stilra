@@ -139,7 +139,7 @@ fn x11_may_activate(state: &State, id: u32) -> bool {
         && (current.id == id || (target.x.owner != 0 && current.x.owner == target.x.owner))
 }
 
-#[cfg(feature = "testing")]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use std::{os::unix::net::UnixStream, sync::Arc};

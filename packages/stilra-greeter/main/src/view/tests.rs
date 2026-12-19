@@ -139,5 +139,5 @@ fn animation_deadline_defers_to_compositor_when_frame_callback_is_in_flight() {
         animation_deadline(1_000, true, false),
         1_000 + PACED_FALLBACK_NS
     );
-    assert!(PACED_FALLBACK_NS > 16_666_667);
+    const { assert!(PACED_FALLBACK_NS > 16_666_667) };
 }

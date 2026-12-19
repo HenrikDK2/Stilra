@@ -190,6 +190,12 @@ fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
         "test sentinel must differ from desktop mask color"
     );
 
+    case.state.cursor.show_client(crate::cursor_theme::Image {
+        width: 4,
+        height: 4,
+        hotspot: (0, 0),
+        pixels: [0x0000_0000, 0x8000_0000, 0xff00_0000, 0xffff_ffff].repeat(4),
+    });
     case.state.capture.sessions[0].content = Content::Output { cursor: true };
     case.state.hover.position = (16.0, 16.0);
     let covered = wm_capture::overlay::Covered {
@@ -204,6 +210,14 @@ fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
     assert!(
         !pixels.contains(&SHOWN),
         "cursor blending over an excluded rect leaked cleartext source pixels"
+    );
+    let mut expected_blend = u32::from_le_bytes(mask);
+    crate::backend::sprite::blend_pixel(&mut expected_blend, 0x8000_0000);
+    let blend_at = (16 * case.state.w as usize + 17) * 4;
+    assert_eq!(
+        &pixels[blend_at..blend_at + 4],
+        &expected_blend.to_le_bytes(),
+        "semi-transparent cursor pixel must blend over the mask color, not cleartext source"
     );
     assert!(
         pixels.as_chunks::<4>().0.iter().any(|&px| px != mask),
