@@ -225,7 +225,7 @@ impl App {
             self.screens
                 .paint_rows(motion.moving, |id, screen, size, scale, memory, rows| {
                     view.focused = output == Some(id);
-                    let mut draw = || {
+                    let draw = || {
                         screen.draw_rows(
                             (sign_in::Surface { size, scale }, rows),
                             memory,
