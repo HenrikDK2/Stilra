@@ -99,11 +99,22 @@ let
       ${lib.escapeShellArgs wsdd.extraOptions}
   '';
   wsddFollow = pkgs.writeShellScript "stilra-wsdd-follow" ''
-    if [ -s ${wsddInterfaces} ] && ${pkgs.systemd}/bin/systemctl is-active --quiet stilra-share-guard.service; then
-      exec ${pkgs.systemd}/bin/systemctl restart --no-block samba-wsdd.service
-    else
-      exec ${pkgs.systemd}/bin/systemctl stop --no-block samba-wsdd.service
-    fi
+    read_interfaces() {
+      if [ -r ${wsddInterfaces} ]; then
+        ${pkgs.coreutils}/bin/cat ${wsddInterfaces}
+      fi
+    }
+    prev=$(read_interfaces)
+    for _ in 1 2 3 4 5; do
+      if [ -n "$prev" ] && ${pkgs.systemd}/bin/systemctl is-active --quiet stilra-share-guard.service; then
+        ${pkgs.systemd}/bin/systemctl restart --no-block samba-wsdd.service || exit $?
+      else
+        ${pkgs.systemd}/bin/systemctl stop --no-block samba-wsdd.service || exit $?
+      fi
+      curr=$(read_interfaces)
+      [ "$curr" = "$prev" ] && exit 0
+      prev=$curr
+    done
   '';
   # Shared hardening. Samba keeps root to switch to each owner (force user).
   sandbox = {

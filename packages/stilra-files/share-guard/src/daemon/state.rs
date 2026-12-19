@@ -220,7 +220,7 @@ impl Guard {
         // Windows discovery follows the same interfaces; rewritten only when
         // they change, since a change restarts it.
         let lines = self.allowed.interface_lines();
-        if std::fs::read_to_string(WSDD).ok().as_deref() != Some(lines.as_str()) {
+        if std::fs::read_to_string(WSDD).ok().as_deref().unwrap_or("") != lines.as_str() {
             AtomicWrite::new(WSDD).mode(0o644).write(lines.as_bytes())?;
         }
         let reach = observe::reach(&active, self.joined.as_deref(), &self.allowed);
