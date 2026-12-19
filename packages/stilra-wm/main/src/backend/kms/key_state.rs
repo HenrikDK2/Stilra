@@ -20,6 +20,7 @@ pub(super) enum Record {
 const MODIFIER_CODES: [usize; 8] = [29, 97, 56, 100, 42, 54, 125, 126];
 
 impl KeyState {
+    #[cfg(feature = "unit-tests")]
     pub fn new(keys: &[u8; KEY_COUNT / 8], held: &mut Held) -> Self {
         Self::from_device(keys, held).0
     }

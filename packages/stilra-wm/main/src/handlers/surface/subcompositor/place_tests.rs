@@ -59,7 +59,7 @@ impl PlaceRig {
         connection.flush().unwrap();
         display.dispatch_clients(&mut state).unwrap();
         display.flush_clients().unwrap();
-        queue.dispatch_pending(&mut client).unwrap();
+        queue.blocking_dispatch(&mut client).unwrap();
         Self {
             display,
             state,

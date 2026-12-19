@@ -285,6 +285,7 @@ mod cache_tests;
 fn occlusion_key_tracks_force_opaque_and_outline_alpha() {
     let mut scene = crate::testing::scene::Scene::new(1);
     let idx = scene.surface(0, 4);
+    scene.state.surfaces[idx].handle_style = false;
     scene.state.dirty.clear();
 
     let base = scene.state.occlusion_key().unwrap();
