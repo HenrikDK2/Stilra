@@ -258,6 +258,21 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
     }
+
+    #[test]
+    fn map_rejects_excess_total_bytes() {
+        let mut blocks = MemoryBlocks::default();
+        let count = MAX_TOTAL_BYTES / MAX_BLOCK_BYTES;
+        for id in 0..count as u32 {
+            blocks
+                .map(id, data_type::MEM_FD, 0, temp_fd(MAX_BLOCK_BYTES as u64))
+                .unwrap();
+        }
+        let err = blocks
+            .map(count as u32, data_type::MEM_FD, 0, temp_fd(4096))
+            .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
 }
 
 impl Memory for MemoryBlocks {

@@ -10,6 +10,10 @@ use std::io;
 
 pub const MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 pub const PROPS: &str = "org.freedesktop.DBus.Properties";
+const MAX_QUEUED_SIGNALS: usize = 4096;
+
+#[cfg(test)]
+mod tests;
 
 /// One path touched by a snapshot or signal.
 ///
@@ -260,8 +264,6 @@ impl ObjectMirror {
             }
 
             Kind::Signal if from_owner && self.accepts_signal(message) => {
-                const MAX_QUEUED_SIGNALS: usize = 4096;
-
                 let signal = ObjectSignal::take(message);
 
                 if self.snapshot.is_some() {

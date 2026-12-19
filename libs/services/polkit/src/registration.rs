@@ -71,17 +71,22 @@ impl Registration {
             Ok(Some(registration)) => {
                 if let Some(old_login) = previous_login
                     && old_login != registration.login
+                    && let Err(error) = bus.remove_match(&session_removed_rule(old_login))
                 {
-                    let _ = bus.remove_match(&session_removed_rule(old_login));
+                    eprintln!(
+                        "stilra-polkit: failed to remove stale SessionRemoved match: {error}"
+                    );
                 }
                 Ok(Some(registration))
             }
             other => {
-                if let Some(rule) = added_session {
-                    let _ = bus.remove_match(&rule);
+                if let Some(rule) = added_session
+                    && let Err(error) = bus.remove_match(&rule)
+                {
+                    eprintln!("stilra-polkit: failed to remove SessionRemoved match: {error}");
                 }
-                if added_owner {
-                    let _ = bus.remove_match(&owner_rule);
+                if added_owner && let Err(error) = bus.remove_match(&owner_rule) {
+                    eprintln!("stilra-polkit: failed to remove NameOwnerChanged match: {error}");
                 }
                 other
             }
