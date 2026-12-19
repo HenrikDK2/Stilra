@@ -40,12 +40,12 @@ impl Release {
         self.next_shm.push(buffer);
     }
 
-    pub(crate) fn retire(&mut self, b: Option<wl_buffer::WlBuffer>) {
-        if let Some(b) = b
-            && (b.is_alive() || self.syncobj.has_buffer(&b))
-            && !self.next.contains(&b)
+    pub(crate) fn retire(&mut self, buffer: Option<wl_buffer::WlBuffer>) {
+        if let Some(buffer) = buffer
+            && (buffer.is_alive() || self.syncobj.has_buffer(&buffer))
+            && !self.next.contains(&buffer)
         {
-            self.next.push(b)
+            self.next.push(buffer)
         }
     }
 

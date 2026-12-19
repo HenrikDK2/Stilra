@@ -88,14 +88,14 @@ impl Session<'_> {
 
     pub fn draw(
         &mut self,
-        s: &mut State,
+        state: &mut State,
         input: Option<&mut wayland_server::Display<State>>,
     ) -> Result<()> {
-        let Some((enabled, changed)) = self.frame_gate(s)? else {
+        let Some((enabled, changed)) = self.frame_gate(state)? else {
             return Ok(());
         };
         self.clips.begin();
-        let (gpu, vulkan, software) = self.compose_frame(s, input, enabled)?;
+        let (gpu, vulkan, software) = self.compose_frame(state, input, enabled)?;
 
         let b = &mut self.buffers[self.next];
 
@@ -110,9 +110,9 @@ impl Session<'_> {
             &mut self.flip
         };
         req.set(self.plan.plane, &self.fb, b.fb_id().into())?;
-        super::scanout::apply(self.scanout_device.as_ref(), s, self.modeset, req)?;
+        super::scanout::apply(self.scanout_device.as_ref(), state, self.modeset, req)?;
         // opt-switch: owner=lead since=2026-12-17
-        let primary = (self.plan.plane, s.bounds());
+        let primary = (self.plan.plane, state.bounds());
         self.clips
             .attach(&self.plan.card, primary, req, self.modeset)?;
 
@@ -123,25 +123,25 @@ impl Session<'_> {
         if let Some(p) = &mut self.cursor_plane {
             p.place(
                 req,
-                Target::of(self.cursor, self.plan.crtc, software, s),
-                &s.cursor,
+                Target::of(self.cursor, self.plan.crtc, software, state),
+                &state.cursor,
             )?;
         }
 
-        let seq = s.seq + 1;
+        let seq = state.seq + 1;
         let reused =
-            self.modeset && link_reused(self.watchdog, (&self.plan, &self.blobs), req, s, seq);
+            self.modeset && link_reused(self.watchdog, (&self.plan, &self.blobs), req, state, seq);
 
         if self.modeset && !reused {
             let wake = (&mut self.power, &mut self.uevents);
-            match hdr_test_only(wake, self.poll, &self.plan, s, req) {
+            match hdr_test_only(wake, self.poll, &self.plan, state, req) {
                 HdrProbe::Accepted => {}
-                HdrProbe::Woke => return self.abort_probe_wake(s),
-                HdrProbe::Rejected(reason) => return self.abort_probe_sdr(s, &reason),
+                HdrProbe::Woke => return self.abort_probe_wake(state),
+                HdrProbe::Rejected(reason) => return self.abort_probe_sdr(state, &reason),
             }
         }
 
-        Self::note_cursor_path(s, seq, self.cursor_plane.is_some(), (software, vulkan));
+        Self::note_cursor_path(state, seq, self.cursor_plane.is_some(), (software, vulkan));
         let mut commit = |request: &drm::AtomicRequest, state: &mut State| {
             let parts = (self.watchdog, &mut self.restore_color, &self.plan);
             commit_atomic(parts, state, request, (seq, reused))
@@ -151,12 +151,12 @@ impl Session<'_> {
             if self.flip_mode == super::FlipMode::Async {
                 self.flip_mode = super::FlipMode::Vsync;
             }
-            commit(req, s)
+            commit(req, state)
         } else {
             self.retry_flip.submit(
                 &mut self.flip_mode,
                 seq,
-                s.async_flip && !enabled,
+                state.async_flip && !enabled,
                 |flags, seq| req.commit(flags, seq),
             )
         };
@@ -167,7 +167,7 @@ impl Session<'_> {
             p.committed(committed, self.modeset);
         }
         if let Some(color) = &mut self.crtc_color {
-            color.committed(s, committed);
+            color.committed(state, committed);
         }
         if !committed
             && !self.modeset
@@ -178,13 +178,13 @@ impl Session<'_> {
         }
 
         if self.retry_flip.defers(self.modeset, result.is_err()) {
-            return self.repaint_after_flip(s, &result);
+            return self.repaint_after_flip(state, &result);
         }
 
-        s.seq = seq;
+        state.seq = seq;
         frame_trace::present_mode(
             seq,
-            s,
+            state,
             &self.plan.vrr,
             self.modeset,
             &self.flip_mode,
@@ -192,56 +192,59 @@ impl Session<'_> {
         );
 
         if let Err(e) = result
-            && self.handle_commit_error(s, (seq, reused), initial.as_mut(), e)?
+            && self.handle_commit_error(state, (seq, reused), initial.as_mut(), e)?
         {
             return Ok(());
         }
 
-        self.finish_frame(s, (enabled, changed), gpu)?;
+        self.finish_frame(state, (enabled, changed), gpu)?;
         Ok(())
     }
 
     fn handle_commit_error(
         &mut self,
-        s: &mut State,
+        state: &mut State,
         (seq, reused): (u64, bool),
         initial: Option<&mut drm::AtomicRequest>,
-        e: std::io::Error,
+        error: std::io::Error,
     ) -> Result<bool> {
         let wake = (&mut self.power, &mut self.uevents);
-        if self.modeset && super::power::wake_refused(wake, self.poll, &self.plan, s, &e) {
+        if self.modeset && super::power::wake_refused(wake, self.poll, &self.plan, state, &error) {
             self.arm_wake_retry()?;
             return Ok(true);
         }
         if !self.modeset {
-            return Err(super::flip::rejected(s, e));
+            return Err(super::flip::rejected(state, error));
         }
-        if s.render.output_color.is_some() {
-            self.fall_back_to_sdr(s, &format!("modeset rejected ({e})"))?;
+        if state.render.output_color.is_some() {
+            self.fall_back_to_sdr(state, &format!("modeset rejected ({error})"))?;
             return Ok(true);
         }
-        self.recover_modeset_cursor(s, (seq, reused), initial.unwrap(), e)?;
+        self.recover_modeset_cursor(state, (seq, reused), initial.unwrap(), error)?;
         Ok(false)
     }
 
     fn recover_modeset_cursor(
         &mut self,
-        s: &mut State,
+        state: &mut State,
         (seq, reused): (u64, bool),
         req: &mut drm::AtomicRequest,
-        e: std::io::Error,
+        error: std::io::Error,
     ) -> Result<()> {
         let Some(p) = self.cursor_plane.take() else {
-            return Err(e.into());
+            return Err(error.into());
         };
-        stilra_log::warn!("kms", "cursor plane rejected ({e}); using software cursor");
+        stilra_log::warn!(
+            "kms",
+            "cursor plane rejected ({error}); using software cursor"
+        );
         let paint = (&mut self.buffers, self.next, self.cursor, &self.plan);
-        software_cursor(&p, [req, &mut self.initial], s, paint)?;
+        software_cursor(&p, [req, &mut self.initial], state, paint)?;
         let fb = self.buffers[self.next].fb_id();
         req.set(self.plan.plane, &self.fb, fb.into())?;
         let parts = (self.watchdog, &mut self.restore_color, &self.plan);
-        commit_atomic(parts, s, req, (seq, reused))?;
-        self.buffers[self.next ^ 1].damage.add(s.bounds());
+        commit_atomic(parts, state, req, (seq, reused))?;
+        self.buffers[self.next ^ 1].damage.add(state.bounds());
         Ok(())
     }
 
