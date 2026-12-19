@@ -48,45 +48,40 @@ impl App {
     }
 
     fn paint_ready(&mut self, start: u64) -> Result<Option<usize>, Error> {
-        let header = self.header_paint_state(start);
-        let view_tints = self.view_pointer_tints(start);
-
-        let pointer_sample = self.pathbar_sample(start);
-        let picker_tint = self.picker_pointer_tint(start);
+        let (header, view_tints) = (
+            self.header_paint_state(start),
+            self.view_pointer_tints(start),
+        );
+        let (pointer_sample, picker_tint) =
+            (self.pathbar_sample(start), self.picker_pointer_tint(start));
         let sidebar_tint = self.sidebar_pointer_tint(pointer_sample);
         let (operation_tint, flash_tint) = self.dialog_pointer_tints(start);
         let dates = super::list::Dates::new(self.update_list_date(), &self.zone);
-        let theme = &self.settings.look.theme;
-        let current = self.navigation.history.path();
+        let (theme, current, query) = (
+            &self.settings.look.theme,
+            self.navigation.history.path(),
+            self.filter.query.as_ref(),
+        );
         let (layout, grid) = (self.layout, self.settings.grid);
-        let query = self.filter.query.as_ref();
-
-        let background = Brush::solid_window_color(theme, self.settings.translucent);
-        let drop_highlight = self.drop_highlight();
+        let (drop_highlight, marquee) = (self.drop_highlight(), self.marquee_rect());
         let body_drop = drop_highlight.filter(|area| !layout.path.contains(area.x, area.y));
-        let marquee = self.marquee_rect();
-        let picker_enabled = self.picker_enabled();
-        let cursor = self.list_focus();
+        let (picker_enabled, cursor) = (self.picker_enabled(), self.list_focus());
         let (item_animation, renaming) = self.list.item_state(start, self.renaming());
-        let cut = self.ops.cut_names(current);
+        let (cut, shared) = (
+            self.ops.cut_names(current),
+            self.sidebar.shared_names(current),
+        );
         let settled = self.retained_rows_available()
             && item_animation.is_none()
             && cut.is_none()
             && drop_highlight.or(marquee).is_none();
-        let shared = self.sidebar.shared_names(current);
-        let view = super::viewport::View {
-            shared: &shared,
-            layout,
-            list: &self.list,
-            theme,
-            background,
-            dates,
-            cursor,
-            settled,
-        };
+        let view = build_view(
+            (&self.list, &shared),
+            (layout, theme, self.settings.translucent),
+            (dates, cursor, settled),
+        );
 
-        let view_toggle = &mut self.view_toggle;
-        let window = &mut self.window;
+        let (view_toggle, window) = (&mut self.view_toggle, &mut self.window);
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
         let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
@@ -152,17 +147,10 @@ impl App {
                 }
 
                 paint_list_feedback(brush, body_drop, marquee);
-
-                ops.paint(
-                    brush,
-                    layout,
-                    (list.scroll, &list.entries),
-                    separate_dialog,
-                    &operation_tint,
-                );
+                let ops_list = (list.scroll, &list.entries);
+                ops.paint(brush, layout, ops_list, separate_dialog, &operation_tint);
                 let modals = (ops, flash, self.picker.as_ref(), network);
                 paint_modals(brush, (layout, overlay_layer), modals, tints);
-
                 super::viewer::paint(self.viewer.as_ref(), brush, layout.full);
             },
         )?;
@@ -327,6 +315,23 @@ impl App {
             self.view_size.height,
             now - start
         ));
+    }
+}
+
+fn build_view<'a>(
+    (list, shared): (&'a super::list::List, &'a [std::ffi::OsString]),
+    (layout, theme, translucent): (super::layout::Layout, &'a stilra_app::ui::Theme, bool),
+    (dates, cursor, settled): (super::list::Dates<'a>, Option<usize>, bool),
+) -> super::viewport::View<'a> {
+    super::viewport::View {
+        shared,
+        layout,
+        list,
+        theme,
+        background: Brush::solid_window_color(theme, translucent),
+        dates,
+        cursor,
+        settled,
     }
 }
 

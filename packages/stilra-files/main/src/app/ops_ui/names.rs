@@ -161,9 +161,7 @@ impl App {
             &name,
             entry_kind,
             sort,
-            hidden,
-            filter,
-            folders_only,
+            (hidden, filter, folders_only),
         ) {
             Some((id, row)) => (Some(id), Some(row)),
             None => (None, None),

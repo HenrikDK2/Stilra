@@ -8,9 +8,7 @@ pub(super) fn place_new(
     name: &str,
     kind: files_core::Kind,
     sort: Sort,
-    hidden: bool,
-    filter: &str,
-    folders_only: bool,
+    (hidden, filter, folders_only): (bool, &str, bool),
 ) -> Option<(EntryId, usize)> {
     let id = entries.push(name.as_ref(), kind)?;
     entries.view(sort, hidden, filter);
@@ -73,9 +71,7 @@ mod tests {
             "New folder",
             Kind::Directory,
             Sort::default(),
-            false,
-            "",
-            false,
+            (false, "", false),
         )
         .unwrap();
 
@@ -92,9 +88,7 @@ mod tests {
             "New file",
             Kind::File,
             Sort::default(),
-            false,
-            "",
-            false,
+            (false, "", false),
         )
         .unwrap();
 
@@ -111,9 +105,7 @@ mod tests {
             "New folder",
             Kind::Directory,
             Sort::default(),
-            false,
-            "",
-            false,
+            (false, "", false),
         )
         .unwrap();
         entries.remove(id);
@@ -133,9 +125,7 @@ mod tests {
             "New folder",
             Kind::Directory,
             Sort::default(),
-            false,
-            "zeta",
-            false,
+            (false, "zeta", false),
         );
         assert!(placed.is_none());
         assert_eq!(names(&entries), ["zeta"]);
