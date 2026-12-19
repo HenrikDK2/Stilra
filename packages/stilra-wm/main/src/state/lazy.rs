@@ -198,7 +198,10 @@ impl State {
                 surface.alpha && surface.has_pixel_corners() && !surface.corner_key_supported(),
                 gate::CORNERS,
             ),
-            (self.capture.blocks_lazy(), gate::CAPTURE_BLOCKS),
+            (
+                self.render.gpu.is_none() && self.capture.blocks_lazy(),
+                gate::CAPTURE_BLOCKS,
+            ),
             (!gpu.takes_commits(surface), gate::TEXTURE),
         ];
 

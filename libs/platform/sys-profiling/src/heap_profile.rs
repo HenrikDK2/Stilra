@@ -31,7 +31,10 @@ use std::{
     sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed},
 };
 
-use tables::{FILTER_COUNTS, bucket, forget, locked, store};
+use tables::{
+    bucket, ensure_mapped, filter_add, filter_load, forget, locked_if_mapped, release_if_empty,
+    store,
+};
 
 /// Most call-chain frames kept per sample.
 pub const DEPTH: usize = 24;
@@ -141,10 +144,14 @@ pub fn enable_from_env() {
 /// Start sampling with the given mean interval in bytes. Allocations made earlier are
 /// not tracked, so they never show as live.
 pub fn enable(mean_bytes: usize) {
+    if !ensure_mapped() {
+        return;
+    }
+
     MEAN.store(mean_bytes.clamp(4096, 1 << 30) as u64, Relaxed);
     STARTED_NS.store(stilra_sys::time::monotonic_ns(), Relaxed);
     STOPPED_NS.store(0, Relaxed);
-    ENABLED.store(true, Relaxed);
+    ENABLED.store(true, std::sync::atomic::Ordering::Release);
 }
 
 /// End the recording window: `running_s` then reports the window, not the time until a late
@@ -159,9 +166,11 @@ fn running_seconds(started: u64, stopped: u64, now: u64) -> u64 {
     end.saturating_sub(started) / 1_000_000_000
 }
 
-/// Stop taking new samples. Live samples stay until freed.
+/// Stop taking new samples. Live samples stay until freed; resident table pages are
+/// released immediately when no live samples remain.
 pub fn disable() {
-    ENABLED.store(false, Relaxed);
+    ENABLED.store(false, std::sync::atomic::Ordering::Release);
+    release_if_empty();
 }
 
 /// Whether new allocations are being sampled.
@@ -221,7 +230,7 @@ fn sample(pointer: *mut u8, size: usize) {
     let mean = MEAN.load(Relaxed) as f64;
     let weight = size as f64 / (1.0 - (-(size as f64) / mean).exp());
     let at_ns = stilra_sys::time::monotonic_ns();
-    let stored = locked(|tables| {
+    let stored = locked_if_mapped(|tables| {
         store(
             tables,
             pointer.addr(),
@@ -229,10 +238,11 @@ fn sample(pointer: *mut u8, size: usize) {
             at_ns,
             &frames[..depth],
         )
-    });
+    })
+    .unwrap_or(false);
 
     if stored {
-        FILTER_COUNTS[bucket(pointer.addr())].fetch_add(1, Relaxed);
+        filter_add(bucket(pointer.addr()), 1);
         LIVE.fetch_add(1, Relaxed);
     } else {
         DROPPED.fetch_add(1, Relaxed);
@@ -243,7 +253,7 @@ fn sample(pointer: *mut u8, size: usize) {
 
 #[inline(always)]
 fn on_free(pointer: *mut u8) {
-    if LIVE.load(Relaxed) == 0 || FILTER_COUNTS[bucket(pointer.addr())].load(Relaxed) == 0 {
+    if LIVE.load(Relaxed) == 0 || filter_load(bucket(pointer.addr())) == 0 {
         return;
     }
 

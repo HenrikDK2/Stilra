@@ -21,10 +21,11 @@ use wayland_server::backend::ClientId;
 /// Icon sizes advertised to clients: the panel draws 32 px icons at scale 1 and 2.
 const PREFERRED_SIZES: [i32; 2] = [32, 64];
 
-/// Largest accepted image side, per-icon copy attempts, and per-client retained+draft budget.
+/// Largest accepted image side, stored icon side, per-icon copy attempts, and per-client budget.
 const MAX_SIDE: i32 = 512;
+const MAX_STORED_SIDE: i32 = 64;
 const MAX_COPY_ATTEMPTS: usize = 8;
-const MAX_CLIENT_ICON_BYTES: usize = 16 * 1024 * 1024;
+const MAX_CLIENT_ICON_BYTES: usize = 1024 * 1024;
 
 /// One square image: premultiplied ARGB8888 rows, `size * size` long.
 pub struct IconImage {
@@ -209,7 +210,7 @@ impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
                     .get_or_insert_with(|| state.toplevel_icons.client_budget(client.id()))
                     .clone();
                 let current = budget.load(Ordering::Relaxed);
-                let fits = usize::try_from(shm.w)
+                let fits = usize::try_from(shm.w.min(MAX_STORED_SIDE))
                     .ok()
                     .and_then(|side| side.checked_mul(side)?.checked_mul(4))
                     .and_then(|need| current.checked_add(need))
@@ -235,7 +236,7 @@ impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
     }
 }
 
-/// Copy a square shm buffer's pixels.
+/// Copy a square shm buffer's pixels, downscaling accepted variants larger than `MAX_STORED_SIDE`.
 fn read_image(shm: &Buffer, scale: i32, attempts: &mut usize) -> Option<IconImage> {
     let _tag = stilra_sys_profiling::heap_profile::Tag::new(
         stilra_sys_profiling::heap_profile::Subsystem::Icons,
@@ -267,19 +268,49 @@ fn read_image(shm: &Buffer, scale: i32, attempts: &mut usize) -> Option<IconImag
     }
 
     let opaque = if shm.alpha { 0 } else { 0xff00_0000 };
-
-    let pixels = bytes
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|pixel| u32::from_le_bytes(*pixel) | opaque)
-        .collect();
+    let stored = size.min(MAX_STORED_SIDE);
+    let pixels = if stored < size {
+        downscale_square(&bytes, size as usize, stored as usize, opaque)
+    } else {
+        bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|pixel| u32::from_le_bytes(*pixel) | opaque)
+            .collect()
+    };
 
     Some(IconImage {
-        size,
+        size: stored,
         scale: scale.max(1),
         pixels,
     })
+}
+
+fn downscale_square(source: &[u8], src_side: usize, dst_side: usize, opaque: u32) -> Vec<u32> {
+    let mut out = Vec::with_capacity(dst_side * dst_side);
+    for dy in 0..dst_side {
+        let y0 = dy * src_side / dst_side;
+        let y1 = ((dy + 1) * src_side / dst_side).max(y0 + 1).min(src_side);
+        for dx in 0..dst_side {
+            let x0 = dx * src_side / dst_side;
+            let x1 = ((dx + 1) * src_side / dst_side).max(x0 + 1).min(src_side);
+            let mut sum = [0u32; 4];
+            let mut count = 0u32;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let off = (y * src_side + x) * 4;
+                    for (acc, &byte) in sum.iter_mut().zip(&source[off..off + 4]) {
+                        *acc += u32::from(byte);
+                    }
+                    count += 1;
+                }
+            }
+            let pixel = sum.map(|channel| (channel / count) as u8);
+            out.push(u32::from_le_bytes(pixel) | opaque);
+        }
+    }
+    out
 }
 
 impl State {
