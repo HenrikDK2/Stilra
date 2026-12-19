@@ -156,3 +156,77 @@ impl Owner {
         }
     }
 }
+
+/// Most data-control devices one client may hold at once.
+pub(in crate::handlers::selection) const MAX_CONTROL_DEVICES_PER_CLIENT: usize = 16;
+/// Hard cap across all clients on tracked data-control devices.
+const MAX_TOTAL_CONTROL_DEVICES: usize = 128;
+
+/// Prunes dead devices and checks per-client and total caps before accepting a new device.
+pub(in crate::handlers::selection) fn accept_control_device(
+    controls: &mut Vec<Box<dyn ControlDevice>>,
+    device_id: &ObjectId,
+) -> bool {
+    controls.retain(|d| d.is_alive());
+    if controls.len() >= MAX_TOTAL_CONTROL_DEVICES {
+        return false;
+    }
+    let client_devices = controls.iter().filter(|d| d.same_client(device_id)).count();
+    client_devices < MAX_CONTROL_DEVICES_PER_CLIENT
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct FakeDevice {
+        alive: Arc<AtomicBool>,
+        same: bool,
+    }
+
+    impl ControlDevice for FakeDevice {
+        fn is_alive(&self) -> bool {
+            self.alive.load(Ordering::Relaxed)
+        }
+        fn same_client(&self, _: &ObjectId) -> bool {
+            self.same
+        }
+        fn announce(&self, _: Option<&Owner>, _: u64) {}
+        fn announce_primary(&self, _: Option<&Owner>, _: u64) {}
+    }
+
+    #[stilra_unit::test]
+    fn control_device_cap_rejects_excess_and_prunes_dead_entries() {
+        use std::os::unix::net::UnixStream;
+        let (harness, _peer) = crate::testing::PassHarness::new(false);
+        let (display, state) = harness.into_parts();
+        let mut handle = display.handle();
+        let (server, _client_peer) = UnixStream::pair().unwrap();
+        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let client = handle.insert_client(server, Arc::new(origin)).unwrap();
+        let surf = client
+            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, ())
+            .unwrap();
+        let dummy = surf.id();
+
+        let mut controls: Vec<Box<dyn ControlDevice>> = Vec::new();
+        let first_alive = Arc::new(AtomicBool::new(true));
+
+        for i in 0..MAX_CONTROL_DEVICES_PER_CLIENT {
+            assert!(accept_control_device(&mut controls, &dummy));
+            let alive = if i == 0 {
+                first_alive.clone()
+            } else {
+                Arc::new(AtomicBool::new(true))
+            };
+            controls.push(Box::new(FakeDevice { alive, same: true }));
+        }
+        assert!(!accept_control_device(&mut controls, &dummy));
+
+        // Dropping one dead device frees a slot immediately on the next check.
+        first_alive.store(false, Ordering::Relaxed);
+        assert!(accept_control_device(&mut controls, &dummy));
+        assert_eq!(controls.len(), MAX_CONTROL_DEVICES_PER_CLIENT - 1);
+    }
+}

@@ -7,7 +7,7 @@
 mod types;
 
 pub(crate) use types::{ControlDevice, ControlSource, MAX_PENDING_WRITES, Owner};
-pub(super) use types::{ControlOffer, SourceMimes};
+pub(super) use types::{ControlOffer, SourceMimes, accept_control_device};
 
 use crate::handlers::*;
 use std::sync::Arc;
@@ -75,7 +75,6 @@ macro_rules! control_protocol {
                     init.init(id, SourceMimes::default());
                 }
                 $manager::Request::GetDataDevice { id, .. } => {
-                    const MAX_CONTROL_DEVICES_PER_CLIENT: usize = 16;
                     let device = init.init(id, ());
                     if !access::can_manage(&device) {
                         if !device.client().as_ref().is_some_and(access::clipboard) {
@@ -83,14 +82,10 @@ macro_rules! control_protocol {
                         }
                         return;
                     }
-                    s.clipboard.controls.retain(|d| d.is_alive());
-                    let client_devices = s
-                        .clipboard
-                        .controls
-                        .iter()
-                        .filter(|d| d.same_client(&device.id()))
-                        .count();
-                    if client_devices >= MAX_CONTROL_DEVICES_PER_CLIENT {
+                    if !super::data_control::accept_control_device(
+                        &mut s.clipboard.controls,
+                        &device.id(),
+                    ) {
                         device.finished();
                         return;
                     }
