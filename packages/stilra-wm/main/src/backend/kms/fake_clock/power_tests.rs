@@ -76,3 +76,39 @@ fn a_locked_wake_draws_the_locked_scene_in_full() {
     assert!(state.session_lock.locked());
     assert_eq!(state.dirty.iter().next().unwrap().clip(canvas), canvas);
 }
+
+#[stilra_unit::test]
+fn locked_idle_screen_off_wakes_on_input_back_to_lock_screen() {
+    let (_display, mut state, mut clock) = fake();
+    let canvas = state.outputs[0].canvas;
+    state.idle.config.dim = Some(std::time::Duration::from_secs(240));
+    state.idle.config.lock = Some(std::time::Duration::from_secs(300));
+    state.idle.config.screen_off = Some(std::time::Duration::from_secs(600));
+    state.idle.config.on_battery = 1.;
+    state.session_lock.set_locked(true);
+    let after_screen_off = stilra_sys::time::monotonic_ns().saturating_add(601_000_000_000);
+    state.idle_evaluate(after_screen_off);
+    assert!(!state.idle.outputs_off.is_empty());
+
+    // Compose and present the black frame, then power off.
+    state.discard_blanked_damage();
+    assert!(!clock.power_gate(&mut state));
+    state.note_black_composing();
+    state.seq += 1;
+    state.lock_frame_shown(state.seq);
+    state.dirty.clear();
+    state.discard_blanked_damage();
+    assert!(clock.power_gate(&mut state));
+    assert!(clock.powered_off());
+
+    // User interacts with the PC while idle + locked + screen off.
+    state.note_input();
+    state.idle_after_dispatch();
+    state.discard_blanked_damage();
+    assert!(!clock.power_gate(&mut state));
+    assert!(!clock.powered_off());
+    assert!(state.session_lock.locked(), "wake returns to lock screen");
+    assert!(state.idle.outputs_off.is_empty());
+    assert_eq!(state.dirty.iter().next().unwrap().clip(canvas), canvas);
+    assert_eq!(state.veil_areas(canvas).count(), 0);
+}
