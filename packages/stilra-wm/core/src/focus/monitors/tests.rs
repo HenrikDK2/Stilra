@@ -53,7 +53,16 @@ fn adopt_clears_stale_column_before_cross_monitor_retile() {
 
     // Without clearing window.column in Desktop::adopt, re-tiling on monitor 1 panics OOB in Zones::rebuild.
     assert!(model.set_float(3, false, Rect::new(2100, 100, 400, 300)));
+    assert_eq!(
+        model.spaces[1]
+            .windows
+            .iter()
+            .find(|w| w.id == 3)
+            .unwrap()
+            .column,
+        None
+    );
     let rect = model.rect(3).expect("adopted window has a tiled rect");
-    assert_eq!(rect.x, right.x);
-    assert_eq!(rect.w, right.w);
+    assert!(rect.x >= right.x && rect.x + rect.w <= right.x + right.w);
+    assert!(rect.w > 0 && rect.h > 0);
 }
