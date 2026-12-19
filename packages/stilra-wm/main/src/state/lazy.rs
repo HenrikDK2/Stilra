@@ -13,30 +13,7 @@ use wayland_server::Resource;
 const COMMIT_LIMIT: usize = 32;
 
 /// Why a surface is not textured-only: bits of the `surface-lazy-gate` profile event.
-pub(crate) mod gate {
-    pub const NO_GPU: u32 = 1 << 0;
-    pub const SIZE: u32 = 1 << 1;
-    pub const ALPHA: u32 = 1 << 2;
-    pub const BUFFER_TEN_BIT: u32 = 1 << 3;
-    pub const HIDDEN: u32 = 1 << 4;
-    pub const TEN_BIT: u32 = 1 << 5;
-    pub const PIXELS_LOST: u32 = 1 << 6;
-    pub const CAPTURED: u32 = 1 << 7;
-    pub const RESAMPLE: u32 = 1 << 8;
-    pub const SOLID: u32 = 1 << 9;
-    pub const COLOR: u32 = 1 << 10;
-    pub const HDR: u32 = 1 << 11;
-    pub const HELD: u32 = 1 << 12;
-    pub const DMABUF: u32 = 1 << 13;
-    // 1 << 14 was NATIVE_SCALED: native-scaled images now take commits (`RESAMPLE`).
-    // 1 << 15 was EFFECTS: the GPU blur samples the wallpaper texture, and the software
-    // renderer's backdrop readers have no `gpu`, so no gate applies to background layers.
-    pub const CAPTURE_BLOCKS: u32 = 1 << 17;
-    pub const TEXTURE: u32 = 1 << 18;
-    // 1 << 19 was DIFF: a surface whose row diff paid kept its pixels to diff against.
-    // Textured-only commits diff against a table of row hashes (`shm_copy::diff`).
-    pub const CORNERS: u32 = 1 << 20;
-}
+pub(crate) mod gate;
 
 /// Take the prepared vector when possible. Only an exact match within the
 /// staging limit lets the commit use the worker's rows or hashes.
@@ -417,46 +394,4 @@ impl State {
 mod tests;
 
 #[cfg(feature = "unit-tests")]
-mod hidden_release_tests {
-    use super::*;
-    use crate::handlers::viewporter::Swapped;
-
-    #[stilra_unit::test]
-    fn hidden_uploaded_scaled_surface_drops_parked_pixels_without_gpu() {
-        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-        let native_bytes = 64 * 64 * 4;
-        let surface = &mut state.surfaces[1];
-        surface.mapped = true;
-        surface.rect = None;
-        surface.visual = None;
-        surface.alpha = false;
-        surface.lazy = false;
-        surface.image_w = 96;
-        surface.image_h = 96;
-        surface.scaling.other = Some(Box::new(Swapped {
-            pixels: PixelStorage::new(native_bytes),
-            width: 64,
-            height: 64,
-        }));
-        surface.scaling.gpu_pixels = Some(Default::default());
-
-        // Un-uploaded software damage keeps scaling.other.pixels intact.
-        state.release_uploaded_pixels_with(|_| false);
-        assert!(state.surfaces[1].native_pixels_held());
-        assert!(!state.surfaces[1].lazy);
-
-        // Captured surfaces keep scaling.other.pixels even when uploaded.
-        state.surfaces[1].captured = true;
-        state.release_uploaded_pixels_with(|_| true);
-        assert!(state.surfaces[1].native_pixels_held());
-        state.surfaces[1].captured = false;
-
-        // Hidden mapped surface with uploaded GPU texture drops scaling.other.pixels to 0 B.
-        state.release_uploaded_pixels_with(|_| true);
-        let surface = &state.surfaces[1];
-        assert!(surface.lazy);
-        let parked = surface.scaling.other.as_deref().unwrap();
-        assert!(parked.pixels.is_empty());
-        assert_eq!(parked.pixels.backing_len(), 0);
-    }
-}
+mod hidden_release_tests;

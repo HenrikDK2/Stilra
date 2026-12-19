@@ -1,7 +1,11 @@
+mod context;
+#[cfg(test)]
+mod tests;
+
 use stilra_app::wl::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
 
 use super::super::{
-    App, bindings::Action, grid::Zoom, layout::HeaderButton, menu::MenuKind, navigation::Direction,
+    App, bindings::Action, grid::Zoom, layout::HeaderButton, navigation::Direction,
     paint::ScrollPaint,
 };
 
@@ -194,73 +198,6 @@ impl App {
         }
     }
 
-    fn context(&mut self, (x, y): (i32, i32), row: Option<usize>) {
-        if self.bookmark_context((x, y)) {
-            return;
-        }
-
-        let (kind, target) = if self.layout.sidebar.contains(x, y) {
-            let Some((kind, path)) = self.sidebar.context_target(self.layout.sidebar, (x, y))
-            else {
-                return;
-            };
-            (kind, Some(path))
-        } else if self.layout.items.contains(x, y) {
-            self.clear_sidebar_focus();
-
-            if let Some(index) = row
-                && let Some((path, kind)) = self.row_path(index)
-            {
-                if !self
-                    .list
-                    .entries
-                    .selected(self.list.entries.visible()[index])
-                {
-                    self.list.choose(index, self.layout, false, false);
-                    self.list_changed();
-                }
-
-                if !kind.is_directory() {
-                    let intent = crate::app::ops_ui::ArchiveIntent::Menu {
-                        at: (x, y),
-                        serial: self.seat.serial(),
-                        shift: self.input.mods.shift(),
-                    };
-                    self.probe_file_action(path, intent);
-                    return;
-                }
-                (self.folder_menu(&path), Some(path))
-            } else {
-                (
-                    MenuKind::Empty {
-                        show_sort: self.settings.grid.active,
-                    },
-                    None,
-                )
-            }
-        } else if is_current_folder_context_area(
-            self.layout,
-            self.pathbar.edit.is_some(),
-            self.filter.query.is_some(),
-            self.pathbar
-                .drop_target(x, y)
-                .is_some_and(|(_, path)| path != self.current()),
-            (x, y),
-        ) {
-            self.clear_sidebar_focus();
-            (
-                MenuKind::Empty {
-                    show_sort: self.settings.grid.active,
-                },
-                None,
-            )
-        } else {
-            return;
-        };
-
-        self.show_menu(kind, (x, y), target);
-    }
-
     pub(in crate::app) fn primary_click(&mut self, (x, y): (i32, i32), row: Option<usize>) {
         if self.operation_click(x, y) {
             return;
@@ -357,96 +294,5 @@ impl App {
         }
 
         self.list_changed();
-    }
-}
-
-pub(super) fn is_current_folder_context_area(
-    layout: crate::app::layout::Layout,
-    path_editing: bool,
-    filtering: bool,
-    on_parent_crumb: bool,
-    (x, y): (i32, i32),
-) -> bool {
-    layout.columns.contains(x, y)
-        || (!path_editing && !filtering && !on_parent_crumb && layout.path.contains(x, y))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::app::{grid::Grid, layout::Layout};
-    use stilra_app::wl::Size;
-
-    #[test]
-    fn current_folder_context_area_covers_columns_and_empty_pathbar() {
-        let size = Size {
-            width: 900,
-            height: 600,
-        };
-        let list_layout = Layout::initial(size, 200, Grid::default(), None, None);
-        let col_pt = list_layout.columns.center();
-        let path_pt = list_layout.path.center();
-
-        assert!(is_current_folder_context_area(
-            list_layout,
-            false,
-            false,
-            false,
-            col_pt
-        ));
-        assert!(is_current_folder_context_area(
-            list_layout,
-            false,
-            false,
-            false,
-            path_pt
-        ));
-        assert!(!is_current_folder_context_area(
-            list_layout,
-            true,
-            false,
-            false,
-            path_pt
-        ));
-        assert!(!is_current_folder_context_area(
-            list_layout,
-            false,
-            true,
-            false,
-            path_pt
-        ));
-        assert!(!is_current_folder_context_area(
-            list_layout,
-            false,
-            false,
-            true,
-            path_pt
-        ));
-        assert!(!is_current_folder_context_area(
-            list_layout,
-            false,
-            false,
-            false,
-            list_layout.footer.center()
-        ));
-
-        let mut grid = Grid::default();
-        grid.active = true;
-        let grid_layout = Layout::initial(size, 200, grid, None, None);
-        assert_eq!(grid_layout.columns.height, 0);
-        assert!(!is_current_folder_context_area(
-            grid_layout,
-            false,
-            false,
-            false,
-            col_pt
-        ));
-        assert!(is_current_folder_context_area(
-            grid_layout,
-            false,
-            false,
-            false,
-            grid_layout.path.center()
-        ));
     }
 }
