@@ -102,11 +102,13 @@ impl Overlay {
         placed.scale = Some(view.scale());
         // An unmapped layer gets no second configure, so apply the size the
         // compositor will grant: the dialog, narrowed by the side clearance.
-        let room = output.width.saturating_sub(2 * CLEARANCE as u32);
-        view.configure(Size::new(
-            placed.size.width.min(room.max(1)),
-            placed.size.height,
-        ));
+        let width = if output.width > 0 {
+            let room = output.width.saturating_sub(2 * CLEARANCE as u32);
+            placed.size.width.min(room.max(1))
+        } else {
+            placed.size.width
+        };
+        view.configure(Size::new(width, placed.size.height));
 
         true
     }

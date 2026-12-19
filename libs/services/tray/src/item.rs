@@ -156,17 +156,16 @@ fn symbolic_paths(root: &str, name: &str) -> Vec<String> {
 
 fn private_paths(root: &str, name: &str) -> Vec<String> {
     let root = Path::new(root);
-    let name = Path::new(name);
+    let name_path = Path::new(name);
 
-    if !root.is_absolute() || name.file_name() != Some(name.as_os_str()) {
+    if !root.is_absolute() || name_path.file_name() != Some(name_path.as_os_str()) {
         return Vec::new();
     }
 
     ["png", "svg"]
         .into_iter()
         .map(|extension| {
-            root.join(name)
-                .with_extension(extension)
+            root.join(format!("{name}.{extension}"))
                 .to_string_lossy()
                 .into_owned()
         })

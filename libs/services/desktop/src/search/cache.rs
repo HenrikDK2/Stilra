@@ -179,10 +179,25 @@ pub(super) fn cache_file(name: &str) -> Option<PathBuf> {
 
 /// Replace `file` atomically; a failed write leaves the old cache.
 pub(super) fn store(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_TMP: AtomicU64 = AtomicU64::new(0);
+
     let parent = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(parent)?;
-    let temporary = file.with_extension(format!("tmp{}", std::process::id()));
-    fs::write(&temporary, bytes)?;
+    let seq = NEXT_TMP.fetch_add(1, Ordering::Relaxed);
+    let temporary = file.with_extension(format!("tmp.{}.{seq}", std::process::id()));
+    let mut handle = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)?;
+    if let Err(error) = handle.write_all(bytes) {
+        drop(handle);
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    drop(handle);
     fs::rename(&temporary, file).inspect_err(|_| {
         let _ = fs::remove_file(&temporary);
     })

@@ -70,6 +70,8 @@ impl Slots {
                 *slot = Slot {
                     active: true,
                     fresh: true,
+                    x: slot.x,
+                    y: slot.y,
                     ..Slot::default()
                 };
             }
@@ -143,5 +145,20 @@ mod tests {
 
         let (dx, dy) = slots.mean_motion();
         assert!(dx > 0.0 && dy > 0.0);
+    }
+
+    #[test]
+    fn protocol_b_reactivation_preserves_unchanged_coordinates() {
+        let mut slots = Slots::default();
+        slots.absolute(ABS_MT_TRACKING_ID, 1);
+        slots.absolute(ABS_MT_POSITION_X, 320);
+        slots.absolute(ABS_MT_POSITION_Y, 240);
+        slots.absolute(ABS_MT_TRACKING_ID, -1);
+
+        // Next contact lands at the exact same X, so kernel only sends Y.
+        slots.absolute(ABS_MT_TRACKING_ID, 2);
+        slots.absolute(ABS_MT_POSITION_Y, 250);
+        assert!(slots.items[0].active);
+        assert_eq!((slots.items[0].x, slots.items[0].y), (320, 250));
     }
 }

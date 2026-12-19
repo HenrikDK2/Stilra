@@ -42,6 +42,12 @@ impl Connection {
             return Err(bad());
         }
 
+        let max_words = self.setup.as_ref().ok_or_else(bad)?.max_request_words as usize;
+        // PutImage header (1 word) + 5 fixed words + 1 word per pixel.
+        if 1usize.saturating_add(5).saturating_add(pixels.len()) > max_words {
+            return Err(bad());
+        }
+
         let size = u32::from(width) | u32::from(height) << 16;
         let depth = u32::from(ARGB_DEPTH);
         self.request(

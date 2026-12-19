@@ -21,8 +21,10 @@ impl Tray {
         if let Some(change) = self.watcher_owner.handle(&mut self.bus, message)?
             && !self.watcher_name.owned()
         {
+            let watched = self.watched_item_names();
             self.registrations.clear();
             self.lookups.clear();
+            self.release_item_names(&watched)?;
             self.menu = None;
             self.snapshot = None;
 
@@ -171,10 +173,12 @@ impl Tray {
             .take(LIMIT)
             .collect();
         let previous = self.registrations.len();
+        let watched = self.watched_item_names();
         self.registrations
             .retain(|entry| addresses.contains(&(entry.name.as_str(), entry.path.as_str())));
         self.lookups
             .retain(|entry| addresses.contains(&(entry.name.as_str(), entry.path.as_str())));
+        self.release_item_names(&watched)?;
 
         for (name, path) in addresses {
             self.lookup(name, path, None)?;

@@ -2,6 +2,9 @@ use crate::{Players, Refetch, Request};
 use std::io;
 use stilra_dbus::{Kind, Message};
 
+/// Maximum consecutive invalidated refreshes before accepting the next quiet state.
+const MAX_RETRIES: u8 = 8;
+
 /// One full-property request per player. Signals advance the revision so an older
 /// snapshot cannot replace state already observed from that owner.
 #[derive(Debug, Default)]
@@ -9,6 +12,7 @@ pub(crate) struct Refresh {
     revision: u64,
     pending: Option<u64>,
     dirty: bool,
+    retries: u8,
 }
 
 impl Refresh {
@@ -33,9 +37,18 @@ impl Refresh {
     /// Returns whether the reply is current and whether another request is needed.
     fn finish(&mut self) -> (bool, bool) {
         let current = self.pending.take() == Some(self.revision);
-        let refetch = std::mem::take(&mut self.dirty);
+        let dirty = std::mem::take(&mut self.dirty);
 
-        (current, refetch)
+        if current {
+            self.retries = 0;
+        } else if dirty {
+            if self.retries >= MAX_RETRIES {
+                return (false, false);
+            }
+            self.retries += 1;
+        }
+
+        (current, dirty)
     }
 }
 

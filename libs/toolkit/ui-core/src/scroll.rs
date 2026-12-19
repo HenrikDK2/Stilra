@@ -297,14 +297,24 @@ impl Scroller {
         // n samples cover n intervals but their timestamps span only n - 1.
         let n = held.len() as f64;
 
-        let span = if n > 1.0 {
+        let span = if n > 1.0 && latest > earliest {
             (latest - earliest) as f64 * NS * n / (n - 1.0)
         } else {
             self.tuning.velocity_window * 0.5
         };
-        let sum: f64 = held.iter().map(|(_, delta)| delta).sum();
 
-        (sum / span).clamp(-self.tuning.fling_max, self.tuning.fling_max)
+        if span <= 0.0 || !span.is_finite() {
+            return 0.0;
+        }
+
+        let sum: f64 = held.iter().map(|(_, delta)| delta).sum();
+        let velocity = sum / span;
+
+        if !velocity.is_finite() {
+            return 0.0;
+        }
+
+        velocity.clamp(-self.tuning.fling_max, self.tuning.fling_max)
     }
 
     /// Advance to `now`; returns whether another frame is needed.

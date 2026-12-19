@@ -193,7 +193,12 @@ impl Connection {
             self.start = 0;
         }
 
-        let read_len = self.stream.read(self.read_scratch.as_mut_slice())?;
+        let read_len = loop {
+            match self.stream.read(self.read_scratch.as_mut_slice()) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                result => break result?,
+            }
+        };
 
         if read_len == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
