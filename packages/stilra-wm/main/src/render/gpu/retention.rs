@@ -99,9 +99,6 @@ fn dma_replaces_texture(state: &State, canvas: &Canvas, surface: &Surface) -> bo
     // `Sampling::Gain` samples the dma-buf directly at `surface.id`, replacing any
     // ordinary uploaded texture slot.
     canvas.dmabuf_sampled(surface.id)
-        || (canvas.has_texture(surface.id)
-            && !surface_shown(state, surface)
-            && surface.pixels.resident_bytes() == 0)
 }
 
 /// A hidden image can be uploaded on reveal when complete current CPU pixels remain.
@@ -136,8 +133,12 @@ mod dma_tests {
     use super::*;
     use crate::handlers::linux_dmabuf::Image;
     use crate::state::PixelStorage;
+    use std::os::fd::AsFd;
     use std::rc::Rc;
-    use stilra_sys_vulkan::vk::{Area, Device, QuadPipelines};
+    use stilra_sys_vulkan::vk::{
+        Area, Device, DmabufDraw, Format, QuadPipelines, WriteFence,
+        external::{ImageSize, Plane},
+    };
     use wayland_server::protocol::wl_buffer::WlBuffer;
     use wm_core::layout::Rect;
 
@@ -159,33 +160,54 @@ mod dma_tests {
             return eprintln!("skipped: no Vulkan device");
         };
         let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
-        let mut canvas = Canvas::new(graphics, 8, 4).unwrap();
-        let (display, mut state, _client) = crate::backend::kms::cursor_state();
-        let id = state.surfaces[1].id;
-        let client = state.surfaces[1].obj.client().unwrap();
-
-        // Upload an ordinary texture first, then attach a non-inverted dmabuf with
-        // zero-resident sampled placeholder pixels (as `Imports::stale_pixels` leaves).
-        let mut uploads = canvas.uploads().unwrap();
-        uploads.texture(id, 8, 4, false).unwrap();
-        uploads
-            .write(
-                id,
+        let Ok(mut producer) = Canvas::new(graphics.clone(), 8, 4) else {
+            return;
+        };
+        if producer.make_scanout(Format::AR24, Some(&[0]), 1).is_err() {
+            return eprintln!("skipped: scanout export unavailable");
+        }
+        let mut paint = producer.begin().unwrap();
+        paint
+            .overwrite(
                 Area {
                     x: 0,
                     y: 0,
                     width: 8,
                     height: 4,
                 },
-                &[9u8; 8 * 4 * 4],
-                &[],
+                [0.2, 0.4, 0.6, 1.0],
             )
             .unwrap();
-        drop(uploads.paint().submit().unwrap());
-        canvas.reap_completed().unwrap();
-        assert!(canvas.has_texture(id));
+        drop(paint.submit().unwrap());
+        producer.reap_completed().unwrap();
+        let source = producer.export(0).unwrap();
+        let mut canvas = Canvas::new(graphics, 8, 4).unwrap();
+        let planes: Vec<_> = source
+            .planes
+            .iter()
+            .map(|&(offset, stride)| Plane {
+                fd: source.fd.as_fd(),
+                offset: offset.into(),
+                stride,
+            })
+            .collect();
+        let Ok(dmabuf_tex) = canvas.import_dmabuf(
+            ImageSize {
+                width: 8,
+                height: 4,
+            },
+            Format::AR24,
+            source.modifier,
+            &planes,
+            None,
+        ) else {
+            return eprintln!("skipped: dma-buf import unavailable");
+        };
 
-        let buf = dmabuf_buffer(&display, &client, false);
+        let (display, mut state, _client) = crate::backend::kms::cursor_state();
+        let id = state.surfaces[1].id;
+        let client = state.surfaces[1].obj.client().unwrap();
+
         let surface = &mut state.surfaces[1];
         surface.mapped = true;
         surface.rect = None;
@@ -193,10 +215,39 @@ mod dma_tests {
         surface.image_w = 8;
         surface.image_h = 4;
         surface.pixels = PixelStorage::new(8 * 4 * 4);
-        surface.dma.current = Some(buf);
+        surface.dma.current = Some(dmabuf_buffer(&display, &client, false));
 
+        // Before Vulkan samples the dma-buf directly, copier/fallback keeps the texture.
         let holds = super::super::shm_holds::Holds::default();
         let mut retention = Retention::default();
+        retention.prepare(&state, &canvas, &holds);
+        assert_eq!(retention.texture(id), Some(true));
+
+        // Once Uploads::dmabuf binds the dma-buf directly at `id`, ordinary texture is redundant.
+        {
+            let mut uploads = canvas.uploads().unwrap();
+            uploads
+                .dmabuf(
+                    id,
+                    &dmabuf_tex,
+                    DmabufDraw {
+                        alpha: false,
+                        signal_gain: 1.0,
+                        writes: WriteFence::Implicit,
+                        crop: None,
+                    },
+                )
+                .unwrap();
+            drop(uploads.paint().submit().unwrap());
+        }
+        canvas.reap_completed().unwrap();
+        assert!(canvas.dmabuf_sampled(id));
+
+        retention.prepare(&state, &canvas, &holds);
+        assert_eq!(retention.texture(id), Some(false));
+
+        // Visible surfaces actively sampled via dma-buf also drop redundant ordinary slots.
+        state.surfaces[1].rect = Some(Rect::new(0, 0, 8, 4));
         retention.prepare(&state, &canvas, &holds);
         assert_eq!(retention.texture(id), Some(false));
 
@@ -208,12 +259,6 @@ mod dma_tests {
         // Resampled dmabufs keep their downscale target.
         state.surfaces[1].dma.current = Some(dmabuf_buffer(&display, &client, false));
         state.surfaces[1].scaling.resample = true;
-        retention.prepare(&state, &canvas, &holds);
-        assert_eq!(retention.texture(id), Some(true));
-        state.surfaces[1].scaling.resample = false;
-
-        // Visible surfaces still keep a regular texture if not yet bound via Uploads::dmabuf.
-        state.surfaces[1].rect = Some(Rect::new(0, 0, 8, 4));
         retention.prepare(&state, &canvas, &holds);
         assert_eq!(retention.texture(id), Some(true));
     }
