@@ -1,7 +1,7 @@
 //! Layout-preserving edits: change settings of one block and leave every other
 //! byte of the file (comments, spacing, line endings, other blocks) alone.
 
-use crate::{block_header, uncomment};
+use crate::{block_header, uncomment_color_value};
 use std::{
     error::Error,
     fmt::{self, Write as _},
@@ -128,7 +128,7 @@ struct Editor<'a, V> {
 
 impl<V: AsRef<str>> Editor<'_, V> {
     fn line(&mut self, line: &str) -> Result<(), EditError> {
-        let code = uncomment(line.trim_end_matches(['\r', '\n']));
+        let code = uncomment_color_value(line.trim_end_matches(['\r', '\n']));
         let text = code.trim();
 
         if let Some(header) = block_header(text) {
@@ -276,5 +276,37 @@ mod tests {
                 Err(EditError::InvalidSetting(_))
             ));
         }
+    }
+
+    #[test]
+    fn set_block_settings_replaces_hex_color_values_without_corruption() {
+        let source = "\
+theme {
+    accent = #3584e4 # blue
+    surface = #1e1e2e
+    # muted = #aaaaaa
+}
+";
+        let edited = set_block_settings(
+            source,
+            "theme",
+            &[
+                ("accent", "#ff5500"),
+                ("surface", "#11111b"),
+                ("muted", "#cccccc"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            edited,
+            "\
+theme {
+    accent = #ff5500 # blue
+    surface = #11111b
+    # muted = #aaaaaa
+    muted = #cccccc
+}
+"
+        );
     }
 }

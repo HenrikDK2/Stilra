@@ -232,20 +232,17 @@ impl App {
             return Ok(ControlFlow::Continue((at + SHOWN_WAIT_NS, false)));
         }
 
-        // The exit has run: one more frame with no content over the sharp backdrop.
-        let finishing = self.stage == Stage::Leaving && self.feel.left(now_ns);
+        // The exit has run: invalidate once, then wait for every output to paint its final
+        // sharp frame without re-invalidating outputs that already painted.
+        let left = self.stage == Stage::Leaving && self.feel.left(now_ns);
+        if left || matches!(self.stage, Stage::Finishing(_)) {
+            return self.finish_frame(now_ns, left);
+        }
+
         self.update_clock(now_ns);
         let frame = self.motion.frame(now_ns);
         let typed = self.secret.value().chars().count();
-        let mut sample = self.feel.sample(now_ns, typed);
-
-        if finishing {
-            sample.frame.levels = Levels {
-                leaving: true,
-                ..Levels::HIDDEN
-            };
-            sample.moving = true;
-        }
+        let sample = self.feel.sample(now_ns, typed);
 
         let mut fading = false;
 
@@ -281,11 +278,6 @@ impl App {
 
         let painted = self.paint_sign_in(now_ns, (frame.position, paced), keyboard, &sample)?;
 
-        if finishing && painted && !self.screens.needs_paint(false) {
-            self.stage = Stage::Shown(now_ns);
-            return Ok(ControlFlow::Continue((now_ns + FRAME_NS, true)));
-        }
-
         self.background.shown |= painted;
 
         // Start the entrance once content is on screen, then draw its first moving frame.
@@ -295,6 +287,35 @@ impl App {
         }
 
         Ok(ControlFlow::Continue((deadline_ns, painted)))
+    }
+
+    fn finish_frame(&mut self, now_ns: u64, left: bool) -> Result<ControlFlow<i32, (u64, bool)>> {
+        let frame = self.motion.frame(now_ns);
+        let typed = self.secret.value().chars().count();
+        let mut sample = self.feel.sample(now_ns, typed);
+        sample.frame.levels = Levels {
+            leaving: true,
+            ..Levels::HIDDEN
+        };
+
+        let mut stage = self.stage;
+        let flow = step_finishing(
+            &mut stage,
+            left,
+            now_ns,
+            self,
+            |app| app.screens.invalidate(),
+            |app| {
+                if app.screens.needs_paint(true) {
+                    app.paint_sign_in(now_ns, (frame.position, true), None, &sample)
+                } else {
+                    Ok(false)
+                }
+            },
+            |app| app.screens.needs_paint(false),
+        )?;
+        self.stage = stage;
+        Ok(flow)
     }
 
     fn advance_pointer_feedback(&mut self, monotonic_now_ns: u64, motion_changed: bool) -> bool {
@@ -308,3 +329,39 @@ impl App {
         self.pointer.moving
     }
 }
+
+fn step_finishing<C>(
+    stage: &mut Stage,
+    left: bool,
+    now_ns: u64,
+    ctx: &mut C,
+    invalidate: impl FnOnce(&mut C),
+    mut paint_ready: impl FnMut(&mut C) -> Result<bool>,
+    any_dirty: impl Fn(&C) -> bool,
+) -> Result<ControlFlow<i32, (u64, bool)>> {
+    if *stage == Stage::Leaving && left {
+        *stage = Stage::Finishing(now_ns);
+        invalidate(ctx);
+    }
+
+    let Stage::Finishing(started_ns) = *stage else {
+        unreachable!("step_finishing called outside Leaving/Finishing");
+    };
+
+    let painted = paint_ready(ctx)?;
+
+    if !any_dirty(ctx) {
+        *stage = Stage::Shown(now_ns);
+        return Ok(ControlFlow::Continue((now_ns + SHOWN_WAIT_NS, painted)));
+    }
+
+    if now_ns.saturating_sub(started_ns) >= SHOWN_WAIT_NS {
+        *stage = Stage::Exit(0);
+        return Ok(ControlFlow::Break(0));
+    }
+
+    Ok(ControlFlow::Continue((started_ns + SHOWN_WAIT_NS, painted)))
+}
+
+#[cfg(test)]
+mod tests;

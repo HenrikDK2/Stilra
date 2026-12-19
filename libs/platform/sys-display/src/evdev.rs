@@ -1,6 +1,6 @@
 //! Linux evdev input records and capability discovery.
 use crate::device::INPUT_MAJOR;
-use stilra_sys::syscall::{O_NONBLOCK, check, io_read, io_write, ioctl};
+use stilra_sys::syscall::{O_NONBLOCK, io_read, io_write, ioctl};
 
 mod kind;
 
@@ -112,7 +112,8 @@ impl Device {
 
         let clock = stilra_sys::time::CLOCK_MONOTONIC;
         // SAFETY: EVIOCSCLOCKID reads one initialized clock id from this pointer.
-        let monotonic = unsafe { ioctl(file.as_raw_fd(), SET_CLOCK, &clock) } == 0;
+        let monotonic =
+            crate::retry_eintr(|| unsafe { ioctl(file.as_raw_fd(), SET_CLOCK, &clock) }).is_ok();
 
         Ok(Self(file, monotonic))
     }
@@ -135,7 +136,9 @@ impl Device {
         // SAFETY: private callers pass evdev read request numbers, and the
         // request encodes the length of `buffer`, so the kernel writes at
         // most that many bytes into this live, writable slice.
-        let written = check(unsafe { ioctl(self.0.as_raw_fd(), request, buffer.as_mut_ptr()) })?;
+        let written = crate::retry_eintr(|| unsafe {
+            ioctl(self.0.as_raw_fd(), request, buffer.as_mut_ptr())
+        })?;
 
         Ok(written as usize)
     }
@@ -266,7 +269,9 @@ impl Device {
     /// Only use on a dedicated seat.
     pub fn grab(&self, enable: bool) -> io::Result<()> {
         // SAFETY: EVIOCGRAB takes its integer argument by value, not a pointer.
-        check(unsafe { ioctl(self.0.as_raw_fd(), EVIOCGRAB, usize::from(enable)) })?;
+        crate::retry_eintr(|| unsafe {
+            ioctl(self.0.as_raw_fd(), EVIOCGRAB, usize::from(enable))
+        })?;
         Ok(())
     }
 }

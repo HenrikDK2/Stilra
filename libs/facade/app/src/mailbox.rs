@@ -56,9 +56,16 @@ impl<'a, M: 'static> Runtime<'a, M> {
         &mut self,
         mut update: impl FnMut(&mut M) + 'a,
     ) -> Result<(), std::io::Error> {
-        let mailbox = self.model_mailbox(move |model, ()| update(model))?;
-
-        stilra_ui::text::add_default_fonts_ready(move || drop(mailbox.send(())));
+        let wake = Arc::new(EventFd::new(0, false)?);
+        let signal = wake.clone();
+        let guard = stilra_ui::text::add_default_fonts_ready(move || drop(signal.signal(1)));
+        self.on_readable(wake, move |model, counter| {
+            let _keep = &guard;
+            if counter.read()?.unwrap_or_default() > 0 {
+                update(model);
+            }
+            Ok(true)
+        })?;
         Ok(())
     }
 

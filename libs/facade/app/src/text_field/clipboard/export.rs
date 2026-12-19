@@ -13,15 +13,20 @@ impl Clipboard {
         serial: u32,
         value: &str,
     ) -> bool {
-        offer_text(
+        let Some(source) = offer_text(
             &self.manager,
             &self.device,
             queue,
             serial,
             value,
             std::convert::identity,
-        )
-        .is_some()
+        ) else {
+            return false;
+        };
+        if let Some(previous) = self.source.replace(source) {
+            previous.destroy();
+        }
+        true
     }
 }
 

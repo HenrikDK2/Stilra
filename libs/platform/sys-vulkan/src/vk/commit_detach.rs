@@ -12,8 +12,6 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-const BYTES_PER_PIXEL: usize = 4;
-
 /// A staging buffer taken out of the pool for a copy that runs off this thread.
 pub struct DetachedRows {
     staging: Option<Staging>,
@@ -127,14 +125,17 @@ impl Canvas {
 
     /// Queues the filled `rows` as the copy of `rect` into texture `id`, like
     /// `commit_reserve` followed by the copy. Hands `rows` back unless
-    /// `commit_owns` holds and it is exactly `rect`'s size.
+    /// `commit_owns` holds, `id` exists, `rect` fits inside `id`, and `rows` is
+    /// exactly `rect`'s size.
     pub fn commit_attach(
         &mut self,
         id: u32,
         rect: Area,
         mut rows: DetachedRows,
     ) -> Result<(), DetachedRows> {
-        let size = rect.width as usize * rect.height as usize * BYTES_PER_PIXEL;
+        let Ok(size) = self.commit_rect_bytes(id, rect) else {
+            return Err(rows);
+        };
 
         let written = Arc::get_mut(&mut rows.lent).is_some_and(|written| *written.get_mut());
 
