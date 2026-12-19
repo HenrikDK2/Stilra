@@ -47,14 +47,22 @@ impl NameEdit {
         x: i32,
         y: i32,
     ) -> bool {
-        if self.edit.pointer_over(x, y) {
-            return true;
+        let list = layout.list.area();
+        if !list.contains(x, y) {
+            return false;
         }
         let row = self.row(entries);
         let cell = layout
             .list
             .cell(row.unwrap_or(0), if row.is_some() { scroll } else { 0 });
-        layout.name_edit(cell).contains(x, y)
+        if !cell.intersects(list) {
+            return false;
+        }
+        if layout.name_edit(cell).intersection(list).contains(x, y) {
+            return true;
+        }
+        // Wrapped grid caption edits can extend below `name_edit(cell)`.
+        layout.columns.height == 0 && self.edit.pointer_over(x, y)
     }
 
     pub fn paint(&self, brush: &mut Brush, layout: Layout, scroll: i32, row: Option<usize>) {
