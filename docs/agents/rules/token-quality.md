@@ -3,9 +3,9 @@
 Save tokens and cut review rounds via smart routing, early design checks, quantized masking, and deterministic verification.
 
 ## 1. Three-band cascade routing
-- **Band 1 (Cheapest — `runner`, `scout`, `reviewer-docs`):** mechanical edits, reruns, lookups, docs-only work, post-ACCEPT rebases, clean merges, gate reruns, and mechanical file splits/doc trims (escalate to `worker` only on non-trivial conflicts or code failures).
-- **Band 2 (Middle — `worker` `#high`, `worker-big` `#xhigh`, `researcher`, `reviewer-light`):** standard code, multi-crate/design-heavy work, research, small reviews, and small non-security delta re-reviews (`reviewer-light`). If a provider lacks a middle model and falls back to top model, step Band 2 effort down (`#medium`, or `#low` for mechanical work) instead of running Band 2 at top `#high`.
-- **Band 3 (Top — `worker-top`, `reviewer`, `lead`):** bypass Band 2 for concurrency, crafted-input, flaky-timing, or security work (avoid paying twice). Escalate after heavy findings or a 2nd reject; after two top-tier rejects, rethink with `researcher`.
+- **Band 1 (`runner`, `scout`, `reviewer-docs`):** mechanical low-risk fixes (e.g. one-line bounds/terminators/`EINTR` guards), post-ACCEPT rebases, clean merges, gate reruns, and docs-only work (escalate to `worker` on non-trivial conflicts or failures).
+- **Band 2 (`worker`, `worker-big`, `researcher`, `reviewer-light`):** standard bugs, performance fixes, well-scoped cap/validation security fixes (paired with Band 3 `reviewer` on security-sensitive diffs), small reviews, and non-security delta re-reviews (`reviewer-light`). Keep the existing middle-model fallback effort step-down rule.
+- **Band 3 (`worker-top`, `reviewer`, `lead`):** complex security boundaries (`unsafe`/memory safety, auth/lock/firewall/privilege), concurrency/crafted-input/flaky-timing, security `reviewer` passes, and escalated takeovers after heavy findings or a 2nd reject (after two top-tier rejects, rethink with `researcher`).
 
 ## 2. Two-step design gate & JSON ledger
 For `worker-big`, `worker-top`, or multi-crate/stateful branches, record a <=15-line contract via `bin/branch contract` (signatures, 3 failure modes, `bin/peek uses` siblings). Code only after `lead` approves. Keep branch state in `target/stilra/branch.json` (`bin/branch`) so context resets are lossless.
