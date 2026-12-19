@@ -1,8 +1,13 @@
 use super::{MAX_SUBSURFACE_DEPTH, NEXT_PLACE_SEQ};
 use crate::handlers::{State, wl_subsurface, wl_surface::WlSurface};
 use crate::state::Surface;
+use std::cell::RefCell;
 use std::collections::HashMap;
-use wayland_server::Resource;
+use wayland_server::{Resource, backend::ObjectId};
+
+thread_local! {
+    static SURFACE_INDEX: RefCell<HashMap<ObjectId, usize>> = RefCell::new(HashMap::new());
+}
 
 pub(in super::super) fn is_valid_sibling(
     surfaces: &[Surface],
@@ -40,57 +45,104 @@ pub(super) fn stage_place(
 
 impl State {
     pub fn position_children(&mut self) {
-        if self.surfaces.iter().all(|s| s.sub.is_none()) {
+        if self.surfaces.iter().all(|surface| surface.sub.is_none()) {
             return;
         }
 
-        // Surfaces are not reordered below, so one index serves every pass.
-        let index: HashMap<_, _> = self
-            .surfaces
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (s.obj.id(), i))
-            .collect();
+        // Surfaces are not reordered below, so one cleared scratch index serves every pass.
+        SURFACE_INDEX.with(|cell| {
+            let mut index = cell.borrow_mut();
+            index.clear();
+            index.extend(
+                self.surfaces
+                    .iter()
+                    .enumerate()
+                    .map(|(slot, surface)| (surface.obj.id(), slot)),
+            );
 
-        // Each pass settles one more level of the tree.
-        for _ in 0..=MAX_SUBSURFACE_DEPTH {
-            let mut changed = false;
+            // Each pass settles one more level of the tree.
+            for _ in 0..=MAX_SUBSURFACE_DEPTH {
+                let mut changed = false;
 
-            for i in 0..self.surfaces.len() {
-                let Some(s) = self.surfaces.get(i) else {
-                    continue;
-                };
+                for slot in 0..self.surfaces.len() {
+                    let Some(surface) = self.surfaces.get(slot) else {
+                        continue;
+                    };
 
-                let Some(sub) = &s.sub else { continue };
-                let parent = index
-                    .get(&sub.parent.id())
-                    .and_then(|&parent| self.surfaces.get(parent));
-                let stack = parent.map_or(0, |parent| parent.stack);
-                let rect = parent
-                    .and_then(|p| p.rect.map(|_| (p.buffer_rect(), p.scale)))
-                    .filter(|_| s.mapped)
-                    .map(|(p, scale)| sub.placed(p, scale, (s.image_w, s.image_h)));
-                if s.rect != rect || s.stack != stack {
-                    if let Some(r) = s.rect {
-                        self.dirty.add(r)
+                    let Some(sub) = &surface.sub else { continue };
+                    let parent = index
+                        .get(&sub.parent.id())
+                        .and_then(|&parent| self.surfaces.get(parent));
+                    let stack = parent.map_or(0, |parent| parent.stack);
+                    let rect = parent
+                        .and_then(|parent| {
+                            parent.rect.map(|_| (parent.buffer_rect(), parent.scale))
+                        })
+                        .filter(|_| surface.mapped)
+                        .map(|(parent_rect, scale)| {
+                            sub.placed(parent_rect, scale, (surface.image_w, surface.image_h))
+                        });
+
+                    if surface.rect != rect || surface.stack != stack {
+                        if let Some(old_rect) = surface.rect {
+                            self.dirty.add(old_rect);
+                        }
+
+                        if let Some(new_rect) = rect {
+                            self.dirty.add(new_rect);
+                        }
+
+                        if let Some(surface) = self.surfaces.get_mut(slot) {
+                            surface.rect = rect;
+                            surface.stack = stack;
+                        }
+
+                        changed = true;
                     }
+                }
 
-                    if let Some(r) = rect {
-                        self.dirty.add(r)
-                    }
-
-                    if let Some(s) = self.surfaces.get_mut(i) {
-                        s.rect = rect;
-                        s.stack = stack;
-                    }
-
-                    changed = true;
+                if !changed {
+                    break;
                 }
             }
+        });
+    }
+}
 
-            if !changed {
-                break;
-            }
-        }
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+    use wm_core::layout::Rect;
+
+    #[stilra_unit::test]
+    fn position_children_reuses_index_without_stale_entries() {
+        let (_display, mut state, _connection) = crate::testing::pass::subsurface::pair();
+        let child_obj = state.surfaces[1].obj.clone();
+
+        state.surfaces[0].rect = Some(Rect::new(10, 20, 100, 100));
+        state.surfaces[0].stack = 1;
+        state.surfaces[1].mapped = true;
+        state.surfaces[1].image_w = 30;
+        state.surfaces[1].image_h = 40;
+
+        state.position_children();
+        assert_eq!(state.surfaces[1].rect, Some(Rect::new(10, 20, 30, 40)));
+        assert_eq!(state.surfaces[1].stack, 1);
+
+        let capacity = SURFACE_INDEX.with(|cell| cell.borrow().capacity());
+        state.dirty.clear();
+        state.position_children();
+        assert!(state.dirty.is_empty(), "unchanged call must not dirty");
+        assert_eq!(
+            SURFACE_INDEX.with(|cell| cell.borrow().capacity()),
+            capacity,
+            "index must retain capacity across commits"
+        );
+
+        // Removing the parent must not match a stale index entry.
+        state.surfaces.retain(|surface| surface.obj == child_obj);
+        state.position_children();
+        assert_eq!(state.surfaces[0].rect, None);
+        assert_eq!(state.surfaces[0].stack, 0);
     }
 }
