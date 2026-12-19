@@ -6,7 +6,9 @@
 #[path = "data_control_types.rs"]
 mod types;
 
-pub(crate) use types::{ControlDevice, ControlSource, MAX_PENDING_WRITES, Owner};
+#[cfg(feature = "unit-tests")]
+pub(crate) use types::MAX_PENDING_WRITES;
+pub(crate) use types::{ControlDevice, ControlSource, Owner};
 pub(super) use types::{ControlOffer, SourceMimes, accept_control_device};
 
 use crate::handlers::*;

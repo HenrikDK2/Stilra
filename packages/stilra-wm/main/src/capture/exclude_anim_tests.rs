@@ -43,7 +43,7 @@ fn animated_rect_is_redacted_and_animating_surface_is_not_opaque() {
         mode: ExcludeMode::Mask,
         name: "secret".into(),
     }]);
-    let mut dirty = Damage::default();
+    let mut dirty = Damage::new(200, 100);
     let input = Scene {
         surfaces: &scene.state.surfaces,
         model: &scene.state.model,

@@ -20,7 +20,7 @@ impl Portal {
         match self.bus.take_from_owner(reply, |awaiting| match awaiting {
             Awaiting::Environment(_) | Awaiting::Scope { .. } => systemd,
             Awaiting::Revoke(_) => permissions,
-            Awaiting::ShortcutOwner(_) | Awaiting::Nothing => Some(stilra_dbus::BUS_NAME),
+            Awaiting::ShortcutOwner(_) | Awaiting::Nothing => Some("org.freedesktop.DBus"),
         }) {
             Some(Awaiting::Environment(step)) => environment::reply(&mut self.bus, step, reply),
             Some(Awaiting::Revoke(step)) => revoke::reply(&mut self.bus, step, reply),

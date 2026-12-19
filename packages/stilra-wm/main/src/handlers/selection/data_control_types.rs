@@ -147,10 +147,8 @@ impl Owner {
             Self::Wl(source) if source.is_alive() => source.send(mime.to_owned(), fd.as_fd()),
             Self::Control(source) if source.is_alive() => source.send(mime, fd),
             Self::Primary(source) if source.is_alive() => source.send(mime.to_owned(), fd.as_fd()),
-            Self::XText(text) => {
-                if writes.len() < MAX_PENDING_WRITES {
-                    writes.push((fd.into(), text.clone()));
-                }
+            Self::XText(text) if writes.len() < MAX_PENDING_WRITES => {
+                writes.push((fd.into(), text.clone()));
             }
             _ => {}
         }
