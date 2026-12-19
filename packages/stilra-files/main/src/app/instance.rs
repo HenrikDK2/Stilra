@@ -121,7 +121,7 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
     let poll = Arc::new(Poll::new()?);
     let first = directory.map(WindowRequest::folder);
     let mut awaiting_first_request = first.is_none();
-    let open_windows = Rc::new(std::cell::Cell::new(0usize));
+    let open_windows = Rc::new(std::cell::Cell::new(usize::from(first.is_some())));
 
     let mut bus = match bus::start(&poll, first.as_ref(), open_windows.clone())? {
         bus::Startup::ExistingInstance => return Ok(()),
@@ -172,6 +172,7 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
                 Err(error) => stilra_log::warn!("app", "files: Could not open window: {error}"),
             }
         }
+        open_windows.set(windows.len());
 
         if windows.is_empty() && (!awaiting_first_request || bus.is_none()) {
             shared.preferences().save(&config)?;

@@ -116,6 +116,14 @@ fn bmp_rle_bomb(compression: u32, depth: u16) -> Vec<u8> {
     out
 }
 
+fn webp_bomb() -> Vec<u8> {
+    let mut webp = include_bytes!("images/webp-lossless.webp").to_vec();
+    // VP8L bitstream header at offset 21..25: 14-bit (width-1), 14-bit (height-1), 1-bit alpha.
+    let bits = 8191u32 | (8191u32 << 14) | (1u32 << 28);
+    webp[21..25].copy_from_slice(&bits.to_le_bytes());
+    webp
+}
+
 #[test]
 fn tiny_hostile_image_bombs_are_rejected_without_allocating_pixel_plane() {
     for compression in [
@@ -141,4 +149,5 @@ fn tiny_hostile_image_bombs_are_rejected_without_allocating_pixel_plane() {
     assert_rejected_cheaply("GIF bomb", &gif_bomb());
     assert_rejected_cheaply("BMP RLE8 bomb", &bmp_rle_bomb(1, 8));
     assert_rejected_cheaply("BMP RLE4 bomb", &bmp_rle_bomb(2, 4));
+    assert_rejected_cheaply("WebP bomb", &webp_bomb());
 }

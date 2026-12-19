@@ -71,3 +71,42 @@ fn save_files_rejects_empty_and_over_cap_and_dedups_at_cap_linearly() {
     let unique: HashSet<_> = resolved.iter().collect();
     assert_eq!(unique.len(), MAX_SAVE_FILES);
 }
+
+fn filter_rule(pattern: &str) -> Value {
+    Value::Struct(vec![Value::U32(0), Value::String(pattern.into())])
+}
+
+fn filter_value(label: &str, rule_count: usize) -> Value {
+    let rules: Vec<Value> = (0..rule_count).map(|_| filter_rule("*.txt")).collect();
+    let rule_ty = filter_rule("*.txt").ty();
+    Value::Struct(vec![
+        Value::String(label.into()),
+        Value::Array(rule_ty, rules),
+    ])
+}
+
+fn open_file_body(filters: Vec<Value>) -> Vec<Value> {
+    let filter_ty = filter_value("Text", 0).ty();
+    vec![
+        Value::Path("/org/freedesktop/portal/desktop/request/1/open".into()),
+        Value::String(String::new()),
+        Value::String(String::new()),
+        Value::String("Open".into()),
+        Value::dict_sv([("filters".to_owned(), Value::Array(filter_ty, filters))]),
+    ]
+}
+
+#[test]
+fn open_file_rejects_over_filter_and_rule_caps() {
+    let at_filter_cap = (0..MAX_FILTERS).map(|_| filter_value("Text", 1)).collect();
+    assert!(decode("OpenFile", &open_file_body(at_filter_cap)).is_some());
+
+    let over_filter_cap = (0..=MAX_FILTERS).map(|_| filter_value("Text", 1)).collect();
+    assert!(decode("OpenFile", &open_file_body(over_filter_cap)).is_none());
+
+    let at_rule_cap = vec![filter_value("Text", MAX_FILTER_RULES)];
+    assert!(decode("OpenFile", &open_file_body(at_rule_cap)).is_some());
+
+    let over_rule_cap = vec![filter_value("Text", MAX_FILTER_RULES + 1)];
+    assert!(decode("OpenFile", &open_file_body(over_rule_cap)).is_none());
+}
