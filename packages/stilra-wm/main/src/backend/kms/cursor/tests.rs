@@ -74,3 +74,39 @@ fn event_time_us_saturates_extreme_and_negative_timestamps() {
     };
     assert_eq!(super::super::routed::event_time_us(&negative), 0);
 }
+
+#[stilra_unit::test]
+fn cursor_flip_state_and_visibility_roll_back_on_failed_commit() {
+    let mut flip = FlipState::default();
+    assert_eq!(flip.shown, 0);
+
+    // Stage generation 1 into hidden buffer 1; commit fails -> shown stays 0.
+    assert_eq!(flip.stage(1, None), Some(1));
+    flip.committed(false);
+    assert_eq!(flip.shown, 0);
+    assert_eq!(flip.generation, 0);
+
+    // Retry generation 1 still writes hidden buffer 1 (never overwrites live buffer 0).
+    assert_eq!(flip.stage(1, None), Some(1));
+    flip.committed(true);
+    assert_eq!(flip.shown, 1);
+    assert_eq!(flip.generation, 1);
+
+    // Same generation is a no-op.
+    assert_eq!(flip.stage(1, None), None);
+
+    // Visibility rollback keeps prior visible state and marks self.flip stale.
+    let mut visible = true;
+    let mut pending = Some(false);
+    let mut flip_stale = false;
+    commit_plane_visibility(&mut visible, &mut pending, &mut flip_stale, false, false);
+    assert!(visible);
+    assert_eq!(pending, None);
+    assert!(flip_stale);
+
+    // Successful modeset/bypassed commit promotes visibility and keeps flip_stale set.
+    pending = Some(false);
+    commit_plane_visibility(&mut visible, &mut pending, &mut flip_stale, true, true);
+    assert!(!visible);
+    assert!(flip_stale);
+}

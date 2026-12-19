@@ -7,6 +7,7 @@
 //! leaves the plane; the software cursor draws it until a smaller one shows.
 
 mod color;
+mod flip;
 
 use super::buffer::OwnedFramebuffer;
 use super::{CursorPlane, Plan, Session, plan::Result};
@@ -15,7 +16,8 @@ use crate::cursor_theme::Image;
 use crate::handlers::cursor_shape::Cursor;
 use crate::render::output_color::OutputColor;
 pub(super) use color::ColorFacts;
-use color::{PROBES, encode_sprite, probes};
+use color::{encode_sprite, probes};
+use flip::{FlipState, commit_plane_visibility};
 use stilra_sys_display::drm;
 use wm_core::layout::Rect;
 
@@ -29,12 +31,7 @@ pub(super) struct CursorImages {
     fbs: [OwnedFramebuffer; 2],
     maps: [drm::DumbMapping<'static>; 2],
     pitch: usize,
-    shown: usize,
-    generation: u64,
-    /// Output codes of [`PROBES`] the shown sprite was encoded for; `None` is raw SDR.
-    encoded: Option<[u32; PROBES.len()]>,
-    /// Next buffer staged for the in-flight atomic commit, applied on commit success.
-    pending: Option<(usize, u64, Option<[u32; PROBES.len()]>)>,
+    flip: FlipState,
 }
 
 impl CursorImages {
@@ -51,10 +48,7 @@ impl CursorImages {
             fbs: [first.0, second.0],
             maps: [first.1, second.1],
             pitch,
-            shown: 0,
-            generation: 0,
-            encoded: None,
-            pending: None,
+            flip: FlipState::default(),
         };
 
         images.write(0, image, None)?;
@@ -64,7 +58,7 @@ impl CursorImages {
 
     /// Framebuffer the plane shows.
     pub(super) fn fb(&self) -> u32 {
-        self.fbs[self.shown].id
+        self.fbs[self.flip.shown].id
     }
 
     /// Plane buffer size in pixels.
@@ -87,28 +81,21 @@ impl CursorImages {
         color: Option<&OutputColor>,
     ) -> Result<u32> {
         let key = color.map(probes);
-
-        if generation == self.generation && key == self.encoded {
-            self.pending = None;
+        let Some(hidden) = self.flip.stage(generation, key) else {
             return Ok(self.fb());
-        }
+        };
 
-        let hidden = self.shown ^ 1;
-        self.write(hidden, image, color)?;
-        self.pending = Some((hidden, generation, key));
+        if let Err(err) = self.write(hidden, image, color) {
+            self.flip.committed(false);
+            return Err(err);
+        }
 
         Ok(self.fbs[hidden].id)
     }
 
     /// Promotes the staged buffer after a successful atomic commit, or drops it on failure.
     pub(super) fn committed(&mut self, ok: bool) {
-        if let Some((hidden, generation, key)) = self.pending.take()
-            && ok
-        {
-            self.shown = hidden;
-            self.generation = generation;
-            self.encoded = key;
-        }
+        self.flip.committed(ok);
     }
 
     fn write(&mut self, index: usize, image: &Image, color: Option<&OutputColor>) -> Result<()> {
@@ -264,15 +251,13 @@ impl CursorPlane {
     /// Finalizes staged cursor buffer and visibility state after an atomic commit.
     pub(super) fn committed(&mut self, ok: bool, bypassed_flip: bool) {
         self.images.committed(ok);
-        if ok {
-            if let Some(visible) = self.pending_visible.take() {
-                self.visible = visible;
-            }
-            self.flip_stale = bypassed_flip;
-        } else {
-            self.pending_visible = None;
-            self.flip_stale = true;
-        }
+        commit_plane_visibility(
+            &mut self.visible,
+            &mut self.pending_visible,
+            &mut self.flip_stale,
+            ok,
+            bypassed_flip,
+        );
     }
 }
 

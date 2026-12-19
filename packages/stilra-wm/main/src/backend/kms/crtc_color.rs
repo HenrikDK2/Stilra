@@ -20,8 +20,8 @@ pub(super) struct CrtcColor {
     published: bool,
     /// The CRTC shows non-bypass tables.
     active: bool,
-    /// Pending update written to the atomic request but not yet committed.
-    staged: Option<Pending>,
+    /// `(prev_active, pending)` written to the atomic request but not yet committed.
+    staged: Option<(bool, Pending)>,
 }
 
 impl CrtcColor {
@@ -168,11 +168,12 @@ impl Session<'_> {
             };
         }
 
+        let prev_active = color.active;
         let result = color.apply(&pending, [&mut self.flip, &mut self.initial]);
         let ok = result.is_ok();
         sdr_hardware::applied(state, &pending, result);
         if ok {
-            color.staged = Some(pending);
+            color.staged = Some((prev_active, pending));
         }
     }
 
@@ -182,10 +183,11 @@ impl Session<'_> {
             return;
         };
 
-        if let Some(pending) = color.staged.take()
+        if let Some((prev_active, pending)) = color.staged.take()
             && !ok
         {
-            sdr_hardware::defer(state, pending);
+            color.active = prev_active;
+            sdr_hardware::rollback(state, prev_active, pending);
         }
     }
 }
