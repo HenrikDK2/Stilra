@@ -83,17 +83,27 @@ let
     done
   '';
   wsdd = config.services.samba-wsdd;
+  wsddInterfaces = "/run/stilra-share-guard/wsdd-interfaces";
   wsddStart = pkgs.writeShellScript "stilra-wsdd" ''
     # No interface lists a share: advertise nowhere.
     interfaces=()
-    while IFS= read -r name; do
-      [ -n "$name" ] && interfaces+=(--interface "$name")
-    done < /run/stilra-share-guard/wsdd-interfaces
-    [ "''${#interfaces[@]}" -gt 0 ] || exit 1
+    if [ -r ${wsddInterfaces} ]; then
+      while IFS= read -r name; do
+        [ -n "$name" ] && interfaces+=(--interface "$name")
+      done < ${wsddInterfaces}
+    fi
+    [ "''${#interfaces[@]}" -gt 0 ] || exit 0
     exec ${pkgs.wsdd}/bin/wsdd --shortlog "''${interfaces[@]}" \
       ${lib.optionalString (wsdd.hostname != null) "--hostname ${lib.escapeShellArg wsdd.hostname}"} \
       ${lib.optionalString (wsdd.workgroup != null) "--workgroup ${lib.escapeShellArg wsdd.workgroup}"} \
       ${lib.escapeShellArgs wsdd.extraOptions}
+  '';
+  wsddFollow = pkgs.writeShellScript "stilra-wsdd-follow" ''
+    if [ -s ${wsddInterfaces} ] && ${pkgs.systemd}/bin/systemctl is-active --quiet stilra-share-guard.service; then
+      exec ${pkgs.systemd}/bin/systemctl restart --no-block samba-wsdd.service
+    else
+      exec ${pkgs.systemd}/bin/systemctl stop --no-block samba-wsdd.service
+    fi
   '';
   # Shared hardening. Samba keeps root to switch to each owner (force user).
   sandbox = {
@@ -136,18 +146,22 @@ in {
       partOf = [ "stilra-share.target" ];
       bindsTo = [ "stilra-share-guard.service" ];
       after = [ "stilra-share-guard.service" ];
-      unitConfig.ConditionPathExists = active;
+      unitConfig = {
+        ConditionPathExists = active;
+        ConditionFileNotEmpty = wsddInterfaces;
+      };
       serviceConfig.ExecStart = lib.mkForce wsddStart;
     };
     systemd.paths.stilra-wsdd-interfaces = lib.mkIf config.services.samba-wsdd.enable {
       wantedBy = [ "multi-user.target" ];
-      pathConfig.PathChanged = "/run/stilra-share-guard/wsdd-interfaces";
+      pathConfig.PathChanged = wsddInterfaces;
     };
     systemd.services.stilra-wsdd-interfaces = lib.mkIf config.services.samba-wsdd.enable {
       description = "Follow the share interfaces in Windows discovery";
+      after = [ "stilra-share-guard.service" ];
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = "${pkgs.systemd}/bin/systemctl try-restart samba-wsdd.service";
+        ExecStart = wsddFollow;
       };
     };
 
@@ -155,7 +169,8 @@ in {
     # Started and stopped by the helper; at boot only when something is shared.
     systemd.targets.stilra-share = {
       description = "Stilra file sharing";
-      wants = [ "stilra-share-guard.service" "samba-smbd.service" ];
+      wants = [ "stilra-share-guard.service" "samba-smbd.service" ]
+        ++ lib.optional config.services.samba-wsdd.enable "samba-wsdd.service";
     };
 
     systemd.services.samba-smbd = {
@@ -188,8 +203,9 @@ in {
       description = "Stilra file sharing guard";
       wantedBy = [ "multi-user.target" ];
       partOf = [ "stilra-share.target" firewallUnit ];
-      # A restarted guard brings smbd back, which stopped with it.
-      wants = [ "samba-smbd.service" "stilra-share-reconcile.service" ];
+      # A restarted guard brings smbd and wsdd back, which stopped with it.
+      wants = [ "samba-smbd.service" "stilra-share-reconcile.service" ]
+        ++ lib.optional config.services.samba-wsdd.enable "samba-wsdd.service";
       after = [ "stilra-share-reconcile.service" firewallUnit "NetworkManager.service" "zerotierone.service" ];
       unitConfig = {
         ConditionPathExists = active;
