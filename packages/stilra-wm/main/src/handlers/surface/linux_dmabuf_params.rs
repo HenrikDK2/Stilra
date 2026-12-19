@@ -22,6 +22,34 @@ pub(crate) fn is_half_float(format: &[u8; 4]) -> bool {
     matches!(format, b"AB4H" | b"XB4H")
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum LinearMap {
+    Udmabuf,
+    CpuFallback,
+    None,
+}
+
+fn linear_map_mode(
+    format: &[u8; 4],
+    exporter: &str,
+    modifier: u64,
+    software_flow: bool,
+    cpu_fallback: bool,
+    is_yuv: bool,
+) -> LinearMap {
+    if is_half_float(format) || modifier != 0 {
+        return LinearMap::None;
+    }
+
+    if exporter == "udmabuf" && !software_flow {
+        LinearMap::Udmabuf
+    } else if cpu_fallback && !is_yuv {
+        LinearMap::CpuFallback
+    } else {
+        LinearMap::None
+    }
+}
+
 fn known_format(format: &[u8; 4]) -> bool {
     FORMATS
         .iter()
@@ -241,12 +269,18 @@ impl Slots {
         // selects node zero to exercise GPU import of those images.
         let software_flow =
             stilra_sys::test_var!("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref());
-        let half_float = is_half_float(&format);
 
         // Half-float buffers have no CPU reader; keeping `map: None` routes them
         // to the Vulkan sampler / PQ copy path instead of a blank placeholder.
-        let mut map =
-            if !half_float && exporter == "udmabuf" && plane.modifier == 0 && !software_flow {
+        let mut map = match linear_map_mode(
+            &format,
+            &exporter,
+            plane.modifier,
+            software_flow,
+            cpu_fallback,
+            yuv_format.is_some(),
+        ) {
+            LinearMap::Udmabuf => {
                 let mapping = dmabuf::map_system_memory(
                     fd.as_fd(),
                     usize::try_from(end).map_err(|_| Error::OutOfBounds)?,
@@ -258,12 +292,13 @@ impl Slots {
                     Err(_) if yuv_format.is_some() => None,
                     Err(_) => return Ok(Err("cannot map system-memory dma-buf")),
                 }
-            } else if !half_float && cpu_fallback && plane.modifier == 0 && yuv_format.is_none() {
+            }
+            LinearMap::CpuFallback => {
                 let length = usize::try_from(end).map_err(|_| Error::OutOfBounds)?;
                 Mapping::new(&fd, length).ok()
-            } else {
-                None
-            };
+            }
+            LinearMap::None => None,
+        };
 
         // Every advertised Y'CbCr buffer is accepted: system memory decodes on
         // the CPU, GPU memory is sampled by the renderer or copied to the host.

@@ -225,3 +225,26 @@ impl Dispatch<lease::WpDrmLeaseV1, ()> for State {
         }
     }
 }
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn destroyed_lease_device_is_pruned_from_fake_leases() {
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let client = scene.clients[0].0.clone();
+    let dev = client
+        .create_resource::<device::WpDrmLeaseDeviceV1, _, State>(&scene.display.handle(), 1, ())
+        .unwrap();
+    scene.state.fake_leases.bindings.push(Binding {
+        device: dev.clone(),
+        connector: None,
+    });
+    assert_eq!(scene.state.fake_leases.bindings.len(), 1);
+
+    <State as Dispatch<device::WpDrmLeaseDeviceV1, ()>>::destroyed(
+        &mut scene.state,
+        client.id(),
+        &dev,
+        &(),
+    );
+    assert!(scene.state.fake_leases.bindings.is_empty());
+}

@@ -20,6 +20,8 @@ pub(super) struct CrtcColor {
     published: bool,
     /// The CRTC shows non-bypass tables.
     active: bool,
+    /// Pending update written to the atomic request but not yet committed.
+    staged: Option<Pending>,
 }
 
 impl CrtcColor {
@@ -39,6 +41,7 @@ impl CrtcColor {
             blobs: Vec::new(),
             published: false,
             active: false,
+            staged: None,
         })
         .filter(|color| color.props[0].is_some())
     }
@@ -166,6 +169,23 @@ impl Session<'_> {
         }
 
         let result = color.apply(&pending, [&mut self.flip, &mut self.initial]);
+        let ok = result.is_ok();
         sdr_hardware::applied(state, &pending, result);
+        if ok {
+            color.staged = Some(pending);
+        }
+    }
+
+    /// Finalizes or rolls back a staged CRTC LUT update after an atomic commit.
+    pub(super) fn commit_crtc_color(&mut self, state: &mut State, ok: bool) {
+        let Some(color) = &mut self.crtc_color else {
+            return;
+        };
+
+        if let Some(pending) = color.staged.take()
+            && !ok
+        {
+            sdr_hardware::defer(state, pending);
+        }
     }
 }

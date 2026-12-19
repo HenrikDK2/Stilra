@@ -294,3 +294,19 @@ fn subsurface_destroyed_syncobj_clears_stale_cached_points() {
     assert!(rig.scene.state.dma_release.syncobj.points.is_empty());
     assert_eq!(rig.fake.signaled(), 7);
 }
+
+#[stilra_unit::test]
+fn take_acquire_on_bufferless_commit_signals_stale_release_point() {
+    let mut rig = BoundsRig::new(true);
+    assert!(rig.commit(11));
+    assert_eq!(rig.scene.state.dma_release.syncobj.points.len(), 1);
+
+    // Clear pending buffer so take_acquire sees a bufferless commit with stale cached points.
+    rig.scene.state.surfaces[rig.surface].pending = Update::Preserve;
+    assert!(matches!(
+        rig.scene.state.take_acquire(rig.surface),
+        Ok(super::super::Acquire::Implicit)
+    ));
+    assert!(rig.scene.state.dma_release.syncobj.points.is_empty());
+    assert_eq!(rig.fake.signaled(), 11);
+}

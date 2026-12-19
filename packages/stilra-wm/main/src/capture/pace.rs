@@ -192,7 +192,11 @@ impl State {
                 stride: frame_stride,
                 pointer,
                 locked: self.session_lock.locked(),
-                composed_ns: self.capture.composed_ns,
+                composed_ns: if stream.window.is_some() || self.capture.composed_ns == 0 {
+                    stilra_sys::time::monotonic_ns()
+                } else {
+                    self.capture.composed_ns
+                },
                 jobs: &mut self.capture.jobs,
                 poll: &self.dma_poll,
             };

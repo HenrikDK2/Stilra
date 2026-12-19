@@ -33,6 +33,8 @@ pub(super) struct CursorImages {
     generation: u64,
     /// Output codes of [`PROBES`] the shown sprite was encoded for; `None` is raw SDR.
     encoded: Option<[u32; PROBES.len()]>,
+    /// Next buffer staged for the in-flight atomic commit, applied on commit success.
+    pending: Option<(usize, u64, Option<[u32; PROBES.len()]>)>,
 }
 
 impl CursorImages {
@@ -52,6 +54,7 @@ impl CursorImages {
             shown: 0,
             generation: 0,
             encoded: None,
+            pending: None,
         };
 
         images.write(0, image, None)?;
@@ -76,25 +79,36 @@ impl CursorImages {
 
     /// Write `image` to the hidden buffer when `generation` is new or the HDR transform
     /// it was encoded for moved (`color` is `Some` when the sprite is pre-encoded).
+    /// Returns the framebuffer ID to present; `committed(true)` promotes it to `shown`.
     pub(super) fn update(
         &mut self,
         image: &Image,
         generation: u64,
         color: Option<&OutputColor>,
-    ) -> Result<()> {
+    ) -> Result<u32> {
         let key = color.map(probes);
 
         if generation == self.generation && key == self.encoded {
-            return Ok(());
+            self.pending = None;
+            return Ok(self.fb());
         }
 
         let hidden = self.shown ^ 1;
         self.write(hidden, image, color)?;
-        self.shown = hidden;
-        self.generation = generation;
-        self.encoded = key;
+        self.pending = Some((hidden, generation, key));
 
-        Ok(())
+        Ok(self.fbs[hidden].id)
+    }
+
+    /// Promotes the staged buffer after a successful atomic commit, or drops it on failure.
+    pub(super) fn committed(&mut self, ok: bool) {
+        if let Some((hidden, generation, key)) = self.pending.take()
+            && ok
+        {
+            self.shown = hidden;
+            self.generation = generation;
+            self.encoded = key;
+        }
     }
 
     fn write(&mut self, index: usize, image: &Image, color: Option<&OutputColor>) -> Result<()> {
@@ -170,6 +184,8 @@ pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane>> {
         y: prop("CRTC_Y")?,
         images,
         visible: true,
+        pending_visible: None,
+        flip_stale: true,
     }))
 }
 
@@ -222,27 +238,41 @@ impl CursorPlane {
         } = target;
 
         if software {
-            if self.visible {
+            if self.visible || self.flip_stale {
                 req.set(self.id, &self.fb, 0)?;
                 req.set(self.id, &self.crtc, 0)?;
-                self.visible = false;
             }
+            self.pending_visible = Some(false);
 
             return Ok(());
         }
 
         let image = cursor.image();
         let sprite = sprite_rect(pointer, image);
-        self.images.update(image, cursor.generation(), color)?;
+        let fb = self.images.update(image, cursor.generation(), color)?;
         // Scanout planning may have detached this plane in the same request.
-        req.set(self.id, &self.fb, self.images.fb().into())?;
+        req.set(self.id, &self.fb, fb.into())?;
         req.set(self.id, &self.crtc, crtc.into())?;
-        self.visible = true;
+        self.pending_visible = Some(true);
 
         req.set(self.id, &self.x, sprite.x as u64)?;
         req.set(self.id, &self.y, sprite.y as u64)?;
 
         Ok(())
+    }
+
+    /// Finalizes staged cursor buffer and visibility state after an atomic commit.
+    pub(super) fn committed(&mut self, ok: bool, bypassed_flip: bool) {
+        self.images.committed(ok);
+        if ok {
+            if let Some(visible) = self.pending_visible.take() {
+                self.visible = visible;
+            }
+            self.flip_stale = bypassed_flip;
+        } else {
+            self.pending_visible = None;
+            self.flip_stale = true;
+        }
     }
 }
 

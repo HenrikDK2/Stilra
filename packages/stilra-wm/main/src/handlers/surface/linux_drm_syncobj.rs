@@ -359,7 +359,8 @@ impl State {
         };
 
         if !has_buffer {
-            *points = Points::default();
+            let cleared = std::mem::take(points);
+            self.dma_release.syncobj.signal_now(cleared.release);
             return Ok(Acquire::Implicit);
         }
 

@@ -89,6 +89,7 @@ impl Session<'_> {
             request.commit(drm::PAGE_FLIP_EVENT | drm::NONBLOCK, seq)
         });
         self.watchdog.restart();
+        plane.committed(result.is_ok(), true);
 
         if result.is_err() {
             return Ok(false);

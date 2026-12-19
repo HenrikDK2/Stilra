@@ -90,11 +90,21 @@ fn is_safe_component(name: &str) -> bool {
     !name.is_empty() && !name.contains(['/', '\\', '\0']) && name != "." && name != ".."
 }
 
+const O_NONBLOCK: i32 = 0o4000;
+const O_NOCTTY: i32 = 0o400;
+
+fn open_regular_nonblocking(path: &Path) -> Option<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK | O_NOCTTY)
+        .open(path)
+        .ok()?;
+    file.metadata().ok()?.is_file().then_some(file)
+}
+
 fn read_index(path: &Path) -> Option<String> {
-    let file = File::open(path).ok()?;
-    if !file.metadata().ok()?.is_file() {
-        return None;
-    }
+    let file = open_regular_nonblocking(path)?;
 
     let mut bytes = Vec::new();
     file.take(MAX_INDEX_BYTES as u64)
@@ -166,8 +176,7 @@ impl Theme {
                 if !is_safe_component(name) {
                     continue;
                 }
-                if let Ok(file) = File::open(cursors.join(name))
-                    && file.metadata().ok().is_some_and(|m| m.is_file())
+                if let Some(file) = open_regular_nonblocking(&cursors.join(name))
                     && let Some(image) = read_image(&file, self.size)
                 {
                     return Some(image);

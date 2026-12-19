@@ -63,6 +63,15 @@ pub fn down(
     surface: &WlSurface,
     (x, y): (f64, f64),
 ) {
+    if touches.iter().any(|touch| {
+        touch
+            .contacts
+            .iter()
+            .any(|c| c.device == device && c.slot == slot)
+    }) {
+        return;
+    }
+
     for touch in touches {
         if !touch.object.id().same_client_as(&surface.id()) {
             continue;

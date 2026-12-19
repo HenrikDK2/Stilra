@@ -17,6 +17,7 @@ impl State {
         armed: FrameObject,
         delivered: bool,
     ) {
+        let has_waiting_callbacks = self.hidden_callbacks_ready(root);
         let Some(window) = self.capture.sessions[index].window.as_deref_mut() else {
             return;
         };
@@ -29,11 +30,24 @@ impl State {
             .is_some_and(|fired| same_frame(fired, &armed))
         {
             window.fired = Some(armed);
-        } else {
+        } else if !has_waiting_callbacks {
             return;
         }
 
         self.present_hidden(root);
+    }
+
+    fn hidden_callbacks_ready(&self, root: usize) -> bool {
+        let mut parents = None;
+        (0..self.surfaces.len()).any(|index| {
+            let surface = &self.surfaces[index];
+            surface.rect.is_none()
+                && surface.captured
+                && surface.committed_callbacks > 0
+                && surface.submitted_callbacks == 0
+                && surface.completed_callbacks == 0
+                && tree::root_in(&self.surfaces, index, &mut parents) == Some(root)
+        })
     }
 
     /// Fire frame callbacks and presented feedback of the hidden surfaces in `root`'s tree.

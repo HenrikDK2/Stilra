@@ -39,10 +39,13 @@ impl State {
         gpu.merge_dirty(self);
         gpu.request_mirror(self);
 
-        let frame = gpu.draw(self).and_then(|(fence, _)| {
-            gpu.core.canvas.completed()?;
-            gpu.core.capture.hold(fence, &self.dma_poll)
-        });
+        let frame = gpu
+            .resize_headless(self)
+            .and_then(|()| gpu.draw(self))
+            .and_then(|(fence, _)| {
+                gpu.core.canvas.completed()?;
+                gpu.core.capture.hold(fence, &self.dma_poll)
+            });
 
         if let Err(cause) = frame {
             self.gpu_lost(gpu, cause, &self.dma_poll.clone());

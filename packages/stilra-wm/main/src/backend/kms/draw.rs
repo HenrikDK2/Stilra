@@ -24,7 +24,7 @@ impl Session<'_> {
     /// The driver refused the HDR modeset: the connector and the plan become SDR
     /// with `reason`, and the frame is drawn again. Only for an HDR output.
     fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<()> {
-        state.render.output_color.take();
+        let tuning = state.render.output_color.take().map(|color| color.tuning);
         stilra_log::warn!(
             "kms",
             "HDR {reason}; retrying SDR with {}",
@@ -32,11 +32,18 @@ impl Session<'_> {
         );
         self.plan.fall_back_to_sdr(reason.to_owned());
 
-        self.redraw_sdr(state)
+        self.redraw_sdr(state, tuning)
     }
 
-    fn redraw_sdr(&mut self, state: &mut State) -> Result<()> {
+    fn redraw_sdr(
+        &mut self,
+        state: &mut State,
+        tuning: Option<wm_core::config::ColorTuning>,
+    ) -> Result<()> {
         state.set_output_color(Default::default());
+        if let Some(tuning) = tuning {
+            crate::render::sdr_output::configure(state, &tuning);
+        }
         state.dirty.add(state.bounds());
 
         for p in &self.plan.color.settings {
@@ -131,8 +138,21 @@ impl Session<'_> {
 
             match hdr_test_only(wake, self.poll, &self.plan, s, req) {
                 HdrProbe::Accepted => {}
-                HdrProbe::Woke => return Ok(()),
-                HdrProbe::Rejected(reason) => return self.fall_back_to_sdr(s, &reason),
+                HdrProbe::Woke => {
+                    if let Some(p) = &mut self.cursor_plane {
+                        p.committed(false, true);
+                    }
+                    self.commit_crtc_color(s, false);
+                    self.arm_wake_retry()?;
+                    return Ok(());
+                }
+                HdrProbe::Rejected(reason) => {
+                    if let Some(p) = &mut self.cursor_plane {
+                        p.committed(false, true);
+                    }
+                    self.commit_crtc_color(s, false);
+                    return self.fall_back_to_sdr(s, &reason);
+                }
             }
         }
 
@@ -157,10 +177,19 @@ impl Session<'_> {
             )
         };
 
-        self.clips.committed(
-            &self.plan.card,
-            result.is_ok() && !self.retry_flip.pending(),
-        );
+        let committed = result.is_ok() && !self.retry_flip.pending();
+        self.clips.committed(&self.plan.card, committed);
+        if let Some(p) = &mut self.cursor_plane {
+            p.committed(committed, self.modeset);
+        }
+        self.commit_crtc_color(s, committed);
+        if !committed
+            && !self.modeset
+            && changed
+            && let Some(prop) = &self.vrr
+        {
+            let _ = self.flip.set(self.plan.crtc, prop, self.enabled.into());
+        }
 
         if self.retry_flip.defers(self.modeset, result.is_err()) {
             return self.repaint_after_flip(s, &result);
@@ -180,6 +209,7 @@ impl Session<'_> {
             let wake = (&mut self.power, &mut self.uevents);
 
             if self.modeset && super::power::wake_refused(wake, self.poll, &self.plan, s, &e) {
+                self.arm_wake_retry()?;
                 return Ok(());
             }
 

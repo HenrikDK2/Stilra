@@ -48,6 +48,7 @@ impl State {
             }
 
             gpu.cursor.sync(self, in_pass);
+            super::display::damage(self);
             crate::render::hdr_surface::plan(self);
             gpu.propagation.apply(self, &mut gpu.caches);
             gpu.merge_dirty(self);

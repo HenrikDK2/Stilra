@@ -131,10 +131,14 @@ pub(super) fn submit(
         })
     };
 
-    lender
+    if lender
         .jobs
         .spawn(poll, Owner::Session(session.id), copy)
-        .map_err(|_| ())?;
+        .is_err()
+    {
+        let _ = session.slots[index].target.end();
+        return Err(());
+    }
 
     session.copying = Some(InFlight {
         frame,

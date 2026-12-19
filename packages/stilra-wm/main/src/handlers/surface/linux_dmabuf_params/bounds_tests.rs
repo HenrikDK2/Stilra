@@ -40,9 +40,24 @@ fn yuv_attach_accepts_valid_linear_chroma_bounds() {
 }
 
 #[stilra_unit::test]
-fn half_float_helper_matches_eight_byte_formats() {
-    assert!(is_half_float(b"AB4H"));
-    assert!(is_half_float(b"XB4H"));
-    assert!(!is_half_float(b"AR24"));
-    assert!(!is_half_float(b"XR30"));
+fn linear_half_float_never_maps_on_udmabuf_or_cpu_fallback() {
+    for format in [b"AB4H", b"XB4H"] {
+        assert_eq!(
+            linear_map_mode(format, "udmabuf", 0, false, false, false),
+            LinearMap::None
+        );
+        assert_eq!(
+            linear_map_mode(format, "other", 0, false, true, false),
+            LinearMap::None
+        );
+    }
+
+    assert_eq!(
+        linear_map_mode(b"AR24", "udmabuf", 0, false, false, false),
+        LinearMap::Udmabuf
+    );
+    assert_eq!(
+        linear_map_mode(b"AR24", "other", 0, false, true, false),
+        LinearMap::CpuFallback
+    );
 }

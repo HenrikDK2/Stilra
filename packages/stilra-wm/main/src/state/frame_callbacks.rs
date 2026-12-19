@@ -279,3 +279,20 @@ mod tests;
 #[cfg(feature = "unit-tests")]
 #[path = "frame_callbacks/cache_tests.rs"]
 mod cache_tests;
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn occlusion_key_tracks_force_opaque_and_outline_alpha() {
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let idx = scene.surface(0, 4);
+    scene.state.dirty.clear();
+
+    let base = scene.state.occlusion_key().unwrap();
+    scene.state.surfaces[idx].force_opaque = true;
+    let after_force = scene.state.occlusion_key().unwrap();
+    assert_ne!(base, after_force);
+
+    scene.state.surfaces[idx].outline.inactive[3] ^= 1;
+    let after_outline = scene.state.occlusion_key().unwrap();
+    assert_ne!(after_force, after_outline);
+}

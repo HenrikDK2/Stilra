@@ -157,3 +157,33 @@ impl State {
         }
     }
 }
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn roleless_dmabuf_commit_retires_buffer() {
+    use crate::handlers::linux_dmabuf::Image;
+    use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let idx = scene.surface(0, 4);
+    assert!(!scene.state.surfaces[idx].has_role());
+
+    let client = scene.state.surfaces[idx].obj.client().unwrap();
+    let dmabuf = client
+        .create_resource::<WlBuffer, _, State>(
+            &scene.display.handle(),
+            1,
+            Image::unmapped_for_test(),
+        )
+        .unwrap();
+    scene.state.surfaces[idx].pending = crate::handlers::staged::Update::Set(dmabuf);
+
+    let mut pass = Pass::default();
+    let bounds = scene.state.bounds();
+    assert!(
+        scene
+            .state
+            .attach_buffer(idx, &mut pass, (None, false), bounds)
+    );
+    assert!(scene.state.dma_release.pending());
+}
