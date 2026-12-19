@@ -98,14 +98,13 @@ fn detached_commits_report_the_original_pool_lookup() {
 }
 
 #[test]
-fn commit_reserve_and_attach_reject_unknown_textures_and_oob_rects() {
+fn commit_reserve_rejects_unknown_textures_and_oob_rects() {
     let Some(mut canvas) = canvas() else {
         eprintln!("skipped: no Vulkan device");
         return;
     };
     submit(&mut canvas, false);
 
-    // Unknown texture id.
     let err = canvas.commit_reserve(ID + 99, full()).unwrap_err();
     assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
     assert!(!canvas.commit_pending(ID + 99));
@@ -173,8 +172,16 @@ fn commit_reserve_and_attach_reject_unknown_textures_and_oob_rects() {
         );
     }
     assert!(!canvas.commit_pending(ID));
+}
 
-    // Detached commit_attach must also reject unknown textures and OOB rects, handing rows back.
+#[test]
+fn commit_attach_rejects_unknown_textures_and_oob_rects() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    submit(&mut canvas, false);
+
     let mut rows = canvas.commit_detach(ID, 4 * 4 * 4).unwrap();
     rows.target().unwrap().bytes().fill(7);
     let rows = canvas
@@ -215,7 +222,6 @@ fn commit_reserve_and_attach_reject_unknown_textures_and_oob_rects() {
         .expect_err("negative rect must be rejected");
     assert!(!canvas.commit_pending(ID));
 
-    // The same rows still attach cleanly to a valid in-bounds rect.
     assert!(
         canvas
             .commit_attach(
