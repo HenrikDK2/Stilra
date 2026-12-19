@@ -85,23 +85,51 @@ requests!(
 );
 
 impl State {
+    /// Whether setting `child`'s `parent_id` to `parent` would form a cycle.
+    pub(crate) fn parent_would_cycle(&self, child: u32, parent: u32) -> bool {
+        let mut current = Some(parent);
+
+        for _ in 0..=self.surfaces.len() {
+            let Some(id) = current else {
+                return false;
+            };
+
+            if id == child {
+                return true;
+            }
+
+            current = self
+                .surfaces
+                .iter()
+                .find(|s| s.id == id)
+                .and_then(|s| s.parent_id);
+        }
+
+        true
+    }
+
     /// The modal dialog blocking window `id`, if any: the innermost mapped
     /// modal child, so nested dialogs block the whole chain.
     pub(crate) fn modal_child(&self, id: u32) -> Option<u32> {
         let mut blocked = id;
         let mut found = None;
+        let mut visited = Vec::new();
+        visited.push(id);
 
         for _ in 0..self.surfaces.len() {
             // perf-ok: one hop per nested modal dialog, depth is a few.
-            let child = self
-                .surfaces
-                .iter()
-                .find(|s| s.modal && s.rect.is_some() && s.parent_id == Some(blocked));
+            let child = self.surfaces.iter().find(|s| {
+                s.modal
+                    && s.rect.is_some()
+                    && s.parent_id == Some(blocked)
+                    && !visited.contains(&s.id)
+            });
 
             let Some(child) = child else {
                 break;
             };
 
+            visited.push(child.id);
             found = Some(child.id);
             blocked = child.id;
         }
@@ -143,4 +171,27 @@ impl State {
 
         owner.focusable_window()
     }
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn cyclic_parent_id_is_detected_and_modal_child_terminates() {
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let a = scene.surface(0, 4);
+    let b = scene.surface(0, 4);
+    let id_a = scene.state.surfaces[a].id;
+    let id_b = scene.state.surfaces[b].id;
+
+    assert!(scene.state.parent_would_cycle(id_a, id_a));
+    scene.state.surfaces[b].parent_id = Some(id_a);
+    assert!(scene.state.parent_would_cycle(id_a, id_b));
+    assert!(!scene.state.parent_would_cycle(id_b, id_a));
+
+    // Even if a cycle is injected directly, modal_child never returns self.
+    scene.state.surfaces[a].parent_id = Some(id_b);
+    scene.state.surfaces[a].modal = true;
+    scene.state.surfaces[b].modal = true;
+    scene.state.surfaces[a].rect = Some(wm_core::layout::Rect::new(0, 0, 10, 10));
+    scene.state.surfaces[b].rect = Some(wm_core::layout::Rect::new(0, 0, 10, 10));
+    assert_eq!(scene.state.modal_child(id_a), Some(id_b));
 }

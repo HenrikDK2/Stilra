@@ -203,7 +203,10 @@ impl State {
                     | u64::from(surface.border_color[3]) << 8
                     | u64::from(surface.lift) << 16
                     | u64::from(surface.full_opacity()) << 24
-                    | u64::from(crate::render::uses_rounded_outline(surface)) << 25,
+                    | u64::from(crate::render::uses_rounded_outline(surface)) << 25
+                    | u64::from(surface.force_opaque) << 26
+                    | u64::from(surface.outline_color(false)[3]) << 27
+                    | u64::from(surface.border_width() as u16) << 35,
             );
         }
 

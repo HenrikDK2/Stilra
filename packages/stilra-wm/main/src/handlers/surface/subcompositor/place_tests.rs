@@ -1,0 +1,154 @@
+//! M28: `wl_subsurface.place_above`/`place_below` must reject non-siblings with
+//! `BadSurface` and apply multi-sibling stacking updates in request order.
+
+use crate::state::State;
+use stilra_wlclient::noop_core;
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, protocol::*};
+use wayland_server::{Display, Resource};
+
+#[derive(Default)]
+struct Client {
+    compositor: Option<wl_compositor::WlCompositor>,
+    subcompositor: Option<wl_subcompositor::WlSubcompositor>,
+}
+
+impl Dispatch<wl_registry::WlRegistry, ()> for Client {
+    fn event(
+        state: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        queue: &QueueHandle<Self>,
+    ) {
+        if let wl_registry::Event::Global {
+            name, interface, ..
+        } = event
+        {
+            match interface.as_str() {
+                "wl_compositor" => state.compositor = Some(registry.bind(name, 6, queue, ())),
+                "wl_subcompositor" => state.subcompositor = Some(registry.bind(name, 1, queue, ())),
+                _ => {}
+            }
+        }
+    }
+}
+
+noop_core!(
+    Client: wl_compositor::WlCompositor, wl_subcompositor::WlSubcompositor,
+    wl_surface::WlSurface, wl_subsurface::WlSubsurface
+);
+
+struct PlaceRig {
+    display: Display<State>,
+    state: State,
+    connection: Connection,
+    queue: EventQueue<Client>,
+    client: Client,
+}
+
+impl PlaceRig {
+    fn new() -> Self {
+        let (harness, socket) = crate::testing::PassHarness::new(false);
+        let (mut display, mut state) = harness.into_parts();
+        let connection = Connection::from_socket(socket).unwrap();
+        let mut queue = connection.new_event_queue::<Client>();
+        let handle = queue.handle();
+        let mut client = Client::default();
+        connection.display().get_registry(&handle, ());
+        connection.flush().unwrap();
+        display.dispatch_clients(&mut state).unwrap();
+        display.flush_clients().unwrap();
+        queue.dispatch_pending(&mut client).unwrap();
+        Self {
+            display,
+            state,
+            connection,
+            queue,
+            client,
+        }
+    }
+
+    fn sync(&mut self) -> Result<(), wayland_client::backend::WaylandError> {
+        self.connection.flush()?;
+        self.display.dispatch_clients(&mut self.state).unwrap();
+        self.display.flush_clients().unwrap();
+        if let Some(guard) = self.connection.prepare_read() {
+            let _ = guard.read();
+        }
+        self.queue.dispatch_pending(&mut self.client).unwrap();
+        self.connection.protocol_error().map_or(Ok(()), |err| {
+            Err(wayland_client::backend::WaylandError::Protocol(err))
+        })
+    }
+
+    fn surface(&self) -> wl_surface::WlSurface {
+        self.client
+            .compositor
+            .as_ref()
+            .unwrap()
+            .create_surface(&self.queue.handle(), ())
+    }
+
+    fn subsurface(
+        &self,
+        child: &wl_surface::WlSurface,
+        parent: &wl_surface::WlSurface,
+    ) -> wl_subsurface::WlSubsurface {
+        self.client.subcompositor.as_ref().unwrap().get_subsurface(
+            child,
+            parent,
+            &self.queue.handle(),
+            (),
+        )
+    }
+}
+
+#[stilra_unit::test]
+fn place_above_rejects_non_sibling_with_bad_surface() {
+    let mut rig = PlaceRig::new();
+    let parent = rig.surface();
+    let child = rig.surface();
+    let unrelated = rig.surface();
+    let sub = rig.subsurface(&child, &parent);
+    assert!(rig.sync().is_ok());
+
+    sub.place_above(&unrelated);
+    let err = rig.sync().expect_err("non-sibling must raise BadSurface");
+    assert!(matches!(
+        err,
+        wayland_client::backend::WaylandError::Protocol(p)
+            if p.code == wl_subsurface::Error::BadSurface as u32
+    ));
+}
+
+#[stilra_unit::test]
+fn multi_sibling_place_requests_apply_in_request_order() {
+    let mut rig = PlaceRig::new();
+    let parent = rig.surface();
+    let a = rig.surface();
+    let b = rig.surface();
+    let sub_a = rig.subsurface(&a, &parent);
+    let sub_b = rig.subsurface(&b, &parent);
+    assert!(rig.sync().is_ok());
+
+    // Initial order: [parent, a, b].
+    // Request 1: b below parent -> [b, parent, a]
+    // Request 2: a below b -> [a, b, parent]
+    // Without request-order sorting, iterating surfaces [a, b] would apply a below b first
+    // (leaving [parent, a, b]) and then b below parent (giving [b, parent, a]).
+    sub_b.place_below(&parent);
+    sub_a.place_below(&b);
+    parent.commit();
+    assert!(rig.sync().is_ok());
+
+    let pos = |target: &wl_surface::WlSurface| {
+        rig.state
+            .surfaces
+            .iter()
+            .position(|s| s.obj.id().protocol_id() == target.id().protocol_id())
+            .unwrap()
+    };
+    assert!(pos(&a) < pos(&b));
+    assert!(pos(&b) < pos(&parent));
+}

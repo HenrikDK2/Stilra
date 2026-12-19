@@ -1,5 +1,8 @@
 use super::*;
 use params::Error;
+#[cfg(feature = "unit-tests")]
+#[path = "linux_dmabuf_params/bounds_tests.rs"]
+mod bounds_tests;
 #[path = "linux_dmabuf_params/requests.rs"]
 mod requests;
 #[cfg(feature = "unit-tests")]
@@ -204,7 +207,9 @@ impl Slots {
         }
 
         let row = row_bytes(&format, yuv_format, width);
-        let end = u64::from(plane.offset) + u64::from(plane.stride) * height as u64;
+        let end = u64::from(plane.offset)
+            .checked_add(u64::from(plane.stride) * height as u64)
+            .ok_or(Error::OutOfBounds)?;
 
         if plane.modifier == 0 && u64::from(plane.stride) < row {
             return Err(Error::OutOfBounds);
@@ -236,31 +241,41 @@ impl Slots {
         // selects node zero to exercise GPU import of those images.
         let software_flow =
             stilra_sys::test_var!("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref());
+        let half_float = is_half_float(&format);
 
-        let mut map = if exporter == "udmabuf" && plane.modifier == 0 && !software_flow {
-            let mapping = dmabuf::map_system_memory(
-                fd.as_fd(),
-                usize::try_from(end).map_err(|_| Error::OutOfBounds)?,
-            );
+        // Half-float buffers have no CPU reader; keeping `map: None` routes them
+        // to the Vulkan sampler / PQ copy path instead of a blank placeholder.
+        let mut map =
+            if !half_float && exporter == "udmabuf" && plane.modifier == 0 && !software_flow {
+                let mapping = dmabuf::map_system_memory(
+                    fd.as_fd(),
+                    usize::try_from(end).map_err(|_| Error::OutOfBounds)?,
+                );
 
-            match mapping {
-                Ok(mapping) => Some(mapping),
-                // Y'CbCr falls back to the renderer or the copier, like GPU memory.
-                Err(_) if yuv_format.is_some() => None,
-                Err(_) => return Ok(Err("cannot map system-memory dma-buf")),
-            }
-        } else if cpu_fallback && plane.modifier == 0 && yuv_format.is_none() {
-            let length = usize::try_from(end).map_err(|_| Error::OutOfBounds)?;
-            Mapping::new(&fd, length).ok()
-        } else {
-            None
-        };
+                match mapping {
+                    Ok(mapping) => Some(mapping),
+                    // Y'CbCr falls back to the renderer or the copier, like GPU memory.
+                    Err(_) if yuv_format.is_some() => None,
+                    Err(_) => return Ok(Err("cannot map system-memory dma-buf")),
+                }
+            } else if !half_float && cpu_fallback && plane.modifier == 0 && yuv_format.is_none() {
+                let length = usize::try_from(end).map_err(|_| Error::OutOfBounds)?;
+                Mapping::new(&fd, length).ok()
+            } else {
+                None
+            };
 
         // Every advertised Y'CbCr buffer is accepted: system memory decodes on
         // the CPU, GPU memory is sampled by the renderer or copied to the host.
-        let yuv = yuv_format
-            .map(|format| super::yuv::Yuv::attach(format, (width, height), &metadata, &mut map))
-            .transpose()?;
+        let yuv = match yuv_format {
+            Some(format) => {
+                match super::yuv::Yuv::attach(format, (width, height), &metadata, &mut map)? {
+                    Ok(yuv) => Some(yuv),
+                    Err(message) => return Ok(Err(message)),
+                }
+            }
+            None => None,
+        };
 
         Ok(Ok(Image {
             metadata,

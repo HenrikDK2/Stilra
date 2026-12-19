@@ -21,6 +21,8 @@ use wm_core::layout::Rect;
 
 /// Plane buffer size when the driver reports no cursor capability.
 const LEGACY_SIZE: (u32, u32) = (64, 64);
+/// Maximum cursor plane side accepted from `DRM_CAP_CURSOR_*`.
+const MAX_CURSOR_SIZE: u64 = 1024;
 
 pub(super) struct CursorImages {
     size: (u32, u32),
@@ -37,7 +39,10 @@ impl CursorImages {
     /// Both plane buffers of `size`, the first showing `image`.
     pub(super) fn new(card: &drm::Card, size: (u32, u32), image: &Image) -> Result<Self> {
         let (first, pitch) = plane_buffer(card, size)?;
-        let (second, _) = plane_buffer(card, size)?;
+        let (second, second_pitch) = plane_buffer(card, size)?;
+        if second_pitch != pitch {
+            return Err("cursor plane buffers have mismatched pitch".into());
+        }
 
         let mut images = Self {
             size,
@@ -141,11 +146,7 @@ pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane>> {
     };
 
     // Drivers without the capability report 64x64, the legacy cursor size.
-    let size = card
-        .cursor_size()
-        .ok()
-        .filter(|size| size.0 > 0 && size.1 > 0)
-        .map_or(LEGACY_SIZE, |size| (size.0 as u32, size.1 as u32));
+    let size = sanitize_cursor_size(card.cursor_size().ok());
 
     let Ok(images) = CursorImages::new(card, size, &Image::arrow()) else {
         return Ok(None);
@@ -288,12 +289,34 @@ impl Session<'_> {
     }
 }
 
+fn sanitize_cursor_size(raw: Option<(u64, u64)>) -> (u32, u32) {
+    raw.filter(|&(w, h)| (1..=MAX_CURSOR_SIZE).contains(&w) && (1..=MAX_CURSOR_SIZE).contains(&h))
+        .map_or(LEGACY_SIZE, |(w, h)| (w as u32, h as u32))
+}
+
+fn validate_pitch(size: (u32, u32), pitch: u32) -> Result<usize> {
+    let min_pitch = usize::try_from(size.0)
+        .ok()
+        .and_then(|w| w.checked_mul(4))
+        .ok_or("cursor width overflow")?;
+    let pitch = usize::try_from(pitch).map_err(|_| "cursor pitch overflow")?;
+    if pitch < min_pitch {
+        return Err("cursor dumb buffer pitch smaller than row width".into());
+    }
+    let height = usize::try_from(size.1).map_err(|_| "cursor height overflow")?;
+    pitch
+        .checked_mul(height)
+        .ok_or("cursor buffer size overflow")?;
+    Ok(pitch)
+}
+
 fn plane_buffer(
     card: &drm::Card,
     size: (u32, u32),
 ) -> Result<((OwnedFramebuffer, drm::DumbMapping<'static>), usize)> {
     let dumb = card.create_dumb(size.0, size.1, 32)?;
     let pitch = dumb.pitch();
+    let pitch_usize = validate_pitch(size, pitch)?;
 
     let fb = OwnedFramebuffer::new(
         card,
@@ -307,7 +330,7 @@ fn plane_buffer(
         },
     )?;
 
-    Ok(((fb, dumb.into_mapping()?), pitch as usize))
+    Ok(((fb, dumb.into_mapping()?), pitch_usize))
 }
 
 impl crate::State {
@@ -325,21 +348,6 @@ impl crate::State {
     }
 }
 
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
-fn only_an_explicitly_hidden_pointer_can_move_without_a_frame() {
-    let (_display, mut state, _client) = super::cursor_state();
-    let surface = state.cursor.source.clone();
-    assert!(state.cursor_motion_needs_frame());
-    state.cursor.source.as_mut().unwrap().surface = None;
-    let generation = state.cursor.generation();
-    state.apply_client_cursor();
-    assert_ne!(state.cursor.generation(), generation);
-    assert!(!state.cursor_motion_needs_frame());
-    state.cursor.source = surface;
-    assert!(state.cursor_motion_needs_frame());
-}
-
 fn cursor_plane_refused(state: &mut crate::state::State, plane_size: (i32, i32)) -> bool {
     let rect = state.kms_cursor_rect(plane_size);
     let generation = state.cursor.generation();
@@ -350,26 +358,4 @@ fn cursor_plane_refused(state: &mut crate::state::State, plane_size: (i32, i32))
 }
 
 #[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
-fn cursor_refusal_recovers_via_cursor_in_software_check_after_move() {
-    let (_display, mut state, _client) = super::cursor_state();
-    let model: crate::render::planes::PlaneModel = "default".parse().unwrap();
-    state.planes = Some(crate::render::planes::Planner::new(model));
-    let size = (64, 64);
-    let rect = state.kms_cursor_rect(size);
-    let generation = state.cursor.generation();
-
-    state
-        .planes
-        .as_mut()
-        .unwrap()
-        .refuse_cursor(generation, rect);
-    // Unchanged cursor stays in software mode.
-    assert!(cursor_plane_refused(&mut state, size));
-    assert!(state.planes.as_ref().unwrap().cursor_refused());
-
-    // Moving the pointer clears the refusal so the plane path recovers.
-    state.hover.position.0 += 4.0;
-    assert!(!cursor_plane_refused(&mut state, size));
-    assert!(!state.planes.as_ref().unwrap().cursor_refused());
-}
+mod tests;

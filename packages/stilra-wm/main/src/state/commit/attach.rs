@@ -22,15 +22,15 @@ impl State {
             s.solid_pixel = None;
             s.has_committed_buffer = buffer.is_some();
             let role = s.has_role();
-            let next = buffer
+            let dma_buf = buffer
                 .as_ref()
                 .filter(|b| b.data::<crate::handlers::linux_dmabuf::Image>().is_some())
                 .cloned();
-            if next.is_none() {
+            if dma_buf.is_none() {
                 s.dma.leave_copy_path();
             }
 
-            let next = next.filter(|_| role);
+            let next = dma_buf.as_ref().filter(|_| role).cloned();
 
             if s.dma.current != next {
                 if let Some(planner) = &mut self.planes {
@@ -38,6 +38,10 @@ impl State {
                 }
                 self.dma_release
                     .retire(std::mem::replace(&mut s.dma.current, next));
+            }
+
+            if !role {
+                self.dma_release.retire(dma_buf);
             }
 
             match buffer {

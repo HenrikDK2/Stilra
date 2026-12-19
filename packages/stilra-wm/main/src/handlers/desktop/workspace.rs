@@ -111,13 +111,21 @@ impl Subscription {
                 changed = true;
             }
 
+            let Some(fallback) = state.outputs.first().map(|output| output.id) else {
+                continue;
+            };
             let output = state.model.monitor_of_workspace(index).map_or_else(
                 || {
                     state
                         .output_by_id(workspace.output)
-                        .map_or(state.outputs[0].id, |output| output.id)
+                        .map_or(fallback, |output| output.id)
                 },
-                |monitor| state.outputs[monitor].id,
+                |monitor| {
+                    state
+                        .outputs
+                        .get(monitor)
+                        .map_or(fallback, |output| output.id)
+                },
             );
 
             if workspace.output == output {

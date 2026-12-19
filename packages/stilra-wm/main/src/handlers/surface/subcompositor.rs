@@ -1,6 +1,5 @@
 use crate::handlers::*;
 use crate::{render::Damage, state::Surface};
-use std::collections::HashMap;
 use wl_surface::WlSurface;
 
 /// Deepest subsurface chain a client may build; every commit walks the tree.
@@ -8,6 +7,13 @@ pub(crate) const MAX_SUBSURFACE_DEPTH: usize = 64;
 #[cfg(feature = "unit-tests")]
 mod caching;
 mod depth;
+mod place;
+#[cfg(feature = "unit-tests")]
+mod place_tests;
+
+pub(super) use place::is_valid_sibling;
+
+static NEXT_PLACE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 pub struct Subsurface {
     pub role: wl_subsurface::WlSubsurface,
@@ -15,7 +21,7 @@ pub struct Subsurface {
     pub(crate) sync: bool,
     pub(super) offset: (i32, i32),
     pub(super) next_offset: Option<(i32, i32)>,
-    pub(super) place: Option<(WlSurface, bool)>,
+    pub(super) place: Option<(WlSurface, bool, u64)>,
     pub(super) cached: bool,
     scale: crate::scale::surface::Geometry,
     opaque: Option<crate::effects::Region>,
@@ -130,27 +136,48 @@ requests!(
 requests!(
     wl_subsurface::WlSubsurface,
     WlSurface,
-    |s, _obj, req, surface, _init| {
-        let Some(sub) = s.surface_mut(surface).and_then(|w| w.sub.as_mut()) else {
+    |s, obj, req, surface, _init| {
+        let Some(parent) = s
+            .surfaces
+            .iter()
+            .find(|w| w.obj == *surface)
+            .and_then(|w| w.sub.as_ref())
+            .map(|sub| sub.parent.clone())
+        else {
             return;
         };
 
         match req {
-            wl_subsurface::Request::SetPosition { x, y } => sub.next_offset = Some((x, y)),
-            wl_subsurface::Request::SetSync => sub.sync = true,
+            wl_subsurface::Request::SetPosition { x, y } => {
+                if let Some(sub) = s.surface_mut(surface).and_then(|w| w.sub.as_mut()) {
+                    sub.next_offset = Some((x, y));
+                }
+            }
+            wl_subsurface::Request::SetSync => {
+                if let Some(sub) = s.surface_mut(surface).and_then(|w| w.sub.as_mut()) {
+                    sub.sync = true;
+                }
+            }
             wl_subsurface::Request::SetDesync => {
-                sub.sync = false;
+                if let Some(sub) = s.surface_mut(surface).and_then(|w| w.sub.as_mut()) {
+                    sub.sync = false;
+                }
 
                 if !s.synchronized(surface) {
                     s.commit_tree(surface, true);
                 }
             }
-            wl_subsurface::Request::PlaceAbove { sibling } => sub.place = Some((sibling, true)),
-            wl_subsurface::Request::PlaceBelow { sibling } => sub.place = Some((sibling, false)),
+            wl_subsurface::Request::PlaceAbove { sibling } => {
+                place::stage_place(s, obj, surface, &parent, sibling, true);
+            }
+            wl_subsurface::Request::PlaceBelow { sibling } => {
+                place::stage_place(s, obj, surface, &parent, sibling, false);
+            }
             _ => {}
         }
     }
 );
+
 impl State {
     pub(super) fn synchronized(&self, obj: &WlSurface) -> bool {
         let mut current = obj;
@@ -289,61 +316,6 @@ impl State {
             std::mem::swap(&mut s.pending, &mut sub.buffer);
             std::mem::swap(&mut s.damage, &mut sub.damage);
             std::mem::swap(&mut s.scaling.pending, &mut sub.scale);
-        }
-    }
-
-    pub fn position_children(&mut self) {
-        if self.surfaces.iter().all(|s| s.sub.is_none()) {
-            return;
-        }
-
-        // Surfaces are not reordered below, so one index serves every pass.
-        let index: HashMap<_, _> = self
-            .surfaces
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (s.obj.id(), i))
-            .collect();
-
-        // Each pass settles one more level of the tree.
-        for _ in 0..=MAX_SUBSURFACE_DEPTH {
-            let mut changed = false;
-
-            for i in 0..self.surfaces.len() {
-                let Some(s) = self.surfaces.get(i) else {
-                    continue;
-                };
-
-                let Some(sub) = &s.sub else { continue };
-                let parent = index
-                    .get(&sub.parent.id())
-                    .and_then(|&parent| self.surfaces.get(parent));
-                let stack = parent.map_or(0, |parent| parent.stack);
-                let rect = parent
-                    .and_then(|p| p.rect.map(|_| (p.buffer_rect(), p.scale)))
-                    .filter(|_| s.mapped)
-                    .map(|(p, scale)| sub.placed(p, scale, (s.image_w, s.image_h)));
-                if s.rect != rect || s.stack != stack {
-                    if let Some(r) = s.rect {
-                        self.dirty.add(r)
-                    }
-
-                    if let Some(r) = rect {
-                        self.dirty.add(r)
-                    }
-
-                    if let Some(s) = self.surfaces.get_mut(i) {
-                        s.rect = rect;
-                        s.stack = stack;
-                    }
-
-                    changed = true;
-                }
-            }
-
-            if !changed {
-                break;
-            }
         }
     }
 }

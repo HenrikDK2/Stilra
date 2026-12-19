@@ -52,6 +52,7 @@ impl FakeLeases {
 
     fn restore(&mut self, display: &DisplayHandle) {
         self.active = None;
+        self.bindings.retain(|binding| binding.device.is_alive());
 
         for binding in &mut self.bindings {
             binding.advertise(display);
@@ -91,10 +92,16 @@ struct LeaseRequest {
     connector: Mutex<Option<connector::WpDrmLeaseConnectorV1>>,
 }
 
-requests!(
-    device::WpDrmLeaseDeviceV1,
-    (),
-    |_state, object, message, _data, init| {
+impl Dispatch<device::WpDrmLeaseDeviceV1, ()> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        object: &device::WpDrmLeaseDeviceV1,
+        message: device::Request,
+        _: &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
         match message {
             device::Request::CreateLeaseRequest { id } => {
                 init.init(
@@ -105,11 +112,29 @@ requests!(
                     },
                 );
             }
-            device::Request::Release => object.released(),
+            device::Request::Release => {
+                state
+                    .fake_leases
+                    .bindings
+                    .retain(|binding| binding.device != *object);
+                object.released();
+            }
             _ => {}
         }
     }
-);
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        object: &device::WpDrmLeaseDeviceV1,
+        _: &(),
+    ) {
+        state
+            .fake_leases
+            .bindings
+            .retain(|binding| binding.device != *object);
+    }
+}
 
 requests!(
     connector::WpDrmLeaseConnectorV1,

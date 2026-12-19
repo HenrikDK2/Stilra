@@ -226,6 +226,9 @@ impl State {
             &mut self.trace,
         );
         s.mapped = false;
+        if let Some(old) = s.rect.take() {
+            self.dirty.add(old);
+        }
         crate::profile::storage::backing(s, crate::profile::storage::Change::Detach);
         s.x.transient_minimized = false;
 
@@ -266,4 +269,20 @@ impl Surface {
         self.scaling.placement = None;
         self.scaling.resample = false;
     }
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn unmap_surface_clears_floating_rect_and_marks_dirty() {
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let idx = scene.surface(0, 4);
+    let rect = Rect::new(10, 20, 100, 80);
+    scene.state.surfaces[idx].mapped = true;
+    scene.state.surfaces[idx].x.floating = true;
+    scene.state.surfaces[idx].rect = Some(rect);
+    scene.state.dirty.clear();
+
+    assert!(scene.state.unmap_surface(idx));
+    assert!(scene.state.surfaces[idx].rect.is_none());
+    assert!(!scene.state.dirty.is_empty());
 }

@@ -216,9 +216,17 @@ impl Surface {
     /// the protocol error that applies. On success the release point is registered and
     /// a subsurface caches its points with its buffer. False after an error.
     pub(crate) fn commit_sync(&mut self, releases: &mut Releases) -> bool {
-        let Some(sync) = self.sync.as_mut().filter(|sync| sync.object.is_some()) else {
+        let Some(sync) = self.sync.as_mut() else {
             return true;
         };
+
+        if sync.object.is_none() {
+            if self.sub.is_some() && !self.pending.is_preserved() {
+                let cleared = std::mem::take(&mut sync.cached);
+                releases.signal_now(cleared.release);
+            }
+            return true;
+        }
 
         let object = sync.object.as_ref().unwrap();
         let buffer = self.pending.as_set();
@@ -338,6 +346,7 @@ impl State {
     pub(crate) fn take_acquire(&mut self, index: usize) -> Result<Acquire, ()> {
         let surface = &mut self.surfaces[index];
         let is_sub = surface.sub.is_some();
+        let has_buffer = surface.pending.as_set().is_some();
 
         let Some(sync) = surface.sync.as_mut() else {
             return Ok(Acquire::Implicit);
@@ -348,6 +357,11 @@ impl State {
         } else {
             &mut sync.pending
         };
+
+        if !has_buffer {
+            *points = Points::default();
+            return Ok(Acquire::Implicit);
+        }
 
         let Some(point) = points.acquire.take() else {
             return Ok(Acquire::Implicit);

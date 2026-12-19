@@ -48,7 +48,7 @@ impl Children {
 struct Layout {
     child: WlSurface,
     offset: Option<(i32, i32)>,
-    place: Option<(WlSurface, bool)>,
+    place: Option<(WlSurface, bool, u64)>,
 }
 
 pub(crate) struct Tree {
@@ -251,32 +251,53 @@ impl State {
     }
 
     pub(super) fn apply_tree_layout(&mut self, tree: &Tree) {
-        // perf-ok: a place request reorders `surfaces`, so an index would go stale each time.
-        for layout in &tree.layout {
-            let Some(index) = self
-                .surfaces
-                .iter()
-                .position(|surface| surface.obj == layout.child)
-            else {
-                continue;
-            };
-            let surface = &mut self.surfaces[index];
-            let Some(sub) = &mut surface.sub else {
-                continue;
-            };
+        let mut placements: Vec<(&WlSurface, &WlSurface, bool, u64)> = Vec::new();
 
-            if let Some(offset) = layout.offset {
+        for layout in &tree.layout {
+            if let Some(offset) = layout.offset
+                && let Some(sub) = self
+                    .surfaces
+                    .iter_mut()
+                    .find(|surface| surface.obj == layout.child)
+                    .and_then(|surface| surface.sub.as_mut())
+            {
                 sub.offset = offset;
             }
 
-            if let Some((other, above)) = &layout.place
-                && let Some(sibling) = self
-                    .surfaces
-                    .iter()
-                    .position(|surface| surface.obj == *other)
+            if let Some((other, above, seq)) = &layout.place {
+                placements.push((&layout.child, other, *above, *seq));
+            }
+        }
+
+        placements.sort_by_key(|&(_, _, _, seq)| seq);
+
+        // perf-ok: a place request reorders `surfaces`, so an index would go stale each time.
+        for (child, other, above, _) in placements {
+            let Some(index) = self
+                .surfaces
+                .iter()
+                .position(|surface| surface.obj == *child)
+            else {
+                continue;
+            };
+            let Some(parent) = self.surfaces[index]
+                .sub
+                .as_ref()
+                .map(|sub| sub.parent.clone())
+            else {
+                continue;
+            };
+            if !super::subcompositor::is_valid_sibling(&self.surfaces, &parent, other) {
+                continue;
+            }
+
+            if let Some(sibling) = self
+                .surfaces
+                .iter()
+                .position(|surface| surface.obj == *other)
                 && index != sibling
             {
-                let target = sibling + usize::from(*above) - usize::from(index < sibling);
+                let target = sibling + usize::from(above) - usize::from(index < sibling);
                 let surface = self.surfaces.remove(index);
 
                 if let Some(rect) = surface.rect {

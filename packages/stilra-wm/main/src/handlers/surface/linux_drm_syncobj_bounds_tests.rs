@@ -256,3 +256,41 @@ fn import_timeline_error_rolls_back_without_double_decrement_and_destroy_release
     );
     assert!(rig.scene.state.dma_release.syncobj.timelines.is_empty());
 }
+
+#[stilra_unit::test]
+fn subsurface_destroyed_syncobj_clears_stale_cached_points() {
+    let mut rig = BoundsRig::new(true);
+    assert!(rig.commit(7));
+    assert!(
+        rig.scene.state.surfaces[rig.surface]
+            .sync
+            .as_ref()
+            .unwrap()
+            .cached
+            .acquire
+            .is_some()
+    );
+
+    // Destroy the syncobj surface object, then commit a replacement buffer without explicit sync.
+    rig.scene.state.surfaces[rig.surface]
+        .sync
+        .as_mut()
+        .unwrap()
+        .forget();
+    rig.scene.state.surfaces[rig.surface].pending = Update::Set(rig.held.clone());
+    assert!(
+        rig.scene.state.surfaces[rig.surface].commit_sync(&mut rig.scene.state.dma_release.syncobj)
+    );
+
+    assert!(
+        rig.scene.state.surfaces[rig.surface]
+            .sync
+            .as_ref()
+            .unwrap()
+            .cached
+            .acquire
+            .is_none()
+    );
+    assert!(rig.scene.state.dma_release.syncobj.points.is_empty());
+    assert_eq!(rig.fake.signaled(), 7);
+}

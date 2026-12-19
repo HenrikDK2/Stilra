@@ -221,23 +221,19 @@ impl State {
         let workspace = self.model.workspace_of(surface.id);
         let monitor = workspace.and_then(|w| self.model.monitor_of_workspace(w));
         let visible = workspace.is_none() || monitor.is_some();
-        let output = &self.outputs[monitor.unwrap_or(0)];
+        let output = monitor
+            .and_then(|index| self.outputs.get(index))
+            .or_else(|| self.outputs.first());
+        let scale = output.map_or(surface.scale, |output| output.scale);
+        let origin = output.map_or((0, 0), |output| (output.canvas.x, output.canvas.y));
         let rect = surface.rect.filter(|_| visible).map_or_else(
             || {
-                Rect::new(
-                    0,
-                    0,
-                    output.scale.to_logical(surface.image_w),
-                    output.scale.to_logical(surface.image_h),
-                )
+                let (w, h) = scale.size_to_logical((surface.image_w, surface.image_h));
+                Rect::new(0, 0, w, h)
             },
             |rect| {
-                let (x, y, w, h) = output.scale.rect_to_logical((
-                    rect.x - output.canvas.x,
-                    rect.y - output.canvas.y,
-                    rect.w,
-                    rect.h,
-                ));
+                let (x, y, w, h) =
+                    scale.rect_to_logical((rect.x - origin.0, rect.y - origin.1, rect.w, rect.h));
                 Rect::new(x, y, w, h)
             },
         );
@@ -249,7 +245,7 @@ impl State {
             title: &surface.title,
             workspace: workspace.map_or(0, |w| w as u32 + 1),
             visible,
-            output: &output.name,
+            output: output.map_or("", |output| output.name.as_str()),
             rect,
         }
     }
