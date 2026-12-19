@@ -76,7 +76,7 @@ impl Ring {
         let len = if size == 0 { self.map_len - PAGE } else { size };
         let start = if offset == 0 { PAGE } else { offset };
 
-        if len == 0 || start.checked_add(len).is_none_or(|end| end > self.map_len) {
+        if start < PAGE || len < 8 || start.checked_add(len).is_none_or(|end| end > self.map_len) {
             return None;
         }
 
@@ -93,6 +93,12 @@ impl Ring {
         let Some(ring) = self.data_area() else {
             return;
         };
+
+        // The ring holds at most `ring.len` unread bytes; a larger gap means corrupt
+        // metadata or `head < tail` and would otherwise loop up to `u64::MAX / 8` times.
+        if head.wrapping_sub(tail) > ring.len as u64 {
+            return;
+        }
         let mut header = [0u8; 8];
         let mut body = Vec::new();
 
@@ -123,7 +129,7 @@ impl Ring {
                 _ => {}
             }
 
-            tail += length as u64;
+            tail = tail.wrapping_add(length as u64);
         }
 
         self.word(TAIL).store(tail, Release);
