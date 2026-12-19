@@ -35,9 +35,9 @@ pub(super) struct Item {
 pub struct Pending {
     pub call: Message,
     pub(super) session: String,
-    pub(super) ticket: u64,
+    pub(in crate::shortcuts) ticket: u64,
     /// The dialog is up.
-    pub(super) asking: bool,
+    pub(in crate::shortcuts) asking: bool,
     pub(super) approval: Approval,
     /// None while resolving the caller via D-Bus and wm.
     pub(super) focus_available: Option<bool>,
@@ -107,7 +107,7 @@ impl GlobalShortcuts {
     }
 
     /// Removes and returns the waiting binds of a session.
-    pub(super) fn take_pending(&mut self, session_handle: &str) -> Vec<Pending> {
+    pub(in crate::shortcuts) fn take_pending(&mut self, session_handle: &str) -> Vec<Pending> {
         let (closed, kept) = std::mem::take(&mut self.pending)
             .into_iter()
             .partition(|pending| pending.session == session_handle);
