@@ -1,0 +1,37 @@
+//! A dump whose fence times out must not free the staging buffer the device writes.
+use crate::vk::{Canvas, Device, QuadPipelines};
+use std::rc::Rc;
+
+#[test]
+fn timed_out_dump_parks_its_staging_until_the_fence_signals() {
+    let device = match Device::open(0) {
+        Ok(device) => Rc::new(device),
+        Err(error) => {
+            eprintln!("skipped: no Vulkan device: {error}");
+            return;
+        }
+    };
+    let graphics = Rc::new(QuadPipelines::new(device).unwrap());
+    let mut canvas = Canvas::new(graphics, 32, 32).unwrap();
+    drop(canvas.begin().unwrap().submit().unwrap());
+    canvas.reap_completed().unwrap();
+
+    // The pre-submit wait is a no-op on a confirmed slot; the post-submit wait in
+    // `await_dump` hits the injected timeout while the transfer is in flight.
+    canvas.slot.fail_next_wait.set(true);
+    let error = canvas
+        .dump()
+        .expect_err("dump must report the fence timeout");
+
+    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+    assert!(
+        canvas.slot.unfinished_read.is_some(),
+        "staging the device still writes was freed"
+    );
+
+    // Once the real fence completes, reaping releases the parked staging and a
+    // subsequent dump succeeds.
+    canvas.reap_completed().unwrap();
+    assert!(canvas.slot.unfinished_read.is_none());
+    assert_eq!(canvas.dump().unwrap().len(), 32 * 32 * 4);
+}

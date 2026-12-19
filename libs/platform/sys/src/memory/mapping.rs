@@ -61,6 +61,9 @@ pub struct Mapping {
     /// Pixel storage only: the owner let go while a pin kept the pages, which count in
     /// [`super::orphaned_pixel_bytes`] until this drops.
     pub(super) orphaned: AtomicBool,
+    /// Pixel storage only: live [`super::PixelRead`]s, device transfers that may be
+    /// reading the pages. Shared so a read never extends the mapping's own lifetime.
+    pub(super) device_reads: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 #[repr(C)]
@@ -369,11 +372,12 @@ pub(super) fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<M
         read: AtomicBool::new(false),
         uncached: AtomicBool::new(false),
         orphaned: AtomicBool::new(false),
+        device_reads: Default::default(),
     })
 }
 
 /// Seals only accumulate, so a shrink seal seen once holds for the file's life.
-fn size_sealed(fd: BorrowedFd<'_>, len: usize) -> bool {
+pub(crate) fn size_sealed(fd: BorrowedFd<'_>, len: usize) -> bool {
     // SAFETY: the query takes a live descriptor and no pointer arguments.
     let seals = unsafe { fcntl(fd.as_raw_fd(), F_GET_SEALS) };
 

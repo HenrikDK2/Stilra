@@ -1,9 +1,16 @@
 use super::{Mapping, PixelMemory, page_size};
-use std::{ops::Range, sync::Arc};
+use std::{
+    ops::Range,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 impl PixelMemory {
     /// Keeps the pages mapped for a device that reads them after this storage is
-    /// resized, replaced or dropped. Writes stay allowed and never wait for the pin.
+    /// resized, replaced or dropped. Writes stay allowed and never wait for the pin;
+    /// while a [`PixelRead`] of it lives they land in a private copy instead.
     /// A pinned storage cannot be resized in place.
     pub fn pin(&self) -> Option<PixelPin> {
         let map = self.map.clone()?;
@@ -95,6 +102,39 @@ impl PixelPin {
     /// The owner released the pages and no other pin remains but this one.
     pub fn is_orphaned(&self) -> bool {
         Arc::strong_count(&self.map) == 1
+    }
+
+    /// Mark a device transfer that reads these pages as in flight until the returned
+    /// guard drops. Take it before recording the transfer, on the owner's thread, and
+    /// drop it only once the device finished: until then every mutable access to the
+    /// owner copies the pixels to fresh pages first, so no CPU write races the read.
+    pub fn device_read(&self) -> PixelRead {
+        self.map.device_reads.fetch_add(1, Ordering::AcqRel);
+
+        PixelRead {
+            reads: self.map.device_reads.clone(),
+        }
+    }
+}
+
+/// A device transfer of pinned pixels in flight; see [`PixelPin::device_read`].
+///
+/// ```text
+/// use stilra_sys::memory::PixelMemory;
+/// let mut pixels = PixelMemory::new(4096);
+/// let pin = pixels.pin().unwrap();
+/// let read = pin.device_read();
+/// pixels[0] = 7; // copy-on-write: the device keeps reading the old page
+/// assert_ne!(pixels.pin().unwrap().address(), pin.address());
+/// drop(read);
+/// ```
+pub struct PixelRead {
+    reads: Arc<AtomicUsize>,
+}
+
+impl Drop for PixelRead {
+    fn drop(&mut self) {
+        self.reads.fetch_sub(1, Ordering::Release);
     }
 }
 

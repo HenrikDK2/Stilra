@@ -12,7 +12,9 @@ const USAGE_ONE_TIME_SUBMIT: u32 = 0x1;
 
 mod completion;
 
-type PendingRead = (Rc<super::texture::Texture>, super::commit_copy::Destination);
+/// Resources a timed-out synchronous transfer may still read or write: a download's
+/// texture and destination, or a dump's staging buffer.
+type PendingRead = dyn std::any::Any;
 
 /// Reuses one command buffer once the event loop consumes its sync_file.
 pub(super) struct Submission {
@@ -35,6 +37,9 @@ pub(super) struct Submission {
     pub(super) probe_wait: Option<ProbeWait>,
     /// A failed synchronous download can still use its source and destination.
     pub(super) unfinished_read: Option<Box<PendingRead>>,
+    /// Unit tests only: make the next pending `wait()` report `VK_TIMEOUT`.
+    #[cfg(test)]
+    pub(in crate::vk) fail_next_wait: std::cell::Cell<bool>,
 }
 
 impl Submission {
@@ -54,6 +59,8 @@ impl Submission {
             job_timing: None,
             probe_wait: None,
             unfinished_read: None,
+            #[cfg(test)]
+            fail_next_wait: std::cell::Cell::new(false),
         };
 
         slot.allocate()?;

@@ -5,7 +5,8 @@
 //! range, the SIGBUS handler replaces that whole range with private anonymous
 //! pages, records the fault and returns: the faulting write retries into
 //! harmless memory and [`FaultGuard::finish`] reports the truncation. Faults
-//! outside every guard go to the previous handler unchanged.
+//! outside every guard go to the previous handler unchanged, or to the action a
+//! later SIGBUS owner registered through [`chain_fallback`] instead of replacing ours.
 
 use std::{
     ffi::c_void,
@@ -77,6 +78,10 @@ static ENTRIES: [Entry; GUARDS] = [const { Entry::free() }; GUARDS];
 /// SIGBUS action in place before ours, for faults no guard covers.
 static PREVIOUS: OnceLock<io::Result<SignalAction>> = OnceLock::new();
 
+/// Action registered after ours by [`chain_fallback`] (the console fault handler); it
+/// takes unguarded faults in place of [`PREVIOUS`]. Leaked, so the handler may read it.
+static FALLBACK: AtomicPtr<SignalAction> = AtomicPtr::new(ptr::null_mut());
+
 /// Writes into `[base, base + len)` survive truncation of the backing file while this lives.
 pub struct FaultGuard<'a> {
     entry: Option<&'static Entry>,
@@ -86,7 +91,9 @@ pub struct FaultGuard<'a> {
 }
 
 impl<'a> FaultGuard<'a> {
-    /// Guard a live mapping range; installs the SIGBUS handler on first use.
+    /// Guard a live mapping range; installs the SIGBUS handler on first use. Owners
+    /// use [`FaultGuard::with_fault`] so a fault poisons the whole mapping.
+    #[cfg(test)]
     pub(crate) fn new(base: *mut c_void, len: usize) -> io::Result<Self> {
         Self::register(base, len, None)
     }
@@ -207,6 +214,17 @@ fn install() -> io::Result<()> {
     }
 }
 
+/// Make `action` the SIGBUS handler for faults no guard covers, keeping the guard
+/// handler installed. Another SIGBUS owner calls this instead of `sigaction`, which
+/// would silently disarm every guard and let a peer's truncation kill the process.
+pub(crate) fn chain_fallback(action: SignalAction) -> io::Result<()> {
+    install()?;
+    // A replaced fallback stays leaked too: a handler running now may still read it.
+    FALLBACK.store(Box::into_raw(Box::new(action)), Ordering::Release);
+
+    Ok(())
+}
+
 /// SIGBUS handler. Uses only atomics, `mmap` and `sigaction`, which are async-signal-safe.
 extern "C" fn on_bus(_signal: i32, info: *const u8, _context: *mut c_void) {
     // SAFETY: with SA_SIGINFO the kernel passes a valid siginfo_t; si_addr is
@@ -267,9 +285,16 @@ extern "C" fn on_bus(_signal: i32, info: *const u8, _context: *mut c_void) {
         break;
     }
 
-    // Not a guarded write: restore the previous action and return. The fault
-    // repeats at once and the previous handler (or the default) takes it.
-    if let Some(Ok(previous)) = PREVIOUS.get() {
+    // Not a guarded write: restore the fallback (or previous) action and return. The
+    // fault repeats at once and that handler (or the default) takes it.
+    let fallback = FALLBACK.load(Ordering::Acquire);
+
+    if !fallback.is_null() {
+        // SAFETY: `chain_fallback` leaked this initialized action; it is never freed.
+        unsafe {
+            sigaction(SIGBUS, fallback, ptr::null_mut());
+        }
+    } else if let Some(Ok(previous)) = PREVIOUS.get() {
         // SAFETY: `previous` is the initialized action sigaction returned at install.
         unsafe {
             sigaction(SIGBUS, previous, ptr::null_mut());

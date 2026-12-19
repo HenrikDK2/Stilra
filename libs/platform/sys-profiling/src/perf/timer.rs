@@ -6,8 +6,9 @@
 //! idle process takes no signals and no wakeups. The handler reads the interrupted frame pointer
 //! chain into a preallocated per-thread ring (no allocation, no locks, only async-signal-safe
 //! calls); the drain thread is woken through an eventfd when a ring is half full. Memory behind a
-//! frame pointer is probed with a non-blocking pipe `write`, which fails with `EFAULT` instead of
-//! faulting, so a corrupt chain cannot crash the process.
+//! frame pointer is copied with `process_vm_readv` on our own pid, which fails with `EFAULT`
+//! instead of faulting and is never dereferenced directly, so neither a corrupt chain nor a
+//! stack another thread unmaps mid-walk can crash the process.
 //!
 mod handler;
 

@@ -102,7 +102,7 @@ impl Work {
     }
 
     /// Create the exportable `outgoing` semaphore and the submission `fence`.
-    fn create_completion_objects(&mut self) -> Result<()> {
+    pub(super) fn create_completion_objects(&mut self) -> Result<()> {
         let dev = &self.dev;
         let export = ExportSemaphoreCreateInfo {
             handle_types: VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
@@ -190,6 +190,27 @@ pub(in crate::vk) fn import_wait(
     let _ = fd.into_raw_fd();
 
     Ok(())
+}
+
+impl Work {
+    /// Nonblocking host wait on the submission fence: `true` only for `VK_SUCCESS`,
+    /// `false` while it runs (`VK_TIMEOUT`), `Err` on a lost device or other failure.
+    /// The fence wait, unlike a signalled sync_file, makes device writes host-visible.
+    pub(super) fn fence_signalled(&self) -> Result<bool> {
+        if !self.pending {
+            return Err(Error::other("copy was never submitted"));
+        }
+
+        // SAFETY: `fence` belongs to `dev` and to this work's queue submission; a zero
+        // timeout only polls.
+        let code = unsafe { (self.functions.wait)(self.dev.device, 1, &self.fence, VK_TRUE, 0) };
+
+        match code {
+            VK_SUCCESS => Ok(true),
+            super::super::VK_TIMEOUT => Ok(false),
+            code => check(code, "vkWaitForFences").map(|()| false),
+        }
+    }
 }
 
 impl Drop for Work {

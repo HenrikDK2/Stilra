@@ -173,6 +173,8 @@ fn emergency_restore() {
 
 /// Register `restore` (async-signal-safe) as the console restore hook, then restore the
 /// console on synchronous faults and die with the default action. The first hook stays.
+/// SIGBUS goes through [`crate::fault_guard`], so guarded shared-mapping writes still
+/// survive a peer's truncation.
 pub fn install_fault_handlers(restore: fn()) -> io::Result<()> {
     let _ = EMERGENCY_RESTORE.set(restore);
     let action = SignalAction {
@@ -183,6 +185,14 @@ pub fn install_fault_handlers(restore: fn()) -> io::Result<()> {
     };
 
     for signal in FAULT_SIGNALS {
+        if signal == SIGBUS {
+            // `FaultGuard` owns SIGBUS: replacing its handler would turn a peer's
+            // truncation of a guarded shared mapping into a crash. It forwards the
+            // faults no guard covers to this action.
+            crate::fault_guard::chain_fallback(action)?;
+            continue;
+        }
+
         // SAFETY: `action` is an initialized glibc sigaction that sigaction
         // copies; no old action is requested.
         check(unsafe { sigaction(signal, &action, std::ptr::null_mut()) })?;
