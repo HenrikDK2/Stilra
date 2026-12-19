@@ -182,6 +182,14 @@ impl CompressEdit {
         self.menu = false;
         self.refresh(entries);
     }
+
+    pub(super) fn apply_measured(&mut self, request: u64, size: Option<u64>) -> bool {
+        if self.measure_id != request {
+            return false;
+        }
+        self.summary.1 = size.map(|count| format!(" · {}", bytes(count)));
+        true
+    }
 }
 
 /// "name" for one item, "3 items" for a selection; size arrives off the UI thread.
@@ -293,17 +301,14 @@ impl App {
     }
 
     pub(in crate::app) fn compress_measured(&mut self, request: u64, size: Option<u64>) {
-        let Some(edit) = self
+        if self
             .ops
             .compress
             .as_mut()
-            .filter(|edit| edit.measure_id == request)
-        else {
-            return;
-        };
-
-        edit.summary.1 = size.map(|count| format!(" · {}", bytes(count)));
-        self.damage.add(self.layout.full);
+            .is_some_and(|edit| edit.apply_measured(request, size))
+        {
+            self.damage.add(self.layout.full);
+        }
     }
 
     fn create_archive(&mut self) {

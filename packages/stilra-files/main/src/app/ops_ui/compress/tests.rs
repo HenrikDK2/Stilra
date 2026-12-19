@@ -195,6 +195,7 @@ fn refresh_uses_in_memory_entries_without_disk_probes() {
     let mut entries = Entries::default();
     entries.push(OsStr::new("Archive.zip"), EntryKind::File);
     entries.push(OsStr::new("Archive (2).zip"), EntryKind::File);
+    entries.view(files_core::Sort::default(), false, "");
 
     let mut edit = edit();
     // Point parent at a non-existent path so any disk stat would disagree with `entries`.
@@ -205,4 +206,19 @@ fn refresh_uses_in_memory_entries_without_disk_probes() {
     // Switching format via key uses in-memory entries as well.
     edit.pick_format(ArchiveFormat::Tar, &entries);
     assert_eq!(edit.renamed, None);
+}
+
+#[test]
+fn compress_measured_drops_stale_request_ids() {
+    let mut edit = edit();
+    edit.measure_id = 42;
+    edit.summary = ("folder".into(), None);
+
+    // Stale measurement from an earlier dialog must be ignored.
+    assert!(!edit.apply_measured(41, Some(999)));
+    assert_eq!(edit.summary.1, None);
+
+    // Matching measurement updates the summary.
+    assert!(edit.apply_measured(42, Some(1_500)));
+    assert_eq!(edit.summary.1.as_deref(), Some(" · 1.5 KB"));
 }

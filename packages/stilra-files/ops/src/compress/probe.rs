@@ -41,6 +41,9 @@ pub fn measure_sources(sources: &[PathBuf]) -> Option<u64> {
 
         if metadata.is_dir() {
             for child in fs::read_dir(&path).ok()? {
+                if seen + waiting.len() >= MEASURE_LIMIT {
+                    return None;
+                }
                 waiting.push(child.ok()?.path());
             }
         } else if metadata.is_file() {
