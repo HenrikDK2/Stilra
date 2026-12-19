@@ -38,6 +38,7 @@ pub struct Output {
     proxy: wl_output::WlOutput,
     name: String,
     scale: i32,
+    rotated: bool,
     mode: Option<(i32, i32, i32)>,
     /// Name or scale changed since the last notification, or never notified.
     changed: bool,
@@ -65,6 +66,17 @@ impl Output {
     /// Current mode dimensions in physical pixels, if the output has a mode.
     pub fn mode_size(&self) -> Option<(i32, i32)> {
         self.mode.map(|(width, height, _)| (width, height))
+    }
+
+    /// Current mode dimensions in physical pixels, swapped for 90°/270° transforms.
+    pub fn oriented_mode_size(&self) -> Option<(i32, i32)> {
+        self.mode.map(|(width, height, _)| {
+            if self.rotated {
+                (height, width)
+            } else {
+                (width, height)
+            }
+        })
     }
 }
 
@@ -173,6 +185,7 @@ impl Outputs {
             proxy,
             name: String::new(),
             scale: 1,
+            rotated: false,
             mode: None,
             changed: true,
         });
@@ -258,6 +271,22 @@ where
                 output.scale = factor;
                 output.changed = true;
             }
+            wl_output::Event::Geometry {
+                transform: WEnum::Value(transform),
+                ..
+            } => {
+                let rotated = matches!(
+                    transform,
+                    wl_output::Transform::_90
+                        | wl_output::Transform::_270
+                        | wl_output::Transform::Flipped90
+                        | wl_output::Transform::Flipped270
+                );
+                if output.rotated != rotated {
+                    output.rotated = rotated;
+                    output.changed = true;
+                }
+            }
             wl_output::Event::Mode {
                 flags: WEnum::Value(flags),
                 width,
@@ -267,6 +296,7 @@ where
                 && output.mode != Some((width, height, refresh)) =>
             {
                 output.mode = Some((width, height, refresh));
+                output.changed = true;
                 stilra_log::info!(
                     "output",
                     registry_id = id,

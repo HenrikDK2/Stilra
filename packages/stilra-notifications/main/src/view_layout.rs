@@ -7,9 +7,15 @@ impl State {
             return;
         };
 
-        let physical = output.mode_size().unwrap_or((800, 600));
-        let scale = output.scale().max(1);
-        let bounds = (physical.0 / scale, physical.1 / scale);
+        let physical = output.oriented_mode_size().unwrap_or((800, 600));
+        let fallback_scale = Scale::from_integer(output.scale().max(1));
+        let scale = self
+            .view
+            .as_ref()
+            .filter(|_| self.placement.is_some_and(|(id, ..)| id == output.id()))
+            .map(|view| view.scale())
+            .unwrap_or(fallback_scale);
+        let bounds = logical_bounds(physical, scale);
         let config = &service.config;
 
         if service.server.history().toasts().count() <= config.count {
@@ -71,6 +77,14 @@ impl State {
             role.set_size(size.width, size.height);
             self.view.as_ref().unwrap().surface().commit();
         } else {
+            // Drop state tied to the previous wl_surface before replacing it.
+            self.frost_region = FrostRegion::default();
+            self.pointer = Interact::default();
+            self.pointer_inside = false;
+            self.tint = ActionTint::default();
+            self.last_frame = 0;
+            self.clock.reset();
+
             let layer = LayerSurface::builder(Layer::Overlay)
                 .namespace("notifications")
                 .anchor(config.anchor)
@@ -81,10 +95,33 @@ impl State {
                 .build(&self.compositor, &self.shell, queue, output.id());
             self.role = Some(layer.role().clone());
             let mut view = NamedView::new(output.id(), layer, &self.scaling, queue);
-            view.set_fallback(Scale::from_integer(scale));
+            view.set_fallback(fallback_scale);
             self.view = Some(view);
         }
 
         self.placement = Some(request);
+    }
+}
+
+fn logical_bounds(physical: (i32, i32), scale: Scale) -> (i32, i32) {
+    let units = i64::from(scale.units());
+    let to_logical = |px: i32| ((i64::from(px.max(0)) * 120) / units).max(1) as i32;
+    (to_logical(physical.0), to_logical(physical.1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logical_bounds_respects_fractional_scale() {
+        assert_eq!(
+            logical_bounds((1920, 1080), Scale::from_units(180)),
+            (1280, 720)
+        );
+        assert_eq!(
+            logical_bounds((1080, 1920), Scale::from_units(150)),
+            (864, 1536)
+        );
     }
 }

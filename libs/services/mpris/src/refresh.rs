@@ -43,7 +43,8 @@ impl Refresh {
             self.retries = 0;
         } else if dirty {
             if self.retries >= MAX_RETRIES {
-                return (false, false);
+                self.retries = 0;
+                return (true, false);
             }
             self.retries += 1;
         }

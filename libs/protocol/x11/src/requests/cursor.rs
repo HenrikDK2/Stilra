@@ -230,4 +230,21 @@ mod tests {
         truncated.extend(&info(7, 32, [16, 8, 0, 24])[..PICT_FORMAT_INFO_LEN - 1]);
         assert_eq!(argb32_format(&truncated), None);
     }
+
+    #[test]
+    fn oversized_create_argb_pixmap_queues_no_requests() {
+        let (client, _server) = std::os::unix::net::UnixStream::pair().unwrap();
+        let mut conn = Connection::new(client, None).unwrap();
+        conn.tx.clear();
+        conn.setup = Some(Setup {
+            resource_base: 0x0020_0000,
+            resource_mask: 0x001f_ffff,
+            max_request_words: 16,
+            screens: Vec::new(),
+        });
+
+        let pixels = vec![0xff00_0000; 16];
+        assert!(conn.create_argb_pixmap((1, 2), 3, (4, 4), &pixels).is_err());
+        assert!(conn.tx.is_empty());
+    }
 }

@@ -97,7 +97,7 @@ fn run() -> Result<()> {
 
             service.server.hold(state.privacy, interacting);
 
-            if let Some(command) = state.command.take() {
+            while let Some(command) = state.commands.pop_front() {
                 use toast::Command;
 
                 match command {

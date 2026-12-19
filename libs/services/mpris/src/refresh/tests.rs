@@ -214,5 +214,10 @@ fn untracked_properties_do_not_trigger_refetch_and_retries_are_bounded() {
     }
     refresh.request(|| Ok(())).unwrap();
     refresh.changed();
-    assert_eq!(refresh.finish(), (false, false));
+    assert_eq!(refresh.finish(), (true, false));
+
+    // After cap-hit reset, a new refresh cycle can retry again.
+    refresh.request(|| Ok(())).unwrap();
+    refresh.changed();
+    assert_eq!(refresh.finish(), (false, true));
 }

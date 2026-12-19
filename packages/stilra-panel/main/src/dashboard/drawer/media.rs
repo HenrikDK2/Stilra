@@ -72,9 +72,15 @@ impl Media {
 }
 
 fn position(track: Rect, x: i32, length: i64) -> i64 {
+    if length <= 0 {
+        return 0;
+    }
     let width = i64::from(track.width.max(1));
     let offset = (i64::from(x) - i64::from(track.x)).clamp(0, width);
-    (offset * length / width).min(length.saturating_sub(1))
+    let scaled = i128::from(offset) * i128::from(length) / i128::from(width);
+    i64::try_from(scaled)
+        .unwrap_or(length)
+        .min(length.saturating_sub(1))
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -243,5 +249,14 @@ mod tests {
             next_tick(SECOND / 2, 2 * SECOND, f64::MAX),
             Some(50_000_000)
         );
+    }
+
+    #[test]
+    fn seek_position_handles_extreme_lengths_without_overflow() {
+        let track = Rect::new(10, 0, 200, 4);
+        assert_eq!(position(track, 110, i64::MAX), i64::MAX / 2);
+        assert_eq!(position(track, 210, i64::MAX), i64::MAX - 1);
+        assert_eq!(position(track, 110, 0), 0);
+        assert_eq!(position(track, 110, -5), 0);
     }
 }

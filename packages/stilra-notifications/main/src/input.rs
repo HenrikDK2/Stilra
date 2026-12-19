@@ -31,7 +31,7 @@ impl State {
             }
             Command::Reply(id, _) => {
                 if let Some(command) = self.reply.submit(id) {
-                    self.command = Some(command);
+                    self.commands.push_back(command);
                     self.changed = true;
                 }
             }
@@ -39,7 +39,7 @@ impl State {
                 self.revealed += crate::toast::REVEAL_STEP;
                 self.changed = true;
             }
-            command => self.command = Some(command),
+            command => self.commands.push_back(command),
         }
     }
 }

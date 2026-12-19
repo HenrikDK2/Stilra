@@ -40,3 +40,39 @@ fn one_sender_cannot_take_every_slot() {
 
     assert_eq!(tray.lookups.len(), SENDER_LIMIT + 2);
 }
+
+#[test]
+fn dropping_items_in_snapshot_sends_remove_match() {
+    use std::io::Read;
+
+    let name = format!("stilra-tray-removematch-{}", std::process::id());
+    let (listener, mut tray) = tray(&name);
+    let (mut peer, _) = listener.accept().unwrap();
+    peer.set_nonblocking(true).unwrap();
+
+    tray.lookup("org.example.Gone", "/Item", None).unwrap();
+    tray.bus.flush().unwrap();
+    let mut drain = [0u8; 4096];
+    let _ = peer.read(&mut drain);
+
+    let empty_snapshot = Message::bus("Get", vec![]).reply(vec![Value::Variant(Box::new(
+        Value::Array(stilra_dbus::Type::Basic('s'), Vec::new()),
+    ))]);
+    tray.receive_snapshot(&empty_snapshot).unwrap();
+    tray.bus.flush().unwrap();
+
+    let mut sent = Vec::new();
+    let mut buf = [0u8; 4096];
+    while let Ok(n) = peer.read(&mut buf) {
+        if n == 0 {
+            break;
+        }
+        sent.extend_from_slice(&buf[..n]);
+    }
+
+    assert!(
+        sent.windows(b"RemoveMatch".len())
+            .any(|w| w == b"RemoveMatch"),
+        "expected RemoveMatch to be sent when snapshot drops watched item"
+    );
+}

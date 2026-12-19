@@ -51,7 +51,7 @@ impl Peer {
             Some(_) => return None,
             None => (self.latency_sum, self.latency_count),
         };
-        if count == 0 || sum >= UNKNOWN_SAMPLE * count {
+        if count == 0 || sum / count >= UNKNOWN_SAMPLE {
             return None;
         }
         u32::try_from(sum / count).ok()
@@ -111,8 +111,10 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Metrics, Unavailable> {
         let count = value as u64;
         match name {
             "zt_peer_path_count" => match label(labels, "status") {
-                Some("alive" | "active") => peer.alive = count as u32,
-                Some("dead" | "inactive" | "expired") => peer.dead = count as u32,
+                Some("alive" | "active") => peer.alive = u32::try_from(count).unwrap_or(u32::MAX),
+                Some("dead" | "inactive" | "expired") => {
+                    peer.dead = u32::try_from(count).unwrap_or(u32::MAX)
+                }
                 _ => {}
             },
             "zt_peer_latency_sum" => peer.latency_sum = count,
