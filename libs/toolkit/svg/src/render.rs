@@ -25,7 +25,7 @@ const MAX_LAYERS: u32 = 1024;
 /// Clip path children per document.
 const MAX_CLIP_CHILDREN: u32 = 4096;
 
-/// Flattened points, edges and stroke outline commands per document.
+/// Flattened points, edges, stroke outline commands and crossing-split work per document.
 const MAX_CURVE_POINTS: usize = 2 << 20;
 
 /// Canvas pixels touched by fills, paints, layers and clips per document.
@@ -101,6 +101,10 @@ impl<'a, 'd> Renderer<'a, 'd> {
         target: &mut Pixmap,
     ) {
         for child in parent.elements() {
+            if self.exhausted() {
+                break;
+            }
+
             self.element(child, matrix, style, target);
         }
     }
@@ -153,10 +157,20 @@ impl<'a, 'd> Renderer<'a, 'd> {
 
         let mut layer = Pixmap::new(self.width, self.height);
         self.content(element, matrix, style, 1., &mut layer);
+
+        if self.exhausted() {
+            return;
+        }
+
         let clip = own
             .clip_path
             .as_deref()
             .and_then(|id| self.clip(id, matrix));
+
+        if self.exhausted() {
+            return;
+        }
+
         target.draw_layer(&layer, own.opacity, clip.as_deref());
     }
 
@@ -224,6 +238,10 @@ impl<'a, 'd> Renderer<'a, 'd> {
 
             self.mask.fill(&geometry.path, rule);
 
+            if self.exhausted() {
+                break;
+            }
+
             for (total, &value) in coverage.iter_mut().zip(&self.mask.pixels) {
                 *total = (*total).max(value);
             }
@@ -256,6 +274,11 @@ impl<'a, 'd> Renderer<'a, 'd> {
         if let Some(source) = fill {
             self.charge(2);
             self.mask.fill(&geometry.path, style.fill_rule);
+
+            if self.exhausted() {
+                return;
+            }
+
             target.paint(&self.mask.pixels, &source);
         }
 
@@ -271,6 +294,11 @@ impl<'a, 'd> Renderer<'a, 'd> {
         if let Some(source) = stroke.filter(|_| width > 0.) {
             self.charge(2);
             self.stroke_mask(&geometry.path, width, style.line_cap);
+
+            if self.exhausted() {
+                return;
+            }
+
             target.paint(&self.mask.pixels, &source);
         }
     }
@@ -297,3 +325,6 @@ impl<'a, 'd> Renderer<'a, 'd> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

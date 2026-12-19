@@ -160,3 +160,152 @@ fn repeated_ampersands_do_not_stall_entity_decoding() {
 
     assert_eq!(render_within(source, 20), Some(Ok(())));
 }
+
+#[test]
+fn crossing_segments_do_not_hang_rasterizer() {
+    // ~40 KB SVG with 3200 mutually crossing straight segments across a single pixel row.
+    let mut source = format!("{OPEN}<path fill=\"red\" d=\"");
+
+    for i in 0..1600 {
+        let top_x = i as f32 * (16.0 / 1600.0);
+        let jitter = ((i * 29) % 101) as f32 * 0.02 - 1.0;
+        let bottom_x = (16.0 - top_x + jitter).clamp(0.0, 16.0);
+        let _ = write!(
+            source,
+            "M{top_x:.2} 0L{bottom_x:.2} 1L{:.2} 1Z",
+            bottom_x + 0.05
+        );
+    }
+
+    source.push_str("\"/></svg>");
+    assert!(source.len() < 50 * 1024, "payload size {}", source.len());
+
+    let start = std::time::Instant::now();
+    let result = render(&source, 16, 16);
+    let elapsed = start.elapsed();
+
+    assert_eq!(result.err(), Some("svg too complex"));
+    assert!(
+        elapsed < std::time::Duration::from_millis(100),
+        "hostile crossing SVG took {elapsed:?}, expected <100ms"
+    );
+}
+
+#[test]
+fn crossing_stroked_segments_do_not_hang_rasterizer() {
+    let mut source = format!("{OPEN}<path fill=\"none\" stroke=\"red\" stroke-width=\"0.5\" d=\"");
+
+    for i in 0..1200 {
+        let top_x = i as f32 * (16.0 / 1200.0);
+        let jitter = ((i * 29) % 101) as f32 * 0.02 - 1.0;
+        let bottom_x = (16.0 - top_x + jitter).clamp(0.0, 16.0);
+        let _ = write!(source, "M{top_x:.2} 0L{bottom_x:.2} 1");
+    }
+
+    source.push_str("\"/></svg>");
+
+    let start = std::time::Instant::now();
+    let result = render(&source, 16, 16);
+    let elapsed = start.elapsed();
+
+    assert_eq!(result.err(), Some("svg too complex"));
+    assert!(
+        elapsed < std::time::Duration::from_millis(100),
+        "hostile crossing stroked SVG took {elapsed:?}, expected <100ms"
+    );
+}
+
+#[test]
+fn thirty_two_edge_use_fan_out_is_budgeted() {
+    // 16 thin sloped non-crossing ribbons => 32 active edges per row, repeated via `<use>`.
+    let mut source = String::from(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="4096" viewBox="0 0 16 4096"><defs><path id="p" fill="red" d=""#,
+    );
+
+    for i in 0..16 {
+        let x = i as f32 + 0.1;
+        let _ = write!(
+            source,
+            "M{x:.1} 0L{:.1} 4096L{:.1} 4096L{:.1} 0Z",
+            x + 0.3,
+            x + 0.6,
+            x + 0.4
+        );
+    }
+
+    source.push_str(r#""/></defs>"#);
+    source.push_str(&r##"<use href="#p"/>"##.repeat(1000));
+    source.push_str("</svg>");
+
+    let start = std::time::Instant::now();
+    let result = render(&source, 16, 4096);
+    let elapsed = start.elapsed();
+
+    assert_eq!(result.err(), Some("svg too complex"));
+    assert!(
+        elapsed < std::time::Duration::from_millis(250),
+        "32-edge <use> fan-out at 16x4096 took {elapsed:?}, expected <250ms"
+    );
+}
+
+#[test]
+fn wide_multi_substrip_use_fan_out_is_budgeted() {
+    // Wide 4096x1 strip with 4 active edges across 2000 vertex sub-strips, repeated via `<use>`.
+    let mut source = String::from(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="4096" height="1" viewBox="0 0 4096 1"><defs><path id="p" fill="red" d="M0 0L4096 1L4095 1L1 0Z"#,
+    );
+
+    for i in 1..=2000 {
+        let y = i as f32 / 2001.0;
+        let _ = write!(
+            source,
+            "M10 {y:.5}L11 {:.5}L10 {:.5}Z",
+            y + 0.0002,
+            y + 0.0002
+        );
+    }
+
+    source.push_str(r#""/></defs>"#);
+    source.push_str(&r##"<use href="#p"/>"##.repeat(100));
+    source.push_str("</svg>");
+
+    let start = std::time::Instant::now();
+    let result = render(&source, 4096, 1);
+    let elapsed = start.elapsed();
+
+    assert_eq!(result.err(), Some("svg too complex"));
+    assert!(
+        elapsed < std::time::Duration::from_millis(250),
+        "4096x1 multi-substrip <use> fan-out took {elapsed:?}, expected <250ms"
+    );
+}
+
+#[test]
+fn crossing_clip_path_and_multi_element_abort_cleanly() {
+    let mut source = format!("{OPEN}<defs><clipPath id=\"c\"><path d=\"");
+
+    for i in 0..1600 {
+        let top_x = i as f32 * (16.0 / 1600.0);
+        let jitter = ((i * 29) % 101) as f32 * 0.02 - 1.0;
+        let bottom_x = (16.0 - top_x + jitter).clamp(0.0, 16.0);
+        let _ = write!(
+            source,
+            "M{top_x:.2} 0L{bottom_x:.2} 1L{:.2} 1Z",
+            bottom_x + 0.05
+        );
+    }
+
+    source.push_str(
+        r##""/><rect width="16" height="16"/></clipPath></defs><g clip-path="url(#c)"><rect width="16" height="16" fill="red"/></g><rect width="16" height="16" fill="blue"/></svg>"##,
+    );
+
+    let start = std::time::Instant::now();
+    let result = render(&source, 16, 16);
+    let elapsed = start.elapsed();
+
+    assert_eq!(result.err(), Some("svg too complex"));
+    assert!(
+        elapsed < std::time::Duration::from_millis(100),
+        "hostile crossing clipPath SVG took {elapsed:?}, expected <100ms"
+    );
+}

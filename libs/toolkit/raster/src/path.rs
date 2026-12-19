@@ -98,8 +98,9 @@ pub struct Mask {
 }
 
 impl Mask {
-    /// Shares `points` of curve flattening and stroke outline across every later fill and
-    /// stroke; once spent, curves flatten to their chords and strokes lose round joins.
+    /// Shares `points` of curve flattening, stroke outline, and scanline crossing-split work
+    /// across every later fill and stroke; once spent, rasterization aborts early and
+    /// `curve_points_exhausted` returns `true`.
     pub fn limit_curve_points(&mut self, points: usize) {
         self.scan.allowance = Some(points);
     }
