@@ -88,7 +88,7 @@ impl State {
         self.finish_dma_release_old();
     }
 
-    fn finish_dma_release_old(&mut self) {
+    pub(super) fn finish_dma_release_old(&mut self) {
         let mut held = held::SurfaceHolds::new(&self.surfaces);
 
         for b in self.dma_release.submitted.drain(..) {
@@ -115,7 +115,7 @@ impl State {
 
     /// `finish_dma_release` with one surface snapshot shared by the buffer and syncobj
     /// passes. Nothing mutates the surfaces or release state between its build and last query.
-    fn finish_dma_release_once(&mut self) {
+    pub(super) fn finish_dma_release_once(&mut self) {
         let mut scratch = std::mem::take(&mut self.dma_release.holds_scratch);
         let mut held = held::Snapshot::new(&self.surfaces, &mut scratch);
 

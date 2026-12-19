@@ -188,13 +188,24 @@ mod tests {
 
         let accepts = Arc::new(AtomicUsize::new(0));
         let accepts_server = accepts.clone();
+        let (reject_tx, reject_rx) = std::sync::mpsc::channel::<()>();
         let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
         let server = thread::spawn(move || {
+            let mut held = Vec::new();
+            let mut rejecting = false;
             while stop_rx.try_recv().is_err() {
+                if !rejecting && reject_rx.try_recv().is_ok() {
+                    rejecting = true;
+                    held.clear();
+                }
                 if let Ok((stream, _)) = listener.accept() {
                     accepts_server.fetch_add(1, Ordering::SeqCst);
-                    // Reject immediately by closing before AUTH succeeds.
-                    drop(stream);
+                    if rejecting {
+                        // Reject immediately by closing before AUTH succeeds.
+                        drop(stream);
+                    } else {
+                        held.push(stream);
+                    }
                 } else {
                     Timer::sleep(Duration::from_millis(1)).unwrap();
                 }
@@ -205,7 +216,7 @@ mod tests {
         assert!(link.client.is_some(), "initial connect should succeed");
         let client_fd = link.client.as_ref().unwrap().fd().as_raw_fd();
 
-        // Wait until the server has accepted and closed the connection.
+        // Wait until the server has accepted, then close the connection before AUTH succeeds.
         for _ in 0..500 {
             if accepts.load(Ordering::SeqCst) >= 1 {
                 break;
@@ -213,6 +224,7 @@ mod tests {
             Timer::sleep(Duration::from_millis(1)).unwrap();
         }
         assert_eq!(accepts.load(Ordering::SeqCst), 1);
+        let _ = reject_tx.send(());
 
         // Dispatching the closed uninitialized client must drop it and NOT reconnect.
         for _ in 0..50 {
