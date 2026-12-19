@@ -208,5 +208,27 @@ mod tests {
         state.flush_hover_focus();
         assert_eq!(state.model.current(), Some(b));
         assert_eq!(state.motion_out.hover_focus.pending, None);
+
+        // Routed pointer button press also flushes pending hover-focus immediately.
+        state.focus_hovered(Some(a));
+        assert_eq!(state.model.current(), Some(b));
+        state.source_button(
+            (
+                1,
+                272,
+                wayland_server::protocol::wl_pointer::ButtonState::Pressed,
+            ),
+            crate::input::ownership::Source::Routed(0),
+            None,
+        );
+        assert_eq!(state.model.current(), Some(a));
+        assert_eq!(state.motion_out.hover_focus.pending, None);
+
+        // When old focus is floating, arrange_focus_only must bail out to full arrange().
+        state
+            .model
+            .set_float(a, true, wm_core::layout::Rect::new(10, 10, 200, 200));
+        state.arrange();
+        assert!(!state.arrange_focus_only(Some(a), b));
     }
 }

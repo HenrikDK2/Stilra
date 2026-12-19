@@ -84,10 +84,13 @@ impl State {
         evdev_only: bool,
     ) -> bool {
         let coalesced = self.motion_out.take_coalesced_in_place();
+        let other_client_events = self.motion_out.take_client_events_queued();
         // PERF: skip `display.flush_clients()` on pure coalesced-in-place evdev
-        // turns where no client events were queued.
+        // turns where no other client events (touch, tablet, scroll, key, button,
+        // idle resume) were queued.
         !(evdev_only
             && coalesced
+            && !other_client_events
             && self.serial == previous_serial
             && self.seq == previous_seq
             && !self.pointer_frame_queued.get()
@@ -129,6 +132,11 @@ mod tests {
         // Pure coalesced-in-place evdev turn skips flush.
         state.motion_out.set_coalesced_in_place_for_test();
         assert!(!state.needs_client_flush(serial, seq, true));
+
+        // Coalesced motion batched with touch/tablet/idle-resume MUST flush.
+        state.motion_out.set_coalesced_in_place_for_test();
+        state.motion_out.note_client_event();
+        assert!(state.needs_client_flush(serial, seq, true));
 
         // If serial advanced (click/key/focus) or non-evdev token ran, must flush.
         state.motion_out.set_coalesced_in_place_for_test();

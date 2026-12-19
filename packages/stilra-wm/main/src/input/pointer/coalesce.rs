@@ -33,6 +33,9 @@ pub(crate) struct Coalesce {
     armed: bool,
     /// True when the current event-loop turn updated a held motion in place.
     coalesced_in_place: bool,
+    /// True when any non-coalesced client-event path (touch, tablet, scroll,
+    /// button, key, gesture, idle resume) ran on the current turn.
+    client_events_queued: bool,
     /// During client dispatch, the first pending absolute deadline, or zero if flushed.
     deferred: Option<u64>,
     /// O(1) pointer hit-test cache (`input/pointer/hit.rs`).
@@ -44,10 +47,20 @@ pub(crate) struct Coalesce {
 impl Coalesce {
     pub(crate) fn clear_coalesced_in_place(&mut self) {
         self.coalesced_in_place = false;
+        self.client_events_queued = false;
     }
 
     pub(crate) fn take_coalesced_in_place(&mut self) -> bool {
         std::mem::take(&mut self.coalesced_in_place)
+    }
+
+    #[inline]
+    pub(crate) fn note_client_event(&mut self) {
+        self.client_events_queued = true;
+    }
+
+    pub(crate) fn take_client_events_queued(&mut self) -> bool {
+        std::mem::take(&mut self.client_events_queued)
     }
 
     #[inline]

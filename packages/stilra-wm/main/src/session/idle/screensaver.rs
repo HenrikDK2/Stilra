@@ -84,10 +84,13 @@ impl Cookies {
     }
 }
 
-/// Tracks whether the `NameOwnerChanged` D-Bus match rule is active.
+/// Tracks whether the `NameOwnerChanged` D-Bus match rule is active and
+/// whether the bus daemon has confirmed `AddMatch` yet.
 #[derive(Default)]
 struct MatchState {
     subscribed: bool,
+    match_serial: Option<u32>,
+    match_confirmed: bool,
     owner_checks: HashMap<u32, String>,
 }
 
@@ -97,8 +100,23 @@ impl MatchState {
         !self.subscribed
     }
 
-    fn mark_subscribed(&mut self) {
+    /// Returns `true` while `AddMatch` has not yet been confirmed by the bus
+    /// daemon, so callers must verify the inhibiting sender via `NameHasOwner`.
+    fn needs_owner_check(&self) -> bool {
+        !self.match_confirmed
+    }
+
+    fn mark_subscribing(&mut self, serial: u32) {
         self.subscribed = true;
+        self.match_serial = Some(serial);
+        self.match_confirmed = false;
+    }
+
+    fn handle_add_match_reply(&mut self, serial: u32) {
+        if self.match_serial == Some(serial) {
+            self.match_serial = None;
+            self.match_confirmed = true;
+        }
     }
 
     fn record_owner_check(&mut self, serial: u32, sender: &str) {
@@ -117,6 +135,8 @@ impl MatchState {
     fn take_unsubscribe(&mut self, has_cookies: bool) -> bool {
         if self.subscribed && !has_cookies {
             self.subscribed = false;
+            self.match_serial = None;
+            self.match_confirmed = false;
             self.owner_checks.clear();
             true
         } else {
@@ -171,25 +191,29 @@ impl ScreenSaver {
 
             if message.kind == Kind::Return
                 && let Some(serial) = message.reply_serial
-                && let [Value::Bool(has_owner)] = message.body.as_slice()
             {
-                self.match_state.handle_owner_reply(
-                    serial,
-                    *has_owner,
-                    &mut self.cookies.borrow_mut(),
-                );
+                self.match_state.handle_add_match_reply(serial);
+                if let [Value::Bool(has_owner)] = message.body.as_slice() {
+                    self.match_state.handle_owner_reply(
+                        serial,
+                        *has_owner,
+                        &mut self.cookies.borrow_mut(),
+                    );
+                }
             }
 
             if message.kind == Kind::Call && self.name.owned() {
                 // PERF: subscribe to NameOwnerChanged *before* storing an inhibitor
-                // cookie and verify via NameHasOwner so no inhibitor can leak if the
-                // peer disconnects while AddMatch is in flight.
-                let subscribing_inhibit = message.member.as_deref() == Some("Inhibit")
-                    && self.match_state.needs_subscribe();
-                if subscribing_inhibit {
-                    self.bus.add_match(NAME_OWNER_CHANGED_RULE)?;
-                    self.match_state.mark_subscribed();
-                    if let Some(sender) = message.sender.as_deref() {
+                // cookie, and verify every Inhibit via NameHasOwner until AddMatch
+                // is confirmed so no peer disconnecting in flight can leak a cookie.
+                if message.member.as_deref() == Some("Inhibit") {
+                    if self.match_state.needs_subscribe() {
+                        let serial = self.bus.add_match(NAME_OWNER_CHANGED_RULE)?;
+                        self.match_state.mark_subscribing(serial);
+                    }
+                    if self.match_state.needs_owner_check()
+                        && let Some(sender) = message.sender.as_deref()
+                    {
                         let serial = self.bus.send(stilra_dbus::Message::bus(
                             "NameHasOwner",
                             vec![Value::String(sender.into())],
@@ -329,23 +353,36 @@ mod tests {
 
         // Idle start: not subscribed, no unsubscribe needed.
         assert!(state.needs_subscribe());
+        assert!(state.needs_owner_check());
         assert!(!state.take_unsubscribe(false));
 
-        // First inhibit subscribes before storing cookie and tracks NameHasOwner.
-        state.mark_subscribed();
-        state.record_owner_check(42, ":1.55");
-        let cookie = cookies.acquire(":1.55").ok().unwrap();
+        // First inhibit subscribes (AddMatch serial=10) before storing cookie and tracks NameHasOwner.
+        state.mark_subscribing(10);
         assert!(!state.needs_subscribe());
-        assert!(!state.take_unsubscribe(!cookies.owners.is_empty()));
+        assert!(state.needs_owner_check());
+        state.record_owner_check(42, ":1.55");
+        let _c0 = cookies.acquire(":1.55").ok().unwrap();
 
-        // If the peer vanished before AddMatch took effect, NameHasOwner=false clears it.
+        // Second peer inhibits while AddMatch (serial=10) is STILL in flight:
+        // needs_owner_check() must remain true so the second peer is also verified.
+        assert!(state.needs_owner_check());
+        state.record_owner_check(43, ":1.56");
+        let _c_second = cookies.acquire(":1.56").ok().unwrap();
+
+        // Both peers vanished before AddMatch took effect: NameHasOwner=false clears both.
         state.handle_owner_reply(42, false, &mut cookies);
+        state.handle_owner_reply(43, false, &mut cookies);
         assert!(cookies.owners.is_empty());
         assert!(state.take_unsubscribe(!cookies.owners.is_empty()));
         assert!(state.needs_subscribe());
 
-        // Normal acquire + release unsubscribes on the last cookie.
-        state.mark_subscribed();
+        // Normal acquire + AddMatch confirmation stops further NameHasOwner checks;
+        // release of last cookie unsubscribes.
+        state.mark_subscribing(20);
+        assert!(state.needs_owner_check());
+        state.handle_add_match_reply(20);
+        assert!(!state.needs_owner_check());
+
         let c1 = cookies.acquire(":1.60").ok().unwrap();
         let c2 = cookies.acquire(":1.60").ok().unwrap();
         assert!(cookies.release(c1, Some(":1.60")).is_ok());
@@ -353,6 +390,6 @@ mod tests {
         assert!(cookies.release(c2, Some(":1.60")).is_ok());
         assert!(state.take_unsubscribe(!cookies.owners.is_empty()));
         assert!(state.needs_subscribe());
-        let _ = cookie;
+        assert!(state.needs_owner_check());
     }
 }

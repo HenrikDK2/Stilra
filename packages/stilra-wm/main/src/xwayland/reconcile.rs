@@ -242,6 +242,7 @@ impl State {
 
                 surf.rect = r;
                 surf.border = false;
+                self.motion_out.invalidate_hit_cache();
             }
         }
 

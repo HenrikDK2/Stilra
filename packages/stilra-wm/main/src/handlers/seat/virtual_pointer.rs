@@ -26,8 +26,9 @@ requests!(
         }
         s.serial = s.serial.wrapping_add(1);
 
-        // Axis and frame events follow the motion coalescing holds back.
+        // Axis, button, and frame events follow the motion and hover-focus coalescing holds back.
         if !matches!(req, MotionAbsolute { .. } | Motion { .. }) {
+            s.flush_hover_focus();
             s.flush_motion();
         }
 

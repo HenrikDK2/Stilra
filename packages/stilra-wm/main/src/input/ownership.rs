@@ -98,6 +98,7 @@ impl State {
         owner: Source,
         timestamp: Option<u64>,
     ) {
+        self.flush_hover_focus();
         let (time, button, state) = event;
         let down = state == ButtonState::Pressed;
         let Some(change) = self

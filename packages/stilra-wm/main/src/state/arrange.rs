@@ -100,6 +100,7 @@ impl State {
             || self.drag.is_some()
             || self.render.anim.overview.visible()
             || self.model.floating(new)
+            || old.is_some_and(|id| self.model.floating(id))
             || self.model.fullscreen(new)
             || old.is_some_and(|id| self.model.fullscreen(id))
             || self.focus_locked()
@@ -129,7 +130,12 @@ impl State {
         let mut x_touched = false;
 
         for s in &mut self.surfaces {
-            if s.layer.is_some() || s.popup.is_some() || s.sub.is_some() || s.drag_icon {
+            if s.layer.is_some()
+                || s.popup.is_some()
+                || s.sub.is_some()
+                || s.drag_icon
+                || s.x.floating
+            {
                 continue;
             }
             let active = s.id == new;
