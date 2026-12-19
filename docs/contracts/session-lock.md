@@ -1,8 +1,8 @@
 # Session lock
 
 Guarantees of `ext-session-lock-v1` in the compositor and of `stilra-lock --watch`.
-Tests: `session_lock::presented_tests`, `session_lock::powered_off_tests`, `kms::timing::lock_tests` and the
-`lock_watch` status tests.
+Tests: `session_lock::presented_tests`, `session_lock::powered_off_tests`,
+`session_lock::isolation_tests`, `kms::timing::lock_tests` and the `lock_watch` status tests.
 
 ## Locking
 

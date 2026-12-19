@@ -1,10 +1,10 @@
 //! Regression tests for C1 (drag/DnD lock isolation) and C2 (Wayland clipboard & primary selection lock isolation).
 
 mod clipboard;
+mod drag;
 
 use crate::{
     State,
-    handlers::dnd_grab::Grab,
     testing::{PassHarness, peer},
 };
 use std::collections::BTreeMap;
@@ -14,11 +14,11 @@ use wayland_client::{
     protocol::{
         wl_compositor::WlCompositor,
         wl_data_device::{self, WlDataDevice},
-        wl_data_device_manager::{DndAction, WlDataDeviceManager},
+        wl_data_device_manager::WlDataDeviceManager,
         wl_data_offer::WlDataOffer,
         wl_data_source::{self, WlDataSource},
         wl_output::WlOutput,
-        wl_pointer::WlPointer,
+        wl_pointer::{self, WlPointer},
         wl_seat::WlSeat,
         wl_surface::WlSurface,
     },
@@ -41,14 +41,16 @@ use wayland_protocols::{
     },
 };
 use wayland_server::Display;
-use wm_core::layout::Rect;
 
 #[derive(Default)]
 struct Probe {
     globals: BTreeMap<String, u32>,
+    pointer_enters: usize,
+    pointer_serial: u32,
     source_cancelled: usize,
     source_dropped: usize,
     source_sends: usize,
+    primary_cancelled: usize,
     primary_sends: usize,
     clip_events: Vec<bool>,
     clip_offer: Option<WlDataOffer>,
@@ -59,10 +61,27 @@ struct Probe {
 crate::testing::peer::record_globals!(Probe);
 
 noop_core!(
-    Probe: WlCompositor, WlSurface, WlSeat, WlOutput, WlPointer,
+    Probe: WlCompositor, WlSurface, WlSeat, WlOutput,
     WlDataDeviceManager, WlDataOffer, PrimaryManager, PrimaryOffer,
     LockManager, Lock, LockSurface
 );
+
+impl Dispatch<WlPointer, ()> for Probe {
+    fn event(
+        state: &mut Self,
+        _: &WlPointer,
+        event: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_pointer::Event::Enter { .. } => state.pointer_enters += 1,
+            wl_pointer::Event::Button { serial, .. } => state.pointer_serial = serial,
+            _ => {}
+        }
+    }
+}
 
 impl Dispatch<WlDataSource, ()> for Probe {
     fn event(
@@ -131,8 +150,10 @@ impl Dispatch<PrimarySource, ()> for Probe {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let primary_source::Event::Send { .. } = event {
-            state.primary_sends += 1;
+        match event {
+            primary_source::Event::Send { .. } => state.primary_sends += 1,
+            primary_source::Event::Cancelled => state.primary_cancelled += 1,
+            _ => {}
         }
     }
 }
@@ -161,12 +182,29 @@ impl Rig {
         self.peers[index].as_ref().unwrap()
     }
 
+    fn peer_mut(&mut self, index: usize) -> &mut peer::Peer<Probe> {
+        self.peers[index].as_mut().unwrap()
+    }
+
     fn pump(&mut self) {
         peer::pump(&mut self.peers, || {
             self.display.dispatch_clients(&mut self.state).unwrap();
             self.state.cleanup();
             self.state.flush_client_events(&mut self.display).unwrap();
         });
+    }
+
+    fn lock_only(&mut self, locker: usize) -> Lock {
+        let client = self.peer(locker);
+        let q = &client.queue.handle();
+        let lock = client.bind::<LockManager>(1).lock(q, ());
+        self.pump();
+        self.state.prepare_present();
+        self.state.seq += 1;
+        let seq = self.state.seq;
+        self.state.lock_frame_shown(seq);
+        self.pump();
+        lock
     }
 
     fn lock_with_surface(&mut self, locker: usize) -> (Lock, LockSurface, u32) {
@@ -188,141 +226,4 @@ impl Rig {
         self.pump();
         (lock, role, id)
     }
-}
-
-#[stilra_unit::test]
-fn lock_cancels_touch_dnd_hides_drag_icon_and_blocks_live_commits_and_drops() {
-    let mut rig = Rig::new();
-    let app = rig.peer(0);
-    let q = &app.queue.handle();
-    let comp = app.bind::<WlCompositor>(1);
-    let origin = comp.create_surface(q, ());
-    let icon = comp.create_surface(q, ());
-    let seat = app.bind::<WlSeat>(5);
-    let mgr = app.bind::<WlDataDeviceManager>(3);
-    let device = mgr.get_data_device(&seat, q, ());
-    let source = mgr.create_data_source(q, ());
-    source.offer("text/plain".to_owned());
-    source.set_actions(DndAction::Copy);
-    rig.pump();
-
-    let origin_idx = rig.state.surfaces.len() - 2;
-    let icon_idx = rig.state.surfaces.len() - 1;
-    let origin_srv = rig.state.surfaces[origin_idx].obj.clone();
-    rig.state.surfaces[origin_idx].mapped = true;
-    rig.state.surfaces[origin_idx].rect = Some(Rect::new(0, 0, 400, 400));
-    rig.state.surfaces[icon_idx].mapped = true;
-    rig.state.surfaces[icon_idx].image_w = 24;
-    rig.state.surfaces[icon_idx].image_h = 24;
-
-    rig.state.serial = rig.state.serial.wrapping_add(1);
-    let serial = rig.state.serial;
-    rig.state.record_grab(
-        origin_srv,
-        Grab::Touch {
-            device: 0,
-            slot: 0,
-            point: (50.0, 50.0),
-        },
-    );
-    device.start_drag(Some(&source), &origin, Some(&icon), serial);
-    rig.pump();
-
-    assert!(rig.state.drag_drop.is_some());
-    assert!(rig.state.surfaces[icon_idx].drag_icon);
-    assert_eq!(rig.state.surfaces[icon_idx].stack, 3);
-    assert!(rig.state.surfaces[icon_idx].rect.is_some());
-
-    // Direct cancel_touches() must cancel an active touch drag_drop without dropping.
-    rig.state.cancel_touches();
-    rig.pump();
-    assert!(rig.state.drag_drop.is_none());
-    assert!(rig.state.surfaces[icon_idx].rect.is_none());
-    assert_eq!(rig.peer(0).probe.source_cancelled, 1);
-    assert_eq!(rig.peer(0).probe.source_dropped, 0);
-
-    // Start a fresh touch drag and lock the session while it is active.
-    let source2 = rig
-        .peer(0)
-        .bind::<WlDataDeviceManager>(3)
-        .create_data_source(&rig.peer(0).queue.handle(), ());
-    source2.offer("text/plain".to_owned());
-    source2.set_actions(DndAction::Copy);
-    rig.pump();
-    let origin_srv = rig.state.surfaces[origin_idx].obj.clone();
-    rig.state.serial = rig.state.serial.wrapping_add(1);
-    let serial2 = rig.state.serial;
-    rig.state.record_grab(
-        origin_srv,
-        Grab::Touch {
-            device: 0,
-            slot: 1,
-            point: (60.0, 60.0),
-        },
-    );
-    device.start_drag(Some(&source2), &origin, Some(&icon), serial2);
-    rig.pump();
-    assert!(rig.state.drag_drop.is_some());
-    assert!(rig.state.surfaces[icon_idx].rect.is_some());
-
-    let (_lock, _role, _lock_id) = rig.lock_with_surface(1);
-    assert!(rig.state.session_lock.locked());
-    assert!(rig.state.drag_drop.is_none());
-    assert!(rig.state.seat.handlers.grab_press.is_none());
-    assert!(rig.state.surfaces[icon_idx].rect.is_none());
-    assert_eq!(rig.peer(0).probe.source_cancelled, 2);
-    assert_eq!(rig.peer(0).probe.source_dropped, 0);
-
-    // Defense-in-depth: arrange_windows and commit_drag_icon must never reveal drag_icon while locked.
-    let stale = Rect::new(10, 10, 24, 24);
-    rig.state.surfaces[icon_idx].rect = Some(stale);
-    rig.state.dirty.clear();
-    rig.state.arrange();
-    assert!(rig.state.surfaces[icon_idx].rect.is_none());
-    assert!(rig.state.dirty.iter().any(|r| r == stale));
-
-    rig.state.surfaces[icon_idx].rect = Some(stale);
-    rig.state.surfaces[icon_idx].pending_drag_offset = Some((4, 4));
-    rig.state.commit_drag_icon(icon_idx);
-    assert!(rig.state.surfaces[icon_idx].rect.is_none());
-}
-
-#[stilra_unit::test]
-fn lock_cancels_window_drag_and_does_not_swallow_lock_pointer_input() {
-    let mut rig = Rig::new();
-    let app = rig.peer(0);
-    let _win = app
-        .bind::<WlCompositor>(1)
-        .create_surface(&app.queue.handle(), ());
-    let locker = rig.peer(1);
-    let _lock_pointer = locker
-        .bind::<WlSeat>(5)
-        .get_pointer(&locker.queue.handle(), ());
-    rig.pump();
-
-    let win_id = rig.state.surfaces[0].id;
-    rig.state.surfaces[0].mapped = true;
-    rig.state.model.insert_with_geometry(win_id, None, None);
-    rig.state.arrange();
-    rig.state.start_interactive(win_id, 272, false, true);
-    assert!(rig.state.drag.is_some());
-
-    let (_lock, _role, lock_id) = rig.lock_with_surface(1);
-    assert!(rig.state.drag.is_none());
-
-    rig.state.motion(10, 100.0, 100.0);
-    rig.pump();
-    let lock_obj = rig
-        .state
-        .surfaces
-        .iter()
-        .find(|s| s.id == lock_id)
-        .unwrap()
-        .obj
-        .clone();
-    assert_eq!(rig.state.hover.over.as_ref(), Some(&lock_obj));
-
-    // Defense-in-depth: start_interactive is refused while locked.
-    rig.state.start_interactive(win_id, 272, false, true);
-    assert!(rig.state.drag.is_none());
 }

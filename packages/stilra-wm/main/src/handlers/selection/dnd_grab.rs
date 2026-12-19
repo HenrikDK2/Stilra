@@ -281,7 +281,7 @@ impl State {
 
         self.end_dnd(drag, dropped);
 
-        if pointer {
+        if pointer && !self.session_lock.locked() {
             self.repoint(0, self.hover.position.0, self.hover.position.1);
         }
     }
