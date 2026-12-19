@@ -13,6 +13,12 @@ pub(super) enum Action {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EmptyPolicy {
+    RequireNonEmpty,
+    AllowEmpty,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Choice {
     Submit,
     Cancel,
@@ -31,7 +37,7 @@ impl Dialog {
             title,
             submit,
             reserve_error: labels.len() > 1,
-            allow_empty: true,
+            empty_policy: EmptyPolicy::AllowEmpty,
             connection: subtitle,
             challenge: message,
             icon: IconKind::Lock,

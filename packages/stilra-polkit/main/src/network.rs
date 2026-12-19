@@ -1,8 +1,8 @@
 mod plain;
 mod view;
 
-use plain::Action;
 pub(crate) use plain::Choice;
+use plain::{Action, EmptyPolicy};
 use std::{cell::RefCell, io, ops::ControlFlow, os::fd::AsFd};
 use stilra_app::{
     overlay::{ActiveField, Input, Overlay},
@@ -26,7 +26,7 @@ pub(crate) struct Dialog {
     title: &'static str,
     submit: String,
     reserve_error: bool,
-    allow_empty: bool,
+    empty_policy: EmptyPolicy,
     connection: String,
     challenge: Option<String>,
     icon: IconKind,
@@ -70,7 +70,7 @@ impl Dialog {
             title,
             submit: "Connect".into(),
             reserve_error: false,
-            allow_empty: false,
+            empty_policy: EmptyPolicy::RequireNonEmpty,
             connection: prompt.connection.into(),
             challenge: prompt.challenge.map(str::to_owned),
             icon,

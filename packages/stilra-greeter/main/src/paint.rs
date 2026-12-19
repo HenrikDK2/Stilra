@@ -25,6 +25,25 @@ impl App {
             .collect()
     }
 
+    fn account_row_entries<'a>(
+        &'a self,
+        visible: std::ops::Range<usize>,
+        entries: &mut [Account<'a>; AccountRow::CAPACITY],
+    ) {
+        for (index, entry) in visible.zip(entries.iter_mut()) {
+            *entry = Account {
+                name: &self.users[index].shown,
+                picture: self
+                    .background
+                    .portraits
+                    .iter()
+                    .find_map(|(account, picture)| {
+                        (*account == index).then_some(picture.as_deref()).flatten()
+                    }),
+            };
+        }
+    }
+
     pub(super) fn paint_sign_in(
         &mut self,
         now_ns: u64,
@@ -37,29 +56,10 @@ impl App {
         let user = self.other.as_ref().or_else(|| self.users.get(self.user));
         let mut entries = [Account::default(); AccountRow::CAPACITY];
         let visible = AccountRow::visible(position, self.users.len());
-
-        let row = if self.other.is_none() && !visible.is_empty() {
-            for (index, entry) in visible.clone().zip(&mut entries) {
-                *entry = Account {
-                    name: &self.users[index].shown,
-                    picture: self
-                        .background
-                        .portraits
-                        .iter()
-                        .find_map(|(account, picture)| {
-                            (*account == index).then_some(picture.as_deref()).flatten()
-                        }),
-                };
-            }
-
-            Some(AccountRow::new(
-                position,
-                self.users.len(),
-                &entries[..visible.len()],
-            ))
-        } else {
-            None
-        };
+        let row = (self.other.is_none() && !visible.is_empty()).then(|| {
+            self.account_row_entries(visible.clone(), &mut entries);
+            AccountRow::new(position, self.users.len(), &entries[..visible.len()])
+        });
         let [clock, date] = sign_in::reading(&self.time);
         let mut view = View {
             time: &clock,
@@ -120,7 +120,7 @@ impl App {
                         u64::MAX
                     },
                 ));
-                let mut draw = || {
+                let draw = || {
                     screen.draw_rows(
                         (Surface { size, scale }, rows),
                         memory,
