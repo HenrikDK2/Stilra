@@ -1,8 +1,10 @@
 //! Read-only shared mappings of client files.
 
+mod copy;
+
 use super::{
-    F_GET_SEALS, F_SEAL_SHRINK, IoVec, MADV_DONTNEED, MAP_FAILED, MAP_SHARED, PROT_READ,
-    ROWS_PER_COPY, fcntl, madvise, mmap, munmap, scatter,
+    F_GET_SEALS, F_GETFL, F_SEAL_SHRINK, MADV_DONTNEED, MAP_FAILED, MAP_SHARED, O_ACCMODE,
+    PROT_READ, fcntl, madvise, mmap, munmap,
 };
 
 use std::{
@@ -10,8 +12,21 @@ use std::{
     fs::File,
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
-    sync::atomic::{AtomicBool, Ordering::Relaxed},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
 };
+
+/// `O_WRONLY` from `<asm-generic/fcntl.h>`.
+const O_WRONLY: i32 = 1;
+
+/// Backing state for a read-only pool mapping whose `mmap()` is deferred until the
+/// first CPU read so zero-copy `udmabuf` pools never enter the compositor's VMA table.
+pub(super) struct LazyMap {
+    fd: Arc<File>,
+    addr: OnceLock<Option<usize>>,
+}
 
 /// A client mapping was read since the last [`take_pool_read`].
 static ANY_READ: AtomicBool = AtomicBool::new(false);
@@ -46,8 +61,10 @@ pub struct Mapping {
     /// Only private benchmark fixtures on hosts without process_vm support retain a file.
     #[cfg(feature = "test-switches")]
     pub(super) portable: Option<File>,
-    /// Start address of the mapping.
+    /// Start address of the mapping, or 0 while lazily unmapped.
     pub(super) base: usize,
+    /// Present for mappings created with [`Mapping::lazy`]; maps on first CPU read.
+    pub(super) lazy: Option<LazyMap>,
     /// Mapped length in bytes.
     pub(super) len: usize,
     /// The file is sealed against shrinking and covers the whole mapping.
@@ -146,6 +163,86 @@ impl Mapping {
         Ok(map)
     }
 
+    /// Create a read-only pool mapping whose `mmap()` is deferred until the first CPU read.
+    ///
+    /// Eagerly validates `len > 0` and that `fd` is open for reading so protocol errors
+    /// still surface at `wl_shm.create_pool` / `wl_shm_pool.resize` time, while zero-copy
+    /// `udmabuf` clients incur zero compositor VMAs or RSS/PSS.
+    pub fn lazy(fd: Arc<File>, len: usize) -> io::Result<Self> {
+        // PERF: Defer `mmap()` until the first CPU read so zero-copy `udmabuf`
+        // SHM pools never enter the compositor's VMA/page tables.
+        if len == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "pool size must be positive",
+            ));
+        }
+
+        // SAFETY: F_GETFL takes a live descriptor and no pointer arguments.
+        let flags = unsafe { fcntl(fd.as_raw_fd(), F_GETFL) };
+        if flags < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if flags & O_ACCMODE == O_WRONLY {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "pool fd is not readable",
+            ));
+        }
+
+        let sealed = size_sealed(fd.as_fd(), len);
+
+        #[cfg(feature = "test-switches")]
+        let portable = if super::portable::enabled() && mappable_pool_file(&*fd) {
+            Some(File::from(fd.as_fd().try_clone_to_owned()?))
+        } else {
+            None
+        };
+
+        Ok(Self {
+            #[cfg(feature = "test-switches")]
+            portable,
+            base: 0,
+            lazy: Some(LazyMap {
+                fd,
+                addr: OnceLock::new(),
+            }),
+            len,
+            sealed,
+            faulted: AtomicBool::new(false),
+            read: AtomicBool::new(false),
+            uncached: AtomicBool::new(false),
+            orphaned: AtomicBool::new(false),
+            device_reads: Default::default(),
+        })
+    }
+
+    /// Whether this mapping currently has a live `mmap()` VMA in this process.
+    pub fn is_mapped(&self) -> bool {
+        self.mapped_base().is_some()
+    }
+
+    /// Returns the mapped base address if already mapped, without triggering `mmap()`.
+    pub(super) fn mapped_base(&self) -> Option<usize> {
+        if self.base != 0 {
+            return Some(self.base);
+        }
+
+        self.lazy.as_ref()?.addr.get().copied().flatten()
+    }
+
+    /// Returns the mapped base address, performing the deferred `mmap()` on first CPU read.
+    pub(super) fn ensure_mapped(&self) -> Option<usize> {
+        if self.base != 0 {
+            return Some(self.base);
+        }
+
+        let lazy = self.lazy.as_ref()?;
+        *lazy
+            .addr
+            .get_or_init(|| map_shared_addr(lazy.fd.as_raw_fd(), self.len, PROT_READ).ok())
+    }
+
     /// Borrow `rows` rows of `row_bytes` at `stride` from `offset` in a sealed file.
     ///
     /// The slice runs from the first byte of the first row to the last byte of
@@ -176,13 +273,14 @@ impl Mapping {
 
         let span = rectangle_span(rows, stride, row_bytes)?;
         offset.checked_add(span).filter(|end| *end <= self.len)?;
+        let base = self.ensure_mapped()?;
         self.note_read();
 
         // SAFETY: the range lies inside this live read-only mapping and the
         // shrink seal keeps every page backed, so reads cannot fault. Another
         // process may write the bytes concurrently; u8 has no invalid values
         // and the bytes are treated as untrusted pixels, never as Rust state.
-        Some(unsafe { std::slice::from_raw_parts((self.base + offset) as *const u8, span) })
+        Some(unsafe { std::slice::from_raw_parts((base + offset) as *const u8, span) })
     }
 
     /// Whether [`Mapping::image`] can lend this file's bytes.
@@ -190,9 +288,21 @@ impl Mapping {
         self.sealed
     }
 
-    /// Mapped bytes, including any pages that have yet to become resident.
-    pub fn mapped_bytes(&self) -> usize {
+    /// Logical byte length of the pool, regardless of whether a [`Mapping::lazy`]
+    /// VMA has been mapped into this process yet.
+    pub fn len(&self) -> usize {
         self.len
+    }
+
+    /// Whether the logical byte length of this pool is zero.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Mapped bytes, including any pages that have yet to become resident.
+    /// Returns 0 while a [`Mapping::lazy`] pool has not been mapped for CPU reads.
+    pub fn mapped_bytes(&self) -> usize {
+        if self.is_mapped() { self.len } else { 0 }
     }
 
     /// Record a read through this mapping; every reader calls it before touching pages.
@@ -245,106 +355,10 @@ impl Mapping {
     /// assert!(map.take_read());
     /// ```
     pub fn discard_idle_pages(&self) {
-        // SAFETY: this live mapping owns the page-aligned address and length.
-        unsafe { madvise(self.base as *mut c_void, self.len, MADV_DONTNEED) };
-    }
-
-    /// Copy `rows` rows of `width` bytes from `offset` in the mapping into `dst`.
-    ///
-    /// Returns false when either rectangle does not fit or the kernel copies
-    /// fewer bytes. The kernel-mediated copy also handles pools truncated by
-    /// another process without SIGBUS.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "public API shared with the compositor's shm and dma-buf import paths"
-    )]
-    pub fn copy_rows(
-        &self,
-        offset: usize,
-        src_stride: usize,
-        dst: &mut [u8],
-        dst_stride: usize,
-        width: usize,
-        rows: usize,
-    ) -> bool {
-        if rows == 0 || width == 0 {
-            return true;
+        if let Some(base) = self.mapped_base() {
+            // SAFETY: this live mapping owns the page-aligned address and length.
+            unsafe { madvise(base as *mut c_void, self.len, MADV_DONTNEED) };
         }
-
-        if !self.readable() {
-            return false;
-        }
-
-        let source_end =
-            rectangle_span(rows, src_stride, width).and_then(|span| offset.checked_add(span));
-        if source_end.is_none_or(|end| end > self.len) {
-            eprintln!(
-                "SHM source out of range: pool={} offset={offset} \
-                 stride={src_stride} width={width} rows={rows}",
-                self.len
-            );
-            return false;
-        }
-
-        let target_span = rectangle_span(rows, dst_stride, width);
-
-        if target_span.is_none_or(|span| span > dst.len()) {
-            eprintln!(
-                "SHM destination too small: len={} stride={dst_stride} width={width} rows={rows}",
-                dst.len()
-            );
-            return false;
-        }
-
-        self.note_read();
-
-        // A packed rectangle is one vector. Pin our writable destination pages;
-        // the kernel's ordinary user copy reads the potentially truncated source.
-        let (width, rows) = if src_stride == width && dst_stride == width {
-            (width * rows, 1)
-        } else {
-            (width, rows)
-        };
-
-        #[cfg(feature = "test-switches")]
-        if let Some(file) = &self.portable {
-            return (0..rows).all(|row| {
-                let start = row * dst_stride;
-                super::portable::read(
-                    file,
-                    offset + row * src_stride,
-                    &mut dst[start..start + width],
-                )
-            }) && self.readable();
-        }
-
-        let mut target = [IoVec::default(); ROWS_PER_COPY];
-        let mut source = target;
-
-        for first in (0..rows).step_by(target.len()) {
-            let count = target.len().min(rows - first);
-
-            for j in 0..count {
-                let row = first + j;
-                target[j] = IoVec {
-                    ptr: dst.as_mut_ptr().wrapping_add(row * dst_stride).cast(),
-                    len: width,
-                };
-                source[j] = IoVec {
-                    ptr: (self.base + offset + row * src_stride) as *mut _,
-                    len: width,
-                };
-            }
-
-            // SAFETY: checked spans cover all iovecs. Only the kernel accesses the foreign bytes.
-            // dst remains exclusively borrowed and both arrays live until the call returns.
-            if !unsafe { scatter::copy_vectors(&source[..count], &target[..count], width * count) }
-            {
-                return false;
-            }
-        }
-
-        self.readable()
     }
 }
 
@@ -353,8 +367,8 @@ pub(super) fn rectangle_span(rows: usize, stride: usize, width: usize) -> Option
     (rows - 1).checked_mul(stride)?.checked_add(width)
 }
 
-/// Map `len` bytes of `fd` shared at a kernel-chosen address.
-pub(super) fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<Mapping> {
+/// Map `len` bytes of `fd` shared at a kernel-chosen address, returning its base address.
+fn map_shared_addr(fd: RawFd, len: usize, protection: i32) -> io::Result<usize> {
     // SAFETY: kernel chooses address, verifies fd and length. No Rust references are formed.
     let ptr = unsafe { mmap(std::ptr::null_mut(), len, protection, MAP_SHARED, fd, 0) };
 
@@ -362,10 +376,18 @@ pub(super) fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<M
         return Err(io::Error::last_os_error());
     }
 
+    Ok(ptr as usize)
+}
+
+/// Map `len` bytes of `fd` shared at a kernel-chosen address.
+pub(super) fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<Mapping> {
+    let base = map_shared_addr(fd, len, protection)?;
+
     Ok(Mapping {
         #[cfg(feature = "test-switches")]
         portable: None,
-        base: ptr as usize,
+        base,
+        lazy: None,
         len,
         sealed: false,
         faulted: AtomicBool::new(false),
@@ -396,11 +418,16 @@ impl Drop for Mapping {
             super::pixels::ORPHANED.fetch_sub(self.len, Relaxed);
         }
 
-        crate::vma::unname(self.base as *const _);
+        if let Some(base) = self.mapped_base() {
+            crate::vma::unname(base as *const _);
 
-        // SAFETY: this object uniquely owns this entire mmap range.
-        unsafe {
-            munmap(self.base as *mut _, self.len);
+            // SAFETY: this object uniquely owns this entire mmap range.
+            unsafe {
+                munmap(base as *mut _, self.len);
+            }
         }
     }
 }
+
+#[cfg(test)]
+mod lazy_tests;

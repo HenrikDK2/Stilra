@@ -4,7 +4,10 @@ use std::{
     io,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering::Acquire, Ordering::Release},
+        atomic::{
+            AtomicBool, AtomicU64,
+            Ordering::{Acquire, Release, SeqCst},
+        },
     },
     thread::{Builder, JoinHandle},
     time::Duration,
@@ -29,16 +32,22 @@ struct Shared {
     /// Monotonic ns of the last dispatch start or progress mark; `IDLE` while
     /// the loop blocks waiting for events.
     stamp: AtomicU64,
+    /// True while the watchdog thread is parked waiting for a non-idle stamp.
+    parked: AtomicBool,
     stopped: AtomicBool,
+    #[cfg(test)]
+    wakeups: AtomicU64,
 }
 
 /// Kills the process when one dispatch runs longer than the timeout.
 ///
-/// The loop writes an atomic stamp (no syscall per turn). A background thread
-/// wakes every `timeout / 2` on CLOCK_MONOTONIC, which does not count
-/// suspend, and raises SIGALRM when the stamp is non-zero and older than the
-/// timeout. A stall is detected within `timeout + timeout / 2` of the last
-/// stamp; an idle loop or one making progress is never killed.
+/// The loop writes an atomic stamp (no syscall per turn while active). While
+/// idle, the background thread parks with no timeout (0 wakeups/s) and is
+/// unparked when a dispatch starts. While active, it wakes every `timeout / 2`
+/// on CLOCK_MONOTONIC, which does not count suspend, and raises SIGALRM when
+/// the stamp is non-zero and older than the timeout. A stall is detected within
+/// `timeout + timeout / 2` of the last stamp; an idle loop or one making
+/// progress is never killed.
 pub struct StallWatchdog {
     shared: Arc<Shared>,
     clock: fn() -> u64,
@@ -66,23 +75,44 @@ impl StallWatchdog {
         let interval = Duration::from_nanos(timeout / 2);
         let shared = Arc::new(Shared {
             stamp: AtomicU64::new(IDLE),
+            parked: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
+            #[cfg(test)]
+            wakeups: AtomicU64::new(0),
         });
         let seen = shared.clone();
         let thread = Builder::new().name("wm-watchdog".into()).spawn(move || {
             loop {
-                std::thread::park_timeout(interval);
-
                 if seen.stopped.load(Acquire) {
                     return;
                 }
 
-                let stamp = seen.stamp.load(Acquire);
+                let stamp = seen.stamp.load(SeqCst);
 
-                if stamp != IDLE && clock().saturating_sub(stamp) >= timeout {
+                if stamp == IDLE {
+                    // PERF: park infinitely while the event loop is idle so
+                    // wm-watchdog produces 0 wakeups/s. SeqCst ordering between
+                    // `parked` and `stamp` pairs with `restart()` so no wake is lost.
+                    seen.parked.store(true, SeqCst);
+                    if seen.stamp.load(SeqCst) == IDLE && !seen.stopped.load(SeqCst) {
+                        std::thread::park();
+                        #[cfg(test)]
+                        seen.wakeups
+                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    seen.parked.store(false, Release);
+                    continue;
+                }
+
+                if clock().saturating_sub(stamp) >= timeout {
                     on_stall();
                     return;
                 }
+
+                std::thread::park_timeout(interval);
+                #[cfg(test)]
+                seen.wakeups
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
         })?;
 
@@ -95,7 +125,13 @@ impl StallWatchdog {
 
     /// Mark progress: the stall timeout counts from now.
     pub fn restart(&self) {
-        self.shared.stamp.store((self.clock)().max(1), Release);
+        self.shared.stamp.store((self.clock)().max(1), SeqCst);
+        // PERF: only issue the unpark syscall when the watchdog thread is parked.
+        if self.shared.parked.load(SeqCst)
+            && let Some(thread) = &self.thread
+        {
+            thread.thread().unpark();
+        }
     }
 
     /// Wait for the next ready token while the stamp tracks dispatch time.
@@ -125,7 +161,7 @@ impl StallWatchdog {
 
 impl Drop for StallWatchdog {
     fn drop(&mut self) {
-        self.shared.stopped.store(true, Release);
+        self.shared.stopped.store(true, SeqCst);
 
         if let Some(thread) = self.thread.take() {
             thread.thread().unpark();

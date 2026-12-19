@@ -242,6 +242,7 @@ impl State {
         self.render.anim.tracks.clear();
         self.render.anim.ghosts.clear();
         self.render.anim.session.clear();
+        self.render.anim.panel_fades.clear();
         self.render.anim.fades.clear();
         self.render.anim.preview = Default::default();
         self.render.anim.peek = Default::default();

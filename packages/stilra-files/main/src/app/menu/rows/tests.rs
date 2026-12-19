@@ -259,9 +259,16 @@ fn files_and_archives_keep_one_removal_action_after_properties() {
             assert!(rows.at(last).1.section);
             assert!((0..last).all(|i| !matches!(rows.at(i).0, Choice::Trash | Choice::Delete)));
             if matches!(kind, MenuKind::Archive { .. }) {
-                assert!(
-                    rows.at(2).0 == Choice::ExtractHere && rows.at(3).0 == Choice::ExtractTrash
-                );
+                let expected = if shift {
+                    Choice::ExtractTrash
+                } else {
+                    Choice::ExtractHere
+                };
+                assert!(rows.at(2).0 == expected);
+                assert!(rows.at(2).1.section);
+                assert_eq!(rows.at(2).1.is_shifted(), shift);
+                assert!(rows.at(3).0 != Choice::ExtractTrash);
+                assert_eq!(rows.at(last).1.is_shifted(), shift);
             }
         }
     }
@@ -293,25 +300,4 @@ fn reloaded_keys_change_hints_and_measurement_without_changing_commands() {
     assert_eq!(menu.kind.popup_width(width(&rows), 280, 250), 250);
 }
 
-#[test]
-fn holding_shift_swaps_the_removal_row_and_releasing_swaps_it_back() {
-    let mut data = folder(false, None);
-    let last = |data: &super::super::MenuData| {
-        let rows = data.declaration(false).rows();
-        (rows.at(rows.len() - 1).0 == Choice::Delete, rows.len())
-    };
-    let (delete, count) = last(&data);
-    assert!(!delete);
-
-    data.kind = data.kind.with_shift(true);
-    assert_eq!(data.kind.shift(), Some(true));
-    assert_eq!(
-        last(&data),
-        (true, count),
-        "same row count, so the popup keeps its size"
-    );
-
-    data.kind = data.kind.with_shift(false);
-    assert_eq!(last(&data), (false, count));
-    assert_eq!(MenuKind::Sort.with_shift(true).shift(), None);
-}
+mod shift;

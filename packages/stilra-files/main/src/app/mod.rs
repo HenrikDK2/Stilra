@@ -160,10 +160,7 @@ impl App {
         }
 
         let count = self.list.entries.visible().len();
-        self.list.scroll = self
-            .list
-            .scroll
-            .clamp(0, self.layout.list.max_scroll(count));
+        self.list.scroll = self.list.scroll.clamp(0, self.layout.max_scroll(count));
         focus.restore(&mut self.list);
     }
 
@@ -218,12 +215,10 @@ impl App {
             self.cancel_details_gesture();
         }
 
-        self.list.scroll = self.list.scroll.clamp(
-            0,
-            self.layout
-                .list
-                .max_scroll(self.list.entries.visible().len()),
-        );
+        self.list.scroll = self
+            .list
+            .scroll
+            .clamp(0, self.layout.max_scroll(self.list.entries.visible().len()));
         self.layout_pathbar();
         self.layout_network();
         self.drop_layout_changed();

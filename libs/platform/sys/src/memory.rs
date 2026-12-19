@@ -17,7 +17,13 @@ unsafe extern "C" {
     fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
     #[cfg(target_env = "gnu")]
     fn malloc_trim(pad: usize) -> i32;
+    #[cfg(target_env = "gnu")]
+    fn mallopt(param: i32, value: i32) -> i32;
 }
+
+/// `M_ARENA_MAX` from `<malloc.h>`.
+#[cfg(target_env = "gnu")]
+const M_ARENA_MAX: i32 = -8;
 
 /// Ask the allocator to release unused heap pages before a long idle period.
 ///
@@ -29,6 +35,29 @@ pub fn release_unused_heap() {
     // SAFETY: malloc_trim is thread-safe and zero is a valid padding size.
     unsafe {
         malloc_trim(0);
+    }
+}
+
+/// Cap glibc malloc arenas at `max` (clamped to `1..=64`) to limit per-thread heap slack.
+///
+/// Returns whether the allocator accepted the parameter (`false` on non-glibc targets).
+///
+/// ```
+/// let _ = stilra_sys::memory::limit_malloc_arenas(2);
+/// ```
+pub fn limit_malloc_arenas(max: i32) -> bool {
+    // PERF: Cap glibc malloc arenas so short-lived or idle worker threads do not
+    // retain separate multi-MiB arenas in RSS.
+    #[cfg(target_env = "gnu")]
+    // SAFETY: mallopt only stores an allocator parameter; the clamped value is valid.
+    unsafe {
+        mallopt(M_ARENA_MAX, max.clamp(1, 64)) != 0
+    }
+
+    #[cfg(not(target_env = "gnu"))]
+    {
+        let _ = max;
+        false
     }
 }
 

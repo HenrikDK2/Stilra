@@ -23,7 +23,7 @@ impl Surface {
     pub(super) fn note_shm_source(&mut self, buffer: &WlBuffer) {
         let large_pool = buffer
             .data::<Buffer>()
-            .is_some_and(|shm| shm.map.mapped_bytes() >= LARGE_POOL_BYTES);
+            .is_some_and(|shm| shm.map.len() >= LARGE_POOL_BYTES);
         self.shm_source = Some(
             if self.lazy && self.rows.complete() && buffer.is_alive() && !large_pool {
                 Source::Hashed(buffer.clone())
@@ -237,6 +237,53 @@ mod tests {
         assert!(
             mapping.upgrade().is_none(),
             "large destroyed SHM pool must not remain strongly pinned"
+        );
+    }
+
+    #[stilra_unit::test]
+    fn unmapped_large_lazy_pool_is_not_pinned_as_hashed_source() {
+        let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
+        let handle = display.handle();
+        let surface = &mut state.surfaces[1];
+        let client = surface.obj.client().unwrap();
+        // 512 * 512 * 4 = 1 MiB == LARGE_POOL_BYTES, backed by an unmapped Mapping::lazy.
+        let mut buffer = Buffer::test_shm(&client, 512, 512);
+        let size = 512 * 512 * 4;
+        buffer.map =
+            Arc::new(stilra_sys::memory::Mapping::lazy(buffer.file.clone(), size).unwrap());
+        assert!(!buffer.map.is_mapped());
+        assert_eq!(buffer.map.mapped_bytes(), 0);
+        assert_eq!(buffer.map.len(), LARGE_POOL_BYTES);
+
+        let mapping = Arc::downgrade(&buffer.map);
+        let bounds = Rect::new(0, 0, buffer.w, buffer.h);
+        surface.set_shm_image(bounds, &buffer);
+        surface.lazy = true;
+        surface.rows.seed(vec![1; 512]);
+        let resource = client
+            .create_resource::<WlBuffer, _, State>(&handle, 1, buffer)
+            .unwrap();
+        surface.note_shm_source(&resource);
+        assert!(
+            matches!(surface.shm_source, Some(Source::Live(_))),
+            "unmapped large lazy pool must not be pinned as Source::Hashed"
+        );
+
+        handle
+            .backend_handle()
+            .destroy_object::<State>(&resource.id())
+            .unwrap();
+        drop(resource);
+        if let Err(error) = display
+            .backend()
+            .dispatch_single_client(&mut state, client.id())
+        {
+            assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+        }
+
+        assert!(
+            mapping.upgrade().is_none(),
+            "destroyed unmapped large lazy pool must not remain strongly pinned"
         );
     }
 }

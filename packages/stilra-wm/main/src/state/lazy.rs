@@ -13,30 +13,7 @@ use wayland_server::Resource;
 const COMMIT_LIMIT: usize = 32;
 
 /// Why a surface is not textured-only: bits of the `surface-lazy-gate` profile event.
-pub(crate) mod gate {
-    pub const NO_GPU: u32 = 1 << 0;
-    pub const SIZE: u32 = 1 << 1;
-    pub const ALPHA: u32 = 1 << 2;
-    pub const BUFFER_TEN_BIT: u32 = 1 << 3;
-    pub const HIDDEN: u32 = 1 << 4;
-    pub const TEN_BIT: u32 = 1 << 5;
-    pub const PIXELS_LOST: u32 = 1 << 6;
-    pub const CAPTURED: u32 = 1 << 7;
-    pub const RESAMPLE: u32 = 1 << 8;
-    pub const SOLID: u32 = 1 << 9;
-    pub const COLOR: u32 = 1 << 10;
-    pub const HDR: u32 = 1 << 11;
-    pub const HELD: u32 = 1 << 12;
-    pub const DMABUF: u32 = 1 << 13;
-    // 1 << 14 was NATIVE_SCALED: native-scaled images now take commits (`RESAMPLE`).
-    // 1 << 15 was EFFECTS: the GPU blur samples the wallpaper texture, and the software
-    // renderer's backdrop readers have no `gpu`, so no gate applies to background layers.
-    pub const CAPTURE_BLOCKS: u32 = 1 << 17;
-    pub const TEXTURE: u32 = 1 << 18;
-    // 1 << 19 was DIFF: a surface whose row diff paid kept its pixels to diff against.
-    // Textured-only commits diff against a table of row hashes (`shm_copy::diff`).
-    pub const CORNERS: u32 = 1 << 20;
-}
+pub(crate) mod gate;
 
 /// Take the prepared vector when possible. Only an exact match within the
 /// staging limit lets the commit use the worker's rows or hashes.
@@ -164,24 +141,29 @@ impl State {
             })
     }
 
-    /// Whether the surface's texture can be its only copy: no reader of its pixels is
-    /// active and the texture shows everything committed so far.
-    fn texture_only_ok(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> bool {
-        self.texture_gate(surface, gpu) == 0
-    }
-
     /// `gate` bits for every reason the texture cannot be the surface's only copy.
     fn texture_gate(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> u32 {
+        self.texture_gate_with_upload(surface, gpu.takes_commits(surface))
+    }
+
+    fn texture_gate_with_upload(&self, surface: &Surface, uploaded: bool) -> u32 {
         let shown = surface.rect.is_some() || surface.visual.is_some();
+        // PERF: A hidden mapped surface whose GPU texture already holds all committed
+        // pixels (`uploaded == true`) has no deferred software damage, so allow
+        // `release_uploaded_pixels` to drop its parked CPU / `scaling.other.pixels`
+        // buffer instead of pinning 40+ MiB across workspaces.
         // Firefox and GTK set the default sRGB description; it is what every
         // surface without one has, so only another description blocks.
         let color = *surface.current_color() != stilra_color::ColorDescription::default();
         let checks = [
-            // A hidden surface that is already textured-only stays so: the frame uploads
-            // its commits (`gpu::compose`) and readers read the texture back. One with
-            // pixels keeps them until it shows, because hidden workspaces defer the
-            // upload of pixel damage.
-            (!surface.mapped || (!shown && !surface.lazy), gate::HIDDEN),
+            // A hidden surface that is already textured-only or has no un-uploaded
+            // software damage can drop its CPU pixels: the frame uploads its future
+            // commits (`gpu::compose`) and readers read the texture back. One with
+            // un-uploaded pixels keeps them until it shows.
+            (
+                !surface.mapped || (!shown && !surface.lazy && !uploaded),
+                gate::HIDDEN,
+            ),
             (surface.ten_bit, gate::TEN_BIT),
             (surface.pixels_lost, gate::PIXELS_LOST),
             (surface.captured, gate::CAPTURED),
@@ -202,7 +184,7 @@ impl State {
                 self.render.gpu.is_none() && self.capture.blocks_lazy(),
                 gate::CAPTURE_BLOCKS,
             ),
-            (!gpu.takes_commits(surface), gate::TEXTURE),
+            (!uploaded, gate::TEXTURE),
         ];
 
         checks.iter().fold(0, |mask, (blocked, bit)| {
@@ -213,12 +195,19 @@ impl State {
     /// After a frame uploaded every surface's damage, frees the CPU pixels of textured
     /// surfaces; later commits go to staging and readers read the texture back.
     pub(crate) fn release_uploaded_pixels(&mut self, gpu: &crate::gpu::Renderer) {
+        self.release_uploaded_pixels_with(|surface| gpu.takes_commits(surface));
+    }
+
+    fn release_uploaded_pixels_with(&mut self, uploaded: impl Fn(&Surface) -> bool) {
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
             let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
             let held = surface.native_pixels_held() || (bytes > 0 && surface.pixels.len() == bytes);
 
-            if !surface.lazy && held && self.texture_only_ok(surface, gpu) {
+            if (!surface.lazy || surface.native_pixels_held())
+                && held
+                && self.texture_gate_with_upload(surface, uploaded(surface)) == 0
+            {
                 let surface = &mut self.surfaces[index];
                 surface.enter_lazy();
                 surface.drop_native_pixels();
@@ -263,25 +252,33 @@ impl State {
             Some(Prepared::Copied {
                 mut regions, diff, ..
             }) if matches => {
-                surface.rows.copied(diff);
+                if regions.is_empty() && diff.is_none() {
+                    // PERF: A coalesced burst commit queued behind an in-flight copy/hash
+                    // skipped speculative staging and stale-epoch hashing; diff once
+                    // inline against the fresh row table here.
+                    (regions, PendingRows::Inline)
+                } else {
+                    surface.rows.copied(diff);
 
-                // A hash-only job brought no rows: the damage copies below.
-                if !regions.is_empty() && regions.iter_mut().all(|(_, rows)| gpu.commit_owns(rows))
-                {
-                    let mut copy = surface.commit_copy_span(bounds, 2);
-                    super::shm::set_copied(
-                        &mut copy,
-                        damages.iter().map(super::shm::area_px).sum(),
-                    );
+                    // A hash-only job brought no rows: the damage copies below.
+                    if !regions.is_empty()
+                        && regions.iter_mut().all(|(_, rows)| gpu.commit_owns(rows))
+                    {
+                        let mut copy = surface.commit_copy_span(bounds, 2);
+                        super::shm::set_copied(
+                            &mut copy,
+                            damages.iter().map(super::shm::area_px).sum(),
+                        );
 
-                    for (rect, rows) in regions {
-                        let _ = gpu.commit_attach(surface.id, rect, rows);
+                        for (rect, rows) in regions {
+                            let _ = gpu.commit_attach(surface.id, rect, rows);
+                        }
+
+                        return true;
                     }
 
-                    return true;
+                    (regions, PendingRows::Copied)
                 }
-
-                (regions, PendingRows::Copied)
             }
             // Damage or the waiting commits changed since the copy started.
             Some(
@@ -395,3 +392,6 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests;
+
+#[cfg(feature = "unit-tests")]
+mod hidden_release_tests;

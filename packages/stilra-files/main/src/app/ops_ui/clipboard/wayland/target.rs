@@ -1,4 +1,4 @@
-use std::{ffi::OsStr, path::Path};
+mod hit;
 
 use stilra_sys::time::monotonic_ns;
 
@@ -29,78 +29,7 @@ impl Target {
     }
 }
 
-struct Hit<'a> {
-    area: Rect,
-    parent: &'a Path,
-    child: Option<&'a OsStr>,
-    drive: bool,
-    spring: bool,
-}
-
 impl App {
-    fn drop_hit(&self, at: (i32, i32)) -> Option<Hit<'_>> {
-        if self.ops.overlays_list() || self.menu.is_some() || self.flash.open() {
-            return None;
-        }
-
-        let list = self.layout.list.area();
-
-        if list.contains(at.0, at.1) {
-            if let Some(row) = self.list.hit(self.layout, at.0, at.1) {
-                let entries = &self.list.entries;
-                let id = entries.visible()[row];
-
-                if !entries.kind(id)?.is_directory() {
-                    return None;
-                }
-
-                return Some(Hit {
-                    area: self
-                        .layout
-                        .list
-                        .cell(row, self.list.scroll)
-                        .intersection(list),
-                    parent: self.current(),
-                    child: Some(entries.name(id)?),
-                    drive: false,
-                    spring: true,
-                });
-            }
-
-            return Some(Hit {
-                area: list,
-                parent: self.current(),
-                child: None,
-                drive: false,
-                spring: false,
-            });
-        }
-
-        if self.layout.sidebar.contains(at.0, at.1) {
-            let (area, parent, drive) = self.sidebar.drop_target(self.layout.sidebar, at)?;
-            return Some(Hit {
-                area,
-                parent,
-                child: None,
-                drive,
-                spring: parent != self.current(),
-            });
-        }
-
-        if self.filter.query.is_none() {
-            let (area, parent) = self.pathbar.drop_target(at.0, at.1)?;
-            return Some(Hit {
-                area,
-                parent,
-                child: None,
-                drive: false,
-                spring: parent != self.current(),
-            });
-        }
-
-        None
-    }
-
     pub(in crate::app) fn drop_highlight(&self) -> Option<Rect> {
         let hover = self.wayland_clipboard.as_ref()?.hover.as_ref()?;
         events::action(&hover.offer)?;
@@ -357,3 +286,6 @@ impl App {
 fn scaled(ns: u64) -> u64 {
     ns * u64::from(stilra_os::time::scale())
 }
+
+#[cfg(test)]
+mod tests;

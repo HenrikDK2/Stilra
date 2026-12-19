@@ -3,14 +3,14 @@
 Stilra is a tiling Wayland desktop with ten workspaces, a [panel](panel.md) and
 desktop apps. See [shortcuts](shortcuts.md) for controls.
 
-Login fades in 300 ms, unlock 260 ms; `animations = off` makes them immediate.
+Login fades in 300 ms, unlock 260 ms (including the panel); `animations = off` makes them immediate.
 Debuggers attach after the privilege drop, never greeter.
 
 ## Workspaces
 
 Windows tile automatically; each workspace remembers its layout. New windows
-receive focus; closing one focuses another. Pointer movement changes focus
-unless `focus-follows-mouse = no`.
+receive focus; closing one focuses another. Pointer movement changes focus after
+a brief dwell (flushed on click/scroll/key) unless `focus-follows-mouse = no`.
 
 An app keeps pointer input until its last pressed mouse button is released, even
 when the pointer leaves its window. Closing or hiding that surface cancels the

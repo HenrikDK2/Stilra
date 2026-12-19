@@ -1,7 +1,11 @@
+mod context;
+#[cfg(test)]
+mod tests;
+
 use stilra_app::wl::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
 
 use super::super::{
-    App, bindings::Action, grid::Zoom, layout::HeaderButton, menu::MenuKind, navigation::Direction,
+    App, bindings::Action, grid::Zoom, layout::HeaderButton, navigation::Direction,
     paint::ScrollPaint,
 };
 
@@ -15,6 +19,18 @@ impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
         if self.network_pointer(event) {
             return;
+        }
+
+        if let PointerEvent::Button {
+            pressed: true,
+            button,
+            x,
+            y,
+        } = event
+            && self.is_renaming()
+            && (button == BUTTON_RIGHT || !self.rename_contains(x as i32, y as i32))
+        {
+            self.finish_name_on_click_away();
         }
 
         if self.details_pointer(event) || self.sidebar_grip_pointer(event) {
@@ -180,57 +196,6 @@ impl App {
             BUTTON_LEFT => self.primary_click((x, y), self.list.hit(self.layout, x, y)),
             _ => {}
         }
-    }
-
-    fn context(&mut self, (x, y): (i32, i32), row: Option<usize>) {
-        if self.bookmark_context((x, y)) {
-            return;
-        }
-
-        let (kind, target) = if self.layout.sidebar.contains(x, y) {
-            let Some((kind, path)) = self.sidebar.context_target(self.layout.sidebar, (x, y))
-            else {
-                return;
-            };
-            (kind, Some(path))
-        } else if self.layout.items.contains(x, y) {
-            self.clear_sidebar_focus();
-
-            if let Some(index) = row
-                && let Some((path, kind)) = self.row_path(index)
-            {
-                if !self
-                    .list
-                    .entries
-                    .selected(self.list.entries.visible()[index])
-                {
-                    self.list.choose(index, self.layout, false, false);
-                    self.list_changed();
-                }
-
-                if !kind.is_directory() {
-                    let intent = crate::app::ops_ui::ArchiveIntent::Menu {
-                        at: (x, y),
-                        serial: self.seat.serial(),
-                        shift: self.input.mods.shift(),
-                    };
-                    self.probe_file_action(path, intent);
-                    return;
-                }
-                (self.folder_menu(&path), Some(path))
-            } else {
-                (
-                    MenuKind::Empty {
-                        show_sort: self.settings.grid.active,
-                    },
-                    None,
-                )
-            }
-        } else {
-            return;
-        };
-
-        self.show_menu(kind, (x, y), target);
     }
 
     pub(in crate::app) fn primary_click(&mut self, (x, y): (i32, i32), row: Option<usize>) {

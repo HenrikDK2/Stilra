@@ -78,6 +78,7 @@ requests!(
         };
 
         if std::mem::replace(&mut surface.modal, modal) != modal {
+            state.invalidate_hit_cache();
             // The blocked parent loses or regains the keyboard.
             state.arrange();
         }

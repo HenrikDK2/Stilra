@@ -191,7 +191,7 @@ impl App {
         self.layout.list_icon_size = grid.list_icon_size();
         let viewport = self.layout.list;
         self.list.scroll =
-            (viewport.cell(top, 0).y - viewport.area().y).clamp(0, viewport.max_scroll(count));
+            (viewport.cell(top, 0).y - viewport.area().y).clamp(0, self.layout.max_scroll(count));
         let (x, y) = self.input.position();
         self.list.hovered = self.list.hit(self.layout, x, y);
         self.damage.add(previous.area().union(viewport.area()));
@@ -204,12 +204,11 @@ impl App {
         self.relayout();
 
         if let Some(cursor) = self.list.cursor {
-            self.list.scroll = self.layout.list.reveal(cursor, self.list.scroll).clamp(
-                0,
-                self.layout
-                    .list
-                    .max_scroll(self.list.entries.visible().len()),
-            );
+            self.list.scroll = self
+                .layout
+                .list
+                .reveal(cursor, self.list.scroll)
+                .clamp(0, self.layout.max_scroll(self.list.entries.visible().len()));
         }
     }
 }

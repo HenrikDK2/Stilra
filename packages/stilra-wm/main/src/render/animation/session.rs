@@ -8,6 +8,9 @@ use std::time::Duration;
 use stilra_color::Rgba;
 use wm_core::layout::Rect;
 
+const LOGIN_MS: u64 = 300;
+const UNLOCK_MS: u64 = 260;
+
 enum Target {
     LockSurface(u32),
     DesktopOutput(u32),
@@ -24,6 +27,14 @@ pub(super) struct Reveal {
     pending: Option<u64>,
 }
 
+/// Opacity fade of one panel layer surface across login or unlock.
+pub(super) struct PanelFade {
+    id: u32,
+    clock: Clock,
+    /// A frame with this sequence was queued before the fade started.
+    pending: Option<u64>,
+}
+
 impl Reveal {
     fn new(target: Target, rect: Rect, clock: Clock, from: Rgba) -> Self {
         Self {
@@ -35,6 +46,15 @@ impl Reveal {
             pending: None,
         }
     }
+}
+
+// The configuration stores resolved values. Stock open/close durations
+// select the session defaults, while other durations (including off) win.
+fn session_motion((mut motion, default): (Motion, Motion), ms: u64) -> Motion {
+    if motion.duration == default.duration {
+        motion.duration = Duration::from_millis(ms);
+    }
+    motion
 }
 
 impl Animations {
@@ -51,11 +71,18 @@ impl Animations {
     /// Only start the clock on the first flip containing the new scene.
     /// Input events and an in-flight lock buffer must not consume the fade.
     pub(crate) fn session_presented(&mut self, sequence: u64) {
+        let mut started = None;
         for run in &mut self.session {
             if run.pending.is_some_and(|previous| previous != sequence) {
                 run.pending = None;
                 // The flip may have waited in the event queue during startup.
-                run.clock.start = stilra_sys::time::monotonic_ns();
+                run.clock.start = *started.get_or_insert_with(stilra_sys::time::monotonic_ns);
+            }
+        }
+        for fade in &mut self.panel_fades {
+            if fade.pending.is_some_and(|previous| previous != sequence) {
+                fade.pending = None;
+                fade.clock.start = *started.get_or_insert_with(stilra_sys::time::monotonic_ns);
             }
         }
     }
@@ -93,13 +120,32 @@ impl State {
     pub(crate) fn reveal_login(&mut self) {
         if !self.greeter && !self.session_lock.locked() {
             let content = self.login_content();
-            self.reveal_outputs(
-                Rgba::opaque(0, 0, 0),
-                (self.render.anim.settings.open, Settings::default().open),
-                300,
-                &content,
-            );
+            let motion = (self.render.anim.settings.open, Settings::default().open);
+            self.reveal_outputs(Rgba::opaque(0, 0, 0), motion, LOGIN_MS, &content);
+            let panels: Vec<u32> = self
+                .surfaces
+                .iter()
+                .filter(|s| s.is_panel() && s.mapped && s.rect.is_some())
+                .map(|s| s.id)
+                .collect();
+            self.start_panel_fade(&panels, motion, LOGIN_MS);
         }
+    }
+
+    /// Fade a panel surface in smoothly when it first maps on an output.
+    pub(crate) fn fade_panel_on_map(&mut self, id: u32) {
+        if self.greeter || self.session_lock.locked() {
+            return;
+        }
+        let visible_panel = self
+            .surfaces
+            .iter()
+            .any(|s| s.id == id && s.is_panel() && s.mapped && s.rect.is_some());
+        if !visible_panel {
+            return;
+        }
+        let motion = (self.render.anim.settings.open, Settings::default().open);
+        self.start_panel_fade(&[id], motion, LOGIN_MS);
     }
 
     /// Called only on an authorized unlock. Keep custom wallpaper scrims
@@ -109,26 +155,65 @@ impl State {
         if from == stilra_color::Theme::default().lock_scrim {
             from.alpha = 184;
         }
-        self.reveal_outputs(
-            from,
-            (self.render.anim.settings.close, Settings::default().close),
-            260,
-            &HashSet::new(),
-        );
+        let motion = (self.render.anim.settings.close, Settings::default().close);
+        self.reveal_outputs(from, motion, UNLOCK_MS, &HashSet::new());
+        let panels: Vec<u32> = self
+            .surfaces
+            .iter()
+            .filter(|s| s.is_panel() && s.mapped)
+            .map(|s| s.id)
+            .collect();
+        self.start_panel_fade(&panels, motion, UNLOCK_MS);
     }
 
-    // The configuration stores resolved values. Stock open/close durations
-    // select the session defaults, while other durations (including off) win.
+    fn start_panel_fade(&mut self, ids: &[u32], motion: (Motion, Motion), ms: u64) {
+        if ids.is_empty() || self.greeter || self.session_lock.locked() {
+            return;
+        }
+        let motion = session_motion(motion, ms);
+        let now = stilra_sys::time::monotonic_ns();
+        let Some(clock) = self.render.anim.clock(motion, now) else {
+            for &id in ids {
+                self.render.anim.panel_fades.retain(|fade| fade.id != id);
+                if let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id)
+                    && let Some(visual) = surface.visual.take()
+                {
+                    self.dirty.add(visual.visible());
+                }
+            }
+            return;
+        };
+
+        let pending = (self.presentation_clock || self.fake_kms_clock).then_some(self.seq);
+        for &id in ids {
+            self.render.anim.panel_fades.retain(|fade| fade.id != id);
+            self.render
+                .anim
+                .panel_fades
+                .push(PanelFade { id, clock, pending });
+            if let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id)
+                && let Some(rect) = surface.rect
+            {
+                surface.visual = Some(super::Visual {
+                    tile: rect,
+                    clip: None,
+                    base: rect,
+                    opacity: 0,
+                    stretch: false,
+                });
+                self.dirty.add(rect);
+            }
+        }
+    }
+
     fn reveal_outputs(
         &mut self,
         color: Rgba,
-        (mut motion, default): (Motion, Motion),
+        motion: (Motion, Motion),
         ms: u64,
         skip: &HashSet<u32>,
     ) {
-        if motion.duration == default.duration {
-            motion.duration = Duration::from_millis(ms);
-        }
+        let motion = session_motion(motion, ms);
         let anim = &mut self.render.anim;
         let entries = std::mem::take(&mut anim.session);
         let Some(clock) = anim.clock(motion, stilra_sys::time::monotonic_ns()) else {
@@ -175,91 +260,78 @@ impl State {
             run.alpha = alpha;
             visible && !done && alpha != 0
         });
+
+        self.advance_panel_fades(now);
+    }
+
+    fn advance_panel_fades(&mut self, now: u64) {
+        let mut i = 0;
+        let mut ids = crate::state::IdLookups::default();
+
+        while i < self.render.anim.panel_fades.len() {
+            let fade = &self.render.anim.panel_fades[i];
+            let id = fade.id;
+
+            let Some(at) = ids.find(&self.surfaces, id) else {
+                self.render.anim.panel_fades.swap_remove(i);
+                continue;
+            };
+            let surface = &mut self.surfaces[at];
+            let Some(rect) = surface.rect else {
+                if let Some(visual) = surface.visual.take() {
+                    self.dirty.add(visual.visible());
+                }
+                self.render.anim.panel_fades.swap_remove(i);
+                continue;
+            };
+
+            if fade.pending.is_some() {
+                let visual = Some(super::Visual {
+                    tile: rect,
+                    clip: None,
+                    base: rect,
+                    opacity: 0,
+                    stretch: false,
+                });
+                if surface.visual != visual {
+                    surface.visual = visual;
+                    self.dirty.add(rect);
+                }
+                i += 1;
+                continue;
+            }
+
+            let (t, done) = fade.clock.progress(now);
+            let opacity = (t.clamp(0.0, 1.0) * 100.0).round() as u8;
+            let finished = done || opacity >= 100;
+            let visual = if finished {
+                None
+            } else {
+                Some(super::Visual {
+                    tile: rect,
+                    clip: None,
+                    base: rect,
+                    opacity,
+                    stretch: false,
+                })
+            };
+
+            if surface.visual != visual {
+                if let Some(old) = surface.visual {
+                    self.dirty.add(old.visible());
+                }
+                surface.visual = visual;
+                self.dirty.add(rect);
+            }
+
+            if finished {
+                self.render.anim.panel_fades.swap_remove(i);
+            } else {
+                i += 1;
+            }
+        }
     }
 }
 
 #[cfg(feature = "unit-tests")]
-mod tests {
-    use super::*;
-
-    fn state() -> State {
-        let (harness, _client) = crate::testing::PassHarness::new(false);
-        let (_display, mut state) = harness.into_parts();
-        state.render.anim.settings = Settings::default();
-        state.presentation_clock = true;
-        state
-    }
-
-    #[stilra_unit::test]
-    fn login_waits_for_first_new_flip_even_after_a_startup_stall() {
-        let mut state = state();
-        state.greeter = true;
-        state.reveal_login();
-        assert!(!state.render.anim.scene_overlay());
-        state.greeter = false;
-        state.seq = 5;
-        state.reveal_login();
-        state.render.anim.session_presented(5);
-        state.advance_session(stilra_sys::time::monotonic_ns() + 2_000_000_000);
-        let canvas = state.outputs[0].canvas;
-        assert_eq!(
-            state.render.anim.session_shades(canvas).next(),
-            Some((canvas, Rgba::opaque(0, 0, 0)))
-        );
-        assert!(state.pending_callbacks());
-        state.render.anim.session_presented(6);
-        let start = state.render.anim.session[0].clock.start;
-        state.advance_session(start + 150_000_000);
-        let run = &state.render.anim.session[0];
-        assert_eq!(run.clock.duration, 300_000_000);
-        assert!(run.alpha > 0 && run.alpha < 255);
-        state.render.anim.session_presented(7);
-        state.advance_session(start + 300_000_000);
-        assert!(!state.render.anim.scene_overlay());
-    }
-
-    #[stilra_unit::test]
-    fn unlock_respects_scrim_speed_and_relock() {
-        let mut state = state();
-        state.presentation_clock = false;
-        state.fake_kms_clock = true;
-        state.render.anim.settings.speed = 2.;
-        state.reveal_desktop();
-        let run = &state.render.anim.session[0];
-        assert_eq!(run.alpha, 184);
-        assert_eq!(run.clock.duration, 130_000_000);
-        assert_eq!(run.pending, Some(state.seq));
-        state.cancel_animations_for_lock();
-        assert!(!state.render.anim.active());
-        state.theme.lock_scrim = Rgba::from_u32(0x00000000);
-        state.reveal_desktop();
-        assert!(!state.render.anim.active());
-        state.theme.lock_scrim = Rgba::from_u32(0x234567ab);
-        state.render.anim.settings.close.duration = Duration::from_millis(80);
-        state.reveal_desktop();
-        let run = &state.render.anim.session[0];
-        assert_eq!(run.from, state.theme.lock_scrim);
-        assert_eq!(run.clock.duration, 40_000_000);
-        state.outputs.clear();
-        state.advance_session(0);
-        assert!(!state.render.anim.active());
-    }
-
-    #[stilra_unit::test]
-    fn reduced_motion_never_queues_a_shade() {
-        let mut state = state();
-        state.render.anim.settings.enabled = false;
-        state.reveal_login();
-        assert!(!state.render.anim.active());
-        state.reveal_desktop();
-        assert!(!state.render.anim.active());
-        let settings = &mut state.render.anim.settings;
-        settings.enabled = true;
-        settings.open.duration = Duration::ZERO;
-        settings.close.duration = Duration::ZERO;
-        state.reveal_login();
-        assert!(!state.render.anim.active());
-        state.reveal_desktop();
-        assert!(!state.render.anim.active());
-    }
-}
+mod tests;

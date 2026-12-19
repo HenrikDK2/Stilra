@@ -54,7 +54,9 @@ requests!(wl_shm::WlShm, (), |s, obj, req, _ud, init| {
             return;
         };
 
-        match Mapping::new(&fd, size as usize) {
+        // PERF: Validate fd/size eagerly per Wayland spec, but defer `mmap()` until
+        // the first CPU read so zero-copy `udmabuf` clients incur 0 B of WM SHM PSS.
+        match Mapping::lazy(fd.clone(), size as usize) {
             Ok(map) => {
                 use std::os::unix::fs::MetadataExt;
 
@@ -115,7 +117,8 @@ requests!(
                     return;
                 };
 
-                match Mapping::new(&p.fd, size as usize) {
+                // PERF: Keep resized pools lazily mapped until first CPU read.
+                match Mapping::lazy(p.fd.clone(), size as usize) {
                     Ok(map) => {
                         p.map = Arc::new(map);
                         s.shm_warm.track(&p.map);

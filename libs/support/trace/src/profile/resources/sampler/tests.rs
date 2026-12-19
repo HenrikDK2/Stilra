@@ -37,3 +37,46 @@ fn descriptor_refresh_period_counts_only_selected_heavy_samples() {
     }
     assert_eq!(track.drm_heavy, 31);
 }
+
+#[test]
+fn sampler_parks_when_idle_and_wakes_on_activity() {
+    use std::time::Instant;
+
+    let _guard = crate::profile::resources::TEST_LOCK.lock().unwrap();
+    crate::profile::resources::start();
+    crate::profile::resources::set_idle(true);
+
+    // Wait for the sampler to take its idle-entry sample and park.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !SAMPLER_PARKED.load(Acquire) {
+        assert!(Instant::now() < deadline, "sampler did not park while idle");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let ticks_while_parked = TICKS.load(Relaxed);
+    assert!(
+        ticks_while_parked >= 1,
+        "expected at least one idle-entry sample"
+    );
+
+    // Across multiple 4 Hz periods (250 ms each), parked sampler takes 0 ticks.
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(
+        TICKS.load(Relaxed),
+        ticks_while_parked,
+        "parked idle sampler must not wake or tick"
+    );
+
+    // Waking the compositor resumes sampling promptly.
+    crate::profile::resources::set_idle(false);
+    let wake_deadline = Instant::now() + Duration::from_secs(1);
+    while TICKS.load(Relaxed) == ticks_while_parked {
+        assert!(
+            Instant::now() < wake_deadline,
+            "sampler did not resume after set_idle(false)"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    crate::profile::resources::stop();
+}
