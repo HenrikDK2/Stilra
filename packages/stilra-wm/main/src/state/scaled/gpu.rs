@@ -126,6 +126,21 @@ impl Surface {
         self.scaling.gpu_pixels = Some(Default::default());
         (self.image_w, self.image_h) = placement.physical;
         self.solid_rows.clear();
+
+        // PERF: If the buffer-size GPU texture already holds all committed pixels
+        // (no un-uploaded software damage) and no CPU reader requires retained pixels,
+        // drop `scaling.other.pixels` immediately instead of parking 40+ MiB while
+        // the surface is hidden on another workspace.
+        let needs_cpu = !self.mapped
+            || self.pixels_lost
+            || self.captured
+            || self.solid_pixel.is_some()
+            || self.held.is_some()
+            || (self.alpha && self.has_pixel_corners() && !self.corner_key_supported());
+        if !needs_cpu && gpu.takes_commits(self) {
+            self.enter_lazy();
+            self.drop_native_pixels();
+        }
     }
 
     pub(crate) fn native_scaled_image(&self) -> Option<&Swapped> {
@@ -210,5 +225,84 @@ mod tests {
         assert!(surface.pixels.is_empty());
         assert_eq!(surface.pixels.backing_len(), 0);
         assert!(surface.solid_rows.is_empty());
+    }
+
+    #[stilra_unit::test]
+    fn hidden_uploaded_scaled_surface_drops_native_pixels_while_pending_damage_keeps_them() {
+        use std::rc::Rc;
+        use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
+
+        let Ok(device) = Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+        let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+        let mut canvas = Canvas::new(graphics, 128, 128).unwrap();
+
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let id = state.surfaces[1].id;
+        let native_bytes = 64 * 64 * 4;
+        let pixels = vec![0x55u8; native_bytes];
+        let mut uploads = canvas.uploads().unwrap();
+        uploads.linear_texture(id, 64, 64, false).unwrap();
+        uploads
+            .write(
+                id,
+                Area {
+                    x: 0,
+                    y: 0,
+                    width: 64,
+                    height: 64,
+                },
+                &pixels,
+                &[],
+            )
+            .unwrap();
+        drop(uploads.paint().submit().unwrap());
+        canvas.reap_completed().unwrap();
+        let mut gpu = crate::gpu::Renderer::new(wm_gpu::Renderer::new(canvas));
+
+        let placement = Placement {
+            crop: (0, 0, 64, 64),
+            logical: (64, 64),
+            physical: (96, 96),
+            transform: Default::default(),
+        };
+
+        let surface = &mut state.surfaces[1];
+        surface.mapped = true;
+        surface.rect = None;
+        surface.visual = None;
+        surface.alpha = false;
+        surface.lazy = false;
+        surface.image_w = 64;
+        surface.image_h = 64;
+        surface.pixels = PixelStorage::new(native_bytes);
+        surface.scaling.placement = Some(placement);
+
+        // With un-uploaded software damage, defer_resample and release_uploaded_pixels
+        // must keep scaling.other.pixels intact.
+        surface.damage.clear();
+        surface.damage.add(Rect::new(0, 0, 64, 64));
+        surface.defer_resample(&mut gpu, placement);
+        assert!(
+            state.surfaces[1].native_pixels_held(),
+            "un-uploaded software damage must keep scaling.other.pixels"
+        );
+        state.release_uploaded_pixels(&gpu);
+        assert!(
+            state.surfaces[1].native_pixels_held(),
+            "release_uploaded_pixels must not drop pixels while software damage is pending"
+        );
+
+        // Once the GPU texture has no pending software damage, even a hidden scaled
+        // surface drops scaling.other.pixels to 0 B.
+        gpu.core.damage.clear();
+        state.release_uploaded_pixels(&gpu);
+        let surface = &state.surfaces[1];
+        assert!(surface.lazy);
+        let parked = surface.scaling.other.as_deref().unwrap();
+        assert!(parked.pixels.is_empty());
+        assert_eq!(parked.pixels.backing_len(), 0);
     }
 }
