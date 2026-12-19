@@ -92,7 +92,7 @@ fn take_lines(pending: &mut Vec<u8>) -> Vec<Vec<u8>> {
         pending.drain(..start);
     }
 
-    if pending.len() > MAX_PENDING_BYTES {
+    if pending.len() >= MAX_PENDING_BYTES {
         pending.clear();
     }
 
@@ -222,6 +222,10 @@ mod tests {
         let lines = take_lines(&mut pending);
         assert_eq!(lines, vec![b"first\n".to_vec(), b"second\n".to_vec()]);
         assert_eq!(pending, b"partial");
+
+        let mut at_limit = vec![b'x'; MAX_PENDING_BYTES];
+        assert!(take_lines(&mut at_limit).is_empty());
+        assert!(at_limit.is_empty());
 
         let mut huge = vec![b'x'; MAX_PENDING_BYTES + 1];
         assert!(take_lines(&mut huge).is_empty());
