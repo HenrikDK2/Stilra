@@ -237,9 +237,15 @@ impl Screen {
         }
 
         let side = self.scale.physical(notices::APP_ICON_SIZE) as u32;
-        let rows = rows::snapshot(control, services, self.options.applications(), |app| {
-            content.icons.ready(app, side, switched || service_event)
-        });
+        let icons = &mut content.icons;
+        let text = &mut content.text;
+        let rows = rows::snapshot(
+            control,
+            services,
+            text,
+            self.options.applications(),
+            |app| icons.ready(app, side, switched || service_event),
+        );
 
         let pairing = if control == Some(Control::Bluetooth) {
             self.refresh_pairing(services, &rows)

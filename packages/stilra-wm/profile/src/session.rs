@@ -255,7 +255,7 @@ impl Session {
 
         channel.shutdown(Shutdown::Write)?;
         let mut response = Vec::new();
-        channel.read_to_end(&mut response)?;
+        channel.take(64 * 1024).read_to_end(&mut response)?;
 
         Ok(Some(String::from_utf8_lossy(&response).trim().to_owned()))
     }

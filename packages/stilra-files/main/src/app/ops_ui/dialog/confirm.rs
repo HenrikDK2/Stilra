@@ -124,7 +124,7 @@ impl Dialog {
                 count,
                 confirm,
             } => {
-                let body = if *batch {
+                let body = if *batch && *count > 1 {
                     let others = count - 1;
                     let items = if others == 1 { "other" } else { "others" };
                     format!(

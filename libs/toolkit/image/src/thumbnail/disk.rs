@@ -321,20 +321,51 @@ fn header((width, height): (usize, usize), source_pixels: usize) -> [u8; HEADER_
     bytes
 }
 
+fn read_vectored_exact(
+    reader: &mut impl Read,
+    mut first: &mut [u8],
+    mut second: &mut [u8],
+) -> io::Result<()> {
+    while !first.is_empty() || !second.is_empty() {
+        let mut slices = [IoSliceMut::new(first), IoSliceMut::new(second)];
+        let active: &mut [IoSliceMut<'_>] = if first.is_empty() {
+            &mut slices[1..]
+        } else if second.is_empty() {
+            &mut slices[..1]
+        } else {
+            &mut slices[..]
+        };
+        match reader.read_vectored(active) {
+            Ok(0) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "short thumbnail tile read",
+                ));
+            }
+            Ok(n) => {
+                let take_first = n.min(first.len());
+                first = &mut first[take_first..];
+                let take_second = (n - take_first).min(second.len());
+                second = &mut second[take_second..];
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
 fn read_tile(path: &Path, size: (usize, usize)) -> io::Result<Tile> {
     let mut file = open_regular(path)?;
     let count = crate::dimensions(size.0, size.1).map_err(io::Error::other)?;
     let mut pixels = vec![0; count].into_boxed_slice();
     let bytes = pixel_bytes_mut(&mut pixels);
     let mut prefix = [0; HEADER_BYTES as usize];
-    let read = file.read_vectored(&mut [IoSliceMut::new(&mut prefix), IoSliceMut::new(bytes)])?;
+    read_vectored_exact(&mut file, &mut prefix, bytes)?;
 
     let source_pixels = u32::from_le_bytes(prefix[12..].try_into().unwrap()) as usize;
 
-    if read != prefix.len() + bytes.len()
-        || prefix != header(size, source_pixels)
-        || !(1..=crate::MAX_PIXELS).contains(&source_pixels)
-    {
+    if prefix != header(size, source_pixels) || !(1..=crate::MAX_PIXELS).contains(&source_pixels) {
         return Err(io::Error::other("invalid thumbnail tile"));
     }
 

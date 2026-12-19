@@ -210,6 +210,7 @@ impl Text {
         height: i32,
         scale: Scale,
     ) -> Option<Label> {
+        self.sync_fonts();
         self.shaper.shape(text, style.at(height, scale))
     }
 

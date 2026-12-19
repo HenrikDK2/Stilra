@@ -7,7 +7,6 @@
 use super::{Action, Kind, Row};
 use crate::services::Services;
 use std::borrow::Cow;
-use std::cell::RefCell;
 use stilra_raster::IconKind;
 use stilra_ui::{Text, text::Style};
 
@@ -36,11 +35,6 @@ const BUTTON_GAP: i32 = 8;
 const MAX_BODY_LINES: usize = 16;
 /// Most UTF-8 bytes of notification body passed to the shaper per entry.
 const MAX_BODY_BYTES: usize = 2048;
-
-thread_local! {
-    /// Shaper used only to measure body lines and button labels while building rows.
-    static MEASURE: RefCell<Text> = RefCell::new(Text::new("Inter", "monospace"));
-}
 
 pub const APP_ICON_SIZE: i32 = 32;
 
@@ -107,70 +101,76 @@ pub fn has_clear_all(options: &super::Options) -> bool {
 }
 
 /// Entries newest first, then Clear all below two or more.
-pub(super) fn rows(services: &Services, mut ready: impl FnMut(&str) -> bool) -> Vec<Row> {
+pub(super) fn rows(
+    services: &Services,
+    text: &mut Text,
+    mut ready: impl FnMut(&str) -> bool,
+) -> Vec<Row> {
     let notifications = services.media.notifications();
     let mut rows = Vec::new();
 
-    MEASURE.with_borrow_mut(|text| {
-        for entry in notifications.history() {
-            let has_art = entry.image.is_some() || ready(&entry.app);
-            let tw = text_width(has_art);
+    for entry in notifications.history() {
+        let has_art = entry.image.is_some() || ready(&entry.app);
+        let tw = text_width(has_art);
 
-            let lines = wrap_body(text, &entry.body, tw);
-            let mut actions: Vec<_> = entry
-                .actions
-                .iter()
-                .filter(|action| entry.open && action.is_button())
-                .collect();
-            // The reply field opens under the selected row; keep it after the other buttons.
-            actions.sort_by_key(|action| action.key == "inline-reply");
+        let lines = wrap_body(text, &entry.body, tw);
+        let mut actions: Vec<_> = entry
+            .actions
+            .iter()
+            .filter(|action| entry.open && action.is_button())
+            .collect();
+        // The reply field opens under the selected row; keep it after the other buttons.
+        actions.sort_by_key(|action| action.key == "inline-reply");
 
-            let height = entry_height(lines.len(), !actions.is_empty());
-            let mut head = row(
-                entry.summary.clone(),
-                None,
-                Kind::Notice {
-                    id: entry.id,
-                    height,
-                    has_art,
-                },
-            );
-            head.note = Cow::Owned(entry.app.clone());
-            head.icon = Some(IconKind::Bell);
-            rows.push(head);
-            rows.push(row(
-                "Mark read",
-                Some(Action::Dismiss(entry.id)),
-                Kind::Close,
-            ));
-            rows.extend(lines.into_iter().map(|line| row(line, None, Kind::Line)));
+        let height = entry_height(lines.len(), !actions.is_empty());
+        let mut head = row(
+            entry.summary.clone(),
+            None,
+            Kind::Notice {
+                id: entry.id,
+                height,
+                has_art,
+            },
+        );
+        head.note = Cow::Owned(entry.app.clone());
+        head.icon = Some(IconKind::Bell);
+        rows.push(head);
+        rows.push(row(
+            "Mark read",
+            Some(Action::Dismiss(entry.id)),
+            Kind::Close,
+        ));
+        rows.extend(lines.into_iter().map(|line| row(line, None, Kind::Line)));
 
-            let mut x = 0i32;
+        let mut x = 0i32;
 
-            for (index, action) in actions.into_iter().enumerate() {
-                let width = text
-                    .measure(&action.label, BUTTON)
-                    .saturating_add(2 * BUTTON_PAD)
-                    .clamp(0, tw);
-
-                let command = if action.key == "inline-reply" {
-                    Action::Reply(entry.id)
-                } else {
-                    Action::Notify(entry.id, action.key.clone())
-                };
-                let kind = Kind::Button {
-                    x: x.clamp(0, i32::from(i16::MAX)) as i16,
-                    width: width.clamp(0, i32::from(i16::MAX)) as i16,
-                    first: index == 0,
-                };
-
-                rows.push(row(action.label.clone(), Some(command), kind));
-                x = x.saturating_add(width).saturating_add(BUTTON_GAP);
+        for (index, action) in actions.into_iter().enumerate() {
+            let remaining = tw.saturating_sub(x);
+            if remaining <= 0 {
+                break;
             }
+            let width = text
+                .measure(&action.label, BUTTON)
+                .saturating_add(2 * BUTTON_PAD)
+                .clamp(0, remaining);
 
-            rows.push(row("", None, Kind::Gap));
+            let command = if action.key == "inline-reply" {
+                Action::Reply(entry.id)
+            } else {
+                Action::Notify(entry.id, action.key.clone())
+            };
+            let kind = Kind::Button {
+                x: x.clamp(0, tw.min(i32::from(i16::MAX))) as i16,
+                width: width.clamp(0, i32::from(i16::MAX)) as i16,
+                first: index == 0,
+            };
+
+            rows.push(row(action.label.clone(), Some(command), kind));
+            x = x.saturating_add(width).saturating_add(BUTTON_GAP);
         }
-    });
+
+        rows.push(row("", None, Kind::Gap));
+    }
 
     if notifications.history().len() > 1 {
         rows.push(row("Clear all", Some(Action::ClearAll), Kind::Item));
