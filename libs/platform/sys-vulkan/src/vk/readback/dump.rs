@@ -28,6 +28,8 @@ impl Canvas {
         )?;
 
         self.slot.begin()?;
+        self.pending_layout = None;
+        self.pending_pq_layout = None;
         self.enter_attachment();
         self.transition(
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -47,6 +49,9 @@ impl Canvas {
         self.record_host_read_barrier();
 
         let submission = self.slot.submit();
+        if submission.is_ok() {
+            self.commit_layouts();
+        }
         self.await_dump(submission, staging)
     }
 
@@ -65,6 +70,8 @@ impl Canvas {
         let staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
 
         self.slot.begin()?;
+        self.pending_layout = None;
+        self.pending_pq_layout = None;
         self.acquire_pq();
         self.record_codes(
             image,
@@ -74,6 +81,9 @@ impl Canvas {
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();
+        if submission.is_ok() {
+            self.commit_layouts();
+        }
         self.await_dump(submission, staging).map(Some)
     }
 
@@ -93,6 +103,8 @@ impl Canvas {
         let current = std::mem::replace(&mut self.current, index);
 
         self.slot.begin()?;
+        self.pending_layout = None;
+        self.pending_pq_layout = None;
         self.acquire_pq();
         self.record_codes(
             image,
@@ -102,6 +114,9 @@ impl Canvas {
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();
+        if submission.is_ok() {
+            self.commit_layouts();
+        }
         self.current = current;
         self.await_dump(submission, staging).map(Some)
     }

@@ -13,9 +13,10 @@ pub(in crate::fileops) fn move_copy(
     source: &Path,
     destination: &Path,
     cancel: &AtomicBool,
+    advance: &impl Fn(u64),
 ) -> io::Result<()> {
     move_with(source, destination, |payload, policy| {
-        copy_tree_with(source, payload, false, cancel, &|_| {}, policy)
+        copy_tree_with(source, payload, false, cancel, advance, policy)
     })
 }
 
@@ -70,7 +71,15 @@ mod tests {
         fs::write(source.join("folder/file"), b"content").unwrap();
         std::os::unix::fs::symlink("folder/file", source.join("link")).unwrap();
 
-        move_copy(&source, &destination, &AtomicBool::new(false)).unwrap();
+        let reported = std::sync::atomic::AtomicU64::new(0);
+        move_copy(&source, &destination, &AtomicBool::new(false), &|bytes| {
+            reported.fetch_add(bytes, std::sync::atomic::Ordering::Relaxed);
+        })
+        .unwrap();
+        assert_eq!(
+            reported.load(std::sync::atomic::Ordering::Relaxed),
+            b"content".len() as u64
+        );
 
         assert!(!source.exists());
         assert_eq!(
@@ -92,7 +101,7 @@ mod tests {
         fs::write(&source, b"source").unwrap();
         fs::write(&destination, b"destination").unwrap();
 
-        assert!(move_copy(&source, &destination, &AtomicBool::new(false)).is_err());
+        assert!(move_copy(&source, &destination, &AtomicBool::new(false), &|_| {}).is_err());
 
         assert_eq!(fs::read(&source).unwrap(), b"source");
         assert_eq!(fs::read(&destination).unwrap(), b"destination");
@@ -105,14 +114,14 @@ mod tests {
         let file = area.path().join("file");
         let copied = area.path().join("copied");
         fs::write(&file, b"content").unwrap();
-        move_copy(&file, &copied, &AtomicBool::new(false)).unwrap();
+        move_copy(&file, &copied, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(fs::read(&copied).unwrap(), b"content");
         assert!(!file.exists());
 
         let link = area.path().join("link");
         let moved_link = area.path().join("moved-link");
         std::os::unix::fs::symlink("copied", &link).unwrap();
-        move_copy(&link, &moved_link, &AtomicBool::new(false)).unwrap();
+        move_copy(&link, &moved_link, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(fs::read_link(moved_link).unwrap(), Path::new("copied"));
         assert!(link.symlink_metadata().is_err());
     }
@@ -126,7 +135,7 @@ mod tests {
         fs::write(source.join("file"), b"content").unwrap();
         fs::hard_link(source.join("file"), source.join("link")).unwrap();
 
-        let error = move_copy(&source, &destination, &AtomicBool::new(false)).unwrap_err();
+        let error = move_copy(&source, &destination, &AtomicBool::new(false), &|_| {}).unwrap_err();
         assert!(error.get_ref().unwrap().is::<Published>());
         for root in [&source, &destination] {
             for name in ["file", "link"] {

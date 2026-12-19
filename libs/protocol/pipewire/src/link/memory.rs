@@ -140,6 +140,10 @@ impl SharedWords for MappedBlock {
     }
 }
 
+const MAX_BLOCKS: usize = 256;
+const MAX_BLOCK_BYTES: usize = 64 * 1024 * 1024;
+const MAX_TOTAL_BYTES: usize = 256 * 1024 * 1024;
+
 /// Blocks by mem id. Few blocks exist (activations, IO areas, buffer
 /// metas), so a vector beats a map.
 #[derive(Default)]
@@ -164,9 +168,34 @@ impl MemoryBlocks {
             return Ok(());
         }
 
+        if self.blocks.len() >= MAX_BLOCKS {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "too many memory blocks",
+            ));
+        }
+
         let file = File::from(fd);
         let length = usize::try_from(file.metadata()?.len())
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "memory block too large"))?;
+
+        if length > MAX_BLOCK_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "memory block too large",
+            ));
+        }
+
+        let mapped_bytes: usize = self.blocks.iter().map(|(_, b)| b.mapping.len()).sum();
+        if mapped_bytes
+            .checked_add(length)
+            .is_none_or(|total| total > MAX_TOTAL_BYTES)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "memory blocks exceed size limit",
+            ));
+        }
 
         let mapping = if flags & mem::WRITABLE != 0 {
             SharedMapping::read_write(&file, length)?
@@ -196,6 +225,53 @@ impl MemoryBlocks {
             .iter()
             .find(|(id, _)| *id == mem_id)
             .map(|(_, block)| block)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_fd(len: u64) -> OwnedFd {
+        let file = stilra_sys::fs::scratch_file(std::path::Path::new("/tmp")).unwrap();
+        file.set_len(len).unwrap();
+        OwnedFd::from(file)
+    }
+
+    #[test]
+    fn map_rejects_oversized_block() {
+        let mut blocks = MemoryBlocks::default();
+        let fd = temp_fd(MAX_BLOCK_BYTES as u64 + 1);
+        let err = blocks.map(1, data_type::MEM_FD, 0, fd).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(blocks.block(1).is_none());
+    }
+
+    #[test]
+    fn map_rejects_excess_block_count() {
+        let mut blocks = MemoryBlocks::default();
+        for id in 0..MAX_BLOCKS as u32 {
+            blocks.map(id, data_type::MEM_FD, 0, temp_fd(4096)).unwrap();
+        }
+        let err = blocks
+            .map(MAX_BLOCKS as u32, data_type::MEM_FD, 0, temp_fd(4096))
+            .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn map_rejects_excess_total_bytes() {
+        let mut blocks = MemoryBlocks::default();
+        let count = MAX_TOTAL_BYTES / MAX_BLOCK_BYTES;
+        for id in 0..count as u32 {
+            blocks
+                .map(id, data_type::MEM_FD, 0, temp_fd(MAX_BLOCK_BYTES as u64))
+                .unwrap();
+        }
+        let err = blocks
+            .map(count as u32, data_type::MEM_FD, 0, temp_fd(4096))
+            .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
     }
 }
 

@@ -7,6 +7,7 @@
 //! leaves the plane; the software cursor draws it until a smaller one shows.
 
 mod color;
+mod flip;
 
 use super::buffer::OwnedFramebuffer;
 use super::{CursorPlane, Plan, Session, plan::Result};
@@ -15,38 +16,39 @@ use crate::cursor_theme::Image;
 use crate::handlers::cursor_shape::Cursor;
 use crate::render::output_color::OutputColor;
 pub(super) use color::ColorFacts;
-use color::{PROBES, encode_sprite, probes};
+use color::{encode_sprite, probes};
+use flip::{FlipState, commit_plane_visibility};
 use stilra_sys_display::drm;
 use wm_core::layout::Rect;
 
 /// Plane buffer size when the driver reports no cursor capability.
 const LEGACY_SIZE: (u32, u32) = (64, 64);
+/// Maximum cursor plane side accepted from `DRM_CAP_CURSOR_*`.
+const MAX_CURSOR_SIZE: u64 = 1024;
 
 pub(super) struct CursorImages {
     size: (u32, u32),
     fbs: [OwnedFramebuffer; 2],
     maps: [drm::DumbMapping<'static>; 2],
     pitch: usize,
-    shown: usize,
-    generation: u64,
-    /// Output codes of [`PROBES`] the shown sprite was encoded for; `None` is raw SDR.
-    encoded: Option<[u32; PROBES.len()]>,
+    flip: FlipState,
 }
 
 impl CursorImages {
     /// Both plane buffers of `size`, the first showing `image`.
     pub(super) fn new(card: &drm::Card, size: (u32, u32), image: &Image) -> Result<Self> {
         let (first, pitch) = plane_buffer(card, size)?;
-        let (second, _) = plane_buffer(card, size)?;
+        let (second, second_pitch) = plane_buffer(card, size)?;
+        if second_pitch != pitch {
+            return Err("cursor plane buffers have mismatched pitch".into());
+        }
 
         let mut images = Self {
             size,
             fbs: [first.0, second.0],
             maps: [first.1, second.1],
             pitch,
-            shown: 0,
-            generation: 0,
-            encoded: None,
+            flip: FlipState::default(),
         };
 
         images.write(0, image, None)?;
@@ -56,7 +58,7 @@ impl CursorImages {
 
     /// Framebuffer the plane shows.
     pub(super) fn fb(&self) -> u32 {
-        self.fbs[self.shown].id
+        self.fbs[self.flip.shown].id
     }
 
     /// Plane buffer size in pixels.
@@ -71,25 +73,29 @@ impl CursorImages {
 
     /// Write `image` to the hidden buffer when `generation` is new or the HDR transform
     /// it was encoded for moved (`color` is `Some` when the sprite is pre-encoded).
+    /// Returns the framebuffer ID to present; `committed(true)` promotes it to `shown`.
     pub(super) fn update(
         &mut self,
         image: &Image,
         generation: u64,
         color: Option<&OutputColor>,
-    ) -> Result<()> {
+    ) -> Result<u32> {
         let key = color.map(probes);
+        let Some(hidden) = self.flip.stage(generation, key) else {
+            return Ok(self.fb());
+        };
 
-        if generation == self.generation && key == self.encoded {
-            return Ok(());
+        if let Err(err) = self.write(hidden, image, color) {
+            self.flip.committed(false);
+            return Err(err);
         }
 
-        let hidden = self.shown ^ 1;
-        self.write(hidden, image, color)?;
-        self.shown = hidden;
-        self.generation = generation;
-        self.encoded = key;
+        Ok(self.fbs[hidden].id)
+    }
 
-        Ok(())
+    /// Promotes the staged buffer after a successful atomic commit, or drops it on failure.
+    pub(super) fn committed(&mut self, ok: bool) {
+        self.flip.committed(ok);
     }
 
     fn write(&mut self, index: usize, image: &Image, color: Option<&OutputColor>) -> Result<()> {
@@ -141,11 +147,7 @@ pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane>> {
     };
 
     // Drivers without the capability report 64x64, the legacy cursor size.
-    let size = card
-        .cursor_size()
-        .ok()
-        .filter(|size| size.0 > 0 && size.1 > 0)
-        .map_or(LEGACY_SIZE, |size| (size.0 as u32, size.1 as u32));
+    let size = sanitize_cursor_size(card.cursor_size().ok());
 
     let Ok(images) = CursorImages::new(card, size, &Image::arrow()) else {
         return Ok(None);
@@ -168,7 +170,10 @@ pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane>> {
         x: prop("CRTC_X")?,
         y: prop("CRTC_Y")?,
         images,
+        request: card.atomic_request(),
         visible: true,
+        pending_visible: None,
+        flip_stale: true,
     }))
 }
 
@@ -221,27 +226,39 @@ impl CursorPlane {
         } = target;
 
         if software {
-            if self.visible {
+            if self.visible || self.flip_stale {
                 req.set(self.id, &self.fb, 0)?;
                 req.set(self.id, &self.crtc, 0)?;
-                self.visible = false;
             }
+            self.pending_visible = Some(false);
 
             return Ok(());
         }
 
         let image = cursor.image();
         let sprite = sprite_rect(pointer, image);
-        self.images.update(image, cursor.generation(), color)?;
+        let fb = self.images.update(image, cursor.generation(), color)?;
         // Scanout planning may have detached this plane in the same request.
-        req.set(self.id, &self.fb, self.images.fb().into())?;
+        req.set(self.id, &self.fb, fb.into())?;
         req.set(self.id, &self.crtc, crtc.into())?;
-        self.visible = true;
+        self.pending_visible = Some(true);
 
         req.set(self.id, &self.x, sprite.x as u64)?;
         req.set(self.id, &self.y, sprite.y as u64)?;
 
         Ok(())
+    }
+
+    /// Finalizes staged cursor buffer and visibility state after an atomic commit.
+    pub(super) fn committed(&mut self, ok: bool, bypassed_flip: bool) {
+        self.images.committed(ok);
+        commit_plane_visibility(
+            &mut self.visible,
+            &mut self.pending_visible,
+            &mut self.flip_stale,
+            ok,
+            bypassed_flip,
+        );
     }
 }
 
@@ -288,12 +305,34 @@ impl Session<'_> {
     }
 }
 
+fn sanitize_cursor_size(raw: Option<(u64, u64)>) -> (u32, u32) {
+    raw.filter(|&(w, h)| (1..=MAX_CURSOR_SIZE).contains(&w) && (1..=MAX_CURSOR_SIZE).contains(&h))
+        .map_or(LEGACY_SIZE, |(w, h)| (w as u32, h as u32))
+}
+
+fn validate_pitch(size: (u32, u32), pitch: u32) -> Result<usize> {
+    let min_pitch = usize::try_from(size.0)
+        .ok()
+        .and_then(|w| w.checked_mul(4))
+        .ok_or("cursor width overflow")?;
+    let pitch = usize::try_from(pitch).map_err(|_| "cursor pitch overflow")?;
+    if pitch < min_pitch {
+        return Err("cursor dumb buffer pitch smaller than row width".into());
+    }
+    let height = usize::try_from(size.1).map_err(|_| "cursor height overflow")?;
+    pitch
+        .checked_mul(height)
+        .ok_or("cursor buffer size overflow")?;
+    Ok(pitch)
+}
+
 fn plane_buffer(
     card: &drm::Card,
     size: (u32, u32),
 ) -> Result<((OwnedFramebuffer, drm::DumbMapping<'static>), usize)> {
     let dumb = card.create_dumb(size.0, size.1, 32)?;
     let pitch = dumb.pitch();
+    let pitch_usize = validate_pitch(size, pitch)?;
 
     let fb = OwnedFramebuffer::new(
         card,
@@ -307,7 +346,7 @@ fn plane_buffer(
         },
     )?;
 
-    Ok(((fb, dumb.into_mapping()?), pitch as usize))
+    Ok(((fb, dumb.into_mapping()?), pitch_usize))
 }
 
 impl crate::State {
@@ -325,21 +364,6 @@ impl crate::State {
     }
 }
 
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
-fn only_an_explicitly_hidden_pointer_can_move_without_a_frame() {
-    let (_display, mut state, _client) = super::cursor_state();
-    let surface = state.cursor.source.clone();
-    assert!(state.cursor_motion_needs_frame());
-    state.cursor.source.as_mut().unwrap().surface = None;
-    let generation = state.cursor.generation();
-    state.apply_client_cursor();
-    assert_ne!(state.cursor.generation(), generation);
-    assert!(!state.cursor_motion_needs_frame());
-    state.cursor.source = surface;
-    assert!(state.cursor_motion_needs_frame());
-}
-
 fn cursor_plane_refused(state: &mut crate::state::State, plane_size: (i32, i32)) -> bool {
     let rect = state.kms_cursor_rect(plane_size);
     let generation = state.cursor.generation();
@@ -350,26 +374,4 @@ fn cursor_plane_refused(state: &mut crate::state::State, plane_size: (i32, i32))
 }
 
 #[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
-fn cursor_refusal_recovers_via_cursor_in_software_check_after_move() {
-    let (_display, mut state, _client) = super::cursor_state();
-    let model: crate::render::planes::PlaneModel = "default".parse().unwrap();
-    state.planes = Some(crate::render::planes::Planner::new(model));
-    let size = (64, 64);
-    let rect = state.kms_cursor_rect(size);
-    let generation = state.cursor.generation();
-
-    state
-        .planes
-        .as_mut()
-        .unwrap()
-        .refuse_cursor(generation, rect);
-    // Unchanged cursor stays in software mode.
-    assert!(cursor_plane_refused(&mut state, size));
-    assert!(state.planes.as_ref().unwrap().cursor_refused());
-
-    // Moving the pointer clears the refusal so the plane path recovers.
-    state.hover.position.0 += 4.0;
-    assert!(!cursor_plane_refused(&mut state, size));
-    assert!(!state.planes.as_ref().unwrap().cursor_refused());
-}
+mod tests;

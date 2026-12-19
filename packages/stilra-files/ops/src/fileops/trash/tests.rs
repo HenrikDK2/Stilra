@@ -19,10 +19,10 @@ fn direct_undo_backup_restores_without_overwriting() {
 
     assert!(!source.exists());
     fs::write(&source, b"another item").unwrap();
-    assert!(stored.apply(false).is_err());
+    assert!(stored.apply(false, &cancel).is_err());
     assert_eq!(fs::read(&source).unwrap(), b"another item");
     fs::remove_file(&source).unwrap();
-    stored.apply(false).unwrap();
+    stored.apply(false, &cancel).unwrap();
     assert_eq!(fs::read(&source).unwrap(), b"photo");
 }
 
@@ -70,19 +70,20 @@ fn redoing_archive_cleanup_rejects_replaced_sources() {
     let source = dir.path().join("archive.zip");
     fs::write(&source, b"zip").unwrap();
     let stamp = Stamp::from(&source.symlink_metadata().unwrap());
+    let cancel = AtomicBool::new(false);
     let stored = put_at(
         &source,
-        &AtomicBool::new(false),
+        &cancel,
         effective_uid().unwrap(),
         (dir.path().join("Trash"), source.clone(), true),
         false,
         Some(stamp),
     )
     .unwrap();
-    stored.apply(false).unwrap();
+    stored.apply(false, &cancel).unwrap();
     fs::rename(&source, dir.path().join("previous")).unwrap();
     fs::write(&source, b"new").unwrap();
-    assert!(stored.apply(true).is_err());
+    assert!(stored.apply(true, &cancel).is_err());
     assert_eq!(fs::read(source).unwrap(), b"new");
     assert!(!stored.record.exists());
 }

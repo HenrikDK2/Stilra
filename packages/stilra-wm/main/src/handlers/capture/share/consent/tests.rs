@@ -243,3 +243,38 @@ fn capture_session_answer_still_covers_listing_and_pointer() {
         assert!(case.state.admit_for(&client, grant) == Verdict::Allow);
     }
 }
+
+#[stilra_unit::test]
+fn ending_held_session_cancels_zombie_consent_modal() {
+    let mut case = ConsentCase::new();
+    let id = case.capture(Source::Output(1), "Output");
+    assert_eq!(case.state.policy.pending.len(), 1);
+
+    case.state.end_capture(id, StopReason::Client);
+    assert!(
+        case.state.policy.pending.is_empty(),
+        "consent modal must not outlive its only held session"
+    );
+}
+
+#[stilra_unit::test]
+fn pending_lists_are_deduplicated_and_capped() {
+    let mut case = ConsentCase::new();
+    let first = case.list();
+    let subject = Subject {
+        permission: Permission::List,
+        kind: SourceKind::Toplevel,
+        label: "",
+    };
+    let handle = case.display.handle();
+    for _ in 0..4 {
+        case.state
+            .hold(&case.client, &handle, Held::List(first.clone()), &subject);
+    }
+    assert_eq!(case.state.policy.pending[0].lists.len(), 1);
+
+    for _ in 0..(MAX_PENDING_LISTS + 8) {
+        let _ = case.list();
+    }
+    assert_eq!(case.state.policy.pending[0].lists.len(), MAX_PENDING_LISTS);
+}

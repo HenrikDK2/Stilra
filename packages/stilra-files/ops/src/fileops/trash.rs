@@ -16,16 +16,16 @@ pub(super) use restore::restore;
 
 pub(super) struct Stored {
     source: PathBuf,
-    destination: PathBuf,
+    pub(super) destination: PathBuf,
     record: PathBuf,
     contents: String,
-    direct: bool,
+    pub(super) direct: bool,
     archive: Option<Box<Stamp>>,
 }
 
 impl Stored {
-    pub fn apply(&self, forward: bool) -> io::Result<()> {
-        let cancel = AtomicBool::new(false);
+    pub fn apply(&self, forward: bool, cancel: &AtomicBool) -> io::Result<()> {
+        checkpoint(cancel)?;
         if let Some(expected) = &self.archive {
             expected.verify_move(if forward {
                 &self.source
@@ -37,17 +37,17 @@ impl Stored {
         if forward {
             write_record(&self.record, &self.contents)?;
 
-            if let Err(error) = move_entry(&self.source, &self.destination, self.direct, &cancel) {
+            if let Err(error) = move_entry(&self.source, &self.destination, self.direct, cancel) {
                 discard_unpublished(&self.record, &error)?;
                 return Err(error);
             }
         } else {
-            move_entry(&self.destination, &self.source, self.direct, &cancel)?;
+            move_entry(&self.destination, &self.source, self.direct, cancel)?;
 
             if let Err(error) = fs::remove_file(&self.record)
                 && error.kind() != io::ErrorKind::NotFound
             {
-                move_entry(&self.source, &self.destination, self.direct, &cancel)?;
+                move_entry(&self.source, &self.destination, self.direct, cancel)?;
                 return Err(error);
             }
         }
@@ -106,7 +106,7 @@ pub(super) fn put_unchanged(
     // restore as Undo, leaving the recovery record intact if the path is busy.
     if let Err(error) = stamp.verify_move(&stored.destination) {
         stored.archive = None;
-        stored.apply(false)?;
+        stored.apply(false, &AtomicBool::new(false))?;
         return Err(error);
     }
     Ok(stored)
@@ -167,7 +167,7 @@ pub(super) fn put_for_undo(source: &Path, cancel: &AtomicBool) -> io::Result<Sto
     )
 }
 
-fn put_at(
+pub(super) fn put_at(
     source: &Path,
     cancel: &AtomicBool,
     uid: u32,
@@ -334,7 +334,7 @@ fn validate(path: &Path, uid: u32, home: bool) -> io::Result<()> {
     }
 }
 
-fn effective_uid() -> io::Result<u32> {
+pub(super) fn effective_uid() -> io::Result<u32> {
     fs::read_to_string("/proc/self/status")?
         .lines()
         .find_map(|line| line.strip_prefix("Uid:"))

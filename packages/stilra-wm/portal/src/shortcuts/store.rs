@@ -60,7 +60,7 @@ impl Store {
             return Self::empty(path, false);
         }
 
-        let mut lines = text.lines();
+        let mut lines = text.strip_suffix('\n').unwrap_or(&text).split('\n');
 
         if lines.next() != Some(HEADER) {
             stilra_log::warn!("app", "wm-portal: {} has an unknown header", file.display());

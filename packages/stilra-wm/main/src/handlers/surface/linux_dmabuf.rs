@@ -255,7 +255,7 @@ impl Release {
 
     pub(crate) fn retire(&mut self, b: Option<wl_buffer::WlBuffer>) {
         if let Some(b) = b
-            && b.is_alive()
+            && (b.is_alive() || self.syncobj.has_buffer(&b))
             && !self.next.contains(&b)
         {
             self.next.push(b)

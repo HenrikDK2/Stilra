@@ -31,6 +31,9 @@ pub struct Snapshot<'a> {
     profiles: &'a Objects,
 }
 
+/// `NM_802_11_AP_SEC_KEY_MGMT_SAE`: WPA3-Personal (Simultaneous Authentication of Equals).
+const AP_SEC_KEY_MGMT_SAE: u32 = 0x0000_0400;
+
 /// A discovered wireless network.
 ///
 /// ```
@@ -43,6 +46,7 @@ pub struct AccessPoint<'a> {
     pub strength: u8,
     /// True when the access point needs no key.
     pub open: bool,
+    pub(super) key_mgmt: &'static str,
     ssid: &'a [Value],
 }
 
@@ -174,14 +178,19 @@ impl Network {
 pub(super) fn access_point<'a>(objects: &'a Objects, path: &'a str) -> Option<AccessPoint<'a>> {
     let props = objects.get(path, AP)?;
     let fields = AccessPointFields::read_fields(|key| props.get(key));
+    let rsn = fields.rsn?;
+    let wpa = fields.wpa?;
 
     Some(AccessPoint {
         path,
         ssid: fields.ssid?,
         strength: fields.strength?,
-        open: fields.flags? & AP_FLAG_PRIVACY == 0
-            && fields.rsn == Some(0)
-            && fields.wpa == Some(0),
+        open: fields.flags? & AP_FLAG_PRIVACY == 0 && rsn == 0 && wpa == 0,
+        key_mgmt: if rsn & AP_SEC_KEY_MGMT_SAE != 0 {
+            "sae"
+        } else {
+            "wpa-psk"
+        },
     })
 }
 

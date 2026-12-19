@@ -141,7 +141,7 @@ impl SeatHandler for Editor {
         {
             let (x, y) = self.seat.position();
             self.pointer = Some((id, (x.floor() as i32, y.floor() as i32)));
-            self.change();
+            self.change_output(id);
             self.update_pointer_feedback();
             return;
         }
@@ -185,9 +185,10 @@ impl SeatHandler for Editor {
                 self.change();
             }
             PointerEvent::Leave => {
-                self.pointer = None;
+                if let Some((old_id, _)) = self.pointer.take() {
+                    self.change_output(old_id);
+                }
                 self.update_pointer_feedback();
-                self.change();
                 return;
             }
             PointerEvent::Scroll { .. } | PointerEvent::Pinch { .. } => {}

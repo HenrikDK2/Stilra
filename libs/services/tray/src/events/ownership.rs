@@ -133,6 +133,31 @@ impl Tray {
             || self.lookups.iter().any(|entry| entry.name == name)
     }
 
+    pub(super) fn watched_item_names(&self) -> Vec<String> {
+        let mut names = Vec::new();
+
+        for name in self
+            .registrations
+            .iter()
+            .map(|entry| &entry.name)
+            .chain(self.lookups.iter().map(|entry| &entry.name))
+        {
+            if !names.iter().any(|seen| seen == name) {
+                names.push(name.clone());
+            }
+        }
+
+        names
+    }
+
+    pub(super) fn release_item_names(&mut self, names: &[String]) -> io::Result<()> {
+        for name in names {
+            self.release_item_name(name)?;
+        }
+
+        Ok(())
+    }
+
     fn release_item_name(&mut self, name: &str) -> io::Result<()> {
         if !self.watching_item_name(name) {
             self.bus.send(Message::bus(

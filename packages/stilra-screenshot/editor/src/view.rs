@@ -118,7 +118,11 @@ impl Editor {
                         .is_some_and(|selection| selection.output == output.id())
                 });
 
-                if display.revision != self.revision || caret.is_some() || display.animated {
+                if display.revision != self.revision
+                    || display.dirty
+                    || caret.is_some()
+                    || display.animated
+                {
                     let size = view.size();
                     let scale = view.scale();
                     let animated = self.animate_pointer
@@ -127,24 +131,14 @@ impl Editor {
                             .moving(now, |(id, _)| id == output.id());
                     let presented = view.paint(
                         |memory, _| {
-                            display.pixels.resize(size.area(), 0);
-                            model.draw(
-                                output.id(),
-                                output.name(),
-                                display.bounds,
-                                &mut display.pixels,
-                                size,
-                                scale,
-                                &mut self.shapes,
-                                &mut self.text,
-                                &self.look,
+                            let damage = render_display(
+                                display,
+                                &model,
+                                (output.id(), output.name()),
+                                (size, scale),
+                                (caret, self.revision),
+                                (&mut self.shapes, &mut self.text, &self.look),
                             );
-                            let damage = caret
-                                .filter(|_| display.revision == self.revision && !display.animated)
-                                .map_or_else(
-                                    || paint::damage(&display.previous, &display.pixels, size),
-                                    |rect| stilra_app::buffer_damage(rect, scale),
-                                );
                             memory.copy_pixels(0, &display.pixels);
                             std::mem::swap(&mut display.previous, &mut display.pixels);
                             (damage, animated)
@@ -154,6 +148,7 @@ impl Editor {
 
                     if presented {
                         display.revision = self.revision;
+                        display.dirty = false;
                         display.animated = animated;
 
                         if caret.is_some() {
@@ -174,4 +169,33 @@ impl Editor {
             .map(|(output, _)| output)
             .or_else(|| self.seat.keyboard_focus())
     }
+}
+
+fn render_display(
+    display: &mut super::Display,
+    model: &paint::Model<'_>,
+    (id, name): (u32, &str),
+    (size, scale): (stilra_wlclient::Size, stilra_ui::Scale),
+    (caret, revision): (Option<stilra_ui::Rect>, u64),
+    (shapes, text, look): (&mut stilra_ui::Shapes, &mut stilra_ui::Text, &super::Look),
+) -> stilra_wlclient::SurfaceDamage {
+    display.pixels.resize(size.area(), 0);
+    model.draw(
+        id,
+        name,
+        display.bounds,
+        &mut display.pixels,
+        &mut display.scratch,
+        size,
+        scale,
+        shapes,
+        text,
+        look,
+    );
+    caret
+        .filter(|_| display.revision == revision && !display.dirty && !display.animated)
+        .map_or_else(
+            || paint::damage(&display.previous, &display.pixels, size),
+            |rect| stilra_app::buffer_damage(rect, scale),
+        )
 }

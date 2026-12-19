@@ -157,7 +157,7 @@ requests!(
     wp_viewport::WpViewport,
     wl_surface::WlSurface,
     |state, viewport, req, resource, _init| {
-        let Some(surface) = state.surface_mut(resource) else {
+        let Some(surface) = state.surface_mut(resource).filter(|_| resource.is_alive()) else {
             if !matches!(req, wp_viewport::Request::Destroy) {
                 viewport.post_error(wp_viewport::Error::NoSurface, "surface is gone");
             }

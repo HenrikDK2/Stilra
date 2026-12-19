@@ -89,7 +89,11 @@ impl Entries {
         let entry = &mut self.entries[index];
         entry.directory_measured = true;
 
-        entry.size = measured_size(bytes);
+        let bytes = measured_size(bytes);
+        if entry.size != bytes && self.sort.is_some_and(|sort| sort.column == Column::Size) {
+            self.sort = None;
+        }
+        entry.size = bytes;
     }
 
     /// Records a completed scan, including unavailable results. Returns the row move, if any.
@@ -231,5 +235,24 @@ mod tests {
         entries.set_directory_size(books, Some(25));
         assert_eq!(entries.size(books), Some(25));
         assert_eq!(entries.visible(), &[books, music]);
+    }
+
+    #[test]
+    fn in_place_size_update_invalidates_size_sort_for_subsequent_view() {
+        let (mut entries, books, music) = reloading();
+        entries.set_directory_size_in_place(books, Some(200));
+        // Row stays settled in place right after the in-place update.
+        assert_eq!(entries.visible(), &[books, music]);
+
+        // A later view under Column::Size must re-sort using the new size.
+        entries.view(
+            Sort {
+                column: Column::Size,
+                ..Sort::default()
+            },
+            false,
+            "",
+        );
+        assert_eq!(entries.visible(), &[music, books]);
     }
 }

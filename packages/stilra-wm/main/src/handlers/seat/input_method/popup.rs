@@ -16,18 +16,20 @@ pub(crate) struct PopupRole {
 
 /// Top left of a popup of `size` for the cursor rectangle `cursor`, inside `bounds`.
 fn place(cursor: Rect, size: (i32, i32), bounds: Rect) -> Rect {
-    let below = cursor.y + cursor.h;
-    let fits_below = below + size.1 <= bounds.y + bounds.h;
-    let fits_above = cursor.y - size.1 >= bounds.y;
+    let below = i64::from(cursor.y) + i64::from(cursor.h);
+    let fits_below = below + i64::from(size.1) <= i64::from(bounds.y) + i64::from(bounds.h);
+    let fits_above = i64::from(cursor.y) - i64::from(size.1) >= i64::from(bounds.y);
 
     let y = if fits_below || !fits_above {
         below
     } else {
-        cursor.y - size.1
-    };
+        i64::from(cursor.y) - i64::from(size.1)
+    }
+    .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
 
-    let right_edge = (bounds.x + bounds.w - size.0).max(bounds.x);
-    let x = cursor.x.clamp(bounds.x, right_edge);
+    let right_edge =
+        (i64::from(bounds.x) + i64::from(bounds.w) - i64::from(size.0)).max(i64::from(bounds.x));
+    let x = i64::from(cursor.x).clamp(i64::from(bounds.x), right_edge) as i32;
 
     Rect::new(x, y, size.0, size.1)
 }
@@ -72,7 +74,12 @@ impl State {
             let origin = field.buffer_rect();
             let (x, y, w, h) = field.scale.rect_to_physical(rectangle);
 
-            Some(Rect::new(origin.x + x, origin.y + y, w, h))
+            Some(Rect::new(
+                origin.x.saturating_add(x),
+                origin.y.saturating_add(y),
+                w,
+                h,
+            ))
         });
 
         for s in &mut self.surfaces {
@@ -107,8 +114,8 @@ impl State {
             };
 
             let local = s.scale.rect_to_logical((
-                cursor.x - placed.x,
-                cursor.y - placed.y,
+                cursor.x.saturating_sub(placed.x),
+                cursor.y.saturating_sub(placed.y),
                 cursor.w,
                 cursor.h,
             ));
@@ -124,3 +131,16 @@ impl State {
 }
 
 requests!(popup_object::ZwpInputPopupSurfaceV2);
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn place_handles_extreme_cursor_coordinates_without_overflow() {
+    let bounds = Rect::new(0, 0, 1920, 1080);
+    let placed = place(Rect::new(i32::MAX, i32::MAX, 100, 100), (200, 100), bounds);
+    assert_eq!(placed.x, 1720);
+    assert_eq!(placed.w, 200);
+    assert_eq!(placed.h, 100);
+
+    let placed_min = place(Rect::new(i32::MIN, i32::MIN, 10, 10), (200, 100), bounds);
+    assert_eq!(placed_min.x, 0);
+}

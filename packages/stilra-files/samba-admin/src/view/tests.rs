@@ -226,3 +226,16 @@ fn an_oversized_owner_file_is_stale_and_never_read() {
     assert!(!current(&write("sparse", Some(1 << 40)), uid, "view"));
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn owners_for_includes_share_only_owners() {
+    let mut state = state();
+    state.people.clear();
+    state.trusted.clear();
+    state.bans.banned.clear();
+    state.shares.clear();
+    state.shares.insert("docs".into(), 2042);
+
+    let owners = owners_for([], &state);
+    assert!(owners.contains(&2042));
+}

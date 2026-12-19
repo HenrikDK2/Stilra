@@ -302,10 +302,16 @@ impl Screen {
             _ => self.options.first_selectable(),
         });
 
+        if kept.is_none()
+            && matches!(
+                self.options.reply,
+                Some((Prompt::Reply(_) | Prompt::Password(_), _))
+            )
+        {
+            self.options.reply = None;
+        }
+
         if control == Some(Control::Notifications) {
-            if kept.is_none() {
-                self.options.reply = None;
-            }
             self.options.index_history();
         }
         self.damage_detail();

@@ -26,6 +26,16 @@ pub(crate) struct Yuv {
     chroma: Vec<Mapping>,
 }
 
+fn chroma_fd_size(fd: std::os::fd::BorrowedFd<'_>) -> Result<u64, &'static str> {
+    use std::io::{Seek, SeekFrom};
+    let mut file = fd
+        .try_clone_to_owned()
+        .map(std::fs::File::from)
+        .map_err(|_| "cannot query chroma dma-buf size")?;
+    file.seek(SeekFrom::End(0))
+        .map_err(|_| "cannot query chroma dma-buf size")
+}
+
 impl Yuv {
     /// `planes` are the memory planes after the first. Maps them when `mapped`;
     /// the second value is false when the planes stay unmapped (GPU memory).
@@ -34,30 +44,49 @@ impl Yuv {
         (width, height): (i32, i32),
         planes: &[Plane],
         mapped: bool,
-    ) -> Result<(Self, bool), Error> {
-        let mut chroma = Vec::new();
+    ) -> Result<Result<(Self, bool), &'static str>, Error> {
+        let mut ends = Vec::with_capacity(planes.len());
 
         for (plane, memory) in planes.iter().zip(1..) {
             let row = format.row_bytes(memory, width as usize);
             let rows = format.plane_rows(memory, height as usize);
+            let span = u64::from(plane.stride)
+                .checked_mul(rows as u64)
+                .ok_or(Error::OutOfBounds)?;
+            let end = u64::from(plane.offset)
+                .checked_add(span)
+                .ok_or(Error::OutOfBounds)?;
 
-            if plane.modifier == 0 && (plane.stride as usize) < row {
-                return Err(Error::OutOfBounds);
+            if plane.modifier == 0 {
+                if (plane.stride as usize) < row {
+                    return Err(Error::OutOfBounds);
+                }
+                let size = match chroma_fd_size(plane.fd.as_fd()) {
+                    Ok(size) => size,
+                    Err(message) => return Ok(Err(message)),
+                };
+                if end > size {
+                    return Err(Error::OutOfBounds);
+                }
             }
 
-            if !mapped {
-                continue;
-            }
+            ends.push(end);
+        }
 
-            let end = plane.offset as usize + plane.stride as usize * rows;
+        if !mapped {
+            return Ok(Ok((Self::unmapped(format), false)));
+        }
 
-            match dmabuf::map_system_memory(plane.fd.as_fd(), end) {
+        let mut chroma = Vec::with_capacity(planes.len());
+        for (plane, end) in planes.iter().zip(ends) {
+            let length = usize::try_from(end).map_err(|_| Error::OutOfBounds)?;
+            match dmabuf::map_system_memory(plane.fd.as_fd(), length) {
                 Ok(mapping) => chroma.push(mapping),
-                Err(_) => return Ok((Self::unmapped(format), false)),
+                Err(_) => return Ok(Ok((Self::unmapped(format), false))),
             }
         }
 
-        Ok((Self { format, chroma }, mapped))
+        Ok(Ok((Self { format, chroma }, true)))
     }
 
     /// Like `new`, mapping the planes when `luma` maps the first one; drops
@@ -67,14 +96,17 @@ impl Yuv {
         size: (i32, i32),
         planes: &[Plane],
         luma: &mut Option<Mapping>,
-    ) -> Result<Self, Error> {
-        let (yuv, mapped) = Self::new(format, size, planes, luma.is_some())?;
+    ) -> Result<Result<Self, &'static str>, Error> {
+        let (yuv, mapped) = match Self::new(format, size, planes, luma.is_some())? {
+            Ok(pair) => pair,
+            Err(message) => return Ok(Err(message)),
+        };
 
         if !mapped {
             *luma = None;
         }
 
-        Ok(yuv)
+        Ok(Ok(yuv))
     }
 
     fn unmapped(format: YuvFormat) -> Self {

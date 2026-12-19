@@ -112,18 +112,21 @@ impl super::App {
         let sidebar = &mut self.sidebar;
         let area = self.layout.sidebar;
         let entered = sidebar.entered_share(area, current);
-        let paths = sidebar
-            .places
-            .iter()
-            .chain(&sidebar.bookmarks)
-            .map(|place| place.path.clone())
-            .chain(sidebar.local_shares.iter().map(|share| share.path.clone()))
-            .chain(
-                sidebar
-                    .drives
-                    .iter()
-                    .filter_map(|drive| devices::root(drive, &sidebar.spaces).cloned()),
-            );
+        let paths =
+            sidebar
+                .places
+                .iter()
+                .chain(&sidebar.bookmarks)
+                .map(|place| place.path.as_path())
+                .chain(
+                    sidebar
+                        .local_shares
+                        .iter()
+                        .map(|share| share.path.as_path()),
+                )
+                .chain(sidebar.drives.iter().filter_map(|drive| {
+                    devices::root(drive, &sidebar.spaces).map(PathBuf::as_path)
+                }));
         let selected = sidebar.active_mount.as_deref().unwrap_or(current);
         let easing = sidebar.selection.advance(paths, selected, now, animate);
 

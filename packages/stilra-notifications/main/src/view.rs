@@ -64,7 +64,7 @@ pub struct State {
     pub config: Option<Config>,
     pub changed: bool,
     pub privacy: bool,
-    pub command: Option<Command>,
+    pub commands: std::collections::VecDeque<Command>,
     pub seat: Seat<u32>,
     /// Painted and hit-tested cards at their animated positions.
     pub stack: Stack,
@@ -118,7 +118,7 @@ impl State {
             config: None,
             changed: true,
             privacy: false,
-            command: None,
+            commands: std::collections::VecDeque::new(),
             seat: Seat::<u32>::builder()
                 .pointer()
                 .keyboard()

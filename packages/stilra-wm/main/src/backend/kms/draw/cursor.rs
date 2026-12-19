@@ -77,18 +77,30 @@ impl Session<'_> {
             return Ok(false);
         };
 
-        let mut request = self.plan.card.atomic_request();
-        plane.place(
-            &mut request,
-            Target::of(self.cursor, self.plan.crtc, false, s),
-            &s.cursor,
-        )?;
+        let target = Target::of(self.cursor, self.plan.crtc, false, s);
+        let image = s.cursor.image();
+        let sprite = crate::backend::sprite::sprite_rect(target.pointer, image);
+        plane
+            .images
+            .update(image, s.cursor.generation(), target.color)?;
+        plane
+            .request
+            .set(plane.id, &plane.fb, plane.images.fb().into())?;
+        plane
+            .request
+            .set(plane.id, &plane.crtc, target.crtc.into())?;
+        plane.visible = true;
+        plane.request.set(plane.id, &plane.x, sprite.x as u64)?;
+        plane.request.set(plane.id, &plane.y, sprite.y as u64)?;
         let seq = s.seq + 1;
         self.watchdog.restart();
         let result = frame_trace::atomic(seq, false, || {
-            request.commit(drm::PAGE_FLIP_EVENT | drm::NONBLOCK, seq)
+            plane
+                .request
+                .commit(drm::PAGE_FLIP_EVENT | drm::NONBLOCK, seq)
         });
         self.watchdog.restart();
+        plane.committed(result.is_ok(), true);
 
         if result.is_err() {
             return Ok(false);

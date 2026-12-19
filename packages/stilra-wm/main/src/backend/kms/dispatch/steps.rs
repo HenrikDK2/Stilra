@@ -271,8 +271,10 @@ impl Session<'_> {
         let device = self.inputs[slot].as_mut().unwrap();
         let i = usize::from(code);
         if device.typing_keyboard && down && code < 256 {
-            let at = event.seconds * 1_000_000 + event.microseconds;
-            state.seat.devices.typing(at as u64);
+            state
+                .seat
+                .devices
+                .typing(super::super::routed::event_time_us(event));
         }
         if (272..=279).contains(&code) {
             state.pointer_button_from_device(

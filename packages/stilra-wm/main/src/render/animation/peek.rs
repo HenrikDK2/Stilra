@@ -42,6 +42,10 @@ pub(crate) struct Peek {
     owners: Vec<Owner>,
     /// Windows whose `visual` the peek set.
     applied: Vec<u32>,
+    /// Scratch buffers reused across `apply_peek` passes.
+    ids_scratch: Vec<u32>,
+    applied_scratch: Vec<u32>,
+    lifted_scratch: Vec<u32>,
 }
 
 impl Peek {
@@ -228,24 +232,31 @@ impl State {
             |owner: &Owner| owner.level <= 0.0 && owner.to <= 0.0 && owner.clock.is_none();
         let Animations { peek, tracks, .. } = &mut self.render.anim;
 
+        if peek.owners.is_empty() && peek.applied.is_empty() {
+            return;
+        }
+
         for owner in peek.owners.iter().filter(|owner| finished(owner)) {
             self.trace.push(Event::Animation("peek", owner.id, false));
         }
 
         peek.owners.retain(|owner| !finished(owner));
 
-        let mut ids: Vec<u32> = peek
-            .owners
-            .iter()
-            .flat_map(|owner| owner.covers.iter().copied())
-            .chain(peek.applied.iter().copied())
-            .collect();
+        let mut ids = std::mem::take(&mut peek.ids_scratch);
+        ids.clear();
+        ids.extend(
+            peek.owners
+                .iter()
+                .flat_map(|owner| owner.covers.iter().copied())
+                .chain(peek.applied.iter().copied()),
+        );
         ids.sort_unstable();
         ids.dedup();
-        let mut applied = Vec::new();
+        let mut applied = std::mem::take(&mut peek.applied_scratch);
+        applied.clear();
         let mut lookups = crate::state::IdLookups::default();
 
-        for id in ids {
+        for &id in &ids {
             let Some(at) = lookups.find(&self.surfaces, id) else {
                 continue;
             };
@@ -291,15 +302,20 @@ impl State {
             }
         }
 
-        peek.applied = applied;
-        let lifted: Vec<u32> = peek
-            .owners
-            .iter()
-            .filter(|owner| owner.level >= 1.0 && owner.to >= 1.0)
-            .map(|owner| owner.id)
-            .collect();
+        peek.ids_scratch = ids;
+        let old_applied = std::mem::replace(&mut peek.applied, applied);
+        peek.applied_scratch = old_applied;
+        let mut lifted = std::mem::take(&mut peek.lifted_scratch);
+        lifted.clear();
+        lifted.extend(
+            peek.owners
+                .iter()
+                .filter(|owner| owner.level >= 1.0 && owner.to >= 1.0)
+                .map(|owner| owner.id),
+        );
 
         self.assign_lift(&lifted);
+        self.render.anim.peek.lifted_scratch = lifted;
     }
 
     /// Ranks every surface of the lifted windows' trees (toplevel, subsurfaces, popups).

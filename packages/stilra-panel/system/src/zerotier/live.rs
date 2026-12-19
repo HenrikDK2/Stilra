@@ -165,6 +165,7 @@ impl Live {
                 }
             })
             .collect();
+        self.latency.retain(|node, _| members.contains_key(node));
         // Rows keep a stable order by what the user reads, not by IP or arrival.
         list.sort_by_cached_key(|peer| (peer.name.text.to_lowercase(), peer.id.clone()));
         let available = metrics.is_some();

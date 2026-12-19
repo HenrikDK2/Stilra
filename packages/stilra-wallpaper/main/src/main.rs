@@ -126,8 +126,12 @@ impl State {
                 }
 
                 let paint_due = screen.current.is_none() || now >= screen.deadline;
+                let solid_ready = self.solids.is_some()
+                    && screen.settings.as_ref().is_some_and(|settings| {
+                        settings.path.is_none() || settings.mode == stilra_image::Mode::Solid
+                    });
 
-                if screen.next.is_some() && paint_due {
+                if (screen.next.is_some() || solid_ready) && paint_due {
                     screen.paint(&mut view, queue, now, self.measure, self.solids.as_ref())?;
                 }
 
@@ -135,7 +139,7 @@ impl State {
                 let interval = settings.interval;
                 let prefetch_at = screen.deadline.saturating_sub(screen.prefetch_lead);
 
-                if needs_job(screen, now, prefetch_at, interval) {
+                if !solid_ready && needs_job(screen, now, prefetch_at, interval) {
                     let resume = screen
                         .current
                         .is_none()

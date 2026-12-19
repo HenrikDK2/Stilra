@@ -38,6 +38,10 @@ impl Releases {
         })
     }
 
+    pub(crate) fn has_buffer(&self, buffer: &WlBuffer) -> bool {
+        self.points.iter().any(|(known, _)| known == buffer)
+    }
+
     pub(super) fn add(&mut self, buffer: &WlBuffer, point: Point) {
         self.points.push((buffer.clone(), point));
     }

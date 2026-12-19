@@ -94,6 +94,10 @@ pub struct Canvas {
     pub(super) mirror: super::mirror::Mirror,
     /// Ten-bit PQ copies of sampled surfaces for host readers (`Uploads::read_pq`).
     pub(super) pq_reads: super::pq_read::PqReads,
+    /// Target layout recorded in the current command buffer, committed on submit.
+    pub(super) pending_layout: Option<super::target::Layout>,
+    /// PQ swapchain layout recorded in the current command buffer, committed on submit.
+    pub(super) pending_pq_layout: Option<(usize, super::target::Layout)>,
 }
 
 impl Canvas {
@@ -136,6 +140,8 @@ impl Canvas {
             tune: None,
             mirror: Default::default(),
             pq_reads: Default::default(),
+            pending_layout: None,
+            pending_pq_layout: None,
         })
     }
 
@@ -179,6 +185,8 @@ impl Canvas {
     pub fn uploads(&mut self) -> Result<Uploads<'_>> {
         self.slot.begin()?;
         self.recording = self.recording.wrapping_add(1);
+        self.pending_layout = None;
+        self.pending_pq_layout = None;
         self.commits.complete();
         self.capture_area = None;
         self.capture_copies.clear();
@@ -367,13 +375,17 @@ impl Canvas {
     }
 
     pub(super) fn submit_recorded_frame(&mut self) -> Result<OwnedFd> {
-        self.record_mirror();
+        let mirrored = self.record_mirror();
         self.leave_attachment();
         self.dmabufs
             .release(&self.target.graphics, self.slot.command);
 
         let (waits, stages) = self.dmabufs.waits();
         let fd = self.slot.submit_waiting(waits, stages)?;
+        self.commit_layouts();
+        if mirrored {
+            self.mirror.ready = true;
+        }
         self.capture_ready = self.capture_area.is_some();
         self.pq_reads.submitted(self.recording);
         self.dmabufs.publish(fd.as_fd());

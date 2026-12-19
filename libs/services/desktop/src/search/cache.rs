@@ -179,11 +179,55 @@ pub(super) fn cache_file(name: &str) -> Option<PathBuf> {
 
 /// Replace `file` atomically; a failed write leaves the old cache.
 pub(super) fn store(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_TMP: AtomicU64 = AtomicU64::new(0);
+
     let parent = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(parent)?;
-    let temporary = file.with_extension(format!("tmp{}", std::process::id()));
-    fs::write(&temporary, bytes)?;
+    let pid = std::process::id();
+
+    let (temporary, mut handle) = loop {
+        let seq = NEXT_TMP.fetch_add(1, Ordering::Relaxed);
+        let candidate = file.with_extension(format!("tmp.{pid}.{seq}"));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(handle) => break (candidate, handle),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    };
+
+    if let Err(error) = handle.write_all(bytes) {
+        drop(handle);
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    drop(handle);
     fs::rename(&temporary, file).inspect_err(|_| {
         let _ = fs::remove_file(&temporary);
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn store_retries_past_existing_temp_file_and_writes_atomically() {
+        let dir = std::env::temp_dir().join(format!("stilra-cache-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("index.bin");
+        let stale = target.with_extension(format!("tmp.{}.0", std::process::id()));
+        fs::write(&stale, b"stale").unwrap();
+
+        store(&target, b"fresh").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"fresh");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

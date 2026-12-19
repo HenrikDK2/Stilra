@@ -27,6 +27,7 @@ pub mod passcred;
 pub mod peercred;
 pub mod privilege;
 pub mod process_env;
+pub mod random;
 pub mod rename;
 pub mod scheduling;
 pub mod secret;

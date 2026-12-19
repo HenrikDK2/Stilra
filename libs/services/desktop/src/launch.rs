@@ -4,7 +4,7 @@
 use std::{
     collections::BTreeMap,
     ffi::OsStr,
-    fs, io,
+    io,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -281,19 +281,14 @@ impl Launch {
     fn prepare_file(&self) -> io::Result<()> {
         if self.grant_app_image_execute {
             let path = Path::new(self.command.get_program());
-            let metadata = path.metadata()?;
-            let mut permissions = metadata.permissions();
-
-            if !metadata.is_file() {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "Expected a regular AppImage",
-                ));
-            }
+            let file = stilra_sys::fs::open_regular(path).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidInput, "Expected a regular AppImage")
+            })?;
+            let mut permissions = file.metadata()?.permissions();
 
             if permissions.mode() & 0o111 == 0 {
                 permissions.set_mode(permissions.mode() | 0o100);
-                fs::set_permissions(path, permissions)?;
+                file.set_permissions(permissions)?;
             }
         }
 
@@ -397,5 +392,35 @@ impl Children {
 
     pub fn is_empty(&self) -> bool {
         self.running.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn prepare_file_rejects_symlink_without_chmodding_target() {
+        let dir = std::env::temp_dir().join(format!(
+            "stilra-launch-sym-{}-{}",
+            std::process::id(),
+            stilra_sys::time::monotonic_ns()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let target = dir.join("target.bin");
+        let link = dir.join("fake.AppImage");
+        std::fs::write(&target, b"not exec").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        symlink(&target, &link).unwrap();
+
+        let mut launch = Launch::new(&link);
+        launch.grant_app_image_execute = true;
+        let err = launch.prepare_file().unwrap_err();
+        let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(mode, 0o600);
     }
 }

@@ -163,6 +163,9 @@ fn lowercase<'a>(name: &'a str, buffer: &'a mut [u8; COMM_BYTES]) -> Cow<'a, str
 /// require the matching component, version and bin path from nix/packages.nix.
 /// Failure to read exe (e.g. another UID) never suppresses a process row.
 pub(super) fn packaged_component(path: &Path, comm: &str) -> bool {
+    if !comm.starts_with("stilra-") && !comm.starts_with(".stilra-") {
+        return false;
+    }
     let Ok(exe) = fs::read_link(path.join("exe")) else {
         return false;
     };

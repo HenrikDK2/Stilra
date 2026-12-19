@@ -176,11 +176,12 @@ impl Mark {
         let (x, y) = self.points[0];
 
         if self.tool == Tool::Text {
+            let chars = i32::try_from(self.text.chars().count()).unwrap_or(i32::MAX);
             return Rect::new(
                 x,
                 y,
-                (self.width + 14) * self.text.chars().count() as i32,
-                self.width + 20,
+                self.width.saturating_add(14).saturating_mul(chars),
+                self.width.saturating_add(20),
             );
         }
 

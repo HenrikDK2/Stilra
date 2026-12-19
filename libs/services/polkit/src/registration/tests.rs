@@ -161,3 +161,24 @@ fn authority_departure_and_session_removal_end_a_registration_differently() {
     assert_eq!(agent.ending(&removed("c2")), Some(Ending::Session));
     assert_eq!(agent.ending(&removed("c3")), None);
 }
+
+#[test]
+fn reopen_does_not_add_duplicate_match_rules() {
+    let Some(private) = TestBus::start() else {
+        return;
+    };
+    let mut client = private.peer();
+    let agent = registration();
+    assert!(agent.reopen(&mut client.bus).unwrap().is_none());
+
+    let serial = client
+        .bus
+        .remove_match(&owner_changed_rule(SERVICE))
+        .unwrap();
+    let reply = client.receive(|msg| msg.reply_serial == Some(serial));
+    assert_eq!(reply.kind, Kind::Error);
+    assert_eq!(
+        reply.error_name.as_deref(),
+        Some("org.freedesktop.DBus.Error.MatchRuleNotFound")
+    );
+}

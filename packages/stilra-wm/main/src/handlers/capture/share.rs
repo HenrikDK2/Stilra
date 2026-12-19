@@ -48,7 +48,7 @@ pub(crate) fn memory() -> u32 {
 /// Portal-facing share state.
 #[derive(Default)]
 pub(crate) struct Share {
-    binds: Vec<WmShareV1>,
+    pub(crate) binds: Vec<WmShareV1>,
     pub(crate) picker: picker::Pickers,
     /// Scope requests of start commands spawned before the portal sent `ready`.
     pending_scopes: Vec<(u32, String)>,
@@ -63,7 +63,7 @@ pub(crate) struct Share {
 /// Per-bind state: whether the portal owns its D-Bus name.
 #[derive(Default)]
 pub(crate) struct Bind {
-    ready: AtomicBool,
+    pub(crate) ready: AtomicBool,
 }
 
 pub fn register(display: &DisplayHandle) {

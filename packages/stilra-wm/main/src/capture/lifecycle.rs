@@ -61,8 +61,12 @@ impl State {
             return;
         };
 
-        let session = self.capture.sessions.remove(index);
+        let mut session = self.capture.sessions.remove(index);
         let reads_frame = session.reads_frame();
+
+        if session.held {
+            self.forget_dead_consents();
+        }
 
         if session.is_sharing() {
             self.panel_capture_ended(id);
@@ -76,8 +80,22 @@ impl State {
             frame.object.fail(FailureReason::Stopped);
         }
 
-        if let Some(fence) = &session.fence {
+        if let Some(fence) = session.fence.take() {
             let _ = self.dma_poll.unwatch(fence.as_fd());
+        }
+
+        // Balance any in-flight `DMA_BUF_SYNC_START` after the worker finishes its
+        // copy, and drop mapped capture targets off the main thread.
+        let in_flight = session
+            .copying
+            .take()
+            .and_then(|copy| session.slots.get(copy.index))
+            .map(|slot| EndedTarget(slot.target.clone()));
+        let targets: Vec<_> = session.slots.drain(..).map(|slot| slot.target).collect();
+        if in_flight.is_some() || !targets.is_empty() {
+            self.capture
+                .jobs
+                .release(&self.dma_poll, (in_flight, targets));
         }
 
         self.trace
@@ -91,6 +109,14 @@ impl State {
         {
             self.dirty.add(output.canvas);
         }
+    }
+}
+
+struct EndedTarget(std::sync::Arc<super::target::Target>);
+
+impl Drop for EndedTarget {
+    fn drop(&mut self) {
+        let _ = self.0.end();
     }
 }
 

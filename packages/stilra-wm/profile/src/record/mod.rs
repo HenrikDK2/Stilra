@@ -155,21 +155,26 @@ impl Recorder<'_, '_> {
         }
 
         sample(self.sampler, self.output)?;
-        let elapsed = monotonic() - begin;
-        let cpu_ns = stilra_sys::scheduling::process_cpu_ns() as i64 - cpu_begin;
+        let elapsed = (monotonic() - begin).max(0);
+        let cpu_ns = (stilra_sys::scheduling::process_cpu_ns() as i64 - cpu_begin).max(0);
         let mut metadata = Dict::new();
         metadata.insert("start_mono_ns", begin);
         metadata.insert("duration_ns", elapsed);
         metadata.insert("collector_cpu_ns", cpu_ns);
-        metadata.insert(
-            "collector_cpu_percent",
-            (100 * cpu_ns) as f64 / elapsed as f64,
-        );
+        metadata.insert("collector_cpu_percent", cpu_percent(cpu_ns, elapsed));
         metadata.insert("sample_interval_ns", SAMPLE_NS);
         metadata.insert("clock_ticks", TICKS);
 
         Ok((stop_client, metadata))
     }
+}
+
+fn cpu_percent(cpu_ns: i64, elapsed: i64) -> f64 {
+    if elapsed <= 0 {
+        return 0.0;
+    }
+    let pct = (100.0 * cpu_ns.max(0) as f64) / elapsed as f64;
+    if pct.is_finite() { pct } else { 0.0 }
 }
 
 /// Options of one capture, which records until `stilra-profile stop`.

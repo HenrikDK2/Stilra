@@ -98,8 +98,8 @@ pub(crate) struct Session {
     pub(crate) seq: u64,
     /// A frame was requested after the first delivery, indicating ongoing capture.
     activity: Activity,
-    /// Buffer kind last reported by `capture-format`.
-    pub(crate) format: Option<Kind>,
+    /// Buffer kind and fourcc last reported by `capture-format`.
+    pub(crate) format: Option<(Kind, [u8; 4])>,
     /// The owner is gone; the session ends with its pending frame.
     pub(crate) detached: bool,
     /// Toplevel source state; `None` for output sessions.
@@ -242,6 +242,17 @@ impl Session {
             self.formats == Formats::SdrAndHdr,
         )
         .map(drop)
+    }
+
+    /// Validate `buffer` constraints without mapping or retaining a slot, for a
+    /// session still held awaiting consent.
+    pub(crate) fn check_constraints(&self, buffer: &WlBuffer, crop: Rect) -> Result<(), Refused> {
+        super::target::check_constraints(
+            buffer,
+            crop,
+            self.content.fourcc(),
+            self.formats == Formats::SdrAndHdr,
+        )
     }
 
     pub(crate) fn mark_used(&mut self, index: usize) {

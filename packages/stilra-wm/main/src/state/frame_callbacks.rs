@@ -203,7 +203,10 @@ impl State {
                     | u64::from(surface.border_color[3]) << 8
                     | u64::from(surface.lift) << 16
                     | u64::from(surface.full_opacity()) << 24
-                    | u64::from(crate::render::uses_rounded_outline(surface)) << 25,
+                    | u64::from(crate::render::uses_rounded_outline(surface)) << 25
+                    | u64::from(surface.force_opaque) << 26
+                    | u64::from(surface.outline_color(false)[3]) << 27
+                    | u64::from(surface.border_width() as u16) << 35,
             );
         }
 
@@ -276,3 +279,21 @@ mod tests;
 #[cfg(feature = "unit-tests")]
 #[path = "frame_callbacks/cache_tests.rs"]
 mod cache_tests;
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn occlusion_key_tracks_force_opaque_and_outline_alpha() {
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let idx = scene.surface(0, 4);
+    scene.state.surfaces[idx].handle_style = false;
+    scene.state.dirty.clear();
+
+    let base = scene.state.occlusion_key().unwrap();
+    scene.state.surfaces[idx].force_opaque = true;
+    let after_force = scene.state.occlusion_key().unwrap();
+    assert_ne!(base, after_force);
+
+    scene.state.surfaces[idx].outline.inactive[3] ^= 1;
+    let after_outline = scene.state.occlusion_key().unwrap();
+    assert_ne!(after_force, after_outline);
+}

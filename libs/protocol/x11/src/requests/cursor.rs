@@ -42,6 +42,12 @@ impl Connection {
             return Err(bad());
         }
 
+        let max_words = self.setup.as_ref().ok_or_else(bad)?.max_request_words as usize;
+        // PutImage header (1 word) + 5 fixed words + 1 word per pixel.
+        if 1usize.saturating_add(5).saturating_add(pixels.len()) > max_words {
+            return Err(bad());
+        }
+
         let size = u32::from(width) | u32::from(height) << 16;
         let depth = u32::from(ARGB_DEPTH);
         self.request(
@@ -51,16 +57,11 @@ impl Connection {
             &[],
         )?;
         self.request(OPCODE_CREATE_GC, 0, &[gc, pixmap, 0], &[])?;
-        let bytes: Vec<u8> = pixels
-            .iter()
-            .flat_map(|pixel| pixel.to_le_bytes())
-            .collect();
-
-        self.request(
+        self.request_words(
             OPCODE_PUT_IMAGE,
             IMAGE_FORMAT_ZPIXMAP,
             &[pixmap, gc, size, 0, depth << 8],
-            &bytes,
+            pixels,
         )
     }
 
@@ -223,5 +224,22 @@ mod tests {
         truncated[8..12].copy_from_slice(&1u32.to_le_bytes());
         truncated.extend(&info(7, 32, [16, 8, 0, 24])[..PICT_FORMAT_INFO_LEN - 1]);
         assert_eq!(argb32_format(&truncated), None);
+    }
+
+    #[test]
+    fn oversized_create_argb_pixmap_queues_no_requests() {
+        let (client, _server) = std::os::unix::net::UnixStream::pair().unwrap();
+        let mut conn = Connection::new(client, None).unwrap();
+        conn.tx.clear();
+        conn.setup = Some(Setup {
+            resource_base: 0x0020_0000,
+            resource_mask: 0x001f_ffff,
+            max_request_words: 16,
+            screens: Vec::new(),
+        });
+
+        let pixels = vec![0xff00_0000; 16];
+        assert!(conn.create_argb_pixmap((1, 2), 3, (4, 4), &pixels).is_err());
+        assert!(conn.tx.is_empty());
     }
 }

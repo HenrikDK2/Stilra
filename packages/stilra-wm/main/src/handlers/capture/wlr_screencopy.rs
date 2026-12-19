@@ -262,8 +262,10 @@ impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for State {
         // Check the buffer now: a mismatch is a protocol error, not a failed frame.
         let crop = pending.crop;
 
-        // A worker copy holds slot indices: leave the slots alone until it lands.
-        let checked = if session.copying.is_some() {
+        // A held session awaits consent and must not map client buffers; a worker copy holds slot indices.
+        let checked = if session.held {
+            session.check_constraints(&buffer, crop)
+        } else if session.copying.is_some() {
             session.check(&buffer, crop)
         } else {
             session.slot(&buffer, crop).map(drop)

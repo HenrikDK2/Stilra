@@ -1,5 +1,6 @@
 //! Sound cue for a microphone toggle made with the `mic-mute` key command.
 
+use std::sync::OnceLock;
 use stilra_app::pulse::cue::{self, Cue, Environment};
 
 /// Setting in the `panel` block shared with the panel's own microphone toggles.
@@ -20,7 +21,9 @@ pub fn cue_for(enabled: bool, muted: bool) -> Option<Cue> {
 }
 
 fn configured() -> bool {
-    stilra_config::default_source().is_none_or(|source| enabled(&source))
+    static CONFIGURED: OnceLock<bool> = OnceLock::new();
+    *CONFIGURED
+        .get_or_init(|| stilra_config::default_source().is_none_or(|source| enabled(&source)))
 }
 
 /// Plays the cue for the state the server confirmed; never blocks.
@@ -29,5 +32,21 @@ pub fn play(muted: bool) {
         && let Err(error) = cue::play(cue, &Environment::current())
     {
         stilra_log::warn!("app", "osd: microphone cue: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cue_for, enabled};
+
+    #[test]
+    fn enabled_respects_last_panel_setting() {
+        assert!(enabled(""));
+        assert!(!enabled("panel {\n  mic-mute-sound = false\n}"));
+        assert!(enabled(
+            "panel {\n  mic-mute-sound = no\n  mic-mute-sound = yes\n}"
+        ));
+        assert!(cue_for(false, true).is_none());
+        assert!(cue_for(true, true).is_some());
     }
 }

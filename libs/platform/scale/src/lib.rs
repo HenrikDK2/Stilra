@@ -30,6 +30,9 @@ pub use transform::Transform;
 /// Units per 1.0, as in `wp_fractional_scale_v1`.
 pub const UNITS_PER_ONE: u32 = 120;
 
+/// Smallest accepted scale in units: 0.5, so positive logical lengths never round to 0.
+const MIN_UNITS: u32 = UNITS_PER_ONE / 2;
+
 /// Largest accepted scale in units: 16.0.
 const MAX_UNITS: u32 = 16 * UNITS_PER_ONE;
 
@@ -54,9 +57,12 @@ impl Scale {
     /// No scaling.
     pub const ONE: Self = Self(UNITS_PER_ONE);
 
-    /// From the protocol numerator; zero and absurd values are clamped into range.
+    /// From the protocol numerator; zero falls back to 1.0 and absurd values are clamped into range.
     pub const fn from_units(units: u32) -> Self {
-        let units = if units == 0 { UNITS_PER_ONE } else { units };
+        if units == 0 {
+            return Self::ONE;
+        }
+        let units = if units < MIN_UNITS { MIN_UNITS } else { units };
 
         Self(if units > MAX_UNITS { MAX_UNITS } else { units })
     }

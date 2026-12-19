@@ -5,6 +5,10 @@ use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_captu
     self as cursor_session, ExtImageCopyCaptureCursorSessionV1,
 };
 
+pub(crate) fn cursor_session_active(state: &State, id: Option<u32>) -> bool {
+    id.is_some_and(|id| state.capture.cursors.iter().any(|c| c.id == id))
+}
+
 impl Dispatch<ExtImageCopyCaptureCursorSessionV1, CursorData> for State {
     fn request(
         state: &mut Self,
@@ -27,8 +31,9 @@ impl Dispatch<ExtImageCopyCaptureCursorSessionV1, CursorData> for State {
             return;
         }
 
+        let active = cursor_session_active(state, data.id);
         let verdict = state.admit_for(client, crate::capture::policy::Grant::Cursor);
-        let refused = data.id.is_none() || verdict == Verdict::Deny;
+        let refused = !active || verdict == Verdict::Deny;
 
         if refused || state.capture.live() >= MAX_SESSIONS {
             init.init(session, SessionData::Stopped).stopped();

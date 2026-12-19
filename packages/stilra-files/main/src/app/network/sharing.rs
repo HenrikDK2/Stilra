@@ -139,7 +139,7 @@ pub(super) struct Sharing {
 }
 
 impl Sharing {
-    fn new(path: PathBuf, anchor: Rect) -> Self {
+    fn new(path: PathBuf, anchor: Rect, zone: stilra_time::TimeZone) -> Self {
         Self {
             path,
             anchor,
@@ -163,7 +163,7 @@ impl Sharing {
             pointer: PointerFeedback::default(),
             sample: u64::MAX,
             copied: None,
-            zone: stilra_time::TimeZone::load().unwrap_or_else(|_| stilra_time::TimeZone::utc()),
+            zone,
             reveal: 0.,
             confirmed: None,
             risk_from: RiskFrom::Row,

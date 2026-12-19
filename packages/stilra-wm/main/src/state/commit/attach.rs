@@ -22,15 +22,15 @@ impl State {
             s.solid_pixel = None;
             s.has_committed_buffer = buffer.is_some();
             let role = s.has_role();
-            let next = buffer
+            let dma_buf = buffer
                 .as_ref()
                 .filter(|b| b.data::<crate::handlers::linux_dmabuf::Image>().is_some())
                 .cloned();
-            if next.is_none() {
+            if dma_buf.is_none() {
                 s.dma.leave_copy_path();
             }
 
-            let next = next.filter(|_| role);
+            let next = dma_buf.as_ref().filter(|_| role).cloned();
 
             if s.dma.current != next {
                 if let Some(planner) = &mut self.planes {
@@ -38,6 +38,10 @@ impl State {
                 }
                 self.dma_release
                     .retire(std::mem::replace(&mut s.dma.current, next));
+            }
+
+            if !role {
+                self.dma_release.retire(dma_buf);
             }
 
             match buffer {
@@ -152,4 +156,34 @@ impl State {
             pass.opened = Some(s.id);
         }
     }
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn roleless_dmabuf_commit_retires_buffer() {
+    use crate::handlers::linux_dmabuf::Image;
+    use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let idx = scene.surface(0, 4);
+    assert!(!scene.state.surfaces[idx].has_role());
+
+    let client = scene.state.surfaces[idx].obj.client().unwrap();
+    let dmabuf = client
+        .create_resource::<WlBuffer, _, State>(
+            &scene.display.handle(),
+            1,
+            Image::unmapped_for_test(),
+        )
+        .unwrap();
+    scene.state.surfaces[idx].pending = crate::handlers::staged::Update::Set(dmabuf);
+
+    let mut pass = Pass::default();
+    let bounds = scene.state.bounds();
+    assert!(
+        scene
+            .state
+            .attach_buffer(idx, &mut pass, (None, false), bounds)
+    );
+    assert!(scene.state.dma_release.pending());
 }

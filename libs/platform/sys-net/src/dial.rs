@@ -50,7 +50,8 @@ pub fn connect_on(
     interface: &str,
     timeout: Duration,
 ) -> io::Result<TcpStream> {
-    if interface.is_empty() || interface.len() > 15 || interface.contains('\0') {
+    if interface.is_empty() || interface.len() > 15 || interface.contains('\0') || timeout.is_zero()
+    {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let domain = if ip.is_ipv4() { AF_INET } else { AF_INET6 };
@@ -69,10 +70,13 @@ pub fn connect_on(
             name.len() as u32,
         )
     })?;
-    let limit = Timeval {
-        seconds: timeout.as_secs() as i64,
+    let mut limit = Timeval {
+        seconds: i64::try_from(timeout.as_secs()).unwrap_or(i64::MAX),
         micros: i64::from(timeout.subsec_micros()),
     };
+    if limit.seconds == 0 && limit.micros == 0 {
+        limit.micros = 1;
+    }
     // SAFETY: `limit` is a live timeval of the stated size.
     check(unsafe {
         setsockopt(
@@ -107,6 +111,20 @@ pub fn connect_on(
     // SAFETY: `address` holds a complete sockaddr_in or sockaddr_in6 of the
     // length passed, live for the call.
     check(unsafe { connect(raw, address.as_ptr().cast(), address.len() as u32) })?;
+    let clear = Timeval {
+        seconds: 0,
+        micros: 0,
+    };
+    // SAFETY: `clear` is a live timeval of the stated size; clears the connect-only SO_SNDTIMEO.
+    check(unsafe {
+        setsockopt(
+            raw,
+            SOL_SOCKET,
+            SO_SNDTIMEO,
+            (&clear as *const Timeval).cast(),
+            size_of::<Timeval>() as u32,
+        )
+    })?;
     Ok(TcpStream::from(owned))
 }
 
@@ -121,8 +139,14 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let ip: IpAddr = "127.0.0.1".parse().unwrap();
         let wait = Duration::from_secs(2);
+        assert_eq!(
+            connect_on(ip, port, "lo", Duration::ZERO)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
         match connect_on(ip, port, "lo", wait) {
-            Ok(_) => {}
+            Ok(stream) => assert_eq!(stream.write_timeout().unwrap(), None),
             // Binding to a device may be refused in a sandbox.
             Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return,
             Err(e) => panic!("{e}"),

@@ -175,12 +175,10 @@ impl State {
             };
             stream.report_cursor(pointer);
 
-            let covered = if stream.window.is_some() {
-                &[][..]
-            } else {
-                &self.capture.exclude.layout.covered
-            };
-
+            let covered = stream_covered(
+                stream.window.is_none(),
+                &self.capture.exclude.layout.covered,
+            );
             let delivery = Delivery {
                 frame: &self.frame,
                 window_pixels,
@@ -192,7 +190,7 @@ impl State {
                 stride: frame_stride,
                 pointer,
                 locked: self.session_lock.locked(),
-                composed_ns: self.capture.composed_ns,
+                composed_ns: stream_composed_ns(self.capture.composed_ns, stream.window.is_some()),
                 jobs: &mut self.capture.jobs,
                 poll: &self.dma_poll,
             };
@@ -203,9 +201,7 @@ impl State {
                 Err(()) => failed.push(stream.id),
             }
 
-            if let Some(root) = hidden
-                && stream.copying.is_none()
-            {
+            if let Some(root) = hidden.filter(|_| stream.copying.is_none()) {
                 self.present_hidden(root);
             }
         }
@@ -321,4 +317,16 @@ fn slot_pointer(
     }
 
     stream_cursor::in_slot(placement?, pointer?, mode)
+}
+
+fn stream_composed_ns(composed_ns: u64, is_window: bool) -> u64 {
+    if is_window || composed_ns == 0 {
+        stilra_sys::time::monotonic_ns()
+    } else {
+        composed_ns
+    }
+}
+
+fn stream_covered<T>(is_output: bool, covered: &[T]) -> &[T] {
+    if is_output { covered } else { &[] }
 }

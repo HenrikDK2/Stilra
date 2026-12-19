@@ -90,7 +90,7 @@ impl Pad {
             let ring = index < 2;
 
             let position = if ring {
-                (raw >= range.minimum.max(0)).then(|| {
+                (range.maximum >= range.minimum && raw >= range.minimum.max(0)).then(|| {
                     // The last count is one tick short of a full revolution.
                     let counts = f64::from(range.maximum) - f64::from(range.minimum) + 1.0;
                     ((f64::from(raw) - f64::from(range.minimum)) / counts).rem_euclid(1.0)
@@ -102,7 +102,7 @@ impl Pad {
                         && range.maximum > 1
                         && (range.maximum as u32 + 1).is_power_of_two()
                     {
-                        f64::from(raw.ilog2()) / f64::from(range.maximum.ilog2())
+                        (f64::from(raw.ilog2()) / f64::from(range.maximum.ilog2())).clamp(0.0, 1.0)
                     } else {
                         range.normalize(raw)
                     }
@@ -252,5 +252,53 @@ impl Tablet {
             down: sample.down,
             buttons: sample.buttons,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pad_ring_rejects_inverted_range_and_strip_clamps_to_max() {
+        let mut pad = Pad::new(PadAxes {
+            buttons: 0,
+            axes: [
+                Some(Range {
+                    minimum: 10,
+                    maximum: 9,
+                }),
+                None,
+                Some(Range {
+                    minimum: 0,
+                    maximum: 15,
+                }),
+                None,
+            ],
+        });
+        let mut events = Vec::new();
+        let mut send = |kind, code, value| {
+            pad.event(
+                Raw {
+                    time_us: 0,
+                    kind,
+                    code,
+                    value,
+                },
+                &mut |event| events.push(event),
+            );
+        };
+
+        send(EV_ABS, PAD_AXES[0], 10);
+        send(EV_ABS, PAD_AXES[2], 1 << 20);
+        send(EV_SYN, SYN_REPORT, 0);
+
+        assert_eq!(
+            events,
+            vec![crate::Event::TabletPadMotion(PadMotion::Strip(
+                0,
+                Some(65535)
+            ))]
+        );
     }
 }

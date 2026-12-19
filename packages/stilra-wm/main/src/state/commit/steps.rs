@@ -9,6 +9,7 @@ pub(super) struct Staged {
 }
 
 /// What the pending surface state and the buffer attach decided about the layout.
+#[derive(Default)]
 pub(super) struct Pass {
     pub(super) map_change: bool,
     pub(super) mapped_layer: Option<bool>,

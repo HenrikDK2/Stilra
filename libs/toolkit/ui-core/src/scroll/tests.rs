@@ -256,3 +256,14 @@ fn idle_scroller_asks_for_no_frames() {
     let (trace, _) = run(&mut s, end + 10_000 * MS);
     assert!(trace.is_empty() && !s.animating());
 }
+
+#[test]
+fn identical_timestamp_samples_produce_finite_release_velocity() {
+    let mut s = scroller(5000.0);
+    s.pan(100 * MS, 1.0);
+    s.pan(100 * MS, 1.0);
+    s.stop(100 * MS);
+    assert!(s.position().is_finite());
+    assert!(s.velocity.is_finite());
+    assert!(s.velocity.abs() < s.tuning.fling_max);
+}

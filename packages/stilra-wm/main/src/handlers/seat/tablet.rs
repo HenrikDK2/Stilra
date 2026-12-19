@@ -207,7 +207,9 @@ impl State {
         output: usize,
         frame: TabletFrame,
     ) {
-        let rect = self.outputs[output].canvas;
+        let Some(rect) = self.outputs.get(output).map(|output| output.canvas) else {
+            return;
+        };
         let point = (
             f64::from(rect.x) + frame.x * f64::from(rect.w - 1),
             f64::from(rect.y) + frame.y * f64::from(rect.h - 1),

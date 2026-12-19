@@ -11,7 +11,12 @@ use stilra_app::{
     text_field::{self, Clipboard, ClipboardClient, Credential, Paste},
 };
 
-use stilra_lock_screen::{Identity, Painting, Screen, View, feel::Feel, motion::FRAME_NS, sign_in};
+use stilra_lock_screen::{
+    Identity, Painting, Screen, View,
+    feel::Feel,
+    motion::{FRAME_NS, PACED_FALLBACK_NS},
+    sign_in,
+};
 
 use stilra_time::LocalTime;
 use stilra_ui::TextEdit;
@@ -215,12 +220,34 @@ impl App {
         };
 
         let background = self.painting.background();
-        let painted = self.screens.paint(|id, screen, size, memory| {
-            view.focused = output == Some(id);
-            screen.draw(size, memory, &mut self.painting, &view, |width, height| {
-                crate::background::blurred(self.compositor, id, width, height, background)
-            });
-        })?;
+        let secret = &self.secret;
+        let painted =
+            self.screens
+                .paint_rows(motion.moving, |id, screen, size, scale, memory, rows| {
+                    view.focused = output == Some(id);
+                    let draw = || {
+                        screen.draw_rows(
+                            (sign_in::Surface { size, scale }, rows),
+                            memory,
+                            &mut self.painting,
+                            &view,
+                            |width, height| {
+                                crate::background::blurred(
+                                    self.compositor,
+                                    id,
+                                    width,
+                                    height,
+                                    background,
+                                )
+                            },
+                        );
+                    };
+                    if view.focused {
+                        draw();
+                    } else {
+                        secret.preserve_pointer_layout(draw);
+                    }
+                })?;
 
         // Start the entrance once content is on screen, then draw its first moving frame.
         let started = painted > 0 && self.feel.begin(now);
@@ -230,7 +257,11 @@ impl App {
         }
 
         let interval = if motion.moving || started {
-            FRAME_NS
+            if self.screens.presented() {
+                FRAME_NS
+            } else {
+                PACED_FALLBACK_NS
+            }
         } else {
             (60 - u64::from(time.second)) * 1_000_000_000
         };
@@ -277,7 +308,7 @@ pub fn run() -> Result<i32> {
 
     let preference = stilra_app::motion::MotionPreference::session();
     let identity = Identity::load(auth.user());
-    let screens = LockViews::request(&globals, &queue)?;
+    let screens = LockViews::request(&globals, &queue)?.native_scale();
     let mut app = App {
         stage: Stage::Locking,
         seat,

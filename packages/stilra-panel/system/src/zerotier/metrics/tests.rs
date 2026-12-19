@@ -144,10 +144,19 @@ fn an_unbounded_peer_population_is_refused() {
 #[test]
 fn counters_larger_than_the_native_width_do_not_wrap() {
     let text = "zt_peer_latency_sum{node_id=\"1234abcdef\"} 1e30\n\
-                zt_peer_latency_count{node_id=\"1234abcdef\"} 1\n";
+                zt_peer_latency_count{node_id=\"1234abcdef\"} 1\n\
+                zt_peer_path_count{node_id=\"1234abcdef\",status=\"alive\"} 4294967296\n";
     let peer = parse(text.as_bytes()).unwrap().peers[&NODE];
     assert_eq!(peer.latency_sum, u64::MAX);
     assert_eq!(peer.latency_ms(None), None);
+    assert_eq!(peer.alive, u32::MAX);
+
+    let huge_count = Peer {
+        latency_sum: u64::MAX / 2,
+        latency_count: u64::MAX / 4,
+        ..Peer::default()
+    };
+    assert_eq!(huge_count.latency_ms(None), Some(2));
 }
 
 #[test]

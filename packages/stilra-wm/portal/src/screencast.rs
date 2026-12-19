@@ -126,9 +126,13 @@ impl ScreenCast {
             return bus.send(response(call, RESPONSE_OTHER, vec![]));
         }
 
+        let Some(frontend) = call.sender.clone() else {
+            return bus.send(response(call, RESPONSE_OTHER, vec![]));
+        };
+
         self.next_ticket += 1;
 
-        let session = Session::new(self.next_ticket, app_id.into());
+        let session = Session::new(self.next_ticket, app_id.into(), frontend);
 
         self.sessions.insert(session_handle.into(), session);
         bus.send(response(call, RESPONSE_SUCCESS, vec![]))
@@ -282,7 +286,7 @@ mod tests {
         for i in 0..MAX_SESSIONS {
             sc.sessions.insert(
                 format!("/session/{i}"),
-                Session::new(i as u64, "app".into()),
+                Session::new(i as u64, "app".into(), ":1.1".into()),
             );
         }
         assert_eq!(sc.sessions.len(), MAX_SESSIONS);

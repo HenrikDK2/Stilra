@@ -93,7 +93,7 @@ fn replace_native(
             changes.insert(0, Change::Trash(backup));
             Ok(changes)
         }
-        Err(error) => match backup.apply(false) {
+        Err(error) => match backup.apply(false, &AtomicBool::new(false)) {
             Ok(()) => Err(error),
             Err(restore) => Err(io::Error::other(format!(
                 "{error}; restoring the original also failed: {restore}"

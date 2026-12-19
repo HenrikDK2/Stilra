@@ -254,8 +254,12 @@ impl App {
         }
 
         if self.ops.pill_hit(self.layout, x, y) {
-            self.ops.sheet = !self.ops.sheet;
-            self.operation_damage();
+            if self.ops.sheet {
+                self.hide_operation_sheet();
+            } else {
+                self.ops.sheet = true;
+                self.operation_damage();
+            }
             return true;
         }
 

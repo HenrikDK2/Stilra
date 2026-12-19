@@ -32,7 +32,7 @@ pub(crate) struct Source {
 
 /// Pixels of a role-less surface's last shm buffer.
 pub(crate) struct CursorPixels {
-    image: Rc<Image>,
+    pub(crate) image: Rc<Image>,
     buffer_scale: i32,
 }
 

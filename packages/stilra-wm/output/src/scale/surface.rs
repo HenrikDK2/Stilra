@@ -290,12 +290,11 @@ impl Geometry {
         // Crop back into buffer pixels; only normal transforms crop exactly,
         // others crop the oriented rect and the resampler applies the turn.
         let to_buffer = |value: f64| (value * f64::from(factor)).round() as i32;
-        let crop = (
-            to_buffer(source_x),
-            to_buffer(source_y),
-            to_buffer(source_w),
-            to_buffer(source_h),
-        );
+        let crop_w = to_buffer(source_w).clamp(1, oriented_w.max(1));
+        let crop_h = to_buffer(source_h).clamp(1, oriented_h.max(1));
+        let crop_x = to_buffer(source_x).clamp(0, (oriented_w - crop_w).max(0));
+        let crop_y = to_buffer(source_y).clamp(0, (oriented_h - crop_h).max(0));
+        let crop = (crop_x, crop_y, crop_w, crop_h);
 
         let physical = scale.size_to_physical(logical);
 
@@ -400,5 +399,20 @@ mod tests {
         };
 
         assert!(geometry.place((1, 1), Scale::ONE).is_ok());
+    }
+
+    #[test]
+    fn sub_half_texel_source_crop_is_at_least_one_pixel() {
+        let geometry = Geometry {
+            source: Some([3.75, 3.75, 0.25, 0.25]),
+            destination: Some((4, 4)),
+            ..Geometry::default()
+        };
+
+        let placement = geometry.place((4, 4), Scale::ONE).unwrap();
+        assert_eq!(placement.crop.2, 1);
+        assert_eq!(placement.crop.3, 1);
+        assert!(placement.crop.0 + placement.crop.2 <= 4);
+        assert!(placement.crop.1 + placement.crop.3 <= 4);
     }
 }

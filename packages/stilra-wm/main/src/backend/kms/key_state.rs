@@ -17,18 +17,37 @@ pub(super) enum Record {
     Dispatch,
 }
 
+const MODIFIER_CODES: [usize; 8] = [29, 97, 56, 100, 42, 54, 125, 126];
+
 impl KeyState {
+    #[cfg(feature = "unit-tests")]
     pub fn new(keys: &[u8; KEY_COUNT / 8], held: &mut Held) -> Self {
+        Self::from_device(keys, held).0
+    }
+
+    /// Initializes per-device key state and returns modifier codes that transitioned
+    /// `held` from 0 to 1 so the caller can synchronize compositor modifier state.
+    pub fn from_device(keys: &[u8; KEY_COUNT / 8], held: &mut Held) -> (Self, Vec<usize>) {
         let mut pressed = [false; KEY_COUNT];
-        for code in [29, 97, 56, 100, 42, 54, 125, 126] {
-            pressed[code] = keys[code / 8] & (1 << (code % 8)) != 0;
-            held[code] += u32::from(pressed[code]);
+        let mut newly_held = Vec::new();
+        for code in MODIFIER_CODES {
+            let down = keys[code / 8] & (1 << (code % 8)) != 0;
+            pressed[code] = down;
+            if down {
+                held[code] += 1;
+                if held[code] == 1 {
+                    newly_held.push(code);
+                }
+            }
         }
 
-        Self {
-            pressed,
-            dropped: false,
-        }
+        (
+            Self {
+                pressed,
+                dropped: false,
+            },
+            newly_held,
+        )
     }
 
     pub fn dropped(&self) -> bool {
@@ -137,5 +156,24 @@ mod tests {
         assert!(!keys.transition(&event(EV_KEY, 0x290, 2), &mut held));
         assert!(!keys.transition(&event(EV_KEY, 0x290, 0), &mut held));
         assert!(keys.release(&mut held).next().is_none());
+    }
+
+    #[stilra_unit::test]
+    fn from_device_reports_newly_held_modifiers_once() {
+        let mut held = [0; KEY_COUNT];
+        let mut bitmap = [0u8; KEY_COUNT / 8];
+        // Left Ctrl (29) and Left Alt (56) held across VT switch.
+        bitmap[29 / 8] |= 1 << (29 % 8);
+        bitmap[56 / 8] |= 1 << (56 % 8);
+
+        let (_first, newly_held) = KeyState::from_device(&bitmap, &mut held);
+        assert_eq!(newly_held, vec![29, 56]);
+        assert_eq!(held[29], 1);
+        assert_eq!(held[56], 1);
+
+        // Second keyboard with the same modifiers held does not re-emit press edges.
+        let (_second, second_edges) = KeyState::from_device(&bitmap, &mut held);
+        assert!(second_edges.is_empty());
+        assert_eq!(held[29], 2);
     }
 }

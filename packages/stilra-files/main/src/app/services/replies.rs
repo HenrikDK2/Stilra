@@ -31,7 +31,7 @@ impl App {
             .entries
             .all()
             .filter(|&id| list.entries.kind(id) == Some(Kind::File))
-            .filter_map(|id| list.entries.name(id)?.to_str());
+            .filter_map(|id| list.entries.name(id).map(|name| name.to_string_lossy()));
 
         let batches = list.types.unresolved(names);
 

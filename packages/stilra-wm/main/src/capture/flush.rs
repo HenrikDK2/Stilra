@@ -209,11 +209,17 @@ fn capture_bounds(session: &Session, outputs: &[Output], bounds: Rect) -> Option
 }
 
 fn capture_time(content: Content, composed_ns: u64, moved_ns: u64) -> u64 {
-    // Frames showing the cursor are at least as new as its last move.
-    if matches!(content, Content::Output { cursor: true }) {
-        composed_ns.max(moved_ns)
+    let base = if composed_ns == 0 {
+        stilra_sys::time::monotonic_ns()
     } else {
         composed_ns
+    };
+
+    // Frames showing the cursor are at least as new as its last move.
+    if matches!(content, Content::Output { cursor: true } | Content::Cursor) {
+        base.max(moved_ns)
+    } else {
+        base
     }
 }
 

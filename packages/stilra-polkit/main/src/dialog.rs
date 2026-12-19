@@ -183,7 +183,7 @@ impl Dialog {
     }
 
     pub fn can_submit(&self) -> bool {
-        self.prompt.is_some() && !self.answer.is_empty()
+        self.prompt.is_some()
     }
 
     fn enabled(&self, control: usize) -> bool {

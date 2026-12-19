@@ -217,8 +217,19 @@ pub fn load() -> io::Result<State> {
     })
 }
 
+/// Every owner who needs a published view: existing view files, people,
+/// trusted networks, bans, and share-only owners.
+pub fn owners_for(existing: impl IntoIterator<Item = u32>, state: &State) -> BTreeSet<u32> {
+    let mut owners: BTreeSet<u32> = existing.into_iter().collect();
+    owners.extend(state.people.iter().map(|p| p.owner));
+    owners.extend(state.trusted.keys().copied());
+    owners.extend(state.bans.banned.iter().filter_map(|e| e.owner));
+    owners.extend(state.shares.values().copied());
+    owners
+}
+
 /// Root only: rewrite every owner's view that changed. Owners are everyone
-/// with people, private networks or Blocks, and everyone with a view already.
+/// with shares, people, private networks or Blocks, and everyone with a view already.
 /// Publishers take turns, so the last one always writes the newest state.
 pub fn publish() -> io::Result<()> {
     fs::create_dir_all(OWNERS)?;
@@ -229,11 +240,7 @@ pub fn publish() -> io::Result<()> {
         .open(Path::new(OWNERS).join("lock"))?;
     lock.lock()?;
     let state = load()?;
-    let mut owners: BTreeSet<u32> = uids(OWNERS).collect();
-    owners.extend(state.people.iter().map(|p| p.owner));
-    owners.extend(state.trusted.keys());
-    owners.extend(state.bans.banned.iter().filter_map(|e| e.owner));
-    for owner in owners {
+    for owner in owners_for(uids(OWNERS), &state) {
         let text = View::of(owner, &state).encode().ok_or_else(invalid)?;
         install(owner, &text)?;
     }

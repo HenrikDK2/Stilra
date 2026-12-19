@@ -127,3 +127,17 @@ fn zero_outputs_transition_immediately_to_shown() {
     assert_eq!(flow, ControlFlow::Continue((5_000 + SHOWN_WAIT_NS, false)));
     assert!(matches!(stage, Stage::Shown(5_000)));
 }
+
+#[test]
+fn animation_deadline_defers_to_compositor_when_frame_callback_is_in_flight() {
+    use super::{FRAME_NS, PACED_FALLBACK_NS, animation_deadline};
+
+    assert_eq!(animation_deadline(1_000, false, true), u64::MAX);
+    assert_eq!(animation_deadline(1_000, false, false), u64::MAX);
+    assert_eq!(animation_deadline(1_000, true, true), 1_000 + FRAME_NS);
+    assert_eq!(
+        animation_deadline(1_000, true, false),
+        1_000 + PACED_FALLBACK_NS
+    );
+    assert!(PACED_FALLBACK_NS > 16_666_667);
+}

@@ -12,7 +12,7 @@ const EPOCH_WEEKDAY: i64 = 4;
 const DAYS_PER_WEEK: i64 = 7;
 
 /// POSIX TZ footer rule, such as `CET-1CEST,M3.5.0,M10.5.0/3`.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Rule {
     /// Seconds east of UTC outside summer time.
     standard: i32,
@@ -23,14 +23,14 @@ pub(crate) struct Rule {
 }
 
 /// Yearly summer-time switch: a day plus a local time of day.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 struct Boundary {
     day: RuleDay,
     seconds: i32,
 }
 
 /// How a rule names the day of a transition.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 enum RuleDay {
     /// `Mm.w.d`: weekday `weekday` of week `week` (5 means last) in `month`.
     MonthWeek { month: u8, week: u8, weekday: u8 },

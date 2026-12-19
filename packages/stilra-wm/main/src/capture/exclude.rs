@@ -9,6 +9,9 @@
 
 use crate::{render::Damage, state::Surface};
 #[cfg(feature = "unit-tests")]
+#[path = "exclude_anim_tests.rs"]
+mod anim_tests;
+#[cfg(feature = "unit-tests")]
 #[path = "exclude_tests.rs"]
 mod tests;
 use wm_core::{
@@ -85,6 +88,8 @@ pub(crate) struct Exclusions {
     /// Visible surfaces bottom to top, as `State.surfaces` indices with their
     /// rule mode; kept for its allocation.
     order: Vec<(usize, Option<ExcludeMode>)>,
+    /// Surface id -> index map for `sort`, kept for its allocation.
+    indices: std::collections::HashMap<u32, usize>,
     /// Rectangle lists for subtraction, kept for their allocations.
     cuts: Vec<Rect>,
     pieces: Vec<Rect>,
@@ -173,7 +178,7 @@ impl Exclusions {
             };
 
             let surface = &scene.surfaces[index];
-            let rect = surface.rect.unwrap_or_default().clip(scene.bounds);
+            let rect = drawn_rect(surface).unwrap_or_default().clip(scene.bounds);
 
             for part in outside_overview(rect, scene.overview) {
                 // Excluded content above does not count: it is hidden or covered itself.
@@ -184,7 +189,7 @@ impl Exclusions {
 
                 let overlapped = shown
                     .clone()
-                    .any(|other| !other.rect.unwrap_or_default().clip(part).is_empty());
+                    .any(|other| !drawn_rect(other).unwrap_or_default().clip(part).is_empty());
 
                 if !overlapped {
                     self.hide(surface.id, part);
@@ -252,14 +257,17 @@ impl Exclusions {
         };
 
         // Index of each surface id, the first one winning as a front-to-back scan would.
-        let mut indices = std::collections::HashMap::with_capacity(scene.surfaces.len());
+        self.indices.clear();
 
         for (index, surface) in scene.surfaces.iter().enumerate() {
-            indices.entry(surface.id).or_insert(index);
+            self.indices.entry(surface.id).or_insert(index);
         }
 
-        for surface in ordered.ordered().filter(|surface| surface.rect.is_some()) {
-            let index = indices.get(&surface.id).copied().unwrap_or_default();
+        for surface in ordered
+            .ordered()
+            .filter(|surface| drawn_rect(surface).is_some())
+        {
+            let index = self.indices.get(&surface.id).copied().unwrap_or_default();
             let mode = self.mode(surface, scene.surfaces);
             self.order.push((index, mode));
         }
@@ -381,10 +389,23 @@ fn parent<'a>(surface: &Surface, all: &'a [Surface]) -> Option<&'a Surface> {
     all.iter().find(|other| other.id == id)
 }
 
+/// Rectangle a surface currently draws into: its animated visual, else its tile.
+fn drawn_rect(surface: &Surface) -> Option<Rect> {
+    surface
+        .visual
+        .map(|visual| visual.visible())
+        .or(surface.rect)
+}
+
 /// The part of `surface` compose paints opaquely: its tile when the buffer
 /// fills the content, else only the buffer, like damage culling.
+/// Surfaces that are translucent, animating, or have rounded corners are not opaque.
 fn opaque_area(surface: &Surface) -> Option<Rect> {
-    if surface.alpha || !surface.full_opacity() {
+    if surface.alpha
+        || !surface.full_opacity()
+        || surface.visual.is_some()
+        || surface.outline_corners.rounded()
+    {
         return None;
     }
 

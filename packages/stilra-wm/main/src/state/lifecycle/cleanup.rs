@@ -94,6 +94,7 @@ impl State {
         }
 
         self.cancel_unmapped_window_drag();
+        self.cleanup_dnd();
 
         if changed {
             self.arrange()
@@ -105,8 +106,10 @@ impl State {
     /// the surface itself when its object is also gone.
     fn remove_gone_surfaces(&mut self) -> bool {
         let mut changed = false;
+        let mut gone_ids = Vec::new();
         self.surfaces.retain_mut(|s| {
             if s.gone() {
+                gone_ids.push(s.id);
                 let alive = s.obj.is_alive();
 
                 if !alive
@@ -181,9 +184,12 @@ impl State {
                 s.app_id = None;
                 s.tag = None;
                 s.title.clear();
+                s.xdg = None;
                 s.top = None;
                 s.layer = None;
                 s.lock = None;
+                s.parent_id = None;
+                s.modal = false;
                 s.stack = 0;
 
                 return alive;
@@ -191,6 +197,14 @@ impl State {
 
             true
         });
+
+        if !gone_ids.is_empty() {
+            for s in &mut self.surfaces {
+                if s.parent_id.is_some_and(|id| gone_ids.contains(&id)) {
+                    s.parent_id = None;
+                }
+            }
+        }
 
         changed
     }

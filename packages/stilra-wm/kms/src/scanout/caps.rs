@@ -129,7 +129,8 @@ pub fn model(
     cursor_size: (u64, u64),
     max_size: (i32, i32),
 ) -> Option<DevicePlanes> {
-    let usable = |plane: &&drm::Plane| plane.possible_crtcs & (1 << pipe) != 0;
+    let bit = 1u32.checked_shl(pipe)?;
+    let usable = |plane: &&drm::Plane| plane.possible_crtcs & bit != 0;
     let fence = |plane: &drm::Plane| plane.properties.contains_key("IN_FENCE_FD");
     let mut refused = Vec::new();
 
@@ -195,7 +196,10 @@ pub fn model(
             yuv: None,
             formats: formats(plane, Slot::Cursor, &mut refused),
             scale: false,
-            max_size: (cursor_size.0 as i32, cursor_size.1 as i32),
+            max_size: (
+                cursor_size.0.clamp(1, 1024) as i32,
+                cursor_size.1.clamp(1, 1024) as i32,
+            ),
             shm: false,
             blend: false,
         }

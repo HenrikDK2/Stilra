@@ -207,12 +207,7 @@ impl SessionControl {
             .is_some_and(|owner| message.sender.as_deref() == Some(owner));
         match message.kind {
             Kind::Signal if self.watch_lock && from_owner => self.signal(bus, message),
-            Kind::Return | Kind::Error
-                if from_owner
-                    || !self.watch_lock
-                        && message.kind == Kind::Error
-                        && message.sender.as_deref() == Some(BROKER) =>
-            {
+            Kind::Return | Kind::Error if accepts_reply(message, from_owner) => {
                 Ok(self.reply(message))
             }
 
@@ -334,6 +329,10 @@ fn manager(destination: &str, member: &str, body: Vec<Value>) -> Message {
     stilra_dbus::Proxy::new(MANAGER_PATH, MANAGER).call(destination, member, body)
 }
 
+fn accepts_reply(message: &Message, from_owner: bool) -> bool {
+    from_owner || (message.kind == Kind::Error && message.sender.as_deref() == Some(BROKER))
+}
+
 fn unavailable() -> io::Error {
     io::Error::new(io::ErrorKind::NotConnected, "service unavailable")
 }
@@ -351,5 +350,38 @@ impl stilra_dbus::Service for SessionControl {
         message: &mut Message,
     ) -> io::Result<Self::Event> {
         self.dispatch(bus, message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn broker_error_is_accepted_regardless_of_watch_lock() {
+        let error = Message {
+            kind: Kind::Error,
+            flags: 0,
+            serial: 1,
+            path: None,
+            interface: None,
+            member: None,
+            error_name: Some("org.freedesktop.DBus.Error.AccessDenied".into()),
+            reply_serial: Some(7),
+            destination: None,
+            sender: Some(BROKER.into()),
+            body: Vec::new(),
+            fds: Vec::new(),
+        };
+
+        assert!(accepts_reply(&error, false));
+
+        let non_broker_return = Message {
+            kind: Kind::Return,
+            sender: Some(BROKER.into()),
+            ..error
+        };
+        assert!(!accepts_reply(&non_broker_return, false));
+        assert!(accepts_reply(&non_broker_return, true));
     }
 }

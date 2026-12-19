@@ -95,7 +95,11 @@ impl Capture {
                 source,
                 paused: paused != 0,
                 size: (width, height),
-                started: Instant::now() - Duration::from_millis(age_ms.into()),
+                started: {
+                    let now = Instant::now();
+                    now.checked_sub(Duration::from_millis(age_ms.into()))
+                        .unwrap_or(now)
+                },
                 viewers: Vec::new(),
             }),
             Event::CaptureViewer { viewer, name } => {

@@ -193,16 +193,77 @@ fn persist(
     write: impl Fn(&str, &str) -> String,
 ) -> Result<(), String> {
     let path = target.config_path().ok_or("no config file to persist to")?;
-    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("{}: {error}", path.display())),
+    };
 
     for name in names {
         text = write(&text, name);
     }
 
     let temporary = path.with_extension("stilra-tmp");
-    std::fs::write(&temporary, text)
-        .and_then(|()| std::fs::rename(&temporary, &path))
-        .map_err(|error| format!("{}: {error}", path.display()))?;
+    let written = (|| -> std::io::Result<()> {
+        use std::io::Write as _;
+        let mut file = std::fs::File::create(&temporary)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        std::fs::rename(&temporary, &path)
+    })();
+
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("{}: {error}", path.display()));
+    }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct StubTarget(PathBuf);
+
+    impl Target for StubTarget {
+        fn outputs(&mut self) -> Vec<OutputStatus> {
+            Vec::new()
+        }
+        fn report(&mut self) -> String {
+            String::new()
+        }
+        fn issue_facts(&mut self) -> String {
+            String::new()
+        }
+        fn issue_report(&mut self) -> Result<String, String> {
+            Ok(String::new())
+        }
+        fn set_mode(&mut self, _: &str, _: HdrMode) -> Result<(), String> {
+            Ok(())
+        }
+        fn clear_override(&mut self, _: &str) {}
+        fn config_path(&self) -> Option<PathBuf> {
+            Some(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn persist_refuses_invalid_utf8_instead_of_wiping_config() {
+        let dir = std::env::temp_dir().join(format!("stilra-hdr-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.kdl");
+        let raw = b"\xff\xfeinvalid-utf8";
+        std::fs::write(&path, raw).unwrap();
+
+        let mut target = StubTarget(path.clone());
+        let err = persist(&mut target, &["DP-1".into()], |text, _| {
+            format!("{text}\nhdr on\n")
+        })
+        .unwrap_err();
+        assert!(err.contains("config.kdl"));
+        assert_eq!(std::fs::read(&path).unwrap(), raw);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

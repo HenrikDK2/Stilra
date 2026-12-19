@@ -207,15 +207,50 @@ impl Image {
     }
 }
 
-/// Largest expanded `.img.xz` kept in the temporary file, which may live in RAM.
+/// Largest expanded `.img.xz` kept in the temporary file.
 const MAX_EXPANDED: u64 = 16 << 30;
+/// Headroom reserved on the scratch filesystem so expansion cannot fill it to 100%.
+const SCRATCH_HEADROOM: u64 = 256 << 20;
+
+fn scratch_limit(limit: u64, available: u64) -> u64 {
+    let reserve = SCRATCH_HEADROOM.min(available / 4);
+    limit.min(available.saturating_sub(reserve))
+}
+
+fn open_scratch(limit: u64) -> io::Result<(File, u64)> {
+    let mut candidates = Vec::with_capacity(3);
+    if let Some(dir) = std::env::var_os("TMPDIR").filter(|value| !value.is_empty()) {
+        candidates.push(PathBuf::from(dir));
+    }
+    // Prefer disk-backed `/var/tmp` over RAM-backed `/tmp` `tmpfs` for multi-GiB images.
+    candidates.push(PathBuf::from("/var/tmp"));
+    let temp = std::env::temp_dir();
+    if !candidates.contains(&temp) {
+        candidates.push(temp);
+    }
+
+    let mut last_error = None;
+    for dir in candidates {
+        match fs::scratch_file(&dir) {
+            Ok(file) => {
+                let effective = fs::statvfs(&dir)
+                    .map(|space| scratch_limit(limit, space.available))
+                    .unwrap_or(limit);
+                return Ok((file, effective));
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+
+    Err(last_error.unwrap_or_else(|| io::Error::other("No scratch directory available")))
+}
 
 fn expand(source: File, cancel: &Cancel, limit: u64) -> io::Result<File> {
     let program = XZ
         .get_or_init(xz)
         .as_ref()
         .ok_or_else(|| io::Error::other("Install xz to open compressed disk images"))?;
-    let mut expanded = fs::scratch_file(&std::env::temp_dir())?;
+    let (mut expanded, limit) = open_scratch(limit)?;
     let poll = Poll::new()?;
     poll.watch(cancel.0.1.as_fd(), 0)?;
     let mut child = Command::new(program)
@@ -294,5 +329,16 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
 
         assert_eq!(error.to_string(), "The compressed image expands too far");
+    }
+
+    #[test]
+    fn scratch_limit_reserves_headroom_and_caps_at_available_space() {
+        assert_eq!(scratch_limit(MAX_EXPANDED, 100 << 30), MAX_EXPANDED);
+        assert_eq!(
+            scratch_limit(MAX_EXPANDED, 4 << 30),
+            (4 << 30) - SCRATCH_HEADROOM
+        );
+        assert_eq!(scratch_limit(MAX_EXPANDED, 100 << 20), 75 << 20);
+        assert_eq!(scratch_limit(MAX_EXPANDED, 0), 0);
     }
 }

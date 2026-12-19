@@ -122,9 +122,19 @@ pub struct AbsoluteRange {
     pub resolution: i32,
 }
 
+/// `ABS_CNT`: number of valid evdev absolute axes (`0..0x40`).
+const ABS_COUNT: usize = 0x40;
+
 impl Device {
     /// Reads the range of absolute axis `axis` (`EVIOCGABS`).
     pub fn absolute_range(&self, axis: usize) -> io::Result<AbsoluteRange> {
+        if axis >= ABS_COUNT {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid evdev absolute axis",
+            ));
+        }
+
         // struct input_absinfo: value, minimum, maximum, fuzz, flat, resolution.
         let mut bytes = [0; 24];
         self.query(EVIOCGABS_NUMBER_BASE + axis, &mut bytes)?;
@@ -190,5 +200,44 @@ mod tests {
             assert_eq!(kind(codes, false), None, "{codes:?}");
         }
         assert_eq!(kind(&[0x100, 0x290], false), Some(Kind::TabletPad));
+    }
+
+    #[test]
+    fn out_of_bounds_codes_and_invalid_timestamps_are_safe() {
+        let caps = Capabilities {
+            keys: [0; 96],
+            relative: [0; 8],
+            absolute: [0; 8],
+            properties: [0; 4],
+        };
+        assert!(!caps.has_key(usize::MAX));
+        assert!(!caps.has_key(768));
+        assert!(!caps.has_absolute(64));
+        assert!(!caps.has_absolute(usize::MAX));
+
+        let neg = super::super::InputEvent {
+            seconds: -1,
+            microseconds: 0,
+            ..Default::default()
+        };
+        assert_eq!(super::super::timestamp_ns(&neg), None);
+        let bad_us = super::super::InputEvent {
+            seconds: 1,
+            microseconds: 1_000_000,
+            ..Default::default()
+        };
+        assert_eq!(super::super::timestamp_ns(&bad_us), None);
+        let overflow = super::super::InputEvent {
+            seconds: i64::MAX,
+            microseconds: 0,
+            ..Default::default()
+        };
+        assert_eq!(super::super::timestamp_ns(&overflow), None);
+        let valid = super::super::InputEvent {
+            seconds: 2,
+            microseconds: 500,
+            ..Default::default()
+        };
+        assert_eq!(super::super::timestamp_ns(&valid), Some(2_000_500_000));
     }
 }

@@ -61,9 +61,9 @@ impl Dispatch<WmPanelV1, ()> for State {
             if state.privacy {
                 state.reply.close();
                 state.focus.set(None);
-                if matches!(state.command, Some(Command::Reply(..))) {
-                    state.command = None;
-                }
+                state
+                    .commands
+                    .retain(|command| !matches!(command, Command::Reply(..)));
             }
             state.changed = true;
         }

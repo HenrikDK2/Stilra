@@ -104,3 +104,15 @@ fn plain_labels_share_only_the_shaped_utf8_prefix() {
     text.label(&format!("{prefix}b"), Style::mono(12), 0, 1);
     assert_eq!(text.labels.len, 2);
 }
+
+#[test]
+fn transient_fitted_label_does_not_cache_strings() {
+    use super::{Style, Text};
+    use stilra_scale::Scale;
+
+    let mut text = Text::new("", "");
+    let _ = text.transient_fitted_label("transient-secret", Style::mono(12), 0, 40, Scale::ONE);
+    assert_eq!(text.ends.len, 0);
+    assert_eq!(text.fitted.len, 0);
+    assert_eq!(text.labels.len, 0);
+}

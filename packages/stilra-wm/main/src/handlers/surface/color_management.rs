@@ -37,13 +37,29 @@ global!(manager::WpColorManagerV1, |_s, obj| {
     obj.done();
 });
 
+/// Most color-management output objects one client may track at once.
+const MAX_OUTPUTS_PER_CLIENT: usize = 32;
+/// Hard cap across all clients on tracked color-management output objects.
+const MAX_TOTAL_OUTPUTS: usize = 256;
+/// Most color-management surface-feedback objects one client may track at once.
+const MAX_FEEDBACK_PER_CLIENT: usize = 64;
+/// Hard cap across all clients on tracked color-management surface-feedback objects.
+const MAX_TOTAL_FEEDBACK: usize = 512;
+
+fn client_count<R: Resource>(items: &[R], new: &R) -> usize {
+    items
+        .iter()
+        .filter(|item| item.is_alive() && item.id().same_client_as(&new.id()))
+        .count()
+}
+
 requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
     use manager::Request::*;
 
     match req {
         GetOutput { id, output } => {
             let output = crate::handlers::output::output_id(&output);
-            s.color_protocol.outputs.push(init.init(id, output));
+            s.color_protocol.track_output(init.init(id, output));
         }
         GetSurface { id, surface } => {
             init.init(id, surface.clone());
@@ -59,8 +75,7 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
             }
         }
         GetSurfaceFeedback { id, surface } => {
-            let f = init.init(id, surface);
-            s.color_protocol.feedback.push(f);
+            s.color_protocol.track_feedback(init.init(id, surface));
         }
         CreateParametricCreator { obj } => {
             init.init(obj, Mutex::new(creator::Params::default()));
@@ -74,19 +89,7 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
 });
 
 #[cfg(feature = "unit-tests")]
-mod tests {
-    use super::OutputColor;
-
-    #[stilra_unit::test]
-    fn identity_serial_wraps_without_panic() {
-        let mut color = OutputColor {
-            serial: u32::MAX,
-            ..OutputColor::default()
-        };
-
-        assert_ne!(color.next_id(), 0);
-    }
-}
+mod tests;
 
 #[derive(Default)]
 pub struct OutputColor {
@@ -100,6 +103,34 @@ pub struct OutputColor {
 }
 
 impl OutputColor {
+    fn track_output(&mut self, handle: output::WpColorManagementOutputV1) -> bool {
+        if self.outputs.len() >= MAX_OUTPUTS_PER_CLIENT {
+            self.outputs.retain(Resource::is_alive);
+        }
+        if self.outputs.len() >= MAX_TOTAL_OUTPUTS
+            || client_count(&self.outputs, &handle) >= MAX_OUTPUTS_PER_CLIENT
+        {
+            return false;
+        }
+        self.outputs.push(handle);
+        true
+    }
+
+    fn track_feedback(&mut self, handle: feedback::WpColorManagementSurfaceFeedbackV1) -> bool {
+        if self.feedback.len() >= MAX_FEEDBACK_PER_CLIENT {
+            self.feedback.retain(|entry| {
+                entry.is_alive() && entry.data::<WlSurface>().is_some_and(Resource::is_alive)
+            });
+        }
+        if self.feedback.len() >= MAX_TOTAL_FEEDBACK
+            || client_count(&self.feedback, &handle) >= MAX_FEEDBACK_PER_CLIENT
+        {
+            return false;
+        }
+        self.feedback.push(handle);
+        true
+    }
+
     fn next_id(&mut self) -> u32 {
         // Zero means unassigned; a wrapped serial only repeats after 2^32 images.
         self.serial = self.serial.wrapping_add(1).max(1);

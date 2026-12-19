@@ -74,16 +74,18 @@ pub enum Phase {
 pub struct Session {
     pub ticket: u64,
     pub app_id: String,
+    pub frontend: String,
     pub phase: Phase,
     pub request: Option<SourceRequest>,
     pub pending: Option<PendingStart>,
 }
 
 impl Session {
-    pub fn new(ticket: u64, app_id: String) -> Self {
+    pub fn new(ticket: u64, app_id: String, frontend: String) -> Self {
         Self {
             ticket,
             app_id,
+            frontend,
             phase: Phase::Created,
             request: None,
             pending: None,
