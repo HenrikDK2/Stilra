@@ -105,7 +105,8 @@ impl State {
 
 fn logical_bounds(physical: (i32, i32), scale: Scale) -> (i32, i32) {
     let units = i64::from(scale.units());
-    let to_logical = |px: i32| ((i64::from(px.max(0)) * 120) / units).max(1) as i32;
+    let to_logical =
+        |px: i32| ((i64::from(px.max(0)) * 120) / units).clamp(1, i64::from(i32::MAX)) as i32;
     (to_logical(physical.0), to_logical(physical.1))
 }
 

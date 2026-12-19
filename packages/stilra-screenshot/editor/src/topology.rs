@@ -24,12 +24,21 @@ impl Border {
             return still;
         }
 
-        let size = Size::new(
-            still.size.width + 2 * self.width,
-            still.size.height + 2 * self.width,
-        );
+        let Some(pad) = self.width.checked_mul(2) else {
+            return still;
+        };
+        let (Some(width), Some(height)) = (
+            still.size.width.checked_add(pad),
+            still.size.height.checked_add(pad),
+        ) else {
+            return still;
+        };
+        let Some(area) = (width as usize).checked_mul(height as usize) else {
+            return still;
+        };
+        let size = Size::new(width, height);
         let color = 0xff00_0000 | self.color >> 8;
-        let mut pixels = vec![color; size.area()];
+        let mut pixels = vec![color; area];
 
         for (row, source) in still
             .pixels
@@ -101,4 +110,23 @@ impl Topology {
 
 fn coordinate(args: &mut impl Iterator<Item = String>) -> Result<i32> {
     Ok(args.next().ok_or("missing coordinate")?.parse()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn border_surround_handles_overflowing_width_without_panicking() {
+        let still = Still {
+            size: Size::new(2, 2),
+            pixels: vec![0xffff_0000; 4],
+        };
+        let border = Border {
+            width: u32::MAX,
+            color: 0xffff_ffff,
+        };
+        let out = border.surround(still.clone());
+        assert_eq!(out.size, still.size);
+    }
 }

@@ -118,7 +118,11 @@ impl Editor {
                         .is_some_and(|selection| selection.output == output.id())
                 });
 
-                if display.revision != self.revision || caret.is_some() || display.animated {
+                if display.revision != self.revision
+                    || display.dirty
+                    || caret.is_some()
+                    || display.animated
+                {
                     let size = view.size();
                     let scale = view.scale();
                     let animated = self.animate_pointer
@@ -133,6 +137,7 @@ impl Editor {
                                 output.name(),
                                 display.bounds,
                                 &mut display.pixels,
+                                &mut display.scratch,
                                 size,
                                 scale,
                                 &mut self.shapes,
@@ -140,7 +145,11 @@ impl Editor {
                                 &self.look,
                             );
                             let damage = caret
-                                .filter(|_| display.revision == self.revision && !display.animated)
+                                .filter(|_| {
+                                    display.revision == self.revision
+                                        && !display.dirty
+                                        && !display.animated
+                                })
                                 .map_or_else(
                                     || paint::damage(&display.previous, &display.pixels, size),
                                     |rect| stilra_app::buffer_damage(rect, scale),
@@ -154,6 +163,7 @@ impl Editor {
 
                     if presented {
                         display.revision = self.revision;
+                        display.dirty = false;
                         display.animated = animated;
 
                         if caret.is_some() {

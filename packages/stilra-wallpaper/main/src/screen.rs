@@ -123,35 +123,52 @@ impl Screen {
             view.free_memory();
             let shown = self.playlist.as_ref().and_then(|list| list.last.clone());
             let size = (width, size.height as usize);
-            publish(
-                &self.output,
-                shown,
-                size,
-                self.next.clone().unwrap_or_default(),
-            );
-            self.finish_transition(now, effect, duration, interval);
+            let unused = self.finish_transition(now, effect, duration, interval);
+            let socket = stilra_image::published::socket();
+            let should_send = stilra_image::published::valid_name(&self.output) && socket.exists();
+
+            if shown.is_some() || should_send {
+                let pixels = unused.unwrap_or_else(|| {
+                    if should_send {
+                        self.current.clone().unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    }
+                });
+                publish(&self.output, shown, size, pixels);
+            }
         }
 
         Ok(())
     }
 
     /// The new image is fully shown: promote it and schedule the next change.
-    fn finish_transition(&mut self, now: u64, effect: Effect, duration: u64, interval: u64) {
+    /// Returns the finished pixels when not retained in `self.current`, avoiding a clone.
+    fn finish_transition(
+        &mut self,
+        now: u64,
+        effect: Effect,
+        duration: u64,
+        interval: u64,
+    ) -> Option<Vec<u32>> {
         self.presented = self.next_preview.take().and_then(Preview::present);
         self.shown = self.playlist.as_ref().and_then(|list| list.last.clone());
-        let next = self.next.take().unwrap();
+        let next = self.next.take().unwrap_or_default();
         self.deadline = now.saturating_add(interval);
 
         let rotates = self.playlist.as_ref().is_some_and(Playlist::multiple);
 
         if effect == Effect::None || duration == 0 || interval == 0 || !rotates {
             self.current = Some(Vec::new());
+            Some(next)
         } else if interval > crate::MIN_PREFETCH_LEAD_NS {
             // No copy stays: the next job decodes the shown file again.
             self.reload = true;
             self.current = Some(Vec::new());
+            Some(next)
         } else {
             self.current = Some(next);
+            None
         }
     }
 }

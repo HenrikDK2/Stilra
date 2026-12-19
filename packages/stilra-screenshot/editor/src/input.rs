@@ -60,7 +60,8 @@ impl Editor {
     }
 
     fn motion(&mut self, id: u32, point: Point) {
-        if self.pointer.replace((id, point)) == Some((id, point)) {
+        let previous = self.pointer.replace((id, point));
+        if previous == Some((id, point)) {
             return;
         }
 
@@ -88,7 +89,12 @@ impl Editor {
             }
         }
 
-        self.change();
+        if let Some((old_id, _)) = previous
+            && old_id != id
+        {
+            self.change_output(old_id);
+        }
+        self.change_output(id);
     }
 
     fn press(&mut self, id: u32, point: Point) {

@@ -38,21 +38,36 @@ pub(super) fn pixel_rect(rect: Rect, area: Rect, still: &Still) -> Rect {
 
 pub(super) fn pixel_point(point: Point, area: Rect, still: &Still) -> Point {
     (
-        project(point.0 - area.x, area.width, still.size.width).min(still.size.width as i32 - 1),
-        project(point.1 - area.y, area.height, still.size.height).min(still.size.height as i32 - 1),
+        project(point.0 - area.x, area.width, still.size.width)
+            .min((still.size.width as i32).saturating_sub(1).max(0)),
+        project(point.1 - area.y, area.height, still.size.height)
+            .min((still.size.height as i32).saturating_sub(1).max(0)),
     )
 }
 
 pub(super) fn logical_rect(rect: Rect, area: Rect, still: &Still) -> Rect {
-    let x = |p| area.x + project(p, still.size.width as i32, area.width as u32);
-    let y = |p| area.y + project(p, still.size.height as i32, area.height as u32);
+    let x = |p| area.x + project(p, still.size.width as i32, area.width.max(0) as u32);
+    let y = |p| area.y + project(p, still.size.height as i32, area.height.max(0) as u32);
 
     Rect::from_edges(x(rect.x), y(rect.y), x(rect.right()), y(rect.bottom()))
 }
 
 fn project(value: i32, extent: i32, pixels: u32) -> i32 {
-    let value = i64::from(value.clamp(0, extent));
-    let extent = i64::from(extent.max(1));
+    let max_extent = extent.max(0);
+    let value = i64::from(value.clamp(0, max_extent));
+    let extent = i64::from(max_extent.max(1));
 
     ((value * i64::from(pixels) + extent / 2) / extent) as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::project;
+
+    #[test]
+    fn project_handles_zero_and_negative_extent_without_panicking() {
+        assert_eq!(project(10, 0, 1920), 0);
+        assert_eq!(project(10, -5, 1920), 0);
+        assert_eq!(project(50, 100, 200), 100);
+    }
 }

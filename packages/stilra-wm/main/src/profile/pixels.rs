@@ -79,7 +79,6 @@ pub(crate) fn scaling(
         } else {
             size
         };
-        let pair = |(w, h): (i32, i32)| (w as u64) << 16 | h as u64;
         let (x, y, w, h) = placement.crop;
         let flags = route
             | u64::from(placement.transform.0) << 4
@@ -92,9 +91,29 @@ pub(crate) fn scaling(
             .sum::<u64>();
         [
             surface.id.into(),
-            pair(size) << 32 | pair(placement.physical),
-            pair((x, y)) << 32 | pair((w, h)),
+            pack_pair(size) << 32 | pack_pair(placement.physical),
+            pack_pair((x, y)) << 32 | pack_pair((w, h)),
             flags << 48 | damage.min((1 << 48) - 1),
         ]
     })
+}
+
+fn pack_pair((w, h): (i32, i32)) -> u64 {
+    (u64::from(w.clamp(0, i32::from(u16::MAX)) as u16) << 16)
+        | u64::from(h.clamp(0, i32::from(u16::MAX)) as u16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pack_pair;
+
+    #[test]
+    fn pack_pair_clamps_negative_values_without_corrupting_upper_bits() {
+        assert_eq!(pack_pair((1920, -1)), 1920u64 << 16);
+        assert_eq!(pack_pair((-5, 1080)), 1080);
+        assert_eq!(
+            pack_pair((100, 200)) << 32 | pack_pair((-1, -2)),
+            (100u64 << 48) | (200u64 << 32)
+        );
+    }
 }

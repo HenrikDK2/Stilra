@@ -95,6 +95,10 @@ pub(super) fn name_wakeups() {
 
 /// Publish live client pids so the resource sampler can cover them. Rate limited.
 pub(super) fn publish_clients(state: &State) {
+    if !profile::enabled() {
+        return;
+    }
+
     thread_local! {
         static LAST: std::cell::Cell<(u64, usize)> = const { std::cell::Cell::new((0, 0)) };
     }
@@ -103,9 +107,7 @@ pub(super) fn publish_clients(state: &State) {
     let (stamp, count) = LAST.get();
 
     // An idle compositor runs no loop iterations, so republish when surfaces come or go.
-    if !profile::enabled()
-        || (now.saturating_sub(stamp) < 1_000_000_000 && count == state.surfaces.len())
-    {
+    if now.saturating_sub(stamp) < 1_000_000_000 && count == state.surfaces.len() {
         return;
     }
 
