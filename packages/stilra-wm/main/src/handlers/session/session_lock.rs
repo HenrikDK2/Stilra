@@ -333,18 +333,28 @@ impl State {
 
     /// Lock state changed: redraw everything, move focus and pointer.
     fn session_changed(&mut self) {
+        self.cancel_input_drag();
+        self.seat.pointer_focus.grab.cancel();
         self.cancel_touches();
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
         self.serial = self.serial.wrapping_add(1);
         self.seat.handlers.tablets.clear_focus(self.serial, time);
         self.dirty.add(self.bounds());
+        let focused_before = self.focused.clone();
         self.arrange();
+        if self.focused == focused_before {
+            self.clipboard_focus();
+            self.primary_focus();
+        }
         self.pointer_leave();
         let (x, y) = self.hover.position;
         self.repoint(0, x, y);
+        self.idle_session_lock_changed();
     }
 }
 
+#[cfg(feature = "unit-tests")]
+mod isolation_tests;
 #[cfg(feature = "unit-tests")]
 mod key_privacy;
 

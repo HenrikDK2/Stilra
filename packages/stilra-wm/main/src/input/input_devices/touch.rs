@@ -110,6 +110,7 @@ impl State {
     }
 
     pub(crate) fn cancel_touches(&mut self) {
+        self.cancel_touch_drag();
         touch::cancel_all(&mut self.seat.touches);
     }
 

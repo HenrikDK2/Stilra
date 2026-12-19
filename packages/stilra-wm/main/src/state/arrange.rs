@@ -105,7 +105,15 @@ impl State {
                 continue;
             }
 
-            if s.drag_icon || s.sub.is_some() || s.popup.is_some() || s.ime_popup.is_some() {
+            if s.drag_icon {
+                if locked && let Some(old) = s.rect.take() {
+                    self.dirty.add(old);
+                }
+
+                continue;
+            }
+
+            if s.sub.is_some() || s.popup.is_some() || s.ime_popup.is_some() {
                 continue;
             }
 

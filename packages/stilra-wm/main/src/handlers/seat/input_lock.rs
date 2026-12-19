@@ -84,8 +84,19 @@ impl State {
         !self.greeter && !self.session_lock.locked()
     }
 
+    /// Whether a mapped overlay-layer surface currently holds exclusive keyboard focus
+    /// (such as a Polkit authentication prompt).
+    pub(crate) fn exclusive_overlay(&self) -> bool {
+        self.surfaces.iter().any(|s| {
+            s.mapped && s.layer.is_some() && s.layer_layout.stack == 2 && s.exclusive_keyboard()
+        })
+    }
+
     pub(crate) fn shortcuts_inhibited(&self) -> bool {
-        self.greeter || self.session_lock.locked() || self.input_lock.inhibited()
+        self.greeter
+            || self.session_lock.locked()
+            || self.exclusive_overlay()
+            || self.input_lock.inhibited()
     }
 
     /// The surface whose pointer constraints and relative pointers may act: the one under the

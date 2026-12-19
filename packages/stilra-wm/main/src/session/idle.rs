@@ -77,6 +77,8 @@ pub(crate) struct Idle {
     scale: u32,
     /// Monotonic time of the last input seen by the loop.
     last_input_ns: u64,
+    /// Earliest monotonic time a zero-timeout watch may re-idle after input.
+    reidle_after_ns: u64,
     /// Input arrived since the loop last read the clock.
     pub(crate) input_seen: bool,
     /// Monotonic time the session last stopped being inhibited; idle counts from here.
@@ -115,6 +117,7 @@ impl Idle {
             timer: Timer::new()?,
             scale: 1,
             last_input_ns: stilra_sys::time::monotonic_ns(),
+            reidle_after_ns: 0,
             input_seen: false,
             released_ns: 0,
             was_inhibited: false,
@@ -177,9 +180,9 @@ impl Idle {
     }
 
     /// Whether any stage, notification or client power request left the awake state.
-    fn away(&self) -> bool {
+    fn away(&self, include_watches: bool) -> bool {
         self.fired.contains(&true)
             || !self.outputs_off.is_empty()
-            || self.watches.iter().any(|w| w.idled)
+            || (include_watches && self.watches.iter().any(|w| w.idled))
     }
 }

@@ -121,6 +121,10 @@ impl State {
     }
 
     pub fn start_interactive(&mut self, id: u32, button: u32, resize: bool, consumed: bool) {
+        if self.session_lock.locked() {
+            return;
+        }
+
         let Some(old) = self.model.rect(id) else {
             return;
         };
@@ -270,6 +274,10 @@ impl State {
 
     pub fn drag_motion(&mut self, x: i32, y: i32) -> bool {
         let Some(grab) = self.drag else { return false };
+        if self.session_lock.locked() {
+            self.cancel_window_drag(grab.id);
+            return false;
+        }
         let Some(surface) = self
             .surfaces
             .iter_mut()

@@ -71,7 +71,11 @@ requests!(
                 }
 
                 if s.is_focused_client(&device.id()) {
-                    s.clipboard.primary.offer(&device);
+                    if s.session_lock.locked() {
+                        device.selection(None);
+                    } else {
+                        s.clipboard.primary.offer(&device);
+                    }
                 }
 
                 s.clipboard.primary.devices.push(device);
@@ -101,6 +105,7 @@ requests!(
     (),
     |s, dev, req, _ud, _init| {
         if let device::Request::SetSelection { source, .. } = req
+            && !s.session_lock.locked()
             && s.is_focused_client(&dev.id())
         {
             s.replace_primary(source, None);
@@ -113,6 +118,7 @@ requests!(
     Snapshot,
     |s, obj, req, snapshot, _init| {
         if let offer::Request::Receive { mime_type, fd } = req
+            && !s.session_lock.locked()
             && s.clipboard.primary.generation == snapshot.generation
             && s.is_focused_client(&obj.id())
             && let Some(owner) = &snapshot.owner
@@ -227,9 +233,16 @@ impl State {
     pub fn primary_focus(&mut self) {
         let generation = self.clipboard.primary.generation;
         self.clipboard.primary.generation = generation.wrapping_add(1);
+        let locked = self.session_lock.locked();
 
         for device in &self.clipboard.primary.devices {
-            if device.is_alive() && self.is_focused_client(&device.id()) {
+            if !device.is_alive() {
+                continue;
+            }
+
+            if locked {
+                device.selection(None);
+            } else if self.is_focused_client(&device.id()) {
                 self.clipboard.primary.offer(device);
             }
         }

@@ -6,8 +6,13 @@ Tests: `session_lock::presented_tests`, `session_lock::powered_off_tests`, `kms:
 
 ## Locking
 
-- A lock request hides normal content immediately. Outputs without a mapped
-  lock surface show the background color.
+- A lock request hides normal content immediately, including drag icons and
+  active window or drag-and-drop grabs. Outputs without a mapped lock surface
+  show the background color.
+- While locked, Wayland clipboard and primary selection offers, `SetSelection`,
+  and `Receive` are suppressed (`selection(None)` is offered; selections are
+  re-offered on unlock), and client `ext_idle_notification_v1` transitions are
+  suppressed until unlock.
 - `locked` follows the presentation of the first frame composed after locking:
   a KMS page flip, or a completed headless frame. Commits, vblank-only events
   and flips of older frames do not count. Adding or removing an output during

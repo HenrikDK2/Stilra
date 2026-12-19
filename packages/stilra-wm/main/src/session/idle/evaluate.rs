@@ -55,15 +55,37 @@ impl State {
         self.idle.input_seen = true;
     }
 
+    /// Suppress client idle watch transitions while locked or in the greeter so
+    /// background clients cannot observe password keystroke timing.
+    fn idle_watches_suppressed(&self) -> bool {
+        self.session_lock.locked() || self.greeter
+    }
+
+    /// Session lock state changed: disarm watch deadlines on lock, and wake/re-arm on unlock.
+    pub(crate) fn idle_session_lock_changed(&mut self) {
+        let now = stilra_sys::time::monotonic_ns();
+
+        if !self.idle_watches_suppressed() {
+            self.idle.last_input_ns = now;
+            self.idle.reidle_after_ns = now.saturating_add(super::NANOS_PER_MILLISECOND);
+            if self.idle.away(true) {
+                self.idle_wake(true);
+            }
+        }
+
+        self.idle_evaluate(now);
+    }
+
     /// Once per main-loop pass: reads the clock when input arrived and watches inhibitors.
     pub(crate) fn idle_after_dispatch(&mut self) {
         if self.idle.input_seen {
             self.idle.input_seen = false;
             let now = stilra_sys::time::monotonic_ns();
             self.idle.last_input_ns = now;
+            self.idle.reidle_after_ns = now.saturating_add(super::NANOS_PER_MILLISECOND);
 
             // Awake with a timer armed: the timer finds the new input time when it fires.
-            if self.idle.away() {
+            if self.idle.away(!self.idle_watches_suppressed()) {
                 self.idle_wake(true);
                 self.idle_evaluate(now);
             }
@@ -141,14 +163,16 @@ impl State {
             inhibitor.waiting_for_wake = false;
         }
 
-        for watch in &mut self.idle.watches {
-            if watch.idled && (input || watch.respects_inhibitors) {
-                watch.object.resumed();
-                watch.idled = false;
-                resumed = true;
-                self.trace.push(Event::Text(
-                    format!("idle notify {} resumed", watch.timeout_ms).into(),
-                ));
+        if !self.idle_watches_suppressed() {
+            for watch in &mut self.idle.watches {
+                if watch.idled && (input || watch.respects_inhibitors) {
+                    watch.object.resumed();
+                    watch.idled = false;
+                    resumed = true;
+                    self.trace.push(Event::Text(
+                        format!("idle notify {} resumed", watch.timeout_ms).into(),
+                    ));
+                }
             }
         }
 
@@ -178,26 +202,31 @@ impl State {
 
         self.run_due_stages(now, held, inhibited, &mut next);
 
-        for watch in &mut self.idle.watches {
-            if watch.idled || watch.respects_inhibitors && inhibited {
-                continue;
-            }
+        if !self.idle_watches_suppressed() {
+            for watch in &mut self.idle.watches {
+                if watch.idled || watch.respects_inhibitors && inhibited {
+                    continue;
+                }
 
-            let base = if watch.respects_inhibitors {
-                held
-            } else {
-                self.idle.last_input_ns
-            };
-            let due = base.max(watch.created_ns).saturating_add(watch.timeout_ns);
+                let base = if watch.respects_inhibitors {
+                    held
+                } else {
+                    self.idle.last_input_ns
+                };
+                let mut due = base.max(watch.created_ns).saturating_add(watch.timeout_ns);
+                if watch.timeout_ns == 0 {
+                    due = due.max(self.idle.reidle_after_ns);
+                }
 
-            if now >= due {
-                watch.idled = true;
-                watch.object.idled();
-                self.trace.push(Event::Text(
-                    format!("idle notify {} idled", watch.timeout_ms).into(),
-                ));
-            } else {
-                earliest(&mut next, due);
+                if now >= due {
+                    watch.idled = true;
+                    watch.object.idled();
+                    self.trace.push(Event::Text(
+                        format!("idle notify {} idled", watch.timeout_ms).into(),
+                    ));
+                } else {
+                    earliest(&mut next, due);
+                }
             }
         }
 

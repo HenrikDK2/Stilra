@@ -31,6 +31,23 @@ impl crate::State {
             return;
         }
 
+        let slot = (key as usize) / 64;
+        let bit = 1u64 << (key % 64);
+
+        if down {
+            if self.shortcuts_inhibited() {
+                return;
+            }
+        } else if let Some(word) = self.x.passed_keys.get_mut(slot) {
+            if *word & bit == 0 {
+                return;
+            }
+            *word &= !bit;
+        } else {
+            return;
+        }
+
+        let mut sent = false;
         for k in &self.seat.keyboards {
             let keyboard = &k.object;
 
@@ -53,7 +70,15 @@ impl crate::State {
                         KeyState::Released
                     },
                 );
+                sent = true;
             }
+        }
+
+        if down
+            && sent
+            && let Some(word) = self.x.passed_keys.get_mut(slot)
+        {
+            *word |= bit;
         }
     }
 }

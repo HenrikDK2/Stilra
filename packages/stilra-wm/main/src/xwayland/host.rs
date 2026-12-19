@@ -201,6 +201,8 @@ impl XwmHost for State {
             State::set_x_text(self, None);
         }
 
+        self.x.passed_keys.fill(0);
+        self.x.buttons = 0;
         self.clipboard.writes.clear();
         let mut changed = false;
 
