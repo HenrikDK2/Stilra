@@ -11,6 +11,8 @@ use stilra_sys::{
 #[cfg(test)]
 mod tests;
 
+const ESRCH: i32 = 3;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Suspend,
@@ -76,7 +78,6 @@ fn apply_with_hook(
     }
 
     // Acquire the pidfd before checking identity. Never signal a numeric PID.
-    const ESRCH: i32 = 3;
     let process = PeerProcess::from_pid(key.pid).map_err(|error| {
         if error.raw_os_error() == Some(ESRCH) {
             io::Error::new(io::ErrorKind::NotFound, "Process has exited")
