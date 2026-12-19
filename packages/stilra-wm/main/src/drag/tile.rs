@@ -1,4 +1,5 @@
-use super::{Drag, Event, State};
+use super::{Drag, State};
+use crate::trace::Event;
 use wm_core::{focus::TileDrop, keymap::SHIFT, layout::Rect};
 
 #[derive(Clone, Copy)]
