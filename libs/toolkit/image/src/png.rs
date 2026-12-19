@@ -69,6 +69,11 @@ fn channels(color: ColorType) -> usize {
     }
 }
 
+/// Decoded raw scanline bytes always allowed, whatever the compressed length.
+const FREE_DECODED_BYTES: usize = 1 << 20;
+/// Largest theoretical deflate expansion ratio (1032:1).
+const MAX_DEFLATE_EXPANSION: usize = 1032;
+
 /// Decodes a complete PNG file.
 pub fn decode(file: &[u8]) -> Result<Image, Error> {
     let mut decoder = Decoder::new_with_limits(
@@ -79,12 +84,31 @@ pub fn decode(file: &[u8]) -> Result<Image, Error> {
     );
     decoder.set_transformations(Transformations::EXPAND);
     let mut reader = decoder.read_info().map_err(|_| INVALID)?;
-    let (width, height) = {
+    let (width, height, interlaced, raw_bits_per_pixel) = {
         let info = reader.info();
-        (info.width as usize, info.height as usize)
+        (
+            info.width as usize,
+            info.height as usize,
+            info.interlaced,
+            usize::from(info.bit_depth as u8) * channels(info.color_type),
+        )
     };
 
-    dimensions(width, height)?;
+    let pixel_count = dimensions(width, height)?;
+    let raw_row_bytes = width
+        .checked_mul(raw_bits_per_pixel)
+        .and_then(|bits| bits.checked_add(7))
+        .map(|bits| bits / 8)
+        .and_then(|bytes| bytes.checked_add(1))
+        .ok_or("unsupported image dimensions")?;
+    let raw_bytes = height
+        .checked_mul(raw_row_bytes)
+        .ok_or("unsupported image dimensions")?;
+
+    if raw_bytes > FREE_DECODED_BYTES && raw_bytes / MAX_DEFLATE_EXPANSION > file.len() {
+        return Err("PNG image larger than its data allows");
+    }
+
     let (color, depth) = reader.output_color_type();
     let wide = depth == BitDepth::Sixteen;
 
@@ -92,19 +116,14 @@ pub fn decode(file: &[u8]) -> Result<Image, Error> {
         return Err("invalid PNG sample format");
     }
 
-    let mut pixels = vec![0; width * height];
-
-    let passes: &[[usize; 4]] = if reader.info().interlaced {
-        &ADAM7
-    } else {
-        &[[0, 0, 1, 1]]
-    };
+    let passes: &[[usize; 4]] = if interlaced { &ADAM7 } else { &[[0, 0, 1, 1]] };
     let mut passes = passes
         .iter()
         .filter(|g| g[0] < width && g[1] < height)
         .map(|&[x, y, dx, dy]| (x, dx, (y..height).step_by(dy)));
     let mut current = passes.next();
     let samples = channels(color) * if wide { 2 } else { 1 };
+    let mut pixels = Vec::new();
 
     while let Some(row) = reader.next_row().map_err(|_| INVALID)? {
         let (first, step, rows) = current.as_mut().ok_or(INVALID)?;
@@ -114,6 +133,17 @@ pub fn decode(file: &[u8]) -> Result<Image, Error> {
 
         if data.len() < columns * samples {
             return Err(INVALID);
+        }
+
+        if interlaced {
+            if pixels.is_empty() {
+                pixels.resize(pixel_count, 0);
+            }
+        } else {
+            let needed = (y + 1) * width;
+            if pixels.len() < needed {
+                pixels.resize(needed, 0);
+            }
         }
 
         let output = &mut pixels[y * width..][..width];
@@ -130,6 +160,10 @@ pub fn decode(file: &[u8]) -> Result<Image, Error> {
         if rows.len() == 0 {
             current = passes.next();
         }
+    }
+
+    if pixels.len() != pixel_count {
+        return Err(INVALID);
     }
 
     Ok(Image {

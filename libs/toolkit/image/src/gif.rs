@@ -73,6 +73,11 @@ fn first_frame(bytes: &mut &[u8]) -> Result<Option<u8>, Error> {
     }
 }
 
+/// Decoded pixels always allowed, whatever the compressed length.
+const FREE_PIXELS: usize = 1 << 20;
+/// Largest 12-bit LZW expansion ratio.
+const MAX_LZW_EXPANSION: usize = 2731;
+
 pub(super) fn decode(mut bytes: &[u8]) -> Result<Image, Error> {
     let (width, height) = size(bytes)?;
     let count = dimensions(width, height)?;
@@ -93,35 +98,66 @@ pub(super) fn decode(mut bytes: &[u8]) -> Result<Image, Error> {
     let local = palette(&mut bytes, flags)?;
     let table = if local.is_empty() { global } else { local };
     let min_width = take(&mut bytes, 1)?[0];
+    let frame_pixels = columns
+        .checked_mul(rows)
+        .ok_or("unsupported image dimensions")?;
+
+    if (count > FREE_PIXELS && count / MAX_LZW_EXPANSION > bytes.len())
+        || (frame_pixels > FREE_PIXELS && frame_pixels / MAX_LZW_EXPANSION > bytes.len())
+    {
+        return Err("GIF image larger than its data allows");
+    }
+
     let mut lzw = Lzw::new(bytes, min_width)?;
 
-    let background = if transparent.is_some() {
-        0
-    } else {
-        color(global, header[11]).unwrap_or(0)
-    };
-    let mut pixels = vec![background; count];
-
-    let passes: &[(usize, usize)] = if flags & 0x40 != 0 {
-        &[(0, 8), (4, 8), (2, 4), (1, 2)]
-    } else {
-        &[(0, 1)]
+    let resolve = |index: u8| -> Result<u32, Error> {
+        if transparent == Some(index) {
+            Ok(0)
+        } else {
+            color(table, index).ok_or("invalid GIF palette index")
+        }
     };
 
-    for &(start, step) in passes {
-        for row in (start..rows).step_by(step) {
-            let offset = (top + row) * width + left;
+    let interlaced = flags & 0x40 != 0;
+    let pixels = if !interlaced && left == 0 && top == 0 && columns == width && rows == height {
+        let mut pixels = Vec::new();
+        for _ in 0..count {
+            let index = lzw.next()?.ok_or("short GIF frame")?;
+            pixels.push(resolve(index)?);
+        }
+        pixels
+    } else {
+        let first = resolve(lzw.next()?.ok_or("short GIF frame")?)?;
+        let background = if transparent.is_some() {
+            0
+        } else {
+            color(global, header[11]).unwrap_or(0)
+        };
+        let mut pixels = vec![background; count];
+        let passes: &[(usize, usize)] = if interlaced {
+            &[(0, 8), (4, 8), (2, 4), (1, 2)]
+        } else {
+            &[(0, 1)]
+        };
+        let mut first = Some(first);
 
-            for pixel in &mut pixels[offset..offset + columns] {
-                let index = lzw.next()?.ok_or("short GIF frame")?;
-                *pixel = if transparent == Some(index) {
-                    0
-                } else {
-                    color(table, index).ok_or("invalid GIF palette index")?
-                };
+        for &(start, step) in passes {
+            for row in (start..rows).step_by(step) {
+                let offset = (top + row) * width + left;
+
+                for pixel in &mut pixels[offset..offset + columns] {
+                    *pixel = if let Some(first_pixel) = first.take() {
+                        first_pixel
+                    } else {
+                        let index = lzw.next()?.ok_or("short GIF frame")?;
+                        resolve(index)?
+                    };
+                }
             }
         }
-    }
+
+        pixels
+    };
 
     if lzw.next()?.is_some() {
         return Err("long GIF frame");

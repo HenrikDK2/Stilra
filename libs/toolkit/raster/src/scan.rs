@@ -104,7 +104,7 @@ impl Scan {
         out.fill(0);
         self.strips.clear();
 
-        if self.allowance == Some(0) {
+        if width == 0 || height == 0 || self.allowance == Some(0) {
             return;
         }
 

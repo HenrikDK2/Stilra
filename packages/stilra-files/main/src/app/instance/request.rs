@@ -101,11 +101,10 @@ impl WindowRequests {
     }
 
     pub fn open(&self, path: PathBuf) {
-        self.shared
-            .0
-            .openings
-            .borrow_mut()
-            .push_back(WindowRequest::folder(path));
+        let mut openings = self.shared.0.openings.borrow_mut();
+        if openings.len() < super::bus::MAX_PENDING_REQUESTS {
+            openings.push_back(WindowRequest::folder(path));
+        }
     }
 
     pub fn restore_in_child(&self, command: &mut Command) {
