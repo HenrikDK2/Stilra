@@ -11,6 +11,8 @@ const PROBE_WHITE: u16 = 203;
 /// Measured primaries of the configured profile for the PQ output. A too
 /// narrow profile logs why and leaves the output uncorrected.
 pub(super) fn load_profile(tuning: &ColorTuning) -> Option<IccProfile> {
+    #[cfg(feature = "unit-tests")]
+    PROFILE_LOADS.set(PROFILE_LOADS.get() + 1);
     let profile = read_profile(tuning)?;
     let display = Some(profile.primaries());
 
@@ -26,3 +28,10 @@ pub(super) fn load_profile(tuning: &ColorTuning) -> Option<IccProfile> {
 
     None
 }
+
+#[cfg(feature = "unit-tests")]
+thread_local! { static PROFILE_LOADS: std::cell::Cell<usize> = const {std::cell::Cell::new(0)}; }
+
+#[cfg(feature = "unit-tests")]
+#[path = "output_icc_tests.rs"]
+mod tests;

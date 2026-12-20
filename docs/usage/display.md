@@ -28,6 +28,7 @@ Auto HDR ignores covered content and respects switch cooldowns.
 ## Color management
 
 Outputs support brightness, night color, HDR reference white and ICC profiles. A configured night light costs nothing while it shows no tint. Damage clips go to displays that copy the framebuffer (virtio, USB); the GPU pipeline cache lives in `$XDG_CACHE_HOME/stilra/`.
+HDR reference-white steps reuse the current display calibration. Reloading the configuration reads the ICC file again, even at the same path. Changing the output rebuilds calibration for its peak luminance.
 With a driver `GAMMA_LUT`, SDR brightness and night color run on display hardware; ICC profiles use the GPU.
 Wayland apps can supply color descriptions.
 
