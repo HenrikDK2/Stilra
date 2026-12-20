@@ -10,6 +10,8 @@ Debuggers attach after the privilege drop, never greeter.
 
 Installed entries use XDG desktop IDs. For example, `vendor/editor.desktop` has ID `vendor-editor`. Earlier application directories win. Menus respect `OnlyShowIn` and `NotShowIn` for the current desktop. Search rechecks nested directories and picks up a catalog refreshed by another launcher.
 
+Application search sorts only the requested prefix on large, unordered result sets. Equal folded names and IDs retain the full ranking order.
+
 The calculator carries exact decimal operands through bounded arithmetic for remainders. Very large values and nonterminating quotients use floating point.
 
 ## Workspaces
