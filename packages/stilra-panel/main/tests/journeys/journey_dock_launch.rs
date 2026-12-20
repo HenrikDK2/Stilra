@@ -62,7 +62,7 @@ fn dock_launch() {
             env!("CARGO_BIN_EXE_stilra-panel"),
             &[],
             // The ten-second wait for a window runs in one second.
-            &[("WM_TEST_TIME_SCALE", "10")],
+            &[("WM_TEST_TIME_SCALE", "10"), ("WM_TEST_ANIMATIONS", "on")],
         );
         journey.until("the panel", |j| j.layer("panel").is_some());
         let idle = journey.until_frame("the dock tile", |f| f.rgb(30, 102) != f.rgb(3, 102));
@@ -74,6 +74,12 @@ fn dock_launch() {
         click(journey, TILE, BUTTON_LEFT);
         let pulsing = journey.until_frame("the launch pulse", |f| {
             frame::max_difference(f, &resting, FILL) > 8
+        });
+        // The launch action runs on release, but activation requires the press serial.
+        // Leave the pointer still and require another distinct pulse frame.
+        journey.until_frame("the stationary launch pulse to advance", |f| {
+            frame::max_difference(f, &resting, FILL) > 8
+                && frame::max_difference(f, &pulsing, FILL) > 5
         });
         journey.shot("pulse");
         assert!(frame::max_difference(&pulsing, &idle, FILL) > 8);

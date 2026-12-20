@@ -2,7 +2,6 @@ use crate::Theme;
 use std::time::Duration;
 use stilra_color::Rgba;
 
-const PERIOD: Duration = Duration::from_millis(800);
 const LIFT: f32 = 4.0;
 
 /// A tile's breathing fill and icon motion, sampled on frame callbacks.
@@ -22,9 +21,12 @@ pub struct PulseGlow {
 }
 
 impl PulseGlow {
+    /// Duration of a complete lift, overshoot and return to rest.
+    pub const PERIOD: Duration = Duration::from_millis(800);
+
     /// Sample the repeating pulse at the animation's elapsed time.
     pub fn sample(elapsed: Duration) -> Self {
-        let cycle = (elapsed.as_secs_f32() / PERIOD.as_secs_f32()).fract();
+        let cycle = (elapsed.as_secs_f32() / Self::PERIOD.as_secs_f32()).fract();
         let half_cycle = 1.0 - (cycle * 2.0 - 1.0).abs();
         let strength = half_cycle * half_cycle * (3.0 - 2.0 * half_cycle);
 

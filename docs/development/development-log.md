@@ -2,13 +2,13 @@
 
 ## Desktop
 
-WM recovers rejected KMS flips via modeset (three tries) and DPMS `link-status`; crash reports keep relative `file:line`.
+[Panel](../usage/panel.md) preserves launch bounces, trims closed drawers, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports distinguish redacted events.
 
-Hermetic fonts. WM rescans every 250 ms without outputs.
+WM compacts settled hidden scaled images off-loop without timers. Occlusion culling. KMS flip recovery (three modesets), DPMS `link-status`, 250 ms outputless rescans. Hermetic fonts. Relative crash `file:line`.
 
-WM R-opt: SDR night-tint gating, Vulkan pipeline cache/release, post-frame effect prebuild, `FB_DAMAGE_CLIPS`, CRTC `GAMMA_LUT`, KMS `STAGING_IDLE`, HDR/SHM retention & pinned-DSO trim ([switches](../../libs/platform/sys/src/opt/registry.rs)).
+[WM switches](../../libs/platform/sys/src/opt/registry.rs) cover SDR night-tint, Vulkan pipeline cache/release, effect prebuild, `FB_DAMAGE_CLIPS`, `GAMMA_LUT`, `STAGING_IDLE`, HDR/SHM retention and pinned-DSO trim.
 
-WM culls occluded draws. Panel skips title-only layouts. [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance): 7% background visibility; panel, dock blur kept.
+[ZeroTier](../usage/panel.md#zerotier) collapses IDs. [Frost](../usage/display.md#appearance) keeps 7% background and panel/dock blur.
 
 Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), [SMB](../usage/files.md#network-shares), [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress**, 272px minimum width.
 
@@ -18,9 +18,9 @@ Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usag
 
 Files R4 manages shares, share-only accounts via worker-side admin approval. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
 
-Login/unlock fades 300/260 ms; disclosures reverse in 100 ms.
+Presentation starts login/unlock fades (300/260 ms). Disclosure reversal 100 ms.
 
-[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases; keeps its frame.
+[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, preserving frames.
 
 [Rendering and thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). Memory trim (`CroppedSurface::free_memory`, `LayerViews::trim_released`, `Text::trim_idle`, `Shapes::clear_masks`, `EffectImages`, `shm_copy`, `tune_heap`, scroll/reclaim).
 

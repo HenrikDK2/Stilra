@@ -51,6 +51,8 @@ pub(super) struct Stat {
 pub(super) struct Rollup {
     pub(super) rss: u64,
     pub(super) pss: u64,
+    pub(super) pss_valid: bool,
+    pub(super) split_valid: bool,
     pub(super) anon: u64,
     pub(super) file: u64,
     pub(super) shmem: u64,
@@ -184,7 +186,11 @@ pub(super) fn rollup(bytes: &[u8]) -> Rollup {
         .into_iter()
         .enumerate()
         {
-            if let Some(val) = value(line, key) {
+            if let Some(bytes) = line.strip_prefix(key)
+                && let Some(digits) = bytes.strip_suffix(b" kB")
+                && let Ok(text) = std::str::from_utf8(digits)
+                && let Ok(val) = text.trim_ascii().parse::<u64>()
+            {
                 *slot = val;
                 found |= 1 << bit;
                 break;
@@ -195,6 +201,8 @@ pub(super) fn rollup(bytes: &[u8]) -> Rollup {
         }
     }
 
+    rollup.pss_valid = found & 0b10 != 0;
+    rollup.split_valid = found & 0b1_1100 == 0b1_1100;
     rollup
 }
 
@@ -207,6 +215,14 @@ mod tests {
         let status = b"Name:\ttest\nThreads:\t1\nvoluntary_ctxt_switches:\t42\nnonvoluntary_ctxt_switches:\t7\n";
         assert_eq!(switches(status), (42, 7));
         assert_eq!(switches(b"Name:\ttest\n"), (0, 0));
+    }
+
+    #[test]
+    fn rollup_requires_a_valid_pss_measurement() {
+        assert!(!rollup(b"Rss: 10 kB\n").pss_valid);
+        assert!(!rollup(b"Pss: ? kB\n").pss_valid);
+        assert!(!rollup(b"Pss: 1").pss_valid);
+        assert!(rollup(b"Pss: 0 kB\n").pss_valid);
     }
 
     #[test]

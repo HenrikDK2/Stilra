@@ -1,0 +1,55 @@
+//! Classify interpolated records without copying their free text into reports.
+use super::{CATEGORIES, COMPONENTS, MESSAGES, field};
+use std::fmt::Write as _;
+
+pub(super) fn event(head: &str, message: &str, out: &mut String) -> &'static str {
+    if field(head, "component", &COMPONENTS) == Some("wm") {
+        match field(head, "category", &CATEGORIES) {
+            Some("surface") if head.ends_with(" namespace=\"panel\"") => match message {
+                "first commit" => return "panel first commit",
+                "first map" => return "panel first map",
+                _ => (),
+            },
+            Some("shm") => {
+                if let Some(step) = import_step(message) {
+                    let _ = write!(out, " step={step}");
+                    return "shm import failed";
+                }
+            }
+            _ => (),
+        }
+    }
+    MESSAGES.get(message).copied().unwrap_or("omitted")
+}
+
+/// Match the WM's CPU fallback record. Only names from shm_route::Step survive.
+fn import_step(message: &str) -> Option<&'static str> {
+    let (step, rest) = message
+        .strip_prefix("shm import failed: step ")?
+        .split_once(" errno ")?;
+    let (errno, rest) = rest.split_once(" (")?;
+    let (dimensions, bytes) = rest
+        .strip_suffix(" bytes): copies on the CPU")?
+        .split_once(", ")?;
+    let (width, height) = dimensions.split_once('x')?;
+    errno.parse::<i32>().ok()?;
+    width.parse::<u32>().ok()?;
+    height.parse::<u32>().ok()?;
+    bytes.parse::<u64>().ok()?;
+    [
+        "none",
+        "populated",
+        "cachestat",
+        "reopen",
+        "udmabuf-create",
+        "vk-caps",
+        "image-create",
+        "fd-props",
+        "memory-type",
+        "allocate",
+        "bind",
+        "copy-route",
+    ]
+    .into_iter()
+    .find(|&name| name == step)
+}

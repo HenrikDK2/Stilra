@@ -1,0 +1,68 @@
+use super::export_rows;
+use std::time::Duration;
+
+fn export(text: &str) -> String {
+    export_rows(text, &(Duration::ZERO..Duration::MAX))
+}
+
+#[test]
+fn separate_hidden_values_processes_and_interrupted_runs() {
+    let rows = "wall=1 mono_ns=1 pid=1 level=Info msg=private A\n\
+                wall=2 mono_ns=2 pid=1 level=Info msg=private B\n\
+                wall=3 mono_ns=3 pid=2 level=Info msg=private B\n\
+                wall=4 mono_ns=4 pid=2 level=Info id=1 msg=first map\n\
+                wall=5 mono_ns=5 pid=2 level=Info id=2 msg=first map\n\
+                wall=6 mono_ns=6 pid=2 level=Info msg=private B\n\
+                wall=7 mono_ns=7 pid=2 level=Info msg=private B\n";
+    let out = export(rows);
+    assert_eq!(out.matches("msg=omitted").count(), 4);
+    assert_eq!(out.matches("msg=first map").count(), 2);
+    assert!(out.ends_with("# 1 identical rows dropped\n"));
+    assert!(!out.contains("private") && !out.contains(" id="));
+}
+
+#[test]
+fn panel_events_keep_only_closed_names() {
+    let rows = "wall=1 mono_ns=1 pid=1 level=Info component=panel category=startup config=private msg=panel configuration\n\
+                wall=2 mono_ns=2 pid=2 level=Info component=wm category=surface role=\"layer\" namespace=\"panel\" msg=first commit\n\
+                wall=3 mono_ns=3 pid=2 level=Info component=wm category=surface role=\"layer\" namespace=\"private\" msg=first map\n\
+                wall=4 mono_ns=4 pid=2 level=Info component=wm category=surface msg=first map private\n";
+    let out = export(rows);
+    assert!(out.contains("msg=panel configuration"));
+    assert!(out.contains("msg=panel first commit"));
+    assert!(out.contains("msg=first map"));
+    assert_eq!(out.matches("msg=omitted").count(), 1);
+    assert!(!out.contains("private"));
+}
+
+#[test]
+fn shm_fallback_requires_the_exact_template() {
+    let row = "wall=1 mono_ns=1 pid=1 level=Info component=wm category=shm msg=shm import failed: step udmabuf-create errno 12 (640x480, 1228800 bytes): copies on the CPU";
+    let out = export(row);
+    assert!(out.ends_with("step=udmabuf-create msg=shm import failed\n"));
+    assert!(!out.contains("640") && !out.contains("1228800"));
+    for bad in [
+        format!("{row} private"),
+        row.replace("udmabuf-create", "private"),
+        row.replace("errno 12", "errno private"),
+        row.replace("640", "private"),
+        row.replace("category=shm", "category=surface"),
+    ] {
+        assert!(export(&bad).ends_with("msg=omitted\n"));
+    }
+}
+
+#[test]
+fn changing_private_text_cannot_expand_past_the_file_budget() {
+    use std::fmt::Write as _;
+    let mut raw = String::new();
+    for index in 0..100_000 {
+        writeln!(raw, "wall=1 mono_ns=1 pid=1 msg=hidden{index}").unwrap();
+    }
+    raw.push_str("wall=2 mono_ns=1 pid=1 msg=stopping\n");
+    let out = export(&raw);
+    assert!(out.len() <= 4 << 20);
+    assert!(out.starts_with("# Older rows omitted\nwall="));
+    assert!(out.ends_with("msg=stopping\n"));
+    assert!(!out.contains("hidden") && !out.contains("identical"));
+}

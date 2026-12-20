@@ -40,6 +40,20 @@ impl Uploads<'_> {
         Ok(true)
     }
 
+    /// Prepare a BGRA render target for a direct upload of prefiltered pixels.
+    /// The caller writes the complete physical image before submission. Record
+    /// the source size for pending native commits read back before the next draw.
+    pub fn downscale_target(
+        &mut self,
+        id: u32,
+        buffer: (u32, u32),
+        physical: (u32, u32),
+    ) -> Result<()> {
+        self.shadow_target(id, physical.0, physical.1)?;
+        self.canvas.textures[&id].set_downscaled(buffer);
+        Ok(())
+    }
+
     /// Frees render target `id` (`shadow_target`), whose shadow nothing shows.
     /// Other textures of `id` stay.
     pub fn release_shadow_target(&mut self, id: u32) {

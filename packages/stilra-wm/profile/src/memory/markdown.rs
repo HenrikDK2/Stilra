@@ -134,12 +134,9 @@ fn top_sources(data: &Value, components: &[&Value], lines: &mut Vec<String>) {
 pub fn markdown(data: &Value) -> Vec<String> {
     let mut lines = memory_tree::markdown(&data["idle_budget"]);
     lines.extend(memory_components::markdown(&data["component_heaps"]));
-    lines.extend([
-        "".into(),
-        "## Memory".into(),
-        "".into(),
-        "Peak PSS and change from first to last observation.".into(),
-    ]);
+    lines.extend(["".into(), "## Memory".into(), "".into()]);
+    lines.extend(super::pss::markdown(&data["sampled_pss"]));
+    lines.push("Peak PSS and change from first to last observation.".into());
 
     if data["overall"].truthy() {
         lines.extend(

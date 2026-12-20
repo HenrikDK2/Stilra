@@ -146,7 +146,7 @@ impl State {
         self.texture_gate_with_upload(surface, gpu.takes_commits(surface))
     }
 
-    fn texture_gate_with_upload(&self, surface: &Surface, uploaded: bool) -> u32 {
+    pub(super) fn texture_gate_with_upload(&self, surface: &Surface, uploaded: bool) -> u32 {
         let shown = surface.rect.is_some() || surface.visual.is_some();
         // PERF: A hidden mapped surface whose GPU texture already holds all committed
         // pixels (`uploaded == true`) has no deferred software damage, so allow

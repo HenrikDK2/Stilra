@@ -1,8 +1,8 @@
 # Desktop basics
 
-Wayland tiling includes ten workspaces, a [panel](panel.md), apps and [shortcuts](shortcuts.md). Subsurface stacking follows placement order at parent commit.
+Wayland tiling includes ten workspaces, a [panel](panel.md), apps and [shortcuts](shortcuts.md). Parent commits apply subsurface stacking order.
 
-Login fades in 300 ms, unlock 260 ms (including the panel); `animations = off` makes them immediate.
+Panel fades start at presentation. Login takes 300 ms, unlock 260 ms. `animations = off` skips both.
 Debuggers attach after the privilege drop, never greeter.
 
 ## Application search

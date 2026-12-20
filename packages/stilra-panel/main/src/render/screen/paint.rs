@@ -8,6 +8,17 @@ use stilra_wlclient::{BufferedFrame, SurfaceDamage};
 use wayland_client::QueueHandle;
 
 impl Screen {
+    pub(super) fn resize_rail_pixels(&mut self, len: usize) {
+        let shrinking = len < self.pixels.len();
+        self.pixels.resize(len, 0);
+
+        // PERF: closing can precede the narrow configure. Reclaim drawer storage
+        // only once the rail fits, unless the drawer has already reopened.
+        if shrinking && self.logical.0 == crate::paint::RAIL_WIDTH as u32 && self.drawer.is_none() {
+            self.trim_idle_caches();
+        }
+    }
+
     fn prepare_rail(
         &mut self,
         content: &mut Content,
@@ -29,7 +40,7 @@ impl Screen {
                 super::reflow::repaint(self.logical.0 as i32, self.logical.1 as i32, self.scale);
             self.apply_live();
             self.apply_zerotier();
-            self.pixels.resize(len, 0);
+            self.resize_rail_pixels(len);
         }
     }
 
@@ -136,8 +147,8 @@ impl Screen {
             .drawer
             .map(|_| self.drawer_layout().glass)
             .unwrap_or_default();
-        let launching =
-            (!desktop.launches.is_empty()).then(|| (&desktop.launches, std::time::Instant::now()));
+        let launching = (!desktop.launches.is_empty())
+            .then(|| (&desktop.launches, stilra_sys::time::instant()));
         let next_glow = self.launch_glow(launching.map(|(launches, _)| launches));
         let mut glow_damage = self.launch_damage;
 

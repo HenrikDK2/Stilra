@@ -60,7 +60,7 @@ The NixOS greetd [login screen](greeter.md) selects the user and session.
 Standalone installs need Polkit, its helper and `pkexec` (Task Manager); NixOS supplies them.
 
 Agents restart once after unexpected failure; clean exits stay stopped. Logs
-record role, status and retry. Polkit restarts re-register. Exported reports keep only timing, level, component, category, reason code and static message.
+record role, status and retry. Polkit restarts re-register. Exported reports keep only timing, level, component, category, reason code, SHM import step and static message.
 
 ## NetworkManager secret agent
 

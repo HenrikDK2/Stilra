@@ -117,3 +117,17 @@ fn first_light_selection_establishes_a_real_baseline() {
     );
     inventory_time(&next, 100);
 }
+
+#[test]
+fn cached_zero_survives_heavy_tick_but_failed_refresh_clears_observation() {
+    let mut tracks = Vec::new();
+    let (_, track) = track_for(&mut tracks, u32::MAX, Source::Stilra);
+    let mut baseline = measure(track, 100, 1, true);
+    baseline.pss_mono_ns = 100;
+    baseline.pss = 0;
+    track.last = Some(baseline);
+    assert_eq!(measure(track, 150, 1, false).pss_mono_ns, 100);
+    assert_eq!(measure(track, 200, 2, true).pss_mono_ns, 100);
+    assert_eq!(measure(track, 600, 6, true).pss_mono_ns, 0);
+    assert_eq!(measure(track, 650, 6, false).pss_mono_ns, 0);
+}

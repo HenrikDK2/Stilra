@@ -66,7 +66,11 @@ impl State {
         let crop =
             surface.pending.is_preserved() && surface.scaling.pending != surface.scaling.current;
 
-        if surface.lazy && surface.native_scaled_image().is_some() && (crop || !crop_only) {
+        if surface.lazy
+            && (surface.native_scaled_image().is_some()
+                || surface.scaling.downscale.snapshot_buffer.is_some())
+            && (crop || !crop_only)
+        {
             self.materialize_pixels(index, crate::profile::storage::Read::Scale);
         }
     }
