@@ -5,7 +5,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use stilra_sys::event::Timer;
+use stilra_sys::event::SuspendTimer;
 use stilra_time::{Date, TimeZone};
 
 /// Text and date for a view that repaints once a minute.
@@ -63,14 +63,14 @@ impl ClockReading {
 /// # Ok(()) }
 /// ```
 pub struct MinuteClock {
-    timer: Timer,
+    timer: SuspendTimer,
     deadline: Cell<u64>,
 }
 
 impl MinuteClock {
     pub fn new() -> io::Result<Self> {
         Ok(Self {
-            timer: Timer::new()?,
+            timer: SuspendTimer::new()?,
             deadline: Cell::new(0),
         })
     }
@@ -93,7 +93,11 @@ impl MinuteClock {
             - Duration::from_nanos(u64::from(elapsed.subsec_nanos()));
         let delay = delay.as_nanos() as u64;
         let deadline = start + cap.map_or(delay, |cap| delay.min(cap));
-        self.timer.set_at(deadline)?;
+        self.timer.set(
+            deadline
+                .saturating_sub(stilra_sys::time::monotonic_ns())
+                .max(1),
+        )?;
         self.deadline.set(deadline);
 
         Ok(reading)
@@ -116,4 +120,18 @@ impl AsFd for MinuteClock {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.timer.as_fd()
     }
+}
+
+#[test]
+fn minute_deadline_runs_across_suspend() {
+    use std::os::fd::AsRawFd;
+    let clock = MinuteClock::new().unwrap();
+    clock.start(&TimeZone::utc()).unwrap();
+    let fd = clock.as_fd().as_raw_fd();
+    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{fd}")).unwrap();
+    assert!(info.lines().any(|line| {
+        line.strip_prefix("clockid:")
+            .is_some_and(|id| id.trim() == "7")
+    }));
+    assert!(clock.deadline.get() > 0);
 }

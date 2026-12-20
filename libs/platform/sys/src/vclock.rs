@@ -208,9 +208,15 @@ impl Clock {
 
     /// Remember timer `fd` armed for virtual `deadline` (0 forgets it) and publish the
     /// process's earliest deadline for the controller.
-    pub(crate) fn note(&'static self, fd: i32, deadline: u64, rearm: fn(i32, u64)) {
+    pub(crate) fn arm<T>(
+        &'static self,
+        fd: i32,
+        deadline: u64,
+        rearm: fn(i32, u64),
+        apply: impl FnOnce() -> std::io::Result<T>,
+    ) -> std::io::Result<T> {
         if self.pid != current_pid() {
-            return;
+            return apply();
         }
 
         let mut timers = self
@@ -218,6 +224,11 @@ impl Clock {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
 
+        // Take the generation before the syscall and publication. The first skip
+        // may precede the helper's first wait. Holding the timer lock prevents
+        // a stale disarm from overwriting a concurrent skip's rearm.
+        let seen = self.word(GENERATION).load(Ordering::Acquire);
+        let result = apply()?;
         if deadline == 0 {
             timers.remove(&fd);
         } else {
@@ -225,15 +236,15 @@ impl Clock {
         }
 
         self.publish(&timers);
-        drop(timers);
         #[cfg(feature = "virtual-time-control")]
         let _ = self.rearm.set(rearm);
         self.helper.call_once(|| {
             std::thread::Builder::new()
                 .name("vclock".into())
-                .spawn(move || self.follow(rearm))
+                .spawn(move || self.follow(rearm, seen))
                 .expect("spawn the virtual clock helper");
         });
+        Ok(result)
     }
 
     /// Forget timer `fd` after an expiry, unless it was re-armed for a later deadline.
@@ -274,9 +285,12 @@ impl Clock {
     }
 
     /// Helper thread: after each skip, re-arm every timer against the new offset.
-    fn follow(&self, rearm: fn(i32, u64)) {
+    fn follow(&self, rearm: fn(i32, u64), mut seen: u32) {
+        #[cfg(test)]
+        if let Some(gate) = tests::START.get() {
+            gate.wait();
+        }
         let generation = self.word(GENERATION);
-        let mut seen = generation.load(Ordering::Acquire);
 
         loop {
             // SAFETY: the futex word lives in the shared mapping for the process lifetime;
@@ -321,3 +335,6 @@ fn current_pid() -> i32 {
     // SAFETY: getpid has no preconditions.
     unsafe { getpid() }
 }
+
+#[cfg(test)]
+mod tests;
