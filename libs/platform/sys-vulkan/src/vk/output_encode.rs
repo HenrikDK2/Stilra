@@ -53,7 +53,7 @@ impl Light<'_> {
                 let light = light.set;
                 // Keep arbitrary iterators single-pass. Buffer at most the usual
                 // damage budget, replaying the prefix even on full-area fallback.
-                let mut damage = damage.into_iter();
+                let mut damage = damage.into_iter().fuse().peekable();
                 let mut clips = [Area {
                     x: 0,
                     y: 0,
@@ -73,7 +73,7 @@ impl Light<'_> {
                         clips[count] = clip;
                         count += 1;
                     }
-                    if damage.size_hint().1 == Some(0) {
+                    if damage.peek().is_none() {
                         area::bounds(extent, graphics.hdr.granularity, &clips[..count])
                     } else {
                         None
