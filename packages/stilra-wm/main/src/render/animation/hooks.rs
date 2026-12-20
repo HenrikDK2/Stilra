@@ -155,17 +155,9 @@ impl Animations {
         change: &LayoutChange,
         dirty: &mut crate::render::Damage,
     ) -> bool {
-        // A transfer must beat the outgoing mark on the first frame. A Mod
-        // press can mark every surface before the first draw, so scale the
-        // incoming step to the contrast actually shown, not the target.
-        let seed = match (marked, active) {
-            (false, _) => 0.0,
-            (true, false) => 0.55,
-            (true, true) => (0.55 * self.indicator.strength).clamp(0.10, 0.55),
-        };
         surface.marked = marked;
-        let border = self.retarget(surface, active, change, dirty, false, seed);
-        let handle = self.retarget(surface, active, change, dirty, true, seed);
+        let border = self.retarget(surface, active, change, dirty, false);
+        let handle = self.retarget(surface, active, change, dirty, true);
 
         border || handle
     }
@@ -179,7 +171,6 @@ impl Animations {
         change: &LayoutChange,
         dirty: &mut crate::render::Damage,
         handle: bool,
-        seed: f32,
     ) -> bool {
         let (to, shown) = if handle {
             (surface.handle_target(active), surface.handle_color)
@@ -208,6 +199,14 @@ impl Animations {
 
         match self.clock(self.settings.focus, change.now) {
             Some(clock) if surface.border && window(surface) => {
+                // A transfer must beat the outgoing mark on the first frame. A Mod
+                // press can mark every surface before the first draw, so scale the
+                // incoming step to the contrast actually shown, not the target.
+                let seed = match (surface.marked, active) {
+                    (false, _) => 0.0,
+                    (true, false) => 0.55,
+                    (true, true) => (0.55 * self.indicator.strength).clamp(0.10, 0.55),
+                };
                 // Keep the displayed color untouched until the first draw so a
                 // reversal before paint can still cancel without a flash.
                 let from = super::advance::mix_color(shown, to, seed);
