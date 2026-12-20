@@ -11,6 +11,10 @@ pub(super) fn event(head: &str, message: &str, out: &mut String) -> &'static str
                 _ => (),
             },
             Some(category @ ("shm" | "protocol")) => {
+                const ROLE_ERROR: &str = "surface already has a role";
+                if category == "protocol" && message == ROLE_ERROR {
+                    return ROLE_ERROR;
+                }
                 if let Some(error) = SHM_ERRORS.get(message) {
                     return error;
                 }
@@ -44,6 +48,7 @@ pub(super) fn disconnect(head: &str, out: &mut String) -> Option<()> {
             let (name, rest) = rest.strip_prefix("interface=")?.split_once(' ')?;
             let known = [
                 r#""wl_surface""#,
+                r#""wl_subcompositor""#,
                 r#""wl_shm""#,
                 r#""wl_shm_pool""#,
                 r#""xdg_toplevel_icon_v1""#,
