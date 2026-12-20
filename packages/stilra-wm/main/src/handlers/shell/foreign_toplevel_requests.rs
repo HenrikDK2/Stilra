@@ -92,10 +92,12 @@ impl Dispatch<WlrHandle, Key> for State {
 
         match req {
             SetMinimized | UnsetMinimized => {
+                state.focus_by_pointer();
                 state.set_minimized(id, matches!(req, SetMinimized));
+                state.focus_by_other();
             }
             Activate { .. } => {
-                state.activate_toplevel(id);
+                state.panel_activate(id);
             }
             Close => {
                 if let Some(xid) = surface.x.window {
@@ -125,6 +127,13 @@ impl Dispatch<WlrHandle, Key> for State {
 }
 
 impl State {
+    /// Only panel selections count as input, not ordinary activation requests.
+    pub(crate) fn panel_activate(&mut self, id: u32) {
+        self.focus_by_pointer();
+        self.activate_toplevel(id);
+        self.focus_by_other();
+    }
+
     /// Show and focus toplevel `id`, switching to its workspace.
     pub(crate) fn activate_toplevel(&mut self, id: u32) {
         if self.session_lock.locked() {

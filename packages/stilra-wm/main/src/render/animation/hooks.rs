@@ -151,12 +151,21 @@ impl Animations {
     pub(crate) fn focus(
         &mut self,
         surface: &mut Surface,
-        active: bool,
+        (active, marked): (bool, bool),
         change: &LayoutChange,
         dirty: &mut crate::render::Damage,
     ) -> bool {
-        let border = self.retarget(surface, active, change, dirty, false);
-        let handle = self.retarget(surface, active, change, dirty, true);
+        // A transfer must beat the outgoing mark on the first frame. A Mod
+        // press can mark every surface before the first draw, so scale the
+        // incoming step to the contrast actually shown, not the target.
+        let seed = match (marked, active) {
+            (false, _) => 0.0,
+            (true, false) => 0.55,
+            (true, true) => (0.55 * self.indicator.strength).clamp(0.10, 0.55),
+        };
+        surface.marked = marked;
+        let border = self.retarget(surface, active, change, dirty, false, seed);
+        let handle = self.retarget(surface, active, change, dirty, true, seed);
 
         border || handle
     }
@@ -170,6 +179,7 @@ impl Animations {
         change: &LayoutChange,
         dirty: &mut crate::render::Damage,
         handle: bool,
+        seed: f32,
     ) -> bool {
         let (to, shown) = if handle {
             (surface.handle_target(active), surface.handle_color)
@@ -182,7 +192,9 @@ impl Animations {
             .find(|f| f.id == surface.id && f.handle == handle)
             .map_or(shown, |f| f.to);
 
-        if heading == to {
+        // An existing slow hide must yield to the new mark immediately.
+        let handing_off = surface.active && !active && surface.marked && shown != to;
+        if heading == to && !handing_off {
             return false;
         }
 
@@ -196,15 +208,9 @@ impl Animations {
 
         match self.clock(self.settings.focus, change.now) {
             Some(clock) if surface.border && window(surface) => {
-                // Transfer more than half the contrast on the first draw so the
-                // new mark wins immediately. Keep the shown color untouched until
-                // then so a reversal before paint cancels without a flash.
-                let from = if surface.marked {
-                    super::advance::mix_color(shown, to, 0.55)
-                } else {
-                    // Hiding the indicator (e.g. timeout) uses the full fade.
-                    shown
-                };
+                // Keep the displayed color untouched until the first draw so a
+                // reversal before paint can still cancel without a flash.
+                let from = super::advance::mix_color(shown, to, seed);
 
                 self.fades.push(Fade {
                     id: surface.id,
@@ -217,6 +223,9 @@ impl Animations {
                 true
             }
             _ => {
+                if active && surface.handle_style == handle && window(surface) {
+                    self.indicator.strength = if surface.marked { 1.0 } else { 0.0 };
+                }
                 if handle {
                     surface.handle_color = to;
                 } else {

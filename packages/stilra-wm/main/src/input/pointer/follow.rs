@@ -54,6 +54,11 @@ impl State {
         // PERF: debounce hover-focus switches (~28 ms dwell) with lazy timer
         // re-arming so rapid mouse sweeps between windows avoid focus storms,
         // `arrange_windows()` churn, and `scene-dirty` cursor-plane refusals.
+        // Measure residence in a window, not stillness. A high-rate mouse
+        // otherwise postpones activation indefinitely, even past a due wake.
+        if self.motion_out.hover_focus.pending == Some(id) {
+            return;
+        }
         let deadline = monotonic_ns().saturating_add(FOCUS_DWELL_NS);
         let debounce = &mut self.motion_out.hover_focus;
         debounce.pending = Some(id);
@@ -152,6 +157,9 @@ impl State {
             return;
         }
 
+        if !self.session_lock.locked() {
+            self.focus_by_pointer();
+        }
         self.model.focus_monitor(index);
         let text = format!("output-focus {}", self.outputs[index].name);
         self.trace.push(crate::trace::Event::Text(text.into()));
@@ -211,6 +219,26 @@ mod tests {
         state.seat.pointer_focus.buttons_held = 0;
         state.follow_output(position);
         assert_eq!(state.model.focused_monitor(), 1);
+    }
+
+    #[stilra_unit::test]
+    fn motion_inside_a_pending_target_does_not_restart_the_dwell() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        state.seat.pointer_focus.follows_mouse = true;
+        let [a, b] = [state.surfaces[0].id, state.surfaces[1].id];
+        for id in [a, b] {
+            state.model.insert_with_geometry(id, None, None);
+        }
+        state.surfaces[1].mapped = true;
+        state.model.focus(a);
+        state.focus_hovered(Some(b));
+        // A final sample arrived in the same dispatch as the due timer.
+        state.motion_out.hover_focus.deadline_ns = 0;
+        state.focus_hovered(Some(b));
+        state.hover_focus_timer_fired();
+        assert_eq!(state.model.current(), Some(b));
+        assert!(state.motion_out.hover_focus.pending.is_none());
+        assert!(!state.motion_out.hover_focus.armed);
     }
 
     #[stilra_unit::test]

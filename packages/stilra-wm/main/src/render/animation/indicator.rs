@@ -112,6 +112,8 @@ pub(crate) struct Indicator {
     /// Deadline the timer is armed for.
     armed: Option<u64>,
     applied: bool,
+    /// Peak drawn mark strength for transfers, decaying during a hide.
+    pub(super) strength: f32,
 }
 
 impl State {

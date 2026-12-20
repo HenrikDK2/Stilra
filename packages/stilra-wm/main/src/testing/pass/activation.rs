@@ -2,18 +2,25 @@ use super::PassHarness;
 use crate::testing::Client;
 use wm_core::layout::Rect;
 
+impl PassHarness {
+    pub(crate) fn focus_pair() -> (Self, Client) {
+        let (mut harness, socket) = PassHarness::new(false);
+        let mut client = Client::connect(socket).unwrap();
+        client.dispatch().unwrap();
+        harness.dispatch_and_flush();
+        client.dispatch().unwrap();
+        client.create_window("left", 0x123456);
+        client.create_window("right", 0x654321);
+        client.dispatch().unwrap();
+        harness.dispatch_and_flush();
+        harness.map_toplevels(2);
+        (harness, client)
+    }
+}
+
 #[stilra_unit::test]
 fn activating_visible_tiles_damages_marks_but_raising_floats_repaints_content() {
-    let (mut harness, socket) = PassHarness::new(false);
-    let mut client = Client::connect(socket).unwrap();
-    client.dispatch().unwrap();
-    harness.dispatch_and_flush();
-    client.dispatch().unwrap();
-    client.create_window("left", 0x123456);
-    client.create_window("right", 0x654321);
-    client.dispatch().unwrap();
-    harness.dispatch_and_flush();
-    harness.map_toplevels(2);
+    let (harness, _client) = PassHarness::focus_pair();
     let [first, second] = [harness.surface_id(0), harness.surface_id(1)];
     let (_display, mut state) = harness.into_parts();
     state.model.focus(second);
