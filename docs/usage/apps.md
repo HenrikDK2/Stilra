@@ -5,7 +5,7 @@
 Notification cards offer available actions or replies. The panel retains eligible
 history. Do Not Disturb hides new cards and silences sounds while retaining history.
 The `notifications` block in [configuration](configuration.md#defaults) controls
-placement, sounds and timeouts.
+placement, sounds and timeouts. The service releases each sound player when playback ends.
 
 Cards glide in, neighbours slide to close gaps and leaving cards fade, all
 under 0.3 s and clickable throughout. Reduced motion is instant. Countdown bars adjust to newly arriving cards as soon as the stack settles.
