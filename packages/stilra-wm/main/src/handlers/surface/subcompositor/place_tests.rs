@@ -242,3 +242,59 @@ fn queued_commits_build_on_the_last_requested_order() {
     rig.state.ready_dma();
     assert!(rig.index(&b) < rig.index(&parent) && rig.index(&parent) < rig.index(&a));
 }
+#[stilra_unit::test]
+fn nested_subsurface_placement_does_not_reorder_its_uncle() {
+    let mut rig = PlaceRig::new();
+    let parent = rig.surface();
+    let a = rig.surface();
+    let b = rig.surface();
+    let c = rig.surface();
+    let _sub_a = rig.subsurface(&a, &parent);
+    let _sub_b = rig.subsurface(&b, &parent);
+    let sub_c = rig.subsurface(&c, &a);
+    sub_c.place_below(&a);
+    a.commit();
+    parent.commit();
+    assert!(rig.sync().is_ok());
+    rig.state.ready_dma();
+    assert!(rig.index(&parent) < rig.index(&c) && rig.index(&c) < rig.index(&a));
+    assert!(rig.index(&a) < rig.index(&b));
+}
+
+#[stilra_unit::test]
+fn moving_a_branch_keeps_its_below_parent_child_with_it() {
+    let mut rig = PlaceRig::new();
+    let p = rig.surface();
+    let a = rig.surface();
+    let b = rig.surface();
+    let c = rig.surface();
+    let sa = rig.subsurface(&a, &p);
+    let _sb = rig.subsurface(&b, &p);
+    let sc = rig.subsurface(&c, &a);
+    sc.place_below(&a);
+    a.commit();
+    p.commit();
+    assert!(rig.sync().is_ok());
+    rig.state.ready_dma();
+    sa.place_above(&b);
+    p.commit();
+    assert!(rig.sync().is_ok());
+    rig.state.ready_dma();
+    assert!(rig.index(&p) < rig.index(&b));
+    assert!(rig.index(&b) < rig.index(&c) && rig.index(&c) < rig.index(&a));
+}
+
+#[stilra_unit::test]
+fn newly_attached_sibling_stays_above_queued_placements() {
+    let mut rig = PlaceRig::new();
+    let p = rig.surface();
+    let a = rig.surface();
+    let b = rig.surface();
+    let sa = rig.subsurface(&a, &p);
+    sa.place_below(&p);
+    p.commit();
+    let _sb = rig.subsurface(&b, &p);
+    assert!(rig.sync().is_ok());
+    rig.state.ready_dma();
+    assert!(rig.index(&a) < rig.index(&p) && rig.index(&p) < rig.index(&b));
+}
