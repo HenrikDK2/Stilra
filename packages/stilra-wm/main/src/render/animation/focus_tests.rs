@@ -165,3 +165,17 @@ fn transfer_beats_a_pending_partial_or_cancelled_hide() {
         }
     }
 }
+
+#[stilra_unit::test]
+fn reveal_after_the_last_mark_disappeared_has_no_competing_contrast() {
+    with_pair(IndicatorStyle::Handle, |state, a, b| {
+        // A closed surface leaves no fade to sample the last mark down to zero.
+        state.render.anim.indicator.strength = 1.0;
+        assert!(state.render.anim.fades.is_empty());
+        state.pointer_focus(b);
+        assert!(state.arrange_focus_only(Some(a), b));
+        let start = state.render.anim.fades[0].clock.start;
+        state.animate(start + FIRST_STEP_NS);
+        assert!((1..80).contains(&level(state, b)));
+    });
+}
