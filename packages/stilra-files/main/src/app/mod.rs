@@ -164,6 +164,15 @@ impl App {
         focus.restore(&mut self.list);
     }
 
+    fn finish_removal(&mut self, focus: filter::Focus) {
+        self.cancel_marquee();
+        self.sync_sharing_menu();
+        self.thumbnails.replan();
+        self.list.finish_removal(self.layout, focus);
+        self.damage.add(self.layout.list.area());
+        self.damage.add(self.layout.footer);
+    }
+
     fn configure_main(&mut self, configure: &stilra_app::wl::Configure) {
         let previous = (
             self.view_size,

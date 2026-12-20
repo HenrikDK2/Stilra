@@ -168,8 +168,10 @@ impl App {
         if scanning {
             stilra_sys::opt_active!("files-sort-once");
         }
-        let mut reorder = change
-            || (!scanning && matches!(self.settings.sort.column, Column::Size | Column::Modified));
+        let mut removed = false;
+        let mut reorder = !scanning
+            && !change
+            && matches!(self.settings.sort.column, Column::Size | Column::Modified);
         for (name, data) in rows {
             let id = entries.find(&name);
 
@@ -195,9 +197,11 @@ impl App {
             let Some(data) = data else {
                 if change && let Some(id) = id {
                     entries.remove(id);
+                    removed = true;
                 }
                 continue;
             };
+            let created = id.is_none();
             let Some(id) = id.or_else(|| entries.push(&name, data.kind)) else {
                 continue;
             };
@@ -206,7 +210,14 @@ impl App {
                 self.navigation.folder_sizes.rewind();
             }
 
-            reorder |= entries.kind(id) != Some(data.kind);
+            reorder |= created
+                || crate::app::filter::sort_key_changed(
+                    entries,
+                    id,
+                    &data,
+                    self.settings.sort.column,
+                    change,
+                );
             entries.set_kind(id, data.kind);
             let blank = entries.size(id).is_none();
             entries.set_metadata(id, data.size, data.modified);
@@ -228,10 +239,15 @@ impl App {
             self.apply_filter_preserving(focus);
             self.damage.add(self.layout.list.area());
             self.damage.add(self.layout.footer);
+        } else if removed {
+            self.finish_removal(focus);
         }
 
-        self.select_created();
+        self.finish_metadata_pass(change, count);
+    }
 
+    fn finish_metadata_pass(&mut self, change: bool, count: usize) {
+        self.select_created();
         if change {
             self.pending_changes += count;
             self.space_after_change();
@@ -241,7 +257,6 @@ impl App {
             {
                 self.damage.add(self.layout.list.area());
             }
-
             self.metadata_complete();
         }
     }

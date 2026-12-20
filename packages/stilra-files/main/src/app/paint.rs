@@ -43,6 +43,8 @@ impl App {
         let result = self.paint_ready(start)?;
         if result.is_some() {
             self.painted(start, self.list.entries.visible().len());
+        } else if let ScrollPaint::Copy { pending } = &mut self.scroll_paint {
+            *pending = false;
         }
         Ok(result)
     }

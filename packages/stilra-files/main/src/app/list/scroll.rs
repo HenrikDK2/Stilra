@@ -1,6 +1,9 @@
 use super::List;
 use crate::app::layout::Layout;
 
+#[cfg(test)]
+mod tests;
+
 impl List {
     /// Folds layout changes and outside writes to `scroll` (navigation, resize, zoom) into the
     /// scroller as jumps, so the animator never fights them. An outside write is any `scroll`
@@ -23,9 +26,14 @@ impl List {
     pub fn tick_scroller(&mut self, now: u64, step: i32) -> (bool, bool) {
         let animating = self.scroller.tick(now);
         let mut offset = self.scroller.offset();
+        let remaining = (self.scroller.goal() - self.scroller.position()).abs();
 
         // opt-switch: owner=lead since=2026-12-17
-        if animating && step > 1 && stilra_sys::opt!("scroll-snap-fractional") {
+        if animating
+            && step > 1
+            && remaining >= f64::from(step)
+            && stilra_sys::opt!("scroll-snap-fractional")
+        {
             stilra_sys::opt_active!("scroll-snap-fractional");
             offset -= offset % step;
         }
@@ -35,6 +43,11 @@ impl List {
         self.scroll_published = offset;
 
         (moved, animating)
+    }
+
+    /// Next frame wakeup while the list scroll is animating without a pending Wayland frame.
+    pub fn scroll_deadline(&self, now: u64, awaiting_frame: bool) -> Option<u64> {
+        (!awaiting_frame && self.scroller.animating()).then_some(now + stilra_app::SCROLL_FRAME_NS)
     }
 
     /// Animates just far enough to show `index`, chaining from any scroll already under way.
@@ -54,5 +67,12 @@ impl List {
             self.scroll = self.scroller.offset();
             self.scroll_published = self.scroll;
         }
+    }
+
+    /// Preserves the scrolled viewport and focus after in-place entry removals.
+    pub fn finish_removal(&mut self, layout: Layout, focus: crate::app::filter::Focus) {
+        let count = self.entries.visible().len();
+        self.scroll = self.scroll.clamp(0, layout.max_scroll(count));
+        focus.restore(self);
     }
 }

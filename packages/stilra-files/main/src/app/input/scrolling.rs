@@ -6,11 +6,10 @@ use super::super::{App, paint::ScrollPaint, theme::Animations};
 impl App {
     /// Feeds a scroll frame to the list's scroller and applies the first step.
     pub(super) fn scroll_list(&mut self, event: PointerEvent) {
-        let now = monotonic_ns();
         self.sync_scroll_tuning();
         self.list.sync_scroller(self.layout);
         self.input.scroll_feed.apply(&mut self.list.scroller, event);
-        self.apply_scroll(now);
+        self.apply_scroll(monotonic_ns());
     }
 
     /// Stops a fling or glide where it is, for a click or key press.
