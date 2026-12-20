@@ -42,6 +42,7 @@ struct Track {
 struct Pids {
     components: Vec<u32>,
     clients: Vec<u32>,
+    rows: Vec<Row>,
 }
 
 pub(super) fn run(hz: u64) {
@@ -163,12 +164,13 @@ fn refresh_pids(pids: &mut Pids) {
     }
 }
 
-fn track_for(tracks: &mut Vec<Track>, pid: u32, source: Source) -> &mut Track {
+fn track_for(tracks: &mut Vec<Track>, pid: u32, source: Source) -> (usize, &mut Track) {
     if let Some(index) = tracks.iter().position(|track| track.pid == pid) {
         tracks[index].source = source;
-        return &mut tracks[index];
+        return (index, &mut tracks[index]);
     }
 
+    let index = tracks.len();
     tracks.push(Track {
         pid,
         source,
@@ -181,7 +183,7 @@ fn track_for(tracks: &mut Vec<Track>, pid: u32, source: Source) -> &mut Track {
         last: None,
     });
 
-    tracks.last_mut().unwrap()
+    (index, &mut tracks[index])
 }
 
 /// One sampling pass. `rate` is `(tick, hz)`, `cadence` is `(heavy, heavy_index)`.
@@ -226,7 +228,8 @@ fn step(
             procfs::path(&mut path, format_args!("/proc/{pid}/stat")),
             &mut buffer,
         );
-        let track = track_for(tracks, pid, source);
+        // PERF: reuse index from track_for instead of rescanning tracks for each client.
+        let (index, track) = track_for(tracks, pid, source);
 
         let Some(stat) = procfs::stat(bytes) else {
             continue;
@@ -254,8 +257,7 @@ fn step(
         track.seen = tick + 1;
 
         if matches!(source, Source::Client) && count < clients.len() {
-            // perf-ok: small bounded `tracks`; linear scan beats building an index
-            clients[count] = (track.ema, tracks.iter().position(|t| t.pid == pid).unwrap());
+            clients[count] = (track.ema, index);
             count += 1;
         }
     }
@@ -267,23 +269,30 @@ fn step(
         *slot = client.1;
     }
 
-    let mut rows = 0;
+    // PERF: collect rows into reusable scratch buffer and lock RING once per step.
+    pids.rows.clear();
 
     for (index, track) in tracks.iter_mut().enumerate() {
         let wanted = track.seen == tick + 1
             && (!matches!(track.source, Source::Client) || chosen.contains(&index));
 
         if wanted {
-            let row = measure(track, now, heavy_n, heavy);
-            RING.lock().unwrap().push(row);
-            rows += 1;
+            pids.rows.push(measure(track, now, heavy_n, heavy));
         }
     }
 
-    ROWS.fetch_add(rows, Relaxed);
+    let rows = pids.rows.len();
+    if rows > 0 {
+        let mut ring = RING.lock().unwrap();
+        for row in pids.rows.drain(..) {
+            ring.push(row);
+        }
+    }
+
+    ROWS.fetch_add(rows as u64, Relaxed);
     tracks.retain(|track| track.seen + 2 * hz > tick);
 
-    (rows as usize, busy_ticks)
+    (rows, busy_ticks)
 }
 
 #[cfg(test)]

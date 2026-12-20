@@ -165,6 +165,18 @@ pub struct Snapshot {
     copy_ns: u64,
 }
 
+impl Drop for Snapshot {
+    fn drop(&mut self) {
+        // PERF: return large (>=1 MiB) snapshot sample buffers to the OS on last drop
+        // so profiler dump spikes do not remain resident in glibc heap arenas.
+        let bytes = self.samples.len().saturating_mul(size_of::<Sample>());
+        if bytes >= MIB && Arc::strong_count(&self.samples) == 1 {
+            self.samples = Arc::default();
+            stilra_sys::memory::release_unused_heap();
+        }
+    }
+}
+
 impl Snapshot {
     /// Samples sorted by monotonic timestamp.
     pub fn samples(&self) -> &[Sample] {

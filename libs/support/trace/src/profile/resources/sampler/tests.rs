@@ -13,7 +13,7 @@ fn inventory_time(row: &Row, expected: u64) {
 #[test]
 fn late_selected_empty_process_retries_on_its_second_heavy_sample() {
     let mut tracks = Vec::new();
-    let track = track_for(&mut tracks, u32::MAX, Source::Client);
+    let (_, track) = track_for(&mut tracks, u32::MAX, Source::Client);
     inventory_time(&measure(track, 100, 400, true), 100);
     inventory_time(&measure(track, 150, 400, false), 100);
     assert_eq!(track.drm_heavy, 1);
@@ -25,7 +25,7 @@ fn late_selected_empty_process_retries_on_its_second_heavy_sample() {
 #[test]
 fn descriptor_refresh_period_counts_only_selected_heavy_samples() {
     let mut tracks = Vec::new();
-    let track = track_for(&mut tracks, u32::MAX, Source::Client);
+    let (_, track) = track_for(&mut tracks, u32::MAX, Source::Client);
     for selected in 1..=31 {
         let now = selected * 100;
         let expected = match selected {
