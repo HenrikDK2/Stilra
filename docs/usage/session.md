@@ -19,6 +19,8 @@ Windows, workspace selection and temporary UI state reset.
 
 ## Idle and power
 
+The panel tracks pending logind brightness changes until the last reply, including rejected writes, then reads the hardware level again.
+
 Configure idle actions in [shared config](configuration.md):
 
 ```conf

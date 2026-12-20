@@ -31,6 +31,7 @@ pub enum SessionEvent {
     OwnerChanged,
     SessionChanged,
     BrightnessSet,
+    BrightnessFailed,
     Lock,
     PreparingForSleep(bool),
     DelayChanged,
@@ -135,6 +136,12 @@ impl SessionControl {
 
     pub fn has_session(&self) -> bool {
         self.path.is_some()
+    }
+
+    pub fn brightness_pending(&self) -> bool {
+        self.pending
+            .values()
+            .any(|p| matches!(p, Pending::Brightness))
     }
 
     pub fn set_brightness(
@@ -257,7 +264,9 @@ impl SessionControl {
 
         if message.kind == Kind::Error {
             self.last_error = message.error_name.take();
-            return Some(if matches!(pending, Pending::Inhibit) {
+            return Some(if matches!(pending, Pending::Brightness) {
+                SessionEvent::BrightnessFailed
+            } else if matches!(pending, Pending::Inhibit) {
                 SessionEvent::DelayChanged
             } else {
                 SessionEvent::Changed

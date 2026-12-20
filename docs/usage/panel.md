@@ -29,8 +29,8 @@ Scroll notification history with a wheel or touchpad. **Clear all** stays
 in place while the list moves. Keyboard navigation brings the focused action
 or reply into view.
 
-Brightness scrolling advances even on hardware with only a few brightness levels;
-the slider still selects an absolute percentage. Media controls preserve newer
+The panel and keyboard choose the first usable backlight by name. The panel shows the observed level and the keyboard overlay shows the requested level.
+Rapid brightness and microphone wheel steps build on pending requests. Brightness advances even on coarse displays and the slider selects an absolute percentage. Media controls preserve newer
 track and position updates while a full player refresh is pending.
 
 Hover or focus Ethernet details to reveal **Copy**. Press **Enter**, **Space** or **Ctrl+C** on a focused value.
