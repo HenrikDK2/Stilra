@@ -142,28 +142,16 @@ fn hash_batch(
 }
 
 fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
-    let DiffParams {
-        map,
-        source,
-        stride,
-        rect,
-        previous,
-        previous_arc,
-        epoch,
-        allow_abort,
-    } = params;
-    let (width, rows) = (rect.w as usize * 4, rect.h as usize);
-    let mut sample = crate::profile::pixels::Rows::begin(map, width, stride, rows, 1);
-    let known = previous.len() == rows;
+    let (width, rows) = (params.rect.w as usize * 4, params.rect.h as usize);
+    let mut sample = crate::profile::pixels::Rows::begin(params.map, width, params.stride, rows, 1);
+    let known = params.previous.len() == rows;
     let known_rows = if known {
-        previous.iter().filter(|&&h| h != UNKNOWN).count()
+        params.previous.iter().filter(|&&h| h != UNKNOWN).count()
     } else {
         0
     };
     let complete_known = known && known_rows == rows;
-    // Only abort early when caller allows discarding the baseline and enough rows
-    // have real hashes to exceed rows / 2 (unknown baselines always hash in full).
-    let can_abort = allow_abort && known_rows * 2 > rows;
+    let can_abort = params.allow_abort && known_rows * 2 > rows;
     let step = if can_abort || complete_known {
         BATCH_ROWS
     } else {
@@ -175,123 +163,170 @@ fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
     // hash into thread-local `BATCH_SCRATCH` and compare against `previous[start..end]`;
     // allocate `hashes` only on the first changed batch and reuse `previous_arc` when
     // zero rows change; see `unchanged_diff_reuses_baseline_arc_without_reallocating`.
-    let mut hashes = if complete_known {
-        Vec::new()
-    } else {
-        Vec::with_capacity(rows)
-    };
+    let mut hashes = Vec::with_capacity(if complete_known { 0 } else { rows });
     let mut bands = Vec::new();
-    let mut open: Option<(usize, usize)> = None;
-    let mut count = 0usize;
-    let mut known_changed = 0usize;
-    let mut hashed_rows = 0usize;
-    let mut aborted = false;
+    let mut open = None;
+    let (mut count, mut known_changed, mut hashed_rows, mut aborted) = (0, 0, 0, false);
 
     // One pass over the pool pages in place: no kernel copy into scratch first.
-    let read = map.read_image(source, stride, width, rows, |image| {
-        BATCH_SCRATCH.with_borrow_mut(|batch| {
-            for start in (0..rows).step_by(step) {
-                let end = (start + step).min(rows);
-                let batch_rows = end - start;
-                let slice_start = start * stride;
-                let slice_len = (batch_rows - 1) * stride + width;
-                if complete_known && hashes.is_empty() {
-                    batch.clear();
-                    hash_batch(
-                        &image[slice_start..slice_start + slice_len],
-                        stride,
-                        width,
-                        batch_rows,
-                        batch,
-                        prefer_interleave,
-                    );
-                    hashed_rows += batch.len();
-                    if batch.as_slice() == &previous[start..end] {
+    let read = params
+        .map
+        .read_image(params.source, params.stride, width, rows, |image| {
+            BATCH_SCRATCH.with_borrow_mut(|scratch| {
+                let mut cursor = HashCursor {
+                    stride: params.stride,
+                    width,
+                    previous: params.previous,
+                    complete_known,
+                    prefer_interleave,
+                    scratch,
+                    hashes: &mut hashes,
+                    hashed_rows: &mut hashed_rows,
+                };
+                for start in (0..rows).step_by(step) {
+                    let end = (start + step).min(rows);
+                    let slice_start = start * params.stride;
+                    let slice_len = (end - start - 1) * params.stride + width;
+                    if cursor.step(&image[slice_start..slice_start + slice_len], start..end) {
                         continue;
                     }
-                    hashes = Vec::with_capacity(rows);
-                    hashes.extend_from_slice(&previous[..start]);
-                    hashes.extend_from_slice(batch);
-                } else {
-                    hash_batch(
-                        &image[slice_start..slice_start + slice_len],
-                        stride,
-                        width,
-                        batch_rows,
-                        &mut hashes,
-                        prefer_interleave,
+                    let mut state = BandState {
+                        rect: params.rect,
+                        count: &mut count,
+                        known_changed: &mut known_changed,
+                        open: &mut open,
+                        bands: &mut bands,
+                    };
+                    record_batch_diffs(
+                        &mut state,
+                        start..end,
+                        params.previous,
+                        cursor.hashes,
+                        known,
                     );
-                    hashed_rows = hashes.len();
-                }
-
-                for row in start..end {
-                    let is_unknown = !known || previous[row] == UNKNOWN;
-                    if is_unknown || previous[row] != hashes[row] {
-                        count += 1;
-                        if !is_unknown {
-                            known_changed += 1;
-                        }
-                        open = match open {
-                            Some((band_start, band_end)) if row <= band_end + GAP => {
-                                Some((band_start, row))
-                            }
-                            Some((band_start, band_end)) => {
-                                bands.push(band(rect, band_start, band_end));
-                                Some((row, row))
-                            }
-                            None => Some((row, row)),
-                        };
+                    if can_abort && known_changed * 2 > rows {
+                        aborted = true;
+                        break;
                     }
                 }
-
-                if can_abort && known_changed * 2 > rows {
-                    aborted = true;
-                    break;
-                }
-            }
+            });
         });
-    });
 
     if !read || (!aborted && hashed_rows != rows) {
         return (None, hashed_rows);
     }
-
-    // Leave `sample.changed` unset (0 = unknown) on abort instead of reporting a truncated count.
     if !aborted
         && let Some(sample) = &mut sample
         && known
     {
         sample.changed(count);
     }
-
     if aborted {
-        return (
-            Some(RowDiff {
-                hashes: Arc::default(),
-                bands: None,
-                known,
-                epoch,
-            }),
-            hashed_rows,
-        );
+        let diff = RowDiff {
+            hashes: Arc::default(),
+            bands: None,
+            known,
+            epoch: params.epoch,
+        };
+        return (Some(diff), hashed_rows);
     }
-
     let hashes = if complete_known && hashes.is_empty() {
-        previous_arc.map_or_else(|| Arc::new(previous.to_vec()), Arc::clone)
+        params
+            .previous_arc
+            .map_or_else(|| Arc::new(params.previous.to_vec()), Arc::clone)
     } else {
         Arc::new(hashes)
     };
-    bands.extend(open.map(|(start, end)| band(rect, start, end)));
+    bands.extend(open.map(|(start, end)| band(params.rect, start, end)));
+    let diff = RowDiff {
+        hashes,
+        bands: (known && count * 2 <= rows).then_some(bands),
+        known,
+        epoch: params.epoch,
+    };
+    (Some(diff), hashed_rows)
+}
 
-    (
-        Some(RowDiff {
-            hashes,
-            bands: (known && count * 2 <= rows).then_some(bands),
-            known,
-            epoch,
-        }),
-        hashed_rows,
-    )
+struct HashCursor<'a> {
+    stride: usize,
+    width: usize,
+    previous: &'a [u64],
+    complete_known: bool,
+    prefer_interleave: bool,
+    scratch: &'a mut Vec<u64>,
+    hashes: &'a mut Vec<u64>,
+    hashed_rows: &'a mut usize,
+}
+
+impl HashCursor<'_> {
+    /// Hashes one batch, returning `true` when it matched the complete baseline with zero alloc.
+    fn step(&mut self, slice: &[u8], rows: std::ops::Range<usize>) -> bool {
+        let batch_rows = rows.end - rows.start;
+        if self.complete_known && self.hashes.is_empty() {
+            self.scratch.clear();
+            hash_batch(
+                slice,
+                self.stride,
+                self.width,
+                batch_rows,
+                self.scratch,
+                self.prefer_interleave,
+            );
+            *self.hashed_rows += self.scratch.len();
+            if self.scratch.as_slice() == &self.previous[rows.start..rows.end] {
+                return true;
+            }
+            *self.hashes = Vec::with_capacity(self.previous.len());
+            self.hashes.extend_from_slice(&self.previous[..rows.start]);
+            self.hashes.extend_from_slice(self.scratch);
+            return false;
+        }
+        hash_batch(
+            slice,
+            self.stride,
+            self.width,
+            batch_rows,
+            self.hashes,
+            self.prefer_interleave,
+        );
+        *self.hashed_rows = self.hashes.len();
+        false
+    }
+}
+
+struct BandState<'a> {
+    rect: Rect,
+    count: &'a mut usize,
+    known_changed: &'a mut usize,
+    open: &'a mut Option<(usize, usize)>,
+    bands: &'a mut Vec<Rect>,
+}
+
+fn record_batch_diffs(
+    state: &mut BandState<'_>,
+    rows: std::ops::Range<usize>,
+    previous: &[u64],
+    hashes: &[u64],
+    known: bool,
+) {
+    for row in rows {
+        let is_unknown = !known || previous[row] == UNKNOWN;
+        if !is_unknown && previous[row] == hashes[row] {
+            continue;
+        }
+        *state.count += 1;
+        if !is_unknown {
+            *state.known_changed += 1;
+        }
+        *state.open = match *state.open {
+            Some((band_start, band_end)) if row <= band_end + GAP => Some((band_start, row)),
+            Some((band_start, band_end)) => {
+                state.bands.push(band(state.rect, band_start, band_end));
+                Some((row, row))
+            }
+            None => Some((row, row)),
+        };
+    }
 }
 
 fn band(rect: Rect, start: usize, end: usize) -> Rect {
