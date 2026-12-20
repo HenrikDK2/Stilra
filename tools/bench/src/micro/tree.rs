@@ -26,6 +26,16 @@ pub struct Tree {
     pub revision: String,
 }
 
+pub(super) fn checkout_key(role: &str, reference: &str) -> String {
+    format!(
+        "{role}.{}",
+        crate::common::sha256::sha256(reference.as_bytes())
+    )
+}
+
+#[cfg(test)]
+mod lanes;
+
 impl Tree {
     pub fn working() -> Tree {
         Tree {
@@ -40,8 +50,8 @@ impl Tree {
     }
 
     /// The detached worktree of `reference`, created or reset to it.
-    pub fn checkout(reference: &str) -> Result<Tree> {
-        Self::lane(".target/b", reference, reference)
+    pub fn checkout(role: &str, reference: &str) -> Result<Tree> {
+        Self::lane(".target/b", &checkout_key(role, reference), reference)
     }
 
     /// A persistent worktree `BASE/w-NAME` (target `BASE/t-NAME`) reset to `reference`; the
@@ -87,6 +97,10 @@ impl Tree {
     /// Copy `from`'s harness and the crate's `benches/` into this tree, and declare the bench
     /// targets and the harness dependency if this tree's manifest predates them.
     pub fn overlay(&self, from: &Tree, crate_dir: &Path) -> Result<()> {
+        let canonical = |path: &Path| path.canonicalize().map_err(|error| error.to_string());
+        if canonical(&self.root)? == canonical(&from.root)? {
+            return Err("benchmark worktrees overlap".into());
+        }
         copy_dir(&from.root.join(HARNESS), &self.root.join(HARNESS))?;
         self.overlay_host_module(from)?;
         let benches = crate_dir.join("benches");
