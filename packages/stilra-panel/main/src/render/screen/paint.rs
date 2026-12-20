@@ -147,8 +147,8 @@ impl Screen {
             .drawer
             .map(|_| self.drawer_layout().glass)
             .unwrap_or_default();
-        let launching =
-            (!desktop.launches.is_empty()).then(|| (&desktop.launches, std::time::Instant::now()));
+        let launching = (!desktop.launches.is_empty())
+            .then(|| (&desktop.launches, stilra_sys::time::instant()));
         let next_glow = self.launch_glow(launching.map(|(launches, _)| launches));
         let mut glow_damage = self.launch_damage;
 
