@@ -3,6 +3,7 @@
 ## Launch and picker
 
 Use **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports paste.
+Use the wheel or the arrow buttons inside a long file-type menu to change pages. Click an option to apply it.
 
 ## Selection and views
 

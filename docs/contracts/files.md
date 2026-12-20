@@ -4,6 +4,8 @@
 
 ## Existing behavior
 
+An open file-type menu takes wheel input before the folder view. Paging leaves the active filter unchanged until selection.
+
 - Ctrl-click toggles selection; Shift extends it. Dragging empty space selects items.
 - Dragging within a volume moves; across volumes it copies. Ctrl forces copying; Shift forces moving.
 - Undo and redo verify moved files and folders by device, inode and available birth time. Recreating a file or folder updates later renames. Cross-device moves and Trash replay check both directions. Separate hard links keep independent histories through parent renames. Undo restores merged source directory permissions.

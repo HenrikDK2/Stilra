@@ -14,6 +14,7 @@ pub use search::DropdownSearch;
 pub struct Dropdown {
     anchor: Rect,
     count: usize,
+    pages: bool,
     menu_limit: Option<Rect>,
     open: Option<f32>,
     off: Option<f32>,
@@ -28,6 +29,7 @@ impl Dropdown {
         Self {
             anchor,
             count,
+            pages: false,
             menu_limit: None,
             open: None,
             off: None,
@@ -62,9 +64,41 @@ impl Dropdown {
         self
     }
 
+    /// Reserve previous/next buttons on long menus.
+    pub fn paged(mut self) -> Self {
+        self.pages = self.count > Self::PAGE;
+        self
+    }
+
+    pub fn page(self, focused: usize, delta: i32) -> usize {
+        let last = self.count.saturating_sub(1) / Self::PAGE;
+        (focused / Self::PAGE)
+            .saturating_add_signed(delta as isize)
+            .min(last)
+            * Self::PAGE
+    }
+
+    pub fn page_buttons(self, focused: usize) -> impl Iterator<Item = (i32, Rect)> {
+        let menu = self.menu_area().filter(|_| self.pages);
+        [-1, 1].into_iter().filter_map(move |delta| {
+            let menu = menu?;
+            let y = if delta < 0 {
+                menu.y + Self::MENU_PAD
+            } else {
+                menu.bottom() - Self::MENU_PAD - Self::MENU_ROW
+            };
+            (self.page(focused, delta) != self.page(focused, 0)).then_some((
+                delta,
+                Rect::new(menu.x + 7, y, menu.width - 14, Self::MENU_ROW),
+            ))
+        })
+    }
+
     pub fn menu_area(self) -> Option<Rect> {
         let limit = self.menu_limit?;
-        let height = self.count.min(Self::PAGE) as i32 * Self::MENU_ROW + 2 * Self::MENU_PAD;
+        let height = (self.count.min(Self::PAGE) as i32 + 2 * i32::from(self.pages))
+            * Self::MENU_ROW
+            + 2 * Self::MENU_PAD;
         let mut menu = Self::below(self.anchor, Self::MENU_PAD, height);
         let below = menu.y;
         let above = self.anchor.y - Self::MENU_PAD - height;
@@ -90,7 +124,9 @@ impl Dropdown {
                 let area = if let Some(menu) = menu {
                     Rect::new(
                         menu.x + 7,
-                        menu.y + Self::MENU_PAD + slot as i32 * Self::MENU_ROW,
+                        menu.y
+                            + Self::MENU_PAD
+                            + (slot as i32 + i32::from(self.pages)) * Self::MENU_ROW,
                         menu.width - 14,
                         Self::MENU_ROW,
                     )
@@ -193,6 +229,17 @@ impl Dropdown {
         fill.alpha = 255;
         brush.painter.fill(menu, 9, fill);
 
+        for (delta, area) in self.page_buttons(selected) {
+            let icon = if delta < 0 {
+                IconKind::ChevronUp
+            } else {
+                IconKind::ChevronDown
+            };
+            brush
+                .painter
+                .glyph(1, icon, area.place(14, 14, 0.5, 0.5), 14, theme.text2);
+        }
+
         for (index, area) in self.options(selected) {
             let state = state(index);
             let active = index == selected;
@@ -248,4 +295,23 @@ impl Dropdown {
                 );
         }
     }
+}
+
+#[test]
+fn paging_reaches_the_last_filter_without_covering_options() {
+    let dropdown = Dropdown::new(Rect::new(20, 400, 150, 30), 65)
+        .in_menu(Rect::new(0, 0, 500, 500))
+        .paged();
+    let mut focus = 0;
+    for i in 0..=16 {
+        let options: Vec<_> = dropdown.options(focus).collect();
+        assert_eq!(options[0].0, i * 4);
+        for (_, area) in dropdown.page_buttons(focus) {
+            assert!(options.iter().all(|(_, row)| !area.intersects(*row)));
+        }
+        focus = dropdown.page(focus, 1);
+    }
+    assert_eq!(focus, 64);
+    assert_eq!(dropdown.page(focus, -1), 60);
+    assert_eq!(dropdown.page(0, -1), 0);
 }

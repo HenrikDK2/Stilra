@@ -3,6 +3,19 @@ use super::{App, Focus, Kind, Mode, Path, PathBuf, Picker, PointerTarget, Rect, 
 mod key;
 
 impl Picker {
+    pub(in crate::app) fn page_filter(&mut self, notches: f64, pixels: f64, stop: bool) -> bool {
+        let (Some(focus), Some((_, dropdown))) = (self.menu, self.dropdown) else {
+            return false;
+        };
+        self.page_scroll += if notches != 0. { notches } else { pixels / 48. };
+        let pages = self.page_scroll.trunc() as i32;
+        if pages != 0 {
+            self.menu = Some(dropdown.page(focus, pages));
+        }
+        self.page_scroll = if stop { 0. } else { self.page_scroll.fract() };
+        true
+    }
+
     pub(super) fn finish(&mut self, closed: &mut bool, paths: Vec<PathBuf>) {
         if !*closed && !paths.is_empty() {
             self.result = paths;
@@ -23,6 +36,12 @@ impl Picker {
 
         if let Some((area, dropdown)) = self.dropdown {
             if let Some(focus) = self.menu {
+                if let Some((delta, _)) = dropdown
+                    .page_buttons(focus)
+                    .find(|(_, area)| area.contains(x, y))
+                {
+                    return PointerTarget::Captured(Some(Target::Page(delta)));
+                }
                 return PointerTarget::Captured(
                     dropdown
                         .options(focus)
@@ -207,7 +226,12 @@ impl App {
 
         if let Some((area, dropdown)) = picker.dropdown {
             if let Some(focus) = picker.menu.take() {
-                if let Some((index, _)) = dropdown
+                if let Some((delta, _)) = dropdown
+                    .page_buttons(focus)
+                    .find(|(_, area)| area.contains(x, y))
+                {
+                    picker.menu = Some(dropdown.page(focus, delta));
+                } else if let Some((index, _)) = dropdown
                     .options(focus)
                     .find(|(_, area)| area.contains(x, y))
                 {
@@ -220,6 +244,7 @@ impl App {
             }
 
             if area.contains(x, y) {
+                picker.page_scroll = 0.;
                 picker.menu = Some(picker.filter);
                 self.invalidate();
                 return true;
