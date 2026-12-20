@@ -1,9 +1,11 @@
+mod player;
 use crate::config::Config;
+use player::Player;
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     time::{Duration, Instant},
 };
 
@@ -16,7 +18,8 @@ pub struct Service {
     pub server: Server,
     pub config: Config,
     path: Option<PathBuf>,
-    sound_child: Option<Child>,
+    sound_child: Option<Player>,
+    sound_key: u32,
     last_sound: Option<Instant>,
 }
 
@@ -33,6 +36,7 @@ impl Service {
             config,
             path,
             sound_child: None,
+            sound_key: 0,
             last_sound: None,
         })
     }
@@ -63,7 +67,7 @@ impl Service {
         }
 
         if let Some(child) = &mut self.sound_child {
-            if !matches!(child.try_wait(), Ok(Some(_))) {
+            if !matches!(child.finished(), Ok(true)) {
                 return;
             }
 
@@ -90,7 +94,9 @@ impl Service {
             .arg(format!("/proc/self/fd/{fd}"))
             .stdout(Stdio::null());
 
-        if let Ok(child) = stilra_sys::inherit::spawn_bound(command) {
+        if let Ok(child) = stilra_sys::inherit::spawn_bound(command).and_then(Player::new) {
+            // A bus dispatch can replace a player before interests refresh.
+            self.sound_key = self.sound_key.wrapping_add(1).max(1);
             self.last_sound = Some(stilra_sys::time::instant());
             self.sound_child = Some(child);
         }
@@ -169,10 +175,7 @@ impl Service {
     }
 
     pub fn stop_sound(&mut self) {
-        if let Some(mut child) = self.sound_child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        self.sound_child = None;
     }
 }
 
@@ -186,6 +189,9 @@ impl EventService for Service {
     type Event = ();
 
     fn interests(&self, visit: &mut dyn FnMut(u32, BorrowedFd<'_>, Interest)) {
+        if let Some(player) = &self.sound_child {
+            visit(self.sound_key, player.exit.as_fd(), Interest::READ);
+        }
         visit(
             0,
             self.bus.as_fd(),
@@ -199,9 +205,15 @@ impl EventService for Service {
     fn ready(&mut self, source: u32) -> io::Result<Option<Self::Event>> {
         if source == 0 {
             self.public_ready()?;
+            return Ok(Some(()));
         }
-
-        Ok(Some(()))
+        if source == self.sound_key
+            && let Some(player) = &mut self.sound_child
+            && player.finished()?
+        {
+            self.sound_child = None;
+        }
+        Ok(None)
     }
 }
 

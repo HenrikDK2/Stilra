@@ -26,7 +26,16 @@ pub(super) fn parse_index(source: &str) -> Option<HashMap<Key, Record>> {
         if bytes < HEADER_BYTES
             || used >= u64::MAX / 2
             || fields.next().is_some()
-            || index.insert(key, Record { bytes, used }).is_some()
+            || index
+                .insert(
+                    key,
+                    Record {
+                        bytes,
+                        used,
+                        version: 0,
+                    },
+                )
+                .is_some()
         {
             return None;
         }

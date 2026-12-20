@@ -124,7 +124,6 @@ impl State {
         };
 
         let canvas = output.canvas;
-        self.blank_unshown(id);
         let off = self.idle.outputs_off.iter().position(|held| *held == id);
 
         match (on, off) {
@@ -135,6 +134,7 @@ impl State {
             _ => return,
         }
 
+        self.blank_unshown(id);
         self.dirty.add(canvas);
         self.idle.power_objects.retain(|object| object.is_alive());
 

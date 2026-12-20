@@ -141,11 +141,14 @@ fn field<'a>(head: &'a str, key: &str, allowed: &HashSet<&str>) -> Option<&'a st
 /// Keep timing, severity and closed structured fields (component, category,
 /// reason code, static message template) without exporting free text, other
 /// field values or continuation lines. Deduplicate after this projection.
-pub(super) fn export_rows(text: &str, since: u64) -> String {
+pub(super) fn export_rows(text: &str, window: &std::ops::Range<std::time::Duration>) -> String {
     use std::fmt::Write;
     let mut out = String::new();
     for row in text.lines() {
-        let Some(at) = wall(row).filter(|at| *at >= since) else {
+        let Some(at) = wall(row)
+            .filter(|at| window.contains(at))
+            .map(|at| at.as_secs())
+        else {
             continue;
         };
         let (head, message) = row
@@ -197,7 +200,10 @@ mod tests {
              wall=6 mono_ns=2 pid=2 level=Warn component={secret} category=app \
              reason={secret} title={secret} msg=open {secret} failed\n"
         );
-        let out = export_rows(&text, 0);
+        let out = export_rows(
+            &text,
+            &(std::time::Duration::ZERO..std::time::Duration::MAX),
+        );
         let first = out.lines().next().unwrap();
         assert_eq!(
             first,
@@ -236,7 +242,7 @@ mod tests {
              msg=compose time exceeded refresh budget\n\
              wall=7 mono_ns=3 pid=2 level=Warn component=wm-portal category=app \
              msg=wm-portal: screenshot not saved: /home/alice/Secret.png\n";
-        let out = export_rows(text, 0);
+        let out = export_rows(text, &(std::time::Duration::ZERO..std::time::Duration::MAX));
         assert!(out.contains(
             "component=wm-portal category=app msg=wm-portal: Start failed: the stream ended"
         ));

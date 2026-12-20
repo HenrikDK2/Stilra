@@ -9,6 +9,7 @@ use stilra_sys::event::Poll;
 use super::{PendingPicker, PickerOutcome};
 
 mod request;
+mod work;
 
 pub(super) const REPLY_ENV: &str = "STILRA_FILES_PORTAL_REPLY";
 
@@ -41,6 +42,8 @@ struct Job {
     call: Message,
     picker: PendingPicker,
     selection: request::Selection,
+    mode: super::Mode,
+    checking: Option<work::Work>,
 }
 
 /// Serve FileChooser requests using the given Files executable in picker mode.
@@ -68,13 +71,14 @@ fn run(executable: &Path) -> io::Result<()> {
     let poll = Poll::new()?;
     let mut jobs = BTreeMap::<u64, Job>::new();
     let mut next = 1u64;
+    let workers = work::Pool::default();
 
     loop {
         poll.watch_service(bus.as_fd(), BUS, true, bus.wants_write(), false)?;
         let token = poll.wait()?;
 
         if token != BUS {
-            finish(&mut jobs, token, &mut bus)?;
+            finish(&mut jobs, token, &mut bus, &poll, &workers)?;
             continue;
         }
 
@@ -139,6 +143,8 @@ fn run(executable: &Path) -> io::Result<()> {
                                     call,
                                     picker,
                                     selection,
+                                    mode: request.mode,
+                                    checking: None,
                                 },
                             );
                             next = next
@@ -162,18 +168,42 @@ fn run(executable: &Path) -> io::Result<()> {
     }
 }
 
-fn finish(jobs: &mut BTreeMap<u64, Job>, token: u64, bus: &mut Connection) -> io::Result<()> {
+fn finish(
+    jobs: &mut BTreeMap<u64, Job>,
+    token: u64,
+    bus: &mut Connection,
+    poll: &Poll,
+    workers: &work::Pool,
+) -> io::Result<()> {
     let Some(job) = jobs.get_mut(&token) else {
         return Ok(());
     };
 
-    let outcome = job.picker.read_ready().and_then(|outcome| match outcome {
-        Some(PickerOutcome::Selected(paths)) => {
-            Ok(Some(PickerOutcome::Selected(job.selection.paths(paths)?)))
+    let outcome = if let Some(work) = &job.checking {
+        work.result()
+            .map(|paths| Some(PickerOutcome::Selected(paths)))
+    } else {
+        match job.picker.read_ready() {
+            Ok(Some(PickerOutcome::Selected(paths))) => {
+                poll.unwatch(job.picker.as_fd())?;
+                let mode = job.mode;
+                let names = job.selection.take_names();
+                match workers.start(move |cancel| {
+                    names.resolve(mode, paths, || {
+                        cancel.load(std::sync::atomic::Ordering::Acquire)
+                    })
+                }) {
+                    Ok(work) => {
+                        poll.watch(work.done.as_fd(), token)?;
+                        job.checking = Some(work);
+                        return Ok(());
+                    }
+                    Err(error) => Err(error),
+                }
+            }
+            other => other,
         }
-        other => Ok(other),
-    });
-
+    };
     let (status, results) = match outcome {
         Ok(None) => return Ok(()),
         Ok(Some(PickerOutcome::Cancelled)) => (1, vec![]),

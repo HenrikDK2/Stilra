@@ -47,6 +47,7 @@ impl VpnMemory {
     }
 
     fn remember(&mut self, uuid: Option<&str>) {
+        self.resumed = true;
         self.uuid = uuid.map(str::to_owned);
 
         if let Some(file) = &self.file {
@@ -130,5 +131,21 @@ mod tests {
         assert_eq!(read_uuid(&huge), None);
 
         fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
+fn manual_choice_consumes_startup_attempt_even_without_a_state_file() {
+    let mut memory = VpnMemory {
+        file: None,
+        uuid: None,
+        resumed: false,
+    };
+    for choice in [Some("work"), None] {
+        memory.remember(choice);
+        assert!(memory.resumed);
+        assert_eq!(memory.uuid.as_deref(), choice);
+        memory.rearm();
+        assert!(!memory.resumed);
     }
 }

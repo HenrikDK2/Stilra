@@ -1,6 +1,12 @@
 # OpenAI models
 
-Provider config mappings only; shared pages name roles only. Routing rules live in [lead.md](../roles/lead.md) and [agent guide](../README.md).
+## Codex sessions
+
+Use the host’s available tools and authorized model and effort controls. Keep the inherited model unless a change is expressly authorized. Check actual agent capacity before delegating and apply the [lead’s limits](../roles/lead.md#workflow). Follow [shared rules](../rules/shared.md) even when the host supplies different tools.
+
+## OpenCode mappings
+
+The table maps repository roles to provider configurations. Codex sessions can expose different models, permissions and context limits.
 
 | Role | Model | Tier | Rate (in / out per 1M) |
 | --- | --- | --- | --- |

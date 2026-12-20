@@ -84,7 +84,7 @@ impl App {
             Reply::Property(token, reply) => self.property_reply(token, reply),
             Reply::FolderSize(bytes) => self.folder_sized(bytes),
             Reply::Video(result) => self.video_reply(result),
-            Reply::Tile(slot, result) => self.thumbnail_reply(Some(slot), result),
+            Reply::Tile(slot, token, result) => self.thumbnail_reply(slot, token, result),
             Reply::Icons(loaded) => self.loaded(0, loaded),
             Reply::Operation(job, notice) => self.operation_reply(job, notice),
             Reply::Started(Ok(())) => {}
@@ -112,6 +112,8 @@ impl App {
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
             Loaded::NetworkList(location, result) => self.network_listed(token, location, result),
+            Loaded::PickerChecked(result) => self.picker_checked(token, result),
+            Loaded::DeletePrepared(id, result) => self.delete_prepared(token, id, result),
             Loaded::FileAction(path, action) => self.file_action_reply(token, path, action),
             Loaded::Archiver(command, found) => self.archiver_reply(command, found),
             Loaded::BookmarkEdited(result) => self.bookmark_edited(result),
@@ -119,7 +121,7 @@ impl App {
                 self.choices_loaded(token, path, open, *choices)
             }
             Loaded::Clipboard(result) => self.clipboard_reply(token, result),
-            Loaded::Thumbnail(result) => self.thumbnail_reply(None, result),
+            Loaded::Thumbnail(token, result) => self.thumbnail_reply(0, token, result),
             Loaded::ThumbnailsFlushed => self.thumbnails_flushed(),
             Loaded::TimeZone(Some(zone)) => {
                 self.zone = zone;

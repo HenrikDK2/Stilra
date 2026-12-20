@@ -13,7 +13,7 @@ stilra_dbus::proxy_properties! {
     }
 }
 
-/// First Bluetooth adapter and the devices known to the bus.
+/// Current Bluetooth adapter and the devices known to the bus.
 ///
 /// ```
 /// fn count(snapshot: &stilra_bluetooth::Snapshot<'_>) -> usize {
@@ -57,7 +57,19 @@ pub enum DeviceAction {
     Trust(bool),
 }
 
-impl Snapshot<'_> {
+impl<'a> Snapshot<'a> {
+    pub(super) fn current(objects: &'a Objects, owned: Option<&'a str>) -> Option<Self> {
+        let (adapter, props) = owned
+            .and_then(|path| objects.get(path, super::ADAPTER).map(|props| (path, props)))
+            .or_else(|| objects.all(super::ADAPTER).next())?;
+        Some(Self {
+            adapter,
+            powered: props.flag("Powered")?,
+            discovering: owned == Some(adapter),
+            objects,
+        })
+    }
+
     pub fn devices(&self) -> impl Iterator<Item = Device<'_>> {
         self.objects.all(DEVICE).filter_map(|(path, props)| {
             if props.string("Adapter") != Some(self.adapter) {

@@ -1,4 +1,4 @@
-//! Netpbm decoder for ASCII and binary graymaps and pixmaps (P2, P3, P5, P6).
+//! Netpbm decoder for ASCII and binary bitmaps, graymaps and pixmaps (P1–P6).
 
 use crate::{Error, Image, dimensions};
 
@@ -17,6 +17,7 @@ enum Encoding {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Color {
+    Bitmap,
     Gray,
     Rgb,
 }
@@ -24,7 +25,7 @@ enum Color {
 impl Color {
     fn channels(self) -> usize {
         match self {
-            Self::Gray => 1,
+            Self::Bitmap | Self::Gray => 1,
             Self::Rgb => 3,
         }
     }
@@ -108,15 +109,14 @@ fn binary_raster(input: &[u8], sample_count: usize, max: usize) -> Result<&[u8],
         return Err("missing PNM separator");
     }
 
-    let raster = if input.starts_with(b"\r\n") {
+    let required = sample_count * if max > ONE_BYTE_MAX { 2 } else { 1 };
+    let raster = if input.starts_with(b"\r\n") && input.len() >= required + 2 {
         &input[2..]
     } else {
         &input[1..]
     };
 
-    let bytes_per_sample = if max > ONE_BYTE_MAX { 2 } else { 1 };
-
-    if raster.len() < sample_count * bytes_per_sample {
+    if raster.len() < required {
         return Err("short PNM raster");
     }
 
@@ -125,6 +125,8 @@ fn binary_raster(input: &[u8], sample_count: usize, max: usize) -> Result<&[u8],
 
 fn format(input: &mut &[u8]) -> Result<(Color, Encoding), Error> {
     Ok(match token(input)? {
+        b"P1" => (Color::Bitmap, Encoding::Ascii),
+        b"P4" => (Color::Bitmap, Encoding::Binary),
         b"P2" => (Color::Gray, Encoding::Ascii),
         b"P3" => (Color::Rgb, Encoding::Ascii),
         b"P5" => (Color::Gray, Encoding::Binary),
@@ -145,6 +147,9 @@ pub fn decode(mut input: &[u8]) -> Result<Image, Error> {
     let width = number(&mut input)?;
     let height = number(&mut input)?;
     let pixel_count = dimensions(width, height)?;
+    if color == Color::Bitmap {
+        return bitmap(input, encoding, width, height);
+    }
     let max = number(&mut input)?;
 
     if !(1..=MAX_SAMPLE_LIMIT).contains(&max) {
@@ -181,13 +186,55 @@ pub fn decode(mut input: &[u8]) -> Result<Image, Error> {
         let red = samples.read()?;
 
         let (green, blue) = match color {
-            Color::Gray => (red, red),
+            Color::Gray | Color::Bitmap => (red, red),
             Color::Rgb => (samples.read()?, samples.read()?),
         };
 
         pixels.push(0xff00_0000 | (red << 16) | (green << 8) | blue);
     }
 
+    Ok(Image {
+        width,
+        height,
+        pixels,
+    })
+}
+
+/// PBM has no maxval. One means black, and each packed row starts on a byte boundary.
+fn bitmap(
+    mut input: &[u8],
+    encoding: Encoding,
+    width: usize,
+    height: usize,
+) -> Result<Image, Error> {
+    let count = width * height;
+    let pixel = |black| if black { 0xff00_0000 } else { u32::MAX };
+    let pixels = match encoding {
+        Encoding::Binary => {
+            let stride = width.div_ceil(8);
+            let raster = binary_raster(input, stride * height, 1)?;
+            let mut pixels = Vec::with_capacity(count);
+            for row in raster.chunks_exact(stride).take(height) {
+                pixels.extend((0..width).map(|x| pixel(row[x / 8] & (0x80 >> (x % 8)) != 0)));
+            }
+            pixels
+        }
+        Encoding::Ascii => {
+            if input.len() < count {
+                return Err("short PBM raster");
+            }
+            let mut pixels = Vec::new();
+            while pixels.len() < count {
+                for bit in token(&mut input)?.iter().take(count - pixels.len()) {
+                    match bit {
+                        b'0' | b'1' => pixels.push(pixel(*bit == b'1')),
+                        _ => return Err("invalid PBM sample"),
+                    }
+                }
+            }
+            pixels
+        }
+    };
     Ok(Image {
         width,
         height,

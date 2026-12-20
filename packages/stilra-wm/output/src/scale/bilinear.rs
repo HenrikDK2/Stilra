@@ -30,16 +30,16 @@ struct Tap {
 fn taps(
     range: std::ops::Range<i32>,
     target: i32,
-    crop_start: i32,
-    crop_len: i32,
+    crop_start: i64,
+    crop_len: i64,
     limit: i32,
 ) -> Vec<Tap> {
     let one = i64::from(WEIGHT_ONE);
     let last = i64::from(limit - 1);
     let divisor = 2 * i64::from(target);
-    let span = i64::from(crop_len) * one;
+    let span = crop_len;
     let center = (2 * i64::from(range.start) + 1) * span;
-    let mut position = i64::from(crop_start) * one + center / divisor - one / 2;
+    let mut position = crop_start + center / divisor - one / 2;
     let mut remainder = center % divisor;
     let step = 2 * span / divisor;
     let remainder_step = 2 * span % divisor;
@@ -92,7 +92,7 @@ pub(super) fn normal(
     }
 
     let (target_w, target_h) = placement.physical;
-    let (crop_x, crop_y, crop_w, crop_h) = placement.crop;
+    let [crop_x, crop_y, crop_w, crop_h] = placement.fixed_crop();
     let (x0, y0, w, h) = area;
     let columns = x0.max(0)..(x0 + w).min(target_w);
     let rows = y0.max(0)..(y0 + h).min(target_h);
@@ -108,12 +108,12 @@ pub(super) fn normal(
 
     // Two output pixels can share a four-pixel source span up to 2:1.
     // Enlargement also benefits from row reuse on the scalar fallback.
-    let enlarge = target_h > crop_h;
+    let enlarge = i64::from(target_h) * 256 > crop_h;
     let tiled = if enlarge {
         columns.len() >= 64
     } else {
         columns.len() >= 32
-            && crop_w <= target_w.saturating_mul(2)
+            && crop_w <= i64::from(target_w) * 512
             && std::is_x86_feature_detected!("avx2")
     };
 

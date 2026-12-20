@@ -98,6 +98,23 @@ impl Screen {
         self.track_menu_submenu(position);
     }
 
+    pub fn scroll_app_menu(&mut self, position: (f64, f64), event: stilra_wlclient::PointerEvent) {
+        let (Some(menu), Some(popup)) = (&mut self.app_menu, &mut self.popup) else {
+            return;
+        };
+        let at = (position.0 as i32, position.1 as i32);
+        let rows = super::Pages {
+            parents: &menu.parent_rows,
+            top: &menu.rows,
+        };
+        if menu.stack.scroll_at(at, &rows, monotonic_ns(), |scroller| {
+            menu.scroll.apply(scroller, event);
+        }) {
+            popup.dirty = true;
+            self.track_menu_submenu(Some(at));
+        }
+    }
+
     pub fn app_menu_button(&mut self, position: (f64, f64), pressed: bool) {
         self.hover_app_menu(Some(position));
         let Some(menu) = &mut self.app_menu else {

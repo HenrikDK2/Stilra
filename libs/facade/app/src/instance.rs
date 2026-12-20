@@ -46,6 +46,18 @@ pub fn command_cli<C, E: std::fmt::Display>(
 }
 
 impl CommandSocket {
+    pub(super) fn guard(path: &Path) -> io::Result<fs::File> {
+        let mut guard_name = OsString::from(path);
+        guard_name.push(".lock");
+        OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .mode(0o600)
+            .open(guard_name)
+    }
+
     /// Forward to the running instance, or serve the first typed command locally.
     pub fn serve<C: std::fmt::Display>(
         name: &str,
@@ -74,15 +86,7 @@ impl CommandSocket {
             ));
         }
 
-        let mut guard_name = OsString::from(path);
-        guard_name.push(".lock");
-        let guard = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .mode(0o600)
-            .open(guard_name)?;
+        let guard = Self::guard(path)?;
         guard.lock()?;
 
         match UnixStream::connect(path) {

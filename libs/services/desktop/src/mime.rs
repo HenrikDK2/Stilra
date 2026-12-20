@@ -47,6 +47,7 @@ pub struct MimeGlobs {
     folded: Index,
     /// Everything else, matched one by one.
     general: Vec<Glob>,
+    suppressed: HashMap<Box<str>, usize>,
 }
 
 impl MimeGlobs {
@@ -167,6 +168,18 @@ impl MimeGlobs {
                 continue;
             }
 
+            if pattern == "__NOGLOBS__" {
+                self.suppressed.entry(mime.into()).or_insert(directory);
+                continue;
+            }
+            if self
+                .suppressed
+                .get(mime)
+                .is_some_and(|from| *from < directory)
+            {
+                continue;
+            }
+
             let rule = Rule {
                 directory,
                 weight: weight.parse().unwrap_or(50),
@@ -210,7 +223,34 @@ fn keep_best(rules: &mut HashMap<Box<str>, Rule>, key: Box<str>, rule: Rule) {
     }
 }
 
-/// Glob match with `*` and `?`; every other character, `[` included, is literal.
+/// Match one bracket expression, leaving an unmatched opening bracket literal.
+fn class(pattern: &mut std::str::Chars<'_>, ch: char) -> bool {
+    let mut rest = pattern.clone();
+    let inverted = rest.as_str().starts_with(['!', '^']);
+    if inverted {
+        rest.next();
+    }
+    let mut first = true;
+    let mut matched = false;
+    while let Some(start) = rest.next() {
+        if start == ']' && !first {
+            *pattern = rest;
+            return matched != inverted;
+        }
+        first = false;
+        if let Some(after) = rest.as_str().strip_prefix('-')
+            && let Some(end) = after.chars().next().filter(|c| *c != ']')
+        {
+            rest.nth(1);
+            matched |= (start..=end).contains(&ch);
+        } else {
+            matched |= start == ch;
+        }
+    }
+    ch == '['
+}
+
+/// Glob match with stars, single-character wildcards and bracket expressions.
 pub(crate) fn wildcard_match(pattern: &str, text: &str) -> bool {
     let mut pattern = pattern.chars();
     let mut text = text.chars();
@@ -222,7 +262,10 @@ pub(crate) fn wildcard_match(pattern: &str, text: &str) -> bool {
             Some('?') => {
                 text.next();
             }
-            Some(literal) if text.next() == Some(literal) => {}
+            Some('[') if class(&mut pattern, text.clone().next().unwrap()) => {
+                text.next();
+            }
+            Some(literal) if literal != '[' && text.next() == Some(literal) => {}
             _ => {
                 let Some((suffix, resume)) = &mut backtrack else {
                     return false;

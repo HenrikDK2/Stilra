@@ -52,27 +52,75 @@ fn hash_tree(path: &Path, hasher: &mut DefaultHasher) {
     }
 }
 
-/// The cached executables, when every one still exists.
+// Cargo reuses an executable path across source revisions. Hash the contents
+// without keeping entire binaries in memory.
+fn digest(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut file = fs::File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut hash = crate::common::sha256::Sha256::default();
+    let mut buf = [0; 16384];
+    loop {
+        let count = file.read(&mut buf).ok()?;
+        if count == 0 {
+            return Some(hash.hex());
+        }
+        hash.update(&buf[..count]);
+    }
+}
+
+/// A malformed, legacy, partial or stale manifest is always a cache miss.
 pub fn load(entry: &Path) -> Option<BTreeMap<String, PathBuf>> {
     let text = fs::read_to_string(entry).ok()?;
-    let found: BTreeMap<String, PathBuf> = text
-        .lines()
-        .filter_map(|line| line.split_once('\t'))
-        .map(|(name, path)| (name.to_owned(), PathBuf::from(path)))
-        .collect();
-
-    (!found.is_empty() && found.values().all(|path| path.exists())).then_some(found)
+    let mut lines = text.lines();
+    let count = lines.next()?.parse::<usize>().ok()?;
+    let mut found = BTreeMap::new();
+    for line in lines {
+        let (name, rest) = line.split_once('\t')?;
+        let (expected, path) = rest.split_once('\t')?;
+        let path = PathBuf::from(path);
+        if digest(&path)? != expected {
+            return None;
+        }
+        found.insert(name.to_owned(), path);
+    }
+    (count > 0 && found.len() == count).then_some(found)
 }
 
 pub fn store(entry: &Path, targets: &BTreeMap<String, PathBuf>) {
-    let text: String = targets.iter().fold(String::new(), |mut out, (name, path)| {
-        let _ = writeln!(out, "{name}\t{}", path.display());
-        out
-    });
-
+    let mut text = format!("{}\n", targets.len());
+    for (name, path) in targets {
+        let Some(hash) = digest(path) else {
+            return;
+        };
+        let _ = writeln!(text, "{name}\t{hash}\t{}", path.display());
+    }
     if let Some(parent) = entry.parent() {
         let _ = fs::create_dir_all(parent);
     }
-
     let _ = fs::write(entry, text);
+}
+
+#[test]
+fn shared_cargo_binary_must_still_match_the_cached_key() {
+    let dir = std::env::temp_dir().join(format!("stilra-micro-cache-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let binary = dir.join("output");
+    let a = dir.join("A");
+    let b = dir.join("B");
+    let targets = BTreeMap::from([("bench".to_string(), binary.clone())]);
+    fs::write(&binary, b"first").unwrap();
+    store(&a, &targets);
+    assert_eq!(load(&a).unwrap(), targets);
+    fs::write(&binary, b"other").unwrap();
+    store(&b, &targets);
+    assert!(load(&a).is_none());
+    assert_eq!(load(&b).unwrap(), targets);
+    fs::write(&a, format!("bench\t{}", binary.display())).unwrap();
+    assert!(load(&a).is_none());
+    fs::remove_file(binary).unwrap();
+    assert!(load(&b).is_none());
+    fs::remove_dir_all(dir).unwrap();
 }

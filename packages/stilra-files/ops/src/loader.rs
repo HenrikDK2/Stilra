@@ -87,6 +87,8 @@ pub struct PathQuery {
 }
 
 pub enum Task {
+    CheckPicker(stilra_desktop::file_picker::Mode, Vec<PathBuf>),
+    PrepareDelete(u64, Vec<PathBuf>),
     FileAction {
         path: PathBuf,
         archive_only: bool,
@@ -122,6 +124,8 @@ mod icons;
 pub use icons::{ALL_SIDES, FileArt, IconTask, LIST_SIDES, Need, TILE_SIDES, TypeArt};
 
 pub enum Loaded {
+    PickerChecked(io::Result<Vec<PathBuf>>),
+    DeletePrepared(u64, io::Result<Box<crate::fileops::Job>>),
     FileAction(PathBuf, FileAction),
     Archiver(String, bool),
     BookmarkEdited(BookmarkResult),
@@ -145,7 +149,7 @@ pub enum Loaded {
     GvfsDevices(Vec<GvfsDevice>),
     GvfsAction(GvfsAction, io::Result<String>),
     NetworkList(network::Location, io::Result<Vec<network::Entry>>),
-    Thumbnail(thumb::Result),
+    Thumbnail(u64, thumb::Result),
     ThumbnailsFlushed,
     SourcesMeasured(u64, Option<u64>),
 }
@@ -176,6 +180,12 @@ impl Task {
         thumbnails: &Mutex<thumb::Loader>,
     ) -> Loaded {
         match self {
+            Self::CheckPicker(mode, paths) => {
+                Loaded::PickerChecked(mode.validate_selection(&paths, || false).map(|()| paths))
+            }
+            Self::PrepareDelete(id, paths) => {
+                Loaded::DeletePrepared(id, crate::fileops::Job::prepare_delete(paths).map(Box::new))
+            }
             Self::FileAction { path, archive_only } => {
                 let action = resolve_file_action(&path, archive_only);
                 Loaded::FileAction(path, action)
@@ -201,7 +211,7 @@ impl Task {
                 Loaded::PreparedText(font, mono, text)
             }
             Self::Thumbnail(request) => profile.measure("service:files-thumbnail", || {
-                Loaded::Thumbnail(thumbnails.lock().unwrap().load(request))
+                Loaded::Thumbnail(request.generation, thumbnails.lock().unwrap().load(request))
             }),
             Self::FlushThumbnails => {
                 thumbnails.lock().unwrap().flush();

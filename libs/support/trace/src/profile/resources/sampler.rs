@@ -186,6 +186,17 @@ fn track_for(tracks: &mut Vec<Track>, pid: u32, source: Source) -> (usize, &mut 
     (index, &mut tracks[index])
 }
 
+fn consider(ranked: &mut [(u64, usize); TOP_CLIENTS], score: u64, index: usize) {
+    // Equal scores retain discovery order, including idle clients.
+    if let Some(slot) = ranked
+        .iter()
+        .position(|&(old, id)| id == usize::MAX || score > old)
+    {
+        ranked[slot..].rotate_right(1);
+        ranked[slot] = (score, index);
+    }
+}
+
 /// One sampling pass. `rate` is `(tick, hz)`, `cadence` is `(heavy, heavy_index)`.
 /// Returns the rows pushed and the CPU ticks our own and component processes spent.
 fn step(
@@ -220,8 +231,7 @@ fn step(
         );
     let mut buffer = [0; 1024];
     let mut path = [0; 96];
-    let mut clients = [(0u64, usize::MAX); 64];
-    let mut count = 0;
+    let mut clients = [(0u64, usize::MAX); TOP_CLIENTS];
 
     for (pid, source) in targets.by_ref() {
         let bytes = procfs::read(
@@ -256,18 +266,12 @@ fn step(
         track.stat = stat;
         track.seen = tick + 1;
 
-        if matches!(source, Source::Client) && count < clients.len() {
-            clients[count] = (track.ema, index);
-            count += 1;
+        if matches!(source, Source::Client) {
+            consider(&mut clients, track.ema, index);
         }
     }
 
-    clients[..count].sort_unstable_by_key(|client| std::cmp::Reverse(client.0));
-    let mut chosen = [usize::MAX; TOP_CLIENTS];
-
-    for (slot, client) in chosen.iter_mut().zip(clients[..count].iter()) {
-        *slot = client.1;
-    }
+    let chosen = clients.map(|(_, index)| index);
 
     // PERF: collect rows into reusable scratch buffer and lock RING once per step.
     pids.rows.clear();

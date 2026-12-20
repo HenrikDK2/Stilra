@@ -80,3 +80,40 @@ fn sampler_parks_when_idle_and_wakes_on_activity() {
 
     crate::profile::resources::stop();
 }
+
+#[test]
+fn late_busy_clients_displace_idle_ones() {
+    let mut ranked = [(0, usize::MAX); TOP_CLIENTS];
+    for index in 0..65 {
+        consider(&mut ranked, u64::from(index == 64), index);
+    }
+    assert_eq!(ranked.map(|(_, index)| index), [64, 0, 1, 2]);
+}
+
+#[test]
+fn fewer_than_four_clients_leave_slots_empty() {
+    let mut ranked = [(0, usize::MAX); TOP_CLIENTS];
+    consider(&mut ranked, 0, 6);
+    consider(&mut ranked, 0, 2);
+    assert_eq!(
+        ranked.map(|(_, index)| index),
+        [6, 2, usize::MAX, usize::MAX]
+    );
+}
+
+#[test]
+fn first_light_selection_establishes_a_real_baseline() {
+    let mut tracks = Vec::new();
+    let (_, track) = track_for(&mut tracks, std::process::id(), Source::Client);
+    let first = measure(track, 100, 4, false);
+    assert!(first.heavy);
+    assert!(first.rss > 0);
+    inventory_time(&first, 100);
+    let next = measure(track, 110, 4, false);
+    assert!(!next.heavy);
+    assert_eq!(
+        (next.voluntary, next.involuntary),
+        (first.voluntary, first.involuntary)
+    );
+    inventory_time(&next, 100);
+}

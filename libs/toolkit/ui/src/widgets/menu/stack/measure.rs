@@ -9,9 +9,10 @@ impl MenuStack {
 
     // Include the row eligibility used by hover as well as geometry. This avoids reshaping
     // text and allocating row copies during hover, selection and tint changes.
-    fn layout_key(&self, rows: &impl MenuRows, scale: Scale) -> u64 {
+    fn layout_key(&self, rows: &impl MenuRows, scale: Scale, max_height: i32) -> u64 {
         let mut key = DefaultHasher::new();
         scale.hash(&mut key);
+        max_height.hash(&mut key);
         for (page, state) in self.pages.iter().enumerate() {
             let count = rows.count(page);
             count.hash(&mut key);
@@ -48,7 +49,20 @@ impl MenuStack {
         rows: &impl MenuRows,
         now: u64,
     ) -> (i32, i32) {
-        let key = self.layout_key(rows, scale);
+        self.size_in(text, scale, rows, now, i32::MAX)
+    }
+
+    /// Fit each page to the available logical height, shifting submenus up as needed.
+    pub fn size_in(
+        &mut self,
+        text: &mut Text,
+        scale: Scale,
+        rows: &impl MenuRows,
+        now: u64,
+        max_height: i32,
+    ) -> (i32, i32) {
+        let max_height = max_height.max(1);
+        let key = self.layout_key(rows, scale, max_height);
         if let Some((previous, size)) = self.measured
             && previous == key
         {
@@ -61,7 +75,10 @@ impl MenuStack {
         for (index, page) in self.pages.iter_mut().enumerate() {
             let (width, height) =
                 Menu::popup_size(text, scale, rows.count(index), |row| rows.item(index, row));
-            page.bounds = Rect::new(x, y, width, height);
+            let visible = height.min(max_height);
+            y = y.clamp(0, max_height - visible);
+            page.view.sync_scroll(height - visible);
+            page.bounds = Rect::new(x, y, width, visible);
             bottom = bottom.max(page.bounds.bottom());
             x = page.bounds.right();
             if index < parents && page.anchor < rows.count(index) {

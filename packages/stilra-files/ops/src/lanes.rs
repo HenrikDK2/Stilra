@@ -54,7 +54,7 @@ pub enum Reply {
     FolderSize(Option<u64>),
     Video(crate::thumb::Result),
     /// An image tile from the parallel decoder lane of the request's slot.
-    Tile(usize, crate::thumb::Result),
+    Tile(usize, u64, crate::thumb::Result),
     Icons(Loaded),
 }
 
@@ -163,7 +163,7 @@ impl Lanes {
                     workers.lane("files-thumb", 2, move |request: crate::thumb::Request| {
                         stilra_sys::opt_active!("files-thumb-parallel");
                         let slot = request.slot;
-                        Reply::Tile(slot, decoder.load(request, &shared))
+                        Reply::Tile(slot, request.generation, decoder.load(request, &shared))
                     })
                 })
                 .collect::<io::Result<Vec<_>>>()?

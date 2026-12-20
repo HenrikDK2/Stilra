@@ -15,6 +15,7 @@ use std::{
 };
 
 pub mod portal;
+mod validate;
 
 /// Directory confirmation intent, for example `DirectoryAction::SaveHere`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

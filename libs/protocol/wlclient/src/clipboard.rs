@@ -55,6 +55,16 @@ pub fn offer(mime: &str, data: &[u8], ready: impl FnOnce()) -> Result<(), Error>
 /// # Ok::<(), stilra_wlclient::Error>(())
 /// ```
 pub fn offer_owned(mime: &str, data: Vec<u8>, ready: impl FnOnce()) -> Result<(), Error> {
+    offer_owned_if(mime, data, || Ok(()), ready)
+}
+
+/// Check a cancellation gate after connecting and before publishing the selection.
+pub fn offer_owned_if(
+    mime: &str,
+    data: Vec<u8>,
+    publish: impl FnOnce() -> io::Result<()>,
+    ready: impl FnOnce(),
+) -> Result<(), Error> {
     let connection = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init::<Copy>(&connection)?;
     let handle = &queue.handle();
@@ -62,6 +72,7 @@ pub fn offer_owned(mime: &str, data: Vec<u8>, ready: impl FnOnce()) -> Result<()
     let seat: wl_seat::WlSeat = globals
         .bind(handle, 1..=1, ())
         .map_err(|_| Error::MissingGlobal("wl_seat"))?;
+    publish()?;
     if let Ok(manager) = globals.bind::<wlr::Manager, _, _>(handle, 1..=2, ()) {
         wlr::set(&manager, &seat, handle, mime);
     } else {
@@ -101,7 +112,11 @@ impl Copy {
     }
 
     fn paste(&mut self, fd: OwnedFd) {
-        let _ = self.transfers.send(fd, self.data.clone());
+        if !self.cancelled
+            && let Err(error) = self.transfers.send(fd, self.data.clone())
+        {
+            stilra_log::warn!("app", "clipboard send: {error}");
+        }
     }
 
     fn serve(mut self, source: Source<Self>) -> Result<(), Error> {
@@ -124,6 +139,14 @@ impl Copy {
             }
         }
 
+        // The compositor no longer owns this selection. Existing pipes still belong to
+        // readers who requested it earlier. Their original transfer deadlines remain armed.
+        drop(wait);
+        let transfers = self.transfers.readiness();
+        while self.transfers.pending() {
+            transfers.wait()?;
+            self.transfers.ready()?;
+        }
         Ok(())
     }
 }

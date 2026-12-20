@@ -24,7 +24,7 @@ pub use signal::unblock_termination_in_child;
 pub use signal::{SignalAction, SignalSet, sigaction};
 pub use signal::{SignalEvent, SignalWatch, Signals, spawn_signal_blocked};
 pub use signal::{install_fault_handlers, terminating};
-pub use timer::Timer;
+pub use timer::{SuspendTimer, Timer};
 pub use wakeups::{Dispatch, Stamp, long_dispatches};
 pub use wakeups::{HANDLER_BUCKETS, WakeupSource, handler_done, handler_start};
 pub use wakeups::{name_wakeup, set_wakeup_counting, wakeup_sources};

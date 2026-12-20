@@ -60,6 +60,20 @@ impl State {
         let disabled = |name: &str| named.iter().any(|o| o.name == name && !o.enabled);
         let mut changed = false;
 
+        while let Some(index) = self.unplugged.iter().position(|o| !disabled(&o.name)) {
+            let output = self.unplugged.remove(index);
+            let (id, text) = (output.id, format!("output-added {}", output.name));
+            self.trace.push(crate::trace::Event::Text(text.into()));
+            self.outputs.push(output);
+            self.follow_screen_off(id);
+            changed = true;
+        }
+
+        // Add the new monitor slots before removing old ones by index.
+        if changed {
+            self.sync_output_monitors();
+        }
+
         while self.outputs.len() > 1 {
             let Some(index) = self.outputs.iter().position(|o| disabled(&o.name)) else {
                 break;
@@ -73,15 +87,6 @@ impl State {
             let text = format!("output-removed {}", output.name);
             self.trace.push(crate::trace::Event::Text(text.into()));
             self.unplugged.push(output);
-            changed = true;
-        }
-
-        while let Some(index) = self.unplugged.iter().position(|o| !disabled(&o.name)) {
-            let output = self.unplugged.remove(index);
-            let (id, text) = (output.id, format!("output-added {}", output.name));
-            self.trace.push(crate::trace::Event::Text(text.into()));
-            self.outputs.push(output);
-            self.follow_screen_off(id);
             changed = true;
         }
 
@@ -120,4 +125,23 @@ impl State {
 
         changed
     }
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn output_swap_switches_to_a_previously_disabled_monitor_in_one_reload() {
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    state.add_outputs(1);
+    let mut first = NamedOutput::new(&state.outputs[0].name);
+    let mut second = NamedOutput::new(&state.outputs[1].name);
+    second.enabled = false;
+    assert!(state.apply_output_states(std::slice::from_ref(&second)));
+    assert_eq!(state.outputs[0].name, first.name);
+    first.enabled = false;
+    assert!(state.apply_output_states(std::slice::from_ref(&first)));
+    assert_eq!(state.outputs.len(), 1);
+    assert_eq!(state.outputs[0].name, second.name);
+    assert!(!state.apply_output_states(&[first, second]));
+    assert_eq!(state.outputs.len(), 1);
 }

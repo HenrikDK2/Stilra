@@ -15,7 +15,10 @@ use stilra_sys::{
 use super::Tile;
 
 mod index;
+mod reader;
 use index::{parse_index, parse_key};
+use reader::read_tile;
+pub use reader::{ReadTile, TileRead};
 
 const MAGIC: [u8; 4] = *b"ST01";
 const HEADER_BYTES: u64 = 16;
@@ -86,6 +89,7 @@ impl Key {
 }
 
 struct Record {
+    version: u64,
     bytes: u64,
     used: u64,
 }
@@ -104,6 +108,7 @@ struct Record {
 /// ```
 pub struct DiskCache {
     root: PathBuf,
+    owner: std::sync::Arc<()>,
     writer: Option<File>,
     index: HashMap<Key, Record>,
     bytes: u64,
@@ -125,6 +130,7 @@ impl DiskCache {
         let writer = lock.try_lock().is_ok().then_some(lock);
         let mut cache = Self {
             root,
+            owner: std::sync::Arc::new(()),
             writer,
             index: HashMap::new(),
             bytes: 0,
@@ -141,15 +147,17 @@ impl DiskCache {
     }
 
     pub fn get(&mut self, key: Key, size: (usize, usize)) -> Option<Tile> {
-        let tile = read_tile(&key.path(&self.root), size).ok()?;
+        let tile = read_tile(&mut open_regular(&key.path(&self.root)).ok()?, size).ok()?;
+        self.touch(key);
+        Some(tile)
+    }
 
+    fn touch(&mut self, key: Key) {
         if let Some(record) = self.index.get_mut(&key) {
             self.tick += 1;
             record.used = self.tick;
             self.dirty = true;
         }
-
-        Some(tile)
     }
 
     pub fn insert(&mut self, key: Key, tile: &Tile, limit: u64) -> io::Result<()> {
@@ -250,6 +258,7 @@ impl DiskCache {
         if let Some(old) = self.index.insert(
             key,
             Record {
+                version: self.tick,
                 bytes,
                 used: self.tick,
             },
@@ -319,66 +328,6 @@ fn header((width, height): (usize, usize), source_pixels: usize) -> [u8; HEADER_
     bytes[12..].copy_from_slice(&(source_pixels as u32).to_le_bytes());
 
     bytes
-}
-
-fn read_vectored_exact(
-    reader: &mut impl Read,
-    mut first: &mut [u8],
-    mut second: &mut [u8],
-) -> io::Result<()> {
-    while !first.is_empty() || !second.is_empty() {
-        let first_empty = first.is_empty();
-        let second_empty = second.is_empty();
-        let read = {
-            let mut slices = [IoSliceMut::new(first), IoSliceMut::new(second)];
-            let active: &mut [IoSliceMut<'_>] = if first_empty {
-                &mut slices[1..]
-            } else if second_empty {
-                &mut slices[..1]
-            } else {
-                &mut slices[..]
-            };
-            reader.read_vectored(active)
-        };
-        match read {
-            Ok(0) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "short thumbnail tile read",
-                ));
-            }
-            Ok(n) => {
-                let take_first = n.min(first.len());
-                first = &mut first[take_first..];
-                let take_second = (n - take_first).min(second.len());
-                second = &mut second[take_second..];
-            }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(())
-}
-
-fn read_tile(path: &Path, size: (usize, usize)) -> io::Result<Tile> {
-    let mut file = open_regular(path)?;
-    let count = crate::dimensions(size.0, size.1).map_err(io::Error::other)?;
-    let mut pixels = vec![0; count].into_boxed_slice();
-    let bytes = pixel_bytes_mut(&mut pixels);
-    let mut prefix = [0; HEADER_BYTES as usize];
-    read_vectored_exact(&mut file, &mut prefix, bytes)?;
-
-    let source_pixels = u32::from_le_bytes(prefix[12..].try_into().unwrap()) as usize;
-
-    if prefix != header(size, source_pixels) || !(1..=crate::MAX_PIXELS).contains(&source_pixels) {
-        return Err(io::Error::other("invalid thumbnail tile"));
-    }
-
-    Ok(Tile {
-        size,
-        pixels,
-        source_pixels,
-    })
 }
 
 #[cfg(test)]

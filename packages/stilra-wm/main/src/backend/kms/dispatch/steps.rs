@@ -49,7 +49,7 @@ impl Session<'_> {
             }
 
             // Idle devices report SYN-only or zero-delta batches; they change nothing.
-            if !d.keys.dropped() && is_noop(&batch[..count]) {
+            if is_noop(&batch[..count], &mut d.incomplete_frame) && !d.keys.dropped() {
                 if drained {
                     return Ok(());
                 }

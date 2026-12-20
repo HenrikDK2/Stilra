@@ -277,6 +277,7 @@ impl Session<'_> {
             node: metadata.into(),
             device,
             keys,
+            incomplete_frame: false,
             routed,
         });
 

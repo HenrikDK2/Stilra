@@ -66,16 +66,13 @@ impl IconLookup {
     }
 
     fn finish(&mut self, mut load: Load) -> Option<Raster> {
-        let found = loop {
+        loop {
             match self.0.advance(&mut load, None, &mut 128) {
                 LoadStep::Pending => (),
-                LoadStep::Missing => break None,
-                LoadStep::Decoded(raster) => break Some(raster),
+                LoadStep::Missing => return None,
+                LoadStep::Decoded(raster) => return Some(raster),
             }
-        };
-
-        self.0.flush(false);
-        found
+        }
     }
 }
 

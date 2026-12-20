@@ -4,7 +4,9 @@ use super::{DesktopEntry, Locale, dirs};
 use std::{
     borrow::Borrow,
     cell::OnceCell,
+    collections::HashSet,
     fs,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -45,27 +47,53 @@ impl Applications {
 
     /// Lists `dirs` in priority order. An ID in an earlier directory shadows later ones.
     pub fn scan(dirs: &[PathBuf]) -> Self {
+        Self::scan_with(dirs, |_| {})
+    }
+
+    pub(crate) fn scan_with(dirs: &[PathBuf], mut nested: impl FnMut(&Path)) -> Self {
         let mut files = Vec::new();
-
-        for dir in dirs {
-            let Ok(listing) = fs::read_dir(dir) else {
-                continue;
-            };
-
-            for file in listing.flatten() {
-                let path = file.path();
-                let stem = path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .and_then(|name| name.strip_suffix(".desktop"));
-
-                if let Some(stem) = stem {
-                    files.push(File {
-                        stem: stem.to_owned(),
-                        lowercase_stem: stem.to_lowercase(),
-                        path: path.clone(),
-                    });
+        for root in dirs {
+            let mut seen = HashSet::new();
+            let mut pending = vec![root.clone()];
+            while let Some(dir) = pending.pop() {
+                if &dir != root {
+                    nested(&dir);
                 }
+                let Ok(meta) = fs::metadata(&dir) else {
+                    continue;
+                };
+                if !seen.insert((meta.dev(), meta.ino())) {
+                    continue;
+                }
+                let Ok(listing) = fs::read_dir(&dir) else {
+                    continue;
+                };
+                let start = pending.len();
+                for file in listing.flatten() {
+                    let path = file.path();
+                    if file
+                        .file_type()
+                        .is_ok_and(|kind| kind.is_dir() || kind.is_symlink() && path.is_dir())
+                    {
+                        pending.push(path);
+                        continue;
+                    }
+                    if let Some(stem) = path
+                        .strip_prefix(root)
+                        .ok()
+                        .and_then(Path::to_str)
+                        .and_then(|name| name.strip_suffix(".desktop"))
+                    {
+                        let stem = stem.replace('/', "-");
+                        files.push(File {
+                            lowercase_stem: stem.to_lowercase(),
+                            stem,
+                            path,
+                        });
+                    }
+                }
+                // Visit flat entries before nested collisions, then children by name.
+                pending[start..].sort_unstable_by(|a, b| b.cmp(a));
             }
         }
 
@@ -88,7 +116,7 @@ impl Applications {
     /// reverse-DNS suffix (`org.x.Name`), then `StartupWMClass` and `Exec` basename.
     pub fn find(&self, app_id: &str) -> Option<DesktopEntry> {
         match self.find_file(app_id) {
-            Some(path) => DesktopEntry::load(path, &self.locale),
+            Some(file) => DesktopEntry::load_as(&file.path, &file.stem, &self.locale),
             None => self
                 .find_by_wm_class(app_id)
                 .or_else(|| {
@@ -177,7 +205,7 @@ impl Applications {
             let mut entries: Vec<DesktopEntry> = self
                 .files
                 .iter()
-                .filter_map(|file| DesktopEntry::load(&file.path, &self.locale))
+                .filter_map(|file| DesktopEntry::load_as(&file.path, &file.stem, &self.locale))
                 .collect();
             entries.dedup_by(|later, earlier| later.id == earlier.id);
 
@@ -208,14 +236,14 @@ impl Applications {
         })
     }
 
-    fn find_file(&self, app_id: &str) -> Option<&Path> {
+    fn find_file(&self, app_id: &str) -> Option<&File> {
         // `files` is stably sorted by stem: the first exact match sits at the partition point.
         let first = self
             .files
             .partition_point(|file| file.stem.as_str() < app_id);
 
         if let Some(file) = self.files.get(first).filter(|file| file.stem == app_id) {
-            return Some(file.path.as_path());
+            return Some(file);
         }
 
         let lowercase = app_id.to_lowercase();
@@ -228,7 +256,6 @@ impl Applications {
         matchers
             .iter()
             .find_map(|matches| self.files.iter().find(|file| matches(file)))
-            .map(|file| file.path.as_path())
     }
 }
 

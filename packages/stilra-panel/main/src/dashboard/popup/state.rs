@@ -178,10 +178,9 @@ impl Screen {
         text: &mut stilra_ui::Text,
     ) -> (i32, i32) {
         match self.detail {
-            Some(Detail::AppMenu(_)) => self
-                .app_menu
-                .as_mut()
-                .map_or((0, 0), |menu| menu.size(text, self.scale)),
+            Some(Detail::AppMenu(_)) => self.app_menu.as_mut().map_or((0, 0), |menu| {
+                menu.size(text, self.scale, self.logical.1 as i32)
+            }),
             Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), |tip| {
                 let (width, height) = tip.widget().size();
 
@@ -306,7 +305,7 @@ impl Screen {
             return Ok(());
         };
 
-        self.calendar.month.today = content.clock.local_date;
+        self.calendar.month.set_today(content.clock.local_date);
         self.calendar.week_numbers = content.config.iso;
 
         let data = crate::details::DetailData {

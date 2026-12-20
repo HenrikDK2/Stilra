@@ -1,7 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
     fs, io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
@@ -9,8 +8,10 @@ use std::{
 use files_core::UndoLog;
 
 use super::{direct, transfer, trash};
+mod entry;
+pub(super) use entry::Entry;
 
-fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Result<()> {
+fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Result<Entry> {
     if direct::is_virtual(source, destination) {
         direct::move_path(source, destination, false, cancel, &|_| {})
     } else {
@@ -19,8 +20,8 @@ fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Resu
 }
 
 pub(super) enum Change {
-    Move(PathBuf, PathBuf),
-    Directory(PathBuf, bool),
+    Move(PathBuf, PathBuf, Entry),
+    Directory(PathBuf, bool, Entry),
     File(Created),
     Trash(trash::Stored),
     Copy(Copied),
@@ -29,7 +30,7 @@ pub(super) enum Change {
 /// An empty file made by New file. Undo removes only that same file while it is still empty.
 pub(crate) struct Created {
     path: PathBuf,
-    identity: Cell<(u64, u64)>,
+    entry: Entry,
 }
 
 impl Created {
@@ -37,29 +38,27 @@ impl Created {
     pub fn new(path: &Path) -> io::Result<Self> {
         Ok(Self {
             path: path.into(),
-            identity: Cell::new(Self::create(path)?),
+            entry: Entry::from_meta(&Self::create(path)?),
         })
     }
 
-    fn create(path: &Path) -> io::Result<(u64, u64)> {
+    fn create(path: &Path) -> io::Result<fs::Metadata> {
         let metadata = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(path)?
             .metadata()?;
 
-        Ok((metadata.dev(), metadata.ino()))
+        Ok(metadata)
     }
 
     fn matches(&self, metadata: &fs::Metadata) -> bool {
-        (metadata.dev(), metadata.ino()) == self.identity.get()
-            && metadata.is_file()
-            && metadata.len() == 0
+        self.entry.matches(metadata) && metadata.is_file() && metadata.len() == 0
     }
 
     fn apply(&self, forward: bool) -> io::Result<()> {
         if forward {
-            self.identity.set(Self::create(&self.path)?);
+            self.entry.refresh(&Self::create(&self.path)?);
 
             return Ok(());
         }
@@ -113,10 +112,14 @@ impl Change {
         transfer::checkpoint(cancel)?;
 
         match self {
-            Self::Move(source, destination) if forward => move_path(source, destination, cancel),
-            Self::Move(source, destination) => move_path(destination, source, cancel),
-            Self::Directory(path, created) if forward == *created => fs::create_dir(path),
-            Self::Directory(path, _) => fs::remove_dir(path),
+            Self::Move(source, destination, entry) if forward => {
+                entry.relocate(source, destination, cancel)
+            }
+            Self::Move(source, destination, entry) => entry.relocate(destination, source, cancel),
+            Self::Directory(path, created, entry) if forward == *created => {
+                entry.create_directory(path)
+            }
+            Self::Directory(path, _, entry) => entry.remove_directory(path),
             Self::File(created) => created.apply(forward),
             Self::Trash(entry) => entry.apply(forward, cancel),
             Self::Copy(copied) => copied.apply(forward, cancel),
@@ -126,7 +129,7 @@ impl Change {
 
 pub(crate) struct Copied {
     path: PathBuf,
-    identity: Cell<(u64, u64)>,
+    entry: Entry,
     stored: RefCell<Option<trash::Stored>>,
 }
 
@@ -135,7 +138,7 @@ impl Copied {
         let metadata = staged.symlink_metadata()?;
         Ok(Self {
             path: path.into(),
-            identity: Cell::new((metadata.dev(), metadata.ino())),
+            entry: Entry::from_meta(&metadata),
             stored: RefCell::default(),
         })
     }
@@ -149,12 +152,12 @@ impl Copied {
                 .expect("copy was undone")
                 .apply(false, cancel)?;
             let metadata = self.path.symlink_metadata()?;
-            self.identity.set((metadata.dev(), metadata.ino()));
+            self.entry.refresh(&metadata);
             *stored = None;
         } else {
             let metadata = self.path.symlink_metadata()?;
 
-            if (metadata.dev(), metadata.ino()) != self.identity.get() {
+            if !self.entry.matches(&metadata) {
                 return Err(io::Error::other("Copied item has been replaced"));
             }
 
@@ -171,7 +174,7 @@ impl Copied {
     fn verify_trashed(&self, entry: &trash::Stored) -> io::Result<()> {
         if !entry.direct {
             let moved = entry.destination.symlink_metadata()?;
-            if (moved.dev(), moved.ino()) != self.identity.get() {
+            if !self.entry.matches(&moved) {
                 entry.apply(false, &AtomicBool::new(false))?;
                 return Err(io::Error::other("Copied item has been replaced"));
             }
@@ -189,7 +192,11 @@ struct Batch {
 pub(super) struct History(UndoLog<Batch>);
 
 impl History {
-    pub fn record(&mut self, changes: Vec<Change>) {
+    pub fn record(&mut self, mut changes: Vec<Change>) {
+        Entry::link(
+            self.0.entries().flat_map(|batch| &batch.changes),
+            &mut changes,
+        );
         self.0.record(Batch {
             applied: Cell::new(changes.len()),
             changes,
@@ -308,7 +315,11 @@ mod tests {
         let b = dir.join("b");
         fs::write(&b, b"data").unwrap();
         let mut history = History::default();
-        history.record(vec![Change::Move(a, b.clone())]);
+        history.record(vec![Change::Move(
+            a,
+            b.clone(),
+            Entry::capture(&b).unwrap(),
+        )]);
 
         let cancelled = AtomicBool::new(true);
         let err = history.replay(false, &cancelled).unwrap_err();

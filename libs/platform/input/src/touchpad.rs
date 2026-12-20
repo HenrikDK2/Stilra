@@ -3,6 +3,8 @@
 mod modes;
 mod slots;
 mod tap;
+#[cfg(test)]
+mod tests;
 
 use crate::{Accel, Event, Raw, Settings, codes::*};
 use modes::Mode;
@@ -43,6 +45,7 @@ pub struct Touchpad {
     slots: Slots,
     tap: Tap,
     drag: tap::Drag,
+    minimum_x: i32,
     vertical: Option<crate::touchscreen::Range>,
     dropped: bool,
     mode: Mode,
@@ -51,11 +54,12 @@ pub struct Touchpad {
     last_frame_us: u64,
     typing_until_us: u64,
     /// Button a physical click pressed, to release the same one.
-    click: Option<u16>,
+    clicks: [Option<u16>; 3],
+    clicked_this_frame: bool,
 }
 
 impl Touchpad {
-    /// `width` is the X axis maximum; resolutions are units per millimetre.
+    /// `width` is the X axis span; resolutions are units per millimetre.
     pub fn new(settings: Settings, width: i32, units_per_mm_x: i32, units_per_mm_y: i32) -> Self {
         Self {
             settings,
@@ -68,14 +72,22 @@ impl Touchpad {
             slots: Slots::default(),
             tap: Tap::default(),
             drag: tap::Drag::default(),
+            minimum_x: 0,
             vertical: None,
             dropped: false,
             mode: Mode::Idle,
             fingers: 0,
             last_frame_us: 0,
             typing_until_us: 0,
-            click: None,
+            clicks: [None; 3],
+            clicked_this_frame: false,
         }
+    }
+
+    /// Set the raw X origin before palm, edge and button-area classification.
+    pub fn with_horizontal_minimum(mut self, minimum: i32) -> Self {
+        self.minimum_x = minimum;
+        self
     }
 
     /// Adds the measured vertical range for bottom-edge detection.
@@ -102,7 +114,10 @@ impl Touchpad {
             (EV_SYN, SYN_DROPPED) => {
                 self.end_mode(true, out);
                 self.drag.release(out);
-                self.click(0, out);
+                for button in BTN_LEFT..=BTN_MIDDLE {
+                    self.click(button, 0, out);
+                }
+                self.clicked_this_frame = false;
                 self.slots = Slots::default();
                 self.fingers = 0;
                 self.mode = Mode::Idle;
@@ -110,24 +125,26 @@ impl Touchpad {
             }
             (EV_SYN, SYN_REPORT) if self.dropped => self.dropped = false,
             _ if self.dropped => {}
+            (EV_ABS, ABS_MT_POSITION_X) => self
+                .slots
+                .absolute(raw.code, raw.value.saturating_sub(self.minimum_x)),
             (EV_ABS, code) => self.slots.absolute(code, raw.value),
-            (EV_KEY, BTN_LEFT) => self.click(raw.value, out),
-            (EV_KEY, code @ (BTN_RIGHT | BTN_MIDDLE)) if raw.value != 2 => out(Event::Button {
-                code,
-                down: raw.value == 1,
-            }),
+            (EV_KEY, button @ BTN_LEFT..=BTN_MIDDLE) => self.click(button, raw.value, out),
             (EV_SYN, SYN_REPORT) => self.frame(raw.time_us, out),
             _ => {}
         }
     }
 
     /// A physical press picks the button by finger count; release undoes it.
-    fn click(&mut self, value: i32, out: &mut impl FnMut(Event)) {
-        match (value, self.click) {
+    fn click(&mut self, button: u16, value: i32, out: &mut impl FnMut(Event)) {
+        let index = usize::from(button - BTN_LEFT);
+        match (value, self.clicks[index]) {
             (1, None) => {
                 self.drag.release(out);
 
-                let code = if self.settings.button_areas {
+                let code = if button != BTN_LEFT {
+                    button
+                } else if self.settings.button_areas {
                     self.area_button()
                 } else {
                     match self.slots.live().count() {
@@ -137,12 +154,13 @@ impl Touchpad {
                     }
                 };
 
-                self.click = Some(code);
+                self.clicks[index] = Some(code);
+                self.clicked_this_frame = true;
                 self.tap.spend();
                 out(Event::Button { code, down: true });
             }
             (0, Some(code)) => {
-                self.click = None;
+                self.clicks[index] = None;
                 out(Event::Button { code, down: false });
             }
             _ => {}
@@ -164,6 +182,7 @@ impl Touchpad {
             self.change_fingers(count, time_us, out);
         }
 
+        self.clicked_this_frame = false;
         self.update(elapsed.min(LONGEST_FRAME_US), out);
         self.slots.reset_reference();
 
@@ -227,6 +246,9 @@ impl Touchpad {
 
         if count > previous {
             self.tap.fingers(previous == 0, count, time_us);
+            if self.clicked_this_frame || self.clicks.iter().any(Option::is_some) {
+                self.tap.spend();
+            }
         }
 
         if count == 1 && previous == 0 {

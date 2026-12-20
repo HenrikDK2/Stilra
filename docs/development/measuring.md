@@ -14,7 +14,8 @@ How to measure speed so a loaded machine cannot excuse a result. Use `bin/measur
 ## Crate benchmarks & counters
 
 - `just bench CRATE [FILTER] --counters` compares `origin/dev` with the working tree and checks allocations, bytes, peak bytes (`CountingAlloc`), context switches, and syscalls.
-- `just compile-bench --base REF --head REF [--prefixes]` measures rebuild cost in warm lanes (`sccache` off) using user instructions (`perf stat`), falling back to wall time.
+- `just compile-bench --base REF --head REF [--prefixes]` measures `stilra-wm` rebuild cost by default in warm lanes (`sccache` off) using user instructions (`perf stat`), falling back to wall time.
+- Microbenchmarks isolate base and head checkouts by role and exact reference. Cached executables are reused only while their SHA-256 digests match.
 
 ## bin/measure
 

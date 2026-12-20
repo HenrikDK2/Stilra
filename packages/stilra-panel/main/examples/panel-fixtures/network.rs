@@ -1,5 +1,7 @@
 //! NetworkManager fixture: Wi-Fi access points, one VPN profile, one wired device.
-use crate::network_profiles::{SAVED_PROFILE, VPN_PROFILE, seed_vpn, settings, ssid_bytes};
+use crate::network_profiles::{
+    SAVED_PROFILE, VPN_PROFILE, find_psk, seed_vpn, settings, ssid_bytes,
+};
 use crate::wire::*;
 use crate::{Service, bench_milestone, log};
 use stilra_dbus::{Connection, Kind, Message, Type, Value, testing::FixtureObjects};
@@ -52,23 +54,6 @@ fn paths(items: &[&str]) -> Value {
         Type::Basic('o'),
         items.iter().map(|item| path(item)).collect(),
     )
-}
-
-/// The `psk` a new-connection settings dictionary carries.
-fn find_psk(value: &Value) -> Option<String> {
-    match value {
-        Value::Array(_, items) => items.iter().find_map(find_psk),
-        Value::Variant(inner) => find_psk(inner),
-        Value::Entry(key, inner) if **key == string("psk") => match &**inner {
-            Value::Variant(text) => match &**text {
-                Value::String(text) => Some(text.clone()),
-                _ => None,
-            },
-            _ => None,
-        },
-        Value::Entry(_, inner) => find_psk(inner),
-        _ => None,
-    }
 }
 
 impl Network {
@@ -126,6 +111,11 @@ impl Network {
         self.objects
             .insert(ROOT, NM, [("WirelessEnabled", Value::Bool(self.enabled))])
             .insert("/wifi", WIFI, wifi)
+            .insert(
+                "/wifi",
+                DEVICE,
+                [("AvailableConnections", paths(&[SAVED_PROFILE]))],
+            )
             .insert(SAVED_PROFILE, PROFILE, [])
             .insert(VPN_PROFILE, PROFILE, [])
             .insert(

@@ -96,17 +96,12 @@ impl Bluetooth {
         self.bluetooth_agent.sync_discovery(self.mirror.objects());
     }
 
-    /// Borrow the first adapter and its devices.
+    /// Borrow the adapter running discovery, otherwise the first adapter.
     pub fn current(&self) -> Option<Snapshot<'_>> {
-        let objects = self.mirror.objects();
-        let (adapter, props) = objects.all(ADAPTER).next()?;
-
-        Some(Snapshot {
-            adapter,
-            powered: props.flag("Powered")?,
-            discovering: self.bluetooth_agent.discovery.as_deref() == Some(adapter),
-            objects,
-        })
+        Snapshot::current(
+            self.mirror.objects(),
+            self.bluetooth_agent.discovery.as_deref(),
+        )
     }
 
     pub fn toggle_power(&mut self, bus: &mut Connection) -> io::Result<()> {

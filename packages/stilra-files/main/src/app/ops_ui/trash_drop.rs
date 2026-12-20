@@ -6,7 +6,41 @@ use super::{App, Dialog};
 
 impl App {
     pub(super) fn confirm_delete(&mut self, paths: Vec<PathBuf>) {
-        self.ops.confirmation = Some(Dialog::delete(paths));
+        let Some(first) = paths.first() else {
+            return;
+        };
+        self.ops.delete_request = self.ops.delete_request.wrapping_add(1);
+        if !self.lanes.load(
+            self.navigation.generation,
+            self.mounts.device(first),
+            files_ops::lanes::Priority::Visible,
+            files_ops::loader::Task::PrepareDelete(self.ops.delete_request, paths),
+        ) {
+            self.report("Could not check items for deletion".into());
+        }
+    }
+
+    pub(in crate::app) fn delete_prepared(
+        &mut self,
+        token: u64,
+        id: u64,
+        result: std::io::Result<Box<Job>>,
+    ) {
+        if token != self.navigation.generation
+            || id != self.ops.delete_request
+            || self.ops.confirmation.is_some()
+            || self.ops.sheet
+        {
+            return;
+        }
+        let job = match result {
+            Ok(job) => job,
+            Err(error) => {
+                self.report(format!("Could not check items for deletion: {error}"));
+                return;
+            }
+        };
+        self.ops.confirmation = Some(Dialog::delete(job));
         self.ops.sheet = true;
         self.operation_damage();
     }

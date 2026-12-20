@@ -151,7 +151,11 @@ pub(super) fn window(
         Ok(true)
     })?;
 
-    runtime.watch_config(config_watch, Settings::load, App::reload)?;
+    runtime.watch_config(config_watch, Settings::reload, |app, candidate| {
+        if let Some(snapshot) = candidate {
+            app.reload(snapshot);
+        }
+    })?;
 
     Ok((app, runtime))
 }
@@ -235,6 +239,7 @@ impl App {
         let loader_due = self.lanes.advance(now)?;
         let timers = [
             self.seat.next_repeat(),
+            self.thumbnails.retry_deadline(),
             loader_due,
             self.services.first_icons.due(now),
             listing_due,

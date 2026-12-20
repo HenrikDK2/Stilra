@@ -82,3 +82,24 @@ fn dropping_items_in_snapshot_sends_remove_match() {
         "expected RemoveMatch to be sent when snapshot drops watched item"
     );
 }
+
+#[test]
+fn registration_bursts_queue_one_followup_even_after_a_failed_snapshot() {
+    let (_listener, mut tray) = tray(&format!("stilra-tray-burst-{}", std::process::id()));
+    tray.request_snapshot(":1.9").unwrap();
+    let first = tray.snapshot.as_ref().unwrap().serial;
+    for _ in 0..64 {
+        tray.request_snapshot(":1.9").unwrap();
+    }
+    assert_eq!(tray.snapshot.as_ref().unwrap().serial, first);
+    let mut failure = Message::bus("Get", vec![]).error("org.example.Failed", "test");
+    failure.reply_serial = Some(first);
+    failure.sender = Some(BUS.into());
+    assert!(!tray.handle(&failure).unwrap());
+    let next = tray.snapshot.as_ref().unwrap();
+    assert_eq!(next.serial, first + 1);
+    assert!(!next.dirty);
+    failure.reply_serial = Some(next.serial);
+    assert!(!tray.handle(&failure).unwrap());
+    assert!(tray.snapshot.is_none());
+}

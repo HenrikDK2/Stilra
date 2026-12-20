@@ -61,7 +61,7 @@ const STANDARD: &[(u16, Row)] = &[
     (0x454f, (800, 600, 256, 25, 49500, false)),
     (0x4559, (800, 600, 248, 31, 56250, false)),
     (0x6140, (1024, 768, 320, 38, 65000, false)),
-    (0x614c, (1024, 768, 304, 38, 75000, false)),
+    (0x614a, (1024, 768, 304, 38, 75000, false)),
     (0x614f, (1024, 768, 288, 32, 78750, false)),
     (0x6159, (1024, 768, 352, 40, 94500, false)),
     (0x714f, (1152, 864, 448, 36, 108000, false)),
@@ -170,3 +170,11 @@ pub(super) const ESTABLISHED_III: &[(FlagBit, Row)] = &[
     ((0x0b, 5), (1920, 1440, 680, 60, 234000, false)),
     ((0x0b, 4), (1920, 1440, 720, 60, 297000, false)),
 ];
+
+#[test]
+fn standard_1024_by_768_at_70_hz() {
+    let timing = standard(0x614a).unwrap();
+    assert_eq!((timing.width, timing.height), (1024, 768));
+    assert_eq!(timing.refresh_hz().round(), 70.);
+    assert!(standard(0x614c).is_none());
+}

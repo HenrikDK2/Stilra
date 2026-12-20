@@ -58,7 +58,11 @@ fn trash_shades_window_chrome_and_hits_cancel_over_sidebar() {
 fn destructive_confirmations_start_on_cancel_and_require_a_deliberate_choice() {
     for mut dialog in [
         Dialog::empty_trash(),
-        Dialog::delete(vec!["report".into()]),
+        Dialog::delete(Box::new(super::Job::new(
+            Kind::Delete,
+            vec!["report".into()],
+            None,
+        ))),
         Dialog::elevate(true, 4),
     ] {
         let confirm = dialog.confirm_mut().unwrap();

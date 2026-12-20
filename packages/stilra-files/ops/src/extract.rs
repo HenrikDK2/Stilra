@@ -104,6 +104,7 @@ impl Job {
                     ),
                     source: source.clone(),
                     finishing_merge: false,
+                    removal: None,
                 }
             }));
             self.total = self.pending.len();

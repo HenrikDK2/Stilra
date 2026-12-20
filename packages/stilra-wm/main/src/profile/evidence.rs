@@ -84,6 +84,7 @@ pub(super) fn name_wakeups() {
         (crate::handlers::shm_warm::TOKEN, "shm pool release"),
         (crate::capture::TOKEN, "capture fence"),
         (crate::session::idle::TOKEN, "idle timer"),
+        (crate::session::idle::SUPPLY_TOKEN, "power supply"),
         (crate::input::pointer::MOTION, "pointer motion coalescing"),
         (crate::config::RELOAD_TOKEN, "config reload"),
         (crate::render::night_light::TOKEN, "night light timer"),

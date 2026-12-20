@@ -128,3 +128,53 @@ fn queued_cancellation_finishes_before_the_next_wait() {
 
     state.serve(Source::from_queue(connection, queue)).unwrap();
 }
+#[test]
+fn queued_cancellation_drains_existing_paste() {
+    let n = 1024 * 1024;
+    let mut state = Copy::new(vec![5; n]).unwrap();
+    let (mut peer, socket) = UnixStream::pair().unwrap();
+    let connection = Connection::from_socket(socket).unwrap();
+    let queue = connection.new_event_queue::<Copy>();
+    let (mut reader, writer) = io::pipe().unwrap();
+    let cancelled = send_event(
+        &mut state,
+        &connection,
+        &queue.handle(),
+        false,
+        writer.into(),
+    );
+    connection.flush().unwrap();
+    peer.write_all(cancelled.map(u32::to_ne_bytes).as_flattened())
+        .unwrap();
+    queue.prepare_read().unwrap().read().unwrap();
+    let receive = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).unwrap();
+        bytes.len()
+    });
+    state.serve(Source::from_queue(connection, queue)).unwrap();
+    assert_eq!(receive.join().unwrap(), n);
+}
+
+#[test]
+fn cancelled_clipboard_refuses_new_readers() {
+    let mut state = Copy::new(b"ignored".to_vec()).unwrap();
+    state.cancelled = true;
+    let (mut reader, writer) = io::pipe().unwrap();
+    state.paste(writer.into());
+    assert_eq!(reader.read(&mut [0]).unwrap(), 0);
+}
+
+#[test]
+fn abandoned_paste_does_not_keep_cancelled_clipboard_alive() {
+    let mut state = Copy::new(vec![1; 1024 * 1024]).unwrap();
+    state.transfers = state.transfers.with_timeout(Duration::from_millis(10));
+    let (_reader, writer) = io::pipe().unwrap();
+    state.paste(writer.into());
+    assert!(state.transfers.pending());
+    state.cancelled = true;
+    let (_peer, socket) = UnixStream::pair().unwrap();
+    let connection = Connection::from_socket(socket).unwrap();
+    let queue = connection.new_event_queue::<Copy>();
+    state.serve(Source::from_queue(connection, queue)).unwrap();
+}

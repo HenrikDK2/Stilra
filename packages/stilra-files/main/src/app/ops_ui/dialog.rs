@@ -35,7 +35,7 @@ pub(super) enum Dialog {
     Launcher(Box<files_ops::launcher::Launcher>, ConfirmDialog),
     /// Running a program that is not an installed application.
     Run(PathBuf, Stamp, ConfirmDialog),
-    Delete(Kind, Vec<PathBuf>, ConfirmDialog),
+    Delete(Kind, Box<Job>, ConfirmDialog),
     Conflict {
         details: Box<Details>,
         all: bool,
@@ -65,7 +65,7 @@ impl Dialog {
         Self::LargeExtract { focus: 0 }
     }
 
-    pub fn delete(paths: Vec<PathBuf>) -> Self {
+    pub fn delete(paths: Box<Job>) -> Self {
         Self::Delete(
             Kind::Delete,
             paths,
@@ -79,7 +79,7 @@ impl Dialog {
     pub fn empty_trash() -> Self {
         Self::Delete(
             Kind::EmptyTrash,
-            Vec::new(),
+            Box::new(Job::new(Kind::EmptyTrash, Vec::new(), None)),
             ConfirmDialog::new().icon(IconKind::Trash).destructive(),
         )
     }
@@ -331,8 +331,8 @@ impl App {
                     self.launch_application(&entry.id, entry.terminal, entry.argv, entry.directory)
                 }
                 Some(Dialog::Run(path, stamp, _)) => self.run_file(&path, stamp),
-                Some(Dialog::Delete(kind, paths, _)) => {
-                    self.enqueue(Job::new(kind, paths, None));
+                Some(Dialog::Delete(_, job, _)) => {
+                    self.enqueue(*job);
                 }
                 Some(Dialog::Elevate { batch, .. }) => {
                     let answer = if batch {

@@ -154,7 +154,7 @@ fn compare(options: &Options) -> Result<()> {
     let started = Instant::now();
     let (package, directory) = resolve(&options.package)?;
     let head = match &options.head {
-        Some(reference) => Tree::checkout(reference)?,
+        Some(reference) => Tree::checkout("head", reference)?,
         None => Tree::working(),
     };
     let head_targets = build::targets(&head, &package)?;
@@ -267,7 +267,11 @@ fn base_targets(
         return Ok(found);
     }
 
-    let base = Tree::checkout(&options.base)?;
+    let base = Tree::lane(
+        ".target/b",
+        &tree::checkout_key("base", &options.base),
+        &commit,
+    )?;
     base.overlay(head, directory)?;
     eprintln!("bench: base {} ({})", options.base, base.revision);
     let found = build::targets(&base, package)?;

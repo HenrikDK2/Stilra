@@ -107,3 +107,87 @@ fn retain_expected_config_diagnostics_and_native_profile_members() {
     assert!(!export::attachment("private.json", false));
     assert!(!export::attachment("wm.log", true));
 }
+
+#[test]
+fn restart_in_same_second_does_not_contaminate_crash_archive() {
+    let root = tests::scratch("same-second");
+    let logs = root.join("logs");
+    let start = |stamp: &str| {
+        format!(
+            "wall={stamp} mono_ns=0 pid=1 level=Info component=stilra-session category=startup msg=starting\n"
+        )
+    };
+    fs::write(logs.join("stilra-session.log.1"), start("100.5")).unwrap();
+    fs::write(logs.join("stilra-session.log"), start("150.75")).unwrap();
+    let row = |stamp: &str, pid: u64| {
+        format!("wall={stamp} mono_ns=0 pid={pid} level=Warn component=wm msg=slow\n")
+    };
+    fs::write(
+        logs.join("wm.log"),
+        row("100.1", 9) + &row("150.500000001", 10) + &row("150.750", 11),
+    )
+    .unwrap();
+    fs::write(
+        logs.join("crash-wm-151000000000-11.log"),
+        "crash_at=src/new.rs:5",
+    )
+    .unwrap();
+    let archive = write(&Request {
+        kind: Kind::Crash,
+        home: &root.join("home"),
+        logs: &logs,
+        config: &root.join("config"),
+        now: UNIX_EPOCH + Duration::from_millis(150600),
+        stamp: "same-second",
+        live: "",
+        recording: None,
+    })
+    .unwrap();
+    let members = zip::read_all(&fs::read(archive).unwrap());
+    let wm = members
+        .iter()
+        .find(|(name, _)| name == "logs/wm.log")
+        .unwrap();
+    let text = String::from_utf8_lossy(&wm.1);
+    assert!(text.contains("pid=10"));
+    assert!(!text.contains("pid=9") && !text.contains("pid=11") && !text.contains("dropped"));
+    assert!(
+        !members
+            .iter()
+            .any(|(name, _)| name.starts_with("logs/crash-") || name == "logs/stilra-session.log")
+    );
+}
+
+/// A session started while a crash report settles does not replace the crashed one.
+#[test]
+fn crash_report_covers_the_session_that_crashed() {
+    let root = tests::scratch("crashed-session");
+    let logs = root.join("logs");
+    fs::create_dir_all(&logs).unwrap();
+    let start = |wall: u64, commit: &str| {
+        format!(
+            "wall={wall}.5 mono_ns=0 pid=1 level=Info component=stilra-session \
+                 category=startup version=\"0.1.0\" commit=\"{commit}\" msg=starting\n"
+        )
+    };
+
+    fs::write(logs.join("stilra-session.log.1"), start(100, "old")).unwrap();
+    fs::write(logs.join("stilra-session.log"), start(200, "new")).unwrap();
+    fs::write(logs.join("wm.log.1"), start(101, "old")).unwrap();
+    fs::write(logs.join("wm.log"), start(201, "new")).unwrap();
+
+    assert_eq!(
+        logs::session(&logs, Duration::from_secs(150))
+            .start
+            .as_secs(),
+        100
+    );
+    assert_eq!(
+        logs::session(&logs, Duration::from_secs(250))
+            .start
+            .as_secs(),
+        200
+    );
+    assert!(logs::build(&logs, Duration::from_secs(150)).contains("\"old\""));
+    assert!(logs::build(&logs, Duration::from_secs(250)).contains("\"new\""));
+}

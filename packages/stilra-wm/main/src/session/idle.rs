@@ -39,6 +39,7 @@ use wm_core::config::Idle as IdleConfig;
 pub(crate) use veil::{Veil, shade_rgb, shade_xr30};
 
 pub(crate) const TOKEN: u64 = 1 << 59;
+pub(crate) const SUPPLY_TOKEN: u64 = TOKEN + 1;
 pub(crate) use logind::SUSPEND_TOKEN;
 
 const NANOS_PER_MILLISECOND: u64 = 1_000_000;
@@ -73,6 +74,7 @@ pub(crate) struct Suspend {
 pub(crate) struct Idle {
     pub(crate) config: IdleConfig,
     timer: Timer,
+    supply: Option<stilra_sys_display::device::PowerSupplyMonitor>,
     /// `WM_TEST_TIME_SCALE`: divides every timeout.
     scale: u32,
     /// Monotonic time of the last input seen by the loop.
@@ -118,6 +120,7 @@ impl Idle {
         Ok(Self {
             config: IdleConfig::default(),
             timer: Timer::new()?,
+            supply: None,
             scale: 1,
             last_input_ns: stilra_sys::time::monotonic_ns(),
             reidle_after_ns: 0,

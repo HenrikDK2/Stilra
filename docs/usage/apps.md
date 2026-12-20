@@ -2,17 +2,11 @@
 
 ## Notifications
 
-Notification cards offer available actions or replies. The panel retains eligible
-history. Do Not Disturb hides new cards and silences sounds while retaining history.
-The `notifications` block in [configuration](configuration.md#defaults) controls
-placement, sounds and timeouts.
+PNG icons and raw images retain transparency. Cards offer actions or replies. Do Not Disturb hides new cards and mutes sounds while preserving history. Transient popups refresh panel history only when replacing or evicting retained items.
 
-Cards glide in, neighbours slide to close gaps and leaving cards fade, all
-under 0.3 s and clickable throughout. Reduced motion is instant.
+[Configure](configuration.md#defaults) placement, sounds and timeouts under `notifications`. Players exit after playback. Cards stay clickable while entering, sliding and fading within 0.3 s. Reduced motion is instant. Timers adapt when the stack settles.
 
-In an inline reply, drag to select text. **Tab** moves between the editor
-and actions while keeping your draft visible. **Enter** activates the focused
-button or sends the reply when the editor has focus.
+Drag to select reply text. **Tab** moves between editor and actions without hiding drafts. **Enter** sends from the editor or activates the focused button.
 
 ## On-screen controls
 
@@ -20,7 +14,9 @@ Volume, microphone and brightness keys show indicators. **Super+M** toggles
 microphone mute. **Mod+Escape** opens the power menu, which confirms logout,
 restart and power off.
 
-Pending audio work times out if the server is silent; a newer indicator outranks an older deferred result.
+Brightness keeps the newest target and rereads hardware after a failed write.
+
+Microphone requests expire independently. Late replies preserve newer volume and brightness indicators.
 
 ## Image Viewer
 
@@ -34,7 +30,7 @@ The window resizes and adds **Open**; `image-viewer` settings set transitions. C
 
 Open with **Ctrl+Alt+Delete**, Seek or `stilra-task-manager`. Browse groups or processes, search with **Ctrl+F**, and select a resource card
 for performance graphs. [Window tint](display.md#appearance) defaults on. Partly visible rows stay selectable.
-Under the pointer, the reading follows the graph beneath it.
+Readings follow the pointer as samples arrive. Sleeping GPUs refresh their names on wake.
 Scrolling preserves the sample you selected with the keyboard.
 
 In **Details**, hover or focus a property to reveal **Copy**; **Enter** copies it. Command lines are excluded as possible secrets.

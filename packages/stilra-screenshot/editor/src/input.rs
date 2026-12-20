@@ -198,7 +198,14 @@ impl Editor {
                 .rect()
                 .is_some_and(|crop| !crop.inset(-9).contains(point.0, point.1))
         {
-            *selection = Selection::new(id, bounds);
+            if let Some((area, _)) = &selection.window {
+                if selection.output != id || !area.contains(point.0, point.1) {
+                    return;
+                }
+                selection.crop = stilra_ui::RegionSelection::new(*area);
+            } else {
+                *selection = Selection::new(id, bounds);
+            }
         }
 
         self.mode = Mode::Region;

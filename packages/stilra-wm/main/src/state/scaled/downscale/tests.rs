@@ -29,6 +29,7 @@ fn widened_damage_covers_every_changed_physical_pixel() {
     let buffer = (4380, 2504);
     for physical in [(2519, 1440), (3504, 2003), (2190, 1252)] {
         let placement = Placement {
+            subpixels: [0; 4],
             logical: physical,
             physical,
             crop: (0, 0, buffer.0, buffer.1),

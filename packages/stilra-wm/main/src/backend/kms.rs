@@ -75,6 +75,7 @@ struct KeyboardPointer {
     node: hotplug::Node,
     device: evdev::Device,
     keys: key_state::KeyState,
+    incomplete_frame: bool,
     /// Set for devices decoded by `input_devices` instead of inline.
     routed: Option<Routed>,
 }

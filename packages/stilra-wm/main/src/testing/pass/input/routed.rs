@@ -64,6 +64,7 @@ fn reset_retires_the_touchpad_decoder_click_before_fresh_input() {
     let id = fixture.harness.state.add_input_device(
         "touchpad",
         Spec::Touchpad(PadGeometry {
+            minimum_x: 0,
             width: 1000,
             vertical: None,
             units_per_mm_x: 10,

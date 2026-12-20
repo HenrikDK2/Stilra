@@ -26,21 +26,24 @@ impl Transform {
         self.0 % 2 == 1
     }
 
-    /// Buffer pixels behind `rect` of the oriented image of size `oriented`.
-    /// Matches the pixel mapping the resampler reads through.
-    pub fn to_buffer(self, rect: Rect, oriented: (i32, i32)) -> Rect {
+    pub(super) fn buffer_point(self, (x, y): (i32, i32), oriented: (i32, i32)) -> (i32, i32) {
         let (right, bottom) = (oriented.0 - 1, oriented.1 - 1);
-        let map = |x: i32, y: i32| match self.0 {
+        match self.0 {
             1 => (bottom - y, x),
             2 => (right - x, bottom - y),
             3 => (y, right - x),
             4 => (right - x, y),
-            5 => (bottom - y, right - x),
+            5 => (y, x),
             6 => (x, bottom - y),
-            7 => (y, x),
+            7 => (bottom - y, right - x),
             _ => (x, y),
-        };
+        }
+    }
 
+    /// Buffer pixels behind `rect` of the oriented image of size `oriented`.
+    /// Matches the pixel mapping the resampler reads through.
+    pub fn to_buffer(self, rect: Rect, oriented: (i32, i32)) -> Rect {
+        let map = |x, y| self.buffer_point((x, y), oriented);
         let first = map(rect.x, rect.y);
         let last = map(rect.x + rect.w - 1, rect.y + rect.h - 1);
         let (left, top) = (first.0.min(last.0), first.1.min(last.1));
@@ -108,13 +111,26 @@ pub struct Placement {
     pub physical: (i32, i32),
     /// Crop of the buffer `(x, y, w, h)` in buffer pixels (normal transform).
     pub crop: (i32, i32, i32, i32),
+    /// Signed offsets from the integer crop in Wayland 24.8 subpixels.
+    pub subpixels: [i16; 4],
     pub transform: Transform,
 }
 
 impl Placement {
+    pub fn fractional(&self) -> bool {
+        self.subpixels != [0; 4]
+    }
+
+    pub(super) fn fixed_crop(&self) -> [i64; 4] {
+        let (x, y, w, h) = self.crop;
+        let fixed = |v: i32, i: usize| i64::from(v) * 256 + i64::from(self.subpixels[i]);
+        [fixed(x, 0), fixed(y, 1), fixed(w, 2), fixed(h, 3)]
+    }
+
     /// Plain 1:1 copy: full buffer, no transform, same size on the output.
     pub fn is_identity(&self, buffer: (i32, i32)) -> bool {
         self.transform.is_normal()
+            && !self.fractional()
             && self.crop == (0, 0, buffer.0, buffer.1)
             && self.physical == buffer
     }
@@ -123,14 +139,16 @@ impl Placement {
     /// and filtering. Transformed buffers damage everything.
     pub fn physical_damage(&self, rect: Rect) -> Rect {
         let (width, height) = self.physical;
-        let (crop_x, crop_y, crop_w, crop_h) = self.crop;
-
-        if !self.transform.is_normal() || crop_w <= 0 || crop_h <= 0 {
+        if !self.transform.is_normal() {
             return Rect::new(0, 0, width, height);
         }
 
-        let map = |value: i32, start: i32, length: i32, target: i32| {
-            (i64::from(value) - i64::from(start)) * i64::from(target) / i64::from(length)
+        let [crop_x, crop_y, crop_w, crop_h] = self.fixed_crop();
+        if crop_w <= 0 || crop_h <= 0 {
+            return Rect::new(0, 0, width, height);
+        }
+        let map = |value: i32, start: i64, length: i64, target: i32| {
+            (i64::from(value) * 256 - start) * i64::from(target) / length
         };
 
         let left = map(rect.x, crop_x, crop_w, width) - 1;
@@ -295,6 +313,10 @@ impl Geometry {
         let crop_x = to_buffer(source_x).clamp(0, (oriented_w - crop_w).max(0));
         let crop_y = to_buffer(source_y).clamp(0, (oriented_h - crop_h).max(0));
         let crop = (crop_x, crop_y, crop_w, crop_h);
+        let rounded = [crop_x, crop_y, crop_w, crop_h];
+        let subpixels = std::array::from_fn(|i| {
+            ((source[i] * f64::from(factor) - f64::from(rounded[i])) * 256.).round() as i16
+        });
 
         let physical = scale.size_to_physical(logical);
 
@@ -306,6 +328,7 @@ impl Geometry {
             logical,
             physical,
             crop,
+            subpixels,
             transform: self.transform,
         })
     }

@@ -80,15 +80,13 @@ impl Network {
         password: Option<&str>,
     ) -> io::Result<()> {
         let network = self.current().ok_or_else(unavailable)?;
-        let point = network.ap(access_point).ok_or_else(unavailable)?;
-        let (device, _) = network
+        let device = network
             .objects
             .all(WIFI)
-            .find(|(_, device)| {
-                device
-                    .paths("AccessPoints")
-                    .any(|path| path == access_point)
-            })
+            .find(|(_, props)| props.paths("AccessPoints").any(|path| path == access_point))
+            .map(|(path, _)| path)
+            .ok_or_else(unavailable)?;
+        let point = super::model::access_point(network.objects, access_point, Some(device))
             .ok_or_else(unavailable)?;
         let (member, first) = if let Some(profile) = network.saved_profile(&point) {
             ("ActivateConnection", Value::Path(profile.into()))

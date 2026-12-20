@@ -97,6 +97,22 @@ pub fn view_input(input: Input) -> Option<ImageInput> {
 
 type Reply = (u64, Option<Picture>);
 
+#[derive(Default)]
+struct Mailbox {
+    requested: Option<u64>,
+    reply: Option<Reply>,
+}
+
+impl Mailbox {
+    fn publish(&mut self, reply: Reply) -> bool {
+        if self.requested != Some(reply.0) {
+            return false;
+        }
+        self.reply = Some(reply);
+        true
+    }
+}
+
 /// The decoded image readiness channel, reusable across view lifetimes.
 ///
 /// ```
@@ -107,7 +123,7 @@ type Reply = (u64, Option<Picture>);
 pub struct ImageLoader {
     commands: mpsc::Sender<(u64, PathBuf)>,
     prefetch: prefetch::Prefetch,
-    reply: Arc<Mutex<Option<Reply>>>,
+    mailbox: Arc<Mutex<Mailbox>>,
     ready: Arc<EventFd>,
     generation: u64,
     settings: ImageMotion,
@@ -116,6 +132,7 @@ pub struct ImageLoader {
 impl ImageSource for ImageLoader {
     fn load(&mut self, path: &Path) -> u64 {
         self.generation = self.generation.wrapping_add(1);
+        self.mailbox.lock().unwrap().requested = Some(self.generation);
         // Navigation cancels decode-ahead; a prefetched `path` stays for the worker. Switched
         // off, the cache empties so every load decodes.
         // opt-switch: owner=lead since=2026-12-17
@@ -147,8 +164,8 @@ impl ImageLoader {
     /// A loader whose views use `motion`, for hosts that parsed their own config.
     pub fn with_motion(motion: ImageMotion) -> io::Result<Self> {
         let (commands, requests) = mpsc::channel::<(u64, PathBuf)>();
-        let reply = Arc::new(Mutex::new(None));
-        let output = Arc::downgrade(&reply);
+        let mailbox = Arc::new(Mutex::new(Mailbox::default()));
+        let output = Arc::downgrade(&mailbox);
         let ready = Arc::new(EventFd::new(0, false)?);
         let signal = ready.clone();
         let (prefetch, prefetched) = prefetch::Prefetch::new(picture)?;
@@ -165,14 +182,24 @@ impl ImageLoader {
                     };
                     // Each view waits only for its most recent generation. Drop
                     // superseded pixels before decoding another image.
-                    let stale = slot.lock().unwrap().take();
+                    let stale = {
+                        let mut mailbox = slot.lock().unwrap();
+                        if mailbox.requested != Some(request.0) {
+                            continue;
+                        }
+                        mailbox.reply.take()
+                    };
                     drop(stale);
 
-                    let picture = prefetched
-                        .take(&request.1)
-                        .unwrap_or_else(|| picture(&request.1));
+                    let picture = match prefetched.take(&request.1) {
+                        Some(cached) => cached,
+                        None if slot.lock().unwrap().requested != Some(request.0) => continue,
+                        None => picture(&request.1),
+                    };
 
-                    *slot.lock().unwrap() = Some((request.0, picture));
+                    if !slot.lock().unwrap().publish((request.0, picture)) {
+                        continue;
+                    }
                     if signal.signal(1).is_err() {
                         break;
                     }
@@ -182,11 +209,17 @@ impl ImageLoader {
         Ok(Self {
             commands,
             prefetch,
-            reply,
+            mailbox,
             ready,
             generation: 0,
             settings: motion,
         })
+    }
+
+    /// Release decoded neighbours and discard queued or late replies when a view closes.
+    pub fn cancel(&mut self) {
+        *self.mailbox.lock().unwrap() = Mailbox::default();
+        self.prefetch.want(Vec::new(), Vec::new());
     }
 
     pub fn readiness(&self) -> impl AsFd + use<> {
@@ -199,7 +232,7 @@ impl ImageLoader {
 
     pub fn receive(&mut self, view: Option<&mut ImageView>) -> io::Result<bool> {
         self.ready.read()?;
-        let reply = self.reply.lock().unwrap().take();
+        let reply = self.mailbox.lock().unwrap().reply.take();
         Ok(view.zip(reply).is_some_and(|(view, (generation, image))| {
             let shown = view.receive(generation, image, monotonic_ns());
             // opt-switch: owner=lead since=2026-12-17
@@ -258,7 +291,7 @@ fn shared_loader_rejects_fifo_and_oversize_then_opens_a_linked_image() {
         }
         assert!(ready);
         loader.ready.read().unwrap();
-        let (generation, picture) = loader.reply.lock().unwrap().take().unwrap();
+        let (generation, picture) = loader.mailbox.lock().unwrap().reply.take().unwrap();
         assert_eq!(generation, expected);
         picture
     };
@@ -305,7 +338,7 @@ fn pending_decode_replies_keep_only_the_latest_generation() {
     loader.load(&valid);
     assert!(stilra_sys::event::wait_readable(ready.as_fd(), Duration::from_secs(3)).unwrap());
     assert!(!loader.receive(None).unwrap());
-    assert!(loader.reply.lock().unwrap().is_none());
+    assert!(loader.mailbox.lock().unwrap().reply.is_none());
 }
 
 #[test]
@@ -320,6 +353,6 @@ fn decoded_pictures_arrive_with_their_reductions_built() {
     assert!(
         stilra_sys::event::wait_readable(loader.ready.as_fd(), Duration::from_secs(3)).unwrap()
     );
-    let (_, picture) = loader.reply.lock().unwrap().take().unwrap();
+    let (_, picture) = loader.mailbox.lock().unwrap().reply.take().unwrap();
     assert_eq!(picture.unwrap().levels.levels(), 2);
 }

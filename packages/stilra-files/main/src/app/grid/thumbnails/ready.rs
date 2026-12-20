@@ -31,6 +31,7 @@ impl App {
                 self.damage.add(self.layout.list.area());
                 return;
             }
+            Result::Settling(deadline) => return thumbs.video.defer(deadline),
             Result::Cancelled => return,
         }
 

@@ -84,3 +84,27 @@ fn two_captures_rank_by_the_lower_score() {
     assert_eq!(cpu.scores, vec![Some(20.0), Some(4.0)]);
     assert_eq!(cpu.rank_score(), 4.0);
 }
+
+#[test]
+fn distinct_library_paths_retain_every_reading() {
+    let report=json::parse(br#"{"extras":{"memory_snapshot":{"libraries":[{"path":"/a/lib.so","pss_kib":30},{"path":"/b/lib.so","pss_kib":2}]}}}"#).unwrap();
+    let found = rows(&[&report]);
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].label, "/a/lib.so");
+    assert_eq!(found[1].label, "/b/lib.so");
+}
+
+#[test]
+fn restarting_processes_preserves_paired_rows_and_display_pids() {
+    let first=json::parse(br#"{"gauges":{"all":{"processes":[{"name":"wm","pid":7,"cpu_percent":8},{"name":"app","pid":3,"cpu_percent":2},{"name":"app","pid":2,"cpu_percent":3}]}}}"#).unwrap();
+    let second=json::parse(br#"{"gauges":{"all":{"processes":[{"name":"stilra-wm","pid":99,"cpu_percent":10},{"name":"app","pid":12,"cpu_percent":9},{"name":"app","pid":13,"cpu_percent":1}]}}}"#).unwrap();
+    let found = rows(&[&first, &second]);
+    assert_eq!(found.len(), 3);
+    assert!(found.iter().all(|row| row.rank_score() > 0.0));
+    assert!(
+        found
+            .iter()
+            .any(|row| row.label.contains("(7)") && row.label.contains("(99)"))
+    );
+    assert!(found.iter().any(|row| row.values == [Some(3.0), Some(9.0)]));
+}

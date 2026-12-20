@@ -68,14 +68,18 @@ fn load(path: &Path, fit: (usize, usize)) -> Option<Image> {
 
     // Only the companion scans a whole slideshow. Without it, preserve the
     // sorted fallback on small directories and bound work on the lock path.
-    let first = std::fs::read_dir(path)
+    let mut candidates: Vec<_> = std::fs::read_dir(path)
         .ok()?
         .take(1024)
         .flatten()
         .map(|entry| entry.path())
-        .filter(|file| file.is_file())
-        .min()?;
-    wallpaper::still_for(&first, Some(fit))
+        .filter(|file| wallpaper::has_image_extension(file) && file.is_file())
+        .collect();
+    candidates.sort_unstable();
+    candidates
+        .iter()
+        .take(3)
+        .find_map(|file| wallpaper::still_for(file, Some(fit)))
 }
 
 fn configured(fallback: u32) -> (Option<PathBuf>, Mode, u32) {
@@ -111,4 +115,16 @@ fn expand_home(path: &str) -> PathBuf {
         (Some(rest), Some(home)) => home.join(rest),
         _ => PathBuf::from(path),
     }
+}
+
+#[test]
+fn fallback_skips_metadata_and_broken_pictures() {
+    let dir = std::env::temp_dir().join(stilra_os::random::hex(12).unwrap());
+    std::fs::create_dir(&dir).unwrap();
+    for name in ["a", "b.txt", "c.json", "d.png"] {
+        std::fs::write(dir.join(name), b"bad").unwrap();
+    }
+    std::fs::write(dir.join("e.PPM"), b"P3 1 1 255 255 0 0").unwrap();
+    assert_eq!(load(&dir, (1, 1)).unwrap().pixels, [0xffff0000]);
+    std::fs::remove_dir_all(dir).unwrap();
 }

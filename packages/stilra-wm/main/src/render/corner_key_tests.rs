@@ -105,6 +105,7 @@ fn placed_region_samples_like_the_whole_buffer() {
 
     for crop in [(0, 0, buffer_w, buffer_h), (6, 4, 780, 500)] {
         let placement = Placement {
+            subpixels: [0; 4],
             logical: (crop.2, crop.3),
             physical: (crop.2 * 115 / 100, crop.3 * 115 / 100),
             crop,

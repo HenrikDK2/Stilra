@@ -12,12 +12,17 @@ use super::*;
 struct Offer {
     uri_list: bool,
     gnome: bool,
+    token: Option<CutToken>,
     action: Option<DndAction>,
     text: Option<TextMime>,
 }
 
 fn data(offer: &WlDataOffer) -> std::sync::MutexGuard<'_, Offer> {
     offer.data::<Mutex<Offer>>().unwrap().lock().unwrap()
+}
+
+pub(super) fn cut_token(offer: &WlDataOffer) -> Option<CutToken> {
+    data(offer).token
 }
 
 pub(super) fn text_mime(offer: &WlDataOffer) -> Option<TextMime> {
@@ -56,7 +61,9 @@ impl Dispatch<WlDataOffer, Mutex<Offer>> for App {
                 URI_LIST => data.uri_list = true,
                 GNOME_FILES => data.gnome = true,
                 other => {
-                    if let Some(mime) = TextMime::parse(other) {
+                    if let Some(token) = CutToken::parse(other) {
+                        data.token = Some(token);
+                    } else if let Some(mime) = TextMime::parse(other) {
                         data.text = data.text.max(Some(mime));
                     }
                 }
@@ -100,6 +107,9 @@ impl Dispatch<WlDataSource, Payload> for App {
                 let bytes = match (payload, mime_type.as_str()) {
                     (Payload::Files { uris, .. }, URI_LIST) => uris,
                     (Payload::Files { gnome, .. }, GNOME_FILES) => gnome,
+                    (Payload::Files { gnome, .. }, mime) if CutToken::parse(mime).is_some() => {
+                        gnome
+                    }
                     (Payload::Text(bytes), mime) if TextMime::parse(mime).is_some() => bytes,
                     _ => return,
                 };

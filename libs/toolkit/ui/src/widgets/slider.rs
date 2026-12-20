@@ -123,7 +123,7 @@ impl Slider {
 
         let offset = x.saturating_sub(track.x).clamp(0, track.width);
 
-        (i64::from(offset) * 100 / i64::from(track.width)) as u8
+        ((i64::from(offset) * 100 + i64::from(track.width) / 2) / i64::from(track.width)) as u8
     }
 
     /// The part of the track covered by the level.
@@ -245,5 +245,14 @@ mod tests {
         assert_eq!(Slider::percent_at(track, 5), 0);
         assert_eq!(Slider::percent_at(Rect::new(0, 0, -10, 6), 5), 0);
         assert_eq!(Slider::percent_at(Rect::new(10, 0, 100, 6), 60), 50);
+    }
+
+    #[test]
+    fn handle_centres_round_trip_to_the_drawn_percentage() {
+        let track = Rect::new(18, 0, 294, 8);
+        for value in 0..=100u8 {
+            let knob = Slider::new(track, value).knob(16).knob_rect().unwrap();
+            assert_eq!(Slider::percent_at(track, knob.x + 8), value);
+        }
     }
 }

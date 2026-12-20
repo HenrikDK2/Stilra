@@ -61,7 +61,7 @@ fn invalid() -> io::Error {
 fn read_counts(bytes: &[u8]) -> io::Result<TzifCounts> {
     let version = bytes.get(TZIF_VERSION_OFFSET);
 
-    if bytes.get(..TZIF_MAGIC.len()) != Some(TZIF_MAGIC) || !matches!(version, Some(b'2' | b'3')) {
+    if bytes.get(..TZIF_MAGIC.len()) != Some(TZIF_MAGIC) || !matches!(version, Some(b'2'..=b'4')) {
         return Err(invalid());
     }
 

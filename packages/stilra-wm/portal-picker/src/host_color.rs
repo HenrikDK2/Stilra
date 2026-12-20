@@ -1,6 +1,6 @@
 //! Color pick overlay of the host: report the covered output, receive the
 //! frame, paint the loupe, answer with the clicked pixel.
-use super::{PickOutcome, host::Host, keys::Reply};
+use super::{PickOutcome, color_ui::ColorUi, host::Host, keys::Reply};
 
 use stilra_image::Image;
 
@@ -19,7 +19,12 @@ impl Host {
         }
     }
 
-    pub(super) fn color_reply(&mut self, reply: Option<Reply>) -> bool {
+    pub(super) fn color_input(&mut self, input: impl FnOnce(&mut ColorUi) -> Reply) -> bool {
+        let reply = self
+            .active
+            .as_mut()
+            .and_then(|active| active.color.as_mut())
+            .map(input);
         match reply {
             Some(Reply::Share) => {
                 let outcome = self.color_chosen();

@@ -6,18 +6,19 @@ use std::path::Path;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
-pub(super) fn publish(child: &mut Child, state: &Path) -> Result<()> {
+pub(super) fn publish(child: &mut Child, state: &Path) -> Result<(u32, String)> {
     write_state(child.id(), state).map_err(|error| match rollback_publication(child) {
         Ok(()) => error,
         Err(cleanup) => format!("{error}\ncleanup after session publication failed: {cleanup}"),
     })
 }
 
-fn write_state(pid: u32, state: &Path) -> Result<()> {
+fn write_state(pid: u32, state: &Path) -> Result<(u32, String)> {
     let token = super::start_token(pid)
         .map_err(|error| format!("session state {}: process {pid}: {error}", state.display()))?;
     fs::write(state, format!("[{pid}, \"{token}\"]"))
-        .map_err(|error| format!("session state {}: {error}", state.display()))
+        .map_err(|error| format!("session state {}: {error}", state.display()))?;
+    Ok((pid, token))
 }
 
 fn rollback_publication(child: &mut Child) -> Result<()> {

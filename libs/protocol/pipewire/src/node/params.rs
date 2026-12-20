@@ -255,8 +255,8 @@ fn write_metas(builder: &mut Builder<'_>, settings: &Settings) {
 
     if settings.cursor_meta {
         let max = cursor_meta_size(CURSOR_MAX_SIDE) as i32;
-        let min = cursor_meta_size(1) as i32;
-        write_meta_range(builder, meta::CURSOR, max, min);
+        // Every buffer must hold any legal sprite, including its original hotspot.
+        write_meta(builder, meta::CURSOR, max);
     }
 }
 

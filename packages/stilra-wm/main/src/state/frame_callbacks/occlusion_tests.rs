@@ -86,7 +86,15 @@ fn indexed_coverage_matches_full_stack_search_across_order_and_visibility() {
             .surfaces
             .iter()
             .filter(|surface| surface.committed_callbacks != 0)
-            .filter(|surface| state.occluded(surface, scene.ordered(), &mut open, &mut next))
+            .filter(|surface| {
+                state.occluded(
+                    surface,
+                    scene.ordered(),
+                    &mut open,
+                    &mut next,
+                    state.bounds(),
+                )
+            })
             .map(|surface| surface.id)
             .collect::<Vec<_>>();
         expected.sort_unstable();

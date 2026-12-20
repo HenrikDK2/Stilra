@@ -173,3 +173,35 @@ fn long_search_paths_skip_the_cache() {
     assert!(Disk::open_in(&cache, &["theme"], &dirs, &[]).is_none());
     assert!(Disk::open_in(&cache, &["theme"], &dirs[1..], &[]).is_some());
 }
+
+#[test]
+fn expired_or_future_misses_allow_searching_nested_directories_again() {
+    let mut bytes = super::entry::encode("nested", None).unwrap();
+    for timestamp in [1_u64, u64::MAX] {
+        bytes[12..20].copy_from_slice(&timestamp.to_le_bytes());
+        assert!(super::entry::decode(&bytes, "nested").is_none());
+    }
+}
+
+#[test]
+fn open_resolver_sees_its_own_entries_before_and_after_publication() {
+    let fixture = Fixture::new();
+    let mut disk = fixture.open();
+    assert!(matches!(disk.get("doc"), Cached::Unknown));
+    disk.put("doc", Some((&fixture.source(), &raster())));
+    assert_eq!(hit(disk.get("doc")), Some(raster().pixels));
+    disk.write_later();
+    assert_eq!(hit(disk.get("doc")), Some(raster().pixels));
+    fs::remove_file(fixture.source()).unwrap();
+    assert!(matches!(disk.get("doc"), Cached::Unknown));
+}
+
+#[test]
+fn replacing_a_source_before_flush_does_not_bless_old_pixels() {
+    let fixture = Fixture::new();
+    let mut disk = fixture.open();
+    disk.put("doc", Some((&fixture.source(), &raster())));
+    fs::write(fixture.source(), "<svg></svg>").unwrap();
+    disk.flush();
+    assert!(matches!(fixture.open().get("doc"), Cached::Unknown));
+}

@@ -182,3 +182,71 @@ fn find_prefers_the_first_directory_for_exact_then_folded_then_suffix_ids() {
     assert_eq!(name("viewer").as_deref(), Some("Viewer"));
     assert_eq!(name("missing"), None);
 }
+
+#[test]
+fn globs_delete_only_lower_directories_and_support_character_classes() {
+    let sandbox = stilra_test::Sandbox::new("mime-delete");
+    let dirs = [sandbox.create_dir("user"), sandbox.create_dir("system")];
+    std::fs::write(
+        dirs[0].join("globs2"),
+        "50:text/plain:*.txt\n0:text/plain:__NOGLOBS__\n50:text/plain:*.more\n",
+    )
+    .unwrap();
+    std::fs::write(dirs[1].join("globs2"), "90:text/plain:*.old\n50:app/lib:*.so.[0-9]*\n40:test/letters:[!a-c]β\n50:test/hyphen:[]-]\n45:test/unmatched:a[b\n").unwrap();
+    let table = MimeGlobs::from_dirs(&dirs);
+    for name in ["a.txt", "a.more"] {
+        assert_eq!(table.lookup(name), Some("text/plain"));
+    }
+    for name in ["a.old", "a.so.Q", "Bβ", "__NOGLOBS__"] {
+        assert_eq!(table.lookup(name), None);
+    }
+    for (name, mime) in [
+        ("a.so.12", "app/lib"),
+        ("Zβ", "test/letters"),
+        ("-", "test/hyphen"),
+        ("]", "test/hyphen"),
+        ("a[b", "test/unmatched"),
+    ] {
+        assert_eq!(table.lookup(name), Some(mime), "{name}");
+    }
+}
+
+#[test]
+fn nested_file_ids_preserve_root_priority_and_ignore_directory_cycles() {
+    let root = stilra_test::Sandbox::new("nested-desktop");
+    let dirs = [root.create_dir("user"), root.create_dir("system")];
+    let vendor = root.create_dir("user/vendor");
+    let file = vendor.join("editor.desktop");
+    std::fs::write(&file, "[Desktop Entry]\nExec=new\n").unwrap();
+    std::fs::write(
+        dirs[1].join("vendor-editor.desktop"),
+        "[Desktop Entry]\nName=Old\nExec=old\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&dirs[0], vendor.join("cycle")).unwrap();
+    let catalog = stilra_desktop::Applications::scan(&dirs);
+    let entry = catalog.find("vendor-editor").unwrap();
+    assert_eq!(entry.path, file);
+    assert_eq!(entry.name, "vendor-editor");
+    assert_eq!(entry.id, "vendor-editor");
+    assert_eq!(catalog.visible().len(), 1);
+    assert!(catalog.find("editor").is_none());
+}
+
+#[test]
+fn uri_schemes_do_not_replace_explicit_native_paths() {
+    let entry = DesktopEntry {
+        exec: Some("reader %F %U".into()),
+        ..DesktopEntry::default()
+    };
+    for uri in ["mailto:a@example.org", "web+test:ok", "urn:uuid:123"] {
+        assert_eq!(entry.command(&[uri]).unwrap(), ["reader", uri]);
+        let argv = entry.file_command(std::path::Path::new(uri)).unwrap();
+        assert_eq!(argv[1], uri);
+    }
+    assert_eq!(
+        entry.command(&["file:/tmp/a%20b"]).unwrap(),
+        ["reader", "/tmp/a b", "file:/tmp/a%20b"]
+    );
+    assert_eq!(entry.command(&["1name:file"]).unwrap()[1], "1name:file");
+}

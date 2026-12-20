@@ -3,6 +3,8 @@ use crate::profile::resources::{Row, Source, drm, procfs};
 use std::fs;
 
 pub(super) fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) -> Row {
+    // A client entering the top four between heavy ticks has no cached baseline.
+    let heavy = heavy || track.last.is_none();
     let mut row = track.last.unwrap_or(Row {
         mono_ns: now,
         pid: track.pid,

@@ -45,31 +45,109 @@ struct Parser<'a> {
     operation: bool,
 }
 
-struct Number<'a> {
+struct Number {
     value: f64,
-    /// Original unsigned digits, retained through signs and parentheses.
-    literal: Option<&'a str>,
+    exact: Option<Decimal>,
 }
 
-impl Number<'_> {
-    /// Binary rounding can make even 0.3 % 0.1 return almost 0.1. For
-    /// literals that fit a common integer scale, divide before rounding.
-    fn decimal_remainder(&self, divisor: &Self) -> Option<f64> {
-        fn parts(raw: &str) -> (&str, &str) {
-            let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
-            (whole, fraction.trim_end_matches('0'))
+/// Signed magnitude keeps the full u128 range of literal remainders.
+/// Overflow and nonterminating division fall back to finite floating point.
+#[derive(Clone, Copy)]
+struct Decimal {
+    units: u128,
+    places: u32,
+    negative: bool,
+}
+
+impl Decimal {
+    fn parse(text: &str) -> Option<Self> {
+        let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+        let fraction = fraction.trim_end_matches('0');
+        let units = whole
+            .bytes()
+            .chain(fraction.bytes())
+            .try_fold(0u128, |n, digit| {
+                n.checked_mul(10)?.checked_add(u128::from(digit - b'0'))
+            })?;
+        Some(Self {
+            units,
+            places: fraction.len() as u32,
+            negative: false,
+        })
+    }
+
+    fn scaled(self, places: u32) -> Option<u128> {
+        if self.units == 0 {
+            return Some(0);
         }
+        self.units
+            .checked_mul(10u128.checked_pow(places - self.places)?)
+    }
 
-        let left = parts(self.literal?);
-        let right = parts(divisor.literal?);
-        let scale = left.1.len().max(right.1.len());
-        let units = |(whole, fraction): (&str, &str)| {
-            format!("{whole}{fraction:0<scale$}").parse::<u128>().ok()
+    fn apply(self, op: char, other: Self) -> Option<Self> {
+        let mut negative = self.negative != other.negative;
+        let (mut units, mut places) = match op {
+            '*' | '×' => (
+                self.units.checked_mul(other.units)?,
+                self.places.checked_add(other.places)?,
+            ),
+            '/' | '÷' => {
+                let mut numerator = self.units;
+                let mut scale = self.places;
+                while scale < other.places || numerator.checked_rem(other.units)? != 0 {
+                    numerator = numerator.checked_mul(10)?;
+                    scale = scale.checked_add(1)?;
+                }
+                (numerator.checked_div(other.units)?, scale - other.places)
+            }
+            '^' if other.places == 0 && !other.negative => {
+                let power = u32::try_from(other.units).ok()?;
+                negative = self.negative && power % 2 == 1;
+                (
+                    self.units.checked_pow(power)?,
+                    self.places.checked_mul(power)?,
+                )
+            }
+            '+' | '-' | '−' | '%' => {
+                let places = self.places.max(other.places);
+                let left = self.scaled(places)?;
+                let right = other.scaled(places)?;
+                let subtract = negative != (op != '+');
+                negative = self.negative;
+                let units = if op == '%' {
+                    left.checked_rem(right)?
+                } else if subtract {
+                    negative ^= left < right;
+                    left.abs_diff(right)
+                } else {
+                    left.checked_add(right)?
+                };
+                (units, places)
+            }
+            _ => return None,
         };
-        let remainder = units(left)?.checked_rem(units(right)?)?;
-        let value = format!("{remainder}e-{scale}").parse::<f64>().ok()?;
+        if units == 0 {
+            places = 0;
+        }
+        if places > 256 {
+            return None;
+        }
+        while places > 0 && units.is_multiple_of(10) {
+            places -= 1;
+            units /= 10;
+        }
+        Some(Self {
+            units,
+            places,
+            negative,
+        })
+    }
 
-        Some(value.copysign(self.value))
+    fn value(self) -> Option<f64> {
+        let value = format!("{}e-{}", self.units, self.places)
+            .parse::<f64>()
+            .ok()?;
+        Some(if self.negative { -value } else { value })
     }
 }
 
@@ -83,7 +161,7 @@ impl<'a> Parser<'a> {
         self.rest = &self.rest[symbol.len_utf8()..];
     }
 
-    fn expression(&mut self, minimum: u8) -> Option<Number<'a>> {
+    fn expression(&mut self, minimum: u8) -> Option<Number> {
         let mut result = self.operand()?;
 
         while let Some(symbol) = self.peek() {
@@ -102,12 +180,16 @@ impl<'a> Parser<'a> {
             self.take(symbol);
             let other = self.expression(right)?;
             let (value, operand) = (result.value, other.value);
+            let exact = result
+                .exact
+                .zip(other.exact)
+                .and_then(|(left, right)| left.apply(symbol, right));
             let value = match symbol {
                 '+' => value + operand,
                 '-' | '−' => value - operand,
                 '*' | '×' => value * operand,
                 '/' | '÷' => value / operand,
-                '%' => result.decimal_remainder(&other).unwrap_or(value % operand),
+                '%' => exact.and_then(Decimal::value).unwrap_or(value % operand),
                 '^' => value.powf(operand),
                 _ => unreachable!(),
             };
@@ -115,16 +197,13 @@ impl<'a> Parser<'a> {
             if !value.is_finite() {
                 return None;
             }
-            result = Number {
-                value,
-                literal: None,
-            };
+            result = Number { value, exact };
         }
 
         Some(result)
     }
 
-    fn operand(&mut self) -> Option<Number<'a>> {
+    fn operand(&mut self) -> Option<Number> {
         let symbol = self.peek()?;
 
         match symbol {
@@ -145,6 +224,9 @@ impl<'a> Parser<'a> {
                 let mut number = self.expression(5)?;
                 if symbol != '+' {
                     number.value = -number.value;
+                    if let Some(exact) = &mut number.exact {
+                        exact.negative = !exact.negative;
+                    }
                 }
                 Some(number)
             }
@@ -152,7 +234,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn number(&mut self) -> Option<Number<'a>> {
+    fn number(&mut self) -> Option<Number> {
         let length = self
             .rest
             .bytes()
@@ -164,7 +246,7 @@ impl<'a> Parser<'a> {
 
         value.is_finite().then_some(Number {
             value,
-            literal: Some(number),
+            exact: Decimal::parse(number),
         })
     }
 }
@@ -182,5 +264,25 @@ mod tests {
         }
 
         assert_eq!(calculate(&"(".repeat(257)), None);
+    }
+}
+
+#[test]
+fn remainders_keep_decimal_precision_across_operations() {
+    for (expression, result) in [
+        ("(0.3 + 0) % 0.1", "0"),
+        ("(0.1 + 0.2) % (0.2 - 0.1)", "0"),
+        ("(0.3 * 3) % 0.1", "0"),
+        ("(0.9 / 3) % 0.1", "0"),
+        ("(0.3 ^ 2) % 0.03", "0"),
+        ("-(0.300000000000000001 + 0) % 0.1", "-1e-18"),
+        ("(0.3 % 0.2) % 0.1", "0"),
+        ("(1 / 3) % 0.1", "0.0333333333333"),
+    ] {
+        assert_eq!(
+            calculate(expression).as_deref(),
+            Some(result),
+            "{expression}"
+        );
     }
 }

@@ -123,7 +123,10 @@ impl Touchpad {
             }
             Mode::EdgeScroll => self.scroll(0.0, dy, out),
             Mode::Scroll => self.scroll(dx, dy, out),
-            Mode::Undecided { .. } => self.decide(dx, dy, out),
+            Mode::Undecided { .. } => {
+                self.tap.travel(travel);
+                self.decide(dx, dy, out);
+            }
             Mode::Pinch { .. } => self.pinch(dx, dy, out),
             Mode::Hold { .. } => self.hold(travel, out),
             Mode::Swipe => out(Event::SwipeUpdate {

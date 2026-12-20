@@ -51,14 +51,15 @@ impl App {
                 .unwrap_or(0);
             let directory = self.navigation.history.path();
             let generation = thumbs.generation.load(Ordering::Relaxed);
+            let (token, active_generation) = thumbs.slots.issue(slot);
             let request = Request {
                 slot,
                 path: directory.join(name),
                 size: thumbs.size,
                 limits,
                 policy_revision: thumbs.revision,
-                generation,
-                active_generation: thumbs.generation.clone(),
+                generation: token,
+                active_generation,
             };
             let queued = if slots > 0 {
                 self.lanes.tile(request)

@@ -96,7 +96,7 @@ pub(crate) fn content_on(s: &State, area: Rect) -> bool {
             }
 
             let overlap = image_rect(w).clip(area);
-            overlap.w > 0 && overlap.h > 0 && hdr_content(s.surface_color(w))
+            !overlap.is_empty() && hdr_content(s.surface_color(w)) && !s.occluded_on(w, overlap)
         })
 }
 

@@ -2,27 +2,52 @@ use super::{Dashboard, DetailPoint, Unit, Window, count, format::grouped, number
 use crate::metrics::gpu::GpuSample;
 
 impl Window<'_> {
+    // The sampler emits each snapshot in BTreeMap order. Advance through
+    // each history slice once, sharing each match across the four traces.
+    fn devices<R>(
+        &self,
+        current: &[R],
+        rows: fn(&DetailPoint) -> &[R],
+        name: fn(&R) -> &str,
+        labels: [(&str, Unit); 4],
+        values: fn(&R) -> [Option<f64>; 4],
+    ) -> Vec<super::Series> {
+        let mut extra = Vec::with_capacity(current.len() * 4);
+        let mut cursors: Vec<_> = self.0.iter().map(|p| rows(p).iter().peekable()).collect();
+        for device in current {
+            let key = name(device);
+            let mut channels = labels.map(|_| Vec::with_capacity(self.0.len()));
+            for cursor in &mut cursors {
+                while cursor.next_if(|row| name(row) < key).is_some() {}
+                let sample = cursor
+                    .next_if(|row| name(row) == key)
+                    .map_or([None; 4], values);
+                for (channel, n) in channels.iter_mut().zip(sample) {
+                    channel.push(n.filter(|v| v.is_finite()));
+                }
+            }
+            for ((label, unit), samples) in labels.into_iter().zip(channels) {
+                extra.push(self.series(format!("{key} · {label}"), unit, samples));
+            }
+        }
+        extra
+    }
+
     pub(super) fn disk(&self, point: &DetailPoint) -> Dashboard {
         let disk = &point.devices.disk;
         let disks = &point.devices.disks;
-        let mut extra = Vec::with_capacity(disks.len() * 4);
-        for device in disks {
-            let name = &device.name;
-            for (index, (label, unit)) in [
+        let extra = self.devices(
+            disks,
+            |p| &p.devices.disks,
+            |row| &row.name,
+            [
                 ("Read", Unit::Rate),
                 ("Write", Unit::Rate),
                 ("Activity", Unit::Percent),
                 ("Latency", Unit::Milliseconds),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                extra.push(self.trace(format!("{name} · {label}"), unit, |p| {
-                    let row = p.devices.disks.iter().find(|row| row.name == *name)?;
-                    [row.read, row.write, row.activity, row.latency_ms][index]
-                }));
-            }
-        }
+            ],
+            |row| [row.read, row.write, row.activity, row.latency_ms],
+        );
         Dashboard {
             subtitle: format!("All disks   ·   {}", plural(disks.len(), "device")),
             main: self.trace("Disk transfers", Unit::Rate, |p| p.summary.disk),
@@ -48,29 +73,25 @@ impl Window<'_> {
     pub(super) fn network(&self, point: &DetailPoint) -> Dashboard {
         let network = &point.devices.network;
         let interfaces = &point.devices.interfaces;
-        let mut extra = Vec::with_capacity(interfaces.len() * 4);
-        for interface in interfaces {
-            let name = &interface.name;
-            for (index, (label, unit)) in [
+        let extra = self.devices(
+            interfaces,
+            |p| &p.devices.interfaces,
+            |row| &row.name,
+            [
                 ("Receive", Unit::Rate),
                 ("Send", Unit::Rate),
                 ("Packets/s", Unit::Count),
                 ("Dropped", Unit::Count),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                extra.push(self.trace(format!("{name} · {label}"), unit, |p| {
-                    let row = p.devices.interfaces.iter().find(|row| row.name == *name)?;
-                    [
-                        row.receive,
-                        row.send,
-                        row.packets,
-                        row.dropped.map(|n| n as f64),
-                    ][index]
-                }));
-            }
-        }
+            ],
+            |row| {
+                [
+                    row.receive,
+                    row.send,
+                    row.packets,
+                    row.dropped.map(|n| n as f64),
+                ]
+            },
+        );
         Dashboard {
             subtitle: format!(
                 "All interfaces   ·   {}",

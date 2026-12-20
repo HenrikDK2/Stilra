@@ -69,12 +69,17 @@ pub struct Watch {
     /// Current watch descriptor, or `NO_WATCH`.
     descriptor: i32,
     follow: bool,
+    events: u32,
     /// Optional target name in a second (possibly shared) watched directory.
     linked: Option<(WatchId, Vec<u8>)>,
 }
 
 impl Watch {
     pub fn new(path: &Path) -> io::Result<Self> {
+        Self::with_events(path, DIRECTORY_EVENTS)
+    }
+
+    fn with_events(path: &Path, events: u32) -> io::Result<Self> {
         // SAFETY: inotify_init1 takes only flags.
         let fd = unsafe { inotify_init1(IN_NONBLOCK | IN_CLOEXEC) };
 
@@ -91,6 +96,7 @@ impl Watch {
             ancestor: false,
             descriptor: NO_WATCH,
             follow: false,
+            events,
             linked: None,
         };
 
@@ -102,7 +108,16 @@ impl Watch {
     /// Also watch edits through a final symlink. Keep watching the link itself
     /// so replacing it can redirect the existing subscription.
     pub fn following(path: &Path) -> io::Result<Self> {
-        let mut watch = Self::new(path)?;
+        Self::following_with_events(path, DIRECTORY_EVENTS)
+    }
+
+    /// Include removals when an absent override should activate a fallback file.
+    pub fn following_with_removals(path: &Path) -> io::Result<Self> {
+        Self::following_with_events(path, DIRECTORY_EVENTS | IN_DELETE | IN_MOVED_FROM)
+    }
+
+    fn following_with_events(path: &Path, events: u32) -> io::Result<Self> {
+        let mut watch = Self::with_events(path, events)?;
         watch.follow = true;
         watch.refresh_link();
         Ok(watch)
@@ -111,9 +126,7 @@ impl Watch {
     fn add_directory(&self, parent: &Path) -> io::Result<i32> {
         let directory = CString::new(parent.as_os_str().as_bytes())?;
         // SAFETY: file is live and the directory is NUL terminated.
-        check(unsafe {
-            inotify_add_watch(self.file.as_raw_fd(), directory.as_ptr(), DIRECTORY_EVENTS)
-        })
+        check(unsafe { inotify_add_watch(self.file.as_raw_fd(), directory.as_ptr(), self.events) })
     }
 
     fn remove_directory(&self, descriptor: i32) {

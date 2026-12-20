@@ -104,11 +104,27 @@ impl Settings {
     }
 
     pub fn parse(source: &str) -> Self {
+        Self::candidate(source).0
+    }
+
+    pub fn reload(path: &Path) -> Option<Self> {
+        let source = stilra_config::read_to_string(path)
+            .map_err(|error| stilra_log::warn!("config", "files: {}: {error}", path.display()))
+            .ok()?;
+        let (settings, valid) = Self::candidate(&source);
+        valid.then_some(settings)
+    }
+
+    fn candidate(source: &str) -> (Self, bool) {
         let mut settings = Self::initial(source);
         let (mut terminal, mut inherited_terminal) = (None, None);
 
-        visit_entries(source, |blocks, entry| {
+        let mut accepted = true;
+        let balanced = visit_entries(source, |blocks, entry| {
             let Some((key, value)) = entry.setting() else {
+                if blocks.first() == Some(&"files") || blocks.is_empty() {
+                    accepted = false;
+                }
                 return;
             };
             let valid = match blocks {
@@ -140,10 +156,12 @@ impl Settings {
                 ["files", block] if block.starts_with("action ") => {
                     settings.action_setting(block["action ".len()..].trim(), key, value)
                 }
+                ["files", ..] => false,
                 _ => true,
             };
 
             if !valid {
+                accepted = false;
                 stilra_log::warn!(
                     "config",
                     "files: config line {}: invalid setting {key} = {value}",
@@ -152,7 +170,7 @@ impl Settings {
             }
         });
 
-        settings.finish_actions();
+        accepted &= settings.finish_actions();
         settings.animations.apply_test_override();
 
         if let Some(terminal) = terminal
@@ -166,7 +184,7 @@ impl Settings {
             settings.terminal = terminal;
         }
 
-        settings
+        (settings, balanced && accepted)
     }
 
     fn device_setting(&mut self, key: &str, value: &str) -> bool {
@@ -303,3 +321,6 @@ impl Settings {
 fn command(value: &str) -> Option<Vec<String>> {
     stilra_config::command_words(value).ok()
 }
+
+#[cfg(test)]
+mod tests;

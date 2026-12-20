@@ -75,3 +75,22 @@ fn calendar_crosses_dst_and_week_year() {
     assert_eq!(date.iso_week(), (2020, 53));
     assert_eq!(date.month_grid()[0][4], date);
 }
+
+#[test]
+fn v4_reads_the_64_bit_offset_and_requires_complete_records() {
+    let mut header = [0; 44];
+    header[..5].copy_from_slice(b"TZif4");
+    header[39] = 1;
+    header[43] = 4;
+    let mut bytes = [
+        &header[..],
+        b"\0\0\0\0\0\0UTC\0",
+        &header,
+        b"\0\0\x0e\x10\0\0CET\0",
+    ]
+    .concat();
+    assert_eq!(TimeZone::parse(&bytes).unwrap().local_time(0).hour, 1);
+    assert!(TimeZone::parse(&bytes[..bytes.len() - 1]).is_err());
+    bytes[58] = b'5';
+    assert!(TimeZone::parse(&bytes).is_err());
+}

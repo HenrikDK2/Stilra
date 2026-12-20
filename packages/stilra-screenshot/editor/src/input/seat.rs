@@ -198,6 +198,7 @@ impl SeatHandler for Editor {
     }
 
     fn key_event(&mut self, id: u32, event: KeyEvent) {
+        self.lifecycle.wait_key(event.key);
         if !self.lifecycle.accepts_input() {
             return;
         }

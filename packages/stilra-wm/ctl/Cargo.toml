@@ -7,11 +7,11 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-config.workspace = true
 stilra-log.workspace = true
 stilra-os = { workspace = true }
 stilra-sys = { workspace = true }
 wm-core = { workspace = true }
-wm-kms = { workspace = true }
 
 [lib]
 doctest = false

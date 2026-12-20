@@ -4,13 +4,13 @@ use stilra_backlight::Backlight;
 use stilra_login::SessionControl;
 
 pub(super) fn discover(root: &Path) -> Option<Backlight> {
-    Backlight::builder().directory_order().discover(root)
+    Backlight::discover(root)
 }
 
 /// Use the shared coarse-device stepping policy while retaining an observed reading
 /// until logind acknowledges the write. A rejected request must not move the cache.
 fn stepped_level(light: &mut Backlight, percent: i16) -> io::Result<u32> {
-    let raw = light.step(percent, 0);
+    let raw = light.next_level(percent);
     light.refresh()?;
 
     Ok(raw)
@@ -53,15 +53,9 @@ impl System {
     }
 
     pub fn set_brightness(&mut self, percent: u8) -> io::Result<()> {
-        let light = self.backlight.as_ref().ok_or_else(unavailable)?;
+        let light = self.backlight.as_mut().ok_or_else(unavailable)?;
         let raw = light.raw_for_percent(percent);
-        let session = self.session.as_mut().ok_or_else(unavailable)?;
-
-        session.set_brightness(
-            self.bus.as_mut().ok_or_else(unavailable)?,
-            light.name(),
-            raw,
-        )
+        self.submit_brightness(raw)
     }
 
     /// Advance hardware brightness by at least one raw level for a nonzero step.
@@ -74,13 +68,20 @@ impl System {
                 return Err(error);
             }
         };
+        self.submit_brightness(raw)
+    }
+
+    fn submit_brightness(&mut self, raw: u32) -> io::Result<()> {
+        let light = self.backlight.as_mut().ok_or_else(unavailable)?;
         let session = self.session.as_mut().ok_or_else(unavailable)?;
 
         session.set_brightness(
             self.bus.as_mut().ok_or_else(unavailable)?,
             light.name(),
             raw,
-        )
+        )?;
+        light.submitted(raw);
+        Ok(())
     }
 }
 

@@ -21,7 +21,7 @@ pub struct GpuSample {
 
 #[derive(Default)]
 pub struct GpuSampler {
-    names: BTreeMap<String, (String, String)>,
+    names: BTreeMap<String, (String, String, bool)>,
     nvidia: nvidia::Query,
     nvidia_asleep: bool,
 }
@@ -67,8 +67,12 @@ impl GpuSampler {
             let active = active(&device);
             self.nvidia_asleep |= driver == "nvidia" && !active;
             let name = self.names.entry(id.to_owned()).or_default();
-            if name.0 != properties || name.1.is_empty() {
-                *name = (properties.clone(), model(&device, id, pci, driver, active));
+            if name.0 != properties || name.1.is_empty() || (active && !name.2) {
+                *name = (
+                    properties.clone(),
+                    model(&device, id, pci, driver, active),
+                    active,
+                );
             }
             let mut row = GpuSample {
                 id: id.to_owned(),
