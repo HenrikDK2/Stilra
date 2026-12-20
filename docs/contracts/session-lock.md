@@ -6,7 +6,7 @@ Tests: `session_lock::presented_tests`, `session_lock::powered_off_tests`,
 
 ## Locking
 
-When the current wallpaper is unavailable, a lock screen using a slideshow directory checks up to 1,024 entries and tries the first three sorted image candidates before using the solid color.
+Slideshow fallback checks up to 1,024 entries and tries three sorted images before showing a solid color.
 
 - A lock request hides normal content immediately, including drag icons and
   active window or drag-and-drop grabs. Outputs without a mapped lock surface

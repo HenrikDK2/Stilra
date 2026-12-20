@@ -11,18 +11,12 @@ Debuggers attach after the privilege drop, never greeter.
 Windows tile automatically; each workspace remembers its layout. New windows
 receive focus; closing one focuses another. `focus-follows-mouse = no` disables hover focus across windows and monitors. Otherwise window focus waits briefly (flushed by click/scroll/key).
 
-An app keeps pointer input until its last pressed mouse button is released, even
-when the pointer leaves its window. Closing or hiding that surface cancels the
-gesture; later releases reach no other app.
+Pointer grabs last through the final button release, even outside the window. Hiding or closing it cancels the gesture and suppresses remaining releases.
 
 Pointer locks and confinement stop when their window loses focus or usable content.
 Persistent constraints can resume when the window becomes eligible again.
 
-Keys and buttons held by several devices stay pressed until the last device
-releases them. Disconnecting a device releases its own input. Session handoff
-and session lock cancel active window and drag-and-drop grabs and reset held
-input. Input-method forwarding shares held keys with focused app shortcuts
-without duplicating presses.
+Held inputs stay pressed until all devices release them. Disconnect releases that device’s input. Session handoff and locking cancel window and drag-and-drop grabs and reset held input. Input methods share held keys with focused app shortcuts without duplicate presses.
 
 **Mod+W** opens live workspace previews. Select with the mouse or Tab, then release
 the opening modifiers. Escape cancels. **Mod+Tab** cycles layouts.
@@ -47,17 +41,10 @@ Leaving fullscreen or floating restores previous placement where possible.
 
 ## XWayland
 
-X11 apps share workspaces and window controls with Wayland apps. XWayland starts
-on demand by default. Clipboard support is shared; clipboard managers need
-[application permission](configuration.md#application-rules).
-Text restored by an authorized clipboard manager is available to focused X11 apps,
-subject to the same lock and clipboard permissions as other native text.
-Exclusive overlay prompts (such as authentication dialogs) inhibit shortcuts and
-block X11 key and button forwarding while mapped.
+XWayland starts on demand. X11 apps share Wayland workspaces, controls and clipboard. Focused X11 apps receive text restored by [authorized clipboard managers](configuration.md#application-rules) under normal lock and clipboard rules. Exclusive prompts inhibit shortcuts and block X11 keys and buttons.
 
 Wayland XML bindings (blur, panel, launcher) are generated in `libs/protocol/protocols`.
 
 ## Editing and viewing
 
-Resizing a field reveals any text or password dots that now fit. Middle ellipses keep emoji sequences intact. Sliders round pointer positions to the nearest percentage. In the image viewer, Ctrl+wheel stays reserved for zoom during loading. A fitted panorama keeps at least one pixel on its shorter side.
-File filter menus with more than four rows include page buttons.
+Fields reveal text and mask dots as space grows. Ellipses preserve emoji. Sliders round percentages. Long filters have page buttons. The viewer reserves Ctrl+wheel for zoom while loading and keeps panoramas visible.
