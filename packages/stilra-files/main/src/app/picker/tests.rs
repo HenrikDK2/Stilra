@@ -110,3 +110,47 @@ fn wheel_captures_only_open_filter_and_does_not_commit_it() {
     ));
     assert_eq!(picker.filter, 0);
 }
+
+#[test]
+fn stale_navigation_or_selection_cannot_publish_an_old_check() {
+    let mut picker = Picker::new(PickerRequest::files(".", vec![]));
+    let mut closed = false;
+    for (generation, selection) in [(5, "a"), (4, "b")] {
+        picker.checking = Some(super::Check {
+            generation: 4,
+            filter: 0,
+            selection: vec!["a".into()],
+        });
+        picker
+            .checked(
+                &mut closed,
+                generation,
+                &[selection.into()],
+                Ok(vec!["a".into()]),
+            )
+            .unwrap();
+        assert!(!closed);
+    }
+    picker.checking = Some(super::Check {
+        generation: 4,
+        filter: 0,
+        selection: vec!["a".into()],
+    });
+    let failure = std::io::Error::from(std::io::ErrorKind::NotFound);
+    assert!(
+        picker
+            .checked(&mut closed, 4, &["a".into()], Err(failure))
+            .is_err()
+    );
+    assert!(!closed && picker.result.is_empty());
+    picker.checking = Some(super::Check {
+        generation: 4,
+        filter: 0,
+        selection: vec!["b".into()],
+    });
+    picker
+        .checked(&mut closed, 4, &["b".into()], Ok(vec!["b".into()]))
+        .unwrap();
+    assert!(closed);
+    assert_eq!(picker.result, [std::path::PathBuf::from("b")]);
+}

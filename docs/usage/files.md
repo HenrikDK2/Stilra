@@ -2,7 +2,7 @@
 
 ## Launch and picker
 
-Open with **Mod+E**, the dock or `files [path]`. Save supports paste. Page through picker filters with arrows or wheel.
+Use **Mod+E**, dock or `files [path]`. Pickers revalidate selections. Save supports paste. Page through filters with arrows or wheel.
 
 ## Selection and views
 
