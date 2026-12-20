@@ -9,6 +9,7 @@ mod evidence;
 mod hidden;
 mod reference_scene;
 mod transitions;
+mod wallpaper;
 mod window;
 
 fn render(

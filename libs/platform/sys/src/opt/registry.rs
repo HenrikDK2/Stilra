@@ -56,6 +56,7 @@ pub const KNOWN: &[&str] = &[
     "shared-fence-timer",
     "shm-import-retry",
     "tile-bulk-trim",
+    "vk-backdrop-fill",
     "vk-clip-viewport",
     "vk-global-priority",
     "vk-llvm-dontneed",
