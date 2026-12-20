@@ -13,7 +13,7 @@ use crate::json::{Dict, Value};
 use crate::obj;
 use crate::session::Session;
 use read::{PROC, counters, decimal, details, entries, name_of, system};
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -44,7 +44,7 @@ pub struct Sampler<'a> {
     members: HashMap<i64, (i64, bool)>,
     tracked: HashSet<(i64, i64)>,
     collector_pid: i64,
-    pub sampled_pids: BTreeSet<String>,
+    pub sampled_pids: crate::metadata::Identities,
 }
 
 fn started(stat: &Dict) -> i64 {
@@ -60,7 +60,7 @@ impl<'a> Sampler<'a> {
             members: HashMap::new(),
             tracked: HashSet::new(),
             collector_pid: i64::from(std::process::id()),
-            sampled_pids: BTreeSet::from([wm_pid.to_string()]),
+            sampled_pids: crate::metadata::Identities::new(wm_pid),
         }
     }
 
@@ -162,7 +162,7 @@ impl<'a> Sampler<'a> {
                 || endpoints.contains_key(&pid)
                 || STILRA.contains(&stilra_score::binary(name))
             {
-                self.sampled_pids.insert(name_of(path));
+                self.sampled_pids.record(name_of(path), tick);
             }
 
             for child in children.get(&pid).into_iter().flatten() {

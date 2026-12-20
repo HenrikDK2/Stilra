@@ -52,7 +52,7 @@ fn capture(
     metadata.insert("os_release", host::os_release());
     metadata.insert(
         "diagnostics",
-        crate::metadata::build_metadata(&[pid.to_string()].into()),
+        crate::metadata::build_metadata(&crate::metadata::Identities::new(pid)),
     );
     metadata.insert("mode", "rolling");
     metadata.insert("deep_perf", false);

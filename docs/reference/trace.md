@@ -10,6 +10,7 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 # Seams
 
 - `capture.json`: `capture_id`, `boot_id`, `clock_domain`, `schema_version`, `wm_pid`, `process_start_ticks`. Chrome exports: `processId`, `processStartTicks`, profile clock/window/loss and snapshot-copy metadata.
+- Diagnostic logs must match the compositor PID and role. Rows before sampled process starts are excluded when boot and wall timestamps are available. A new compositor startup clears earlier renderer and configuration details.
 - [`report::analyzers`](../../packages/stilra-wm/profile/src/report/mod.rs): required kinds, callback `(directory, events, capture, session, coverage, frames)`; sidecars before indexing.
 
 # GPU jobs
