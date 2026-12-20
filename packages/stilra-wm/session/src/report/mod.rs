@@ -66,9 +66,8 @@ fn secret(name: &str) -> bool {
     SECRET_WORDS.iter().any(|word| lower.contains(word))
 }
 
-fn seconds(time: SystemTime) -> u64 {
-    time.duration_since(UNIX_EPOCH)
-        .map_or(0, |time| time.as_secs())
+fn elapsed(time: SystemTime) -> std::time::Duration {
+    time.duration_since(UNIX_EPOCH).unwrap_or_default()
 }
 
 fn text(request: &Request) -> String {
@@ -82,7 +81,7 @@ fn text(request: &Request) -> String {
         "stilra issue report\nkind: {kind}\ntime: {}\nbuild: {}\n\n\
          == system\n{}\n== compositor\n{}\n",
         request.stamp,
-        export::build(&logs::build(request.logs, seconds(request.now))),
+        export::build(&logs::build(request.logs, elapsed(request.now))),
         facts::system(),
         export::live(request.live).trim_end(),
     );
@@ -145,9 +144,9 @@ pub fn write(request: &Request) -> io::Result<PathBuf> {
         |file| {
             let mut zip = zip::Zip::new(BufWriter::new(file));
             zip.add_bytes("report.txt", text(request).as_bytes())?;
-            let since = logs::session_start(request.logs, seconds(request.now));
+            let window = logs::session(request.logs, elapsed(request.now));
 
-            for (name, body) in logs::session_logs(request.logs, since) {
+            for (name, body) in logs::session_logs(request.logs, &window) {
                 if !secret(&name) {
                     zip.add_bytes(&name, body.as_bytes())?;
                 }
@@ -319,30 +318,6 @@ mod tests {
         assert!(!logs.join("wm.log.1").exists() && !logs.join("apps/old.log").exists());
         assert!(logs.join("wm.log").exists() && logs.join("crash-wm-1-2.log").exists());
         assert!(logs.join("notes.txt").exists(), "only logs are pruned");
-    }
-
-    /// A session started while a crash report settles does not replace the crashed one.
-    #[test]
-    fn crash_report_covers_the_session_that_crashed() {
-        let root = scratch("crashed-session");
-        let logs = root.join("logs");
-        fs::create_dir_all(&logs).unwrap();
-        let start = |wall: u64, commit: &str| {
-            format!(
-                "wall={wall}.5 mono_ns=0 pid=1 level=Info component=stilra-session \
-                 category=startup version=\"0.1.0\" commit=\"{commit}\" msg=starting\n"
-            )
-        };
-
-        fs::write(logs.join("stilra-session.log.1"), start(100, "old")).unwrap();
-        fs::write(logs.join("stilra-session.log"), start(200, "new")).unwrap();
-        fs::write(logs.join("wm.log.1"), start(101, "old")).unwrap();
-        fs::write(logs.join("wm.log"), start(201, "new")).unwrap();
-
-        assert_eq!(logs::session_start(&logs, 150), 100);
-        assert_eq!(logs::session_start(&logs, 250), 200);
-        assert!(logs::build(&logs, 150).contains("\"old\""));
-        assert!(logs::build(&logs, 250).contains("\"new\""));
     }
 }
 

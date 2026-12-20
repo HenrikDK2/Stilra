@@ -43,7 +43,7 @@ Multicast and replies must pass both firewalls. Try **Enter address** with
 
 Run `stilra report` or press **Mod+Shift+F11**. It saves a diagnostic ZIP in your
 home directory and reports its location. The command also works from saved logs
-after the desktop stops.
+after the desktop stops. A crash report ends before the next session starts, even when the desktop restarts immediately.
 
 Review logs, configuration and system facts in the ZIP before
 [filing an issue](https://github.com/HenrikDK2/Stilra/issues). Include symptoms,
