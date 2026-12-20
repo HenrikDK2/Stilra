@@ -39,6 +39,8 @@ for the next wake. Input-only notifications track input during inhibition.
 
 **Mod+Escape** opens lock, logout, suspend, restart and power-off actions.
 
+Volume and brightness keys received as an indicator fades are processed before the indicator closes.
+
 ## Session lock
 
 **Mod+L** locks. Press Enter or keypad Enter to submit your password. The clock refreshes its time zone each minute. Content rises in over an opaque cover and fades out on unlock, as in the [login screen](greeter.md#motion).
