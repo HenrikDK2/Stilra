@@ -5,6 +5,8 @@
 - `just tool journey-skips LOG`: skips.
 - `just vm-test`: session integration.
 
+- `python3 bin/tests/branch.py`
+
 ## Journeys
 
 Write `tests/journey_*.rs`, grouped in `tests/journeys/main.rs` (or `tests/<group>/main.rs`): one `mod` per file, one link per group, cases `file::case`. Assert with bound waits; await a click's focus and a window's map first.
@@ -29,7 +31,7 @@ KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` prove
 
 ## Result cache
 
-`just test-crates` skips binaries whose inputs (binary, package files, declared `inputs`, `STILRA_*`, `PATH`, toolchain, filter) match an earlier pass; failures and `flaky` tests never cache. Opt in per package: `[package.metadata.stilra-test-cache]` with `unit`, `integration`, `inputs` (`dir/*`: direct files). `--no-cache` runs all. Store: `.target/test-cache/`
+`just test-crates` reuses passes when inputs (binary, package files, declared `inputs`, `STILRA_*`, `PATH`, toolchain, filter) match. Failures and `flaky` tests never cache. Opt in per package: `[package.metadata.stilra-test-cache]` with `unit`, `integration`, `inputs` (`dir/*`: direct files). `--no-cache` runs all. Store: `.target/test-cache/`
 
 ## Hardware
 

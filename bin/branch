@@ -8,7 +8,17 @@ ledger="$root/target/stilra/branch.json"
 metrics_dir="$root/target/agent-metrics"
 
 esc() {
-    printf '%s' "$1" | awk 'BEGIN{ORS=""} {gsub(/\\/,"\\\\"); gsub(/"/,"\\\""); gsub(/\t/,"\\t"); printf "%s%s", (NR>1?"\\n":""), $0}'
+    # ENVIRON preserves literal backslashes and trailing newlines, unlike awk -v or records.
+    value=$1 LC_ALL=C awk 'BEGIN {
+        for (i=1; i<32; i++) escapes[sprintf("%c", i)] = sprintf("\\u%04x", i)
+        escapes["\\"] = "\\\\"
+        escapes["\""] = "\\\""
+        text = ENVIRON["value"]
+        for (i=1; i<=length(text); i++) {
+            c = substr(text, i, 1)
+            printf "%s", (c in escapes ? escapes[c] : c)
+        }
+    }'
 }
 
 usage() {
@@ -49,7 +59,13 @@ case $cmd in
         contract_json=$(printf '{"ts":"%s","signatures":"%s","failure_modes":"%s","siblings":"%s"}' \
             "$ts" "$(esc "$sigs")" "$(esc "$modes")" "$(esc "$sibs")")
         tmp=$(mktemp "$ledger.XXXXXX")
-        awk -v c="$contract_json" '{ sub(/"contract":null|"contract":\{[^}]*\}/, "\"contract\":" c); print }' "$ledger" > "$tmp"
+        # These fixed field boundaries cannot appear inside escaped JSON strings.
+        contract="$contract_json" awk '{
+            start = index($0, ",\"contract\":")
+            end = index($0, ",\"rounds\":[")
+            if (!start || end <= start) exit 1
+            print substr($0, 1, start-1) ",\"contract\":" ENVIRON["contract"] substr($0, end)
+        }' "$ledger" > "$tmp"
         mv "$tmp" "$ledger"
         echo "branch: saved contract"
         ;;
@@ -61,13 +77,10 @@ case $cmd in
         entry=$(printf '{"ts":"%s","agent":"%s","verdict":"%s","summary":"%s"}' \
             "$ts" "$(esc "$agent")" "$(esc "$verdict")" "$(esc "$summary")")
         tmp=$(mktemp "$ledger.XXXXXX")
-        awk -v e="$entry" '{
-            if (index($0, "\"rounds\":[]") > 0) {
-                sub(/"rounds":\[\]/, "\"rounds\":[" e "]")
-            } else {
-                sub(/\]\}$/, "," e "]}")
-            }
-            print
+        entry="$entry" awk '{
+            if ($0 !~ /\]\}$/) exit 1
+            comma = ($0 ~ /"rounds":\[\]\}$/ ? "" : ",")
+            print substr($0, 1, length($0)-2) comma ENVIRON["entry"] "]}"
         }' "$ledger" > "$tmp"
         mv "$tmp" "$ledger"
         mkdir -p "$metrics_dir"

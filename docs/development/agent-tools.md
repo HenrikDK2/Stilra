@@ -10,6 +10,8 @@ Self-review checks workers run before `DONE`. Kit tools live in `tools/devtools/
 
 `bin/branch init|contract|round|status|metrics` keeps structured per-worktree state in `target/stilra/branch.json` and summarizes token/cache/review metrics from `target/agent-metrics/`.
 
+Contract updates replace the prior contract and preserve review rounds. Pass signatures and summaries as quoted arguments, including ampersands, braces and line breaks. Test round trips with `python3 bin/tests/branch.py`.
+
 ## One file's changes: bin/diff
 
 `bin/diff [BASE] FILE` prints `FILE`'s diff since merge base with `BASE` (default `dev`), capped at 200 lines (`cut:` marks omissions).
