@@ -319,6 +319,7 @@ mod tests {
                 32 * 24 * 4
             );
 
+            state.surfaces[1].scaling.downscale.snapshot_buffer = Some((64, 48));
             if destroy_role {
                 handle
                     .backend_handle()
@@ -338,6 +339,7 @@ mod tests {
             );
             assert!(surface.scaling.gpu_pixels.is_none());
             assert!(surface.scaling.placement.is_none());
+            assert!(surface.scaling.downscale.snapshot_buffer.is_none());
             assert!(surface.pixels.is_empty());
             assert_eq!(surface.scaling.current.buffer_scale, 2);
 

@@ -116,6 +116,13 @@ pub(crate) struct Idle {
 }
 
 impl Idle {
+    /// Include input awaiting dispatch. Before the first input or unlock
+    /// reidle_after_ns is zero and last_input_ns is just the startup time.
+    pub(crate) fn recent_input(&self, now: u64, interval_ns: u64) -> bool {
+        self.input_seen
+            || (self.reidle_after_ns != 0 && now.saturating_sub(self.last_input_ns) < interval_ns)
+    }
+
     pub(crate) fn new() -> io::Result<Self> {
         Ok(Self {
             config: IdleConfig::default(),

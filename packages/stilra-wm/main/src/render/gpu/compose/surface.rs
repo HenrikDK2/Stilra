@@ -81,11 +81,7 @@ impl Parts<'_> {
         }
 
         if fresh || repaint {
-            let mut upload = surfaces::upload_rects(surf.id, &[bounds], bounds);
-            uploads.gpu_upload_boundary(0);
-            pinned::write(uploads, surf, bounds, pixels, width)?;
-            surfaces::upload_routes(&mut upload, surf.id, &[uploads.write_stats_take(surf.id)]);
-            uploads.gpu_upload_boundary(surf.id);
+            write_full(uploads, surf, bounds, pixels)?;
         } else if let Some((_, damage)) = self.damage.get(&surf.id) {
             coalesce::coalesce(
                 damage.iter().map(|r| r.clip(bounds)),
@@ -108,4 +104,19 @@ impl Parts<'_> {
         }
         Ok(())
     }
+}
+
+/// Attribute the first upload to its surface, including prefiltered targets.
+pub(super) fn write_full(
+    uploads: &mut Uploads<'_>,
+    surf: &Surface,
+    bounds: Rect,
+    pixels: &crate::state::PixelStorage,
+) -> Result<()> {
+    let mut upload = surfaces::upload_rects(surf.id, &[bounds], bounds);
+    uploads.gpu_upload_boundary(0);
+    pinned::write(uploads, surf, bounds, pixels, bounds.w)?;
+    surfaces::upload_routes(&mut upload, surf.id, &[uploads.write_stats_take(surf.id)]);
+    uploads.gpu_upload_boundary(surf.id);
+    Ok(())
 }

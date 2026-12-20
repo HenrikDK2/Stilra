@@ -9,6 +9,25 @@ use stilra_sys_vulkan::vk::{Downscale, DownscaleSource, Uploads};
 use wm_core::layout::Rect;
 
 impl Parts<'_> {
+    /// Upload the already filtered pixels once. Subsequent commits update
+    /// the target with the same damage path as a GPU-generated downscale.
+    pub(super) fn seed_snapshot(
+        &mut self,
+        uploads: &mut Uploads<'_>,
+        surf: &Surface,
+        place: crate::scale::surface::Placement,
+    ) -> Result<()> {
+        let (width, height) = place.physical;
+        uploads.downscale_target(
+            surf.id,
+            (place.crop.2 as u32, place.crop.3 as u32),
+            (width as u32, height as u32),
+        )?;
+        super::surface::write_full(uploads, surf, Rect::new(0, 0, width, height), &surf.pixels)?;
+        self.damage.remove(&surf.id);
+        Ok(())
+    }
+
     /// Uploads `surf`'s damage through a downscale. Only for `Surface::downscaled`.
     pub(super) fn downscale(
         &mut self,

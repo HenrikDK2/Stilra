@@ -268,6 +268,7 @@ impl Surface {
         self.scaling.other = None;
         self.scaling.gpu_pixels = None;
         self.scaling.placement = None;
+        self.scaling.downscale = Default::default();
         self.scaling.resample = false;
     }
 }

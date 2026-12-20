@@ -6,6 +6,7 @@ use crate::state::{State, Surface};
 use stilra_sys_vulkan::vk::Canvas;
 use wayland_server::Resource;
 
+mod snapshot;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
@@ -13,6 +14,8 @@ mod tests;
 pub(super) struct Retention {
     /// Mapped surface id and whether its ordinary texture must survive.
     mapped: Vec<(u32, bool)>,
+    parked: Option<u32>,
+    snapshots: snapshot::Snapshots,
 }
 
 impl Retention {
@@ -21,17 +24,49 @@ impl Retention {
         state: &State,
         canvas: &Canvas,
         holds: &super::shm_holds::Holds,
-    ) {
+    ) -> Option<usize> {
         self.mapped.clear();
-        for surface in state.surfaces.iter().filter(|s| s.mapped) {
+        let mut candidate = None;
+        let mut now = None;
+        let mut occupied = false;
+        for (index, surface) in state.surfaces.iter().enumerate().filter(|(_, s)| s.mapped) {
             let keep = surface.solid_pixel.is_none()
                 && !dma_replaces_texture(state, canvas, surface)
                 && (holds.holds(surface.id)
                     || canvas.commit_pending(surface.id)
                     || keep_texture(state, surface));
+            if self.parked == Some(surface.id) {
+                occupied = !surface_shown(state, surface);
+            } else if self.parked.is_none()
+                && !self.snapshots.busy()
+                && !keep
+                && surface.solid_pixel.is_none()
+                && surface.native_scaled_image().is_some()
+                && !super::lazy::without_texture(surface)
+                && state.can_park_downscaled(
+                    surface,
+                    *now.get_or_insert_with(stilra_sys::time::monotonic_ns),
+                )
+            {
+                candidate = Some(index);
+                self.parked = Some(surface.id);
+                occupied = true;
+            }
             self.mapped.push((surface.id, keep));
         }
         self.mapped.sort_unstable_by_key(|&(id, _)| id);
+        if !occupied && self.parked.is_some() {
+            self.snapshots.cancel();
+            self.parked = None;
+        }
+        candidate
+    }
+
+    pub(super) fn preserve(&mut self, id: u32) {
+        self.parked = None;
+        if let Ok(index) = self.mapped.binary_search_by_key(&id, |&(key, _)| key) {
+            self.mapped[index].1 = true;
+        }
     }
 
     /// Texture residency also covers frame resources that have no surface.

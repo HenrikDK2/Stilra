@@ -125,8 +125,17 @@ impl Renderer {
             self.core.canvas.drop_mirror();
         }
 
-        self.retention
-            .prepare(state, &self.core.canvas, &self.shm_holds);
+        let park = self
+            .retention
+            .prepare(state, &self.core.canvas, &self.shm_holds)
+            .and_then(|index| {
+                let surface = &state.surfaces[index];
+                if self.takes_commits(surface) {
+                    self.retention.preserve(surface.id);
+                    return None;
+                }
+                Some(index)
+            });
 
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.core.canvas.uploads()?;
@@ -164,8 +173,17 @@ impl Renderer {
             imports: &mut self.imports,
         };
 
-        for surf in &state.surfaces {
-            parts.upload(&mut uploads, state, surf)?;
+        let mut seeded = None;
+        for (index, surf) in state.surfaces.iter().enumerate() {
+            if seeded.is_none()
+                && let Some(place) = state.snapshot_target(surf)
+                && !parts.holds.holds(surf.id)
+            {
+                parts.seed_snapshot(&mut uploads, surf, place)?;
+                seeded = Some((index, place));
+            } else {
+                parts.upload(&mut uploads, state, surf)?;
+            }
         }
 
         drop(upload);
@@ -189,10 +207,20 @@ impl Renderer {
             &mut uploads,
         )?;
 
-        Ok((
-            record_and_submit(state, uploads, &backdrops, readback, probe, job)?,
-            refiltered,
-        ))
+        let fence = record_and_submit(state, uploads, &backdrops, readback, probe, job)?;
+        if let Some((index, place)) = seeded {
+            let surface = &mut state.surfaces[index];
+            let size = (place.physical.0 as u32, place.physical.1 as u32);
+            if self.core.canvas.downscale_target_matches(surface.id, size) {
+                surface.adopt_snapshot_target(place);
+            }
+        }
+        if let Some(index) = park
+            && let Err(error) = self.retention.start_snapshot(state, index)
+        {
+            stilra_log::warn!("renderer", "cannot schedule hidden snapshot: {error}");
+        }
+        Ok((fence, refiltered))
     }
 }
 

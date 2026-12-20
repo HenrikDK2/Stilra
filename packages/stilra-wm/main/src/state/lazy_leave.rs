@@ -1,8 +1,29 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 
-use super::{PixelStorage, Rect, State};
+use super::{PixelStorage, Rect, State, Surface};
 use crate::handlers::Buffer;
 use crate::profile::storage::{self, Read};
+
+impl Surface {
+    pub(crate) fn install_downscale_snapshot(&mut self, pixels: PixelStorage) {
+        self.forget_row_hashes();
+        self.scaling.placement = None;
+        self.scaling.downscale.snapshot_buffer = self
+            .native_scaled_image()
+            .map(|image| (image.width, image.height));
+        self.scaling.other = None;
+        self.scaling.gpu_pixels = None;
+        self.scaling.downscale.active = false;
+        let rows = if self.alpha {
+            self.image_h.max(0) as usize
+        } else {
+            0
+        };
+        self.solid_rows.clear();
+        self.solid_rows.resize(rows, None);
+        self.pixels = pixels;
+    }
+}
 
 impl State {
     /// Rebuilds `Surface::pixels` from the texture and the commits not yet uploaded.
@@ -56,21 +77,12 @@ impl State {
 
         let surface = &mut self.surfaces[index];
         surface.lazy = false;
-        surface.forget_row_hashes();
-        surface.solid_rows.iter_mut().for_each(|row| *row = None);
         if downscaled {
             // The physical image becomes the surface's own; the next buffer imports whole.
-            surface.scaling.other = None;
-            surface.scaling.gpu_pixels = None;
-            surface.scaling.downscale.active = false;
-            let rows = if surface.alpha {
-                surface.image_h.max(0) as usize
-            } else {
-                0
-            };
-            surface.solid_rows.resize(rows, None);
-            surface.pixels = pixels;
+            surface.install_downscale_snapshot(pixels);
         } else {
+            surface.forget_row_hashes();
+            surface.solid_rows.fill(None);
             surface.restore_pixels(pixels);
         }
         storage::backing(surface, storage::Change::Restore);
