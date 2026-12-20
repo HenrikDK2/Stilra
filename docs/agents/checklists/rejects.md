@@ -2,9 +2,9 @@
 
 Use the base harness reject list and the [project quality gates](../../development/quality-gates.md). Check these cases across desktop components.
 
-- A failed Wayland client or surface corrupts the rest of a frame or disappears without an error.
-- A layout, damage, theme or configuration change updates the setter but leaves stale cached copies.
-- Fractional scaling or halving collapses the smallest visible size to zero.
-- A buffer reuse test skips the failed or blocked operation before the successful retry.
+- A SHM import failure for one Wayland client prevents unrelated surfaces from presenting.
+- A viewport change reuses a compositor image without repainting newly exposed rows.
+- A menu stack reused across fractional scale changes keeps stale row heights or hit targets.
+- Files confirmation or undo acts on a replacement entry at the same path.
 
 Keep protocol, input, performance and UI cases in their [domain checklists](README.md).
