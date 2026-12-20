@@ -16,12 +16,12 @@ else
 fi
 # Warm path: a stamp per checkout names the last verified binary; no fork unless a source is
 # newer than the stamp (shell builtins only), then the content hash decides.
-# Encode separators and escapes independently. Hash only unusually long paths.
+# Encode separators and escapes independently. Reserve room for the stamp prefix and PID.
 checkout_key() {
   local LC_ALL=C
   checkout=${root//_/_u}
   checkout=${checkout//\//_s}
-  if (( ${#checkout} > 240 )); then
+  if (( ${#checkout} > 230 )); then
     checkout=$(printf '%s' "$root" | sha256sum) || exit 1
     checkout=${checkout%% *}
   fi
