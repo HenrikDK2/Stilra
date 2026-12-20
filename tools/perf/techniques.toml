@@ -331,9 +331,9 @@ versions = "stilra-app, stilra-files"
 status = "accepted"
 switch = "scroll-blit-fractional"
 effect = "files list glide at 1.25x and 1.5x redraws only the exposed band: 2.3-3.5 ms to 0.31-0.44 ms per step in a simulated bench (-86 to -88%)"
-risk = "painted offset floors up to 3 logical px below the glide position until it settles; final frame is exact"
+risk = "snaps only while step <= 4 (1.25x/1.5x) and per-frame delta >= step; larger-step scales (e.g. 1.15x, step=20) and slow tails ease pixel-by-pixel with full repaint to prevent stalls, reversals, and settle jumps"
 workload = "fractional-scale scrolling in files"
-notes = "scroll-snap-fractional is the files-side half; pixel tests cover 1.25, 1.5, 2.0 and 1.15 without seams"
+notes = "scroll-snap-fractional is the files-side half (monotonic delta truncation for step <= 4); pixel tests cover 1.25, 1.5, 2.0 and 1.15 without seams"
 
 [[technique]]
 technique = "256-row paint bands instead of 64 for damage repaint"

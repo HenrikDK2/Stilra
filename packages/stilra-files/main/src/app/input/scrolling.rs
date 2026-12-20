@@ -37,12 +37,12 @@ impl App {
             let (x, y) = self.input.at;
             self.list.hovered = self.list.hit(self.layout, x, y);
             self.refresh_marquee();
-        }
 
-        if let ScrollPaint::Copy { pending } = &mut self.scroll_paint {
-            *pending = true;
-        } else {
-            self.damage.add(self.layout.list.area());
+            if let ScrollPaint::Copy { pending, .. } = &mut self.scroll_paint {
+                *pending = true;
+            } else {
+                self.damage.add(self.layout.list.area());
+            }
         }
     }
 

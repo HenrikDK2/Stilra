@@ -262,7 +262,6 @@ impl App {
 
     fn install_listing(&mut self, visit: Visit, mut entries: Entries, watch: Option<WatchId>) {
         let reload = matches!(visit.direction, Direction::Reload) && visit.path == self.current();
-        let previous_scroll = reload.then_some(self.list.scroll);
         if reload {
             entries.inherit_directory_sizes(&self.list.entries);
         }
@@ -284,10 +283,7 @@ impl App {
         }
 
         self.navigation.show(visit);
-        self.list.reset(entries);
-        if let Some(scroll) = previous_scroll {
-            self.list.scroll = scroll;
-        }
+        self.list.reset_for_visit(entries, reload);
         self.reset_thumbnails();
         self.filter.clear();
         self.pathbar.edit = None;

@@ -21,21 +21,21 @@ impl List {
 
     /// Advances the animation and publishes its offset to `scroll`. Returns whether `scroll`
     /// moved and whether more frames are needed. Call [`List::sync_scroller`] first. While the
-    /// glide runs, the offset floors to a multiple of `step` (see `stilra_app::scroll_step`)
-    /// so each frame's change is whole physical pixels and can be copied at fractional scales.
+    /// glide moves at least `step` pixels per frame at small fractional scales (`step <= 4`,
+    /// e.g. 1.25×/1.5×), the delta truncates toward zero to a multiple of `step` so the region
+    /// can be blitted without reversals, stalls, or tail snap-jumps.
     pub fn tick_scroller(&mut self, now: u64, step: i32) -> (bool, bool) {
         let animating = self.scroller.tick(now);
-        let mut offset = self.scroller.offset();
-        let remaining = (self.scroller.goal() - self.scroller.position()).abs();
+        let raw = self.scroller.offset();
+        let mut offset = raw;
 
         // opt-switch: owner=lead since=2026-12-17
-        if animating
-            && step > 1
-            && remaining >= f64::from(step)
-            && stilra_sys::opt!("scroll-snap-fractional")
-        {
+        if animating && step > 1 && step <= 4 && stilra_sys::opt!("scroll-snap-fractional") {
             stilra_sys::opt_active!("scroll-snap-fractional");
-            offset -= offset % step;
+            let delta = raw - self.scroll;
+            if delta.abs() >= step {
+                offset = self.scroll + (delta - delta % step);
+            }
         }
 
         let moved = offset != self.scroll;
@@ -45,9 +45,20 @@ impl List {
         (moved, animating)
     }
 
-    /// Next frame wakeup while the list scroll is animating without a pending Wayland frame.
-    pub fn scroll_deadline(&self, now: u64, awaiting_frame: bool) -> Option<u64> {
-        (!awaiting_frame && self.scroller.animating()).then_some(now + stilra_app::SCROLL_FRAME_NS)
+    /// Next frame wakeup while the list scroll is animating and ready to paint without a
+    /// pending Wayland frame callback.
+    pub fn scroll_deadline(&self, now: u64, can_step: bool) -> Option<u64> {
+        (can_step && self.scroller.animating())
+            .then_some(now.saturating_add(stilra_app::SCROLL_FRAME_NS))
+    }
+
+    /// Replaces the listing entries, keeping the previous scroll offset on same-folder reloads.
+    pub fn reset_for_visit(&mut self, entries: files_core::Entries, preserve_scroll: bool) {
+        let scroll = preserve_scroll.then_some(self.scroll);
+        self.reset(entries);
+        if let Some(scroll) = scroll {
+            self.scroll = scroll;
+        }
     }
 
     /// Animates just far enough to show `index`, chaining from any scroll already under way.

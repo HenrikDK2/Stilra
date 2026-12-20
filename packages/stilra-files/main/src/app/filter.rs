@@ -81,23 +81,3 @@ impl Filter {
         self.original_focus = Focus::default();
     }
 }
-
-pub(super) fn sort_key_changed(
-    entries: &Entries,
-    id: EntryId,
-    data: &files_ops::listing::Metadata,
-    column: files_core::Column,
-    change: bool,
-) -> bool {
-    if entries.kind(id) != Some(data.kind) {
-        return true;
-    }
-    change
-        && match column {
-            files_core::Column::Size => {
-                !data.kind.is_directory() && entries.size(id) != Some(data.size)
-            }
-            files_core::Column::Modified => entries.modified(id) != data.modified,
-            files_core::Column::Name | files_core::Column::Type => false,
-        }
-}

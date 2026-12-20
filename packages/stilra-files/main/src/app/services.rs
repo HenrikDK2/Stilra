@@ -254,7 +254,13 @@ impl App {
             self.operation_deadline(now),
             caret_due,
             self.drag_deadline(now),
-            self.list.scroll_deadline(now, self.window.awaiting_frame),
+            self.list.scroll_deadline(
+                now,
+                self.started
+                    && self.window.first_frame != window::FirstFrame::Unconfigured
+                    && !self.window.awaiting_frame
+                    && self.window.target.can_repaint(self.view_size),
+            ),
             self.sidebar.scroll_deadline(now),
             self.menu_deadline(now),
             network_due,
