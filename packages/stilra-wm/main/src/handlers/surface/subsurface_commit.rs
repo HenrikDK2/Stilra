@@ -48,7 +48,9 @@ impl Children {
 struct Layout {
     child: WlSurface,
     offset: Option<(i32, i32)>,
-    place: Option<(ObjectId, isize)>,
+    parent: ObjectId,
+    role: ObjectId,
+    rank: Option<isize>,
 }
 
 pub(crate) struct Tree {
@@ -162,7 +164,6 @@ impl State {
 
         while let Some((parent, inherited)) = pending.pop() {
             let indices = children.get(&parent.id()).map_or(&[][..], Vec::as_slice);
-            let start = layout.len();
             for &index in indices {
                 let surface = &mut self.surfaces[index];
                 let Some(sub) = surface.sub.as_mut() else {
@@ -171,11 +172,18 @@ impl State {
 
                 let sync = inherited || sub.sync;
 
-                if sub.next_offset.is_some() || sub.place.is_some() {
+                if sub.next_offset.is_some() || sub.place_dirty {
                     layout.push(Layout {
                         child: surface.obj.clone(),
                         offset: sub.next_offset.take(),
-                        place: sub.place.take().map(|rank| (sub.role.id(), rank)),
+                        parent: parent.id(),
+                        role: sub.role.id(),
+                        // A later commit can arrive before this tree reaches the screen.
+                        rank: if std::mem::take(&mut sub.place_dirty) {
+                            sub.place
+                        } else {
+                            None
+                        },
                     });
                 }
 
@@ -187,10 +195,6 @@ impl State {
                     pending.push((surface.obj.clone(), true));
                 }
             }
-            // Insert directly beside each parent, farthest children first on either side.
-            layout[start..].sort_unstable_by_key(|item| {
-                std::cmp::Reverse(item.place.as_ref().map(|(_, rank)| rank.unsigned_abs()))
-            });
         }
 
         self.arrange_scratch.children = children;
@@ -284,52 +288,6 @@ impl State {
 
         true
     }
-
-    pub(super) fn apply_tree_layout(&mut self, tree: &Tree) {
-        // perf-ok: each placement changes surface indices.
-        for layout in &tree.layout {
-            let child = &layout.child;
-            let Some(index) = self
-                .surfaces
-                .iter()
-                .position(|surface| surface.obj == *child)
-            else {
-                continue;
-            };
-            let Some(sub) = self.surfaces[index].sub.as_mut() else {
-                continue;
-            };
-            if let Some(offset) = layout.offset {
-                sub.offset = offset;
-            }
-            let Some((role, rank)) = &layout.place else {
-                continue;
-            };
-            if sub.role.id() != *role {
-                continue;
-            }
-            let parent = sub.parent.clone();
-            if let Some(sibling) = self
-                .surfaces
-                .iter()
-                .position(|surface| surface.obj == parent)
-            {
-                let target = sibling + usize::from(*rank > 0) - usize::from(index < sibling);
-                if target == index {
-                    continue;
-                }
-                let surface = self.surfaces.remove(index);
-
-                if let Some(rect) = surface.rect {
-                    self.dirty.add(rect);
-                }
-
-                self.surfaces.insert(target, surface);
-            }
-        }
-
-        self.position_children();
-    }
 }
 
 /// Whether subsurface `surface` leaves its parent's commit settled; a synchronized one (or
@@ -343,7 +301,7 @@ fn child_settled<'a>(
         return true;
     };
 
-    if sub.next_offset.is_some() || sub.place.is_some() {
+    if sub.next_offset.is_some() || sub.place_dirty {
         return false;
     }
 
@@ -357,3 +315,5 @@ fn child_settled<'a>(
 
     true
 }
+
+mod layout;

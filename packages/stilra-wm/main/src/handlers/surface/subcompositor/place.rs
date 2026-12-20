@@ -64,6 +64,7 @@ pub(super) fn stage_place(
                 && let Some(sub) = &mut state.surfaces[index].sub
             {
                 sub.place = Some(rank as isize - origin as isize);
+                sub.place_dirty = true;
             }
         }
     });

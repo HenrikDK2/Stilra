@@ -225,3 +225,20 @@ fn synchronized_parent_keeps_order_across_many_interleaved_requests() {
     rig.state.ready_dma();
     assert!(rig.index(&b) < rig.index(&parent) && rig.index(&parent) < rig.index(&a));
 }
+
+#[stilra_unit::test]
+fn queued_commits_build_on_the_last_requested_order() {
+    let mut rig = PlaceRig::new();
+    let parent = rig.surface();
+    let a = rig.surface();
+    let b = rig.surface();
+    let sub_a = rig.subsurface(&a, &parent);
+    let sub_b = rig.subsurface(&b, &parent);
+    sub_b.place_below(&parent);
+    parent.commit();
+    sub_a.place_above(&parent);
+    parent.commit();
+    assert!(rig.sync().is_ok());
+    rig.state.ready_dma();
+    assert!(rig.index(&b) < rig.index(&parent) && rig.index(&parent) < rig.index(&a));
+}

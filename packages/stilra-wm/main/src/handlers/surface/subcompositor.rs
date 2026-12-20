@@ -19,6 +19,7 @@ pub struct Subsurface {
     pub(super) next_offset: Option<(i32, i32)>,
     /// Pending sibling rank relative to the parent (zero), bounded by sibling count.
     pub(super) place: Option<isize>,
+    pub(super) place_dirty: bool,
     pub(super) cached: bool,
     scale: crate::scale::surface::Geometry,
     opaque: Option<crate::effects::Region>,
@@ -116,6 +117,7 @@ requests!(
                     offset: (0, 0),
                     next_offset: None,
                     place: None,
+                    place_dirty: false,
                     cached: false,
                     scale: Default::default(),
                     opaque: None,
