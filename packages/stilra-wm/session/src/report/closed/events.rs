@@ -66,3 +66,51 @@ fn changing_private_text_cannot_expand_past_the_file_budget() {
     assert!(out.ends_with("msg=stopping\n"));
     assert!(!out.contains("hidden") && !out.contains("identical"));
 }
+
+#[test]
+fn paired_shm_disconnects_keep_only_known_errors() {
+    let protocol = "wall=1 mono_ns=1 pid=1 level=Warn component=wm category=protocol";
+    let shm = "wall=1 mono_ns=2 pid=1 level=Warn component=wm category=shm";
+    for message in [
+        "unreadable shm buffer",
+        "need a square shm buffer",
+        "invalid pool size",
+        "pool fd must be a local file or memfd",
+        "too many or too large pools",
+        "cannot map pool",
+        "invalid pool resize",
+        "pool exceeds the mapping cap",
+        "cannot grow pool",
+        "unsupported format",
+        "invalid buffer bounds",
+        "too many buffers",
+    ] {
+        let rows = format!(
+            "{protocol} client=private interface=wl_shm_pool object=7 code=2 msg={message}\n\
+             {shm} client=private object=7 code=2 msg={message}\n"
+        );
+        assert_eq!(
+            export(&rows),
+            format!("{protocol} msg={message}\n{shm} msg={message}\n")
+        );
+    }
+
+    for head in [protocol, shm] {
+        for message in [
+            "",
+            "private",
+            "unreadable shm buffer private",
+            "private shm buffer",
+        ] {
+            let raw = format!("{head} client=private msg={message}\n");
+            assert_eq!(export(&raw), format!("{head} msg=omitted\n"));
+        }
+    }
+    for other in [
+        protocol.replace("component=wm", "component=panel"),
+        shm.replace("category=shm", "category=surface"),
+    ] {
+        let raw = format!("{other} msg=unsupported format\n");
+        assert_eq!(export(&raw), format!("{other} msg=omitted\n"));
+    }
+}
