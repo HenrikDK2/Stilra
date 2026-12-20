@@ -3,7 +3,19 @@
 # with plain rustc on first use and cached per checkout; a changed source rebuilds it.
 dir=${BASH_SOURCE[0]%/*}; src=$dir/lib/run.rs
 cache=${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/stilra-run
-root=$(cd "$dir/../../.." && pwd); bin=$cache/run-${root//[^A-Za-z0-9]/_}
+root=$(cd -P "$dir/../../.." && pwd) || exit 1
+# Encode separators and escapes independently. Hash only unusually long paths.
+checkout_key() {
+  local LC_ALL=C
+  checkout=${root//_/_u}
+  checkout=${checkout//\//_s}
+  if (( ${#checkout} > 240 )); then
+    checkout=$(printf '%s' "$root" | sha256sum) || exit 1
+    checkout=${checkout%% *}
+  fi
+}
+checkout_key
+bin=$cache/run-v2-$checkout
 if [[ ! -x $bin || $src -nt $bin || $dir/lib/run_digest.rs -nt $bin ]]; then
   mkdir -p "$cache" || exit 1
   tmp=$(mktemp "$cache/.build-XXXXXX") || exit 1

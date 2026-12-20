@@ -46,6 +46,7 @@ impl SessionFixture {
     fn new(fail_state: bool) -> Self {
         let case = LaunchCase::new("stilra-publication-cli-");
         let root = case.root.path().to_path_buf();
+        fs::create_dir(root.join(".git")).unwrap();
         let runtime = root.join("runtime");
         let state = runtime.join("process.json");
         case.write(
@@ -91,6 +92,14 @@ impl SessionFixture {
                 "SESSION_PUBLICATION_FAIL_STATE",
                 if self.fail_state { "1" } else { "0" },
             );
+        if command == "run" {
+            launcher.args([
+                "sh",
+                "-ec",
+                r#""$0" session stop && "$0" session start"#,
+                env!("CARGO_BIN_EXE_stilra-launch"),
+            ]);
+        }
         self.case.run(
             launcher,
             Duration::from_secs(2),
@@ -187,4 +196,14 @@ fn publication_failure_after_readiness_reaps_the_owned_child() {
 #[test]
 fn detached_session_starts_and_stops() {
     SessionFixture::new(false).start_stop();
+}
+
+#[test]
+fn running_command_can_replace_session_without_cleanup_stopping_it() {
+    let fixture = SessionFixture::new(false);
+    let out = fixture.invoke("run");
+    assert!(out.status.success(), "{out:?}");
+    assert!(fixture.state.is_file());
+    assert_eq!(process_state(fixture.pid()), Some(true));
+    assert!(fixture.invoke("stop").status.success());
 }

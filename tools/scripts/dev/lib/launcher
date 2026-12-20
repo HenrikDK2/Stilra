@@ -5,7 +5,7 @@
 set -euo pipefail
 shopt -s nullglob
 
-root=$1
+root=$(cd -P "$1" && pwd)
 if [[ -n ${XDG_CACHE_HOME:-} ]]; then
   cache=$XDG_CACHE_HOME/stilra-launcher
 elif [[ -n ${HOME:-} ]]; then
@@ -16,7 +16,18 @@ else
 fi
 # Warm path: a stamp per checkout names the last verified binary; no fork unless a source is
 # newer than the stamp (shell builtins only), then the content hash decides.
-stamp=$cache/stamp-${root//[^A-Za-z0-9]/_}
+# Encode separators and escapes independently. Hash only unusually long paths.
+checkout_key() {
+  local LC_ALL=C
+  checkout=${root//_/_u}
+  checkout=${checkout//\//_s}
+  if (( ${#checkout} > 240 )); then
+    checkout=$(printf '%s' "$root" | sha256sum) || exit 1
+    checkout=${checkout%% *}
+  fi
+}
+checkout_key
+stamp=$cache/stamp-v2-$checkout
 fresh=
 if [[ -f $stamp ]]; then
   fresh=1

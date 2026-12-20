@@ -118,7 +118,7 @@ impl Session {
         Ok((pid, token.into()))
     }
 
-    fn start(&self, rest: &[String]) -> Result<()> {
+    fn start(&self, rest: &[String]) -> Result<(u32, String)> {
         if self.state.exists() {
             if self.process().is_ok() {
                 return Err("session already running".into());
@@ -159,18 +159,25 @@ impl Session {
             return Err(fs::read_to_string(self.root.join("stderr")).unwrap_or_default());
         }
 
-        publication::publish(&mut child, &self.state)?;
+        let owner = publication::publish(&mut child, &self.state)?;
         println!(
             "XDG_RUNTIME_DIR={} WAYLAND_DISPLAY=wm-session",
             shlex::quote(&self.root.display().to_string())
         );
         println!("just session launch foot");
 
-        Ok(())
+        Ok(owner)
     }
 
-    fn stop(&self) -> Result<()> {
-        let (pid, token) = self.process()?;
+    fn stop(&self, expected: Option<(u32, String)>) -> Result<()> {
+        if expected.is_some() && !self.state.try_exists().map_err(|error| error.to_string())? {
+            return Ok(());
+        }
+        let current = self.process()?;
+        if expected.is_some_and(|owner| owner != current) {
+            return Ok(());
+        }
+        let (pid, token) = current;
         signal(pid, "TERM");
 
         if !wait_exit(pid, &token, Duration::from_secs(5)) {
@@ -247,18 +254,19 @@ impl Session {
     /// The control lock covers only starting and stopping the compositor. It is released while
     /// the command runs, so `session dump` and `launch` from inside the command cannot deadlock.
     fn run_command(&self, rest: &[String]) -> Result<u8> {
-        self.lock("control.lock")
+        let owner = self
+            .lock("control.lock")
             .and_then(|_lock| self.start(&[]))?;
-        let result = self.run_started(rest);
-        let stopped = self.lock("control.lock").and_then(|_lock| self.stop());
+        let result = self.run_started(rest, owner.0);
+        let stopped = self
+            .lock("control.lock")
+            .and_then(|_lock| self.stop(Some(owner)));
 
         result.and_then(|code| stopped.map(|()| code))
     }
 
-    fn run_started(&self, rest: &[String]) -> Result<u8> {
+    fn run_started(&self, rest: &[String], pid: u32) -> Result<u8> {
         let sampler = if self.profiling() {
-            let (pid, _) = self.process()?;
-
             Some(
                 self.command(self.profile_bin()?)
                     .args(["sandbox", "--pid", &pid.to_string()])
@@ -300,7 +308,7 @@ fn dispatch(session: &Session, args: &[String]) -> Result<u8> {
         "run" if !rest.is_empty() => return session.run_command(rest),
         "start" => {
             let _lock = session.lock("control.lock")?;
-            session.start(rest)?
+            session.start(rest)?;
         }
         "launch" if !rest.is_empty() => {
             session.process()?;
@@ -310,7 +318,7 @@ fn dispatch(session: &Session, args: &[String]) -> Result<u8> {
         }
         "stop" => {
             let _lock = session.lock("control.lock")?;
-            session.stop()?
+            session.stop(None)?
         }
         // Dumps serialize among themselves but never wait on the control lock.
         "dump" => {

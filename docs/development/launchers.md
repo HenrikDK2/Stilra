@@ -12,11 +12,11 @@ Validation records worktree, inputs, compiler contents and executable identity. 
 
 `dev` serializes generation and sourcing, checks the GC-root profile, and unlocks before caller execution. Named inputs include symlink targets and contents. Failed or cancelled preparation leaves no environment; changed inputs retry once.
 
-`cloud-nix-prep` serializes preparation. Its version 2 manifest records locked GitHub inputs and archive sources from the full recursive derivation graph, including realized sources. Warm reuse validates all recorded paths. Failed queries, mismatched outputs and changing inputs block completion. `dev` runs `shallow-share`, copying a shallow clone's `shallow` file into linked worktree gitdirs; Nix otherwise fails with missing git objects.
+`cloud-nix-prep` preserves existing configuration and aborts on read errors. Its serialized manifest records locked inputs and recursive derivation sources. Warm reuse validates all recorded paths. Failed queries, mismatched outputs and changing inputs block completion. `dev` runs `shallow-share`, copying a shallow clone's `shallow` file into linked worktree gitdirs; Nix otherwise fails with missing git objects.
 
 ## Native caches and worktrees
 
-Canonical worktree paths isolate caches; aliases share them. Explicit targets stay private. Cloud setup preserves checkout timestamps.
+Canonical checkout keys distinguish punctuation and resolve aliases. Explicit targets stay private. Cloud setup preserves checkout timestamps.
 
 `seed-target` records revisions and retries incomplete preparation. It skips busy caches, primary checkouts and private targets. Rerun directly if the shell hook misses it.
 
@@ -34,7 +34,7 @@ Private profile creation retries only collisions.
 
 ## Private sessions
 
-Runtime directories require caller ownership and mode `0700` before control access. Stale-state removal errors prevent startup. Publication failures terminate the owned WM with bounded reaping, preserving diagnostics.
+Runtime directories require caller ownership and mode `0700` before control access. Run cleanup verifies PID and start token. Publication failures terminate the owned WM with bounded reaping, preserving diagnostics.
 
 [Launcher tests](../../tools/launch/tests) cover Cargo exits for direct and Rustup compilers. Verify [sandbox](testing.md#harness) and Nix integration separately.
 

@@ -83,3 +83,34 @@ fn failed_refresh_preserves_previous_completion() {
 fn failed_atomic_publication_preserves_previous_completion() {
     assert_previous_completion_is_preserved("replace-fails");
 }
+
+#[test]
+fn invalid_user_configuration_survives_preparation() {
+    let case = PreparationCase::new();
+    let path = case.path(".config/nix/nix.conf");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let contents = b"setting = \xff\n";
+    std::fs::write(&path, contents).unwrap();
+    assert!(!case.invoke("normal", Action::Configure).status.success());
+    assert_eq!(std::fs::read(path).unwrap(), contents);
+}
+
+#[test]
+fn existing_configuration_bytes_and_mode_survive_appending() {
+    use std::os::unix::fs::PermissionsExt;
+    let case = PreparationCase::new();
+    let path = case.path(".config/nix/nix.conf");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let contents = b"setting = value\n\n\n\n";
+    std::fs::write(&path, contents).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    case.success(Action::Configure);
+    let combined = std::fs::read(&path).unwrap();
+    assert!(combined.starts_with(contents));
+    case.success(Action::Configure);
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(combined, std::fs::read(path).unwrap());
+}
