@@ -29,6 +29,7 @@ pub struct PadAxes {
 pub struct Pad {
     pub axes: PadAxes,
     pending: [Option<i32>; 4],
+    held: u16,
     active: [bool; 4],
     left: bool,
     dropped: bool,
@@ -39,6 +40,7 @@ impl Pad {
         Self {
             axes,
             pending: [None; 4],
+            held: 0,
             active: [false; 4],
             left: false,
             dropped: false,
@@ -49,6 +51,15 @@ impl Pad {
         match (raw.kind, raw.code) {
             (EV_SYN, SYN_DROPPED) => {
                 self.dropped = true;
+                for button in 0..self.axes.buttons.count_ones() {
+                    if self.held & (1 << button) != 0 {
+                        out(crate::Event::TabletPadButton {
+                            button,
+                            down: false,
+                        });
+                    }
+                }
+                self.held = 0;
                 self.pending = self.active.map(|active| active.then_some(-1));
                 self.frame(out);
             }
@@ -65,10 +76,13 @@ impl Pad {
                 let index = code.wrapping_sub(PAD_BUTTON_FIRST);
 
                 if index < PAD_BUTTON_COUNT && self.axes.buttons & (1 << index) != 0 {
-                    out(crate::Event::TabletPadButton {
-                        button: (self.axes.buttons & ((1 << index) - 1)).count_ones(),
-                        down: raw.value == 1,
-                    });
+                    let button = (self.axes.buttons & ((1 << index) - 1)).count_ones();
+                    let mask = 1 << button;
+                    let down = raw.value == 1;
+                    if (self.held & mask != 0) != down {
+                        self.held ^= mask;
+                        out(crate::Event::TabletPadButton { button, down });
+                    }
                 }
             }
             _ => {}

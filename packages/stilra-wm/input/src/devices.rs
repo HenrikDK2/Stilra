@@ -137,11 +137,6 @@ impl Devices {
     /// Resets decoder state without removing registrations or settings.
     pub fn reset(&mut self, out: &mut impl FnMut(usize, Event)) {
         for id in 0..self.list.len() {
-            if let Some(device) = &mut self.list[id]
-                && let Decoder::Mouse(mouse) = &mut device.decoder
-            {
-                mouse.reset(&mut |event| out(id, event));
-            }
             for code in [SYN_DROPPED, SYN_REPORT] {
                 self.feed(
                     id,
@@ -289,3 +284,6 @@ fn handed(left_handed: bool, code: u16) -> u16 {
         _ => code,
     }
 }
+
+#[cfg(test)]
+mod tests;

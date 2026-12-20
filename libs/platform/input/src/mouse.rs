@@ -37,6 +37,8 @@ pub struct Mouse {
     last_frame_us: u64,
     scroll_button_down: bool,
     scrolling: bool,
+    /// A missing mask means the decoder is waiting for the resync report.
+    buttons: Option<u8>,
 }
 
 impl Mouse {
@@ -52,6 +54,7 @@ impl Mouse {
             last_frame_us: 0,
             scroll_button_down: false,
             scrolling: false,
+            buttons: Some(0),
         }
     }
 
@@ -67,6 +70,7 @@ impl Mouse {
 
     /// Discards an interrupted frame and scroll gesture, keeping device geometry.
     pub fn reset(&mut self, out: &mut impl FnMut(Event)) {
+        self.buttons = Some(0);
         self.pending = (0, 0);
         self.absolute_changed = false;
         self.wheel_axes = Default::default();
@@ -80,6 +84,18 @@ impl Mouse {
 
     pub fn event(&mut self, raw: Raw, out: &mut impl FnMut(Event)) {
         match (raw.kind, raw.code) {
+            (EV_SYN, SYN_DROPPED) => {
+                let held = self.buttons.unwrap_or_default();
+                self.reset(out);
+                self.buttons = None;
+                for code in BTN_LEFT..=BTN_TASK {
+                    if held & (1 << (code - BTN_LEFT)) != 0 {
+                        out(Event::Button { code, down: false });
+                    }
+                }
+            }
+            (EV_SYN, SYN_REPORT) if self.buttons.is_none() => self.buttons = Some(0),
+            _ if self.buttons.is_none() => {}
             (EV_ABS, code @ (ABS_X | ABS_Y)) => {
                 if let Some(axes) = self.absolute {
                     let index = usize::from(code == ABS_Y);
@@ -120,6 +136,14 @@ impl Mouse {
     }
 
     fn button(&mut self, code: u16, down: bool, out: &mut impl FnMut(Event)) {
+        let mask = 1 << (code - BTN_LEFT);
+        let Some(buttons) = &mut self.buttons else {
+            return;
+        };
+        if (*buttons & mask != 0) == down {
+            return;
+        }
+        *buttons ^= mask;
         let scroll_button = code == BTN_MIDDLE
             && (self.scroll_button_down
                 || self.settings.scroll.method == ScrollMethod::OnButtonDown);
