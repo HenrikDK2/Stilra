@@ -40,6 +40,8 @@ Choose **Compress**, enter a name and select **Format**. ZIP passwords encrypt c
 
 Images and videos get thumbnails. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs. Type names **AppImage**, **Desktop app**, **Executable**.
 
+File associations honor character classes and per-type resets in the shared MIME database. URI commands accept schemes such as `mailto:`. File-only commands receive local paths.
+
 For local Linux programs, Files checks matching launchers, sibling icons like `tool.png` for `tool`, and title-associated PNGs in ELF files. Programs without artwork show an executable icon.
 
 See [contracts](../contracts/files.md) and [configuration](configuration.md#defaults).

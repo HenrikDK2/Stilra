@@ -6,6 +6,12 @@ apps. See [shortcuts](shortcuts.md). Subsurface stacking follows placement order
 Login fades in 300 ms, unlock 260 ms (including the panel); `animations = off` makes them immediate.
 Debuggers attach after the privilege drop, never greeter.
 
+## Application search
+
+Installed entries use XDG desktop IDs. For example, `vendor/editor.desktop` has ID `vendor-editor`. Earlier application directories win. Menus respect `OnlyShowIn` and `NotShowIn` for the current desktop. Search rechecks nested directories and picks up a catalog refreshed by another launcher.
+
+The calculator carries exact decimal operands through bounded arithmetic for remainders. Very large values and nonterminating quotients use floating point.
+
 ## Workspaces
 
 Windows tile automatically; each workspace remembers its layout. New windows
