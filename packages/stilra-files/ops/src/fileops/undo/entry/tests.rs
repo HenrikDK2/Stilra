@@ -90,7 +90,7 @@ fn recreate_file_and_replay_rename() {
     history.record(vec![Change::File(Created::new(&a).unwrap())]);
     fs::rename(&a, &b).unwrap();
     history.record(vec![Change::Move(
-        a.clone(),
+        a,
         b.clone(),
         Entry::capture(&b).unwrap(),
     )]);
@@ -119,7 +119,7 @@ fn copied_move_then_undo_previous_rename() {
     )]);
     let cancel = AtomicBool::new(false);
     let meta = direct::move_copy(&b, &c, &cancel, &|_| {}).unwrap();
-    history.record(vec![Change::Move(b.clone(), c.clone(), meta)]);
+    history.record(vec![Change::Move(b, c.clone(), meta)]);
     history.replay(false, &cancel).unwrap();
     history.replay(false, &cancel).unwrap();
     assert!(a.is_file());
@@ -147,7 +147,7 @@ fn copied_move_of_different_hard_link_keeps_prior_rename() {
     )]);
     let cancel = AtomicBool::new(false);
     let moved = direct::move_copy(&c, &d, &cancel, &|_| {}).unwrap();
-    history.record(vec![Change::Move(c.clone(), d.clone(), moved)]);
+    history.record(vec![Change::Move(c, d, moved)]);
     history.replay(false, &cancel).unwrap();
     history.replay(false, &cancel).unwrap();
     assert!(a.is_file());
@@ -174,13 +174,13 @@ fn copied_move_under_renamed_parent() {
     )]);
     fs::rename(&first, &last).unwrap();
     history.record(vec![Change::Move(
-        first.clone(),
+        first,
         last.clone(),
         Entry::capture(&last).unwrap(),
     )]);
     let cancel = AtomicBool::new(false);
     let moved = direct::move_copy(&last.join("b"), &d, &cancel, &|_| {}).unwrap();
-    history.record(vec![Change::Move(last.join("b"), d.clone(), moved)]);
+    history.record(vec![Change::Move(last.join("b"), d, moved)]);
     history.replay(false, &cancel).unwrap();
     history.replay(false, &cancel).unwrap();
     history.replay(false, &cancel).unwrap();
