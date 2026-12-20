@@ -17,6 +17,12 @@ How to measure speed so a loaded machine cannot excuse a result. Use `bin/measur
 - `just compile-bench --base REF --head REF [--prefixes]` measures `stilra-wm` rebuild cost by default in warm lanes (`sccache` off) using user instructions (`perf stat`), falling back to wall time.
 - Microbenchmarks isolate base and head checkouts by role and exact reference. Cached executables are reused only while their SHA-256 digests match.
 
+## Panel drawer memory
+
+Run `bin/run cargo test -p stilra-panel --bin stilra-panel screen::rail::tests:: -- --nocapture`.
+Compare pixel capacity and mask bytes when the narrow rail returns after focus loss or an animated close.
+A drawer reopened before resize should reuse its buffer. Measure process PSS separately.
+
 ## bin/measure
 
 `bin/measure CMD...` takes an exclusive lock (one timing run at a time across agents) and pins `CMD` to four cores (the last four, or `MEASURE_CORES`). It prints the cores and load.
