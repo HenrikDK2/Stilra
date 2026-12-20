@@ -250,16 +250,21 @@ fn downscaled_commits_use_source_bounds_and_upload_through_the_source() {
         width: 4,
         height: 4,
     };
-    for (dx, dy) in [(1, 0), (0, 1)] {
-        let outside = Area {
-            x: edge.x + dx,
-            y: edge.y + dy,
-            ..edge
-        };
+    for outside in [Area { x: 1, ..full() }, Area { y: 1, ..full() }] {
         assert!(canvas.commit_reserve(ID, outside).is_err());
     }
     for (area, value) in [(full(), 42), (edge, 85)] {
         canvas.commit_reserve(ID, area).unwrap().fill(value);
+        if value == 42 {
+            // Bilinear sampling straddles the boundary of these two commits.
+            let odd = Area {
+                x: 27,
+                y: 11,
+                width: 5,
+                height: 5,
+            };
+            canvas.commit_reserve(ID, odd).unwrap().fill(value);
+        }
         let mut pixels = vec![0; (spec.physical.0 * spec.physical.1 * 4) as usize];
         canvas.read_texture(ID, &mut pixels).unwrap();
         assert_eq!(pixels[0], 42);
