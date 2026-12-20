@@ -1,5 +1,5 @@
 //! Ordinary client pointer grabs and cancellation of their pending releases.
-use crate::state::{State, Surface};
+use crate::state::State;
 use wayland_server::Resource;
 
 impl State {
@@ -22,22 +22,19 @@ impl State {
         self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
     }
 
-    pub(crate) fn cleanup_pointer_grab(&mut self) {
-        let invalid = self.seat.pointer_focus.grab.target().is_some_and(|target| {
-            !target.is_alive()
-                || !self
-                    .surfaces
-                    .iter()
-                    .any(|surface| surface.obj == *target && surface.rect.is_some())
-        });
-        if invalid {
-            self.pointer_leave();
-        }
-    }
-
-    pub(super) fn grabbed_pointer_surface(&self) -> Option<&Surface> {
+    /// The slot remains valid until a surface is removed or stacking changes.
+    pub(crate) fn cleanup_pointer_grab(&mut self) -> Option<usize> {
         let target = self.seat.pointer_focus.grab.target()?;
-        self.surfaces.iter().find(|surface| surface.obj == *target)
+        if target.is_alive()
+            && let Some(index) = self
+                .surfaces
+                .iter()
+                .position(|s| s.obj == *target && s.rect.is_some())
+        {
+            return Some(index);
+        }
+        self.pointer_leave();
+        None
     }
 
     pub(super) fn record_pointer_press(&mut self, button: u32) {
@@ -54,4 +51,17 @@ impl State {
             self.route_pointer(time, false, None);
         }
     }
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn grab_lookup_returns_the_valid_slot_and_cancels_hidden_targets() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let target = state.surfaces[1].obj.clone();
+    state.surfaces[1].rect = Some(wm_core::layout::Rect::new(0, 0, 1, 1));
+    state.seat.pointer_focus.grab.press(&target, 272);
+    assert_eq!(state.cleanup_pointer_grab(), Some(1));
+    state.surfaces[1].rect = None;
+    assert_eq!(state.cleanup_pointer_grab(), None);
+    assert!(state.seat.pointer_focus.grab.target().is_none());
 }

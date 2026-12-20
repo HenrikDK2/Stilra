@@ -10,6 +10,8 @@ Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-
 
 `input echo` drives `wm-bench surface echo`. `gauges.input_trace`: keyboard and mouse p50/p99 per stage and end to end; without a flip it ends at render submit; headless is simulated.
 
+Pointer motion skips focus-lock scans on empty or unchanged focus. Grab delivery reuses the validated surface index.
+
 ## Crate benchmarks
 
 `just bench CRATE [FILTER]` compares `origin/dev` with the working tree; a change needs twice the larger spread (min 1%). Targets: `benches/NAME.rs` (`harness = false`).

@@ -36,7 +36,7 @@ impl State {
     /// Coalesces rapid sweeps across windows behind a ~28 ms dwell timer so
     /// fast sweeps do not trigger focus storms or break cursor-plane-only flips.
     pub(super) fn focus_hovered(&mut self, hovered: Option<u32>) {
-        if !self.seat.pointer_focus.follows_mouse || self.focus_locked() {
+        if !self.seat.pointer_focus.follows_mouse {
             self.motion_out.hover_focus.pending = None;
             return;
         }
@@ -46,7 +46,7 @@ impl State {
             return;
         };
 
-        if self.model.current() == Some(id) {
+        if self.model.current() == Some(id) || self.focus_locked() {
             self.motion_out.hover_focus.pending = None;
             return;
         }
@@ -115,8 +115,8 @@ impl State {
 
     fn apply_hover_focus(&mut self, id: u32) {
         if !self.seat.pointer_focus.follows_mouse
-            || self.focus_locked()
             || self.model.current() == Some(id)
+            || self.focus_locked()
         {
             return;
         }
@@ -179,6 +179,17 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    #[stilra_unit::test]
+    fn leaving_windows_clears_an_armed_hover_before_a_flush() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        state.seat.pointer_focus.follows_mouse = true;
+        let id = state.surfaces[0].id;
+        state.focus_hovered(Some(id));
+        assert_eq!(state.motion_out.hover_focus.pending, Some(id));
+        state.focus_hovered(None);
+        assert!(state.motion_out.hover_focus.pending.is_none());
+    }
+
     #[stilra_unit::test]
     fn crossing_outputs_respects_focus_policy_and_button_grab() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
