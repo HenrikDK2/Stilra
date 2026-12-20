@@ -9,6 +9,10 @@ Click apps to launch or switch windows. Right-click or drag to pin, unpin
 and reorder them. [Configure](configuration.md) dock entries, clock format
 and appearance in `panel`.
 
+While an app starts, its icon lifts 4 px and the tile pulses every 800 ms.
+The first matching window ends the bounce and the tint fades away.
+If no window opens, the animation stops after 10 seconds.
+
 ## Window previews
 
 Hover running apps for live previews. Select one to focus or restore its window
