@@ -36,6 +36,11 @@ impl<T> UndoLog<T> {
         self.undo.push_back(command);
     }
 
+    /// Commands retained when adding a new batch, excluding the discarded redo stack.
+    pub fn entries(&self) -> impl Iterator<Item = &T> {
+        self.undo.iter()
+    }
+
     pub fn undo(&self) -> Option<&T> {
         self.undo.back()
     }

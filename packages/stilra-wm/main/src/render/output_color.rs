@@ -86,35 +86,48 @@ pub(crate) fn reload(state: &mut State, mut settings: Settings) {
 
     state.render.color_control.clear_white();
     state.render.color_control.set_base(&settings);
-    apply(state, settings);
+    apply(state, settings, false);
     state.send_color_state();
 }
 
 /// Starts the SDR path: no PQ output, tuning goes to the SDR stage.
 pub(crate) fn start_sdr(state: &mut State, settings: Settings) {
     state.render.color_control.set_base(&settings);
-    apply(state, settings);
+    apply(state, settings, false);
 }
 
 /// Applies `settings` to the running output.
-pub(super) fn apply(s: &mut State, settings: Settings) {
+pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
     let mut description = description(&settings);
     let night = settings.tuning.night.clone();
     let tuning = settings.tuning.clone();
-    let profile = s
-        .render
-        .output_color
-        .is_some()
-        .then(|| load_profile(&settings.tuning))
-        .flatten();
-    let display = profile.as_ref().map(stilra_color::IccProfile::primaries);
-
     if let Some(output) = &s.render.output_color
         && matches!(output.pixels, Pixels::Pending)
     {
         description.luminance.max = output.description.luminance.max;
         description.luminance.min = output.description.luminance.min;
     }
+
+    // The grid depends on the profile and peak, not reference white. Keep
+    // the validated result (including a rejected profile) until a reload or
+    // target change. The mixed-output SDR stage has no HDR white input.
+    let reuse = runtime
+        && s.render.output_color.as_ref().is_some_and(|output| {
+            output.tuning == tuning
+                && output.description.luminance.max.to_bits() == description.luminance.max.to_bits()
+                && output.edid_primaries == settings.edid_primaries
+                && output.frame_average == settings.frame_average
+        });
+    let profile = if !reuse && s.render.output_color.is_some() {
+        load_profile(&tuning)
+    } else {
+        None
+    };
+    let display = if reuse {
+        s.render.output_color.as_ref().and_then(|out| out.display)
+    } else {
+        profile.as_ref().map(stilra_color::IccProfile::primaries)
+    };
 
     let white = description.luminance.reference_white as u16;
     let mut native = settings.native_gamut();
@@ -124,7 +137,9 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
             || output.tuning != settings.tuning
             || output.native != native
             || output.display != display
-            || output.icc.as_ref().map(HdrIcc::profile) != profile.as_ref().filter(|p| p.has_lut()))
+            || (!reuse
+                && output.icc.as_ref().map(HdrIcc::profile)
+                    != profile.as_ref().filter(|p| p.has_lut())))
     {
         let described = output.description != description;
         let source = settings.resolved_white().1.as_str();
@@ -136,7 +151,10 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
         );
         output.display = display;
         output.native = native;
-        output.icc = profile.and_then(|profile| HdrIcc::new(profile, description.luminance.max));
+        if !reuse {
+            output.icc =
+                profile.and_then(|profile| HdrIcc::new(profile, description.luminance.max));
+        }
         output.description = description;
         output.frame_average = settings.frame_average;
         output.edid_primaries = settings.edid_primaries;
@@ -151,7 +169,9 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
         }
     }
 
-    super::sdr_output::configure(s, &tuning);
+    if !reuse {
+        super::sdr_output::configure(s, &tuning);
+    }
     s.night_configure(night);
 }
 

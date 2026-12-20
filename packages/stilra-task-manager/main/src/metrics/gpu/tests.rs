@@ -121,3 +121,17 @@ fn amd_clock_reads_the_selected_level_in_any_unit_case() {
         assert_eq!(amd::clock(device, "pp_dpm_sclk"), expected, "{data:?}");
     }
 }
+
+#[test]
+fn sleeping_card_reads_product_once_on_first_activation() {
+    let root = Sandbox::new("sleeping-product");
+    let device = fixture(root.path(), "card0", "amdgpu", "0000:03:00.0");
+    write(&device, "power/runtime_status", "suspended");
+    write(&device, "product_name", "real");
+    let mut sample = GpuSampler::default();
+    assert_ne!(sample.cards(root.path())[0].name, "real");
+    write(&device, "power/runtime_status", "active");
+    assert_eq!(sample.cards(root.path())[0].name, "real");
+    write(&device, "product_name", "changed");
+    assert_eq!(sample.cards(root.path())[0].name, "real");
+}

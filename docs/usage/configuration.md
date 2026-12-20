@@ -4,9 +4,11 @@
 
 Edit `~/.config/stilra/config`, or `$XDG_CONFIG_HOME/stilra/config` when set.
 Stilra creates defaults if the file is missing. A non-regular file, such as a pipe, is rejected without blocking.
+When starting from the installed default, Stilra watches both paths. Creating a user copy switches to it, and removing the copy restores the default.
 
 With Home Manager, settings apply in order: `config.managed`, user choices in
 `config`, then `config.local`. Edit managed settings through [Nix](nix.md#home-manager).
+HDR changes saved with `--persist` edit the matching output blocks together. Managed settings go to `config.local`. Changes to a system default create a writable user copy.
 
 ## Syntax
 
@@ -59,8 +61,11 @@ only to apps needing them.
 
 ## Validation and reload
 
+With a reduced `on-battery` idle multiplier, power supply events trigger deadline recalculation without resetting the last input time.
+
 `stilra config check [PATH]` validates settings without starting the desktop.
 Valid edits reload automatically; invalid edits preserve working settings.
+Files keeps the last working preferences if it cannot read a new snapshot or a Files setting is invalid. At startup, invalid settings use defaults.
 An invalid startup configuration falls back to built-in defaults.
 
 The profile key shows "Profiling…"; pressing it again, or `stilra-profile stop`, stops and saves.

@@ -240,7 +240,7 @@ impl Image {
                 return None;
             }
 
-            let preview = stilra_image::Preview::decode(&bytes, 96).ok()?.image;
+            let preview = stilra_image::Preview::icon(&bytes, 96).ok()?.image;
             let pixels = preview
                 .pixels
                 .into_iter()

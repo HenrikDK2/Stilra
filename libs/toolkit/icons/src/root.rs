@@ -9,11 +9,12 @@ use std::{
 pub struct Root {
     path: PathBuf,
     /// The theme's `icon-theme.cache`, when it has a usable one.
-    pub cache: Option<ThemeCache>,
+    cache: Option<ThemeCache>,
     /// Whether each icon directory exists here, by path relative to the root. Themes list
     /// many directories that a given copy lacks, and each probe of a missing one is a
     /// wasted `stat`.
     present: HashMap<String, bool>,
+    checked: std::time::Instant,
 }
 
 impl Root {
@@ -22,11 +23,23 @@ impl Root {
             cache: ThemeCache::open(&path),
             path,
             present: HashMap::new(),
+            checked: stilra_sys::time::instant(),
         }
     }
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Reopen the GTK index before deriving a search order from it. An open
+    /// file still refers to the old inode after a theme update.
+    pub fn cache(&mut self) -> Option<&mut ThemeCache> {
+        if stilra_sys::time::instant().duration_since(self.checked) >= crate::MISS_TTL {
+            self.present.clear();
+            self.cache = ThemeCache::open(&self.path);
+            self.checked = stilra_sys::time::instant();
+        }
+        self.cache.as_mut()
     }
 
     /// Cache each directory prefix; a missing parent such as `48x48` rules out

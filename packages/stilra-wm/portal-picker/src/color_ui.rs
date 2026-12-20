@@ -18,7 +18,7 @@ pub struct ColorUi {
     /// Overlay size in logical pixels.
     width: i32,
     height: i32,
-    cursor: Option<(i32, i32)>,
+    cursor: Option<(f64, f64)>,
 }
 
 impl ColorUi {
@@ -45,18 +45,17 @@ impl ColorUi {
     }
 
     /// Motion moves the loupe; a click picks the pixel under it.
+    pub fn position(&mut self, x: f64, y: f64, pick: bool) -> Reply {
+        self.cursor = Some((x, y));
+        if pick && self.frame.is_some() {
+            Reply::Share
+        } else {
+            Reply::Redraw
+        }
+    }
+
     pub fn pointer(&mut self, event: Pointer) -> Reply {
         match event {
-            Pointer::Move(x, y) => {
-                self.cursor = Some((x, y));
-
-                Reply::Redraw
-            }
-            Pointer::Down(x, y) if self.frame.is_some() => {
-                self.cursor = Some((x, y));
-
-                Reply::Share
-            }
             Pointer::Leave => {
                 self.cursor = None;
 
@@ -67,7 +66,7 @@ impl ColorUi {
     }
 
     /// The frame pixel under overlay position (`x`, `y`), clamped to the frame.
-    fn pixel(&self, x: i32, y: i32) -> Option<Rgba> {
+    fn pixel(&self, x: f64, y: f64) -> Option<Rgba> {
         let frame = self.frame.as_ref()?;
         let column = scaled(x, frame.width, self.width);
         let row = scaled(y, frame.height, self.height);
@@ -98,13 +97,13 @@ impl ColorUi {
         };
 
         let grid = self.grid(x, y);
-        let at = Loupe::place((x, y), (self.width, self.height));
+        let at = Loupe::place((x as i32, y as i32), (self.width, self.height));
 
         Loupe::new(at, &grid, &center.to_string(), center).paint(brush);
     }
 
     /// `CELLS` x `CELLS` frame pixels around the cursor; outside the frame is black.
-    fn grid(&self, x: i32, y: i32) -> Vec<Rgba> {
+    fn grid(&self, x: f64, y: f64) -> Vec<Rgba> {
         let Some(frame) = &self.frame else {
             return Vec::new();
         };
@@ -137,9 +136,31 @@ impl ColorUi {
 }
 
 /// `position` of `overlay` logical pixels mapped onto `frame` pixels.
-fn scaled(position: i32, frame: usize, overlay: i32) -> usize {
-    let overlay = overlay.max(1) as i64;
-    let mapped = i64::from(position.max(0)) * frame as i64 / overlay;
+fn scaled(position: f64, frame: usize, overlay: i32) -> usize {
+    let mapped = (position.max(0.) * frame as f64 / f64::from(overlay.max(1))).floor();
 
     (mapped as usize).min(frame.saturating_sub(1))
+}
+
+#[test]
+fn fractional_pointer_hits_odd_columns_and_rows() {
+    let mut color = ColorUi::new(2, 2);
+    color.set_frame(Image {
+        width: 4,
+        height: 4,
+        pixels: (0..16).map(|i| 0xff000000 + i).collect(),
+    });
+    for (x, y, expected) in [
+        (0.5, 0.5, 5),
+        (0.49, 1.5, 12),
+        (2., -0.2, 3),
+        (1.99, 1.99, 15),
+    ] {
+        color.position(x, y, true);
+        assert_eq!(color.picked(), Some(Rgba::opaque(0, 0, expected)));
+        assert_eq!(
+            color.grid(x, y)[(CELLS * CELLS / 2) as usize],
+            color.picked().unwrap()
+        );
+    }
 }

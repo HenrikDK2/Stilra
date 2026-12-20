@@ -42,8 +42,8 @@ pub use theme::Theme;
 mod command;
 pub use command::command_words;
 pub use file::{
-    create_default, default_path, default_source, edit_file, edit_path, ensure_block, load_block,
-    read_bytes, read_to_string, read_user_config,
+    create_default, default_path, default_source, edit_file, edit_outputs, edit_path, ensure_block,
+    load_block, read_bytes, read_to_string, read_user_config,
 };
 
 pub use lexer::{

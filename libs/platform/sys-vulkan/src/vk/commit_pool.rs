@@ -19,6 +19,8 @@ const LARGE: usize = 1 << 20;
 /// Idle buffers kept for the next commits: at most this many, holding at most
 /// `FREE_BYTES`. Older ones are freed first; `trim` frees the rest when idle.
 const FREE_BUFFERS: usize = 8;
+/// Empty record vectors retained between ordinary frames.
+const MAX_RECORDS: usize = 64;
 const FREE_BYTES: usize = 4 << 20;
 /// Total spare capacity retained across all textures.
 const SPARE_BYTES: usize = 8 << 20;
@@ -53,11 +55,25 @@ pub(super) struct CommitCopies {
     /// Recorded into the frame in flight, by texture.
     pub(super) inflight: Vec<(u32, Staging)>,
     free: Vec<Staging>,
+    lists: Vec<Vec<Pending>>,
     /// Largest finished buffer of each texture and when it was last put back.
     spare: HashMap<u32, (Staging, u64)>,
 }
 
 impl CommitCopies {
+    pub(super) fn list(&mut self, id: u32) -> &mut Vec<Pending> {
+        self.pending
+            .entry(id)
+            .or_insert_with(|| self.lists.pop().unwrap_or_default())
+    }
+
+    pub(super) fn keep_list(&mut self, list: Vec<Pending>) {
+        debug_assert!(list.is_empty());
+        if self.lists.len() < FREE_BUFFERS && list.capacity() <= MAX_RECORDS {
+            self.lists.push(list);
+        }
+    }
+
     /// Keeps `staging` for reuse; the oldest idle buffers go first over budget.
     fn recycle(&mut self, staging: Staging) {
         self.free.push(staging);
@@ -191,6 +207,10 @@ impl CommitCopies {
     /// `SPARE_NS`. Returns how long the youngest remaining spare still has.
     pub(super) fn trim(&mut self, now: u64) -> Option<u64> {
         self.free.clear();
+        self.lists.clear();
+        if self.inflight.is_empty() {
+            self.inflight = Vec::new();
+        }
         self.expire_spares(now);
 
         let left = |(_, at): &(Staging, u64)| SPARE_NS - now.saturating_sub(*at);
@@ -205,8 +225,12 @@ impl CommitCopies {
 
     /// The frame that recorded the in-flight copies completed.
     pub(super) fn complete(&mut self) {
-        for (id, staging) in std::mem::take(&mut self.inflight) {
+        let mut completed = std::mem::take(&mut self.inflight);
+        for (id, staging) in completed.drain(..) {
             self.recycle_for(id, staging);
+        }
+        if completed.capacity() <= MAX_RECORDS {
+            self.inflight = completed;
         }
 
         // While frames flow no idle trim runs: a window that went quiet still lets go.
@@ -322,3 +346,6 @@ mod tests {
         assert_eq!(SPARE_FIT, 4);
     }
 }
+
+#[cfg(test)]
+mod storage_tests;

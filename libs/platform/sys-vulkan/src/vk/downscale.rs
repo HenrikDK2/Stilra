@@ -9,7 +9,7 @@
 use super::blur::begin;
 use super::canvas::{Area, Paint};
 use super::ffi::*;
-use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
+use super::pipelines::VK_PIPELINE_BIND_POINT_GRAPHICS;
 use super::texture::Texture;
 use super::{Canvas, Format, Uploads};
 use crate::shaders;
@@ -242,12 +242,8 @@ fn draw(
     }
 
     let mut paint = Paint::new(canvas, (0, 0), extent);
-    let mut drawn = Ok(());
-    for &scissor in scissors {
-        drawn = drawn.and(paint.set_area(area(spec.physical), scissor));
-        // SAFETY: as above; `set_area` set this draw's viewport and scissor.
-        unsafe { (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0) };
-    }
+    // SAFETY: the pipeline and sets above remain bound throughout this pass.
+    let drawn = unsafe { paint.draw_clips(area(spec.physical), scissors.iter().copied()) };
     // SAFETY: `begin` began exactly one inline subpass.
     unsafe { (functions.end_pass)(command) };
     target.attachment_barrier(command, recording, false);

@@ -295,3 +295,18 @@ fn bounded_titles_preserve_identity_across_reused_track_paths() {
         assert_eq!(player.command(pending).is_some(), !changed);
     }
 }
+
+#[test]
+fn submissions_distinguish_new_feedback_from_repeated_reads() {
+    let mut player = Player::new("test".into(), ":1.2".into());
+    let sent = Player::position_stamp();
+    assert!(player.position_sample().0 < sent);
+    player.seek(42);
+    let (sampled, value) = player.position_sample();
+    assert!(sampled > sent);
+    assert_eq!(value, 42);
+    assert_eq!(player.position_sample(), (sampled, value));
+    let sent = Player::position_stamp();
+    player.update(&Value::dict_sv([("Position".into(), Value::I64(42))]), None);
+    assert!(player.position_sample().0 > sent);
+}

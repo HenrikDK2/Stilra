@@ -303,7 +303,7 @@ impl State {
         let fills = self.stack.timer_fills(history, instant);
 
         // The countdown alone steps on its own timer, never from a callback loop.
-        if ticking && !animating && self.step_at.is_none_or(|due| now >= due) {
+        if countdown_due(&mut self.step_at, now, ticking, animating, relayout) {
             if !frame {
                 self.bar_frame(&fills);
             }
@@ -339,6 +339,19 @@ impl State {
     }
 }
 
+fn countdown_due(
+    step_at: &mut Option<u64>,
+    now: u64,
+    ticking: bool,
+    animating: bool,
+    relayout: bool,
+) -> bool {
+    if relayout || animating || !ticking {
+        *step_at = None;
+    }
+    ticking && !animating && step_at.is_none_or(|due| now >= due)
+}
+
 /// Toasts must disappear immediately under privacy hold, even mid-animation;
 /// otherwise wait for exit motion to finish after the last toast leaves.
 fn should_hide(privacy: bool, has_toasts: bool, motion_active: bool) -> bool {
@@ -352,22 +365,4 @@ stilra_wlclient::delegate_scaling!(State);
 stilra_app::delegate_frost!(State);
 
 #[cfg(test)]
-mod tests {
-    use super::should_hide;
-
-    #[test]
-    fn privacy_hold_hides_immediately_even_while_animating() {
-        assert!(should_hide(true, false, true));
-        assert!(should_hide(true, true, true));
-        assert!(should_hide(true, true, false));
-        assert!(should_hide(true, false, false));
-    }
-
-    #[test]
-    fn without_privacy_hold_normal_exit_motion_completes() {
-        assert!(!should_hide(false, false, true));
-        assert!(!should_hide(false, true, false));
-        assert!(!should_hide(false, true, true));
-        assert!(should_hide(false, false, false));
-    }
-}
+mod tests;

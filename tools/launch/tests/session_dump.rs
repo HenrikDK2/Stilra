@@ -10,6 +10,7 @@ use stilra_tool_common::testing::TempDir;
 #[test]
 fn dump_inside_run_does_not_deadlock() {
     let root = TempDir::new("stilra-dump-in-run");
+    fs::create_dir(root.join(".git")).unwrap();
     let runtime = root.join("runtime");
     fs::create_dir(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();

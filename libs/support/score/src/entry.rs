@@ -13,6 +13,8 @@ pub struct Entry {
     /// What the reading belongs to: a process, client, phase or library.
     pub label: String,
     pub value: f64,
+    /// A stable comparison label when the displayed one contains a process ID.
+    pub peer: Option<String>,
     pub weight: u32,
     /// `value / reference`; for higher-is-better keys the shortfall against the reference.
     pub cost: f64,
@@ -36,6 +38,7 @@ impl Entry {
             key: key.to_owned(),
             label: label.to_owned(),
             value,
+            peer: None,
             weight: weight(area, wm_rss_mib),
             cost,
         })
@@ -53,6 +56,7 @@ pub struct Row {
     pub key: String,
     pub label: String,
     pub weight: u32,
+    pub weights: Vec<Option<u32>>,
     pub values: Vec<Option<f64>>,
     pub scores: Vec<Option<f64>>,
 }
@@ -82,16 +86,26 @@ pub fn rank(captures: &[Vec<Entry>]) -> Vec<Row> {
                 .position(|a| a.id == entry.area)
                 .unwrap_or(AREAS.len());
             let row = rows
-                .entry((at, &entry.key, &entry.label))
+                .entry((
+                    at,
+                    &entry.key,
+                    entry.peer.as_deref().unwrap_or(&entry.label),
+                ))
                 .or_insert_with(|| Row {
                     area: entry.area,
                     key: entry.key.clone(),
                     label: entry.label.clone(),
                     weight: entry.weight,
+                    weights: vec![None; captures.len()],
                     values: vec![None; captures.len()],
                     scores: vec![None; captures.len()],
                 });
+            if entry.peer.is_some() && row.label != entry.label {
+                row.label.push_str(" → ");
+                row.label.push_str(&entry.label);
+            }
             row.weight = row.weight.max(entry.weight);
+            row.weights[index] = Some(entry.weight);
             row.values[index] = Some(entry.value);
             row.scores[index] = Some(entry.score());
         }
@@ -123,7 +137,7 @@ fn number(value: Option<f64>, digits: usize) -> String {
 pub fn markdown(rows: &[Row], names: &[String]) -> Vec<String> {
     let mut lines = vec![String::new(), "## Scores".into()];
     lines.push(format!(
-        "Weighted cost = area weight × value / reference. Lower is better. {}.",
+        "Weighted cost = weight × max(value, 0) / reference. For higher-is-better gauges use weight × max(reference − value, 0) / reference. Lower cost is better. {}.",
         if names.len() > 1 {
             "Rows rank by the lower score of the captures; a reading missing from one counts as 0"
         } else {
@@ -139,7 +153,7 @@ pub fn markdown(rows: &[Row], names: &[String]) -> Vec<String> {
     lines.push(format!("Total: {}.", total.join(", ")));
     let head: Vec<String> = names
         .iter()
-        .map(|n| format!("{n} value | {n} score"))
+        .map(|n| format!("{n} ×w | {n} value | {n} score"))
         .collect();
     for area in AREAS {
         let own: Vec<&Row> = rows.iter().filter(|row| row.area == area.id).collect();
@@ -151,16 +165,17 @@ pub fn markdown(rows: &[Row], names: &[String]) -> Vec<String> {
             "### {} ×{} (rank sum {sum:.2})",
             area.label, area.weight
         ));
-        lines.push(format!("| gauge | label | ×w | {} |", head.join(" | ")));
+        lines.push(format!("| gauge | label | {} |", head.join(" | ")));
         lines.push(format!(
-            "|---|---|---:|{}",
-            "---:|---:|".repeat(names.len())
+            "|---|---|{}",
+            "---:|---:|---:|".repeat(names.len())
         ));
         for row in own {
             let cells: Vec<String> = (0..names.len())
                 .map(|c| {
                     format!(
-                        "{} | {}",
+                        "{} | {} | {}",
+                        row.weights[c].map_or("-".into(), |w| w.to_string()),
                         number(row.values[c], 3),
                         number(row.scores[c], 3)
                     )
@@ -168,9 +183,8 @@ pub fn markdown(rows: &[Row], names: &[String]) -> Vec<String> {
                 .collect();
             let key = row.key.split_once(':').map_or(row.key.as_str(), |(_, p)| p);
             lines.push(format!(
-                "| {key} | {} | {} | {} |",
-                row.label,
-                row.weight,
+                "| {key} | {} | {} |",
+                row.label.replace('|', "\\|"),
                 cells.join(" | ")
             ));
         }
@@ -203,9 +217,10 @@ pub fn json(rows: &[Row], names: &[String]) -> String {
     let list = |items: Vec<String>| items.join(",");
     let rows_json = rows.iter().map(|row| {
         format!(
-            "{{\"area\":{},\"weight\":{},\"key\":{},\"label\":{},\"values\":[{}],\"scores\":[{}],\"rank_score\":{}}}",
+            "{{\"area\":{},\"weight\":{},\"weights\":[{}],\"key\":{},\"label\":{},\"values\":[{}],\"scores\":[{}],\"rank_score\":{}}}",
             quote(row.area),
             row.weight,
+            list(row.weights.iter().map(|v| nullable(v.map(f64::from))).collect()),
             quote(&row.key),
             quote(&row.label),
             list(row.values.iter().map(|v| nullable(*v)).collect()),
@@ -304,5 +319,17 @@ mod tests {
         let text = json(&rows, &names);
         assert_eq!(text.matches("\"area\":\"other-ram\"").count(), 40);
         assert!(text.starts_with("{\"version\":1,\"captures\":[\"a\"]"));
+    }
+
+    #[test]
+    fn markdown_explains_both_cost_directions_and_uses_actual_capture_weights() {
+        let key = "report:gauges.all.processes.wm.pss_kib";
+        let captures = [90., 110.].map(|rss| vec![Entry::new(key, "wm", 123., Some(rss)).unwrap()]);
+        let rows = rank(&captures);
+        assert_eq!(rows[0].weights, [Some(1), Some(4)]);
+        let table = markdown(&rows, &["a".into(), "b".into()]).join("\n");
+        assert!(table.contains("1 | 123.000"));
+        assert!(table.contains("4 | 123.000"));
+        assert!(table.contains("max(reference − value, 0)"));
     }
 }

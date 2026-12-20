@@ -51,6 +51,11 @@ pub(crate) fn remember_in(file: &Path, output: &str, shown: &Path) -> io::Result
         ));
     }
 
+    // Atomic replacement changes the data inode. Serialize publishers on its stable parent.
+    let parent = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    std::fs::create_dir_all(parent)?;
+    let directory = std::fs::File::open(parent)?;
+    directory.lock()?;
     let mut entries = load(file);
 
     if entries

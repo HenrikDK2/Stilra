@@ -44,7 +44,7 @@ impl State {
         }
 
         if screen.app_menu.is_some() {
-            return menu_event(screen, key.popup, event);
+            return menu_event(screen, key.popup, event, (x, y));
         }
 
         if key.popup {
@@ -146,7 +146,12 @@ fn dismiss_outside(screen: &mut crate::Screen, x: i32, y: i32) {
 
 /// Pointer events while the app menu is open: rows react in the popup, a click anywhere
 /// else closes the menu and is not passed on.
-fn menu_event(screen: &mut crate::Screen, popup: bool, event: PointerEvent) -> bool {
+fn menu_event(
+    screen: &mut crate::Screen,
+    popup: bool,
+    event: PointerEvent,
+    position: (f64, f64),
+) -> bool {
     match event {
         PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } if popup => {
             screen.hover_app_menu(Some((x, y)));
@@ -170,7 +175,10 @@ fn menu_event(screen: &mut crate::Screen, popup: bool, event: PointerEvent) -> b
 
             true
         }
-        PointerEvent::Scroll { .. } => popup,
+        PointerEvent::Scroll { .. } if popup => {
+            screen.scroll_app_menu(position, event);
+            true
+        }
         _ => false,
     }
 }

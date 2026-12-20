@@ -90,6 +90,38 @@ pub fn set_block_settings<V: AsRef<str>>(
 ) -> Result<String, EditError> {
     validate_settings(block, settings)?;
 
+    apply(source, block, settings)
+}
+
+pub(super) fn same_header(left: &str, right: &str) -> bool {
+    fn output(header: &str) -> Option<&str> {
+        let mut words = header.split_whitespace();
+        let kind = words.next()?;
+        let name = words.next()?;
+        (kind == "output" && words.next().is_none()).then(|| name.trim_matches('"'))
+    }
+    left == right || output(left).is_some_and(|name| output(right) == Some(name))
+}
+
+pub(super) fn set_output(
+    source: &str,
+    output: &str,
+    key: &str,
+    value: &str,
+) -> Result<String, EditError> {
+    let settings = [(key, value)];
+    if output.is_empty() {
+        return set_block_settings(source, "output", &settings);
+    }
+    validate_settings(output, &settings)?;
+    apply(source, &format!("output {output}"), &settings)
+}
+
+fn apply<V: AsRef<str>>(
+    source: &str,
+    block: &str,
+    settings: &[(&str, V)],
+) -> Result<String, EditError> {
     let mut editor = Editor {
         block,
         settings,
@@ -134,7 +166,7 @@ impl<V: AsRef<str>> Editor<'_, V> {
         if let Some(header) = block_header(text) {
             let closed = text.ends_with('}');
 
-            if !self.inside && self.nested == 0 && header.trim() == self.block {
+            if !self.inside && self.nested == 0 && same_header(header.trim(), self.block) {
                 return self.open(line, code, closed);
             }
 

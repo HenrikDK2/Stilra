@@ -96,6 +96,8 @@ jobs:
     needs: tools
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      STILRA_BASE_SHA: origin/main
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -104,8 +106,10 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Check documentation and agent harness
         run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main || true
           "$STILRA_DEV_BIN" check-docs
           "$STILRA_DEV_BIN" check-harness
+          "$STILRA_DEV_BIN" check-docs-sync --base "$STILRA_BASE_SHA"
 
   # Hand-written upstream ABIs (nix/upstream-pins.toml) must match the release in flake.lock's
   # nixpkgs, so a `nix flake update` that moves one fails here, not on a user's screen share.

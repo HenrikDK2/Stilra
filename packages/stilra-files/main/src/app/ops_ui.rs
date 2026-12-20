@@ -4,6 +4,7 @@ mod dialog;
 mod extract;
 mod field;
 mod names;
+mod queue;
 mod trash_drop;
 
 pub(super) use clipboard::wayland::WaylandClipboard;
@@ -45,6 +46,7 @@ pub(super) struct Operations {
     paused: Option<Box<Job>>,
     dialog: Option<Dialog>,
     confirmation: Option<Dialog>,
+    delete_request: u64,
     name: Option<NameEdit>,
     /// Name just created here; selected and revealed once the watch lists it.
     pub(super) created: Option<OsString>,
@@ -103,6 +105,7 @@ impl App {
                     self.set_clipboard(Selection {
                         paths,
                         cut: action == Action::Cut,
+                        token: None,
                     });
                 }
             }
@@ -149,45 +152,6 @@ impl App {
             .filter_map(|id| entries.name(id))
             .map(|name| self.current().join(name))
             .collect()
-    }
-
-    fn enqueue(&mut self, job: Job) -> bool {
-        if self.ops.waiting.len() == QUEUE_LIMIT {
-            self.report("Operations queue is full".into());
-            return false;
-        }
-
-        self.status.clear();
-        self.ops.waiting.push_back(Some(Box::new(job)));
-        self.start_operation();
-        self.damage.add(self.layout.footer);
-
-        true
-    }
-
-    fn start_operation(&mut self) {
-        if self.ops.active.is_none()
-            && let Some(index) = self.ops.waiting.iter().position(Option::is_some)
-            && let Some(Some(job)) = self.ops.waiting.remove(index)
-        {
-            self.trace
-                .emit(format_args!("files-op-start kind={}", job.kind.label()));
-            self.submit_operation(job);
-        }
-    }
-
-    fn submit_operation(&mut self, job: Box<Job>) {
-        self.ops.active = Some(Active {
-            kind: job.kind,
-            progress: job.progress.clone(),
-            total: job.total,
-        });
-
-        if !self.lanes.operation(job) {
-            self.ops.active = None;
-            self.report("Could not submit file operation".into());
-            self.start_operation();
-        }
     }
 
     pub(super) fn operation_reply(&mut self, job: Box<Job>, notice: Notice) {

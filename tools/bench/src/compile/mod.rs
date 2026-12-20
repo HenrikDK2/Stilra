@@ -93,7 +93,7 @@ fn parse(args: &[String]) -> Result<Options> {
         }
     }
     if options.packages.is_empty() {
-        options.packages.push("wm".into());
+        options.packages.push("stilra-wm".into());
     }
     if options.incremental.is_none() {
         // An explicit choice, never the ambient one: dev-like profiles build incrementally.
@@ -292,7 +292,11 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(options.touch, ["wm", "stilra-sys"]);
-        assert_eq!(options.packages, ["wm"]);
+        assert_eq!(options.packages, ["stilra-wm"]);
+        assert_eq!(
+            parse(&words("--package wm-core")).unwrap().packages,
+            ["wm-core"]
+        );
         assert_eq!(options.incremental.as_deref(), Some("0"));
         assert!(options.prefixes);
         assert_eq!(parse(&[]).unwrap().incremental.as_deref(), Some("1"));
@@ -306,6 +310,6 @@ mod tests {
         let args = cargo_args(&parse(&[]).unwrap());
         let switches = ["--features", "stilra-sys/test-switches"];
         assert!(args.windows(2).any(|w| w == switches));
-        assert!(args.windows(2).any(|w| w == ["-p", "wm"]));
+        assert!(args.windows(2).any(|w| w == ["-p", "stilra-wm"]));
     }
 }

@@ -23,9 +23,9 @@ use std::path::{Path, PathBuf};
 ///     ["editor", "--new-window", "/tmp/a b.txt"]
 /// );
 /// ```
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DesktopEntry {
-    /// Desktop file ID: the file name without `.desktop`.
+    /// Desktop file ID without `.desktop`, with installed subdirectories joined by hyphens.
     pub id: String,
     /// Where the entry was read from; empty for [`DesktopEntry::parse`].
     pub path: PathBuf,
@@ -37,7 +37,7 @@ pub struct DesktopEntry {
     pub exec: Option<String>,
     /// Optional executable required by the desktop entry.
     pub try_exec: Option<String>,
-    /// `NoDisplay`: hidden from menus, still a valid handler and icon source.
+    /// Hidden from menus by `NoDisplay` or desktop restrictions, still a valid icon source.
     pub no_display: bool,
     /// `Hidden`: the entry counts as deleted.
     pub hidden: bool,
@@ -59,6 +59,10 @@ impl DesktopEntry {
     /// Reads and parses the file at `path`; the ID is its name without `.desktop`.
     pub fn load(path: &Path, locale: &Locale) -> Option<Self> {
         let id = path.file_name()?.to_str()?.strip_suffix(".desktop")?;
+        Self::load_as(path, id, locale)
+    }
+
+    pub(crate) fn load_as(path: &Path, id: &str, locale: &Locale) -> Option<Self> {
         let bytes = stilra_sys::fs::read_regular_limited(path, 1 << 20).ok()?;
         let mut entry = Self::parse(id, std::str::from_utf8(&bytes).ok()?, locale)?;
         entry.path = path.to_path_buf();
@@ -114,7 +118,12 @@ impl DesktopEntry {
             icon: string("Icon"),
             exec: string("Exec"),
             try_exec: string("TryExec"),
-            no_display: flag(group, "NoDisplay"),
+            no_display: flag(group, "NoDisplay")
+                || !shown_on(
+                    &std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+                    group.get("OnlyShowIn"),
+                    group.get("NotShowIn"),
+                ),
             hidden: flag(group, "Hidden"),
             terminal: flag(group, "Terminal"),
             desktop_names: group
@@ -140,6 +149,18 @@ impl DesktopEntry {
     }
 }
 
+fn shown_on(current: &str, only: Option<&str>, excluded: Option<&str>) -> bool {
+    for desktop in current.split(':').filter(|desktop| !desktop.is_empty()) {
+        if only.is_some_and(|list| list.split(';').any(|id| id == desktop)) {
+            return true;
+        }
+        if excluded.is_some_and(|list| list.split(';').any(|id| id == desktop)) {
+            return false;
+        }
+    }
+    only.is_none()
+}
+
 /// Keys of the entry group the parser reads; `Name[tag]` only for the locale's tags.
 fn wanted_key(key: &str, tags: &[String]) -> bool {
     match key.split_once('[') {
@@ -155,6 +176,8 @@ fn wanted_key(key: &str, tags: &[String]) -> bool {
                 | "Exec"
                 | "TryExec"
                 | "NoDisplay"
+                | "OnlyShowIn"
+                | "NotShowIn"
                 | "Hidden"
                 | "Terminal"
                 | "DesktopNames"
@@ -175,4 +198,13 @@ fn localized_name(group: &Section, locale: &Locale) -> Option<String> {
 
 fn flag(group: &Section, key: &str) -> bool {
     group.get(key) == Some("true")
+}
+
+#[test]
+fn menu_visibility_respects_desktop_order_and_exact_names() {
+    assert!(shown_on("wm:Other", Some("wm;"), None));
+    assert!(!shown_on("wm:Other", Some("WM;"), None));
+    assert!(!shown_on("wm:Other", None, Some("Other;")));
+    assert!(!shown_on("", Some("wm;"), None));
+    assert!(shown_on("", None, Some("wm;")));
 }

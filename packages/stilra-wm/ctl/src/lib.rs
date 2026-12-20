@@ -3,7 +3,6 @@
 
 mod command;
 pub mod hdr;
-use wm_kms::persist;
 
 use std::{
     ffi::OsStr,

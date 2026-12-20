@@ -303,3 +303,5 @@ fn revision_and_copy_slots_cannot_alias_the_last_match() {
             .is_none()
     );
 }
+
+mod displaced;

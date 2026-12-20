@@ -4,14 +4,17 @@
 
 ## Existing behavior
 
+Open filter menus consume wheel events. Paging preserves selection.
+
 - Ctrl-click toggles selection; Shift extends it. Dragging empty space selects items.
 - Dragging within a volume moves; across volumes it copies. Ctrl forces copying; Shift forces moving.
+- Undo and redo verify moved files and folders by device, inode and available birth time. Recreating a file or folder updates later renames. Cross-device moves and Trash replay check both directions. Separate hard links keep independent histories through parent renames. Undo restores merged source directory permissions.
 - Permanent deletion requires confirmation, defaulting to Cancel. Permission errors may offer administrator authentication.
-- Previews never execute programs. Type icons cover missing artwork. The first frame waits up to 100 ms for visible theme icons; others load lazily. Automatic ELF searches require visible local files.
+- Previews never execute programs. Type icons cover missing artwork. Visible theme icons have 100 ms before first paint. Others load lazily. Automatic ELF searches require visible local files.
 
-Open modals centered. Drag headings within the dimmed window. Block background input.
+Center modals. Drag headings inside the dimmed window. Block background input.
 
-Check [Files journey examples](../../packages/stilra-files/main/tests/journeys/journey_grid_names.rs) and [tests](../development/testing.md) before changing modifier precedence, cancellation, recovery or selection persistence.
+Check [journeys](../../packages/stilra-files/main/tests/journeys/journey_grid_names.rs) and [tests](../development/testing.md) before changing modifiers, cancellation, recovery or selection persistence.
 
 ## Sidebar
 

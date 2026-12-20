@@ -1,3 +1,4 @@
+mod upload;
 use stilra_wlclient::{
     LayerSurface,
     layer::{Anchor, KeyboardInteractivity, Layer},
@@ -61,16 +62,9 @@ impl Editor {
         &mut self,
         queue: &stilra_wlclient::wayland_client::QueueHandle<Self>,
     ) -> Result<Option<()>> {
-        if self.displays.iter().next().is_none() {
+        if !self.outputs_available() {
             return Ok(None);
         }
-
-        if let Some(selection) = &self.selection
-            && self.displays.output(selection.output).is_none()
-        {
-            return Ok(None);
-        }
-
         let now = stilra_wlclient::monotonic_ns();
         let model = paint::Model {
             frames: &self.frames,
@@ -112,6 +106,10 @@ impl Editor {
                 display.bounds = extent(view.logical_size());
                 display.scale = view.scale();
 
+                // Keep keyboard focus for Escape while the desktop receives pointer input.
+                if self.lifecycle.waiting() {
+                    return wait_transparent(display, view, &self.empty_input);
+                }
                 let caret = self.caret_damage.filter(|_| {
                     self.selection
                         .as_ref()
@@ -129,8 +127,9 @@ impl Editor {
                         && self
                             .pointer_feedback
                             .moving(now, |(id, _)| id == output.id());
-                    let presented = view.paint(
-                        |memory, _| {
+                    let restore_input = display.transparent;
+                    let presented = view.paint_frame(
+                        |slot| {
                             let damage = render_display(
                                 display,
                                 &model,
@@ -139,14 +138,23 @@ impl Editor {
                                 (caret, self.revision),
                                 (&mut self.shapes, &mut self.text, &self.look),
                             );
-                            memory.copy_pixels(0, &display.pixels);
+                            slot.update_history(|history| upload::merge(history, damage, size));
+                            let (memory, history) = slot.pixels();
+                            upload::copy(size, history, &display.pixels, |at, pixels| {
+                                memory.copy_pixels(at, pixels)
+                            });
                             std::mem::swap(&mut display.previous, &mut display.pixels);
                             (damage, animated)
                         },
-                        |_| {},
+                        |surface| {
+                            if restore_input {
+                                surface.set_input_region(None)
+                            }
+                        },
                     )?;
 
                     if presented {
+                        display.transparent = false;
                         display.revision = self.revision;
                         display.dirty = false;
                         display.animated = animated;
@@ -164,6 +172,13 @@ impl Editor {
         Ok(Some(()))
     }
 
+    fn outputs_available(&self) -> bool {
+        self.displays.iter().next().is_some()
+            && self
+                .selection
+                .as_ref()
+                .is_none_or(|selection| self.displays.output(selection.output).is_some())
+    }
     fn focused_output(&self) -> Option<stilra_wlclient::OutputId> {
         self.pointer
             .map(|(output, _)| output)
@@ -198,4 +213,25 @@ fn render_display(
             || paint::damage(&display.previous, &display.pixels, size),
             |rect| stilra_app::buffer_damage(rect, scale),
         )
+}
+
+fn wait_transparent(
+    display: &mut super::Display,
+    mut view: stilra_app::ViewFrame<'_, Editor, stilra_wlclient::SurfaceDamage>,
+    empty_input: &super::WlRegion,
+) -> Result<()> {
+    if !display.transparent {
+        let pixels = view.size().area();
+        display.transparent = view.paint_frame(
+            |slot| {
+                slot.update_history(|history| *history = Default::default());
+                slot.pixels().0.fill_pixels(0, pixels, 0);
+                (Default::default(), false)
+            },
+            |surface| surface.set_input_region(Some(empty_input)),
+        )?;
+        display.previous.clear();
+        display.dirty = true;
+    }
+    Ok(())
 }

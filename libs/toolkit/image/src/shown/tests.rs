@@ -59,3 +59,20 @@ fn caps_entries_and_size() {
     std::fs::write(&huge, "DP-1\t/a.png\n".repeat(10_000)).unwrap();
     assert!(load(&huge).is_empty());
 }
+
+#[test]
+fn concurrent_outputs_keep_all_entries() {
+    let file = temp().join("wallpaper-shown");
+    let gate = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for i in 0..8 {
+            let (gate, file) = (&gate, &file);
+            scope.spawn(move || {
+                gate.wait();
+                remember_in(file, &format!("DP-{i}"), Path::new("/image.png")).unwrap();
+            });
+        }
+    });
+    assert_eq!(load(&file).len(), 8);
+    std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+}

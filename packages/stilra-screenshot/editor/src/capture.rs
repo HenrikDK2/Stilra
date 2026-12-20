@@ -56,7 +56,7 @@ impl Editor {
         let at = (delay != 0 || self.controls.pointer).then(|| monotonic_ns() + delay);
 
         match self.lifecycle.request_capture(target, at) {
-            Some(CaptureAction::Wait(_)) => self.displays.hide(),
+            Some(CaptureAction::Wait(_)) => self.change(),
             Some(CaptureAction::Now(target)) => self.finish_capture(target, false),
             None => {}
         }
@@ -105,7 +105,7 @@ impl Editor {
                 .name()
                 .to_owned();
             let still = self.capture.output(&name)?;
-            self.frames.insert(name, still);
+            self.frames.insert(name, std::sync::Arc::new(still));
         }
 
         let mut selection = Selection::new(id, bounds);
@@ -114,9 +114,8 @@ impl Editor {
             Target::Region(_) => return Ok(()),
             Target::Screen(_) => selection.crop.set(bounds),
             Target::Window(_, window) => {
-                selection.crop.set(window.area);
                 let still = self.capture.window(&window.id)?;
-                selection.window = Some((window.area, window.border.surround(still)));
+                selection = Selection::window(id, window.area, window.border.surround(still));
             }
         }
 

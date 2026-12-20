@@ -48,7 +48,9 @@ impl Children {
 struct Layout {
     child: WlSurface,
     offset: Option<(i32, i32)>,
-    place: Option<(WlSurface, bool, u64)>,
+    parent: ObjectId,
+    role: ObjectId,
+    rank: Option<isize>,
 }
 
 pub(crate) struct Tree {
@@ -170,11 +172,18 @@ impl State {
 
                 let sync = inherited || sub.sync;
 
-                if sub.next_offset.is_some() || sub.place.is_some() {
+                if sub.next_offset.is_some() || sub.place_dirty {
                     layout.push(Layout {
                         child: surface.obj.clone(),
                         offset: sub.next_offset.take(),
-                        place: sub.place.take(),
+                        parent: parent.id(),
+                        role: sub.role.id(),
+                        // A later commit can arrive before this tree reaches the screen.
+                        rank: if std::mem::take(&mut sub.place_dirty) {
+                            sub.place
+                        } else {
+                            None
+                        },
                     });
                 }
 
@@ -279,67 +288,6 @@ impl State {
 
         true
     }
-
-    pub(super) fn apply_tree_layout(&mut self, tree: &Tree) {
-        let mut placements: Vec<(&WlSurface, &WlSurface, bool, u64)> = Vec::new();
-
-        for layout in &tree.layout {
-            if let Some(offset) = layout.offset
-                && let Some(sub) = self
-                    .surfaces
-                    .iter_mut()
-                    .find(|surface| surface.obj == layout.child)
-                    .and_then(|surface| surface.sub.as_mut())
-            {
-                sub.offset = offset;
-            }
-
-            if let Some((other, above, seq)) = &layout.place {
-                placements.push((&layout.child, other, *above, *seq));
-            }
-        }
-
-        placements.sort_by_key(|&(_, _, _, seq)| seq);
-
-        // perf-ok: a place request reorders `surfaces`, so an index would go stale each time.
-        for (child, other, above, _) in placements {
-            let Some(index) = self
-                .surfaces
-                .iter()
-                .position(|surface| surface.obj == *child)
-            else {
-                continue;
-            };
-            let Some(parent) = self.surfaces[index]
-                .sub
-                .as_ref()
-                .map(|sub| sub.parent.clone())
-            else {
-                continue;
-            };
-            if !super::subcompositor::is_valid_sibling(&self.surfaces, &parent, other) {
-                continue;
-            }
-
-            if let Some(sibling) = self
-                .surfaces
-                .iter()
-                .position(|surface| surface.obj == *other)
-                && index != sibling
-            {
-                let target = sibling + usize::from(above) - usize::from(index < sibling);
-                let surface = self.surfaces.remove(index);
-
-                if let Some(rect) = surface.rect {
-                    self.dirty.add(rect);
-                }
-
-                self.surfaces.insert(target, surface);
-            }
-        }
-
-        self.position_children();
-    }
 }
 
 /// Whether subsurface `surface` leaves its parent's commit settled; a synchronized one (or
@@ -353,7 +301,7 @@ fn child_settled<'a>(
         return true;
     };
 
-    if sub.next_offset.is_some() || sub.place.is_some() {
+    if sub.next_offset.is_some() || sub.place_dirty {
         return false;
     }
 
@@ -367,3 +315,5 @@ fn child_settled<'a>(
 
     true
 }
+
+mod layout;

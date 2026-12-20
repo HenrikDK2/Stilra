@@ -11,6 +11,7 @@ use wm_core::config::{InputRule, input_output, key_repeat, resolve_input};
 /// Touchpad axis ranges, from the device or a flow.
 #[derive(Clone, Copy)]
 pub struct PadGeometry {
+    pub minimum_x: i32,
     pub width: i32,
     pub vertical: Option<Range>,
     pub units_per_mm_x: i32,
@@ -66,6 +67,7 @@ impl Device {
                         pad.units_per_mm_x,
                         pad.units_per_mm_y,
                     )
+                    .with_horizontal_minimum(pad.minimum_x)
                     .with_vertical_range(pad.vertical),
                 )),
                 Settings::default(),
@@ -135,11 +137,6 @@ impl Devices {
     /// Resets decoder state without removing registrations or settings.
     pub fn reset(&mut self, out: &mut impl FnMut(usize, Event)) {
         for id in 0..self.list.len() {
-            if let Some(device) = &mut self.list[id]
-                && let Decoder::Mouse(mouse) = &mut device.decoder
-            {
-                mouse.reset(&mut |event| out(id, event));
-            }
             for code in [SYN_DROPPED, SYN_REPORT] {
                 self.feed(
                     id,
@@ -287,3 +284,6 @@ fn handed(left_handed: bool, code: u16) -> u16 {
         _ => code,
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -12,8 +12,11 @@ use stilra_os::AtomicWrite;
 use stilra_ui::Rect;
 use stilra_wlclient::clipboard;
 
-use super::{Command, Editor};
+use super::{Command, Editor, extent, selection};
 use stilra_app::profiling::Request;
+
+mod job;
+pub(super) use job::Job;
 
 impl Editor {
     pub(super) fn apply_pending(&mut self) {
@@ -28,22 +31,8 @@ impl Editor {
         };
 
         let result = match command {
-            Command::Copy => self.png().and_then(|png| {
-                self.clipboard = Some(copy(png)?);
-                self.lifecycle.close();
-                Ok(())
-            }),
-            Command::Save(folder) => {
-                let request = Request::new();
-                request.mark("service:screenshot-queued", 0);
-                request
-                    .measure("service:screenshot-encode", || self.png())
-                    .and_then(|png| {
-                        request.measure("service:screenshot-write", || write(&png, &folder))?;
-                        self.lifecycle.close();
-                        Ok(())
-                    })
-            }
+            Command::Copy => self.start_export(None),
+            Command::Save(folder) => self.start_export(Some(folder)),
             Command::ChooseDestination(action) => self.open_destination(action).map_err(Into::into),
         };
 
@@ -85,25 +74,42 @@ pub(super) fn png(pixels: &[u32], stride: usize, crop: Rect) -> io::Result<Vec<u
 }
 
 pub(super) fn write(bytes: &[u8], folder: &Path) -> io::Result<PathBuf> {
+    write_if(bytes, folder, || Ok(()))
+}
+
+fn write_if(
+    bytes: &[u8],
+    folder: &Path,
+    publish: impl FnOnce() -> io::Result<()>,
+) -> io::Result<PathBuf> {
+    use std::io::Write;
     let stem = format!(
         "Screenshot from {}",
         stilra_time::LocalTime::now().file_stamp()
     );
-    let path = AtomicWrite::private(folder.join(format!("{stem}.png"))).write_numbered(bytes)?;
+    let stage = AtomicWrite::private(folder.join(format!("{stem}.png")))
+        .prepare(|file| file.write_all(bytes))?;
+    publish()?;
+    let path = stage.install_numbered()?;
     notify("Screenshot saved", &path.to_string_lossy());
 
     Ok(path)
 }
 
-pub(super) fn copy(bytes: Vec<u8>) -> io::Result<JoinHandle<()>> {
+fn copy(bytes: Vec<u8>, gate: crate::lifecycle::Gate) -> io::Result<JoinHandle<()>> {
     let (result, ready) = mpsc::sync_channel(1);
     let worker = thread::Builder::new()
         .name("screenshot-clipboard".into())
         .spawn(move || {
-            let offered = clipboard::offer_owned("image/png", bytes, || {
-                let _ = result.send(Ok(()));
-                notify("Screenshot copied", "PNG image copied to the clipboard");
-            });
+            let offered = clipboard::offer_owned_if(
+                "image/png",
+                bytes,
+                || gate.publish(),
+                || {
+                    let _ = result.send(Ok(()));
+                    notify("Screenshot copied", "PNG image copied to the clipboard");
+                },
+            );
 
             if let Err(error) = offered {
                 let _ = result.try_send(Err(io::Error::other(error.to_string())));

@@ -4,6 +4,7 @@ use std::{
     fmt::Write as _,
     fs,
     io::{self, Read, Seek, SeekFrom},
+    ops::Range,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -19,9 +20,14 @@ fn is_log(name: &str) -> bool {
     name.ends_with(".log") || name.ends_with(".log.1") || name.ends_with(".log.2")
 }
 
-pub(super) fn wall(row: &str) -> Option<u64> {
-    let value = row.strip_prefix("wall=")?.split([' ', '.']).next()?;
-    value.parse().ok()
+pub(super) fn wall(row: &str) -> Option<Duration> {
+    let stamp = row.strip_prefix("wall=")?.split_ascii_whitespace().next()?;
+    let (seconds, fraction) = stamp.split_once('.').unwrap_or((stamp, ""));
+    if fraction.len() > 9 || !fraction.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let nanos = fraction.parse::<u32>().unwrap_or(0) * 10u32.pow(9 - fraction.len() as u32);
+    Some(Duration::new(seconds.parse().ok()?, nanos))
 }
 
 /// Everything after the three per-row stamps (`wall= mono_ns= pid=`).
@@ -29,11 +35,10 @@ fn content(row: &str) -> &str {
     row.splitn(4, ' ').nth(3).unwrap_or(row)
 }
 
-/// Wall second of the newest `stilra-session` start at or before `now`: the report
-/// covers this session. A crash report passes the crash instant, so a session started
-/// while the report settles does not hide the session that crashed.
-pub fn session_start(dir: &Path, now: u64) -> u64 {
+/// Half-open wall-time range of the session containing the report instant.
+pub(super) fn session(dir: &Path, now: Duration) -> Range<Duration> {
     let mut newest = None;
+    let mut end = Duration::MAX;
 
     for name in [
         "stilra-session.log.2",
@@ -45,17 +50,24 @@ pub fn session_start(dir: &Path, now: u64) -> u64 {
         };
 
         for row in text.lines() {
-            if row.contains("component=stilra-session") && row.ends_with("msg=starting") {
-                newest = wall(row).filter(|&start| start <= now).or(newest);
+            if row.contains("component=stilra-session")
+                && row.ends_with("msg=starting")
+                && let Some(start) = wall(row)
+            {
+                if start <= now {
+                    newest = newest.max(Some(start));
+                } else {
+                    end = end.min(start);
+                }
             }
         }
     }
 
-    newest.unwrap_or_else(|| now.saturating_sub(FALLBACK_WINDOW))
+    newest.unwrap_or_else(|| now.saturating_sub(Duration::from_secs(FALLBACK_WINDOW)))..end
 }
 
 /// `version=… commit=…` of the newest compositor start at or before `now`.
-pub fn build(dir: &Path, now: u64) -> String {
+pub(super) fn build(dir: &Path, now: Duration) -> String {
     let mut found = String::from("unknown");
 
     for name in ["wm.log.2", "wm.log.1", "wm.log"] {
@@ -110,7 +122,7 @@ pub fn session_rows(text: &str, since: u64) -> String {
     let mut inside = false;
 
     for row in text.lines() {
-        let stamped = wall(row);
+        let stamped = wall(row).map(|stamp| stamp.as_secs());
 
         if let Some(at) = stamped {
             inside = at >= since;
@@ -144,7 +156,7 @@ pub fn session_rows(text: &str, since: u64) -> String {
 
 /// `(archive name, text)` for the session's logs. Crash logs are included when written
 /// during the session; per-app output is not (it can carry anything a program prints).
-pub fn session_logs(dir: &Path, since: u64) -> Vec<(String, String)> {
+pub(super) fn session_logs(dir: &Path, window: &Range<Duration>) -> Vec<(String, String)> {
     let Ok(read) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -168,16 +180,31 @@ pub fn session_logs(dir: &Path, since: u64) -> Vec<(String, String)> {
             .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
             .map_or(0, |time| time.as_secs());
 
-        if modified < since {
+        if modified < window.start.as_secs() {
             continue;
         }
 
+        // Crash names include the write time in nanoseconds. The ring
+        // buffer in a later crash can still include older rows.
+        if name.starts_with("crash-")
+            && let Some(at) = name
+                .rsplit('-')
+                .nth(1)
+                .and_then(|value| value.parse().ok())
+                .map(Duration::from_nanos)
+            && !window.contains(&at)
+        {
+            continue;
+        }
         let Ok(text) = tail(&path) else {
             continue;
         };
 
         let raw = text;
-        let mut text = session_rows(&super::closed::export_rows(&raw, since), since);
+        let mut text = session_rows(
+            &super::closed::export_rows(&raw, window),
+            window.start.as_secs(),
+        );
         if name.starts_with("crash-") {
             text.push_str(&super::closed::crash_location(&raw));
             text.push_str("# Crash details omitted\n");

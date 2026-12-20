@@ -107,20 +107,6 @@ impl TrashRoot {
     }
 }
 
-pub(in super::super) fn delete(path: &Path) -> io::Result<()> {
-    if let Some(record) = record_of(path, true)? {
-        remove_missing(stilra_os::file_tree::remove(path))?;
-        return remove_record(&record);
-    }
-
-    stilra_os::file_tree::remove(path)
-}
-
-/// After an elevated delete: drop the user-owned record of a trashed item.
-pub(in super::super) fn forget(path: &Path) -> io::Result<()> {
-    record_of(path, false)?.map_or(Ok(()), |record| remove_record(&record))
-}
-
 pub(in super::super) fn remove_record(record: &Path) -> io::Result<()> {
     let Err(error) = remove_missing(fs::remove_file(record)) else {
         return Ok(());
@@ -188,11 +174,7 @@ pub(in super::super) fn pending(progress: &Progress) -> io::Result<Vec<Item>> {
             let entry = entry?;
             let mut record = entry.file_name();
             record.push(".trashinfo");
-            items.push(Item {
-                source: entry.path(),
-                destination: records.as_ref().map(|_| info.join(record)),
-                finishing_merge: false,
-            });
+            items.push(removal(entry.path(), Some(info.join(record)), false)?);
         }
 
         for entry in records.into_iter().flatten() {
@@ -213,11 +195,7 @@ pub(in super::super) fn pending(progress: &Progress) -> io::Result<Vec<Item>> {
                 .symlink_metadata()
                 .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
             {
-                items.push(Item {
-                    source: entry.path(),
-                    destination: None,
-                    finishing_merge: false,
-                });
+                items.push(removal(entry.path(), Some(payload), true)?);
             }
         }
     }
@@ -225,15 +203,106 @@ pub(in super::super) fn pending(progress: &Progress) -> io::Result<Vec<Item>> {
     Ok(items)
 }
 
-pub(in super::super) fn empty_item(item: &Item) -> io::Result<()> {
-    remove_missing(stilra_os::file_tree::remove(&item.source))?;
+/// The selected entry and its optional sibling record or missing payload.
+/// A missing peer must remain missing until the orphan is removed.
+pub(in super::super) struct Removal {
+    source: Stamp,
+    peer: Option<Stamp>,
+}
 
-    if let Some(record) = &item.destination {
-        remove_record(record)?;
+fn stamp(path: &Path) -> io::Result<Option<Stamp>> {
+    match path.symlink_metadata() {
+        Ok(meta) => Ok(Some(Stamp::from(&meta))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error)
+            if error.kind() == io::ErrorKind::InvalidFilename
+                && path
+                    .file_name()
+                    .is_some_and(|name| name.as_bytes().len() > 255) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn removal(source: PathBuf, destination: Option<PathBuf>, orphan_record: bool) -> io::Result<Item> {
+    let source_stamp = Stamp::from(&source.symlink_metadata()?);
+    let peer = destination.as_deref().map(stamp).transpose()?.flatten();
+    if orphan_record && peer.is_some() {
+        return Err(changed());
+    }
+    Ok(Item {
+        source,
+        destination,
+        finishing_merge: false,
+        removal: Some(Box::new(Removal {
+            source: source_stamp,
+            peer,
+        })),
+    })
+}
+
+fn changed() -> io::Error {
+    io::Error::other("Item changed before permanent deletion")
+}
+
+impl super::super::Job {
+    /// Prepare on a loader lane before presenting the confirmation.
+    pub fn prepare_delete(paths: Vec<PathBuf>) -> io::Result<Self> {
+        let mut job = Self::new(super::super::Kind::Delete, Vec::new(), None);
+        for path in paths {
+            let record = record_of(&path, true)?;
+            job.pending.push_back(removal(path, record, false)?);
+        }
+        job.total = job.pending.len();
+        Ok(job)
+    }
+}
+
+impl Item {
+    pub(in super::super) fn verify_removal(&self) -> io::Result<()> {
+        let expected = self.removal.as_ref().ok_or_else(changed)?;
+        if stamp(&self.source)? != Some(expected.source) {
+            return Err(changed());
+        }
+        self.verify_peer(expected)
     }
 
-    Ok(())
+    fn verify_peer(&self, expected: &Removal) -> io::Result<()> {
+        if self
+            .destination
+            .as_deref()
+            .map(stamp)
+            .transpose()?
+            .flatten()
+            != expected.peer
+        {
+            return Err(changed());
+        }
+        Ok(())
+    }
+
+    pub(in super::super) fn forget_record(&self) -> io::Result<()> {
+        let expected = self.removal.as_ref().ok_or_else(changed)?;
+        if let Some(record) = self.destination.as_deref()
+            && expected.peer.is_some()
+        {
+            self.verify_peer(expected)?;
+            remove_record(record)?;
+        }
+        Ok(())
+    }
 }
+
+pub(in super::super) fn empty_item(item: &Item) -> io::Result<()> {
+    item.verify_removal()?;
+    stilra_os::file_tree::remove(&item.source)?;
+    item.forget_record()
+}
+
+#[cfg(test)]
+mod tests;
 
 fn remove_missing(result: io::Result<()>) -> io::Result<()> {
     result.or_else(|error| {

@@ -15,7 +15,7 @@ pub struct Source<'a> {
 impl Source<'_> {
     /// Sample one physical pixel without allocating a destination image.
     pub fn sample(&self, placement: &Placement, (x, y): (i32, i32)) -> [u8; 4] {
-        let (crop_x, crop_y, crop_w, crop_h) = placement.crop;
+        let [crop_x, crop_y, crop_w, crop_h] = placement.fixed_crop();
         let across = position(x, placement.physical.0, crop_x, crop_w);
         let down = position(y, placement.physical.1, crop_y, crop_h);
         let oriented = Oriented::new(self, placement.transform);
@@ -46,6 +46,7 @@ pub fn resample(source: &Source<'_>, placement: &Placement, target: &mut [u8], a
     }
 
     if placement.transform.is_normal()
+        && !placement.fractional()
         && (crop_w, crop_h) == (target_w, target_h)
         && crop_x >= 0
         && crop_y >= 0
@@ -60,6 +61,7 @@ pub fn resample(source: &Source<'_>, placement: &Placement, target: &mut [u8], a
         return;
     }
 
+    let [crop_x, crop_y, crop_w, crop_h] = placement.fixed_crop();
     let oriented = Oriented::new(source, placement.transform);
     let (x0, y0, w, h) = area;
 
@@ -108,10 +110,10 @@ fn copy_crop(source: &Source<'_>, placement: &Placement, target: &mut [u8], area
 }
 
 /// Fixed-point source position of destination pixel `index`'s center.
-fn position(index: i32, target: i32, crop_start: i32, crop_len: i32) -> i64 {
-    let center = (2 * i64::from(index) + 1) * i64::from(crop_len) * ONE / (2 * i64::from(target));
+fn position(index: i32, target: i32, crop_start: i64, crop_len: i64) -> i64 {
+    let center = (2 * i64::from(index) + 1) * crop_len / (2 * i64::from(target));
 
-    i64::from(crop_start) * ONE + center - ONE / 2
+    crop_start + center - ONE / 2
 }
 
 /// The source seen through the inverse buffer transform: coordinates are in
@@ -144,20 +146,9 @@ impl<'a> Oriented<'a> {
     fn pixel(&self, x: i64, y: i64) -> [u8; 4] {
         let x = x.clamp(0, i64::from(self.width) - 1) as i32;
         let y = y.clamp(0, i64::from(self.height) - 1) as i32;
-        let right = self.width - 1;
-        let bottom = self.height - 1;
-
-        let (buffer_x, buffer_y) = match self.transform.0 {
-            1 => (bottom - y, x),
-            2 => (right - x, bottom - y),
-            3 => (y, right - x),
-            4 => (right - x, y),
-            5 => (bottom - y, right - x),
-            6 => (x, bottom - y),
-            7 => (y, x),
-            _ => (x, y),
-        };
-
+        let (buffer_x, buffer_y) = self
+            .transform
+            .buffer_point((x, y), (self.width, self.height));
         let start = (buffer_y as usize * self.source.width as usize + buffer_x as usize) * 4;
         let mut pixel = [0; 4];
         pixel.copy_from_slice(&self.source.pixels[start..start + 4]);

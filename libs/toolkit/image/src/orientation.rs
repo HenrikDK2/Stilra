@@ -64,3 +64,17 @@ pub(super) fn transform<T>(
         pixels,
     }
 }
+
+/// Applies EXIF `orientation` to packed pixels.
+pub(super) fn orient(image: Image, orientation: u8) -> Image {
+    if (2..=8).contains(&orientation) {
+        transform(
+            &image.pixels,
+            (image.width, image.height),
+            orientation,
+            |&pixel| pixel,
+        )
+    } else {
+        image
+    }
+}

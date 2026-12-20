@@ -67,6 +67,11 @@ impl Client {
         Ok(())
     }
 
+    /// Forget a timed-out confirmation. Its old reply tag can no longer match a new request.
+    pub fn cancel_source_mute(&mut self) {
+        self.source_mute = Confirmation::default();
+    }
+
     /// Take the mute state read from the server, or an error if it could not be confirmed.
     pub fn take_source_mute_result(&mut self) -> Option<io::Result<bool>> {
         self.source_mute.result.take()

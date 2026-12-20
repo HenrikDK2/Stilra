@@ -7,7 +7,7 @@ use crate::diagnostics::{self, Stage};
 use crate::gpu_state::{GpuState, INTERVAL_NS};
 use crate::host::{self, TICKS, value_error};
 use crate::json::{self, Dict, Style, Value};
-use crate::proc::Sampler;
+use crate::proc::{Sampler, cache::Sample};
 use crate::session::Session;
 use perf::Perf;
 use std::fs::{self, File};
@@ -36,8 +36,8 @@ impl Drop for Unlink {
     }
 }
 
-fn sample(sampler: &mut Sampler<'_>, output: &mut File) -> io::Result<()> {
-    let mut line = json::dumps(&sampler.sample()?, Style::Compact);
+fn sample(kind: Sample, sampler: &mut Sampler<'_>, output: &mut File) -> io::Result<()> {
+    let mut line = json::dumps(&sampler.sample_at(kind)?, Style::Compact);
     line.push('\n');
 
     output.write_all(line.as_bytes())
@@ -97,7 +97,7 @@ impl Recorder<'_, '_> {
     fn run(&mut self) -> io::Result<(Option<Stop>, Dict)> {
         let begin = monotonic();
         let cpu_begin = stilra_sys::scheduling::process_cpu_ns() as i64;
-        sample(self.sampler, self.output)?;
+        sample(Sample::Boundary, self.sampler, self.output)?;
         let mut next_sample = begin + SAMPLE_NS;
         let mut next_gpu = (!self.gpu.targets.is_empty()).then_some(begin);
         let poll = Poll::new()?;
@@ -113,7 +113,7 @@ impl Recorder<'_, '_> {
             let now = monotonic();
 
             if now >= next_sample {
-                sample(self.sampler, self.output)?;
+                sample(Sample::Interval, self.sampler, self.output)?;
                 next_sample += ((now - next_sample) / SAMPLE_NS + 1) * SAMPLE_NS;
                 continue;
             }
@@ -154,7 +154,7 @@ impl Recorder<'_, '_> {
             }
         }
 
-        sample(self.sampler, self.output)?;
+        sample(Sample::Boundary, self.sampler, self.output)?;
         let elapsed = (monotonic() - begin).max(0);
         let cpu_ns = (stilra_sys::scheduling::process_cpu_ns() as i64 - cpu_begin).max(0);
         let mut metadata = Dict::new();

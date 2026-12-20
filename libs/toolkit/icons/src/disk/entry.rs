@@ -2,7 +2,7 @@
 //!
 //! Layout, little endian: magic, key length (u16), source path length (u16), side (u32),
 //! source size (u64), mtime seconds (i64), mtime nanoseconds (u32), inode (u64), key,
-//! source path, then `side * side` premultiplied pixels. Side 0 records a miss.
+//! source path, then `side * side` premultiplied pixels. Side 0 records a miss with Unix seconds in the size field.
 
 use crate::load::Raster;
 use std::{
@@ -53,7 +53,10 @@ pub fn encode(key: &str, found: Option<(&Path, &Raster)>) -> Option<Vec<u8>> {
     bytes.extend_from_slice(&(key.len() as u16).to_le_bytes());
     bytes.extend_from_slice(&(path.len() as u16).to_le_bytes());
     bytes.extend_from_slice(&side.to_le_bytes());
-    let (length, seconds, nanoseconds, inode) = identity(source.as_ref());
+    let (mut length, seconds, nanoseconds, inode) = identity(source.as_ref());
+    if source.is_none() {
+        length = now()?;
+    }
     bytes.extend_from_slice(&length.to_le_bytes());
     bytes.extend_from_slice(&seconds.to_le_bytes());
     bytes.extend_from_slice(&nanoseconds.to_le_bytes());
@@ -92,7 +95,8 @@ pub fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
     }
 
     if side == 0 {
-        return (path_length == 0).then_some(Cached::Missing);
+        let age = now()?.checked_sub(length)?;
+        return (path_length == 0 && age < crate::MISS_TTL.as_secs()).then_some(Cached::Missing);
     }
 
     let source = Path::new(std::ffi::OsStr::from_bytes(
@@ -112,6 +116,15 @@ pub fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
         .collect();
 
     Some(Cached::Hit(Raster { side, pixels }))
+}
+
+fn now() -> Option<u64> {
+    Some(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs(),
+    )
 }
 
 fn identity(source: Option<&fs::Metadata>) -> (u64, i64, u32, u64) {

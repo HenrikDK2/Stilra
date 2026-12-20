@@ -63,6 +63,9 @@ impl Window<'_> {
             .iter()
             .map(|point| get(point).filter(|n| n.is_finite()))
             .collect();
+        self.series(title, unit, samples)
+    }
+    fn series(&self, title: impl Into<String>, unit: Unit, samples: Vec<Option<f64>>) -> Series {
         let peak = samples.iter().copied().flatten().fold(0., f64::max);
         let first = samples.iter().position(Option::is_some).unwrap_or(0);
         let elapsed = self.0.last().map_or(0., |latest| {

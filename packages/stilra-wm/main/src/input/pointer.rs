@@ -237,7 +237,7 @@ impl State {
     /// Delivers enter/motion to the surface under the pointer and returns
     /// the window it belongs to, if it is a focusable one.
     fn route_pointer(&mut self, time: u32, send_motion: bool, source: Option<u64>) -> Option<u32> {
-        self.cleanup_pointer_grab();
+        let grabbed = self.cleanup_pointer_grab();
         if self.overview_pointer() {
             return None;
         }
@@ -252,8 +252,8 @@ impl State {
             ]
         );
         let (x, y) = self.hover.position;
-        let hit = self
-            .grabbed_pointer_surface()
+        let hit = grabbed
+            .map(|index| &self.surfaces[index])
             .or_else(|| self.surface_at((x, y), None));
         let same = self.hover.over.as_ref() == hit.map(|s| &s.obj);
         let window = hit.and_then(Surface::focusable_window);

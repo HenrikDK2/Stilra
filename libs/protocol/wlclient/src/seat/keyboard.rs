@@ -90,6 +90,13 @@ impl Keys {
             .then(|| (key, monotonic_ns() + delay));
     }
 
+    fn set_repeat_info(&mut self, info: RepeatInfo) {
+        if info.interval().is_none() {
+            self.release_all();
+        }
+        self.repeat_info = info;
+    }
+
     pub(super) fn release_all(&mut self) {
         self.held = None;
     }
@@ -154,7 +161,7 @@ where
                 }
             }
             wl_keyboard::Event::RepeatInfo { rate, delay } => {
-                app.seat().keys.repeat_info = RepeatInfo { rate, delay };
+                app.seat().keys.set_repeat_info(RepeatInfo { rate, delay });
             }
             wl_keyboard::Event::Enter { surface, .. } => {
                 let key = app.focus_key(&surface);
@@ -204,5 +211,20 @@ where
             }
             _ => {}
         }
+    }
+}
+
+#[test]
+fn disabling_repeat_clears_an_armed_key_until_another_press() {
+    for rate in [0, -1] {
+        let mut keys = Keys {
+            held: Some((30, 100)),
+            ..Keys::default()
+        };
+        keys.set_repeat_info(RepeatInfo { rate, delay: 500 });
+        assert!(keys.take_repeat(101).is_none());
+        assert_eq!(keys.next_repeat(), None);
+        keys.set_repeat_info(RepeatInfo::default());
+        assert_eq!(keys.next_repeat(), None);
     }
 }

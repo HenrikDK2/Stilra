@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use stilra_os::permissions::{Seen, remove_elevated};
 
-use super::{Answer, Item, Job, Kind, Notice, io, trash};
+use super::{Answer, Item, Job, Kind, Notice, io};
 
 const EACCES: i32 = 13;
 const EPERM: i32 = 1;
@@ -101,6 +101,9 @@ impl Job {
         let targets = items
             .iter()
             .map(|item| {
+                if matches!(self.kind, Kind::EmptyTrash | Kind::Delete) {
+                    item.verify_removal()?;
+                }
                 let seen = self.elevation.seen.get(&item.source).copied();
                 seen.map(|seen| (item.source.clone(), seen))
                     .ok_or_else(|| io::Error::other("Item changed since the error"))
@@ -144,11 +147,7 @@ impl Job {
     /// Trash records belong to the user, so remove them without elevation.
     fn forget(&self, item: &Item) -> io::Result<()> {
         match self.kind {
-            Kind::EmptyTrash => item
-                .destination
-                .as_deref()
-                .map_or(Ok(()), trash::remove_record),
-            Kind::Delete => trash::forget(&item.source),
+            Kind::Delete | Kind::EmptyTrash => item.forget_record(),
             _ => Ok(()),
         }
     }
@@ -172,7 +171,7 @@ mod tests {
     fn denied(name: &str) -> (Job, Item) {
         let path = std::path::PathBuf::from(format!("/tmp/elevate-{}-{name}", std::process::id()));
         std::fs::write(&path, b"x").unwrap();
-        let mut job = Job::new(Kind::Delete, vec![path], None);
+        let mut job = Job::prepare_delete(vec![path]).unwrap();
         let item = job.pending.pop_front().unwrap();
         assert!(!job.note_failure(&item, &failure(EACCES)));
 
@@ -209,12 +208,11 @@ mod tests {
         let path = first.source.clone();
         assert!(job.elevate_answer(Some(Answer::ElevateAll)));
         job.defer(first);
-        let second = Item {
-            source: path.clone(),
-            destination: None,
-            finishing_merge: false,
-        };
-
+        let second = Job::prepare_delete(vec![path.clone()])
+            .unwrap()
+            .pending
+            .pop_front()
+            .unwrap();
         assert!(job.note_failure(&second, &failure(EPERM)));
         job.defer(second);
         let mut calls = 0;

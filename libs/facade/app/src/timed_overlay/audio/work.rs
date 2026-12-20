@@ -1,7 +1,7 @@
 use super::Revision;
 use std::{collections::VecDeque, io};
 
-type SourceCard<R> = (Revision, fn(bool) -> R);
+type SourceCard<R> = (Revision, fn(bool) -> R, u64);
 
 /// Deferred commands keep their presentation identity until readiness or timeout.
 pub(super) struct Work<C, R> {
@@ -9,7 +9,6 @@ pub(super) struct Work<C, R> {
     waiting_deadline: Option<u64>,
     source: VecDeque<SourceCard<R>>,
     pub(super) source_active: bool,
-    source_deadline: Option<u64>,
 }
 
 impl<C, R> Work<C, R> {
@@ -19,7 +18,6 @@ impl<C, R> Work<C, R> {
             waiting_deadline: None,
             source: VecDeque::new(),
             source_active: false,
-            source_deadline: None,
         }
     }
 
@@ -47,8 +45,7 @@ impl<C, R> Work<C, R> {
     }
 
     pub(super) fn queue_source(&mut self, revision: Revision, card: fn(bool) -> R, deadline: u64) {
-        self.source.push_back((revision, card));
-        self.source_deadline = Some(deadline);
+        self.source.push_back((revision, card, deadline));
     }
 
     pub(super) fn has_source(&self) -> bool {
@@ -62,12 +59,8 @@ impl<C, R> Work<C, R> {
         self.source_active = false;
         let next = self.source.pop_front();
 
-        if self.source.is_empty() {
-            self.source_deadline = None;
-        }
-
         let reading = next
-            .map(|(revision, card)| result.map(|muted| (revision, card(muted))))
+            .map(|(revision, card, _)| result.map(|muted| (revision, card(muted))))
             .transpose();
 
         if reading.is_err() {
@@ -78,13 +71,24 @@ impl<C, R> Work<C, R> {
     }
 
     pub(super) fn source_expired(&self, now: u64) -> bool {
-        self.source_deadline.is_some_and(|deadline| now >= deadline)
+        self.source
+            .front()
+            .is_some_and(|&(_, _, deadline)| now >= deadline)
+    }
+
+    /// Retire the client's outstanding confirmation only when its own request expired.
+    pub(super) fn expire_source(&mut self, now: u64) -> bool {
+        let active = self.source_active && self.source_expired(now);
+        while self.source_expired(now) {
+            self.source.pop_front();
+            self.source_active = false;
+        }
+        active
     }
 
     pub(super) fn clear_source(&mut self) {
         self.source.clear();
         self.source_active = false;
-        self.source_deadline = None;
     }
 
     pub(super) fn disconnected(&mut self) {
@@ -93,13 +97,13 @@ impl<C, R> Work<C, R> {
     }
 
     pub(super) fn pending(&self) -> bool {
-        !self.waiting.is_empty() || self.source_deadline.is_some()
+        !self.waiting.is_empty() || self.has_source()
     }
 
     pub(super) fn deadline(&self) -> Option<u64> {
         self.waiting_deadline
             .into_iter()
-            .chain(self.source_deadline)
+            .chain(self.source.front().map(|&(_, _, deadline)| deadline))
             .min()
     }
 }

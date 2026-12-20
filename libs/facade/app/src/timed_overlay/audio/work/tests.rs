@@ -189,3 +189,46 @@ fn disconnection_clears_both_queues_without_shortening_visible_content() {
     );
     assert_eq!(content.advance(15, work.pending()), ControlFlow::Break(()));
 }
+
+#[test]
+fn repeated_microphone_requests_cannot_extend_the_first_deadline() {
+    let mut content = content();
+    let mut work = Work::<(), &str>::new();
+    work.queue_source(content.request(), microphone, 30);
+    let next = content.request();
+    work.queue_source(next, microphone, 50);
+    assert_eq!(work.deadline(), Some(30));
+    assert!(!work.expire_source(30));
+    assert_eq!(work.deadline(), Some(50));
+    assert_eq!(work.source_result(Ok(true)).unwrap(), Some((next, "muted")));
+}
+
+#[test]
+fn active_timeout_retires_confirmation_without_dropping_volume_or_brightness() {
+    let mut content = content();
+    let mut work = Work::new();
+    work.queue_source(content.request(), microphone, 30);
+    work.source_active = true;
+    let volume = content.request();
+    work.queue_audio(volume, 5, 40);
+    let brightness = content.request();
+    assert!(content.complete(brightness, "brightness", 25));
+    assert!(work.expire_source(30));
+    assert!(!work.source_active);
+    assert_eq!(work.deadline(), Some(40));
+    assert_eq!(work.take_audio(), [(volume, 5)]);
+    assert_eq!(content.visible, Some(("brightness", 35)));
+}
+
+#[test]
+fn slow_dispatch_drops_every_expired_toggle_before_advancing() {
+    let mut content = content();
+    let mut work = Work::<(), &str>::new();
+    for deadline in [30, 50, 70] {
+        work.queue_source(content.request(), microphone, deadline);
+    }
+    work.source_active = true;
+    assert!(work.expire_source(70));
+    assert!(!work.pending());
+    assert_eq!(work.source_result(Ok(true)).unwrap(), None);
+}

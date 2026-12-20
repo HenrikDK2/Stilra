@@ -26,10 +26,11 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::UNIX_EPOCH;
 
 /// Cache file below the cache home; bump the version when the format changes.
-const CACHE_FILE: &str = "stilra/font-index-v3";
+const CACHE_FILE: &str = "stilra/font-index-v4";
 
 /// Font files by path, with their family and style names.
 pub struct FontIndex {
+    roots: Vec<PathBuf>,
     records: BTreeMap<PathBuf, Record>,
     /// Fonts currently live, so families sharing a file share one copy without pinning unused fallbacks.
     // PERF: Weak<FontInner> lets unused fallback font mappings drop once callers drop their Font.
@@ -59,13 +60,12 @@ impl FontIndex {
         Self::scan(&roots, cache.as_deref())
     }
 
-    /// Index the fonts below `roots`. A cache whose directories are all
-    /// unchanged is loaded without statting any font file.
+    /// Reuse indexed names after validating directories and mutable files.
     pub fn scan(roots: &[PathBuf], cache: Option<&Path>) -> Self {
         let mut previous = cache.and_then(Snapshot::read);
 
         if let Some(snapshot) = previous.take_if(|snapshot| snapshot.is_current(roots)) {
-            return Self::from_records(snapshot.records);
+            return Self::from_snapshot(snapshot);
         }
 
         let snapshot = walk(roots, previous.map(|snapshot| snapshot.records));
@@ -74,12 +74,13 @@ impl FontIndex {
             let _ = snapshot.save(path);
         }
 
-        Self::from_records(snapshot.records)
+        Self::from_snapshot(snapshot)
     }
 
-    fn from_records(records: BTreeMap<PathBuf, Record>) -> Self {
+    fn from_snapshot(snapshot: Snapshot) -> Self {
         Self {
-            records,
+            records: snapshot.records,
+            roots: snapshot.roots,
             loaded: Mutex::default(),
         }
     }
@@ -121,7 +122,14 @@ impl FontIndex {
                     record.family.eq_ignore_ascii_case(family)
                         || record.aliases.eq_ignore_ascii_case(family)
                 })
-                .min_by_key(|(_, record)| style_rank(&record.style, style))
+                .min_by_key(|(path, record)| {
+                    let root = self
+                        .roots
+                        .iter()
+                        .position(|root| path.starts_with(root))
+                        .unwrap_or(usize::MAX);
+                    (style_rank(&record.style, style), root)
+                })
                 .map(|(path, _)| path.as_path())
         };
 
@@ -176,7 +184,7 @@ fn walk(roots: &[PathBuf], mut previous: Option<BTreeMap<PathBuf, Record>>) -> S
         ..Snapshot::default()
     };
 
-    let mut pending = roots.to_vec();
+    let mut pending: Vec<_> = roots.iter().rev().cloned().collect();
     let mut seen = HashSet::new();
 
     while let Some(path) = pending.pop() {
@@ -238,7 +246,14 @@ fn file_stamp(meta: &fs::Metadata) -> String {
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |since_epoch| since_epoch.as_nanos());
-    format!("{}-{modified}", meta.len())
+    format!(
+        "{}-{modified}-{}-{}-{}-{}",
+        meta.len(),
+        meta.dev(),
+        meta.ino(),
+        meta.ctime(),
+        meta.ctime_nsec()
+    )
 }
 
 /// Names of a TrueType outline or color bitmap font, or `None` for other files.

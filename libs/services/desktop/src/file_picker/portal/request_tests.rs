@@ -31,13 +31,26 @@ fn save_files_distinguishes_taken_missing_and_unusable_destinations() {
     };
 
     assert_eq!(
-        selection.paths(vec![folder.into()]).unwrap(),
+        selection
+            .resolve(
+                Mode::Directory(DirectoryAction::SaveHere),
+                vec![folder.into()],
+                || false
+            )
+            .unwrap(),
         [folder.join("notes (1).txt"), folder.join("notes (2).txt")]
     );
     let file = folder.join("regular");
     std::fs::write(&file, []).unwrap();
     assert_eq!(
-        selection.paths(vec![file]).unwrap_err().kind(),
+        selection
+            .resolve(
+                Mode::Directory(DirectoryAction::SaveHere),
+                vec![file],
+                || false
+            )
+            .unwrap_err()
+            .kind(),
         ErrorKind::NotADirectory
     );
 }
@@ -61,7 +74,13 @@ fn save_files_rejects_empty_and_over_cap_and_dedups_at_cap_linearly() {
     let stage =
         stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".chooser-").unwrap();
     let folder = stage.path();
-    let resolved = selection.paths(vec![folder.into()]).unwrap();
+    let resolved = selection
+        .resolve(
+            Mode::Directory(DirectoryAction::SaveHere),
+            vec![folder.into()],
+            || false,
+        )
+        .unwrap();
     assert_eq!(resolved.len(), MAX_SAVE_FILES);
     assert_eq!(resolved[0], folder.join("dup.txt"));
     assert_eq!(
@@ -109,4 +128,26 @@ fn open_file_rejects_over_filter_and_rule_caps() {
 
     let over_rule_cap = vec![filter_value("Text", MAX_FILTER_RULES + 1)];
     assert!(decode("OpenFile", &open_file_body(over_rule_cap)).is_none());
+}
+
+#[test]
+fn cancelling_a_collision_search_checks_each_suffix() {
+    let stage =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".chooser-busy-").unwrap();
+    for name in ["a.txt", "a (1).txt", "a (2).txt", "a (3).txt"] {
+        std::fs::write(stage.path().join(name), []).unwrap();
+    }
+    let (_, _, selection) = decode("SaveFiles", &save_files_body(["a.txt"])).unwrap();
+    let checked = std::cell::Cell::new(0);
+    let error = selection
+        .resolve(
+            Mode::Directory(DirectoryAction::SaveHere),
+            vec![stage.path().into()],
+            || {
+                checked.set(checked.get() + 1);
+                checked.get() == 4
+            },
+        )
+        .unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::Interrupted);
 }

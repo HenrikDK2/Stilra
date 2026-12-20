@@ -35,3 +35,20 @@ pub fn settings(profile: &str) -> Value {
 
     dictionary("a{sa{sv}}", vec![(string(section), props(fields))])
 }
+
+/// The `psk` a new-connection settings dictionary carries.
+pub(super) fn find_psk(value: &Value) -> Option<String> {
+    match value {
+        Value::Array(_, items) => items.iter().find_map(find_psk),
+        Value::Variant(inner) => find_psk(inner),
+        Value::Entry(key, inner) if **key == string("psk") => match &**inner {
+            Value::Variant(text) => match &**text {
+                Value::String(text) => Some(text.clone()),
+                _ => None,
+            },
+            _ => None,
+        },
+        Value::Entry(_, inner) => find_psk(inner),
+        _ => None,
+    }
+}

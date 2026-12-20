@@ -132,7 +132,8 @@ fn pad_geometry(device: &evdev::Device) -> PadGeometry {
         .unwrap_or_default();
 
     PadGeometry {
-        width: range.maximum,
+        minimum_x: range.minimum,
+        width,
         vertical: axis_range(device, codes::ABS_MT_POSITION_Y),
         units_per_mm_x: per_mm,
         units_per_mm_y: if vertical.resolution > 0 {

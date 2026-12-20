@@ -1,6 +1,6 @@
 # Agent guide
 
-For `lead`; other roles skip this page. All agent instructions live inside `docs/agents/`.
+Use the role assigned by the launcher or brief. Read [shared rules](rules/shared.md) and the matching role. The lead uses this index for routing.
 
 ## Roles (`roles/`)
 
@@ -17,16 +17,16 @@ For `lead`; other roles skip this page. All agent instructions live inside `docs
 | [reviewer-light](roles/reviewer-light.md) | Small code branches |
 | [reviewer-docs](roles/reviewer-docs.md) | Docs-only review and doc-health audits |
 
-Effort follows the agent: `worker` high, `worker-big` extra high; else medium; low for trivial tasks. **Security work always runs at high** (greeter/login, lock/DPMS, Polkit, portal, Wayland/IPC parsing, Files share-guard, `CAP_SYS_NICE`, cache trust, `unsafe`, Nix service units).
+Use available effort settings. Default to high for `worker`, extra high for `worker-big`, medium otherwise and low for trivial work. Without a middle model use medium for Band 2. **Security work always requires high effort** (greeter/login, lock/DPMS, Polkit, portal, Wayland/IPC parsing, Files share-guard, `CAP_SYS_NICE`, cache trust, `unsafe`, Nix service units).
 
 ## Structure
 
-- **Rules:** [shared](rules/shared.md), [shared-shell](rules/shared-shell.md), [token-quality](rules/token-quality.md), [doc-audit](rules/doc-audit.md).
+- **Rules.** [Shell](rules/shared-shell.md), [external reports](rules/reports.md), [token-quality](rules/token-quality.md), [doc-audit](rules/doc-audit.md).
 - **Checklists:** [failure checklists](checklists/README.md), [common rejects](checklists/rejects.md).
-- **Providers:** [OpenCode](providers/opencode.md), [Anthropic](providers/anthropic.md), [OpenAI](providers/openai.md), [Google](providers/google.md).
+- **Providers.** [OpenCode tool limits and compaction](providers/opencode.md), [Anthropic](providers/anthropic.md), [Codex and OpenAI](providers/openai.md), [Google](providers/google.md).
 
 ## Flow & limits
 
-Investigate -> brief -> `DONE` or `BLOCKED` -> review -> integrate to `dev` -> `staging` CI -> `promote-staging` to `main`. Parallel agents use separate Git worktrees from `origin/dev`. After a fix, a scout searches for the same mistake elsewhere.
+Investigate, brief, report `DONE` or `BLOCKED`, then review independently. Follow the [lead workflow](roles/lead.md#workflow) for parallel work and integration. After a fix, a scout searches for the same mistake elsewhere.
 
-Tool results cut at 400 lines or 8,000 bytes; auto-compaction triggers at 200k tokens. Roles are guard rails; `staging` CI, review, and explicit approval protect us. Agents may change CPU cap only via `bin/cpu-cap` ([CPU cap](../development/cpu-cap.md)).
+Review, explicit approval and staging CI remain required. Change the [CPU cap](../development/cpu-cap.md) only via `bin/cpu-cap`.

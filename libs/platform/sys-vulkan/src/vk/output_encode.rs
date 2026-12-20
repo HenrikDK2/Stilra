@@ -1,13 +1,14 @@
 //! Code pass of the HDR output stage (output_stage.rs): ENCODE converts the
 //! damaged light into ten-bit PQ codes, or COLOR_PQ already wrote them; then
 //! captures, display-only codes and submission.
+mod area;
 use super::blur::begin;
 use super::canvas::{Area, Canvas, Paint};
 use super::constants::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
 use super::ffi::*;
 use super::layers::Stage;
 use super::output_stage::{Light, before};
-use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
+use super::pipelines::VK_PIPELINE_BIND_POINT_GRAPHICS;
 
 use crate::shaders;
 use std::io::{Error, Result};
@@ -50,8 +51,40 @@ impl Light<'_> {
                 let light = stage.light_image().unwrap();
                 light.barrier(command, Stage::Written);
                 let light = light.set;
-                let framebuffer = canvas.begin_codes();
-                canvas.encode(light, damage, icc)?;
+                // Keep arbitrary iterators single-pass. Buffer at most the usual
+                // damage budget, replaying the prefix even on full-area fallback.
+                let mut damage = damage.into_iter().fuse().peekable();
+                let mut clips = [Area {
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                }; 64];
+                let mut count = 0;
+                let preserved = stage.written
+                    && stage.codes.is_some()
+                    && shown.is_empty()
+                    && overlay.size_hint().1 == Some(0)
+                    && damage.size_hint().1.is_some_and(|n| n <= clips.len());
+                // opt-switch: owner=gpu since=2026-12-20
+                let region = if preserved && stilra_sys::opt!("hdr-damage-area") {
+                    for clip in damage.by_ref().take(clips.len()) {
+                        clips[count] = clip;
+                        count += 1;
+                    }
+                    if damage.peek().is_none() {
+                        area::bounds(extent, graphics.hdr.granularity, &clips[..count])
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if region.is_some() {
+                    stilra_sys::opt_active!("hdr-damage-area");
+                }
+                let framebuffer = canvas.begin_codes(region);
+                canvas.encode(light, clips[..count].iter().copied().chain(damage), icc)?;
                 // SAFETY: the code pass began above as exactly one inline subpass.
                 unsafe { (functions.end_pass)(command) };
                 framebuffer
@@ -80,9 +113,8 @@ impl Light<'_> {
 }
 
 impl Canvas {
-    /// Begins the code pass over the whole output: into the stage's code image,
-    /// or the acquired PQ swapchain image. Returns its framebuffer.
-    pub(super) fn begin_codes(&mut self) -> Handle {
+    /// A subarea applies only to the persistent code image after initialization.
+    pub(super) fn begin_codes(&mut self, region: Option<Rect2D>) -> Handle {
         let stage = self.hdr.as_ref().unwrap();
         let framebuffer = if let Some(codes) = &stage.codes {
             codes.barrier(self.slot.command, before(stage.written));
@@ -92,10 +124,10 @@ impl Canvas {
             self.pq_chain[self.current].framebuffer
         };
 
-        let render_area = Rect2D {
+        let render_area = region.unwrap_or(Rect2D {
             offset: Offset2D::default(),
             extent: self.target.extent,
-        };
+        });
 
         begin(
             self,
@@ -159,12 +191,8 @@ impl Canvas {
             height: extent.height,
         };
 
-        for clip in damage {
-            paint.set_area(output, clip)?;
-
-            // SAFETY: pipeline and set are bound inside the active pass.
-            unsafe { (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0) };
-        }
+        // SAFETY: the pipeline and sets above remain bound throughout this pass.
+        unsafe { paint.draw_clips(output, damage)? };
 
         Ok(())
     }

@@ -1,8 +1,7 @@
 # Shared rules
 
-Applies to every agent.
-
-- **Silent tools:** emit no text between tool calls; write only the final report.
-- **Memory & 200k limit:** older bulky tool outputs are masked in outgoing context (full outputs live in `target/agent-records/`). Auto-compaction triggers at 200k (`input + cache.read + cache.write`). Finish, commit WIP, or hand off via `target/stilra/branch.json` before hitting it.
-- **Scope:** stay inside the brief. Workers do not spawn sub-helpers unless explicitly authorized in their brief; `lead` sizes shards upfront. If an external fact is missing, report `BLOCKED <question>`.
-- **No stale mentions:** when a rule, decision, name, or number changes, search the whole repo and update every mention in the same change. Escalate protected files to `lead`.
+- **Communication.** Work silently between tool calls unless higher-priority host instructions require updates or interaction. Keep required updates brief.
+- **Scope.** Follow the brief. Workers may delegate only with explicit authorization in the brief and host permission. Report missing external facts as `BLOCKED <question>`. For shared audits or research, follow [external reports](reports.md).
+- **State.** Keep each worktree's contract and rounds in `target/stilra/branch.json` via `bin/branch`. Finish, commit work in progress or hand off before the host context limit. Check [OpenCode](../providers/opencode.md) for plugin behavior. Other hosts may truncate output, compact differently or omit archives.
+- **Review.** Never approve your own changes. Reviewers leave the submitted worktree and reports untouched. Run checks and reversions in isolated scratch worktrees.
+- **Consistency.** Search the repository for changed rules, decisions, names or numbers. Update every mention together. Escalate protected files to `lead`.

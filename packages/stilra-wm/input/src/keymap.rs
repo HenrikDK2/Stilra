@@ -66,11 +66,27 @@ impl<H> Seat<H> {
             0
         };
 
-        depressed & !clear_mask | left | right
+        let caps = if self.pressed[KEY_CAPS_LOCK as usize] && self.keyboard_layouts.is_some() {
+            self.caps_action & !LOCK_MODIFIER
+        } else {
+            0
+        };
+        depressed & !clear_mask | left | right | caps
     }
 
     /// New modifiers after `key` changed, when `key` is a modifier key.
-    pub fn held_modifiers(&self, key: u32) -> Option<[u32; 4]> {
+    pub fn held_modifiers(&mut self, key: u32) -> Option<[u32; 4]> {
+        if key == KEY_CAPS_LOCK {
+            // Resolve once on press, before another modifier can change the key's level.
+            self.caps_action = if self.pressed[key as usize] {
+                self.keyboard_layouts
+                    .as_ref()
+                    .map_or(LOCK_MODIFIER, |layouts| layouts.caps_action(self.mods))
+            } else {
+                0
+            };
+            return Some(self.mods);
+        }
         self.modifier_change(key, self.mods)
     }
 
@@ -105,11 +121,12 @@ impl<H> Seat<H> {
 
     /// New modifiers when `key` is a Caps Lock press: it toggles Lock.
     pub fn caps_toggled(&self, key: u32) -> Option<[u32; 4]> {
-        (key == KEY_CAPS_LOCK && self.pressed[key as usize]).then(|| {
-            let mut mods = self.mods;
-            mods[2] ^= LOCK_MODIFIER;
-            mods
-        })
+        (key == KEY_CAPS_LOCK && self.caps_action == LOCK_MODIFIER && self.pressed[key as usize])
+            .then(|| {
+                let mut mods = self.mods;
+                mods[2] ^= LOCK_MODIFIER;
+                mods
+            })
     }
 
     /// Modifiers seeded once from the backend's Caps Lock LED.
@@ -167,5 +184,69 @@ impl<H> Seat<H> {
             keyboard.enter(serial, obj, vec![]);
             send_modifiers(keyboard, serial, self.mods)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layouts::PreparedLayouts;
+    use wm_core::config::Config;
+    fn seat() -> Seat<()> {
+        let mut config = Config::default();
+        config.keyboard_layouts.push("de".into());
+        config.keyboard_keymap = Some(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../libs/platform/keymap/tests/fixtures/de-caps-level3.xkb"
+            )
+            .into(),
+        );
+        let prepared = PreparedLayouts::load(&mut config, None).unwrap().unwrap();
+        let (map, size) = sealed_us_keymap().unwrap();
+        let mut seat = Seat::new(map, size, 0, ());
+        seat.keyboard_layouts = Some(Layouts::build(prepared, None).unwrap());
+        seat
+    }
+
+    fn change(seat: &mut Seat<()>, key: u32, pressed: bool) {
+        seat.pressed[key as usize] = pressed;
+        if let Some(mods) = seat.held_modifiers(key) {
+            seat.mods = seat.effective_mods(mods, None);
+        }
+        if let Some(mods) = seat.caps_toggled(key) {
+            seat.mods = seat.effective_mods(mods, None);
+        }
+    }
+
+    #[test]
+    fn caps_sets_level_three_until_release() {
+        let mut seat = seat();
+        change(&mut seat, KEY_CAPS_LOCK, true);
+        assert_eq!(seat.mods, [128, 0, 0, 0]);
+        change(&mut seat, KEY_CAPS_LOCK, false);
+        assert_eq!(seat.mods, [0; 4]);
+    }
+
+    #[test]
+    fn control_caps_uses_the_second_level_action() {
+        let mut seat = seat();
+        change(&mut seat, 29, true);
+        change(&mut seat, KEY_CAPS_LOCK, true);
+        change(&mut seat, 29, false);
+        assert_eq!(seat.mods, [0, 0, LOCK_MODIFIER, 0]);
+        change(&mut seat, KEY_CAPS_LOCK, false);
+        assert_eq!(seat.mods, [0, 0, LOCK_MODIFIER, 0]);
+    }
+
+    #[test]
+    fn level_three_survives_release_of_one_of_two_holders() {
+        let mut seat = seat();
+        change(&mut seat, KEY_CAPS_LOCK, true);
+        change(&mut seat, KEY_RIGHT_ALT, true);
+        change(&mut seat, KEY_CAPS_LOCK, false);
+        assert_eq!(seat.mods, [128, 0, 0, 0]);
+        change(&mut seat, KEY_RIGHT_ALT, false);
+        assert_eq!(seat.mods, [0; 4]);
     }
 }

@@ -4,6 +4,7 @@ use crate::{Error, Image, JPEG_SOI, JpegScale, jpeg, webp};
 
 mod icon;
 mod memory;
+mod png;
 pub use memory::TileCache;
 
 #[cfg(feature = "svg")]
@@ -12,7 +13,7 @@ mod svg;
 #[cfg(feature = "thumbnail-cache")]
 mod disk;
 #[cfg(feature = "thumbnail-cache")]
-pub use disk::{DiskCache, Key};
+pub use disk::{DiskCache, Key, ReadTile, TileRead};
 
 /// Packed premultiplied ARGB pixels and their dimensions.
 ///
@@ -30,12 +31,25 @@ pub struct Tile {
 impl Tile {
     /// Decode on one worker, checking the source size before allocating pixels.
     pub fn decode(bytes: &[u8], size: (usize, usize), limit: usize) -> Result<Self, Error> {
+        Self::decode_until(bytes, size, limit, &|| false)
+    }
+
+    /// Like [Self::decode], with cancellation points during sequential PNG reduction.
+    pub fn decode_until(
+        bytes: &[u8],
+        size: (usize, usize),
+        limit: usize,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Self, Error> {
+        if cancelled() {
+            return Err("thumbnail cancelled");
+        }
         #[cfg(feature = "svg")]
         if let Some(tile) = svg::decode(bytes, size) {
             return tile;
         }
 
-        Self::decode_raster(bytes, size, limit, false)
+        Self::decode_raster(bytes, size, limit, false, cancelled)
     }
 
     /// Fit a Windows RT_ICON frame into a fixed tile without clipping its edges.
@@ -85,7 +99,7 @@ impl Tile {
     /// assert_eq!(tile.size, (8, 4));
     /// ```
     pub fn decode_fit(bytes: &[u8], bounds: (usize, usize), limit: usize) -> Result<Self, Error> {
-        Self::decode_raster(bytes, bounds, limit, true)
+        Self::decode_raster(bytes, bounds, limit, true, &|| false)
     }
 
     fn decode_raster(
@@ -93,6 +107,7 @@ impl Tile {
         mut size: (usize, usize),
         limit: usize,
         fit: bool,
+        cancelled: &dyn Fn() -> bool,
     ) -> Result<Self, Error> {
         let is_jpeg = bytes.starts_with(JPEG_SOI);
         let webp = webp::matches(bytes)
@@ -123,6 +138,17 @@ impl Tile {
                 ((width as f64 * scale).round() as usize).clamp(1, size.0),
                 ((height as f64 * scale).round() as usize).clamp(1, size.1),
             );
+        }
+
+        // Avoid paying more for column accumulators than the source plane.
+        let shrink = bytes.starts_with(crate::PNG_SIGNATURE)
+            && size.0 <= width
+            && size.1 <= height
+            && size != (width, height)
+            && width + size.0 * 8 < source_pixels;
+        // opt-switch: owner=image since=2026-12-20
+        if shrink && stilra_sys::opt!("image-png-rows") {
+            return png::reduce(bytes, (width, height), size, !fit, cancelled);
         }
 
         let image = if is_jpeg {
@@ -198,15 +224,38 @@ fn embedded_preview(
     jpeg::decode_oriented(source, JpegScale::Full, 1, orientation).ok()
 }
 
-fn resize(image: &Image, (width, height): (usize, usize), crop: bool) -> Box<[u32]> {
-    let (crop_width, crop_height) = if crop {
+fn crop_size(
+    (w, h): (usize, usize),
+    (width, height): (usize, usize),
+    crop: bool,
+) -> (usize, usize) {
+    if crop {
         (
-            image.width.min(image.height * width / height).max(1),
-            image.height.min(image.width * height / width).max(1),
+            w.min(h * width / height).max(1),
+            h.min(w * height / width).max(1),
         )
     } else {
-        (image.width, image.height)
-    };
+        (w, h)
+    }
+}
+
+fn sum(sums: &mut [u64; 4], row: &[u32]) {
+    for &pixel in row {
+        let [alpha, red, green, blue] = pixel.to_be_bytes().map(u64::from);
+        sums[0] += alpha * 255;
+        sums[1] += alpha * red;
+        sums[2] += alpha * green;
+        sums[3] += alpha * blue;
+    }
+}
+
+fn average(sums: [u64; 4], count: usize) -> u32 {
+    let weight = (count * 255) as u64;
+    u32::from_be_bytes(sums.map(|sum| ((sum + weight / 2) / weight) as u8))
+}
+
+fn resize(image: &Image, (width, height): (usize, usize), crop: bool) -> Box<[u32]> {
+    let (crop_width, crop_height) = crop_size((image.width, image.height), (width, height), crop);
     let left = (image.width - crop_width) / 2;
     let top = (image.height - crop_height) / 2;
     let mut pixels = Vec::with_capacity(width * height);
@@ -221,19 +270,12 @@ fn resize(image: &Image, (width, height): (usize, usize), crop: bool) -> Box<[u3
             let mut sums = [0; 4];
 
             for row in start..end {
-                for &pixel in &image.pixels[row * image.width + first..row * image.width + last] {
-                    let [alpha, red, green, blue] = pixel.to_be_bytes().map(u64::from);
-                    sums[0] += alpha * 255;
-                    sums[1] += alpha * red;
-                    sums[2] += alpha * green;
-                    sums[3] += alpha * blue;
-                }
+                sum(
+                    &mut sums,
+                    &image.pixels[row * image.width + first..row * image.width + last],
+                );
             }
-
-            let weight = ((last - first) * (end - start) * 255) as u64;
-            pixels.push(u32::from_be_bytes(
-                sums.map(|sum| ((sum + weight / 2) / weight) as u8),
-            ));
+            pixels.push(average(sums, (last - first) * (end - start)));
         }
     }
 

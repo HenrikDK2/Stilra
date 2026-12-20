@@ -18,6 +18,7 @@ use stilra_lock_screen::{
     sign_in,
 };
 
+mod clock;
 use stilra_time::LocalTime;
 use stilra_ui::TextEdit;
 use stilra_wlclient::{KeyEvent, OutputId, Seat, monotonic_ns};
@@ -29,6 +30,10 @@ const PASSWORD_CAPACITY: usize = 16 * 1024;
 /// Evdev codes of the editing keys.
 const KEY_ESCAPE: u32 = 1;
 const KEY_ENTER: u32 = 28;
+const KEY_KPENTER: u32 = 96;
+fn submit_key(key: u32) -> bool {
+    matches!(key, KEY_ENTER | KEY_KPENTER)
+}
 
 /// Where the client is between asking for the lock and unlocking.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -57,6 +62,7 @@ pub struct App {
     verdicts: stilra_app::Mailbox<Verdict>,
     identity: Identity,
     painting: Painting,
+    clock: clock::Clock,
     displayed_minute: Option<LocalTime>,
     field_output: Option<OutputId>,
     caps: bool,
@@ -113,7 +119,7 @@ impl App {
         }
 
         match event.key {
-            KEY_ENTER => return self.submit(),
+            key if submit_key(key) => return self.submit(),
             KEY_ESCAPE => self.secret.clear(),
             _ if text_field::key(&mut self.secret, event) => {}
             _ => return,
@@ -171,7 +177,7 @@ impl App {
 
     /// Draws every dirty screen and returns when the loop must wake next.
     fn update(&mut self, now: u64) -> Result<(u64, bool)> {
-        let time = LocalTime::now();
+        let time = self.clock.read();
         if clock_changed(&mut self.displayed_minute, time) {
             self.screens.invalidate_regions(sign_in::clock_region);
         }
@@ -322,6 +328,7 @@ pub fn run() -> Result<i32> {
         verdicts: runtime.model_mailbox(App::verdict)?,
         identity,
         painting: Painting::new(),
+        clock: Default::default(),
         displayed_minute: None,
         field_output: None,
         caps: false,
@@ -342,21 +349,4 @@ pub fn run() -> Result<i32> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::clock_changed;
-    use stilra_time::TimeZone;
-
-    #[test]
-    fn clock_damage_tracks_displayed_minutes_including_date_changes() {
-        let zone = TimeZone::utc();
-        let mut previous = None;
-        let mut changed = |seconds| clock_changed(&mut previous, zone.local_time(seconds));
-
-        assert!(changed(0));
-        assert!(!changed(59));
-        assert!(changed(60));
-        assert!(!changed(61));
-        assert!(changed(86_400 + 60));
-        assert!(changed(86_400));
-    }
-}
+mod tests;

@@ -8,9 +8,7 @@ use super::blur::begin;
 use super::ffi::*;
 use super::hdr_pipelines::OutputPipeline;
 use super::layers::{EffectImage, Kind, Stage};
-use super::pipelines::{
-    QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
-};
+use super::pipelines::{VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT};
 
 use super::output_stage::Light;
 use super::{Area, Canvas, Format, Paint, Uploads};
@@ -203,12 +201,8 @@ impl Canvas {
             height: extent.height,
         };
 
-        for clip in damage {
-            output.set_area(full, clip)?;
-
-            // SAFETY: compatible pipeline and descriptor sets are bound inside the output pass.
-            unsafe { (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0) };
-        }
+        // SAFETY: the pipeline and sets above remain bound throughout this pass.
+        unsafe { output.draw_clips(full, damage)? };
 
         Ok(output)
     }

@@ -100,3 +100,22 @@ fn another_first_adapter_cannot_replace_the_owned_session() {
     assert_eq!(agent.discovery_target(&objects, false).unwrap(), Some(PATH));
     assert!(agent.discovery_target(&objects, true).unwrap().is_none());
 }
+
+#[test]
+fn snapshot_tracks_the_owned_adapter_until_stop() {
+    let mut objects = Objects::default();
+    powered(&mut objects, Some(true));
+    objects.replace(
+        "/org/bluez/hci0".into(),
+        ADAPTER.into(),
+        Value::dict_sv([("Powered".into(), Value::Bool(false))]),
+    );
+    let current = crate::Snapshot::current(&objects, Some(PATH)).unwrap();
+    assert_eq!(current.adapter, PATH);
+    assert!(current.discovering && current.powered);
+    for owned in [None, Some("removed")] {
+        let current = crate::Snapshot::current(&objects, owned).unwrap();
+        assert_eq!(current.adapter, "/org/bluez/hci0");
+        assert!(!current.discovering);
+    }
+}

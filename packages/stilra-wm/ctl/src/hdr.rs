@@ -171,14 +171,7 @@ fn switch(
     }
 
     if command.persist {
-        persist(target, names, |text, name| {
-            let mode = wants
-                .iter()
-                .find(|(held, _)| held == name)
-                .map_or(HdrMode::Off, |(_, mode)| *mode);
-            super::persist::set_hdr(text, name, mode)
-        })?;
-
+        persist(target, &wants)?;
         for name in names {
             target.clear_override(name);
         }
@@ -187,37 +180,15 @@ fn switch(
     Ok(report(target, names))
 }
 
-fn persist(
-    target: &mut impl Target,
-    names: &[String],
-    write: impl Fn(&str, &str) -> String,
-) -> Result<(), String> {
+fn persist(target: &mut impl Target, wants: &[(String, HdrMode)]) -> Result<(), String> {
     let path = target.config_path().ok_or("no config file to persist to")?;
-    let mut text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(format!("{}: {error}", path.display())),
-    };
-
-    for name in names {
-        text = write(&text, name);
-    }
-
-    let temporary = path.with_extension("stilra-tmp");
-    let written = (|| -> std::io::Result<()> {
-        use std::io::Write as _;
-        let mut file = std::fs::File::create(&temporary)?;
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(&temporary, &path)
-    })();
-
-    if let Err(error) = written {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(format!("{}: {error}", path.display()));
-    }
-
-    Ok(())
+    let values: Vec<_> = wants
+        .iter()
+        .map(|(name, mode)| (name.as_str(), mode.name()))
+        .collect();
+    stilra_config::edit_outputs(&path, "hdr", &values)
+        .map(drop)
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 #[cfg(test)]
@@ -258,10 +229,7 @@ mod tests {
         std::fs::write(&path, raw).unwrap();
 
         let mut target = StubTarget(path.clone());
-        let err = persist(&mut target, &["DP-1".into()], |text, _| {
-            format!("{text}\nhdr on\n")
-        })
-        .unwrap_err();
+        let err = persist(&mut target, &[("DP-1".into(), HdrMode::On)]).unwrap_err();
         assert!(err.contains("config.kdl"));
         assert_eq!(std::fs::read(&path).unwrap(), raw);
         let _ = std::fs::remove_dir_all(&dir);

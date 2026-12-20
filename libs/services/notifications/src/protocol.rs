@@ -70,11 +70,7 @@ impl Notifications {
             return call.reply(vec![Value::U32(self.allocate_id())]);
         }
 
-        let previous = self
-            .history
-            .iter()
-            .position(|item| item.id == *replaces && item.open && item.owner == owner);
-        let id = self.reserve_id(*replaces, &owner, signals);
+        let (id, previous, removed_history) = self.reserve_notification(*replaces, &owner, signals);
 
         let urgency = match hints.get("urgency") {
             Some(Value::Byte(level @ 0..=URGENCY_CRITICAL)) => *level,
@@ -128,15 +124,37 @@ impl Notifications {
             lifetime,
         };
 
+        changes.push(if removed_history || item.retention == Retention::History {
+            Change::Notifications
+        } else {
+            Change::Popup
+        });
         self.history.insert(previous.unwrap_or(0), item);
-
-        changes.push(Change::Notifications);
 
         if popup {
             changes.push(Change::Deliver(id));
         }
 
         call.reply(vec![Value::U32(id)])
+    }
+
+    fn reserve_notification(
+        &mut self,
+        replaces: u32,
+        owner: &str,
+        signals: &mut Vec<Message>,
+    ) -> (u32, Option<usize>, bool) {
+        let previous = self
+            .history
+            .iter()
+            .position(|item| item.id == replaces && item.open && item.owner == owner);
+        // A new transient may still displace the oldest retained row at capacity.
+        let displaced =
+            previous.or_else(|| (self.history.len() == HISTORY_LIMIT).then_some(HISTORY_LIMIT - 1));
+        let removed_history =
+            displaced.is_some_and(|i| self.history[i].retention == Retention::History);
+        let id = self.reserve_id(replaces, owner, signals);
+        (id, previous, removed_history)
     }
 
     fn expiration(
@@ -247,50 +265,6 @@ fn invalid(call: &Message) -> Message {
     call.error(ERROR_INVALID_ARGS, "Invalid notification arguments")
 }
 
-#[test]
-fn toast_and_history_invoke_only_exact_supported_keys() {
-    let key = "é".repeat(64);
-    let first = format!("{key}1");
-    let second = format!("{key}2");
-    let mut call = Message::call(
-        NAME,
-        PATH,
-        NAME,
-        "Notify",
-        vec![
-            Value::String("fixture".into()),
-            Value::U32(0),
-            Value::String(String::new()),
-            Value::String("Title".into()),
-            Value::String(String::new()),
-            strings(&[&first, "First", &second, "Second", &key, "Exact"]),
-            Value::dict_sv([("resident".into(), Value::Bool(true))]),
-            Value::I32(0),
-        ],
-    );
-    call.sender = Some(":1.100".into());
-    let mut server = Notifications::default();
-    server.handle(&call, &mut vec![]);
-    let history = Notifications::from_snapshot(&mut server.snapshot()).unwrap();
-    let toast = server.toasts().next().unwrap();
-    let id = toast.id;
-    let keys = [toast, &history.history()[0]].map(|item| {
-        assert_eq!(item.actions.len(), 1);
-        let button = &item.actions[0];
-        assert!(button.is_button());
-        assert_eq!(button.label, "Exact");
-        button.key.clone()
-    });
-    for rejected in [first, second] {
-        assert!(server.action(id, &rejected, None).is_empty());
-    }
-    for accepted in keys {
-        let messages = server.action(id, &accepted, None);
-        assert_eq!(messages.len(), 1);
-        assert_eq!(messages[0].destination, call.sender);
-        assert_eq!(messages[0].member.as_deref(), Some("ActionInvoked"));
-        assert!(
-            matches!(messages[0].body.as_slice(), [Value::U32(sent), Value::String(name)] if *sent == id && name == &key)
-        );
-    }
-}
+#[cfg(test)]
+#[path = "protocol/tests.rs"]
+mod tests;

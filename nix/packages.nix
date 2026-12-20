@@ -303,7 +303,7 @@ let
   # Compress and Extract probe `archiver = bsdtar` on PATH, so the wrapper supplies it;
   # video thumbnails use ffmpegthumbnailer and network browsing reads local addresses with ip.
   filesRuntime = [ pkgs.coreutils pkgs.glibc.getent ] ++ appImageReaders ++ [
-    pkgs.ffmpegthumbnailer pkgs.glib pkgs.iproute2
+    pkgs.ffmpegthumbnailer pkgs.ffmpeg pkgs.glib pkgs.iproute2
   ];
 
   files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
@@ -390,7 +390,11 @@ let
   image-viewer = component {
     pname = "stilra-image-viewer";
     crates = [ "stilra-image-viewer" ];
-    postInstall = desktopEntry "packages/stilra-image-viewer/main/data" "image-viewer";
+    # Keep the standalone picker independent of Files source and revision stamps.
+    compile.STILRA_VIEWER_ZENITY = pkgs.lib.getExe pkgs.zenity;
+    postInstall = ''
+      ${desktopEntry "packages/stilra-image-viewer/main/data" "image-viewer"}
+    '';
   };
 
   stilra-task-manager = component {

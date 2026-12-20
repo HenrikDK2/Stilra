@@ -16,7 +16,12 @@ in {
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (_: enabled: enabled) cfg.components);
     xdg.configFile."xdg-desktop-portal/wm-portals.conf" = lib.mkIf (cfg.components.portal || cfg.components.files) {
-      source = ../../packages/stilra-wm/portal/data/wm-portals.conf;
+      source = if cfg.components.portal then ../../packages/stilra-wm/portal/data/wm-portals.conf
+        else pkgs.writeText "wm-portals.conf" ''
+          [preferred]
+          default=kde;gtk
+          org.freedesktop.impl.portal.FileChooser=files;kde;gtk
+        '';
     };
     xdg.configFile."stilra/global-shortcuts" = lib.mkIf (cfg.globalShortcuts != {}) {
       text = import ../lib/shortcut-preferences.nix {

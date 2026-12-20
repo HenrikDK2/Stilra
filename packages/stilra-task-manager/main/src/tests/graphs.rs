@@ -1,3 +1,4 @@
+mod refresh;
 mod scroll;
 use super::*;
 #[test]

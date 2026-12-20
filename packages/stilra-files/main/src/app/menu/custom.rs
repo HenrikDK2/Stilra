@@ -80,16 +80,20 @@ impl Settings {
     }
 
     /// Drops actions without a command and warns about menu entries nothing defines.
-    pub fn finish_actions(&mut self) {
+    pub fn finish_actions(&mut self) -> bool {
+        let mut valid = true;
         for action in self.actions.iter().filter(|action| !action.is_usable()) {
+            valid = false;
             stilra_log::warn!("config", "files: action {} has no command", action.id);
         }
 
         self.actions.retain(Custom::is_usable);
 
         for id in self.menu.unknown(&self.actions) {
+            valid = false;
             stilra_log::warn!("config", "files: menu names unknown action {id}");
         }
+        valid
     }
 }
 

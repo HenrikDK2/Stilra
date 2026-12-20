@@ -305,16 +305,31 @@ fn push_first(text: &mut OsString, targets: &[OsString]) -> bool {
     }
 }
 
+fn scheme(target: &str) -> Option<(&str, &str)> {
+    let (name, rest) = target.split_once(':')?;
+    let mut bytes = name.bytes();
+    (bytes.next()?.is_ascii_alphabetic()
+        && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.')))
+    .then_some((name, rest))
+}
+
 fn to_path(target: &str) -> Option<OsString> {
-    match target.strip_prefix("file://") {
-        Some(_) => file_uri::decode(target).map(|path| path.into_os_string()),
-        None if target.contains("://") => None,
-        None => Some(target.into()),
+    let Some((name, rest)) = scheme(target) else {
+        return Some(target.into());
+    };
+    if !name.eq_ignore_ascii_case("file") {
+        return None;
     }
+    let path = if rest.starts_with("//") {
+        file_uri::decode(&format!("file:{rest}"))?
+    } else {
+        file_uri::decode_path(rest)?
+    };
+    path.is_absolute().then(|| path.into_os_string())
 }
 
 fn to_url(target: &str) -> String {
-    if target.contains("://") {
+    if scheme(target).is_some() {
         return target.to_owned();
     }
 

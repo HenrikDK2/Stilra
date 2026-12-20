@@ -136,6 +136,9 @@ pub trait Picker {
     /// reads its pixels.
     fn show_frame(&mut self, _ticket: u64, _frame: Image) {}
 
+    /// Initial appearance and subsequent validated config updates.
+    fn set_look(&mut self, _look: &stilra_config::Look) {}
+
     /// The wm connection exists; real pickers draw on it.
     fn attach(&mut self, _connection: &Connection, _share: Option<&WmShareV1>) {}
 

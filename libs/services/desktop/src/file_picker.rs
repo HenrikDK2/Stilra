@@ -4,17 +4,20 @@ use std::{
     ffi::{OsStr, OsString},
     io::{self, Read, Write},
     os::{
-        fd::{AsFd, BorrowedFd, OwnedFd},
+        fd::{AsFd, BorrowedFd},
         unix::{
             ffi::{OsStrExt, OsStringExt},
             net::UnixStream,
         },
     },
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Command},
 };
 
 pub mod portal;
+mod spawn;
+mod validate;
+mod zenity;
 
 /// Directory confirmation intent, for example `DirectoryAction::SaveHere`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -171,50 +174,6 @@ impl PickerRequest {
         }
     }
 
-    pub fn spawn(&self) -> io::Result<PendingPicker> {
-        let files = crate::executable("stilra-files")
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Files is unavailable"))?;
-        self.spawn_with(&files)
-    }
-
-    pub fn spawn_with(&self, executable: &Path) -> io::Result<PendingPicker> {
-        self.spawn_inner(executable, false)
-    }
-
-    fn spawn_inner(&self, executable: &Path, portal: bool) -> io::Result<PendingPicker> {
-        let mut command = Command::new(executable);
-        command.env_remove(portal::REPLY_ENV);
-
-        if portal {
-            command.env(portal::REPLY_ENV, "1");
-        }
-
-        command
-            .args([Self::COMMAND, self.mode.argument()])
-            .arg(&self.initial)
-            .arg(&self.name)
-            .arg(self.filter.to_string());
-        for kind in &self.types {
-            command.arg(&kind.label);
-
-            for rules in [&kind.extensions, &kind.patterns, &kind.mimes] {
-                command.arg(rules.len().to_string()).args(rules);
-            }
-        }
-
-        let (reader, writer) = UnixStream::pair()?;
-        reader.set_nonblocking(true)?;
-        command.stdin(Stdio::null()).stdout(OwnedFd::from(writer));
-
-        Ok(PendingPicker {
-            child: Some(command.spawn()?),
-            reader,
-            buffer: Vec::new(),
-            filter: None,
-            portal,
-        })
-    }
-
     pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> io::Result<Self> {
         let invalid =
             || io::Error::new(io::ErrorKind::InvalidInput, "Invalid Files picker request");
@@ -279,13 +238,19 @@ impl PickerRequest {
     }
 }
 
+enum Reply {
+    Native,
+    Portal,
+    Zenity,
+}
+
 /// A running picker returned by `PickerRequest::spawn`. Wait on a background lane.
 pub struct PendingPicker {
     child: Option<Child>,
     reader: UnixStream,
     buffer: Vec<u8>,
     filter: Option<usize>,
-    portal: bool,
+    format: Reply,
 }
 
 impl AsFd for PendingPicker {
@@ -330,6 +295,10 @@ impl PendingPicker {
     fn finish(&mut self) -> io::Result<PickerOutcome> {
         let status = self.child.take().ok_or(io::ErrorKind::BrokenPipe)?.wait()?;
 
+        if matches!(self.format, Reply::Zenity) {
+            return zenity::finish(status, std::mem::take(&mut self.buffer));
+        }
+
         if !status.success() {
             return Err(io::Error::other(format!(
                 "Files picker exited with {status}",
@@ -346,7 +315,7 @@ impl PendingPicker {
 
         let mut paths = paths.split(|byte| *byte == 0);
 
-        if self.portal {
+        if matches!(self.format, Reply::Portal) {
             self.filter = paths
                 .next_back()
                 .and_then(|field| str::from_utf8(field).ok()?.parse().ok());

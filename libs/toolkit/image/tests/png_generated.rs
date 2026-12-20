@@ -76,3 +76,67 @@ fn refuses_oversized_hostile_and_damaged_files() {
     assert!(decode(&crc).is_err());
     assert!(decode(b"\x89PNG\r\n\x1a\n").is_err());
 }
+
+type DecodedTile = ((usize, usize), usize, Box<[u32]>);
+
+fn thumbnail(
+    bytes: &[u8],
+    fit: bool,
+    on: bool,
+    size: (usize, usize),
+) -> Result<DecodedTile, &'static str> {
+    use stilra_image::thumbnail::Tile;
+    stilra_sys::opt::with_opt("image-png-rows", on, || {
+        let tile = if fit {
+            Tile::decode_fit(bytes, size, 100_000)
+        } else {
+            Tile::decode(bytes, size, 100_000)
+        }?;
+        Ok((tile.size, tile.source_pixels(), tile.pixels))
+    })
+}
+
+#[test]
+fn row_reduction_matches_full_decode_across_formats_and_adam7() {
+    for (color, depth) in formats() {
+        for interlaced in [false, true] {
+            for transparent in [false, true] {
+                let bytes = Source::new(color, depth, (33, 17), transparent).encode(interlaced);
+                for fit in [false, true] {
+                    for size in [(7, 5), (3, 9), (41, 18)] {
+                        let expected = thumbnail(&bytes, fit, false, size).unwrap();
+                        assert_eq!(thumbnail(&bytes, fit, true, size).unwrap(), expected);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn cropped_away_rows_are_consumed_and_checked() {
+    let bytes = Source::new(ColorType::Rgba, 8, (17, 113), false).encode(false);
+    for end in [bytes.len() / 2, bytes.len() * 9 / 10] {
+        let expected = thumbnail(&bytes[..end], false, false, (11, 3));
+        assert!(expected.is_err());
+        assert_eq!(thumbnail(&bytes[..end], false, true, (11, 3)), expected);
+    }
+}
+
+#[test]
+fn row_reduction_obeys_source_limits_and_cancellation() {
+    use stilra_image::thumbnail::Tile;
+    let bytes = Source::new(ColorType::Rgba, 8, (39, 101), false).encode(false);
+    assert!(Tile::decode(&bytes, (9, 9), 39 * 101 - 1).is_err());
+    let calls = std::cell::Cell::new(0);
+    stilra_sys::opt::with_opt("image-png-rows", true, || {
+        assert!(
+            Tile::decode_until(&bytes, (9, 9), 39 * 101, &|| {
+                calls.set(calls.get() + 1);
+                calls.get() >= 3
+            })
+            .is_err()
+        );
+    });
+    assert_eq!(calls.get(), 3);
+}

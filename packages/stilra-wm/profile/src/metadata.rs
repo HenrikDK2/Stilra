@@ -1,7 +1,8 @@
 //! Use the existing session diagnostics to identify the recording's builds.
 
 use crate::json::{self, Dict, Value};
-use std::collections::BTreeSet;
+mod identities;
+pub use identities::Identities;
 use std::path::{Path, PathBuf};
 
 /// `STILRA_LOG_DIR`, else `$XDG_STATE_HOME/stilra/logs` (`~/.local/state` by default).
@@ -31,11 +32,11 @@ fn log_name(name: &str) -> bool {
 }
 
 /// `build_metadata(pids)`: component builds and the wm's version, renderer and config.
-pub fn build_metadata(pids: &BTreeSet<String>) -> Value {
+pub fn build_metadata(pids: &Identities) -> Value {
     build_metadata_in(&log_directory(), pids)
 }
 
-pub fn build_metadata_in(directory: &Path, pids: &BTreeSet<String>) -> Value {
+pub fn build_metadata_in(directory: &Path, pids: &Identities) -> Value {
     let mut names: Vec<String> = crate::host::names(directory)
         .into_iter()
         .filter(|name| name.contains(".log"))
@@ -57,7 +58,7 @@ pub fn build_metadata_in(directory: &Path, pids: &BTreeSet<String>) -> Value {
     Value::Dict(result)
 }
 
-fn inspect(text: &str, pids: &BTreeSet<String>, builds: &mut Dict, wm: &mut Dict) {
+fn inspect(text: &str, pids: &Identities, builds: &mut Dict, wm: &mut Dict) {
     for row in text.split_inclusive('\n') {
         let (prefix, message) = row.split_once(" msg=").unwrap_or((row, ""));
         let header: Vec<&str> = prefix.split_whitespace().take(6).collect();
@@ -72,7 +73,7 @@ fn inspect(text: &str, pids: &BTreeSet<String>, builds: &mut Dict, wm: &mut Dict
         let relevant = category == "startup"
             || (component == "wm" && (category == "config" || category == "renderer"));
 
-        if !pids.contains(pid) || !relevant {
+        if !relevant || !pids.accepts(pid, component, header[0]) {
             continue;
         }
 
@@ -90,6 +91,8 @@ fn inspect(text: &str, pids: &BTreeSet<String>, builds: &mut Dict, wm: &mut Dict
             build.insert("git_rev", fields.get("commit").cloned().unwrap_or_default());
 
             if component == "wm" {
+                // The same PID may have started again since a rotated log.
+                *wm = Dict::new();
                 wm.insert("version", build.get("version").cloned().unwrap_or_default());
                 wm.insert("git_rev", build.get("git_rev").cloned().unwrap_or_default());
             }
@@ -196,53 +199,4 @@ fn decode_into(fields: &mut Dict, key: &str, literal: &[u8]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fields_follow_the_python_regex() {
-        let fields = parse_fields(concat!(
-            r#"t=1 pid=7 level=info component=wm category=startup "#,
-            r#"version=Some("0.1 \"x\"") commit="abc" a=Some(b) n= x"#,
-        ));
-        assert_eq!(fields.get("version"), Some(&Value::from("0.1 \"x\"")));
-        assert_eq!(fields.get("commit"), Some(&Value::from("abc")));
-        assert_eq!(fields.get("a"), Some(&Value::from("Some(b)")));
-        assert_eq!(fields.get("pid"), Some(&Value::from("7")));
-        assert!(!fields.contains_key("n"));
-        assert!(
-            log_name("wm.log")
-                && log_name("wm.log.2")
-                && !log_name("wm.log.3")
-                && !log_name(".log")
-        );
-    }
-
-    #[test]
-    fn builds_from_logs() {
-        let directory =
-            std::env::temp_dir().join(format!("stilra-profile-metadata-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).unwrap();
-        std::fs::write(
-            directory.join("wm.log"),
-            "2026 x pid=10 info component=wm category=startup version=\"1.2\" \
-             commit=\"deadbeef\" msg=starting\n\
-             2026 x pid=10 info component=wm category=renderer renderer=vulkan \
-             device=\"AMD\" msg=ready\n\
-             2026 x pid=11 info component=panel category=startup version=\"1.2\" msg=starting\n",
-        )
-        .unwrap();
-        let pids = BTreeSet::from(["10".to_owned()]);
-        let found = build_metadata_in(&directory, &pids);
-        assert_eq!(
-            json::dumps(&found, json::Style::Spaced),
-            concat!(
-                r#"{"builds": [{"pid": 10, "component": "wm", "version": "1.2", "#,
-                r#""git_rev": "deadbeef"}], "version": "1.2", "git_rev": "deadbeef", "#,
-                r#""renderer": "vulkan", "gpu": "AMD"}"#
-            )
-        );
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-}
+mod tests;

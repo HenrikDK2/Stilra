@@ -15,12 +15,32 @@ fn damage_under_a_presented_black_frame_is_dropped_until_unblank() {
     state.set_output_power(id, false);
     state.discard_blanked_damage();
     assert!(!state.dirty.is_empty(), "the black frame is pending");
+    state.note_black_composing();
+    state.black_frame_shown(state.seq.wrapping_add(1));
+    assert!(state.output_may_sleep(id));
 
     // The compose consumed it. Later client damage is dropped.
     state.dirty.clear();
     state.dirty.add(Rect::new(10, 10, 100, 100));
     state.discard_blanked_damage();
     assert!(state.dirty.is_empty(), "no compose or flip while blanked");
+
+    state.set_output_power(id, false);
+    assert!(state.output_may_sleep(id));
+    state.dirty.add(canvas);
+    state.discard_blanked_damage();
+    assert!(
+        state.dirty.is_empty(),
+        "no full compose after duplicate Off"
+    );
+
+    state.set_output_power(id, false);
+    state.dirty.add(Rect::new(10, 10, 100, 100));
+    state.discard_blanked_damage();
+    assert!(
+        state.dirty.is_empty(),
+        "repeat Off preserves the black presentation"
+    );
 
     // Unblank repaints the whole output, and a second blank starts over.
     state.set_output_power(id, true);

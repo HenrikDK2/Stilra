@@ -135,7 +135,7 @@ impl State {
             settings.white = self.render.color_control.white;
         }
 
-        apply(self, settings);
+        apply(self, settings, true);
         self.send_color_state();
     }
 

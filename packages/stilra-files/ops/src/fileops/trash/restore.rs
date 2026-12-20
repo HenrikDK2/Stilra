@@ -131,9 +131,8 @@ pub(super) fn destination(payload: &Path, info: &str) -> io::Result<PathBuf> {
     let recorded = info
         .lines()
         .find_map(|line| line.strip_prefix("Path="))
-        .and_then(stilra_os::file_uri::decode_field)
+        .and_then(stilra_os::file_uri::decode_path)
         .ok_or_else(unknown)?;
-    let recorded = PathBuf::from(recorded);
 
     if recorded
         .as_os_str()
@@ -195,6 +194,28 @@ mod tests {
 
     fn at(payload: &str, info: &str) -> io::Result<PathBuf> {
         destination(Path::new(payload), info)
+    }
+
+    #[test]
+    fn native_paths_survive_trash_records() {
+        let home = "/home/me/.local/share/Trash/files/x";
+        for bytes in [
+            b"/tmp/pic\xff.jpg".as_slice(),
+            b"/tmp/Notes\nMay",
+            b"/tmp/%FF",
+        ] {
+            let original = Path::new(OsStr::from_bytes(bytes));
+            let info = files_core::trash_info(original, "2025-01-01T00:00:00");
+            assert_eq!(at(home, &info).unwrap(), original);
+        }
+        let volume = "/mnt/usb/.Trash-1000/files/x";
+        assert_eq!(
+            at(volume, "Path=pic%FF").unwrap().as_os_str().as_bytes(),
+            b"/mnt/usb/pic\xff"
+        );
+        for bad in ["Path=%2e%2E/file", "Path=%00", "Path=%GG", "Path=%2Fetc"] {
+            assert!(at(volume, bad).is_err());
+        }
     }
 
     #[test]

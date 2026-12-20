@@ -110,3 +110,22 @@ fn white_precedence_is_config_state_edid_default() {
         assert_eq!(crate::resolve_white(&inputs), (nits, source), "{inputs:?}");
     }
 }
+
+#[test]
+fn blank_descriptor_keeps_identical_panels_distinct() {
+    let mut identity = EdidIdentity::of(&caps(0));
+    for blank in ["", "   ", "\t"] {
+        identity.serial_text = Some(blank.into());
+        for connector in ["DP-1", "DP-2"] {
+            assert_eq!(
+                MonitorId::new(Some(&identity), connector).as_str(),
+                format!("SAM-7101-{connector}")
+            );
+        }
+    }
+    identity.serial_text = Some("AB123".into());
+    assert_eq!(
+        MonitorId::new(Some(&identity), "DP-2").as_str(),
+        "SAM-7101-AB123"
+    );
+}

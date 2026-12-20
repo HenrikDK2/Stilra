@@ -2,15 +2,15 @@
 
 ## Launch and picker
 
-Use **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports paste.
+Use **Mod+E**, dock or `files [path]`. Pickers revalidate selections. Save supports paste. Page through filters with arrows or wheel.
 
 ## Selection and views
 
-**Ctrl+1** Details, **Ctrl+2** Grid. [Selection](../contracts/files.md#existing-behavior) supports Ctrl-click, Shift and dragging; the footer totals selected sizes. In Details, drop on non-Name columns, headers, or empty pathbar for the current folder (right-click headers/pathbar for its menu). **Ctrl+H** toggles hidden files; **Ctrl+scroll** zooms.
+**Ctrl+1** Details, **Ctrl+2** Grid. [Selection](../contracts/files.md#existing-behavior) supports Ctrl-click, Shift and dragging; the footer totals selected sizes. In Details, drop on non-Name columns, headers or empty pathbar for this folder. Right-click headers/pathbar for actions. **Ctrl+H** toggles hidden files; **Ctrl+scroll** zooms.
 
 ## Navigation and devices
 
-Breadcrumbs start at Home inside home, else the drive. Use **Ctrl+L** (path), **Alt+Up** (parent), **Ctrl+D** (bookmark).
+Breadcrumbs start at Home or the drive. Use **Ctrl+L** (path), **Alt+Up** (parent), **Ctrl+D** (bookmark).
 
 ## Network shares
 
@@ -22,24 +22,26 @@ Requires GVfs with SMB support ([troubleshooting](troubleshooting.md#network-fol
 
 ## Moving and deleting
 
-Reopened menus reflect shortcut overrides; **Paste into** appears when available. Holding **Shift** swaps **Move to Trash** → **Delete permanently** and **Extract** → **Extract and Trash Archive** live. Permanent deletion (**Shift+Delete**) asks first; folders with mounts are protected. In Trash, **Restore** never overwrites; dropping on sidebar **Trash** moves there (or asks to delete if already in Trash). Permission errors may prompt Polkit.
+Shared cuts paste once. Paste keeps queue order. **Shift** swaps **Move to Trash** with **Delete permanently** and **Extract** with **Extract and Trash Archive**. Permanent deletion (**Shift+Delete**) requires confirmation. Mount-containing folders stay protected. Files checks entries before confirmation, rejecting replacements during deletion and Trash cleanup. **Restore** preserves filename bytes without overwriting. Drop on sidebar **Trash** to trash items or confirm deletion inside Trash. Permission errors may prompt Polkit.
 
-Cross-filesystem moves verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain. Closing cancels operations.
+Cross-filesystem moves verify originals in private storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. Failed claims preserve both copies. Closing cancels operations.
 
 ## Opening files
 
-Enter opens selections. Executables, AppImages and copied launchers ask before running. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer).
+Enter opens selections. Executables, AppImages and copied launchers ask before running. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer). Closing the viewer frees prefetched images.
 In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy**.
 [Window tint](display.md#appearance) updates open Properties windows live.
 
 ## Archives
 
-Choose **Compress**, enter a name and select **Format**. ZIP passwords encrypt contents (AES-256). Names and metadata remain visible. Resolve space limits before retrying extraction. Cancellation stays final.
+**Compress** asks for name and **Format**. Large bsdtar selections use private lists. ZIP passwords encrypt contents (AES-256), leaving names and metadata visible. Free space before retrying extraction. Cancellation stays final.
 
 ## Previews
 
-Images and videos get thumbnails. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs. Type names **AppImage**, **Desktop app**, **Executable**.
+Video thumbnails retry after two quiet seconds. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs. Type names **AppImage**, **Desktop app**, **Executable**.
 
-For local Linux programs, Files checks matching launchers, sibling icons like `tool.png` for `tool`, and title-associated PNGs in ELF files. Programs without artwork show an executable icon.
+MIME associations honor character classes and per-type resets. URI commands accept schemes like `mailto:`. File commands receive local paths.
+
+Local Linux programs use matching launchers, sibling icons (`tool.png` for `tool`), title-associated ELF artwork or executable icons.
 
 See [contracts](../contracts/files.md) and [configuration](configuration.md#defaults).

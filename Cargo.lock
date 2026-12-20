@@ -1751,11 +1751,11 @@ dependencies = [
 name = "wm-ctl"
 version = "0.1.0"
 dependencies = [
+ "stilra-config",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
  "wm-core",
- "wm-kms",
 ]
 
 [[package]]

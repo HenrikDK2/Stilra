@@ -55,9 +55,9 @@ fn rotated_and_cropped_damage_covers_the_pixels_it_shows() {
                 2 => (right - x, bottom - 2),
                 3 => (2, right - x),
                 4 => (right - x, 2),
-                5 => (bottom - 2, right - x),
+                5 => (2, x),
                 6 => (x, bottom - 2),
-                7 => (2, x),
+                7 => (bottom - 2, right - x),
                 _ => (x, 2),
             };
 

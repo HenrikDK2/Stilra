@@ -28,6 +28,7 @@ use crate::nix_prep_record::{read_completion, write_completion};
 use crate::nix_prep_state::{Fault, input_key, preparation_lock};
 use crate::nix_prep_store::{flake_inputs, github_sources, store_valid};
 use std::fs;
+use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -75,11 +76,13 @@ impl Config {
 }
 
 fn configure_nix(config: &Config) -> Result<()> {
-    let text = fs::read_to_string(&config.conf).unwrap_or_default();
-
-    if text.contains(MARK) {
-        return Ok(());
-    }
+    let failed = |error: std::io::Error| format!("{}: {error}", config.conf.display());
+    let create = match fs::read_to_string(&config.conf) {
+        Ok(text) if text.contains(MARK) => return Ok(()),
+        Ok(_) => false,
+        Err(error) if error.kind() == ErrorKind::NotFound => true,
+        Err(error) => return Err(failed(error)),
+    };
 
     let ca = config.ca.display();
     let block = format!(
@@ -89,7 +92,6 @@ fn configure_nix(config: &Config) -> Result<()> {
          extra-substituters = https://stilra.cachix.org\n\
          extra-trusted-public-keys = stilra.cachix.org-1:vzsmLN8TjDUunNDfr+DO9liHNcRfMyKD8u4HLycPAlM=\n"
     );
-    let failed = |error: std::io::Error| format!("{}: {error}", config.conf.display());
 
     // The per-user file overrides /etc/nix (whose ssl-cert-file names the system bundle)
     // without touching system config; root is trusted, so the sandbox and impure-env settings
@@ -98,8 +100,12 @@ fn configure_nix(config: &Config) -> Result<()> {
         fs::create_dir_all(parent).map_err(failed)?;
     }
 
-    let combined = format!("{}\n\n{block}", text.trim_end_matches('\n'));
-    fs::write(&config.conf, combined).map_err(failed)?;
+    fs::OpenOptions::new()
+        .create_new(create)
+        .append(true)
+        .open(&config.conf)
+        .and_then(|mut file| file.write_all(format!("\n\n{block}").as_bytes()))
+        .map_err(failed)?;
     println!("configured {}", config.conf.display());
 
     Ok(())

@@ -137,6 +137,10 @@ impl DrmMonitor {
 
     /// Consume pending notifications and report whether to rescan DRM devices.
     pub fn changed(&self) -> io::Result<bool> {
+        self.drain(is_drm_event)
+    }
+
+    fn drain(&self, matches: impl Fn(&[u8]) -> bool) -> io::Result<bool> {
         let mut buffer = [0u8; 8192];
         let mut changed = false;
 
@@ -177,7 +181,7 @@ impl DrmMonitor {
 
                 if is_trusted_udev_sender(&sender, header.name_len, creds, ctrunc) {
                     // A truncated datagram could have been a DRM notification.
-                    changed |= buffer.get(..received as usize).is_none_or(is_drm_event);
+                    changed |= buffer.get(..received as usize).is_none_or(&matches);
                 }
             }
         }
@@ -236,7 +240,28 @@ fn parse_credentials(control: &[u8]) -> Option<Ucred> {
     None
 }
 
+/// Trusted udev changes to AC supplies and batteries.
+pub struct PowerSupplyMonitor(DrmMonitor);
+
+impl PowerSupplyMonitor {
+    pub fn subscribe() -> io::Result<Self> {
+        DrmMonitor::subscribe().map(Self)
+    }
+    pub fn changed(&self) -> io::Result<bool> {
+        self.0.drain(|event| subsystem(event, b"power_supply"))
+    }
+}
+impl AsFd for PowerSupplyMonitor {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
 fn is_drm_event(message: &[u8]) -> bool {
+    subsystem(message, b"drm")
+}
+
+fn subsystem(message: &[u8], name: &[u8]) -> bool {
     // The udev multicast header carries a network-order signature followed by
     // native-order lengths. The properties are NUL-delimited key=value strings.
     if !message.starts_with(b"libudev\0\xfe\xed\xca\xfe") {
@@ -256,7 +281,7 @@ fn is_drm_event(message: &[u8]) -> bool {
     message.get(offset..).is_some_and(|properties| {
         properties
             .split(|&byte| byte == 0)
-            .any(|p| p == b"SUBSYSTEM=drm")
+            .any(|p| p.strip_prefix(b"SUBSYSTEM=") == Some(name))
     })
 }
 

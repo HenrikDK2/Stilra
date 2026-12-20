@@ -34,6 +34,18 @@ fn check_handlers() {
         )
         .unwrap();
     };
+    desktop("only", "Exec=test-reader\nOnlyShowIn=Other;");
+    desktop("except", "Exec=test-reader\nNotShowIn=Fixture;");
+    desktop("shown", "Exec=test-reader\nOnlyShowIn=Fixture;");
+    let menu = Applications::installed();
+    assert!(menu.find("only").is_some());
+    assert!(menu.find("except").is_some());
+    assert_eq!(
+        menu.visible_commands()
+            .map(|e| e.id.as_str())
+            .collect::<Vec<_>>(),
+        ["shown"]
+    );
     fs::create_dir("data/mime").unwrap();
     fs::write("data/mime/globs2", "50:application/pdf:*.pdf\n").unwrap();
     let globs = stilra_desktop::MimeGlobs::installed();

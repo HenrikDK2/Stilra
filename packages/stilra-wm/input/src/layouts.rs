@@ -17,6 +17,7 @@ struct Layout {
     name: String,
     group: u32,
     right_alt: u32,
+    caps: [u32; 256],
 }
 
 /// Validated layouts and their compiled XKB keymap.
@@ -82,6 +83,21 @@ impl PreparedLayouts {
             choices.push(Layout {
                 name: name.clone(),
                 group,
+                // The active XKB level decides whether Caps holds LevelThree or toggles Lock.
+                caps: std::array::from_fn(|mods| {
+                    let state = ModifierState {
+                        depressed: mods as u32,
+                        ..state
+                    };
+                    match keymap
+                        .lookup(crate::KEY_CAPS_LOCK, &state)
+                        .map(|key| key.keysym)
+                    {
+                        Some(ISO_LEVEL3_SHIFT) => level_three,
+                        Some(0xffe5) => crate::LOCK_MODIFIER,
+                        _ => 0,
+                    }
+                }),
                 right_alt: if altgr { level_three } else { ALT },
             });
         }
@@ -125,6 +141,10 @@ impl Layouts {
 
     pub fn switchable(&self) -> bool {
         self.prepared.choices.len() > 1
+    }
+
+    pub(crate) fn caps_action(&self, mods: [u32; 4]) -> u32 {
+        self.active().caps[((mods[0] | mods[1] | mods[2]) & 255) as usize]
     }
 
     pub fn alt_masks(&self) -> (u32, u32) {

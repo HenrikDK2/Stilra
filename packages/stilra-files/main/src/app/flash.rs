@@ -207,14 +207,26 @@ impl App {
             }
             Step::Pick => self.trace.emit(format_args!("files-flash-disabled")),
             Step::Confirm(target) if dialog.targets.contains(target) => {
-                dialog.session.flash(target.clone());
-                dialog.step = Step::Active(target.clone(), None);
-                dialog.buttons = ConfirmDialog::new();
+                match dialog.session.flash(target.clone()) {
+                    Ok(()) => {
+                        dialog.step = Step::Active(target.clone(), None);
+                        dialog.buttons = ConfirmDialog::new();
+                    }
+                    Err(error) => {
+                        dialog.update(Update::Unavailable(error.to_string()), &self.trace)
+                    }
+                }
             }
             Step::Finished(Some(target), _) if dialog.can_eject(target) => {
-                dialog.session.eject(target.clone());
-                dialog.step = Step::Ejecting(target.clone());
-                dialog.buttons = ConfirmDialog::new();
+                match dialog.session.eject(target.clone()) {
+                    Ok(()) => {
+                        dialog.step = Step::Ejecting(target.clone());
+                        dialog.buttons = ConfirmDialog::new();
+                    }
+                    Err(error) => {
+                        dialog.update(Update::Unavailable(error.to_string()), &self.trace)
+                    }
+                }
             }
             _ => {}
         }
@@ -296,6 +308,12 @@ impl Dialog {
             Update::Ejected => {
                 self.step = Step::Finished(None, "Drive ejected".into());
                 trace.emit(format_args!("files-flash-ejected"));
+            }
+            Update::Unavailable(error) => {
+                self.targets.clear();
+                self.selected = None;
+                self.step = Step::Pick;
+                self.finish(format!("Failed: {error}"), trace);
             }
             Update::Failed(error) => self.finish(format!("Failed: {error}"), trace),
             Update::Cancelled => self.finish("Cancelled".into(), trace),

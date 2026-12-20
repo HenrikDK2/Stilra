@@ -141,3 +141,29 @@ fn client_gauges_report_rates_hits_and_copies_or_say_unobserved() {
     assert!(bare["extra_copies_per_frame"].is_null());
     assert!(!client::summarize(&[])["available"].truthy());
 }
+
+#[test]
+fn cache_growth_uses_two_reads_over_a_minute_of_recording() {
+    use crate::proc::cache::Sample;
+    let mut reads = 0;
+    let rows: Vec<_> = (0..=30)
+        .map(|point| {
+            let kind = if point == 0 || point == 30 {
+                Sample::Boundary
+            } else {
+                Sample::Interval
+            };
+            let size = kind.bytes(|| {
+                reads += 1;
+                Some(100 + point)
+            });
+            obj! {"mono_ns"=>point*2_000_000_000_u64,"system"=>obj!{"cache_bytes"=>size}}
+        })
+        .collect();
+    assert_eq!(reads, 2);
+    assert_eq!(rows[1]["system"]["cache_bytes"], Value::Null);
+    let report = cache(&rows);
+    assert_eq!(report["bytes"].i(), 130);
+    assert_eq!(report["growth_bytes"].i(), 30);
+    assert_eq!(report["growth_bytes_per_hour"].f(), 1800.);
+}

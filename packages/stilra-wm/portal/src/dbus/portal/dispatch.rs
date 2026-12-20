@@ -127,7 +127,7 @@ mod tests {
         // Proves why `classify_call(None, false)` MUST return `Route::Denied`:
         // `ObjectServer::dispatch` resolves `Read` across exported portal interfaces
         // if an unprivileged call with `interface == None` reaches it.
-        let mut objects = portal_objects();
+        let mut objects = portal_objects(&stilra_config::Theme::default());
         let mut call = Message::call(
             NAME,
             OBJECT_PATH,

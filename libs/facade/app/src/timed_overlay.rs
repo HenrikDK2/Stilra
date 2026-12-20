@@ -129,14 +129,17 @@ fn run_commands<'s, C: std::str::FromStr>(
     first: C,
     socket: CommandSocket,
     handle: impl Fn(C) + Copy + 's,
-    update: impl FnMut(&mut Overlay) -> Result<ControlFlow<(), Option<u64>>>,
+    mut update: impl FnMut(&mut Overlay) -> Result<ControlFlow<(), Option<u64>>>,
 ) -> Result<()> {
-    socket.commands(&mut session.runtime, move |_, command| {
+    let commands = socket.commands(&mut session.runtime, move |_, command| {
         handle(command);
         Ok(())
     })?;
     handle(first);
-    session.run(update)
+    session.run(|window| match update(window)? {
+        ControlFlow::Break(()) => commands.command(CommandSocket::retire_if_idle),
+        next => Ok(next),
+    })
 }
 
 struct Popup<R> {

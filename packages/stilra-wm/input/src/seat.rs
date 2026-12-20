@@ -20,6 +20,7 @@ pub struct Seat<H> {
     pub fake_input: Option<FakeDevices>,
     pub keymap: File,
     pub keymap_size: u32,
+    pub(crate) caps_action: u32,
     pub keyboard_layouts: Option<Layouts>,
     /// Last group from the backend or a virtual keyboard.
     pub source_keyboard_group: u32,
@@ -46,6 +47,7 @@ impl<H> Seat<H> {
             keymap,
             keymap_size,
             keyboard_layouts: None,
+            caps_action: 0,
             source_keyboard_group: 0,
             mods: [0; 4],
             caps_initialized: false,

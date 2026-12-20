@@ -120,6 +120,7 @@ impl App {
             == Some(Control::Close)
         {
             viewer.view = None;
+            viewer.loader.cancel();
             self.trace.emit(format_args!("files-viewer-closed"));
             self.refresh_main_feedback();
         } else if !matches!(input, Input::Pointer(PointerEvent::Leave))

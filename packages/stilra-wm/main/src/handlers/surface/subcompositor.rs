@@ -11,17 +11,15 @@ mod place;
 #[cfg(feature = "unit-tests")]
 mod place_tests;
 
-pub(super) use place::is_valid_sibling;
-
-static NEXT_PLACE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-
 pub struct Subsurface {
     pub role: wl_subsurface::WlSubsurface,
     pub parent: WlSurface,
     pub(crate) sync: bool,
     pub(super) offset: (i32, i32),
     pub(super) next_offset: Option<(i32, i32)>,
-    pub(super) place: Option<(WlSurface, bool, u64)>,
+    /// Pending sibling rank relative to the parent (zero), bounded by sibling count.
+    pub(super) place: Option<isize>,
+    pub(super) place_dirty: bool,
     pub(super) cached: bool,
     scale: crate::scale::surface::Geometry,
     opaque: Option<crate::effects::Region>,
@@ -119,6 +117,7 @@ requests!(
                     offset: (0, 0),
                     next_offset: None,
                     place: None,
+                    place_dirty: false,
                     cached: false,
                     scale: Default::default(),
                     opaque: None,

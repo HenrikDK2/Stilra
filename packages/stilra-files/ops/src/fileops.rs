@@ -132,6 +132,7 @@ struct Item {
     source: PathBuf,
     destination: Option<PathBuf>,
     finishing_merge: bool,
+    removal: Option<Box<trash::Removal>>,
 }
 
 /// One resumable batch. The app owns it only while asking for a decision.
@@ -168,6 +169,7 @@ impl Job {
                     source,
                     destination,
                     finishing_merge: false,
+                    removal: None,
                 }
             })
             .collect::<VecDeque<_>>();
@@ -220,18 +222,12 @@ impl Job {
         let source = &item.source;
 
         if item.finishing_merge {
-            match fs::remove_dir(source) {
-                Ok(()) => self.changes.push(Change::Directory(source.clone(), false)),
-                Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {}
-                Err(error) => return Err(error),
-            }
-
+            self.changes.extend(Change::finish_merge(source)?);
             return Ok(None);
         }
 
         match self.kind {
-            Kind::Delete => trash::delete(source)?,
-            Kind::EmptyTrash => trash::empty_item(item)?,
+            Kind::Delete | Kind::EmptyTrash => trash::empty_item(item)?,
             Kind::Restore => trash::restore(source)?,
             Kind::Link => {
                 let destination = item.destination.as_deref().expect("link destination");
@@ -242,10 +238,7 @@ impl Job {
                 stilra_sys::rename::exclusive(&payload, destination)?;
                 self.changes.push(Change::Copy(copied));
             }
-            Kind::Folder => {
-                fs::create_dir(source)?;
-                self.changes.push(Change::Directory(source.clone(), true));
-            }
+            Kind::Folder => self.changes.push(Change::folder(source)?),
             Kind::File => {
                 self.changes.push(Change::File(Created::new(source)?));
             }
@@ -312,6 +305,7 @@ impl Job {
                 destination: Some(destination.join(name)),
                 source: path,
                 finishing_merge: false,
+                removal: None,
             });
         }
 
@@ -320,6 +314,7 @@ impl Job {
                 source: source.into(),
                 destination: None,
                 finishing_merge: true,
+                removal: None,
             });
         }
 

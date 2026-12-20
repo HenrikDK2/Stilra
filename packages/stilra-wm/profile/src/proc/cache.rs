@@ -2,6 +2,23 @@
 
 use std::path::{Path, PathBuf};
 
+/// Periodic recorder samples leave the gauge null. Standalone samples
+/// and both boundaries retain the full measurement.
+#[derive(Clone, Copy)]
+pub enum Sample {
+    Boundary,
+    Interval,
+}
+
+impl Sample {
+    pub fn bytes(self, read: impl FnOnce() -> Option<u64>) -> Option<u64> {
+        match self {
+            Self::Boundary => read(),
+            Self::Interval => None,
+        }
+    }
+}
+
 /// Entries visited at most per sample; a larger tree reads as unavailable, never as partial.
 const LIMIT: usize = 50_000;
 

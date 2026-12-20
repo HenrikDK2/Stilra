@@ -7,7 +7,8 @@ use std::ops::Range;
 impl Surface {
     pub(super) fn show_row_crop(&mut self, placement: Placement) -> bool {
         let (x, y, width, height) = placement.crop;
-        if x != 0
+        if placement.fractional()
+            || x != 0
             || y < 0
             || width <= 0
             || height <= 0

@@ -1,8 +1,19 @@
 //! Pipeline, descriptor-set, and viewport/scissor helpers within one active `Paint` pass.
 use super::super::ffi::{Extent2D, Handle, Offset2D, Rect2D, Viewport};
-use super::super::pipelines::VK_PIPELINE_BIND_POINT_GRAPHICS;
+use super::super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
 use super::{Area, Canvas, Error, Paint, Result};
 use std::ptr::{null, null_mut};
+
+fn clips(
+    damage: impl IntoIterator<Item = Area>,
+    reuse: bool,
+    mut draw: impl FnMut(Area, bool) -> Result<()>,
+) -> Result<()> {
+    for (index, clip) in damage.into_iter().enumerate() {
+        draw(clip, index == 0 || !reuse)?;
+    }
+    Ok(())
+}
 
 impl<'a> Paint<'a> {
     pub(in super::super) fn new(
@@ -24,6 +35,39 @@ impl<'a> Paint<'a> {
     /// coordinates. Fails unless `clip` lies inside the drawable extent and
     /// `area` is nonempty.
     pub(in super::super) fn set_area(&mut self, area: Area, clip: Area) -> Result<()> {
+        self.set_clip(area, clip, true)
+    }
+
+    /// # Safety
+    /// The caller bound a compatible dynamic viewport pipeline and live sets.
+    pub(in super::super) unsafe fn draw_clips(
+        &mut self,
+        area: Area,
+        damage: impl IntoIterator<Item = Area>,
+    ) -> Result<()> {
+        // opt-switch: owner=gpu since=2026-12-20
+        let reuse = stilra_sys::opt!("vk-clip-viewport");
+        clips(damage, reuse, |clip, viewport| {
+            self.set_clip(area, clip, viewport)?;
+            if !viewport {
+                stilra_sys::opt_active!("vk-clip-viewport");
+            }
+            // SAFETY: no pipeline changes inside this loop. The first clip
+            // establishes the viewport, and every clip sets a valid scissor.
+            unsafe {
+                (self.canvas.target.graphics.functions.draw)(
+                    self.canvas.slot.command,
+                    QUAD_VERTEX_COUNT,
+                    1,
+                    0,
+                    0,
+                )
+            };
+            Ok(())
+        })
+    }
+
+    fn set_clip(&mut self, area: Area, clip: Area, set_viewport: bool) -> Result<()> {
         let (origin_x, origin_y) = self.origin;
         let clip = Area {
             x: clip.x - origin_x,
@@ -69,7 +113,9 @@ impl<'a> Paint<'a> {
 
         // SAFETY: positive viewport and output-clipped scissor; both states are dynamic.
         unsafe {
-            (functions.viewport)(self.canvas.slot.command, 0, 1, &viewport);
+            if set_viewport {
+                (functions.viewport)(self.canvas.slot.command, 0, 1, &viewport);
+            }
             (functions.scissor)(self.canvas.slot.command, 0, 1, &scissor);
         }
 
@@ -129,5 +175,55 @@ impl<'a> Paint<'a> {
     pub(in super::super) fn invalidate_sets(&mut self) {
         self.bound_layout = null_mut();
         self.bound_set = null_mut();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CLIP: Area = Area {
+        x: 3,
+        y: 4,
+        width: 1,
+        height: 1,
+    };
+
+    #[test]
+    fn viewport_once_per_nonempty_batch() {
+        for n in [0, 1, 8, 32, 64] {
+            let mut commands = 0;
+            clips(std::iter::repeat_n(CLIP, n), true, |_, viewport| {
+                commands += 2 + usize::from(viewport);
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(commands, 2 * n + usize::from(n > 0));
+        }
+    }
+
+    #[test]
+    fn disabled_path_restores_per_clip_viewports() {
+        let mut count = 0;
+        clips([CLIP; 32], false, |_, viewport| {
+            count += usize::from(viewport);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(count, 32);
+    }
+
+    #[test]
+    fn bad_scissor_aborts_even_after_a_valid_first_draw() {
+        let mut seen = 0;
+        let result = clips([CLIP, Area { x: -1, ..CLIP }, CLIP], true, |clip, _| {
+            seen += 1;
+            if clip.x < 0 {
+                return Err(Error::other("invalid"));
+            }
+            Ok(())
+        });
+        assert!(result.is_err());
+        assert_eq!(seen, 2);
     }
 }

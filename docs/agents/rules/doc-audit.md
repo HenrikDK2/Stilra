@@ -12,6 +12,6 @@ Run with `runner` + `reviewer-docs` after workflow changes, when any page hits 3
 ## Five-point audit
 1. **Word caps:** flag any `.md` >=340 words (except `docs/reference/`).
 2. **Duplicates:** grep `docs/agents/roles/` and `providers/` for repeated rules; move shared rules to `rules/`.
-3. **Number parity:** confirm 200k compact, 400-line / 8,000-byte tool caps, and effort defaults match `.opencode/`.
+3. **Number parity:** compare [OpenCode limits](../providers/opencode.md), plugin behavior and configured effort defaults against `.opencode/`. Check other hosts separately.
 4. **Config parity:** confirm every role in [agent guide](../README.md) matches `.opencode/opencode.jsonc` and all three `providers/*.md` tables, and every `{file:...}` path resolves.
 5. **Reachability & rules only:** confirm 0 broken links, 100% reachability from `docs/README.md`, and no stakeholder labels, approval notes, dates, or attribution.

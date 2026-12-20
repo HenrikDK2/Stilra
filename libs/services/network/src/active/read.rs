@@ -158,7 +158,7 @@ fn wifi(objects: &Objects, active: &Properties, device: Option<&str>) -> Option<
         .and_then(|device| objects.get(device, WIFI))
         .and_then(|wifi| linked(wifi, "ActiveAccessPoint"));
     let point = current.or_else(|| linked(active, "SpecificObject"))?;
-    let point = access_point(objects, point)?;
+    let point = access_point(objects, point, device)?;
 
     Some(WifiAccess {
         ssid: Ssid::new(point.ssid().collect()),

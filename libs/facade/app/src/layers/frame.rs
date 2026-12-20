@@ -69,6 +69,11 @@ where
         Ok(true)
     }
 
+    /// Whether this frame can stretch a single-pixel buffer over the layer.
+    pub fn has_viewport(&self) -> bool {
+        self.has_viewport
+    }
+
     /// Present an opaque RGB fill using the layer's existing viewport. If
     /// unavailable, return false so the caller can paint its usual SHM frame.
     pub fn present_solid(

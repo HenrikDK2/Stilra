@@ -41,6 +41,7 @@ pub enum Event {
     Key(Kind, Key),
     BindModifiers(stilra_wlclient::KeyMods),
     Pointer(Kind, Pointer),
+    ColorPosition(f64, f64, bool),
     /// A button other than the left one went down (evdev code).
     Button(Kind, u32),
 }

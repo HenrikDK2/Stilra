@@ -8,7 +8,7 @@ use std::{io, os::fd::AsFd, path::PathBuf, sync::Arc};
 
 use files_ops::fileops::{
     Kind,
-    clipboard::{Request, Selection},
+    clipboard::{CutToken, Request, Selection},
 };
 
 use stilra_app::wl::{
@@ -45,6 +45,7 @@ enum Incoming {
     Paste {
         folder: PathBuf,
         gnome: bool,
+        token: Option<CutToken>,
         owner: Option<WlDataSource>,
     },
     Drop {
@@ -161,12 +162,25 @@ impl App {
         Ok(())
     }
 
-    pub(in crate::app) fn set_clipboard(&mut self, selection: Selection) {
+    pub(in crate::app) fn set_clipboard(&mut self, mut selection: Selection) {
         let cut = selection.cut;
+        if cut {
+            match self.clipboard.new_cut() {
+                Ok(token) => selection.token = Some(token),
+                Err(error) => {
+                    self.report(format!("Clipboard: {error}"));
+                    return;
+                }
+            }
+        }
         let source = self
             .wayland_clipboard
             .as_ref()
             .map(|clipboard| clipboard.source(&self.window.shell.queue, &selection.paths, cut));
+
+        if let Some((source, token)) = source.as_ref().zip(selection.token) {
+            source.offer(token.mime());
+        }
 
         if self.clipboard_request(Request::Set(selection)) {
             if let Some((clipboard, source)) = self.wayland_clipboard.as_mut().zip(source) {
@@ -215,6 +229,7 @@ impl App {
             folder,
             gnome,
             owner: clipboard.owner.clone(),
+            token: events::cut_token(offer),
         }) {
             Ok(fd) => {
                 let mime = if gnome { GNOME_FILES } else { URI_LIST };
@@ -250,9 +265,14 @@ impl App {
                     folder,
                     gnome,
                     owner,
+                    token,
                 } => {
                     clipboard.pasting = false;
-                    let selection = data.map(|data| decode_selection(&data, gnome));
+                    let selection = data.map(|data| {
+                        let mut value = decode_selection(&data, gnome);
+                        value.token = token;
+                        value
+                    });
 
                     if selection
                         .as_ref()
@@ -298,6 +318,7 @@ fn decode_selection(data: &[u8], gnome: bool) -> Selection {
 
     Selection {
         paths: decode_list(bytes),
+        token: None,
         cut,
     }
 }

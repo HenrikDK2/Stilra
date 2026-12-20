@@ -17,6 +17,20 @@ const BTN_BACK: u32 = 0x116;
 
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
+        if let PointerEvent::Scroll {
+            vertical,
+            notches,
+            stop,
+            ..
+        } = event
+            && self
+                .picker
+                .as_mut()
+                .is_some_and(|p| p.page_filter(notches.1, vertical, stop.1))
+        {
+            self.invalidate();
+            return;
+        }
         if self.network_pointer(event) {
             return;
         }

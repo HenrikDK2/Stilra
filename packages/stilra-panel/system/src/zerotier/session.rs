@@ -256,30 +256,27 @@ impl<C: Client> Session<C> {
 
     /// Run whatever is due at `now`.
     pub(super) fn due(&mut self, now: Moment, publish: &mut impl FnMut(Snapshot) -> bool) -> Step {
-        if self.settle.is_some_and(|at| now >= at) {
+        let members = matches!(self.watch, Watch::Members(_));
+        let settle = self.settle.is_some_and(|at| now >= at);
+        if settle {
             self.settle = None;
-            if self.watch != Watch::Closed {
-                let next = self.read();
-                if let Step::Quit = self.emit(next, publish) {
-                    return Step::Quit;
-                }
-            }
         }
-        if self.full.is_some_and(|at| now >= at) && matches!(self.watch, Watch::Members(_)) {
+        let full = members && self.full.is_some_and(|at| now >= at);
+        if full {
             self.full = Some(now + FULL);
-            let next = self.read();
-            if let Step::Quit = self.emit(next, publish) {
-                return Step::Quit;
-            }
         }
-        if self.tick.is_some_and(|at| now >= at) && matches!(self.watch, Watch::Members(_)) {
-            let next = self.live_snapshot();
-            // Leave the worker idle for a moment even when probes ran long.
-            let finished = Moment::now();
-            self.tick = Some((now + TICK).max(finished + MIN_GAP));
-            return self.emit(next, publish);
+        let next = if full || (settle && self.watch != Watch::Closed) {
+            self.read()
+        } else if members && self.tick.is_some_and(|at| now >= at) {
+            self.live_snapshot()
+        } else {
+            return Step::Continue;
+        };
+        // Each full read already includes live data. Leave a gap after slow probes.
+        if members {
+            self.tick = Some((now + TICK).max(Moment::now() + MIN_GAP));
         }
-        Step::Continue
+        self.emit(next, publish)
     }
 }
 

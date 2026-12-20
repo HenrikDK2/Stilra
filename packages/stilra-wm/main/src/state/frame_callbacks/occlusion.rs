@@ -42,12 +42,21 @@ impl State {
                     // Starting at this target avoids searching the same stack prefix
                     // again for every waiter. Only surfaces above it can cover it.
                     let above = ordered[start..].iter().copied();
-                    (surface, self.occluded(surface, above, &mut open, &mut next))
+                    (
+                        surface,
+                        self.occluded(surface, above, &mut open, &mut next, self.bounds()),
+                    )
                 } else {
                     let surface = targets.next()?;
                     (
                         surface,
-                        self.occluded(surface, scene.ordered(), &mut open, &mut next),
+                        self.occluded(
+                            surface,
+                            scene.ordered(),
+                            &mut open,
+                            &mut next,
+                            self.bounds(),
+                        ),
                     )
                 };
 
@@ -58,12 +67,32 @@ impl State {
         })
     }
 
+    pub(crate) fn occluded_on(&self, target: &Surface, area: Rect) -> bool {
+        if self.render.anim.moving() || self.render.anim.active() {
+            return false;
+        }
+        let scene = crate::effects::Scene {
+            surfaces: &self.surfaces,
+            model: &self.model,
+            bounds: self.bounds(),
+            background: self.desktop_pixel(),
+        };
+        self.occluded(
+            target,
+            scene.ordered(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            area,
+        )
+    }
+
     fn occluded<'a>(
         &self,
         target: &Surface,
         stack: impl Iterator<Item = &'a Surface>,
         open: &mut Vec<Rect>,
         next: &mut Vec<Rect>,
+        bounds: Rect,
     ) -> bool {
         if target.visual.is_some()
             || self.capture.watches_surface(target.id)
@@ -74,7 +103,7 @@ impl State {
         }
 
         let image = target.buffer_rect().clip(target.content());
-        let image = image.clip(self.bounds());
+        let image = image.clip(bounds);
 
         if image.w <= 0 || image.h <= 0 {
             return false;

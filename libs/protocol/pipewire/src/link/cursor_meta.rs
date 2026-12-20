@@ -31,16 +31,16 @@ pub struct CursorFrame<'a> {
 
 impl NodeLink {
     /// Writes `cursor` into graph buffer `buffer_id`; a buffer the consumer
-    /// negotiated no cursor meta for is skipped.
+    /// negotiated no cursor meta for cannot acknowledge a sprite.
     pub fn write_cursor(&mut self, buffer_id: u32, cursor: &CursorFrame<'_>) -> Result<()> {
         let layout = *self
             .node
             .buffer_layout(buffer_id)
             .ok_or(Error::State("buffer not negotiated"))?;
 
-        let Some(area) = layout.cursor else {
-            return Ok(());
-        };
+        let area = layout
+            .cursor
+            .ok_or(Error::State("cursor meta not negotiated"))?;
 
         let block = self
             .memory

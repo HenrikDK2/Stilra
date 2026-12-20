@@ -94,6 +94,10 @@ impl<T> Transfers<T> {
         self
     }
 
+    pub(crate) fn pending(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
     pub fn readiness(&self) -> Arc<Poll> {
         self.poll.clone()
     }

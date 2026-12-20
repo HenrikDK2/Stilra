@@ -88,3 +88,69 @@ fn picker_completion_keeps_the_first_accepted_result() {
         assert_eq!(picker.result, [std::path::PathBuf::from("chosen-file")]);
     }
 }
+
+#[test]
+fn wheel_captures_only_open_filter_and_does_not_commit_it() {
+    let mut picker = Picker::new(PickerRequest::files(".", vec![]));
+    let area = Rect::new(0, 240, 100, 24);
+    let dropdown = super::Dropdown::new(area, 65)
+        .in_menu(Rect::new(0, 0, 360, 320))
+        .paged();
+    picker.dropdown = Some((area, dropdown));
+    assert!(!picker.page_filter(1., 0., false));
+    picker.menu = Some(0);
+    assert!(picker.page_filter(0.5, 0., false));
+    assert_eq!(picker.menu, Some(0));
+    assert!(picker.page_filter(0.5, 0., false));
+    assert_eq!(picker.menu, Some(4));
+    let (x, y) = dropdown.page_buttons(4).next().unwrap().1.center();
+    assert!(matches!(
+        picker.pointer_target(area, x, y, || true),
+        PointerTarget::Captured(Some(super::Target::Page(-1)))
+    ));
+    assert_eq!(picker.filter, 0);
+}
+
+#[test]
+fn stale_navigation_or_selection_cannot_publish_an_old_check() {
+    let mut picker = Picker::new(PickerRequest::files(".", vec![]));
+    let mut closed = false;
+    for (generation, selection) in [(5, "a"), (4, "b")] {
+        picker.checking = Some(super::Check {
+            generation: 4,
+            filter: 0,
+            selection: vec!["a".into()],
+        });
+        picker
+            .checked(
+                &mut closed,
+                generation,
+                &[selection.into()],
+                Ok(vec!["a".into()]),
+            )
+            .unwrap();
+        assert!(!closed);
+    }
+    picker.checking = Some(super::Check {
+        generation: 4,
+        filter: 0,
+        selection: vec!["a".into()],
+    });
+    let failure = std::io::Error::from(std::io::ErrorKind::NotFound);
+    assert!(
+        picker
+            .checked(&mut closed, 4, &["a".into()], Err(failure))
+            .is_err()
+    );
+    assert!(!closed && picker.result.is_empty());
+    picker.checking = Some(super::Check {
+        generation: 4,
+        filter: 0,
+        selection: vec!["b".into()],
+    });
+    picker
+        .checked(&mut closed, 4, &["b".into()], Ok(vec!["b".into()]))
+        .unwrap();
+    assert!(closed);
+    assert_eq!(picker.result, [std::path::PathBuf::from("b")]);
+}

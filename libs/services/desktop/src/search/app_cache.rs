@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use super::cache::{Reader, State, cache_file, put_bytes, put_path, put_u32, store};
 use crate::{Applications, DesktopEntry, Locale};
 
-const MAGIC: &[u8; 4] = b"SAP1";
+const MAGIC: &[u8; 4] = b"SAP2";
 const FILE: &str = "applications";
 
 /// The visible, sorted application commands and the blob that reproduces them.
@@ -22,17 +22,19 @@ impl Catalog {
     /// Scan `dirs` and parse every entry, stamping inputs before reading them so a change
     /// during the scan shows up as a mismatch next time.
     pub(super) fn build(dirs: &[PathBuf]) -> Self {
-        let dir_states: Vec<_> = dirs
+        let mut dir_states: Vec<_> = dirs
             .iter()
             .map(|dir| (dir.clone(), State::of(dir, false)))
             .collect();
-        let applications = Applications::scan(dirs);
+        let applications = Applications::scan_with(dirs, |dir| {
+            dir_states.push((dir.to_owned(), State::of(dir, false)))
+        });
         let file_states: Vec<_> = applications
             .desktop_paths()
             .map(|path| (path.to_path_buf(), State::of(path, true)))
             .collect();
         let entries: Vec<_> = applications.visible_commands().cloned().collect();
-        let blob = encode(&dir_states, &file_states, &entries);
+        let blob = encode(dirs.len(), &dir_states, &file_states, &entries);
 
         Self { entries, blob }
     }
@@ -65,29 +67,27 @@ pub(super) fn load(dirs: &[PathBuf]) -> Option<Vec<DesktopEntry>> {
 /// Cheap check on the cache `served` came from: stat the inputs, and when any moved, build
 /// and save a fresh catalog. `Some` only when it differs from what was served.
 pub(super) fn revalidate(dirs: &[PathBuf], served: &[DesktopEntry]) -> Option<Vec<DesktopEntry>> {
-    let current = std::fs::read(cache_file(FILE)?)
-        .ok()
-        .and_then(|blob| decode(&blob, dirs))
-        .is_some_and(|parsed| parsed.holds());
-
-    if current {
-        return None;
-    }
-
-    let fresh = Catalog::build(dirs);
-    fresh.save();
-    let differs = !same(&fresh.entries, served);
-
-    differs.then_some(fresh.entries)
+    let blob = cache_file(FILE).and_then(|file| std::fs::read(file).ok());
+    reconcile(blob.as_deref(), dirs, served)
 }
 
-fn same(left: &[DesktopEntry], right: &[DesktopEntry]) -> bool {
-    let mut one = Vec::new();
-    let mut two = Vec::new();
-    left.iter().for_each(|entry| put_entry(&mut one, entry));
-    right.iter().for_each(|entry| put_entry(&mut two, entry));
-
-    one == two
+fn reconcile(
+    blob: Option<&[u8]>,
+    dirs: &[PathBuf],
+    served: &[DesktopEntry],
+) -> Option<Vec<DesktopEntry>> {
+    let entries = match blob
+        .and_then(|bytes| decode(bytes, dirs))
+        .filter(Parsed::holds)
+    {
+        Some(parsed) => parsed.entries,
+        None => {
+            let fresh = Catalog::build(dirs);
+            fresh.save();
+            fresh.entries
+        }
+    };
+    (entries != served).then_some(entries)
 }
 
 struct Parsed {
@@ -107,6 +107,7 @@ impl Parsed {
 }
 
 fn encode(
+    roots: usize,
     dirs: &[(PathBuf, State)],
     files: &[(PathBuf, State)],
     entries: &[DesktopEntry],
@@ -114,6 +115,7 @@ fn encode(
     let mut out = MAGIC.to_vec();
     put_bytes(&mut out, locale_key().as_bytes());
 
+    put_u32(&mut out, roots);
     for list in [dirs, files] {
         put_u32(&mut out, list.len());
         for (path, state) in list {
@@ -131,7 +133,7 @@ fn encode(
 fn decode(blob: &[u8], expected_dirs: &[PathBuf]) -> Option<Parsed> {
     let mut reader = Reader::new(blob.strip_prefix(MAGIC)?);
 
-    if reader.text()? != locale_key() {
+    if reader.text()? != locale_key() || reader.count()? != expected_dirs.len() {
         return None;
     }
 
@@ -143,7 +145,12 @@ fn decode(blob: &[u8], expected_dirs: &[PathBuf]) -> Option<Parsed> {
     }
     let [dirs, files] = lists;
 
-    if !dirs.iter().map(|(path, _)| path).eq(expected_dirs) {
+    if !dirs
+        .iter()
+        .take(expected_dirs.len())
+        .map(|(path, _)| path)
+        .eq(expected_dirs)
+    {
         return None;
     }
 
@@ -160,7 +167,11 @@ fn decode(blob: &[u8], expected_dirs: &[PathBuf]) -> Option<Parsed> {
 }
 
 fn locale_key() -> String {
-    format!("{:?}", Locale::from_env())
+    format!(
+        "{:?}/{:?}",
+        Locale::from_env(),
+        std::env::var_os("XDG_CURRENT_DESKTOP")
+    )
 }
 
 fn put_optional(out: &mut Vec<u8>, value: Option<&str>) {
@@ -262,10 +273,10 @@ mod tests {
     fn entries_round_trip() {
         let entries = vec![entry("a"), entry("b")];
         let dirs = vec![(PathBuf::from("/x"), State::Absent)];
-        let blob = encode(&dirs, &[], &entries);
+        let blob = encode(dirs.len(), &dirs, &[], &entries);
         let parsed = decode(&blob, &[PathBuf::from("/x")]).unwrap();
 
-        assert!(same(&parsed.entries, &entries));
+        assert_eq!(parsed.entries, entries);
         assert_eq!(parsed.entries[1].pin_source_id.as_deref(), Some("orig"));
         assert!(decode(&blob, &[PathBuf::from("/y")]).is_none());
         assert!(decode(&blob[..blob.len() - 1], &[PathBuf::from("/x")]).is_none());
@@ -292,11 +303,38 @@ mod tests {
         let catalog = Catalog::build(&dirs);
         let parsed = decode(&catalog.blob, &dirs).unwrap();
         assert!(parsed.holds());
-        assert!(same(&parsed.entries, &Catalog::build(&dirs).entries));
+        assert_eq!(parsed.entries, Catalog::build(&dirs).entries);
         assert_eq!(parsed.entries[0].name, "Editor");
 
         fs::write(&file, text.replace("Editor", "Writer")).unwrap();
         assert!(!parsed.holds());
         assert_eq!(Catalog::build(&dirs).entries[0].name, "Writer");
     }
+}
+
+#[test]
+fn a_valid_replacement_snapshot_supersedes_an_older_served_list() {
+    let sandbox = stilra_test::Sandbox::new("nested-cache");
+    let root = sandbox.create_dir("apps");
+    let vendor = sandbox.create_dir("apps/vendor");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let file = vendor.join("editor.desktop");
+    std::fs::write(&file, "[Desktop Entry]\nName=Fresh\nExec=editor").unwrap();
+    for path in [&file, &vendor, &root] {
+        std::fs::File::open(path)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+    }
+    let dirs = [root];
+    let catalog = Catalog::build(&dirs);
+    let parsed = decode(&catalog.blob, &dirs).unwrap();
+    assert!(parsed.holds());
+    assert_eq!(
+        reconcile(Some(&catalog.blob), &dirs, &[]).unwrap()[0].name,
+        "Fresh"
+    );
+    assert!(reconcile(Some(&catalog.blob), &dirs, &parsed.entries).is_none());
+    std::fs::write(vendor.join("new.desktop"), "").unwrap();
+    assert!(!parsed.holds());
 }

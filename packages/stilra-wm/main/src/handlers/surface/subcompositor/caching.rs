@@ -17,6 +17,7 @@ impl Subsurface {
             offset: (0, 0),
             next_offset: None,
             place: None,
+            place_dirty: false,
             cached: true,
             scale: Default::default(),
             opaque: None,

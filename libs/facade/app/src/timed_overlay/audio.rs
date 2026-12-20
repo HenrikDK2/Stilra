@@ -5,7 +5,7 @@ use crate::{
     pulse::{self, AudioEvent, LazyClient},
 };
 
-use std::{cell::RefCell, io, ops::ControlFlow, time::Duration};
+use std::{cell::RefCell, io, time::Duration};
 use stilra_sys::time::monotonic_ns;
 
 mod work;
@@ -95,7 +95,7 @@ impl TimedOverlay<'_> {
             state.expire_audio(now);
 
             if state.work.source_expired(now) {
-                return Ok(ControlFlow::Break(()));
+                state.advance_source();
             }
 
             let pending = state.work.pending();
@@ -125,13 +125,21 @@ impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<
             return;
         }
 
+        let retire = self.work.expire_source(monotonic_ns());
+        if !retire && !self.work.has_source() {
+            return;
+        }
         let result = self.audio.as_ref().map_or_else(
             || Err(io::ErrorKind::NotConnected.into()),
             |audio| {
                 audio.command(|audio| {
                     let client = audio.connect()?;
 
-                    if let Some(result) = client.take_source_mute_result()
+                    if retire {
+                        client.cancel_source_mute();
+                    }
+                    if self.work.source_active
+                        && let Some(result) = client.take_source_mute_result()
                         && let Some((revision, reading)) = self.work.source_result(result)?
                     {
                         self.popup.complete(revision, reading);
