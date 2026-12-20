@@ -8,6 +8,7 @@ const TAG_BITS: u16 = 258;
 const TAG_COMPRESSION: u16 = 259;
 const TAG_PHOTOMETRIC: u16 = 262;
 const TAG_STRIP_OFFSETS: u16 = 273;
+const TAG_ORIENTATION: u16 = 274;
 const TAG_SAMPLES: u16 = 277;
 const TAG_ROWS_PER_STRIP: u16 = 278;
 const TAG_STRIP_COUNTS: u16 = 279;
@@ -49,6 +50,7 @@ pub struct Layout {
 }
 
 pub struct Plan {
+    pub orientation: u8,
     pub width: usize,
     pub height: usize,
     pub color: Color,
@@ -164,6 +166,13 @@ impl Directory<'_> {
             .map(|value| value as usize))
     }
 
+    fn orientation(&self) -> Result<u8, Error> {
+        match self.single(TAG_ORIENTATION)?.unwrap_or(1) {
+            value @ 1..=8 => Ok(value as u8),
+            _ => Err("invalid tiff orientation"),
+        }
+    }
+
     fn required(&self, tag: u16) -> Result<usize, Error> {
         self.single(tag)?.ok_or("missing tiff field")
     }
@@ -202,10 +211,13 @@ fn directory(bytes: &[u8]) -> Result<Directory<'_>, Error> {
 pub fn size(bytes: &[u8]) -> Result<(usize, usize), Error> {
     let directory = directory(bytes)?;
 
-    Ok((
-        directory.required(TAG_WIDTH)?,
-        directory.required(TAG_HEIGHT)?,
-    ))
+    let width = directory.required(TAG_WIDTH)?;
+    let height = directory.required(TAG_HEIGHT)?;
+    Ok(if directory.orientation()? >= 5 {
+        (height, width)
+    } else {
+        (width, height)
+    })
 }
 
 pub fn plan(bytes: &[u8]) -> Result<Plan, Error> {
@@ -289,6 +301,7 @@ pub fn plan(bytes: &[u8]) -> Result<Plan, Error> {
     }
 
     Ok(Plan {
+        orientation: directory.orientation()?,
         width,
         height,
         color,

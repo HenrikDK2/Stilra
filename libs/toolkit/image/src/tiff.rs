@@ -77,7 +77,7 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
         place(&plan, data, (left, top), &mut image)?;
     }
 
-    Ok(image)
+    Ok(crate::orientation::orient(image, plan.orientation))
 }
 
 fn unit_metrics(plan: &Plan, top: usize) -> Result<(usize, usize), Error> {
