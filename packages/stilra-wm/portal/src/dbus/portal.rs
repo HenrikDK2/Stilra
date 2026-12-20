@@ -87,21 +87,7 @@ pub fn serve() -> io::Result<()> {
     let mut streams = streams::from_environment(wm.is_some());
     streams.set_max_fps(max_fps);
 
-    let path = std::env::var_os("STILRA_CONFIG_FILE")
-        .map(std::path::PathBuf::from)
-        .or_else(stilra_config::default_path);
-    let config = path
-        .as_ref()
-        .and_then(|path| match stilra_config::WatchedConfig::open(path) {
-            Ok(watch) => Some(watch),
-            Err(error) => {
-                stilra_log::warn!("app", "wm-portal: cannot watch config: {error}");
-                None
-            }
-        });
-    let look = path
-        .as_deref()
-        .map_or_else(stilra_config::Look::default, stilra_config::Look::load_from);
+    let (config, look) = settings::load();
     let mut picker = picker::from_environment();
     picker.set_look(&look);
 

@@ -297,21 +297,5 @@ impl Dropdown {
     }
 }
 
-#[test]
-fn paging_reaches_the_last_filter_without_covering_options() {
-    let dropdown = Dropdown::new(Rect::new(20, 400, 150, 30), 65)
-        .in_menu(Rect::new(0, 0, 500, 500))
-        .paged();
-    let mut focus = 0;
-    for i in 0..=16 {
-        let options: Vec<_> = dropdown.options(focus).collect();
-        assert_eq!(options[0].0, i * 4);
-        for (_, area) in dropdown.page_buttons(focus) {
-            assert!(options.iter().all(|(_, row)| !area.intersects(*row)));
-        }
-        focus = dropdown.page(focus, 1);
-    }
-    assert_eq!(focus, 64);
-    assert_eq!(dropdown.page(focus, -1), 60);
-    assert_eq!(dropdown.page(0, -1), 0);
-}
+#[cfg(test)]
+mod tests;

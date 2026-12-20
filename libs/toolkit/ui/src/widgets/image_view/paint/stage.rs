@@ -182,13 +182,13 @@ mod tests {
         assert_eq!((region.x, region.width), (450.0, 100.0));
         assert_eq!((region.y, region.height), (75.0, 50.0));
     }
-}
 
-#[test]
-fn fitted_panoramas_keep_one_pixel_on_the_short_axis() {
-    let stage = Rect::new(0, 0, 1024, 1024);
-    for (size, expected) in [((4096, 1), (1024, 1)), ((1, 4096), (1, 1024))] {
-        let (area, _) = project(stage, size, 0.25, (0., 0.));
-        assert_eq!((area.width, area.height), expected);
+    #[test]
+    fn fitted_panoramas_keep_one_pixel_on_the_short_axis() {
+        let stage = Rect::new(0, 0, 1024, 1024);
+        for (size, expected) in [((4096, 1), (1024, 1)), ((1, 4096), (1, 1024))] {
+            let (area, _) = project(stage, size, 0.25, (0., 0.));
+            assert_eq!((area.width, area.height), expected);
+        }
     }
 }

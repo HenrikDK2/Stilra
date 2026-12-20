@@ -10,6 +10,25 @@ const DESKTOP_INTERFACE: &str = "org.gnome.desktop.interface";
 const PREFER_DARK: u32 = 1;
 const PREFER_LIGHT: u32 = 2;
 
+pub(super) fn load() -> (Option<stilra_config::WatchedConfig>, Look) {
+    let path = std::env::var_os("STILRA_CONFIG_FILE")
+        .map(std::path::PathBuf::from)
+        .or_else(stilra_config::default_path);
+    let config = path
+        .as_ref()
+        .and_then(|path| match stilra_config::WatchedConfig::open(path) {
+            Ok(watch) => Some(watch),
+            Err(error) => {
+                stilra_log::warn!("app", "wm-portal: cannot watch config: {error}");
+                None
+            }
+        });
+    let look = path
+        .as_deref()
+        .map_or_else(stilra_config::Look::default, stilra_config::Look::load_from);
+    (config, look)
+}
+
 pub(super) fn read_look(path: &Path) -> io::Result<Look> {
     parse_look(&stilra_config::read_to_string(path)?)
 }
