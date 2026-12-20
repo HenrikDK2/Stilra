@@ -11,9 +11,10 @@
 
 Write `tests/journey_*.rs`, grouped in `tests/journeys/main.rs` (or `tests/<group>/main.rs`): one `mod` per file, one link per group, cases `file::case`. Assert with bound waits; await a click's focus and a window's map first.
 
-- Extend journeys; a new one needs a different app, boot mode, fixture or clearer failure. Merge same-app, same-setup ones, keeping all assertions, risks, docs, paths.
+- Merge matching journeys, preserving assertions, risks, docs and paths. Separate for different apps, boot modes, fixtures or clearer failures.
 - Booted journeys and `just session` screenshots use the default [config](../../tools/fixtures/standard-config) and wallpaper; cases add only functional settings.
-- Use [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs); never copy them.
+- Reuse [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs).
+- For a child’s virtual clock, call `stilra_journey::clock_page` before spawning.
 - Sandbox only: `tools/scripts/dev/sandbox env cargo nextest run --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. [nextest.toml](../../.config/nextest.toml) kills hangs; `cargo test` collides on `XDG_RUNTIME_DIR`.
 - Sandbox clears the environment: pass `env` arguments or read `/etc/stilra/headless-fixtures`.
 - Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'`, `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`. Mesa cache `<target>/journey-cache/mesa` (`STILRA_JOURNEY_COLD_CACHE=1` disables). `STILRA_JOURNEY_TIMEOUT_SCALE` scales limits.

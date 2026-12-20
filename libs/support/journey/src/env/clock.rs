@@ -10,7 +10,7 @@ const MAGIC: u32 = u32::from_be_bytes(*b"VCLK");
 const PAGE_SIZE: usize = 8192;
 
 /// Creates the page under `root` and names it (and the Vulkan setting) to `command`.
-pub(super) fn page(root: &Path, command: &mut Command) -> io::Result<()> {
+pub fn page(root: &Path, command: &mut Command) -> io::Result<()> {
     let path = root.join("vclock");
     let file = File::options()
         .read(true)

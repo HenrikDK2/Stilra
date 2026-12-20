@@ -8,7 +8,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | --- | --- |
 | `just prepush` | Pre-push (`stilra-dev prepush`) |
 | `bin/run CMD` | Logged bounded command ([devtools](devtools.md)) |
-| `just health` | One process; failures first |
+| `just health` | Failures first |
 | `just lint-touched` | Clippy on changed crates |
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | File or pattern |
 | `just wait [--max-minutes N] [--until-file PATH]` | Wait ≤20 min for changes |
@@ -22,6 +22,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
 | `just tool check-shaders [--write]` | SPIR-V matches GLSL |
 | `just tool check-dead-pub` | Unused `pub` fn/type |
+| `just tool check-vclock` | Real-time reads, stale exceptions |
 | `just tool check-build-shape` | Build, test, Clippy share `dev`, rustflags, linker, features |
 | `just lint` | Format changed Rust; source checks/scoped Clippy |
 | `just gate --changed` | Lint, affected tests, journeys (CI) |

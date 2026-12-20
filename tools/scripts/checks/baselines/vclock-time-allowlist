@@ -43,7 +43,6 @@ packages/stilra-panel/main/src/rail/icon_idle.rs
 packages/stilra-panel/main/src/render/screen/paint.rs
 packages/stilra-panel/main/src/render/screen/rail.rs
 packages/stilra-panel/main/src/render/screen/reflow.rs
-packages/stilra-panel/main/src/session/desktop/launch.rs
 packages/stilra-polkit/main/src/keyring/lifetime.rs
 packages/stilra-wm/bench/src/pointer.rs
 packages/stilra-wm/portal-picker/src/host_field.rs
