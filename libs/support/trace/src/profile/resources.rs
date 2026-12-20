@@ -71,6 +71,9 @@ pub(super) struct Row {
     involuntary: u64,
     rss: u64,
     pss: u64,
+    /// Tick of the last successful rollup, or zero when unavailable.
+    pss_mono_ns: u64,
+    split_valid: bool,
     pss_anon: u64,
     pss_file: u64,
     pss_shmem: u64,
@@ -286,6 +289,8 @@ mod tests {
             involuntary: 0,
             rss: 0,
             pss: 0,
+            pss_mono_ns: 0,
+            split_valid: false,
             pss_anon: 0,
             pss_file: 0,
             pss_shmem: 0,

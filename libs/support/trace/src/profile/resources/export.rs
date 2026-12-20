@@ -11,8 +11,22 @@ fn source(source: Source) -> &'static str {
     }
 }
 
+struct Nullable(bool, u64);
+
+impl std::fmt::Display for Nullable {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.0 {
+            write!(out, "{}", self.1)
+        } else {
+            out.write_str("null")
+        }
+    }
+}
+
 fn process(out: &mut impl Write, row: &Row) -> io::Result<()> {
     let stat = &row.stat;
+    let measured = row.pss_mono_ns != 0;
+    let split = measured && row.split_valid;
     out.write_all(br#"{"name":"#)?;
     json_string(out, &String::from_utf8_lossy(stat.name.as_bytes()))?;
     write!(
@@ -42,16 +56,21 @@ fn process(out: &mut impl Write, row: &Row) -> io::Result<()> {
             r#""Pss_File":{},"Pss_Shmem":{},"Swap":null,"SwapPss":null}},"#,
             r#""memory_mappings":null,"fds":null,"#,
         ),
-        row.pss, row.rss, row.pss_anon, row.pss_file, row.pss_shmem
+        Nullable(measured, row.pss),
+        row.rss,
+        Nullable(split, row.pss_anon),
+        Nullable(split, row.pss_file),
+        Nullable(split, row.pss_shmem)
     )?;
     drm::write(out, &row.drm)?;
 
     write!(
         out,
-        r#","source":"{}","heavy":{},"tick_cpu_ns":{}}}"#,
+        r#","source":"{}","heavy":{},"tick_cpu_ns":{},"pss_mono_ns":{}}}"#,
         source(row.source),
         row.heavy,
-        row.tick_cpu_ns
+        row.tick_cpu_ns,
+        Nullable(measured, row.pss_mono_ns)
     )
 }
 
@@ -90,4 +109,43 @@ pub fn export(out: &mut impl Write, cutoff_ns: u64) -> io::Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profile::resources::Stat;
+
+    #[test]
+    fn distinguishes_measured_zero_from_missing() {
+        let mut row = Row {
+            mono_ns: 150,
+            pid: 1,
+            source: Source::Component,
+            heavy: true,
+            tick_cpu_ns: 0,
+            stat: Stat::default(),
+            voluntary: 0,
+            involuntary: 0,
+            rss: 1,
+            pss: 0,
+            pss_mono_ns: 100,
+            split_valid: true,
+            pss_anon: 0,
+            pss_file: 0,
+            pss_shmem: 0,
+            drm: drm::Sample::default(),
+        };
+        let json = |row: &Row| {
+            let mut out = Vec::new();
+            process(&mut out, row).unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        assert!(json(&row).contains(r#""pss_kib":0,"#));
+        assert!(json(&row).contains(r#""pss_mono_ns":100}"#));
+        row.pss_mono_ns = 0;
+        assert!(json(&row).contains(r#""pss_kib":null,"#));
+        assert!(json(&row).contains(r#""pss_mono_ns":null}"#));
+        assert!(json(&row).contains(r#""Pss_Anon":null"#));
+    }
 }

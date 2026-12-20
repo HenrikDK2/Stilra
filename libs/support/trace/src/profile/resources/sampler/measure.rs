@@ -4,7 +4,13 @@ use std::fs;
 
 pub(super) fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) -> Row {
     // A client entering the top four between heavy ticks has no cached baseline.
-    let heavy = heavy || track.last.is_none();
+    let promoted = track
+        .last
+        .as_ref()
+        .is_some_and(|row| matches!(row.source, Source::Client))
+        && !matches!(track.source, Source::Client);
+    let baseline = track.last.is_none() || promoted;
+    let heavy = heavy || baseline;
     let mut row = track.last.unwrap_or(Row {
         mono_ns: now,
         pid: track.pid,
@@ -16,6 +22,8 @@ pub(super) fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) ->
         involuntary: 0,
         rss: 0,
         pss: 0,
+        pss_mono_ns: 0,
+        split_valid: false,
         pss_anon: 0,
         pss_file: 0,
         pss_shmem: 0,
@@ -23,6 +31,9 @@ pub(super) fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) ->
     });
     row.mono_ns = now;
     row.source = track.source;
+    if matches!(row.source, Source::Client) {
+        row.pss_mono_ns = 0;
+    }
     row.stat = track.stat;
     row.heavy = heavy;
 
@@ -65,7 +76,7 @@ pub(super) fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) ->
     }
 
     if heavy {
-        heavy_fields(track, &mut row, heavy_n);
+        heavy_fields(track, &mut row, baseline || heavy_n % ROLLUP_EVERY == 1);
     }
 
     track.last = Some(row);
@@ -73,14 +84,13 @@ pub(super) fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) ->
     row
 }
 
-fn heavy_fields(track: &mut Track, row: &mut Row, heavy_n: u64) {
+fn heavy_fields(track: &mut Track, row: &mut Row, rollup_due: bool) {
     let mut buffer = [0; 2048];
     let mut storage = [0; 96];
 
     // smaps_rollup walks every VMA: ~2.2 ms for the vulkan wm (25 threads, driver mappings) vs
     // 0.05-0.4 ms elsewhere, and 80% of a heavy tick. Take it every `ROLLUP_EVERY` heavy ticks and
     // keep the last PSS split in between; RSS stays fresh from `statm`.
-    let rollup_due = heavy_n % ROLLUP_EVERY == 1 || row.pss == 0;
 
     if matches!(track.source, Source::Client) || !rollup_due {
         // Clients: RSS from `statm` (cheap); the PSS breakdown stays with our own processes.
@@ -99,6 +109,8 @@ fn heavy_fields(track: &mut Track, row: &mut Row, heavy_n: u64) {
         ));
         row.rss = rollup.rss;
         row.pss = rollup.pss;
+        row.pss_mono_ns = if rollup.pss_valid { row.mono_ns } else { 0 };
+        row.split_valid = rollup.split_valid;
         row.pss_anon = rollup.anon;
         row.pss_file = rollup.file;
         row.pss_shmem = rollup.shmem;
