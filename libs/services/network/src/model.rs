@@ -109,7 +109,7 @@ impl<'a> Snapshot<'a> {
     }
 
     pub fn access_points(&self) -> impl Iterator<Item = AccessPoint<'a>> + '_ {
-        self.objects.all(WIFI).flat_map(|(owner, device)| {
+        self.objects.all(WIFI).flat_map(move |(owner, device)| {
             device
                 .paths("AccessPoints")
                 .filter_map(move |path| access_point(self.objects, path, Some(owner)))
