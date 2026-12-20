@@ -11,6 +11,7 @@ use wm_core::config::{InputRule, input_output, key_repeat, resolve_input};
 /// Touchpad axis ranges, from the device or a flow.
 #[derive(Clone, Copy)]
 pub struct PadGeometry {
+    pub minimum_x: i32,
     pub width: i32,
     pub vertical: Option<Range>,
     pub units_per_mm_x: i32,
@@ -66,6 +67,7 @@ impl Device {
                         pad.units_per_mm_x,
                         pad.units_per_mm_y,
                     )
+                    .with_horizontal_minimum(pad.minimum_x)
                     .with_vertical_range(pad.vertical),
                 )),
                 Settings::default(),

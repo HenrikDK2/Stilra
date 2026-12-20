@@ -3,6 +3,8 @@
 mod modes;
 mod slots;
 mod tap;
+#[cfg(test)]
+mod tests;
 
 use crate::{Accel, Event, Raw, Settings, codes::*};
 use modes::Mode;
@@ -43,6 +45,7 @@ pub struct Touchpad {
     slots: Slots,
     tap: Tap,
     drag: tap::Drag,
+    minimum_x: i32,
     vertical: Option<crate::touchscreen::Range>,
     dropped: bool,
     mode: Mode,
@@ -55,7 +58,7 @@ pub struct Touchpad {
 }
 
 impl Touchpad {
-    /// `width` is the X axis maximum; resolutions are units per millimetre.
+    /// `width` is the X axis span; resolutions are units per millimetre.
     pub fn new(settings: Settings, width: i32, units_per_mm_x: i32, units_per_mm_y: i32) -> Self {
         Self {
             settings,
@@ -68,6 +71,7 @@ impl Touchpad {
             slots: Slots::default(),
             tap: Tap::default(),
             drag: tap::Drag::default(),
+            minimum_x: 0,
             vertical: None,
             dropped: false,
             mode: Mode::Idle,
@@ -76,6 +80,12 @@ impl Touchpad {
             typing_until_us: 0,
             click: None,
         }
+    }
+
+    /// Set the raw X origin before palm, edge and button-area classification.
+    pub fn with_horizontal_minimum(mut self, minimum: i32) -> Self {
+        self.minimum_x = minimum;
+        self
     }
 
     /// Adds the measured vertical range for bottom-edge detection.
@@ -110,6 +120,9 @@ impl Touchpad {
             }
             (EV_SYN, SYN_REPORT) if self.dropped => self.dropped = false,
             _ if self.dropped => {}
+            (EV_ABS, ABS_MT_POSITION_X) => self
+                .slots
+                .absolute(raw.code, raw.value.saturating_sub(self.minimum_x)),
             (EV_ABS, code) => self.slots.absolute(code, raw.value),
             (EV_KEY, BTN_LEFT) => self.click(raw.value, out),
             (EV_KEY, code @ (BTN_RIGHT | BTN_MIDDLE)) if raw.value != 2 => out(Event::Button {
@@ -227,6 +240,9 @@ impl Touchpad {
 
         if count > previous {
             self.tap.fingers(previous == 0, count, time_us);
+            if self.click.is_some() {
+                self.tap.spend();
+            }
         }
 
         if count == 1 && previous == 0 {

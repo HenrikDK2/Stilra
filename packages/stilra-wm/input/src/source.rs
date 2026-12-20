@@ -33,6 +33,7 @@ const SYN_CONFIG: u16 = 1;
 
 /// Touchpad of fake devices: 100 mm by 60 mm at 10 units per millimetre.
 const FAKE_PAD: PadGeometry = PadGeometry {
+    minimum_x: 0,
     width: 1000,
     vertical: Some(Range {
         minimum: 0,

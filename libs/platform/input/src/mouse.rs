@@ -120,8 +120,9 @@ impl Mouse {
     }
 
     fn button(&mut self, code: u16, down: bool, out: &mut impl FnMut(Event)) {
-        let scroll_button =
-            code == BTN_MIDDLE && self.settings.scroll.method == ScrollMethod::OnButtonDown;
+        let scroll_button = code == BTN_MIDDLE
+            && (self.scroll_button_down
+                || self.settings.scroll.method == ScrollMethod::OnButtonDown);
 
         if scroll_button {
             self.scroll_button_down = down;
