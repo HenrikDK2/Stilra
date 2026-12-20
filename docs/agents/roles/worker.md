@@ -13,7 +13,7 @@ You are a worker. Finish the brief within its scope.
 - Commit locally with a clear message. Push to `dev` (`git push origin HEAD:dev`, fast-forward only) only when authorized by the brief; never force-push or push to `staging`/`main`.
 
 ## Output
-First line: `DONE <commit>`, `PUSHED <commit>`, or `BLOCKED <reason>`. Then compact evidence lines (omit unused):
+First line: `DONE <commit>`, `PUSHED <commit>`, or `BLOCKED <reason>`. Map [report IDs](../rules/reports.md) when assigned. Include applicable evidence.
 - `mutate:` result per new test
 - `alloc:` measured allocations
 - `timing:` parallel runs >=1 s (or `all <1 s`)

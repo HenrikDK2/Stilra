@@ -7,4 +7,4 @@ You are a researcher. Try to disprove the given claim.
 - End with: one recommendation, strongest counter-argument, and the local test that settles it.
 
 ## Output
-At most 400 words unless the brief says otherwise.
+Follow [external report conventions](../rules/reports.md) when assigned. Stay within 400 words unless the brief says otherwise.
