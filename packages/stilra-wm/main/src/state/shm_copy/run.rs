@@ -45,6 +45,7 @@ pub(super) fn run(mut job: Job) -> Done {
             stride: job.stride,
             rect,
             previous: table,
+            previous_arc: Some(table),
             epoch: request.epoch,
             allow_abort: request.allow_abort,
         });

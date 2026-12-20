@@ -96,6 +96,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
         stride,
         rect,
         previous: &[],
+        previous_arc: None,
         epoch: 0,
         allow_abort: true,
     });
@@ -110,6 +111,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
         stride,
         rect,
         previous: &base.hashes,
+        previous_arc: None,
         epoch: 0,
         allow_abort: true,
     });
@@ -128,6 +130,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
         stride,
         rect,
         previous: &base.hashes,
+        previous_arc: None,
         epoch: 0,
         allow_abort: false,
     });
@@ -143,6 +146,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
         stride,
         rect,
         previous: &base.hashes,
+        previous_arc: None,
         epoch: 0,
         allow_abort: true,
     });
@@ -162,6 +166,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
         stride,
         rect,
         previous: &unknowns,
+        previous_arc: None,
         epoch: 0,
         allow_abort: true,
     });

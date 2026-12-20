@@ -15,6 +15,8 @@ use super::Rect;
 use crate::state::Surface;
 pub(crate) use hash::{hash, hash_pair};
 pub(crate) use history::{PendingRows, RowHistory};
+use std::cell::RefCell;
+use std::sync::Arc;
 use stilra_sys::memory::Mapping;
 
 /// Unchanged rows between changed ones that still merge into one band.
@@ -22,12 +24,17 @@ const GAP: usize = 4;
 /// A row whose content is not known to the table.
 pub(crate) const UNKNOWN: u64 = 0;
 
+thread_local! {
+    /// Reused per-thread batch scratch so unchanged frames allocate zero heap memory.
+    static BATCH_SCRATCH: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+}
+
 /// What the copy thread needs to diff a commit: the full-image damage, where its
 /// rows start in the pool, the surface's row table and the table's epoch.
 pub(super) struct Request {
     pub(super) rect: Rect,
     pub(super) source: usize,
-    pub(super) previous: Vec<u64>,
+    pub(super) previous: Arc<Vec<u64>>,
     pub(super) epoch: u32,
     pub(super) allow_abort: bool,
 }
@@ -35,7 +42,7 @@ pub(super) struct Request {
 /// Outcome of diffing one commit against the surface's row table.
 pub(crate) struct RowDiff {
     /// Hash of every row of the committed buffer.
-    pub(crate) hashes: Vec<u64>,
+    pub(crate) hashes: Arc<Vec<u64>>,
     /// Changed row bands when at most half the rows changed; None when the diff did
     /// not pay and the whole damage is copied.
     pub(crate) bands: Option<Vec<Rect>>,
@@ -53,8 +60,8 @@ impl Surface {
     }
 }
 
-/// Rows hashed per incremental comparison batch when early-exit is enabled.
-/// Multiple of 4 so VAES `interleave` processes complete 4-row groups.
+/// Rows hashed per incremental comparison batch when early-exit or steady-state
+/// zero-alloc comparison is enabled. Multiple of 4 for 4-row VAES `interleave`.
 const BATCH_ROWS: usize = 64;
 /// Matches `stilra_sys_pixels::row_hash` wide interleaving threshold.
 const INTERLEAVE_MIN_BYTES: usize = 16 * 1024 * 1024;
@@ -65,6 +72,7 @@ pub(crate) struct DiffParams<'a> {
     pub stride: usize,
     pub rect: Rect,
     pub previous: &'a [u64],
+    pub previous_arc: Option<&'a Arc<Vec<u64>>>,
     pub epoch: u32,
     pub allow_abort: bool,
 }
@@ -88,6 +96,7 @@ pub(crate) fn diff(
         stride,
         rect,
         previous,
+        previous_arc: None,
         epoch,
         allow_abort: true,
     })
@@ -139,70 +148,110 @@ fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
         stride,
         rect,
         previous,
+        previous_arc,
         epoch,
         allow_abort,
     } = params;
     let (width, rows) = (rect.w as usize * 4, rect.h as usize);
     let mut sample = crate::profile::pixels::Rows::begin(map, width, stride, rows, 1);
-    let mut hashes = Vec::with_capacity(rows);
     let known = previous.len() == rows;
+    let known_rows = if known {
+        previous.iter().filter(|&&h| h != UNKNOWN).count()
+    } else {
+        0
+    };
+    let complete_known = known && known_rows == rows;
     // Only abort early when caller allows discarding the baseline and enough rows
     // have real hashes to exceed rows / 2 (unknown baselines always hash in full).
-    let can_abort =
-        allow_abort && known && previous.iter().filter(|&&h| h != UNKNOWN).count() * 2 > rows;
-    let step = if can_abort { BATCH_ROWS } else { rows.max(1) };
+    let can_abort = allow_abort && known_rows * 2 > rows;
+    let step = if can_abort || complete_known {
+        BATCH_ROWS
+    } else {
+        rows.max(1)
+    };
     let prefer_interleave = width.saturating_mul(rows) >= INTERLEAVE_MIN_BYTES;
 
+    // PERF: P-row-hash-zero-alloc — on steady-state frames with a complete baseline,
+    // hash into thread-local `BATCH_SCRATCH` and compare against `previous[start..end]`;
+    // allocate `hashes` only on the first changed batch and reuse `previous_arc` when
+    // zero rows change; see `unchanged_diff_reuses_baseline_arc_without_reallocating`.
+    let mut hashes = if complete_known {
+        Vec::new()
+    } else {
+        Vec::with_capacity(rows)
+    };
     let mut bands = Vec::new();
     let mut open: Option<(usize, usize)> = None;
     let mut count = 0usize;
     let mut known_changed = 0usize;
+    let mut hashed_rows = 0usize;
     let mut aborted = false;
 
     // One pass over the pool pages in place: no kernel copy into scratch first.
     let read = map.read_image(source, stride, width, rows, |image| {
-        for start in (0..rows).step_by(step) {
-            let end = (start + step).min(rows);
-            let batch_rows = end - start;
-            let slice_start = start * stride;
-            let slice_len = (batch_rows - 1) * stride + width;
-            hash_batch(
-                &image[slice_start..slice_start + slice_len],
-                stride,
-                width,
-                batch_rows,
-                &mut hashes,
-                prefer_interleave,
-            );
-
-            for row in start..end {
-                let is_unknown = !known || previous[row] == UNKNOWN;
-                if is_unknown || previous[row] != hashes[row] {
-                    count += 1;
-                    if !is_unknown {
-                        known_changed += 1;
+        BATCH_SCRATCH.with_borrow_mut(|batch| {
+            for start in (0..rows).step_by(step) {
+                let end = (start + step).min(rows);
+                let batch_rows = end - start;
+                let slice_start = start * stride;
+                let slice_len = (batch_rows - 1) * stride + width;
+                if complete_known && hashes.is_empty() {
+                    batch.clear();
+                    hash_batch(
+                        &image[slice_start..slice_start + slice_len],
+                        stride,
+                        width,
+                        batch_rows,
+                        batch,
+                        prefer_interleave,
+                    );
+                    hashed_rows += batch.len();
+                    if batch.as_slice() == &previous[start..end] {
+                        continue;
                     }
-                    open = match open {
-                        Some((band_start, band_end)) if row <= band_end + GAP => {
-                            Some((band_start, row))
+                    hashes = Vec::with_capacity(rows);
+                    hashes.extend_from_slice(&previous[..start]);
+                    hashes.extend_from_slice(batch);
+                } else {
+                    hash_batch(
+                        &image[slice_start..slice_start + slice_len],
+                        stride,
+                        width,
+                        batch_rows,
+                        &mut hashes,
+                        prefer_interleave,
+                    );
+                    hashed_rows = hashes.len();
+                }
+
+                for row in start..end {
+                    let is_unknown = !known || previous[row] == UNKNOWN;
+                    if is_unknown || previous[row] != hashes[row] {
+                        count += 1;
+                        if !is_unknown {
+                            known_changed += 1;
                         }
-                        Some((band_start, band_end)) => {
-                            bands.push(band(rect, band_start, band_end));
-                            Some((row, row))
-                        }
-                        None => Some((row, row)),
-                    };
+                        open = match open {
+                            Some((band_start, band_end)) if row <= band_end + GAP => {
+                                Some((band_start, row))
+                            }
+                            Some((band_start, band_end)) => {
+                                bands.push(band(rect, band_start, band_end));
+                                Some((row, row))
+                            }
+                            None => Some((row, row)),
+                        };
+                    }
+                }
+
+                if can_abort && known_changed * 2 > rows {
+                    aborted = true;
+                    break;
                 }
             }
-
-            if can_abort && known_changed * 2 > rows {
-                aborted = true;
-                break;
-            }
-        }
+        });
     });
 
-    let hashed_rows = hashes.len();
     if !read || (!aborted && hashed_rows != rows) {
         return (None, hashed_rows);
     }
@@ -218,7 +267,7 @@ fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
     if aborted {
         return (
             Some(RowDiff {
-                hashes: Vec::new(),
+                hashes: Arc::default(),
                 bands: None,
                 known,
                 epoch,
@@ -227,6 +276,11 @@ fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
         );
     }
 
+    let hashes = if complete_known && hashes.is_empty() {
+        previous_arc.map_or_else(|| Arc::new(previous.to_vec()), Arc::clone)
+    } else {
+        Arc::new(hashes)
+    };
     bands.extend(open.map(|(start, end)| band(rect, start, end)));
 
     (
