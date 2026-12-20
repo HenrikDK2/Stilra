@@ -1,6 +1,6 @@
-# Failure checklists
+# Stilra failure checklists
 
-Reviews catch failure modes workers didn't check. Before coding, name 3 ways your design can break and test them first. Before `DONE`, verify the matching checklist below and cite the test proving each item (must fail when the guard is removed via `bin/mutate`).
+Apply these project checks in addition to the base harness checklists. Cite the test or measurement for each applicable item in the [verification handoff](../roles/runner.md).
 
 | Work | Checklist |
 | --- | --- |
@@ -9,4 +9,4 @@ Reviews catch failure modes workers didn't check. Before coding, name 3 ways you
 | Frames, compositing, input latency, stress, hot paths | [Performance](performance.md) |
 | Panel, launcher, OSD, lock, Files, HiDPI, pixels | [Desktop UI](ui.md) |
 
-Cross-cutting rejects live in [common rejects](rejects.md).
+See [Stilra rejection examples](rejects.md) for cross-cutting cases.
