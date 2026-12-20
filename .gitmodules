@@ -1,0 +1,3 @@
+[submodule ".agent-harness"]
+	path = .agent-harness
+	url = https://github.com/HenrikDK2/agent-harness.git
