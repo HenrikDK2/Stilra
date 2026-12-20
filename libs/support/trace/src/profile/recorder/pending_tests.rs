@@ -160,33 +160,3 @@ fn large_partial_cutoffs_and_worker_tails_have_no_geometric_capacity_slack() {
     assert_eq!(copied.len(), count - 1 + worker.len());
     assert!(copied.capacity() <= copied.len() + 1);
 }
-
-#[test]
-fn large_snapshot_releases_backing_storage_on_last_drop() {
-    let count = (super::super::MIB / size_of::<Sample>()) + 16;
-    let events: Vec<_> = (0..count)
-        .map(|id| sample(id as u64 + 1, id as u64))
-        .collect();
-    let snapshot = Pending {
-        _reader: ReadsRings(false),
-        state: PendingState::Live {
-            samples: events,
-            frozen: Vec::new(),
-            unfiltered: 0,
-            started_ns: 1,
-            ended_ns: count as u64 + 2,
-            copy_ns: 0,
-        },
-        dropped: 0,
-        overwritten: 0,
-    }
-    .finish_in_memory();
-
-    assert_eq!(snapshot.samples().len(), count);
-    let weak = std::sync::Arc::downgrade(&snapshot.samples);
-    let cloned = snapshot.clone();
-    drop(snapshot);
-    assert!(weak.upgrade().is_some());
-    drop(cloned);
-    assert!(weak.upgrade().is_none());
-}

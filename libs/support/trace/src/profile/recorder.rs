@@ -2,7 +2,7 @@ use super::Sample;
 use lane::Lane;
 use std::cell::{OnceCell, RefCell};
 use std::sync::{
-    Arc, LazyLock, Mutex, OnceLock,
+    LazyLock, Mutex, OnceLock,
     atomic::{AtomicBool, AtomicUsize, Ordering::*},
 };
 
@@ -15,6 +15,7 @@ mod packed;
 mod pending;
 mod request;
 mod session;
+mod snapshot;
 
 use bytes::live_ring_bytes;
 pub(super) use bytes::ring_bytes;
@@ -25,6 +26,7 @@ pub use session::{
     link_segments as link_session_segments, set_max_bytes as set_session_max_bytes,
     write_status as write_session_status,
 };
+pub use snapshot::Snapshot;
 
 const LANES: usize = 16;
 /// Storage is acquired as events arrive; 128 MiB holds a 10 s capture at ~130k events/s.
@@ -147,70 +149,6 @@ struct Control {
     stopped_rings: Option<(usize, usize, usize)>,
 }
 
-/// A stopped recording. Repeated stops return the same recording until start.
-///
-/// ```text
-/// stilra_trace::profile::start();
-/// stilra_trace::instant!("ready");
-/// assert_eq!(stilra_trace::profile::stop().samples()[0].name, "ready");
-/// ```
-#[derive(Clone, Default)]
-pub struct Snapshot {
-    // Keep the sorted allocation. Converting a Vec to Arc<[Sample]> copies every event.
-    samples: Arc<Box<[Sample]>>,
-    dropped: usize,
-    overwritten: usize,
-    started_ns: u64,
-    ended_ns: u64,
-    copy_ns: u64,
-}
-
-impl Drop for Snapshot {
-    fn drop(&mut self) {
-        // PERF: return large (>=1 MiB) snapshot sample buffers to the OS on last drop
-        // so profiler dump spikes do not remain resident in glibc heap arenas.
-        let bytes = self.samples.len().saturating_mul(size_of::<Sample>());
-        if bytes >= MIB && Arc::strong_count(&self.samples) == 1 {
-            self.samples = Arc::default();
-            stilra_sys::memory::release_unused_heap();
-        }
-    }
-}
-
-impl Snapshot {
-    /// Samples sorted by monotonic timestamp.
-    pub fn samples(&self) -> &[Sample] {
-        &self.samples
-    }
-
-    fn since(mut self, cutoff: u64) -> Self {
-        let first = self
-            .samples
-            .partition_point(|sample| sample.timestamp_ns < cutoff);
-        // Share an unchanged recording. A trimmed one must not pin the discarded
-        // prefix after the control thread starts another recording.
-        if first != 0 {
-            self.samples = Arc::new(self.samples[first..].into());
-        }
-        self.started_ns = self.started_ns.max(cutoff);
-        self
-    }
-
-    /// Samples lost because all producer lanes were in use.
-    pub fn dropped(&self) -> usize {
-        self.dropped
-    }
-
-    /// Older observations replaced by newer samples in the rolling buffer.
-    pub fn overwritten(&self) -> usize {
-        self.overwritten
-    }
-
-    pub(super) fn window(&self) -> (u64, u64, u64) {
-        (self.started_ns, self.ended_ns, self.copy_ns)
-    }
-}
-
 #[inline]
 pub(super) fn epoch() -> usize {
     EPOCH.load(Relaxed)
@@ -224,55 +162,72 @@ pub fn enabled() -> bool {
 
 /// Start a fresh recording, reserving storage before enabling writers.
 fn begin() {
-    let mut control = CONTROL.lock().unwrap();
-    control.snapshot = Snapshot::default();
-    control.stopped_rings = None;
-    EPOCH.store(0, SeqCst);
-    session::prepare(CONTROL_THREAD.get().is_some());
-    let rings = RINGS.get_or_init(|| {
-        let shared_slots = if CONTROL_THREAD.get().is_some() {
-            slots() / 4
-        } else {
-            slots()
-        };
-        std::array::from_fn(|_| Ring {
-            samples: Mutex::new(lane(shared_slots / LANES)),
-            claimed: AtomicBool::new(false),
-        })
-    });
+    // PERF: drop any replaced Snapshot after releasing CONTROL so malloc_trim never runs under lock.
+    let previous = {
+        #[cfg(test)]
+        let _held = snapshot::ControlHeldGuard::enter();
+        let mut control = CONTROL.lock().unwrap();
+        let previous = std::mem::take(&mut control.snapshot);
+        control.stopped_rings = None;
+        EPOCH.store(0, SeqCst);
+        session::prepare(CONTROL_THREAD.get().is_some());
+        let rings = RINGS.get_or_init(|| {
+            let shared_slots = if CONTROL_THREAD.get().is_some() {
+                slots() / 4
+            } else {
+                slots()
+            };
+            std::array::from_fn(|_| Ring {
+                samples: Mutex::new(lane(shared_slots / LANES)),
+                claimed: AtomicBool::new(false),
+            })
+        });
 
-    for ring in rings {
-        ring.samples.lock().unwrap().clear();
-    }
+        for ring in rings {
+            ring.samples.lock().unwrap().clear();
+        }
 
-    with_local(|lanes| lanes.borrow_mut().iter_mut().for_each(Lane::clear));
-    debug_assert!(live_ring_bytes().0 <= ring_budget());
-    stilra_sys::event::set_wakeup_counting(true);
-    super::cpu::start();
-    UNREGISTERED_DROPS.store(0, Relaxed);
-    control.epoch = control.epoch.wrapping_add(1).max(1);
-    control.started_ns = monotonic_ns();
-    EPOCH.store(control.epoch, SeqCst);
+        with_local(|lanes| lanes.borrow_mut().iter_mut().for_each(Lane::clear));
+        debug_assert!(live_ring_bytes().0 <= ring_budget());
+        stilra_sys::event::set_wakeup_counting(true);
+        super::cpu::start();
+        UNREGISTERED_DROPS.store(0, Relaxed);
+        control.epoch = control.epoch.wrapping_add(1).max(1);
+        control.started_ns = monotonic_ns();
+        EPOCH.store(control.epoch, SeqCst);
+        previous
+    };
+    drop(previous);
 }
 
 /// Stop accepting observations and return the most recent recording.
 pub fn stop() -> Snapshot {
-    let mut control = CONTROL.lock().unwrap();
+    // PERF: drop any replaced Snapshot after releasing CONTROL so malloc_trim never runs under lock.
+    let (result, previous) = {
+        #[cfg(test)]
+        let _held = snapshot::ControlHeldGuard::enter();
+        let mut control = CONTROL.lock().unwrap();
+        let mut previous = None;
 
-    if EPOCH.swap(0, SeqCst) != 0 {
-        stilra_sys::event::set_wakeup_counting(false);
-        super::cpu::stop();
-        // Preserve the recording's diagnostics before consuming the private lanes.
-        control.stopped_rings = Some(live_ring_bytes());
-        control.snapshot = if session::capture::scoped() {
-            pending::collect_local(control.started_ns, false).finish_in_memory()
-        } else {
-            collect(control.started_ns)
-        };
-        pending::release_rings();
-    }
+        if EPOCH.swap(0, SeqCst) != 0 {
+            stilra_sys::event::set_wakeup_counting(false);
+            super::cpu::stop();
+            // Preserve the recording's diagnostics before consuming the private lanes.
+            control.stopped_rings = Some(live_ring_bytes());
+            let next = if session::capture::scoped() {
+                pending::collect_local(control.started_ns, false).finish_in_memory()
+            } else {
+                collect(control.started_ns)
+            };
+            previous = Some(std::mem::replace(&mut control.snapshot, next));
+            pending::release_rings();
+        }
 
-    control.snapshot.clone()
+        (control.snapshot.clone(), previous)
+    };
+    drop(previous);
+
+    result
 }
 
 /// Copy the retained observations while leaving recording active.
