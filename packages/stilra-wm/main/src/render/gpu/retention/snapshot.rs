@@ -102,7 +102,8 @@ impl Retention {
                 if opaque {
                     let stride = width as usize * 4;
                     for pixel in pixels[y as usize * stride..(y + rows) as usize * stride]
-                        .chunks_exact_mut(4)
+                        .as_chunks_mut::<4>()
+                        .0
                     {
                         pixel[3] = 255;
                     }

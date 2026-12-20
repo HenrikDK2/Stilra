@@ -44,6 +44,15 @@ fn hidden_downscale_requires_complete_cpu_image_and_no_readers() {
     assert!(!eligible(&state));
 }
 
+fn assert_compacted(state: &State) {
+    let surface = &state.surfaces[1];
+    assert!(!surface.native_pixels_held());
+    assert!(!surface.lazy);
+    assert_eq!(surface.pixels.len(), (TARGET.0 * TARGET.1 * 4) as usize);
+    assert_eq!(surface.pixels[0], 87);
+    assert_eq!(surface.scaling.downscale.snapshot_buffer, Some(BUFFER));
+}
+
 #[stilra_unit::test]
 fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
     let Ok(device) = Device::open(0) else {
@@ -74,12 +83,7 @@ fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
     state.collect_hidden_snapshot();
     assert_eq!(state.dma_poll.wait_timeout(0).unwrap(), None);
     let mut gpu = state.render.gpu.take().unwrap();
-    let surface = &state.surfaces[1];
-    assert!(!surface.native_pixels_held());
-    assert!(!surface.lazy);
-    assert_eq!(surface.pixels.len(), (TARGET.0 * TARGET.1 * 4) as usize);
-    assert_eq!(surface.pixels[0], 87);
-    assert_eq!(surface.scaling.downscale.snapshot_buffer, Some(BUFFER));
+    assert_compacted(&state);
     draw(&mut gpu, &mut state);
     assert!(!state.surfaces[1].lazy);
     state.surfaces[1].rect = Some(state.bounds());

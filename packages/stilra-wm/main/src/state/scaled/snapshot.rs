@@ -126,7 +126,7 @@ mod tests {
         surface.image_w = 20;
         surface.image_h = 10;
         surface.pixels = PixelStorage::new(20 * 10 * 4);
-        for row in surface.pixels.chunks_exact_mut(80) {
+        for row in surface.pixels.as_chunks_mut::<80>().0 {
             row[..40].fill(33);
             row[40..].fill(77);
         }
