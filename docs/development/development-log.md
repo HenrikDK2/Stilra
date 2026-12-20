@@ -2,11 +2,11 @@
 
 ## Desktop
 
-[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports distinguish redacted events.
+[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
 
 WM compacts hidden scaled images off-loop without timers. Occlusion culling. KMS flip recovery (three modesets), DPMS `link-status`, 250 ms outputless rescans. Hermetic fonts. Relative crash `file:line`.
 
-[WM switches](../../libs/platform/sys/src/opt/registry.rs) cover SDR night-tint, Vulkan pipeline cache/release, effect prebuild, `FB_DAMAGE_CLIPS`, `GAMMA_LUT`, `STAGING_IDLE`, HDR/SHM retention and pinned-DSO trim.
+Sorted [switch registry](../../libs/platform/sys/src/opt/registry.rs) covers SDR night-tint, Vulkan pipeline cache/release, effect prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, pinned-DSO trim.
 
 [ZeroTier](../usage/panel.md#zerotier) collapses IDs. [Frost](../usage/display.md#appearance) keeps 7% background and panel/dock blur.
 
@@ -44,9 +44,11 @@ Apps share clipboard readiness, key symbols, menu sizing, configs.
 
 Smoke: compiled catalogs; fakes replace syncobj, flips; Nix checks components, audits unit macro
 
-WM row history tracks generations, retries; delayed comparisons need full copies.
+Wayland [reparenting](wm-pixels.md) preserves queued commits. [Downscaled SHM](hidden-workspaces.md) handles overlaps.
 
-WM checks callbacks, retention, frosted bindings. Opaque wallpaper skips redundant blur layers and fills.
+WM tracks row generations/retries. Delayed comparisons require full copies.
+
+WM checks callbacks, retention, frosted bindings. Opaque wallpaper skips redundant blur layers/fills.
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events).
 
