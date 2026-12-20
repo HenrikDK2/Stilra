@@ -137,3 +137,56 @@ fn unchanged_hashes_still_supersede_older_copies_and_failed_reads_do_not_commit(
         assert_eq!(rows.epoch(), epoch + 2);
     });
 }
+
+#[stilra_unit::test]
+fn unchanged_diff_reuses_baseline_arc_without_reallocating() {
+    use std::os::unix::fs::FileExt;
+
+    with_image(|surface, buffer, bounds| {
+        let rows = &mut surface.rows;
+        let baseline_ptr = Arc::as_ptr(&rows.hashes);
+
+        // Worker request shares the baseline Arc without cloning the Vec.
+        let request = rows.request(&[bounds], bounds, buffer.offset).unwrap();
+        assert_eq!(Arc::as_ptr(&request.previous), baseline_ptr);
+
+        // Unchanged diff returns the exact same Arc without allocating a new hash Vec.
+        let found = super::super::diff_with_abort(super::super::DiffParams {
+            map: &buffer.map,
+            source: request.source,
+            stride: buffer.stride,
+            rect: request.rect,
+            previous: &request.previous,
+            previous_arc: Some(&request.previous),
+            epoch: request.epoch,
+            allow_abort: request.allow_abort,
+        })
+        .unwrap();
+        assert_eq!(found.bands, Some(Vec::new()));
+        assert_eq!(Arc::as_ptr(&found.hashes), baseline_ptr);
+        assert_eq!(rows.install(found), Some(Vec::new()));
+        assert_eq!(Arc::as_ptr(&rows.hashes), baseline_ptr);
+
+        // Inline unchanged diff also preserves the baseline Arc pointer.
+        assert_eq!(
+            rows.bands(PendingRows::Inline, &[bounds], bounds, buffer, || Some(
+                &buffer.map
+            )),
+            Ok(Some(Vec::new()))
+        );
+        assert_eq!(Arc::as_ptr(&rows.hashes), baseline_ptr);
+
+        // Changing one row allocates a fresh hash table and reports only that band.
+        buffer
+            .file
+            .write_all_at(&[42], (100 * buffer.stride) as u64)
+            .unwrap();
+        let bands = rows
+            .bands(PendingRows::Inline, &[bounds], bounds, buffer, || {
+                Some(&buffer.map)
+            })
+            .unwrap();
+        assert_eq!(bands, Some(vec![Rect::new(0, 100, buffer.w, 1)]));
+        assert_ne!(Arc::as_ptr(&rows.hashes), baseline_ptr);
+    });
+}

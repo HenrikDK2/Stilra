@@ -272,7 +272,7 @@ impl App {
             let focus = crate::app::filter::Focus::capture(&self.list);
             self.list.entries.remove(id);
             self.list.entries.clear_selection();
-            self.apply_filter_preserving(focus);
+            self.finish_removal(focus);
         }
 
         self.operation_damage();

@@ -36,3 +36,15 @@ fn oversized_coverage_does_not_displace_or_outlive_cached_shapes() {
     }
     assert_eq!(shapes.mask_bytes(), small);
 }
+
+#[test]
+fn clear_masks_reclaims_retained_coverage_and_rerenders_cleanly() {
+    let mut shapes = Shapes::default();
+    let expected = shapes.rounded(128, 64, 12, 0).pixels.clone();
+    shapes.arc(96, 6, 65);
+    assert!(shapes.mask_bytes() > 0);
+
+    shapes.clear_masks();
+    assert_eq!(shapes.mask_bytes(), 0);
+    assert_eq!(shapes.rounded(128, 64, 12, 0).pixels, expected);
+}

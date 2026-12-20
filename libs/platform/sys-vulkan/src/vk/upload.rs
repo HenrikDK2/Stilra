@@ -23,24 +23,26 @@ const MAX_PACKED_UPLOAD_BYTES: usize = 2 * 1024 * 1024;
 const IMAGE_LAYOUT_GENERAL: u32 = 1;
 
 impl Canvas {
-    /// Whether upload storage exceeds the retained budget.
+    /// Whether upload or effect scratch storage exceeds the retained budget.
     pub fn has_transient_uploads(&self) -> bool {
-        self.uploads.has_transient_chunks() || self.commits.holds_idle()
+        self.uploads.has_transient_chunks()
+            || self.commits.holds_idle()
+            || self.effects.has_pooled()
     }
 
     /// After reaping the frame, use the short deadline only for storage a trim
     /// can release. Commit spares have their own, longer reuse window.
     pub fn idle_upload_deadline(&self, short: u64) -> Option<u64> {
-        if self.uploads.has_transient_chunks() {
+        if self.uploads.has_transient_chunks() || self.effects.has_pooled() {
             return Some(short);
         }
 
         self.commits.idle_deadline(short)
     }
 
-    /// Release excess staging once the queue has finished using it. `Some(ns)` asks
-    /// for another call that much later: the queue is busy, or a commit spare is
-    /// still inside its retention.
+    /// Release excess staging and idle effect images once the queue has finished
+    /// using them. `Some(ns)` asks for another call that much later: the queue is
+    /// busy, or a commit spare is still inside its retention.
     pub fn trim_idle_uploads(&mut self, retry_ns: u64) -> Result<Option<u64>> {
         if !self.slot.ready()? {
             return Ok(Some(retry_ns));
@@ -48,6 +50,9 @@ impl Canvas {
 
         self.uploads.trim_completed();
         self.commits.complete();
+        // PERF: P-effect-idle — release pooled Vulkan effect images when idle at 0 FPS
+        // after GPU completion (`slot.ready()?`); see effect_pool_tests & staging tests.
+        self.effects.release_all_pooled();
 
         Ok(self.commits.trim(stilra_sys::time::monotonic_ns()))
     }

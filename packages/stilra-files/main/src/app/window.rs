@@ -39,6 +39,12 @@ pub(super) enum FirstFrame {
     Presented,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Visibility {
+    Visible,
+    Suspended,
+}
+
 pub(super) struct Window {
     pub dialog_surface: Option<CroppedSurface>,
     pub dialog_shapes: Shapes,
@@ -59,6 +65,7 @@ pub(super) struct Window {
     pub awaiting_frame: bool,
     pub closed: bool,
     pub maximized: bool,
+    pub visibility: Visibility,
 }
 
 impl Window {
@@ -112,6 +119,7 @@ impl Window {
             awaiting_frame: false,
             closed: false,
             maximized: false,
+            visibility: Visibility::Visible,
         })
     }
 }

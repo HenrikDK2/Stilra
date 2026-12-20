@@ -1,4 +1,5 @@
 mod generation;
+mod removal;
 use super::super::Visit;
 use super::*;
 use files_core::Kind;

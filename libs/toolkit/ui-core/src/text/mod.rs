@@ -182,6 +182,25 @@ impl Text {
         }
     }
 
+    /// Retained bytes across the label, fitted-label, layout, and glyph caches.
+    pub fn cache_bytes(&self) -> usize {
+        self.labels.bytes()
+            + self.fitted.bytes()
+            + self.ends.bytes()
+            + self.wraps.bytes()
+            + self.glyph_bytes()
+    }
+
+    /// Reclaim cached labels, layout results, and rasterized glyphs when idle or hidden.
+    pub fn trim_idle(&mut self) {
+        // PERF: reclaim up to 29 MiB of cached labels/fitted/wraps/glyphs on idle/hide/close.
+        self.labels.clear_and_shrink();
+        self.fitted.clear_and_shrink();
+        self.ends.clear_and_shrink();
+        self.wraps.clear_and_shrink();
+        self.shaper.trim_idle();
+    }
+
     /// `text` at `style` and `scale`, shrunk to fit `height` logical pixels.
     pub fn label(
         &mut self,

@@ -8,30 +8,14 @@ use stilra_sys::time::monotonic_ns;
 use super::{App, input::paint_header, ops_ui::Layer};
 
 mod footer;
+mod idle;
 mod overlays;
+mod scroll;
 
 pub(super) use footer::DEVICE_FOOTER_TEXT;
 use footer::paint_status;
 use overlays::{paint_glass, paint_modals};
-
-pub(super) enum ScrollPaint {
-    Redraw,
-    Copy { pending: bool },
-}
-
-impl ScrollPaint {
-    pub fn from_env() -> Self {
-        if stilra_sys::test_var!("WM_FILES_SCROLL").is_some_and(|mode| mode == "redraw") {
-            Self::Redraw
-        } else {
-            Self::Copy { pending: false }
-        }
-    }
-
-    fn copying(&self, drop: Option<Rect>) -> bool {
-        drop.is_none() && matches!(self, Self::Copy { .. })
-    }
-}
+pub(super) use scroll::ScrollPaint;
 
 impl App {
     pub fn paint(&mut self) -> Result<Option<usize>, Error> {
@@ -40,14 +24,20 @@ impl App {
         }
 
         let start = monotonic_ns();
-        let result = self.paint_ready(start)?;
-        if result.is_some() {
+        let outcome = self.paint_ready(start)?;
+        if outcome.slots.is_some() {
+            let updated = (!outcome.viewport).then_some(outcome.copy_scroll).flatten();
+            self.scroll_paint.record_painted(updated);
             self.painted(start, self.list.entries.visible().len());
+        } else {
+            let current = (self.layout.list.area(), self.list.scroll);
+            self.scroll_paint
+                .clear_if_noop(self.damage.is_empty(), outcome.viewport, current);
         }
-        Ok(result)
+        Ok(outcome.slots)
     }
 
-    fn paint_ready(&mut self, start: u64) -> Result<Option<usize>, Error> {
+    fn paint_ready(&mut self, start: u64) -> Result<scroll::PaintOutcome, Error> {
         let (header, view_tints) = (
             self.header_paint_state(start),
             self.view_pointer_tints(start),
@@ -85,12 +75,9 @@ impl App {
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
         let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
-        let viewport = window.prepare_list_paint(
-            view,
-            text,
-            &mut self.damage,
-            self.scroll_paint.copying(drop_highlight.or(marquee)),
-        )?;
+        let copying = self.scroll_paint.copying(drop_highlight.or(marquee));
+        let viewport = window.prepare_list_paint(view, text, &mut self.damage, copying)?;
+        let copy_scroll = copying.then_some((layout.list.area(), list.scroll));
 
         let (ops, flash, network) = (&self.ops, &self.flash, &self.network);
         let tints = (&operation_tint, &flash_tint, &picker_tint);
@@ -155,7 +142,11 @@ impl App {
             },
         )?;
 
-        Ok(result.map(|slots| if viewport { slots.max(2) } else { slots }))
+        Ok(scroll::PaintOutcome {
+            slots: result.map(|slots| if viewport { slots.max(2) } else { slots }),
+            viewport,
+            copy_scroll,
+        })
     }
 
     fn list_focus(&self) -> Option<usize> {
@@ -238,7 +229,8 @@ impl App {
             }
         }
 
-        !self.damage.is_empty() || matches!(self.scroll_paint, ScrollPaint::Copy { pending: true })
+        !self.damage.is_empty()
+            || matches!(self.scroll_paint, ScrollPaint::Copy { pending: true, .. })
     }
 
     /// Main-surface damage for an eased modal frame. Cards on the glass layer repaint
@@ -286,10 +278,6 @@ impl App {
 
     fn painted(&mut self, start: u64, count: usize) {
         use super::window::FirstFrame;
-
-        if let ScrollPaint::Copy { pending } = &mut self.scroll_paint {
-            *pending = false;
-        }
 
         let now = monotonic_ns();
         self.window.first_frame = self.window.first_frame.max(FirstFrame::Submitted);

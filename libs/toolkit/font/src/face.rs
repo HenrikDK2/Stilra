@@ -30,6 +30,7 @@ impl<'a> Face<'a> {
 
         let coords = font.coords(weight)?;
         let instance = font
+            .inner
             .shaper
             .instance_builder()
             .normalized_coords(
@@ -62,7 +63,7 @@ impl<'a> Face<'a> {
 
     /// Whether this face supplies embedded color glyphs.
     pub fn is_color(&self) -> bool {
-        self.font.color.is_some()
+        self.font.inner.color.is_some()
     }
 
     /// Features for shaping `run`. Tabular figures reach only ASCII digits: a font's
@@ -97,6 +98,6 @@ impl<'a> Face<'a> {
     /// Pixels per font design unit.
     #[inline]
     pub(crate) fn scale(&self) -> f32 {
-        self.px / self.font.units as f32
+        self.px / self.font.inner.units as f32
     }
 }

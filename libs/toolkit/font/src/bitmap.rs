@@ -54,7 +54,7 @@ impl Bounds {
 impl Face<'_> {
     /// Offset is in quarters of a pixel. Place the bitmap at the rounded baseline.
     pub fn raster(&self, id: u16, quarter: u8, darken: bool) -> Option<Bitmap> {
-        if let Some(source) = &self.font.color {
+        if let Some(source) = &self.font.inner.color {
             return source.raster(self, id);
         }
 

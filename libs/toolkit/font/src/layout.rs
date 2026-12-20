@@ -31,7 +31,9 @@ pub struct Layout<'a> {
 impl<'a> Layout<'a> {
     /// Ordered primary and fallback faces.
     pub fn new(faces: Vec<Face<'a>>) -> Option<Self> {
-        let color = faces.iter().position(|face| face.font.color.is_some());
+        let color = faces
+            .iter()
+            .position(|face| face.font.inner.color.is_some());
         (!faces.is_empty()).then_some(Self { faces, color })
     }
 
@@ -113,7 +115,7 @@ impl<'a> Layout<'a> {
         // Sub-unit precision: the library rounds to whole scaled units.
         let scale = face.scale() / SUBUNITS;
         let shaper = harfrust::ShaperFont::new(&face.instance)
-            .with_scale(face.font.units as i32 * SUBUNITS as i32);
+            .with_scale(face.font.inner.units as i32 * SUBUNITS as i32);
         // opt-switch: owner=lead since=2026-12-17
         let cached = stilra_sys::opt!("font-shape-plan-cache");
         let mut buffer = if cached {
@@ -125,7 +127,7 @@ impl<'a> Layout<'a> {
         buffer.guess_segment_properties();
         buffer.set_direction(harfrust::Direction::LeftToRight);
 
-        let color = face.font.color.is_some();
+        let color = face.font.inner.color.is_some();
         let features = (!color).then(|| face.run_features(run));
         let features: &[harfrust::Feature] = features.as_deref().unwrap_or(&[]);
         let plan = cached.then(|| {

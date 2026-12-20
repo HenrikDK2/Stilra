@@ -100,6 +100,11 @@ where
     pub fn free_memory(&mut self) {
         self.target.free_memory();
     }
+
+    /// Release spare compositor-released SHM slots for this output, keeping at most one.
+    pub fn trim_released(&mut self) {
+        self.target.trim_released();
+    }
 }
 
 pub(crate) fn pixel_buffer<D: Dispatch<WlBuffer, ()> + 'static>(

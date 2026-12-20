@@ -44,6 +44,12 @@ impl Shapes {
         self.masks.bytes()
     }
 
+    /// Reclaim cached rounded, stacked and arc coverage masks when idle or hidden.
+    pub fn clear_masks(&mut self) {
+        // PERF: drop up to 8 MiB of retained shape masks per surface on idle/hide/popup close.
+        self.masks.clear();
+    }
+
     /// Begin collecting translucent surface shapes for this frame.
     pub fn begin_frost(&mut self, supported: bool) {
         if supported {

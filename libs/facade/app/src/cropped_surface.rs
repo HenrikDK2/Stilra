@@ -258,6 +258,15 @@ impl CroppedSurface {
     pub fn trim(&mut self) {
         self.buffers.trim_released();
     }
+
+    // PERF: P-cropped-free-memory
+    /// Drops backing SHM buffers and scratch storage when hidden (unmapping first if visible).
+    pub fn free_memory(&mut self) {
+        if !self.hide() {
+            self.buffers.free_memory();
+            hide_scratch(&mut self.pixels, self.size);
+        }
+    }
 }
 
 impl Drop for CroppedSurface {

@@ -52,7 +52,9 @@ impl Font {
         }
 
         let mut font = Self::parse_owned(bytes)?;
-        font.color = Some(Source::File(Arc::new(file), images));
+        Arc::get_mut(&mut font.inner)
+            .expect("freshly parsed font has unique Arc")
+            .color = Some(Source::File(Arc::new(file), images));
         Some(font)
     }
 }

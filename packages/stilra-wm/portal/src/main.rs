@@ -10,6 +10,8 @@ static ALLOCATOR: stilra_sys_profiling::heap_profile::SamplingAllocator =
     stilra_sys_profiling::heap_profile::SamplingAllocator;
 
 fn main() {
+    // PERF: cap glibc malloc arenas before worker threads allocate.
+    stilra_sys::memory::tune_heap(2);
     if !stilra_log::in_session() {
         std::process::exit(1);
     }

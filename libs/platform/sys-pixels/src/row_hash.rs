@@ -92,26 +92,36 @@ fn interleave<'a>(image: &'a [u8], stride: usize, width: usize, hashes: &mut Vec
     }
 }
 
+// PERF: P-row-hash-ptr — single offset induction variable over 4 row pointers avoids
+// 4 slice-iterator pairs and per-block unwrap branches inside the VAES inner loop.
 #[inline]
 #[target_feature(enable = "aes,vaes,avx2")]
 fn hash_four(rows: [&[u8]; 4], width: usize, hashes: &mut Vec<u64>) {
+    assert!(rows.iter().all(|row| row.len() >= width));
     let mut first = [_mm256_set_epi64x(width as i64, 2, width as i64, 1); 4];
     let mut second = [_mm256_set_epi64x(width as i64, 4, width as i64, 3); 4];
-    let parts = rows.map(|row| row[..width].as_chunks::<64>());
-    let mut blocks = parts.map(|(row, _)| row.iter());
-    for _ in 0..width / 64 {
+    let body_bytes = (width / 64) * 64;
+    let ptrs = rows.map(<[u8]>::as_ptr);
+    let mut offset = 0usize;
+    while offset < body_bytes {
         for i in 0..4 {
-            let (left, right) = blocks[i].next().unwrap().split_at(32);
-            // SAFETY: both halves contain exactly 32 readable bytes.
+            // SAFETY: asserted `rows[i].len() >= width >= body_bytes`, so
+            // `offset..offset + 64` is readable for every row.
             unsafe {
-                first[i] = _mm256_aesenc_epi128(first[i], _mm256_loadu_si256(left.as_ptr().cast()));
-                second[i] =
-                    _mm256_aesenc_epi128(second[i], _mm256_loadu_si256(right.as_ptr().cast()));
+                let ptr = ptrs[i].add(offset);
+                first[i] = _mm256_aesenc_epi128(first[i], _mm256_loadu_si256(ptr.cast()));
+                second[i] = _mm256_aesenc_epi128(second[i], _mm256_loadu_si256(ptr.add(32).cast()));
             }
         }
+        offset += 64;
     }
     for i in 0..4 {
-        hashes.push(finish_wide(width, first[i], second[i], parts[i].1));
+        hashes.push(finish_wide(
+            width,
+            first[i],
+            second[i],
+            &rows[i][body_bytes..width],
+        ));
     }
 }
 
