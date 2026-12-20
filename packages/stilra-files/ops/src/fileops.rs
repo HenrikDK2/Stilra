@@ -220,12 +220,7 @@ impl Job {
         let source = &item.source;
 
         if item.finishing_merge {
-            match fs::remove_dir(source) {
-                Ok(()) => self.changes.push(Change::Directory(source.clone(), false)),
-                Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {}
-                Err(error) => return Err(error),
-            }
-
+            self.changes.extend(Change::finish_merge(source)?);
             return Ok(None);
         }
 
@@ -242,10 +237,7 @@ impl Job {
                 stilra_sys::rename::exclusive(&payload, destination)?;
                 self.changes.push(Change::Copy(copied));
             }
-            Kind::Folder => {
-                fs::create_dir(source)?;
-                self.changes.push(Change::Directory(source.clone(), true));
-            }
+            Kind::Folder => self.changes.push(Change::folder(source)?),
             Kind::File => {
                 self.changes.push(Change::File(Created::new(source)?));
             }

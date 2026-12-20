@@ -1,0 +1,82 @@
+use super::*;
+use stilra_os::file_tree::Stage;
+
+#[test]
+fn replacement_is_never_moved_even_after_redo() {
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".undo-").unwrap();
+    let a = dir.path().join("a");
+    let b = dir.path().join("b");
+    fs::write(&b, b"old").unwrap();
+    let change = Entry::capture(&b).unwrap();
+    let cancel = AtomicBool::new(false);
+    change.relocate(&b, &a, &cancel).unwrap();
+    change.relocate(&a, &b, &cancel).unwrap();
+    fs::remove_file(&b).unwrap();
+    fs::write(&b, b"new").unwrap();
+    assert!(change.relocate(&b, &a, &cancel).is_err());
+    assert_eq!(fs::read(b).unwrap(), b"new");
+    assert!(!a.exists());
+}
+
+#[test]
+fn recreated_directory_restores_mode_and_refuses_a_replacement() {
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".undo-").unwrap();
+    let path = dir.path().join("folder");
+    fs::create_dir(&path).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o751)).unwrap();
+    let entry = Entry::capture(&path).unwrap();
+    entry.remove_directory(&path).unwrap();
+    entry.create_directory(&path).unwrap();
+    assert_eq!(path.metadata().unwrap().mode() & 0o777, 0o751);
+    fs::rename(&path, dir.path().join("saved")).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(entry.remove_directory(&path).is_err());
+    assert!(path.exists());
+}
+
+#[test]
+fn nonempty_directory_and_move_conflict_restore_original_names() {
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".undo-").unwrap();
+    let path = dir.path().join("folder");
+    fs::create_dir(&path).unwrap();
+    let entry = Entry::capture(&path).unwrap();
+    let child = path.join("data");
+    fs::write(&child, b"keep").unwrap();
+    assert!(entry.remove_directory(&path).is_err());
+    let other = dir.path().join("conflict");
+    fs::create_dir(&other).unwrap();
+    assert!(
+        entry
+            .relocate(&path, &other, &AtomicBool::new(false))
+            .is_err()
+    );
+    assert_eq!(fs::read(child).unwrap(), b"keep");
+    assert!(other.is_dir());
+}
+
+#[test]
+fn recreating_a_folder_refreshes_both_queued_renames() {
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".undo-").unwrap();
+    let mut history = super::super::History::default();
+    let a = dir.path().join("a");
+    let b = dir.path().join("b");
+    let c = dir.path().join("c");
+    history.record(vec![Change::folder(&a).unwrap()]);
+    for (from, to) in [(&a, &b), (&b, &c)] {
+        fs::rename(from, to).unwrap();
+        history.record(vec![Change::Move(
+            from.clone(),
+            to.clone(),
+            Entry::capture(to).unwrap(),
+        )]);
+    }
+    let cancel = AtomicBool::new(false);
+    for _ in 0..3 {
+        history.replay(false, &cancel).unwrap();
+    }
+    assert!(!a.exists() && !b.exists() && !c.exists());
+    for _ in 0..3 {
+        history.replay(true, &cancel).unwrap();
+    }
+    assert!(c.is_dir());
+}

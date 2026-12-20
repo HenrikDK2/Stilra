@@ -9,8 +9,10 @@ use std::{
 use files_core::UndoLog;
 
 use super::{direct, transfer, trash};
+mod entry;
+pub(super) use entry::Entry;
 
-fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Result<()> {
+fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Result<fs::Metadata> {
     if direct::is_virtual(source, destination) {
         direct::move_path(source, destination, false, cancel, &|_| {})
     } else {
@@ -19,8 +21,8 @@ fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Resu
 }
 
 pub(super) enum Change {
-    Move(PathBuf, PathBuf),
-    Directory(PathBuf, bool),
+    Move(PathBuf, PathBuf, Entry),
+    Directory(PathBuf, bool, Entry),
     File(Created),
     Trash(trash::Stored),
     Copy(Copied),
@@ -113,10 +115,14 @@ impl Change {
         transfer::checkpoint(cancel)?;
 
         match self {
-            Self::Move(source, destination) if forward => move_path(source, destination, cancel),
-            Self::Move(source, destination) => move_path(destination, source, cancel),
-            Self::Directory(path, created) if forward == *created => fs::create_dir(path),
-            Self::Directory(path, _) => fs::remove_dir(path),
+            Self::Move(source, destination, entry) if forward => {
+                entry.relocate(source, destination, cancel)
+            }
+            Self::Move(source, destination, entry) => entry.relocate(destination, source, cancel),
+            Self::Directory(path, created, entry) if forward == *created => {
+                entry.create_directory(path)
+            }
+            Self::Directory(path, _, entry) => entry.remove_directory(path),
             Self::File(created) => created.apply(forward),
             Self::Trash(entry) => entry.apply(forward, cancel),
             Self::Copy(copied) => copied.apply(forward, cancel),
@@ -196,11 +202,33 @@ impl History {
         });
     }
 
+    fn apply(&self, change: &Change, forward: bool, cancel: &AtomicBool) -> io::Result<()> {
+        let Some(entry) = change.entry() else {
+            return change.apply(forward, cancel);
+        };
+        let prior = entry.identity.get();
+        change.apply(forward, cancel)?;
+        let current = entry.identity.get();
+        if current != prior {
+            for other in self
+                .0
+                .entries()
+                .flat_map(|batch| &batch.changes)
+                .filter_map(Change::entry)
+            {
+                if other.identity.get() == prior {
+                    other.identity.set(current);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn replay(&mut self, forward: bool, cancel: &AtomicBool) -> io::Result<()> {
         if forward {
             if let Some(batch) = self.0.redo() {
                 for change in &batch.changes[batch.applied.get()..] {
-                    change.apply(true, cancel)?;
+                    self.apply(change, true, cancel)?;
                     batch.applied.set(batch.applied.get() + 1);
                 }
 
@@ -208,7 +236,7 @@ impl History {
             }
         } else if let Some(batch) = self.0.undo() {
             for change in batch.changes[..batch.applied.get()].iter().rev() {
-                change.apply(false, cancel)?;
+                self.apply(change, false, cancel)?;
                 batch.applied.set(batch.applied.get() - 1);
             }
 
@@ -308,7 +336,11 @@ mod tests {
         let b = dir.join("b");
         fs::write(&b, b"data").unwrap();
         let mut history = History::default();
-        history.record(vec![Change::Move(a, b.clone())]);
+        history.record(vec![Change::Move(
+            a,
+            b.clone(),
+            Entry::capture(&b).unwrap(),
+        )]);
 
         let cancelled = AtomicBool::new(true);
         let err = history.replay(false, &cancelled).unwrap_err();

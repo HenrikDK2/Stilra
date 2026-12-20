@@ -12,7 +12,7 @@ use stilra_sys::rename::exclusive;
 
 use super::{
     Answer, Kind, Progress, direct, trash,
-    undo::{Change, Copied},
+    undo::{Change, Copied, Entry},
 };
 
 /// Metadata collected off the UI thread for a single conflict.
@@ -222,14 +222,23 @@ impl<'a> Transfer<'a> {
                 Ok(vec![Change::Copy(copied)])
             }
             Kind::Rename => {
+                let entry = Entry::capture(self.source)?;
                 exclusive(self.source, destination)?;
-                Ok(vec![Change::Move(self.source.into(), destination.into())])
+                Ok(vec![Change::Move(
+                    self.source.into(),
+                    destination.into(),
+                    entry,
+                )])
             }
             _ => {
-                move_path(self.source, destination, &self.progress.cancel, &|bytes| {
+                let moved = move_path(self.source, destination, &self.progress.cancel, &|bytes| {
                     self.progress.bytes.fetch_add(bytes, Ordering::Relaxed);
                 })?;
-                Ok(vec![Change::Move(self.source.into(), destination.into())])
+                Ok(vec![Change::Move(
+                    self.source.into(),
+                    destination.into(),
+                    Entry::from_meta(&moved),
+                )])
             }
         }
     }
@@ -279,14 +288,15 @@ pub(super) fn move_path(
     destination: &Path,
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
-) -> io::Result<()> {
+) -> io::Result<Metadata> {
     checkpoint(cancel)?;
 
+    let original = source.symlink_metadata()?;
     match exclusive(source, destination) {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
             direct::move_copy(source, destination, cancel, advance)
         }
-        result => result,
+        result => result.map(|()| original),
     }
 }
 

@@ -14,7 +14,7 @@ pub(in crate::fileops) fn move_copy(
     destination: &Path,
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
-) -> io::Result<()> {
+) -> io::Result<std::fs::Metadata> {
     move_with(source, destination, |payload, policy| {
         copy_tree_with(source, payload, false, cancel, advance, policy)
     })
@@ -24,7 +24,7 @@ fn move_with(
     source: &Path,
     destination: &Path,
     copy: impl FnOnce(&Path, Policy) -> io::Result<Vec<cleanup::Copy>>,
-) -> io::Result<()> {
+) -> io::Result<std::fs::Metadata> {
     let original = source.symlink_metadata()?;
     let stage = Stage::beside(destination)?;
     let payload = stage.path().join("payload");
@@ -45,6 +45,7 @@ fn move_with(
             return Err(error);
         }
     };
+    let moved = payload.symlink_metadata()?;
     exclusive(&payload, destination)?;
 
     let mut retire = || {
@@ -53,7 +54,9 @@ fn move_with(
         }
         cleanup::retire(&copies, &original)
     };
-    retire().map_err(|error| io::Error::other(Published(error, destination.into())))
+    retire()
+        .map(|()| moved)
+        .map_err(|error| io::Error::other(Published(error, destination.into())))
 }
 
 #[cfg(test)]

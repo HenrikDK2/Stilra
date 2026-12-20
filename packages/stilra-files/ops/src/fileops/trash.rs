@@ -75,7 +75,7 @@ fn move_entry(
     cancel: &AtomicBool,
 ) -> io::Result<()> {
     if direct {
-        super::direct::move_path(source, destination, false, cancel, &|_| {})
+        super::direct::move_path(source, destination, false, cancel, &|_| {}).map(drop)
     } else {
         stilra_sys::rename::exclusive(source, destination)
     }

@@ -36,6 +36,11 @@ impl<T> UndoLog<T> {
         self.undo.push_back(command);
     }
 
+    /// Both sides of the cursor can refer to an object recreated during replay.
+    pub fn entries(&self) -> impl Iterator<Item = &T> {
+        self.undo.iter().chain(&self.redo)
+    }
+
     pub fn undo(&self) -> Option<&T> {
         self.undo.back()
     }
