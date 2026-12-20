@@ -41,7 +41,7 @@ for the next wake. Input-only notifications track input during inhibition.
 
 ## Session lock
 
-**Mod+L** locks. The clock updates each minute, including at midnight. Content rises in over an opaque cover and fades out on unlock, as in the [login screen](greeter.md#motion).
+**Mod+L** locks. Press Enter or keypad Enter to submit your password. The clock refreshes its time zone each minute. Content rises in over an opaque cover and fades out on unlock, as in the [login screen](greeter.md#motion).
 NixOS configures the required `stilra-lock` PAM service. Standalone and Home Manager installs must configure
 `/etc/pam.d/stilra-lock` and verify it with `pamtester` before locking.
 
