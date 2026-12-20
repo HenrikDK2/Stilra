@@ -4,7 +4,7 @@
 mod presentation;
 
 use super::{Animations, Clock, Motion, Settings};
-use crate::state::State;
+use crate::{state::State, trace::Event};
 use presentation::Start;
 use std::collections::HashSet;
 use std::time::Duration;
@@ -286,6 +286,9 @@ impl State {
             let (t, done) = fade.clock.progress(now);
             let opacity = (t.clamp(0.0, 1.0) * 100.0).round() as u8;
             let finished = done || opacity >= 100;
+            if opacity > 0 && surface.visual.is_some_and(|v| v.opacity == 0) {
+                self.trace.push(Event::Animation("panel-fade", id, true));
+            }
             let visual = if finished {
                 None
             } else {
@@ -307,6 +310,7 @@ impl State {
             }
 
             if finished {
+                self.trace.push(Event::Animation("panel-fade", id, false));
                 self.render.anim.panel_fades.swap_remove(i);
             } else {
                 i += 1;

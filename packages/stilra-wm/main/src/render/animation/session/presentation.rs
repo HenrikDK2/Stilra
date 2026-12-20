@@ -1,5 +1,6 @@
 //! A GPU frame already in flight at map time may not have a sequence yet.
-//! Latch the reveal when its scene is composed, then start on that flip.
+//! Latch the first composition. Repainting a rejected modeset with a
+//! software cursor reuses its sequence, while a new modeset can skip it.
 use super::{Animations, Clock};
 
 #[derive(Clone, Copy)]
@@ -37,7 +38,7 @@ impl Animations {
 
     pub(crate) fn session_composing(&mut self, sequence: u64) {
         for (start, _) in self.session_clocks() {
-            if start.waiting() {
+            if matches!(start, Start::OnComposition) {
                 *start = Start::OnFlip(sequence);
             }
         }
@@ -46,7 +47,7 @@ impl Animations {
     pub(crate) fn session_presented(&mut self, sequence: u64) {
         let mut now = None;
         for (start, clock) in self.session_clocks() {
-            if matches!(*start, Start::OnFlip(frame) if frame == sequence) {
+            if matches!(*start, Start::OnFlip(frame) if sequence >= frame) {
                 *start = Start::Running;
                 clock.start = *now.get_or_insert_with(stilra_sys::time::monotonic_ns);
             }
