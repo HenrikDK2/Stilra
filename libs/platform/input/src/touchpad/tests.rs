@@ -19,28 +19,63 @@ fn sequence(pad: &mut Touchpad, records: &[(u16, u16, i32)]) -> Vec<Event> {
 
 #[test]
 fn first_frame_physical_click_cannot_also_tap() {
+    for code in [BTN_LEFT, BTN_RIGHT, BTN_MIDDLE] {
+        for release_before_sync in [false, true] {
+            let mut pad = Touchpad::new(Settings::default(), 1000, 10, 10);
+            let mut records = [
+                (EV_ABS, ABS_MT_TRACKING_ID, 1),
+                (EV_ABS, ABS_MT_POSITION_X, 500),
+                (EV_KEY, code, 1),
+                (EV_SYN, SYN_REPORT, 0),
+                (EV_KEY, code, 0),
+                (EV_ABS, ABS_MT_TRACKING_ID, -1),
+                (EV_SYN, SYN_REPORT, 0),
+            ];
+            if release_before_sync {
+                records.swap(3, 4);
+            }
+            let events = sequence(&mut pad, &records);
+            assert_eq!(
+                events,
+                [
+                    Event::Button { code, down: true },
+                    Event::Button { code, down: false }
+                ]
+            );
+        }
+    }
+}
+
+#[test]
+fn dropped_frame_releases_each_physical_button() {
     let mut pad = Touchpad::new(Settings::default(), 1000, 10, 10);
     let events = sequence(
         &mut pad,
         &[
-            (EV_ABS, ABS_MT_TRACKING_ID, 1),
-            (EV_ABS, ABS_MT_POSITION_X, 500),
-            (EV_KEY, BTN_LEFT, 1),
+            (EV_KEY, BTN_MIDDLE, 1),
+            (EV_KEY, BTN_RIGHT, 1),
+            (EV_SYN, SYN_DROPPED, 0),
             (EV_SYN, SYN_REPORT, 0),
-            (EV_KEY, BTN_LEFT, 0),
-            (EV_ABS, ABS_MT_TRACKING_ID, -1),
-            (EV_SYN, SYN_REPORT, 0),
+            (EV_KEY, BTN_RIGHT, 0),
         ],
     );
     assert_eq!(
         events,
         [
             Event::Button {
-                code: BTN_LEFT,
+                code: BTN_MIDDLE,
                 down: true
             },
             Event::Button {
-                code: BTN_LEFT,
+                code: BTN_RIGHT,
+                down: true
+            },
+            Event::Button {
+                code: BTN_RIGHT,
+                down: false
+            },
+            Event::Button {
+                code: BTN_MIDDLE,
                 down: false
             }
         ]
