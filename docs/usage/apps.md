@@ -20,6 +20,8 @@ Volume, microphone and brightness keys show indicators. **Super+M** toggles
 microphone mute. **Mod+Escape** opens the power menu, which confirms logout,
 restart and power off.
 
+Rapid brightness adjustments keep the newest pending level. After a failed write the next key reads the device again.
+
 Each microphone request expires independently if the server is silent. Late replies leave newer volume and brightness indicators intact.
 
 ## Image Viewer
