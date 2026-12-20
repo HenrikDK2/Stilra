@@ -63,6 +63,7 @@ only to apps needing them.
 
 `stilra config check [PATH]` validates settings without starting the desktop.
 Valid edits reload automatically; invalid edits preserve working settings.
+Files keeps the last working preferences if it cannot read a new snapshot or a Files setting is invalid. At startup, invalid settings use defaults.
 An invalid startup configuration falls back to built-in defaults.
 
 The profile key shows "Profiling…"; pressing it again, or `stilra-profile stop`, stops and saves.

@@ -137,7 +137,12 @@ pub fn block_settings<'a>(
 /// });
 /// assert_eq!(found, Some(("F5", "reload")));
 /// ```
-pub fn visit_entries<'a>(source: &'a str, mut visit: impl FnMut(&[&'a str], crate::Word<'a>)) {
+/// Returns whether all opening and closing blocks balanced.
+pub fn visit_entries<'a>(
+    source: &'a str,
+    mut visit: impl FnMut(&[&'a str], crate::Word<'a>),
+) -> bool {
+    let mut balanced = true;
     let mut blocks = Vec::new();
     for (index, raw) in source.lines().enumerate() {
         let text = uncomment(raw).trim();
@@ -146,7 +151,7 @@ pub fn visit_entries<'a>(source: &'a str, mut visit: impl FnMut(&[&'a str], crat
                 blocks.push(header.trim());
             }
         } else if text == "}" {
-            blocks.pop();
+            balanced &= blocks.pop().is_some();
         } else if !text.is_empty() {
             let line = crate::Line {
                 number: index + 1,
@@ -155,6 +160,7 @@ pub fn visit_entries<'a>(source: &'a str, mut visit: impl FnMut(&[&'a str], crat
             visit(&blocks, crate::Word { line, text });
         }
     }
+    balanced && blocks.is_empty()
 }
 
 impl<'a> crate::Word<'a> {

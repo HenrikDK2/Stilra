@@ -151,7 +151,11 @@ pub(super) fn window(
         Ok(true)
     })?;
 
-    runtime.watch_config(config_watch, Settings::load, App::reload)?;
+    runtime.watch_config(config_watch, Settings::reload, |app, candidate| {
+        if let Some(snapshot) = candidate {
+            app.reload(snapshot);
+        }
+    })?;
 
     Ok((app, runtime))
 }
