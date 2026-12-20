@@ -170,13 +170,10 @@ fn run() -> Result<()> {
             Ok((monotonic_deadline_ns, content.icons.has_pending()))
         },
         |state| {
-            let mut content = content.borrow_mut();
-            state.load_icon(&mut content);
+            state.load_icon(&mut content.borrow_mut());
             Ok(())
         },
-    )?;
-
-    Ok(())
+    )
 }
 
 /// React to pending failures once, refreshing session-bus write interest only on delivery.
