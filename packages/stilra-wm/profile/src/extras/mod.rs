@@ -11,8 +11,60 @@ use std::path::{Path, PathBuf};
 
 pub use markdown::markdown;
 
-/// Python `sorted(directory.glob("*" + suffix))`: non-hidden entries whose name ends in `suffix`,
-/// in name order.
+#[cfg(test)]
+mod tests;
+
+/// A Nix executable keeps its leading dot in recorder filenames. Accept only
+/// wrapped binaries known to the session report and a canonical nonzero PID.
+fn selected(name: &str, suffix: &str) -> bool {
+    let Some(stem) = name.strip_suffix(suffix) else {
+        return false;
+    };
+    let Some(hidden) = stem.strip_prefix('.') else {
+        return !stem.is_empty();
+    };
+    if !matches!(suffix, ".heap.json" | ".wakeups.json" | ".trace.json") {
+        return false;
+    }
+    let Some((binary, pid)) = hidden.rsplit_once("-wrapped-") else {
+        return false;
+    };
+    !pid.starts_with(['0', '+'])
+        && pid.parse::<u32>().is_ok()
+        && matches!(
+            binary,
+            "wm" | "stilra-session"
+                | "panel"
+                | "wallpaper"
+                | "lock"
+                | "files"
+                | "osd"
+                | "screenshot"
+                | "wm-portal"
+                | "stilra-notify"
+                | "stilra-greeter"
+                | "stilra-polkit"
+                | "image-viewer"
+                | "task-manager"
+                | "seek"
+                | "stilra-seek"
+                | "stilra-task-manager"
+                | "stilra-notifications-daemon"
+                | "stilra-screenshot-editor"
+                | "wm-portal-picker"
+                | "stilra-wm"
+                | "stilra-panel"
+                | "stilra-wallpaper"
+                | "stilra-lock"
+                | "stilra-files"
+                | "stilra-osd"
+                | "stilra-screenshot"
+                | "stilra-portal"
+                | "stilra-image-viewer"
+        )
+}
+
+/// Regular sidecars in filename order.
 pub(crate) fn glob(directory: &Path, suffix: &str) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(directory) else {
         return Vec::new();
@@ -20,12 +72,14 @@ pub(crate) fn glob(directory: &Path, suffix: &str) -> Vec<PathBuf> {
 
     let mut paths: Vec<PathBuf> = entries
         .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.ends_with(suffix) && !name.starts_with('.'))
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| selected(name, suffix))
+                && entry.file_type().is_ok_and(|kind| kind.is_file())
         })
+        .map(|entry| entry.path())
         .collect();
     paths.sort_unstable();
 

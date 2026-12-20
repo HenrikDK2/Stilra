@@ -6,6 +6,8 @@
 
 `stilra-profile start` and `stop`; `--perf` adds stacks. Recordings time the GPU. **Mod+Shift+F12** records until pressed again, then saves. `STILRA_PROFILE=1` saves ongoing ones (resource sampler parks on idle). [Capture details](profile-capture.md): workload, heap sites, symbols, full data.
 
+Component heap and wakeup summaries include Nix-wrapped processes whose filenames begin with a dot.
+
 ## Stress a branch
 
 ```sh
