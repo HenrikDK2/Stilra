@@ -9,7 +9,7 @@ use stilra_score::{Entry, Row, json, markdown, rank};
 
 const RSS_MIB: f64 = 1024.0;
 /// Fields that name what a nested gauge row belongs to.
-const LABELS: [&str; 4] = ["name", "phase", "library", "surface_id"];
+const LABELS: [&str; 5] = ["name", "phase", "library", "surface_id", "path"];
 
 fn label_of(dict: &Value, inherited: &str) -> String {
     for field in LABELS {
@@ -57,9 +57,21 @@ fn processes(gauges: &Value, out: &mut Vec<Entry>) {
     let (mut label, mut key) = (String::new(), String::new());
 
     for section in ["all", "idle"] {
-        for row in gauges[section]["processes"].items() {
+        // Capture order is by score. Match like-named peers by PID order instead.
+        let mut peers = std::collections::BTreeMap::new();
+        let mut processes: Vec<_> = gauges[section]["processes"].items().iter().collect();
+        processes.sort_by_key(|row| row["pid"].i());
+        for row in processes {
             let wm = stilra_score::is_wm(row["name"].s());
             let role = if wm { "wm" } else { "other" };
+            let name = if wm {
+                "stilra-wm"
+            } else {
+                stilra_score::binary(row["name"].s())
+            };
+            let slot = peers.entry(name).or_insert(0usize);
+            *slot += 1;
+            let peer = format!("{name} #{slot}");
             label.clear();
             let _ = write!(label, "{} ({})", row["name"].s(), row["pid"].i());
             let rss = wm.then(|| row["rss_kib"].f() / RSS_MIB);
@@ -67,7 +79,10 @@ fn processes(gauges: &Value, out: &mut Vec<Entry>) {
             for (field, value) in row.entries().filter(|(_, value)| value.is_number()) {
                 key.clear();
                 let _ = write!(key, "report:gauges.{section}.processes.{role}.{field}");
-                out.extend(Entry::new(&key, &label, value.f(), rss));
+                if let Some(mut entry) = Entry::new(&key, &label, value.f(), rss) {
+                    entry.peer = Some(peer.clone());
+                    out.push(entry);
+                }
             }
         }
     }
