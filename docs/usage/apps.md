@@ -4,6 +4,7 @@
 
 Notification cards offer available actions or replies. The panel retains eligible
 history. Do Not Disturb hides new cards and silences sounds while retaining history.
+Transient popups refresh panel history only when they replace or evict a retained item.
 The `notifications` block in [configuration](configuration.md#defaults) controls
 placement, sounds and timeouts.
 

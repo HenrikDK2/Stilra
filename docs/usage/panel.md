@@ -31,7 +31,7 @@ or reply into view.
 
 The panel and keyboard choose the first usable backlight by name. The panel shows the observed level and the keyboard overlay shows the requested level.
 Rapid brightness and microphone wheel steps build on pending requests. Brightness advances even on coarse displays and the slider selects an absolute percentage. Media controls preserve newer
-track and position updates while a full player refresh is pending.
+track and position updates even after repeated refreshes. Keyboard seeks accumulate until playback feedback arrives.
 
 Hover or focus Ethernet details to reveal **Copy**. Press **Enter**, **Space** or **Ctrl+C** on a focused value.
 
@@ -55,6 +55,8 @@ Otherwise **Observed addresses** shows cached IPs, possibly stale.
 Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
 
 ## Tray
+
+The panel combines bursts of registration changes into one follow-up tray refresh.
 
 Compatible application indicators appear in the tray. Drag to reorder them; manage
 hidden items through the clock menu. A crossed microphone means the default

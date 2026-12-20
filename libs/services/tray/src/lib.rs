@@ -19,6 +19,12 @@ pub use item::{Icon, Item, ItemId, Status};
 use stilra_dbusmenu::Menu;
 pub use stilra_dbusmenu::{Row, Toggle};
 
+struct RegistrationRequest {
+    owner: String,
+    serial: u32,
+    dirty: bool,
+}
+
 struct Registration {
     handle: ItemId,
     name: String,
@@ -75,7 +81,7 @@ pub struct Tray {
     registrations: Vec<Registration>,
     lookups: Vec<Lookup>,
     next_id: ItemId,
-    snapshot: Option<u32>,
+    snapshot: Option<RegistrationRequest>,
     menu: Option<(ItemId, Menu)>,
 }
 
