@@ -28,6 +28,8 @@ pub enum Update {
     Done,
     Ejected,
     Failed(String),
+    /// The worker exited. No further actions or replies are possible.
+    Unavailable(String),
     Cancelled,
 }
 
@@ -54,8 +56,22 @@ impl<T> Clone for Sender<T> {
 
 impl<T> Sender<T> {
     fn send(&self, value: T) {
-        if self.queue.send(value).is_ok() {
-            let _ = self.wake.signal(1);
+        // Progress and worker completions can outlive a closed dialog.
+        let _ = self.deliver(value);
+    }
+
+    fn deliver(&self, value: T) -> io::Result<()> {
+        self.queue
+            .send(value)
+            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "Drive service disconnected"))?;
+        self.wake.signal(1)
+    }
+}
+
+impl Sender<Update> {
+    fn terminated(&self, result: io::Result<()>) {
+        if let Err(error) = result {
+            self.send(Update::Unavailable(error.to_string()));
         }
     }
 }
@@ -109,9 +125,7 @@ impl Session {
                     &updates,
                 );
 
-                if let Err(error) = result {
-                    updates.send(Update::Failed(error.to_string()));
-                }
+                updates.terminated(result);
             })?;
 
         Ok(Self {
@@ -126,12 +140,14 @@ impl Session {
         self.updates.try_iter()
     }
 
-    pub fn flash(&self, target: Target) {
-        self.commands.send(Request::Flash(target));
+    pub fn flash(&self, target: Target) -> io::Result<()> {
+        self.cancel.check()?;
+        self.commands.deliver(Request::Flash(target))
     }
 
-    pub fn eject(&self, target: Target) {
-        self.commands.send(Request::Eject(target));
+    pub fn eject(&self, target: Target) -> io::Result<()> {
+        self.cancel.check()?;
+        self.commands.deliver(Request::Eject(target))
     }
 
     pub fn cancel(&self) {
@@ -143,5 +159,45 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.cancel();
         let _ = self.shutdown.signal(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sender<T>() -> (Sender<T>, mpsc::Receiver<T>) {
+        let (queue, rx) = mpsc::channel();
+        (
+            Sender {
+                queue,
+                wake: Arc::new(EventFd::new(0, false).unwrap()),
+            },
+            rx,
+        )
+    }
+
+    #[test]
+    fn closed_service_rejects_new_commands_instead_of_waiting_for_a_reply() {
+        let (sender, rx) = sender();
+        sender.deliver(1).unwrap();
+        assert_eq!(sender.wake.read().unwrap(), Some(1));
+        assert_eq!(rx.recv().unwrap(), 1);
+        drop(rx);
+        assert_eq!(
+            sender.deliver(2).unwrap_err().kind(),
+            io::ErrorKind::BrokenPipe
+        );
+        assert_eq!(sender.wake.read().unwrap(), None);
+    }
+
+    #[test]
+    fn failed_bus_sends_a_terminal_event_even_after_a_completed_operation() {
+        let (sender, rx) = sender();
+        sender.send(Update::Done);
+        sender.terminated(Err(io::Error::other("bus closed")));
+        assert!(matches!(rx.recv().unwrap(), Update::Done));
+        assert!(matches!(rx.try_recv().unwrap(),Update::Unavailable(error) if error=="bus closed"));
+        sender.terminated(Ok(()));
+        assert!(rx.try_recv().is_err());
     }
 }
