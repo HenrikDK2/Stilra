@@ -67,11 +67,12 @@ struct State {
     jobs: Sender<Job>,
 }
 
-/// Whether the screen needs its next image prepared now.
+/// Both globals are required to stretch a single-pixel fill.
 fn can_present_solid(manager: bool, viewport: bool) -> bool {
     manager && viewport
 }
 
+/// Whether the screen needs its next image prepared now.
 fn needs_job(screen: &Screen, now: u64, prefetch_at: u64, interval: u64) -> bool {
     if screen.working || screen.next.is_some() {
         return false;
