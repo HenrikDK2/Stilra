@@ -33,6 +33,7 @@ impl Identity {
 #[derive(Debug)]
 pub(in crate::fileops) struct Entry {
     previous: Identity,
+    linked: bool,
     identity: Arc<Mutex<Identity>>,
     mode: u32,
 }
@@ -52,6 +53,16 @@ impl Change {
             Ok(()) => Ok(Some(Self::Directory(path.into(), false, entry))),
             Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(None),
             Err(error) => Err(error),
+        }
+    }
+
+    fn paths(&self) -> (&Path, &Path) {
+        match self {
+            Self::Move(source, destination, _) => (source, destination),
+            Self::Directory(path, _, _) => (path, path),
+            Self::File(file) => (&file.path, &file.path),
+            Self::Copy(copy) => (&copy.path, &copy.path),
+            Self::Trash(stored) => (&stored.source, &stored.destination),
         }
     }
 
@@ -86,6 +97,7 @@ impl Entry {
     pub(in crate::fileops) fn moved(before: &fs::Metadata, meta: &fs::Metadata) -> Self {
         Self {
             previous: Identity::of(before),
+            linked: !before.is_dir() && before.nlink() > 1,
             identity: Arc::new(Mutex::new(Identity::of(meta))),
             mode: meta.mode() & 0o7777,
         }
@@ -97,18 +109,37 @@ impl Entry {
 
     // Link a batch once. Replay refreshes every alias immediately, even on a partial batch.
     pub(super) fn link<'a>(prior: impl Iterator<Item = &'a Change>, changes: &mut [Change]) {
-        let mut known: HashMap<_, _> = prior
-            .map(Change::entry)
-            .map(|entry| (entry.current(), entry.identity.clone()))
-            .collect();
-        for change in changes {
-            let item = change.entry_mut();
+        // A copy-move splits one hard link away from its siblings. Only the moved name
+        // changes identity. Ordinary entries can follow an ancestor's rename by inode.
+        let mut by_path = HashMap::new();
+        let mut by_id = HashMap::new();
+        for change in prior {
+            let item = change.entry();
             let current = item.current();
-            if let Some(shared) = known.remove(&item.previous) {
+            by_path.insert(
+                (current, change.paths().1.to_owned()),
+                item.identity.clone(),
+            );
+            by_id.insert(current, item.identity.clone());
+        }
+        for change in changes {
+            let (source, destination) = change.paths();
+            let item = change.entry();
+            let current = item.current();
+            let exact = by_path.remove(&(item.previous, source.to_owned()));
+            let shared = if item.linked {
+                exact
+            } else {
+                exact.or_else(|| by_id.remove(&item.previous))
+            };
+            let destination = destination.to_owned();
+            let item = change.entry_mut();
+            if let Some(shared) = shared {
                 *shared.lock().unwrap() = current;
                 item.identity = shared;
             }
-            known.insert(current, item.identity.clone());
+            by_path.insert((current, destination), item.identity.clone());
+            by_id.insert(current, item.identity.clone());
         }
     }
 

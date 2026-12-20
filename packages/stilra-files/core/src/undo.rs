@@ -36,9 +36,9 @@ impl<T> UndoLog<T> {
         self.undo.push_back(command);
     }
 
-    /// Both sides of the cursor can refer to an object recreated during replay.
+    /// Commands retained when adding a new batch, excluding the discarded redo stack.
     pub fn entries(&self) -> impl Iterator<Item = &T> {
-        self.undo.iter().chain(&self.redo)
+        self.undo.iter()
     }
 
     pub fn undo(&self) -> Option<&T> {

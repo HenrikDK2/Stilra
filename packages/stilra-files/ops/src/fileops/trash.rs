@@ -17,7 +17,7 @@ pub(super) use restore::restore;
 
 pub(super) struct Stored {
     pub(super) entry: Entry,
-    source: PathBuf,
+    pub(super) source: PathBuf,
     pub(super) destination: PathBuf,
     record: PathBuf,
     contents: String,
