@@ -68,6 +68,10 @@ struct State {
 }
 
 /// Whether the screen needs its next image prepared now.
+fn can_present_solid(manager: bool, viewport: bool) -> bool {
+    manager && viewport
+}
+
 fn needs_job(screen: &Screen, now: u64, prefetch_at: u64, interval: u64) -> bool {
     if screen.working || screen.next.is_some() {
         return false;
@@ -126,7 +130,7 @@ impl State {
                 }
 
                 let paint_due = screen.current.is_none() || now >= screen.deadline;
-                let solid_ready = self.solids.is_some()
+                let solid_ready = can_present_solid(self.solids.is_some(), view.has_viewport())
                     && screen.settings.as_ref().is_some_and(|settings| {
                         settings.path.is_none() || settings.mode == stilra_image::Mode::Solid
                     });
@@ -317,4 +321,12 @@ fn main() {
     stilra_app::command("wallpaper", || {
         stilra_app::profiling::on_exit("wallpaper", || run(options))
     });
+}
+
+#[test]
+fn single_pixel_needs_both_protocols_to_skip_shared_memory() {
+    assert!(!can_present_solid(true, false));
+    assert!(!can_present_solid(false, true));
+    assert!(!can_present_solid(false, false));
+    assert!(can_present_solid(true, true));
 }
