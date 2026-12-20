@@ -34,7 +34,7 @@ In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy*
 
 ## Archives
 
-Choose **Compress**, enter a name and select **Format**. ZIP passwords encrypt contents (AES-256). Names and metadata remain visible. Resolve space limits before retrying extraction. Cancellation stays final.
+Choose **Compress**, name and **Format**. Large bsdtar selections use private lists. ZIP passwords encrypt contents (AES-256). Names and metadata remain visible. Resolve space limits before retrying extraction. Cancellation stays final.
 
 ## Previews
 

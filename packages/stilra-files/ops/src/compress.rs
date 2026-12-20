@@ -1,4 +1,5 @@
 mod encrypted;
+mod members;
 
 use std::{
     ffi::OsStr,
@@ -203,7 +204,8 @@ impl Compression {
             command.arg("--options").arg(options.join(","));
         }
 
-        command.arg("-C").arg(&self.parent).arg("--").args(&members);
+        command.arg("-C").arg(&self.parent);
+        members::append(&mut command, &members, progress)?;
         let entry = |line: &[u8]| {
             if let Some(member) = line.strip_prefix(b"a ") {
                 tally.entry(Path::new(OsStr::from_bytes(member)));
