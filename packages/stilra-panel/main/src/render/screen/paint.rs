@@ -253,52 +253,49 @@ impl Screen {
             .dirty
             .iter()
             .enumerate()
+            .skip(1)
             .filter(|&(_, dirty)| *dirty)
             .map(|(index, _)| bounds(index));
         let full = self.dirty[0];
-
-        for rect in damage::widget_clips(dirty_rects)
+        let clips = damage::widget_clips(dirty_rects)
             .chain(self.reflow.clips())
-            .chain(glow_damage.iter().copied())
-        {
-            for row in rows(rect) {
-                self.pixels[row].fill(0)
-            }
-
-            let mut painter =
-                Painter::new(&mut self.pixels, (w as i32, h as i32), self.scale, shapes)
-                    .with_clip(rect);
-            content.timed("rail", |content| {
-                crate::paint::rail(
-                    &mut painter,
-                    (rail, h as i32),
-                    content,
-                    self.drawer,
-                    self.clock_open,
-                    (launching, &self.dock_preview),
-                )
-            });
-
-            if let Some(((layout, drawer), body)) = drawer.zip(self.drawer).zip(body) {
-                crate::paint::drawer(&mut painter, content, layout, marks, (drawer, body));
-
-                if let Some(view) = &view
-                    && rect.intersects(view.card.rect)
-                {
-                    painter.set_clip(rect.intersection(layout.glass.inset(2)));
-                    crate::paint::card(&mut painter, content, *view, &self.options, drawer);
+            .chain(glow_damage.iter().copied());
+        damage::repaint(
+            &mut changed,
+            full.then(|| bounds(0)),
+            glass_damage,
+            clips,
+            |rect| {
+                for row in rows(rect) {
+                    self.pixels[row].fill(0)
                 }
-            }
 
-            let rect = glass_damage
-                .filter(|_| full && glow_damage.is_empty())
-                .unwrap_or(rect);
-            changed.add(rect);
+                let mut painter =
+                    Painter::new(&mut self.pixels, (w as i32, h as i32), self.scale, shapes)
+                        .with_clip(rect);
+                content.timed("rail", |content| {
+                    crate::paint::rail(
+                        &mut painter,
+                        (rail, h as i32),
+                        content,
+                        self.drawer,
+                        self.clock_open,
+                        (launching, &self.dock_preview),
+                    )
+                });
 
-            if full {
-                break;
-            }
-        }
+                if let Some(((layout, drawer), body)) = drawer.zip(self.drawer).zip(body) {
+                    crate::paint::drawer(&mut painter, content, layout, marks, (drawer, body));
+
+                    if let Some(view) = &view
+                        && rect.intersects(view.card.rect)
+                    {
+                        painter.set_clip(rect.intersection(layout.glass.inset(2)));
+                        crate::paint::card(&mut painter, content, *view, &self.options, drawer);
+                    }
+                }
+            },
+        );
 
         // Submit this frame's disjoint changes before accumulating slot history.
         // Surface damage would join distant widgets under a viewport.

@@ -50,6 +50,33 @@ pub fn widget_clips(rects: impl Iterator<Item = Rect>) -> impl Iterator<Item = R
     })
 }
 
+/// A glass change needs one complete frost paint. Only changed bounds need
+/// copying to each buffer and forwarding to the compositor.
+pub fn repaint(
+    changed: &mut stilra_ui::Damage,
+    full: Option<Rect>,
+    glass: Option<Rect>,
+    clips: impl Iterator<Item = Rect>,
+    mut paint: impl FnMut(Rect),
+) {
+    if let Some(surface) = full {
+        paint(surface);
+        let Some(shadow) = glass else {
+            changed.add(surface);
+            return;
+        };
+        // PERF: retain simultaneous rail, reflow and launch damage without
+        // making a drawer transition upload the whole surface (glass_tests).
+        changed.add(shadow);
+    }
+    for rect in clips {
+        if full.is_none() {
+            paint(rect);
+        }
+        changed.add(rect);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
