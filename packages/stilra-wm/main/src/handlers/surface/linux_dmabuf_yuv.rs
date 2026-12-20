@@ -165,12 +165,7 @@ impl Image {
         }
 
         let bounds = Rect::new(0, 0, w, h);
-        let damage = surface
-            .damage
-            .iter()
-            .map(|rect| rect.clip(bounds))
-            .filter(|rect| rect.w > 0 && rect.h > 0)
-            .map(|rect| rect.y as usize..(rect.y + rect.h) as usize);
+        let damage = surface.damage.rows(bounds);
 
         if let Some(source) = copied.filter(|_| self.map.is_none()) {
             let Some(image) = self.host_image(yuv.format, source) else {
