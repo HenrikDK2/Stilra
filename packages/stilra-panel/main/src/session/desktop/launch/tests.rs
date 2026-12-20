@@ -61,6 +61,8 @@ fn newest_launch_wins_and_disabled_motion_requests_no_tile_damage() {
 
 #[test]
 fn static_pending_tile_expires_with_a_single_wakeup() {
+    use stilra_sys::{time::monotonic_ns, vclock_control};
+
     // The clock is process-wide. Give just this test a private journey page
     // before its first read, even when other panel tests run in parallel.
     const CHILD: &str = "STILRA_PANEL_CLOCK_TEST";
@@ -82,7 +84,6 @@ fn static_pending_tile_expires_with_a_single_wakeup() {
         return;
     }
 
-    use stilra_sys::{time::monotonic_ns, vclock_control};
     vclock_control::freeze().unwrap();
     let (mut launches, start) = launched();
     assert!(launches.wakeup_ns().is_none());
