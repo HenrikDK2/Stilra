@@ -1,4 +1,5 @@
 mod authorize;
+mod canvas;
 mod control;
 use control::{Report, perform};
 mod protocol;
@@ -61,7 +62,7 @@ struct Client {
     size: Size,
     frost: Frost,
     region: FrostRegion,
-    canvas: Vec<u32>,
+    canvas: canvas::Canvas,
     next_graph: Option<u64>,
     shapes: Shapes,
     text: Text,
@@ -134,7 +135,7 @@ pub fn run() -> io::Result<()> {
         size: DEFAULT_SIZE,
         frost,
         region: FrostRegion::default(),
-        canvas: Vec::new(),
+        canvas: canvas::Canvas::default(),
         next_graph: None,
         shapes: Shapes::default(),
         text: Text::new(&look.font, &look.mono),
