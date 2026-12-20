@@ -25,12 +25,26 @@ pub struct Downscale {
     /// The surface's texture is (or becomes at the next upload) a physical
     /// target; meaningful only while the surface is native-scaled.
     pub active: bool,
+    /// Original buffer dimensions while the CPU source is a physical snapshot.
+    pub(crate) snapshot_buffer: Option<(i32, i32)>,
     last_ns: u64,
     fast: u8,
     busy_until_ns: u64,
 }
 
 impl Downscale {
+    /// Compact only after the commit burst settles.
+    /// Bound both the leased source and retained target.
+    fn can_park(&self, buffer: (i32, i32), physical: (i32, i32), now: u64) -> bool {
+        let fits = |(w, h): (i32, i32), mib: i64| {
+            w > 0 && h > 0 && i64::from(w) * i64::from(h) <= mib << 18
+        };
+        now >= self.busy_until_ns
+            && fits(buffer, 48)
+            && fits(physical, 16)
+            && pays(buffer, physical)
+    }
+
     /// Records a commit at `now`; true while commits come too fast. Hysteresis:
     /// one fast run keeps the surface busy for `BUSY_NS`. A new surface starts
     /// busy: mapping bursts commits, and a downscale pays only once it settles.
@@ -80,14 +94,49 @@ impl Surface {
     }
 }
 
+fn enabled() -> bool {
+    // opt-switch: owner=lead since=2026-12-16
+    stilra_sys::opt!("wm-downscale-scaled")
+}
+
 impl State {
+    /// A complete native image that permits texture-only or compact snapshot storage.
+    pub(crate) fn can_park_downscaled(&self, surface: &Surface, now: u64) -> bool {
+        let (Some(image), Some(placement)) =
+            (surface.native_scaled_image(), surface.scaling.placement)
+        else {
+            return false;
+        };
+        let buffer = (image.width, image.height);
+        surface
+            .scaling
+            .downscale
+            .can_park(buffer, placement.physical, now)
+            // Never put this optional transfer on a wake-up input event,
+            // workspace transition or login animation. No follow-up is armed.
+            && !self.greeter
+            && !self.session_lock.locked()
+            && !self.idle.recent_input(now, 500_000_000)
+            && !self.render.anim.active()
+            && !self.render.anim.moving()
+            && (surface.image_w, surface.image_h) == placement.physical
+            && surface.scaling.downscale.snapshot_buffer.is_none()
+            && !surface.scaling.resample
+            && !placement.fractional()
+            && placement.transform.is_normal()
+            && placement.crop == (0, 0, image.width, image.height)
+            && surface.native_pixels_held()
+            && self.texture_gate_with_upload(surface, true) == 0
+            && enabled()
+    }
+
     /// Whether a commit placing `buffer` per `placement` should downscale on the GPU.
     fn wants_downscale(&mut self, index: usize, buffer: (i32, i32), placement: Placement) -> bool {
         let now = stilra_sys::time::monotonic_ns();
         let surface = &mut self.surfaces[index];
         let busy = surface.scaling.downscale.busy(now);
-        // opt-switch: owner=lead since=2026-12-16
-        let scaled = stilra_sys::opt!("wm-downscale-scaled")
+        let scaled = enabled()
+            && surface.scaling.downscale.snapshot_buffer.is_none()
             && !busy
             && !placement.fractional()
             && !surface.captured

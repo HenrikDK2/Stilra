@@ -7,6 +7,7 @@ mod error;
 use error::post_placement_error;
 mod gpu;
 mod rescale;
+mod snapshot;
 mod texture;
 
 use super::{PixelStorage, Rect, State};
@@ -72,7 +73,6 @@ impl State {
         self.materialize_native(index, true);
         let mut buffer = self.pending_buffer_size(index);
         let surface = &mut self.surfaces[index];
-        let scale = surface.scale;
         let changed = surface.scaling.commit();
 
         if surface.pending.is_preserved()
@@ -89,13 +89,7 @@ impl State {
         let existing_solid = surface
             .solid_pixel
             .filter(|_| changed && surface.pending.is_preserved());
-        // A crop-only commit can reuse the retained buffer-size pixels.
-        let retained = surface
-            .scaling
-            .other
-            .as_deref()
-            .filter(|_| changed && surface.pending.is_preserved())
-            .map(|source| (source.width, source.height));
+        let retained = surface.retained_source(changed);
 
         if existing_solid.is_some() {
             buffer = Some((1, 1));
@@ -114,7 +108,7 @@ impl State {
             return true;
         };
 
-        let placement = match surface.scaling.current.place(buffer, scale) {
+        let placement = match surface.place_source(buffer) {
             Ok(placement) => placement,
             Err(problem) => {
                 post_placement_error(&surface.obj, surface.scaling.viewport.as_ref(), problem);

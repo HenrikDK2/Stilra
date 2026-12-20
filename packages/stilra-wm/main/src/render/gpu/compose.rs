@@ -125,8 +125,17 @@ impl Renderer {
             self.core.canvas.drop_mirror();
         }
 
-        self.retention
-            .prepare(state, &self.core.canvas, &self.shm_holds);
+        let park = self
+            .retention
+            .prepare(state, &self.core.canvas, &self.shm_holds)
+            .and_then(|index| {
+                let surface = &state.surfaces[index];
+                if self.takes_commits(surface) {
+                    self.retention.preserve(surface.id);
+                    return None;
+                }
+                Some(index)
+            });
 
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.core.canvas.uploads()?;
@@ -189,10 +198,13 @@ impl Renderer {
             &mut uploads,
         )?;
 
-        Ok((
-            record_and_submit(state, uploads, &backdrops, readback, probe, job)?,
-            refiltered,
-        ))
+        let fence = record_and_submit(state, uploads, &backdrops, readback, probe, job)?;
+        if let Some(index) = park
+            && let Err(error) = self.retention.start_snapshot(state, index)
+        {
+            stilra_log::warn!("renderer", "cannot schedule hidden snapshot: {error}");
+        }
+        Ok((fence, refiltered))
     }
 }
 

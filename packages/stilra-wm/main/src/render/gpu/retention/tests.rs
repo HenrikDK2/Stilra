@@ -1,4 +1,5 @@
 mod fullscreen;
+mod park;
 
 use super::*;
 use crate::handlers::{Buffer, viewporter::Swapped};
@@ -154,6 +155,7 @@ fn frame_resources_follow_overview_and_cursor_without_becoming_mapped() {
     let id = state.surfaces[1].id;
     let retention = Retention {
         mapped: vec![(id, true)],
+        ..Default::default()
     };
     state.cursor.pass = None;
     assert!(!retention.for_frame(&state)(cursor::TEXTURE));
