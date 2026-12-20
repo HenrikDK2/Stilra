@@ -14,6 +14,7 @@ Pointer motion skips focus-lock scans on empty or unchanged focus. Grab delivery
 
 CPU YUV imports decode the union of damaged rows. When damage overflows 64 rectangles and the cheapest insertion wastes more than the added area, `damage-neighbors` checks the 63 adjacent pairs for a cheaper merge. In a 4K fixture of 64 spaced 16 × 16 squares and a distant corner, the stored rectangles cover 16,896 pixels instead of 3,955,968 before paint coalescing.
 SHM uploads retain up to eight empty pending lists and one completed in-flight vector with capacities of at most 64 records each. Staging buffers still follow their separate byte and time budgets.
+In SDR, HDR encode and downscale batches, `vk-clip-viewport` sets the fixed viewport once and validates each scissor. For 32 clips this records 65 viewport, scissor and draw calls in total.
 
 ## Crate benchmarks
 

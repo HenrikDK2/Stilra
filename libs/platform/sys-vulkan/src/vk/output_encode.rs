@@ -7,7 +7,7 @@ use super::constants::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT
 use super::ffi::*;
 use super::layers::Stage;
 use super::output_stage::{Light, before};
-use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
+use super::pipelines::VK_PIPELINE_BIND_POINT_GRAPHICS;
 
 use crate::shaders;
 use std::io::{Error, Result};
@@ -159,12 +159,8 @@ impl Canvas {
             height: extent.height,
         };
 
-        for clip in damage {
-            paint.set_area(output, clip)?;
-
-            // SAFETY: pipeline and set are bound inside the active pass.
-            unsafe { (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0) };
-        }
+        // SAFETY: the pipeline and sets above remain bound throughout this pass.
+        unsafe { paint.draw_clips(output, damage)? };
 
         Ok(())
     }

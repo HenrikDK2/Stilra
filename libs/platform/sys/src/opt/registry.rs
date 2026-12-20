@@ -51,6 +51,7 @@ pub const KNOWN: &[&str] = &[
     "sdr-stage-effective",
     "shared-fence-timer",
     "shm-import-retry",
+    "vk-clip-viewport",
     "vk-global-priority",
     "vk-llvm-dontneed",
     "vk-llvm-pageout",
