@@ -154,53 +154,7 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         clipboard.watch(&mut runtime)?;
     }
 
-    runtime.run_until(&mut editor, |editor| {
-        if editor.lifecycle.closed() && !editor.lifecycle.exporting() {
-            return Ok(ControlFlow::Break(()));
-        }
-
-        if editor.lifecycle.waiting() {
-            if editor.update(&queue).map_err(io_error)?.is_none() {
-                return Ok(ControlFlow::Break(()));
-            }
-            if editor
-                .displays
-                .iter()
-                .any(|(_, display)| !display.transparent && !display.bounds.is_empty())
-            {
-                return Ok(ControlFlow::Continue(None));
-            }
-        }
-        let capture_due = editor.capture_due();
-
-        if capture_due.is_some() {
-            return Ok(ControlFlow::Continue(capture_due));
-        }
-
-        editor.apply_pending();
-
-        if editor.lifecycle.exporting() {
-            if editor.lifecycle.closed() {
-                editor.displays.hide();
-            }
-            return Ok(ControlFlow::Continue(None));
-        }
-        if editor.lifecycle.closed() {
-            return Ok(ControlFlow::Break(()));
-        }
-
-        if editor.lifecycle.destination_pending() {
-            return Ok(ControlFlow::Continue(None));
-        }
-
-        let caret = editor.advance_caret();
-
-        if editor.update(&queue).map_err(io_error)?.is_none() {
-            return Ok(ControlFlow::Break(()));
-        }
-
-        Ok(ControlFlow::Continue(caret))
-    })?;
+    runtime.run_until(&mut editor, |editor| update(editor, &queue))?;
 
     // Drop the editor and its captures before waiting for the clipboard offer to end.
     let clipboard = editor.clipboard.take();
@@ -349,3 +303,54 @@ stilra_app::layer_views!(Editor, displays);
 stilra_wlclient::delegate_seat!(Editor);
 delegate_noop!(Editor: ignore WpCursorShapeManagerV1);
 delegate_noop!(Editor: ignore WpCursorShapeDeviceV1);
+
+fn update(
+    editor: &mut Editor,
+    queue: &stilra_wlclient::wayland_client::QueueHandle<Editor>,
+) -> std::io::Result<ControlFlow<(), Option<u64>>> {
+    if editor.lifecycle.closed() && !editor.lifecycle.exporting() {
+        return Ok(ControlFlow::Break(()));
+    }
+
+    if editor.lifecycle.waiting() {
+        if editor.update(queue).map_err(io_error)?.is_none() {
+            return Ok(ControlFlow::Break(()));
+        }
+        if editor
+            .displays
+            .iter()
+            .any(|(_, display)| !display.transparent && !display.bounds.is_empty())
+        {
+            return Ok(ControlFlow::Continue(None));
+        }
+    }
+    let capture_due = editor.capture_due();
+
+    if capture_due.is_some() {
+        return Ok(ControlFlow::Continue(capture_due));
+    }
+
+    editor.apply_pending();
+
+    if editor.lifecycle.exporting() {
+        if editor.lifecycle.closed() {
+            editor.displays.hide();
+        }
+        return Ok(ControlFlow::Continue(None));
+    }
+    if editor.lifecycle.closed() {
+        return Ok(ControlFlow::Break(()));
+    }
+
+    if editor.lifecycle.destination_pending() {
+        return Ok(ControlFlow::Continue(None));
+    }
+
+    let caret = editor.advance_caret();
+
+    if editor.update(queue).map_err(io_error)?.is_none() {
+        return Ok(ControlFlow::Break(()));
+    }
+
+    Ok(ControlFlow::Continue(caret))
+}

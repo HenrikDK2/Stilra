@@ -56,49 +56,7 @@ impl State {
                 .iter()
                 .map(|s| index.get(&s.sub.as_ref()?.parent.id()).copied())
                 .collect();
-            let mut branches = HashMap::new();
-            for (child, parent) in parents.iter().enumerate() {
-                if let Some(parent) = *parent {
-                    branches
-                        .entry(parent)
-                        .or_insert_with(|| vec![parent])
-                        .push(child);
-                }
-            }
-            let mut roots = HashSet::new();
-            for (&parent, children) in &mut branches {
-                if placed.contains(&parent) {
-                    let mut root = parent;
-                    while let Some(ancestor) = parents[root] {
-                        root = ancestor;
-                    }
-                    roots.insert(root);
-                    // Children attached after this snapshot start above existing siblings.
-                    children.sort_by_key(|&i| {
-                        if i == parent {
-                            0
-                        } else {
-                            ranks.get(&i).copied().unwrap_or(isize::MAX)
-                        }
-                    });
-                } else {
-                    // Preserve existing positions on either side of every untouched parent.
-                    children.sort_unstable();
-                }
-            }
-            let mut order = Vec::with_capacity(parents.len());
-            for i in 0..parents.len() {
-                let mut root = i;
-                while let Some(ancestor) = parents[root] {
-                    root = ancestor;
-                }
-                if !roots.contains(&root) {
-                    order.push(i);
-                } else if root == i {
-                    flatten(i, &branches, &mut order);
-                }
-            }
-            self.reorder_branches(order);
+            self.reorder_branches(branch_order(&parents, &placed, &ranks));
         }
         self.position_children();
     }
@@ -121,4 +79,54 @@ impl State {
             }
         }
     }
+}
+
+fn branch_order(
+    parents: &[Option<usize>],
+    placed: &HashSet<usize>,
+    ranks: &HashMap<usize, isize>,
+) -> Vec<usize> {
+    let mut branches = HashMap::new();
+    for (child, parent) in parents.iter().enumerate() {
+        if let Some(parent) = *parent {
+            branches
+                .entry(parent)
+                .or_insert_with(|| vec![parent])
+                .push(child);
+        }
+    }
+    let mut roots = HashSet::new();
+    for (&parent, children) in &mut branches {
+        if placed.contains(&parent) {
+            let mut root = parent;
+            while let Some(ancestor) = parents[root] {
+                root = ancestor;
+            }
+            roots.insert(root);
+            // Children attached after this snapshot start above existing siblings.
+            children.sort_by_key(|&i| {
+                if i == parent {
+                    0
+                } else {
+                    ranks.get(&i).copied().unwrap_or(isize::MAX)
+                }
+            });
+        } else {
+            // Preserve existing positions on either side of every untouched parent.
+            children.sort_unstable();
+        }
+    }
+    let mut order = Vec::with_capacity(parents.len());
+    for i in 0..parents.len() {
+        let mut root = i;
+        while let Some(ancestor) = parents[root] {
+            root = ancestor;
+        }
+        if !roots.contains(&root) {
+            order.push(i);
+        } else if root == i {
+            flatten(i, &branches, &mut order);
+        }
+    }
+    order
 }
