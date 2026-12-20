@@ -15,6 +15,7 @@ use std::panic::Location;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 // linux/timerfd.h creation and settime flags.
+const CLOCK_BOOTTIME: i32 = 7;
 const TFD_NONBLOCK: i32 = O_NONBLOCK;
 const TFD_CLOEXEC: i32 = O_CLOEXEC;
 const TFD_RELATIVE: i32 = 0;
@@ -63,7 +64,6 @@ impl SuspendTimer {
         if crate::vclock::get().is_some() {
             return Timer::new().map(Self);
         }
-        const CLOCK_BOOTTIME: i32 = 7;
         Timer::with_clock(CLOCK_BOOTTIME).map(Self)
     }
     #[track_caller]
