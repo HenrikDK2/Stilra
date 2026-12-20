@@ -102,3 +102,29 @@ fn recreate_file_and_replay_rename() {
     history.replay(true, &cancel).unwrap();
     assert!(b.is_file());
 }
+#[test]
+fn copied_move_then_undo_previous_rename() {
+    use super::super::History;
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".undo-").unwrap();
+    let mut history = History::default();
+    let a = dir.path().join("a");
+    let b = dir.path().join("b");
+    let c = dir.path().join("c");
+    fs::write(&a, b"old").unwrap();
+    fs::rename(&a, &b).unwrap();
+    history.record(vec![Change::Move(
+        a.clone(),
+        b.clone(),
+        Entry::capture(&b).unwrap(),
+    )]);
+    let cancel = AtomicBool::new(false);
+    let meta = direct::move_copy(&b, &c, &cancel, &|_| {}).unwrap();
+    history.record(vec![Change::Move(b.clone(), c.clone(), meta)]);
+    history.replay(false, &cancel).unwrap();
+    history.replay(false, &cancel).unwrap();
+    assert!(a.is_file());
+    for _ in 0..2 {
+        history.replay(true, &cancel).unwrap();
+    }
+    assert!(c.is_file());
+}

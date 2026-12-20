@@ -121,3 +121,25 @@ fn folder_containing_a_mount_is_not_trashed() {
     assert!(result.is_err());
     assert!(folder.exists());
 }
+#[test]
+fn trash_redo_leaves_replacement_in_place() {
+    let stage = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".undo-").unwrap();
+    let source = stage.path().join("photo");
+    let root = stage.path().join("Trash");
+    fs::write(&source, b"photo").unwrap();
+    let cancel = AtomicBool::new(false);
+    let entry = put_at(
+        &source,
+        &cancel,
+        effective_uid().unwrap(),
+        (root, source.clone(), true),
+        false,
+        None,
+    )
+    .unwrap();
+    entry.apply(false, &cancel).unwrap();
+    fs::rename(&source, stage.path().join("original")).unwrap();
+    fs::write(&source, b"new photo").unwrap();
+    let outcome = entry.apply(true, &cancel);
+    assert!(source.exists() && outcome.is_err());
+}

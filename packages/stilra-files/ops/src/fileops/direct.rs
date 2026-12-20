@@ -49,11 +49,7 @@ pub(super) fn publish(
         }
         Kind::Move | Kind::Rename => {
             let moved = move_path(source, destination, false, &progress.cancel, &advance)?;
-            Ok(vec![Change::Move(
-                source.into(),
-                destination.into(),
-                Entry::from_meta(&moved),
-            )])
+            Ok(vec![Change::Move(source.into(), destination.into(), moved)])
         }
         Kind::Extract => {
             copy_tree(source, destination, false, &progress.cancel, &|_| {})?;
@@ -129,7 +125,7 @@ pub(super) fn move_path(
     replace: bool,
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
-) -> io::Result<fs::Metadata> {
+) -> io::Result<Entry> {
     move_with(
         source,
         destination,
@@ -153,13 +149,13 @@ fn move_with(
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
     rename: impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
-) -> io::Result<fs::Metadata> {
+) -> io::Result<Entry> {
     checkpoint(cancel)?;
     let original = source.symlink_metadata()?;
     validate_target(source, destination, &original, replace)?;
 
     match rename(source, destination, replace) {
-        Ok(()) => Ok(original),
+        Ok(()) => Ok(Entry::from_meta(&original)),
         Err(error) if can_copy_instead(&error, replace) => {
             // Some FUSE backends cannot do RENAME_NOREPLACE. Copying with exclusive
             // creation is safe; a check followed by plain rename would overwrite races.
@@ -168,7 +164,7 @@ fn move_with(
                 .symlink_metadata()
                 .map_err(|error| io::Error::other(Published(error, destination.into())))?;
             cleanup::retire(&copies, &original)
-                .map(|()| moved)
+                .map(|()| Entry::moved(&original, &moved))
                 .map_err(|error| io::Error::other(Published(error, destination.into())))
         }
         Err(error) => Err(error),

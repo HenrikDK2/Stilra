@@ -237,7 +237,7 @@ impl<'a> Transfer<'a> {
                 Ok(vec![Change::Move(
                     self.source.into(),
                     destination.into(),
-                    Entry::from_meta(&moved),
+                    moved,
                 )])
             }
         }
@@ -288,7 +288,7 @@ pub(super) fn move_path(
     destination: &Path,
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
-) -> io::Result<Metadata> {
+) -> io::Result<Entry> {
     checkpoint(cancel)?;
 
     let original = source.symlink_metadata()?;
@@ -296,7 +296,7 @@ pub(super) fn move_path(
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
             direct::move_copy(source, destination, cancel, advance)
         }
-        result => result.map(|()| original),
+        result => result.map(|()| Entry::from_meta(&original)),
     }
 }
 

@@ -11,7 +11,7 @@ use super::{direct, transfer, trash};
 mod entry;
 pub(super) use entry::Entry;
 
-fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Result<fs::Metadata> {
+fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Result<Entry> {
     if direct::is_virtual(source, destination) {
         direct::move_path(source, destination, false, cancel, &|_| {})
     } else {
@@ -192,40 +192,22 @@ struct Batch {
 pub(super) struct History(UndoLog<Batch>);
 
 impl History {
-    pub fn record(&mut self, changes: Vec<Change>) {
+    pub fn record(&mut self, mut changes: Vec<Change>) {
+        Entry::link(
+            self.0.entries().flat_map(|batch| &batch.changes),
+            &mut changes,
+        );
         self.0.record(Batch {
             applied: Cell::new(changes.len()),
             changes,
         });
     }
 
-    fn apply(&self, change: &Change, forward: bool, cancel: &AtomicBool) -> io::Result<()> {
-        let Some(entry) = change.entry() else {
-            return change.apply(forward, cancel);
-        };
-        let prior = entry.identity.get();
-        change.apply(forward, cancel)?;
-        let current = entry.identity.get();
-        if current != prior {
-            for other in self
-                .0
-                .entries()
-                .flat_map(|batch| &batch.changes)
-                .filter_map(Change::entry)
-            {
-                if other.identity.get() == prior {
-                    other.identity.set(current);
-                }
-            }
-        }
-        Ok(())
-    }
-
     pub fn replay(&mut self, forward: bool, cancel: &AtomicBool) -> io::Result<()> {
         if forward {
             if let Some(batch) = self.0.redo() {
                 for change in &batch.changes[batch.applied.get()..] {
-                    self.apply(change, true, cancel)?;
+                    change.apply(true, cancel)?;
                     batch.applied.set(batch.applied.get() + 1);
                 }
 
@@ -233,7 +215,7 @@ impl History {
             }
         } else if let Some(batch) = self.0.undo() {
             for change in batch.changes[..batch.applied.get()].iter().rev() {
-                self.apply(change, false, cancel)?;
+                change.apply(false, cancel)?;
                 batch.applied.set(batch.applied.get() - 1);
             }
 

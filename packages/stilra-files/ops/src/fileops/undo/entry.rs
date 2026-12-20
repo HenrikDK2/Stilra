@@ -1,17 +1,18 @@
 //! Replay only the recorded entry. Renames change ctime, so compare birth time where available.
 use std::{
-    cell::Cell,
+    collections::HashMap,
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     path::Path,
     sync::atomic::AtomicBool,
+    sync::{Arc, Mutex},
     time::SystemTime,
 };
 
 use super::{Change, direct, move_path, stage_detach};
 use stilra_sys::rename::exclusive;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub(super) struct Identity {
     device: u64,
     inode: u64,
@@ -29,8 +30,10 @@ impl Identity {
     }
 }
 
+#[derive(Debug)]
 pub(in crate::fileops) struct Entry {
-    pub(super) identity: Cell<Identity>,
+    previous: Identity,
+    identity: Arc<Mutex<Identity>>,
     mode: u32,
 }
 
@@ -52,12 +55,21 @@ impl Change {
         }
     }
 
-    pub(super) fn entry(&self) -> Option<&Entry> {
+    pub(super) fn entry(&self) -> &Entry {
         match self {
-            Self::Move(_, _, entry) | Self::Directory(_, _, entry) => Some(entry),
-            Self::File(created) => Some(&created.entry),
-            Self::Copy(copied) => Some(&copied.entry),
-            Self::Trash(_) => None,
+            Self::Move(_, _, entry) | Self::Directory(_, _, entry) => entry,
+            Self::File(created) => &created.entry,
+            Self::Copy(copied) => &copied.entry,
+            Self::Trash(stored) => &stored.entry,
+        }
+    }
+
+    fn entry_mut(&mut self) -> &mut Entry {
+        match self {
+            Self::Move(_, _, entry) | Self::Directory(_, _, entry) => entry,
+            Self::File(created) => &mut created.entry,
+            Self::Copy(copied) => &mut copied.entry,
+            Self::Trash(stored) => &mut stored.entry,
         }
     }
 }
@@ -68,21 +80,51 @@ impl Entry {
     }
 
     pub(in crate::fileops) fn from_meta(meta: &fs::Metadata) -> Self {
+        Self::moved(meta, meta)
+    }
+
+    pub(in crate::fileops) fn moved(before: &fs::Metadata, meta: &fs::Metadata) -> Self {
         Self {
-            identity: Cell::new(Identity::of(meta)),
+            previous: Identity::of(before),
+            identity: Arc::new(Mutex::new(Identity::of(meta))),
             mode: meta.mode() & 0o7777,
         }
     }
 
+    fn current(&self) -> Identity {
+        *self.identity.lock().unwrap()
+    }
+
+    // Link a batch once. Replay refreshes every alias immediately, even on a partial batch.
+    pub(super) fn link<'a>(prior: impl Iterator<Item = &'a Change>, changes: &mut [Change]) {
+        let mut known: HashMap<_, _> = prior
+            .map(Change::entry)
+            .map(|entry| (entry.current(), entry.identity.clone()))
+            .collect();
+        for change in changes {
+            let item = change.entry_mut();
+            let current = item.current();
+            if let Some(shared) = known.remove(&item.previous) {
+                *shared.lock().unwrap() = current;
+                item.identity = shared;
+            }
+            known.insert(current, item.identity.clone());
+        }
+    }
+
+    pub(in crate::fileops) fn adopt(&self, moved: &Self) {
+        *self.identity.lock().unwrap() = moved.current();
+    }
+
     pub(super) fn matches(&self, meta: &fs::Metadata) -> bool {
-        self.identity.get() == Identity::of(meta)
+        self.current() == Identity::of(meta)
     }
 
     pub(super) fn refresh(&self, meta: &fs::Metadata) {
-        self.identity.set(Identity::of(meta));
+        *self.identity.lock().unwrap() = Identity::of(meta);
     }
 
-    fn verify(&self, path: &Path) -> io::Result<()> {
+    pub(in crate::fileops) fn verify(&self, path: &Path) -> io::Result<()> {
         if !self.matches(&path.symlink_metadata()?) {
             return Err(io::Error::other("The entry has been replaced"));
         }
@@ -117,7 +159,7 @@ impl Entry {
         } else {
             self.detached(from, |held| move_path(held, to, cancel))?
         };
-        self.refresh(&moved);
+        self.adopt(&moved);
         Ok(())
     }
 
@@ -132,7 +174,7 @@ impl Entry {
         fs::set_permissions(&held, fs::Permissions::from_mode(self.mode))?;
         let identity = Identity::of(&held.symlink_metadata()?);
         exclusive(&held, path)?;
-        self.identity.set(identity);
+        *self.identity.lock().unwrap() = identity;
         Ok(())
     }
 }

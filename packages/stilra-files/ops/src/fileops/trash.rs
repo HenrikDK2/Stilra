@@ -4,7 +4,7 @@ use std::{
     sync::atomic::AtomicBool,
 };
 
-use super::{Stamp, transfer::checkpoint};
+use super::{Stamp, transfer::checkpoint, undo::Entry};
 
 mod empty;
 mod location;
@@ -16,6 +16,7 @@ use location::{location, location_cached, trash_directory, write_record};
 pub(super) use restore::restore;
 
 pub(super) struct Stored {
+    pub(super) entry: Entry,
     source: PathBuf,
     pub(super) destination: PathBuf,
     record: PathBuf,
@@ -25,6 +26,13 @@ pub(super) struct Stored {
 }
 
 impl Stored {
+    fn relocate(&self, from: &Path, to: &Path, cancel: &AtomicBool) -> io::Result<()> {
+        self.entry.verify(from)?;
+        let moved = move_entry(from, to, self.direct, cancel)?;
+        self.entry.adopt(&moved);
+        Ok(())
+    }
+
     pub fn apply(&self, forward: bool, cancel: &AtomicBool) -> io::Result<()> {
         checkpoint(cancel)?;
         if let Some(expected) = &self.archive {
@@ -38,17 +46,17 @@ impl Stored {
         if forward {
             write_record(&self.record, &self.contents)?;
 
-            if let Err(error) = move_entry(&self.source, &self.destination, self.direct, cancel) {
+            if let Err(error) = self.relocate(&self.source, &self.destination, cancel) {
                 discard_unpublished(&self.record, &error)?;
                 return Err(error);
             }
         } else {
-            move_entry(&self.destination, &self.source, self.direct, cancel)?;
+            self.relocate(&self.destination, &self.source, cancel)?;
 
             if let Err(error) = fs::remove_file(&self.record)
                 && error.kind() != io::ErrorKind::NotFound
             {
-                move_entry(&self.source, &self.destination, self.direct, cancel)?;
+                self.relocate(&self.source, &self.destination, cancel)?;
                 return Err(error);
             }
         }
@@ -73,11 +81,13 @@ fn move_entry(
     destination: &Path,
     direct: bool,
     cancel: &AtomicBool,
-) -> io::Result<()> {
+) -> io::Result<Entry> {
     if direct {
-        super::direct::move_path(source, destination, false, cancel, &|_| {}).map(drop)
+        super::direct::move_path(source, destination, false, cancel, &|_| {})
     } else {
-        stilra_sys::rename::exclusive(source, destination)
+        let entry = Entry::capture(source)?;
+        stilra_sys::rename::exclusive(source, destination)?;
+        Ok(entry)
     }
 }
 
@@ -275,8 +285,9 @@ fn put_at_cached(
         })();
 
         match result {
-            Ok(()) => {
+            Ok(entry) => {
                 return Ok(Stored {
+                    entry,
                     source: source.into(),
                     destination: candidate,
                     record,
