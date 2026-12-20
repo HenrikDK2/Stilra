@@ -16,10 +16,11 @@ pub(super) fn with_scratch<T>(draw: impl FnOnce(&mut Scratch) -> T) -> T {
     SCRATCH.with_borrow_mut(|scratch| {
         let result = draw(scratch);
         for buffer in [&mut scratch.pieces, &mut scratch.parts, &mut scratch.next] {
-            buffer.clear();
             // Keep at most 4 KiB per list between draws, irrespective of client input.
             if buffer.capacity() > 256 {
-                *buffer = Vec::new();
+                drop(std::mem::take(buffer));
+            } else {
+                buffer.clear();
             }
         }
         result
@@ -47,8 +48,16 @@ fn repeated_partitions_reuse_their_buffers_and_release_large_peaks() {
     for _ in 0..100 {
         assert_eq!(run(), buffers);
     }
-    with_scratch(|s| s.pieces.reserve(1024));
-    with_scratch(|s| assert_eq!(s.pieces.capacity(), 0));
+    with_scratch(|s| {
+        for list in [&mut s.pieces, &mut s.parts, &mut s.next] {
+            list.reserve(1024);
+        }
+    });
+    with_scratch(|s| {
+        for list in [&s.pieces, &s.parts, &s.next] {
+            assert_eq!(list.capacity(), 0);
+        }
+    });
 }
 
 impl Scratch {
