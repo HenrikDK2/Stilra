@@ -292,7 +292,8 @@ impl State {
             // Project before clipping to the damage list bounds. Bilinear
             // sampling beyond 2× needs the adjacent texel too.
             let (_, _, crop_w, crop_h) = placement.crop;
-            let extend = !surface.ten_bit && (width > 2 * crop_w || height > 2 * crop_h);
+            let extend = !surface.ten_bit
+                && (placement.fractional() || width > 2 * crop_w || height > 2 * crop_h);
             surface.damage.project(|rect| {
                 paint(placement.physical_damage(if extend { rect.inset_by(-1) } else { rect }))
             });

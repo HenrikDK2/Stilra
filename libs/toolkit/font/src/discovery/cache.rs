@@ -3,7 +3,7 @@
 //! A warm start stats every cached directory and loads the records when none
 //! changed. Adding, removing or renaming a font changes its directory's mtime
 //! (and a replaced profile or store root changes the directory's inode), so
-//! unchanged directories mean an unchanged file list without touching files.
+//! mutable files still need individual stamps to detect in-place overwrites.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -20,7 +20,7 @@ const RACY_WINDOW: Duration = Duration::from_millis(100);
 /// Indexed names of one font file.
 #[derive(Clone)]
 pub(super) struct Record {
-    /// File size and modification time; a changed stamp invalidates the record.
+    /// File identity, size and timestamps; a changed stamp invalidates the record.
     pub stamp: String,
     pub family: String,
     pub style: String,
@@ -113,6 +113,10 @@ impl Snapshot {
     pub fn is_current(&self, roots: &[PathBuf]) -> bool {
         self.roots == roots
             && self.dirs.iter().all(DirStamp::is_current)
+            && self.records.iter().all(|(path, record)| {
+                path.starts_with("/nix/store")
+                    || fs::metadata(path).is_ok_and(|meta| super::file_stamp(&meta) == record.stamp)
+            })
             && roots.iter().all(|root| {
                 // perf-ok: small bounded `dirs`; linear scan beats building an index
                 self.dirs.iter().any(|dir| dir.path == *root) || fs::metadata(root).is_err()

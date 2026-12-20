@@ -54,3 +54,29 @@ fn padded_image_matches_in_both_decoders_and_rejects_truncation() {
         }
     }
 }
+
+#[test]
+fn file_icons_paint_with_the_same_alpha_as_raw_data() {
+    let file = std::env::temp_dir().join(stilra_os::random::hex(12).unwrap());
+    let pixels = vec![0x00ff0000, 0x80ff0000];
+    let png = stilra_image::Png::encode(&stilra_image::Image {
+        width: 2,
+        height: 1,
+        pixels,
+    })
+    .unwrap();
+    std::fs::write(&file, png).unwrap();
+    let image = Image::resolve(file.to_str().unwrap(), true).unwrap();
+    std::fs::remove_file(file).unwrap();
+    let raw = Image::parse(&Value::Struct(vec![
+        Value::I32(2),
+        Value::I32(1),
+        Value::I32(8),
+        Value::Bool(true),
+        Value::I32(8),
+        Value::I32(4),
+        Value::Bytes(vec![255, 0, 0, 0, 255, 0, 0, 128]),
+    ]))
+    .unwrap();
+    raw.paint(|_, expected| image.paint(|_, actual| assert_eq!([actual[0], actual[95]], expected)));
+}

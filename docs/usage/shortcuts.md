@@ -3,6 +3,7 @@
 ## Keybindings
 
 `Mod` is Super by default, usually the Windows key.
+Custom maps can assign Caps to AltGr and Ctrl+Caps to Caps Lock.
 
 | Keys | Action |
 | --- | --- |
@@ -25,7 +26,7 @@
 | Mod+Shift+P / Mod+Shift+X | Toggle private sharing / stop capture |
 | Mod+Shift+F11 | Save a diagnostic report |
 
-Volume and brightness keys work as usual. **Super+M** toggles microphone mute.
+Volume and brightness keys work. **Super+M** toggles microphone mute.
 **Ctrl+Alt+Backspace** exits an unlocked session. A shortcut inhibitor
 cannot block Lock, private sharing or stop capture.
 Change bindings in [configuration](configuration.md#keybinding-rules).
@@ -44,10 +45,6 @@ Set `XCURSOR_THEME` and `XCURSOR_SIZE` before starting the session, or use
 
 ## Global shortcuts
 
-Apps register actions before you bind them. The permission dialog
-approves background access and assigns keys or mouse buttons; desktop shortcuts
-and bare primary mouse buttons are reserved. Use [CLI commands](cli.md#desktop-commands)
-to list apps and edit or remove bindings.
+Approve background access and assign registered actions to keys or mouse buttons. Desktop shortcuts and bare primary buttons stay reserved. [CLI commands](cli.md#desktop-commands) list apps and manage bindings.
 
-Revoking a shortcut cancels background grants awaiting the compositor.
-Delayed replies cannot restore it or overwrite a later approval.
+Revocation cancels pending background grants. Late replies cannot undo revocation or replace newer approvals.

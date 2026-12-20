@@ -2,15 +2,15 @@
 
 ## Launch and picker
 
-Use **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports paste.
+Open with **Mod+E**, the dock or `files [path]`. Save supports paste. Page through picker filters with arrows or wheel.
 
 ## Selection and views
 
-**Ctrl+1** Details, **Ctrl+2** Grid. [Selection](../contracts/files.md#existing-behavior) supports Ctrl-click, Shift and dragging; the footer totals selected sizes. In Details, drop on non-Name columns, headers, or empty pathbar for the current folder (right-click headers/pathbar for its menu). **Ctrl+H** toggles hidden files; **Ctrl+scroll** zooms.
+**Ctrl+1** Details, **Ctrl+2** Grid. [Selection](../contracts/files.md#existing-behavior) supports Ctrl-click, Shift and dragging; the footer totals selected sizes. In Details, drop on non-Name columns, headers or empty pathbar for this folder. Right-click headers/pathbar for actions. **Ctrl+H** toggles hidden files; **Ctrl+scroll** zooms.
 
 ## Navigation and devices
 
-Breadcrumbs start at Home inside home, else the drive. Use **Ctrl+L** (path), **Alt+Up** (parent), **Ctrl+D** (bookmark).
+Breadcrumbs start at Home or the drive. Use **Ctrl+L** (path), **Alt+Up** (parent), **Ctrl+D** (bookmark).
 
 ## Network shares
 
@@ -34,7 +34,7 @@ In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy*
 
 ## Archives
 
-Choose **Compress**, name and **Format**. Large bsdtar selections use private lists. ZIP passwords encrypt contents (AES-256). Names and metadata remain visible. Resolve space limits before retrying extraction. Cancellation stays final.
+**Compress** asks for name and **Format**. Large bsdtar selections use private lists. ZIP passwords encrypt contents (AES-256), leaving metadata and names visible. Free space before retrying extraction. Cancellation stays final.
 
 ## Previews
 

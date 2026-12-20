@@ -21,6 +21,7 @@ pub(super) enum Target {
     Footer(usize),
     Filter,
     Option(usize),
+    Page(i32),
     Replace(usize),
 }
 
@@ -44,6 +45,7 @@ pub(super) struct Picker {
     mime: Option<MimeGlobs>,
     pub(super) filter: usize,
     menu: Option<usize>,
+    page_scroll: f64,
     focus: Focus,
     save: Option<save::Save>,
     buttons: [Rect; 2],
@@ -66,6 +68,7 @@ impl Picker {
             mime,
             filter,
             menu: None,
+            page_scroll: 0.,
             focus: if save.is_some() {
                 Focus::Name
             } else {
@@ -192,7 +195,9 @@ impl Picker {
             + 35;
         let width = width.min((right - row.x).max(0));
         let area = Rect::new(right - width, row.y, width, row.height);
-        let dropdown = Dropdown::new(area, self.request.types.len() + 1).in_menu(layout.full);
+        let dropdown = Dropdown::new(area, self.request.types.len() + 1)
+            .in_menu(layout.full)
+            .paged();
         dropdown.paint_feedback(
             brush,
             self.label(self.filter),

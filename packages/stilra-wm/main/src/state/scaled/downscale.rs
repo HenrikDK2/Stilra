@@ -89,6 +89,7 @@ impl State {
         // opt-switch: owner=lead since=2026-12-16
         let scaled = stilra_sys::opt!("wm-downscale-scaled")
             && !busy
+            && !placement.fractional()
             && !surface.captured
             && pays(buffer, placement.physical);
         if scaled {

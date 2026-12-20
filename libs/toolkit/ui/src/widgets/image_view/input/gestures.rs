@@ -76,7 +76,9 @@ impl ImageView {
         axes: (AxisFrame, AxisFrame),
         ctrl: bool,
     ) -> Option<()> {
-        let geometry = self.zoom_geometry(layout)?;
+        let Some(geometry) = self.zoom_geometry(layout) else {
+            return ctrl.then_some(());
+        };
 
         if ctrl {
             let detents = Feed::detents(axes.1);

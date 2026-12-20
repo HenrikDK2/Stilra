@@ -1,7 +1,14 @@
 //! Picker state: tab, choice, focus, filter, options. No drawing, no I/O.
 use super::data::{Catalog, Toplevel, Visibility};
 use crate::source::{SOURCE_MONITOR, SOURCE_WINDOW, Source, UltrawidePart};
-use filter::matches_filter;
+
+use std::rc::Rc;
+
+pub(crate) struct WindowOrder {
+    filter: String,
+    app_id: String,
+    indices: Rc<[usize]>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -158,35 +165,24 @@ impl Model {
         }
     }
 
-    /// Windows in grid order: most recently focused first, the asking app's last.
     pub fn cards<'a>(&self, catalog: &'a Catalog) -> Vec<Card<'a>> {
-        let needle = self.filter.value().to_lowercase();
-        let mut cards: Vec<Card> = catalog
-            .toplevels
+        self.order(catalog)
             .iter()
-            .filter(|toplevel| matches_filter(toplevel, &needle))
-            .map(|toplevel| Card {
-                toplevel,
-                asking: !self.context.app_id.is_empty() && toplevel.app_id == self.context.app_id,
+            .map(|&i| {
+                let toplevel = &catalog.toplevels()[i];
+                Card {
+                    toplevel,
+                    asking: !self.context.app_id.is_empty()
+                        && toplevel.app_id == self.context.app_id,
+                }
             })
-            .collect();
-
-        // perf-ok: stable order matters (equal keys keep catalog order)
-        cards.sort_by_key(|card| {
-            (
-                card.toplevel.state == Visibility::OtherWorkspace,
-                card.asking,
-                std::cmp::Reverse(card.toplevel.focus_serial),
-            )
-        });
-
-        cards
+            .collect()
     }
 
     /// Windows hidden by exclude rules (counted only when nothing else lists).
     pub fn excluded_count(&self, catalog: &Catalog) -> usize {
         catalog
-            .toplevels
+            .toplevels()
             .iter()
             .filter(|toplevel| toplevel.excluded())
             .count()
@@ -206,7 +202,7 @@ impl Model {
                         && rect.height.saturating_add(rect.y as u32) <= output.mode.height
                 }) && pin.as_ref().is_none_or(|app_id| {
                     catalog
-                        .toplevels
+                        .toplevels()
                         .iter()
                         .any(|top| &top.app_id == app_id && !top.excluded())
                 })
@@ -224,44 +220,35 @@ impl Model {
 
     /// Choice of the card or display at `index` in the current tab, if selectable.
     pub fn item_choice(&self, catalog: &Catalog, index: usize) -> Option<Choice> {
-        let choice = match self.tab {
+        match self.tab {
             Tab::Windows => {
-                let cards = self.cards(catalog);
-
-                Choice::Window(cards.get(index)?.toplevel.handle)
+                let top = &catalog.toplevels()[*self.order(catalog).get(index)?];
+                (!top.excluded()).then_some(Choice::Window(top.handle))
             }
-            Tab::Screens => Choice::Output(catalog.outputs.get(index)?.name.clone()),
-            Tab::Region => return None,
-        };
-
-        self.selectable(catalog, &choice).then_some(choice)
+            Tab::Screens => Some(Choice::Output(catalog.outputs.get(index)?.name.clone())),
+            Tab::Region => None,
+        }
     }
 
     /// Items in the current tab's grid zone.
     pub fn item_count(&self, catalog: &Catalog) -> usize {
         if self.tab == Tab::Windows && !self.filter.is_empty() {
-            let needle = self.filter.value().to_lowercase();
-
-            return catalog
-                .toplevels
-                .iter()
-                .filter(|toplevel| matches_filter(toplevel, &needle))
-                .count();
+            self.order(catalog).len()
+        } else {
+            self.source_count(catalog)
         }
-
-        self.source_count(catalog)
     }
 
     pub fn source_count(&self, catalog: &Catalog) -> usize {
         match self.tab {
-            Tab::Windows => catalog.toplevels.len(),
+            Tab::Windows => catalog.toplevels().len(),
             Tab::Screens => catalog.outputs.len(),
             Tab::Region => 0,
         }
     }
 
     pub fn has_filter(&self, catalog: &Catalog) -> bool {
-        catalog.toplevels.len() >= 7 || !self.filter.is_empty()
+        catalog.toplevels().len() >= 7 || !self.filter.is_empty()
     }
 
     pub fn first_source(&mut self, catalog: &Catalog) {

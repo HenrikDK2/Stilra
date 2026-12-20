@@ -99,7 +99,7 @@ pub struct Host {
     pub(super) outcomes: Vec<(u64, PickOutcome)>,
     /// Color overlays that are up: ticket and output, for the portal to take.
     pub(super) views: Vec<(u64, String)>,
-    pub(super) look: Option<Look>,
+    pub(super) look: Look,
     pub(super) text: Option<Text>,
     pub(super) shapes: Shapes,
     pub(super) canvas: PixelCanvas,
@@ -139,7 +139,7 @@ impl Host {
             bind_answers: Vec::new(),
             outcomes: Vec::new(),
             views: Vec::new(),
-            look: None,
+            look: Look::default(),
             text: None,
             shapes: Shapes::default(),
             canvas: PixelCanvas::default(),
@@ -249,7 +249,7 @@ impl Host {
 
         let color = request.kind == PickKind::Color;
         let kind = if color { Kind::Color } else { Kind::Picker };
-        let scrim = (!color).then(|| self.look.get_or_insert_with(Look::load).theme.overlay_scrim);
+        let scrim = (!color).then_some(self.look.theme.overlay_scrim);
         let Some(surface) = link.overlay(kind, None, scrim) else {
             self.outcomes.push((request.ticket, PickOutcome::Failed));
             return;

@@ -119,12 +119,7 @@ pub fn pointer_hit(model: &Model, catalog: &Catalog, hit: Option<Hit>) -> Pointe
         Some(Hit::Filter) => PointerHit::Text,
         Some(Hit::Primary) if !model.can_share(catalog) => PointerHit::None,
         Some(Hit::Card(index))
-            if model.tab == Tab::Windows
-                && catalog.toplevels.iter().any(|top| top.excluded())
-                && model
-                    .cards(catalog)
-                    .get(index)
-                    .is_none_or(|card| card.toplevel.excluded()) =>
+            if model.tab == Tab::Windows && model.item_choice(catalog, index).is_none() =>
         {
             PointerHit::None
         }

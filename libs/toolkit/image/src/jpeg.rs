@@ -160,7 +160,7 @@ pub(super) fn decode_oriented(
         && let Ok(image) = scaled::decode(source, scale)
     {
         stilra_sys::opt_active!("jpeg-dct-scale");
-        return Ok(orient(image, orientation));
+        return Ok(crate::orientation::orient(image, orientation));
     }
 
     let options = DecoderOptions::default()
@@ -187,7 +187,7 @@ pub(super) fn decode_oriented(
 
     let (width, height, pixels) = reduce(&rgb, width, height, scale.divisor());
     drop(rgb);
-    Ok(orient(
+    Ok(crate::orientation::orient(
         Image {
             width,
             height,
@@ -195,20 +195,6 @@ pub(super) fn decode_oriented(
         },
         orientation,
     ))
-}
-
-/// Applies EXIF `orientation` to reduced output.
-fn orient(image: Image, orientation: u8) -> Image {
-    if (2..=8).contains(&orientation) {
-        crate::orientation::transform(
-            &image.pixels,
-            (image.width, image.height),
-            orientation,
-            |&pixel| pixel,
-        )
-    } else {
-        image
-    }
 }
 
 /// Packs RGB bytes, averaging `divisor` x `divisor` blocks; edge blocks average the pixels

@@ -23,12 +23,15 @@ cancels capture and background export before publication. **Shift+Print** saves
 the full output under the pointer.
 Delays allow pointer input through. Window crops stay inside the captured window.
 
+## Portal appearance
+
+The picker uses the session config. Valid theme changes refresh dialogs and notify clients of scheme and accent changes.
+
 ## Screen sharing
 
-Sharing requires session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal
-with Stilra's backend. Choose a display, window or region when an app asks.
-In scrolling lists, drag the scrollbar thumb from its current position or
-click the track to jump.
+Window navigation reuses filtered results. PickColor samples native pixels at fractional coordinates.
+
+Sharing needs session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal with Stilra’s backend. Choose a display, window or region. Drag scrollbar thumbs or click tracks to jump.
 
 The panel's **LIVE** indicator opens active shares. **Mod+Shift+P** toggles
 private mode; **Mod+Shift+X** stops all captures. Sharing controls also stop
@@ -42,11 +45,7 @@ shares still starting from it.
 An unsupported PipeWire shared-memory layout fails with a "Screen sharing
 failed" notification naming the release; update Stilra.
 
-For direct capture, **Allow once** covers only the exact source shown;
-matching labels need separate answers. Listing windows (with either toplevel
-protocol) is a separate permission; only the panel may close or move them.
-Allowing window listing or pointer tracking applies only until the app
-disconnects and never permits capture. Only capture answers are remembered.
+For direct capture, **Allow once** applies per source, even with identical labels. Listing windows and tracking pointers require separate permissions that expire on disconnect and never permit capture. Only the panel can move or close windows. Only capture decisions persist.
 
 ## Capture settings
 
@@ -56,7 +55,6 @@ across overlaps and Overview). [Application rules](configuration.md#application-
 grant per-app permissions. Toasts hold while locked or sharing. Apps can
 request [global shortcuts](shortcuts.md#global-shortcuts) for background actions.
 
-Private Wayland protocols (share, panel, launcher, test control) are generated
-once in `libs/protocol/protocols`.
+Private Wayland protocols live in `libs/protocol/protocols`.
 
-Every ScreenCast failure logs at warn with a closed reason.
+ScreenCast failures log warnings with reasons.

@@ -157,6 +157,8 @@ fn read(path: &Path) -> Option<Image> {
     crate::pnm::decode(&bytes).ok()
 }
 
+pub use crate::playlist::has_image_extension;
+
 /// Limit work on the lock's synchronous fallback path before decoding a
 /// configured still. Live previews never refer the reader to a source path.
 pub fn still(path: &Path) -> Option<Image> {

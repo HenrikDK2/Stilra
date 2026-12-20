@@ -66,3 +66,31 @@ fn gradient_stops_resolve_their_own_theme_colors() {
     assert_pixel(&pixmap, 4, 12, [0, 255, 0, 128]);
     assert_pixel(&pixmap, 12, 12, [255, 0, 0, 128]);
 }
+
+#[test]
+fn element_opacity_is_applied_once_to_fill_and_stroke() {
+    let map = draw(
+        r#"<rect x="2" y="2" width="12" height="12" fill="red" stroke="red" stroke-width="4" opacity=".5"/>"#,
+    );
+    for x in [1, 2, 8] {
+        assert_pixel(&map, x, 8, [255, 0, 0, 128]);
+    }
+}
+
+#[test]
+fn clip_reference_composes_transforms_and_offsets() {
+    let map = draw(
+        r##"<defs><rect id="r" transform="translate(1 1)" width="2" height="2"/><clipPath id="c"><use href="#r" x="2" y="4" transform="translate(2 0)"/></clipPath></defs><rect width="16" height="16" fill="red" clip-path="url(#c)"/>"##,
+    );
+    assert_pixel(&map, 5, 5, RED);
+    assert_pixel(&map, 4, 5, [0; 4]);
+}
+
+#[test]
+fn cyclic_clip_reference_stops_before_siblings() {
+    let map = draw(
+        r##"<defs><use id="loop" href="#loop"/><clipPath id="c"><use href="#loop"/><rect width="2" height="2"/></clipPath></defs><rect width="16" height="16" fill="red" clip-path="url(#c)"/>"##,
+    );
+    assert_pixel(&map, 1, 1, RED);
+    assert_pixel(&map, 7, 7, [0; 4]);
+}

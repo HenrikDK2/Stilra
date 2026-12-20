@@ -26,7 +26,7 @@ pub struct Playlist {
 }
 
 /// Whether `path` has an image file extension.
-fn has_image_extension(path: &std::path::Path) -> bool {
+pub fn has_image_extension(path: &std::path::Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {
@@ -114,13 +114,22 @@ impl Playlist {
         } else if self.sorted {
             self.index %= self.files.len();
         } else {
-            self.advance_rng();
-            self.index = self.rng as usize % self.files.len();
-
-            // Avoid showing the same image twice in a row.
-            if self.multiple() && self.last.as_ref() == Some(&self.files[self.index]) {
-                self.index = (self.index + 1) % self.files.len();
+            let skip = self
+                .last
+                .as_ref()
+                .filter(|_| self.multiple())
+                .and_then(|path| self.files.binary_search(path).ok());
+            let choices = (self.files.len() - usize::from(skip.is_some())) as u64;
+            // Xorshift visits 1..=u64::MAX. Discard an incomplete final group.
+            let limit = u64::MAX - u64::MAX % choices;
+            loop {
+                self.advance_rng();
+                if self.rng <= limit {
+                    break;
+                }
             }
+            let draw = (self.rng % choices) as usize;
+            self.index = draw + usize::from(skip.is_some_and(|index| draw >= index));
         }
     }
 
@@ -191,4 +200,19 @@ impl Playlist {
 
         crate::render(None, width, height, Mode::Solid, self.color).map_err(String::from)
     }
+}
+
+#[test]
+fn random_play_is_balanced_when_skipping_the_last_slide() {
+    let mut list = Playlist::new(None, Mode::Fill, 0, false);
+    list.files = ["a", "b", "c"].map(PathBuf::from).to_vec();
+    list.rng = 1;
+    list.last = Some("b".into());
+    let mut counts = [0i32; 3];
+    for _ in 0..10000 {
+        list.choose_index(None);
+        counts[list.index] += 1;
+    }
+    assert_eq!(counts[1], 0);
+    assert!((counts[2] - counts[0]).abs() < 500);
 }

@@ -11,7 +11,8 @@ use crate::{
     xml::Element,
 };
 
-use stilra_raster::{Cap, FillRule, Mask, Path};
+mod clip;
+use stilra_raster::{Cap, Mask, Path};
 
 /// Nested `use` and group depth that stops reference cycles.
 const MAX_DEPTH: usize = 24;
@@ -138,7 +139,12 @@ impl<'a, 'd> Renderer<'a, 'd> {
         let matrix = matrix.then_after(local.unwrap_or(Matrix::IDENTITY));
         let container = matches!(element.name.as_str(), "g" | "a" | "switch" | "use");
 
-        if own.clip_path.is_none() && (!container || own.opacity >= 1.) {
+        let overlap = !matches!(style.fill, Paint::None)
+            && !matches!(style.stroke, Paint::None)
+            && style.stroke_width > 0.
+            && style.fill_opacity > 0.
+            && style.stroke_opacity > 0.;
+        if own.clip_path.is_none() && (!(container || overlap) || own.opacity >= 1.) {
             self.content(element, matrix, &style, own.opacity, target);
 
             return;
@@ -219,52 +225,15 @@ impl<'a, 'd> Renderer<'a, 'd> {
             return;
         };
 
-        let offset = |name: &str| element.attribute(name).and_then(crate::scanner::length);
-        let shift = Matrix::translate(offset("x").unwrap_or(0.), offset("y").unwrap_or(0.));
-        self.element(referenced, matrix.then_after(shift), style, target);
+        self.element(referenced, Self::offset(element, matrix), style, target);
     }
 
-    /// Union of the clip path's shapes as coverage; `None` when the path is missing.
-    fn clip(&mut self, id: &str, matrix: Matrix) -> Option<Vec<u8>> {
-        let clip_path = self.document.find(id).filter(|e| e.name == "clipPath")?;
-        let own = clip_path.attribute("transform").and_then(transform::parse);
-        let matrix = matrix.then_after(own.unwrap_or(Matrix::IDENTITY));
-        let mut coverage = vec![0; self.width as usize * self.height as usize];
-
-        for child in clip_path.elements() {
-            // Each child costs a mask fill and a full-canvas union.
-            self.visits = self.visits.saturating_add(1);
-            self.clips = self.clips.saturating_add(1);
-            self.charge(2);
-
-            if self.exhausted() {
-                break;
-            }
-
-            let local = child.attribute("transform").and_then(transform::parse);
-            let child_matrix = matrix.then_after(local.unwrap_or(Matrix::IDENTITY));
-
-            let Some(geometry) = shape::outline(child, child_matrix) else {
-                continue;
-            };
-
-            let rule = match child.attribute("clip-rule") {
-                Some("evenodd") => FillRule::EvenOdd,
-                _ => FillRule::NonZero,
-            };
-
-            self.mask.fill(&geometry.path, rule);
-
-            if self.exhausted() {
-                break;
-            }
-
-            for (total, &value) in coverage.iter_mut().zip(&self.mask.pixels) {
-                *total = (*total).max(value);
-            }
-        }
-
-        Some(coverage)
+    fn offset(element: &Element, matrix: Matrix) -> Matrix {
+        let offset = |name: &str| element.attribute(name).and_then(crate::scanner::length);
+        matrix.then_after(Matrix::translate(
+            offset("x").unwrap_or(0.),
+            offset("y").unwrap_or(0.),
+        ))
     }
 
     fn paint(

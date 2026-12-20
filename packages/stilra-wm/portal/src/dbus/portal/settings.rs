@@ -1,6 +1,7 @@
 //! Session appearance and font defaults exposed to the desktop portal frontend.
 
-use stilra_config::Theme;
+use std::{io, path::Path};
+use stilra_config::{Look, Theme};
 use stilra_dbus::{Interface, MethodError, Type, Value};
 
 pub(super) const NAME: &str = "org.freedesktop.impl.portal.Settings";
@@ -9,7 +10,49 @@ const DESKTOP_INTERFACE: &str = "org.gnome.desktop.interface";
 const PREFER_DARK: u32 = 1;
 const PREFER_LIGHT: u32 = 2;
 
-pub(super) fn interface(theme: &Theme) -> Interface {
+pub(super) fn load() -> (Option<stilra_config::WatchedConfig>, Look) {
+    let path = std::env::var_os("STILRA_CONFIG_FILE")
+        .map(std::path::PathBuf::from)
+        .or_else(stilra_config::default_path);
+    let config = path
+        .as_ref()
+        .and_then(|path| match stilra_config::WatchedConfig::open(path) {
+            Ok(watch) => Some(watch),
+            Err(error) => {
+                stilra_log::warn!("app", "wm-portal: cannot watch config: {error}");
+                None
+            }
+        });
+    let look = path
+        .as_deref()
+        .map_or_else(stilra_config::Look::default, stilra_config::Look::load_from);
+    (config, look)
+}
+
+pub(super) fn read_look(path: &Path) -> io::Result<Look> {
+    parse_look(&stilra_config::read_to_string(path)?)
+}
+
+fn parse_look(source: &str) -> io::Result<Look> {
+    let mut valid = true;
+    let balanced = stilra_config::visit_entries(source, |path, word| {
+        if path == ["theme"] && word.setting().is_none() {
+            valid = false;
+        }
+    });
+    Theme::default().apply(stilra_config::block_settings(source, "theme"), |_, _| {
+        valid = false
+    });
+    if !balanced || !valid {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid portal appearance",
+        ));
+    }
+    Ok(Look::parse(source))
+}
+
+fn appearance(theme: &Theme) -> [(&'static str, Value); 2] {
     let scheme = if theme.prefers_dark() {
         PREFER_DARK
     } else {
@@ -17,14 +60,35 @@ pub(super) fn interface(theme: &Theme) -> Interface {
     };
     let accent = [theme.accent.red, theme.accent.green, theme.accent.blue];
     let accent = accent.map(|channel| Value::Double(f64::from(channel) / 255.0));
-    let settings = [
-        (
-            APPEARANCE,
-            vec![
-                ("color-scheme", Value::U32(scheme)),
-                ("accent-color", Value::Struct(accent.into())),
-            ],
-        ),
+    [
+        ("color-scheme", Value::U32(scheme)),
+        ("accent-color", Value::Struct(accent.into())),
+    ]
+}
+
+pub(super) fn changes(previous: &Theme, next: &Theme) -> Vec<stilra_dbus::Message> {
+    appearance(previous)
+        .into_iter()
+        .zip(appearance(next))
+        .filter(|((_, old), (_, new))| old != new)
+        .map(|(_, (key, new))| {
+            stilra_dbus::Message::signal(
+                super::OBJECT_PATH,
+                NAME,
+                "SettingChanged",
+                vec![
+                    Value::String(APPEARANCE.into()),
+                    Value::String(key.into()),
+                    Value::Variant(Box::new(new)),
+                ],
+            )
+        })
+        .collect()
+}
+
+pub(super) fn interface(theme: &Theme) -> Interface {
+    let settings = std::rc::Rc::new([
+        (APPEARANCE, appearance(theme).to_vec()),
         (
             DESKTOP_INTERFACE,
             // GTK accepts a nonempty portal response instead of its local defaults.
@@ -36,7 +100,7 @@ pub(super) fn interface(theme: &Theme) -> Interface {
                 ("text-scaling-factor", Value::Double(1.0)),
             ],
         ),
-    ];
+    ]);
     let mut interface = Interface::default();
     interface.property("version", Value::U32(2), false);
     let readable = settings.clone();
@@ -65,7 +129,7 @@ pub(super) fn interface(theme: &Theme) -> Interface {
             let mut entries = Vec::new();
 
             if let [Value::Array(_, groups)] = call.body.as_slice() {
-                for (namespace, values) in &settings {
+                for (namespace, values) in settings.iter() {
                     if groups.is_empty()
                         || groups
                             .iter()

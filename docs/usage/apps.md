@@ -2,6 +2,8 @@
 
 ## Notifications
 
+PNG notification icons keep their transparency when resized, like raw image hints.
+
 Notification cards offer available actions or replies. The panel retains eligible
 history. Do Not Disturb hides new cards and silences sounds while retaining history.
 The `notifications` block in [configuration](configuration.md#defaults) controls
@@ -20,9 +22,9 @@ Volume, microphone and brightness keys show indicators. **Super+M** toggles
 microphone mute. **Mod+Escape** opens the power menu, which confirms logout,
 restart and power off.
 
-Rapid brightness adjustments keep the newest pending level. After a failed write the next key reads the device again.
+Brightness keeps the newest target and rereads hardware after a failed write.
 
-Each microphone request expires independently if the server is silent. Late replies leave newer volume and brightness indicators intact.
+Microphone requests expire independently. Late replies preserve newer volume and brightness indicators.
 
 ## Image Viewer
 

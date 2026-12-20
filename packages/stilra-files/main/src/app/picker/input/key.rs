@@ -73,6 +73,7 @@ impl App {
             if picker.focus != Focus::List && matches!(event.sym, 0xff0d | 0xff8d | 0x20) {
                 match picker.focus {
                     Focus::Filter => {
+                        picker.page_scroll = 0.;
                         picker.menu = Some(picker.filter);
                         self.invalidate();
                     }
