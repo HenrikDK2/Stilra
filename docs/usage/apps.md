@@ -8,7 +8,7 @@ The `notifications` block in [configuration](configuration.md#defaults) controls
 placement, sounds and timeouts.
 
 Cards glide in, neighbours slide to close gaps and leaving cards fade, all
-under 0.3 s and clickable throughout. Reduced motion is instant.
+under 0.3 s and clickable throughout. Reduced motion is instant. Countdown bars adjust to newly arriving cards as soon as the stack settles.
 
 In an inline reply, drag to select text. **Tab** moves between the editor
 and actions while keeping your draft visible. **Enter** activates the focused
