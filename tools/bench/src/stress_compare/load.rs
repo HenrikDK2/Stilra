@@ -94,7 +94,6 @@ pub fn capture(dir: &Path) -> Result<Rows> {
     Ok(rows)
 }
 
-/// Whole-run user instructions in billions per process, when the run had perf.
 fn aggregate(rows: &mut Rows, windows: &[(String, f64, f64)], counts: &[(f64, f64)]) {
     let processes: HashSet<String> = rows.keys().map(|(p, _)| p.clone()).collect();
     let (mut frames_all, mut commits_all) = (0.0, 0.0);
@@ -158,6 +157,7 @@ fn aggregate(rows: &mut Rows, windows: &[(String, f64, f64)], counts: &[(f64, f6
     }
 }
 
+/// Whole-run user instructions in billions per process, when the run had perf.
 fn instructions(dir: &Path, rows: &mut Rows) {
     let text = read(&dir.join(crate::stress::instructions::FILE)).unwrap_or_default();
     for (process, count) in crate::stress::instructions::parse(&text) {
