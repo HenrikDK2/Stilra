@@ -96,7 +96,7 @@ pub struct Player {
     /// Position in microseconds at `anchor`.
     position: i64,
     anchor: Instant,
-    sampled: (Instant, i64),
+    sampled: (u64, i64),
     /// Track id; a change resets the position.
     track: Option<String>,
     track_id: TrackId,
@@ -118,7 +118,7 @@ impl Player {
             rate: 1.0,
             position: 0,
             anchor: Instant::now(),
-            sampled: (Instant::now(), 0),
+            sampled: (Self::position_stamp(), 0),
             track: None,
             oversized_title: None,
             track_id: TrackId::new(),
@@ -147,15 +147,22 @@ impl Player {
         self.position_us(Instant::now())
     }
 
-    /// Time and value of the last position sample, independent of playback extrapolation.
-    pub fn position_sample(&self) -> (Instant, i64) {
+    /// Order a seek submission against position feedback, even on the same clock tick.
+    pub fn position_stamp() -> u64 {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// Sequence and value of the last position sample, independent of playback extrapolation.
+    pub fn position_sample(&self) -> (u64, i64) {
         self.sampled
     }
 
     pub(crate) fn seek(&mut self, position_us: i64) {
         self.position = position_us;
         self.anchor = Instant::now();
-        self.sampled = (self.anchor, position_us);
+        self.sampled = (Self::position_stamp(), position_us);
     }
 
     pub(crate) fn update_application(&mut self, props: &Value) {
@@ -194,7 +201,7 @@ impl Player {
         self.position = fields.position.unwrap_or_else(|| self.position_us(now));
         self.anchor = now;
         if let Some(value) = fields.position {
-            self.sampled = (now, value);
+            self.sampled = (Self::position_stamp(), value);
         }
 
         if let Some(status) = fields.status {

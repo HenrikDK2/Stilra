@@ -23,7 +23,7 @@ Wi-Fi shows profiles compatible with each adapter. Manual VPN choices end startu
 
 Scroll notification history by wheel or touchpad. **Clear all** stays visible. Keyboard navigation reveals focused actions and replies.
 
-Panel and keyboard share the first usable backlight by name. The panel shows observed brightness, the overlay requested brightness. The slider sets absolute levels. Brightness and microphone steps accumulate even on coarse devices. Media refreshes preserve newer signals. Keyboard seeks accumulate until playback feedback arrives.
+Panel and keyboard share the first usable backlight by name. The panel shows observed brightness, the overlay requested brightness. The slider sets absolute levels. Brightness and microphone steps accumulate even on coarse devices. Media refreshes preserve newer signals. Keyboard seeks accumulate until playback feedback arrives or two seconds pass without another seek.
 
 Hover or focus Ethernet details to reveal **Copy**. Press **Enter**, **Space** or **Ctrl+C** on a focused value.
 

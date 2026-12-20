@@ -1,8 +1,8 @@
 use super::{Command, SliderKey, View, Zone, tiles::MEDIA};
 use crate::popup::Control;
 use panel_media::{Playback, Player, TrackId, Transport};
-use std::time::{Duration, Instant};
 use stilra_ui::{Rect, widgets::TransportLayout};
+use stilra_wlclient::monotonic_ns;
 
 pub const BUTTONS: [Transport; 3] = [Transport::Previous, Transport::PlayPause, Transport::Next];
 const SECOND: i64 = 1_000_000;
@@ -92,47 +92,59 @@ pub enum MediaFocus {
     Timeline,
 }
 
+#[derive(Clone, Copy)]
+struct PendingSeek {
+    sent_ns: u64,
+    stamp: u64,
+    target: i64,
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct MediaState {
     pub focus: MediaFocus,
     pub drag: Option<i64>,
     pub position: i64,
     // set_tiles resets this state whenever the track or playback target changes.
-    pending: Option<(Instant, i64)>,
+    pending: Option<PendingSeek>,
     // A Seeked signal can acknowledge an earlier step in the same burst.
     earlier: [i64; 8],
     queued: usize,
 }
 
 impl MediaState {
-    fn submit(&mut self, now: Instant, at: i64) {
-        if let Some((sent, previous)) = self.pending
-            && now.saturating_duration_since(sent) < Duration::from_secs(2)
-        {
+    fn pending_at(&self, now_ns: u64) -> Option<i64> {
+        self.pending
+            .filter(|seek| now_ns.saturating_sub(seek.sent_ns) < 2_000_000_000)
+            .map(|seek| seek.target)
+    }
+
+    fn submit(&mut self, now_ns: u64, at: i64) {
+        if let Some(previous) = self.pending_at(now_ns) {
             self.earlier.rotate_right(1);
             self.earlier[0] = previous;
             self.queued = (self.queued + 1).min(self.earlier.len());
         } else {
             self.queued = 0;
         }
-        self.pending = Some((now, at));
+        self.pending = Some(PendingSeek {
+            sent_ns: now_ns,
+            stamp: Player::position_stamp(),
+            target: at,
+        });
     }
 
-    fn observe(&mut self, position: i64, (sampled, value): (Instant, i64)) -> i64 {
-        if let Some((sent, requested)) = self.pending
-            && sampled > sent
-            && (value == requested || !self.earlier[..self.queued].contains(&value))
+    fn observe(&mut self, position: i64, (sampled, value): (u64, i64)) -> i64 {
+        if let Some(seek) = self.pending
+            && sampled > seek.stamp
+            && (value == seek.target || !self.earlier[..self.queued].contains(&value))
         {
             self.pending = None;
         }
         std::mem::replace(&mut self.position, position)
     }
 
-    fn seek(&mut self, key: SliderKey, length: i64, now: Instant) -> i64 {
-        let base = self
-            .pending
-            .filter(|(sent, _)| now.saturating_duration_since(*sent) < Duration::from_secs(2))
-            .map_or(self.position, |(_, at)| at);
+    fn seek(&mut self, key: SliderKey, length: i64, now: u64) -> i64 {
+        let base = self.pending_at(now).unwrap_or(self.position);
         let at = match key {
             SliderKey::Minimum => 0,
             SliderKey::Maximum => length - 1,
@@ -173,7 +185,7 @@ impl crate::Screen {
                 ..
             }) = self.drawer_hit(x, y)
         {
-            self.playback.submit(Instant::now(), at);
+            self.playback.submit(monotonic_ns(), at);
             self.commands
                 .push(Command::Transport(Transport::SetPosition(target, at)));
         }
@@ -215,7 +227,7 @@ impl crate::Screen {
         let (Some(target), Some(length)) = (media.target, media.length) else {
             return false;
         };
-        let at = self.playback.seek(key, length, Instant::now());
+        let at = self.playback.seek(key, length, monotonic_ns());
         self.commands
             .push(Command::Transport(Transport::SetPosition(target, at)));
         true

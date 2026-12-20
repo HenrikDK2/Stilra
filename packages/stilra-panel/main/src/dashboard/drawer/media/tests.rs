@@ -6,23 +6,18 @@ fn repeated_seeks_use_the_pending_target_until_feedback_or_timeout() {
         position: 20 * SECOND,
         ..MediaState::default()
     };
-    let now = Instant::now();
+    let now = 10;
+    let old_sample = Player::position_stamp();
     let step = SliderKey::Step(5);
     assert_eq!(state.seek(step, 60 * SECOND, now), 25 * SECOND);
-    state.observe(20 * SECOND, (now, 20 * SECOND));
+    state.observe(20 * SECOND, (old_sample, 20 * SECOND));
     assert_eq!(state.seek(step, 60 * SECOND, now), 30 * SECOND);
-    state.observe(25 * SECOND, (now + Duration::from_micros(1), 25 * SECOND));
+    state.observe(25 * SECOND, (Player::position_stamp(), 25 * SECOND));
+    assert_eq!(state.seek(step, 60 * SECOND, now + 2_000), 35 * SECOND);
+    state.observe(28 * SECOND, (Player::position_stamp(), 28 * SECOND));
+    assert_eq!(state.seek(step, 60 * SECOND, now + 2_000_000), 33 * SECOND);
     assert_eq!(
-        state.seek(step, 60 * SECOND, now + Duration::from_micros(2)),
-        35 * SECOND
-    );
-    state.observe(28 * SECOND, (now + Duration::from_millis(1), 28 * SECOND));
-    assert_eq!(
-        state.seek(step, 60 * SECOND, now + Duration::from_millis(2)),
-        33 * SECOND
-    );
-    assert_eq!(
-        state.seek(step, 60 * SECOND, now + Duration::from_secs(5)),
+        state.seek(step, 60 * SECOND, now + 5_000_000_000),
         33 * SECOND
     );
     state.position = i64::MAX;
@@ -51,4 +46,34 @@ fn seek_position_handles_extreme_lengths_without_overflow() {
     assert_eq!(position(track, 210, i64::MAX), i64::MAX - 1);
     assert_eq!(position(track, 110, 0), 0);
     assert_eq!(position(track, 110, -5), 0);
+}
+
+#[test]
+fn same_tick_feedback_is_ordered_by_submission() {
+    let mut state = MediaState::default();
+    let old_sample = Player::position_stamp();
+    state.submit(100, 10 * SECOND);
+    state.observe(2 * SECOND, (old_sample, 2 * SECOND));
+    assert_eq!(
+        state.seek(SliderKey::Step(5), 60 * SECOND, 100),
+        15 * SECOND
+    );
+    state.observe(4 * SECOND, (Player::position_stamp(), 4 * SECOND));
+    assert_eq!(state.seek(SliderKey::Step(5), 60 * SECOND, 100), 9 * SECOND);
+}
+
+#[test]
+fn pending_seek_expires_at_two_seconds_on_the_panel_clock() {
+    let mut state = MediaState::default();
+    state.submit(100, 10 * SECOND);
+    let mut before = state;
+    assert_eq!(
+        before.seek(SliderKey::Step(5), 60 * SECOND, 2_000_000_099),
+        15 * SECOND
+    );
+    assert_eq!(
+        state.seek(SliderKey::Step(5), 60 * SECOND, 2_000_000_100),
+        5 * SECOND
+    );
+    assert_eq!(state.queued, 0);
 }
