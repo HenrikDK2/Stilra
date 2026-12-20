@@ -141,14 +141,26 @@ fn value(line: &[u8], key: &[u8]) -> Option<u64> {
 
 /// Voluntary and involuntary context switches from `/proc/PID/task/TID/status`.
 pub(super) fn switches(bytes: &[u8]) -> (u64, u64) {
-    let (mut voluntary, mut involuntary) = (0, 0);
+    // PERF: switch counts are the last two lines of /proc/pid/status; reverse-scan and stop early.
+    let (mut voluntary, mut involuntary) = (None, None);
 
-    for line in bytes.split(|byte| *byte == b'\n') {
-        voluntary = value(line, b"voluntary_ctxt_switches:").unwrap_or(voluntary);
-        involuntary = value(line, b"nonvoluntary_ctxt_switches:").unwrap_or(involuntary);
+    for line in bytes.rsplit(|byte| *byte == b'\n') {
+        if voluntary.is_none()
+            && let Some(found) = value(line, b"voluntary_ctxt_switches:")
+        {
+            voluntary = Some(found);
+        } else if involuntary.is_none()
+            && let Some(found) = value(line, b"nonvoluntary_ctxt_switches:")
+        {
+            involuntary = Some(found);
+        }
+
+        if voluntary.is_some() && involuntary.is_some() {
+            break;
+        }
     }
 
-    (voluntary, involuntary)
+    (voluntary.unwrap_or(0), involuntary.unwrap_or(0))
 }
 
 /// Resident KiB from `/proc/PID/statm` (second field, in pages).
@@ -157,21 +169,53 @@ pub(super) fn statm_rss_kib(bytes: &[u8]) -> u64 {
 }
 
 pub(super) fn rollup(bytes: &[u8]) -> Rollup {
+    // PERF: smaps_rollup fields appear near the top; stop scanning once all 5 are read.
     let mut rollup = Rollup::default();
+    let mut found = 0u8;
 
     for line in bytes.split(|byte| *byte == b'\n') {
-        for (key, slot) in [
+        for (bit, (key, slot)) in [
             (&b"Rss:"[..], &mut rollup.rss),
             (b"Pss:", &mut rollup.pss),
             (b"Pss_Anon:", &mut rollup.anon),
             (b"Pss_File:", &mut rollup.file),
             (b"Pss_Shmem:", &mut rollup.shmem),
-        ] {
-            if let Some(found) = value(line, key) {
-                *slot = found;
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if let Some(val) = value(line, key) {
+                *slot = val;
+                found |= 1 << bit;
+                break;
             }
+        }
+        if found == 0b1_1111 {
+            break;
         }
     }
 
     rollup
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switches_parses_tail_fields_and_handles_missing() {
+        let status = b"Name:\ttest\nThreads:\t1\nvoluntary_ctxt_switches:\t42\nnonvoluntary_ctxt_switches:\t7\n";
+        assert_eq!(switches(status), (42, 7));
+        assert_eq!(switches(b"Name:\ttest\n"), (0, 0));
+    }
+
+    #[test]
+    fn rollup_parses_all_five_fields_and_stops_early() {
+        let smaps = b"0000-ffff ---p 00000000 00:00 0 [rollup]\nRss:                 100 kB\nPss:                  80 kB\nPss_Anon:             50 kB\nPss_File:             20 kB\nPss_Shmem:            10 kB\nSwap:                  4 kB\n";
+        let r = rollup(smaps);
+        assert_eq!(
+            (r.rss, r.pss, r.anon, r.file, r.shmem),
+            (100, 80, 50, 20, 10)
+        );
+    }
 }

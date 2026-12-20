@@ -9,9 +9,23 @@ impl State {
     pub fn flush_configures(&mut self) {
         let overview = self.render.anim.overview.visible();
         let any_capture = self.capture.has_window_capture();
+        let any_anim_shows = self.render.anim.has_shown();
 
+        // PERF: P-flush-configures — fast-skip visible quiet surfaces and non-toplevels
+        // without calling `hide_feedback`, `captures_toplevel`, or `anim.shows`; hoist
+        // `any_anim_shows` outside the loop.
         for s in &mut self.surfaces {
-            s.hide_feedback(&mut self.trace);
+            if s.rect.is_some() {
+                if !s.suspended && !s.resend_configure && s.next_configure.is_none() {
+                    continue;
+                }
+            } else {
+                s.hide_feedback(&mut self.trace);
+            }
+
+            if s.top.is_none() {
+                continue;
+            }
 
             if s.suspended && s.configured.is_none() {
                 s.suspended = false;
@@ -19,7 +33,7 @@ impl State {
 
             let suspended = s.should_suspend(overview)
                 && !(any_capture && self.capture.captures_toplevel(s))
-                && !self.render.anim.shows(s.id);
+                && !(any_anim_shows && self.render.anim.shows(s.id));
             let toggled = s.resend_configure || suspended != s.suspended;
             if !toggled && s.next_configure.is_none() {
                 continue;
@@ -134,4 +148,23 @@ impl Surface {
             self.configured = Some(size);
         }
     }
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn flush_configures_skips_visible_quiet_surfaces_and_clears_hidden_timing() {
+    let mut scene = crate::testing::scene::Scene::new(2);
+    let visible = scene.surface(0, 1);
+    let hidden = scene.surface(0, 2);
+    scene.state.surfaces[visible].rect = Some(Rect::new(0, 0, 100, 100));
+    scene.state.surfaces[hidden].rect = None;
+    scene.state.surfaces[hidden].timing.ready = true;
+    scene.state.surfaces[hidden].timing.submitted = true;
+    let serial_before = scene.state.serial;
+
+    scene.state.flush_configures();
+
+    assert_eq!(scene.state.serial, serial_before);
+    assert!(!scene.state.surfaces[hidden].timing.ready);
+    assert!(!scene.state.surfaces[hidden].timing.submitted);
 }

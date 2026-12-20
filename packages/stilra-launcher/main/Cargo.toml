@@ -10,8 +10,7 @@ workspace = true
 stilra-app = { workspace = true, features = ["ui", "result-artwork"] }
 stilra-desktop.workspace = true
 stilra-keymap.workspace = true
+stilra-sys.workspace = true
 
 [dev-dependencies]
 stilra-journey.workspace = true
-# Direct edge so `cargo flow-test -p <crate>` (`--features stilra-sys/test-switches`) resolves.
-stilra-sys.workspace = true

@@ -6,6 +6,8 @@ use stilra_sys::time::monotonic_ns;
 
 use super::{App, BATCH, Direction, Navigation};
 
+mod apply;
+
 impl Navigation {
     fn submit_metadata(
         &mut self,
@@ -168,70 +170,60 @@ impl App {
         if scanning {
             stilra_sys::opt_active!("files-sort-once");
         }
-        let mut reorder = change
-            || (!scanning && matches!(self.settings.sort.column, Column::Size | Column::Modified));
-        for (name, data) in rows {
-            let id = entries.find(&name);
-
-            if change
-                && let Some(program) = crate::app::grid::companion_program(&name)
-                && let Some(program) = entries.find(program)
-            {
-                self.thumbnails.invalidate(program);
-            }
-
-            if change && let Some(id) = id {
-                self.thumbnails.invalidate(id);
-
-                // A settled size order keeps the last measured size until the next reload.
-                if !self.navigation.size_settled
-                    && entries.kind(id).is_some_and(files_core::Kind::is_directory)
-                {
-                    self.navigation.folder_sizes.invalidate(Some(id));
-                    entries.reset_directory_size(id);
+        let ctx = apply::BatchContext {
+            column: self.settings.sort.column,
+            change,
+            scanning,
+            size_settled: self.navigation.size_settled,
+            visible_rows: &visible_rows,
+        };
+        let (thumbnails, folder_sizes) = (&mut self.thumbnails, &mut self.navigation.folder_sizes);
+        let (size_fades, damage) = (&mut self.list.size_fades, &mut self.damage);
+        let (list_layout, scroll) = (self.layout.list, self.list.scroll);
+        let outcome = apply::apply_metadata_rows(
+            entries,
+            rows,
+            ctx,
+            |event| match event {
+                apply::RowEvent::Invalidate {
+                    companion,
+                    id,
+                    folder,
+                } => {
+                    if let Some(program) = companion {
+                        thumbnails.invalidate(program);
+                    }
+                    if let Some(id) = id {
+                        thumbnails.invalidate(id);
+                        if folder {
+                            folder_sizes.invalidate(Some(id));
+                        }
+                    }
                 }
-            }
-
-            let Some(data) = data else {
-                if change && let Some(id) = id {
-                    entries.remove(id);
+                apply::RowEvent::DirectoryAdded => folder_sizes.rewind(),
+            },
+            |id, index, faded_in| {
+                if faded_in && let Some(now) = fade_from {
+                    size_fades.insert(id, now);
                 }
-                continue;
-            };
-            let Some(id) = id.or_else(|| entries.push(&name, data.kind)) else {
-                continue;
-            };
+                let row = list_layout.cell(index, scroll);
+                damage.add(row.intersection(list_layout.area()));
+            },
+        );
 
-            if change && data.kind.is_directory() {
-                self.navigation.folder_sizes.rewind();
-            }
-
-            reorder |= entries.kind(id) != Some(data.kind);
-            entries.set_kind(id, data.kind);
-            let blank = entries.size(id).is_none();
-            entries.set_metadata(id, data.size, data.modified);
-
-            if let Some(&index) = visible_rows.get(&id) {
-                if blank
-                    && entries.size(id).is_some()
-                    && let Some(now) = fade_from
-                {
-                    self.list.size_fades.insert(id, now);
-                }
-
-                let row = self.layout.list.cell(index, self.list.scroll);
-                self.damage.add(row.intersection(self.layout.list.area()));
-            }
-        }
-
-        if reorder {
+        if outcome.reorder {
             self.apply_filter_preserving(focus);
             self.damage.add(self.layout.list.area());
             self.damage.add(self.layout.footer);
+        } else if outcome.removed {
+            self.finish_removal(focus);
         }
 
-        self.select_created();
+        self.finish_metadata_pass(change, count);
+    }
 
+    fn finish_metadata_pass(&mut self, change: bool, count: usize) {
+        self.select_created();
         if change {
             self.pending_changes += count;
             self.space_after_change();
@@ -241,7 +233,6 @@ impl App {
             {
                 self.damage.add(self.layout.list.area());
             }
-
             self.metadata_complete();
         }
     }

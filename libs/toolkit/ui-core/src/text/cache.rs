@@ -95,10 +95,19 @@ impl<P: Copy + Eq + Hash, V: CacheBytes> Lru<P, V> {
         &self.buckets[&params][text].value
     }
 
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
     pub fn clear(&mut self) {
         self.buckets.clear();
         self.len = 0;
         self.bytes = 0;
+    }
+
+    pub fn clear_and_shrink(&mut self) {
+        self.clear();
+        self.buckets.shrink_to_fit();
     }
 
     fn evict(&mut self) {
@@ -165,4 +174,37 @@ fn lru_evicts_oldest_entries_when_byte_budget_is_exceeded() {
     cache.get_or_insert_with(1, "second", || vec!["b".repeat(16)]);
     assert_eq!(cache.len, 1);
     assert!(cache.bytes <= 32);
+}
+
+#[test]
+fn text_trim_idle_reclaims_cached_labels_layouts_and_glyphs() {
+    use super::{Style, Text};
+    use crate::Rect;
+
+    let mut text = Text::hermetic();
+    let style = Style::new(14, 400);
+    let area = Rect::new(0, 0, 80, 20);
+    let before = text.measure("Hello Stilra", style);
+    assert!(before > 0);
+    assert!(
+        text.ellipsized("A longer label that must be fitted", style, area, 1)
+            .is_some()
+    );
+    assert!(text.line_end("Prefix measurement test", style, area, 1) > 0);
+    assert!(
+        !text
+            .wrap("Wrapped paragraph across multiple lines", style, 60, 3)
+            .is_empty()
+    );
+    assert!(text.cache_bytes() > 0);
+    assert!(text.glyph_bytes() > 0);
+
+    text.trim_idle();
+    assert_eq!(text.cache_bytes(), 0);
+    assert_eq!(text.glyph_bytes(), 0);
+    assert_eq!(text.labels.len, 0);
+    assert_eq!(text.fitted.len, 0);
+    assert_eq!(text.ends.len, 0);
+    assert_eq!(text.wraps.len, 0);
+    assert_eq!(text.measure("Hello Stilra", style), before);
 }

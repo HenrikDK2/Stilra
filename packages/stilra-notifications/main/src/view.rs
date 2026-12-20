@@ -232,6 +232,8 @@ impl State {
         self.step_at = None;
         self.clock.reset();
         self.shapes = Shapes::default();
+        // PERF: reclaim cached notification text/glyphs while toasts are hidden.
+        self.text.trim_idle();
         stilra_sys::memory::release_unused_heap();
     }
 

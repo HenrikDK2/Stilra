@@ -138,6 +138,16 @@ impl<V: OutputModel> LayerViews<V> {
         }
     }
 
+    /// Release spare compositor-released SHM slots on every output, keeping at most one per surface.
+    pub fn trim_released(&mut self) {
+        // PERF: drop spare released SHM buffers after drawers/popups close or on idle ticks.
+        for entry in self.screens.values_mut() {
+            if let Some((_, target)) = &mut entry.surface {
+                target.trim_released();
+            }
+        }
+    }
+
     /// Update configured views in output order. Create roles on first use.
     pub fn update<D, E>(
         &mut self,

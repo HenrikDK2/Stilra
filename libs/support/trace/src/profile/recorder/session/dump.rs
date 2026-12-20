@@ -88,7 +88,10 @@ pub(in crate::profile::recorder) fn append_to(
         else {
             continue;
         };
-        decoded += block.len();
-        super::super::pending::append_window(samples, &block, window);
+        // PERF: cap each decoded segment to remaining DECODE_BUDGET so dumps never overshoot.
+        let budget_left = DECODE_BUDGET.saturating_sub(decoded);
+        let tail = &block[block.len().saturating_sub(budget_left)..];
+        decoded += tail.len();
+        super::super::pending::append_window(samples, tail, window);
     }
 }

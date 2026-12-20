@@ -27,6 +27,8 @@ const SIZE: Size = Size::new(920, 688);
 const MIN: Size = Size::new(480, 360);
 
 fn main() {
+    // PERF: cap glibc malloc arenas before image loader worker thread allocates.
+    stilra_sys::memory::tune_heap(2);
     let _logs = stilra_log::init("image-viewer");
     stilra_app::command("image-viewer", run);
 }

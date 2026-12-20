@@ -161,6 +161,12 @@ impl Animations {
         }
     }
 
+    /// Whether any window with no tile is currently kept visible by an animation or swipe.
+    #[inline]
+    pub(crate) fn has_shown(&self) -> bool {
+        !self.tracks.is_empty() || self.swipe.active()
+    }
+
     /// A window with no tile still draws: sliding out or in, or shown by a workspace swipe.
     pub(crate) fn shows(&self, id: u32) -> bool {
         self.tracks.iter().any(|track| track.id == id) || self.swipe.shows(id)

@@ -121,7 +121,7 @@ impl App {
             .viewport
             .as_ref()
             .is_some_and(|view| view.active())
-            && let ScrollPaint::Copy { pending } = &mut self.scroll_paint
+            && let ScrollPaint::Copy { pending, .. } = &mut self.scroll_paint
         {
             *pending = true;
             return;

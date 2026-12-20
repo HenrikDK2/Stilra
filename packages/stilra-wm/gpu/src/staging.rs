@@ -244,4 +244,44 @@ mod tests {
         assert!(!canvas.has_transient_uploads());
         assert_eq!(canvas.memory().upload_ring, 512 * 1024);
     }
+
+    #[test]
+    fn staging_idle_arms_and_reclaims_idle_effect_images() {
+        use std::rc::Rc;
+        use stilra_sys_vulkan::vk::{Area, Device, QuadPipelines};
+
+        let Ok(device) = Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+        let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+        let mut canvas = Canvas::new(graphics, 64, 64).unwrap();
+        let mut uploads = canvas.uploads().unwrap();
+        let layer = uploads
+            .layer(Area {
+                x: 0,
+                y: 0,
+                width: 64,
+                height: 64,
+            })
+            .unwrap()
+            .finish();
+        drop(layer);
+        drop(uploads.paint().submit().unwrap());
+        canvas.completed().unwrap();
+
+        assert!(canvas.effect_bytes() > 0);
+        assert!(canvas.has_transient_uploads());
+
+        let poll = Poll::new().unwrap();
+        let mut staging = StagingIdle::default();
+        staging.submitted();
+        staging.completed(&poll, false, &canvas).unwrap();
+        assert!(staging.timer.is_some(), "STAGING_IDLE timer must be armed");
+
+        assert_eq!(poll.wait().unwrap(), STAGING_IDLE);
+        staging.expire(&mut canvas).unwrap();
+        assert!(!canvas.has_transient_uploads());
+        assert_eq!(canvas.effect_bytes(), 0);
+    }
 }

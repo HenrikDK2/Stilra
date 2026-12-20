@@ -26,31 +26,36 @@ pub(super) fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) ->
 
     // Per-thread status reads dominate a tick's cost: 1 Hz only; light ticks reuse the last row.
     if heavy {
-        {
-            track.tids.clear();
+        let (mut voluntary, mut involuntary) = (0, 0);
+        let mut buffer = [0; 2048];
+        let mut storage = [0; 96];
 
-            if let Ok(entries) = fs::read_dir(format!("/proc/{}/task", track.pid)) {
+        // PERF: single-threaded processes have only tid == pid; skip /proc/{pid}/task read_dir.
+        if track.stat.threads <= 1 {
+            let path = procfs::path(&mut storage, format_args!("/proc/{}/status", track.pid));
+            let bytes = procfs::read(path, &mut buffer);
+            (voluntary, involuntary) = procfs::switches(bytes);
+        } else {
+            track.tids.clear();
+            let task_dir = procfs::path(&mut storage, format_args!("/proc/{}/task", track.pid));
+            if let Ok(entries) = fs::read_dir(task_dir) {
                 track.tids.extend(
                     entries
                         .flatten()
                         .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok()),
                 );
             }
-        }
 
-        let (mut voluntary, mut involuntary) = (0, 0);
-        let mut buffer = [0; 2048];
-        let mut storage = [0; 96];
-
-        for tid in &track.tids {
-            let path = procfs::path(
-                &mut storage,
-                format_args!("/proc/{}/task/{tid}/status", track.pid),
-            );
-            let bytes = procfs::read(path, &mut buffer);
-            let (v, i) = procfs::switches(bytes);
-            voluntary += v;
-            involuntary += i;
+            for tid in &track.tids {
+                let path = procfs::path(
+                    &mut storage,
+                    format_args!("/proc/{}/task/{tid}/status", track.pid),
+                );
+                let bytes = procfs::read(path, &mut buffer);
+                let (v, i) = procfs::switches(bytes);
+                voluntary += v;
+                involuntary += i;
+            }
         }
 
         row.voluntary = voluntary;

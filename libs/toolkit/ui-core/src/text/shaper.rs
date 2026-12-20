@@ -304,6 +304,10 @@ impl Shaper {
         matches!(self.families.prewarm, Prewarm::Running(_))
     }
 
+    pub(super) fn trim_idle(&mut self) {
+        self.glyphs.clear();
+    }
+
     /// Runs `measure` on a layout of `style` able to draw `text`.
     pub(super) fn with_layout<T>(
         &mut self,

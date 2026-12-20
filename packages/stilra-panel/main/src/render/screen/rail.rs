@@ -75,11 +75,15 @@ fn redirected_selection_settles_without_a_tail() {
 }
 
 impl Screen {
-    /// The drawer shares the rail's paint buffer. Keep it for quick reopens,
-    /// then release the spare capacity on the existing minute tick.
-    pub(crate) fn trim_rail_pixels(&mut self) {
+    /// Reclaim idle paint buffer capacity and retained shape masks once drawer and popup are closed.
+    pub(crate) fn trim_idle_caches(&mut self) {
+        // PERF: drop drawer/popup mask caches and spare pixel buffer capacity when idle.
         if self.drawer.is_none() {
             self.pixels.shrink_to_fit();
+            self.shapes.clear_masks();
+        }
+        if self.popup.is_none() {
+            self.popup_shapes.clear_masks();
         }
     }
 
@@ -313,30 +317,8 @@ impl Screen {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn idle_rail_releases_drawer_capacity_without_losing_painted_pixels() {
-        let mut screen = Screen::default();
-        let height = 1440;
-        let rail = 83 * height;
-        let drawer = 574 * height;
-        screen.pixels.resize(drawer, 0x80a1b2c3);
-        screen.pixels.truncate(rail);
-        screen.drawer = Some(crate::drawer::View::Dashboard);
-        screen.trim_rail_pixels();
-        assert!(screen.pixels.capacity() >= drawer);
-
-        screen.drawer = None;
-        screen.trim_rail_pixels();
-        assert_eq!(screen.pixels.capacity(), rail);
-        assert!(screen.pixels.iter().all(|pixel| *pixel == 0x80a1b2c3));
-
-        screen.pixels.resize(drawer, 0);
-        assert!(screen.pixels[rail..].iter().all(|pixel| *pixel == 0));
-    }
-}
+#[path = "rail/idle_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "rail/section_height_tests.rs"]

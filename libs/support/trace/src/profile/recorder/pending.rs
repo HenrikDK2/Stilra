@@ -149,16 +149,16 @@ impl Pending {
                         == (b.timestamp_ns, b.thread, b.name, b.args, b.duration_ns)
                 });
 
+                let samples = samples.into_boxed_slice();
                 // opt-switch: owner=lead since=2026-12-16
                 if stilra_sys::opt!("profile-dump-trim") {
                     stilra_sys::opt_active!("profile-dump-trim");
-                    // `into_boxed_slice` may move; free the slack the merge left behind.
-                    samples.shrink_to_fit();
+                    // PERF: box first so freed merge slack is returned to the OS by malloc_trim.
                     stilra_sys::memory::release_unused_heap();
                 }
 
                 Snapshot {
-                    samples: std::sync::Arc::new(samples.into_boxed_slice()),
+                    samples: std::sync::Arc::new(samples),
                     dropped: self.dropped,
                     overwritten: self.overwritten,
                     started_ns,

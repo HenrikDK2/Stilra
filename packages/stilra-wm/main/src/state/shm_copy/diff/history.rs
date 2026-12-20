@@ -4,6 +4,7 @@
 use super::diff;
 use super::{Rect, Request, RowDiff, UNKNOWN};
 use crate::handlers::Buffer;
+use std::sync::Arc;
 use stilra_sys::memory::Mapping;
 
 const DIFF_OFF: i8 = -3;
@@ -18,7 +19,7 @@ pub(crate) enum PendingRows {
 
 #[derive(Default)]
 pub(crate) struct RowHistory {
-    hashes: Vec<u64>,
+    hashes: Arc<Vec<u64>>,
     epoch: u32,
     score: i8,
 }
@@ -82,7 +83,7 @@ impl RowHistory {
         self.eligible(damage, bounds).then(|| Request {
             rect: bounds,
             source,
-            previous: self.hashes.clone(),
+            previous: Arc::clone(&self.hashes),
             epoch: self.epoch,
             allow_abort: self.allow_abort(),
         })
@@ -93,7 +94,7 @@ impl RowHistory {
     }
 
     pub(super) fn discard(&mut self) {
-        self.hashes = Vec::new();
+        self.hashes = Arc::default();
         self.advance();
     }
 
@@ -101,8 +102,8 @@ impl RowHistory {
     pub(crate) fn uploaded(&mut self, damage: &[Rect]) {
         for rect in damage {
             let rows = rect.y.max(0) as usize..(rect.y + rect.h).max(0) as usize;
-            if let Some(rows) = self.hashes.get_mut(rows) {
-                rows.fill(UNKNOWN);
+            if rows.end <= self.hashes.len() && rows.start < rows.end {
+                Arc::make_mut(&mut self.hashes)[rows].fill(UNKNOWN);
             }
         }
         self.advance();
@@ -128,7 +129,7 @@ impl RowHistory {
         buffer: &Buffer,
         read: impl FnOnce() -> Option<&'a Mapping>,
     ) -> Result<Option<Vec<Rect>>, ()> {
-        let previous = match pending {
+        let (previous, previous_arc) = match pending {
             PendingRows::Copied => return Ok(None),
             PendingRows::Hashed(diff) if diff.epoch == self.epoch => return Ok(self.install(diff)),
             PendingRows::Hashed(_) => {
@@ -136,9 +137,11 @@ impl RowHistory {
                     self.discard();
                     return Ok(None);
                 }
-                &[][..]
+                (&[][..], None)
             }
-            PendingRows::Inline if self.eligible(damage, bounds) => self.hashes(),
+            PendingRows::Inline if self.eligible(damage, bounds) => {
+                (self.hashes.as_slice(), Some(&self.hashes))
+            }
             PendingRows::Inline => {
                 self.uploaded(damage);
                 return Ok(None);
@@ -150,6 +153,7 @@ impl RowHistory {
             stride: buffer.stride,
             rect: bounds,
             previous,
+            previous_arc,
             epoch: self.epoch,
             allow_abort: self.allow_abort(),
         });
@@ -178,8 +182,8 @@ impl RowHistory {
     }
 
     #[cfg(feature = "unit-tests")]
-    pub(crate) fn seed(&mut self, hashes: Vec<u64>) {
-        self.hashes = hashes;
+    pub(crate) fn seed(&mut self, hashes: impl Into<Arc<Vec<u64>>>) {
+        self.hashes = hashes.into();
         self.advance();
     }
 }

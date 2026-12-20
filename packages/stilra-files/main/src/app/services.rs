@@ -32,7 +32,7 @@ use super::{
 const PLACES_TOKEN: u64 = 0;
 const DEVICES_TOKEN: u64 = 1;
 const TIME_ZONE_TOKEN: u64 = u64::MAX;
-const QUIET_NS: u64 = 1_000_000_000;
+pub(super) const QUIET_NS: u64 = 1_000_000_000;
 
 type Result<T> = std::io::Result<T>;
 
@@ -44,7 +44,7 @@ pub(super) struct Services {
     gvfs: Option<stilra_app::system_bus::SystemHandle<'static, App, gvfs::MountTracker>>,
     gvfs_due: Option<u64>,
     space_due: Option<u64>,
-    trim_due: Option<u64>,
+    pub(super) trim_due: Option<u64>,
     tile_symbols_requested: bool,
     first_icons: stilra_app::ui::icon::Hold,
 }
@@ -224,17 +224,7 @@ impl App {
         }
 
         if self.services.trim_due.is_some_and(|due| now >= due) {
-            self.window.target.trim();
-
-            if let Some(surface) = &mut self.window.dialog_surface {
-                surface.trim();
-            }
-
-            if let Some(viewport) = &mut self.window.viewport {
-                viewport.trim();
-            }
-
-            self.services.trim_due = None;
+            self.trim_idle_memory(now);
         }
 
         if self.services.space_due.is_some_and(|due| now >= due) {
@@ -254,6 +244,13 @@ impl App {
             self.operation_deadline(now),
             caret_due,
             self.drag_deadline(now),
+            self.list.scroll_deadline(
+                now,
+                self.started
+                    && self.window.first_frame != window::FirstFrame::Unconfigured
+                    && !self.window.awaiting_frame
+                    && self.window.target.can_repaint(self.view_size),
+            ),
             self.sidebar.scroll_deadline(now),
             self.menu_deadline(now),
             network_due,

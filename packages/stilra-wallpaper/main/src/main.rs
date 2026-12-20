@@ -308,6 +308,8 @@ static ALLOCATOR: stilra_sys_profiling::heap_profile::SamplingAllocator =
     stilra_sys_profiling::heap_profile::SamplingAllocator;
 
 fn main() {
+    // PERF: cap glibc malloc arenas before decode/publish worker threads allocate.
+    stilra_sys::memory::tune_heap(2);
     let _logs = stilra_log::init("wallpaper");
 
     let options = stilra_app::usage_or_exit("wallpaper", options::USAGE, Options::parse());

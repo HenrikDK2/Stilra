@@ -68,7 +68,9 @@ impl Window {
             }
         }
 
-        surface.hide();
+        // PERF: P-files-dialog-free
+        surface.free_memory();
+        self.dialog_shapes.clear_masks();
         Ok((false, Layer::All))
     }
 }

@@ -129,6 +129,10 @@ impl State {
         content: &mut Content,
         queue: &QueueHandle<State>,
     ) -> Result<()> {
+        let had_overlay = self
+            .screens
+            .iter()
+            .any(|(_, screen)| screen.drawer.is_some() || screen.popup.is_some());
         self.sync_zerotier_watch();
         let pointer = self.seat.pointer_focus();
         let mut cursor_changed = false;
@@ -186,6 +190,11 @@ impl State {
             .iter()
             .any(|(_, screen)| screen.options.control == Some(crate::popup::Control::Wifi));
         let _ = content.services.system.watch_access_points(listed);
+
+        // PERF: reclaim drawer/popup SHM slots, shape/text caches, and heap right after close.
+        if had_overlay {
+            self.trim_idle_memory(content);
+        }
 
         result
     }
