@@ -102,18 +102,9 @@ impl State {
         self.cleanup_pointer_grab();
     }
 
-    /// The client may immediately reuse this wl_surface in the same dispatch.
-    /// The backend still considers the role live during its destroy request.
-    pub(crate) fn destroy_subsurface(&mut self, surface: &WlSurface) {
-        if self.remove_matching_surfaces(|s| &s.obj == surface) {
-            self.invalidate_hit_cache();
-            self.position_children();
-        }
-    }
-
     /// A role can die before its wl_surface. Only destroy callbacks and remove
     /// the surface itself when its object is also gone.
-    fn remove_matching_surfaces(&mut self, retire: impl Fn(&Surface) -> bool) -> bool {
+    pub(super) fn remove_matching_surfaces(&mut self, retire: impl Fn(&Surface) -> bool) -> bool {
         let mut changed = false;
         let mut gone_ids = std::collections::HashSet::new();
         self.surfaces.retain_mut(|s| {
@@ -139,7 +130,7 @@ impl State {
 
                 s.destroy_feedback(&mut self.trace);
                 self.toplevel_icons.forget(s.id, &mut self.trace);
-                s.dma.retire(&mut self.dma_release, s.id, &mut self.trace);
+                s.retire_dma(&mut self.dma_release, &mut self.trace);
 
                 if s.mapped {
                     self.model.remove(s.id);

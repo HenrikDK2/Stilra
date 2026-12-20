@@ -12,7 +12,7 @@ For new scenarios, supply an independent expected result where possible, prove a
 
 Run `bin/run cargo test -p stilra-wm --test unit place_tests` for subsurfaces.
 Parent commits apply sibling order and move descendants together, including across fences.
-Destroying a subsurface detaches it immediately. A client can reuse that surface in the same batch, including after switching workspaces.
+Destroying a subsurface detaches it immediately. Reusing it in the same batch, even across workspaces, must leave the previous parent’s queued commits able to finish.
 
 ## Reproduce
 

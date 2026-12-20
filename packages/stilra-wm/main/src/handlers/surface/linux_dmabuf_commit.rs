@@ -40,7 +40,7 @@ impl State {
         let mut deadline = None;
 
         // perf-ok: tree members are the few surfaces of one subsurface tree.
-        for member in &tree.members {
+        for member in tree.members() {
             let Some(surface) = self.surfaces.iter().find(|surface| surface.obj == *member) else {
                 continue;
             };

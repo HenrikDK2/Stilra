@@ -202,9 +202,7 @@ fn retiring_the_surface_cancels_pending_recovery_and_queued_state() {
     let (_display, mut state, current, trace, _client) = fixture();
     failed_then_blocked(&mut state, &current, Update::Preserve);
     let surface = &mut state.surfaces[1];
-    surface
-        .dma
-        .retire(&mut state.dma_release, surface.id, &mut state.trace);
+    surface.retire_dma(&mut state.dma_release, &mut state.trace);
     assert!(surface.dma.current.is_none());
     assert!(surface.dma.queue_empty());
     assert!(!surface.dma.recovery_pending());

@@ -2,7 +2,7 @@
 
 use crate::handlers::{Resource, State, wl_surface::WlSurface};
 use crate::state::Surface;
-use std::{collections::HashMap, rc::Rc};
+use std::{cell::Cell, collections::HashMap, rc::Rc};
 use wayland_server::backend::ObjectId;
 use wm_core::layout::Rect;
 
@@ -54,8 +54,24 @@ struct Layout {
 }
 
 pub(crate) struct Tree {
-    pub(super) members: Vec<WlSurface>,
+    members: Vec<(WlSurface, Cell<bool>)>,
     layout: Vec<Layout>,
+}
+
+impl Tree {
+    /// A role can retire its queue while the wl_surface survives. The remaining
+    /// members must wait only for commits that still belong to this tree.
+    pub(super) fn retire(&self, surface: &WlSurface) {
+        if let Some((_, retired)) = self.members.iter().find(|(member, _)| member == surface) {
+            retired.set(true);
+        }
+    }
+
+    pub(super) fn members(&self) -> impl Iterator<Item = &WlSurface> {
+        self.members
+            .iter()
+            .filter_map(|(member, retired)| (!retired.get()).then_some(member))
+    }
 }
 
 impl State {
@@ -189,7 +205,7 @@ impl State {
 
                 if sync {
                     if sub.cached {
-                        members.push(surface.obj.clone());
+                        members.push((surface.obj.clone(), Cell::new(false)));
                     }
 
                     pending.push((surface.obj.clone(), true));
@@ -217,7 +233,7 @@ impl State {
                 .is_some_and(|surface| surface.sub.as_ref().is_some_and(|sub| sub.cached));
 
         if root_commits {
-            members.insert(0, root.clone());
+            members.insert(0, (root.clone(), Cell::new(false)));
         }
 
         let tree = Rc::new(Tree { members, layout });
@@ -227,7 +243,7 @@ impl State {
             return;
         }
 
-        for member in &tree.members {
+        for member in tree.members() {
             if member == root && !cached {
                 self.commit_now(member, None, Some(&tree));
             } else {
