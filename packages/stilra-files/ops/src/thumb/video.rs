@@ -102,7 +102,16 @@ impl Worker {
             return Result::Excluded;
         }
 
-        let produced = self.produce(loader, &request, mime);
+        let Ok(file) = open_regular(&request.path) else {
+            return Result::Finished(None);
+        };
+        let Ok(metadata) = file.metadata() else {
+            return Result::Finished(None);
+        };
+        if let Some(delay) = settling(&metadata) {
+            return Result::Settling(monotonic_ns().saturating_add(delay.as_nanos() as u64));
+        }
+        let produced = self.produce(loader, &request, mime, file, metadata);
 
         if request.cancelled() {
             return Result::Cancelled;
@@ -120,12 +129,12 @@ impl Worker {
         loader: &Mutex<Loader>,
         request: &Request,
         mime: &str,
+        file: fs::File,
+        metadata: fs::Metadata,
     ) -> Option<(Tile, bool)> {
-        let file = open_regular(&request.path).ok()?;
-        let metadata = file.metadata().ok()?;
         let limits = request.limits;
 
-        if metadata.len() == 0 || settling(&metadata) {
+        if metadata.len() == 0 {
             return None;
         }
 
@@ -287,12 +296,13 @@ impl Drop for Scratch {
 }
 
 /// A file modified moments ago may still be downloading or recording.
-fn settling(metadata: &fs::Metadata) -> bool {
+fn settling(metadata: &fs::Metadata) -> Option<Duration> {
     metadata
         .modified()
         .ok()
         .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-        .is_some_and(|age| age < SETTLE)
+        .filter(|age| *age < SETTLE)
+        .map(|age| (SETTLE - age).max(Duration::from_millis(50)))
 }
 
 #[cfg(test)]

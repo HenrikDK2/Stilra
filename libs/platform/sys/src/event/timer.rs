@@ -15,6 +15,7 @@ use std::panic::Location;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 // linux/timerfd.h creation and settime flags.
+const CLOCK_BOOTTIME: i32 = 7;
 const TFD_NONBLOCK: i32 = O_NONBLOCK;
 const TFD_CLOEXEC: i32 = O_CLOEXEC;
 const TFD_RELATIVE: i32 = 0;
@@ -53,6 +54,33 @@ unsafe extern "C" {
 /// ```
 pub struct Timer(File, AtomicU64);
 
+/// Relative timer that also counts suspend time. Virtual journeys use the
+/// harness clock for both timer types.
+pub struct SuspendTimer(Timer);
+
+impl SuspendTimer {
+    pub fn new() -> io::Result<Self> {
+        #[cfg(feature = "test-switches")]
+        if crate::vclock::get().is_some() {
+            return Timer::new().map(Self);
+        }
+        Timer::with_clock(CLOCK_BOOTTIME).map(Self)
+    }
+    #[track_caller]
+    pub fn set(&self, ns: u64) -> io::Result<()> {
+        self.0.set(ns)
+    }
+    pub fn consume(&mut self) -> io::Result<()> {
+        self.0.consume()
+    }
+}
+
+impl AsFd for SuspendTimer {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
 impl Timer {
     /// Create an unarmed timer and register its expiry with the poll.
     pub fn registered(poll: &Poll, token: u64) -> io::Result<Self> {
@@ -69,8 +97,12 @@ impl Timer {
     }
 
     pub fn new() -> io::Result<Self> {
+        Self::with_clock(CLOCK_MONOTONIC)
+    }
+
+    fn with_clock(clock: i32) -> io::Result<Self> {
         // SAFETY: timerfd_create takes no pointers.
-        let fd = check(unsafe { timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC) })?;
+        let fd = check(unsafe { timerfd_create(clock, TFD_NONBLOCK | TFD_CLOEXEC) })?;
 
         // SAFETY: a successful timerfd_create returns a fresh descriptor
         // nothing else owns.
@@ -99,12 +131,13 @@ impl Timer {
             } else {
                 crate::time::monotonic_ns() + ns
             };
-            clock.note(self.0.as_raw_fd(), deadline, rearm);
-
-            // A frozen clock fires a timer only once a skip makes it due.
-            if clock.frozen_base().is_some() {
-                return self.set_time(clock.real_deadline(deadline), TFD_TIMER_ABSTIME);
-            }
+            return clock.arm(self.0.as_raw_fd(), deadline, rearm, || {
+                if clock.frozen_base().is_some() {
+                    self.set_time(clock.real_deadline(deadline), TFD_TIMER_ABSTIME)
+                } else {
+                    self.set_time(ns, TFD_RELATIVE)
+                }
+            });
         }
 
         self.set_time(ns, TFD_RELATIVE)
@@ -122,11 +155,12 @@ impl Timer {
         // The timerfd runs on the real clock: arm it where the virtual deadline falls now.
         #[cfg(feature = "test-switches")]
         if let Some(clock) = crate::vclock::get() {
-            clock.note(self.0.as_raw_fd(), ns, rearm);
-
-            if ns != 0 {
-                return self.set_time(clock.real_deadline(ns), TFD_TIMER_ABSTIME);
-            }
+            return clock.arm(self.0.as_raw_fd(), ns, rearm, || {
+                self.set_time(
+                    if ns == 0 { 0 } else { clock.real_deadline(ns) },
+                    TFD_TIMER_ABSTIME,
+                )
+            });
         }
 
         self.set_time(ns, TFD_TIMER_ABSTIME)
@@ -180,7 +214,7 @@ impl Timer {
 impl Drop for Timer {
     fn drop(&mut self) {
         if let Some(clock) = crate::vclock::get() {
-            clock.note(self.0.as_raw_fd(), 0, rearm);
+            let _ = clock.arm(self.0.as_raw_fd(), 0, rearm, || Ok(()));
         }
     }
 }

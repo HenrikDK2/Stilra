@@ -38,7 +38,7 @@ Choose **Compress**, enter a name and select **Format**. ZIP passwords encrypt c
 
 ## Previews
 
-Images and videos get thumbnails. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs. Type names **AppImage**, **Desktop app**, **Executable**.
+Video thumbnails retry after two quiet seconds. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs. Type names **AppImage**, **Desktop app**, **Executable**.
 
 For local Linux programs, Files checks matching launchers, sibling icons like `tool.png` for `tool`, and title-associated PNGs in ELF files. Programs without artwork show an executable icon.
 

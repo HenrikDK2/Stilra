@@ -45,6 +45,8 @@ pub enum Result {
     Excluded,
     /// Recognized executable without usable application artwork.
     Program,
+    /// Retry after this monotonic deadline if the video is still wanted.
+    Settling(u64),
     Finished(Option<Ready>),
 }
 

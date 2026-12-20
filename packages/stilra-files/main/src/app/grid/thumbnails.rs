@@ -71,6 +71,10 @@ pub(in super::super) struct Thumbnails {
 }
 
 impl Thumbnails {
+    pub fn retry_deadline(&self) -> Option<u64> {
+        self.video.retry
+    }
+
     pub fn program(&self, id: EntryId) -> bool {
         self.programs.contains_key(&id)
     }
@@ -138,6 +142,9 @@ impl App {
             return;
         }
 
+        if self.thumbnails.video.due(now) {
+            self.thumbnails.replan();
+        }
         self.plan_thumbnails(now);
         self.queue_video();
 
@@ -194,6 +201,7 @@ impl App {
         let count = 2 * (view.visible.len() + view.ahead.len());
         thumbs.jobs.clear();
         thumbs.video.jobs.clear();
+        thumbs.video.retry = None;
         let (mut pending_wanted, mut video_wanted) = (false, false);
         let generation = thumbs.generation.load(Ordering::Relaxed);
 

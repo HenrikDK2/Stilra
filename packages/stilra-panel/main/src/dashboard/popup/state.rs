@@ -306,7 +306,7 @@ impl Screen {
             return Ok(());
         };
 
-        self.calendar.month.today = content.clock.local_date;
+        self.calendar.month.set_today(content.clock.local_date);
         self.calendar.week_numbers = content.config.iso;
 
         let data = crate::details::DetailData {
