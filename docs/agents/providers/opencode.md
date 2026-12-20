@@ -1,8 +1,10 @@
 # OpenCode setup
 
-The gate fails Markdown >20 words in `.opencode/` or `.claude/`.
+Run `check-harness` to verify provider shims, role tables and prompt paths. These settings apply to OpenCode. See [Codex sessions](openai.md#codex-sessions) for other host controls.
 
-- **Permissions & prompts (`.opencode/opencode.jsonc`):** shared shell/CPU-cap/push deny rules live in top-level `permissions`; agents add role overrides only. Each agent's `system` prepends `rules/shared.md`, `rules/shared-shell.md` (shell roles), then `roles/<role>.md`.
-- **Claude Code:** `.claude/CLAUDE.md` -> `@../AGENTS.md` (which links `docs/agents/rules/shared.md`).
-- **Provider maps:** [Anthropic](anthropic.md), [OpenAI](openai.md), [Google](google.md) (config-only).
-- **Harness plugin (`.opencode/compact/`, id `stilra-compact`):** applies cache-quantized observation masking (>10 tool turns, 5-turn quantum), archives full tool outputs to `target/agent-records/`, stops 3x identical failing loops, logs telemetry to `target/agent-metrics/steps.jsonl`, and compacts at `THRESHOLD = 200_000`.
+- **Permissions.** `.opencode/opencode.jsonc` sets shared shell, CPU cap and push restrictions. Role permissions further restrict tools. The lead and reviewers cannot edit. Scouts and researchers lack shell access.
+- **Prompts.** Load shared rules first, shell rules for shell roles, then the role page. All worker variants use `roles/worker.md`. The lead also loads this page.
+- **Claude Code.** The `.claude/CLAUDE.md` shim imports `AGENTS.md`.
+- **Provider maps.** [Anthropic](anthropic.md), [OpenAI](openai.md), [Google](google.md).
+- **Tool output.** OpenCode caps results at 400 lines or 8,000 bytes.
+- **Harness plugin.** `stilra-compact` preserves the ten most recent tool turns and masks older bulky outputs in batches of five. It archives outputs under `target/agent-records/`, warns after three identical failing calls and logs steps under `target/agent-metrics/`. It requests compaction at 200,000 tokens including cache reads and writes.

@@ -2,6 +2,6 @@
 
 Applies to shell-enabled agents.
 
-- **Peek before read:** run `bin/peek` (`outline`, `symbol`, `uses`, `find`, `section`) or `bin/diff` first; call `read` with tight `offset`/`limit` only on needed lines.
-- **Denied commands:** `cat`, `sed`, `head`, and `tail` are denied anywhere in a shell command. If a call is refused, rewrite and retry—never stop.
-- **Cargo & Just:** run only as `bin/run cargo ...` or `bin/run just ...` (enters Nix shell, failures cap at 60 lines).
+- **Peek before read:** run `bin/peek` (`outline`, `symbol`, `uses`, `find`, `section`) or `bin/diff` first; read only needed lines with `offset`/`limit` or the host’s equivalent.
+- **OpenCode shell restrictions.** `cat`, `sed`, `head`, and `tail` are denied anywhere in a shell command. Use the scoped tools above. Respect the active host’s restrictions.
+- **Cargo & Just:** run only as `bin/run cargo ...` or `bin/run just ...`. The wrapper uses Nix when available and runs directly otherwise. Failure summaries are capped at 60 lines.
