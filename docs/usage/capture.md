@@ -8,8 +8,7 @@ and copies the result. Enter and Ctrl+Enter keep their action while waiting
 for results, even after the modifier is released.
 
 Arrow keys scroll the selected result into view; reduced motion scrolls
-immediately. When results reorder, Seek keeps the same file selected if it
-still matches.
+immediately. Seek preserves selection during scanning. If the file disappears from final results, pending opens are canceled.
 
 Seek searches visible home files and known Steam folders. For a versioned
 program like `Tool.2.1.exe`, try `tool.exe`. Linux programs, AppImages and

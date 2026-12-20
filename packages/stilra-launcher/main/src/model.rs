@@ -241,13 +241,21 @@ impl<'a> Seek<'a> {
         self.results.stale = false;
 
         if self.selected_by_user && self.results.is_path(self.selected) {
-            let Some(selected) = self.results.path_index(self.selected, &matches) else {
+            if let Some(selected) = self.results.path_index(self.selected, &matches) {
+                self.scroll = (self.scroll
+                    + (selected as i32 - self.selected as i32) * view::ROW_HEIGHT)
+                    .max(0);
+                self.selected = selected;
+            } else if matches.scanning {
                 return;
-            };
-
-            self.scroll =
-                (self.scroll + (selected as i32 - self.selected as i32) * view::ROW_HEIGHT).max(0);
-            self.selected = selected;
+            } else {
+                // A pending Enter belonged to the vanished path, never its replacement.
+                self.selected = 0;
+                self.selected_by_user = false;
+                self.scroll = 0;
+                self.scrolling = ScrollDriver::default();
+                self.intent = Intent::Editing;
+            }
         }
 
         let changed = self.results.update(matches, &self.home);
