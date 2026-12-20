@@ -1,5 +1,5 @@
 //! Closed-vocabulary projection of log rows for a report: no free text leaves the machine.
-use super::logs::wall;
+use super::logs::session_rows;
 use std::{collections::HashSet, sync::LazyLock};
 
 /// Components that write logs (process names, compile-time constants).
@@ -93,6 +93,23 @@ static REASONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 static MESSAGES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     HashSet::from([
         "starting",
+        "starting compositor",
+        "panel configuration",
+        "Wayland connection ready",
+        "Wayland output mode",
+        "Wayland session",
+        "output configuration",
+        "output ready",
+        "client connected",
+        "client disconnected",
+        "client set app ID",
+        "first commit",
+        "first map",
+        "first display commit",
+        "greeter neutral scanout handed off",
+        "greeter frame copied",
+        "using page flips for callbacks without damage",
+        "Invalid SHM buffer bounds",
         "stalled",
         "slow",
         "stopping",
@@ -138,18 +155,18 @@ fn field<'a>(head: &'a str, key: &str, allowed: &HashSet<&str>) -> Option<&'a st
         .filter(|value| allowed.contains(value))
 }
 
+mod classify;
+#[cfg(test)]
+mod events;
+
 /// Keep timing, severity and closed structured fields (component, category,
 /// reason code, static message template) without exporting free text, other
-/// field values or continuation lines. Deduplicate after this projection.
+/// field values or continuation lines.
 pub(super) fn export_rows(text: &str, window: &std::ops::Range<std::time::Duration>) -> String {
     use std::fmt::Write;
-    let mut out = String::new();
-    for row in text.lines() {
-        let Some(at) = wall(row)
-            .filter(|at| window.contains(at))
-            .map(|at| at.as_secs())
-        else {
-            continue;
+    session_rows(text, window, |out, row, stamp| {
+        let Some(at) = stamp.map(|at| at.as_secs()) else {
+            return;
         };
         let (head, message) = row
             .split_once(" msg=")
@@ -168,9 +185,6 @@ pub(super) fn export_rows(text: &str, window: &std::ops::Range<std::time::Durati
             .and_then(|w| w.strip_prefix("level="))
             .filter(|level| matches!(*level, "Trace" | "Debug" | "Info" | "Warn" | "Error"))
             .unwrap_or("unknown");
-        let message = message
-            .filter(|msg| MESSAGES.contains(*msg))
-            .unwrap_or("omitted");
         let _ = write!(out, "wall={at} mono_ns={mono} pid={pid} level={level}");
         for (key, allowed) in [
             ("component", &*COMPONENTS),
@@ -181,9 +195,9 @@ pub(super) fn export_rows(text: &str, window: &std::ops::Range<std::time::Durati
                 let _ = write!(out, " {key}={value}");
             }
         }
+        let message = classify::event(head, message.unwrap_or_default(), out);
         let _ = writeln!(out, " msg={message}");
-    }
-    out
+    })
 }
 
 #[cfg(test)]

@@ -49,7 +49,9 @@ Run `stilra report` or press **Mod+Shift+F11**. It saves a diagnostic ZIP in you
 home directory and reports its location. The command also works from saved logs
 after the desktop stops. A crash report ends before the next session starts, even when the desktop restarts immediately.
 
-Review logs, configuration and system facts in the ZIP before
+Reports count consecutive identical events per process before redaction.
+
+Review logs, configuration and system facts before
 [filing an issue](https://github.com/HenrikDK2/Stilra/issues). Include symptoms,
 steps, hardware and tested commit. See [profiling](../development/profiling.md)
 for performance issues.

@@ -1,6 +1,5 @@
 //! Log selection for a report (current session, deduplicated) and the 7-day retention.
 use std::{
-    collections::HashMap,
     fmt::Write as _,
     fs,
     io::{self, Read, Seek, SeekFrom},
@@ -30,9 +29,14 @@ pub(super) fn wall(row: &str) -> Option<Duration> {
     Some(Duration::new(seconds.parse().ok()?, nanos))
 }
 
-/// Everything after the three per-row stamps (`wall= mono_ns= pid=`).
+/// Ignore only the two timestamps. The PID and unexported fields distinguish events.
 fn content(row: &str) -> &str {
-    row.splitn(4, ' ').nth(3).unwrap_or(row)
+    let Some((_, rest)) = row.split_once(" mono_ns=") else {
+        return row;
+    };
+    rest.split_once(' ')
+        .filter(|(mono, body)| mono.parse::<u64>().is_ok() && body.starts_with("pid="))
+        .map_or(row, |(_, body)| body)
 }
 
 /// Half-open wall-time range of the session containing the report instant.
@@ -113,44 +117,54 @@ fn tail(path: &Path) -> io::Result<String> {
     })
 }
 
-/// Rows of one file at or after `since`, identical records (same text, only stamps differ)
-/// kept once with a closing count. Rows without a stamp follow their predecessor.
-pub fn session_rows(text: &str, since: u64) -> String {
+/// Compare adjacent source records before projection. Only the projection and
+/// a repeat count are written. No table of private keys or second log copy.
+pub(super) fn session_rows(
+    text: &str,
+    window: &Range<Duration>,
+    mut project: impl FnMut(&mut String, &str, Option<Duration>),
+) -> String {
     let mut out = String::new();
-    let mut seen: HashMap<&str, usize> = HashMap::new();
-    let mut order = Vec::new();
+    let mut rows = text.lines().peekable();
     let mut inside = false;
-
-    for row in text.lines() {
-        let stamped = wall(row).map(|stamp| stamp.as_secs());
-
-        if let Some(at) = stamped {
-            inside = at >= since;
+    while let Some(row) = rows.next() {
+        let stamp = wall(row);
+        if let Some(at) = stamp {
+            inside = window.contains(&at);
         }
-
         if !inside {
             continue;
         }
-
-        let key = if stamped.is_some() { content(row) } else { row };
-        let count = seen.entry(key).or_insert(0);
-        *count += 1;
-
-        if *count == 1 {
-            out.push_str(row);
-            out.push('\n');
-            order.push(key);
+        let start = out.len();
+        project(&mut out, row, stamp);
+        if out.len() == start || stamp.is_none() {
+            continue;
         }
-    }
-
-    for key in order {
-        let repeats = seen[key] - 1;
-
+        let key = content(row);
+        let mut repeats = 0usize;
+        while rows
+            .next_if(|next| {
+                wall(next).is_some_and(|at| window.contains(&at)) && content(next) == key
+            })
+            .is_some()
+        {
+            repeats += 1;
+        }
         if repeats > 0 {
-            let _ = writeln!(out, "# {repeats} identical rows dropped: {key}");
+            let _ = writeln!(out, "# {repeats} identical rows dropped");
+        }
+        // A short malformed input row may expand in projection. Evict in
+        // chunks to avoid shifting the whole buffer on every append.
+        if out.len() > FILE_CAP as usize {
+            let cut = FILE_CAP as usize / 4;
+            if let Some(end) = out.as_bytes()[cut..]
+                .windows(6)
+                .position(|bytes| bytes == b"\nwall=")
+            {
+                out.replace_range(..=cut + end, "# Older rows omitted\n");
+            }
         }
     }
-
     out
 }
 
@@ -201,10 +215,7 @@ pub(super) fn session_logs(dir: &Path, window: &Range<Duration>) -> Vec<(String,
         };
 
         let raw = text;
-        let mut text = session_rows(
-            &super::closed::export_rows(&raw, window),
-            window.start.as_secs(),
-        );
+        let mut text = super::closed::export_rows(&raw, window);
         if name.starts_with("crash-") {
             text.push_str(&super::closed::crash_location(&raw));
             text.push_str("# Crash details omitted\n");
@@ -259,7 +270,13 @@ mod tests {
                     wall=101 mono_ns=2 pid=2 level=Warn msg=slow\n\
                     wall=102 mono_ns=3 pid=2 level=Warn msg=slow\n\
                     continuation\n";
-        let kept = session_rows(text, 100);
+        let kept = session_rows(
+            text,
+            &(Duration::from_secs(100)..Duration::MAX),
+            |out, row, _| {
+                let _ = writeln!(out, "{row}");
+            },
+        );
         assert!(!kept.contains("msg=old"));
         assert_eq!(
             kept.lines().filter(|row| row.starts_with("wall=")).count(),
