@@ -1,42 +1,35 @@
 //! wm VRAM from the resource sampler ring: the peak over the stress phases and the value at the
-//! end of the last phase. The sampler rows are read as text; the tool never links the product.
+//! latest observation across all phases. The sampler rows are read as text; the tool never links the product.
 
 use crate::common::json::Json;
 use crate::stress_compare::Rows;
 use std::fs;
 use std::path::Path;
 
-fn digits(text: &str) -> &str {
-    let end = text
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(text.len());
-    &text[..end]
-}
-
-/// Resident VRAM bytes of `pid` in one sampler row, summed over its client counters.
-fn vram(line: &str, pid: u64) -> Option<u64> {
-    let marker = format!("\"pid\":{pid},");
-    let chunk = line
-        .split("{\"name\":")
-        .find(|chunk| chunk.contains(&marker))?;
-    let counters = chunk.split_once("\"gpu_memory_bytes\":{")?.1;
-    let counters = &counters[..counters.find('}')?];
+/// Sum resident counters from the matching process, independent of nested thread fields.
+fn sample(line: &str, pid: u64) -> Option<(i64, u64)> {
+    let json = Json::parse(line).ok()?;
+    let time = json.get("mono_ns").as_f64()?;
+    let process = json
+        .get("processes")
+        .items()
+        .iter()
+        .find(|row| row.get("pid").as_f64() == Some(pid as f64))?;
     let mut total = None;
-    for piece in counters.split("drm-resident-vram\":").skip(1) {
-        let bytes: u64 = digits(piece).parse().ok()?;
-        total = Some(total.unwrap_or(0u64).saturating_add(bytes));
+    for (name, value) in process.get("gpu_memory_bytes").fields() {
+        if name.rsplit('/').next() == Some("drm-resident-vram") {
+            let bytes = value.as_f64()?;
+            if !bytes.is_finite() || bytes < 0.0 || bytes.fract() != 0.0 {
+                return None;
+            }
+            total = Some(total.unwrap_or(0u64).checked_add(bytes as u64)?);
+        }
     }
-    total
+    Some((time as i64, total?))
 }
 
-/// `(mono_ns, bytes)` per sampler row with a VRAM counter for `pid`.
 fn samples(text: &str, pid: u64) -> Vec<(i64, u64)> {
-    text.lines()
-        .filter_map(|line| {
-            let rest = &line[line.find("\"mono_ns\":")? + 10..];
-            Some((digits(rest).parse().ok()?, vram(line, pid)?))
-        })
-        .collect()
+    text.lines().filter_map(|line| sample(line, pid)).collect()
 }
 
 /// `(peak, end)` in bytes over the phase windows; None without a sample inside them.
@@ -47,11 +40,11 @@ fn summary(samples: &[(i64, u64)], windows: &[(i64, i64)]) -> Option<(u64, u64)>
         .filter(|(at, _)| inside(*at))
         .map(|(_, v)| *v)
         .max()?;
-    let last = windows.last()?;
     let end = samples
         .iter()
-        .rfind(|(at, _)| (last.0..=last.1).contains(at))
-        .map_or(peak, |(_, v)| *v);
+        .filter(|(at, _)| inside(*at))
+        .max_by_key(|(at, _)| *at)?
+        .1;
     Some((peak, end))
 }
 
@@ -91,6 +84,25 @@ pub fn add(rows: &mut Rows, capture: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nested_threads_do_not_hide_process_counters() {
+        let line = r#"{"mono_ns":1,"processes":[{"pid":7,"threads":[{"name":"worker"}],
+            "gpu_memory_bytes":{"a/drm-resident-vram":3,"b/drm-resident-vram":4}},
+            {"pid":8,"gpu_memory_bytes":{"c/drm-resident-vram":99}}]}"#
+            .replace('\n', "");
+        assert_eq!(samples(&line, 7), [(1, 7)]);
+        assert_eq!(samples(&line, 8), [(1, 99)]);
+        assert!(samples(&line, 9).is_empty());
+    }
+
+    #[test]
+    fn unsampled_last_phase_keeps_the_latest_in_window_value() {
+        assert_eq!(
+            summary(&[(20, 128), (10, 256), (40, 1000)], &[(0, 30), (50, 60)]),
+            Some((256, 128))
+        );
+    }
 
     fn row(at: u64, bytes: u64) -> String {
         format!(

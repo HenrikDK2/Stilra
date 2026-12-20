@@ -87,74 +87,7 @@ pub fn capture(dir: &Path) -> Result<Rows> {
         .collect();
     let mut rows = table::parse(&read(&dir.join("stress.md"))?);
     let counts = frame_counts(dir, &windows)?;
-    let processes: Vec<String> = rows.keys().map(|(p, _)| p.clone()).collect();
-    let (mut frames_all, mut commits_all) = (0.0, 0.0);
-    for ((phase, ..), (frames, commits)) in windows.iter().zip(&counts) {
-        frames_all += frames;
-        commits_all += commits;
-        for process in &processes {
-            let cpu = rows
-                .get(&(process.clone(), phase.clone()))
-                .and_then(|m| m.get("cpu_s").copied());
-            if let Some(cpu) = cpu {
-                per(&mut rows, process, phase, "cpu_ms_per_frame", cpu, *frames);
-                per(
-                    &mut rows,
-                    process,
-                    phase,
-                    "cpu_ms_per_commit",
-                    cpu,
-                    *commits,
-                );
-            }
-        }
-    }
-    for process in &processes {
-        let mut total = [0.0; 3];
-        let mut wakeups = 0.0;
-        let (mut worst_lag, mut worst_pss) = (None::<f64>, None::<f64>);
-        for (phase, ..) in &windows {
-            let Some(m) = rows.get(&(process.clone(), phase.clone())) else {
-                continue;
-            };
-            total[0] += m.get("cpu_s").unwrap_or(&0.0);
-            let wall = rows
-                .get(&("wm".to_owned(), phase.clone()))
-                .and_then(|w| w.get("wall_s").copied())
-                .unwrap_or(0.0);
-            total[1] += wall;
-            wakeups += m.get("wakeups_s").unwrap_or(&0.0) * wall;
-            worst_lag = max_of(worst_lag, m.get("lag_p95_ms").copied());
-            worst_pss = max_of(worst_pss, m.get("pss_mib").copied());
-        }
-        let mut all = std::collections::BTreeMap::from([("cpu_s", total[0])]);
-        if let Some(v) = worst_lag {
-            all.insert("lag_p95_ms", v);
-        }
-        if let Some(v) = worst_pss {
-            all.insert("pss_mib", v);
-        }
-        if total[1] > 0.0 && wakeups > 0.0 {
-            all.insert("wakeups_s", wakeups / total[1]);
-        }
-        rows.insert((process.clone(), "all".into()), all);
-        per(
-            &mut rows,
-            process,
-            "all",
-            "cpu_ms_per_frame",
-            total[0],
-            frames_all,
-        );
-        per(
-            &mut rows,
-            process,
-            "all",
-            "cpu_ms_per_commit",
-            total[0],
-            commits_all,
-        );
-    }
+    aggregate(&mut rows, &windows, &counts);
     instructions(dir, &mut rows);
     super::input_trace::add(&mut rows, dir);
     work(dir, &mut rows)?;
@@ -162,6 +95,69 @@ pub fn capture(dir: &Path) -> Result<Rows> {
 }
 
 /// Whole-run user instructions in billions per process, when the run had perf.
+fn aggregate(rows: &mut Rows, windows: &[(String, f64, f64)], counts: &[(f64, f64)]) {
+    let processes: HashSet<String> = rows.keys().map(|(p, _)| p.clone()).collect();
+    let (mut frames_all, mut commits_all) = (0.0, 0.0);
+    for ((phase, ..), (frames, commits)) in windows.iter().zip(counts) {
+        frames_all += frames;
+        commits_all += commits;
+        for process in &processes {
+            let cpu = rows
+                .get(&(process.clone(), phase.clone()))
+                .and_then(|m| m.get("cpu_s").copied());
+            if let Some(cpu) = cpu {
+                per(rows, process, phase, "cpu_ms_per_frame", cpu, *frames);
+                per(rows, process, phase, "cpu_ms_per_commit", cpu, *commits);
+            }
+        }
+    }
+    for process in &processes {
+        let mut cpu = (!windows.is_empty()).then_some(0.0);
+        let mut wakeups = Some((0.0, 0.0));
+        let (mut worst_lag, mut worst_pss) = (None, None);
+        for (phase, ..) in windows {
+            let row = rows.get(&(process.clone(), phase.clone()));
+            let metric = |key| row.and_then(|m| m.get(key).copied());
+            cpu = cpu.zip(metric("cpu_s")).map(|(sum, value)| sum + value);
+            let wall = rows
+                .get(&("wm".to_owned(), phase.clone()))
+                .and_then(|wm| wm.get("wall_s").copied());
+            wakeups = wakeups.zip(metric("wakeups_s")).zip(wall).map(
+                |(((count, elapsed), rate), seconds)| (count + rate * seconds, elapsed + seconds),
+            );
+            worst_lag = max_of(worst_lag, metric("lag_p95_ms"));
+            worst_pss = max_of(worst_pss, metric("pss_mib"));
+        }
+        let mut all = std::collections::BTreeMap::new();
+        if let Some(v) = worst_lag {
+            all.insert("lag_p95_ms", v);
+        }
+        if let Some(v) = worst_pss {
+            all.insert("pss_mib", v);
+        }
+        if let Some((count, elapsed)) = wakeups
+            && elapsed > 0.0
+        {
+            all.insert("wakeups_s", count / elapsed);
+        }
+        if let Some(value) = cpu {
+            all.insert("cpu_s", value);
+        }
+        rows.insert((process.clone(), "all".into()), all);
+        if let Some(value) = cpu {
+            per(rows, process, "all", "cpu_ms_per_frame", value, frames_all);
+            per(
+                rows,
+                process,
+                "all",
+                "cpu_ms_per_commit",
+                value,
+                commits_all,
+            );
+        }
+    }
+}
+
 fn instructions(dir: &Path, rows: &mut Rows) {
     let text = read(&dir.join(crate::stress::instructions::FILE)).unwrap_or_default();
     for (process, count) in crate::stress::instructions::parse(&text) {
@@ -195,4 +191,26 @@ fn work(dir: &Path, rows: &mut Rows) -> Result<()> {
         entry.insert(metric, total);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_cpu_and_wakeups_are_independent_of_measured_zero() {
+        let windows = [("a".into(), 0., 1.), ("b".into(), 1., 2.)];
+        let mut rows = table::parse(
+            "| phase | wall s | wm CPU s |\n|---|---|---|\n|a|2|1|\n|b|1|1|\n| phase | process | CPU s | wakeups/s |\n|---|---|---|---|\n|a|panel|2|0|\n|b|panel|-|0|\n|a|bar|0|1|\n|b|bar|0|-|\n|a|single|2|3|\n",
+        );
+        aggregate(&mut rows, &windows, &[(10., 2.), (10., 2.)]);
+        let all = |name: &str| &rows[&(name.to_owned(), "all".into())];
+        assert!(!all("panel").contains_key("cpu_s"));
+        assert!(!all("panel").contains_key("cpu_ms_per_frame"));
+        assert_eq!(all("panel")["wakeups_s"], 0.);
+        assert_eq!(all("bar")["cpu_ms_per_commit"], 0.);
+        assert!(!all("bar").contains_key("wakeups_s"));
+        assert!(all("single").is_empty());
+        assert_eq!(all("wm")["cpu_ms_per_frame"], 100.);
+    }
 }

@@ -20,3 +20,5 @@ Operational reference for cloud measurements, optimization switches, stress scre
 ## Iteration speed
 - Tool session cost: `cold compile × P(built) + calls × latency`. Measure via `just speed --tests --ci --session`.
 - Staging CI target ceiling: <=10 minutes push-to-green ([CI performance](ci-performance.md)).
+
+Whole-run CPU and wakeup rates require complete phase coverage for each metric. Measured zero counts. End VRAM uses the latest observed sample in any phase, including when the final phase has no data.
