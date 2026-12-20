@@ -1,7 +1,7 @@
 # Desktop basics
 
-Stilra is a tiling Wayland desktop with ten workspaces, a [panel](panel.md) and
-desktop apps. See [shortcuts](shortcuts.md) for controls.
+Stilra offers Wayland tiling, ten workspaces, a [panel](panel.md) and
+apps. See [shortcuts](shortcuts.md). Subsurface stacking follows placement order at parent commit.
 
 Login fades in 300 ms, unlock 260 ms (including the panel); `animations = off` makes them immediate.
 Debuggers attach after the privilege drop, never greeter.

@@ -1,26 +1,13 @@
-use super::{MAX_SUBSURFACE_DEPTH, NEXT_PLACE_SEQ};
+use super::MAX_SUBSURFACE_DEPTH;
 use crate::handlers::{State, wl_subsurface, wl_surface::WlSurface};
-use crate::state::Surface;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use wayland_server::{Resource, backend::ObjectId};
 use wm_core::layout::Rect;
 
 thread_local! {
+    static ORDER: RefCell<Vec<(isize, usize)>> = const { RefCell::new(Vec::new()) };
     static SURFACE_INDEX: RefCell<HashMap<ObjectId, usize>> = RefCell::new(HashMap::new());
-}
-
-pub(in super::super) fn is_valid_sibling(
-    surfaces: &[Surface],
-    parent: &WlSurface,
-    sibling: &WlSurface,
-) -> bool {
-    sibling == parent
-        || surfaces
-            .iter()
-            .find(|w| w.obj == *sibling)
-            .and_then(|w| w.sub.as_ref())
-            .is_some_and(|other| other.parent == *parent)
 }
 
 pub(super) fn stage_place(
@@ -31,17 +18,55 @@ pub(super) fn stage_place(
     sibling: WlSurface,
     above: bool,
 ) {
-    if !is_valid_sibling(&state.surfaces, parent, &sibling) {
-        obj.post_error(
-            wl_subsurface::Error::BadSurface,
-            "surface is not a sibling or parent",
-        );
-        return;
-    }
-    let seq = NEXT_PLACE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if let Some(sub) = state.surface_mut(surface).and_then(|w| w.sub.as_mut()) {
-        sub.place = Some((sibling, above, seq));
-    }
+    ORDER.with_borrow_mut(|order| {
+        order.clear();
+        let mut pending = false;
+        for (index, item) in state.surfaces.iter().enumerate() {
+            if item.obj == *parent {
+                order.push((0, index));
+            } else if let Some(sub) = &item.sub
+                && sub.parent == *parent
+            {
+                pending |= sub.place.is_some();
+                // Newly attached siblings start on top, in attachment order.
+                order.push((sub.place.unwrap_or(isize::MAX), index));
+            }
+        }
+        if pending {
+            order.sort_unstable();
+        }
+        let Some(index) = order
+            .iter()
+            .position(|&(_, i)| state.surfaces[i].obj == *surface)
+        else {
+            return;
+        };
+        let child = order.remove(index);
+        let Some(anchor) = order
+            .iter()
+            .position(|&(_, i)| state.surfaces[i].obj == sibling)
+        else {
+            obj.post_error(
+                wl_subsurface::Error::BadSurface,
+                "surface is not a sibling or parent",
+            );
+            return;
+        };
+        order.insert(anchor + usize::from(above), child);
+        let Some(origin) = order
+            .iter()
+            .position(|&(_, i)| state.surfaces[i].obj == *parent)
+        else {
+            return;
+        };
+        for (rank, &(_, index)) in order.iter().enumerate() {
+            if rank != origin
+                && let Some(sub) = &mut state.surfaces[index].sub
+            {
+                sub.place = Some(rank as isize - origin as isize);
+            }
+        }
+    });
 }
 
 impl State {

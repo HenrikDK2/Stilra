@@ -153,3 +153,75 @@ fn multi_sibling_place_requests_apply_in_request_order() {
     assert!(pos(&a) < pos(&b));
     assert!(pos(&b) < pos(&parent));
 }
+
+impl PlaceRig {
+    fn index(&self, target: &wl_surface::WlSurface) -> usize {
+        self.state
+            .surfaces
+            .iter()
+            .position(|s| s.obj.id().protocol_id() == target.id().protocol_id())
+            .unwrap()
+    }
+}
+
+#[stilra_unit::test]
+fn repeating_a_place_keeps_intervening_sibling_effects_until_commit() {
+    let mut rig = PlaceRig::new();
+    let parent = rig.surface();
+    let a = rig.surface();
+    let b = rig.surface();
+    let sub_a = rig.subsurface(&a, &parent);
+    let sub_b = rig.subsurface(&b, &parent);
+    sub_a.place_below(&parent);
+    sub_b.place_below(&a);
+    sub_a.place_above(&parent);
+    assert!(rig.sync().is_ok());
+    assert!(rig.index(&parent) < rig.index(&a) && rig.index(&a) < rig.index(&b));
+    parent.commit();
+    assert!(rig.sync().is_ok());
+    rig.state.ready_dma();
+    assert!(rig.index(&b) < rig.index(&parent) && rig.index(&parent) < rig.index(&a));
+}
+
+#[stilra_unit::test]
+fn destroying_an_anchor_preserves_the_remaining_placement() {
+    let mut rig = PlaceRig::new();
+    let parent = rig.surface();
+    let a = rig.surface();
+    let b = rig.surface();
+    let sub_a = rig.subsurface(&a, &parent);
+    let sub_b = rig.subsurface(&b, &parent);
+    sub_a.place_below(&parent);
+    sub_b.place_below(&a);
+    sub_a.destroy();
+    a.destroy();
+    parent.commit();
+    assert!(rig.sync().is_ok());
+    rig.state.ready_dma();
+    assert!(rig.index(&b) < rig.index(&parent));
+}
+
+#[stilra_unit::test]
+fn synchronized_parent_keeps_order_across_many_interleaved_requests() {
+    let mut rig = PlaceRig::new();
+    let root = rig.surface();
+    let parent = rig.surface();
+    let a = rig.surface();
+    let b = rig.surface();
+    let _sub_parent = rig.subsurface(&parent, &root);
+    let sub_a = rig.subsurface(&a, &parent);
+    let sub_b = rig.subsurface(&b, &parent);
+    for _ in 0..64 {
+        sub_a.place_below(&parent);
+        sub_b.place_below(&a);
+        sub_a.place_above(&parent);
+    }
+    parent.commit();
+    assert!(rig.sync().is_ok());
+    rig.state.ready_dma();
+    assert!(rig.index(&parent) < rig.index(&b));
+    root.commit();
+    assert!(rig.sync().is_ok());
+    rig.state.ready_dma();
+    assert!(rig.index(&b) < rig.index(&parent) && rig.index(&parent) < rig.index(&a));
+}

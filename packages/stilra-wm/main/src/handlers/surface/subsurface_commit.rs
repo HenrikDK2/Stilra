@@ -48,7 +48,7 @@ impl Children {
 struct Layout {
     child: WlSurface,
     offset: Option<(i32, i32)>,
-    place: Option<(WlSurface, bool, u64)>,
+    place: Option<(ObjectId, isize)>,
 }
 
 pub(crate) struct Tree {
@@ -162,6 +162,7 @@ impl State {
 
         while let Some((parent, inherited)) = pending.pop() {
             let indices = children.get(&parent.id()).map_or(&[][..], Vec::as_slice);
+            let start = layout.len();
             for &index in indices {
                 let surface = &mut self.surfaces[index];
                 let Some(sub) = surface.sub.as_mut() else {
@@ -174,7 +175,7 @@ impl State {
                     layout.push(Layout {
                         child: surface.obj.clone(),
                         offset: sub.next_offset.take(),
-                        place: sub.place.take(),
+                        place: sub.place.take().map(|rank| (sub.role.id(), rank)),
                     });
                 }
 
@@ -186,6 +187,10 @@ impl State {
                     pending.push((surface.obj.clone(), true));
                 }
             }
+            // Insert directly beside each parent, farthest children first on either side.
+            layout[start..].sort_unstable_by_key(|item| {
+                std::cmp::Reverse(item.place.as_ref().map(|(_, rank)| rank.unsigned_abs()))
+            });
         }
 
         self.arrange_scratch.children = children;
@@ -281,28 +286,9 @@ impl State {
     }
 
     pub(super) fn apply_tree_layout(&mut self, tree: &Tree) {
-        let mut placements: Vec<(&WlSurface, &WlSurface, bool, u64)> = Vec::new();
-
+        // perf-ok: each placement changes surface indices.
         for layout in &tree.layout {
-            if let Some(offset) = layout.offset
-                && let Some(sub) = self
-                    .surfaces
-                    .iter_mut()
-                    .find(|surface| surface.obj == layout.child)
-                    .and_then(|surface| surface.sub.as_mut())
-            {
-                sub.offset = offset;
-            }
-
-            if let Some((other, above, seq)) = &layout.place {
-                placements.push((&layout.child, other, *above, *seq));
-            }
-        }
-
-        placements.sort_by_key(|&(_, _, _, seq)| seq);
-
-        // perf-ok: a place request reorders `surfaces`, so an index would go stale each time.
-        for (child, other, above, _) in placements {
+            let child = &layout.child;
             let Some(index) = self
                 .surfaces
                 .iter()
@@ -310,24 +296,28 @@ impl State {
             else {
                 continue;
             };
-            let Some(parent) = self.surfaces[index]
-                .sub
-                .as_ref()
-                .map(|sub| sub.parent.clone())
-            else {
+            let Some(sub) = self.surfaces[index].sub.as_mut() else {
                 continue;
             };
-            if !super::subcompositor::is_valid_sibling(&self.surfaces, &parent, other) {
+            if let Some(offset) = layout.offset {
+                sub.offset = offset;
+            }
+            let Some((role, rank)) = &layout.place else {
+                continue;
+            };
+            if sub.role.id() != *role {
                 continue;
             }
-
+            let parent = sub.parent.clone();
             if let Some(sibling) = self
                 .surfaces
                 .iter()
-                .position(|surface| surface.obj == *other)
-                && index != sibling
+                .position(|surface| surface.obj == parent)
             {
-                let target = sibling + usize::from(above) - usize::from(index < sibling);
+                let target = sibling + usize::from(*rank > 0) - usize::from(index < sibling);
+                if target == index {
+                    continue;
+                }
                 let surface = self.surfaces.remove(index);
 
                 if let Some(rect) = surface.rect {
