@@ -46,4 +46,4 @@ Wayland generates blur, panel and launcher bindings in `libs/protocol/protocols`
 
 ## Editing and viewing
 
-Fields reveal text and mask dots as space grows. Ellipses preserve emoji. Sliders round percentages. Long filters have page buttons. The viewer reserves Ctrl+wheel for zoom while loading and keeps panoramas visible.
+Fields reveal text and mask dots as space grows. Ellipses preserve emoji. Sliders round percentages. Long filters have page buttons. The viewer reserves Ctrl+wheel for zoom while loading and keeps panoramas visible. Files handles **Open** when installed.

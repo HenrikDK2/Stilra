@@ -165,11 +165,7 @@ impl Viewer {
 }
 
 fn choose(folder: Option<PathBuf>) -> io::Result<Option<PathBuf>> {
-    match spawn_picker(folder) {
-        Ok(request) => request.wait().map(selected_path),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
+    spawn_picker(folder)?.wait().map(selected_path)
 }
 
 fn spawn_picker(folder: Option<PathBuf>) -> io::Result<PendingPicker> {
@@ -179,7 +175,11 @@ fn spawn_picker(folder: Option<PathBuf>) -> io::Result<PendingPicker> {
         .map(|(label, extensions)| FileType::new(*label, extensions.iter().copied()))
         .collect();
 
-    PickerRequest::files(folder, filters).spawn()
+    let request = PickerRequest::files(folder, filters);
+    match option_env!("STILRA_VIEWER_ZENITY") {
+        Some(zenity) => request.spawn_with_zenity_fallback(zenity.as_ref()),
+        None => request.spawn(),
+    }
 }
 
 fn selected_path(outcome: PickerOutcome) -> Option<PathBuf> {
