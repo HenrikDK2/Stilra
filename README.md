@@ -21,6 +21,7 @@ Then run `stilra-session` from a local TTY. [Installation](docs/usage/install.md
 ```sh
 git clone https://github.com/HenrikDK2/Stilra.git
 cd Stilra
+git submodule update --init -- .agent-harness
 nix develop
 ```
 
@@ -34,7 +35,7 @@ Run these from the repository root:
 | Check documentation | `just check-docs` |
 | See all commands | `just --list` |
 
-See [development](docs/development/README.md) and [checks](docs/development/checks.md). Agent worktrees under `.claude/worktrees/` are git-ignored; workers report, never `send_message`.
+See [development](docs/development/README.md) and [checks](docs/development/checks.md). Contributor tools and documentation checks use the [agent harness](docs/development/agent-harness.md). Initialize the submodule in each worktree.
 
 ## Profile and stress-test
 

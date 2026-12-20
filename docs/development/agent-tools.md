@@ -1,16 +1,18 @@
 # Agent tools
 
-Self-review checks workers run before `DONE`. Kit tools live in `tools/devtools/` and run via `bin/kit` under the CPU cap; logs go to `target/kit/`.
+[Initialize the harness](agent-harness.md) before using its shims. Stilra's separate kit tools live in `tools/devtools/` and run via `bin/kit` with [CPU controls](cpu-cap.md). Logs go to `target/kit/`.
 
-## One-command gate: bin/pre-review
+## Branch ledger and telemetry
 
-`bin/pre-review [--base REF]` runs `stilra-dev` pre-review checks (`bin/run just prepush`) and `bin/slowest --base REF`, appends JSONL telemetry to `target/agent-metrics/pre-review.jsonl`, and prints `git diff --stat` plus the `DONE` evidence template.
+Use `bin/branch init "claim" "verify command"` once per branch. Pass signatures, three failure modes and affected siblings to `bin/branch contract`. Quote literal arguments. Updating the contract preserves review rounds.
 
-## Branch ledger & telemetry: bin/branch
+`bin/branch round --sha SHA AGENT VERDICT "summary"` records a checkpoint or review. Clearing a rejection on acceptance needs `--clears` with the original open rejection SHA. Check `bin/branch status`, `bin/branch --branch NAME status` or `bin/branch list` before continuing.
 
-`bin/branch init|contract|round|status|metrics` keeps structured per-worktree state in `target/stilra/branch.json` and summarizes token/cache/review metrics from `target/agent-metrics/`.
+The main worktree holds one ledger per branch under `target/agent/branches/`. `bin/branch metrics` summarizes shared harness telemetry in `target/agent-metrics/`. Run `python3 bin/tests/branch.py` for isolated worktree and quoting tests.
 
-Contract updates replace the prior contract and preserve review rounds. Pass signatures and summaries as quoted arguments, including ampersands, braces and line breaks. Test round trips with `python3 bin/tests/branch.py`.
+## Runner checks
+
+`bin/pre-review [--base REF]` runs `stilra-dev gate` via `bin/run`, then `bin/slowest --base REF` on success. It records worktree-local telemetry in `target/agent-metrics/pre-review.jsonl` and prints a diff summary and evidence template on success. Report actual results for the tested commit.
 
 ## One file's changes: bin/diff
 

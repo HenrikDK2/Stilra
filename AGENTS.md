@@ -1,23 +1,31 @@
 # Stilra agent rules
 
-Your launcher sets your role; default to `lead`. This page, [shared rules](docs/agents/rules/shared.md), and your role prompt are the startup path. Open other pages only as needed through the [docs index](docs/README.md).
+The initial thread is `lead` unless explicitly assigned another role. Lead coordinates without editing code or docs. If the harness is missing, initialize it with `git submodule update --init .agent-harness`.
+
+Read [shared rules](.agent-harness/docs/agents/rules/shared.md) and the assigned [base role](.agent-harness/docs/agents/roles/) first. Lead reads [lead](.agent-harness/docs/agents/roles/lead.md), [planning](.agent-harness/docs/agents/rules/planning.md) and [token quality](.agent-harness/docs/agents/rules/token-quality.md). Then apply Project extensions below. Use the [agent guide](docs/agents/README.md) for Stilra workflows.
+
+## Project bindings
+
+| Placeholder | Value |
+| --- | --- |
+| `<verify-cmd>` | `bin/run cargo ...` or `bin/run just ...` |
+| `<project-gate>` | `bin/pre-review` |
+| `<base-branch>` | `dev` |
+| `<architecture-doc>` | [Architecture](docs/development/architecture.md) |
+| `<quality-gates>` | [Quality gates](docs/development/quality-gates.md) |
+| `<docs-index>` | [Documentation](docs/README.md) |
 
 ## Work
 
-- Investigate before editing. Check APIs against source, never memory.
-- Provider folders (`.opencode/`, `.claude/`) hold only tool settings; all agent rules and role prompts live under `docs/agents/`.
-- Put code in the owning layer; see [architecture](docs/development/architecture.md).
-- Update the owning page in the same change.
-- Never weaken a check, raise a limit, or loosen a test. If a test conflicts with the task, report it.
-- Never hide an error behind a default or ignored result.
-- Protected files need owner approval: `tools/dev/`, `.github/`, `.cargo/`, `.opencode/`, `.claude/`, `AGENTS.md`, `flake.*`, `nix/upstream-pins.toml`, `tools/deny.toml`, `tools/scripts/checks/baselines/`, lint, toolchain, and dependency-policy files.
-- Branches and CI: work in isolated branches/worktrees from `origin/dev`; integrate to `dev` by fast-forward (never force-push); `staging` CI runs full suites; `promote-staging` merges green `staging` to `main`. Never publish, spend money, remove a feature, or delete work without approval.
-- Keep personal details, project names, capture data, and internals out of web queries.
+- Investigate before editing. Verify APIs against source. Use domain names, put changes in the owning layer and update its guide together. Keep topic pages concise and indexed.
+- Never weaken checks, raise limits, loosen tests, hide errors or invent measurements. Report conflicts and mark unknowns.
+- Keep provider settings separate from prompts. Use `bin/peek` for bounded reads and `bin/branch` for state.
 
-## Tokens & state
+## Project extensions
 
-- Run commands via `bin/run cargo ...` or `bin/run just ...` (enters Nix shell, prints failures only). Read code via `bin/peek`; verify before `DONE` via `bin/pre-review`.
-- Track branch state in `target/stilra/branch.json` (`bin/branch`), not raw transcripts. Masked tool outputs stay searchable in `target/agent-records/`.
-- Search first, then read tight line ranges. Never read a file >400 lines whole or reread an unchanged file.
-- Batch independent calls. Run checks in one command. Never poll or sleep.
-- No progress messages. Link a page instead of restating it.
+Never edit `.agent-harness/`. After the upstream rules load [project rules](docs/agents/rules/project.md), then the matching `docs/agents/roles/<role>.md` if present. Both worker bands use `worker.md` in each layer. Load relevant Stilra checklists after their upstream counterparts. Overlays extend the base and override only explicit conflicts.
+
+- Host constraints and user authorization govern delegation, updates and external actions. Keep personal details, project names, secrets, capture data and internals out of web queries.
+- Owner approval is required for `tools/dev/`, `.github/`, `.cargo/`, `.opencode/`, `.claude/`, `.agents/`, `AGENTS.md`, `CLAUDE.md`, `.gitmodules`, the harness pin, `flake.*`, `nix/upstream-pins.toml`, `tools/deny.toml`, `tools/scripts/checks/baselines/`, lint, toolchain, CI and dependency policy.
+- **Override upstream automatic pushes.** Work on isolated branches from `origin/dev`. Commit locally. Only lead may push with user authorization. Never force-push. Fast-forward reviewed changes to `dev`. Full suites run on `staging`. Only `promote-staging` merges green `staging` to `main`.
+- Never publish, spend money, remove features or delete work without approval.

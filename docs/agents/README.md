@@ -1,32 +1,19 @@
-# Agent guide
+# Stilra agent overlays
 
-Use the role assigned by the launcher or brief. Read [shared rules](rules/shared.md) and the matching role. The lead uses this index for routing.
+Start with [AGENTS.md](../../AGENTS.md). If the pinned harness is missing in this worktree, run `git submodule update --init -- .agent-harness` from its root.
 
-## Roles (`roles/`)
+Load the base instructions under `.agent-harness/docs/agents/` first. Then read [project rules](rules/project.md) and the applicable additions below. The base guide owns routing, provider mappings and workflows.
 
-| Role | Use for |
+| Role | Stilra additions |
 | --- | --- |
-| [lead](roles/lead.md) | Planning, briefs, acceptance, final reporting |
-| [runner](roles/runner.md) | Mechanical edits, reruns, collecting results, docs-only writing |
-| [scout](roles/scout.md) | Web, docs and code lookups |
-| [worker](roles/worker.md) | Fixes, features, tests, docs inside a code change |
-| [worker-big](roles/worker.md) | Multi-crate features, design-heavy changes, rejected-branch takeovers |
-| [worker-top](roles/worker.md) | Takeovers after repeated rejects; concurrency, crafted-input, flaky-timing |
-| [researcher](roles/researcher.md) | Claims that could change a decision |
-| [reviewer](roles/reviewer.md) | Breaking risky changes |
-| [reviewer-light](roles/reviewer-light.md) | Small code branches |
-| [reviewer-docs](roles/reviewer-docs.md) | Docs-only review and doc-health audits |
+| `lead` | [Integration and release](roles/lead.md) |
+| `worker`, `worker-big` | [Regression tests and handoff](roles/worker.md) |
+| `runner` | [Build and documentation checks](roles/runner.md) |
+| `reviewer` | [Project evidence](roles/reviewer.md) |
+| `scout` | Project rules only |
 
-Use available effort settings. Default to high for `worker`, extra high for `worker-big`, medium otherwise and low for trivial work. Without a middle model use medium for Band 2. **Security work always requires high effort** (greeter/login, lock/DPMS, Polkit, portal, Wayland/IPC parsing, Files share-guard, `CAP_SYS_NICE`, cache trust, `unsafe`, Nix service units).
+Use the [Stilra checklists](checklists/README.md) alongside the corresponding base checklists.
 
-## Structure
+## Parallel Audit & Optimization
 
-- **Rules.** [Shell](rules/shared-shell.md), [external reports](rules/reports.md), [token-quality](rules/token-quality.md), [doc-audit](rules/doc-audit.md).
-- **Checklists:** [failure checklists](checklists/README.md), [common rejects](checklists/rejects.md).
-- **Providers.** [OpenCode tool limits and compaction](providers/opencode.md), [Anthropic](providers/anthropic.md), [Codex and OpenAI](providers/openai.md), [Google](providers/google.md).
-
-## Flow & limits
-
-Investigate, brief, report `DONE` or `BLOCKED`, then review independently. Follow the [lead workflow](roles/lead.md#workflow) for parallel work and integration. After a fix, a scout searches for the same mistake elsewhere.
-
-Review, explicit approval and staging CI remain required. Change the [CPU cap](../development/cpu-cap.md) only via `bin/cpu-cap`.
+For the exact activation phrase, see “Available workflows” in `.agent-harness/docs/agents/roles/lead.md`. The [lead overlay](roles/lead.md) covers when to show it.

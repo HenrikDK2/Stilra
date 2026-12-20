@@ -1,0 +1,11 @@
+{
+  "agent-harness-sync": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": ".agent-harness/bin/sync-harness --json",
+        "timeout": 10
+      }
+    ]
+  }
+}

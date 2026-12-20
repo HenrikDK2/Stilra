@@ -66,4 +66,4 @@ Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simula
 
 KMS `--dry-run` needs VT. `wm-flow-client` CI, lint.
 
-WM unit tests build once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s. Harness migrated (`tools/devtools`, `bin/`, `.opencode/`, `check-harness`); `tools/hot` removed.
+WM unit tests build once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s. CI checks [harness](agent-harness.md) pin, shims, plugin and overlays.

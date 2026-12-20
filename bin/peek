@@ -1,10 +1,20 @@
 #!/bin/sh
-# Run the built peek directly; go through dev-env only to build it.
-case $0 in */*) root=${0%/*}/.. ;; *) root=.. ;; esac
-bin=$root/target/devtools/release/peek
-for source in "$root"/tools/devtools/Cargo.toml "$root"/tools/devtools/peek/Cargo.toml "$root"/tools/devtools/peek/src/*; do
-    if [ ! -x "$bin" ] || [ "$source" -nt "$bin" ]; then
-        exec "$root/tools/devtools/dev-env" peek "$@"
-    fi
-done
-exec "$bin" "$@"
+# Worktree-safe shim for .agent-harness/bin/peek
+set -eu
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+repo_root=$(cd "$here/.." && pwd)
+if [ -x "$repo_root/.agent-harness/bin/peek" ]; then
+  exec "$repo_root/.agent-harness/bin/peek" "$@"
+fi
+if cdir=$(git -C "$repo_root" rev-parse --git-common-dir 2>/dev/null) && [ -n "$cdir" ]; then
+  case $cdir in /*) abs=$cdir ;; *) abs=$repo_root/$cdir ;; esac
+  if [ -x "$abs/../.agent-harness/bin/peek" ]; then
+    exec "$abs/../.agent-harness/bin/peek" "$@"
+  fi
+fi
+global_bin="${XDG_CONFIG_HOME:-$HOME/.config}/agent-harness/bin/peek"
+if [ -x "$global_bin" ]; then
+  exec "$global_bin" "$@"
+fi
+echo "peek: could not locate .agent-harness/bin/peek" >&2
+exit 127

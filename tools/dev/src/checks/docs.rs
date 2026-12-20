@@ -299,7 +299,7 @@ fn problems_in(files: &[String]) -> Vec<String> {
 }
 
 pub fn check() -> Result<()> {
-    if [".claude", ".opencode", "docs/agents"]
+    if [".agent-harness", ".claude", ".opencode", "docs/agents"]
         .iter()
         .any(|path| repo::root().join(path).exists())
     {

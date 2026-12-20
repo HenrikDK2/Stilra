@@ -1,7 +1,9 @@
 # CPU cap
 
-Agents share one cap: `bin/cpu-cap` sets `CPUQuota=1280%` (80% of 16 cores) on `app.slice` and `stilra.slice`, now and through drop-ins in `~/.config/systemd/user/`. It only ever sets that value, is idempotent, and exits 1 unless `app.slice` `cpu.max` reads `1280000 100000`. `bin/run` runs it first whenever `app.slice` reads anything else, so each agent build re-applies it.
+`bin/cpu-cap` sets `CPUQuota=1280%` (80% of 16 cores) on `app.slice` and `stilra.slice`, immediately and through drop-ins in `~/.config/systemd/user/`. It exits 1 unless `app.slice` reports `1280000 100000` in `cpu.max`.
 
-`bin/run` checks the cgroup and its parents for a `cpu.max` quota. If none is set it reruns itself under `systemd-run --user --scope --slice=stilra.slice`, whose unit `bin/stilra.slice` (`CPUQuota=1280%`) it installs into `~/.config/systemd/user/` when missing or changed. Without `systemd-run` it exits 127 instead of running uncapped.
+`bin/run` respects an existing quota on the current cgroup or its ancestors. Otherwise, when user systemd is reachable, it attempts to apply the quota, installs [stilra.slice](../../bin/stilra.slice) if needed and re-executes under `systemd-run --user --scope --slice=stilra.slice`.
 
-Agents are denied `systemctl`, `systemd-run`, `/sys/fs/cgroup`, `systemd/user` paths, and `~/.config/systemd` edits in `.opencode/opencode.jsonc`, so they cannot lift the cap.
+Without user systemd, including many CI environments, `bin/run` executes directly. The [logging and output limits](devtools.md) still apply. Check the host quota before comparing timings.
+
+Stilra's `.opencode/opencode.jsonc` restricts direct systemd commands, cgroup access and changes to the cap scripts. Use `bin/cpu-cap` to apply the shared settings.

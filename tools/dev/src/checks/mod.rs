@@ -142,7 +142,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "check-harness",
-        help: "agent harness parity: provider shims, docs/agents word cap, opencode {file:...} refs, role sync",
+        help: "verify pinned harness, prompt order, overlays, provider parity, file references and word limits",
         run: harness::run,
     },
     Command {
