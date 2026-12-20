@@ -113,32 +113,11 @@ impl Host {
             Event::Entered(kind) => kind == Kind::Color,
             Event::Scale => true,
             Event::BufferScale(kind, proxy, factor) => self.buffer_scale(kind, &proxy, factor),
-            Event::Key(Kind::Color, key) => {
-                let reply = self
-                    .active
-                    .as_mut()
-                    .and_then(|active| active.color.as_mut())
-                    .map(|color| color.key(&key));
-
-                self.color_reply(reply)
-            }
+            Event::Key(Kind::Color, key) => self.color_input(|color| color.key(&key)),
             Event::ColorPosition(x, y, pick) => {
-                let reply = self
-                    .active
-                    .as_mut()
-                    .and_then(|active| active.color.as_mut())
-                    .map(|color| color.position(x, y, pick));
-                self.color_reply(reply)
+                self.color_input(|color| color.position(x, y, pick))
             }
-            Event::Pointer(Kind::Color, input) => {
-                let reply = self
-                    .active
-                    .as_mut()
-                    .and_then(|active| active.color.as_mut())
-                    .map(|color| color.pointer(input));
-
-                self.color_reply(reply)
-            }
+            Event::Pointer(Kind::Color, input) => self.color_input(|color| color.pointer(input)),
             Event::Key(kind @ (Kind::Picker | Kind::Bind), key)
                 if self.field_clipboard_key(kind, key) =>
             {

@@ -123,9 +123,24 @@ mod tests {
         );
     }
 
+    fn check_tile(request: Request, shared: &Mutex<Loader>, index: usize) -> usize {
+        use super::super::{Decoder, Result};
+        let Result::Finished(Some(ready)) = Decoder::default().load(request, shared) else {
+            panic!("missing tile")
+        };
+        assert!(
+            ready
+                .tile
+                .pixels
+                .iter()
+                .all(|&pixel| pixel == 0xff00_0000 + index as u32)
+        );
+        usize::from(ready.hit)
+    }
+
     #[test]
     fn cold_warm_and_half_overlapping_png_windows_preserve_pixels() {
-        use super::super::{Decoder, Limits, Result, Scope};
+        use super::super::{Limits, Scope};
         use stilra_image::{Image, Png};
         let stage = Stage::with_prefix(&std::env::temp_dir(), ".png-windows-").unwrap();
         let disk = DiskCache::open(stage.path().join("cache")).unwrap();
@@ -163,21 +178,7 @@ mod tests {
                             active_generation: Arc::new(AtomicU64::new(1)),
                         };
                         let shared = &loader;
-                        scope.spawn(move || {
-                            let Result::Finished(Some(ready)) =
-                                Decoder::default().load(request, shared)
-                            else {
-                                panic!("missing tile")
-                            };
-                            assert!(
-                                ready
-                                    .tile
-                                    .pixels
-                                    .iter()
-                                    .all(|&pixel| pixel == 0xff00_0000 + index as u32)
-                            );
-                            usize::from(ready.hit)
-                        })
+                        scope.spawn(move || check_tile(request, shared, index))
                     })
                     .collect();
                 let mut total = 0;
