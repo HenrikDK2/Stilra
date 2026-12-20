@@ -25,7 +25,7 @@ Reuse implementations; record verdicts in [dependency register](../../tools/scri
 
 Store preferences in [configuration](../usage/configuration.md) or Home Manager; credentials, temporary state stay with their service.
 
-`stilra-time` reads TZif v2–v4.
+`stilra-time` accepts TZif version digits 2–4 only.
 
 ## App API
 
