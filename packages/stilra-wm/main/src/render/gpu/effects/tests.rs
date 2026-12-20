@@ -13,7 +13,7 @@ fn empty_cache(area: Rect) -> BlurCaches {
     };
     BlurCaches {
         entries: [(1, Entry { key, stale: vec![] })].into(),
-        live: HashSet::new(),
+        ..Default::default()
     }
 }
 
@@ -63,6 +63,44 @@ fn stale_pruning_preserves_exact_sparse_coverage() {
     }
 }
 
+#[stilra_unit::test]
+fn backdrop_scratch_releases_peak_capacity_and_invalidated_frames() {
+    let mut caches = BlurCaches::default();
+    caches.live.insert(1);
+    caches.recycle(Backdrops::with_capacity(BACKDROP_LIMIT + 1));
+    assert!(caches.scratch.is_none());
+    caches.recycle(Backdrops::with_capacity(8));
+    caches.clear();
+    assert!(caches.scratch.is_none());
+}
+
+// Use a real frame's handle while valid, without executing extra GPU work.
+fn check_scratch(blurred: Blurred) {
+    for surfaces in [1, 12] {
+        let mut caches = BlurCaches::default();
+        caches.live.extend(0..surfaces);
+        let mut growing_frames = 0;
+        for _ in 0..100 {
+            let mut map = caches.take_backdrops();
+            assert!(map.is_empty(), "a prior frame's handles escaped");
+            let capacity = map.capacity();
+            for id in 0..surfaces {
+                map.insert(id, blurred);
+            }
+            growing_frames += usize::from(map.capacity() > capacity);
+            caches.recycle(map);
+        }
+        let reuse = stilra_sys::opt!("vk-backdrop-reuse");
+        assert_eq!(growing_frames, if reuse { 1 } else { 100 });
+
+        // A failed prepare or submit drops its detached map without recycling it.
+        let mut abandoned = caches.take_backdrops();
+        abandoned.insert(0, blurred);
+        drop(abandoned);
+        assert_eq!(caches.take_backdrops().capacity(), 0);
+    }
+}
+
 fn render(
     state: &State,
     canvas: &mut Canvas,
@@ -93,9 +131,14 @@ fn render(
         uploads.write(surface.id, area(size), &pixels, &[]).unwrap();
     }
     let (backdrops, refiltered) = prepare(state, &mut uploads, caches).unwrap();
+    assert!(caches.scratch.is_none());
+    if !changed {
+        check_scratch(backdrops[&state.surfaces[1].id]);
+    }
     let mut paint = uploads.paint();
     scene::paint_whole(state, &mut paint, &backdrops, Rect::new(0, 0, 96, 48)).unwrap();
     drop(paint.submit().unwrap());
+    caches.recycle(backdrops);
     canvas.completed().unwrap();
     (canvas.dump().unwrap(), refiltered)
 }
@@ -173,6 +216,7 @@ fn pruned_backdrop_updates_keep_pixels_and_sampling_borders() {
         let plain = render(&state, &mut optimized, &mut new, true);
         assert_eq!(plain.1, 0);
         assert!(new.entries.is_empty());
+        assert!(new.scratch.is_none());
         assert_eq!(optimized.effect_bytes(), 0);
         state.render.effects_enabled = true;
     }

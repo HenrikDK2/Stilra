@@ -16,6 +16,8 @@ use wm_core::layout::Rect;
 
 /// Stale rects kept per cache before they merge into their bounding box.
 const STALE_LIMIT: usize = 16;
+/// Bound the empty map retained between frames, even after a deep window stack.
+const BACKDROP_LIMIT: usize = 64;
 
 /// Blurred backdrops of one frame, by surface id.
 pub(super) type Backdrops = HashMap<u32, Blurred>;
@@ -86,9 +88,29 @@ struct Entry {
 pub(super) struct BlurCaches {
     entries: HashMap<u32, Entry>,
     live: HashSet<u32>,
+    scratch: Option<Backdrops>,
 }
 
 impl BlurCaches {
+    /// The frame owns this map until submission. Errors drop it in place.
+    fn take_backdrops(&mut self) -> Backdrops {
+        self.scratch.take().unwrap_or_default()
+    }
+
+    /// PERF: vk-backdrop-reuse — keep buckets only. Blurred handles are
+    /// frame-local. See pruned_backdrop_updates_keep_pixels_and_sampling_borders.
+    pub(super) fn recycle(&mut self, mut backdrops: Backdrops) {
+        // opt-switch: owner=gpu since=2026-12-20
+        if stilra_sys::opt!("vk-backdrop-reuse")
+            && !self.live.is_empty()
+            && (1..=BACKDROP_LIMIT).contains(&backdrops.capacity())
+        {
+            stilra_sys::opt_active!("vk-backdrop-reuse");
+            backdrops.clear();
+            self.scratch = Some(backdrops);
+        }
+    }
+
     /// Marks the cells under output `rect` of surface `id` stale.
     pub fn stale(&mut self, id: u32, rect: Rect) {
         let Some(entry) = self.entries.get_mut(&id) else {
@@ -115,6 +137,7 @@ impl BlurCaches {
     /// on frames Vulkan does not compose do not reach the caches.
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.scratch = None;
     }
 }
 
@@ -157,8 +180,8 @@ pub(super) fn prepare(
         state,
         scene,
         uploads,
+        backdrops: caches.take_backdrops(),
         caches,
-        backdrops: Backdrops::new(),
         refiltered: 0,
     };
 

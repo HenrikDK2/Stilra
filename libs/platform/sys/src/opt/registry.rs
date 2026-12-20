@@ -57,6 +57,7 @@ pub const KNOWN: &[&str] = &[
     "shm-import-retry",
     "tile-bulk-trim",
     "vk-backdrop-fill",
+    "vk-backdrop-reuse",
     "vk-clip-viewport",
     "vk-global-priority",
     "vk-llvm-dontneed",
