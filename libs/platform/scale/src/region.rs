@@ -40,26 +40,34 @@ impl Region {
     /// through them blends once per pixel. Falls back to the bounding box
     /// if splitting would exceed `MAX_RECTS`.
     pub fn disjoint(&self) -> Self {
-        let mut result = Self::default();
+        self.split(&mut Self::default(), &mut Self::default())
+    }
 
-        for rect in &self.0 {
-            let mut remaining = Self::default();
-            remaining.add(*rect);
-
-            for placed in &result.0 {
-                remaining.subtract(*placed);
+    fn split(&self, remaining: &mut Self, scratch: &mut Self) -> Self {
+        let mut result = Self(Vec::with_capacity(self.len()));
+        for &rect in &self.0 {
+            let Some(start) = result.0.iter().position(|&r| !r.clip(rect).is_empty()) else {
+                if result.len() == MAX_RECTS {
+                    return self.bounding_box();
+                }
+                result.add(rect);
+                continue;
+            };
+            remaining.0.clear();
+            remaining.add(rect);
+            for &placed in &result.0[start..] {
+                if !remaining.subtract_into(placed, scratch) {
+                    return self.bounding_box();
+                }
                 if remaining.is_empty() {
                     break;
                 }
             }
-
-            if result.0.len() + remaining.0.len() > MAX_RECTS {
+            if result.len() + remaining.len() > MAX_RECTS {
                 return self.bounding_box();
             }
-
-            result.0.extend(remaining.0);
+            result.0.append(&mut remaining.0);
         }
-
         result
     }
 
@@ -92,13 +100,26 @@ impl Region {
     }
 
     pub fn subtract(&mut self, cut: Rect) {
-        let old = std::mem::take(&mut self.0);
+        self.subtract_into(cut, &mut Self::default());
+    }
 
-        for rect in old {
+    // Return false when the cap truncates a split. Public subtraction keeps
+    // the bounded prefix, whereas blend masks need the bounding-box fallback.
+    fn subtract_into(&mut self, cut: Rect, scratch: &mut Self) -> bool {
+        if !self.0.iter().any(|r| !r.clip(cut).is_empty()) {
+            return true;
+        }
+        scratch.0.clear();
+        std::mem::swap(self, scratch);
+        for &rect in &scratch.0 {
             for piece in rect.subtract(cut) {
+                if self.len() == MAX_RECTS {
+                    return false;
+                }
                 self.add(piece);
             }
         }
+        true
     }
 
     /// Cache output coverage on the opaque-region snapshot, outside the paint path.
@@ -153,6 +174,36 @@ impl Region {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disjoint_cards_never_allocate_split_storage() {
+        let mut cards = Region::default();
+        for i in 0..51 {
+            cards.add(Rect::new(i * 4, 0, 4, 8));
+        }
+        let mut remaining = Region::default();
+        let mut scratch = Region::default();
+        let result = cards.split(&mut remaining, &mut scratch);
+        assert!(result == cards);
+        assert_eq!((remaining.0.capacity(), scratch.0.capacity()), (0, 0));
+        let allocation = result.0.as_ptr();
+        let mut region = result;
+        region.subtract(Rect::new(0, 8, 100, 1));
+        assert_eq!(allocation, region.0.as_ptr());
+    }
+
+    #[test]
+    fn split_keeps_piece_order_through_multiple_overlaps() {
+        let mut region = Region::default();
+        for x in [2, 6] {
+            region.add(Rect::new(x, 0, 2, 10));
+        }
+        region.add(Rect::new(0, 0, 10, 10));
+        let result = region.disjoint();
+        let starts: Vec<_> = result.iter().map(|r| r.x).collect();
+        assert_eq!(starts, [2, 6, 0, 4, 8]);
+        assert!(result.iter().all(|r| r.w == 2));
+    }
 
     #[test]
     fn rect_count_is_capped() {
