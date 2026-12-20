@@ -28,7 +28,7 @@ Cross-filesystem moves verify originals in private recovery storage before delet
 
 ## Opening files
 
-Enter opens selections. Executables, AppImages and copied launchers ask before running. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer).
+Enter opens selections. Executables, AppImages and copied launchers ask before running. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer). Closing the viewer frees prefetched images.
 In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy**.
 [Window tint](display.md#appearance) updates open Properties windows live.
 

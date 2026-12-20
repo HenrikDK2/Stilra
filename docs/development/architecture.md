@@ -33,10 +33,11 @@ Store preferences in [configuration](../usage/configuration.md) or Home Manager;
 | --- | --- |
 | Window / desktop surface | `App::window` / `App::layer` |
 | Multiple surfaces | `Runtime`, `LayerViews` |
+| Reusable viewer | `ImageLoader`, `cancel` on close |
 | Settings | `app.config` |
 | Services | [D-Bus helpers](../../libs/facade/app/src/system_bus.rs) |
 
-[`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own state/actions; follow [design](design.md). [`stilra-ui-core`](../../libs/toolkit/ui-core/src) holds the painter, text and input layer that `stilra-ui` re-exports; the compositor links only it, so widget edits never rebuild it.
+[`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own state/actions; follow [design](design.md). [`stilra-ui-core`](../../libs/toolkit/ui-core/src) provides painting, text and input through `stilra-ui` re-exports. The compositor links only core.
 `SectionList::open_amount` synchronizes `TreeRow` disclosures with layout.
 Pair `paint_checked_link` with `checked_link_height` for two-line destinations.
 `ScrollWindow::with_height` handles partial uniform rows. Use `ScrollDriver` for variable layouts. Share `scroll::thumb` geometry for painting and dragging.
