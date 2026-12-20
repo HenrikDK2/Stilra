@@ -26,7 +26,27 @@ fn lookup_in(
     size: (usize, usize),
     pixels: usize,
 ) -> Option<Tile> {
-    let uri = uri(path)?;
+    if !path.is_absolute() {
+        return None;
+    }
+    let gio = stilra_os::file_uri::encode_gio(path);
+    lookup_uri(root, &gio, mtime, size, pixels).or_else(|| {
+        // Other thumbnailers may use the strict URI. Avoid duplicate I/O.
+        let strict = uri(path)?;
+        if strict == gio {
+            return None;
+        }
+        lookup_uri(root, &strict, mtime, size, pixels)
+    })
+}
+
+fn lookup_uri(
+    root: &Path,
+    uri: &str,
+    mtime: i64,
+    size: (usize, usize),
+    pixels: usize,
+) -> Option<Tile> {
     let name = format!("{}.png", super::md5::hex(uri.as_bytes()));
 
     SIZES.iter().find_map(|directory| {
@@ -35,7 +55,7 @@ fn lookup_in(
         let mut bytes = Vec::new();
         file.take(MAX_ENTRY + 1).read_to_end(&mut bytes).ok()?;
 
-        (bytes.len() as u64 <= MAX_ENTRY && matches(&bytes, &uri, mtime))
+        (bytes.len() as u64 <= MAX_ENTRY && matches(&bytes, uri, mtime))
             .then(|| Tile::decode(&bytes, size, pixels).ok())?
     })
 }
@@ -118,7 +138,7 @@ mod tests {
     }
 
     #[test]
-    fn encodes_uri_like_gio() {
+    fn encodes_strict_decoder_uri() {
         use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
         let cases: &[(&[u8], Option<&str>)] = &[
@@ -139,6 +159,19 @@ mod tests {
                 "{path:?}"
             );
         }
+    }
+
+    #[test]
+    fn gio_punctuation_only_changes_the_shared_cache_key() {
+        let path = Path::new("/a (b)+c,d;=@!.mkv");
+        assert_eq!(
+            stilra_os::file_uri::encode_gio(path),
+            "file:///a%20(b)+c,d%3B=@!.mkv"
+        );
+        assert_eq!(
+            uri(path).unwrap(),
+            "file:///a%20%28b%29%2Bc%2Cd%3B%3D%40%21.mkv"
+        );
     }
 
     #[test]

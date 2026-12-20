@@ -53,7 +53,21 @@ pub fn decode(uri: &str) -> Option<PathBuf> {
         return None;
     }
 
+    decode_path(path)
+}
+
+/// Decode Unix path bytes, rejecting malformed escapes and NUL. The caller
+/// validates path components and whether absolute paths are allowed.
+pub fn decode_path(path: &str) -> Option<PathBuf> {
     Some(OsString::from_vec(decode_bytes(path)?).into())
+}
+
+/// GLib's filename-to-URI punctuation set, for shared thumbnail cache keys.
+pub fn encode_gio(path: &Path) -> String {
+    format!(
+        "file://{}",
+        encode_bytes(path.as_os_str().as_bytes(), b"/!$&'()*+,:=@")
+    )
 }
 
 /// Decode a UTF-8 field exactly once, rejecting malformed escapes and controls.
