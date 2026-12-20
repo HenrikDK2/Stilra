@@ -2,7 +2,8 @@
 
 ## Outputs
 
-Stilra supports one display. Configure `output` globally or per display (`output DP-1`).
+Configure `output` globally or per display (`output DP-1`).
+Connectors distinguish identical displays without serial numbers.
 See [greeter handoff](display-handoff.md).
 
 ## Scale

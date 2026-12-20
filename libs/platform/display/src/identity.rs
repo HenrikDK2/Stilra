@@ -49,7 +49,11 @@ impl MonitorId {
             .serial
             .map(|serial| serial.to_string())
             .filter(|serial| serial != "0")
-            .or_else(|| edid.serial_text.clone());
+            .or_else(|| {
+                edid.serial_text
+                    .clone()
+                    .filter(|text| !text.trim().is_empty())
+            });
 
         Self(clean(&match serial {
             Some(serial) => format!("{manufacturer}-{product:04x}-{serial}"),
