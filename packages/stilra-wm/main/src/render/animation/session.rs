@@ -1,8 +1,11 @@
 //! Reveal only the new scene. A lock transition never owns a client image,
 //! and has no say in surface visibility, authentication or input dispatch.
 
+mod presentation;
+
 use super::{Animations, Clock, Motion, Settings};
 use crate::state::State;
+use presentation::Start;
 use std::collections::HashSet;
 use std::time::Duration;
 use stilra_color::Rgba;
@@ -23,16 +26,14 @@ pub(super) struct Reveal {
     clock: Clock,
     from: Rgba,
     alpha: u8,
-    /// A frame with this sequence was queued before the reveal.
-    pending: Option<u64>,
+    start: Start,
 }
 
 /// Opacity fade of one panel layer surface across login or unlock.
 pub(super) struct PanelFade {
     id: u32,
     clock: Clock,
-    /// A frame with this sequence was queued before the fade started.
-    pending: Option<u64>,
+    start: Start,
 }
 
 impl Reveal {
@@ -43,7 +44,7 @@ impl Reveal {
             clock,
             from,
             alpha: from.alpha,
-            pending: None,
+            start: Start::Running,
         }
     }
 }
@@ -66,25 +67,6 @@ impl Animations {
             };
             (run.rect.clip(damage), color)
         })
-    }
-
-    /// Only start the clock on the first flip containing the new scene.
-    /// Input events and an in-flight lock buffer must not consume the fade.
-    pub(crate) fn session_presented(&mut self, sequence: u64) {
-        let mut started = None;
-        for run in &mut self.session {
-            if run.pending.is_some_and(|previous| previous != sequence) {
-                run.pending = None;
-                // The flip may have waited in the event queue during startup.
-                run.clock.start = *started.get_or_insert_with(stilra_sys::time::monotonic_ns);
-            }
-        }
-        for fade in &mut self.panel_fades {
-            if fade.pending.is_some_and(|previous| previous != sequence) {
-                fade.pending = None;
-                fade.clock.start = *started.get_or_insert_with(stilra_sys::time::monotonic_ns);
-            }
-        }
     }
 
     /// The client may take time to prepare a wallpaper. Start only once the
@@ -184,13 +166,13 @@ impl State {
             return;
         };
 
-        let pending = (self.presentation_clock || self.fake_kms_clock).then_some(self.seq);
+        let start = Start::for_output(self.presentation_clock || self.fake_kms_clock);
         for &id in ids {
             self.render.anim.panel_fades.retain(|fade| fade.id != id);
             self.render
                 .anim
                 .panel_fades
-                .push(PanelFade { id, clock, pending });
+                .push(PanelFade { id, clock, start });
             if let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id)
                 && let Some(rect) = surface.rect
             {
@@ -229,7 +211,7 @@ impl State {
 
             if from.alpha != 0 {
                 let mut run = Reveal::new(Target::DesktopOutput(output.id), rect, clock, from);
-                run.pending = (self.presentation_clock || self.fake_kms_clock).then_some(self.seq);
+                run.start = Start::for_output(self.presentation_clock || self.fake_kms_clock);
                 anim.session.push(run);
                 self.dirty.add(rect);
             }
@@ -248,7 +230,7 @@ impl State {
                     .iter()
                     .any(|o| o.id == id && o.canvas == run.rect),
             };
-            if visible && run.pending.is_some() {
+            if visible && run.start.waiting() {
                 return true;
             }
             let (t, done) = run.clock.progress(now);
@@ -285,7 +267,7 @@ impl State {
                 continue;
             };
 
-            if fade.pending.is_some() {
+            if fade.start.waiting() {
                 let visual = Some(super::Visual {
                     tile: rect,
                     clip: None,

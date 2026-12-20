@@ -257,6 +257,7 @@ impl State {
     pub(crate) fn prepare_present(&mut self) {
         self.show_renderer_notice();
         self.lock_composing();
+        self.render.anim.session_composing(self.seq.wrapping_add(1));
         self.note_black_composing();
 
         // Every scene change adds output damage, including a newly held buffer
