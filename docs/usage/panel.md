@@ -56,6 +56,8 @@ Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
 
 ## Tray
 
+Long menus fit the output. Scroll over a page or navigate with the keyboard to reach the remaining rows. A left click on a menu-only indicator asks the application to show its own menu when it provides no menu model.
+
 The panel combines bursts of registration changes into one follow-up tray refresh.
 
 Compatible application indicators appear in the tray. Drag to reorder them; manage

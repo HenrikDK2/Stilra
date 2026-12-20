@@ -247,19 +247,17 @@ impl Screen {
                     .find(|item| item.handle == id)
                     .is_some_and(|item| item.item_is_menu);
 
-                if button == BUTTON_RIGHT || (button == BUTTON_LEFT && item_is_menu) {
-                    if tray.open_menu(id)? {
+                match gesture(button, item_is_menu, || tray.open_menu(id))? {
+                    Gesture::Menu => {
                         let mut menu = AppMenu::with_rows(index, Vec::new());
                         menu.grab = seat.cloned().map(|seat| (seat, serial));
                         menu.tray = Some((id, Vec::new()));
                         self.app_menu = Some(menu);
                         self.detail = Some(Detail::AppMenu(index));
                         self.tip_hover = None;
-                    } else if button == BUTTON_RIGHT {
-                        tray.context_menu(id, x, y)?;
                     }
-                } else {
-                    tray.activate(id, x, y, button == BUTTON_MIDDLE)?;
+                    Gesture::Context => tray.context_menu(id, x, y)?,
+                    Gesture::Activate => tray.activate(id, x, y, button == BUTTON_MIDDLE)?,
                 }
             }
             Command::Scroll(id, delta) => tray.scroll(id, delta, false)?,
@@ -283,6 +281,28 @@ impl Screen {
 
         Ok(())
     }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Gesture {
+    Menu,
+    Context,
+    Activate,
+}
+
+fn gesture(
+    button: u32,
+    menu_only: bool,
+    open: impl FnOnce() -> std::io::Result<bool>,
+) -> std::io::Result<Gesture> {
+    if button != BUTTON_RIGHT && !(button == BUTTON_LEFT && menu_only) {
+        return Ok(Gesture::Activate);
+    }
+    Ok(if open()? {
+        Gesture::Menu
+    } else {
+        Gesture::Context
+    })
 }
 
 /// A tray tooltip only when the item says more than its name: "Steam" over the
@@ -316,4 +336,30 @@ fn menu_row(label: String, action: MenuAction) -> MenuRow {
 
 fn menu_view(rows: &[MenuRow]) -> Menu {
     Menu::actions(rows.len(), |index| rows[index].enabled).frosted()
+}
+
+#[test]
+fn menu_gestures_share_the_context_menu_fallback() {
+    for (button, menu_only) in [(BUTTON_LEFT, true), (BUTTON_RIGHT, false)] {
+        assert_eq!(
+            gesture(button, menu_only, || Ok(false)).unwrap(),
+            Gesture::Context
+        );
+        assert_eq!(
+            gesture(button, menu_only, || Ok(true)).unwrap(),
+            Gesture::Menu
+        );
+        assert!(
+            gesture(button, menu_only, || Err(
+                std::io::ErrorKind::BrokenPipe.into()
+            ))
+            .is_err()
+        );
+    }
+    for (button, menu_only) in [(BUTTON_LEFT, false), (BUTTON_MIDDLE, true)] {
+        assert_eq!(
+            gesture(button, menu_only, || panic!()).unwrap(),
+            Gesture::Activate
+        );
+    }
 }

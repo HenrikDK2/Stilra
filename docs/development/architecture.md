@@ -29,6 +29,8 @@ Local time uses the 64-bit TZif v2, v3 or v4 transition table and POSIX footer i
 
 ## App API
 
+Use `MenuStack::size_in` with the available logical height and route wheel input to `scroll_at`. Keyboard navigation cancels submenu hover timers on all pages.
+
 [`stilra-app`](../../libs/facade/app/src/lib.rs) · [Examples by task](app-recipes.md)
 
 | Need | API |
