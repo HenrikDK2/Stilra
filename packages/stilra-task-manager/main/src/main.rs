@@ -199,6 +199,8 @@ impl App {
 }
 
 fn main() {
+    // PERF: cap glibc malloc arenas before worker threads allocate.
+    stilra_sys::memory::tune_heap(2);
     let _logs = stilra_log::init("task-manager");
     stilra_app::command("stilra-task-manager", runtime::run);
 }

@@ -17,6 +17,8 @@ const MATCH_LIMIT: usize = 8;
 const SIZE: Size = Size::new(560, 272);
 
 fn main() {
+    // PERF: cap glibc malloc arenas before search/artwork worker threads allocate.
+    stilra_sys::memory::tune_heap(2);
     stilra_app::command("stilra-seek", run);
 }
 
