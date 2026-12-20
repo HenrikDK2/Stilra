@@ -10,7 +10,7 @@ use super::{
     theme::{self, Theme},
 };
 
-use std::{collections::HashSet, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf};
 
 pub struct Themes {
     requested: Vec<String>,
@@ -20,7 +20,7 @@ pub struct Themes {
     /// Opened on first use; `None` inside when the cache is unavailable or switched off.
     disk: Option<Option<Disk>>,
     /// Names no theme or pixmap directory has at any size.
-    absent: HashSet<String>,
+    absent: HashMap<String, std::time::Instant>,
 }
 
 impl Themes {
@@ -31,7 +31,7 @@ impl Themes {
             pixmaps: dirs::pixmap_dirs(),
             chain: None,
             disk: None,
-            absent: HashSet::new(),
+            absent: HashMap::new(),
         }
     }
 
@@ -101,7 +101,11 @@ impl Themes {
     /// The first theme file for `name` at a physical `side` that decodes, searching
     /// every context at once (no application preference).
     pub fn named(&mut self, name: &str, side: u32) -> Option<Raster> {
-        if self.absent.contains(name) {
+        if self
+            .absent
+            .get(name)
+            .is_some_and(|time| time.elapsed() < crate::MISS_TTL)
+        {
             return None;
         }
 
@@ -150,7 +154,8 @@ impl Themes {
         if self.absent.len() >= MAX_ABSENT {
             self.absent.clear();
         }
-        self.absent.insert(name.to_owned());
+        self.absent
+            .insert(name.to_owned(), std::time::Instant::now());
     }
 
     /// [`Self::named`] for many icons, decoding the files the cache lacks on several threads.
@@ -171,7 +176,11 @@ impl Themes {
             .map(|&(name, side)| disk::key(name, side, 1, false))
             .collect();
         for (index, &(name, side)) in wanted.iter().enumerate() {
-            let cached = if self.absent.contains(name) {
+            let cached = if self
+                .absent
+                .get(name)
+                .is_some_and(|time| time.elapsed() < crate::MISS_TTL)
+            {
                 Cached::Missing
             } else {
                 self.cached(&keys[index])
@@ -221,6 +230,11 @@ impl Themes {
         }
     }
 
+    #[cfg(test)]
+    pub fn set_test_disk(&mut self, disk: Disk) {
+        self.disk = Some(Some(disk));
+    }
+
     /// A chain read up front, without the disk cache.
     #[cfg(test)]
     pub fn with_chain(chain: Vec<Theme>, pixmaps: Vec<PathBuf>) -> Self {
@@ -230,7 +244,7 @@ impl Themes {
             pixmaps,
             chain: Some(chain),
             disk: Some(None),
-            absent: HashSet::new(),
+            absent: HashMap::new(),
         }
     }
 }

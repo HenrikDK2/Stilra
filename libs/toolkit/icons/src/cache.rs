@@ -20,6 +20,7 @@ struct Entry {
     /// `None` records that no icon was found, so the lookup is not repeated.
     raster: Option<Raster>,
     last_used: u64,
+    missed: Option<std::time::Instant>,
 }
 
 #[derive(Default)]
@@ -50,12 +51,21 @@ impl Cache {
     pub fn get(&mut self, app_id: &str, size: u32, scale: u32) -> Lookup<'_> {
         self.clock += 1;
         let clock = self.clock;
-        let found = self.entries.iter_mut().find(|entry| {
+        let found = self.entries.iter().position(|entry| {
             entry.key.size == size && entry.key.scale == scale && entry.key.app_id == app_id
         });
 
         match found {
-            Some(entry) => {
+            Some(index)
+                if self.entries[index]
+                    .missed
+                    .is_some_and(|time| time.elapsed() >= crate::MISS_TTL) =>
+            {
+                self.entries.swap_remove(index);
+                Lookup::Unknown
+            }
+            Some(index) => {
+                let entry = &mut self.entries[index];
                 entry.last_used = clock;
 
                 entry.raster.as_ref().map_or(Lookup::Missing, Lookup::Hit)
@@ -69,6 +79,7 @@ impl Cache {
         self.bytes += raster.as_ref().map_or(0, Raster::bytes);
         self.entries.push(Entry {
             key,
+            missed: raster.is_none().then(std::time::Instant::now),
             raster,
             last_used: self.clock,
         });

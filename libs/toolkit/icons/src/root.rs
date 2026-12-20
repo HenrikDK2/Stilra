@@ -14,6 +14,7 @@ pub struct Root {
     /// many directories that a given copy lacks, and each probe of a missing one is a
     /// wasted `stat`.
     present: HashMap<String, bool>,
+    checked: std::time::Instant,
 }
 
 impl Root {
@@ -22,6 +23,7 @@ impl Root {
             cache: ThemeCache::open(&path),
             path,
             present: HashMap::new(),
+            checked: std::time::Instant::now(),
         }
     }
 
@@ -32,6 +34,10 @@ impl Root {
     /// Cache each directory prefix; a missing parent such as `48x48` rules out
     /// every `48x48/<context>` without probing the children.
     pub fn has_directory(&mut self, directory: &str) -> bool {
+        if self.checked.elapsed() >= crate::MISS_TTL {
+            self.present.retain(|_, found| *found);
+            self.checked = std::time::Instant::now();
+        }
         if let Some(&known) = self.present.get(directory) {
             return known;
         }

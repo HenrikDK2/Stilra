@@ -175,3 +175,29 @@ fn named_rejects_absolute_and_traversal_paths() {
     assert!(lookup.named("/etc/passwd", 16, 1).is_none());
     assert!(lookup.named("../secret", 16, 1).is_none());
 }
+
+#[test]
+fn queue_completion_publishes_the_last_miss_without_an_extra_load() {
+    let stage =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".last-icon-").unwrap();
+    let open = || {
+        let mut disk = crate::disk::Disk::open_in(stage.path(), &["test"], &[], &[]).unwrap();
+        disk.adopt(&[]);
+        disk
+    };
+    let mut themes = crate::themes::Themes::with_chain(vec![], vec![]);
+    themes.set_test_disk(open());
+    let mut icons = crate::Icons::default();
+    icons.resolver = Some(Resolver {
+        themes,
+        applications: (Desktop::NONE.applications)(),
+    });
+    assert!(!icons.ready("missing", 16, true));
+    while icons.has_pending() {
+        icons.load_next();
+    }
+    assert!(matches!(
+        open().get(&crate::disk::key("missing", 16, 1, true)),
+        crate::disk::Cached::Missing
+    ));
+}
