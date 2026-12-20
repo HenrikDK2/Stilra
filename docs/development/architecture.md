@@ -25,6 +25,8 @@ Reuse implementations; record verdicts in [dependency register](../../tools/scri
 
 Store preferences in [configuration](../usage/configuration.md) or Home Manager; credentials, temporary state stay with their service.
 
+Local time uses the 64-bit TZif v2, v3 or v4 transition table and POSIX footer in `stilra-time`.
+
 ## App API
 
 [`stilra-app`](../../libs/facade/app/src/lib.rs) · [Examples by task](app-recipes.md)

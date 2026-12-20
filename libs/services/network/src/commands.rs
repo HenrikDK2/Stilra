@@ -81,16 +81,8 @@ impl Network {
     ) -> io::Result<()> {
         let network = self.current().ok_or_else(unavailable)?;
         let point = network.ap(access_point).ok_or_else(unavailable)?;
-        let (device, _) = network
-            .objects
-            .all(WIFI)
-            .find(|(_, device)| {
-                device
-                    .paths("AccessPoints")
-                    .any(|path| path == access_point)
-            })
-            .ok_or_else(unavailable)?;
-        let (member, first) = if let Some(profile) = network.saved_profile(&point) {
+        let device = network.device_for(&point).ok_or_else(unavailable)?;
+        let (member, first) = if let Some(profile) = network.profile_on(device, &point) {
             ("ActivateConnection", Value::Path(profile.into()))
         } else if point.open {
             ("AddAndActivateConnection", settings(None, point.key_mgmt)?)

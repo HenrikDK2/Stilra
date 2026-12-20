@@ -126,6 +126,11 @@ impl Network {
         self.objects
             .insert(ROOT, NM, [("WirelessEnabled", Value::Bool(self.enabled))])
             .insert("/wifi", WIFI, wifi)
+            .insert(
+                "/wifi",
+                DEVICE,
+                [("AvailableConnections", paths(&[SAVED_PROFILE]))],
+            )
             .insert(SAVED_PROFILE, PROFILE, [])
             .insert(VPN_PROFILE, PROFILE, [])
             .insert(

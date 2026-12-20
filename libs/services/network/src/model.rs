@@ -115,11 +115,26 @@ impl<'a> Snapshot<'a> {
             .filter_map(|path| self.ap(path))
     }
 
-    pub fn saved_profile(&self, point: &AccessPoint<'_>) -> Option<&'a str> {
-        self.profiles
-            .all("802-11-wireless")
-            .find(|(_, profile)| matching_ssid(profile, point.ssid))
+    pub(super) fn device_for(&self, point: &AccessPoint<'_>) -> Option<&'a str> {
+        self.objects
+            .all(WIFI)
+            .find(|(_, props)| props.paths("AccessPoints").any(|path| path == point.path))
             .map(|(path, _)| path)
+    }
+
+    pub fn saved_profile(&self, point: &AccessPoint<'_>) -> Option<&'a str> {
+        self.profile_on(self.device_for(point)?, point)
+    }
+
+    pub(super) fn profile_on(&self, device: &str, point: &AccessPoint<'_>) -> Option<&'a str> {
+        self.objects
+            .get(device, super::DEVICE)?
+            .paths("AvailableConnections")
+            .find(|path| {
+                self.profiles
+                    .get(path, "802-11-wireless")
+                    .is_some_and(|profile| matching_ssid(profile, point.ssid))
+            })
     }
 
     /// True once NetworkManager reports global connectivity (`NM_STATE_CONNECTED_GLOBAL`).
@@ -196,4 +211,52 @@ pub(super) fn access_point<'a>(objects: &'a Objects, path: &'a str) -> Option<Ac
 
 fn matching_ssid(props: &Properties, ssid: &[Value]) -> bool {
     matches!(props.get("ssid"), Some(Value::Array(_, bytes)) if bytes == ssid)
+}
+
+#[test]
+fn saved_wifi_must_be_available_on_the_points_device() {
+    use stilra_dbus::Type;
+    let mut objects = Objects::default();
+    let mut profiles = Objects::default();
+    let paths = |path: &str| Value::Array(Type::Basic('o'), vec![Value::Path(path.into())]);
+    let ssid = [Value::Byte(42)];
+    for path in ["/other", "/match"] {
+        profiles.replace(
+            path.into(),
+            "802-11-wireless".into(),
+            Value::dict_sv([("ssid".into(), Value::Array(Type::Basic('y'), ssid.to_vec()))]),
+        );
+    }
+    objects.replace(
+        "/wifi".into(),
+        WIFI.into(),
+        Value::dict_sv([("AccessPoints".into(), paths("/ap"))]),
+    );
+    objects.replace(
+        "/second".into(),
+        crate::DEVICE.into(),
+        Value::dict_sv([("AvailableConnections".into(), paths("/other"))]),
+    );
+    let point = AccessPoint {
+        path: "/ap",
+        ssid: &ssid,
+        strength: 0,
+        open: false,
+        key_mgmt: "wpa-psk",
+    };
+    for (available, expected) in [("/missing", None), ("/match", Some("/match"))] {
+        objects.replace(
+            "/wifi".into(),
+            crate::DEVICE.into(),
+            Value::dict_sv([("AvailableConnections".into(), paths(available))]),
+        );
+        let snapshot = Snapshot {
+            objects: &objects,
+            profiles: &profiles,
+            wifi_enabled: true,
+            has_wifi_device: true,
+            ethernet_connected: None,
+        };
+        assert_eq!(snapshot.saved_profile(&point), expected);
+    }
 }
