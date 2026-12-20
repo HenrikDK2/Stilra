@@ -25,12 +25,11 @@ Delays allow pointer input through. Window crops stay inside the captured window
 
 ## Screen sharing
 
-When using cursor metadata, PipeWire buffers must fit a 256 × 256 sprite. Returning to the shared area sends the cursor image again.
+PipeWire cursor metadata reserves 256×256 pixels. Re-entry restores the cursor.
 
 Sharing requires session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal
-with Stilra's backend. Choose a display, window or region when an app asks.
-In scrolling lists, drag the scrollbar thumb from its current position or
-click the track to jump.
+with Stilra's backend. Choose a display, window or region. Drag scrollbar
+thumbs or click tracks to jump.
 
 The panel's **LIVE** indicator opens active shares. **Mod+Shift+P** toggles
 private mode; **Mod+Shift+X** stops all captures. Sharing controls also stop
@@ -61,4 +60,4 @@ request [global shortcuts](shortcuts.md#global-shortcuts) for background actions
 Private Wayland protocols (share, panel, launcher, test control) are generated
 once in `libs/protocol/protocols`.
 
-Every ScreenCast failure logs at warn with a closed reason.
+ScreenCast failures log warnings with closed reasons.

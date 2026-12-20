@@ -147,7 +147,7 @@ pub enum Loaded {
     GvfsDevices(Vec<GvfsDevice>),
     GvfsAction(GvfsAction, io::Result<String>),
     NetworkList(network::Location, io::Result<Vec<network::Entry>>),
-    Thumbnail(thumb::Result),
+    Thumbnail(u64, thumb::Result),
     ThumbnailsFlushed,
     SourcesMeasured(u64, Option<u64>),
 }
@@ -206,7 +206,7 @@ impl Task {
                 Loaded::PreparedText(font, mono, text)
             }
             Self::Thumbnail(request) => profile.measure("service:files-thumbnail", || {
-                Loaded::Thumbnail(thumbnails.lock().unwrap().load(request))
+                Loaded::Thumbnail(request.generation, thumbnails.lock().unwrap().load(request))
             }),
             Self::FlushThumbnails => {
                 thumbnails.lock().unwrap().flush();

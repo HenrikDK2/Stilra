@@ -100,13 +100,18 @@ fn decode_opened(
     cancelled: impl Fn() -> bool,
 ) -> Option<Tile> {
     let mut bytes = Vec::new();
-    file.take(limits.bytes.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .ok()?;
-    if bytes.len() as u64 > limits.bytes || cancelled() {
-        return None;
+    let mut source = file.take(limits.bytes.saturating_add(1));
+    while !cancelled() {
+        let previous = bytes.len();
+        (&mut source).take(64 * 1024).read_to_end(&mut bytes).ok()?;
+        if bytes.len() as u64 > limits.bytes {
+            return None;
+        }
+        if bytes.len() - previous < 64 * 1024 {
+            return Tile::decode_until(&bytes, size, limits.pixels, &cancelled).ok();
+        }
     }
-    Tile::decode(&bytes, size, limits.pixels).ok()
+    None
 }
 
 /// Decodes every path to a tile and returns how many produced one: sequentially under the
@@ -168,6 +173,25 @@ mod tests {
         fs,
         io::{Seek, SeekFrom},
     };
+
+    #[test]
+    fn obsolete_input_stops_at_the_next_chunk_boundary() {
+        let stage =
+            stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".tile-cancel-")
+                .unwrap();
+        let path = stage.path().join("large");
+        fs::write(&path, vec![0; 512 * 1024]).unwrap();
+        let mut input = open_regular(&path).unwrap();
+        let calls = std::cell::Cell::new(0);
+        assert!(
+            decode_opened(&input, (4, 4), super::super::Limits::default(), || {
+                calls.set(calls.get() + 1);
+                calls.get() > 1
+            })
+            .is_none()
+        );
+        assert_eq!(input.stream_position().unwrap(), 64 * 1024);
+    }
 
     #[test]
     fn decode_opened_enforces_limits_and_cancellation_without_reopening_path() {

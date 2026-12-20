@@ -19,6 +19,7 @@ use super::super::App;
 mod admission;
 pub(in crate::app) use admission::companion_program;
 mod ready;
+mod slots;
 mod submit;
 mod video;
 use video::Video;
@@ -58,6 +59,7 @@ pub(in super::super) struct Thumbnails {
     view: Option<View>,
     jobs: VecDeque<(EntryId, Priority)>,
     pending: Vec<Job>,
+    slots: slots::Slots,
     video: Video,
     generation: Arc<AtomicU64>,
     size: (usize, usize),
@@ -119,6 +121,7 @@ impl Thumbnails {
     }
 
     fn cancel_pending(&self) {
+        self.slots.cancel_all();
         let current = self.generation.load(Ordering::Relaxed);
 
         if self.pending.iter().any(|job| job.generation == current) {
@@ -202,6 +205,7 @@ impl App {
         thumbs.jobs.clear();
         thumbs.video.jobs.clear();
         thumbs.video.retry = None;
+        thumbs.slots.begin();
         let (mut pending_wanted, mut video_wanted) = (false, false);
         let generation = thumbs.generation.load(Ordering::Relaxed);
 
@@ -219,11 +223,9 @@ impl App {
                 }
 
                 // perf-ok: at most four requests are in flight
-                if thumbs
-                    .pending
-                    .iter()
-                    .any(|job| job.id == id && job.generation == generation)
-                {
+                if thumbs.pending.iter().any(|job| {
+                    job.id == id && job.generation == generation && thumbs.slots.want(job.slot)
+                }) {
                     pending_wanted = true;
                 } else if video && thumbs.video.running(id) {
                     video_wanted = true;
@@ -246,6 +248,10 @@ impl App {
 
         if !pending_wanted {
             thumbs.cancel_pending();
+        // opt-switch: owner=files since=2026-12-20
+        } else if stilra_sys::opt!("files-thumb-cancel") {
+            stilra_sys::opt_active!("files-thumb-cancel");
+            thumbs.slots.cancel_unwanted();
         }
 
         if !video_wanted {
@@ -258,18 +264,19 @@ impl App {
     }
 
     /// A reply from the loader lanes, where one request is in flight, or from decoder `slot`.
-    pub fn thumbnail_reply(&mut self, slot: Option<usize>, result: Result) {
+    pub fn thumbnail_reply(&mut self, slot: usize, token: u64, result: Result) {
         let thumbs = &mut self.thumbnails;
         let Some(index) = thumbs
             .pending
             .iter()
-            .position(|job| slot.is_none_or(|slot| job.slot == slot))
+            .position(|job| job.slot == slot && thumbs.slots.matches(slot, token))
         else {
             return;
         };
         let job = thumbs.pending.remove(index);
 
-        if job.generation == thumbs.generation.load(Ordering::Relaxed) {
+        if job.generation == thumbs.generation.load(Ordering::Relaxed) && thumbs.slots.current(slot)
+        {
             self.tile_ready(job.id, result);
         }
     }

@@ -20,15 +20,15 @@ output {
 
 ## HDR
 
-HDR needs display, GPU and driver support, else SDR.
+HDR requires display, GPU and driver support.
 Physical HDR and scanout need [hardware testing](../development/testing.md).
 [HDR commands](cli.md#desktop-commands) inspect or change modes.
 Auto HDR ignores covered content and respects switch cooldowns.
 
 ## Color management
 
-Outputs support brightness, night color, HDR reference white and ICC profiles. A configured night light costs nothing while it shows no tint. Damage clips go to displays that copy the framebuffer (virtio, USB); the GPU pipeline cache lives in `$XDG_CACHE_HOME/stilra/`.
-HDR reference-white steps reuse the current display calibration. Reloading the configuration reads the ICC file again, even at the same path. Changing the output rebuilds calibration for its peak luminance.
+Outputs support brightness, night color, HDR reference white and ICC profiles. Untinted night light costs nothing. Framebuffer-copying displays (virtio, USB) receive damage clips. GPU pipeline cache lives in `$XDG_CACHE_HOME/stilra/`.
+HDR white adjustments reuse ICC calibration until configuration reload or output change.
 With a driver `GAMMA_LUT`, SDR brightness and night color run on display hardware; ICC profiles use the GPU.
 Wayland apps can supply color descriptions.
 
@@ -38,7 +38,7 @@ Wayland apps can supply color descriptions.
 
 ## Appearance
 
-Files, Properties and Task Manager blur the visible scene (28 px smooth blur, 7% visibility). Opaque windows hide wallpaper. The [panel](panel.md) blurs live content. Separate Files and panel menus use `popover`; embedded menus stay opaque.
+Files, Properties and Task Manager blur the visible scene (28 px smooth blur, 7% visibility). Opaque windows hide wallpaper. [Panel](panel.md) blur samples live content. Separate Files and panel menus use `popover`; embedded menus stay opaque.
 
 `theme` `glass` overrides the 93% window tint (default `#14161ced`). Opaque tints, `frost = off` or unsupported blur give solid backgrounds. Positive and error text follow `theme`. Per-app rules override opacity, blur and frost. Whole-window blur/frost samples live content. In `files`, `translucent = no` disables glass.
 
@@ -48,7 +48,7 @@ Restart GTK apps after portal updates for grayscale smoothing at fractional scal
 
 ## Renderer selection and recovery
 
-Renderer options, profiles and GPU recovery are in [CLI](cli.md#renderer-selection-and-recovery).
+See [renderer options, profiles and GPU recovery](cli.md#renderer-selection-and-recovery).
 
 ## Updates and app buffers
 
