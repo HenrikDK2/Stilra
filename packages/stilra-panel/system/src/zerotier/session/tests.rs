@@ -309,3 +309,17 @@ fn moving_between_networks_refreshes_without_a_process_and_reentry_restarts_the_
 mod nicknames;
 mod probing;
 mod units;
+
+#[test]
+fn overlapping_settle_full_and_tick_collect_one_reading() {
+    let mut run = Run::new();
+    run.probing();
+    run.members();
+    run.session.event(run.now);
+    let readings = run.counts().metrics;
+    run.advance(FULL);
+    assert_eq!(run.counts().metrics, readings + 1);
+    assert!(run.session.deadline().unwrap() >= run.now + TICK);
+    run.advance(TICK);
+    assert_eq!(run.counts().metrics, readings + 2);
+}

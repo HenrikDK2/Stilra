@@ -49,6 +49,8 @@ Expand **Network and device IDs** for both identifiers. **Other members** lists
 [authorized devices](zerotier-directory.md) except yours, including offline devices.
 [Rows](zerotier-names.md) show name, presence and address. Select a device for its ID.
 
+A full refresh includes a single live reading and indexes directory names by device ID.
+
 Otherwise **Observed addresses** shows cached IPs, possibly stale.
 Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
 

@@ -8,7 +8,7 @@ A device shows the first available of your nickname, the [directory](zerotier-di
 
 Hover a device's address and click it to copy; clicking elsewhere on the row opens the device. Press **F2** on a focused or hovered row, or right-click it for **Rename**, **Reset name** and **Copy virtual IP**. The name is edited in place. **Enter** or clicking away saves, **Esc** restores, and clearing it brings back the discovered name. Hidden characters are dropped and names stop at 48 characters. A save that fails shows a desktop notification and the row keeps its name.
 
-Nicknames stay on this computer, apply to every network and live in `~/.config/stilra/zerotier-nicknames` (`$XDG_CONFIG_HOME/stilra/`): a 10-digit ID, a Tab, then the name per line. Saves replace the file atomically with mode 0600.
+Nicknames stay on this computer, apply to every network and live in `~/.config/stilra/zerotier-nicknames` (`$XDG_CONFIG_HOME/stilra/`): a 10-digit ID, a Tab, then the name per line. Sessions lock a sibling file and merge edits before an atomic save with mode 0600. Files with more than 4,096 distinct valid IDs stay untouched.
 
 ## Member list refresh
 
