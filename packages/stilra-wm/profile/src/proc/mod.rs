@@ -87,6 +87,10 @@ impl<'a> Sampler<'a> {
 
     /// One `samples.jsonl` row: system counters and every session process.
     pub fn sample(&mut self) -> io::Result<Value> {
+        self.sample_at(cache::Sample::Boundary)
+    }
+
+    pub fn sample_at(&mut self, kind: cache::Sample) -> io::Result<Value> {
         let now = stilra_sys::time::monotonic_ns();
         self.session.sample_memory()?;
         let mut selected = HashSet::new();
@@ -177,7 +181,7 @@ impl<'a> Sampler<'a> {
         let mut system = system();
         system.set(
             "cache_bytes",
-            cache::stilra_cache().and_then(|path| cache::dir_bytes(&path)),
+            kind.bytes(|| cache::stilra_cache().and_then(|path| cache::dir_bytes(&path))),
         );
         let end = stilra_sys::time::monotonic_ns();
         Ok(obj! {
