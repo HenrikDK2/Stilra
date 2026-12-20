@@ -86,3 +86,45 @@ fn duplicate_live_subsurface_still_raises_bad_surface() {
                 && p.object_interface == "wl_subcompositor"
     ));
 }
+
+#[stilra_unit::test]
+fn queued_parent_commits_survive_reusing_a_child_surface() {
+    let mut rig = PlaceRig::new();
+    let first = rig.surface();
+    let second = rig.surface();
+    let child = rig.surface();
+    let sibling = rig.surface();
+    let old = rig.subsurface(&child, &first);
+    let unchanged = rig.subsurface(&sibling, &first);
+    child.damage(0, 0, 4, 5);
+    child.commit();
+    unchanged.set_position(2, 3);
+    sibling.damage(0, 0, 4, 5);
+    sibling.commit();
+    first.commit();
+    rig.sync().unwrap();
+    let queued = |rig: &PlaceRig, target: &wl_surface::WlSurface| {
+        rig.state.surfaces[rig.index(target)].dma.queue_len()
+    };
+    assert_eq!(queued(&rig, &first), 1);
+    assert_eq!(queued(&rig, &child), 1);
+
+    // Reparent before draining the first tree. The new child's queue belongs
+    // to the second parent and must never block or be consumed by the first.
+    old.destroy();
+    let new = rig.subsurface(&child, &second);
+    new.set_position(6, 7);
+    child.damage(0, 0, 2, 2);
+    child.commit();
+    second.commit();
+    rig.sync().unwrap();
+    assert_eq!(queued(&rig, &child), 1);
+    rig.state.ready_dma();
+    for target in [&first, &second, &child, &sibling] {
+        assert_eq!(queued(&rig, target), 0);
+    }
+    for (target, offset) in [(&sibling, (2, 3)), (&child, (6, 7))] {
+        let surface = &rig.state.surfaces[rig.index(target)];
+        assert_eq!(surface.sub.as_ref().unwrap().offset(), offset);
+    }
+}
