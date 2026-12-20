@@ -6,6 +6,25 @@ use super::{
     destination::{Intent, Reply},
 };
 
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
+/// Either cancellation or publication claims this job, never both.
+#[derive(Clone, Default)]
+pub(super) struct Gate(Arc<AtomicBool>);
+
+impl Gate {
+    pub fn publish(&self) -> std::io::Result<()> {
+        if self.0.swap(true, Ordering::AcqRel) {
+            Err(std::io::ErrorKind::Interrupted.into())
+        } else {
+            Ok(())
+        }
+    }
+}
+
 pub(super) enum CaptureAction {
     Now(Target),
     Wait(u64),
@@ -17,6 +36,7 @@ pub(super) struct Lifecycle {
     command: Option<Command>,
     capture: Option<(u64, Target)>,
     destination: Option<Intent>,
+    export: Option<Gate>,
 }
 
 impl Lifecycle {
@@ -25,7 +45,7 @@ impl Lifecycle {
     }
 
     pub fn accepts_input(&self) -> bool {
-        !self.closed && self.destination.is_none() && !self.waiting()
+        !self.closed && self.destination.is_none() && !self.waiting() && !self.exporting()
     }
 
     pub fn waiting(&self) -> bool {
@@ -33,12 +53,36 @@ impl Lifecycle {
     }
 
     pub fn wait_key(&mut self, key: u32) {
-        if self.waiting() && key == 1 {
+        if (self.waiting() || self.exporting()) && key == 1 {
             self.close();
         }
     }
 
+    pub fn exporting(&self) -> bool {
+        self.export.is_some()
+    }
+
+    pub fn begin_export(&mut self) -> Option<Gate> {
+        if !self.accepts_input() {
+            return None;
+        }
+        let gate = Gate::default();
+        self.export = Some(gate.clone());
+        Some(gate)
+    }
+
+    pub fn finish_export(&mut self) -> bool {
+        self.export.take().is_some() && !self.closed
+    }
+
     pub fn close(&mut self) {
+        if self
+            .export
+            .as_ref()
+            .is_some_and(|gate| gate.0.swap(true, Ordering::AcqRel))
+        {
+            return;
+        }
         self.closed = true;
         self.command = None;
         self.capture = None;
@@ -111,6 +155,12 @@ impl Lifecycle {
         }
 
         Some((self.destination.take()?, reply))
+    }
+}
+
+impl Drop for Lifecycle {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 

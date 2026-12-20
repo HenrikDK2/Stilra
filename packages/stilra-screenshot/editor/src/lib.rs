@@ -88,7 +88,7 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
 
     for name in names {
         let frame = capture.output(&name)?;
-        frames.insert(name, frame);
+        frames.insert(name, std::sync::Arc::new(frame));
     }
 
     let queue = source.handle();
@@ -102,7 +102,9 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     let mode_widths = toolbar::Toolbar::measure_modes(&mut text);
     let destinations = stilra_app::Completions::new(1)?;
     let compositor: WlCompositor = globals.bind(&queue, 4)?;
+    let exports = stilra_app::Completions::new(1)?;
     let mut editor = Editor {
+        exports: exports.lane("screenshot-export", 1, export::Job::run)?,
         empty_input: compositor.create_region(&queue, ()),
         displays: LayerViews::bind_format(&globals, &queue, Format::Argb8888)?,
         seat,
@@ -146,13 +148,14 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     let connection = source.connection().clone();
     let mut runtime = Runtime::new(source)?;
     runtime.on_completions(destinations, Editor::destination_reply)?;
+    runtime.on_completions(exports, Editor::export_reply)?;
 
     if let Some(clipboard) = &editor.text_clipboard {
         clipboard.watch(&mut runtime)?;
     }
 
     runtime.run_until(&mut editor, |editor| {
-        if editor.lifecycle.closed() {
+        if editor.lifecycle.closed() && !editor.lifecycle.exporting() {
             return Ok(ControlFlow::Break(()));
         }
 
@@ -176,6 +179,12 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
 
         editor.apply_pending();
 
+        if editor.lifecycle.exporting() {
+            if editor.lifecycle.closed() {
+                editor.displays.hide();
+            }
+            return Ok(ControlFlow::Continue(None));
+        }
         if editor.lifecycle.closed() {
             return Ok(ControlFlow::Break(()));
         }
@@ -252,7 +261,8 @@ struct Editor {
     displays: LayerViews<Display>,
     empty_input: WlRegion,
     capture: Capture,
-    frames: BTreeMap<String, Still>,
+    frames: BTreeMap<String, std::sync::Arc<Still>>,
+    exports: stilra_app::Lane<export::Job>,
     topology: Topology,
     seat: Seat<OutputId>,
     cursor_shapes: Option<WpCursorShapeManagerV1>,

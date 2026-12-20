@@ -19,7 +19,7 @@ artwork.
 
 **Print** opens the editor to select a window, region or display, then
 annotate, blur or crop. **Ctrl+C** copies, **Ctrl+S** saves and **Escape**
-cancels, including pending capture and export actions. **Shift+Print** saves
+cancels capture and background export before publication. **Shift+Print** saves
 the full output under the pointer.
 Delays allow pointer input through. Window crops stay inside the captured window.
 

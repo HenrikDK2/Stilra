@@ -18,7 +18,7 @@ use super::{
 };
 
 pub(super) struct Model<'a> {
-    pub frames: &'a std::collections::BTreeMap<String, Still>,
+    pub frames: &'a std::collections::BTreeMap<String, std::sync::Arc<Still>>,
     pub topology: &'a Topology,
     pub mode: Mode,
     pub tool: Tool,
@@ -247,7 +247,7 @@ impl Model<'_> {
 
         if let Some(frame) = self.frames.get(name) {
             let (source_area, source) =
-                selection.map_or((bounds, frame), |s| s.source(bounds, frame));
+                selection.map_or((bounds, frame.as_ref()), |s| s.source(bounds, frame));
             let rect = pixel_rect(area, source_area, source);
             let connector = (self.mode == Mode::Output).then_some(name);
             let mark = selection

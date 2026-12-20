@@ -6,7 +6,7 @@ use super::annotations::{Annotations, Point};
 pub(super) struct Selection {
     pub output: u32,
     pub crop: RegionSelection,
-    pub window: Option<(Rect, Still)>,
+    pub window: Option<(Rect, std::sync::Arc<Still>)>,
     pub marks: Annotations,
     pub confirmed: bool,
 }
@@ -25,7 +25,7 @@ impl Selection {
     pub fn window(output: u32, area: Rect, still: Still) -> Self {
         let mut selection = Self::new(output, area);
         selection.crop.set(area);
-        selection.window = Some((area, still));
+        selection.window = Some((area, std::sync::Arc::new(still)));
         selection
     }
 

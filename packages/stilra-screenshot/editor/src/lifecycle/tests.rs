@@ -169,3 +169,28 @@ fn waiting_consumes_only_escape_and_discards_the_deadline() {
     assert!(state.closed());
     assert!(state.capture_due(101).is_none());
 }
+
+#[test]
+fn cancelling_export_blocks_publication_and_late_completion() {
+    let mut state = Lifecycle::default();
+    let gate = state.begin_export().unwrap();
+    state.queue(Command::Copy);
+    assert!(state.take_command().is_none());
+    assert!(state.begin_export().is_none());
+    state.wait_key(1);
+    assert!(state.closed());
+    assert!(gate.publish().is_err());
+    assert!(!state.finish_export());
+}
+
+#[test]
+fn publication_wins_over_late_escape_and_failure_restores_input() {
+    let mut state = Lifecycle::default();
+    let gate = state.begin_export().unwrap();
+    gate.publish().unwrap();
+    state.wait_key(1);
+    assert!(!state.closed());
+    assert!(!state.accepts_input());
+    assert!(state.finish_export());
+    assert!(state.accepts_input());
+}

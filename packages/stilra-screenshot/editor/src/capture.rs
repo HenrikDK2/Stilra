@@ -105,7 +105,7 @@ impl Editor {
                 .name()
                 .to_owned();
             let still = self.capture.output(&name)?;
-            self.frames.insert(name, still);
+            self.frames.insert(name, std::sync::Arc::new(still));
         }
 
         let mut selection = Selection::new(id, bounds);
