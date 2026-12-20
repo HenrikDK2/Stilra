@@ -157,7 +157,10 @@ fn backdrop(
     // A smooth or full-window live backdrop is part of the fading surface.
     // A separate opaque reconstruction would erase the scene below it.
     if surface.backdrop.smooth() && place.opacity < 1.0 {
-        if place.opacity <= 0.0 {
+        // Run the panel's blend pipeline on the transparent first frame,
+        // before the presentation starts its clock. A cold pipeline can
+        // otherwise stall for most of the fade on the first visible frame.
+        if place.opacity <= 0.0 && !surface.is_panel() {
             return Ok(true);
         }
         let shown = place.image.clip(place.content).clip(clip);
@@ -166,7 +169,11 @@ fn backdrop(
             && !lazy::without_texture(surface)
             && let Some(blurred) = backdrops.get(&surface.id)
         {
-            let client_opacity = (opacity / place.opacity).min(1.0);
+            let client_opacity = if place.opacity > 0.0 {
+                (opacity / place.opacity).min(1.0)
+            } else {
+                0.0
+            };
             if surface.backdrop.full_window() {
                 if let Some(mut draw) = frame.frosted_client(blurred, surface.id, area(place.image))
                 {
