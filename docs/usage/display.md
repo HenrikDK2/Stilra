@@ -46,6 +46,7 @@ Files, Properties and Task Manager blur the visible scene (28 px smooth blur, 7%
 `wallpaper` supports images, slideshows, fill, fit, center and tile. Unreadable PNG/JPEG/WebP files use placeholders or solid colors. Without viewport support, solid colors use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited. Random slideshows give every picture except the last one equal odds when alternatives exist.
 
 The image viewer reads plain and packed PBM bitmaps and applies TIFF orientation before fitting images.
+SVG clips follow referenced shapes and their offsets. A shape’s opacity applies once across its fill and stroke. Equal style matches prefer earlier font directories, and the font index rechecks mutable files on startup.
 
 Restart GTK apps after portal updates for grayscale smoothing at fractional scales.
 

@@ -138,7 +138,12 @@ impl<'a, 'd> Renderer<'a, 'd> {
         let matrix = matrix.then_after(local.unwrap_or(Matrix::IDENTITY));
         let container = matches!(element.name.as_str(), "g" | "a" | "switch" | "use");
 
-        if own.clip_path.is_none() && (!container || own.opacity >= 1.) {
+        let overlap = !matches!(style.fill, Paint::None)
+            && !matches!(style.stroke, Paint::None)
+            && style.stroke_width > 0.
+            && style.fill_opacity > 0.
+            && style.stroke_opacity > 0.;
+        if own.clip_path.is_none() && (!(container || overlap) || own.opacity >= 1.) {
             self.content(element, matrix, &style, own.opacity, target);
 
             return;
@@ -219,9 +224,43 @@ impl<'a, 'd> Renderer<'a, 'd> {
             return;
         };
 
+        self.element(referenced, Self::offset(element, matrix), style, target);
+    }
+
+    fn offset(element: &Element, matrix: Matrix) -> Matrix {
         let offset = |name: &str| element.attribute(name).and_then(crate::scanner::length);
-        let shift = Matrix::translate(offset("x").unwrap_or(0.), offset("y").unwrap_or(0.));
-        self.element(referenced, matrix.then_after(shift), style, target);
+        matrix.then_after(Matrix::translate(
+            offset("x").unwrap_or(0.),
+            offset("y").unwrap_or(0.),
+        ))
+    }
+
+    fn clip_shape<'e>(
+        &mut self,
+        mut child: &'e Element,
+        mut matrix: Matrix,
+    ) -> Option<(Geometry, FillRule)>
+    where
+        'a: 'e,
+    {
+        for _ in self.depth..MAX_DEPTH {
+            let local = child.attribute("transform").and_then(transform::parse);
+            matrix = matrix.then_after(local.unwrap_or(Matrix::IDENTITY));
+            if child.name != "use" {
+                let rule = match child.attribute("clip-rule") {
+                    Some("evenodd") => FillRule::EvenOdd,
+                    _ => FillRule::NonZero,
+                };
+                return Some((shape::outline(child, matrix)?, rule));
+            }
+            self.visits = self.visits.saturating_add(1);
+            if self.exhausted() {
+                return None;
+            }
+            matrix = Self::offset(child, matrix);
+            child = self.document.find(child.reference()?)?;
+        }
+        None
     }
 
     /// Union of the clip path's shapes as coverage; `None` when the path is missing.
@@ -241,16 +280,8 @@ impl<'a, 'd> Renderer<'a, 'd> {
                 break;
             }
 
-            let local = child.attribute("transform").and_then(transform::parse);
-            let child_matrix = matrix.then_after(local.unwrap_or(Matrix::IDENTITY));
-
-            let Some(geometry) = shape::outline(child, child_matrix) else {
+            let Some((geometry, rule)) = self.clip_shape(child, matrix) else {
                 continue;
-            };
-
-            let rule = match child.attribute("clip-rule") {
-                Some("evenodd") => FillRule::EvenOdd,
-                _ => FillRule::NonZero,
             };
 
             self.mask.fill(&geometry.path, rule);
