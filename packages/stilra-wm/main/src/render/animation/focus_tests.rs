@@ -1,21 +1,9 @@
 use super::{FIRST_STEP_NS, Settings};
-use crate::{
-    state::State,
-    testing::{Client, PassHarness},
-};
+use crate::{state::State, testing::PassHarness};
 use wm_core::config::{FocusIndicator, IndicatorStyle, Outline};
 
 fn with_pair(style: IndicatorStyle, run: impl FnOnce(&mut State, u32, u32)) {
-    let (mut harness, socket) = PassHarness::new(false);
-    let mut client = Client::connect(socket).unwrap();
-    client.dispatch().unwrap();
-    harness.dispatch_and_flush();
-    client.dispatch().unwrap();
-    client.create_window("left", 0x123456);
-    client.create_window("right", 0x654321);
-    client.dispatch().unwrap();
-    harness.dispatch_and_flush();
-    harness.map_toplevels(2);
+    let (harness, _client) = PassHarness::focus_pair();
     let [a, b] = [harness.surface_id(0), harness.surface_id(1)];
     let (_display, mut state) = harness.into_parts();
     state.model.focus(a);
