@@ -20,6 +20,8 @@ struct Entry {
 pub struct TileCache<K> {
     entries: HashMap<K, Entry>,
     tick: u64,
+    #[cfg(test)]
+    inspections: usize,
     bytes: usize,
     max_entries: usize,
     max_bytes: usize,
@@ -30,6 +32,8 @@ impl<K> Default for TileCache<K> {
         Self {
             entries: HashMap::new(),
             tick: 0,
+            #[cfg(test)]
+            inspections: 0,
             bytes: 0,
             max_entries: 0,
             max_bytes: 0,
@@ -46,7 +50,27 @@ impl<K: Copy + Eq + Hash> TileCache<K> {
     pub fn resize(&mut self, max_entries: usize, max_bytes: usize) {
         self.max_entries = max_entries;
         self.max_bytes = max_bytes;
-        self.evict();
+        // Keep ordinary inserts and small shrinks allocation-free. Sort only
+        // when a resize guarantees at least eight victims.
+        // opt-switch: owner=image since=2026-12-20
+        if self.entries.len().saturating_sub(max_entries) >= 8 && stilra_sys::opt!("tile-bulk-trim")
+        {
+            stilra_sys::opt_active!("tile-bulk-trim");
+            #[cfg(test)]
+            {
+                self.inspections += self.entries.len();
+            }
+            let mut order: Vec<_> = self.entries.iter().map(|(&key, e)| (e.used, key)).collect();
+            order.sort_unstable_by_key(|&(used, _)| used);
+            for (_, key) in order {
+                if self.entries.len() <= max_entries && self.bytes <= max_bytes {
+                    break;
+                }
+                self.remove(key);
+            }
+        } else {
+            self.evict();
+        }
     }
 
     pub fn get(&self, key: K) -> Option<&Tile> {
@@ -110,6 +134,10 @@ impl<K: Copy + Eq + Hash> TileCache<K> {
 
     fn evict(&mut self) {
         while self.entries.len() > self.max_entries || self.bytes > self.max_bytes {
+            #[cfg(test)]
+            {
+                self.inspections += self.entries.len();
+            }
             let (&key, _) = self
                 .entries
                 .iter()
@@ -119,3 +147,6 @@ impl<K: Copy + Eq + Hash> TileCache<K> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
