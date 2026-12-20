@@ -25,7 +25,17 @@ impl Lifecycle {
     }
 
     pub fn accepts_input(&self) -> bool {
-        !self.closed && self.destination.is_none()
+        !self.closed && self.destination.is_none() && !self.waiting()
+    }
+
+    pub fn waiting(&self) -> bool {
+        self.capture.is_some()
+    }
+
+    pub fn wait_key(&mut self, key: u32) {
+        if self.waiting() && key == 1 {
+            self.close();
+        }
     }
 
     pub fn close(&mut self) {

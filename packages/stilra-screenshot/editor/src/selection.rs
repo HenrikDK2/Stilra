@@ -22,6 +22,13 @@ impl Selection {
         }
     }
 
+    pub fn window(output: u32, area: Rect, still: Still) -> Self {
+        let mut selection = Self::new(output, area);
+        selection.crop.set(area);
+        selection.window = Some((area, still));
+        selection
+    }
+
     pub fn source<'a>(&'a self, bounds: Rect, output: &'a Still) -> (Rect, &'a Still) {
         self.window
             .as_ref()
@@ -70,4 +77,24 @@ mod tests {
         assert_eq!(project(10, -5, 1920), 0);
         assert_eq!(project(50, 100, 200), 100);
     }
+}
+
+#[test]
+fn window_crop_stays_inside_its_source() {
+    let area = Rect::new(40, 30, 120, 70);
+    let mut selection = Selection::window(
+        1,
+        area,
+        Still {
+            size: stilra_wlclient::Size::new(120, 70),
+            pixels: vec![],
+        },
+    );
+    for (dx, dy, resize) in [(-1, -1, false), (10, 10, true), (10, 10, false)] {
+        selection.crop.nudge(dx, dy, resize);
+        assert_eq!(selection.crop.rect(), Some(area));
+    }
+    selection.crop.nudge(-5, -5, true);
+    selection.crop.nudge(30, 30, false);
+    assert_eq!(selection.crop.rect(), Some(Rect::new(45, 35, 115, 65)));
 }

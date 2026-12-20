@@ -12,10 +12,52 @@ use stilra_os::AtomicWrite;
 use stilra_ui::Rect;
 use stilra_wlclient::clipboard;
 
-use super::{Command, Editor};
+use super::{Command, Editor, extent, selection};
 use stilra_app::profiling::Request;
 
 impl Editor {
+    fn png(&mut self) -> super::Result<Vec<u8>> {
+        let selection = self.selection.as_ref().ok_or("no selection")?;
+        let crop = selection
+            .crop
+            .rect()
+            .filter(|crop| !crop.is_empty())
+            .ok_or("empty crop")?;
+        let bounds = self.bounds(selection.output).ok_or("output disappeared")?;
+        let output = self
+            .displays
+            .outputs()
+            .get(selection.output)
+            .ok_or("output disappeared")?;
+        let still = self.frames.get(output.name()).ok_or("no output pixels")?;
+        let (area, still) = selection.source(bounds, still);
+        let crop = selection::pixel_rect(crop, area, still);
+
+        if crop.is_empty() {
+            return Err("empty crop".into());
+        }
+
+        if selection.marks.is_empty() {
+            return Ok(png(&still.pixels, still.size.width as usize, crop)?);
+        }
+
+        // The last presentation is in previous. The next draw overwrites
+        // pixels completely, including after a failed export.
+        let mut fallback = Vec::new();
+        let pixels = self
+            .displays
+            .get_mut(selection.output)
+            .map(|display| &mut display.pixels)
+            .filter(|pixels| pixels.capacity() >= still.pixels.len())
+            .unwrap_or(&mut fallback);
+        pixels.clone_from(&still.pixels);
+        selection
+            .marks
+            .render(pixels, extent(still.size), &mut self.text);
+
+        Ok(png(pixels, still.size.width as usize, crop)?)
+    }
+
     pub(super) fn apply_pending(&mut self) {
         let Some(command) = self.lifecycle.take_command() else {
             return;

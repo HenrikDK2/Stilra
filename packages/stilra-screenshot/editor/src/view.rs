@@ -1,3 +1,4 @@
+mod upload;
 use stilra_wlclient::{
     LayerSurface,
     layer::{Anchor, KeyboardInteractivity, Layer},
@@ -112,6 +113,23 @@ impl Editor {
                 display.bounds = extent(view.logical_size());
                 display.scale = view.scale();
 
+                // Keep keyboard focus for Escape while the desktop receives pointer input.
+                if self.lifecycle.waiting() {
+                    if !display.transparent {
+                        let pixels = view.size().area();
+                        display.transparent = view.paint_frame(
+                            |slot| {
+                                slot.update_history(|history| *history = Default::default());
+                                slot.pixels().0.fill_pixels(0, pixels, 0);
+                                (Default::default(), false)
+                            },
+                            |surface| surface.set_input_region(Some(&self.empty_input)),
+                        )?;
+                        display.previous.clear();
+                        display.dirty = true;
+                    }
+                    return Ok(());
+                }
                 let caret = self.caret_damage.filter(|_| {
                     self.selection
                         .as_ref()
@@ -129,8 +147,9 @@ impl Editor {
                         && self
                             .pointer_feedback
                             .moving(now, |(id, _)| id == output.id());
-                    let presented = view.paint(
-                        |memory, _| {
+                    let restore_input = display.transparent;
+                    let presented = view.paint_frame(
+                        |slot| {
                             let damage = render_display(
                                 display,
                                 &model,
@@ -139,14 +158,23 @@ impl Editor {
                                 (caret, self.revision),
                                 (&mut self.shapes, &mut self.text, &self.look),
                             );
-                            memory.copy_pixels(0, &display.pixels);
+                            slot.update_history(|history| upload::merge(history, damage, size));
+                            let (memory, history) = slot.pixels();
+                            upload::copy(size, history, &display.pixels, |at, pixels| {
+                                memory.copy_pixels(at, pixels)
+                            });
                             std::mem::swap(&mut display.previous, &mut display.pixels);
                             (damage, animated)
                         },
-                        |_| {},
+                        |surface| {
+                            if restore_input {
+                                surface.set_input_region(None)
+                            }
+                        },
                     )?;
 
                     if presented {
+                        display.transparent = false;
                         display.revision = self.revision;
                         display.dirty = false;
                         display.animated = animated;

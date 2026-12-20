@@ -156,3 +156,16 @@ fn successful_picker_and_export_commands_are_consumed_once() {
     lifecycle.close();
     assert!(lifecycle.closed());
 }
+
+#[test]
+fn waiting_consumes_only_escape_and_discards_the_deadline() {
+    let mut state = Lifecycle::default();
+    state.request_capture(Target::Screen(1), Some(100));
+    assert!(state.waiting());
+    assert!(!state.accepts_input());
+    state.wait_key(28);
+    assert!(state.waiting());
+    state.wait_key(1);
+    assert!(state.closed());
+    assert!(state.capture_due(101).is_none());
+}

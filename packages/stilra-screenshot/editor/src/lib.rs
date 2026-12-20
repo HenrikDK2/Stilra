@@ -18,7 +18,10 @@ use stilra_wlclient::{
         wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
     },
     still::{Capture, Still},
-    wayland_client::delegate_noop,
+    wayland_client::{
+        delegate_noop,
+        protocol::{wl_compositor::WlCompositor, wl_region::WlRegion, wl_shm::Format},
+    },
 };
 
 use annotations::{Point, Tool};
@@ -98,8 +101,10 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     let mut text = Text::new(&look.font, &look.mono);
     let mode_widths = toolbar::Toolbar::measure_modes(&mut text);
     let destinations = stilra_app::Completions::new(1)?;
+    let compositor: WlCompositor = globals.bind(&queue, 4)?;
     let mut editor = Editor {
-        displays: LayerViews::bind(&globals, &queue)?,
+        empty_input: compositor.create_region(&queue, ()),
+        displays: LayerViews::bind_format(&globals, &queue, Format::Argb8888)?,
         seat,
         cursor_shapes: globals.try_bind(&queue, 1),
         pointer_feedback: Default::default(),
@@ -151,6 +156,18 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
             return Ok(ControlFlow::Break(()));
         }
 
+        if editor.lifecycle.waiting() {
+            if editor.update(&queue).map_err(io_error)?.is_none() {
+                return Ok(ControlFlow::Break(()));
+            }
+            if editor
+                .displays
+                .iter()
+                .any(|(_, display)| !display.transparent && !display.bounds.is_empty())
+            {
+                return Ok(ControlFlow::Continue(None));
+            }
+        }
         let capture_due = editor.capture_due();
 
         if capture_due.is_some() {
@@ -212,16 +229,18 @@ struct Display {
     revision: u64,
     dirty: bool,
     animated: bool,
+    transparent: bool,
     pixels: Vec<u32>,
     previous: Vec<u32>,
     scratch: Vec<u32>,
 }
 
 impl OutputModel for Display {
-    type History = ();
+    type History = stilra_wlclient::SurfaceDamage;
 
     fn reset(&mut self) {
         self.revision = 0;
+        self.transparent = false;
         self.dirty = true;
         self.animated = false;
         self.previous.clear();
@@ -231,6 +250,7 @@ impl OutputModel for Display {
 
 struct Editor {
     displays: LayerViews<Display>,
+    empty_input: WlRegion,
     capture: Capture,
     frames: BTreeMap<String, Still>,
     topology: Topology,
@@ -308,48 +328,6 @@ impl Editor {
             .iter()
             .find(|(output, _)| *output == id)
             .map(|(_, view)| view.bounds)
-    }
-
-    fn png(&mut self) -> Result<Vec<u8>> {
-        let selection = self.selection.as_ref().ok_or("no selection")?;
-        let crop = selection
-            .crop
-            .rect()
-            .filter(|crop| !crop.is_empty())
-            .ok_or("empty crop")?;
-        let bounds = self.bounds(selection.output).ok_or("output disappeared")?;
-        let output = self
-            .displays
-            .outputs()
-            .get(selection.output)
-            .ok_or("output disappeared")?;
-        let still = self.frames.get(output.name()).ok_or("no output pixels")?;
-        let (area, still) = selection.source(bounds, still);
-        let crop = selection::pixel_rect(crop, area, still);
-
-        if crop.is_empty() {
-            return Err("empty crop".into());
-        }
-
-        if selection.marks.is_empty() {
-            return Ok(export::png(&still.pixels, still.size.width as usize, crop)?);
-        }
-
-        // The last presentation is in previous. The next draw overwrites
-        // pixels completely, including after a failed export.
-        let mut fallback = Vec::new();
-        let pixels = self
-            .displays
-            .get_mut(selection.output)
-            .map(|display| &mut display.pixels)
-            .filter(|pixels| pixels.capacity() >= still.pixels.len())
-            .unwrap_or(&mut fallback);
-        pixels.clone_from(&still.pixels);
-        selection
-            .marks
-            .render(pixels, extent(still.size), &mut self.text);
-
-        Ok(export::png(pixels, still.size.width as usize, crop)?)
     }
 }
 
