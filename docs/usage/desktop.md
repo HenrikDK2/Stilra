@@ -9,8 +9,7 @@ Debuggers attach after the privilege drop, never greeter.
 ## Workspaces
 
 Windows tile automatically; each workspace remembers its layout. New windows
-receive focus; closing one focuses another. Pointer movement changes focus after
-a brief dwell (flushed on click/scroll/key) unless `focus-follows-mouse = no`.
+receive focus; closing one focuses another. `focus-follows-mouse = no` disables hover focus across windows and monitors. Otherwise window focus waits briefly (flushed by click/scroll/key).
 
 An app keeps pointer input until its last pressed mouse button is released, even
 when the pointer leaves its window. Closing or hiding that surface cancels the
