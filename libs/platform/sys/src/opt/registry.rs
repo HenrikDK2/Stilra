@@ -29,6 +29,7 @@ pub const KNOWN: &[&str] = &[
     "icon-parallel-decode",
     "idle-lib-zap",
     "image-view-prefetch",
+    "image-png-rows",
     "jpeg-dct-scale",
     "keymap-worker",
     "kms-damage-clips",

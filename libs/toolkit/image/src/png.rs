@@ -76,6 +76,16 @@ const MAX_DEFLATE_EXPANSION: usize = 1032;
 
 /// Decodes a complete PNG file.
 pub fn decode(file: &[u8]) -> Result<Image, Error> {
+    read(file, None)?.ok_or(INVALID)
+}
+
+type Rows<'a> = dyn FnMut(usize, &[u32]) -> Result<(), Error> + 'a;
+
+/// Return a full image for Adam7 or when there is no row consumer.
+pub(super) fn read(
+    file: &[u8],
+    mut consume: Option<&mut Rows<'_>>,
+) -> Result<Option<Image>, Error> {
     let mut decoder = Decoder::new_with_limits(
         std::io::Cursor::new(file),
         Limits {
@@ -124,6 +134,7 @@ pub fn decode(file: &[u8]) -> Result<Image, Error> {
     let mut current = passes.next();
     let samples = channels(color) * if wide { 2 } else { 1 };
     let mut pixels = Vec::new();
+    let streaming = !interlaced && consume.is_some();
 
     while let Some(row) = reader.next_row().map_err(|_| INVALID)? {
         let (first, step, rows) = current.as_mut().ok_or(INVALID)?;
@@ -135,18 +146,19 @@ pub fn decode(file: &[u8]) -> Result<Image, Error> {
             return Err(INVALID);
         }
 
+        let offset = if streaming { 0 } else { y * width };
         if interlaced {
             if pixels.is_empty() {
                 pixels.resize(pixel_count, 0);
             }
         } else {
-            let needed = (y + 1) * width;
+            let needed = offset + width;
             if pixels.len() < needed {
                 pixels.resize(needed, 0);
             }
         }
 
-        let output = &mut pixels[y * width..][..width];
+        let output = &mut pixels[offset..][..width];
         if *first == 0 && *step == 1 && color == ColorType::Rgba && !wide {
             for (pixel, &[r, g, b, a]) in output.iter_mut().zip(data.as_chunks::<4>().0) {
                 *pixel = u32::from_be_bytes([a, r, g, b]);
@@ -157,20 +169,30 @@ pub fn decode(file: &[u8]) -> Result<Image, Error> {
             }
         }
 
+        if streaming && let Some(consume) = consume.as_mut() {
+            consume(y, output)?;
+        }
         if rows.len() == 0 {
             current = passes.next();
         }
     }
 
+    if streaming {
+        return if current.is_none() {
+            Ok(None)
+        } else {
+            Err(INVALID)
+        };
+    }
     if pixels.len() != pixel_count {
         return Err(INVALID);
     }
 
-    Ok(Image {
+    Ok(Some(Image {
         width,
         height,
         pixels,
-    })
+    }))
 }
 
 impl crate::Png {
