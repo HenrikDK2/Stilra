@@ -83,7 +83,7 @@ libs/
   toolkit/
     image/           codecs, opaque raster packing, scaling/previews, backdrop blur/slideshows
     raster/          antialiased fill/stroke, rounded rectangles/shadows/icons, premultiplied blits/masks
-    icons/           cached window/freedesktop icons; key-file parser (keyfile) for desktop entries/config/MIME; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header; themed rasters shared across apps in a private per-user disk cache (disk). Misses expire after 30 s. Each resolver retains up to 32 recent writes (2 MiB), batches publication and drains the UI queue on its last request
+    icons/           cached window/freedesktop icons; key-file parser (keyfile) for desktop entries/config/MIME; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header; themed rasters shared across apps in a private per-user disk cache (disk). Misses expire after 30 s and searches periodically reopen GTK indexes. Each resolver retains up to 32 recent writes (2 MiB), batches publication and drains the UI queue on its last request
     svg/             static paths/shapes/gradients/transforms/clips/simple CSS over stilra-raster
     font/            TrueType/OpenType, variable weights, glyph cache/line layout; HarfRust shaping
     ui/              widget library over stilra-ui-core (re-exported)

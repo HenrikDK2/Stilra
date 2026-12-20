@@ -9,7 +9,7 @@ use std::{
 pub struct Root {
     path: PathBuf,
     /// The theme's `icon-theme.cache`, when it has a usable one.
-    pub cache: Option<ThemeCache>,
+    cache: Option<ThemeCache>,
     /// Whether each icon directory exists here, by path relative to the root. Themes list
     /// many directories that a given copy lacks, and each probe of a missing one is a
     /// wasted `stat`.
@@ -31,13 +31,20 @@ impl Root {
         &self.path
     }
 
+    /// Reopen the GTK index before deriving a search order from it. An open
+    /// file still refers to the old inode after a theme update.
+    pub fn cache(&mut self) -> Option<&mut ThemeCache> {
+        if self.checked.elapsed() >= crate::MISS_TTL {
+            self.present.clear();
+            self.cache = ThemeCache::open(&self.path);
+            self.checked = std::time::Instant::now();
+        }
+        self.cache.as_mut()
+    }
+
     /// Cache each directory prefix; a missing parent such as `48x48` rules out
     /// every `48x48/<context>` without probing the children.
     pub fn has_directory(&mut self, directory: &str) -> bool {
-        if self.checked.elapsed() >= crate::MISS_TTL {
-            self.present.retain(|_, found| *found);
-            self.checked = std::time::Instant::now();
-        }
         if let Some(&known) = self.present.get(directory) {
             return known;
         }
