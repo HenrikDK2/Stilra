@@ -2,7 +2,6 @@
 //! (`$XDG_STATE_HOME/stilra/monitors/<identity>`), never to the config, which may be
 //! read-only. `hdr = yes|no` still edits the `output NAME { }` block.
 use std::collections::HashSet;
-use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use stilra_display::{MAX_STATE_BYTES, MonitorId, MonitorState};
@@ -75,65 +74,4 @@ pub fn update(id: &MonitorId, change: impl FnOnce(&mut MonitorState)) -> Result<
         .map_err(failed)?;
 
     Ok(path)
-}
-
-pub fn set_hdr(text: &str, output: &str, mode: wm_core::config::HdrMode) -> String {
-    set(text, output, "hdr", mode.name())
-}
-
-fn set(text: &str, output: &str, name: &str, value: &str) -> String {
-    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-
-    let Some(open) = lines.iter().position(|line| opens_block(line, output)) else {
-        let mut out = text.to_owned();
-
-        if !out.is_empty() && !out.ends_with('\n') {
-            out.push('\n');
-        }
-
-        let head = if output.is_empty() {
-            "output".to_owned()
-        } else {
-            format!("output {output}")
-        };
-
-        let _ = writeln!(out, "{head} {{\n    {name} = {value}\n}}");
-        return out;
-    };
-
-    let close = lines[open..]
-        .iter()
-        .position(|line| line.trim() == "}")
-        .map_or(lines.len(), |at| open + at);
-
-    if let Some(at) = (open + 1..close).find(|&at| key(&lines[at]) == Some(name)) {
-        let indent: String = lines[at]
-            .chars()
-            .take_while(|c| c.is_whitespace())
-            .collect();
-        lines[at] = format!("{indent}{name} = {value}");
-    } else {
-        lines.insert(open + 1, format!("    {name} = {value}"));
-    }
-
-    let mut out = lines.join("\n");
-    out.push('\n');
-
-    out
-}
-
-fn key(line: &str) -> Option<&str> {
-    line.split('=')
-        .next()
-        .map(str::trim)
-        .filter(|key| !key.starts_with('#'))
-}
-
-fn opens_block(line: &str, output: &str) -> bool {
-    let mut words = line.split_whitespace();
-    let name = if output.is_empty() { "{" } else { output };
-
-    words.next() == Some("output")
-        && words.next().map(|word| word.trim_matches('"')) == Some(name)
-        && line.trim_end().ends_with('{')
 }

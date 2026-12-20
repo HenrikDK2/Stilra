@@ -59,8 +59,8 @@ enum Entry<'a> {
 impl Entry<'_> {
     fn matches(&self, other: &Entry<'_>) -> bool {
         match (self, other) {
-            (Entry::Setting(key, _), Entry::Setting(other, _))
-            | (Entry::Block(key, _), Entry::Block(other, _)) => key == other,
+            (Entry::Setting(key, _), Entry::Setting(other, _)) => key == other,
+            (Entry::Block(key, _), Entry::Block(other, _)) => crate::edit::same_header(key, other),
             _ => false,
         }
     }

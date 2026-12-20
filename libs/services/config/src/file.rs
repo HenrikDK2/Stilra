@@ -311,6 +311,25 @@ pub fn edit_file<V: AsRef<str>>(
     block: &str,
     settings: &[(&str, V)],
 ) -> Result<bool, EditError> {
+    edit(path, |source| set_block_settings(source, block, settings))
+}
+
+/// Set one key on several outputs under a single directory lock and atomic write.
+/// An empty output name selects the shared output block.
+pub fn edit_outputs(path: &Path, key: &str, values: &[(&str, &str)]) -> Result<bool, EditError> {
+    edit(path, |source| {
+        values
+            .iter()
+            .try_fold(source.to_owned(), |text, (output, value)| {
+                crate::edit::set_output(&text, output, key, value)
+            })
+    })
+}
+
+fn edit(
+    path: &Path,
+    update: impl FnOnce(&str) -> Result<String, EditError>,
+) -> Result<bool, EditError> {
     let target = edit_path(path);
     let managed = is_managed(path);
     let system = (!managed && target.as_ref() != path).then_some(path);
@@ -341,7 +360,7 @@ pub fn edit_file<V: AsRef<str>>(
         Err(error) => return Err(error.into()),
     };
 
-    let updated = set_block_settings(&source, block, settings)?;
+    let updated = update(&source)?;
 
     if updated == source {
         return Ok(false);

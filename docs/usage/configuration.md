@@ -7,6 +7,7 @@ Stilra creates defaults if the file is missing. A non-regular file, such as a pi
 
 With Home Manager, settings apply in order: `config.managed`, user choices in
 `config`, then `config.local`. Edit managed settings through [Nix](nix.md#home-manager).
+HDR changes saved with `--persist` edit the matching output blocks together. Managed settings go to `config.local`. Changes to a system default create a writable user copy.
 
 ## Syntax
 
