@@ -224,3 +224,76 @@ fn replacing_a_host_import_releases_only_completed_copies() {
         assert_eq!(&row[stride / 2..], &[73; WIDTH as usize * 2]);
     }
 }
+
+#[test]
+fn downscaled_commits_use_source_bounds_and_upload_through_the_source() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let spec = stilra_sys_vulkan::vk::Downscale {
+        buffer: (WIDTH, HEIGHT),
+        physical: (WIDTH / 2, HEIGHT / 2),
+        alpha: true,
+        window: None,
+    };
+    let mut uploads = canvas.uploads().unwrap();
+    uploads
+        .downscale(ID, spec, |u| u.write(ID, full(), &base_pixels(), &[]))
+        .unwrap();
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+
+    let edge = Area {
+        x: WIDTH as i32 - 4,
+        y: HEIGHT as i32 - 4,
+        width: 4,
+        height: 4,
+    };
+    assert!(
+        canvas
+            .commit_reserve(
+                ID,
+                Area {
+                    x: edge.x + 1,
+                    ..edge
+                }
+            )
+            .is_err()
+    );
+    assert!(
+        canvas
+            .commit_reserve(
+                ID,
+                Area {
+                    y: edge.y + 1,
+                    ..edge
+                }
+            )
+            .is_err()
+    );
+    for (area, value) in [(full(), 42), (edge, 85)] {
+        canvas.commit_reserve(ID, area).unwrap().fill(value);
+        let mut pixels = vec![0; (spec.physical.0 * spec.physical.1 * 4) as usize];
+        canvas.read_texture(ID, &mut pixels).unwrap();
+        assert_eq!(pixels[0], 42);
+        assert_eq!(pixels.last(), Some(&value));
+        let mut uploads = canvas.uploads().unwrap();
+        uploads
+            .downscale(ID, spec, |u| {
+                assert!(u.apply_commits(ID)?);
+                Ok(())
+            })
+            .unwrap();
+        drop(uploads.paint().submit().unwrap());
+        canvas.completed().unwrap();
+        let mut actual = vec![0; pixels.len()];
+        canvas.read_texture(ID, &mut actual).unwrap();
+        assert_eq!(actual, pixels);
+    }
+
+    // Staging is buffer-sized, but the physical target cannot take a direct copy.
+    canvas.commit_reserve(ID, full()).unwrap().fill(21);
+    let mut uploads = canvas.uploads().unwrap();
+    assert!(uploads.apply_commits(ID).is_err());
+}
