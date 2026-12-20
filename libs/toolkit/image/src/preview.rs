@@ -17,6 +17,15 @@ pub struct Preview {
 impl Preview {
     /// Decode on the calling thread. Sources above 16 megapixels are rejected.
     pub fn decode(bytes: &[u8], edge: usize) -> Result<Self, Error> {
+        Self::fit(bytes, edge, false)
+    }
+
+    /// Resize a notification icon using the same straight-alpha samples as raw image hints.
+    pub fn icon(bytes: &[u8], edge: usize) -> Result<Self, Error> {
+        Self::fit(bytes, edge, true)
+    }
+
+    fn fit(bytes: &[u8], edge: usize, icon: bool) -> Result<Self, Error> {
         let jpeg = bytes.starts_with(JPEG_SOI);
 
         let source_size = if jpeg {
@@ -42,8 +51,16 @@ impl Preview {
         let longest = decoded.width.max(decoded.height);
         let width = (edge * decoded.width / longest).max(1);
         let height = (edge * decoded.height / longest).max(1);
-        let pixels =
-            crate::render_with_workers(Some(&decoded), width, height, Mode::Stretch, 0x303030, 1)?;
+        let pixels = if icon && !jpeg {
+            let mut pixels = Vec::with_capacity(width * height);
+            for y in 0..height {
+                let row = y * decoded.height / height * decoded.width;
+                pixels.extend((0..width).map(|x| decoded.pixels[row + x * decoded.width / width]));
+            }
+            pixels
+        } else {
+            crate::render_with_workers(Some(&decoded), width, height, Mode::Stretch, 0x303030, 1)?
+        };
 
         Ok(Self {
             source_size,

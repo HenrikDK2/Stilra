@@ -14,6 +14,8 @@ CPU-time-limit kill (latency tests only). SIGXCPU demotion failures are reported
 
 ## State across restarts
 
+Wallpaper publishers save each output’s latest slide under a shared directory lock.
+
 Settings, dock pins, input preferences and display configuration persist.
 Windows, workspace selection and temporary UI state reset.
 

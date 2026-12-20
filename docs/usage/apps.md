@@ -2,6 +2,8 @@
 
 ## Notifications
 
+PNG notification icons keep their transparency when resized, like raw image hints.
+
 Notification cards offer available actions or replies. The panel retains eligible
 history. Do Not Disturb hides new cards and silences sounds while retaining history.
 The `notifications` block in [configuration](configuration.md#defaults) controls

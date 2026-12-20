@@ -43,7 +43,7 @@ Files, Properties and Task Manager blur the visible scene (28 px smooth blur, 7%
 
 `theme` `glass` overrides the 93% window tint (default `#14161ced`). Opaque tints, `frost = off` or unsupported blur give solid backgrounds. Positive and error text follow `theme`. Per-app rules override opacity, blur and frost. Whole-window blur/frost samples live content. In `files`, `translucent = no` disables glass.
 
-`wallpaper` supports images, slideshows, fill, fit, center and tile. Unreadable PNG/JPEG/WebP files use placeholders or solid colors. Without viewport support, solid colors use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
+`wallpaper` supports images, slideshows, fill, fit, center and tile. Unreadable PNG/JPEG/WebP files use placeholders or solid colors. Without viewport support, solid colors use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited. Random slideshows give every picture except the last one equal odds when alternatives exist.
 
 The image viewer reads plain and packed PBM bitmaps and applies TIFF orientation before fitting images.
 
