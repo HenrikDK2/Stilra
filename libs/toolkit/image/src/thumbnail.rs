@@ -141,14 +141,13 @@ impl Tile {
         }
 
         // Avoid paying more for column accumulators than the source plane.
-        // opt-switch: owner=image since=2026-12-20
-        if bytes.starts_with(crate::PNG_SIGNATURE)
+        let shrink = bytes.starts_with(crate::PNG_SIGNATURE)
             && size.0 <= width
             && size.1 <= height
             && size != (width, height)
-            && width + size.0 * 8 < source_pixels
-            && stilra_sys::opt!("image-png-rows")
-        {
+            && width + size.0 * 8 < source_pixels;
+        // opt-switch: owner=image since=2026-12-20
+        if shrink && stilra_sys::opt!("image-png-rows") {
             return png::reduce(bytes, (width, height), size, !fit, cancelled);
         }
 

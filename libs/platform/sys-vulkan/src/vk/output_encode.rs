@@ -61,14 +61,13 @@ impl Light<'_> {
                     height: 0,
                 }; 64];
                 let mut count = 0;
-                // opt-switch: owner=gpu since=2026-12-20
-                let region = if stage.written
+                let preserved = stage.written
                     && stage.codes.is_some()
                     && shown.is_empty()
                     && overlay.size_hint().1 == Some(0)
-                    && damage.size_hint().1.is_some_and(|n| n <= clips.len())
-                    && stilra_sys::opt!("hdr-damage-area")
-                {
+                    && damage.size_hint().1.is_some_and(|n| n <= clips.len());
+                // opt-switch: owner=gpu since=2026-12-20
+                let region = if preserved && stilra_sys::opt!("hdr-damage-area") {
                     for clip in damage.by_ref().take(clips.len()) {
                         clips[count] = clip;
                         count += 1;
