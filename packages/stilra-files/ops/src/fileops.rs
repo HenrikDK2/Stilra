@@ -132,6 +132,7 @@ struct Item {
     source: PathBuf,
     destination: Option<PathBuf>,
     finishing_merge: bool,
+    removal: Option<Box<trash::Removal>>,
 }
 
 /// One resumable batch. The app owns it only while asking for a decision.
@@ -168,6 +169,7 @@ impl Job {
                     source,
                     destination,
                     finishing_merge: false,
+                    removal: None,
                 }
             })
             .collect::<VecDeque<_>>();
@@ -225,8 +227,7 @@ impl Job {
         }
 
         match self.kind {
-            Kind::Delete => trash::delete(source)?,
-            Kind::EmptyTrash => trash::empty_item(item)?,
+            Kind::Delete | Kind::EmptyTrash => trash::empty_item(item)?,
             Kind::Restore => trash::restore(source)?,
             Kind::Link => {
                 let destination = item.destination.as_deref().expect("link destination");
@@ -304,6 +305,7 @@ impl Job {
                 destination: Some(destination.join(name)),
                 source: path,
                 finishing_merge: false,
+                removal: None,
             });
         }
 
@@ -312,6 +314,7 @@ impl Job {
                 source: source.into(),
                 destination: None,
                 finishing_merge: true,
+                removal: None,
             });
         }
 

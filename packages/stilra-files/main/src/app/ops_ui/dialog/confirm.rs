@@ -116,7 +116,7 @@ impl Dialog {
                 "Run",
             )),
             Self::Delete(kind, paths, confirm) => {
-                let (title, body, button) = delete_content(*kind, paths.len());
+                let (title, body, button) = delete_content(*kind, paths.total);
                 Some((confirm, title, body, button))
             }
             Self::Elevate {

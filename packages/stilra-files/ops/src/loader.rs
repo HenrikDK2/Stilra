@@ -87,6 +87,7 @@ pub struct PathQuery {
 }
 
 pub enum Task {
+    PrepareDelete(u64, Vec<PathBuf>),
     FileAction {
         path: PathBuf,
         archive_only: bool,
@@ -122,6 +123,7 @@ mod icons;
 pub use icons::{ALL_SIDES, FileArt, IconTask, LIST_SIDES, Need, TILE_SIDES, TypeArt};
 
 pub enum Loaded {
+    DeletePrepared(u64, io::Result<Box<crate::fileops::Job>>),
     FileAction(PathBuf, FileAction),
     Archiver(String, bool),
     BookmarkEdited(BookmarkResult),
@@ -176,6 +178,9 @@ impl Task {
         thumbnails: &Mutex<thumb::Loader>,
     ) -> Loaded {
         match self {
+            Self::PrepareDelete(id, paths) => {
+                Loaded::DeletePrepared(id, crate::fileops::Job::prepare_delete(paths).map(Box::new))
+            }
             Self::FileAction { path, archive_only } => {
                 let action = resolve_file_action(&path, archive_only);
                 Loaded::FileAction(path, action)
