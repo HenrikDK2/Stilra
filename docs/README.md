@@ -32,7 +32,7 @@
 
 ## AI agents
 
-[AI instructions and workflow](agents/README.md)
+[Agent setup, project overlays and optional audit workflow](agents/README.md)
 
 ## Contracts
 

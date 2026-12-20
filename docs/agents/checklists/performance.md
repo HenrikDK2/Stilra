@@ -1,14 +1,9 @@
-# Performance
+# Stilra performance evidence
 
-Claims require measured numbers ([measuring](../../development/measuring.md), [performance](../../development/performance.md), [stress loop](../../development/stress-loop.md)). Every item needs a test or recorded metric.
+Use the [measurement guide](../../development/measuring.md), [performance methodology](../../development/performance.md) and [stress loop](../../development/stress-loop.md) for the base performance checklist.
 
-- **Zero steady-state allocations.** Count per thread (`--counters` / `CountingAlloc`) after warmup on hot compositor, panel, and input paths. *Test:* run N frames/events -> assert 0 unexpected allocations.
-- **Worst, not average.** Judge p95/p99 frame time, lag, and max work count across N frames/events, not just mean.
-- **Flat scaling.** Per-frame and per-event CPU, wakeups, and memory stay bounded as window/output counts grow (`scale-windows|outputs|hidpi|hdr`). *Test:* compare counts at small vs large sizes.
-- **Lavapipe vs hardware.** Cloud Lavapipe GPU,VRAM, pacing, and latency numbers are `simulated` A/B evidence only; never claim physical GPU absolutes without an operator hardware capture.
-- **Locks and copies.** No hot-path lock, redundant SHM/texture copy, or full damage repaint without a measured reason.
-- **Opt switches.** Guard speculative optimizations with `stilra_sys::opt!`, verify with `just opt-verify`, and confirm before/after with `just bench CRATE --base origin/dev` (or `stress-batch` for whole-system changes).
-- **Separate cold start.** Report first frame / startup separately from steady state.
-- **Parallel timing.** Run changed tests twice in parallel under load (`bin/slowest`); list any >=1 s.
-
-**Siblings:** list every other per-frame, per-commit, or per-event hot path checked.
+- Count allocations per thread after warmup with `--counters` or `CountingAlloc`. Expect zero unexpected allocations on hot compositor, panel and input paths.
+- Compare small and large workloads with `scale-windows`, `scale-outputs`, `scale-hidpi` and `scale-hdr`. Record frame tails, lag and maximum work. Check SHM and texture copies and full damage repaints.
+- Label cloud Lavapipe measurements of GPU work, VRAM, pacing and latency as simulated. Require hardware captures for physical GPU claims.
+- Guard speculative optimizations with `stilra_sys::opt!`. Have the runner verify `just opt-verify` and compare `just bench CRATE --base origin/dev` or `stress-batch` for whole-system changes.
+- Apply the stricter [project timing gate](../../development/agent-tools.md) through `bin/slowest`.
