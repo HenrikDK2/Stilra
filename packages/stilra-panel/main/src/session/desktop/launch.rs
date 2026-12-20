@@ -83,7 +83,7 @@ impl Launches {
             self.items.remove(0);
         }
 
-        let now = Instant::now();
+        let now = stilra_sys::time::instant();
         self.items.push(Launch {
             id,
             key,
@@ -99,7 +99,7 @@ impl Launches {
 
     pub fn matched(&mut self, id: u32) {
         if let Some(launch) = self.items.iter_mut().find(|launch| launch.id == Some(id)) {
-            Self::settle(launch, Instant::now());
+            Self::settle(launch, stilra_sys::time::instant());
         }
     }
 
@@ -148,7 +148,7 @@ impl Launches {
 
     pub(crate) fn wakeup_ns(&self) -> Option<u64> {
         let until = self.static_deadline()?;
-        let delay = until.saturating_duration_since(Instant::now());
+        let delay = until.saturating_duration_since(stilra_sys::time::instant());
         Some(stilra_wlclient::monotonic_ns().saturating_add(delay.as_nanos() as u64))
     }
 
@@ -218,7 +218,7 @@ impl Launches {
         }
 
         let mut regroup = false;
-        let now = Instant::now();
+        let now = stilra_sys::time::instant();
 
         for launch in &mut self.items {
             if !launch.resolved {

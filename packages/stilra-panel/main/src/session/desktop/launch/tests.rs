@@ -61,16 +61,43 @@ fn newest_launch_wins_and_disabled_motion_requests_no_tile_damage() {
 
 #[test]
 fn static_pending_tile_expires_with_a_single_wakeup() {
+    // The clock is process-wide. Give just this test a private journey page
+    // before its first read, even when other panel tests run in parallel.
+    const CHILD: &str = "STILRA_PANEL_CLOCK_TEST";
+    if std::env::var_os(CHILD).is_none() {
+        let path = std::env::temp_dir().join(format!("panel-clock-{}", std::process::id()));
+        let mut file = std::fs::File::create_new(&path).unwrap();
+        file.set_len(8192).unwrap();
+        std::io::Write::write_all(&mut file, &u32::from_be_bytes(*b"VCLK").to_ne_bytes()).unwrap();
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "desktop::launch::tests::static_pending_tile_expires_with_a_single_wakeup",
+            ])
+            .env(CHILD, "1")
+            .env("STILRA_VCLOCK", &path)
+            .status();
+        std::fs::remove_file(path).unwrap();
+        assert!(result.unwrap().success());
+        return;
+    }
+
+    use stilra_sys::{time::monotonic_ns, vclock_control};
+    vclock_control::freeze().unwrap();
     let (mut launches, start) = launched();
-    assert!(launches.static_deadline().is_none());
+    assert!(launches.wakeup_ns().is_none());
     launches.animate = false;
     assert_eq!(launches.keys().next(), Some("app"));
     assert!(!launches.contains("app"));
     assert_eq!(launches.static_deadline(), Some(start + WAIT));
-    launches.items[0].expires = Instant::now();
+    let expected = monotonic_ns() + WAIT.as_nanos() as u64;
+    vclock_control::advance(Duration::from_secs(8)).unwrap();
+    assert!(launches.wakeup_ns().unwrap().abs_diff(expected) < 1_000_000);
     launches.items[0].resolved = true;
     let mut apps = AppGroups::with_applications(stilra_desktop::Applications::scan(&[]));
+    assert!(!launches.update(&mut apps, &HashMap::new()));
+    vclock_control::advance(Duration::from_secs(3)).unwrap();
     assert!(launches.update(&mut apps, &HashMap::new()));
-    assert!(launches.static_deadline().is_none());
+    assert!(launches.wakeup_ns().is_none());
     assert!(launches.keys().next().is_none());
 }
