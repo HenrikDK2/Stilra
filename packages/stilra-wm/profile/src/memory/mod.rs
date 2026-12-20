@@ -5,6 +5,7 @@
 mod drm;
 mod markdown;
 mod owners;
+mod pss;
 mod series;
 
 use crate::json::{Dict, Value};
@@ -232,7 +233,7 @@ pub fn summarize(
     let ranked = owners.series.ranking();
     let diagnostic = |row: &Value| DIAGNOSTICS.contains(&row["source"].s());
 
-    obj! {
+    let mut memory = obj! {
         "overall" => state.overall.ranking(),
         "processes" => processes,
         "drm" => state.drm.rows(),
@@ -243,5 +244,10 @@ pub fn summarize(
             .cloned()
             .collect::<Vec<_>>(),
         "diagnostics" => ranked.iter().filter(|row| diagnostic(row)).cloned().collect::<Vec<_>>(),
+    };
+    let sampled = pss::summarize(samples, idle_periods);
+    if !sampled.is_null() {
+        memory.set("sampled_pss", sampled);
     }
+    memory
 }
