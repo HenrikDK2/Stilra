@@ -62,7 +62,7 @@ fn dock_launch() {
             env!("CARGO_BIN_EXE_stilra-panel"),
             &[],
             // The ten-second wait for a window runs in one second.
-            &[("WM_TEST_TIME_SCALE", "10")],
+            &[("WM_TEST_TIME_SCALE", "10"), ("WM_TEST_ANIMATIONS", "on")],
         );
         journey.until("the panel", |j| j.layer("panel").is_some());
         let idle = journey.until_frame("the dock tile", |f| f.rgb(30, 102) != f.rgb(3, 102));

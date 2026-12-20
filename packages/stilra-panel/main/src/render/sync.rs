@@ -69,7 +69,9 @@ impl State {
     /// Brings every rail up to date with the desktop: marks, or a new layout when pills or
     /// app tiles came or went.
     pub fn sync_desktop(&mut self, content: &mut Content, worker: &stilra_icons::ProcessIcons) {
-        self.desktop.update_launches(&mut content.dock);
+        let animate = content.config.dock_motion == crate::config::DockMotion::Animate
+            && crate::drawer::animated();
+        self.desktop.update_launches(&mut content.dock, animate);
 
         let focus = std::mem::take(&mut self.desktop.updates.focus);
         let changed = self.desktop.changed || focus;

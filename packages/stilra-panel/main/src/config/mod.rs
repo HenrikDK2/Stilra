@@ -131,16 +131,7 @@ fn parse(source: &str) -> Config {
     let mut config = Config {
         theme: stilra_config::theme::parse(source, "panel"),
         dock: None,
-        dock_motion: if stilra_config::block_settings(DEFAULT, "animations")
-            .chain(stilra_config::block_settings(source, "animations"))
-            .filter(|(key, _)| *key == "enabled")
-            .last()
-            .is_some_and(|(_, value)| value == "no")
-        {
-            DockMotion::Immediate
-        } else {
-            DockMotion::Animate
-        },
+        dock_motion: DockMotion::Animate,
         icon_theme: stilra_icons::DEFAULT_THEME.into(),
         tray: true,
         mic_mute_sound: MicSound::On,
@@ -154,6 +145,15 @@ fn parse(source: &str) -> Config {
 
     let mut apply = |blocks: &[&str], entry: stilra_config::Word<'_>| {
         if blocks != ["panel"] {
+            match (blocks, entry.setting()) {
+                ([], Some(("animations", "off"))) | (["animations"], Some(("enabled", "no"))) => {
+                    config.dock_motion = DockMotion::Immediate;
+                }
+                ([], Some(("animations", "on"))) | (["animations"], Some(("enabled", "yes"))) => {
+                    config.dock_motion = DockMotion::Animate;
+                }
+                _ => {}
+            }
             return;
         }
 
@@ -216,4 +216,12 @@ fn panel_overrides_ignore_nested_entries_and_keep_source_order() {
     let parsed = parse(source);
     assert!(parsed.tray && parsed.clock12);
     assert_eq!(parsed.font, "Inter");
+}
+
+#[test]
+fn dock_motion_respects_both_spellings_in_source_order() {
+    let source = "animations = off\nanimations {\n enabled = yes\n}";
+    assert!(parse("animations = off").dock_motion == DockMotion::Immediate);
+    assert!(parse(source).dock_motion == DockMotion::Animate);
+    assert!(parse("animations {\n enabled = no\n}").dock_motion == DockMotion::Immediate);
 }

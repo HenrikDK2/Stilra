@@ -15,6 +15,7 @@ const MAX_LAUNCHES: usize = 64;
 
 enum Phase {
     Pending,
+    FinishingBounce,
     Settling(Instant),
 }
 
@@ -26,7 +27,18 @@ struct Launch {
     app_image: Option<PathBuf>,
     mapped_app: Option<String>,
     expires: Instant,
+    first_cycle_end: Instant,
     phase: Phase,
+}
+
+impl Launch {
+    fn active(&self, now: Instant, settle: Duration, fade: Duration) -> bool {
+        now < match self.phase {
+            Phase::Pending => self.expires + fade,
+            Phase::FinishingBounce => self.first_cycle_end,
+            Phase::Settling(since) => since + settle,
+        }
+    }
 }
 
 /// One list shared by every output, with a deadline per launch.
@@ -34,6 +46,8 @@ pub(crate) struct Launches {
     items: Vec<Launch>,
     mapped_apps: Vec<String>,
     running_images: HashMap<String, PathBuf>,
+    animate: bool,
+    divisor: u32,
     wait: Duration,
     settle: Duration,
     fade: Duration,
@@ -50,6 +64,8 @@ impl Default for Launches {
             items: Vec::new(),
             mapped_apps: Vec::new(),
             running_images: HashMap::new(),
+            animate: true,
+            divisor,
             wait: WAIT / divisor,
             settle: (SETTLE / divisor).max(MIN_TRANSITION),
             fade: (FADE / divisor).max(MIN_TRANSITION),
@@ -67,6 +83,7 @@ impl Launches {
             self.items.remove(0);
         }
 
+        let now = Instant::now();
         self.items.push(Launch {
             id,
             key,
@@ -74,7 +91,8 @@ impl Launches {
             first_window: None,
             app_image,
             mapped_app: None,
-            expires: Instant::now() + self.wait,
+            expires: now + self.wait,
+            first_cycle_end: now + PulseGlow::PERIOD / self.divisor,
             phase: Phase::Pending,
         });
     }
@@ -113,11 +131,14 @@ impl Launches {
     }
 
     pub fn keys(&self) -> impl Iterator<Item = &str> {
-        self.items.iter().map(|launch| launch.key.as_str())
+        self.items
+            .iter()
+            .filter(|_| self.animate)
+            .map(|launch| launch.key.as_str())
     }
 
     pub fn contains(&self, key: &str) -> bool {
-        self.items.iter().any(|launch| launch.key == key)
+        self.animate && self.items.iter().any(|launch| launch.key == key)
     }
 
     pub fn app_images(&self) -> impl Iterator<Item = &Path> {
@@ -131,19 +152,29 @@ impl Launches {
     fn pending_app_image(launch: &Launch) -> Option<&Path> {
         match launch.phase {
             Phase::Pending => launch.app_image.as_deref(),
-            Phase::Settling(_) => None,
+            Phase::FinishingBounce | Phase::Settling(_) => None,
         }
     }
 
     pub fn glow(&self, key: &str, now: Instant) -> Option<PulseGlow> {
+        if !self.animate {
+            return None;
+        }
         let launch = self.items.iter().rev().find(|launch| launch.key == key)?;
         let start = launch.expires - self.wait;
 
         Some(match launch.phase {
-            Phase::Pending if now < launch.expires => PulseGlow::sample(now - start),
-            Phase::Pending => PulseGlow::sample(self.wait).fade(now - launch.expires, self.fade),
+            Phase::FinishingBounce => {
+                PulseGlow::sample((now.min(launch.first_cycle_end) - start) * self.divisor)
+            }
+            Phase::Pending if now < launch.expires => {
+                PulseGlow::sample((now - start) * self.divisor)
+            }
+            Phase::Pending => {
+                PulseGlow::sample(self.wait * self.divisor).fade(now - launch.expires, self.fade)
+            }
             Phase::Settling(since) => {
-                let glow = PulseGlow::sample(since - start);
+                let glow = PulseGlow::sample((since - start) * self.divisor);
                 glow.fade(now - since, self.settle)
             }
         })
@@ -151,7 +182,13 @@ impl Launches {
 
     fn settle(launch: &mut Launch, now: Instant) {
         if matches!(launch.phase, Phase::Pending) && now < launch.expires {
-            launch.phase = Phase::Settling(now);
+            // The first window can map before the first frame callback.
+            // Keep the original bounce independent of the running indicator.
+            launch.phase = if now < launch.first_cycle_end {
+                Phase::FinishingBounce
+            } else {
+                Phase::Settling(now)
+            };
         }
     }
 
@@ -238,12 +275,8 @@ impl Launches {
             }
         }
 
-        self.items.retain(|launch| {
-            now < match launch.phase {
-                Phase::Pending => launch.expires + self.fade,
-                Phase::Settling(since) => since + self.settle,
-            }
-        });
+        self.items
+            .retain(|launch| launch.active(now, self.settle, self.fade));
 
         regroup || before != self.items.len()
     }
@@ -275,7 +308,13 @@ impl Desktop {
         }
     }
 
-    pub fn update_launches(&mut self, apps: &mut AppGroups) {
+    pub fn update_launches(&mut self, apps: &mut AppGroups, animate: bool) {
+        self.changed |= self.launches.animate != animate && !self.launches.is_empty();
+        self.launches.animate = animate;
         self.changed |= self.launches.update(apps, &self.windows);
     }
 }
+
+#[cfg(test)]
+#[path = "launch/tests.rs"]
+mod tests;
