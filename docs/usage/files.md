@@ -22,7 +22,7 @@ Requires GVfs with SMB support ([troubleshooting](troubleshooting.md#network-fol
 
 ## Moving and deleting
 
-Reopened menus reflect shortcut overrides; **Paste into** appears when available. Holding **Shift** swaps **Move to Trash** → **Delete permanently** and **Extract** → **Extract and Trash Archive** live. Permanent deletion (**Shift+Delete**) asks first; folders with mounts are protected. Files checks each entry before confirmation and refuses replacements during deletion or Trash cleanup. In Trash, **Restore** never overwrites; dropping on sidebar **Trash** moves there (or asks to delete if already in Trash). Permission errors may prompt Polkit.
+Shared cuts paste once. Paste keeps its queue position. Holding **Shift** swaps **Move to Trash** → **Delete permanently** and **Extract** → **Extract and Trash Archive** live. Permanent deletion (**Shift+Delete**) asks first; folders with mounts are protected. Files checks each entry before confirmation and refuses replacements during deletion or Trash cleanup. In Trash, **Restore** never overwrites; dropping on sidebar **Trash** moves there (or asks to delete if already in Trash). Permission errors may prompt Polkit.
 
 Cross-filesystem moves verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain. Closing cancels operations.
 

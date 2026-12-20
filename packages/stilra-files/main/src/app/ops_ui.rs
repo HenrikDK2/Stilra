@@ -105,6 +105,7 @@ impl App {
                     self.set_clipboard(Selection {
                         paths,
                         cut: action == Action::Cut,
+                        token: None,
                     });
                 }
             }
