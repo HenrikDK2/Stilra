@@ -115,6 +115,9 @@ impl Canvas {
             return Err(Error::other("texture readback size mismatch"));
         }
 
+        if let Some(pending) = self.commits.pending.get(&id) {
+            texture.check_commits(pending)?;
+        }
         Ok(texture.clone())
     }
 

@@ -64,6 +64,23 @@ impl Texture {
             .map_or((self.dimensions.0, self.dimensions.1), |window| window.full)
     }
 
+    /// Newer uploads fill the gaps between surviving parts. Record the original
+    /// coverage for bilinear taps that straddle a cut, even if no part survives.
+    pub(in crate::vk) fn place_commit_parts(
+        &self,
+        whole: BufferImageCopy,
+        parts: &[BufferImageCopy],
+        placed: &mut Vec<BufferImageCopy>,
+    ) {
+        if let Some(window) = &self.window
+            && self.place(whole).is_some()
+        {
+            placed.extend(parts.iter().filter_map(|&part| {
+                place(window.area, part, self.pixel_bytes as u64).map(|(copy, _)| copy)
+            }));
+        }
+    }
+
     /// Maps a logical copy into this texture, or None when it misses the window.
     pub(in crate::vk) fn place(&self, copy: BufferImageCopy) -> Option<BufferImageCopy> {
         let Some(window) = &self.window else {
