@@ -160,11 +160,12 @@ impl AtomicWrite {
 
     /// Open a fresh temporary file in `parent`, retrying on name clashes.
     fn create_temporary(&self, parent: &Path) -> io::Result<(File, PathBuf)> {
-        let name = self.path.file_name().unwrap_or_default().to_string_lossy();
-
         loop {
             let serial = NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed);
-            let temporary = parent.join(format!(".{name}.tmp-{}-{serial}", std::process::id()));
+            let temporary = parent.join(format!(".stilra.tmp-{}-{serial}", std::process::id()));
+            if temporary.file_name() == self.path.file_name() {
+                continue;
+            }
             let mut options = OpenOptions::new();
             options.write(true).create_new(true);
 
@@ -270,5 +271,21 @@ mod tests {
         symlink(&target, &other).unwrap();
         AtomicWrite::new(&other).write(b"z").unwrap();
         assert_eq!(fs::metadata(&other).unwrap().mode() & 0o777, 0o777);
+    }
+
+    #[test]
+    fn legal_long_configuration_name() {
+        let scratch =
+            crate::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".long-").unwrap();
+        for len in [240, 250, 255] {
+            let path = scratch.path().join("a".repeat(len));
+            fs::write(&path, b"first").unwrap();
+            let staged = AtomicWrite::new(&path).prepare(|_| Ok(())).unwrap();
+            AtomicWrite::new(&path).write(b"second").unwrap();
+            assert_eq!(fs::read(&path).unwrap(), b"second");
+            drop(staged);
+            fs::remove_file(path).unwrap();
+            assert_eq!(fs::read_dir(scratch.path()).unwrap().count(), 0);
+        }
     }
 }

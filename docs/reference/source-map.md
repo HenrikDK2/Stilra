@@ -67,7 +67,7 @@ libs/
     sys-proc/        child-process output capture, named anonymous maps, map cleaning
     sys-profiling/   perf CPU sampler, heap sampler/allocation probe (largest allocation, live peak)
     sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
-    os/              xdg::{expand_path, resolve_path}, AtomicWrite, random bytes/hex, time::scale, Linux CPU/RAM samples
+    os/              xdg::{expand_path, resolve_path}, AtomicWrite with bounded sibling names, random bytes/hex, time::scale, Linux CPU/RAM samples
     scale/           Scale (1/120), logical/physical rounding, orthogonal transforms, Rect/Region; UI/Wayland/capture edges
     time/            TZif TimeZone, LocalTime::now, Date/MonthSelection, clock/filename formats
     input/           pointing-device logic; no I/O
