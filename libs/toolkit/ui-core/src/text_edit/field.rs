@@ -203,7 +203,15 @@ impl<B: TextStorage> TextEdit<B> {
         let cursor = advance(self.cursor);
         let (_, width) = scale.physical_span(area.x, area.width);
         let limit = (width - scale.physical(2)).max(0);
-        let scroll = self.scroll.get().min(cursor).max(cursor - limit);
+        let mut scroll = self.scroll.get().min(cursor).max(cursor - limit);
+        if scroll > 0 {
+            let total = if self.cursor == value.len() {
+                cursor
+            } else {
+                advance(value.len())
+            };
+            scroll = scroll.min((total - limit).max(0));
+        }
         self.scroll.set(scroll);
         let caret_x = area.x + scale.logical_ceil(cursor - scroll);
         let caret = caret_rect(area, caret_x);
@@ -253,6 +261,7 @@ impl<B: TextStorage> TextEdit<B> {
         let hidden = self
             .mask_scroll
             .get()
+            .min(self.value().chars().count().saturating_sub(fit))
             .min(cursor)
             .max(cursor.saturating_sub(fit));
         self.mask_scroll.set(hidden);
@@ -267,4 +276,12 @@ pub fn caret_rect(area: Rect, x: i32) -> Rect {
 
 pub fn paint_caret(brush: &mut Brush, caret: Rect, color: Rgba) {
     brush.painter.fill(caret, 0, color);
+}
+
+#[test]
+fn expanding_a_masked_field_restores_the_start() {
+    let edit = TextEdit::new("abcdef".into(), 0);
+    assert_eq!(edit.scroll_mask(6, 2), 4);
+    assert_eq!(edit.scroll_mask(5, 4), 2);
+    assert_eq!(edit.scroll_mask(5, 8), 0);
 }

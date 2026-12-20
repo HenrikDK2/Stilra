@@ -21,7 +21,9 @@ fn project(stage: Rect, size: (usize, usize), scale: f64, centre: (f64, f64)) ->
         let shown = picture as f64 * scale;
 
         if shown <= f64::from(length) + 0.5 {
-            let span = (shown.round() as i32).min(length);
+            let span = (shown.round() as i32)
+                .max(i32::from(picture != 0))
+                .min(length);
             return (start + (length - span) / 2, span, 0.0, picture as f64);
         }
 
@@ -179,5 +181,14 @@ mod tests {
         assert_eq!(area, stage);
         assert_eq!((region.x, region.width), (450.0, 100.0));
         assert_eq!((region.y, region.height), (75.0, 50.0));
+    }
+}
+
+#[test]
+fn fitted_panoramas_keep_one_pixel_on_the_short_axis() {
+    let stage = Rect::new(0, 0, 1024, 1024);
+    for (size, expected) in [((4096, 1), (1024, 1)), ((1, 4096), (1, 1024))] {
+        let (area, _) = project(stage, size, 0.25, (0., 0.));
+        assert_eq!((area.width, area.height), expected);
     }
 }

@@ -78,6 +78,27 @@ pub(super) fn fit_label(
     shaper.shape(&cut, style)
 }
 
+type Boundaries = [usize; MAX_LINE_CHARS + 1];
+
+/// The suffix needs the last complete units. Keep a rolling window of starts.
+fn middle_bounds(text: &str) -> (Boundaries, Boundaries, usize) {
+    let mut prefix = [0; MAX_LINE_CHARS + 1];
+    let mut starts = [0; MAX_LINE_CHARS];
+    let mut n = 0;
+    for (start, unit) in text_units(text) {
+        if n < MAX_LINE_CHARS {
+            prefix[n + 1] = start + unit.len();
+        }
+        starts[n % MAX_LINE_CHARS] = start;
+        n += 1;
+    }
+    let mut suffix = [text.len(); MAX_LINE_CHARS + 1];
+    for (i, offset) in suffix[1..].iter_mut().take(n).enumerate() {
+        *offset = starts[(n - i - 1) % MAX_LINE_CHARS];
+    }
+    (prefix, suffix, n.min(MAX_LINE_CHARS + 1))
+}
+
 /// Fit a middle ellipsis, favoring the suffix where the file or folder name sits.
 pub(super) fn fit_middle(
     shaper: &mut Shaper,
@@ -88,22 +109,10 @@ pub(super) fn fit_middle(
     let mut cut = String::new();
     let fits = shaper.with_layout(text, style, |layout| {
         let fits = |value: &str| layout.measure(value).ceil() as i32 + 2 <= limit;
-        let count = text.chars().take(MAX_LINE_CHARS + 1).count();
+        let (prefixes, suffixes, count) = middle_bounds(text);
 
         if count <= MAX_LINE_CHARS && fits(text) {
             return true;
-        }
-
-        let mut prefixes = [0; MAX_LINE_CHARS + 1];
-
-        for (index, (offset, ch)) in text.char_indices().take(MAX_LINE_CHARS).enumerate() {
-            prefixes[index + 1] = offset + ch.len_utf8();
-        }
-
-        let mut suffixes = [text.len(); MAX_LINE_CHARS + 1];
-
-        for (index, (offset, _)) in text.char_indices().rev().take(MAX_LINE_CHARS).enumerate() {
-            suffixes[index + 1] = offset;
         }
 
         let mut candidate = String::new();
@@ -133,4 +142,13 @@ pub(super) fn fit_middle(
     })?;
 
     shaper.shape(if fits { text } else { &cut }, style)
+}
+
+#[test]
+fn middle_cuts_preserve_joined_emoji_at_both_ends() {
+    let text = format!("👩🏾‍💻{}🇩🇰", "x".repeat(160));
+    let (prefix, suffix, count) = middle_bounds(&text);
+    assert_eq!(count, MAX_LINE_CHARS + 1);
+    assert_eq!(&text[..prefix[1]], "👩🏾‍💻");
+    assert_eq!(&text[suffix[1]..], "🇩🇰");
 }

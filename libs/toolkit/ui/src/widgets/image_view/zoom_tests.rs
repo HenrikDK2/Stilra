@@ -330,3 +330,16 @@ fn a_zoomed_picture_is_drawn_from_its_native_pixels() {
     assert_eq!(at(layout.stage.x as usize + 20, 300), 0xffff0000);
     assert_eq!(at(layout.stage.right() as usize - 20, 300), 0xff0000ff);
 }
+
+#[test]
+fn ctrl_wheel_during_loading_does_not_change_picture() {
+    let mut source = Source {
+        now: Cell::new(0),
+        glide: false,
+    };
+    let mut view = ImageView::embedded(vec!["a".into(), "b".into()], 0, &mut source);
+    view.input(&layout(), &mut source, wheel(1.0, true));
+    assert_eq!(view.selected, 0);
+    view.input(&layout(), &mut source, wheel(1.0, false));
+    assert_eq!(view.selected, 1);
+}

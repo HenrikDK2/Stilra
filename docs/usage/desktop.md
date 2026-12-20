@@ -56,3 +56,7 @@ Exclusive overlay prompts (such as authentication dialogs) inhibit shortcuts and
 block X11 key and button forwarding while mapped.
 
 Wayland XML bindings (blur, panel, launcher) are generated in `libs/protocol/protocols`.
+
+## Editing and viewing
+
+Resizing a field reveals any text or password dots that now fit. Middle ellipses keep emoji sequences intact. Sliders round pointer positions to the nearest percentage. In the image viewer, Ctrl+wheel stays reserved for zoom during loading. A fitted panorama keeps at least one pixel on its shorter side.
