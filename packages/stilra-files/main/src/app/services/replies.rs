@@ -112,6 +112,7 @@ impl App {
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
             Loaded::NetworkList(location, result) => self.network_listed(token, location, result),
+            Loaded::PickerChecked(result) => self.picker_checked(token, result),
             Loaded::DeletePrepared(id, result) => self.delete_prepared(token, id, result),
             Loaded::FileAction(path, action) => self.file_action_reply(token, path, action),
             Loaded::Archiver(command, found) => self.archiver_reply(command, found),

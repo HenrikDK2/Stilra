@@ -3,6 +3,24 @@ use super::{App, Focus, Kind, Mode, Path, PathBuf, Picker, PointerTarget, Rect, 
 mod key;
 
 impl Picker {
+    pub(super) fn checked(
+        &mut self,
+        closed: &mut bool,
+        generation: u64,
+        selection: &[PathBuf],
+        result: std::io::Result<Vec<PathBuf>>,
+    ) -> std::io::Result<()> {
+        if let Some(check) = self.checking.take()
+            && !*closed
+            && check.generation == generation
+            && check.filter == self.filter
+            && check.selection == selection
+        {
+            self.finish(closed, result?);
+        }
+        Ok(())
+    }
+
     pub(super) fn finish(&mut self, closed: &mut bool, paths: Vec<PathBuf>) {
         if !*closed && !paths.is_empty() {
             self.result = paths;
@@ -81,7 +99,7 @@ impl App {
     }
 
     pub(in crate::app) fn confirm_picker(&mut self, activated: Option<PathBuf>) {
-        if self.window.closed {
+        if self.window.closed || self.navigation.pending.is_some() {
             return;
         }
 
@@ -110,14 +128,19 @@ impl App {
             return;
         };
 
+        let generation = self.navigation.generation;
+        if picker
+            .checking
+            .as_ref()
+            .is_some_and(|check| check.generation == generation)
+        {
+            return;
+        }
         let mut paths = match picker.mode() {
-            Mode::Directory(_) => Some(self.current().to_owned())
-                .filter(|p| p.is_dir())
-                .into_iter()
-                .collect(),
+            Mode::Directory(_) => vec![self.current().to_owned()],
             Mode::Single if activated.is_some() => activated
                 .into_iter()
-                .filter(|p| picker.accepts(p) && p.is_file())
+                .filter(|p| picker.accepts(p))
                 .collect(),
             _ if self.input.sidebar_focused => Vec::new(),
             mode => {
@@ -134,14 +157,8 @@ impl App {
                             return None;
                         }
                         match (dirs, kind) {
-                            (true, Kind::Directory) | (false, Kind::File) => {
+                            (true, Kind::Directory) | (false, Kind::File) | (_, Kind::Link) => {
                                 Some(self.current().join(name))
-                            }
-                            (true, Kind::Link) => {
-                                Some(self.current().join(name)).filter(|p| p.is_dir())
-                            }
-                            (false, Kind::Link) => {
-                                Some(self.current().join(name)).filter(|p| p.is_file())
                             }
                             _ => None,
                         }
@@ -154,10 +171,43 @@ impl App {
             paths.truncate(1);
         }
 
-        self.picker
-            .as_mut()
-            .expect("active picker")
-            .finish(&mut self.window.closed, paths);
+        let Some(first) = paths.first() else {
+            return;
+        };
+        if self.lanes.load(
+            generation,
+            self.mounts.device(first),
+            files_ops::lanes::Priority::Visible,
+            files_ops::loader::Task::CheckPicker(picker.mode(), paths),
+        ) {
+            let check = super::Check {
+                generation,
+                filter: picker.filter,
+                selection: self.selected_paths(),
+            };
+            self.picker.as_mut().expect("active picker").checking = Some(check);
+        } else {
+            self.report("Could not check selection".into());
+        }
+    }
+
+    pub(in crate::app) fn picker_checked(
+        &mut self,
+        token: u64,
+        result: std::io::Result<Vec<PathBuf>>,
+    ) {
+        if token != self.navigation.generation
+            || self.navigation.pending.is_some()
+            || self.window.closed
+        {
+            return;
+        }
+        let selection = self.selected_paths();
+        if let Some(picker) = self.picker.as_mut()
+            && let Err(error) = picker.checked(&mut self.window.closed, token, &selection, result)
+        {
+            self.report(format!("Could not check selection: {error}"));
+        }
     }
 
     fn finish_save(&mut self, path: PathBuf) {

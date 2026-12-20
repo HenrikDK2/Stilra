@@ -2,7 +2,7 @@
 
 ## Launch and picker
 
-Use **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports paste.
+Use **Mod+E**, dock or `files [path]`. Pickers revalidate selections. Save supports paste.
 
 ## Selection and views
 

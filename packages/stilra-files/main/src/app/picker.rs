@@ -39,7 +39,14 @@ enum Focus {
     Submit,
 }
 
+struct Check {
+    generation: u64,
+    filter: usize,
+    selection: Vec<PathBuf>,
+}
+
 pub(super) struct Picker {
+    checking: Option<Check>,
     request: PickerRequest,
     mime: Option<MimeGlobs>,
     pub(super) filter: usize,
@@ -62,6 +69,7 @@ impl Picker {
         let save = (request.mode == Mode::SaveFile).then(|| save::Save::new(&request.name));
 
         Self {
+            checking: None,
             request,
             mime,
             filter,

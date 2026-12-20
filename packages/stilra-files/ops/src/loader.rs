@@ -87,6 +87,7 @@ pub struct PathQuery {
 }
 
 pub enum Task {
+    CheckPicker(stilra_desktop::file_picker::Mode, Vec<PathBuf>),
     PrepareDelete(u64, Vec<PathBuf>),
     FileAction {
         path: PathBuf,
@@ -123,6 +124,7 @@ mod icons;
 pub use icons::{ALL_SIDES, FileArt, IconTask, LIST_SIDES, Need, TILE_SIDES, TypeArt};
 
 pub enum Loaded {
+    PickerChecked(io::Result<Vec<PathBuf>>),
     DeletePrepared(u64, io::Result<Box<crate::fileops::Job>>),
     FileAction(PathBuf, FileAction),
     Archiver(String, bool),
@@ -178,6 +180,9 @@ impl Task {
         thumbnails: &Mutex<thumb::Loader>,
     ) -> Loaded {
         match self {
+            Self::CheckPicker(mode, paths) => {
+                Loaded::PickerChecked(mode.validate_selection(&paths, || false).map(|()| paths))
+            }
             Self::PrepareDelete(id, paths) => {
                 Loaded::DeletePrepared(id, crate::fileops::Job::prepare_delete(paths).map(Box::new))
             }

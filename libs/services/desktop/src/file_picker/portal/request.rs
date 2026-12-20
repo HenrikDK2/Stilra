@@ -23,7 +23,28 @@ pub(super) struct Selection {
 }
 
 impl Selection {
-    pub fn paths(&self, paths: Vec<PathBuf>) -> std::io::Result<Vec<PathBuf>> {
+    pub fn take_names(&mut self) -> Self {
+        Self {
+            filters: Vec::new(),
+            names: std::mem::take(&mut self.names),
+        }
+    }
+
+    pub fn resolve(
+        &self,
+        mode: Mode,
+        paths: Vec<PathBuf>,
+        cancelled: impl Fn() -> bool,
+    ) -> std::io::Result<Vec<PathBuf>> {
+        mode.validate_selection(&paths, &cancelled)?;
+        let check = || {
+            if cancelled() {
+                Err(std::io::Error::from(std::io::ErrorKind::Interrupted))
+            } else {
+                Ok(())
+            }
+        };
+
         if self.names.is_empty() {
             return Ok(paths);
         }
@@ -37,6 +58,7 @@ impl Selection {
         let mut next_suffix = HashMap::<&OsStr, usize>::new();
 
         for name in &self.names {
+            check()?;
             let path = Path::new(name);
             let stem = path.file_stem().unwrap_or(name);
             let mut candidate = directory.join(name);
@@ -45,6 +67,7 @@ impl Selection {
                 let mut number = *next_suffix.get(name.as_os_str()).unwrap_or(&1);
 
                 loop {
+                    check()?;
                     let mut unique = stem.to_os_string();
                     unique.push(format!(" ({number})"));
 
