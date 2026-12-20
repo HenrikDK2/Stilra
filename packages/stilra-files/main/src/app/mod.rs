@@ -191,7 +191,25 @@ impl App {
         self.window.maximized = configure
             .states
             .contains(stilra_app::wl::xdg::State::Maximized);
+        let visibility = if configure
+            .states
+            .contains(stilra_app::wl::xdg::State::Suspended)
+        {
+            window::Visibility::Suspended
+        } else {
+            window::Visibility::Visible
+        };
+        let entering_suspend = self.window.visibility != window::Visibility::Suspended
+            && visibility == window::Visibility::Suspended;
+        self.window.visibility = visibility;
         self.window.first_frame = self.window.first_frame.max(window::FirstFrame::Configured);
+
+        // PERF: P-files-suspended-reclaim
+        // opt-switch: owner=lead since=2026-12-17
+        if entering_suspend && stilra_sys::opt!("xdg-suspended-state") {
+            stilra_sys::opt_active!("xdg-suspended-state");
+            self.reclaim_suspended();
+        }
 
         // Focus changes configure only the activated state, which the window does not
         // draw: a relayout would repaint the whole window for nothing.

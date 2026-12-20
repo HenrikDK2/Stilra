@@ -8,6 +8,7 @@ use stilra_sys::time::monotonic_ns;
 use super::{App, input::paint_header, ops_ui::Layer};
 
 mod footer;
+mod idle;
 mod overlays;
 mod scroll;
 
