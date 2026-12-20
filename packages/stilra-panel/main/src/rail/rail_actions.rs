@@ -161,7 +161,8 @@ impl State {
 
         signals.restore_in_child(launch.command_mut());
 
-        let serial = self.seat.serial();
+        // The dock queues launches on release. Activation must name the initiating press.
+        let serial = self.seat.press_serial();
         let app_image = launch.app_image().map(Path::to_owned);
 
         if let (Some(activation), Some(seat)) = (&self.activation, self.seat.wl_seat())
