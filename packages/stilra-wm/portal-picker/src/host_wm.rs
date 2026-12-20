@@ -21,6 +21,14 @@ use stilra_image::Image;
 pub struct Real(pub Host);
 
 impl Picker for Real {
+    fn set_look(&mut self, look: &stilra_config::Look) {
+        if self.0.look.font != look.font || self.0.look.mono != look.mono {
+            self.0.text = None;
+        }
+        self.0.look = look.clone();
+        self.0.paint_all(true);
+    }
+
     fn open_access(&mut self, request: super::AccessRequest) -> bool {
         self.0.open_access(request)
     }

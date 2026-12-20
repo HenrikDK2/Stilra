@@ -30,7 +30,7 @@ impl Host {
         let mut paint = OverlayPaint {
             shm,
             queue: &link.queue,
-            look: &mut self.look,
+            look: &self.look,
             text: &mut self.text,
             shapes: &mut self.shapes,
             canvas: &mut self.canvas,
@@ -116,7 +116,7 @@ impl Host {
 struct OverlayPaint<'a> {
     shm: &'a WlShm,
     queue: &'a EventQueue<State>,
-    look: &'a mut Option<Look>,
+    look: &'a Look,
     text: &'a mut Option<Text>,
     shapes: &'a mut Shapes,
     canvas: &'a mut PixelCanvas,
@@ -257,7 +257,7 @@ impl OverlayPaint<'_> {
         let size = surface.size();
         let (width, height) = (size.width as i32, size.height as i32);
         let scale = surface.scale();
-        let look = self.look.get_or_insert_with(Look::load);
+        let look = self.look;
         // Opening the overlay must avoid a system font scan.
         let text = self
             .text

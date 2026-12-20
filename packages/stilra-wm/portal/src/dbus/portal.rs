@@ -44,6 +44,7 @@ const WM_TOKEN: u64 = 2;
 const PICKER_TOKEN: u64 = 3;
 const SAVED_TOKEN: u64 = 4;
 const PROFILE_TOKEN: u64 = 5;
+const CONFIG_TOKEN: u64 = 6;
 
 pub struct Portal {
     bus: Bus,
@@ -86,14 +87,32 @@ pub fn serve() -> io::Result<()> {
     let mut streams = streams::from_environment(wm.is_some());
     streams.set_max_fps(max_fps);
 
+    let path = std::env::var_os("STILRA_CONFIG_FILE")
+        .map(std::path::PathBuf::from)
+        .or_else(stilra_config::default_path);
+    let config = path
+        .as_ref()
+        .and_then(|path| match stilra_config::WatchedConfig::open(path) {
+            Ok(watch) => Some(watch),
+            Err(error) => {
+                stilra_log::warn!("app", "wm-portal: cannot watch config: {error}");
+                None
+            }
+        });
+    let look = path
+        .as_deref()
+        .map_or_else(stilra_config::Look::default, stilra_config::Look::load_from);
+    let mut picker = picker::from_environment();
+    picker.set_look(&look);
+
     let mut portal = Portal {
         bus,
         name,
         frontend,
-        objects: portal_objects(),
+        objects: portal_objects(&look.theme),
         screencast: ScreenCast::default(),
         grants: Grants::load(),
-        picker: picker::from_environment(),
+        picker,
         streams,
         screenshots: Screenshots::new()?,
         access: HashMap::new(),
@@ -123,7 +142,7 @@ pub fn serve() -> io::Result<()> {
         ),
     }
 
-    portal.run()
+    portal.run(config, look)
 }
 
 fn initial_config() -> (bool, u32) {
@@ -156,7 +175,7 @@ fn initial_config() -> (bool, u32) {
     (remember, max_fps)
 }
 
-fn portal_objects() -> ObjectServer {
+fn portal_objects(theme: &stilra_config::Theme) -> ObjectServer {
     let mut objects = ObjectServer::default();
 
     let mut screencast = stilra_dbus::Interface::default();
@@ -177,16 +196,21 @@ fn portal_objects() -> ObjectServer {
     objects.export(OBJECT_PATH, access::INTERFACE, access::interface());
     objects.export(OBJECT_PATH, shortcuts::INTERFACE, shortcuts::interface());
     objects.export(OBJECT_PATH, inhibit::NAME, inhibit::interface());
-    let path = std::env::var_os("STILRA_CONFIG_FILE").map(std::path::PathBuf::from);
-    let theme = stilra_config::theme::load(path.as_deref());
-    objects.export(OBJECT_PATH, settings::NAME, settings::interface(&theme));
+    objects.export(OBJECT_PATH, settings::NAME, settings::interface(theme));
 
     objects
 }
 
 impl Portal {
-    fn run(&mut self) -> io::Result<()> {
+    fn run(
+        &mut self,
+        mut config: Option<stilra_config::WatchedConfig>,
+        mut look: stilra_config::Look,
+    ) -> io::Result<()> {
         let poll = Poll::new()?;
+        if let Some(watch) = &config {
+            watch.register(&poll, CONFIG_TOKEN)?;
+        }
         let profile = stilra_app::profiling::watch(&poll, PROFILE_TOKEN)?;
         let mut writing = false;
         let mut wm_writing = false;
@@ -225,6 +249,28 @@ impl Portal {
                 WM_TOKEN => {}
                 PICKER_TOKEN => self.picker.dispatch(),
                 SAVED_TOKEN => self.screenshots_saved()?,
+                CONFIG_TOKEN => {
+                    let watch = config.as_mut().expect("registered config watch");
+                    match watch.on_ready(settings::read_look)? {
+                        Some(Ok(next)) if next != look => {
+                            self.objects.export(
+                                OBJECT_PATH,
+                                settings::NAME,
+                                settings::interface(&next.theme),
+                            );
+                            self.picker.set_look(&next);
+                            for signal in settings::changes(&look.theme, &next.theme) {
+                                self.bus.send(signal)?;
+                            }
+                            look = next;
+                        }
+                        Some(Err(error)) => stilra_log::warn!(
+                            "app",
+                            "wm-portal: keeping current appearance: {error}"
+                        ),
+                        _ => {}
+                    }
+                }
                 PROFILE_TOKEN => {
                     if let Some(profile) = &profile {
                         let _ = profile.dispatch_component();
