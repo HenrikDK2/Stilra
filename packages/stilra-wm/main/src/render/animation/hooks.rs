@@ -151,12 +151,20 @@ impl Animations {
     pub(crate) fn focus(
         &mut self,
         surface: &mut Surface,
-        active: bool,
+        (active, marked): (bool, bool),
         change: &LayoutChange,
         dirty: &mut crate::render::Damage,
     ) -> bool {
-        let border = self.retarget(surface, active, change, dirty, false);
-        let handle = self.retarget(surface, active, change, dirty, true);
+        // A transfer must beat the outgoing mark on the first frame. When
+        // revealing from hidden there is no competing mark, so ease in gently.
+        let seed = match (surface.marked, marked) {
+            (_, false) => 0.0,
+            (false, true) => 0.10,
+            (true, true) => 0.55,
+        };
+        surface.marked = marked;
+        let border = self.retarget(surface, active, change, dirty, false, seed);
+        let handle = self.retarget(surface, active, change, dirty, true, seed);
 
         border || handle
     }
@@ -170,6 +178,7 @@ impl Animations {
         change: &LayoutChange,
         dirty: &mut crate::render::Damage,
         handle: bool,
+        seed: f32,
     ) -> bool {
         let (to, shown) = if handle {
             (surface.handle_target(active), surface.handle_color)
@@ -196,15 +205,9 @@ impl Animations {
 
         match self.clock(self.settings.focus, change.now) {
             Some(clock) if surface.border && window(surface) => {
-                // Transfer more than half the contrast on the first draw so the
-                // new mark wins immediately. Keep the shown color untouched until
-                // then so a reversal before paint cancels without a flash.
-                let from = if surface.marked {
-                    super::advance::mix_color(shown, to, 0.55)
-                } else {
-                    // Hiding the indicator (e.g. timeout) uses the full fade.
-                    shown
-                };
+                // Keep the displayed color untouched until the first draw so a
+                // reversal before paint can still cancel without a flash.
+                let from = super::advance::mix_color(shown, to, seed);
 
                 self.fades.push(Fade {
                     id: surface.id,

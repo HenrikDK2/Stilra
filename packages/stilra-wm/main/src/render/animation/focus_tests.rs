@@ -1,0 +1,122 @@
+use super::{FIRST_STEP_NS, Settings};
+use crate::{
+    state::State,
+    testing::{Client, PassHarness},
+};
+use wm_core::config::{FocusIndicator, IndicatorStyle, Outline};
+
+fn with_pair(style: IndicatorStyle, run: impl FnOnce(&mut State, u32, u32)) {
+    let (mut harness, socket) = PassHarness::new(false);
+    let mut client = Client::connect(socket).unwrap();
+    client.dispatch().unwrap();
+    harness.dispatch_and_flush();
+    client.dispatch().unwrap();
+    client.create_window("left", 0x123456);
+    client.create_window("right", 0x654321);
+    client.dispatch().unwrap();
+    harness.dispatch_and_flush();
+    harness.map_toplevels(2);
+    let [a, b] = [harness.surface_id(0), harness.surface_id(1)];
+    let (_display, mut state) = harness.into_parts();
+    state.model.focus(a);
+    state.configure_indicator(FocusIndicator {
+        style,
+        ..Default::default()
+    });
+    state.arrange();
+    for surface in &mut state.surfaces {
+        surface.set_outline(Outline {
+            active: [255, 0, 0, 255],
+            inactive: [0, 0, 0, 255],
+        });
+    }
+    state.render.anim.settings = Settings::default();
+    state.dirty.clear();
+    assert!(!state.indicator_visible());
+    run(&mut state, a, b);
+}
+
+fn level(state: &State, id: u32) -> u8 {
+    let window = state.surfaces.iter().find(|s| s.id == id).unwrap();
+    if window.handle_style {
+        window.handle_color[3]
+    } else {
+        window.border_color[0]
+    }
+}
+
+#[stilra_unit::test]
+fn fresh_focus_fades_in_without_pointer_motion_and_transfers_on_reversal() {
+    for style in [IndicatorStyle::Handle, IndicatorStyle::Outline] {
+        with_pair(style, |state, a, b| {
+            state.pointer_focus(b);
+            assert!(state.arrange_focus_only(Some(a), b));
+            let start = state.render.anim.fades[0].clock.start;
+            state.animate(start + FIRST_STEP_NS);
+            let first = level(state, b);
+            assert!((1..80).contains(&first), "fresh mark {first}");
+            state.arrange();
+            assert_eq!(state.render.anim.fades[0].clock.start, start);
+            state.dirty.clear();
+            state.animate(start + 60_000_000);
+            let mid = level(state, b);
+            assert!(first < mid && mid < 255);
+            assert!(!state.dirty.is_empty());
+
+            state.focus_by_keyboard();
+            state.model.focus(a);
+            state.arrange();
+            let reverse = state.render.anim.fades[0].clock.start;
+            state.animate(reverse + FIRST_STEP_NS);
+            assert!(level(state, a) > level(state, b));
+            state.animate(reverse + 150_000_000);
+            assert_eq!((level(state, a), level(state, b)), (255, 0));
+            assert!(!state.render.anim.active());
+        });
+    }
+}
+
+#[stilra_unit::test]
+fn panel_activation_marks_real_changes_without_leaking_the_pointer_cause() {
+    with_pair(IndicatorStyle::Handle, |state, a, b| {
+        state.panel_activate(a);
+        assert!(!state.indicator_visible());
+        state.activate_toplevel(b);
+        assert!(!state.indicator_visible());
+        state.panel_activate(a);
+        assert!(state.indicator_visible());
+        assert_eq!(state.model.current(), Some(a));
+    });
+}
+
+#[stilra_unit::test]
+fn first_decorated_frame_under_held_mod_uses_the_focus_transition() {
+    with_pair(IndicatorStyle::Handle, |state, _, b| {
+        state.indicator_modifiers(state.seat.binding_mod);
+        assert!(state.indicator_visible());
+        // Before its first arrangement a newly mapped window has no tile or border.
+        let incoming = state.surfaces.iter_mut().find(|s| s.id == b).unwrap();
+        incoming.border = false;
+        incoming.rect = None;
+        incoming.marked = false;
+        state.model.focus(b);
+        state.arrange();
+        let start = state
+            .render
+            .anim
+            .fades
+            .iter()
+            .find(|fade| fade.id == b)
+            .unwrap()
+            .clock
+            .start;
+        state.animate(start + FIRST_STEP_NS);
+        assert!((1..80).contains(&level(state, b)));
+        state.animate(start + 150_000_000);
+        assert_eq!(level(state, b), 255);
+        state.indicator_modifiers(0);
+        state.animate(start + 1_000_000_000);
+        assert_eq!(level(state, b), 0);
+        assert!(!state.render.anim.active());
+    });
+}

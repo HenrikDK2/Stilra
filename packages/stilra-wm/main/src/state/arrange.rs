@@ -149,8 +149,11 @@ impl State {
             }
             s.handle_style = marks.1;
             damage_arrangement(&mut self.dirty, s, s.rect, s.border, active, false);
-            s.marked = marks.0;
-            if self.render.anim.focus(s, active, &change, &mut self.dirty) {
+            if self
+                .render
+                .anim
+                .focus(s, (active, marks.0), &change, &mut self.dirty)
+            {
                 self.trace.push(Event::Animation("focus", s.id, true));
             }
             s.active = active;
@@ -260,16 +263,22 @@ impl State {
                 self.trace.push(Event::Animation(kind, s.id, true));
             }
 
-            s.marked = marks.0;
-
-            if !locked && self.render.anim.focus(s, active, &change, &mut self.dirty) {
+            // Relayout needs the old border. The fade targets the new one,
+            // including the first decorated frame of a newly mapped window.
+            s.border = border;
+            if locked {
+                s.marked = marks.0;
+            } else if self
+                .render
+                .anim
+                .focus(s, (active, marks.0), &change, &mut self.dirty)
+            {
                 self.trace.push(Event::Animation("focus", s.id, true));
             }
 
             crate::profile::storage::visibility(s, rect.is_some());
             s.rect = rect;
             s.active = active;
-            s.border = border;
 
             if let Some(wanted) = wanted
                 && s.top.is_some()
