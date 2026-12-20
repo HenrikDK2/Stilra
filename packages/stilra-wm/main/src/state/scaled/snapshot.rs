@@ -1,7 +1,8 @@
 //! A materialized downscale is a snapshot of the entire, untransformed
 //! buffer at a different resolution. Protocol geometry stays in client units.
+use crate::handlers::viewporter::Swapped;
 use crate::scale::surface::{Geometry, Invalid, Placement, WHOLE_BUFFER};
-use crate::state::Surface;
+use crate::state::{State, Surface};
 
 impl Surface {
     /// A geometry-only commit keeps the previous source. The first client
@@ -61,6 +62,53 @@ impl Surface {
             buffer_scale: 1,
         }
         .place(size, self.scale)
+    }
+}
+
+impl State {
+    /// A physical snapshot whose original, complete placement is unchanged
+    /// can directly seed a render target for later native damage.
+    pub(crate) fn snapshot_target(&self, surface: &Surface) -> Option<Placement> {
+        let buffer = surface.scaling.downscale.snapshot_buffer?;
+        if surface.lazy
+            || surface.scaling.placement.is_some()
+            || surface.scaling.other.is_some()
+            || !surface.dma.idle()
+            || surface.dma.active_copy.is_some()
+            || !(surface.rect.is_some()
+                || surface.visual.is_some()
+                || self.render.anim.overview.visible())
+            || self.overlay_shows(surface.id)
+            || self.texture_gate_with_upload(surface, true) != 0
+        {
+            return None;
+        }
+        let placement = surface.scaling.current.place(buffer, surface.scale).ok()?;
+        let (width, height) = placement.physical;
+        (placement.transform.is_normal()
+            && !placement.fractional()
+            && placement.crop == (0, 0, buffer.0, buffer.1)
+            && (surface.image_w, surface.image_h) == placement.physical
+            && width < buffer.0
+            && height < buffer.1
+            && surface.pixels.len() == width as usize * height as usize * 4)
+            .then_some(placement)
+    }
+}
+
+impl Surface {
+    /// Publish only once the upload to the physical target was submitted.
+    pub(crate) fn adopt_snapshot_target(&mut self, placement: Placement) {
+        self.scaling.downscale.snapshot_buffer = None;
+        self.scaling.downscale.active = true;
+        self.scaling.placement = Some(placement);
+        self.scaling.other = Some(Box::new(Swapped {
+            width: placement.crop.2,
+            height: placement.crop.3,
+            pixels: Default::default(),
+        }));
+        self.scaling.gpu_pixels = Some(Default::default());
+        self.enter_lazy();
     }
 }
 

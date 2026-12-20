@@ -78,6 +78,7 @@ impl Retention {
         let id = surface.id;
         let generation = (surface.map_generation, surface.commit_generation);
         let lease = image.pixels.lend();
+        let opaque = !surface.alpha;
         queue.worker.as_ref().unwrap().spawn(move || {
             let (width, height) = placement.physical;
             let source = Source {
@@ -89,16 +90,23 @@ impl Retention {
             let mut pixels = PixelStorage::new(width as usize * height as usize * 4);
             // Mutable access revokes the lease. Yield the source promptly on
             // replacement, reveal, unmap or renderer shutdown.
-            for y in (0..height).step_by(4) {
+            // Eight rows also enable the tiled bilinear kernel.
+            for y in (0..height).step_by(8) {
                 if lease.revoked() || cancel.load(Ordering::Relaxed) {
                     return None;
                 }
-                resample(
-                    &source,
-                    &placement,
-                    &mut pixels,
-                    (0, y, width, 4.min(height - y)),
-                );
+                let rows = 8.min(height - y);
+                resample(&source, &placement, &mut pixels, (0, y, width, rows));
+                // Render targets sample alpha directly. An XRGB client may
+                // put anything in the otherwise unused high byte.
+                if opaque {
+                    let stride = width as usize * 4;
+                    for pixel in pixels[y as usize * stride..(y + rows) as usize * stride]
+                        .chunks_exact_mut(4)
+                    {
+                        pixel[3] = 255;
+                    }
+                }
             }
             Some(Snapshot {
                 id,

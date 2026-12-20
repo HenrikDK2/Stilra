@@ -17,6 +17,8 @@ fn parked(surface: &mut Surface) {
         height,
         pixels,
     }));
+    surface.scaling.current.buffer_scale = 2;
+    surface.scaling.pending = surface.scaling.current;
     surface.scaling.placement = Some(Placement {
         subpixels: [0; 4],
         crop: (0, 0, width, height),
@@ -84,12 +86,21 @@ fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
     draw(&mut gpu, &mut state);
     assert!(state.surfaces[1].lazy);
     assert!(gpu.takes_commits(&state.surfaces[1]));
+    assert!(state.surfaces[1].downscaled());
+    assert!(gpu.core.canvas.downscale_target_matches(id, (1024, 768)));
     state.surfaces[1].rect = None;
     gpu.commit_rows(id, Rect::new(0, 0, 16, 16))
         .unwrap()
         .fill(42);
+    // Capture may read the texture before the native damage is submitted.
+    let pending = gpu
+        .read_pixels(id, (TARGET.0 * TARGET.1 * 4) as usize)
+        .unwrap();
+    assert_eq!(pending[0], 42);
+    assert_eq!(pending[8 * 4], 87);
     draw(&mut gpu, &mut state);
     assert_eq!(gpu.commit_extent(id).0, 0);
+    assert!(gpu.core.canvas.downscale_target_matches(id, (1024, 768)));
     gpu.core.canvas.reap_completed().unwrap();
     state.surfaces[1].rect = Some(state.bounds());
     draw(&mut gpu, &mut state);
@@ -107,7 +118,9 @@ fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
         .read_pixels(id, (TARGET.0 * TARGET.1 * 4) as usize)
         .unwrap();
     assert_eq!(pixels[0], 42);
+    assert_eq!(pixels[8 * 4], 87);
     assert_eq!(pixels[pixels.len() - 4], 87);
+    assert_eq!(pixels[pixels.len() - 1], 255);
 }
 
 #[stilra_unit::test]
