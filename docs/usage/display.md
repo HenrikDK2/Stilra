@@ -22,7 +22,7 @@ output {
 HDR needs display, GPU and driver support, else SDR.
 Physical HDR and scanout need [hardware testing](../development/testing.md).
 [HDR commands](cli.md#desktop-commands) inspect or change modes.
-Failed HDR preparation reports errors and preserves the session.
+Auto HDR ignores covered content and respects switch cooldowns.
 
 ## Color management
 

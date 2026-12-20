@@ -63,7 +63,7 @@ impl Auto {
 
         let gone = *self.gone.get_or_insert(now);
 
-        if now.duration_since(gone) < HOLD {
+        if self.blocked_until.is_some() || now.duration_since(gone) < HOLD {
             return None;
         }
 
@@ -76,7 +76,7 @@ impl Auto {
     /// The switch `step` asked for did not happen: undo it and retry later.
     pub fn refused(&mut self, now: Instant, wanted: bool) {
         self.engaged = !wanted;
-        self.gone = None;
+        self.gone = (!wanted).then_some(now);
         self.blocked_until = Some(now + RETRY);
     }
 
@@ -87,7 +87,7 @@ impl Auto {
             .map(|gone| gone + HOLD)
             .into_iter()
             .chain(self.blocked_until)
-            .min()
+            .max()
     }
 
     /// Why the output signals what it does, for diagnostics.
@@ -181,6 +181,10 @@ mod tests {
         assert_eq!(auto.step(at(6), false), Some(false));
         auto.refused(at(6), false);
         assert!(auto.engaged());
+        assert_eq!(auto.step(at(7), false), None);
+        assert_eq!(auto.deadline(), Some(at(36)));
+        assert_eq!(auto.step(at(12), false), None);
+        assert_eq!(auto.step(at(36), false), Some(false));
     }
 
     #[test]
