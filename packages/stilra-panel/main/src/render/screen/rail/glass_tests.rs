@@ -37,3 +37,100 @@ fn glass_keeps_true_full_invalidation_and_clips_at_the_surface_edges() {
     assert!(!screen.dirty[0]);
     assert_eq!(screen.sync_glass(SURFACE), Some(SURFACE));
 }
+
+#[test]
+fn glass_and_other_changes_publish_every_pixel_at_fractional_scales() {
+    use stilra_ui::{Damage, damage::pixel_rows};
+    use stilra_wlclient::SurfaceDamage;
+
+    let mut screen = configured();
+    screen.dirty[1] = true;
+    screen.reflow = super::super::reflow::repaint(SURFACE.width, SURFACE.height, Scale::ONE);
+    screen.reflow.clear();
+    let hover = Rect::new(0, 80, 72, 42);
+    let exposed = Rect::new(0, 960, 72, 85);
+    let glow = Rect::new(6, 276, 60, 60);
+    let moved = Rect::new(0, 892, 72, 70);
+    screen.reflow.expose(exposed);
+    let glass = screen.sync_glass(CLOSING);
+    let clips = std::iter::once(hover)
+        .chain(screen.reflow.clips())
+        .chain([glow]);
+    let mut changed = Damage::default();
+    changed.add(moved);
+    let mut paints = Vec::new();
+    damage::repaint(&mut changed, Some(SURFACE), glass, clips, |rect| {
+        paints.push(rect)
+    });
+    assert_eq!(paints, [SURFACE]);
+    for scale in [
+        Scale::ONE,
+        Scale::from_units(138),
+        Scale::from_units(150),
+        Scale::from_units(180),
+        Scale::from_integer(2),
+    ] {
+        let surface = SURFACE.scaled(scale);
+        let stride = surface.width as usize;
+        let mut expected = vec![0u32; stride * surface.height as usize];
+        for rect in [
+            OPEN.inset(-crate::drawer::POPOVER_SHADOW),
+            hover,
+            exposed,
+            glow,
+            moved,
+        ] {
+            for row in pixel_rows(rect, scale, stride) {
+                expected[row].fill(1);
+            }
+        }
+        let mut actual = vec![0; expected.len()];
+        let mut pixels = 0;
+        for &rect in changed.rects() {
+            let SurfaceDamage::Buffer {
+                x,
+                y,
+                width,
+                height,
+            } = stilra_app::buffer_damage(rect, scale)
+            else {
+                panic!("expected physical damage");
+            };
+            for row in pixel_rows(Rect::new(x, y, width, height), Scale::ONE, stride) {
+                pixels += row.len();
+                actual[row.clone()].copy_from_slice(&expected[row]);
+            }
+        }
+        assert!(expected == actual);
+        assert!(pixels < expected.len() / 3);
+        eprintln!(
+            "{}x{} mixed damage {} of {} B",
+            surface.width,
+            surface.height,
+            pixels * 4,
+            expected.len() * 4
+        );
+    }
+}
+
+#[test]
+fn glass_damage_does_not_change_ordinary_paint_clips() {
+    let mut changed = stilra_ui::Damage::default();
+    let mut paints = Vec::new();
+    damage::repaint(&mut changed, None, None, [OPEN].into_iter(), |rect| {
+        paints.push(rect)
+    });
+    assert_eq!(paints, [OPEN]);
+    assert_eq!(changed.rects(), [OPEN]);
+
+    paints.clear();
+    damage::repaint(
+        &mut changed,
+        Some(SURFACE),
+        None,
+        [OPEN].into_iter(),
+        |rect| paints.push(rect),
+    );
+    assert_eq!(paints, [SURFACE]);
+    assert_eq!(changed.rects(), [SURFACE]);
+}

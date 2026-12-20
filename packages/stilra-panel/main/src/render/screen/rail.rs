@@ -119,14 +119,11 @@ impl Screen {
             return None;
         }
 
-        // Repaint the complete scene for the frost protocol, but an isolated
-        // drawer reveal can publish just the old and new shadow bounds.
+        // A pre-existing full invalidation (resize, theme, etc.) wins.
+        // Otherwise preserve child damage alongside both shadow extents.
         let previous = std::mem::replace(&mut self.glass, glass);
-        let isolated = !self.dirty.iter().any(|d| *d)
-            && self.reflow.clips().next().is_none()
-            && self.reflow.moved().is_empty();
-        *self.dirty.first_mut()? = true;
-        isolated.then(|| {
+        let full = std::mem::replace(self.dirty.first_mut()?, true);
+        (!full).then(|| {
             previous
                 .union(glass)
                 .inset(-crate::drawer::POPOVER_SHADOW)
