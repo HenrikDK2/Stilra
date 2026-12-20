@@ -150,3 +150,23 @@ fn protocol_fields_require_the_exact_disconnect_shape() {
         );
     }
 }
+
+#[test]
+fn subsurface_role_error_requires_the_protocol_category() {
+    let row = "wall=1 mono_ns=1 pid=1 level=Warn component=wm category=protocol \
+               client=InnerClientId { id: 4, serial: 116 } interface=\"wl_subcompositor\" \
+               object=46 code=0 msg=surface already has a role";
+    assert_eq!(
+        export(row),
+        format!(
+            "{}\n",
+            row.replace("InnerClientId { id: 4, serial: 116 }", "*REDACTED*")
+        )
+    );
+    for unknown in [
+        format!("{row} private"),
+        row.replace("category=protocol", "category=shm"),
+    ] {
+        assert!(export(&unknown).ends_with("msg=*REDACTED*\n"));
+    }
+}

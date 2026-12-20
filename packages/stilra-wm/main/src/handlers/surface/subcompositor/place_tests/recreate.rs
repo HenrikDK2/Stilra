@@ -1,0 +1,88 @@
+//! Replacing an unmapped tab's subsurface does not require a round trip.
+use super::*;
+
+#[stilra_unit::test]
+fn recreate_in_one_dispatch_after_switching_workspaces() {
+    let mut rig = PlaceRig::new();
+    let first = rig.surface();
+    let second = rig.surface();
+    let child = rig.surface();
+    let sibling = rig.surface();
+    let old = rig.subsurface(&child, &first);
+    let unchanged = rig.subsurface(&sibling, &first);
+    old.set_position(17, 15);
+    child.damage(0, 0, 4, 5);
+    child.commit();
+    rig.sync().unwrap();
+
+    let id = rig.state.surfaces[rig.index(&first)].id;
+    rig.state.model.insert_with_geometry(id, None, None);
+    rig.state.switch_workspace(1);
+    assert_eq!(rig.state.model.active_workspace(), 1);
+    let index = rig.index(&child);
+    let surface = &mut rig.state.surfaces[index];
+    surface.mapped = true;
+    surface.image_w = 4;
+    surface.image_h = 5;
+    surface.alpha_modifier.cached = Some(42);
+    assert!(surface.rect.is_none());
+    assert!(surface.sub.as_ref().unwrap().cached);
+
+    // All three requests arrive before the display's post-dispatch cleanup.
+    old.destroy();
+    let new = rig.subsurface(&child, &second);
+    second.commit();
+    rig.sync().unwrap();
+    rig.state.cleanup();
+    rig.state.ready_dma();
+    let surface = &rig.state.surfaces[rig.index(&child)];
+    let sub = surface.sub.as_ref().unwrap();
+    assert_eq!(sub.role.id().protocol_id(), new.id().protocol_id());
+    assert_eq!(sub.parent.id().protocol_id(), second.id().protocol_id());
+    assert_eq!(sub.offset(), (0, 0));
+    assert!(sub.sync && !sub.cached);
+    assert!(!surface.mapped && surface.rect.is_none());
+    assert_eq!(surface.image_w, 0);
+    assert_eq!(surface.alpha_modifier.cached, None);
+    let other = rig.state.surfaces[rig.index(&sibling)]
+        .sub
+        .as_ref()
+        .unwrap();
+    assert_eq!(other.role.id().protocol_id(), unchanged.id().protocol_id());
+}
+
+#[stilra_unit::test]
+fn destroy_detaches_before_the_next_request_and_reversing_parent_is_legal() {
+    let mut rig = PlaceRig::new();
+    let parent = rig.surface();
+    let child = rig.surface();
+    let old = rig.subsurface(&child, &parent);
+    rig.sync().unwrap();
+    let index = rig.index(&child);
+    let surface = &mut rig.state.surfaces[index];
+    surface.mapped = true;
+    surface.rect = Some(wm_core::layout::Rect::new(1, 2, 4, 5));
+    rig.state.dirty.clear();
+    old.destroy();
+    let _reverse = rig.subsurface(&parent, &child);
+    rig.sync().unwrap();
+    let surface = &rig.state.surfaces[rig.index(&child)];
+    assert!(surface.sub.is_none() && !surface.mapped && surface.rect.is_none());
+    assert!(!rig.state.dirty.is_empty());
+}
+
+#[stilra_unit::test]
+fn duplicate_live_subsurface_still_raises_bad_surface() {
+    let mut rig = PlaceRig::new();
+    let parent = rig.surface();
+    let child = rig.surface();
+    let _old = rig.subsurface(&child, &parent);
+    let _duplicate = rig.subsurface(&child, &parent);
+    let err = rig.sync().expect_err("live duplicate must be rejected");
+    assert!(matches!(
+        err,
+        wayland_client::backend::WaylandError::Protocol(p)
+            if p.code == wl_subcompositor::Error::BadSurface as u32
+                && p.object_interface == "wl_subcompositor"
+    ));
+}
