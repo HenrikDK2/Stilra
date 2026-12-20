@@ -16,6 +16,7 @@ pub(crate) fn owned(token: u64) -> bool {
             | gpu::COMPLETE..=gpu::STAGING_IDLE
             | render::animation::indicator::TOKEN
             | gpu::SHM_HOLD
+            | gpu::HIDDEN_SNAPSHOT
             | 10
             | handlers::system_bell::TOKEN
             | render::night_light::TOKEN
@@ -43,6 +44,7 @@ pub(crate) fn serve(
         token @ gpu::COMPLETE..=gpu::STAGING_IDLE => state.gpu_wake(token, poll, refresh)?,
         render::animation::indicator::TOKEN => state.expire_indicator(),
         gpu::SHM_HOLD => state.expire_shm_holds(),
+        gpu::HIDDEN_SNAPSHOT => state.collect_hidden_snapshot(),
         token @ (10 | handlers::system_bell::TOKEN) => state.expire_overlay(token)?,
         render::night_light::TOKEN => state.night_fired()?,
         session::idle::SUPPLY_TOKEN => state.idle_supply_changed(),

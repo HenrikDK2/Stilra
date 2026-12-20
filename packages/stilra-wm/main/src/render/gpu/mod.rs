@@ -35,6 +35,7 @@ mod sim;
 mod underlay;
 use crate::{state::State, trace::Event};
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
+pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
 use wm_gpu::{coalesce, profile_jobs, profile_probe, shm_import};
 

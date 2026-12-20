@@ -64,9 +64,13 @@ fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
 
     draw(&mut gpu, &mut state);
     assert!(state.surfaces[1].native_pixels_held());
-    assert!(state.dma_poll.wait_timeout(5000).unwrap().is_some());
+    assert_eq!(
+        state.dma_poll.wait_timeout(5000).unwrap(),
+        Some(crate::gpu::HIDDEN_SNAPSHOT)
+    );
     state.render.gpu = Some(gpu);
-    state.ready_dma();
+    state.collect_hidden_snapshot();
+    assert_eq!(state.dma_poll.wait_timeout(0).unwrap(), None);
     let mut gpu = state.render.gpu.take().unwrap();
     let surface = &state.surfaces[1];
     assert!(!surface.native_pixels_held());
@@ -171,7 +175,7 @@ fn hidden_downscale_waits_for_quiet_frames_after_input() {
 
 #[stilra_unit::test]
 fn hidden_downscale_discards_stale_results_and_revokes_on_write() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (display, mut state, _client) = crate::backend::kms::cursor_state();
     parked(&mut state.surfaces[1]);
     let mut retention = Retention {
         parked: Some(state.surfaces[1].id),
@@ -179,14 +183,37 @@ fn hidden_downscale_discards_stale_results_and_revokes_on_write() {
     };
     retention.start_snapshot(&state, 1).unwrap();
     state.surfaces[1].commit_generation += 1;
-    assert!(state.dma_poll.wait_timeout(5000).unwrap().is_some());
+    assert_eq!(
+        state.dma_poll.wait_timeout(5000).unwrap(),
+        Some(crate::gpu::HIDDEN_SNAPSHOT)
+    );
     assert!(retention.finished_snapshot(&state).is_none());
     assert!(state.surfaces[1].native_pixels_held());
 
     retention.start_snapshot(&state, 1).unwrap();
+    let client = state.surfaces[1].obj.client().unwrap();
+    let replacement = client
+        .create_resource::<WlBuffer, _, State>(
+            &display.handle(),
+            1,
+            Buffer::test_shm(&client, 8, 4),
+        )
+        .unwrap();
+    state.surfaces[1].dma.current = Some(replacement);
+    assert_eq!(
+        state.dma_poll.wait_timeout(5000).unwrap(),
+        Some(crate::gpu::HIDDEN_SNAPSHOT)
+    );
+    assert!(retention.finished_snapshot(&state).is_none());
+    state.surfaces[1].dma.current = None;
+
+    retention.start_snapshot(&state, 1).unwrap();
     state.surfaces[1].scaling.other.as_mut().unwrap().pixels[0] = 45;
     state.surfaces[1].rect = Some(state.bounds());
-    assert!(state.dma_poll.wait_timeout(5000).unwrap().is_some());
+    assert_eq!(
+        state.dma_poll.wait_timeout(5000).unwrap(),
+        Some(crate::gpu::HIDDEN_SNAPSHOT)
+    );
     assert!(retention.finished_snapshot(&state).is_none());
     assert_eq!(
         state.surfaces[1].native_scaled_image().unwrap().pixels[0],

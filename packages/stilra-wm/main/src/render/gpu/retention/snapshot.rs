@@ -1,5 +1,6 @@
 //! Compact one hidden image without submitting GPU work or blocking the SHM queue.
-use super::{Retention, State, surface_shown};
+use super::{Retention, State, keep_texture};
+use crate::profile::storage;
 use crate::scale::{
     resample::{Source, resample},
     surface::Placement,
@@ -69,7 +70,7 @@ impl Retention {
             let worker = Background::new("hidden-scale")?;
             state
                 .dma_poll
-                .watch(worker.as_fd(), crate::handlers::linux_dmabuf::fence::TOKEN)?;
+                .watch(worker.as_fd(), crate::gpu::HIDDEN_SNAPSHOT)?;
             queue.worker = Some(worker);
         }
         let cancel = Arc::new(AtomicBool::new(false));
@@ -124,8 +125,7 @@ impl Retention {
             || self.parked != Some(done.id)
             || (surface.map_generation, surface.commit_generation) != done.generation
             || surface.scaling.placement != Some(done.placement)
-            || surface.lazy
-            || surface_shown(state, surface)
+            || keep_texture(state, surface)
             || !state.can_park_downscaled(surface, stilra_sys::time::monotonic_ns())
         {
             return None;
@@ -137,19 +137,17 @@ impl Retention {
 impl State {
     /// Completion changes only hidden storage, never damage or frame scheduling.
     pub(crate) fn collect_hidden_snapshot(&mut self) {
-        if !self
-            .render
-            .gpu
-            .as_ref()
-            .is_some_and(|gpu| gpu.retention.snapshots.busy())
-        {
+        let Some(mut gpu) = self.render.gpu.take() else {
             return;
-        }
-        let mut gpu = self.render.gpu.take().unwrap();
-        if let Some((index, pixels)) = gpu.retention.finished_snapshot(self) {
+        };
+        if let Some((index, pixels)) = gpu.retention.finished_snapshot(self)
+            && !gpu.shm_holds.holds(self.surfaces[index].id)
+            && !gpu.core.canvas.commit_pending(self.surfaces[index].id)
+        {
             let surface = &mut self.surfaces[index];
             gpu.core.damage.remove(&surface.id);
             surface.install_downscale_snapshot(pixels);
+            storage::backing(surface, storage::Change::Scale);
             stilra_sys::opt_active!("wm-downscale-scaled");
         }
         self.render.gpu = Some(gpu);

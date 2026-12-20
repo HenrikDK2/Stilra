@@ -6,7 +6,6 @@ use super::*;
 impl State {
     pub(crate) fn ready_dma(&mut self) {
         self.dma_release.reap_copies();
-        self.collect_hidden_snapshot();
         self.shm_copies.collect(self.render.gpu.as_mut());
 
         for surface in &mut self.surfaces {
