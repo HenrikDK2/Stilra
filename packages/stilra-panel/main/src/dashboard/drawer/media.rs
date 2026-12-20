@@ -277,4 +277,5 @@ fn next_tick(at: i64, length: i64, rate: f64) -> Option<u64> {
 }
 
 #[cfg(test)]
+#[path = "media/tests.rs"]
 mod tests;
