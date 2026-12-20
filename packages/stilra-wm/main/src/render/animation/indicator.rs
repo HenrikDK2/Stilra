@@ -166,6 +166,10 @@ impl State {
         }
 
         let visible = indicator.machine.visible();
+        // Closing the marked window can leave no hide to sample down to zero.
+        if visible && !indicator.applied && self.render.anim.fades.is_empty() {
+            indicator.strength = 0.0;
+        }
 
         std::mem::replace(&mut indicator.applied, visible) != visible
     }
