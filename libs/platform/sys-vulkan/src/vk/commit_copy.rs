@@ -217,10 +217,6 @@ impl Uploads<'_> {
             let whole = [regions::copy(area, area)];
             let regions = match region {
                 regions::Regions::Whole => &whole,
-                regions::Regions::Visible([]) => {
-                    canvas.commits.recycle_for(id, pending.staging);
-                    continue;
-                }
                 regions::Regions::Visible(parts) => {
                     copies.clear();
                     copies.extend(parts.iter().map(|&part| regions::copy(area, part)));
@@ -230,7 +226,11 @@ impl Uploads<'_> {
             };
             let regions = if texture.windowed() {
                 placed.clear();
-                placed.extend(regions.iter().filter_map(|&copy| texture.place(copy)));
+                if matches!(region, regions::Regions::Visible(_)) {
+                    texture.place_commit_parts(whole[0], regions, &mut placed);
+                } else {
+                    placed.extend(texture.place(whole[0]));
+                }
                 placed.as_slice()
             } else {
                 regions
