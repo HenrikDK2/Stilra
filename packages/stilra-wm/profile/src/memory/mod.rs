@@ -245,9 +245,9 @@ pub fn summarize(
             .collect::<Vec<_>>(),
         "diagnostics" => ranked.iter().filter(|row| diagnostic(row)).cloned().collect::<Vec<_>>(),
     };
-    let sampled = pss::summarize(samples, idle_periods);
-    if !sampled.is_null() {
-        memory.set("sampled_pss", sampled);
+    let endpoints = pss::summarize(samples, idle_periods);
+    if !endpoints.is_null() {
+        memory.set("sampled_pss", endpoints);
     }
     memory
 }
