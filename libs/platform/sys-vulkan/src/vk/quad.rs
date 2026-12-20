@@ -43,6 +43,17 @@ struct ResolvedQuad {
 }
 
 impl Paint<'_> {
+    /// Whether a plain, full-opacity blit of this binding replaces every
+    /// destination pixel. Match the opaque pipeline selection in `resolve_quad`.
+    pub fn opaque_blit(&self, id: u32) -> bool {
+        self.canvas.dmabufs.binding(id).is_none()
+            && self
+                .canvas
+                .textures
+                .get(&id)
+                .is_some_and(|texture| !texture.dimensions.2)
+    }
+
     /// Draws texture `id` into `viewport`, clipped to `scissor`, at `opacity`.
     pub fn blit(&mut self, id: u32, viewport: Area, scissor: Area, opacity: f32) -> Result<()> {
         self.textured(Texture::Surface(id), viewport, scissor, None, opacity)

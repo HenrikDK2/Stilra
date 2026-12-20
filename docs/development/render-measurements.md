@@ -1,27 +1,29 @@
 # Measuring rendering and thumbnails
 
-Run the [stress loop](stress-loop.md) for runtime comparisons. These fixtures count work, without predicting elapsed time or GPU traffic.
+Use the [stress loop](stress-loop.md) for timings. Fixtures count work, without predicting GPU traffic.
 
 ## Rendering
 
-CPU YUV imports decode the union of damaged rows. When damage overflows 64 rectangles and the cheapest insertion wastes more than the added area, `damage-neighbors` checks the 63 adjacent pairs for a cheaper merge. In a 4K fixture of 64 spaced 16 × 16 squares and a distant corner, the stored rectangles cover 16,896 pixels instead of 3,955,968 before paint coalescing.
+CPU YUV imports decode the union of damaged rows. Beyond 64 rectangles, if the cheapest insertion wastes more than the added area, `damage-neighbors` checks 63 adjacent pairs. For 64 spaced 16×16 squares and a distant corner at 4K, stored area drops from 3,955,968 to 16,896 pixels before paint coalescing.
 
-SHM uploads retain up to eight empty pending lists and one completed in-flight vector with capacities of at most 64 records each. Staging buffers still follow their separate byte and time budgets.
+SHM uploads retain eight empty pending lists and one completed vector at most, each capped at 64 records. Staging keeps separate byte and time limits.
 
-In SDR, HDR encode and downscale batches, `vk-clip-viewport` sets the fixed viewport once and validates each scissor. For 32 clips this records 65 viewport, scissor and draw calls in total.
+`vk-clip-viewport` sets one viewport per SDR, HDR encode or downscale batch and validates each scissor. Recording 32 clips takes 65 viewport, scissor and draw calls.
 
-For an initialized offscreen PQ image without display overlays, `hdr-damage-area` rounds partial encode bounds outward to Vulkan render-area granularity. Direct encoding and swapchain targets keep full bounds. A 128 × 128 aligned patch declares 16,384 pixels. This measures the pass extent only.
+`vk-backdrop-fill` skips one desktop draw when an opaque wallpaper blit covers the entire blur source. The [Vulkan test](../../packages/stilra-wm/main/src/render/gpu/propagation/tests/pixels/wallpaper.rs) checks clipped pixels, gaps, alpha, opacity and HDR fallback.
 
-Test damage with `cargo test -p wm-core damage`. Compare output pixels on hardware, including gaps, capture, edge clips and ICC profiles.
+`hdr-damage-area` rounds partial encode bounds outward to Vulkan granularity for initialized offscreen PQ images without overlays. Direct encoding and swapchains retain full bounds. An aligned 128×128 patch declares 16,384 pixels.
+
+Run `cargo test -p wm-core damage`. Verify gaps, capture, clipping and ICC profiles on hardware.
 
 ## Files previews
 
-For non-interlaced PNG downscales, `image-png-rows` keeps one packed row and four 64-bit sums per output column. Adam7, enlargements and unprofitable scratch sizes use the full decoder. Run `cargo test -p stilra-image --test png_thumbnail_alloc -- --nocapture` for one and four workers.
+`image-png-rows` keeps one packed row and four 64-bit sums per output column. Adam7, enlargements and excessive scratch sizes use full decoding. Test one and four workers with `cargo test -p stilra-image --test png_thumbnail_alloc -- --nocapture`.
 
-The thumbnail LRU uses `tile-bulk-trim` on resizes that lower the count cap to at least eight below occupancy. Sorting one recency list preserves exact victims, reducing occupied entries scanned from 123,072 to 512 when shrinking 512 entries to 128. This adds temporary key storage and sorting work.
+When capacity shrinks at least eight below occupancy, `tile-bulk-trim` sorts temporary recency keys. Shrinking 512 entries to 128 scans 512 entries instead of 123,072 and evicts identical LRU victims.
 
-With `files-thumb-read`, image and video workers read tile payloads outside the shared loader lock. The owner and record version must still match before recency advances. Program extraction, trim and publication remain serialized.
+`files-thumb-read` reads image and video tiles outside the loader lock. Recency requires matching owner and version. Extraction, trim and publication stay serialized.
 
-With `files-thumb-cancel`, a scroll keeps requested tiles running. Obsolete slots stay occupied until their workers reply. Each reply must match its slot and request number. File reads check cancellation every 64 KiB and sequential PNG reductions every 16 rows.
+`files-thumb-cancel` keeps requested tiles running through scrolls. Workers retain obsolete slots until a matching request and slot reply. Cancellation checks run every 64 KiB read and 16 sequential PNG rows.
 
-Run `cargo test -p files-ops --lib thumb` and `cargo test -p stilra-files --bin stilra-files thumbnails`. Check cold, warm and overlapping PNG windows separately.
+Run `cargo test -p files-ops --lib thumb` and `cargo test -p stilra-files --bin stilra-files thumbnails`. Separate cold, warm and overlapping PNG windows.

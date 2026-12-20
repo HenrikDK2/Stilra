@@ -1,3 +1,5 @@
+mod backdrop;
+pub(super) use backdrop::{opaque_wallpaper, paint_below};
 mod draw;
 use super::effects::{self, Backdrops};
 use super::ghost;
@@ -241,62 +243,6 @@ fn paint_rects(
 
     if report {
         paint_area(state, painted, dirty_px);
-    }
-
-    Ok(())
-}
-
-/// A lone static wallpaper covering every sample replaces the desktop fill.
-/// Anything else (including an output seam) needs the normal scene paint.
-pub(super) fn opaque_wallpaper(state: &State, target: u32, source: Rect) -> Option<(u32, Rect)> {
-    let mut walls = effects::scene(state)
-        .ordered()
-        .take_while(|s| s.id != target)
-        .filter(|s| !state.overlay_shows(s.id))
-        .filter_map(|s| Some((s, Placement::of(s)?)))
-        .filter(|(_, place)| visible(place.tile.clip(source)));
-    let (wall, place) = walls.next()?;
-    if !wall.wallpaper_source()
-        || walls.next().is_some()
-        || wall.visual.is_some()
-        || wall.alpha
-        || !wall.full_opacity()
-        || wall.solid_pixel.is_some()
-        || wall.force_opaque
-        || wall.dma.current.is_some()
-        || super::lazy::without_texture(wall)
-        || place.border.is_some()
-        || place
-            .tile
-            .clip(place.content)
-            .clip(place.image)
-            .clip(source)
-            != source
-    {
-        return None;
-    }
-    Some((wall.id, place.image))
-}
-
-/// Paints what lies below `target` inside `source` the way effects/sample.rs
-/// samples it: borders in the inactive color, filtered surfaces over their
-/// own backdrops.
-pub(super) fn paint_below(
-    state: &State,
-    frame: &mut Paint<'_>,
-    target: &Surface,
-    source: Rect,
-    backdrops: &Backdrops,
-) -> Result<()> {
-    let scene = effects::scene(state);
-    frame.fill(area(source), background(scene.background))?;
-
-    let lower = scene
-        .ordered()
-        .take_while(|surface| surface.id != target.id);
-
-    for surface in lower {
-        draw(state, frame, surface, source, Some(backdrops), false)?;
     }
 
     Ok(())
