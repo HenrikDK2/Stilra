@@ -32,8 +32,8 @@ struct Launch {
 }
 
 impl Launch {
-    fn active(&self, now: Instant, settle: Duration, fade: Duration) -> bool {
-        now < match self.phase {
+    fn deadline(&self, settle: Duration, fade: Duration) -> Instant {
+        match self.phase {
             Phase::Pending => self.expires + fade,
             Phase::FinishingBounce => self.first_cycle_end,
             Phase::Settling(since) => since + settle,
@@ -131,10 +131,25 @@ impl Launches {
     }
 
     pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.items.iter().map(|launch| launch.key.as_str())
+    }
+
+    /// Without animation callbacks, the loop still needs one wakeup to
+    /// retire the next temporary tile, even if the pointer never moves.
+    fn static_deadline(&self) -> Option<Instant> {
+        if self.animate {
+            return None;
+        }
         self.items
             .iter()
-            .filter(|_| self.animate)
-            .map(|launch| launch.key.as_str())
+            .map(|launch| launch.deadline(self.settle, Duration::ZERO))
+            .min()
+    }
+
+    pub(crate) fn wakeup_ns(&self) -> Option<u64> {
+        let until = self.static_deadline()?;
+        let delay = until.saturating_duration_since(Instant::now());
+        Some(stilra_wlclient::monotonic_ns().saturating_add(delay.as_nanos() as u64))
     }
 
     pub fn contains(&self, key: &str) -> bool {
@@ -275,8 +290,13 @@ impl Launches {
             }
         }
 
+        let fade = if self.animate {
+            self.fade
+        } else {
+            Duration::ZERO
+        };
         self.items
-            .retain(|launch| launch.active(now, self.settle, self.fade));
+            .retain(|launch| now < launch.deadline(self.settle, fade));
 
         regroup || before != self.items.len()
     }

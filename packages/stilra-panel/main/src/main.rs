@@ -158,6 +158,7 @@ fn run() -> Result<()> {
 
             let monotonic_deadline_ns = preview
                 .into_iter()
+                .chain(state.desktop.launches.wakeup_ns())
                 .chain(submenu)
                 .chain(scroll)
                 .chain(drop)

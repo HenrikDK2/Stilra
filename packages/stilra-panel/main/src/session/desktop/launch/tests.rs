@@ -23,8 +23,7 @@ fn same_batch_map_completes_only_the_first_bounce() {
         assert_eq!(sample.icon_y(), PulseGlow::sample(age).icon_y());
     }
     let end = start + PulseGlow::PERIOD;
-    assert!(launches.items[0].active(end - Duration::from_nanos(1), SETTLE, FADE));
-    assert!(!launches.items[0].active(end, SETTLE, FADE));
+    assert_eq!(launches.items[0].deadline(SETTLE, FADE), end);
 }
 
 #[test]
@@ -34,10 +33,12 @@ fn late_map_and_timeout_preserve_existing_fades() {
     assert_eq!(launches.glow("app", mapped).unwrap().icon_y(), -4);
     Launches::settle(&mut launches.items[0], mapped);
     assert_eq!(launches.glow("app", mapped).unwrap().icon_y(), 0);
-    assert!(!launches.items[0].active(mapped + SETTLE, SETTLE, FADE));
+    assert_eq!(launches.items[0].deadline(SETTLE, FADE), mapped + SETTLE);
     let (launches, start) = launched();
-    assert!(launches.items[0].active(start + WAIT, SETTLE, FADE));
-    assert!(!launches.items[0].active(start + WAIT + FADE, SETTLE, FADE));
+    assert_eq!(
+        launches.items[0].deadline(SETTLE, FADE),
+        start + WAIT + FADE
+    );
 }
 
 #[test]
@@ -55,5 +56,21 @@ fn newest_launch_wins_and_disabled_motion_requests_no_tile_damage() {
     launches.animate = false;
     assert!(!launches.contains("app"));
     assert!(launches.glow("app", start).is_none());
-    assert_eq!(launches.keys().count(), 0);
+    assert!(launches.keys().any(|key| key == "app"));
+}
+
+#[test]
+fn static_pending_tile_expires_with_a_single_wakeup() {
+    let (mut launches, start) = launched();
+    assert!(launches.static_deadline().is_none());
+    launches.animate = false;
+    assert_eq!(launches.keys().next(), Some("app"));
+    assert!(!launches.contains("app"));
+    assert_eq!(launches.static_deadline(), Some(start + WAIT));
+    launches.items[0].expires = Instant::now();
+    launches.items[0].resolved = true;
+    let mut apps = AppGroups::with_applications(stilra_desktop::Applications::scan(&[]));
+    assert!(launches.update(&mut apps, &HashMap::new()));
+    assert!(launches.static_deadline().is_none());
+    assert!(launches.keys().next().is_none());
 }
