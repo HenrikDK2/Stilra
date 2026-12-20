@@ -38,6 +38,7 @@ impl State {
             config
         };
 
+        self.watch_supplies();
         self.idle_evaluate(stilra_sys::time::monotonic_ns());
     }
 

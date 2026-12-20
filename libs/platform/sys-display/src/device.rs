@@ -168,7 +168,7 @@ pub(crate) fn check_node(file: &fs::File, major: u64) -> io::Result<()> {
 }
 
 mod monitor;
-pub use monitor::DrmMonitor;
+pub use monitor::{DrmMonitor, PowerSupplyMonitor};
 pub mod vt;
 
 #[cfg(test)]

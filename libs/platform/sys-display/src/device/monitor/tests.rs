@@ -122,3 +122,17 @@ fn subscribe_enables_so_passcred_and_reads_quiet_socket() {
     let monitor = DrmMonitor::subscribe().unwrap();
     assert!(!monitor.changed().unwrap());
 }
+
+#[test]
+fn power_supply_events_are_distinct_from_display_events() {
+    let mut event = b"libudev\0\xfe\xed\xca\xfe".to_vec();
+    event.resize(40, 0);
+    event[16..20].copy_from_slice(&40u32.to_ne_bytes());
+    event.extend_from_slice(b"ACTION=change\0SUBSYSTEM=power_supply\0");
+    assert!(subsystem(&event, b"power_supply"));
+    assert!(!is_drm_event(&event));
+    event.pop();
+    event.push(b'x');
+    assert!(!subsystem(&event, b"power_supply"));
+    assert!(!subsystem(&event[..17], b"power_supply"));
+}

@@ -61,6 +61,8 @@ only to apps needing them.
 
 ## Validation and reload
 
+With a reduced `on-battery` idle multiplier, power supply events trigger deadline recalculation without resetting the last input time.
+
 `stilra config check [PATH]` validates settings without starting the desktop.
 Valid edits reload automatically; invalid edits preserve working settings.
 Files keeps the last working preferences if it cannot read a new snapshot or a Files setting is invalid. At startup, invalid settings use defaults.
