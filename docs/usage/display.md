@@ -18,6 +18,8 @@ output {
 
 `xwayland-scale` chooses native rendering or upscaling for X11 apps.
 
+Viewport crops preserve 1/256-pixel edges through bilinear sampling, including flipped quarter turns. Fractional source edges use the software transform path and can cost an extra copy of readable GPU buffers.
+
 ## HDR
 
 HDR needs display, GPU and driver support, else SDR.

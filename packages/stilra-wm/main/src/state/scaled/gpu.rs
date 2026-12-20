@@ -22,6 +22,7 @@ impl Image {
 
         placement.is_identity(size)
             || (matches!(&self.format, b"AR24" | b"XR24" | b"AB24" | b"XB24")
+                && !placement.fractional()
                 && placement.transform.is_normal()
                 && x >= 0
                 && y >= 0
@@ -98,6 +99,7 @@ impl Surface {
             && self.hdr.is_none()
             && *self.current_color() == stilra_color::ColorDescription::default()
             && self.dma.current.is_none()
+            && !placement.fractional()
             && placement.transform.is_normal()
             && placement.crop == (0, 0, self.image_w, self.image_h)
             && self.image_w > 0
@@ -263,6 +265,7 @@ mod tests {
         let mut gpu = crate::gpu::Renderer::new(wm_gpu::Renderer::new(canvas));
 
         let placement = Placement {
+            subpixels: [0; 4],
             crop: (0, 0, 64, 64),
             logical: (64, 64),
             physical: (96, 96),
