@@ -184,9 +184,25 @@ fn empty_and_fresh_files_never_spawn() {
 
     let fresh = fixture.root.join("media/fresh.test");
     fs::write(&fresh, b"movie").unwrap();
-    let (request, _) = asked(fresh, Scope::All);
-    assert!(matches!(run(&mut worker, request), Result::Finished(None)));
+    let (request, _) = asked(fresh.clone(), Scope::All);
+    let before = monotonic_ns();
+    assert!(matches!(run(&mut worker, request), Result::Settling(due) if due>before));
     assert!(!marker.exists());
+    let (request, generation) = asked(fresh.clone(), Scope::All);
+    generation.fetch_add(1, Ordering::Relaxed);
+    assert!(matches!(run(&mut worker, request), Result::Cancelled));
+    File::options()
+        .write(true)
+        .open(&fresh)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(10))
+        .unwrap();
+    let mut worker = fixture.thumbnailer(r#"cp "$frame" "$2""#);
+    let (request, _) = asked(fresh, Scope::All);
+    assert!(matches!(
+        run(&mut worker, request),
+        Result::Finished(Some(_))
+    ));
 }
 
 #[test]

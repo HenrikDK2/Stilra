@@ -18,13 +18,24 @@ use super::{App, Job};
 pub(super) struct Video {
     pub jobs: VecDeque<EntryId>,
     pub pending: Option<Job>,
+    pub retry: Option<u64>,
     generation: Arc<AtomicU64>,
 }
 
 impl Video {
+    // Only remember the first deadline. Replanning reevaluates the wanted
+    // set; no entry ID from a previous listing can survive here.
+    pub fn defer(&mut self, deadline: u64) {
+        self.retry = Some(self.retry.map_or(deadline, |old| old.min(deadline)));
+    }
+    pub fn due(&mut self, now: u64) -> bool {
+        self.retry.take_if(|due| *due <= now).is_some()
+    }
+
     /// Drop queued work and cancel the running request.
     pub fn clear(&mut self) {
         self.jobs.clear();
+        self.retry = None;
         self.cancel();
     }
 
@@ -99,4 +110,18 @@ impl App {
             self.tile_ready(job.id, result);
         }
     }
+}
+
+#[test]
+fn earliest_retry_expires_once_and_navigation_cancels_it() {
+    let mut video = Video::default();
+    video.defer(40);
+    video.defer(12);
+    video.defer(50);
+    assert!(!video.due(11));
+    assert!(video.due(12));
+    assert!(!video.due(50));
+    video.defer(60);
+    video.clear();
+    assert!(!video.due(65));
 }

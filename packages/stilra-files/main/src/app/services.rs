@@ -239,6 +239,7 @@ impl App {
         let loader_due = self.lanes.advance(now)?;
         let timers = [
             self.seat.next_repeat(),
+            self.thumbnails.retry_deadline(),
             loader_due,
             self.services.first_icons.due(now),
             listing_due,
