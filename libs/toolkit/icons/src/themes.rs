@@ -104,7 +104,7 @@ impl Themes {
         if self
             .absent
             .get(name)
-            .is_some_and(|time| time.elapsed() < crate::MISS_TTL)
+            .is_some_and(|time| stilra_sys::time::instant().duration_since(*time) < crate::MISS_TTL)
         {
             return None;
         }
@@ -155,7 +155,7 @@ impl Themes {
             self.absent.clear();
         }
         self.absent
-            .insert(name.to_owned(), std::time::Instant::now());
+            .insert(name.to_owned(), stilra_sys::time::instant());
     }
 
     /// [`Self::named`] for many icons, decoding the files the cache lacks on several threads.
@@ -176,11 +176,9 @@ impl Themes {
             .map(|&(name, side)| disk::key(name, side, 1, false))
             .collect();
         for (index, &(name, side)) in wanted.iter().enumerate() {
-            let cached = if self
-                .absent
-                .get(name)
-                .is_some_and(|time| time.elapsed() < crate::MISS_TTL)
-            {
+            let cached = if self.absent.get(name).is_some_and(|time| {
+                stilra_sys::time::instant().duration_since(*time) < crate::MISS_TTL
+            }) {
                 Cached::Missing
             } else {
                 self.cached(&keys[index])

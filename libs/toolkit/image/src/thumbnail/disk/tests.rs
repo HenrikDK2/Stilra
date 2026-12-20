@@ -72,7 +72,7 @@ fn replacing_same_key_invalidates_outstanding_reads() {
     let mut reader = DiskCache::open(root).unwrap();
     assert!(reader.writer.is_none());
     let old = cache.plan(key, (1, 1)).read().unwrap();
-    let stale = reader.plan(key, (1, 1)).read().unwrap();
+    let previous = reader.plan(key, (1, 1)).read().unwrap();
     let tile = Tile {
         size: (1, 1),
         pixels: Box::new([7]),
@@ -80,7 +80,7 @@ fn replacing_same_key_invalidates_outstanding_reads() {
     };
     cache.insert(key, &tile, 1024).unwrap();
     assert!(cache.accept(old).is_none());
-    assert!(reader.accept(stale).is_none());
+    assert!(reader.accept(previous).is_none());
     let fresh = reader.plan(key, (1, 1)).read().unwrap();
     assert_eq!(&*reader.accept(fresh).unwrap().pixels, &[7]);
     assert!(reader.index.is_empty());

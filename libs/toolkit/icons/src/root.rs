@@ -23,7 +23,7 @@ impl Root {
             cache: ThemeCache::open(&path),
             path,
             present: HashMap::new(),
-            checked: std::time::Instant::now(),
+            checked: stilra_sys::time::instant(),
         }
     }
 
@@ -34,10 +34,10 @@ impl Root {
     /// Reopen the GTK index before deriving a search order from it. An open
     /// file still refers to the old inode after a theme update.
     pub fn cache(&mut self) -> Option<&mut ThemeCache> {
-        if self.checked.elapsed() >= crate::MISS_TTL {
+        if stilra_sys::time::instant().duration_since(self.checked) >= crate::MISS_TTL {
             self.present.clear();
             self.cache = ThemeCache::open(&self.path);
-            self.checked = std::time::Instant::now();
+            self.checked = stilra_sys::time::instant();
         }
         self.cache.as_mut()
     }

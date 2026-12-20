@@ -187,11 +187,13 @@ fn queue_completion_publishes_the_last_miss_without_an_extra_load() {
     };
     let mut themes = crate::themes::Themes::with_chain(vec![], vec![]);
     themes.set_test_disk(open());
-    let mut icons = crate::Icons::default();
-    icons.resolver = Some(Resolver {
-        themes,
-        applications: (Desktop::NONE.applications)(),
-    });
+    let mut icons = crate::Icons {
+        resolver: Some(Resolver {
+            themes,
+            applications: (Desktop::NONE.applications)(),
+        }),
+        ..Default::default()
+    };
     assert!(!icons.ready("missing", 16, true));
     while icons.has_pending() {
         icons.load_next();

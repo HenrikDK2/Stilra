@@ -57,9 +57,9 @@ impl Cache {
 
         match found {
             Some(index)
-                if self.entries[index]
-                    .missed
-                    .is_some_and(|time| time.elapsed() >= crate::MISS_TTL) =>
+                if self.entries[index].missed.is_some_and(|time| {
+                    stilra_sys::time::instant().duration_since(time) >= crate::MISS_TTL
+                }) =>
             {
                 self.entries.swap_remove(index);
                 Lookup::Unknown
@@ -79,7 +79,7 @@ impl Cache {
         self.bytes += raster.as_ref().map_or(0, Raster::bytes);
         self.entries.push(Entry {
             key,
-            missed: raster.is_none().then(std::time::Instant::now),
+            missed: raster.is_none().then(stilra_sys::time::instant),
             raster,
             last_used: self.clock,
         });

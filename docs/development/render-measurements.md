@@ -24,4 +24,4 @@ With `files-thumb-read`, image and video workers read tile payloads outside the 
 
 With `files-thumb-cancel`, a scroll keeps requested tiles running. Obsolete slots stay occupied until their workers reply. Each reply must match its slot and request number. File reads check cancellation every 64 KiB and sequential PNG reductions every 16 rows.
 
-Run `cargo test -p files-ops --lib thumb` and `cargo test -p stilra-files --bin stilra-files thumbnails`. Compare warm and cold cache runs separately.
+Run `cargo test -p files-ops --lib thumb` and `cargo test -p stilra-files --bin stilra-files thumbnails`. Check cold, warm and overlapping PNG windows separately.

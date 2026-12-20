@@ -21,7 +21,11 @@ fn sample(data: &[u8], workers: usize, stream: bool) -> (u64, Vec<Tile>) {
                 })
             })
             .collect();
-        tasks.into_iter().map(|task| task.join().unwrap()).collect()
+        let mut tiles = Vec::with_capacity(workers);
+        for task in tasks {
+            tiles.push(task.join().unwrap());
+        }
+        tiles
     });
     let peak = peak_bytes();
     let allocations = allocation_totals().0 - before.0;

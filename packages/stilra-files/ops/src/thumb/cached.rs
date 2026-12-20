@@ -85,18 +85,30 @@ mod tests {
             generation: 1,
             active_generation: Arc::new(AtomicU64::new(1)),
         };
-        let barrier = std::sync::Barrier::new(4);
+        let (send, arrived) = std::sync::mpsc::channel();
         std::thread::scope(|scope| {
             let tasks: Vec<_> = (0..4)
                 .map(|_| {
                     scope.spawn(|| {
                         load(&loader, &request, key, |plan| {
-                            barrier.wait();
+                            let (release, start) = std::sync::mpsc::channel();
+                            send.send(release).unwrap();
+                            start
+                                .recv_timeout(std::time::Duration::from_secs(5))
+                                .unwrap();
                             plan.read().ok()
                         })
                     })
                 })
                 .collect();
+            let waiting: [_; 4] = std::array::from_fn(|_| {
+                arrived
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap()
+            });
+            for start in waiting {
+                start.send(()).unwrap();
+            }
             for task in tasks {
                 assert_eq!(task.join().unwrap().unwrap().pixels, tile.pixels);
             }
@@ -109,5 +121,72 @@ mod tests {
             })
             .is_none()
         );
+    }
+
+    #[test]
+    fn cold_warm_and_half_overlapping_png_windows_preserve_pixels() {
+        use super::super::{Decoder, Limits, Result, Scope};
+        use stilra_image::{Image, Png};
+        let stage = Stage::with_prefix(&std::env::temp_dir(), ".png-windows-").unwrap();
+        let disk = DiskCache::open(stage.path().join("cache")).unwrap();
+        let loader = Mutex::new(Loader {
+            disk: Some(Some(disk)),
+            ..Default::default()
+        });
+        for index in 0..6 {
+            let image = Image {
+                width: 480,
+                height: 300,
+                pixels: vec![0xff00_0000 + index; 480 * 300],
+            };
+            std::fs::write(
+                stage.path().join(format!("{index}.png")),
+                Png::encode(&image).unwrap(),
+            )
+            .unwrap();
+        }
+        for (first, hits) in [(0, 0), (0, 4), (2, 2)] {
+            let actual: usize = std::thread::scope(|scope| {
+                let tasks: Vec<_> = (0..4)
+                    .map(|slot| {
+                        let index = first + slot;
+                        let request = Request {
+                            slot,
+                            path: stage.path().join(format!("{index}.png")),
+                            size: (240, 240),
+                            limits: Limits {
+                                scope: Scope::All,
+                                ..Default::default()
+                            },
+                            policy_revision: 0,
+                            generation: 1,
+                            active_generation: Arc::new(AtomicU64::new(1)),
+                        };
+                        let shared = &loader;
+                        scope.spawn(move || {
+                            let Result::Finished(Some(ready)) =
+                                Decoder::default().load(request, shared)
+                            else {
+                                panic!("missing tile")
+                            };
+                            assert!(
+                                ready
+                                    .tile
+                                    .pixels
+                                    .iter()
+                                    .all(|&pixel| pixel == 0xff00_0000 + index as u32)
+                            );
+                            usize::from(ready.hit)
+                        })
+                    })
+                    .collect();
+                let mut total = 0;
+                for task in tasks {
+                    total += task.join().unwrap();
+                }
+                total
+            });
+            assert_eq!(actual, hits);
+        }
     }
 }
