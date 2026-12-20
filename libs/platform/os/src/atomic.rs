@@ -160,9 +160,15 @@ impl AtomicWrite {
 
     /// Open a fresh temporary file in `parent`, retrying on name clashes.
     fn create_temporary(&self, parent: &Path) -> io::Result<(File, PathBuf)> {
+        let name = self.path.file_name().unwrap_or_default().to_string_lossy();
         loop {
             let serial = NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed);
-            let temporary = parent.join(format!(".stilra.tmp-{}-{serial}", std::process::id()));
+            // Exit tracing cleans up interrupted .trace.tmp-* siblings by name.
+            let mut sibling = format!(".{name}.tmp-{}-{serial}", std::process::id());
+            if sibling.len() > 255 {
+                sibling = format!(".stilra.tmp-{}-{serial}", std::process::id());
+            }
+            let temporary = parent.join(sibling);
             if temporary.file_name() == self.path.file_name() {
                 continue;
             }
@@ -287,5 +293,21 @@ mod tests {
             fs::remove_file(path).unwrap();
             assert_eq!(fs::read_dir(scratch.path()).unwrap().count(), 0);
         }
+    }
+
+    #[test]
+    fn interrupted_trace_cleanup_can_identify_temporary_names() {
+        let scratch =
+            crate::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".trace-").unwrap();
+        let path = scratch.path().join("session.trace");
+        let stage = AtomicWrite::new(&path).prepare(|_| Ok(())).unwrap();
+        let name = stage
+            .temporary
+            .as_ref()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_string_lossy();
+        assert!(name.starts_with(".session.trace.tmp-"));
     }
 }
