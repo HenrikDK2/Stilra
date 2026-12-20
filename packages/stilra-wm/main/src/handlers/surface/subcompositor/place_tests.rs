@@ -298,3 +298,5 @@ fn newly_attached_sibling_stays_above_queued_placements() {
     rig.state.ready_dma();
     assert!(rig.index(&a) < rig.index(&p) && rig.index(&p) < rig.index(&b));
 }
+
+mod recreate;

@@ -37,6 +37,7 @@ static CATEGORIES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "network",
         "keyring",
         "socket",
+        "protocol",
         "shm",
         "security",
         "action",
@@ -62,6 +63,23 @@ static CATEGORIES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "appimage",
         "logger",
         "frame",
+    ])
+});
+/// Fixed errors logged by the WM for both protocol and SHM disconnects.
+static SHM_ERRORS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    HashSet::from([
+        "unreadable shm buffer",
+        "need a square shm buffer",
+        "invalid pool size",
+        "pool fd must be a local file or memfd",
+        "too many or too large pools",
+        "cannot map pool",
+        "invalid pool resize",
+        "pool exceeds the mapping cap",
+        "cannot grow pool",
+        "unsupported format",
+        "invalid buffer bounds",
+        "too many buffers",
     ])
 });
 /// Closed reason codes: `std::io::ErrorKind` variant names.
@@ -155,6 +173,8 @@ fn field<'a>(head: &'a str, key: &str, allowed: &HashSet<&str>) -> Option<&'a st
         .filter(|value| allowed.contains(value))
 }
 
+const REDACTED: &str = "*REDACTED*";
+
 mod classify;
 #[cfg(test)]
 mod events;
@@ -186,6 +206,7 @@ pub(super) fn export_rows(text: &str, window: &std::ops::Range<std::time::Durati
             .filter(|level| matches!(*level, "Trace" | "Debug" | "Info" | "Warn" | "Error"))
             .unwrap_or("unknown");
         let _ = write!(out, "wall={at} mono_ns={mono} pid={pid} level={level}");
+        let mut kept = 0;
         for (key, allowed) in [
             ("component", &*COMPONENTS),
             ("category", &*CATEGORIES),
@@ -193,7 +214,11 @@ pub(super) fn export_rows(text: &str, window: &std::ops::Range<std::time::Durati
         ] {
             if let Some(value) = field(head, key, allowed) {
                 let _ = write!(out, " {key}={value}");
+                kept += 1;
             }
+        }
+        if words.count() > kept && classify::disconnect(head, out).is_none() {
+            let _ = write!(out, " fields={REDACTED}");
         }
         let message = classify::event(head, message.unwrap_or_default(), out);
         let _ = writeln!(out, " msg={message}");
@@ -224,7 +249,7 @@ mod tests {
             "wall=5 mono_ns=1 pid=2 level=Warn component=wm-portal category=app \
              reason=NotFound msg=wm-portal start failed"
         );
-        assert!(out.contains("level=Warn category=app msg=omitted"));
+        assert!(out.contains("level=Warn category=app fields=*REDACTED* msg=*REDACTED*"));
         assert!(!out.contains("alice") && !out.contains("Secret") && !out.contains("title"));
     }
 
@@ -260,10 +285,10 @@ mod tests {
         assert!(out.contains(
             "component=wm-portal category=app msg=wm-portal: Start failed: the stream ended"
         ));
-        assert!(
-            out.contains("component=wm category=frame msg=compose time exceeded refresh budget")
-        );
+        assert!(out.contains(
+            "component=wm category=frame fields=*REDACTED* msg=compose time exceeded refresh budget"
+        ));
         assert!(!out.contains("alice") && !out.contains("slow_frames"));
-        assert_eq!(out.matches("msg=omitted").count(), 1);
+        assert_eq!(out.matches("msg=*REDACTED*").count(), 1);
     }
 }

@@ -112,6 +112,8 @@ pub(crate) struct Indicator {
     /// Deadline the timer is armed for.
     armed: Option<u64>,
     applied: bool,
+    /// Peak drawn mark strength for transfers, decaying during a hide.
+    pub(super) strength: f32,
 }
 
 impl State {
@@ -164,6 +166,10 @@ impl State {
         }
 
         let visible = indicator.machine.visible();
+        // Closing the marked window can leave no hide to sample down to zero.
+        if visible && !indicator.applied && self.render.anim.fades.is_empty() {
+            indicator.strength = 0.0;
+        }
 
         std::mem::replace(&mut indicator.applied, visible) != visible
     }

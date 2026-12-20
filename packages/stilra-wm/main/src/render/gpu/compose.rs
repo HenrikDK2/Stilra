@@ -208,6 +208,7 @@ impl Renderer {
         )?;
 
         let fence = record_and_submit(state, uploads, &backdrops, readback, probe, job)?;
+        self.caches.recycle(backdrops);
         if let Some((index, place)) = seeded {
             let surface = &mut state.surfaces[index];
             let size = (place.physical.0 as u32, place.physical.1 as u32);

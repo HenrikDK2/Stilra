@@ -238,3 +238,45 @@ fn commit_attach_rejects_unknown_textures_and_oob_rects() {
     );
     assert!(canvas.commit_pending(ID));
 }
+
+#[test]
+fn detached_updates_require_the_current_downscale_source_size() {
+    use stilra_sys_vulkan::vk::{Downscale, DownscaleSource};
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let physical = (WIDTH / 2, HEIGHT / 2);
+    let mut uploads = canvas.uploads().unwrap();
+    uploads
+        .downscale_target(ID, (WIDTH, HEIGHT), physical)
+        .unwrap();
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+    let resized = Downscale {
+        buffer: (WIDTH + 2, HEIGHT),
+        physical,
+        alpha: true,
+        window: None,
+    };
+    assert_eq!(
+        canvas.downscale_source(ID, &resized),
+        DownscaleSource::Missing
+    );
+    assert_eq!(canvas.downscale_buffer(ID, physical), Some((WIDTH, HEIGHT)));
+    assert!(!canvas.texture_matches(ID, physical.0, physical.1, true, false));
+    let mut rows = canvas.commit_detach(ID, base_pixels().len()).unwrap();
+    rows.target().unwrap().bytes().fill(54);
+    assert!(canvas.commit_attach(ID, full(), rows).is_ok());
+
+    // A replacement with the same physical size cannot inherit native damage.
+    let mut uploads = canvas.uploads().unwrap();
+    assert!(uploads.texture(ID, physical.0, physical.1, true).unwrap());
+    assert!(uploads.apply_commits(ID).is_err());
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+    assert!(canvas.downscale_buffer(ID, physical).is_none());
+    let mut pixels = vec![0; (physical.0 * physical.1 * 4) as usize];
+    assert!(canvas.read_texture(ID, &mut pixels).is_err());
+    canvas.commit_discard(ID);
+}

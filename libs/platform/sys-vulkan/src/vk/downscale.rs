@@ -46,18 +46,26 @@ pub enum DownscaleSource {
 }
 
 impl Canvas {
-    /// Whether `id` holds a submitted downscale target of `width` × `height`.
-    pub fn downscale_target_matches(&self, id: u32, (width, height): (u32, u32)) -> bool {
+    /// Source size of the submitted downscale target at the given physical size.
+    pub fn downscale_buffer(&self, id: u32, (width, height): (u32, u32)) -> Option<(u32, u32)> {
         self.textures
             .get(&id)
-            .is_some_and(|texture| texture.is_target(width, height) && !texture.windowed())
-            && !self.created.contains(&id)
+            .filter(|t| t.is_target(width, height) && !self.created.contains(&id))
+            .and_then(|t| t.downscaled())
+    }
+
+    /// Whether `id` holds a submitted downscale target of the requested physical size.
+    pub fn downscale_target_matches(&self, id: u32, size: (u32, u32)) -> bool {
+        self.downscale_buffer(id, size).is_some()
     }
 
     /// Which texture a downscale of `id` per `spec` would start from.
     pub fn downscale_source(&self, id: u32, spec: &Downscale) -> DownscaleSource {
         match self.textures.get(&id) {
-            Some(texture) if texture.is_target(spec.physical.0, spec.physical.1) => {
+            Some(texture)
+                if texture.is_target(spec.physical.0, spec.physical.1)
+                    && texture.downscaled() == Some(spec.buffer) =>
+            {
                 DownscaleSource::Target
             }
             Some(texture) if native(texture, spec) => DownscaleSource::Native,
@@ -92,15 +100,14 @@ impl Uploads<'_> {
         let mut target = None;
         let mut whole = None;
         match canvas.textures.remove(&id) {
-            Some(old) if old.is_target(width, height) => target = Some(old),
+            Some(old) if old.is_target(width, height) && old.downscaled() == Some(spec.buffer) => {
+                target = Some(old)
+            }
             Some(old) if native(&old, &spec) => whole = Some(old),
             Some(old) => canvas.retire(old),
             None => {}
         }
 
-        if let Some(target) = &target {
-            target.set_downscaled(spec.buffer);
-        }
         let whole_buffer = area(spec.buffer);
         let source = match whole {
             Some(whole) => whole,

@@ -7,6 +7,15 @@ use super::*;
 const SURFACE_DAMAGE_SIDE: i32 = 8192;
 
 impl State {
+    /// The client may immediately reuse this wl_surface in the same dispatch.
+    /// The backend still considers the role live during its destroy request.
+    pub(crate) fn destroy_subsurface(&mut self, surface: &WlSurface) {
+        if self.remove_matching_surfaces(|s| &s.obj == surface) {
+            self.invalidate_hit_cache();
+            self.position_children();
+        }
+    }
+
     #[expect(clippy::too_many_lines, reason = "one line per Surface field")]
     pub fn new_surface(&mut self, obj: WlSurface) {
         let id = self.next_id;

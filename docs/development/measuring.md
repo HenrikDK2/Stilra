@@ -17,11 +17,13 @@ How to measure speed so a loaded machine cannot excuse a result. Use `bin/measur
 - `just compile-bench --base REF --head REF [--prefixes]` measures `stilra-wm` rebuild cost by default in warm lanes (`sccache` off) using user instructions (`perf stat`), falling back to wall time.
 - Microbenchmarks isolate base and head checkouts by role and exact reference. Cached executables are reused only while their SHA-256 digests match.
 
-## Panel drawer memory
+## Panel drawer memory and damage
 
 Run `bin/run cargo test -p stilra-panel --bin stilra-panel screen::rail::tests:: -- --nocapture`.
 Compare pixel capacity and mask bytes when the narrow rail returns after focus loss or an animated close.
 A drawer reopened before resize should reuse its buffer. Measure process PSS separately.
+
+For mixed rail hover and drawer motion, run the same command with `screen::rail::glass_tests::`. Compare buffer damage bytes with full uploads and check shadow edges at fractional scales. A full frost paint can publish smaller changes. Resize and theme changes still invalidate the whole surface.
 
 ## bin/measure
 

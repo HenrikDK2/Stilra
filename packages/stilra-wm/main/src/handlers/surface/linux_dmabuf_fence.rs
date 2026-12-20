@@ -305,28 +305,34 @@ impl Pending {
                 .iter()
                 .any(|commit| commit.buffer.as_set() == Some(buffer))
     }
+}
 
-    pub(crate) fn retire(
+impl crate::state::Surface {
+    pub(crate) fn retire_dma(
         &mut self,
         releases: &mut super::Release,
-        id: u32,
         trace: &mut crate::trace::Trace,
     ) {
-        self.cancel_recovery();
+        let id = self.id;
+        let dma = &mut self.dma;
+        dma.cancel_recovery();
         // A lease import still reads the current buffer: release it once the copy ends.
-        let restoring = std::mem::take(&mut self.restoring).then(|| self.active_copy.take());
+        let restoring = std::mem::take(&mut dma.restoring).then(|| dma.active_copy.take());
 
-        match (restoring.flatten(), self.current.take()) {
+        match (restoring.flatten(), dma.current.take()) {
             (Some(copy), Some(buffer)) => releases.orphans.push((copy, buffer)),
             (_, buffer) => releases.retire(buffer),
         }
 
-        for mut commit in self.queue.drain(..) {
+        for mut commit in dma.queue.drain(..) {
+            if let Some(tree) = &commit.tree {
+                tree.retire(&self.obj);
+            }
             crate::handlers::presentation::discard(&mut commit.presentation, id, trace);
             let buffer = commit.buffer.into_set();
 
             // Only the queue head can own an in-flight host destination.
-            if let (Some(copy), Some(buffer)) = (self.active_copy.take(), buffer.as_ref()) {
+            if let (Some(copy), Some(buffer)) = (dma.active_copy.take(), buffer.as_ref()) {
                 trace.push(crate::trace::Event::Number(
                     "dmabuf-copy-retired",
                     id.into(),

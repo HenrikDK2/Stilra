@@ -261,18 +261,12 @@ impl State {
                     surface.rows.copied(diff);
 
                     // A hash-only job brought no rows: the damage copies below.
-                    if !regions.is_empty()
-                        && regions.iter_mut().all(|(_, rows)| gpu.commit_owns(rows))
-                    {
+                    if gpu.commit_prepared(surface.id, &mut regions) {
                         let mut copy = surface.commit_copy_span(bounds, 2);
                         super::shm::set_copied(
                             &mut copy,
                             damages.iter().map(super::shm::area_px).sum(),
                         );
-
-                        for (rect, rows) in regions {
-                            let _ = gpu.commit_attach(surface.id, rect, rows);
-                        }
 
                         return true;
                     }

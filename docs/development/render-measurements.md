@@ -1,18 +1,20 @@
 # Measuring rendering and thumbnails
 
-Run the [stress loop](stress-loop.md) for runtime comparisons. These fixtures count work, without predicting elapsed time or GPU traffic.
+[Stress loop](stress-loop.md)
 
 ## Rendering
 
-CPU YUV imports decode the union of damaged rows. When damage overflows 64 rectangles and the cheapest insertion wastes more than the added area, `damage-neighbors` checks the 63 adjacent pairs for a cheaper merge. In a 4K fixture of 64 spaced 16 × 16 squares and a distant corner, the stored rectangles cover 16,896 pixels instead of 3,955,968 before paint coalescing.
+CPU YUV imports decode damaged rows once. Beyond 64 rectangles, `damage-neighbors` checks 63 adjacent pairs when insertion wastes more than the added area. At 4K, 64 spaced 16×16 squares plus a distant corner drop from 3,955,968 to 16,896 pixels before coalescing.
 
-SHM uploads retain up to eight empty pending lists and one completed in-flight vector with capacities of at most 64 records each. Staging buffers still follow their separate byte and time budgets.
+SHM retains ≤8 empty pending lists and ≤1 completed vector, each capped at 64 records. Staging budgets remain separate.
 
-In SDR, HDR encode and downscale batches, `vk-clip-viewport` sets the fixed viewport once and validates each scissor. For 32 clips this records 65 viewport, scissor and draw calls in total.
+`vk-clip-viewport` sets one viewport per SDR, HDR encode or downscale batch. 32 clips require 65 viewport, scissor and draw calls.
 
-For an initialized offscreen PQ image without display overlays, `hdr-damage-area` rounds partial encode bounds outward to Vulkan render-area granularity. Direct encoding and swapchain targets keep full bounds. A 128 × 128 aligned patch declares 16,384 pixels. This measures the pass extent only.
+`vk-backdrop-fill` skips one draw behind [fully covering opaque wallpaper](../../packages/stilra-wm/main/src/render/gpu/propagation/tests/pixels/wallpaper.rs). `vk-backdrop-reuse` retains one empty map (capacity ≤64) while filtering. [Tests](../../packages/stilra-wm/main/src/render/gpu/effects/tests.rs) count growth across 100 frames.
 
-Test damage with `cargo test -p wm-core damage`. Compare output pixels on hardware, including gaps, capture, edge clips and ICC profiles.
+`hdr-damage-area` rounds partial encode bounds outward to Vulkan granularity for initialized offscreen PQ images without overlays. Direct encoding and swapchains retain full bounds. Aligned 128×128 patches declare 16,384 pixels.
+
+Run `cargo test -p wm-core damage`. Verify clips, capture and ICC on hardware.
 
 ## Files previews
 

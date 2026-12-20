@@ -5,6 +5,8 @@
 //! none left, nothing wakes.
 
 mod advance;
+#[cfg(feature = "unit-tests")]
+mod focus_tests;
 #[cfg(test)]
 mod fullscreen_tests;
 mod ghost;

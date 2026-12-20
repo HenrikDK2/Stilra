@@ -10,7 +10,9 @@ The [scenes](../../packages/stilra-wm/main/src/render/gpu/propagation/tests/pixe
 
 For new scenarios, supply an independent expected result where possible, prove a visible change, call `assert_pixels` and register the case and dimensions in the [runner](../../tools/dev/src/checks/wm_pixels/mod.rs). Never regenerate expectations from the candidate. Keep exact comparisons and review intended visual changes with the owner. Shared rendering defects can affect both GPU passes. These checks cannot establish physical display behavior.
 
-For subsurface stacking failures, run `bin/run cargo test -p stilra-wm --test unit place_tests`. Each placement updates pending sibling order, even while earlier parent commits wait for a fence. The parent commit applies that order together, keeping each child and its descendants together on the correct side of the parent.
+Run `bin/run cargo test -p stilra-wm --test unit place_tests` for subsurfaces.
+Parent commits apply sibling order and move descendants together, including across fences.
+Destroying a subsurface detaches it immediately. Reusing it in the same batch, even across workspaces, must leave the previous parent’s queued commits able to finish.
 
 ## Reproduce
 

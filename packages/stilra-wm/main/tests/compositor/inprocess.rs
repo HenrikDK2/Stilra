@@ -129,10 +129,22 @@ fn focus_pair(style: &str, motion: &str) -> Fixture {
 fn focus_tile(wm: &mut Fixture, app: &str) {
     let window = wm.window(app);
     let (x, y) = center(window.rect.expect("tile"));
+    let previous = wm.focused().expect("previously focused tile");
+    assert_ne!(previous, window.id);
     wm.input(wm::testing::Input::PointerTo {
         x: x as f64,
         y: y as f64,
     });
+    assert_eq!(wm.focused(), Some(previous));
+    // Exercise the real dwell timer. Motion within the same tile must not
+    // restart the wait or delay the first focused frame past 28 ms.
+    wm.advance(Duration::from_millis(27));
+    assert_eq!(wm.focused(), Some(previous));
+    wm.input(wm::testing::Input::PointerTo {
+        x: (x + 1) as f64,
+        y: y as f64,
+    });
+    wm.advance(Duration::from_millis(1));
     assert_eq!(wm.focused(), Some(window.id));
 }
 

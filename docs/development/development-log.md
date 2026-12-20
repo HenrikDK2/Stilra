@@ -2,27 +2,27 @@
 
 ## Desktop
 
-[Panel](../usage/panel.md) preserves launch bounces, trims closed drawers, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports distinguish redacted events.
+[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
 
-WM compacts settled hidden scaled images off-loop without timers. Occlusion culling. KMS flip recovery (three modesets), DPMS `link-status`, 250 ms outputless rescans. Hermetic fonts. Relative crash `file:line`.
+WM compacts hidden scaled images off-loop without timers. Occlusion culling. KMS flip recovery (three modesets), DPMS `link-status`, 250 ms outputless rescans. Hermetic fonts. Relative crash `file:line`.
 
-[WM switches](../../libs/platform/sys/src/opt/registry.rs) cover SDR night-tint, Vulkan pipeline cache/release, effect prebuild, `FB_DAMAGE_CLIPS`, `GAMMA_LUT`, `STAGING_IDLE`, HDR/SHM retention and pinned-DSO trim.
+Sorted [switch registry](../../libs/platform/sys/src/opt/registry.rs) covers SDR night-tint, Vulkan pipeline cache/release, effect prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, pinned-DSO trim.
 
 [ZeroTier](../usage/panel.md#zerotier) collapses IDs. [Frost](../usage/display.md#appearance) keeps 7% background and panel/dock blur.
 
-Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), [SMB](../usage/files.md#network-shares), [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress**, 272px minimum width.
+Files R1 [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), [SMB](../usage/files.md#network-shares), [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress** (272px minimum).
 
-[Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
+[Archive passwords](../contracts/files.md#archive-availability) [guest ZIP tests](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
 
-`check-dead-pub` fails unused `pub` items.
+`check-dead-pub` rejects unused exports.
 
-Files R4 manages shares, share-only accounts via worker-side admin approval. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates SMB dialog, picker, sidebar.
+Files R4 [sharing](../usage/samba.md) pins devices. Workers require admin approval for shares/share-only accounts. Network R5 B updates SMB dialog/picker/sidebar.
 
-Presentation starts login/unlock fades (300/260 ms). Disclosure reversal 100 ms.
+Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) measures per-window dwell.
 
 [Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, preserving frames.
 
-[Rendering and thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). Memory trim (`CroppedSurface::free_memory`, `LayerViews::trim_released`, `Text::trim_idle`, `Shapes::clear_masks`, `EffectImages`, `shm_copy`, `tune_heap`, scroll/reclaim).
+[Rendering and thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). Memory trim (Task Manager scratch, `CroppedSurface::free_memory`, `LayerViews::trim_released`, `Text::trim_idle`, `Shapes::clear_masks`, `EffectImages`, `shm_copy`, `tune_heap`, scroll/reclaim).
 
 ## Maintenance
 
@@ -44,9 +44,11 @@ Apps share clipboard readiness, key symbols, menu sizing, configs.
 
 Smoke: compiled catalogs; fakes replace syncobj, flips; Nix checks components, audits unit macro
 
-WM row history tracks generations, retries; delayed comparisons need full copies.
+Wayland [reparenting](wm-pixels.md) preserves queued commits. [Downscaled SHM](hidden-workspaces.md) handles overlaps.
 
-WM checks callbacks, retention, frosted bindings; wallpaper skips intermediate blur layers.
+WM tracks row generations/retries. Delayed comparisons require full copies.
+
+WM checks callbacks, retention, frosted bindings. Opaque wallpaper skips redundant blur layers/fills.
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events).
 
@@ -56,7 +58,7 @@ Upload profiles keep mixed routes; Settings defer MCP schemas.
 
 Hardening: fuzzing, cargo-deny, sanitizers ([hardening](hardening.md)).
 
-Nix inventory lists `stilra-vmtest`; `stilra-bench` uses workspace `stilra-fixtures`.
+Nix inventories `stilra-vmtest`. `stilra-bench` uses workspace `stilra-fixtures`.
 
 ## CI performance
 
@@ -66,4 +68,4 @@ Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simula
 
 KMS `--dry-run` needs VT. `wm-flow-client` CI, lint.
 
-WM unit tests build once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s. CI checks [harness](agent-harness.md) pin, shims, plugin and overlays.
+WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s. CI checks [harness](agent-harness.md) pin, shims, plugin, overlays.

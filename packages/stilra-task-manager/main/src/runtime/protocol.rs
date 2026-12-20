@@ -61,6 +61,7 @@ impl Client {
         else {
             return Ok(());
         };
+        self.canvas.observe(frame.size(), now);
         let moving = self.app.animate(now);
         let layout = self.app.layout;
         let repaint = repair::Repaint::new(&layout, self.dirty, self.hover_rows, self.tooltip);
@@ -80,10 +81,8 @@ impl Client {
                 let mut widgets = Widgets::new(&mut self.text, &self.theme, shapes);
                 while !band.is_empty() {
                     let physical = band.scaled(scale);
-                    self.canvas
-                        .resize(physical.width as usize * physical.height as usize, 0);
-                    self.tooltip =
-                        paint::frame(&mut widgets, &mut self.canvas, band, scale, &mut self.app);
+                    let pixels = self.canvas.band(physical);
+                    self.tooltip = paint::frame(&mut widgets, pixels, band, scale, &mut self.app);
                     // A newly wrapped tooltip may extend beyond this slot's
                     // previous footprint. Repaint before submitting any pixels.
                     if band != layout.bounds
@@ -93,19 +92,15 @@ impl Client {
                         band = layout.bounds;
                         continue;
                     }
-                    target.copy_pixels(physical.y as usize * physical.width as usize, &self.canvas);
+                    target.copy_pixels(physical.y as usize * physical.width as usize, pixels);
                     break;
                 }
                 if band != layout.bounds {
                     for region in graphs.into_iter().filter(|r| !r.is_empty()) {
                         let physical = region.scaled(scale);
-                        self.canvas
-                            .resize(physical.width as usize * physical.height as usize, 0);
-                        paint::frame(&mut widgets, &mut self.canvas, region, scale, &mut self.app);
-                        target.copy_pixels(
-                            physical.y as usize * physical.width as usize,
-                            &self.canvas,
-                        );
+                        let pixels = self.canvas.band(physical);
+                        paint::frame(&mut widgets, pixels, region, scale, &mut self.app);
+                        target.copy_pixels(physical.y as usize * physical.width as usize, pixels);
                     }
                 }
             },

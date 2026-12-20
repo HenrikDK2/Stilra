@@ -99,7 +99,7 @@ impl State {
         }
 
         // perf-ok: tree members are the few surfaces of one subsurface tree; commits reorder `surfaces`.
-        for member in &tree.members {
+        for member in tree.members() {
             if let Some(index) = self
                 .surfaces
                 .iter()
@@ -114,7 +114,7 @@ impl State {
         // Recovery can import or resample the current attachment. Begin only
         // after every sibling and the tree's final layout have been applied.
         // perf-ok: tree members are the few surfaces of one subsurface tree; commits reorder `surfaces`.
-        for member in &tree.members {
+        for member in tree.members() {
             if let Some(index) = self
                 .surfaces
                 .iter()
@@ -132,7 +132,7 @@ impl State {
         tree: &std::rc::Rc<crate::handlers::subsurface_commit::Tree>,
     ) -> bool {
         // perf-ok: tree members are the few surfaces of one subsurface tree; commits reorder `surfaces`.
-        for member in &tree.members {
+        for member in tree.members() {
             let Some(index) = self
                 .surfaces
                 .iter()

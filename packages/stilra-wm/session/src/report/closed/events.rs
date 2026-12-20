@@ -15,7 +15,7 @@ fn separate_hidden_values_processes_and_interrupted_runs() {
                 wall=6 mono_ns=6 pid=2 level=Info msg=private B\n\
                 wall=7 mono_ns=7 pid=2 level=Info msg=private B\n";
     let out = export(rows);
-    assert_eq!(out.matches("msg=omitted").count(), 4);
+    assert_eq!(out.matches("msg=*REDACTED*").count(), 4);
     assert_eq!(out.matches("msg=first map").count(), 2);
     assert!(out.ends_with("# 1 identical rows dropped\n"));
     assert!(!out.contains("private") && !out.contains(" id="));
@@ -31,7 +31,7 @@ fn panel_events_keep_only_closed_names() {
     assert!(out.contains("msg=panel configuration"));
     assert!(out.contains("msg=panel first commit"));
     assert!(out.contains("msg=first map"));
-    assert_eq!(out.matches("msg=omitted").count(), 1);
+    assert_eq!(out.matches("msg=*REDACTED*").count(), 1);
     assert!(!out.contains("private"));
 }
 
@@ -48,7 +48,7 @@ fn shm_fallback_requires_the_exact_template() {
         row.replace("640", "private"),
         row.replace("category=shm", "category=surface"),
     ] {
-        assert!(export(&bad).ends_with("msg=omitted\n"));
+        assert!(export(&bad).ends_with("msg=*REDACTED*\n"));
     }
 }
 
@@ -65,4 +65,108 @@ fn changing_private_text_cannot_expand_past_the_file_budget() {
     assert!(out.starts_with("# Older rows omitted\nwall="));
     assert!(out.ends_with("msg=stopping\n"));
     assert!(!out.contains("hidden") && !out.contains("identical"));
+}
+
+#[test]
+fn paired_shm_disconnects_keep_only_known_errors() {
+    let protocol = "wall=1 mono_ns=1 pid=1 level=Warn component=wm category=protocol";
+    let shm = "wall=1 mono_ns=2 pid=1 level=Warn component=wm category=shm";
+    let client = "client=InnerClientId { id: 4, serial: 116 }";
+    for message in [
+        "unreadable shm buffer",
+        "need a square shm buffer",
+        "invalid pool size",
+        "pool fd must be a local file or memfd",
+        "too many or too large pools",
+        "cannot map pool",
+        "invalid pool resize",
+        "pool exceeds the mapping cap",
+        "cannot grow pool",
+        "unsupported format",
+        "invalid buffer bounds",
+        "too many buffers",
+    ] {
+        let rows = format!(
+            "{protocol} {client} interface=\"wl_surface\" object=28 code=0 msg={message}\n\
+             {shm} {client} object=28 code=0 msg={message}\n"
+        );
+        assert_eq!(
+            export(&rows),
+            format!(
+                "{protocol} client=*REDACTED* interface=\"wl_surface\" object=28 code=0 msg={message}\n\
+                 {shm} client=*REDACTED* object=28 code=0 msg={message}\n"
+            )
+        );
+    }
+
+    for head in [protocol, shm] {
+        for message in [
+            "",
+            "private",
+            "unreadable shm buffer private",
+            "private shm buffer",
+        ] {
+            let raw = format!("{head} client=private msg={message}\n");
+            assert_eq!(
+                export(&raw),
+                format!("{head} fields=*REDACTED* msg=*REDACTED*\n")
+            );
+        }
+    }
+    for other in [
+        protocol.replace("component=wm", "component=panel"),
+        shm.replace("category=shm", "category=surface"),
+    ] {
+        let raw = format!("{other} msg=unsupported format\n");
+        assert_eq!(export(&raw), format!("{other} msg=*REDACTED*\n"));
+    }
+}
+
+#[test]
+fn protocol_fields_require_the_exact_disconnect_shape() {
+    let head = "wall=1 mono_ns=1 pid=1 level=Warn component=wm category=protocol";
+    let client = "client=InnerClientId { id: 4, serial: 116 }";
+    let row =
+        format!("{head} {client} interface=\"wl_shm_pool\" object=1 code=4294967295 msg=private");
+    let expected = format!(
+        "{head} client=*REDACTED* interface=\"wl_shm_pool\" object=1 code=4294967295 msg=*REDACTED*\n"
+    );
+    assert_eq!(export(&row), expected);
+    assert_eq!(
+        export(&row.replace("wl_shm_pool", "private")),
+        expected.replace("\"wl_shm_pool\"", "*REDACTED*")
+    );
+    for malformed in [
+        row.replace("4294967295", "4294967296"),
+        row.replace("object=1", "object=-1"),
+        row.replace("object=1", "object=1 object=2"),
+        row.replace("client=", "private="),
+        row.replace("serial: 116", "serial: private"),
+        row.replace("object=1", "title=\"private object=1\""),
+    ] {
+        assert_eq!(
+            export(&malformed),
+            format!("{head} fields=*REDACTED* msg=*REDACTED*\n")
+        );
+    }
+}
+
+#[test]
+fn subsurface_role_error_requires_the_protocol_category() {
+    let row = "wall=1 mono_ns=1 pid=1 level=Warn component=wm category=protocol \
+               client=InnerClientId { id: 4, serial: 116 } interface=\"wl_subcompositor\" \
+               object=46 code=0 msg=surface already has a role";
+    assert_eq!(
+        export(row),
+        format!(
+            "{}\n",
+            row.replace("InnerClientId { id: 4, serial: 116 }", "*REDACTED*")
+        )
+    );
+    for unknown in [
+        format!("{row} private"),
+        row.replace("category=protocol", "category=shm"),
+    ] {
+        assert!(export(&unknown).ends_with("msg=*REDACTED*\n"));
+    }
 }

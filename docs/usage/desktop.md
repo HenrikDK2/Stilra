@@ -2,7 +2,7 @@
 
 Wayland tiling includes ten workspaces, a [panel](panel.md), apps and [shortcuts](shortcuts.md). Parent commits apply subsurface stacking order.
 
-Panel fades start at presentation. Login takes 300 ms, unlock 260 ms. `animations = off` skips both.
+Panel fades start at presentation (login 300 ms, unlock 260 ms). `animations = off` skips both.
 Debuggers attach after the privilege drop, never greeter.
 
 ## Application search
@@ -13,15 +13,15 @@ Calculator remainders use exact decimals within bounds. Oversized values and non
 
 ## Workspaces
 
-Windows tile automatically. Workspaces remember layouts. New windows take focus. Closing one focuses another. `focus-follows-mouse = no` disables hover focus across windows and monitors. Otherwise hover waits briefly. Clicks, scrolling or keys focus immediately.
+Windows tile automatically. Workspaces remember layouts. Opening and closing windows transfers focus. Hover focuses after 28 ms within a window, even during motion. Clicks, scrolls and keys act immediately. `focus-follows-mouse = no` disables hover across monitors too.
 
-Pointer grabs persist outside windows until final release. Hiding or closing cancels grabs and suppresses remaining releases.
+Grabs persist outside windows until release. Hiding or closing cancels grabs and suppresses remaining releases.
 
 Pointer locks and confinement stop on lost focus or unusable content. Persistent constraints can resume.
 
-Held keys and buttons release when every device lets go. Disconnect releases that device’s input. Lock and session handoff cancel window and drag-and-drop grabs and reset input. Input methods share held keys with shortcuts without duplicate presses.
+Held keys and buttons release after the last device lets go. Disconnect releases its input. Lock and session handoff cancel grabs and reset input. Input methods and shortcuts share held keys without duplicate presses.
 
-Hold **Mod+W** for live previews. Choose by mouse or Tab and release opening modifiers. Escape cancels. **Mod+Tab** cycles layouts.
+Hold **Mod+W** for previews. Select by mouse or Tab, then release modifiers. Escape cancels. **Mod+Tab** cycles layouts.
 
 ## Floating
 
@@ -29,9 +29,9 @@ Hold **Mod+W** for live previews. Choose by mouse or Tab and release opening mod
 
 ## Focus indicator
 
-Mod reveals the brief window focus handle.
+With multiple windows, input-driven changes fade in the handle. Hold Mod to keep it visible.
 Set `focus-indicator = always` or `off`, or choose `focus-indicator-style = outline`.
-Background apps can request attention but cannot freely steal focus.
+Background apps can request attention without stealing focus.
 
 ## Window states
 
