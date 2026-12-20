@@ -70,16 +70,7 @@ impl Notifications {
             return call.reply(vec![Value::U32(self.allocate_id())]);
         }
 
-        let previous = self
-            .history
-            .iter()
-            .position(|item| item.id == *replaces && item.open && item.owner == owner);
-        // A new transient may still displace the oldest retained row at capacity.
-        let displaced =
-            previous.or_else(|| (self.history.len() == HISTORY_LIMIT).then_some(HISTORY_LIMIT - 1));
-        let removed_history =
-            displaced.is_some_and(|i| self.history[i].retention == Retention::History);
-        let id = self.reserve_id(*replaces, &owner, signals);
+        let (id, previous, removed_history) = self.reserve_notification(*replaces, &owner, signals);
 
         let urgency = match hints.get("urgency") {
             Some(Value::Byte(level @ 0..=URGENCY_CRITICAL)) => *level,
@@ -145,6 +136,25 @@ impl Notifications {
         }
 
         call.reply(vec![Value::U32(id)])
+    }
+
+    fn reserve_notification(
+        &mut self,
+        replaces: u32,
+        owner: &str,
+        signals: &mut Vec<Message>,
+    ) -> (u32, Option<usize>, bool) {
+        let previous = self
+            .history
+            .iter()
+            .position(|item| item.id == replaces && item.open && item.owner == owner);
+        // A new transient may still displace the oldest retained row at capacity.
+        let displaced =
+            previous.or_else(|| (self.history.len() == HISTORY_LIMIT).then_some(HISTORY_LIMIT - 1));
+        let removed_history =
+            displaced.is_some_and(|i| self.history[i].retention == Retention::History);
+        let id = self.reserve_id(replaces, owner, signals);
+        (id, previous, removed_history)
     }
 
     fn expiration(
