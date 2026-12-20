@@ -61,25 +61,28 @@ fn newest_launch_wins_and_disabled_motion_requests_no_tile_damage() {
 
 #[test]
 fn static_pending_tile_expires_with_a_single_wakeup() {
+    use std::os::unix::fs::DirBuilderExt;
     use stilra_sys::{time::monotonic_ns, vclock_control};
 
     // The clock is process-wide. Give just this test a private journey page
     // before its first read, even when other panel tests run in parallel.
     const CHILD: &str = "STILRA_PANEL_CLOCK_TEST";
     if std::env::var_os(CHILD).is_none() {
-        let path = std::env::temp_dir().join(format!("panel-clock-{}", std::process::id()));
-        let mut file = std::fs::File::create_new(&path).unwrap();
-        file.set_len(8192).unwrap();
-        std::io::Write::write_all(&mut file, &u32::from_be_bytes(*b"VCLK").to_ne_bytes()).unwrap();
-        let result = std::process::Command::new(std::env::current_exe().unwrap())
+        let root = std::env::temp_dir().join(format!("panel-clock-{}", std::process::id()));
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&root)
+            .unwrap();
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        stilra_journey::clock_page(&root, &mut command).unwrap();
+        let result = command
             .args([
                 "--exact",
                 "desktop::launch::tests::static_pending_tile_expires_with_a_single_wakeup",
             ])
             .env(CHILD, "1")
-            .env("STILRA_VCLOCK", &path)
             .status();
-        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
         assert!(result.unwrap().success());
         return;
     }
