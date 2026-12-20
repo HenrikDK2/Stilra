@@ -16,7 +16,7 @@ Validation records worktree, inputs, compiler contents and executable identity. 
 
 ## Native caches and worktrees
 
-Canonical checkout keys distinguish punctuation and resolve aliases. Long keys are hashed. Explicit targets stay private. Cloud setup preserves checkout timestamps.
+Canonical checkout keys distinguish punctuation and resolve aliases. Keys over 230 bytes are hashed. Explicit targets stay private. Cloud setup preserves checkout timestamps.
 
 `seed-target` records revisions and retries incomplete preparation. It skips busy caches, primary checkouts and private targets. Rerun directly if the shell hook misses it.
 
