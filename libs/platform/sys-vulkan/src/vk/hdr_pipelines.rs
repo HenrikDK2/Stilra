@@ -28,6 +28,7 @@ pub(super) enum OutputPipeline {
 pub(super) struct HdrPipelines {
     /// Single-subpass GENERAL render pass for the ten-bit PQ image.
     pub(super) pass: Handle,
+    pub(super) granularity: Extent2D,
     /// Two sampled images for SDR transforms, ICC output or a client over blur.
     pub(super) two_set_layout: Handle,
     pub(super) display_layout: Handle,
@@ -55,6 +56,14 @@ impl QuadPipelines {
     pub(super) fn create_output_layouts(&mut self) -> Result<()> {
         self.hdr.pass =
             self.render_pass(VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_IMAGE_LAYOUT_GENERAL)?;
+        // SAFETY: this device owns the live pass just created and the output is writable.
+        unsafe {
+            (self.functions.area_granularity)(
+                self.device.device,
+                self.hdr.pass,
+                &mut self.hdr.granularity,
+            )
+        };
         self.hdr.two_set_layout = self.pipeline_layout_sets(&[self.set_layout; 2])?;
         self.hdr.display_layout = self.pipeline_layout_sets(&[self.set_layout; 3])?;
         Ok(())

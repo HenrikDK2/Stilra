@@ -22,6 +22,7 @@ pub const KNOWN: &[&str] = &[
     "font-mmap-files",
     "font-shape-plan-cache",
     "gpu-implicit-fence",
+    "hdr-damage-area",
     "hdr-direct-encode",
     "hdr-gpu-skip-swap",
     "icon-disk-cache",
