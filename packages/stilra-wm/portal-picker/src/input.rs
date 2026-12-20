@@ -25,6 +25,24 @@ impl SeatHandler for State {
     }
 
     fn pointer_event(&mut self, kind: Kind, event: PointerEvent) {
+        if kind == Kind::Color {
+            let position = match event {
+                PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
+                    Some(Event::ColorPosition(x, y, false))
+                }
+                PointerEvent::Button {
+                    button: BUTTON_LEFT,
+                    pressed: true,
+                    x,
+                    y,
+                } => Some(Event::ColorPosition(x, y, true)),
+                _ => None,
+            };
+            if let Some(position) = position {
+                self.events.push(position);
+                return;
+            }
+        }
         let report = match event {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
                 Pointer::Move(x as i32, y as i32)

@@ -63,6 +63,9 @@ impl Host {
 
         for event in events {
             let pointer = match &event {
+                Event::ColorPosition(x, y, _) => {
+                    Some((Kind::Color, Pointer::Move(*x as i32, *y as i32)))
+                }
                 Event::Pointer(kind, pointer) => Some((*kind, *pointer)),
                 _ => None,
             };
@@ -117,6 +120,14 @@ impl Host {
                     .and_then(|active| active.color.as_mut())
                     .map(|color| color.key(&key));
 
+                self.color_reply(reply)
+            }
+            Event::ColorPosition(x, y, pick) => {
+                let reply = self
+                    .active
+                    .as_mut()
+                    .and_then(|active| active.color.as_mut())
+                    .map(|color| color.position(x, y, pick));
                 self.color_reply(reply)
             }
             Event::Pointer(Kind::Color, input) => {

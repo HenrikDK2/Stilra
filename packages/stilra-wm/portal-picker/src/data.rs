@@ -56,12 +56,18 @@ pub struct LastRegion {
 #[derive(Default)]
 pub struct Catalog {
     pub outputs: Outputs,
-    pub toplevels: Vec<Toplevel>,
+    toplevels: Vec<Toplevel>,
+    pub(crate) order: std::cell::RefCell<Option<super::model::WindowOrder>>,
     pub last_region: Option<LastRegion>,
 }
 
 impl Catalog {
+    pub fn toplevels(&self) -> &[Toplevel] {
+        &self.toplevels
+    }
+
     pub fn set_toplevel(&mut self, toplevel: Toplevel) {
+        self.order.get_mut().take();
         let known = self
             .toplevels
             .iter_mut()
@@ -74,6 +80,7 @@ impl Catalog {
     }
 
     pub fn remove_toplevel(&mut self, handle: u32) {
+        self.order.get_mut().take();
         self.toplevels.retain(|toplevel| toplevel.handle != handle);
     }
 

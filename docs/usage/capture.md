@@ -25,6 +25,8 @@ Delays allow pointer input through. Window crops stay inside the captured window
 
 ## Screen sharing
 
+The window grid reuses its filtered order until the search or window list changes. PickColor samples native display pixels even at fractional pointer positions.
+
 Sharing requires session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal
 with Stilra's backend. Choose a display, window or region when an app asks.
 In scrolling lists, drag the scrollbar thumb from its current position or
