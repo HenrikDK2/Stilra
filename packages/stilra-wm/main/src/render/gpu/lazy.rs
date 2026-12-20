@@ -49,7 +49,12 @@ impl Renderer {
 
     /// Packed BGRA rows of `rect` that the next frame uploads to texture `id`.
     pub(crate) fn commit_rows(&mut self, id: u32, rect: Rect) -> Result<&mut [u8]> {
-        self.core.canvas.commit_reserve(id, scene::area(rect))
+        self.core
+            .canvas
+            .commit_reserve(id, scene::area(rect))
+            .inspect_err(|error| {
+                stilra_log::warn!("renderer", "cannot stage SHM damage: {error}");
+            })
     }
 
     /// Staging for a copy of `bytes` into texture `id` that a worker fills.
@@ -57,20 +62,20 @@ impl Renderer {
         self.core.canvas.commit_detach(id, bytes)
     }
 
-    /// Queues a filled detached copy of `rect`, or hands it back when it belongs to
-    /// a renderer that was replaced.
-    pub(crate) fn commit_attach(
+    /// Rejected worker rows require a fresh inline copy of this damage.
+    pub(crate) fn commit_prepared(
         &mut self,
         id: u32,
-        rect: Rect,
-        rows: DetachedRows,
-    ) -> std::result::Result<(), DetachedRows> {
-        self.core.canvas.commit_attach(id, scene::area(rect), rows)
-    }
-
-    /// Whether `rows` came from this renderer and no worker writes it.
-    pub(crate) fn commit_owns(&self, rows: &mut DetachedRows) -> bool {
-        self.core.canvas.commit_owns(rows)
+        regions: &mut Vec<(Rect, DetachedRows)>,
+    ) -> bool {
+        let mut complete = !regions.is_empty();
+        for (rect, rows) in regions.drain(..) {
+            if let Err(rows) = self.core.canvas.commit_attach(id, scene::area(rect), rows) {
+                self.commit_return(id, rows);
+                complete = false;
+            }
+        }
+        complete
     }
 
     /// Takes back a detached copy that will not be uploaded.

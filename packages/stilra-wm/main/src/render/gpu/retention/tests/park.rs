@@ -92,6 +92,15 @@ fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
     assert!(gpu.takes_commits(&state.surfaces[1]));
     assert!(state.surfaces[1].downscaled());
     assert!(gpu.core.canvas.downscale_target_matches(id, (1024, 768)));
+    // A new native source can have an unchanged physical placement.
+    state.surfaces[1].scaling.other.as_mut().unwrap().width += 1;
+    assert!(!gpu.takes_commits(&state.surfaces[1]));
+    state.surfaces[1].scaling.other.as_mut().unwrap().width -= 1;
+    let mut short = gpu.commit_detach(id, 4).unwrap();
+    short.target().unwrap().bytes().fill(99);
+    let mut regions = vec![(Rect::new(0, 0, 16, 16), short)];
+    assert!(!gpu.commit_prepared(id, &mut regions));
+    assert_eq!(gpu.commit_extent(id).0, 0);
     state.surfaces[1].rect = None;
     gpu.commit_rows(id, Rect::new(0, 0, 16, 16))
         .unwrap()

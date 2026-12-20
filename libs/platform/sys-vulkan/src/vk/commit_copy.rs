@@ -184,7 +184,8 @@ impl Uploads<'_> {
     /// Records the copies of commits waiting for texture `id`. Returns whether any.
     pub fn apply_commits(&mut self, id: u32) -> Result<bool> {
         let canvas = &mut self.canvas;
-        let Some(mut storage) = canvas.commits.pending.remove(&id) else {
+        let std::collections::hash_map::Entry::Occupied(entry) = canvas.commits.pending.entry(id)
+        else {
             return Ok(false);
         };
 
@@ -200,7 +201,8 @@ impl Uploads<'_> {
                 "expected downscale source",
             ));
         }
-        texture.check_commits(&storage)?;
+        texture.check_commits(entry.get())?;
+        let mut storage = entry.remove();
         let any = !storage.is_empty();
 
         let mut list = storage.drain(..);

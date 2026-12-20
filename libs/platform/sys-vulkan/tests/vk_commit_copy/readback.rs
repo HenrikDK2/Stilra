@@ -250,28 +250,14 @@ fn downscaled_commits_use_source_bounds_and_upload_through_the_source() {
         width: 4,
         height: 4,
     };
-    assert!(
-        canvas
-            .commit_reserve(
-                ID,
-                Area {
-                    x: edge.x + 1,
-                    ..edge
-                }
-            )
-            .is_err()
-    );
-    assert!(
-        canvas
-            .commit_reserve(
-                ID,
-                Area {
-                    y: edge.y + 1,
-                    ..edge
-                }
-            )
-            .is_err()
-    );
+    for (dx, dy) in [(1, 0), (0, 1)] {
+        let outside = Area {
+            x: edge.x + dx,
+            y: edge.y + dy,
+            ..edge
+        };
+        assert!(canvas.commit_reserve(ID, outside).is_err());
+    }
     for (area, value) in [(full(), 42), (edge, 85)] {
         canvas.commit_reserve(ID, area).unwrap().fill(value);
         let mut pixels = vec![0; (spec.physical.0 * spec.physical.1 * 4) as usize];
@@ -296,4 +282,13 @@ fn downscaled_commits_use_source_bounds_and_upload_through_the_source() {
     canvas.commit_reserve(ID, full()).unwrap().fill(21);
     let mut uploads = canvas.uploads().unwrap();
     assert!(uploads.apply_commits(ID).is_err());
+    uploads
+        .downscale(ID, spec, |u| {
+            assert!(u.apply_commits(ID)?);
+            Ok(())
+        })
+        .unwrap();
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+    assert!(!canvas.commit_pending(ID));
 }
