@@ -141,12 +141,14 @@ requests!(
             .iter()
             .find(|w| w.obj == *surface)
             .and_then(|w| w.sub.as_ref())
+            .filter(|sub| sub.role == *obj)
             .map(|sub| sub.parent.clone())
         else {
             return;
         };
 
         match req {
+            wl_subsurface::Request::Destroy => s.destroy_subsurface(surface),
             wl_subsurface::Request::SetPosition { x, y } => {
                 if let Some(sub) = s.surface_mut(surface).and_then(|w| w.sub.as_mut()) {
                     sub.next_offset = Some((x, y));
@@ -320,6 +322,26 @@ impl State {
 }
 
 impl Surface {
+    /// Drop only state cached by the old synchronized role. Pending surface
+    /// updates belong to the next commit. SHM leases release on drop.
+    pub(crate) fn detach_subsurface(&mut self) -> Option<wl_buffer::WlBuffer> {
+        let sub = self.sub.take()?;
+        self.timing.cached = Default::default();
+        self.tearing.cached = None;
+        self.blur.cached = None;
+        self.alpha_modifier.cached = None;
+        self.content_type.cached = None;
+        if let Some(color) = &mut self.color {
+            color.cached = Default::default();
+        }
+        if let Some(sync) = &mut self.sync {
+            sync.cached = Default::default();
+        }
+        sub.buffer
+            .into_set()
+            .filter(|b| b.data::<linux_dmabuf::Image>().is_some())
+    }
+
     pub fn dead_sub(&self) -> bool {
         self.sub
             .as_ref()
