@@ -47,7 +47,7 @@ lock-screen PAM service and portals.
 With `programs.nix-ld.enable = true;`, Stilra adds `libglvnd` to nix-ld
 for applications loading `libEGL.so.1`, including NVForever Launcher.
 
-Files includes `iproute2` and `ffprobe`. The standalone viewer bundles picker access. Files-only Home Manager routes other portals to KDE/GTK. NixOS provides GVfs and `wsdd` on guarded interfaces. For mDNS, configure
+Files includes `iproute2` and `ffprobe`. The viewer falls back to Zenity without Files. Files-only Home Manager routes other portals to KDE/GTK. NixOS provides GVfs and `wsdd` on guarded interfaces. For mDNS, configure
 `services.avahi`. See [sharing setup](samba.md) for `programs.stilra.sambaAdmin.enable`. Files reads exports
 using `testparm` and `net usershare info`. See [network folders](files.md#network-shares).
 

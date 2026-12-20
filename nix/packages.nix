@@ -390,9 +390,10 @@ let
   image-viewer = component {
     pname = "stilra-image-viewer";
     crates = [ "stilra-image-viewer" ];
+    # Keep the standalone picker independent of Files source and revision stamps.
+    compile.STILRA_VIEWER_ZENITY = pkgs.lib.getExe pkgs.zenity;
     postInstall = ''
       ${desktopEntry "packages/stilra-image-viewer/main/data" "image-viewer"}
-      wrapProgram "$out/bin/stilra-image-viewer" --suffix PATH : ${pkgs.lib.makeBinPath [ files ]}
     '';
   };
 

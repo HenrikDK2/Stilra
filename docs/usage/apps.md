@@ -24,7 +24,7 @@ Browse PNG, JPEG and WebP images with arrow keys. [Files](files.md#opening-files
 and the window share a viewer; fit never enlarges. **Esc** or a click outside Files closes. Zoom with **+**, **-**, Ctrl+wheel or pinch; **0** fits, **1** shows 100%, one
 image pixel per screen pixel; double-click toggles, drag pans.
 
-The window resizes and adds **Open**; `image-viewer` settings set transitions. Choosing resumes an idle viewer.
+The window resizes and adds **Open**; `image-viewer` settings set transitions. Choosing resumes an idle viewer. Starting without a path and choosing **Open** both use Files. The Nix package supplies Zenity when Files is unavailable.
 
 ## Task Manager
 
