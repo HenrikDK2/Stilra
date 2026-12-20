@@ -134,3 +134,34 @@ fn direction_during_mod_reveal_tracks_the_displayed_mark() {
         }
     }
 }
+
+#[stilra_unit::test]
+fn transfer_beats_a_pending_partial_or_cancelled_hide() {
+    for style in [IndicatorStyle::Handle, IndicatorStyle::Outline] {
+        for (elapsed, repress) in [(0, false), (60_000_000, false), (0, true)] {
+            with_pair(style, |state, a, b| {
+                state.indicator_modifiers(state.seat.binding_mod);
+                let start = state.render.anim.fades[0].clock.start;
+                state.animate(start + 150_000_000);
+                assert_eq!(level(state, a), 255);
+                state.indicator_modifiers(0);
+                if elapsed > 0 {
+                    let hide = state.render.anim.fades[0].clock.start;
+                    state.animate(hide + elapsed);
+                }
+                if repress {
+                    state.indicator_modifiers(state.seat.binding_mod);
+                    assert!(!state.render.anim.active());
+                }
+                state.pointer_focus(b);
+                assert!(state.arrange_focus_only(Some(a), b));
+                let transfer = state.render.anim.fades[0].clock.start;
+                state.animate(transfer + FIRST_STEP_NS);
+                assert!(level(state, b) > level(state, a));
+                state.animate(transfer + 150_000_000);
+                assert_eq!((level(state, b), level(state, a)), (255, 0));
+                assert!(!state.render.anim.active());
+            });
+        }
+    }
+}

@@ -192,7 +192,9 @@ impl Animations {
             .find(|f| f.id == surface.id && f.handle == handle)
             .map_or(shown, |f| f.to);
 
-        if heading == to {
+        // An existing slow hide must yield to the new mark immediately.
+        let handing_off = surface.active && !active && surface.marked && shown != to;
+        if heading == to && !handing_off {
             return false;
         }
 
@@ -221,8 +223,8 @@ impl Animations {
                 true
             }
             _ => {
-                if active && surface.marked && surface.handle_style == handle && window(surface) {
-                    self.indicator.strength = 1.0;
+                if active && surface.handle_style == handle && window(surface) {
+                    self.indicator.strength = if surface.marked { 1.0 } else { 0.0 };
                 }
                 if handle {
                     surface.handle_color = to;
