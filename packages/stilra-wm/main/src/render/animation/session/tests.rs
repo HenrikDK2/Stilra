@@ -25,13 +25,17 @@ fn login_waits_for_first_new_flip_even_after_a_startup_stall() {
         Some((canvas, Rgba::opaque(0, 0, 0)))
     );
     assert!(state.pending_callbacks());
-    state.render.anim.session_presented(6);
+    state.prepare_present();
+    // A rejected modeset can also skip the original sequence altogether.
+    state.seq = 6;
+    state.prepare_present();
+    state.render.anim.session_presented(7);
     let start = state.render.anim.session[0].clock.start;
     state.advance_session(start + 150_000_000);
     let run = &state.render.anim.session[0];
     assert_eq!(run.clock.duration, 300_000_000);
     assert!(run.alpha > 0 && run.alpha < 255);
-    state.render.anim.session_presented(7);
+    state.render.anim.session_presented(8);
     state.advance_session(start + 300_000_000);
     assert!(!state.render.anim.scene_overlay());
 }
@@ -46,7 +50,7 @@ fn unlock_respects_scrim_speed_and_relock() {
     let run = &state.render.anim.session[0];
     assert_eq!(run.alpha, 184);
     assert_eq!(run.clock.duration, 130_000_000);
-    assert_eq!(run.pending, Some(state.seq));
+    assert!(matches!(run.start, Start::OnComposition));
     state.cancel_animations_for_lock();
     assert!(!state.render.anim.active());
     state.theme.lock_scrim = Rgba::from_u32(0x00000000);
@@ -156,8 +160,21 @@ fn panel_login_map_fades_over_handoff_and_stops_at_rest() {
     );
     assert!(state.pending_callbacks());
 
-    // First new flip starts the 300 ms login fade.
+    // A GPU frame composed before the panel mapped can finish with a *new*
+    // sequence. Even a long stall on that frame must leave the panel invisible.
+    state.seq = 4;
     state.render.anim.session_presented(4);
+    state.advance_session(stilra_sys::time::monotonic_ns() + 2_000_000_000);
+    assert!(state.pending_callbacks());
+    let panel = state.surfaces.iter().find(|s| s.id == id).unwrap();
+    assert_eq!(panel.visual.map(|v| v.opacity), Some(0));
+
+    state.prepare_present();
+    // A modeset can retry with a software cursor after reserving the
+    // sequence. Repainting must not force a second flip.
+    state.seq = 5;
+    state.prepare_present();
+    state.render.anim.session_presented(5);
     let start = state.render.anim.panel_fades[0].clock.start;
     assert_eq!(state.render.anim.panel_fades[0].clock.duration, 300_000_000);
     state.advance_session(start + 100_000_000);
@@ -226,6 +243,7 @@ fn panel_fade_on_map_respects_lock_and_unlock_transition() {
             .map(|v| v.opacity),
         Some(0)
     );
+    state.prepare_present();
     state.render.anim.session_presented(11);
     let start = state.render.anim.panel_fades[0].clock.start;
     assert_eq!(state.render.anim.panel_fades[0].clock.duration, 130_000_000);
