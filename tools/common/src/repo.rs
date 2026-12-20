@@ -14,7 +14,14 @@ const ROOT_FILES: &[&str] = &[
     "flake.lock",
     "flake.nix",
 ];
-const AGENT_ENTRY_POINTS: &[&str] = &["AGENTS.md", ".claude/CLAUDE.md"];
+const AGENT_ENTRY_POINTS: &[&str] = &[
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".agents/hooks.json",
+    ".claude/settings.json",
+    ".agent-harness",
+    ".gitmodules",
+];
 /// Configuration that a tool finds only at a fixed path (cargo-nextest).
 const TOOL_ENTRY_POINTS: &[&str] = &[".config/nextest.toml"];
 const ROOT_DIRS: &[&str] = &[
@@ -95,7 +102,11 @@ mod tests {
         for name in [
             "README.md",
             "AGENTS.md",
-            ".claude/CLAUDE.md",
+            ".gitmodules",
+            ".agent-harness",
+            ".agents/hooks.json",
+            "CLAUDE.md",
+            ".claude/settings.json",
             ".opencode/opencode.jsonc",
             "bin/run",
             "Cargo.toml",
@@ -124,6 +135,10 @@ mod tests {
             "docs",
             ".codex/notes.md",
             ".claude/history.json",
+            ".claude/CLAUDE.md",
+            ".agents/history.json",
+            ".agent-harness/docs/README.md",
+            ".gitmodules/extra",
         ] {
             assert!(layout_problem(name).is_some(), "{name}");
         }

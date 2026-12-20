@@ -35,8 +35,36 @@ fn git(args: &[&str]) -> Result<Vec<u8>, String> {
     }
 }
 
+#[derive(Debug, PartialEq)]
+struct Inputs {
+    paths: Vec<PathBuf>,
+    links: Vec<Vec<u8>>,
+}
+
+/// Submodules are not regular files. A clean checkout's index pins their contents.
+fn tracked_inputs(listing: &[u8]) -> Result<Inputs, String> {
+    let mut inputs = Inputs {
+        paths: Vec::new(),
+        links: Vec::new(),
+    };
+    for entry in listing.split(|&b| b == 0).filter(|p| !p.is_empty()) {
+        let tab = entry
+            .iter()
+            .position(|&b| b == b'\t')
+            .ok_or("invalid git index entry")?;
+        if entry.starts_with(b"160000 ") {
+            inputs.links.push(entry.to_vec());
+        } else {
+            inputs.paths.push(PathBuf::from(
+                String::from_utf8_lossy(&entry[tab + 1..]).into_owned(),
+            ));
+        }
+    }
+    Ok(inputs)
+}
+
 /// Tracked files when HEAD is `main` and the tree is clean.
-fn main_inputs() -> Result<Option<Vec<PathBuf>>, String> {
+fn main_inputs() -> Result<Option<Inputs>, String> {
     if git(&["symbolic-ref", "-q", "HEAD"])?.trim_ascii() != b"refs/heads/main" {
         return Ok(None);
     }
@@ -45,15 +73,7 @@ fn main_inputs() -> Result<Option<Vec<PathBuf>>, String> {
         return Ok(None);
     }
 
-    let listing = git(&["ls-files", "-z"])?;
-
-    Ok(Some(
-        listing
-            .split(|b| *b == 0)
-            .filter(|p| !p.is_empty())
-            .map(|p| PathBuf::from(String::from_utf8_lossy(p).into_owned()))
-            .collect(),
-    ))
+    tracked_inputs(&git(&["ls-files", "--stage", "-z"])?).map(Some)
 }
 
 /// Test binaries named by `cargo --message-format=json` output.
@@ -89,7 +109,7 @@ pub struct PassedSuites {
     pending: Vec<Key>,
     /// Hit or miss per suite, reported by the gate in its summary line.
     pub outcomes: Vec<String>,
-    inputs: Option<Vec<PathBuf>>,
+    inputs: Option<Inputs>,
     base: Option<Sha256>,
 }
 
@@ -135,8 +155,12 @@ impl PassedSuites {
                 .as_os_str()
                 .as_encoded_bytes(),
         );
-        let hashed =
-            add_external(&mut digest).and_then(|()| add_files(&mut digest, inputs).map(|_| ()));
+        for entry in &inputs.links {
+            digest.update(entry);
+            digest.update(&[0]);
+        }
+        let hashed = add_external(&mut digest)
+            .and_then(|()| add_files(&mut digest, &inputs.paths).map(|_| ()));
 
         match hashed {
             Ok(()) => Some(digest),
@@ -219,5 +243,24 @@ impl PassedSuites {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tracked_inputs;
+    use std::path::PathBuf;
+
+    #[test]
+    fn gitlinks_contribute_their_pins_instead_of_directories() {
+        let listing = b"100644 abcd 0\tCargo.toml\x00160000 efgh 0\t.agent-harness\0";
+        let inputs = tracked_inputs(listing).unwrap();
+        assert_eq!(inputs.paths, [PathBuf::from("Cargo.toml")]);
+        assert_eq!(inputs.links, [b"160000 efgh 0\t.agent-harness".to_vec()]);
+        assert_ne!(
+            inputs,
+            tracked_inputs(b"100644 abcd 0\tCargo.toml\x00160000 qrst 0\t.agent-harness\0")
+                .unwrap()
+        );
     }
 }

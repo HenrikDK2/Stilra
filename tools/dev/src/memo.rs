@@ -176,7 +176,9 @@ fn ran(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> ExitCod
 
 /// Run `check`, skipping it when the same content already passed.
 pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> ExitCode {
-    let bypass = std::env::var("STILRA_CHECK_CACHE").is_ok_and(|v| v == "0");
+    // The index records a gitlink even when its working tree is absent or dirty.
+    let bypass = std::env::var("STILRA_CHECK_CACHE").is_ok_and(|v| v == "0")
+        || (matches!(name, "check-docs" | "check-harness") && Path::new(".gitmodules").exists());
     let (Some(directory), true) = (
         directory(),
         args.is_empty() && !bypass && PURE.contains(&name),

@@ -228,3 +228,29 @@ fn unknown_labels_never_expose_arbitrary_data() {
     assert!(!text.contains("private"));
     assert!(text.len() < 300);
 }
+
+#[test]
+fn repository_snapshot_skips_gitlinks_without_copying_submodule_contents() {
+    let directory = TempDir::new("source-gitlink");
+    let repo = directory.join("repo");
+    let snapshot = directory.join("snapshot");
+    directory.write("repo/.agent-harness/file", b"external");
+    directory.write("repo/Cargo.toml", b"package");
+    symlink(".agent-harness", repo.join("alias")).unwrap();
+    let git =
+        |args: &[&str]| super::run(&[&["git"][..], args].concat(), Some(&repo), None).unwrap();
+    git(&["init", "-q"]);
+    git(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        "160000,1111111111111111111111111111111111111111,.agent-harness",
+    ]);
+    super::snapshot_repository(&repo, &snapshot).unwrap();
+    assert_eq!(fs::read(snapshot.join("Cargo.toml")).unwrap(), b"package");
+    assert_eq!(
+        fs::read_link(snapshot.join("alias")).unwrap(),
+        Path::new(".agent-harness")
+    );
+    assert!(!snapshot.join(".agent-harness").exists());
+}
