@@ -165,7 +165,7 @@ impl Canvas {
     ) -> &mut Vec<Pending> {
         let size = rect.width as usize * rect.height as usize * BYTES_PER_PIXEL;
         let commits = &mut self.commits;
-        let list = commits.pending.entry(id).or_default();
+        let list = commits.list(id);
         let dropped = list
             .extract_if(.., |old| covers(rect, old.area))
             .collect::<Vec<_>>();
@@ -175,7 +175,7 @@ impl Canvas {
         }
 
         commits.stats.reserved(id, size, hit);
-        let list = commits.pending.entry(id).or_default();
+        let list = commits.list(id);
         list.push(Pending {
             area: rect,
             staging,
@@ -218,7 +218,7 @@ impl Uploads<'_> {
     /// Records the copies of commits waiting for texture `id`. Returns whether any.
     pub fn apply_commits(&mut self, id: u32) -> Result<bool> {
         let canvas = &mut self.canvas;
-        let Some(list) = canvas.commits.pending.remove(&id) else {
+        let Some(mut storage) = canvas.commits.pending.remove(&id) else {
             return Ok(false);
         };
 
@@ -226,9 +226,9 @@ impl Uploads<'_> {
             .textures
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
-        let any = !list.is_empty();
+        let any = !storage.is_empty();
 
-        let mut list = list.into_iter();
+        let mut list = storage.drain(..);
         let mut parts = Vec::new();
         let mut copies = Vec::new();
         let mut placed = Vec::new();
@@ -284,6 +284,8 @@ impl Uploads<'_> {
             canvas.commits.inflight.push((id, pending.staging));
         }
 
+        drop(list);
+        canvas.commits.keep_list(storage);
         Ok(any)
     }
 }
