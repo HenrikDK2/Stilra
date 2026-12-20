@@ -184,7 +184,8 @@ fn source_volume_uses_requested_level_until_the_latest_readback() {
         initialized: super::INIT_ALL,
         snapshot: Audio {
             available: true,
-            inputs: [1, 2].into_iter()
+            inputs: [1, 2]
+                .into_iter()
                 .map(|index| Endpoint {
                     index,
                     name: String::new(),
