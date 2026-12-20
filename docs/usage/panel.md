@@ -20,7 +20,7 @@ selections visible. Indicators show apps starting.
 
 **Mod+S** opens networking, Bluetooth, audio, brightness, notifications and media
 controls. Availability depends on host services and devices.
-Wi-Fi uses saved profiles available on the selected adapter. A manual VPN choice ends the startup reconnect attempt for this session.
+Each Wi-Fi row uses only the saved profiles available on its own adapter. A manual VPN choice ends the startup reconnect attempt for this session.
 Bluetooth keeps the scanning adapter selected until discovery stops.
 **Mod+N** opens the calendar. Escape closes popovers; click the clock or status
 indicator to reopen them.

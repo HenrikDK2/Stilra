@@ -43,6 +43,7 @@ const AP_SEC_KEY_MGMT_SAE: u32 = 0x0000_0400;
 /// ```
 pub struct AccessPoint<'a> {
     pub path: &'a str,
+    pub(super) device: Option<&'a str>,
     pub strength: u8,
     /// True when the access point needs no key.
     pub open: bool,
@@ -97,38 +98,27 @@ impl VpnState {
 }
 
 impl<'a> Snapshot<'a> {
-    /// Read one access point; None while its properties are incomplete.
-    pub(super) fn ap(&self, path: &'a str) -> Option<AccessPoint<'a>> {
-        access_point(self.objects, path)
-    }
-
     pub fn active_wifi(&self) -> Option<AccessPoint<'a>> {
-        self.objects
-            .all(WIFI)
-            .find_map(|(_, device)| self.ap(device.string("ActiveAccessPoint")?))
+        self.objects.all(WIFI).find_map(|(path, device)| {
+            access_point(
+                self.objects,
+                device.string("ActiveAccessPoint")?,
+                Some(path),
+            )
+        })
     }
 
     pub fn access_points(&self) -> impl Iterator<Item = AccessPoint<'a>> + '_ {
-        self.objects
-            .all(WIFI)
-            .flat_map(|(_, device)| device.paths("AccessPoints"))
-            .filter_map(|path| self.ap(path))
-    }
-
-    pub(super) fn device_for(&self, point: &AccessPoint<'_>) -> Option<&'a str> {
-        self.objects
-            .all(WIFI)
-            .find(|(_, props)| props.paths("AccessPoints").any(|path| path == point.path))
-            .map(|(path, _)| path)
+        self.objects.all(WIFI).flat_map(|(owner, device)| {
+            device
+                .paths("AccessPoints")
+                .filter_map(move |path| access_point(self.objects, path, Some(owner)))
+        })
     }
 
     pub fn saved_profile(&self, point: &AccessPoint<'_>) -> Option<&'a str> {
-        self.profile_on(self.device_for(point)?, point)
-    }
-
-    pub(super) fn profile_on(&self, device: &str, point: &AccessPoint<'_>) -> Option<&'a str> {
         self.objects
-            .get(device, super::DEVICE)?
+            .get(point.device?, super::DEVICE)?
             .paths("AvailableConnections")
             .find(|path| {
                 self.profiles
@@ -190,7 +180,11 @@ impl Network {
 }
 
 /// Read one access point of the mirrored objects; None while its properties are incomplete.
-pub(super) fn access_point<'a>(objects: &'a Objects, path: &'a str) -> Option<AccessPoint<'a>> {
+pub(super) fn access_point<'a>(
+    objects: &'a Objects,
+    path: &'a str,
+    device: Option<&'a str>,
+) -> Option<AccessPoint<'a>> {
     let props = objects.get(path, AP)?;
     let fields = AccessPointFields::read_fields(|key| props.get(key));
     let rsn = fields.rsn?;
@@ -198,6 +192,7 @@ pub(super) fn access_point<'a>(objects: &'a Objects, path: &'a str) -> Option<Ac
 
     Some(AccessPoint {
         path,
+        device,
         ssid: fields.ssid?,
         strength: fields.strength?,
         open: fields.flags? & AP_FLAG_PRIVACY == 0 && rsn == 0 && wpa == 0,
@@ -238,6 +233,7 @@ fn saved_wifi_must_be_available_on_the_points_device() {
         Value::dict_sv([("AvailableConnections".into(), paths("/other"))]),
     );
     let point = AccessPoint {
+        device: Some("/wifi"),
         path: "/ap",
         ssid: &ssid,
         strength: 0,

@@ -259,6 +259,9 @@ fn indexed_names_keep_the_first_directory_record_and_skip_probes_for_named_membe
             })
             .to_vec(),
     );
+    let by_id = candidates(&mut fake, &net, mac::network(&net.id).unwrap(), None).unwrap();
+    assert_eq!(by_id.len(), 1);
+    assert_eq!(by_id[&0x2222222222].directory, Some("first"));
     let peers = allowed()
         .peers(
             &mut fake,
