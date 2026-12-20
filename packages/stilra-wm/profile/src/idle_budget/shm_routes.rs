@@ -35,11 +35,12 @@ pub fn summarize(
     commits: &[crate::events::Event],
     copies: &[Value],
 ) -> Value {
+    // (surface, applied, held, bytes, [(stage, arg2, count)]); arg2 keeps step and errno.
+    type Row = (i64, i64, i64, i64, Vec<(i64, i64, i64)>);
+
     if routes.is_empty() {
         return Value::List(Vec::new());
     }
-    // (surface, applied, held, bytes, [(stage, arg2, count)]); arg2 keeps step and errno.
-    type Row = (i64, i64, i64, i64, Vec<(i64, i64, i64)>);
     let mut rows: Vec<Row> = Vec::new();
     let mut index: HashMap<i64, usize> = HashMap::new();
 
