@@ -80,3 +80,25 @@ fn recreating_a_folder_refreshes_both_queued_renames() {
     }
     assert!(c.is_dir());
 }
+#[test]
+fn recreate_file_and_replay_rename() {
+    use super::super::{Created, History};
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".undo-").unwrap();
+    let mut history = History::default();
+    let a = dir.path().join("a");
+    let b = dir.path().join("b");
+    history.record(vec![Change::File(Created::new(&a).unwrap())]);
+    fs::rename(&a, &b).unwrap();
+    history.record(vec![Change::Move(
+        a.clone(),
+        b.clone(),
+        Entry::capture(&b).unwrap(),
+    )]);
+    let cancel = AtomicBool::new(false);
+    history.replay(false, &cancel).unwrap();
+    history.replay(false, &cancel).unwrap();
+    fs::write(dir.path().join("unrelated"), b"x").unwrap();
+    history.replay(true, &cancel).unwrap();
+    history.replay(true, &cancel).unwrap();
+    assert!(b.is_file());
+}

@@ -6,7 +6,7 @@
 
 - Ctrl-click toggles selection; Shift extends it. Dragging empty space selects items.
 - Dragging within a volume moves; across volumes it copies. Ctrl forces copying; Shift forces moving.
-- Undo and redo verify moved files and folders by device, inode and available birth time. Undo restores merged source directory permissions.
+- Undo and redo verify moved files and folders by device, inode and available birth time. Recreating a file or folder updates later renames. Undo restores merged source directory permissions.
 - Permanent deletion requires confirmation, defaulting to Cancel. Permission errors may offer administrator authentication.
 - Previews never execute programs. Type icons cover missing artwork. The first frame waits up to 100 ms for visible theme icons; others load lazily. Automatic ELF searches require visible local files.
 

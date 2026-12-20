@@ -55,7 +55,9 @@ impl Change {
     pub(super) fn entry(&self) -> Option<&Entry> {
         match self {
             Self::Move(_, _, entry) | Self::Directory(_, _, entry) => Some(entry),
-            _ => None,
+            Self::File(created) => Some(&created.entry),
+            Self::Copy(copied) => Some(&copied.entry),
+            Self::Trash(_) => None,
         }
     }
 }
@@ -72,8 +74,16 @@ impl Entry {
         }
     }
 
+    pub(super) fn matches(&self, meta: &fs::Metadata) -> bool {
+        self.identity.get() == Identity::of(meta)
+    }
+
+    pub(super) fn refresh(&self, meta: &fs::Metadata) {
+        self.identity.set(Identity::of(meta));
+    }
+
     fn verify(&self, path: &Path) -> io::Result<()> {
-        if self.identity.get() != Identity::of(&path.symlink_metadata()?) {
+        if !self.matches(&path.symlink_metadata()?) {
             return Err(io::Error::other("The entry has been replaced"));
         }
         Ok(())
@@ -107,7 +117,7 @@ impl Entry {
         } else {
             self.detached(from, |held| move_path(held, to, cancel))?
         };
-        self.identity.set(Identity::of(&moved));
+        self.refresh(&moved);
         Ok(())
     }
 
