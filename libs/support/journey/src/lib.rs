@@ -54,6 +54,7 @@ mod window;
 pub use app::App;
 pub use catalog::{Clock, Meta};
 pub use desktop::Desktop;
+pub use env::clock::page as clock_page;
 pub use frame::{Frame, Pixels, Rect};
 pub use input::{BUTTON_LEFT, BUTTON_RIGHT, LEFTMETA as KEY_LEFTMETA};
 pub use journey::{Journey, Options};

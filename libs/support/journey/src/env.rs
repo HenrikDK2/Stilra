@@ -6,7 +6,7 @@
 //! another case (WM_*, STILRA_*, WAYLAND_DISPLAY, D-Bus, config) reaches it. App
 //! children inherit that environment.
 
-mod clock;
+pub(crate) mod clock;
 mod data;
 
 use std::{
