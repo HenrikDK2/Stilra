@@ -17,7 +17,8 @@ SHM uploads retain up to eight empty pending lists and one completed in-flight v
 In SDR, HDR encode and downscale batches, `vk-clip-viewport` sets the fixed viewport once and validates each scissor. For 32 clips this records 65 viewport, scissor and draw calls in total.
 For an initialized offscreen PQ image without display overlays, `hdr-damage-area` rounds partial encode bounds outward to Vulkan render-area granularity. Direct encoding and swapchain targets keep full bounds. A 128 × 128 aligned patch declares 16,384 pixels. This measures the pass extent only.
 For non-interlaced PNG downscales, `image-png-rows` keeps one packed row and four 64-bit sums per output column. Adam7, enlargements and unprofitable scratch sizes use the full decoder. Run `cargo test -p stilra-image --test png_thumbnail_alloc -- --nocapture` for one and four workers.
-The thumbnail LRU uses `tile-bulk-trim` on resizes that require at least eight evictions. Sorting one recency list preserves exact victims, reducing occupied entries scanned from 123,072 to 512 when shrinking 512 entries to 128. This adds temporary key storage and sorting work.
+The thumbnail LRU uses `tile-bulk-trim` on resizes that lower the count cap to at least eight below occupancy. Sorting one recency list preserves exact victims, reducing occupied entries scanned from 123,072 to 512 when shrinking 512 entries to 128. This adds temporary key storage and sorting work.
+With `files-thumb-read`, image and video workers read tile payloads outside the shared loader lock. The owner and record version must still match before recency advances. Program extraction, trim and publication remain serialized.
 
 ## Crate benchmarks
 

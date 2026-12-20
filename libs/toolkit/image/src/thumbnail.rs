@@ -13,7 +13,7 @@ mod svg;
 #[cfg(feature = "thumbnail-cache")]
 mod disk;
 #[cfg(feature = "thumbnail-cache")]
-pub use disk::{DiskCache, Key};
+pub use disk::{DiskCache, Key, ReadTile, TileRead};
 
 /// Packed premultiplied ARGB pixels and their dimensions.
 ///

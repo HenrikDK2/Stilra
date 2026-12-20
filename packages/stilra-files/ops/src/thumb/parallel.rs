@@ -62,15 +62,29 @@ impl Decoder {
 
         let key = Key::new(&metadata, size);
 
-        if let Some(tile) = shared.lock().unwrap().cached(key, size, limits) {
-            return Some((tile, true));
+        let current = || {
+            !request.cancelled()
+                && file
+                    .metadata()
+                    .is_ok_and(|info| Key::new(&info, size) == key)
+                && request
+                    .path
+                    .symlink_metadata()
+                    .is_ok_and(|info| Key::new(&info, size) == key)
+        };
+        if let Some(tile) = super::cached::read(shared, request, key) {
+            return current().then_some((tile, true));
         }
 
         let tile = decode_opened(&file, size, limits, || request.cancelled())?;
 
         // A file changed during the decode must not be cached under its old identity.
-        if !request.cancelled() && Key::new(&file.metadata().ok()?, size) == key {
-            shared.lock().unwrap().remember(key, &tile, limits);
+        if current() {
+            let mut loader = shared.lock().unwrap();
+            if request.cancelled() {
+                return None;
+            }
+            loader.remember(key, &tile, limits);
             Some((tile, false))
         } else {
             None

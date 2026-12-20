@@ -154,7 +154,7 @@ impl Worker {
 
         let key = Key::new(&metadata, request.size).with_variant(VARIANT);
 
-        if let Some(tile) = loader.lock().unwrap().cached(key, request.size, limits) {
+        if let Some(tile) = super::cached::read(loader, request, key) {
             return unchanged().then_some((tile, true));
         }
 

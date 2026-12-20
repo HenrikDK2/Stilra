@@ -18,6 +18,7 @@ pub const KNOWN: &[&str] = &[
     "files-list-fused-stat",
     "files-meta-stat-at",
     "files-sort-once",
+    "files-thumb-read",
     "files-thumb-parallel",
     "font-mmap-files",
     "font-shape-plan-cache",
