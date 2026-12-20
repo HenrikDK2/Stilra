@@ -155,12 +155,13 @@ impl Animations {
         change: &LayoutChange,
         dirty: &mut crate::render::Damage,
     ) -> bool {
-        // A transfer must beat the outgoing mark on the first frame. When
-        // revealing from hidden there is no competing mark, so ease in gently.
-        let seed = match (surface.marked, marked) {
-            (_, false) => 0.0,
-            (false, true) => 0.10,
-            (true, true) => 0.55,
+        // A transfer must beat the outgoing mark on the first frame. A Mod
+        // press can mark every surface before the first draw, so scale the
+        // incoming step to the contrast actually shown, not the target.
+        let seed = match (marked, active) {
+            (false, _) => 0.0,
+            (true, false) => 0.55,
+            (true, true) => (0.55 * self.indicator.strength).clamp(0.10, 0.55),
         };
         surface.marked = marked;
         let border = self.retarget(surface, active, change, dirty, false, seed);
@@ -220,6 +221,9 @@ impl Animations {
                 true
             }
             _ => {
+                if active && surface.marked && surface.handle_style == handle && window(surface) {
+                    self.indicator.strength = 1.0;
+                }
                 if handle {
                     surface.handle_color = to;
                 } else {

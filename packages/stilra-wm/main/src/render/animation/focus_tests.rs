@@ -108,3 +108,29 @@ fn first_decorated_frame_under_held_mod_uses_the_focus_transition() {
         assert!(!state.render.anim.active());
     });
 }
+
+#[stilra_unit::test]
+fn direction_during_mod_reveal_tracks_the_displayed_mark() {
+    for style in [IndicatorStyle::Handle, IndicatorStyle::Outline] {
+        for painted in [false, true] {
+            with_pair(style, |state, a, b| {
+                state.indicator_modifiers(state.seat.binding_mod);
+                if painted {
+                    let start = state.render.anim.fades[0].clock.start;
+                    state.animate(start + FIRST_STEP_NS);
+                }
+                state.focus_by_keyboard();
+                state.model.focus(b);
+                state.arrange();
+                let start = state.render.anim.fades[0].clock.start;
+                state.animate(start + FIRST_STEP_NS);
+                let first = level(state, b);
+                assert!((1..80).contains(&first), "keyboard reveal {first}");
+                assert!(first > level(state, a));
+                state.animate(start + 150_000_000);
+                assert_eq!((level(state, b), level(state, a)), (255, 0));
+                assert!(!state.render.anim.active());
+            });
+        }
+    }
+}

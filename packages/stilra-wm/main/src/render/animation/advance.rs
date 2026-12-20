@@ -145,6 +145,23 @@ impl State {
 
             let handle = fade.handle;
             let color = mix_color(from, to, t);
+            if surface.active && surface.marked && surface.handle_style == handle {
+                // A reversed fade can start between the two endpoints.
+                let inactive = if handle {
+                    surface.handle_target(false)
+                } else {
+                    surface.outline_color(false)
+                };
+                let contrast = |rgba: [u8; 4]| {
+                    inactive
+                        .iter()
+                        .zip(rgba)
+                        .map(|(&a, b)| u16::from(a.abs_diff(b)))
+                        .sum::<u16>()
+                };
+                self.render.anim.indicator.strength =
+                    f32::from(contrast(color)) / f32::from(contrast(to).max(1));
+            }
 
             let shown = if handle {
                 surface.handle_color

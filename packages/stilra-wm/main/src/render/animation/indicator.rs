@@ -112,6 +112,8 @@ pub(crate) struct Indicator {
     /// Deadline the timer is armed for.
     armed: Option<u64>,
     applied: bool,
+    /// Strength of the last drawn active mark, independent of pending targets.
+    pub(super) strength: f32,
 }
 
 impl State {
@@ -164,6 +166,9 @@ impl State {
         }
 
         let visible = indicator.machine.visible();
+        if !visible {
+            indicator.strength = 0.0;
+        }
 
         std::mem::replace(&mut indicator.applied, visible) != visible
     }
