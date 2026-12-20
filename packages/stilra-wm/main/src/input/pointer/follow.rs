@@ -157,7 +157,9 @@ impl State {
             return;
         }
 
-        self.focus_by_pointer();
+        if !self.session_lock.locked() {
+            self.focus_by_pointer();
+        }
         self.model.focus_monitor(index);
         let text = format!("output-focus {}", self.outputs[index].name);
         self.trace.push(crate::trace::Event::Text(text.into()));
