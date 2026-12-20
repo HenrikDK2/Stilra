@@ -101,7 +101,11 @@ impl Copy {
     }
 
     fn paste(&mut self, fd: OwnedFd) {
-        let _ = self.transfers.send(fd, self.data.clone());
+        if !self.cancelled
+            && let Err(error) = self.transfers.send(fd, self.data.clone())
+        {
+            stilra_log::warn!("app", "clipboard send: {error}");
+        }
     }
 
     fn serve(mut self, source: Source<Self>) -> Result<(), Error> {
@@ -124,6 +128,14 @@ impl Copy {
             }
         }
 
+        // The compositor no longer owns this selection. Existing pipes still belong to
+        // readers who requested it earlier. Their original transfer deadlines remain armed.
+        drop(wait);
+        let transfers = self.transfers.readiness();
+        while self.transfers.pending() {
+            transfers.wait()?;
+            self.transfers.ready()?;
+        }
         Ok(())
     }
 }

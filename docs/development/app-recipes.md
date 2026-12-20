@@ -11,7 +11,7 @@ Start with a working caller. Check its Cargo features against your app and follo
 | Draw on multiple outputs | The [screenshot editor](../../packages/stilra-screenshot/editor/src/lib.rs) binds `LayerViews` and completes an initial roundtrip. |
 | Handle output changes | Compare the [live picker](../../packages/stilra-wm/portal-picker/src/feed.rs) and [one-shot topology query](../../packages/stilra-wm/portal/src/compositor/wm/topology.rs). Each owns its response to `Done`. |
 
-Use `DesktopShell::bind_seat` for pointer input and key repeat, then `shell.frost` for optional background effects. [Task Manager](../../packages/stilra-task-manager/main/src/runtime.rs) registers clipboard readiness with `Clipboard::watched`.
+`DesktopShell::bind_seat` handles pointer and key repeat (zero rate disarms held keys). `shell.frost` enables effects. [Task Manager](../../packages/stilra-task-manager/main/src/runtime.rs) uses `Clipboard::watched`. Replaced selections finish accepted transfers within their deadlines.
 
 [Files settings](../../packages/stilra-files/main/src/app/theme.rs) use [`visit_entries`](../../libs/services/config/src/lexer.rs) for nested blocks with line diagnostics. Use `block_settings` for direct color settings.
 
