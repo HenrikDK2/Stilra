@@ -2,7 +2,7 @@
 
 use super::{ItemId, Kind, Screen, preferences::Edit};
 use crate::{app_menu::MenuAction, rail_actions::RailAction, widgets::drag_started};
-use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
+use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, PointerEvent};
 
 pub(crate) struct Press {
     item: ItemId,
@@ -121,5 +121,53 @@ impl Screen {
         };
 
         Some((index, item))
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Gesture {
+    Menu,
+    Context,
+    Activate,
+}
+
+pub(super) fn gesture(
+    button: u32,
+    menu_only: bool,
+    open: impl FnOnce() -> std::io::Result<bool>,
+) -> std::io::Result<Gesture> {
+    if button != BUTTON_RIGHT && !(button == BUTTON_LEFT && menu_only) {
+        return Ok(Gesture::Activate);
+    }
+    Ok(if open()? {
+        Gesture::Menu
+    } else {
+        Gesture::Context
+    })
+}
+
+#[test]
+fn menu_gestures_share_the_context_menu_fallback() {
+    for (button, menu_only) in [(BUTTON_LEFT, true), (BUTTON_RIGHT, false)] {
+        assert_eq!(
+            gesture(button, menu_only, || Ok(false)).unwrap(),
+            Gesture::Context
+        );
+        assert_eq!(
+            gesture(button, menu_only, || Ok(true)).unwrap(),
+            Gesture::Menu
+        );
+        assert!(
+            gesture(button, menu_only, || Err(
+                std::io::ErrorKind::BrokenPipe.into()
+            ))
+            .is_err()
+        );
+    }
+    for (button, menu_only) in [(BUTTON_LEFT, false), (stilra_wlclient::BUTTON_MIDDLE, true)] {
+        assert_eq!(
+            gesture(button, menu_only, || panic!()).unwrap(),
+            Gesture::Activate
+        );
     }
 }

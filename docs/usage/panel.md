@@ -1,6 +1,5 @@
 # Panel
 
-The left panel shows pinned apps, running windows, a calendar and system controls.
 The dock shares the panel’s [live blur](display.md#appearance). Panel cards use
 `popover` unless you set `glass`.
 
@@ -18,20 +17,14 @@ selections visible. Indicators show apps starting.
 
 ## System controls
 
-**Mod+S** opens networking, Bluetooth, audio, brightness, notifications and media
-controls. Availability depends on host services and devices.
-Each Wi-Fi row uses only the saved profiles available on its own adapter. A manual VPN choice ends the startup reconnect attempt for this session.
-Bluetooth keeps the scanning adapter selected until discovery stops.
-**Mod+N** opens the calendar. Escape closes popovers; click the clock or status
-indicator to reopen them.
+**Mod+S** opens available system controls. **Mod+N** opens the calendar.
+Escape closes popovers. Click the clock or status indicator to reopen them.
 
-Scroll notification history with a wheel or touchpad. **Clear all** stays
-in place while the list moves. Keyboard navigation brings the focused action
-or reply into view.
+Wi-Fi shows profiles compatible with each adapter. Manual VPN choices end startup reconnect. Bluetooth keeps the scanning adapter selected during discovery.
 
-The panel and keyboard choose the first usable backlight by name. The panel shows the observed level and the keyboard overlay shows the requested level.
-Rapid brightness and microphone wheel steps build on pending requests. Brightness advances even on coarse displays and the slider selects an absolute percentage. Media controls preserve newer
-track and position updates even after repeated refreshes. Keyboard seeks accumulate until playback feedback arrives.
+Scroll notification history by wheel or touchpad. **Clear all** stays visible. Keyboard navigation reveals focused actions and replies.
+
+Panel and keyboard share the first usable backlight by name. The panel shows observed brightness, the overlay requested brightness. The slider sets absolute levels. Brightness and microphone steps accumulate even on coarse devices. Media refreshes preserve newer signals. Keyboard seeks accumulate until playback feedback arrives.
 
 Hover or focus Ethernet details to reveal **Copy**. Press **Enter**, **Space** or **Ctrl+C** on a focused value.
 
@@ -49,19 +42,13 @@ Expand **Network and device IDs** for both identifiers. **Other members** lists
 [authorized devices](zerotier-directory.md) except yours, including offline devices.
 [Rows](zerotier-names.md) show name, presence and address. Select a device for its ID.
 
-A full refresh includes a single live reading and indexes directory names by device ID.
-
 Otherwise **Observed addresses** shows cached IPs, possibly stale.
 Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
 
 ## Tray
 
-Long menus fit the output. Scroll over a page or navigate with the keyboard to reach the remaining rows. A left click on a menu-only indicator asks the application to show its own menu when it provides no menu model.
+Scroll long menus or use arrow keys. Left-clicking a menu-only indicator falls back to its native menu. Registration bursts share one follow-up refresh.
 
-The panel combines bursts of registration changes into one follow-up tray refresh.
-
-Compatible application indicators appear in the tray. Drag to reorder them; manage
-hidden items through the clock menu. A crossed microphone means the default
-microphone is muted; click to unmute.
+Drag indicators to reorder. Manage hidden items through the clock menu. Click the crossed microphone to unmute the default input.
 
 Popovers, menus and the Sharing and ZeroTier pages animate their height when their content changes, unless dock motion is off.
