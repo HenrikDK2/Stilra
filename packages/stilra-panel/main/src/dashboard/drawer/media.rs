@@ -1,6 +1,7 @@
 use super::{Command, SliderKey, View, Zone, tiles::MEDIA};
 use crate::popup::Control;
 use panel_media::{Playback, Player, TrackId, Transport};
+use std::time::{Duration, Instant};
 use stilra_ui::{Rect, widgets::TransportLayout};
 
 pub const BUTTONS: [Transport; 3] = [Transport::Previous, Transport::PlayPause, Transport::Next];
@@ -96,6 +97,51 @@ pub struct MediaState {
     pub focus: MediaFocus,
     pub drag: Option<i64>,
     pub position: i64,
+    // set_tiles resets this state whenever the track or playback target changes.
+    pending: Option<(Instant, i64)>,
+    // A Seeked signal can acknowledge an earlier step in the same burst.
+    earlier: [i64; 8],
+    queued: usize,
+}
+
+impl MediaState {
+    fn submit(&mut self, now: Instant, at: i64) {
+        if let Some((sent, previous)) = self.pending
+            && now.saturating_duration_since(sent) < Duration::from_secs(2)
+        {
+            self.earlier.rotate_right(1);
+            self.earlier[0] = previous;
+            self.queued = (self.queued + 1).min(self.earlier.len());
+        } else {
+            self.queued = 0;
+        }
+        self.pending = Some((now, at));
+    }
+
+    fn observe(&mut self, position: i64, (sampled, value): (Instant, i64)) -> i64 {
+        if let Some((sent, requested)) = self.pending
+            && sampled > sent
+            && (value == requested || !self.earlier[..self.queued].contains(&value))
+        {
+            self.pending = None;
+        }
+        std::mem::replace(&mut self.position, position)
+    }
+
+    fn seek(&mut self, key: SliderKey, length: i64, now: Instant) -> i64 {
+        let base = self
+            .pending
+            .filter(|(sent, _)| now.saturating_duration_since(*sent) < Duration::from_secs(2))
+            .map_or(self.position, |(_, at)| at);
+        let at = match key {
+            SliderKey::Minimum => 0,
+            SliderKey::Maximum => length - 1,
+            SliderKey::Step(seconds) => base.saturating_add(i64::from(seconds) * SECOND),
+        }
+        .clamp(0, length - 1);
+        self.submit(now, at);
+        at
+    }
 }
 
 impl crate::Screen {
@@ -127,6 +173,7 @@ impl crate::Screen {
                 ..
             }) = self.drawer_hit(x, y)
         {
+            self.playback.submit(Instant::now(), at);
             self.commands
                 .push(Command::Transport(Transport::SetPosition(target, at)));
         }
@@ -168,11 +215,7 @@ impl crate::Screen {
         let (Some(target), Some(length)) = (media.target, media.length) else {
             return false;
         };
-        let at = match key {
-            SliderKey::Minimum => 0,
-            SliderKey::Maximum => length - 1,
-            SliderKey::Step(seconds) => self.playback.position + i64::from(seconds) * SECOND,
-        };
+        let at = self.playback.seek(key, length, Instant::now());
         self.commands
             .push(Command::Transport(Transport::SetPosition(target, at)));
         true
@@ -204,7 +247,7 @@ impl crate::State {
 
             let player = services.media.players().active()?;
             let at = player.current_position_us();
-            let last = std::mem::replace(&mut screen.playback.position, at);
+            let last = screen.playback.observe(at, player.position_sample());
             if last / SECOND != at / SECOND
                 || (last != at
                     && (player.playback != Playback::Playing || Some(at) == player.length_us))
@@ -234,29 +277,5 @@ fn next_tick(at: i64, length: i64, rate: f64) -> Option<u64> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn endpoints_and_invalid_rates_cannot_spin_the_panel() {
-        for rate in [0., f64::NAN] {
-            assert_eq!(next_tick(SECOND, 2 * SECOND, rate), None);
-        }
-        assert_eq!(next_tick(2 * SECOND, 2 * SECOND, 1.), None);
-        assert_eq!(next_tick(0, 2 * SECOND, -1.), None);
-        assert_eq!(next_tick(SECOND / 2, 2 * SECOND, 2.), Some(250_000_000));
-        assert_eq!(
-            next_tick(SECOND / 2, 2 * SECOND, f64::MAX),
-            Some(50_000_000)
-        );
-    }
-
-    #[test]
-    fn seek_position_handles_extreme_lengths_without_overflow() {
-        let track = Rect::new(10, 0, 200, 4);
-        assert_eq!(position(track, 110, i64::MAX), i64::MAX / 2);
-        assert_eq!(position(track, 210, i64::MAX), i64::MAX - 1);
-        assert_eq!(position(track, 110, 0), 0);
-        assert_eq!(position(track, 110, -5), 0);
-    }
-}
+#[path = "media/tests.rs"]
+mod tests;

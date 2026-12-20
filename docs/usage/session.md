@@ -7,10 +7,7 @@ Use **Mod+Shift+E** to log out; **Ctrl+Alt+Backspace** exits an unlocked session
 
 ## Scheduling
 
-The compositor uses `SCHED_OTHER` and requests nice `-5` through RTKit
-or the kernel, never holding the [wrapper's `CAP_SYS_NICE`](cli.md#renderer-selection-and-recovery).
-`STILRA_REALTIME=1` enables minimum-priority `SCHED_RR`, risking a
-CPU-time-limit kill (latency tests only). SIGXCPU demotion failures are reported if the loop survives.
+The compositor requests nice `-5` via RTKit or the kernel without retaining the [wrapper’s `CAP_SYS_NICE`](cli.md#renderer-selection-and-recovery). Default policy is `SCHED_OTHER`. For latency tests only, `STILRA_REALTIME=1` requests minimum-priority `SCHED_RR`, risking CPU-time-limit termination. Surviving loops report SIGXCPU demotion failures.
 
 ## State across restarts
 
@@ -20,6 +17,8 @@ Settings, dock pins, input preferences and display configuration persist.
 Windows, workspace selection and temporary UI state reset.
 
 ## Idle and power
+
+The panel tracks pending logind brightness changes until the last reply, including rejected writes, then reads the hardware level again.
 
 Configure idle actions in [shared config](configuration.md):
 
@@ -41,17 +40,15 @@ for the next wake. Input-only notifications track input during inhibition.
 
 **Mod+Escape** opens lock, logout, suspend, restart and power-off actions.
 
-Volume and brightness keys received as an indicator fades are processed before the indicator closes.
+Fading indicators process new volume and brightness keys before closing.
 
 ## Session lock
 
-**Mod+L** locks. Press Enter or keypad Enter to submit your password. The clock refreshes its time zone each minute. Content rises in over an opaque cover and fades out on unlock, as in the [login screen](greeter.md#motion).
-NixOS configures the required `stilra-lock` PAM service. Standalone and Home Manager installs must configure
-`/etc/pam.d/stilra-lock` and verify it with `pamtester` before locking.
+**Mod+L** locks. Enter or keypad Enter submits your password. The clock refreshes its zone every minute. Content rises over an opaque cover and fades on unlock, matching [login](greeter.md#motion).
 
-Nix provides the recovery lock binary. Standalone installs need a trusted
-binary at `/usr/libexec/stilra/lock` or the absolute build-time
-`STILRA_LOCK_RECOVERY` path. A failed lock process keeps the desktop hidden.
+NixOS configures `stilra-lock` PAM. Standalone and Home Manager users must configure `/etc/pam.d/stilra-lock` and verify with `pamtester` before locking.
+
+Nix supplies lock recovery. Standalone installs need a trusted `/usr/libexec/stilra/lock` or absolute build-time `STILRA_LOCK_RECOVERY` binary. Lock failures keep the desktop hidden.
 
 ## Greeter
 

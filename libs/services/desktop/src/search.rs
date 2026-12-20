@@ -259,19 +259,37 @@ fn app_matches(
     scores: &Scores,
     limit: usize,
 ) -> Arc<[DesktopEntry]> {
-    let mut ranked: Vec<_> = apps
-        .iter()
-        .filter_map(|(name, id, app)| {
-            let rank = query.app(name, id)?;
-            let activity = std::cmp::Reverse(scores.get(Usage::App(&app.id)));
-            Some(((rank, activity), name, id, app))
-        })
-        .collect();
-    ranked.sort_unstable_by(|a, b| (&a.0, a.1, a.2).cmp(&(&b.0, b.1, b.2)));
+    if limit == 0 {
+        return Arc::from([]);
+    }
+    let collect = || {
+        apps.iter()
+            .filter_map(|(name, id, app)| {
+                let rank = query.app(name, id)?;
+                let activity = std::cmp::Reverse(scores.get(Usage::App(&app.id)));
+                Some(((rank, activity, name, id), app))
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut ranked = collect();
+    if limit >= ranked.len() / 2 {
+        ranked.sort_unstable_by_key(|item| item.0);
+    } else if ranked.is_sorted_by(|a, b| a.0 > b.0) {
+        ranked.reverse();
+    } else if !ranked.is_sorted_by_key(|item| item.0) {
+        let (prefix, pivot, _) = ranked.select_nth_unstable_by_key(limit, |item| item.0);
+        prefix.sort_unstable_by_key(|item| item.0);
+        // Equal folded keys can represent different commands. Restore the full
+        // sort's tie order if any of the published entries are affected.
+        if prefix.windows(2).any(|pair| pair[0].0 == pair[1].0) || prefix[limit - 1].0 == pivot.0 {
+            ranked = collect();
+            ranked.sort_unstable_by_key(|item| item.0);
+        }
+    }
     ranked
         .into_iter()
         .take(limit)
-        .map(|(_, _, _, app)| app.clone())
+        .map(|(_, app)| app.clone())
         .collect()
 }
 
@@ -286,5 +304,41 @@ fn snapshot(
         apps: apps.clone(),
         files: files.to_vec(),
         scanning,
+    }
+}
+
+#[test]
+fn app_cutoff_keeps_the_full_sort_order_including_folded_ties() {
+    for count in [0, 1, 8, 9, 17, 400, 4000] {
+        for tied in [false, true] {
+            let apps = searchable(
+                (0..count)
+                    .rev()
+                    .map(|i| DesktopEntry {
+                        id: if tied && i < 12 {
+                            if i % 2 == 0 { "Aa".into() } else { "AA".into() }
+                        } else {
+                            format!("app{i}")
+                        },
+                        name: if tied && i < 12 {
+                            "app".into()
+                        } else {
+                            format!("app{i}")
+                        },
+                        icon: Some(i.to_string()),
+                        ..DesktopEntry::default()
+                    })
+                    .collect(),
+            );
+            let scores = Scores::default();
+            let query = Query::new("app");
+            let all = app_matches(&apps, &query, &scores, usize::MAX);
+            for limit in [0, 1, 8, 9, 19] {
+                assert_eq!(
+                    &*app_matches(&apps, &query, &scores, limit),
+                    &all[..count.min(limit)]
+                );
+            }
+        }
     }
 }

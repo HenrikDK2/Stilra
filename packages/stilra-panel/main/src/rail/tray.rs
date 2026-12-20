@@ -18,6 +18,7 @@ mod menu;
 #[path = "tray_pointer.rs"]
 mod pointer;
 pub(crate) use pointer::Press;
+use pointer::{Gesture, gesture};
 #[path = "tray_preferences.rs"]
 pub(crate) mod preferences;
 #[path = "tray_settings.rs"]
@@ -247,19 +248,17 @@ impl Screen {
                     .find(|item| item.handle == id)
                     .is_some_and(|item| item.item_is_menu);
 
-                if button == BUTTON_RIGHT || (button == BUTTON_LEFT && item_is_menu) {
-                    if tray.open_menu(id)? {
+                match gesture(button, item_is_menu, || tray.open_menu(id))? {
+                    Gesture::Menu => {
                         let mut menu = AppMenu::with_rows(index, Vec::new());
                         menu.grab = seat.cloned().map(|seat| (seat, serial));
                         menu.tray = Some((id, Vec::new()));
                         self.app_menu = Some(menu);
                         self.detail = Some(Detail::AppMenu(index));
                         self.tip_hover = None;
-                    } else if button == BUTTON_RIGHT {
-                        tray.context_menu(id, x, y)?;
                     }
-                } else {
-                    tray.activate(id, x, y, button == BUTTON_MIDDLE)?;
+                    Gesture::Context => tray.context_menu(id, x, y)?,
+                    Gesture::Activate => tray.activate(id, x, y, button == BUTTON_MIDDLE)?,
                 }
             }
             Command::Scroll(id, delta) => tray.scroll(id, delta, false)?,

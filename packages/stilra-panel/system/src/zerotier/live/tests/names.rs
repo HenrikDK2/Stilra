@@ -244,3 +244,33 @@ fn nothing_contacts_other_members_until_probing_is_enabled() {
     }
     assert!(fake.probed.is_empty() && fake.asked.is_empty());
 }
+
+#[test]
+fn indexed_names_keep_the_first_directory_record_and_skip_probes_for_named_members() {
+    let mut fake = standard();
+    let mut net = network();
+    net.devices = Some(
+        ["first", "duplicate"]
+            .map(|name| Device {
+                id: "2222222222".into(),
+                name: name.into(),
+                addresses: vec!["10.1.0.2".into()],
+                ..Device::default()
+            })
+            .to_vec(),
+    );
+    let by_id = candidates(&mut fake, &net, mac::network(&net.id).unwrap(), None).unwrap();
+    assert_eq!(by_id.len(), 1);
+    assert_eq!(by_id[&0x2222222222].directory, Some("first"));
+    let peers = allowed()
+        .peers(
+            &mut fake,
+            &net,
+            local(),
+            &Nicknames::default(),
+            Moment::now(),
+        )
+        .unwrap();
+    assert_eq!(peers.list[0].name.text, "first");
+    assert!(fake.asked.is_empty());
+}

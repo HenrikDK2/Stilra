@@ -204,11 +204,46 @@ impl MenuStack {
 
         for page in &mut self.pages {
             page.feedback = PointerFeedback::default();
+            page.view.submenu_cancel();
         }
+    }
+
+    /// Scroll only the page under the pointer. Row mappings change on a scroll,
+    /// so a press or pending submenu must not transfer to the new row.
+    pub fn scroll_at(
+        &mut self,
+        at: (i32, i32),
+        rows: &impl MenuRows,
+        now: u64,
+        apply: impl FnOnce(&mut crate::scroll::Scroller),
+    ) -> bool {
+        let Some(index) = self
+            .pages
+            .iter()
+            .position(|page| page.bounds.contains(at.0, at.1))
+        else {
+            return false;
+        };
+        let page = &mut self.pages[index];
+        if !page.view.scroll_popup(
+            page.bounds,
+            rows.count(index),
+            |row| rows.item(index, row),
+            apply,
+        ) {
+            return false;
+        }
+        for page in &mut self.pages {
+            page.feedback.take_press();
+            page.view.submenu_cancel();
+        }
+        self.hover(Some(at), rows, now);
+        true
     }
 
     /// A key on the top page.
     pub fn key(&mut self, code: u32, rows: &impl MenuRows) -> MenuAction {
+        self.keyboard();
         let index = self.parents();
         let page = &mut self.pages[index];
 

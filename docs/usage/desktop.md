@@ -1,36 +1,35 @@
 # Desktop basics
 
-Stilra offers Wayland tiling, ten workspaces, a [panel](panel.md) and
-apps. See [shortcuts](shortcuts.md). Subsurface stacking follows placement order at parent commit.
+Wayland tiling includes ten workspaces, a [panel](panel.md), apps and [shortcuts](shortcuts.md). Subsurface stacking follows placement order at parent commit.
 
 Login fades in 300 ms, unlock 260 ms (including the panel); `animations = off` makes them immediate.
 Debuggers attach after the privilege drop, never greeter.
 
+## Application search
+
+Earlier application directories win for matching XDG IDs (`vendor/editor.desktop` becomes `vendor-editor`). Menus honor `OnlyShowIn` and `NotShowIn`. Search rechecks nested directories and other launchers’ catalog updates. Partial sorting preserves ties for large unordered results.
+
+Calculator remainders use exact decimals within bounds. Oversized values and nonterminating quotients use floating point.
+
 ## Workspaces
 
-Windows tile automatically; each workspace remembers its layout. New windows
-receive focus; closing one focuses another. `focus-follows-mouse = no` disables hover focus across windows and monitors. Otherwise window focus waits briefly (flushed by click/scroll/key).
+Windows tile automatically. Workspaces remember layouts. New windows take focus. Closing one focuses another. `focus-follows-mouse = no` disables hover focus across windows and monitors. Otherwise hover waits briefly. Clicks, scrolling or keys focus immediately.
 
-Pointer grabs last through the final button release, even outside the window. Hiding or closing it cancels the gesture and suppresses remaining releases.
+Pointer grabs persist outside windows until final release. Hiding or closing cancels grabs and suppresses remaining releases.
 
-Pointer locks and confinement stop when their window loses focus or usable content.
-Persistent constraints can resume when the window becomes eligible again.
+Pointer locks and confinement stop on lost focus or unusable content. Persistent constraints can resume.
 
-Held inputs stay pressed until all devices release them. Disconnect releases that device’s input. Session handoff and locking cancel window and drag-and-drop grabs and reset held input. Input methods share held keys with focused app shortcuts without duplicate presses.
+Held keys and buttons release when every device lets go. Disconnect releases that device’s input. Lock and session handoff cancel window and drag-and-drop grabs and reset input. Input methods share held keys with shortcuts without duplicate presses.
 
-**Mod+W** opens live workspace previews. Select with the mouse or Tab, then release
-the opening modifiers. Escape cancels. **Mod+Tab** cycles layouts.
+Hold **Mod+W** for live previews. Choose by mouse or Tab and release opening modifiers. Escape cancels. **Mod+Tab** cycles layouts.
 
 ## Floating
 
-**Mod+T** toggles floating. Hold Mod and drag with the left button to move or the
-right button to resize. Dialogs and fixed-size windows can float automatically.
-During a drag, Shift toggles the tiling preview; dropping there places the window.
-Escape cancels.
+**Mod+T** toggles floating. Hold Mod and drag left to move or right to resize. Dialogs and fixed-size windows may float automatically. Shift toggles a tiling preview during drags. Drop to tile. Escape cancels.
 
 ## Focus indicator
 
-A handle briefly marks the focused window; holding Mod shows it again.
+Mod reveals the brief window focus handle.
 Set `focus-indicator = always` or `off`, or choose `focus-indicator-style = outline`.
 Background apps can request attention but cannot freely steal focus.
 
@@ -41,9 +40,9 @@ Leaving fullscreen or floating restores previous placement where possible.
 
 ## XWayland
 
-XWayland starts on demand. X11 apps share Wayland workspaces, controls and clipboard. Focused X11 apps receive text restored by [authorized clipboard managers](configuration.md#application-rules) under normal lock and clipboard rules. Exclusive prompts inhibit shortcuts and block X11 keys and buttons.
+On-demand XWayland shares workspaces, controls and clipboard. Focused X11 apps receive [authorized clipboard managers’](configuration.md#application-rules) restored text under normal lock and clipboard rules. Exclusive prompts inhibit shortcuts and block X11 keys and buttons.
 
-Wayland XML bindings (blur, panel, launcher) are generated in `libs/protocol/protocols`.
+Wayland generates blur, panel and launcher bindings in `libs/protocol/protocols`.
 
 ## Editing and viewing
 

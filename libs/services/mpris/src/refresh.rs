@@ -34,7 +34,8 @@ impl Refresh {
         self.dirty |= self.pending.is_some();
     }
 
-    /// Returns whether the reply is current and whether another request is needed.
+    /// Returns whether the cycle can complete and whether another request is needed.
+    /// The retry cap ends the cycle even if the last snapshot is stale.
     fn finish(&mut self) -> (bool, bool) {
         let current = self.pending.take() == Some(self.revision);
         let dirty = std::mem::take(&mut self.dirty);
@@ -72,8 +73,9 @@ impl Players {
             else {
                 return (false, None);
             };
-            let (unchanged, again) = player.refresh.finish();
-            current &= unchanged;
+            // Exhaustion ends this cycle, but never makes an old revision current.
+            current &= player.refresh.pending == Some(player.refresh.revision);
+            let (_, again) = player.refresh.finish();
 
             again.then(|| Refetch {
                 name: request.name.clone(),

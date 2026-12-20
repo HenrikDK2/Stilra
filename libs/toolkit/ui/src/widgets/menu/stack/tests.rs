@@ -171,3 +171,66 @@ fn replacement_retargets_without_inheriting_press() {
     stack.size_at(&mut text, Scale::ONE, &rows, 13);
     assert_eq!(stack.hit(), None);
 }
+
+struct LongRows;
+
+impl MenuRows for LongRows {
+    fn count(&self, _: usize) -> usize {
+        65
+    }
+    fn item(&self, _: usize, row: usize) -> PopupItem<'_> {
+        match row {
+            0 => PopupItem::new("First").submenu(),
+            1 => PopupItem::separator(),
+            3 => PopupItem::new("Section").section(),
+            _ => PopupItem::new("Command"),
+        }
+    }
+}
+
+#[test]
+fn keyboard_cancels_pending_submenus_on_every_page() {
+    let mut stack = MenuStack::default();
+    let mut text = Text::hermetic();
+    stack.size(&mut text, Scale::ONE, &LongRows);
+    let at = Some((Menu::POPUP_ROW_INSET + 1, Menu::POPUP_ROW_INSET + 1));
+    stack.hover(at, &LongRows, 1);
+    stack.track_submenu(
+        HoverClock {
+            now: 2,
+            time_scale: 1,
+        },
+        at,
+        &LongRows,
+    );
+    assert!(stack.submenu_deadline().is_some());
+    stack.keyboard();
+    assert!(stack.submenu_deadline().is_none());
+    assert!(stack.submenu_due(u64::MAX).is_none());
+}
+
+#[test]
+fn constrained_pages_scroll_retarget_cancel_press_and_reveal_focus() {
+    let mut text = Text::hermetic();
+    for scale in [Scale::ONE, Scale::from_units(138), Scale::from_units(240)] {
+        let mut stack = MenuStack::default();
+        let size = stack.size_in(&mut text, scale, &LongRows, 1, 160);
+        assert_eq!(size.1, 160);
+        let at = (Menu::POPUP_ROW_INSET + 1, Menu::POPUP_ROW_INSET + 1);
+        stack.hover(Some(at), &LongRows, 1);
+        stack.button(true, 2);
+        assert!(stack.scroll_at(at, &LongRows, 3, |s| s.jump(100000.)));
+        assert!(stack.hit().unwrap() > 50);
+        assert_eq!(stack.button(false, 4).1, None);
+        stack.keyboard();
+        stack.key(102, &LongRows);
+        assert_eq!(stack.top().view.scroll, 0);
+        stack.key(107, &LongRows);
+        assert!(stack.top().view.scroll > 0);
+        stack.open(64, Menu::popup());
+        let size = stack.size_in(&mut text, scale, &LongRows, 5, 160);
+        assert_eq!(size.1, 160);
+        assert_eq!(stack.top().bounds.y, 0);
+        assert_eq!(stack.size_in(&mut text, scale, &LongRows, 6, 210).1, 210);
+    }
+}

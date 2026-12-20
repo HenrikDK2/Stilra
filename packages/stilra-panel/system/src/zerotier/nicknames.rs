@@ -8,6 +8,7 @@ use std::{
     fmt::Write as _,
     fs, io,
     io::Read,
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
 };
 use stilra_os::{AtomicWrite, xdg};
@@ -39,19 +40,20 @@ fn node(text: &str) -> Option<String> {
         .then(|| text.to_ascii_lowercase())
 }
 
-fn parse(text: &str) -> BTreeMap<String, String> {
+fn parse(text: &str) -> io::Result<BTreeMap<String, String>> {
     let mut names = BTreeMap::new();
     for line in text.lines() {
         let Some((id, name)) = line.split_once('\t') else {
             continue;
         };
-        if let (Some(id), Some(name)) = (node(id), clean(name))
-            && (names.len() < MAX_ENTRIES || names.contains_key(&id))
-        {
+        if let (Some(id), Some(name)) = (node(id), clean(name)) {
+            if names.len() == MAX_ENTRIES && !names.contains_key(&id) {
+                return Err(io::Error::other("too many nicknames"));
+            }
             names.insert(id, name);
         }
     }
-    names
+    Ok(names)
 }
 
 /// The file's nicknames, none when it is missing. An error means it exists but
@@ -66,7 +68,7 @@ fn read(file: &Path) -> io::Result<BTreeMap<String, String>> {
     if text.len() as u64 > LIMIT {
         return Err(io::Error::other("nickname file too large"));
     }
-    Ok(parse(&text))
+    parse(&text)
 }
 
 impl Nicknames {
@@ -103,30 +105,39 @@ impl Nicknames {
     /// replace a file it cannot read. Returns whether anything changed.
     pub(super) fn set(&mut self, id: &str, name: Option<&str>) -> io::Result<bool> {
         let id = node(id).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-        let previous = self.names.clone();
-        if let Some(file) = self.file.as_deref() {
-            self.names = read(file)?;
-        }
         let wanted = match name.filter(|text| !text.trim().is_empty()) {
             Some(text) => {
                 Some(clean(text).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?)
             }
             None => None,
         };
+        let file = self.file.as_deref().ok_or(io::ErrorKind::NotFound)?;
+        if let Some(parent) = file.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        // The data inode changes on each atomic save. Lock its stable sibling.
+        let lock = fs::File::options()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(file.with_added_extension("lock"))?;
+        lock.lock()?;
+        let mut names = read(file)?;
+        let write = names.get(&id) != wanted.as_ref();
         match wanted {
             Some(name) => {
-                if self.names.len() >= MAX_ENTRIES && !self.names.contains_key(&id) {
-                    self.names = previous;
+                if names.len() >= MAX_ENTRIES && !names.contains_key(&id) {
                     return Err(io::Error::other("too many nicknames"));
                 }
-                self.names.insert(id, name);
+                names.insert(id, name);
             }
             None => {
-                self.names.remove(&id);
+                names.remove(&id);
             }
         }
-        let changed = self.names != previous;
-        if changed && let Err(error) = self.save() {
+        let changed = self.names != names;
+        let previous = std::mem::replace(&mut self.names, names);
+        if write && let Err(error) = self.save() {
             self.names = previous;
             return Err(error);
         }

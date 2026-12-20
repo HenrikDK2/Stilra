@@ -50,11 +50,15 @@ impl Tray {
             return Ok(false);
         }
 
-        if self.snapshot.is_some()
-            && self.snapshot == message.reply_serial
-            && message.is_reply_from(self.watcher_owner.owner(NAME))
+        if let Some(pending) = &self.snapshot
+            && Some(pending.serial) == message.reply_serial
+            && message.is_reply_from(Some(&pending.owner))
         {
-            self.snapshot = None;
+            let pending = self.snapshot.take().expect("matched request");
+            if pending.dirty {
+                self.request_snapshot(&pending.owner)?;
+                return Ok(false);
+            }
             return if message.kind == Kind::Return {
                 self.receive_snapshot(message)
             } else {
@@ -148,10 +152,17 @@ impl Tray {
     }
 
     fn request_snapshot(&mut self, owner: &str) -> io::Result<()> {
-        self.snapshot = Some(
-            self.bus
+        if let Some(pending) = self.snapshot.as_mut().filter(|p| p.owner == owner) {
+            pending.dirty = true;
+            return Ok(());
+        }
+        self.snapshot = Some(RegistrationRequest {
+            serial: self
+                .bus
                 .send(WATCHER.get(owner, "RegisteredStatusNotifierItems"))?,
-        );
+            owner: owner.into(),
+            dirty: false,
+        });
         Ok(())
     }
 

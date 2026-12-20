@@ -173,3 +173,50 @@ fn a_full_file_of_the_longest_names_reads_back() {
     assert_eq!(Nicknames::at(Some(file)).names.len(), MAX_ENTRIES);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn oversized_map_edits_leave_the_file_intact() {
+    let dir = dir("overflow");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("n");
+    let mut names = String::new();
+    for n in 0..=MAX_ENTRIES {
+        writeln!(names, "{n:010x}\tx").unwrap();
+    }
+    fs::write(&file, &names).unwrap();
+    let mut loaded = Nicknames::at(Some(file.clone()));
+    assert!(loaded.set("0000000000", Some("edit")).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), names);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn simultaneous_writers_merge_from_the_last_published_file() {
+    let dir = dir("parallel");
+    let file = dir.join("n");
+    let start = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for index in 0..8 {
+            let mut session = Nicknames::at(Some(file.clone()));
+            let barrier = &start;
+            scope.spawn(move || {
+                barrier.wait();
+                session.set(&format!("{index:010x}"), Some("desk")).unwrap();
+            });
+        }
+    });
+    assert_eq!(Nicknames::at(Some(file)).names.len(), 8);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restoring_a_name_after_a_remote_clear_writes_it_back() {
+    let dir = dir("restore");
+    let file = dir.join("n");
+    let mut local = Nicknames::at(Some(file.clone()));
+    local.set(A, Some("desk")).unwrap();
+    Nicknames::at(Some(file.clone())).set(A, None).unwrap();
+    local.set(A, Some("desk")).unwrap();
+    assert_eq!(Nicknames::at(Some(file)).get(A), Some("desk"));
+    fs::remove_dir_all(dir).unwrap();
+}

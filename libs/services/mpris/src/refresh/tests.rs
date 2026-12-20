@@ -221,3 +221,30 @@ fn untracked_properties_do_not_trigger_refetch_and_retries_are_bounded() {
     refresh.changed();
     assert_eq!(refresh.finish(), (false, true));
 }
+
+#[test]
+fn retry_cap_cannot_overwrite_newer_metadata_or_position() {
+    let mut players = players(true);
+    for index in 0..=MAX_RETRIES {
+        players.apply_player_signal(&changed(properties("new", 42)));
+        let (delivered, again) =
+            players.complete_snapshot(request(), &reply(properties("old", 10)));
+        assert!(!delivered);
+        assert_eq!(again.is_some(), index < MAX_RETRIES);
+        assert_eq!(players.players[NAME].title, "new");
+        assert_eq!(players.players[NAME].current_position_us(), 42);
+        players
+            .players
+            .get_mut(NAME)
+            .unwrap()
+            .refresh
+            .request(|| Ok(()))
+            .unwrap();
+    }
+    assert!(
+        players
+            .complete_snapshot(request(), &reply(properties("fresh", 43)))
+            .0
+    );
+    assert_eq!(players.players[NAME].title, "fresh");
+}

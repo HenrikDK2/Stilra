@@ -1,6 +1,5 @@
 # Panel
 
-The left panel shows pinned apps, running windows, a calendar and system controls.
 The dock shares the panel’s [live blur](display.md#appearance). Panel cards use
 `popover` unless you set `glass`.
 
@@ -18,19 +17,13 @@ selections visible. Indicators show apps starting.
 
 ## System controls
 
-**Mod+S** opens networking, Bluetooth, audio, brightness, notifications and media
-controls. Availability depends on host services and devices.
-Bluetooth keeps the scanning adapter selected until discovery stops.
-The clock counts suspend time. **Mod+N** opens the calendar. A selected date stays visible across month changes. Escape closes popovers; click the clock or status
-indicator to reopen them.
+**Mod+S** opens available system controls. The clock counts suspend time. **Mod+N** opens the calendar. Selected dates stay visible across month changes. Escape closes popovers. Click the clock or status indicator to reopen them.
 
-Scroll notification history with a wheel or touchpad. **Clear all** stays
-in place while the list moves. Keyboard navigation brings the focused action
-or reply into view.
+Wi-Fi shows profiles compatible with each adapter. Manual VPN choices end startup reconnect. Bluetooth keeps the scanning adapter selected during discovery.
 
-Brightness scrolling advances even on hardware with only a few brightness levels;
-the slider still selects an absolute percentage. Media controls preserve newer
-track and position updates while a full player refresh is pending.
+Scroll notification history by wheel or touchpad. **Clear all** stays visible. Keyboard navigation reveals focused actions and replies.
+
+Panel and keyboard share the first usable backlight by name. The panel shows observed brightness, the overlay requested brightness. The slider sets absolute levels. Brightness and microphone steps accumulate even on coarse devices. Media refreshes preserve newer signals. Keyboard seeks accumulate until playback feedback arrives.
 
 Hover or focus Ethernet details to reveal **Copy**. Press **Enter**, **Space** or **Ctrl+C** on a focused value.
 
@@ -53,8 +46,8 @@ Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
 
 ## Tray
 
-Compatible application indicators appear in the tray. Drag to reorder them; manage
-hidden items through the clock menu. A crossed microphone means the default
-microphone is muted; click to unmute.
+Scroll long menus or use arrow keys. Left-clicking a menu-only indicator falls back to its native menu. Registration bursts share one follow-up refresh.
+
+Drag indicators to reorder. Manage hidden items through the clock menu. Click the crossed microphone to unmute the default input.
 
 Popovers, menus and the Sharing and ZeroTier pages animate their height when their content changes, unless dock motion is off.

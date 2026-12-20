@@ -51,7 +51,12 @@ impl System {
                     self.backlight = brightness::discover(&self.backlights);
                     self.backlight_key = self.backlight_key.wrapping_add(1).max(1);
                 }
-                SessionEvent::BrightnessSet => {
+                SessionEvent::BrightnessSet | SessionEvent::BrightnessFailed => {
+                    if !session.brightness_pending()
+                        && let Some(light) = &mut self.backlight
+                    {
+                        light.reconciled();
+                    }
                     if let Err(error) = self.refresh_brightness() {
                         self.backlight = None;
                         self.last_error = Some(error.to_string());

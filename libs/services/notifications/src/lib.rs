@@ -29,6 +29,7 @@ const HISTORY_PATH: &str = "/org/stilra/Notifications";
 #[derive(Debug, PartialEq, Eq)]
 pub enum Change {
     Notifications,
+    Popup,
     Deliver(u32),
 }
 

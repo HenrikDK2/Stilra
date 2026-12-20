@@ -1,5 +1,5 @@
 use super::{
-    AudioCommand, Client, Endpoint, OUTPUTS,
+    AudioCommand, Client, Endpoint, INPUTS, OUTPUTS,
     wire::{self, TAG_FALSE, TAG_NULL, TAG_TRUE, number, string},
 };
 
@@ -44,6 +44,13 @@ impl Client {
         };
 
         self.wire.send(command, &args)?;
+
+        if let AudioCommand::SourceVolume { index, volume } = cmd {
+            if let Some(source) = self.snapshot.inputs.iter_mut().find(|s| s.index == index) {
+                source.volume.fill(volume);
+            }
+            self.request(INPUTS, &[])?;
+        }
 
         // The next key or wheel notch can arrive before Pulse reports this
         // change. Start it at the requested level, then read back the sink
@@ -164,4 +171,55 @@ fn push_volume(args: &mut Vec<u8>, endpoint: &Endpoint, volume: u32) {
     for _ in &endpoint.volume {
         args.extend(volume.to_be_bytes());
     }
+}
+
+#[test]
+fn source_volume_uses_requested_level_until_the_latest_readback() {
+    use super::{Audio, Wire};
+    let (socket, _peer) = std::os::unix::net::UnixStream::pair().unwrap();
+    let mut client = Client {
+        wire: Wire::new(socket).unwrap(),
+        pending: Default::default(),
+        source_mute: Default::default(),
+        initialized: super::INIT_ALL,
+        snapshot: Audio {
+            available: true,
+            inputs: [1, 2].into_iter()
+                .map(|index| Endpoint {
+                    index,
+                    name: String::new(),
+                    label: String::new(),
+                    muted: false,
+                    volume: vec![10, 10],
+                    icon: None,
+                })
+                .collect(),
+            ..Audio::default()
+        },
+    };
+    client.request(INPUTS, &[]).unwrap();
+    let old = *client.pending.keys().next().unwrap();
+    client.request(OUTPUTS, &[]).unwrap();
+    for volume in [11, 12] {
+        client
+            .command(AudioCommand::SourceVolume { index: 1, volume })
+            .unwrap();
+        assert_eq!(client.snapshot.inputs[0].volume, [volume; 2]);
+        assert_eq!(client.snapshot.inputs[1].volume, [10; 2]);
+        assert!(!client.pending.contains_key(&old));
+        assert_eq!(client.pending.len(), 2);
+    }
+    assert!(
+        client
+            .command(AudioCommand::SourceVolume {
+                index: 3,
+                volume: 0
+            })
+            .is_err()
+    );
+    assert_eq!(client.snapshot.inputs[0].volume, [12; 2]);
+    client
+        .handle_reply(INPUTS, &mut super::Fields(&[]))
+        .unwrap();
+    assert!(client.snapshot.inputs.is_empty());
 }

@@ -48,13 +48,19 @@ fn sorted(mut ips: Vec<IpAddr>) -> Vec<IpAddr> {
     ips
 }
 
-fn candidates(
+#[derive(Default)]
+struct Member<'a> {
+    ips: Vec<IpAddr>,
+    directory: Option<&'a str>,
+}
+
+fn candidates<'a>(
     client: &mut impl Client,
-    network: &Network,
+    network: &'a Network,
     nwid: u64,
     local: Option<u64>,
-) -> Option<BTreeMap<u64, Vec<IpAddr>>> {
-    let mut members = BTreeMap::new();
+) -> Option<BTreeMap<u64, Member<'a>>> {
+    let mut members = BTreeMap::<_, Member>::new();
     if let Some(devices) = &network.devices {
         for device in devices {
             if let Some(node) = hex(&device.id) {
@@ -63,7 +69,11 @@ fn candidates(
                     .iter()
                     .filter_map(|a| a.parse().ok())
                     .collect();
-                members.insert(node, sorted(ips));
+                let member = members.entry(node).or_insert_with(|| Member {
+                    directory: raw_name(device),
+                    ips: Vec::new(),
+                });
+                member.ips = sorted(ips);
             }
         }
     } else {
@@ -72,10 +82,10 @@ fn candidates(
             if let Some((ip, mac)) = neighbors::usable(network, &seen)
                 && let Some(node) = mac::node_of(mac, nwid)
             {
-                members.entry(node).or_insert_with(Vec::new).push(ip);
+                members.entry(node).or_default().ips.push(ip);
             }
         }
-        for ips in members.values_mut() {
+        for Member { ips, .. } in members.values_mut() {
             *ips = sorted(std::mem::take(ips));
         }
     }
@@ -112,7 +122,7 @@ impl Live {
         let ids: Vec<u64> = members.keys().copied().collect();
         let first: Vec<IpAddr> = ids
             .iter()
-            .filter_map(|node| members[node].first().copied())
+            .filter_map(|node| members[node].ips.first().copied())
             .collect();
 
         let metrics = client.metrics().ok();
@@ -124,13 +134,13 @@ impl Live {
         let mut reached = probes.into_iter();
         let mut probe_of = HashMap::new();
         for node in &ids {
-            if !members[node].is_empty() {
+            if !members[node].ips.is_empty() {
                 probe_of.insert(*node, reached.next());
             }
         }
 
         if self.probing {
-            self.lookup_unnamed(client, network, nicknames, &members, now);
+            self.lookup_unnamed(client, nicknames, &members, now);
         }
 
         let mut list: Vec<Peer> = ids
@@ -152,12 +162,12 @@ impl Live {
                         self.latency.remove(node);
                     }
                 }
-                let directory = directory_name(network, &id);
+                let directory = members[node].directory;
                 let announced = self.cache.name(*node);
                 Peer {
                     name: names::resolve(&id, nicknames.get(&id), directory, announced),
                     discovered: names::resolve(&id, None, directory, announced),
-                    addresses: members[node].iter().map(IpAddr::to_string).collect(),
+                    addresses: members[node].ips.iter().map(IpAddr::to_string).collect(),
                     presence: state,
                     latency_ms: self.latency.get(node).copied(),
                     reach: probe_of.get(node).copied().flatten(),
@@ -182,20 +192,19 @@ impl Live {
     fn lookup_unnamed(
         &mut self,
         client: &mut impl Client,
-        network: &Network,
         nicknames: &Nicknames,
-        members: &BTreeMap<u64, Vec<IpAddr>>,
+        members: &BTreeMap<u64, Member<'_>>,
         now: Moment,
     ) {
         let due: Vec<(u64, IpAddr)> = members
             .iter()
-            .filter(|(node, _)| {
+            .filter(|(node, member)| {
                 let id = mac::node_text(**node);
                 nicknames.get(&id).is_none()
-                    && directory_name(network, &id).is_none()
+                    && member.directory.is_none()
                     && self.cache.due(**node, now)
             })
-            .filter_map(|(node, ips)| Some((*node, *ips.first()?)))
+            .filter_map(|(node, member)| Some((*node, *member.ips.first()?)))
             .take(LOOKUPS_PER_TICK)
             .collect();
         if due.is_empty() {
@@ -210,12 +219,6 @@ impl Live {
             }
         }
     }
-}
-
-/// The administrator's name for a device, unless the directory only had its ID.
-pub(super) fn directory_name<'a>(network: &'a Network, id: &str) -> Option<&'a str> {
-    let device = network.devices.as_ref()?.iter().find(|d| d.id == id)?;
-    raw_name(device)
 }
 
 /// The directory's own name, even after a nickname replaced `Device::name`.

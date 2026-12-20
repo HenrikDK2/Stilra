@@ -22,9 +22,9 @@ Requires GVfs with SMB support ([troubleshooting](troubleshooting.md#network-fol
 
 ## Moving and deleting
 
-Shared cuts paste once. Paste keeps its queue position. Holding **Shift** swaps **Move to Trash** → **Delete permanently** and **Extract** → **Extract and Trash Archive** live. Permanent deletion (**Shift+Delete**) asks first; folders with mounts are protected. Files checks each entry before confirmation and refuses replacements during deletion or Trash cleanup. In Trash, **Restore** preserves filename bytes and never overwrites; dropping on sidebar **Trash** moves there (or asks to delete if already in Trash). Permission errors may prompt Polkit.
+Shared cuts paste once. Paste keeps queue order. **Shift** swaps **Move to Trash** with **Delete permanently** and **Extract** with **Extract and Trash Archive**. Permanent deletion (**Shift+Delete**) requires confirmation. Mount-containing folders stay protected. Files checks entries before confirmation, rejecting replacements during deletion and Trash cleanup. **Restore** preserves filename bytes without overwriting. Drop on sidebar **Trash** to trash items or confirm deletion inside Trash. Permission errors may prompt Polkit.
 
-Cross-filesystem moves verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain. Closing cancels operations.
+Cross-filesystem moves verify originals in private storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. Failed claims preserve both copies. Closing cancels operations.
 
 ## Opening files
 
@@ -34,12 +34,14 @@ In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy*
 
 ## Archives
 
-**Compress** asks for name and **Format**. Large bsdtar selections use private lists. ZIP passwords encrypt contents (AES-256), leaving metadata and names visible. Free space before retrying extraction. Cancellation stays final.
+**Compress** asks for name and **Format**. Large bsdtar selections use private lists. ZIP passwords encrypt contents (AES-256), leaving names and metadata visible. Free space before retrying extraction. Cancellation stays final.
 
 ## Previews
 
 Video thumbnails retry after two quiet seconds. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs. Type names **AppImage**, **Desktop app**, **Executable**.
 
-For local Linux programs, Files checks matching launchers, sibling icons like `tool.png` for `tool`, and title-associated PNGs in ELF files. Programs without artwork show an executable icon.
+MIME associations honor character classes and per-type resets. URI commands accept schemes like `mailto:`. File commands receive local paths.
+
+Local Linux programs use matching launchers, sibling icons (`tool.png` for `tool`), title-associated ELF artwork or executable icons.
 
 See [contracts](../contracts/files.md) and [configuration](configuration.md#defaults).

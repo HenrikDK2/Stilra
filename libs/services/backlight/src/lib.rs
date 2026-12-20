@@ -26,6 +26,7 @@ pub struct Backlight {
     name: String,
     maximum: u32,
     current: u32,
+    submitted: Option<u32>,
 }
 
 /// Choose the sysfs reading and device order before discovering a backlight.
@@ -104,6 +105,7 @@ impl Backlight {
             name: entry.file_name().into_string().ok()?,
             maximum,
             current: 0,
+            submitted: None,
         };
 
         light.refresh().ok()?;
@@ -144,6 +146,25 @@ impl Backlight {
     pub fn raw_for_percent(&self, percent: u8) -> u32 {
         let percent = u64::from(percent.min(100));
         ((percent * u64::from(self.maximum) + 50) / 100) as u32
+    }
+
+    /// Record a successfully submitted write without changing the observed reading.
+    pub fn submitted(&mut self, raw: u32) {
+        self.submitted = Some(raw.min(self.maximum));
+    }
+
+    /// Return to hardware readings after the last pending write completes.
+    pub fn reconciled(&mut self) {
+        self.submitted = None;
+    }
+
+    /// Calculate the next target without publishing it as a hardware reading.
+    pub fn next_level(&mut self, percent: i16) -> u32 {
+        let observed = self.current;
+        self.current = self.submitted.unwrap_or(observed);
+        let raw = self.step(percent, 0);
+        self.current = observed;
+        raw
     }
 
     /// Advance the cached reading by percent. Return the raw level for a write.

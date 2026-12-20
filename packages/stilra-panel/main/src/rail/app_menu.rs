@@ -109,6 +109,7 @@ pub struct AppMenu {
     /// Rows of the pages before it.
     pub(crate) parent_rows: Vec<Vec<MenuRow>>,
     pub stack: MenuStack,
+    scroll: stilra_app::ScrollFeed,
     /// Seat and serial of the click that opened the menu; the popup grabs with them.
     pub grab: Option<(WlSeat, u32)>,
     pub tray: Option<(stilra_tray::ItemId, Vec<i32>)>,
@@ -239,6 +240,7 @@ impl AppMenu {
             rows,
             parent_rows: Vec::new(),
             stack: MenuStack::new(view),
+            scroll: Default::default(),
             grab: None,
             tray: None,
             tray_revision: 0,
@@ -250,14 +252,14 @@ impl AppMenu {
     }
 
     /// Popup size.
-    pub fn size(&mut self, text: &mut Text, scale: Scale) -> (i32, i32) {
+    pub fn size(&mut self, text: &mut Text, scale: Scale, height: i32) -> (i32, i32) {
         if self.tray.is_some() && self.tray_revision == 0 {
             return (0, 0);
         }
 
         let (stack, rows) = self.split();
 
-        stack.size_at(text, scale, &rows, stilra_wlclient::monotonic_ns())
+        stack.size_in(text, scale, &rows, stilra_wlclient::monotonic_ns(), height)
     }
 
     /// The stack with the rows of its pages.

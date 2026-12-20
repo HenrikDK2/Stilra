@@ -76,3 +76,41 @@ fn an_unsent_step_does_not_change_the_next_request_or_absolute_slider() {
     assert_eq!(stepped_level(&mut light, -5).unwrap(), 0);
     assert_eq!(light.raw_for_percent(20), 1);
 }
+
+#[test]
+fn panel_and_osd_use_the_same_provider_but_different_readings() {
+    let fixture = Fixture::new();
+    fixture.light(10);
+    let alternate = fixture.root().join("a");
+    fs::create_dir(&alternate).unwrap();
+    for (name, raw) in [
+        ("actual_brightness", "4"),
+        ("brightness", "6"),
+        ("max_brightness", "10"),
+    ] {
+        fs::write(alternate.join(name), raw).unwrap();
+    }
+    let osd = Backlight::builder()
+        .requested_level()
+        .discover(fixture.root())
+        .unwrap();
+    let panel = discover(fixture.root()).unwrap();
+    assert_eq!(panel.name(), osd.name());
+    assert_eq!((panel.percent(), osd.percent()), (40, 60));
+}
+
+#[test]
+fn steps_accumulate_from_submitted_levels_without_changing_the_observed_value() {
+    let fixture = Fixture::new();
+    let mut light = fixture.light(7);
+    assert_eq!(stepped_level(&mut light, 5).unwrap(), 2);
+    light.submitted(2);
+    assert_eq!(stepped_level(&mut light, 5).unwrap(), 3);
+    light.submitted(3);
+    fixture.level(2);
+    light.refresh().unwrap();
+    assert_eq!(stepped_level(&mut light, 5).unwrap(), 4);
+    assert_eq!(light.percent_ceil(), 29);
+    light.reconciled();
+    assert_eq!(stepped_level(&mut light, 5).unwrap(), 3);
+}

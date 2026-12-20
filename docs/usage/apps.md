@@ -2,19 +2,11 @@
 
 ## Notifications
 
-PNG notification icons keep their transparency when resized, like raw image hints.
+PNG icons and raw images retain transparency. Cards offer actions or replies. Do Not Disturb hides new cards and mutes sounds while preserving history. Transient popups refresh panel history only when replacing or evicting retained items.
 
-Notification cards offer available actions or replies. The panel retains eligible
-history. Do Not Disturb hides new cards and silences sounds while retaining history.
-The `notifications` block in [configuration](configuration.md#defaults) controls
-placement, sounds and timeouts. The service releases each sound player when playback ends.
+[Configure](configuration.md#defaults) placement, sounds and timeouts under `notifications`. Players exit after playback. Cards stay clickable while entering, sliding and fading within 0.3 s. Reduced motion is instant. Timers adapt when the stack settles.
 
-Cards glide in, neighbours slide to close gaps and leaving cards fade, all
-under 0.3 s and clickable throughout. Reduced motion is instant. Countdown bars adjust to newly arriving cards as soon as the stack settles.
-
-In an inline reply, drag to select text. **Tab** moves between the editor
-and actions while keeping your draft visible. **Enter** activates the focused
-button or sends the reply when the editor has focus.
+Drag to select reply text. **Tab** moves between editor and actions without hiding drafts. **Enter** sends from the editor or activates the focused button.
 
 ## On-screen controls
 
