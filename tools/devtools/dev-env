@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dev-env CMD...: run CMD in the flake's dev shell without evaluating the flake each time,
 # or directly when Nix is unavailable (e.g. cloud containers and CI).
-# `dev-env peek|run|kit ...` (bin/peek, bin/run, and bin/mutate and its kin) build the tool if needed.
+# `dev-env peek|run|kit ...` (Rust symbol lookup, bin/run, and bin/mutate and its kin) build the tool if needed.
 # The Nix environment is saved under target/dev-env/, keyed on the files that define it.
 set -euo pipefail
 

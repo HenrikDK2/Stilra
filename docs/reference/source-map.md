@@ -1,6 +1,6 @@
 # Source map
 
-Use `bin/peek find WORD` to locate symbols and files, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
+Use `bin/peek find PATTERN [PATH]` to search text, `tools/devtools/dev-env peek symbol NAME` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
 
 ```text
 packages/<component>/<crate>/
@@ -128,7 +128,7 @@ tools/
     src/ops/         gate/verdict/test-crates/review
     src/tables/      `tables` command: checked-in keysym and filename-fold generators (just tables)
     tests/           tooling/launcher tests
-  devtools/          standalone Cargo workspace (peek, run, kit) backing bin/* agent helpers
+  devtools/          standalone Cargo workspace (Rust symbol lookup, run, kit)
   common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
   zerotier-import/   bin stilra-zerotier-import: offline ZeroTier member directory importer (std only, NixOS unit)

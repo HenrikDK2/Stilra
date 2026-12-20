@@ -1,24 +1,30 @@
 # Developer tools
 
-Harness tools live in `tools/devtools/` with entrypoints in `bin/`. Each tool supports `--help`.
+`bin/peek` and `bin/branch` delegate to the [agent harness](agent-harness.md). Stilra maintains its Rust tools under `tools/devtools/`.
 
 ```sh
-bin/peek symbol Compositor::render
+bin/peek find damage_decoration packages/stilra-wm
 bin/run cargo clippy --all-targets
 bin/run just check-docs
 ```
 
-## peek: read
+## Reading code
 
-| Command | Prints |
+| Harness command | Output |
 | --- | --- |
-| `bin/peek outline PATH` | items with line spans; directory shows public items |
-| `bin/peek symbol NAME` | definition source (`name`, `Type::name`, or `file.rs:name`) |
-| `bin/peek uses NAME` | lines naming it |
-| `bin/peek find TERMS` | ranked symbols, headings, matching lines |
-| `bin/peek section FILE HEADING` | one Markdown section |
+| `bin/peek read FILE START END` | Inclusive range, up to 400 lines |
+| `bin/peek find PATTERN [PATH]` | Up to 100 matching lines |
+| `bin/peek outline FILE` | Declarations or headings with line numbers |
 
-Output is capped (`cut:` marks omissions).
+For Rust queries, run `tools/devtools/dev-env peek` with one of these argument lists. It builds the local tool when needed. See [examples](context.md).
+
+| Arguments | Output |
+| --- | --- |
+| `outline PATH` | Items with line spans, public items for directories |
+| `symbol NAME` | Definition source (`name`, `Type::name`, or `file.rs:name`) |
+| `uses NAME` | Lines naming it |
+| `find TERMS` | Ranked symbols, headings and matching lines |
+| `section FILE HEADING` | One Markdown section |
 
 ## run: execute
 
@@ -40,7 +46,7 @@ CPU cap: [CPU cap](cpu-cap.md).
 
 ## The shell
 
-`bin/run`, `bin/peek`, and `bin/kit` cache the flake environment under `target/dev-env/` via `tools/devtools/dev-env` (`GIT_TERMINAL_PROMPT=0`, no `shellHook`).
+`bin/run` and `bin/kit` cache the flake environment under `target/dev-env/` via `tools/devtools/dev-env` (`GIT_TERMINAL_PROMPT=0`, no `shellHook`).
 
 ## Advisories
 

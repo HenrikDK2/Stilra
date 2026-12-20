@@ -7,10 +7,12 @@ Automated systems that turn recurring review rejects into zero-token compiler an
 2. **2nd reject** of the same class: enforce via Clippy, newtype, `stilra-dev` check, or test macro below, then delete the text rule.
 
 ## Live harness gates
-- **`bin/pre-review`:** single worker check before `DONE` (`stilra-dev` prepush checks + `bin/slowest` + JSONL telemetry + `DONE` evidence template).
-- **`bin/branch`:** structured per-worktree JSON ledger (`target/stilra/branch.json`) and harness telemetry summary (`bin/branch metrics`).
-- **`.opencode/compact/`:** cache-quantized observation masking (>10 turns, 5-turn quantum), searchable on-disk session records (`target/agent-records/`), 3x failing-loop guard, and 200k safety compaction.
-- **`staging` CI:** full test suites, `smoke-de` journeys, `wm-pixels`, advisories, and fuzzing gate `promote-staging` merges to `main` ([checks](checks.md)).
+
+- `check-harness` verifies the [pinned submodule](agent-harness.md) and provider configuration against upstream roles and Stilra overlays.
+- Workers run cheap checks. Independent reviewers inspect the proposed commits. The runner verifies the integrated candidate using [Stilra checks](checks.md), including `bin/pre-review` when assigned.
+- The [shared branch ledger](agent-tools.md) records contracts, review decisions and unresolved rejections. `bin/branch metrics` summarizes usage.
+- OpenCode's `.opencode/compact/` plugin routes sessions, masks older observations and stores searchable output under `target/agent-records/`.
+- [Staging CI](checks.md) gates promotion to main with full suites, `smoke-de` journeys, `wm-pixels`, advisories and fuzzing.
 
 ## Progressive compiler & test guards
 Adopt these per crate as safe helpers land:

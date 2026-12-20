@@ -8,6 +8,7 @@ On x86_64 Linux enable Nix features `nix-command` and `flakes`. The [flake](../.
 git clone https://github.com/HenrikDK2/Stilra.git
 cd Stilra
 git switch dev
+git submodule update --init -- .agent-harness
 nix develop
 just doctor
 just build-dev
@@ -17,7 +18,7 @@ just build-dev
 
 Read [style](coding-style.md), [architecture](architecture.md), [usage](../README.md) and [documentation rules](documentation.md). Use [checks](checks.md), [context](context.md), [performance methodology](performance.md), [`just stress main`](profiling.md#stress-a-branch) and `just --list`.
 
-Start isolated worktrees from fresh `origin/dev`. One authorized integrator pushes checked increments to `dev`. If rejected, fetch, reconcile and retest. Never force-push.
+Start isolated worktrees from fresh `origin/dev`. Initialize the [pinned agent harness](agent-harness.md) in each. One authorized integrator pushes checked increments to `dev`. If rejected, fetch, reconcile and retest. Never force-push.
 
 Before review, align local `main` with fresh `origin/main`. Run `just check-docs` for Markdown alone. Release: advance `staging` from `dev`; open PRs only from `staging` to `main` once remote `staging` matches the tested commit. `staging` gates `main`. Coordinate fixes. Keep parallel work local until merge. CI runs only on `staging` pushes; PR checks reuse that run on the same commit.
 
