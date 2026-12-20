@@ -37,6 +37,7 @@ pub struct WatchedConfig {
 
 enum SourceWatch {
     File(Watch),
+    Fallback(Box<(Poll, Watch, Watch)>),
     Managed(DirectoryWatch),
 }
 
@@ -44,6 +45,7 @@ impl AsFd for WatchedConfig {
     fn as_fd(&self) -> BorrowedFd<'_> {
         match &self.watch {
             SourceWatch::File(watch) => watch.as_fd(),
+            SourceWatch::Fallback(pair) => pair.0.as_fd(),
             SourceWatch::Managed(watch) => watch.as_fd(),
         }
     }
@@ -51,29 +53,33 @@ impl AsFd for WatchedConfig {
 
 impl WatchedConfig {
     pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Self::open_source(path.into(), false)
-    }
-
-    /// Also watch the user copy when an app writes to the installed system default.
-    pub fn open_writeback(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Self::open_source(path.into(), true)
-    }
-
-    fn open_source(path: PathBuf, writeback: bool) -> io::Result<Self> {
+        let path = path.into();
         let watch = if is_managed(&path) {
             let watch = DirectoryWatch::new(&[])?;
             watch.add(path.parent().unwrap())?;
             SourceWatch::Managed(watch)
         } else {
-            let watched = if writeback {
-                crate::edit_path(&path)
+            let original = Watch::following(&path)?;
+            let target = crate::edit_path(&path);
+            if target.as_ref() == path {
+                SourceWatch::File(original)
             } else {
-                (&path as &Path).into()
-            };
-            SourceWatch::File(Watch::following(&watched)?)
+                // Expose one pollable descriptor to callers while retaining each
+                // path's existing symlink and missing-parent tracking.
+                let user = Watch::following_with_removals(&target)?;
+                let pair = Poll::new()?;
+                pair.watch(original.as_fd(), 1)?;
+                pair.watch(user.as_fd(), 2)?;
+                SourceWatch::Fallback(Box::new((pair, original, user)))
+            }
         };
 
         Ok(Self { path, watch })
+    }
+
+    /// Writeback callers use the same effective source as other readers.
+    pub fn open_writeback(path: impl Into<PathBuf>) -> io::Result<Self> {
+        Self::open(path)
     }
 
     pub fn register(&self, poll: &Poll, token: u64) -> io::Result<()> {
@@ -84,6 +90,7 @@ impl WatchedConfig {
     pub fn on_ready<T>(&mut self, load: impl FnOnce(&Path) -> T) -> io::Result<Option<T>> {
         let changed = match &mut self.watch {
             SourceWatch::File(watch) => watch.changed()?,
+            SourceWatch::Fallback(pair) => pair.1.changed()? | pair.2.changed()?,
             SourceWatch::Managed(watch) => {
                 let mut changed = false;
                 watch.drain(|event| {

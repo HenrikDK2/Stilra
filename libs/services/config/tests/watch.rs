@@ -50,3 +50,52 @@ fn linked_config_reloads_target_writes_and_follows_link_replacement() {
     fs::write(&config, "files { }\n").unwrap();
     assert_eq!(snapshot(&mut watch).as_deref(), Some("files { }\n"));
 }
+
+#[test]
+fn override_created_after_startup_takes_precedence_until_removed() {
+    use stilra_config::read_bytes;
+    if let Some(home) = std::env::var_os("STILRA_WATCH_TEST_HOME") {
+        let home = std::path::Path::new(&home);
+        let system = home.join("system");
+        let user = home.join("stilra/config");
+        fs::write(&system, "default").unwrap();
+        let mut watch = WatchedConfig::open(&system).unwrap();
+        let poll = stilra_sys::event::Poll::new().unwrap();
+        watch.register(&poll, 42).unwrap();
+        fs::write(&system, "updated").unwrap();
+        assert_eq!(snapshot(&mut watch).as_deref(), Some("updated"));
+        fs::create_dir(home.join("stilra")).unwrap();
+        fs::write(&user, "user").unwrap();
+        assert_eq!(poll.try_wait().unwrap(), Some(42));
+        assert_eq!(snapshot(&mut watch).as_deref(), Some("user"));
+        assert_eq!(read_bytes(&system).unwrap(), b"user");
+        fs::write(&user, "changed").unwrap();
+        assert_eq!(snapshot(&mut watch).as_deref(), Some("changed"));
+        fs::remove_file(user).unwrap();
+        assert_eq!(snapshot(&mut watch).as_deref(), Some("updated"));
+        assert_eq!(poll.try_wait().unwrap(), None);
+        return;
+    }
+    let dir = Sandbox::new("config-override");
+    let home = dir.create_dir("xdg");
+    let result = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "override_created_after_startup_takes_precedence_until_removed",
+        ])
+        .env("STILRA_WATCH_TEST_HOME", &home)
+        .env("XDG_CONFIG_HOME", &home)
+        .env("STILRA_DEFAULT_CONFIG", home.join("system"))
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+}
+
+#[test]
+fn ordinary_configuration_requires_a_regular_target() {
+    let dir = Sandbox::new("config-nonregular");
+    let path = dir.join("config");
+    symlink("/dev/null", &path).unwrap();
+    assert!(read_to_string(&path).is_err());
+    assert!(stilra_config::read_bytes(&path).is_err());
+}

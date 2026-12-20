@@ -43,7 +43,7 @@ pub fn ensure_block(path: &Path, name: &str, text: &str) -> io::Result<()> {
     }
 
     let path = fs::canonicalize(path)?;
-    let read = || fs::read_to_string(&path);
+    let read = || read_regular(&path);
 
     if path.metadata()?.permissions().readonly() || has_block(&read()?, name) {
         return Ok(());
@@ -252,14 +252,20 @@ fn read_path(path: &Path) -> Cow<'_, Path> {
     target
 }
 
+fn read_regular(path: &Path) -> io::Result<String> {
+    let mut text = String::new();
+    stilra_sys::fs::open_regular_follow_links(path)?.read_to_string(&mut text)?;
+    Ok(text)
+}
+
 /// Reads the shared config, applying Home Manager overrides where configured.
 /// See [`default_path`] for source selection.
 pub fn read_to_string(path: &Path) -> io::Result<String> {
     if is_managed(path) {
-        return managed::read(path, |path| fs::read_to_string(path));
+        return managed::read(path, read_regular);
     }
 
-    fs::read_to_string(read_path(path))
+    read_regular(&read_path(path))
 }
 
 /// Reads the compositor snapshot while preserving UTF-8 diagnostics for ordinary files.
@@ -268,7 +274,9 @@ pub fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
         return read_to_string(path).map(String::into_bytes);
     }
 
-    fs::read(path)
+    let mut bytes = Vec::new();
+    stilra_sys::fs::open_regular_follow_links(&read_path(path))?.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// Returns the write path for a config, redirecting the installed system default
@@ -351,12 +359,11 @@ fn edit(
 
     let _lock = lock_directory(&path)?;
 
-    let source = match fs::read_to_string(&path) {
+    let source = match read_regular(&path) {
         Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => system
-            .map(fs::read_to_string)
-            .transpose()?
-            .unwrap_or_default(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            system.map(read_regular).transpose()?.unwrap_or_default()
+        }
         Err(error) => return Err(error.into()),
     };
 
