@@ -8,8 +8,8 @@ The dock shares the panel’s [live blur](display.md#appearance). Panel cards us
 Click to launch or switch windows. Right-click or drag to pin, unpin or reorder.
 [Configure](configuration.md) dock entries, clock format and appearance in `panel`.
 
-Launching lifts the icon 4 px and pulses the tile every 800 ms until a window
-opens or 10 seconds pass. Then the tint fades.
+The icon lifts 4 px as the tile pulses every 800 ms. The first bounce always
+finishes. It repeats until a window opens or 10 seconds pass.
 
 ## Window previews
 

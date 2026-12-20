@@ -128,9 +128,12 @@ mod tests {
         assert!(!desktop.changed);
 
         desktop.local_launch_started("terminal".into(), 1, None);
-        desktop.update_launches(&mut stilra_desktop::AppGroups::with_applications(
-            stilra_desktop::Applications::scan(&[]),
-        ));
+        desktop.update_launches(
+            &mut stilra_desktop::AppGroups::with_applications(stilra_desktop::Applications::scan(
+                &[],
+            )),
+            true,
+        );
         assert!(std::mem::take(&mut desktop.changed));
 
         let pending = desktop.pending_windows.get_mut(&id).unwrap();
