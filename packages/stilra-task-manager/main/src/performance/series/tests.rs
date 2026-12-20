@@ -101,3 +101,23 @@ fn idle_throughput_axis_has_three_distinct_labels_in_the_same_unit() {
         );
     }
 }
+
+#[test]
+fn devices_join_by_name_across_disappearing_rows() {
+    let history = [["a", "b", "e"], ["b", "c", "d"]].map(|names| {
+        let mut p = DetailPoint::default();
+        p.devices.disks = names
+            .map(|name| Disk {
+                name: name.into(),
+                read: Some(f64::from(name.as_bytes()[0])),
+                latency_ms: Some(2.),
+                ..Default::default()
+            })
+            .into();
+        Arc::new(p)
+    });
+    let board = Dashboard::new(Metric::Disk, None, &history);
+    assert_eq!(board.extra[0].samples, [Some(98.), Some(98.)]);
+    assert_eq!(board.extra[7].samples, [None, Some(2.)]);
+    assert_eq!(board.extra[8].samples, [None, Some(100.)]);
+}

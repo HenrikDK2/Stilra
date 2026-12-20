@@ -36,7 +36,7 @@ The window resizes and adds **Open**; `image-viewer` settings set transitions. C
 
 Open with **Ctrl+Alt+Delete**, Seek or `stilra-task-manager`. Browse groups or processes, search with **Ctrl+F**, and select a resource card
 for performance graphs. [Window tint](display.md#appearance) defaults on. Partly visible rows stay selectable.
-Under the pointer, the reading follows the graph beneath it.
+Readings follow the pointer as samples arrive. Sleeping GPUs refresh their names on wake.
 Scrolling preserves the sample you selected with the keyboard.
 
 In **Details**, hover or focus a property to reveal **Copy**; **Enter** copies it. Command lines are excluded as possible secrets.

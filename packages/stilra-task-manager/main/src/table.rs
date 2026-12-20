@@ -168,6 +168,9 @@ impl App {
         }
         self.snapshot = snapshot;
         self.performance.refresh(&self.snapshot.detail);
+        if self.performance.follow_pointer {
+            self.inspect_graph();
+        }
         if self.focus == Hit::NextGpu && self.snapshot.detail.current.gpus.len() < 2 {
             self.focus = Hit::Card(self.performance.metric);
         }

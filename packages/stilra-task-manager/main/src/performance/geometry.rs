@@ -39,13 +39,35 @@ impl Section {
         )
     }
 
+    fn grid(&self) -> (i32, i32, i32) {
+        let gap = if self.area.width > 700 { 32 } else { 20 };
+        (
+            self.area.y + if self.first == 0 { 76 } else { 82 },
+            self.area.width - self.axis_width + gap,
+            gap,
+        )
+    }
+    fn locate(&self, x: i32, y: i32) -> Option<(usize, Rect)> {
+        let (top, width, _) = self.grid();
+        if width <= 0 || x < self.area.x || y < top || y >= self.area.bottom() {
+            return None;
+        }
+        // Invert the rounded-down column edges, then reject gutters and labels.
+        let col = ((i64::from(x - self.area.x) + 1) * self.columns as i64 - 1) / i64::from(width);
+        let i = ((y - top) / self.height) as usize * self.columns + col as usize;
+        if col as usize >= self.columns || i >= self.count {
+            return None;
+        }
+        let plot = Charts::plot(self.cell(i));
+        plot.contains(x, y).then_some((i, plot))
+    }
+
     pub fn cell(&self, index: usize) -> Rect {
         let col = (index % self.columns) as i32;
         let row = (index / self.columns) as i32;
-        let gap = if self.area.width > 700 { 32 } else { 20 };
-        let edge =
-            |i| self.area.x + i * (self.area.width - self.axis_width + gap) / self.columns as i32;
-        let top = self.area.y + if self.first == 0 { 76 } else { 82 } + row * self.height;
+        let (top, width, gap) = self.grid();
+        let edge = |i| self.area.x + i * width / self.columns as i32;
+        let top = top + row * self.height;
         Rect::from_edges(
             edge(col),
             top,
@@ -159,12 +181,13 @@ impl Charts {
         if !self.viewport.contains(x, y) {
             return None;
         }
-        let plots = std::iter::once(self.hero).chain(
+        let (index, plot) = if self.hero.contains(x, y) {
+            (0, self.hero)
+        } else {
             self.sections
                 .iter()
-                .flat_map(|s| (0..s.count).map(|i| Self::plot(s.cell(i)))),
-        );
-        let (index, plot) = plots.enumerate().find(|(_, r)| r.contains(x, y))?;
+                .find_map(|s| s.locate(x, y).map(|(i, r)| (1 + s.first + i, r)))?
+        };
         let fraction = f64::from(x - plot.x) / f64::from((plot.width - 1).max(1));
         Some((index, fraction))
     }
@@ -236,4 +259,27 @@ fn sections(view: &Performance, detail: &Detail, mut body: Rect) -> Vec<Section>
         Memory => {}
     }
     result
+}
+
+#[test]
+fn hit_testing_preserves_edges_and_gaps() {
+    for width in [539, 921] {
+        let section = Section {
+            area: Rect::new(20, -180, width, 650),
+            title: "",
+            first: 3,
+            count: 11,
+            columns: 4,
+            height: 180,
+            timeline: true,
+            axis_width: 48,
+        };
+        for x in 0..width + 30 {
+            for y in (-150..500).step_by(17) {
+                let expected =
+                    (0..section.count).find(|i| Charts::plot(section.cell(*i)).contains(x, y));
+                assert_eq!(section.locate(x, y).map(|(i, _)| i), expected);
+            }
+        }
+    }
 }

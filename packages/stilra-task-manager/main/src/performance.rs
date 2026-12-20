@@ -47,7 +47,7 @@ pub(crate) struct Performance {
     pub dashboard: Option<Dashboard>,
     pub inspected: Option<Duration>,
     // A keyboard-selected sample stays fixed until the pointer moves.
-    follow_pointer: bool,
+    pub(crate) follow_pointer: bool,
     gpu_id: Option<String>,
     driver: ScrollDriver,
 }
@@ -228,12 +228,7 @@ impl App {
                 .nth(index)?;
             let span = series.axis(view.seconds(), 0.).span;
             let target = Duration::from_secs_f64((1. - fraction) * span);
-            let point = view
-                .history(detail)
-                .iter()
-                .min_by_key(|p| detail.current.at.saturating_sub(p.at).abs_diff(target))?;
-            (detail.current.at.saturating_sub(point.at).abs_diff(target) <= Duration::from_secs(2))
-                .then_some(point.at)
+            nearest(view.history(detail), detail.current.at, target)
         });
     }
 
@@ -264,4 +259,28 @@ impl App {
         }
         (moved, more)
     }
+}
+
+fn nearest(history: &[Arc<DetailPoint>], now: Duration, target: Duration) -> Option<Duration> {
+    let split = history.partition_point(|p| now.saturating_sub(p.at) > target);
+    let distance = |at| now.saturating_sub(at).abs_diff(target);
+    history[split.saturating_sub(1)..(split + 1).min(history.len())]
+        .iter()
+        .map(|p| p.at)
+        .min_by_key(|at| distance(*at))
+        .filter(|at| distance(*at) <= Duration::from_secs(2))
+}
+
+#[test]
+fn nearest_prefers_earlier_ties_and_rejects_gaps() {
+    let history = [0, 2, 10].map(|t| {
+        Arc::new(DetailPoint {
+            at: Duration::from_secs(t),
+            ..Default::default()
+        })
+    });
+    let at = |age| nearest(&history, Duration::from_secs(10), Duration::from_secs(age));
+    assert_eq!(at(9), Some(Duration::ZERO));
+    assert_eq!(at(5), None);
+    assert_eq!(at(0), Some(Duration::from_secs(10)));
 }
