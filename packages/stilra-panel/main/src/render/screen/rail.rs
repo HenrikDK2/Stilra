@@ -323,3 +323,7 @@ mod tests;
 #[cfg(test)]
 #[path = "rail/section_height_tests.rs"]
 mod section_height_tests;
+
+#[cfg(test)]
+#[path = "rail/glass_tests.rs"]
+mod glass_tests;
