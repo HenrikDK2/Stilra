@@ -121,12 +121,10 @@ impl State {
             return hidden;
         }
 
-        let Some(key) = self.occlusion_key() else {
-            hidden.extend(self.occluded_where(waiting));
-            hidden.sort_unstable();
-            return hidden;
-        };
-
+        // PERF: P-occlusion-dirty-cache — all occlusion inputs are hashed in `occlusion_key`,
+        // so dirty frames (e.g. 120 Hz scrolling/drawing) hit the cache instead of rebuilding
+        // `occluded_where` on every frame; see `dirty_frames_hit_occlusion_cache_without_rebuilding`.
+        let key = self.occlusion_key();
         let mut cache = self.occlusion.cached.borrow_mut();
 
         if cache.as_ref().is_none_or(|(cached, _)| *cached != key) {
@@ -156,14 +154,8 @@ impl State {
         hidden
     }
 
-    /// Effective cover and paint-order inputs, or `None` while damage is pending.
-    /// Arrangement can change these without a buffer commit, even if composition
-    /// consumes the damage before a callback query observes it.
-    fn occlusion_key(&self) -> Option<u64> {
-        if !self.dirty.is_empty() {
-            return None;
-        }
-
+    /// Effective cover and paint-order inputs of placed surfaces.
+    fn occlusion_key(&self) -> u64 {
         let bounds = self.bounds();
         let mut key = Mix::default();
         key.add(self.occlusion.commits);
@@ -210,7 +202,7 @@ impl State {
             );
         }
 
-        Some(key.0)
+        key.0
     }
 
     pub fn callbacks(&mut self, headless_hz: Option<u32>) {
@@ -288,12 +280,12 @@ fn occlusion_key_tracks_force_opaque_and_outline_alpha() {
     scene.state.surfaces[idx].handle_style = false;
     scene.state.dirty.clear();
 
-    let base = scene.state.occlusion_key().unwrap();
+    let base = scene.state.occlusion_key();
     scene.state.surfaces[idx].force_opaque = true;
-    let after_force = scene.state.occlusion_key().unwrap();
+    let after_force = scene.state.occlusion_key();
     assert_ne!(base, after_force);
 
     scene.state.surfaces[idx].outline.inactive[3] ^= 1;
-    let after_outline = scene.state.occlusion_key().unwrap();
+    let after_outline = scene.state.occlusion_key();
     assert_ne!(after_force, after_outline);
 }

@@ -134,3 +134,27 @@ fn cached_cover_tracks_blanked_output_canvas() {
         damage_then_expose(state, true);
     });
 }
+
+#[stilra_unit::test]
+fn dirty_frames_hit_occlusion_cache_without_rebuilding() {
+    with_cover(|state| {
+        prime(state);
+        let cached_key = state.occlusion.cached.borrow().as_ref().unwrap().0;
+
+        // Typical active-frame damage does not change geometry or stacking: cache hits.
+        state.dirty.add(Rect::new(0, 0, 8, 8));
+        hidden(state, &[state.surfaces[0].id]);
+        assert_eq!(
+            state.occlusion.cached.borrow().as_ref().unwrap().0,
+            cached_key
+        );
+
+        // Moving the occluder invalidates the cache immediately even while dirty.
+        state.surfaces[1].rect = Some(Rect::new(32, 0, 16, 16));
+        hidden(state, &[]);
+        assert_ne!(
+            state.occlusion.cached.borrow().as_ref().unwrap().0,
+            cached_key
+        );
+    });
+}

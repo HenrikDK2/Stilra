@@ -41,24 +41,29 @@ impl<'a, S: Stacked> Scene<'a, S> {
         let target = if split && layer > 1 { layer - 1 } else { layer };
         let wants_stack = layer == i8::from(split);
         let skip_windows = self.surfaces.is_empty() || (split && layer == 1);
-        let phase = if !skip_windows {
-            Phase::Windows(0)
+        let full = Span::full(self.surfaces.len());
+        let (phase, floats, lifted, lift_high) = if !skip_windows {
+            (
+                Phase::Windows(0),
+                Span::EMPTY,
+                Span::EMPTY,
+                if wants_stack { 0 } else { u8::MAX },
+            )
         } else if wants_stack && !self.surfaces.is_empty() {
-            Phase::Floats(None, 0)
+            (Phase::Floats(None, 0), full, full, u8::MAX)
         } else {
-            Phase::Done
+            (Phase::Done, Span::EMPTY, Span::EMPTY, u8::MAX)
         };
         StageIter {
             surfaces: self.surfaces,
             stack: wants_stack.then(|| self.model.stack()),
             target,
             phase,
-            lift_high: if wants_stack && !skip_windows {
-                0
-            } else {
-                u8::MAX
-            },
-            scan: None,
+            end: self.surfaces.len(),
+            lift_high,
+            floats,
+            lifted,
+            layers: None,
         }
     }
 
@@ -73,9 +78,47 @@ impl<'a, S: Stacked> Scene<'a, S> {
             stack: Some(self.model.stack()),
             target: -2,
             phase,
+            end: self.surfaces.len(),
             lift_high: 0,
-            scan: Some((0, false)),
+            floats: Span::EMPTY,
+            lifted: Span::EMPTY,
+            layers: Some([Span::EMPTY; 6]),
         }
+    }
+}
+
+/// Half-open index span `[start, end)` into `surfaces` (empty when `start >= end`).
+#[derive(Clone, Copy)]
+struct Span {
+    start: usize,
+    end: usize,
+}
+
+impl Span {
+    const EMPTY: Self = Self {
+        start: usize::MAX,
+        end: 0,
+    };
+
+    const fn full(len: usize) -> Self {
+        if len == 0 {
+            Self::EMPTY
+        } else {
+            Self { start: 0, end: len }
+        }
+    }
+
+    #[inline]
+    fn include(&mut self, index: usize) {
+        if index < self.start {
+            self.start = index;
+        }
+        self.end = index + 1;
+    }
+
+    #[inline]
+    fn is_empty(self) -> bool {
+        self.start >= self.end
     }
 }
 
@@ -86,52 +129,67 @@ enum Phase {
     Done,
 }
 
+// PERF: P-stage-span — capture tight `[start, end)` index bounds per layer, float,
+// and lift during the first pass so later layers and float/lift passes skip empty
+// prefixes/suffixes with zero heap allocations; see `ordered_uses_tight_layer_and_float_bounds`.
 struct StageIter<'a, S, I> {
     surfaces: &'a [S],
     stack: Option<I>,
     target: i8,
     phase: Phase,
+    /// Exclusive upper index for the current `Phase::Windows` pass.
+    end: usize,
     /// `u8::MAX` means not yet computed (used when `paint_stage` skips the window pass).
     lift_high: u8,
-    /// When iterating `ordered()`: `(layer_bitmask, has_floats)` captured during layer `-2`.
-    scan: Option<(u8, bool)>,
+    /// Index span containing any floating surfaces (`stack_root().is_some()`).
+    floats: Span,
+    /// Index span containing any lifted surfaces (`lift() != 0`).
+    lifted: Span,
+    /// When iterating `ordered()`: per-layer `[start, end)` spans for layers `-2..=3`.
+    layers: Option<[Span; 6]>,
 }
 
 impl<'a, S: Stacked, I: Iterator<Item = u32>> StageIter<'a, S, I> {
     fn enter_stack(&mut self) {
-        if self.scan.is_some_and(|(_, has_floats)| !has_floats) {
+        if self.floats.is_empty() {
             self.enter_lifted();
         } else {
-            self.phase = Phase::Floats(None, 0);
+            self.phase = Phase::Floats(None, self.floats.start);
         }
     }
 
     fn enter_lifted(&mut self) {
         if self.lift_high == u8::MAX {
-            self.lift_high = self
-                .surfaces
-                .iter()
-                .map(Stacked::lift)
-                .max()
-                .unwrap_or(0)
-                .min(LIFT_MAX);
+            let mut lifted = Span::EMPTY;
+            let mut high = 0u8;
+            for (idx, surface) in self.surfaces.iter().enumerate() {
+                let lift = surface.lift();
+                if lift != 0 {
+                    lifted.include(idx);
+                    high = high.max(lift.min(LIFT_MAX));
+                }
+            }
+            self.lifted = lifted;
+            self.lift_high = high;
         }
-        if self.lift_high == 0 {
+        if self.lift_high == 0 || self.lifted.is_empty() {
             self.advance_layer();
         } else {
-            self.phase = Phase::Lifted(1, 0);
+            self.phase = Phase::Lifted(1, self.lifted.start);
         }
     }
 
     fn advance_layer(&mut self) {
-        let Some((mask, _)) = self.scan else {
+        let Some(layers) = self.layers else {
             self.phase = Phase::Done;
             return;
         };
         while self.target < 3 {
             self.target += 1;
-            if mask & (1u8 << (self.target + 2)) != 0 {
-                self.phase = Phase::Windows(0);
+            let span = layers[(self.target + 2) as usize];
+            if !span.is_empty() {
+                self.end = span.end;
+                self.phase = Phase::Windows(span.start);
                 return;
             }
             if self.target == 0 {
@@ -143,31 +201,33 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> StageIter<'a, S, I> {
     }
 
     fn next_window(&mut self, index: &mut usize) -> Option<&'a S> {
-        let collect = self.stack.is_some() && (self.scan.is_none() || self.target == -2);
-        while *index < self.surfaces.len() {
-            let surface = &self.surfaces[*index];
-            *index += 1;
+        let first_scan = self.layers.is_some() && self.target == -2;
+        let collect = self.stack.is_some() && (self.layers.is_none() || self.target == -2);
+        let limit = self.end;
+        while *index < limit {
+            let pos = *index;
+            let surface = &self.surfaces[pos];
+            *index = pos + 1;
             let lift = surface.lift();
             if lift != 0 {
                 if collect && self.lift_high != u8::MAX {
+                    self.lifted.include(pos);
                     self.lift_high = self.lift_high.max(lift.min(LIFT_MAX));
                 }
                 continue;
             }
             if surface.stack_root().is_some() {
-                if self.target == -2
-                    && let Some((_, has_floats)) = &mut self.scan
-                {
-                    *has_floats = true;
+                if collect {
+                    self.floats.include(pos);
                 }
                 continue;
             }
             let stack = surface.stack();
-            if self.target == -2
+            if first_scan
                 && (-2..=3).contains(&stack)
-                && let Some((mask, _)) = &mut self.scan
+                && let Some(layers) = &mut self.layers
             {
-                *mask |= 1u8 << (stack + 2);
+                layers[(stack + 2) as usize].include(pos);
             }
             if stack == self.target {
                 return Some(surface);
@@ -189,7 +249,7 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
                         self.phase = Phase::Windows(pos);
                         return Some(surface);
                     }
-                    if self.stack.is_some() && (self.scan.is_none() || self.target == 0) {
+                    if self.stack.is_some() && (self.layers.is_none() || self.target == 0) {
                         self.enter_stack();
                     } else {
                         self.advance_layer();
@@ -200,7 +260,7 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
                         Some(id) => id,
                         None => match self.stack.as_mut().and_then(Iterator::next) {
                             Some(id) => {
-                                (*current, *index) = (Some(id), 0);
+                                (*current, *index) = (Some(id), self.floats.start);
                                 id
                             }
                             None => {
@@ -209,7 +269,8 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
                             }
                         },
                     };
-                    while *index < self.surfaces.len() {
+                    let end = self.floats.end;
+                    while *index < end {
                         let surface = &self.surfaces[*index];
                         *index += 1;
                         if surface.stack_root() == Some(id) && surface.lift() == 0 {
@@ -220,7 +281,8 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
                 }
                 Phase::Lifted(rank, index) => {
                     let want = *rank;
-                    while *index < self.surfaces.len() {
+                    let end = self.lifted.end;
+                    while *index < end {
                         let surface = &self.surfaces[*index];
                         *index += 1;
                         if surface.lift() == want {
@@ -228,7 +290,7 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
                         }
                     }
                     if want < self.lift_high {
-                        (*rank, *index) = (want + 1, 0);
+                        (*rank, *index) = (want + 1, self.lifted.start);
                     } else {
                         self.advance_layer();
                     }
@@ -240,88 +302,5 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[derive(Clone, Copy)]
-    struct Item(u32, i8, Option<u32>, u8);
-    impl Stacked for Item {
-        fn stack(&self) -> i8 {
-            self.1
-        }
-        fn stack_root(&self) -> Option<u32> {
-            self.2
-        }
-        fn lift(&self) -> u8 {
-            self.3
-        }
-    }
-
-    fn ref_stage(scene: Scene<'_, Item>, layer: i8, split: bool) -> Vec<u32> {
-        let take = if split && layer == 1 {
-            0
-        } else {
-            scene.surfaces.len()
-        };
-        let want = if split && layer > 1 { layer - 1 } else { layer };
-        let windows = scene
-            .surfaces
-            .iter()
-            .take(take)
-            .filter(|s| s.1 == want && s.2.is_none() && s.3 == 0);
-        let stack = (layer == i8::from(split)).then_some(scene);
-        let floats = stack
-            .into_iter()
-            .flat_map(|sc| sc.model.stack())
-            .flat_map(|id| {
-                scene
-                    .surfaces
-                    .iter()
-                    .filter(move |s| s.2 == Some(id) && s.3 == 0)
-            });
-        let high = scene.surfaces.iter().map(|s| s.3).max().unwrap_or(0);
-        let lifted = stack
-            .into_iter()
-            .flat_map(|_| 1..=high.min(LIFT_MAX))
-            .flat_map(|rank| scene.surfaces.iter().filter(move |s| s.3 == rank));
-        windows.chain(floats).chain(lifted).map(|s| s.0).collect()
-    }
-
-    #[test]
-    fn ordered_and_paint_stage_match_reference_order() {
-        let config = wm_core::config::Config::parse("", wm_core::keymap::Mods::SUPER).unwrap();
-        let mut model = Desktop::new(config.layouts, 1920, 1080);
-        for id in [10, 20] {
-            model.insert_with_geometry(id, None, None);
-            model.float_from_hint(id, Rect::new(0, 0, 100, 100));
-        }
-        let surfaces = [
-            Item(1, 2, None, 0),
-            Item(2, 0, None, 2),
-            Item(3, 0, Some(20), 0),
-            Item(4, -2, None, 0),
-            Item(5, 0, Some(10), 0),
-            Item(6, 0, Some(10), 1),
-            Item(7, 0, None, 0),
-            Item(8, 1, None, 0),
-            Item(9, 0, None, 9),
-            Item(10, 3, None, 0),
-        ];
-        let scene = Scene {
-            surfaces: &surfaces,
-            model: &model,
-            bounds: Rect::new(0, 0, 1920, 1080),
-            background: [0; 4],
-        };
-        let expected: Vec<_> = (-2..=3)
-            .flat_map(|layer| ref_stage(scene, layer, false))
-            .collect();
-        assert_eq!(scene.ordered().map(|s| s.0).collect::<Vec<_>>(), expected);
-        for split in [false, true] {
-            for layer in -2..=3 {
-                let got: Vec<_> = scene.paint_stage(layer, split).map(|s| s.0).collect();
-                assert_eq!(got, ref_stage(scene, layer, split));
-            }
-        }
-    }
-}
+#[path = "scene_tests.rs"]
+mod tests;
