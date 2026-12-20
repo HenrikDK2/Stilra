@@ -34,6 +34,7 @@ impl Identity {
 pub(in crate::fileops) struct Entry {
     previous: Identity,
     linked: bool,
+    parent: Option<(u64, u64)>,
     identity: Arc<Mutex<Identity>>,
     mode: u32,
 }
@@ -97,6 +98,7 @@ impl Entry {
     pub(in crate::fileops) fn moved(before: &fs::Metadata, meta: &fs::Metadata) -> Self {
         Self {
             previous: Identity::of(before),
+            parent: None,
             linked: !before.is_dir() && before.nlink() > 1,
             identity: Arc::new(Mutex::new(Identity::of(meta))),
             mode: meta.mode() & 0o7777,
@@ -107,19 +109,29 @@ impl Entry {
         *self.identity.lock().unwrap()
     }
 
+    // A hard link is a name in a directory. The parent's identity survives ancestor renames.
+    fn parent_of(path: &Path) -> Option<(u64, u64)> {
+        let directory = path.parent()?.metadata().ok()?;
+        Some((directory.dev(), directory.ino()))
+    }
+
     // Link a batch once. Replay refreshes every alias immediately, even on a partial batch.
     pub(super) fn link<'a>(prior: impl Iterator<Item = &'a Change>, changes: &mut [Change]) {
         // A copy-move splits one hard link away from its siblings. Only the moved name
         // changes identity. Ordinary entries can follow an ancestor's rename by inode.
         let mut by_path = HashMap::new();
+        let mut by_link = HashMap::new();
         let mut by_id = HashMap::new();
         for change in prior {
             let item = change.entry();
             let current = item.current();
-            by_path.insert(
-                (current, change.paths().1.to_owned()),
-                item.identity.clone(),
-            );
+            let destination = change.paths().1;
+            if let Some(parent) = item.parent
+                && let Some(name) = destination.file_name()
+            {
+                by_link.insert((current, parent, name.to_owned()), item.identity.clone());
+            }
+            by_path.insert((current, destination.to_owned()), item.identity.clone());
             by_id.insert(current, item.identity.clone());
         }
         for change in changes {
@@ -127,8 +139,19 @@ impl Entry {
             let item = change.entry();
             let current = item.current();
             let exact = by_path.remove(&(item.previous, source.to_owned()));
+            let parent = if item.linked {
+                Self::parent_of(destination)
+            } else {
+                None
+            };
             let shared = if item.linked {
-                exact
+                exact.or_else(|| {
+                    by_link.remove(&(
+                        item.previous,
+                        Self::parent_of(source)?,
+                        source.file_name()?.to_owned(),
+                    ))
+                })
             } else {
                 exact.or_else(|| by_id.remove(&item.previous))
             };
@@ -137,6 +160,12 @@ impl Entry {
             if let Some(shared) = shared {
                 *shared.lock().unwrap() = current;
                 item.identity = shared;
+            }
+            item.parent = parent;
+            if let Some(parent) = parent
+                && let Some(name) = destination.file_name()
+            {
+                by_link.insert((current, parent, name.to_owned()), item.identity.clone());
             }
             by_path.insert((current, destination), item.identity.clone());
             by_id.insert(current, item.identity.clone());

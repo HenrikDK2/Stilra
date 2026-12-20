@@ -152,3 +152,37 @@ fn copied_move_of_different_hard_link_keeps_prior_rename() {
     history.replay(false, &cancel).unwrap();
     assert!(a.is_file());
 }
+#[test]
+fn copied_move_under_renamed_parent() {
+    use super::super::History;
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".undo-").unwrap();
+    let mut history = History::default();
+    let first = dir.path().join("first");
+    let last = dir.path().join("last");
+    fs::create_dir(&first).unwrap();
+    let a = first.join("a");
+    let b = first.join("b");
+    let c = dir.path().join("c");
+    let d = dir.path().join("d");
+    fs::write(&a, b"old").unwrap();
+    fs::hard_link(&a, &c).unwrap();
+    fs::rename(&a, &b).unwrap();
+    history.record(vec![Change::Move(
+        a.clone(),
+        b.clone(),
+        Entry::capture(&b).unwrap(),
+    )]);
+    fs::rename(&first, &last).unwrap();
+    history.record(vec![Change::Move(
+        first.clone(),
+        last.clone(),
+        Entry::capture(&last).unwrap(),
+    )]);
+    let cancel = AtomicBool::new(false);
+    let moved = direct::move_copy(&last.join("b"), &d, &cancel, &|_| {}).unwrap();
+    history.record(vec![Change::Move(last.join("b"), d.clone(), moved)]);
+    history.replay(false, &cancel).unwrap();
+    history.replay(false, &cancel).unwrap();
+    history.replay(false, &cancel).unwrap();
+    assert!(a.is_file());
+}
