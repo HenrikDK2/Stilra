@@ -2,8 +2,8 @@
 
 ## Outputs
 
-Configure `output` globally or per display (`output DP-1`).
-Connectors distinguish identical displays without serial numbers.
+Configure `output` globally or per display (`output DP-1`). EDID supports 1024×768@70Hz.
+Connectors distinguish displays without serials.
 See [greeter handoff](display-handoff.md).
 
 ## Scale
