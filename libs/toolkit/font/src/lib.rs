@@ -62,16 +62,21 @@ const MAXP_NUM_GLYPHS: usize = 4;
 /// A parsed TrueType outline or OpenType color bitmap font sharing its file bytes.
 #[derive(Clone)]
 pub struct Font {
-    data: Arc<Bytes>,
+    // PERF: share FontInner behind one Arc so FontIndex::loaded can hold Weak handles and drop unused fallbacks.
+    pub(crate) inner: Arc<FontInner>,
+}
+
+pub(crate) struct FontInner {
+    pub(crate) data: Arc<Bytes>,
     /// Byte offset of the chosen `cmap` subtable (format 4 or 12) in `data`.
-    cmap: usize,
+    pub(crate) cmap: usize,
     /// Design units per em; never zero.
-    units: u16,
+    pub(crate) units: u16,
     /// Number of glyphs in the font.
-    count: u16,
+    pub(crate) count: u16,
     /// The same bytes in the shaping library, at the default weight.
-    shaper: harfrust::Font,
-    color: Option<color::Source>,
+    pub(crate) shaper: harfrust::Font,
+    pub(crate) color: Option<color::Source>,
 }
 
 /// Font file bytes shared with the shaping library.
@@ -105,8 +110,8 @@ impl Font {
         let mut seen = std::collections::HashSet::new();
         fonts
             .into_iter()
-            .filter(|font| seen.insert(font.data.as_ptr()))
-            .map(|font| font.data.len())
+            .filter(|font| seen.insert(font.inner.data.as_ptr()))
+            .map(|font| font.inner.data.len())
             .sum()
     }
 
@@ -146,22 +151,24 @@ impl Font {
         let bytes: Arc<dyn AsRef<[u8]> + Send + Sync> = data.clone();
         let shaper = harfrust::Font::new(bytes, 0)?;
 
-        valid.then_some(Self {
-            data,
-            shaper,
-            color,
-            cmap,
-            units,
-            count,
+        valid.then(|| Self {
+            inner: Arc::new(FontInner {
+                data,
+                shaper,
+                color,
+                cmap,
+                units,
+                count,
+            }),
         })
     }
 
     pub(crate) fn table(&self, tag: &[u8; 4]) -> Option<&[u8]> {
-        table(&self.data, tag)
+        table(&self.inner.data, tag)
     }
 
     pub fn glyph(&self, ch: char) -> Option<u16> {
-        let subtable = &self.data[self.cmap..];
+        let subtable = &self.inner.data[self.inner.cmap..];
 
         let id = if subtable.u16(0)? == CMAP_FORMAT_GROUPS {
             glyph_from_groups(subtable, ch as u32)?
@@ -169,7 +176,7 @@ impl Font {
             glyph_from_segments(subtable, u16::try_from(ch as u32).ok()?)?
         };
 
-        (id > 0 && id < self.count).then_some(id)
+        (id > 0 && id < self.inner.count).then_some(id)
     }
 }
 
@@ -295,7 +302,7 @@ fn owned_file_storage_and_shared_input_keep_their_allocation_identity() {
     let bytes = source.to_vec();
     let address = bytes.as_ptr();
     let owned = Font::parse_owned(bytes).unwrap();
-    assert_eq!(owned.data.as_ptr(), address);
+    assert_eq!(owned.inner.data.as_ptr(), address);
     assert_eq!(Font::retained_bytes([&owned, &owned.clone()]), source.len());
 
     // Distinct parse calls over one Arc still refer to the same glyph cache key.

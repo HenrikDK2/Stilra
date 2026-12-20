@@ -66,17 +66,27 @@ impl GlyphCache {
         }
     }
 
+    /// Drop all cached glyph bitmaps and release their storage and font references.
+    pub fn clear(&mut self) {
+        // PERF: allow idle/hidden Text caches to drop up to 1 MiB of glyph masks and font refs.
+        self.entries.clear();
+        self.entries.shrink_to_fit();
+        self.index.clear();
+        self.index.shrink_to_fit();
+        self.bytes = 0;
+    }
+
     pub fn get(&mut self, face: &Face<'_>, id: u16, quarter: u8, darken: bool) -> Option<&Bitmap> {
         if self.capacity == 0 {
             return None;
         }
 
         let key = CacheKey {
-            font: face.font.data.as_ptr() as usize,
+            font: face.font.inner.data.as_ptr() as usize,
             id,
             px_bits: face.px.to_bits(),
             weight: face.weight,
-            quarter: if face.font.color.is_some() {
+            quarter: if face.font.inner.color.is_some() {
                 0
             } else {
                 quarter % SUBPIXEL_STEPS
@@ -101,7 +111,7 @@ impl GlyphCache {
                 self.bytes += size;
                 self.index.insert(key, self.entries.len() as u32);
                 self.entries.push(Entry {
-                    font: face.font.data.clone(),
+                    font: face.font.inner.data.clone(),
                     key,
                     bitmap,
                     used: 0,
@@ -111,7 +121,7 @@ impl GlyphCache {
         };
 
         let entry = &mut self.entries[slot];
-        debug_assert_eq!(entry.font.as_ptr(), face.font.data.as_ptr());
+        debug_assert_eq!(entry.font.as_ptr(), face.font.inner.data.as_ptr());
         entry.used = self.clock;
 
         Some(&entry.bitmap)

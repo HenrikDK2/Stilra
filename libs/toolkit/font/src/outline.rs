@@ -84,7 +84,7 @@ impl Font {
         depth: u8,
         budget: &mut usize,
     ) -> Option<Outline> {
-        if depth > MAX_COMPONENT_DEPTH || *budget == 0 || id >= self.count {
+        if depth > MAX_COMPONENT_DEPTH || *budget == 0 || id >= self.inner.count {
             return None;
         }
 

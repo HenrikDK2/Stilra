@@ -4,7 +4,7 @@ mod names;
 mod roots;
 
 use crate::{
-    Font,
+    Font, FontInner,
     read::{TABLE_RECORDS_START, directory_size, table_range},
 };
 
@@ -22,7 +22,7 @@ use std::fs;
 use std::io::Read;
 use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::UNIX_EPOCH;
 
 /// Cache file below the cache home; bump the version when the format changes.
@@ -31,20 +31,23 @@ const CACHE_FILE: &str = "stilra/font-index-v3";
 /// Font files by path, with their family and style names.
 pub struct FontIndex {
     records: BTreeMap<PathBuf, Record>,
-    /// Fonts already read, so families sharing a file share one copy.
-    loaded: Mutex<HashMap<PathBuf, Arc<Font>>>,
+    /// Fonts currently live, so families sharing a file share one copy without pinning unused fallbacks.
+    // PERF: Weak<FontInner> lets unused fallback font mappings drop once callers drop their Font.
+    loaded: Mutex<HashMap<PathBuf, Weak<FontInner>>>,
 }
 
 impl FontIndex {
     /// Count cached font storage together with fonts held by the caller.
     pub fn retained_bytes(&self, additional: &[&Font]) -> usize {
         match self.loaded.lock() {
-            Ok(loaded) => Font::retained_bytes(
-                loaded
+            Ok(loaded) => {
+                let live: Vec<Font> = loaded
                     .values()
-                    .map(Arc::as_ref)
-                    .chain(additional.iter().copied()),
-            ),
+                    .filter_map(Weak::upgrade)
+                    .map(|inner| Font { inner })
+                    .collect();
+                Font::retained_bytes(live.iter().chain(additional.iter().copied()))
+            }
             Err(_) => Font::retained_bytes(additional.iter().copied()),
         }
     }
@@ -81,12 +84,12 @@ impl FontIndex {
         }
     }
 
-    /// Read and parse the font at `path` once; later calls share its data.
+    /// Read and parse the font at `path` once while live; later calls share its data.
     fn read_font(&self, path: &Path) -> Option<Font> {
         let mut loaded = self.loaded.lock().ok()?;
 
-        if let Some(font) = loaded.get(path) {
-            return Some(font.as_ref().clone());
+        if let Some(inner) = loaded.get(path).and_then(Weak::upgrade) {
+            return Some(Font { inner });
         }
 
         let font = if self
@@ -94,13 +97,14 @@ impl FontIndex {
             .get(path)
             .is_some_and(|record| record.family == "Noto Color Emoji")
         {
-            Arc::new(Font::load_color(path)?)
+            Font::load_color(path)?
         } else {
             shared_font(path)?
         };
-        loaded.insert(path.to_path_buf(), font.clone());
+        loaded.retain(|_, face| face.strong_count() > 0);
+        loaded.insert(path.to_path_buf(), Arc::downgrade(&font.inner));
 
-        Some(font.as_ref().clone())
+        Some(font)
     }
 
     pub fn resolve<'a>(&'a self, family_or_path: &'a str, style: &str) -> Option<&'a Path> {
