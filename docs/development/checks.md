@@ -17,8 +17,8 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just opt lint` | Expire `opt!` switches |
 | `just speed [FLAGS]` | Dev-loop timings; `--session` costs each tool |
 | `just verdict` | Affected code (CI) |
-| `bin/pre-review` | Pre-review (`stilra-dev` prepush + `bin/slowest`) |
-| `just check-docs` | Hashes, docs, caps (400 words); `tools/perf/techniques.toml` |
+| `bin/pre-review` | Runner (`stilra-dev gate` + `bin/slowest`) |
+| `just check-docs` | Hashes, docs, [harness](agent-harness.md), caps (400 words), `tools/perf/techniques.toml` |
 | `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
 | `just tool check-shaders [--write]` | SPIR-V matches GLSL |
 | `just tool check-dead-pub` | Unused `pub` fn/type |
@@ -42,7 +42,7 @@ Desktop jobs cover Polkit, panel history, notifications; repo-tools `stilra-dev`
 
 ## Documentation
 
-[Documentation checks](documentation.md#update-and-review) include uncommitted work; [CI setup](../../.github/actions/setup/action.yml) installs `just`. [Devtools](devtools.md) and [agent tools](agent-tools.md) wrap cached `stilra-dev`; [context](context.md) covers scoped reads.
+[Documentation checks](documentation.md#update-and-review) include uncommitted work; [CI setup](../../.github/actions/setup/action.yml) installs `just`. See [devtools](devtools.md), [agent tools](agent-tools.md) and [scoped reads](context.md).
 
 ## Build profile
 

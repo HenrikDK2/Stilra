@@ -4,7 +4,7 @@
 
 `README.md` introduces Stilra. Link each guide from the [docs index](../README.md), directly or through its section.
 
-Under `docs/`, use `usage/` for installation and desktop behavior, `development/` for contributors, `agents/` for all agent instructions, `reference/` for machine inputs, `contracts/` for observable guarantees. [Vision](../vision.md) records owner-approved principles.
+Under `docs/`, use `usage/` for installation and desktop behavior, `development/` for contributors, `agents/` for [Stilra harness extensions](agent-harness.md), `reference/` for machine inputs, `contracts/` for observable guarantees. [Vision](../vision.md) records owner-approved principles.
 
 ## Rules
 
@@ -17,7 +17,7 @@ Under `docs/`, use `usage/` for installation and desktop behavior, `development/
 
 Lead with the action. Use plain, short sentences and descriptive headings. Keep common commands, examples and limitations; link details.
 
-Caps are maximums, not targets: aim for 100–250 words, warn at 340, maximum **400 whitespace-separated words** including code and Markdown ([doc-audit](../agents/rules/doc-audit.md)). Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. `just doc-budget <path>` shows words left.
+Caps are maximums, not targets: aim for 100–250 words, warn at 340, maximum **400 whitespace-separated words** including code and Markdown (see `.agent-harness/docs/agents/rules/doc-audit.md`). Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. `just doc-budget <path>` shows words left.
 
 Never cram or invent abbreviations. At 340 words, compress or split into a focused sibling page; index lines name each section's purpose.
 
