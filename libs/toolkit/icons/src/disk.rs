@@ -16,10 +16,12 @@ mod stamp;
 
 use super::load::Raster;
 use std::{
+    collections::VecDeque,
     fs::{self, DirBuilder, OpenOptions},
     io::Write,
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
+    sync::Arc,
     sync::atomic::{AtomicU32, Ordering},
 };
 
@@ -42,8 +44,9 @@ const MAX_DIRS: usize = 1024;
 /// Entries queued before a background thread writes them.
 const BATCH: usize = 32;
 
-/// A raster from its source file, or `None` for an icon the themes do not have.
-type Found = Option<(PathBuf, Raster)>;
+/// Share the exact source identity and pixels with the background writer.
+type Record = (u64, Arc<Vec<u8>>);
+const RECENT_BYTES: usize = 2 << 20;
 
 pub struct Disk {
     scope: PathBuf,
@@ -55,7 +58,9 @@ pub struct Disk {
     pack: Option<Option<Pack>>,
     writes: u32,
     /// Entries not yet written; writing never delays the caller's first frame.
-    pending: Vec<(String, Found)>,
+    pending: Vec<Record>,
+    recent: VecDeque<Record>,
+    bytes: usize,
 }
 
 impl Disk {
@@ -69,7 +74,7 @@ impl Disk {
         )
     }
 
-    fn open_in(
+    pub(super) fn open_in(
         cache: &Path,
         requested: &[&str],
         icon_dirs: &[PathBuf],
@@ -105,6 +110,8 @@ impl Disk {
             pack: None,
             writes: 0,
             pending: Vec::new(),
+            recent: VecDeque::new(),
+            bytes: 0,
         };
 
         if let Some(roots) = disk.recorded_roots() {
@@ -117,6 +124,8 @@ impl Disk {
     /// Records the roots of the resolved theme chain, moving to their stamp.
     pub fn adopt(&mut self, roots: &[&Path]) {
         self.pending.clear();
+        self.recent.clear();
+        self.bytes = 0;
         self.stamp = None;
         let roots: Option<Vec<PathBuf>> = roots
             .iter()
@@ -148,12 +157,16 @@ impl Disk {
         let Some(stamp) = &self.stamp else {
             return Cached::Unknown;
         };
+        let hash = key_hash(key);
+        if let Some((_, bytes)) = self.recent.iter().rev().find(|record| record.0 == hash) {
+            return entry::decode(bytes, key).unwrap_or(Cached::Unknown);
+        }
         let pack = self
             .pack
             .get_or_insert_with(|| Pack::open(&stamp.join(PACK_FILE)));
 
         pack.as_ref()
-            .map_or(Cached::Unknown, |pack| pack.get(key_hash(key), key))
+            .map_or(Cached::Unknown, |pack| pack.get(hash, key))
     }
 
     /// Queues a raster from `source`, or that the theme has no icon for `key` (`None`).
@@ -163,9 +176,20 @@ impl Disk {
             return;
         }
 
+        let Some(bytes) = entry::encode(key, found) else {
+            return;
+        };
         self.writes += 1;
-        let found = found.map(|(source, raster)| (source.to_path_buf(), raster.clone()));
-        self.pending.push((key.to_owned(), found));
+        self.bytes += bytes.len();
+        let record = (key_hash(key), Arc::new(bytes));
+        self.pending.push(record.clone());
+        self.recent.push_back(record);
+        while self.recent.len() > BATCH || self.bytes > RECENT_BYTES {
+            let Some((_, old)) = self.recent.pop_front() else {
+                break;
+            };
+            self.bytes -= old.len();
+        }
 
         if self.pending.len() >= BATCH {
             self.write_later();
@@ -174,7 +198,9 @@ impl Disk {
 
     /// Writes queued entries on this thread.
     pub fn flush(&mut self) {
-        if let Some(stamp) = &self.stamp {
+        if let Some(stamp) = &self.stamp
+            && !self.pending.is_empty()
+        {
             write_entries(stamp, std::mem::take(&mut self.pending));
         }
     }
@@ -217,7 +243,7 @@ impl Drop for Disk {
 
 /// Merges `entries` into the pack of a private `stamp` directory, creating it if needed.
 /// Concurrent writers may drop each other's entries; those are looked up and stored again.
-fn write_entries(stamp: &Path, entries: Vec<(String, Found)>) {
+fn write_entries(stamp: &Path, entries: Vec<Record>) {
     if private_dir(stamp).is_none() {
         return;
     }
@@ -227,19 +253,12 @@ fn write_entries(stamp: &Path, entries: Vec<(String, Found)>) {
         .map(|pack| pack.entries())
         .unwrap_or_default();
 
-    for (key, found) in entries {
-        let found = found
-            .as_ref()
-            .map(|(source, raster)| (source.as_path(), raster));
-        let hash = key_hash(&key);
-
+    for (hash, bytes) in entries {
         if merged.len() >= pack::MAX_ENTRIES && !merged.contains_key(&hash) {
             continue;
         }
 
-        if let Some(bytes) = entry::encode(&key, found) {
-            merged.insert(hash, bytes);
-        }
+        merged.insert(hash, Arc::unwrap_or_clone(bytes));
     }
 
     if let Some(bytes) = pack::encode(&merged) {

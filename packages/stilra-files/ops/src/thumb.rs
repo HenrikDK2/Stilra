@@ -12,6 +12,7 @@ pub use stilra_image::thumbnail::{Tile, TileCache};
 use stilra_os::xdg;
 use stilra_sys::time::monotonic_ns;
 
+mod cached;
 mod decoder;
 mod md5;
 mod parallel;

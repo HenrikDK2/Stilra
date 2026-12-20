@@ -1,7 +1,7 @@
 //! Metadata cursor of a stream: the pointer wm reports, and the cursor-only
 //! buffers that carry it when no video frame is due.
 //!
-//! The bitmap goes into a frame only when the sprite changed (and again until
+//! The bitmap goes into a frame when the sprite changed or reappeared (and again until
 //! a frame carrying it was published); positions ride every frame. A position
 //! change with static video takes a free slot, writes a buffer with no pixels
 //! (chunk size 0) and publishes it, paced to the stream's rate cap.
@@ -68,27 +68,37 @@ pub(super) struct Pointer {
 impl Pointer {
     pub fn set_sprite(&mut self, sprite: Sprite) {
         self.sprite = Some(sprite);
+        self.bitmap_slot = None;
         self.bitmap_pending = true;
     }
 
     /// wm reported the pointer; `serial` 0 hides it.
     pub fn moved(&mut self, x: i32, y: i32, serial: u32) {
+        if self.shown != serial {
+            self.bitmap_pending = self.sprite.is_some();
+            self.bitmap_slot = None;
+        }
         self.shown = serial;
         self.position = (x, y);
         self.dirty = true;
     }
 
-    /// The pointer for the buffer of `slot`; records which slot carries the sprite.
-    fn frame(&mut self, slot: u32) -> Option<CursorFrame<'_>> {
+    /// A failed write leaves the bitmap pending for the next video or pointer update.
+    fn write(&mut self, slot: u32, write: impl FnOnce(&CursorFrame<'_>) -> bool) {
+        self.dirty = false;
+        self.bitmap_slot = None;
+        if let Some(frame) = self.frame()
+            && write(&frame)
+            && frame.bitmap.is_some()
+        {
+            self.bitmap_slot = Some(slot);
+        }
+    }
+
+    fn frame(&self) -> Option<CursorFrame<'_>> {
         let sprite = self.sprite.as_ref()?;
         let visible = self.shown != 0 && self.shown == sprite.serial;
         let carries = visible && self.bitmap_pending;
-
-        if carries {
-            self.bitmap_slot = Some(slot);
-        }
-
-        self.dirty = false;
 
         Some(CursorFrame {
             id: sprite.serial,
@@ -145,9 +155,8 @@ impl Stream {
             return;
         };
 
-        if let Some(frame) = self.pointer.frame(slot) {
-            let _ = node.write_cursor(slot, &frame);
-        }
+        self.pointer
+            .write(slot, |frame| node.write_cursor(slot, frame).is_ok());
     }
 
     /// The pointer changed: ride the queued frame, or publish a cursor-only buffer.
@@ -241,5 +250,57 @@ impl Stream {
     /// Sets the cursor-only gap from the rate cap, in fps.
     pub(super) fn set_pointer_cap(&mut self, cap_fps: u32) {
         self.pointer.interval_ns = NSEC_PER_SEC / u64::from(cap_fps.max(1));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sprite(serial: u32) -> Sprite {
+        Sprite {
+            serial,
+            width: 1,
+            height: 1,
+            hotspot: (0, 0),
+            pixels: vec![255; 4],
+        }
+    }
+
+    #[test]
+    fn reentering_with_unchanged_serial_restores_bitmap() {
+        let mut pointer = Pointer::default();
+        pointer.set_sprite(sprite(1));
+        pointer.moved(0, 0, 1);
+        pointer.write(1, |frame| frame.bitmap.is_some());
+        pointer.published(1);
+        assert!(pointer.frame().unwrap().bitmap.is_none());
+        pointer.moved(0, 0, 0);
+        pointer.write(1, |frame| !frame.visible);
+        pointer.published(1);
+        pointer.moved(0, 0, 1);
+        assert!(pointer.frame().unwrap().bitmap.is_some());
+    }
+
+    #[test]
+    fn failed_write_cannot_acknowledge_a_pending_bitmap() {
+        let mut pointer = Pointer::default();
+        pointer.set_sprite(sprite(1));
+        pointer.moved(0, 0, 1);
+        pointer.write(1, |_| false);
+        pointer.published(1);
+        assert!(pointer.frame().unwrap().bitmap.is_some());
+    }
+
+    #[test]
+    fn old_queued_slot_cannot_acknowledge_a_new_sprite() {
+        let mut pointer = Pointer::default();
+        pointer.set_sprite(sprite(1));
+        pointer.moved(0, 0, 1);
+        pointer.write(1, |_| true);
+        pointer.set_sprite(sprite(2));
+        pointer.moved(0, 0, 2);
+        pointer.published(1);
+        assert!(pointer.frame().unwrap().bitmap.is_some());
     }
 }

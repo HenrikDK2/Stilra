@@ -22,7 +22,7 @@ Login/unlock fades 300/260 ms; disclosures reverse in 100 ms.
 
 [Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases; keeps its frame.
 
-Files, thumbnails; tests use [result cache](testing.md#result-cache). Memory trim (`CroppedSurface::free_memory`, `LayerViews::trim_released`, `Text::trim_idle`, `Shapes::clear_masks`, `EffectImages`, `shm_copy`, `tune_heap`, scroll/reclaim).
+[Rendering and thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). Memory trim (`CroppedSurface::free_memory`, `LayerViews::trim_released`, `Text::trim_idle`, `Shapes::clear_masks`, `EffectImages`, `shm_copy`, `tune_heap`, scroll/reclaim).
 
 ## Maintenance
 

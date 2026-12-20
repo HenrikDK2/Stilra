@@ -18,7 +18,7 @@ output {
 
 `xwayland-scale` chooses native rendering or upscaling for X11 apps.
 
-Bilinear filtering preserves 1/256-pixel crops across transforms. Fractional crops use software and may require copying GPU buffers.
+Bilinear filtering preserves 1/256-pixel crops across transforms. Fractional crops use software, sometimes copying GPU buffers.
 
 ## HDR
 
@@ -30,6 +30,7 @@ Auto HDR ignores covered content and respects switch cooldowns.
 ## Color management
 
 Configure brightness, night color, HDR reference white and ICC profiles per output. Untinted night light costs nothing. Framebuffer-copy displays (virtio, USB) receive damage clips. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
+HDR white adjustments reuse ICC calibration until configuration reload or output change.
 With a driver `GAMMA_LUT`, SDR brightness and night color run on display hardware; ICC profiles use the GPU.
 Wayland supports color descriptions.
 
@@ -45,7 +46,7 @@ Files, Properties and Task Manager blur visible content (28 px, 7% visibility). 
 
 `wallpaper` supports fill, fit, center and tile. Random slideshows choose uniformly among alternatives. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
 
-The viewer honors TIFF orientation and reads both PBM encodings. SVG clips follow shape references. Opacity covers fill and stroke together. Font discovery rechecks mutable files and breaks ties by directory priority.
+The viewer honors TIFF orientation and reads both PBM encodings. SVG clips follow references. Opacity groups fill and stroke. Font searches recheck mutable files and prefer earlier directories.
 
 Restart GTK after portal updates for grayscale smoothing.
 

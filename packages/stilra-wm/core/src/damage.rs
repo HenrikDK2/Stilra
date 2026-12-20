@@ -1,5 +1,6 @@
 //! Bounded frame damage: the rectangles a frame has to repaint.
 use crate::layout::Rect;
+mod rows;
 
 /// A window drawn with a decoration (focus handle) that grows past its tile.
 pub trait Decorated {
@@ -18,7 +19,7 @@ pub fn edges(tile: Rect, width: i32) -> [Rect; 4] {
 }
 
 /// Damage is a bounded set of at most `LIMIT` rectangles. Past the limit a new
-/// rectangle merges into the stored one it wastes the least area on, so
+/// rectangle merges with an old one or displaces a cheaper pair, so
 /// fragmented damage grows slightly instead of fanning out into thousands of
 /// row spans. A covering rectangle replaces the smaller rectangles it supersedes.
 /// Grown damage repaints unchanged pixels identically.
@@ -105,8 +106,8 @@ impl Damage {
         self.len = kept;
     }
 
-    /// Grows the stored rectangle that wastes the least area to also cover
-    /// `extra`: one O(LIMIT) scan per overflowing add.
+    /// Compare the cheapest insertion with neighboring old pairs only if
+    /// insertion would waste more than the incoming area. Remains O(LIMIT).
     fn merge_cheapest(&mut self, extra: Rect) {
         let waste = |b: Rect| area(b.union(extra)) - area(b);
         let (index, _) = self.rects[..self.len]
@@ -115,6 +116,24 @@ impl Damage {
             .min_by_key(|(_, b)| waste(**b))
             .expect("overflow implies a stored rectangle");
 
+        let mut cost = waste(self.rects[index]) - area(extra);
+        // opt-switch: owner=wm since=2026-12-20
+        if cost > area(extra) && stilra_sys::opt!("damage-neighbors") {
+            let mut pair = None;
+            for (i, &[a, b]) in self.rects.array_windows::<2>().enumerate() {
+                let growth = area(a.union(b)) - area(a) - area(b);
+                if growth < cost {
+                    pair = Some(i);
+                    cost = growth;
+                }
+            }
+            if let Some(i) = pair {
+                stilra_sys::opt_active!("damage-neighbors");
+                self.rects[i] = self.rects[i].union(self.rects[i + 1]);
+                self.rects[i + 1] = extra;
+                return;
+            }
+        }
         self.rects[index] = self.rects[index].union(extra);
     }
 
@@ -180,6 +199,54 @@ mod tests {
         damage
             .iter()
             .any(|r| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+    }
+
+    #[test]
+    fn distant_overflow_can_merge_old_neighbors_instead() {
+        let mut damage = Damage::new(3840, 2160);
+        for i in 0..64 {
+            damage.add(Rect::new(32 * i, 0, 16, 16));
+        }
+        damage.add(Rect::new(3824, 2144, 16, 16));
+        let pixels = damage.iter().map(area).sum::<i64>();
+        assert_eq!(
+            pixels,
+            if stilra_sys::opt!("damage-neighbors") {
+                16_896
+            } else {
+                3_955_968
+            }
+        );
+        assert!(covered(&damage, 3839, 2159));
+        for i in 0..64 {
+            assert!(covered(&damage, 32 * i + 15, 15));
+        }
+    }
+
+    #[test]
+    fn clipped_overflow_covers_every_changed_pixel_in_either_order() {
+        for reverse in [true, false] {
+            let mut damage = Damage::new(97, 63);
+            let mut exact = [[false; 97]; 63];
+            for i in 0..240 {
+                let n = if reverse { 239 - i } else { i };
+                let r = Rect::new((n * 73) % 103 - 3, (n * 11) % 71 - 5, n % 6 + 1, n % 5 + 1);
+                damage.add(r);
+                let clipped = r.clip(damage.bounds);
+                for y in clipped.y..clipped.y + clipped.h {
+                    for x in clipped.x..clipped.x + clipped.w {
+                        exact[y as usize][x as usize] = true;
+                    }
+                }
+            }
+            assert!(damage.iter().count() <= LIMIT);
+            assert!(damage.iter().all(|r| r.clip(damage.bounds) == r));
+            for (y, row) in exact.iter().enumerate() {
+                for (x, changed) in row.iter().enumerate() {
+                    assert!(!changed || covered(&damage, x as i32, y as i32));
+                }
+            }
+        }
     }
 
     #[test]

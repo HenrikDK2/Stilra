@@ -228,6 +228,17 @@ impl MemoryBlocks {
     }
 }
 
+impl Memory for MemoryBlocks {
+    type Region = MappedBlock;
+
+    fn region(&mut self, mem_id: u32) -> Option<&mut MappedBlock> {
+        self.blocks
+            .iter_mut()
+            .find(|(id, _)| *id == mem_id)
+            .map(|(_, block)| block)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,16 +283,5 @@ mod tests {
             .map(count as u32, data_type::MEM_FD, 0, temp_fd(4096))
             .unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-    }
-}
-
-impl Memory for MemoryBlocks {
-    type Region = MappedBlock;
-
-    fn region(&mut self, mem_id: u32) -> Option<&mut MappedBlock> {
-        self.blocks
-            .iter_mut()
-            .find(|(id, _)| *id == mem_id)
-            .map(|(_, block)| block)
     }
 }

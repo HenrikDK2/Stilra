@@ -12,6 +12,8 @@ Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-
 
 Pointer motion skips focus-lock scans on empty or unchanged focus. Grab delivery reuses the validated surface index.
 
+[Rendering and thumbnail experiments](render-measurements.md) describe work counts and verification.
+
 ## Crate benchmarks
 
 `just bench CRATE [FILTER]` compares `origin/dev` with the working tree; a change needs twice the larger spread (min 1%). Targets: `benches/NAME.rs` (`harness = false`).

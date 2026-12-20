@@ -274,7 +274,7 @@ impl<'a> Paint<'a> {
             if stage.light.is_some() {
                 stage.idle_light_frames = stage.idle_light_frames.saturating_add(1);
             }
-            Some(canvas.begin_codes())
+            Some(canvas.begin_codes(None))
         } else {
             let graphics = canvas.target.graphics.clone();
             let stage = canvas.hdr.as_mut().unwrap();

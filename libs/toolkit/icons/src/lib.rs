@@ -44,6 +44,9 @@ pub use window::{ProcessIcons, WindowIcon};
 
 /// Theme used when the config names none; its fallbacks follow.
 pub const DEFAULT_THEME: &str = "Papirus-Dark";
+
+/// A theme stamp cannot observe changes deep in the directory tree.
+const MISS_TTL: std::time::Duration = std::time::Duration::from_secs(30);
 const FALLBACK_THEMES: [&str; 1] = ["Papirus"];
 /// Roughly this many `stat`s run in one `load_next` step, about 0.15 ms.
 const STEP_BUDGET: u32 = 100;
@@ -336,6 +339,9 @@ impl Icons {
         }
 
         self.cache.insert(key, raster);
+        if self.requests.is_empty() {
+            resolver.flush(false);
+        }
 
         Some(loaded)
     }

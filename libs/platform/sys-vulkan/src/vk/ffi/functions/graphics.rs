@@ -6,6 +6,7 @@ dispatch!(GraphicsFns {
     create_pass: "vkCreateRenderPass"(
         Handle, *const RenderPassCreateInfo, Alloc, *mut Handle
     ) -> i32,
+    area_granularity: "vkGetRenderAreaGranularity"(Handle, Handle, *mut Extent2D) -> (),
     destroy_pass: "vkDestroyRenderPass"(Handle, Handle, Alloc) -> (),
     create_set_layout: "vkCreateDescriptorSetLayout"(
         Handle, *const DescriptorSetLayoutCreateInfo, Alloc, *mut Handle
