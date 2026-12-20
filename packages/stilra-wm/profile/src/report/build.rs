@@ -189,8 +189,11 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
     let context =
         diag_stats::Context::new(events.get("diagnosis"), capture, session, samples, frames);
     let mut diagnosis = glance::diagnose(directory, context, data);
-    let routes =
-        idle_budget::shm_routes::summarize(events.get("shm-route"), events.get("surface-commit"));
+    let routes = idle_budget::shm_routes::summarize(
+        events.get("shm-route"),
+        events.get("surface-commit"),
+        data["work_costs"]["commit_copies"].items(),
+    );
 
     if let Some(findings) = diagnosis
         .as_dict_mut()
