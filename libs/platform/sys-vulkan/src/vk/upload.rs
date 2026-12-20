@@ -250,6 +250,7 @@ impl Uploads<'_> {
             texture.dimensions == (width, height, alpha)
                 && texture.format == format.raw()
                 && texture.linear == linear
+                && texture.downscaled().is_none()
         };
 
         if canvas.textures.get(&id).is_some_and(same) {

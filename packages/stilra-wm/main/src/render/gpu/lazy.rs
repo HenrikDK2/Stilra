@@ -22,18 +22,19 @@ impl Renderer {
             .is_none_or(|(_, damage)| damage.is_empty());
 
         // A downscale target takes buffer-size commits too (`compose::downscale`).
+        let buffer = (width.max(0) as u32, height.max(0) as u32);
         let target = surface.scaling.downscale.active
             && surface.scaling.placement.is_some_and(|placement| {
                 let (width, height) = placement.physical;
                 let size = (width.max(0) as u32, height.max(0) as u32);
-                self.core.canvas.downscale_target_matches(surface.id, size)
+                self.core.canvas.downscale_buffer(surface.id, size) == Some(buffer)
             });
 
         (target
             || self.core.canvas.texture_matches(
                 surface.id,
-                width.max(0) as u32,
-                height.max(0) as u32,
+                buffer.0,
+                buffer.1,
                 surface.alpha,
                 linear,
             ))

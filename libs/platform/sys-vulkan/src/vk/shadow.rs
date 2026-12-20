@@ -22,11 +22,9 @@ impl Uploads<'_> {
     pub fn shadow_target(&mut self, id: u32, width: u32, height: u32) -> Result<bool> {
         let canvas = &mut self.canvas;
 
-        if canvas
-            .textures
-            .get(&id)
-            .is_some_and(|texture| texture.is_target(width, height))
-        {
+        if canvas.textures.get(&id).is_some_and(|texture| {
+            texture.is_target(width, height) && texture.downscaled().is_none()
+        }) {
             return Ok(false);
         }
 

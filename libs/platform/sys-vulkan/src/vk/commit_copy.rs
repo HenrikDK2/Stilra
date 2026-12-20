@@ -9,6 +9,7 @@ use super::constants::VK_IMAGE_LAYOUT_GENERAL;
 use super::host_pixels::HostPixels;
 use super::staging::Staging;
 
+mod bounds;
 mod download;
 mod regions;
 pub use download::TextureReadTiming;
@@ -49,6 +50,7 @@ impl Canvas {
     ) -> bool {
         self.textures.get(&id).is_some_and(|texture| {
             texture.dimensions == (width, height, alpha)
+                && texture.downscaled().is_none()
                 && texture.format == Format::AR24.raw()
                 && texture.linear == linear
                 && !self.created.contains(&id)
@@ -80,42 +82,6 @@ impl Canvas {
         });
 
         (list.len(), extent)
-    }
-
-    /// Validates that texture `id` exists and `rect` is a non-empty sub-rectangle inside it,
-    /// returning the packed BGRA byte count.
-    pub(super) fn commit_rect_bytes(&self, id: u32, rect: Area) -> Result<usize> {
-        let texture = self
-            .textures
-            .get(&id)
-            .ok_or_else(|| Error::new(ErrorKind::NotFound, "unknown texture"))?;
-        if texture.pixel_bytes != BYTES_PER_PIXEL {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "commit texture format is not 4-byte BGRA",
-            ));
-        }
-
-        let (tex_w, tex_h, _) = texture.dimensions;
-        let x_end = i64::from(rect.x) + i64::from(rect.width);
-        let y_end = i64::from(rect.y) + i64::from(rect.height);
-        if rect.x < 0
-            || rect.y < 0
-            || rect.width == 0
-            || rect.height == 0
-            || x_end > i64::from(tex_w)
-            || y_end > i64::from(tex_h)
-        {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "commit rect out of texture bounds",
-            ));
-        }
-
-        (rect.width as usize)
-            .checked_mul(rect.height as usize)
-            .and_then(|pixels| pixels.checked_mul(BYTES_PER_PIXEL))
-            .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "commit byte size overflow"))
     }
 
     /// Reserves packed BGRA rows for `rect` of texture `id`; the next frame uploads
@@ -226,6 +192,15 @@ impl Uploads<'_> {
             .textures
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
+        // Uploads::downscale substitutes its source texture before calling us.
+        // Never issue a buffer-size Vulkan copy into the physical target.
+        if texture.downscaled().is_some() {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "expected downscale source",
+            ));
+        }
+        texture.check_commits(&storage)?;
         let any = !storage.is_empty();
 
         let mut list = storage.drain(..);
