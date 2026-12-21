@@ -1,4 +1,8 @@
-export const DENIED_SHELL_COMMANDS = new Set(["cat", "sed", "head", "tail"])
+const SEARCH = new Set(["rg", "grep", "egrep", "fgrep", "ag", "ack", "git grep","zgrep","ripgrep"])
+const TREE = new Set(["find", "fd", "tree"])
+export const DENIED_SHELL_COMMANDS = new Set([
+  ...SEARCH, ...TREE, "cat", "sed", "head", "tail", "less", "more", "bat", "nl", "tac", "batcat", "zcat", "gsed",
+])
 
 const COMMAND_PREFIXES = new Set([
   "env",
@@ -11,11 +15,13 @@ const COMMAND_PREFIXES = new Set([
   "sudo",
   "timeout",
   "xargs",
+  "git",
   "!",
 ])
 
 // Wrapper flags that consume the following shell word as their argument.
 const WRAPPER_VALUE_FLAGS: Record<string, ReadonlySet<string>> = {
+  git: new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"]),
   nice: new Set(["-n", "--adjustment"]),
   env: new Set(["-u", "--unset", "-C", "--chdir", "-S", "--split-string", "-a"]),
   sudo: new Set(["-u", "-g", "-C", "-h", "-p", "-r", "-t", "-T", "-U"]),
@@ -73,7 +79,7 @@ const baseCommandName = (token: string): string => {
   return slash >= 0 ? token.slice(slash + 1) : token
 }
 
-// Token-aware shell command checker that catches denied commands (cat, sed, head, tail)
+// Token-aware shell command checker that catches interactive inspection
 // only in command positions (start of command, after |, ||, ;, &, &&, newline, (, $(, `),
 // avoiding false positives on quoted strings, commit messages, or arguments.
 export const checkShellCommand = (command: string): ShellGuardResult => {
@@ -275,6 +281,8 @@ export const checkShellCommand = (command: string): ShellGuardResult => {
 
       if (activeWrapper !== null) {
         if (token === "--") {
+          // Ending options does not consume timeout's required duration.
+          if (activeWrapper === "git" || wrapperPositionalToSkip > 0) continue
           activeWrapper = null
           wrapperPositionalToSkip = 0
           continue
@@ -297,16 +305,27 @@ export const checkShellCommand = (command: string): ShellGuardResult => {
           wrapperPositionalToSkip -= 1
           continue
         }
+        if (activeWrapper === "git") {
+          if (token === "grep") return "git grep"
+          atCommandPos = false
+          activeWrapper = null
+          continue
+        }
         activeWrapper = null
       }
 
-      if (!quoted && COMMAND_PREFIXES.has(token)) {
-        activeWrapper = token
-        wrapperPositionalToSkip = token === "timeout" ? 1 : 0
+      const cmdName = baseCommandName(token)
+      if (cmdName === "agent") {
+        const rest = src.slice(i).trimStart()
+        if (/^run(?:\s|$)/.test(rest) || /^[^\s;|&]*['"$`\\]/.test(rest))
+          return "agent run"
+      }
+      if (COMMAND_PREFIXES.has(cmdName)) {
+        activeWrapper = cmdName
+        wrapperPositionalToSkip = cmdName === "timeout" ? 1 : 0
         continue
       }
 
-      const cmdName = baseCommandName(token)
       if (DENIED_SHELL_COMMANDS.has(cmdName)) {
         return cmdName
       }
@@ -319,11 +338,57 @@ export const checkShellCommand = (command: string): ShellGuardResult => {
 
   const blockedCmd = scan(command)
   if (!blockedCmd) return { blocked: false }
+  return denyInspection(blockedCmd)
+}
+
+const denyInspection = (command: string): ShellGuardResult => {
+  if (command === "agent run")
+    return { blocked: true, command, reason: "Runner only: use standalone bin/agent run --format cargo-test or check with authorized literal arguments." }
+  const replacement = SEARCH.has(command) ? "find PATTERN [PATH]" :
+    TREE.has(command) ? "tree [--path PATH] (after bin/agent index refresh)" : "read FILE START-END"
   return {
     blocked: true,
-    command: blockedCmd,
-    reason: `Shell command '${blockedCmd}' is denied. Use the read tool or bin/peek (find, outline, read) instead.`,
+    command,
+    reason: `Use bin/agent ${replacement} instead of ${command}. Keep required full reads in the read tool.`,
   }
+}
+
+// Keep authorization and execution unambiguous: no shell expansion, chains,
+// quoting, redirects or wrapper options in host-mediated capture.
+const supportedCargo = (command: string): boolean => {
+  if (!/^(?:bin\/run )?cargo test(?: [A-Za-z0-9_:.,=+-]+)*$/.test(command)) return false
+  for (const arg of command.replace(/^bin\/run /,"").split(" ").slice(2)) {
+    if (arg === "--") break
+    if (/^(?:--config|--manifest|--target-dir|--lockfile|--no-run|--help|--version|-h$|-Z|-C|\+|@)/.test(arg)) return false
+  }
+  return true
+}
+
+export const wrappedCargo = (command: string): string | undefined => {
+  const check = /^bin\/agent run --format check(?: --timeout \d+(?:\.\d+)?)? -- (.+)$/.exec(command)?.[1]
+  if (check && supportedCheck(check)) return check
+  const inner = /^bin\/agent run --format cargo-test(?: --timeout \d+(?:\.\d+)?)? -- (.+)$/.exec(command)?.[1]
+  return inner && supportedCargo(inner) ? inner : undefined
+}
+
+const supportedCheck = (command: string): boolean => {
+  if (!/^[A-Za-z0-9_:.,=+/-]+(?: [A-Za-z0-9_:.,=+/-]+)*$/.test(command)) return false
+  if (/^git diff (?:--cached --check|--check(?: HEAD)?)$/.test(command)) return true
+  if (/^(?:node --test|python3 -m unittest)(?: |$)/.test(command)) return true
+  if (command==="cargo fmt --check") return true
+  if (!/^(?:bin\/run )?cargo (?:build|check|clippy|nextest run|metadata(?=.* --no-deps(?: |$)))(?: |$)/.test(command)) return false
+  return !/ (?:--config|--manifest|--target-dir|--lockfile|--no-run|--help|--version|-h|-Z|-C|\+)/.test(command)
+}
+
+export const checkInspection = (tool: string, input?: Record<string, unknown>): ShellGuardResult => {
+  if (tool === "grep" || tool === "glob") return denyInspection(tool === "grep" ? tool : "find")
+  if ((tool === "shell" || tool === "bash") && typeof input?.command === "string") {
+    const plain = input.command.trim().replace(/[ \t]+/g," ")
+    if (supportedCargo(plain) || supportedCheck(plain))
+      return denyInspection("agent run")
+    return checkShellCommand(input.command)
+  }
+  return { blocked: false }
 }
 
 const extractParenSub = (src: string, start: number): { inner: string; end: number } => {

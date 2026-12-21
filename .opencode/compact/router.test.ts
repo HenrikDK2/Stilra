@@ -5,7 +5,9 @@ import {
   BAND_TIERS,
   ROLE_NAMES,
   createRouterState,
+  createSessionRouterRegistry,
   formatModelSpec,
+  inferProfileFromModel,
   inferProviderFromError,
   isQuotaOrRateLimitError,
   markDegraded,
@@ -13,6 +15,7 @@ import {
   resolveBandModel,
   resolveRoleModel,
   routeSubagentInput,
+  setDetectedProfile,
   type ProfileName,
 } from "./router.ts"
 
@@ -333,4 +336,264 @@ test("infers provider from error or model hint (string, object, or non-string)",
   assert.equal(inferProviderFromError("Anthropic spend limit reached", "claude-agent"), "claude-agent")
   assert.equal(inferProviderFromError("Gemini quota exceeded", "google"), "google")
   assert.equal(inferProviderFromError("OpenAI rate limit", null), "openai")
+})
+
+test("inferProfileFromModel extracts known profiles from string and object hints", () => {
+  assert.equal(inferProfileFromModel("openai/gpt-6.3-astra#medium"), "openai")
+  assert.equal(inferProfileFromModel("claude-agent/opus"), "claude-agent")
+  assert.equal(inferProfileFromModel("google-ai-plan/gemini-4-neon#high"), "google-ai-plan")
+  assert.equal(inferProfileFromModel({ providerID: "openai", modelID: "gpt-6.2-sol" }), "openai")
+  assert.equal(inferProfileFromModel({ provider: "anthropic", id: "claude-sonnet-5-5" }), "anthropic")
+  assert.equal(inferProfileFromModel({ modelID: "google/gemini-helium" }), "google")
+  assert.equal(inferProfileFromModel("unknown-vendor/model"), null)
+  assert.equal(inferProfileFromModel(null), null)
+})
+
+test("setDetectedProfile binds strict own-provider allowlist without overriding explicit config", () => {
+  const auto = createRouterState()
+  assert.equal(setDetectedProfile(auto, "openai"), true)
+  assert.equal(auto.activeProfile, "openai")
+  assert.deepEqual(auto.fallbackOrder, ["openai"])
+
+  const workerInput: Record<string, unknown> = { agent: "worker", prompt: "implement" }
+  const res = routeSubagentInput(auto, workerInput)
+  assert.equal(res.mutated, true)
+  assert.equal(res.profile, "openai")
+  assert.equal(workerInput.model, "openai/gpt-6.2-sol#high")
+
+  // Second detection does not overwrite once allowlist is bound
+  assert.equal(setDetectedProfile(auto, "claude-agent"), false)
+  assert.deepEqual(auto.fallbackOrder, ["openai"])
+
+  // Degrading the auto-detected provider blocks instead of falling back to claude-agent
+  markDegraded(auto, "openai", 1000)
+  const blockedInput: Record<string, unknown> = { agent: "scout", prompt: "search" }
+  const blocked = routeSubagentInput(auto, blockedInput, 1001)
+  assert.equal(blocked.blocked, true)
+  assert.match(blocked.reason ?? "", /allowlist \[openai\]/)
+  assert.equal(blockedInput.model, undefined)
+
+  // Explicit HARNESS_PROVIDER or HARNESS_FALLBACK_ORDER always wins over auto-detection
+  const explicit = createRouterState({ provider: "anthropic" })
+  assert.equal(setDetectedProfile(explicit, "openai"), false)
+  assert.equal(explicit.activeProfile, "anthropic")
+  assert.deepEqual(explicit.fallbackOrder, ["anthropic"])
+})
+
+test("createSessionRouterRegistry isolates auto-detected providers and degradation across sessions", () => {
+  const reg = createSessionRouterRegistry()
+  assert.equal(reg.hasExplicitConfig, false)
+
+  // Session A binds OpenAI; Session B binds claude-agent independently
+  assert.equal(reg.bindSessionModel("ses_A", "openai/gpt-6.3-astra#medium"), "openai")
+  assert.equal(reg.bindSessionModel("ses_B", "claude-agent/opus#medium"), "claude-agent")
+
+  const subA: Record<string, unknown> = { agent: "worker", prompt: "a" }
+  const subB: Record<string, unknown> = { agent: "worker", prompt: "b" }
+  routeSubagentInput(reg.forSession("ses_A"), subA)
+  routeSubagentInput(reg.forSession("ses_B"), subB)
+  assert.equal(subA.model, "openai/gpt-6.2-sol#high")
+  assert.equal(subB.model, "claude-agent/sonnet#high")
+
+  // Degrading Session A does not affect Session B
+  markDegraded(reg.forSession("ses_A"), "openai", 1000)
+  const blockedA = routeSubagentInput(reg.forSession("ses_A"), { agent: "scout", prompt: "x" }, 1001)
+  const okB: Record<string, unknown> = { agent: "scout", prompt: "y" }
+  const resB = routeSubagentInput(reg.forSession("ses_B"), okB, 1001)
+  assert.equal(blockedA.blocked, true)
+  assert.equal(resB.mutated, true)
+  assert.equal(okB.model, "claude-agent/haiku#medium")
+
+  // Missing / empty / "unknown" sessionID never binds or leaks into later sessions
+  assert.equal(reg.bindSessionModel(undefined, "openai/gpt-6.3-astra"), null)
+  assert.equal(reg.bindSessionModel("", "openai/gpt-6.3-astra"), null)
+  assert.equal(reg.bindSessionModel("unknown", "openai/gpt-6.3-astra"), null)
+  const freshC: Record<string, unknown> = { agent: "worker", prompt: "c" }
+  assert.equal(routeSubagentInput(reg.forSession("unknown"), freshC).mutated, false)
+  assert.equal(freshC.model, undefined)
+
+  // Explicit config is shared across sessions and ignores auto-detection
+  const explicitReg = createSessionRouterRegistry({ provider: "google-ai-plan" })
+  assert.equal(explicitReg.hasExplicitConfig, true)
+  assert.equal(explicitReg.bindSessionModel("ses_X", "openai/gpt-6.3-astra"), null)
+  const subX: Record<string, unknown> = { agent: "runner", prompt: "x" }
+  routeSubagentInput(explicitReg.forSession("ses_X"), subX)
+  assert.equal(subX.model, "google-ai-plan/gemini-3.5-flash-lite#medium")
+})
+
+test("overrides same-provider explicit model drift while preserving cross-provider and band/variant escalations", () => {
+  const state = createRouterState({ provider: "openai" })
+
+  // runner/scout bumped to sol -> forced back to luna
+  const runner: Record<string, unknown> = { agent: "runner", model: "openai/gpt-6.2-sol#high", prompt: "gate" }
+  const rRun = routeSubagentInput(state, runner)
+  assert.equal(rRun.mutated, true)
+  assert.equal(rRun.overriddenFrom, "openai/gpt-6.2-sol#high")
+  assert.equal(runner.model, "openai/gpt-6-luna#medium")
+
+  const scout: Record<string, unknown> = { agent: "scout", model: "openai/gpt-6.2-sol#high", prompt: "lookup" }
+  const rScout = routeSubagentInput(state, scout)
+  assert.equal(rScout.mutated, true)
+  assert.equal(rScout.overriddenFrom, "openai/gpt-6.2-sol#high")
+  assert.equal(scout.model, "openai/gpt-6-luna#low")
+
+  // worker/reviewer bumped to astra -> forced back to sol
+  const worker: Record<string, unknown> = { agent: "worker", model: "openai/gpt-6.3-astra#high", prompt: "fix" }
+  const rWork = routeSubagentInput(state, worker)
+  assert.equal(rWork.mutated, true)
+  assert.equal(rWork.overriddenFrom, "openai/gpt-6.3-astra#high")
+  assert.equal(worker.model, "openai/gpt-6.2-sol#high")
+
+  const reviewer: Record<string, unknown> = { agent: "reviewer", model: "openai/gpt-6.3-astra#medium", prompt: "diff" }
+  const rRev = routeSubagentInput(state, reviewer)
+  assert.equal(rRev.mutated, true)
+  assert.equal(rRev.overriddenFrom, "openai/gpt-6.3-astra#medium")
+  assert.equal(reviewer.model, "openai/gpt-6.2-sol#high")
+
+  // Exact matching same-provider model reports preserved (no spurious override)
+  const exact: Record<string, unknown> = { agent: "runner", model: "openai/gpt-6-luna#medium", prompt: "ok" }
+  const rExact = routeSubagentInput(state, exact)
+  assert.equal(rExact.mutated, false)
+  assert.equal(rExact.preserved, true)
+  assert.equal(rExact.overriddenFrom, undefined)
+
+  // Legitimate escalation via band + variant works cleanly
+  const escScout: Record<string, unknown> = { agent: "scout", band: 2, prompt: "disprove" }
+  routeSubagentInput(state, escScout)
+  assert.equal(escScout.model, "openai/gpt-6.2-sol#high")
+
+  const escBig: Record<string, unknown> = { agent: "worker-big", variant: "xhigh", prompt: "sota" }
+  routeSubagentInput(state, escBig)
+  assert.equal(escBig.model, "openai/gpt-6.3-astra#xhigh")
+
+  // Cross-provider explicit model is still preserved
+  const cross: Record<string, unknown> = { agent: "worker", model: "claude-agent/opus#high", prompt: "explicit" }
+  const rCross = routeSubagentInput(state, cross)
+  assert.equal(rCross.mutated, false)
+  assert.equal(rCross.preserved, true)
+  assert.equal(cross.model, "claude-agent/opus#high")
+})
+
+test("enforces same-provider overrides across cooldown recovery, google-hybrid, and all-degraded states", () => {
+  // Cooldown expiry: stale activeProfile (google-ai-plan) must not let claude-agent/opus bypass runner default
+  const now = 1_000
+  const fb = createRouterState({
+    provider: "claude-agent",
+    fallbackOrder: ["claude-agent", "google-ai-plan"],
+    cooldownMs: 60_000,
+  })
+  markDegraded(fb, "claude-agent", now)
+  assert.equal(fb.activeProfile, "google-ai-plan")
+  const recovered: Record<string, unknown> = { agent: "runner", model: "claude-agent/opus#high", prompt: "after cooldown" }
+  const rRec = routeSubagentInput(fb, recovered, now + 61_000)
+  assert.equal(rRec.mutated, true)
+  assert.equal(rRec.overriddenFrom, "claude-agent/opus#high")
+  assert.equal(rRec.profile, "claude-agent")
+  assert.equal(recovered.model, "claude-agent/haiku#medium")
+
+  // google-hybrid: google-ai-plan/gemini-4-neon on runner is overridden to google/gemini-3.5-flash-lite
+  const hybrid = createRouterState({ provider: "google-hybrid" })
+  const hRun: Record<string, unknown> = { agent: "runner", model: "google-ai-plan/gemini-4-neon#high", prompt: "gate" }
+  const rHyb = routeSubagentInput(hybrid, hRun)
+  assert.equal(rHyb.mutated, true)
+  assert.equal(rHyb.overriddenFrom, "google-ai-plan/gemini-4-neon#high")
+  assert.equal(hRun.model, "google/gemini-3.5-flash-lite#medium")
+
+  // All-degraded: same-provider explicit model is blocked instead of bypassing quota limit
+  const deg = createRouterState({ provider: "openai", cooldownMs: 60_000 })
+  markDegraded(deg, "openai", now)
+  assert.equal(deg.activeProfile, null)
+  const blocked = routeSubagentInput(deg, { agent: "runner", model: "openai/gpt-6.2-sol#high", prompt: "x" }, now + 10)
+  assert.equal(blocked.blocked, true)
+
+  // During failover: explicit model from DEGRADED primary is overridden to healthy fallback's Band 1 model
+  const duringFb = createRouterState({
+    provider: "claude-agent",
+    fallbackOrder: ["claude-agent", "google-ai-plan"],
+    cooldownMs: 60_000,
+  })
+  markDegraded(duringFb, "claude-agent", now)
+  const degradedPrimary: Record<string, unknown> = { agent: "runner", model: "claude-agent/opus#high", prompt: "failover" }
+  const rDuring = routeSubagentInput(duringFb, degradedPrimary, now + 10)
+  assert.equal(rDuring.mutated, true)
+  assert.equal(rDuring.overriddenFrom, "claude-agent/opus#high")
+  assert.equal(rDuring.profile, "google-ai-plan")
+  assert.equal(degradedPrimary.model, "google-ai-plan/gemini-3.5-flash-lite#medium")
+
+  // While primary is healthy (or post-cooldown): explicit model from fallback profile is overridden to primary's Band 1
+  const fallbackModel: Record<string, unknown> = { agent: "scout", model: "google-ai-plan/gemini-4-neon#high", prompt: "after" }
+  const rFallback = routeSubagentInput(duringFb, fallbackModel, now + 61_000)
+  assert.equal(rFallback.mutated, true)
+  assert.equal(rFallback.overriddenFrom, "google-ai-plan/gemini-4-neon#high")
+  assert.equal(rFallback.profile, "claude-agent")
+  assert.equal(fallbackModel.model, "claude-agent/haiku#medium")
+
+  // All-degraded across multiple profiles: explicit model from SECONDARY allowlisted profile is still blocked
+  markDegraded(duringFb, "claude-agent", now + 70_000)
+  markDegraded(duringFb, "google-ai-plan", now + 70_010)
+  const blockedSecondary = routeSubagentInput(
+    duringFb,
+    { agent: "runner", model: "google-ai-plan/gemini-4-neon#high", prompt: "both down" },
+    now + 70_020,
+  )
+  assert.equal(blockedSecondary.blocked, true)
+
+  // Invalid band is rejected even with a cross-provider explicit model
+  const badBand = routeSubagentInput(
+    createRouterState({ provider: "openai" }),
+    { agent: "worker", model: "claude-agent/opus#high", band: 99, prompt: "bad" },
+  )
+  assert.equal(badBand.blocked, true)
+})
+
+test("band 2-lite routes OpenAI to terra#high and falls back to Band 2 #medium elsewhere", () => {
+  const openaiInput: Record<string, unknown> = { agent: "worker", band: "2-lite", prompt: "split files" }
+  const openaiRes = routeSubagentInput(createRouterState({ provider: "openai" }), openaiInput)
+  assert.equal(openaiRes.mutated, true)
+  assert.equal(openaiRes.band, 2)
+  assert.equal(openaiInput.model, "openai/gpt-6.1-terra#high")
+
+  // Explicit variant override still wins
+  const openaiMed: Record<string, unknown> = {
+    agent: "worker",
+    band: "2-lite",
+    variant: "medium",
+    prompt: "docs move",
+  }
+  routeSubagentInput(createRouterState({ provider: "openai" }), openaiMed)
+  assert.equal(openaiMed.model, "openai/gpt-6.1-terra#medium")
+
+  // Providers without a lite model fall back to normal Band 2 at #medium thinking
+  const cases: Array<[string, string]> = [
+    ["google", "google/gemini-helium#medium"],
+    ["google-hybrid", "google/gemini-helium#medium"],
+    ["google-ai-plan", "google-ai-plan/gemini-4-neon#medium"],
+    ["anthropic", "anthropic/claude-sonnet-5-5#medium"],
+    ["claude-agent", "claude-agent/sonnet#medium"],
+  ]
+  for (const [provider, expected] of cases) {
+    const inp: Record<string, unknown> = { agent: "worker", band: "2-lite", prompt: "mechanical" }
+    const res = routeSubagentInput(createRouterState({ provider }), inp)
+    assert.equal(res.mutated, true, provider)
+    assert.equal(res.band, 2, provider)
+    assert.equal(inp.model, expected, provider)
+  }
+})
+
+test("prompt-only dispatch uses the first-line band header; the explicit field wins", () => {
+  const state = createRouterState({ provider: "openai" })
+  const prompt = "band: 2-lite\nSplit files without changing behavior."
+  const cases = [
+    { prompt, expected: "openai/gpt-6.1-terra#high" },
+    { prompt, band: 2, expected: "openai/gpt-6.2-sol#high" },
+    { prompt: `Example:\n${prompt}`, expected: "openai/gpt-6.2-sol#high" },
+    { prompt: "band: 2-lite work follows", expected: "openai/gpt-6.2-sol#high" },
+    { prompt: "band: 3 (security)\r\nReview invariants.", expected: "openai/gpt-6.3-astra#medium" },
+  ]
+  for (const { expected, ...brief } of cases) {
+    const routed = routeSubagentInput(state, { agent: "worker", ...brief })
+    assert.equal(routed.model, expected, JSON.stringify(brief))
+  }
+  assert.equal(routeSubagentInput(state, { agent: "worker", prompt, band: 99 }).blocked, true)
+  assert.equal(routeSubagentInput(state, { agent: "worker", prompt, sessionID: "existing" }).pinnedSession, true)
 })
