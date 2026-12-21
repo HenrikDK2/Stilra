@@ -112,7 +112,7 @@ impl Host {
         let guard = BinarySnapshot(snapshot.clone());
 
         for sub in ["", "examples"] {
-            copy_executables(&self.binaries.join(sub), &snapshot.join(sub))?;
+            copy_executables(&self.binaries.join(sub), &snapshot.join(sub), REPLACED)?;
         }
 
         self.binaries = snapshot;
@@ -145,14 +145,14 @@ impl Host {
     }
 }
 
-/// A listed file may be missing for this many waits (one second) before the copy fails.
-const WAITS: usize = 200;
+/// How long a listed file may be missing before the copy fails.
+const REPLACED: Duration = Duration::from_secs(1);
 const WAIT: Duration = Duration::from_millis(5);
 
 /// Copy the executable files of `from`. The test build beside a gate replaces its own binaries
 /// here, and Cargo removes the old file before it links the new one, so a listed file can be
 /// gone for a moment.
-fn copy_executables(from: &Path, to: &Path) -> io::Result<()> {
+fn copy_executables(from: &Path, to: &Path, patience: Duration) -> io::Result<()> {
     let at = |path: &Path, error: io::Error| {
         io::Error::new(error.kind(), format!("{}: {error}", path.display()))
     };
@@ -160,13 +160,13 @@ fn copy_executables(from: &Path, to: &Path) -> io::Result<()> {
 
     for entry in fs::read_dir(from).map_err(|error| at(from, error))? {
         let path = entry?.path();
-        let mut waits = 0;
+        let mut waited = Duration::ZERO;
         // The opened file stays whole when its name is replaced.
         let mut source = loop {
             match fs::File::open(&path) {
                 Ok(source) => break source,
-                Err(error) if error.kind() == io::ErrorKind::NotFound && waits < WAITS => {
-                    waits += 1;
+                Err(error) if error.kind() == io::ErrorKind::NotFound && waited < patience => {
+                    waited += WAIT;
                     Timer::sleep(WAIT)?;
                 }
                 Err(error) => return Err(at(&path, error)),

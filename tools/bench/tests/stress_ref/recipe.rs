@@ -201,10 +201,22 @@ fn check_metrics(root: &TempDir, calls: usize, failure: &str) {
 }
 
 #[test]
-fn recipe_phase_wrappers_preserve_release_arguments_and_failures() {
+fn recipe_phase_wrappers_preserve_release_arguments() {
     check(false, "");
+}
+
+#[test]
+fn recipe_phase_wrappers_preserve_the_other_argument_form() {
     check(true, "");
+}
+
+#[test]
+fn a_failed_release_phase_fails_the_recipe() {
     check(false, "release");
+}
+
+#[test]
+fn a_failed_tool_phase_fails_the_recipe() {
     check(false, "tool");
 }
 
