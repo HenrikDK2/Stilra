@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Size, metrics::Point, motion::Motion};
 use std::time::Duration;
-use stilra_ui::{Scale, Shapes, Widgets};
+use stilra_ui::{Scale, Shapes, Theme, Widgets};
 
 fn record(app: &mut App, millis: u64) {
     let mut snapshot = app.snapshot.clone();

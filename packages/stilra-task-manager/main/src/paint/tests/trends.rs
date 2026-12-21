@@ -6,7 +6,7 @@ use crate::{
     motion::Motion,
 };
 use std::{sync::Arc, time::Duration};
-use stilra_ui::{Shapes, Widgets};
+use stilra_ui::{Shapes, Theme, Widgets};
 
 const SECOND: u64 = 1_000_000_000;
 

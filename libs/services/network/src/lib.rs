@@ -25,6 +25,7 @@ pub use prefix::Prefix;
 #[cfg(feature = "secret-agent")]
 pub mod secret_agent;
 mod watch;
+pub mod zerotier;
 pub use ethernet::Ethernet;
 pub use model::{AccessPoint, Snapshot, Vpn, VpnState};
 

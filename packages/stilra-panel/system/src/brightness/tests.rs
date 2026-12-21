@@ -44,9 +44,9 @@ fn hardware_steps_advance_on_coarse_devices_and_wait_for_readback() {
             let limit = if direction > 0 { maximum } else { 0 };
 
             while current != limit {
-                let observed = light.percent_ceil();
+                let observed = light.percent();
                 let raw = stepped_level(&mut light, direction).unwrap();
-                assert_eq!(light.percent_ceil(), observed, "wait for acknowledgment");
+                assert_eq!(light.percent(), observed, "wait for acknowledgment");
                 assert!(raw <= maximum);
                 assert!(if direction > 0 {
                     raw > current
@@ -68,10 +68,10 @@ fn an_unsent_step_does_not_change_the_next_request_or_absolute_slider() {
     let fixture = Fixture::new();
     let mut light = fixture.light(7);
 
-    assert_eq!(light.percent_ceil(), 15);
+    assert_eq!(light.percent(), 14);
     assert_eq!(stepped_level(&mut light, 5).unwrap(), 2);
     // No acknowledgment or device write follows this request.
-    assert_eq!(light.percent_ceil(), 15);
+    assert_eq!(light.percent(), 14);
     assert_eq!(stepped_level(&mut light, 5).unwrap(), 2);
     assert_eq!(stepped_level(&mut light, -5).unwrap(), 0);
     assert_eq!(light.raw_for_percent(20), 1);
@@ -110,7 +110,29 @@ fn steps_accumulate_from_submitted_levels_without_changing_the_observed_value() 
     fixture.level(2);
     light.refresh().unwrap();
     assert_eq!(stepped_level(&mut light, 5).unwrap(), 4);
-    assert_eq!(light.percent_ceil(), 29);
+    assert_eq!(light.percent(), 29);
     light.reconciled();
     assert_eq!(stepped_level(&mut light, 5).unwrap(), 3);
+}
+
+#[test]
+fn a_level_set_with_the_slider_or_the_keys_reads_back_unchanged() {
+    let fixture = Fixture::new();
+
+    for maximum in [100, 255, 937, 19_393, 65_535] {
+        let mut light = fixture.light(maximum);
+
+        for percent in 0..=100 {
+            let raw = light.raw_for_percent(percent);
+            fixture.level(raw);
+            light.refresh().unwrap();
+            assert_eq!(light.percent(), percent, "raw {raw} of {maximum}");
+        }
+
+        for percent in (5..=100).step_by(5) {
+            light.step(-100, 0);
+            light.step(percent, 0);
+            assert_eq!(light.percent(), percent as u8, "key step of {maximum}");
+        }
+    }
 }

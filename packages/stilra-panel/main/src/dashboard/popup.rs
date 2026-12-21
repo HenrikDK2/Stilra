@@ -39,7 +39,7 @@ mod control;
 mod paint;
 #[path = "popup/state.rs"]
 mod state;
-pub use control::{Control, battery_glyph, battery_power_name, battery_status};
+pub use control::{Control, battery_glyph, battery_low, battery_power_name, battery_status};
 
 /// One child role and its independently released pixel buffer.
 pub struct Popup {

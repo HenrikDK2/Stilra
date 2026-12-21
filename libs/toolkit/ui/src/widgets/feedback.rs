@@ -45,10 +45,7 @@ impl<'a> FeedbackCard<'a> {
     /// Paint at `opacity` (0 to 1) so the card can fade out.
     pub fn paint(&self, brush: &mut Brush, card: Rect, opacity: f32) {
         let theme = brush.theme;
-        let fade = |mut color: Rgba| {
-            color.alpha = (f32::from(color.alpha) * opacity).round() as u8;
-            color
-        };
+        let fade = |color: Rgba| color.faded(opacity);
 
         brush
             .painter

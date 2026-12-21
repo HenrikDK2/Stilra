@@ -4,7 +4,7 @@ use super::Layout;
 use crate::{
     Rect, Scale,
     text::Style,
-    widgets::{Avatar, Brush, avatar::fade},
+    widgets::{Avatar, Brush},
 };
 
 use std::ops::Range;
@@ -99,7 +99,7 @@ impl<'a> AccountRow<'a> {
                     400,
                 ),
                 tile.name,
-                fade(brush.theme.text1, tile.opacity),
+                brush.theme.text1.faded(tile.opacity),
             );
         }
     }

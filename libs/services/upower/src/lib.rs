@@ -94,10 +94,7 @@ impl BatteryMonitor {
     }
 
     fn request(&mut self, bus: &mut Connection, path: String, interface: String) -> io::Result<()> {
-        let owner = self
-            .mirror
-            .owner()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "service unavailable"))?;
+        let owner = self.mirror.owner().ok_or_else(stilra_dbus::unavailable)?;
         let msg = stilra_dbus::Proxy::new(&path, &interface).get_all(owner);
 
         self.pending.call(bus, msg, (path, interface))

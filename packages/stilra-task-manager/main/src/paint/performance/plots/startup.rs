@@ -5,7 +5,7 @@ use crate::{
     motion::Motion,
 };
 use std::time::Duration;
-use stilra_ui::{Scale, Shapes, Widgets};
+use stilra_ui::{Scale, Shapes, Theme, Widgets};
 
 fn readings(count: u64) -> App {
     let mut app = App::new(Size::new(1360, 1300));
