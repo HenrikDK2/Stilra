@@ -6,12 +6,18 @@ use stilra_app::{
     ui::{Scale, Shapes, Text, Theme, Widgets, widgets::ScrollWindow},
     wl::{KeyEvent, PointerEvent, seat::ScrollSource},
 };
+use stilra_sys::peercred::PeerProcess;
 use stilra_test::KillOnDrop;
 
 fn child(name: &str) -> (KillOnDrop, Key) {
     // A shell that stops itself keeps the long name in argv without relying on
     // argv[0], which multicall coreutils builds reject.
     let child = KillOnDrop::spawn(Command::new("sh").args(["-c", "kill -STOP $$", name])).unwrap();
+    // `spawn` returns during exec, before the kernel has published the new argv.
+    PeerProcess::from_pid(child.id())
+        .unwrap()
+        .wait_stopped()
+        .unwrap();
     let stat = fs::read_to_string(format!("/proc/{}/stat", child.id())).unwrap();
     (child, stat_identity(&stat).unwrap().0)
 }
