@@ -138,6 +138,17 @@ impl Renderer {
         }
     }
 
+    /// Hands the texture of closing surface `id` to its snapshot, without a readback.
+    /// False when the texture does not hold the last committed image.
+    pub(crate) fn keep_closing_texture(&mut self, id: u32) -> bool {
+        !self.shm_holds.holds(id)
+            && !self.core.canvas.dmabuf_sampled(id)
+            && self
+                .core
+                .canvas
+                .move_texture(id, super::ghost::ghost_texture(id))
+    }
+
     pub(crate) fn discard_commits(&mut self, id: u32) {
         self.core.canvas.commit_discard(id);
     }

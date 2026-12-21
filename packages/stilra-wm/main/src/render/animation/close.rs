@@ -71,9 +71,11 @@ impl State {
             return;
         }
 
-        // Avoid stalling the event loop with a multi-megabyte sync GPU readback on close.
+        // The renderer keeps the image it already has. Only a small one may be read back:
+        // a multi-megabyte synchronous readback would stall the event loop.
+        let textured = self.keep_closing_texture(index);
         let surface = &self.surfaces[index];
-        if surface.lazy {
+        if surface.lazy && !textured {
             let bytes = (surface.image_w.max(0) as usize)
                 .saturating_mul(surface.image_h.max(0) as usize)
                 .saturating_mul(4);
@@ -82,9 +84,10 @@ impl State {
             }
         }
 
-        self.materialize_pixels(index, crate::profile::storage::Read::Close);
-        let surface = &mut self.surfaces[index];
-        surface.materialize_scaled_pixels();
+        if !textured {
+            self.materialize_pixels(index, crate::profile::storage::Read::Close);
+            self.surfaces[index].materialize_scaled_pixels();
+        }
         // The animation starts once the snapshot exists: reading a textured-only
         // window's pixels back takes time that must not come out of its close animation.
         let now = stilra_sys::time::monotonic_ns();
@@ -95,7 +98,7 @@ impl State {
 
         let surface = &mut self.surfaces[index];
 
-        if !crate::render::animated::Picture::of(surface, base).complete() {
+        if !textured && !crate::render::animated::Picture::of(surface, base).complete() {
             return;
         }
 
@@ -106,10 +109,39 @@ impl State {
             base: Some(base),
         };
 
-        self.render
-            .anim
-            .ghosts
-            .push(Ghost::take(surface, clock, path));
+        let ghost = if textured {
+            Ghost::textured(surface, clock, path)
+        } else {
+            Ghost::take(surface, clock, path)
+        };
+        self.render.anim.ghosts.push(ghost);
         self.trace.push(Event::Animation("close", id, true));
+    }
+
+    /// Moves the texture of a texture-only window to its closing snapshot. An earlier
+    /// snapshot of the same window still animating keeps its own image instead.
+    fn keep_closing_texture(&mut self, index: usize) -> bool {
+        let surface = &self.surfaces[index];
+        let id = surface.id;
+
+        if !surface.lazy
+            || surface.hdr.is_some()
+            || surface.ten_bit
+            || surface.image_w <= 0
+            || surface.image_h <= 0
+            || self.render.anim.ghosts.iter().any(|ghost| ghost.id == id)
+        {
+            return false;
+        }
+
+        self.render
+            .gpu
+            .as_mut()
+            .is_some_and(|gpu| gpu.keep_closing_texture(id))
+    }
+
+    /// The renderer that holds these snapshots goes away.
+    pub(crate) fn drop_textured_ghosts(&mut self) {
+        self.render.anim.ghosts.retain(|ghost| !ghost.textured);
     }
 }

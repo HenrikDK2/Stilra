@@ -177,15 +177,7 @@ impl Recovery {
 
     /// Drains the retry timer. `false` for a spurious wakeup (timer not expired).
     fn consume_due(&mut self) -> Result<bool> {
-        let Some(timer) = &mut self.timer else {
-            return Ok(true);
-        };
-
-        match timer.consume() {
-            Ok(()) => Ok(true),
-            Err(error) if error.kind() == ErrorKind::WouldBlock => Ok(false),
-            Err(error) => Err(error),
-        }
+        self.timer.as_ref().map_or(Ok(true), Timer::expired)
     }
 
     pub fn arm(&mut self, poll: &Poll) -> Result<()> {

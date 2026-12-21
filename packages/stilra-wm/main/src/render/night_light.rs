@@ -138,7 +138,10 @@ impl State {
 
     /// The schedule switched: recompute the target and fade toward it.
     pub(crate) fn night_fired(&mut self) -> io::Result<()> {
-        self.render.night.timer.consume()?;
+        if !self.render.night.timer.expired()? {
+            return Ok(());
+        }
+
         let now = stilra_sys::time::monotonic_ns();
 
         if self.render.night.schedule_ns.is_some_and(|at| at <= now) {

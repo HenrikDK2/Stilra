@@ -103,7 +103,7 @@ impl<T: Default> BufferedSurfaceBuilder<T> {
 /// let size = Size::new(1, 1);
 ///
 /// if let Some(mut frame) = target.acquire(surface, size, shm, queue)? {
-///     frame.write_row(0, &[0xff00_0000]);
+///     frame.write_pixels(&[0xff00_0000]);
 ///     frame.present(SurfaceDamage::Full);
 /// }
 /// # Ok(())
@@ -274,7 +274,7 @@ impl<T: Default> BufferedSurface<T> {
 /// stilra_wlclient::delegate_core!(App);
 ///
 /// fn draw(mut frame: BufferedFrame<'_, (), App>) {
-///     frame.write_row(0, &[0xff00_0000]);
+///     frame.write_pixels(&[0xff00_0000]);
 ///     frame.present(SurfaceDamage::Full);
 /// }
 /// ```

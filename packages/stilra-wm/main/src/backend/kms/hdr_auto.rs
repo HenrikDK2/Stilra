@@ -47,8 +47,11 @@ impl Wake {
     }
 
     pub(crate) fn fired(&mut self) -> io::Result<()> {
-        self.armed.set(None);
-        self.timer.consume()
+        if self.timer.expired()? {
+            self.armed.set(None);
+        }
+
+        Ok(())
     }
 
     /// Runs the machines at `now` and arms the timer for the next hold end.

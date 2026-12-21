@@ -41,7 +41,7 @@ struct Shared<T, J> {
 /// [`Background::finished`] collects the results.
 ///
 /// ```no_run
-/// use stilra_sys::pool::Background;
+/// use stilra_sys_dmabuf::pool::Background;
 ///
 /// let worker = Background::new("example")?;
 /// worker.spawn(|| 6 * 7);
@@ -71,7 +71,7 @@ impl<T: Send + 'static, J: Send + 'static> Background<T, J> {
     /// Start a worker that stores jobs by value in its reusable queue.
     ///
     /// ```no_run
-    /// use stilra_sys::pool::Background;
+    /// use stilra_sys_dmabuf::pool::Background;
     ///
     /// let worker = Background::with_jobs("double", |value: u32| value * 2)?;
     /// worker.submit(7);

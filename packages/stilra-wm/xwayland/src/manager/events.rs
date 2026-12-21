@@ -40,15 +40,13 @@ impl Manager {
         self.selection.remote = owner;
         self.selection.timestamp = time;
 
-        if owner != self.owner {
-            if owner != 0 || host.has_x_text() {
-                host.set_x_text(None);
-            }
-
-            if owner != 0 {
-                self.conn
-                    .convert_selection(self.owner, a.clipboard, a.utf8, a.transfer, time)?;
-            }
+        if owner == 0 {
+            // The owner exited or gave it up, whichever window has the focus.
+            host.clear_x_text();
+        } else if owner != self.owner {
+            host.set_x_text(None);
+            self.conn
+                .convert_selection(self.owner, a.clipboard, a.utf8, a.transfer, time)?;
         }
 
         Ok(())

@@ -57,3 +57,6 @@ pub(crate) fn serve(
 
     Ok(())
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

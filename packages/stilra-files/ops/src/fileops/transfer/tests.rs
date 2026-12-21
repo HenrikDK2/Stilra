@@ -104,3 +104,28 @@ fn replace_all_also_asks_on_dir_vs_existing_file_collision() {
         "existing-file"
     );
 }
+
+#[test]
+fn read_only_folder_is_copied_with_its_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".files-read-only-").unwrap();
+    let source = dir.path().join("source");
+    let target = dir.path().join("target");
+    fs::create_dir(&source).unwrap();
+    fs::create_dir(&target).unwrap();
+    fs::write(source.join("file"), b"content").unwrap();
+    fs::set_permissions(&source, fs::Permissions::from_mode(0o555)).unwrap();
+
+    let job = Job::new(Kind::Copy, vec![source], Some(target.clone()));
+    let (_, notice) = Engine::default().run(job);
+
+    assert!(matches!(notice, Notice::Done("ok")));
+    let copied = target.join("source");
+    assert_eq!(fs::read(copied.join("file")).unwrap(), b"content");
+    assert_eq!(
+        copied.metadata().unwrap().permissions().mode() & 0o777,
+        0o555
+    );
+    assert_eq!(fs::read_dir(&target).unwrap().count(), 1);
+}

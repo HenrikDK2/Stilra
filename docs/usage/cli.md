@@ -53,3 +53,5 @@ priority; the `vk-global-priority` profile phase and the `privilege` log record 
 GPU recovery requires lavapipe from the system Mesa.
 Renderer replacement retries unchanged GPU buffers. Failed completion restores sources
 or requests repaints for texture-only images.
+Each window's last shared-memory buffer is kept for this, even after its app destroys it,
+unless the app uses over half its pool budget.

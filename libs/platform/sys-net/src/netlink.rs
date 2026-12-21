@@ -80,7 +80,7 @@ fn open(extra: i32) -> io::Result<OwnedFd> {
 /// Link and address change notifications as raw netlink messages.
 ///
 /// ```no_run
-/// use stilra_sys::netlink::RouteMonitor;
+/// use stilra_sys_net::netlink::RouteMonitor;
 ///
 /// let monitor = RouteMonitor::subscribe()?;
 /// let mut messages = Vec::new();

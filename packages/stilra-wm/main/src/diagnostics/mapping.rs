@@ -123,7 +123,9 @@ impl State {
 
     pub(crate) fn map_timeout(&mut self) -> std::io::Result<()> {
         let mapping = &mut self.mapping_log;
-        mapping.timer.as_ref().unwrap().consume_shared()?;
+        if !mapping.timer.as_ref().unwrap().expired()? {
+            return Ok(());
+        }
         mapping.armed = None;
         mapping.changed = true;
         let now = monotonic_ns();

@@ -119,6 +119,15 @@ pub fn open_directory(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
+/// Like [`open_directory`], but only to reach entries below it: entering a folder needs
+/// search permission, not permission to list it.
+pub fn open_search_directory(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(O_PATH | O_DIRECTORY | O_NOFOLLOW)
+        .open(path)
+}
+
 /// Edit only the requested mode bits on the opened inode. Ignore symbolic links.
 pub fn update_mode(path: &Path, mask: u32, bits: u32) -> io::Result<()> {
     let file = OpenOptions::new()

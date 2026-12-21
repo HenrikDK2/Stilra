@@ -198,3 +198,19 @@ fn queued_extract_refuses_a_replacement_before_launching_the_archiver() {
     assert!(!marker.exists());
     assert_eq!(fs::read(source).unwrap(), b"PK\x03\x04other");
 }
+
+#[test]
+fn read_only_top_folder_is_extracted_with_its_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (dir, _source, job) =
+        fixture(r#"mkdir "$6/item"; echo text > "$6/item/file"; chmod 555 "$6/item""#);
+    let (_, notice) = Engine::default().run(job);
+    assert!(matches!(notice, Notice::Done(_)));
+    let folder = dir.path().join("item");
+    assert_eq!(fs::read(folder.join("file")).unwrap(), b"text\n");
+    assert_eq!(
+        folder.metadata().unwrap().permissions().mode() & 0o777,
+        0o555
+    );
+}
