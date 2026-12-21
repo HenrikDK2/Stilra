@@ -1,18 +1,21 @@
 //! `stress-compare RUNDIR... -- RUNDIR...`: base against head over saved stress captures.
 //!
-//! Each side needs two or more runs. A metric changes only beyond twice the larger half-IQR
-//! spread and at least 1%, the same rule as `bench` (see `micro::report`). Every metric is
+//! Each side needs two or more runs; `judge` decides whether a metric changed. Every metric is
 //! lower-is-better. Owner acceptance: total wm+panel CPU seconds gain at least 2% (quick
 //! iterations), or with `--confirm` (full release run) wm and panel CPU per composed frame each
-//! gain at least 2%; no input-lag p95 or PSS regression anywhere.
+//! gain at least 2%; no input-lag p95 or PSS regression anywhere. Evidence that is too weak
+//! either way, or frames that got dearer, leave it inconclusive; missing evidence is an error.
 
+mod accept;
 pub(crate) mod gpu_sim;
 pub(crate) mod input_trace;
+mod judge;
 mod load;
 mod table;
 
 use crate::common::{Result, finish};
-use crate::micro::report::{Row, Side, row};
+use accept::Acceptance;
+use judge::{Evidence, judge};
 pub(crate) use load::Rows;
 use load::capture;
 use std::collections::BTreeMap;
@@ -21,12 +24,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: stilra-bench stress-compare BASE_RUNDIR... -- HEAD_RUNDIR... [--all] [--confirm] | --noise RUNDIR... (each side needs 2+ runs)";
-const MIN_GAIN: f64 = 2.0;
 const METRICS: &[(&str, &str)] = &[
     ("cpu_s", "CPU s"),
     ("instructions_g", "G instructions"),
     ("cpu_ms_per_frame", "CPU ms/frame"),
     ("cpu_ms_per_commit", "CPU ms/commit"),
+    ("compose_p50_ms", "compose p50 ms"),
     ("wakeups_s", "wakeups/s"),
     ("lag_p95_ms", "lag p95 ms"),
     ("pss_mib", "PSS MiB"),
@@ -142,14 +145,6 @@ fn incomplete(
         .collect()
 }
 
-fn verdict(row: &Row) -> &'static str {
-    match row.verdict {
-        "faster" => "gain",
-        "slower" => "regression",
-        _ => "neutral",
-    }
-}
-
 /// Compared metrics: the stress table's, input-trace gauges and simulated GPU rates.
 fn all_metrics() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
     METRICS
@@ -171,101 +166,70 @@ pub(crate) fn metric_key(name: &str) -> Option<&'static str> {
         .map(|(key, _)| *key)
 }
 
+/// The table with its verdict, and whether every run had the evidence for one.
+pub(crate) struct Comparison {
+    pub text: String,
+    pub complete: bool,
+}
+
+impl Comparison {
+    /// Print the table; a comparison with missing evidence is an error.
+    pub(crate) fn finish(&self) -> Result<()> {
+        println!("{}", self.text);
+        if self.complete {
+            Ok(())
+        } else {
+            Err("stress comparison lacks evidence; see the `missing:` lines".into())
+        }
+    }
+}
+
 pub(crate) fn compare(
     base: &[load::Rows],
     head: &[load::Rows],
     all: bool,
     confirm: bool,
-) -> String {
+) -> Comparison {
     let runs = (base.len(), head.len());
     let panel = has_panel(base) || has_panel(head);
     let (base, head) = (samples(base, panel), samples(head, panel));
-    let gaps = incomplete(&base, &head, runs);
+    let mut acceptance = Acceptance::new(confirm, panel);
     let mut lines = vec![
         "| process | phase | metric | base | head | delta | spread | verdict |".to_owned(),
         "|---|---|---|---:|---:|---:|---:|---|".to_owned(),
     ];
-    let mut primary = Vec::new();
-    let mut vetoes = Vec::new();
     for (key, b) in &base {
         let Some(h) = head.get(key) else { continue };
         // Internal helpers (`wall_s`) and metrics that are zero on both sides carry no verdict.
         if !all_metrics().any(|(m, _)| *m == key.2) || b.iter().chain(h).all(|v| *v == 0.0) {
             continue;
         }
-        let side = |ns: &Vec<f64>| Side {
-            iters: 1,
-            ns: ns.clone(),
-            ..Side::default()
-        };
-        let r = row(key.2, &[side(b), side(h)]);
-        let word = verdict(&r);
         let (process, phase, metric) = key;
-        let (want, who): (&str, &[&str]) = if confirm {
-            (
-                "cpu_ms_per_frame",
-                &["wm", "panel"][..1 + usize::from(panel)],
-            )
-        } else {
-            ("cpu_s", &["wm+panel"])
-        };
-        if metric == &want && phase == "all" && who.contains(&process.as_str()) {
-            primary.push((
-                process.clone(),
-                word == "gain" && -r.delta >= MIN_GAIN,
-                r.delta,
-            ));
-        }
-        if matches!(*metric, "lag_p95_ms" | "pss_mib") && word == "regression" {
-            vetoes.push(format!(
-                "{process} {phase} {} {:+.1}%",
-                label(metric),
-                r.delta
-            ));
-        }
-        let shown = word != "neutral" && (process == "wm" || !phase.is_empty() && phase == "all");
-        if all || phase == "all" || shown {
+        let j = judge(b, h);
+        acceptance.add((process, phase, metric), label(metric), &j);
+        if all || phase == "all" || process == "wm" && j.evidence >= Evidence::Likely {
             lines.push(format!(
-                "| {process} | {phase} | {} | {:.3} | {:.3} | {:+.1}% | ±{:.1}% | {word} |",
+                "| {process} | {phase} | {} | {:.3} | {:.3} | {:+.1}% | ±{:.1}% | {} |",
                 label(metric),
-                r.base,
-                r.head,
-                r.delta,
-                r.spread
+                j.base,
+                j.head,
+                j.delta,
+                j.spread,
+                j.word()
             ));
         }
     }
     lines.push(String::new());
     lines.push(format!(
-        "{} base vs {} head runs. Medians; a change counts beyond 2x the larger half-IQR spread (min 1%). Lower is better.",
+        "{} base vs {} head runs. Medians, lower is better. A change counts beyond 2x the larger half-IQR spread (min 1%) and a t test at 99% (`likely`: 95%).",
         runs.0, runs.1
     ));
-    lines.extend(gaps.iter().map(|gap| format!("missing: {gap}")));
-    let missing = primary.len() < who_count(confirm, panel) || !gaps.is_empty();
-    let accepted = !missing && primary.iter().all(|p| p.1) && vetoes.is_empty();
-    for (process, ok, delta) in &primary {
-        lines.push(format!(
-            "primary {process} {} {delta:+.1}%: {}",
-            if confirm { "CPU/frame" } else { "CPU s" },
-            if *ok {
-                "gain >= 2%"
-            } else {
-                "below the 2% gain bar"
-            }
-        ));
+    let (closing, complete) = acceptance.conclude(&incomplete(&base, &head, runs));
+    lines.extend(closing);
+    Comparison {
+        text: lines.join("\n"),
+        complete,
     }
-    lines.extend(vetoes.iter().map(|v| format!("veto: {v}")));
-    lines.push(format!(
-        "acceptance: {}",
-        if missing {
-            "unknown (evidence missing)"
-        } else if accepted {
-            "ACCEPT"
-        } else {
-            "REJECT"
-        }
-    ));
-    lines.join("\n")
 }
 
 /// `--noise RUNDIR...`: mean, standard deviation and CV of whole-run metrics over identical runs.
@@ -296,10 +260,6 @@ fn noise(paths: &[String]) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
-fn who_count(confirm: bool, panel: bool) -> usize {
-    if confirm && panel { 2 } else { 1 }
-}
-
 fn run_inner(args: &[String]) -> Result<()> {
     if args.first().is_some_and(|a| a == "--noise") {
         println!("{}", noise(&args[1..])?);
@@ -314,8 +274,7 @@ fn run_inner(args: &[String]) -> Result<()> {
         .collect();
     let split = args.iter().position(|a| a == "--").ok_or(USAGE)?;
     let (base, head) = (&args[..split], &args[split + 1..]);
-    println!("{}", compare(&side(base)?, &side(head)?, all, confirm));
-    Ok(())
+    compare(&side(base)?, &side(head)?, all, confirm).finish()
 }
 
 pub fn run(args: &[String]) -> ExitCode {

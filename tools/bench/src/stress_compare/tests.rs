@@ -9,7 +9,7 @@ fn run(processes: &[(&str, f64)]) -> Rows {
 }
 
 fn text(base: &[Rows], head: &[Rows]) -> String {
-    compare(base, head, false, false)
+    compare(base, head, false, false).text
 }
 
 #[test]
@@ -48,6 +48,7 @@ fn a_lost_process_is_missing_evidence_not_a_gain() {
             "{table}"
         );
         assert!(!table.contains("| gain |"), "{table}");
+        assert!(compare(&base, &head, false, false).finish().is_err());
     }
 }
 
@@ -56,4 +57,55 @@ fn workloads_without_a_panel_compare_the_compositor_alone() {
     let base = [run(&[("wm", 10.0)]), run(&[("wm", 10.0)])];
     let head = [run(&[("wm", 9.0)]), run(&[("wm", 9.0)])];
     assert!(text(&base, &head).contains("acceptance: ACCEPT"));
+}
+
+/// Three runs a side of the compositor alone, with one whole-run value per run for each metric.
+fn three(metrics: &[(&'static str, [f64; 3])]) -> Vec<Rows> {
+    (0..3)
+        .map(|run| {
+            let values = metrics.iter().map(|(name, runs)| (*name, runs[run]));
+            Rows::from([(("wm".into(), "all".into()), values.collect())])
+        })
+        .collect()
+}
+
+const SLOW: [f64; 3] = [10.0, 10.1, 10.2];
+const FAST: [f64; 3] = [9.0, 9.1, 9.2];
+
+#[test]
+fn a_gain_the_runs_do_not_prove_is_inconclusive() {
+    let base = three(&[("cpu_s", [10.0, 10.1, 10.6])]);
+    let head = three(&[("cpu_s", [9.3, 9.4, 10.2])]);
+    let table = text(&base, &head);
+    assert!(table.contains("gain not proven"), "{table}");
+    assert!(table.contains("acceptance: INCONCLUSIVE"), "{table}");
+}
+
+/// Under a full core slower frames only get fewer, so total CPU can even fall.
+#[test]
+fn dearer_frames_keep_a_cpu_gain_from_being_accepted() {
+    let base = three(&[("cpu_s", SLOW), ("compose_p50_ms", [5.0, 5.1, 4.9])]);
+    let head = three(&[("cpu_s", FAST), ("compose_p50_ms", [6.4, 6.5, 6.6])]);
+    let table = text(&base, &head);
+    assert!(
+        table.contains("frames cost more: wm all compose p50 ms +30.0%"),
+        "{table}"
+    );
+    assert!(table.contains("acceptance: INCONCLUSIVE"), "{table}");
+}
+
+#[test]
+fn a_guard_vetoes_when_proven_and_leaves_doubt_when_likely() {
+    let base = three(&[("cpu_s", SLOW), ("pss_mib", [100.0, 102.0, 104.0])]);
+    for (pss, verdict) in [
+        ([120.0, 122.0, 124.0], "REJECT"),
+        ([106.0, 108.0, 110.0], "INCONCLUSIVE"),
+        ([101.0, 102.0, 103.0], "ACCEPT"),
+    ] {
+        let table = text(&base, &three(&[("cpu_s", FAST), ("pss_mib", pss)]));
+        assert!(
+            table.contains(&format!("acceptance: {verdict}")),
+            "{verdict}: {table}"
+        );
+    }
 }
