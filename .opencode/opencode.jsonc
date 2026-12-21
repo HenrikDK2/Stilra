@@ -6,6 +6,7 @@
   // Shared shell guardrails load first; per-agent rules refine them.
   "permissions": [
     // Shell cat/sed/head/tail commands are blocked by the token-aware guard in ./compact/shell-guard.ts.
+    { "action": "shell", "resource": "*bin/agent run *", "effect": "deny" },
     // Never force-push or push directly to main.
     { "action": "shell", "resource": "git push --force*", "effect": "deny" },
     { "action": "shell", "resource": "git push -f*", "effect": "deny" },
@@ -111,6 +112,8 @@
       "steps": 30,
       "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/rules/shared-shell.md}\n{file:../.agent-harness/docs/agents/roles/runner.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/runner.md}",
       "permissions": [
+        { "action": "shell", "resource": "*bin/agent run --format cargo-test *", "effect": "ask" },
+        { "action": "shell", "resource": "*bin/agent run --format check *", "effect": "ask" },
         { "action": "webfetch", "resource": "*", "effect": "deny" },
         { "action": "websearch", "resource": "*", "effect": "deny" },
         { "action": "execute", "resource": "*", "effect": "deny" },
