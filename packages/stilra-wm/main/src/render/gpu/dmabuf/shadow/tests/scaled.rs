@@ -1,0 +1,140 @@
+//! A shadow drawn at another size than its buffer.
+use super::*;
+
+/// Draws `bytes`, an eight-bit image of `size`, converted into a shadow of `physical` pixels.
+fn gpu_scaled(
+    graphics: &Rc<QuadPipelines>,
+    bytes: &[u8],
+    size: (i32, i32),
+    physical: (i32, i32),
+    color: &shaders::Color,
+) -> Vec<u8> {
+    let area = |(width, height): (i32, i32)| Area {
+        x: 0,
+        y: 0,
+        width: width as u32,
+        height: height as u32,
+    };
+    let (full, target) = (area(size), area(physical));
+    let mut canvas = Canvas::new(graphics.clone(), target.width, target.height).unwrap();
+    let mut uploads = canvas.uploads().unwrap();
+    uploads
+        .linear_texture(1, full.width, full.height, true)
+        .unwrap();
+    uploads.write(1, full, bytes, &[]).unwrap();
+    uploads
+        .shadow_target(2, target.width, target.height)
+        .unwrap();
+    uploads.convert(1, 2, color).unwrap();
+    let mut paint = uploads.paint();
+    paint.overwrite(target, [0.; 4]).unwrap();
+    paint.blit(2, target, target, 1.).unwrap();
+    drop(paint.submit().unwrap());
+    canvas.completed().unwrap();
+    canvas.dump().unwrap()
+}
+
+/// The CPU path resamples the buffer to whole codes, then converts them. The GPU filters
+/// while it converts, without that loss, which the steep HDR curves enlarge near black. The
+/// CPU drops the fraction once per axis (`scale::bilinear`), so its codes are up to two low,
+/// and positions of 1/256 pixel add less than one. Each GPU pixel must be what the CPU
+/// converts from codes within that error.
+#[stilra_unit::test]
+fn a_scaled_gpu_shadow_matches_the_cpu_path() {
+    let device = match Device::open(0) {
+        Ok(device) => device,
+        Err(error) => return eprintln!("skipped: no Vulkan device: {error}"),
+    };
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let size = (127, 48);
+    // Smooth ramps with hard vertical strokes, as text has.
+    let bytes: Vec<u8> = (0..size.1)
+        .flat_map(|y| (0..size.0).map(move |x| (x, y)))
+        .flat_map(|(x, y)| {
+            let ink = if x % 9 == 4 { 40 } else { 0 };
+            [
+                (60 + x - ink) as u8,
+                (70 + y * 2 - ink) as u8,
+                (100 + (x + y) / 2 - ink) as u8,
+                255,
+            ]
+        })
+        .collect();
+
+    for source in [pq(), hlg()] {
+        let rows =
+            Transform::from_surface(&source, &ColorDescription::default(), Options::default())
+                .rows();
+        let color = transform(&source, true, false);
+
+        // One pixel narrower, then the output scales 1.0, 1.15, 1.25, 1.5 and 2.0.
+        for physical in [
+            (126, 48),
+            (127, 48),
+            (146, 55),
+            (159, 60),
+            (190, 72),
+            (254, 96),
+        ] {
+            let placement = placed((0, 0, size.0, size.1), physical);
+            let mut scaled = vec![0; (physical.0 * physical.1 * 4) as usize];
+            crate::scale::resample::resample(
+                &crate::scale::resample::Source {
+                    pixels: &bytes,
+                    width: size.0,
+                    height: size.1,
+                    ten_bit: false,
+                },
+                &placement,
+                &mut scaled,
+                (0, 0, physical.0, physical.1),
+            );
+            let words = |bytes: &[u8]| -> Vec<u32> {
+                let pixels = bytes.as_chunks::<4>().0.iter();
+                pixels.map(|pixel| u32::from_le_bytes(*pixel)).collect()
+            };
+            let scaled = words(&scaled);
+            let mut low = vec![[255; 4]; scaled.len()];
+            let mut high = vec![[0; 4]; scaled.len()];
+
+            for step in 0..64 {
+                let nudge = [step % 4, step / 4 % 4, step / 16, 1].map(|by| by as i16 - 1);
+                let near: Vec<u32> = scaled
+                    .iter()
+                    .map(|word| {
+                        let mut pixel = word.to_le_bytes();
+                        for (code, by) in pixel.iter_mut().zip(nudge) {
+                            *code = (i16::from(*code) + by).clamp(0, 255) as u8;
+                        }
+                        u32::from_le_bytes(pixel)
+                    })
+                    .collect();
+                let mut converted = vec![0; near.len()];
+                rows.argb8888(&near, &mut converted, true);
+
+                for (index, word) in converted.iter().enumerate() {
+                    for (channel, code) in word.to_le_bytes().into_iter().enumerate() {
+                        low[index][channel] = low[index][channel].min(code);
+                        high[index][channel] = high[index][channel].max(code);
+                    }
+                }
+            }
+
+            let drawn = words(&gpu_scaled(&graphics, &bytes, size, physical, &color));
+            assert_eq!(drawn.len(), scaled.len());
+
+            for (index, word) in drawn.iter().enumerate() {
+                for (channel, code) in word.to_le_bytes().into_iter().enumerate() {
+                    let range = low[index][channel].saturating_sub(1)
+                        ..=high[index][channel].saturating_add(1);
+                    assert!(
+                        range.contains(&code),
+                        "{:?} at {physical:?}: pixel {index} channel {channel} is {code}, \
+                         not in {range:?}",
+                        source.transfer,
+                    );
+                }
+            }
+        }
+    }
+}

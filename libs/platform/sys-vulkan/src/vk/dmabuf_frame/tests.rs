@@ -79,6 +79,7 @@ fn the_last_frame_import_reference_drops_at_confirmed_completion() {
                 signal_gain: 1.,
                 writes: WriteFence::Explicit(None),
                 crop: None,
+                linear: false,
             },
         )
         .unwrap();
@@ -137,6 +138,7 @@ fn shared_dmabuf_across_multiple_surfaces_deduplicates_barriers() {
                 signal_gain: 1.0,
                 writes: WriteFence::Explicit(None),
                 crop: Some([0, 0, 16, 16]),
+                linear: false,
             },
         )
         .unwrap();
@@ -149,6 +151,7 @@ fn shared_dmabuf_across_multiple_surfaces_deduplicates_barriers() {
                 signal_gain: 0.5,
                 writes: WriteFence::Explicit(None),
                 crop: Some([16, 0, 16, 16]),
+                linear: false,
             },
         )
         .unwrap();
@@ -162,6 +165,7 @@ fn shared_dmabuf_across_multiple_surfaces_deduplicates_barriers() {
                 signal_gain: 0.75,
                 writes: WriteFence::Explicit(None),
                 crop: Some([0, 0, 32, 16]),
+                linear: false,
             },
         )
         .unwrap();
@@ -209,6 +213,7 @@ fn explicit_none_then_implicit_on_shared_dmabuf_waits_implicit_once() {
                 signal_gain: 1.0,
                 writes: WriteFence::Explicit(None),
                 crop: None,
+                linear: false,
             },
         )
         .unwrap();
@@ -227,6 +232,7 @@ fn explicit_none_then_implicit_on_shared_dmabuf_waits_implicit_once() {
                 signal_gain: 1.0,
                 writes: WriteFence::Implicit,
                 crop: None,
+                linear: false,
             },
         )
         .unwrap();

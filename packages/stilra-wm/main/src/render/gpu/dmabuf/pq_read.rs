@@ -80,7 +80,13 @@ impl Imports {
 
         let color = read_color(&shadow::source(surface), surface.alpha);
         let native = super::super::hdr::native_texture(surface.id);
-        let size = (surface.image_w as u32, surface.image_h as u32);
+        // Readers resample the copy as they would the buffer, which may be shown scaled.
+        let Some(size) = buffer
+            .data::<Image>()
+            .map(|image| (image.width as u32, image.height as u32))
+        else {
+            return Ok(());
+        };
         uploads.read_pq((native, surface.id), size, &color)?;
         self.reads.recorded.insert(surface.id, buffer);
 

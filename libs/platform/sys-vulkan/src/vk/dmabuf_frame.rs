@@ -43,6 +43,7 @@ pub enum WriteFence<'a> {
 ///     signal_gain: 1.,
 ///     writes: WriteFence::Implicit,
 ///     crop: None,
+///     linear: false,
 /// };
 /// assert!(draw.alpha);
 /// ```
@@ -55,6 +56,9 @@ pub struct DmabufDraw<'a> {
     pub writes: WriteFence<'a>,
     /// Packed RGB source rectangle [x, y, width, height] in buffer pixels.
     pub crop: Option<[i32; 4]>,
+    /// Filter between texels, for an RGB image drawn at another size. Ignored where
+    /// [`DmabufTexture::filters_linear`] is false.
+    pub linear: bool,
 }
 
 struct Entry {
@@ -374,7 +378,7 @@ impl Uploads<'_> {
         let entry = Entry {
             id,
             acquired,
-            set: texture.0.set(draw.alpha),
+            set: texture.0.set(draw.alpha, draw.linear),
             signal_gain: draw.signal_gain,
             crop: draw.crop.unwrap_or_default(),
         };

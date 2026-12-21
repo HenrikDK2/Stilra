@@ -101,6 +101,7 @@ fn dmabuf_and_texture_sources_convert_alike() {
         signal_gain: 1.,
         writes: WriteFence::Implicit,
         crop: None,
+        linear: false,
     };
     uploads.dmabuf(5, &imported, draw).unwrap();
     uploads.texture_as(1, WIDTH, HEIGHT, true, format).unwrap();

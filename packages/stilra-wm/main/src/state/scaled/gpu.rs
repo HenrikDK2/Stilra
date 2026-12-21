@@ -33,6 +33,22 @@ impl Image {
                 && placement.physical.0 > 0
                 && placement.physical.1 > 0)
     }
+
+    /// Whether a converted buffer can be drawn as `placement`: its shadow and output-space
+    /// image span the whole buffer, stretched over any size.
+    pub(crate) fn converts_placement(&self, placement: Placement) -> bool {
+        let size = (self.width, self.height);
+
+        placement.is_identity(size)
+            || (self.yuv.is_none()
+                && size.0 <= MAX_SIDE
+                && size.1 <= MAX_SIDE
+                && placement.transform.is_normal()
+                && !placement.fractional()
+                && placement.crop == (0, 0, size.0, size.1)
+                && placement.physical.0 > 0
+                && placement.physical.1 > 0)
+    }
 }
 
 impl State {
@@ -44,7 +60,14 @@ impl State {
         let size = (image.width, image.height);
 
         match surface.scaling.current.place(size, surface.scale) {
-            Ok(placement) if image.samples_placement(placement) => {
+            Ok(placement)
+                if crate::gpu::dmabuf::keeps_sampling(
+                    &self.render.gpu,
+                    surface,
+                    &buffer,
+                    placement,
+                ) =>
+            {
                 let surface = &mut self.surfaces[index];
                 surface.scaling.placement = (!placement.is_identity(size)).then_some(placement);
                 surface.scaling.resample = false;

@@ -27,11 +27,11 @@ pub(super) struct Drawn {
 }
 
 /// Whether `mode` can draw `image` under `placement`: a shadow spans the whole
-/// buffer, so converted buffers need a 1:1 placement.
+/// buffer, so converted buffers cannot be cropped.
 pub(super) fn places(mode: Sampling, image: &Image, placement: Placement) -> bool {
     match mode {
         Sampling::Gain(_) => image.samples_placement(placement),
-        Sampling::Convert => placement.is_identity((image.width, image.height)),
+        Sampling::Convert => image.converts_placement(placement),
     }
 }
 
