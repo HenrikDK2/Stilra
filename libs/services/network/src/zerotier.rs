@@ -25,22 +25,22 @@ fn mask(network: u64) -> u64 {
 /// assert_eq!(zerotier::node(address, 0x8056c2e21c000001), Some(0x1234abcdef));
 /// ```
 pub fn mac(node: u64, network: u64) -> [u8; 6] {
-    let [_, _, _, low @ ..] = ((node & 0xff_ffff_ffff) ^ mask(network)).to_be_bytes();
-    let [a, b, c, d, e] = low;
+    let low = (node & 0xff_ffff_ffff) ^ mask(network);
+    let [_, _, address @ ..] = (u64::from(first_octet(network)) << 40 | low).to_be_bytes();
 
-    [first_octet(network), a, b, c, d, e]
+    address
 }
 
 /// The node behind `mac` on `network`. None unless the first octet matches this
 /// network: devices bridged behind a member and other neighbors fail that check.
 pub fn node(mac: [u8; 6], network: u64) -> Option<u64> {
-    let [octet, a, b, c, d, e] = mac;
-
-    if octet != first_octet(network) {
+    if mac[0] != first_octet(network) {
         return None;
     }
 
-    let node = u64::from_be_bytes([0, 0, 0, a, b, c, d, e]) ^ mask(network);
+    let mut low = [0; 8];
+    low[3..].copy_from_slice(&mac[1..]);
+    let node = u64::from_be_bytes(low) ^ mask(network);
     // A member's address is never zero or in the reserved 0xff range.
     (node != 0 && node >> 32 != 0xff).then_some(node)
 }
