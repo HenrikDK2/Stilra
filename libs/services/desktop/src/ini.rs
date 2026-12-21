@@ -1,4 +1,4 @@
-//! Key-file parsing shared by `index.theme` and `.desktop` files.
+//! Sections of `.desktop`-style key files over the shared `stilra_icons` line parser.
 
 use super::Locale;
 use stilra_icons::keyfile::{self, Line};
@@ -90,14 +90,6 @@ pub(crate) fn parse_group(text: &str, group: &str, keep: impl Fn(&str) -> bool) 
 
 pub fn section<'a>(sections: &'a [Section], name: &str) -> Option<&'a Section> {
     sections.iter().find(|section| section.name == name)
-}
-
-/// Splits a comma-separated list value (`index.theme` style).
-pub fn list(value: &str) -> impl Iterator<Item = &str> {
-    value
-        .split(',')
-        .map(str::trim)
-        .filter(|item| !item.is_empty())
 }
 
 /// Splits a semicolon-separated list value (`.desktop` style); `\;` is a literal semicolon.
