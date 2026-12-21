@@ -5,7 +5,7 @@ mod markdown;
 mod missing;
 
 use crate::diag_stats::{Context, Ordered, window_stats};
-use crate::episodes::{self, Episode};
+use crate::episodes::{self, Episode, UNKNOWN};
 use crate::json::{Dict, Value};
 use crate::num;
 use crate::obj;
@@ -191,7 +191,9 @@ fn window_findings(context: &Context, episodes: &[Episode], values: &[Value]) ->
         .collect();
 
     for (episode, value) in episodes.iter().zip(values) {
-        if episode.end - episode.begin >= MIN_EPISODE_NS && episode.label != "idle" {
+        if episode.end - episode.begin >= MIN_EPISODE_NS
+            && !["idle", UNKNOWN].contains(&episode.label.as_str())
+        {
             let window = Window {
                 begin: episode.begin,
                 end: episode.end,

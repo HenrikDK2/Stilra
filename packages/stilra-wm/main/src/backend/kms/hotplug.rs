@@ -238,7 +238,7 @@ impl Session<'_> {
         self.poll.watch(device.as_fd(), token)?;
         // Static label per device kind: `name_wakeup` stores OnceLock<&'static str>,
         // so leaking a per-open String would leak on every hotplug reconnect.
-        stilra_sys::event::name_wakeup(token, evdev_wakeup_name(kind));
+        stilra_sys::event::name_wakeup(token, evdev_wakeup_name(kind, capabilities.mouse_events()));
         let keyboard = kind == evdev::Kind::Keyboard;
         let typing_keyboard = keyboard && capabilities.keyboard();
         stilra_log::info!(
@@ -319,8 +319,11 @@ impl Session<'_> {
     }
 }
 
-fn evdev_wakeup_name(kind: evdev::Kind) -> &'static str {
+/// `mouse`: the node also sends motion, wheel or button events. A mouse with extra keys counts
+/// as a keyboard, so the name says both.
+fn evdev_wakeup_name(kind: evdev::Kind, mouse: bool) -> &'static str {
     match kind {
+        evdev::Kind::Keyboard if mouse => "evdev: keyboard+mouse",
         evdev::Kind::Keyboard => "evdev: keyboard",
         evdev::Kind::Mouse => "evdev: mouse",
         evdev::Kind::Touchpad => "evdev: touchpad",

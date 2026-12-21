@@ -9,6 +9,7 @@
 //! pending motion, so clients see the same event order with fewer intermediate
 //! positions. Clients holding a relative pointer (games) get every motion: their
 //! relative events share the absolute motion's frame.
+//! A held motion also leaves early with a frame callback (`input/pointer/frame_motion.rs`).
 
 use crate::state::State;
 use stilra_sys::event::Timer;
@@ -48,6 +49,23 @@ impl Coalesce {
     pub(crate) fn clear_coalesced_in_place(&mut self) {
         self.coalesced_in_place = false;
         self.client_events_queued = false;
+    }
+
+    /// The surface a motion is held for, and when the motion before it went out.
+    pub(super) fn held_since(&self) -> Option<(WlSurface, u64)> {
+        let held = self.held.as_ref()?;
+
+        Some((held.surface.clone(), self.sent_ns))
+    }
+
+    /// Counts the interval of the next motion from `ns`.
+    pub(super) fn sent_at(&mut self, ns: u64) {
+        self.sent_ns = ns;
+    }
+
+    #[cfg(feature = "unit-tests")]
+    pub(super) fn last_sent(&self) -> u64 {
+        self.sent_ns
     }
 
     pub(crate) fn take_coalesced_in_place(&mut self) -> bool {
@@ -287,7 +305,7 @@ impl State {
     }
 
     /// Half the shortest refresh period of the outputs.
-    fn motion_interval(&self) -> u64 {
+    pub(super) fn motion_interval(&self) -> u64 {
         let period = self
             .outputs
             .iter()

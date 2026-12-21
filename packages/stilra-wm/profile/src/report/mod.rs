@@ -110,10 +110,12 @@ pub fn report(directory: &Path, runtime: Option<&Path>) -> io::Result<Value> {
     let samples = jsonl(&directory.join("samples.jsonl"))?;
     let mut frames = jsonl(&directory.join("frames.jsonl"))?;
     let mut capture = read_json(&directory.join("capture.json"))?;
-    let mut recording = (capture["mode"].s() == "rolling").then(|| Recording::new(directory));
+    let mut recording = Some(Recording::new(directory)).filter(Recording::is_some);
 
-    if let Some(found) = &recording
-        && !(found.is_some() && whole_session(&mut capture, found))
+    // A timed capture's segments start with it. A dump holds the session so far.
+    if capture["mode"].s() == "rolling"
+        && let Some(found) = &recording
+        && !whole_session(&mut capture, found)
     {
         recording = None;
     }
@@ -170,17 +172,19 @@ pub fn report(directory: &Path, runtime: Option<&Path>) -> io::Result<Value> {
         let newest = frames.iter().map(|frame| frame["frame_ns"].i()).min();
         let end = capture["start_mono_ns"].i() + capture["duration_ns"].i();
         span = recording.summary(newest, end);
-        let first = recording.first_ns().unwrap_or(0);
+        let events_from = recording.events_from_ns();
 
-        if sources["frames"]["status"].s() == "complete"
-            && newest.is_none_or(|newest| newest > first)
-        {
+        if events_from > capture["start_mono_ns"].i() {
+            capture.set("events_from_ns", events_from);
+        }
+
+        if sources["frames"]["status"].s() == "complete" && recording.beyond_trace() {
             let frames_coverage = sources.get("frames").clone();
             let mut partial = frames_coverage;
             partial.set("status", "partial");
             partial.set(
                 "reason",
-                "frames.jsonl covers only the newest part of the session",
+                "frames.jsonl covers only the newest part of the recording",
             );
             sources.set("frames", partial);
         }
@@ -249,3 +253,6 @@ mod security_tests {
         let _ = fs::remove_dir_all(&root);
     }
 }
+
+#[cfg(test)]
+mod tests;

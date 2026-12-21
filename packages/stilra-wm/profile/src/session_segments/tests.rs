@@ -39,7 +39,8 @@ fn events_counts_and_summary() {
     );
     fs::write(segments.join("seg-00000001.seg"), first).unwrap();
     fs::write(segments.join("seg-00000002.seg"), b"SPS1 truncated").unwrap();
-    fs::write(segments.join("seg-00000003.seg"), b"").unwrap();
+    let held = encode(&["frame"], &[sample(0, 5_000_000, 2_500, 0)]);
+    fs::write(segments.join("seg-00000003.seg"), held).unwrap();
     fs::write(
         segments.join("index.json"),
         r#"[{"file": "seg-00000001.seg", "first_ns": 1000, "last_ns": 2000, "samples": 3},
@@ -58,8 +59,13 @@ fn events_counts_and_summary() {
         (recording.first_ns(), recording.last_ns()),
         (Some(1000), Some(6_000_000))
     );
+    recording.count_trace(&[
+        crate::obj! { "name" => "frame", "ph" => "X", "tid" => 9, "ts" => 5000.0, "dur" => 2.5 },
+        crate::obj! { "name" => "?", "ph" => "i", "tid" => 9, "ts" => 9000.0 },
+        crate::obj! { "name" => "x", "ph" => "M" },
+    ]);
     let events: Vec<String> = recording
-        .events(42, 4_000_000)
+        .events(42)
         .map(|item| dumps(&item, Style::Spaced))
         .collect();
     assert_eq!(
@@ -75,10 +81,6 @@ fn events_counts_and_summary() {
             ),
         ]
     );
-    recording.count_trace(&[
-        crate::obj! { "name" => "frame", "ph" => "X", "dur" => 2.5 },
-        crate::obj! { "name" => "x", "ph" => "M" },
-    ]);
     let summary = recording.summary(Some(1500), 7_000_000);
     assert_eq!(
         summary["line"].s(),
@@ -91,6 +93,56 @@ fn events_counts_and_summary() {
         summary["lines"][0].s(),
         "  - frame: 2 events (285.8/s), 0.0 ms busy (0.04% of the span)"
     );
+}
+
+/// Five segments of one sample each, one per microsecond. The trace holds the fourth and a
+/// second thread's event from before all of them; the fifth was written after the dump.
+#[test]
+fn segments_past_the_budget_leave_a_known_start() {
+    let stage = scratch("budget");
+    let root = stage.path();
+    let segments = root.join(DIRECTORY);
+    fs::create_dir_all(&segments).unwrap();
+    let mut index = Vec::new();
+
+    for number in 1..=5 {
+        let stamp = number * 1_000;
+        let name = format!("seg-{number:08}.seg");
+        let bytes = encode(&["frame"], &[sample(0, stamp, 100, 0)]);
+        fs::write(segments.join(&name), bytes).unwrap();
+        index.push(crate::obj! {
+            "file" => name,
+            "first_ns" => stamp as i64,
+            "last_ns" => stamp as i64,
+            "samples" => 1,
+        });
+    }
+
+    fs::write(
+        segments.join("index.json"),
+        dumps(&Value::List(index), Style::Compact),
+    )
+    .unwrap();
+    let trace = [
+        crate::obj! { "name" => "start", "ph" => "i", "tid" => 3, "ts" => 0.5 },
+        crate::obj! { "name" => "frame", "ph" => "X", "tid" => 9, "ts" => 4.0, "dur" => 0.1 },
+    ];
+    let scanned = |budget| {
+        let mut recording = Recording::new(root);
+        recording.budget = budget;
+        recording.count_trace(&trace);
+        let stamps: Vec<f64> = recording.events(42).map(|item| item["ts"].f()).collect();
+        (stamps, recording.events_from_ns(), recording.covered)
+    };
+
+    assert_eq!(scanned(9), (vec![1.0, 2.0, 3.0], 0, 2));
+    assert_eq!(scanned(4), (vec![2.0, 3.0], 1_000, 2));
+
+    // The trace replayed the newest segment itself, so only older unreadable ones are lost.
+    for number in 1..=5 {
+        fs::write(segments.join(format!("seg-{number:08}.seg")), b"").unwrap();
+    }
+    assert_eq!(scanned(1), (vec![], 3_000, 0));
 }
 
 #[test]
