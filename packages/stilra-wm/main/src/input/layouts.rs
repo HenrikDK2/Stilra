@@ -42,19 +42,29 @@ impl State {
         Ok(())
     }
 
+    /// Switches and shows the new layout; refused while locked, where nothing may start.
     pub(crate) fn next_keyboard_layout(&mut self) {
-        let Some(layouts) = &mut self.seat.keyboard_layouts else {
+        if self.session_lock.locked() {
             return;
-        };
+        }
 
-        if self.session_lock.locked() || !layouts.switchable() {
-            return;
+        if let Some(index) = self.advance_keyboard_layout() {
+            self.programs.show_layout(index);
+        }
+    }
+
+    pub(super) fn advance_keyboard_layout(&mut self) -> Option<usize> {
+        let layouts = self.seat.keyboard_layouts.as_mut()?;
+
+        if !layouts.switchable() {
+            return None;
         }
 
         let index = layouts.advance();
         self.modifiers(self.seat.mods);
         self.trace_layout();
-        self.programs.show_layout(index);
+
+        Some(index)
     }
 
     fn trace_layout(&mut self) {
@@ -68,3 +78,7 @@ impl State {
         self.trace.push(Event::Text(text.into()));
     }
 }
+
+#[cfg(feature = "unit-tests")]
+#[path = "layouts_tests.rs"]
+mod tests;

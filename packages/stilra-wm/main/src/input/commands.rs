@@ -34,8 +34,13 @@ impl State {
 
 impl State {
     pub fn execute(&mut self, action: Action) {
-        // A locked session runs no command, whoever asks (keys, panel, portal).
+        // A locked session runs no command, whoever asks (keys, panel, portal). Only its
+        // keyboard layout still switches: the password may need another one.
         if self.session_lock.locked() {
+            if action == Action::NextKeyboardLayout {
+                self.advance_keyboard_layout();
+            }
+
             return;
         }
 
