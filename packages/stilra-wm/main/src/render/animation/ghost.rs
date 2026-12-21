@@ -10,6 +10,8 @@ pub(crate) struct Ghost {
     pub id: u32,
     pub(super) clock: Clock,
     pub(super) path: Path,
+    /// The renderer holds the image; `pixels` is empty.
+    pub textured: bool,
     pixels: PixelStorage,
     solid: Option<[u8; 4]>,
     solid_rows: Vec<Option<[u8; 4]>>,
@@ -36,6 +38,7 @@ impl Ghost {
             id: surface.id,
             clock,
             path,
+            textured: false,
             pixels: std::mem::take(&mut surface.pixels),
             solid: surface.solid_pixel,
             solid_rows: std::mem::take(&mut surface.solid_rows),
@@ -52,6 +55,14 @@ impl Ghost {
             ),
             drawn: None,
         }
+    }
+
+    /// A closing surface whose image is already a texture of the renderer.
+    pub(super) fn textured(surface: &mut crate::state::Surface, clock: Clock, path: Path) -> Self {
+        let mut ghost = Self::take(surface, clock, path);
+        ghost.textured = true;
+
+        ghost
     }
 
     pub(crate) fn picture(&self) -> Picture<'_> {

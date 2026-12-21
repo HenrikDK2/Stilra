@@ -76,6 +76,7 @@ impl State {
                 old.imports.restore_pixels(state, false);
             });
             drop(old);
+            self.drop_textured_ghosts();
             self.drop_gpu_targets();
         }
 
