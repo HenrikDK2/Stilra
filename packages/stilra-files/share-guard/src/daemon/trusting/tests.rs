@@ -38,3 +38,21 @@ fn a_pending_grant_goes_stale_off_its_connection_or_after_expiry() {
     assert!(stale(&entry, &live("/c/1"), 100 + trust::PENDING_SECS));
     assert!(stale(&entry, &[], 101));
 }
+
+#[test]
+fn one_routers_proof_does_not_postpone_another_ones_retry() {
+    let mut trusting = Trusting::new().unwrap();
+    let failing = ask();
+    let answering = Ask {
+        interface: "wlan0".into(),
+        connection: "/c/2".into(),
+        ..ask()
+    };
+    trusting.failed(&failing);
+    trusting.proved(&answering);
+    assert_eq!(trusting.pause.left(), Some(1));
+    // Once every router answered, the next failure starts with a short pause again.
+    trusting.proved(&failing);
+    trusting.failed(&failing);
+    assert_eq!((trusting.pause.secs(), trusting.pause.left()), (1, Some(1)));
+}

@@ -4,14 +4,17 @@ use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
 };
-use stilra_sys::event::Timer;
+use stilra_sys::{event::Timer, time::monotonic_ns};
 
 const FIRST_SECS: u64 = 1;
 const LAST_SECS: u64 = 60;
+const NANOS: u64 = 1_000_000_000;
 
 pub struct Retry {
     timer: Timer,
     secs: u64,
+    /// Monotonic nanoseconds of the pending expiry.
+    due: Option<u64>,
 }
 
 impl Retry {
@@ -19,18 +22,26 @@ impl Retry {
         Ok(Self {
             timer: Timer::new()?,
             secs: 0,
+            due: None,
         })
     }
 
     /// A refused update: try again after the next pause.
     pub fn failed(&mut self) {
         self.secs = (self.secs * 2).clamp(FIRST_SECS, LAST_SECS);
-        let _ = self.timer.set(self.secs * 1_000_000_000);
+        self.after(self.secs);
     }
 
-    /// Expire once after `secs`, leaving the backoff alone.
-    pub fn after(&self, secs: u64) {
-        let _ = self.timer.set(secs * 1_000_000_000);
+    /// Expire after `secs` at the latest, leaving the backoff alone. One timer serves
+    /// every waiter, so a longer pause never postpones a shorter one.
+    pub fn after(&mut self, secs: u64) {
+        let pause = secs * NANOS;
+        let due = monotonic_ns().saturating_add(pause);
+
+        if self.due.is_none_or(|pending| due < pending) {
+            let _ = self.timer.set(pause);
+            self.due = Some(due);
+        }
     }
 
     pub fn succeeded(&mut self) {
@@ -38,11 +49,19 @@ impl Retry {
     }
 
     pub fn expired(&mut self) -> io::Result<()> {
+        self.due = None;
         self.timer.consume()
     }
 
     pub fn secs(&self) -> u64 {
         self.secs
+    }
+
+    /// Whole seconds until the pending expiry, rounded up.
+    #[cfg(test)]
+    pub fn left(&self) -> Option<u64> {
+        let left = self.due?.saturating_sub(monotonic_ns());
+        Some(left.div_ceil(NANOS))
     }
 }
 
