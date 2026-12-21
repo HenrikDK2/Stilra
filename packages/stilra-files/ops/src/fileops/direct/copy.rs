@@ -18,9 +18,7 @@ use super::{checkpoint, cleanup::Copy};
 mod policy;
 mod rollback;
 mod validate;
-pub(super) use policy::Policy;
-#[cfg(test)]
-pub(super) use policy::ignore_unsupported;
+pub(super) use policy::{Policy, ignore_unsupported};
 pub(super) use rollback::IncompleteRollback;
 pub(super) use validate::{same_entry, validate_target};
 

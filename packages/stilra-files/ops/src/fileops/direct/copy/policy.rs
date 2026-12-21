@@ -10,6 +10,8 @@ use stilra_os::file_tree::CopyOptions;
 pub(in super::super) struct Policy {
     options: CopyOptions,
     native: bool,
+    /// Flush folders as well as files, so that the names of the copied files last too.
+    folders: bool,
 }
 
 impl Policy {
@@ -17,6 +19,15 @@ impl Policy {
         Self {
             options: CopyOptions::default().removable(),
             native: false,
+            folders: false,
+        }
+    }
+
+    /// Like [`Self::direct`], for a copy whose source is deleted next.
+    pub fn direct_move() -> Self {
+        Self {
+            folders: true,
+            ..Self::direct()
         }
     }
 
@@ -24,6 +35,7 @@ impl Policy {
         Self {
             options,
             native: true,
+            folders: true,
         }
     }
 
@@ -70,7 +82,7 @@ impl Policy {
         directory: bool,
         sync: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<()> {
-        if self.options.sync() && (self.native || !directory) {
+        if self.options.sync() && (self.folders || !directory) {
             self.metadata_result(sync())?;
         }
         Ok(())
@@ -108,6 +120,17 @@ fn native_removable_syncs_files_and_directories_and_propagates_errors() {
             .synchronize(true, || panic!("direct directories do not require sync"))
             .is_ok()
     );
+    let moving = Policy::direct_move();
+    for (error, accepted) in [
+        (io::ErrorKind::Unsupported, true),
+        (io::ErrorKind::StorageFull, false),
+    ] {
+        assert_eq!(
+            moving.synchronize(true, || Err(error.into())).is_ok(),
+            accepted,
+            "a moved folder must reach the disk before its source is deleted"
+        );
+    }
     assert!(
         Policy::native(CopyOptions::default())
             .synchronize(false, || panic!(
