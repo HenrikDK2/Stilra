@@ -120,6 +120,29 @@ impl State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::render::overview::Session;
+
+    /// Only a mapped window can be on a card: an animated pointer image is on none.
+    #[stilra_unit::test]
+    fn commits_that_no_card_shows_do_not_repaint_the_overview() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        state.render.anim.overview.session = Some(Session {
+            origin: 0,
+            enabled: true,
+            hold: 0,
+        });
+        let surface = &mut state.surfaces[0];
+        assert!(surface.rect.is_none() && !surface.mapped);
+        surface.damage.add(Rect::new(0, 0, 8, 8));
+        state.dirty.clear();
+        state.damage_committed_surface(0);
+        assert!(state.dirty.is_empty());
+
+        // A window of a hidden workspace is on its card.
+        state.surfaces[0].mapped = true;
+        state.damage_committed_surface(0);
+        assert!(!state.dirty.is_empty());
+    }
 
     #[stilra_unit::test]
     fn release_drops_chrome_buffers_and_keeps_generation() {
