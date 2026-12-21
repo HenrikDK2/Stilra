@@ -98,9 +98,20 @@ impl Rgba {
 
     /// Premultiplied ARGB with `opacity` (0 to 1) multiplied into the alpha.
     pub fn premultiplied(self, opacity: f32) -> u32 {
-        let alpha = (f32::from(self.alpha) * opacity.clamp(0., 1.)).round() as u32;
+        self.faded(opacity).premultiplied_argb()
+    }
 
-        premultiply(self, alpha)
+    /// The same color with `opacity` (0 to 1) multiplied into its alpha.
+    ///
+    /// ```
+    /// use stilra_color::Rgba;
+    /// assert_eq!(Rgba::new(10, 20, 30, 200).faded(0.5), Rgba::new(10, 20, 30, 100));
+    /// ```
+    pub fn faded(self, opacity: f32) -> Self {
+        Self {
+            alpha: (f32::from(self.alpha) * opacity.clamp(0., 1.)).round() as u8,
+            ..self
+        }
     }
 
     /// Channel-wise linear mix; `weight` 0 gives `self`, 1 gives `other`.

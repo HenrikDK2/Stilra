@@ -4,7 +4,7 @@ use super::{App, Stage, auth};
 use stilra_app::text_field::{self, Credential};
 use stilra_greetd::Prompt;
 use stilra_input::keys::{
-    KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_LEFT, KEY_RIGHT, KEY_TAB, KEY_UP,
+    KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP,
 };
 use stilra_lock_screen::sign_in::Control;
 use stilra_login::PowerAction;
@@ -119,7 +119,7 @@ impl App {
 
     fn menu_key(&mut self, mut cursor: usize, event: KeyEvent) {
         match event.key {
-            KEY_ENTER | KEY_KEYPAD_ENTER => self.select_session(cursor),
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE => self.select_session(cursor),
             KEY_ESC => self.menu = None,
             KEY_TAB => {
                 self.menu = None;
@@ -192,6 +192,7 @@ impl SeatHandler for App {
         match event.key {
             KEY_TAB => self.traverse(event.mods.shift()),
             KEY_ENTER | KEY_KEYPAD_ENTER => self.activate(),
+            KEY_SPACE if self.focus != Control::Answer => self.activate(),
             KEY_LEFT | KEY_RIGHT
                 if self.stage == Stage::Choose && self.focus != Control::Answer =>
             {

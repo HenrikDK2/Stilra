@@ -57,7 +57,7 @@ fn card_readings_keep_their_units_at_intermediate_widths() {
 fn logical_processor_heading_clears_the_pinned_toolbar_at_the_scroll_limit() {
     use crate::metrics::DetailPoint;
     use std::sync::Arc;
-    use stilra_ui::{Shapes, Widgets};
+    use stilra_ui::{Shapes, Theme, Widgets};
     let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
@@ -119,7 +119,7 @@ fn compact_timeline_titles_and_axes_fit_above_the_footer_at_end() {
 
 #[test]
 fn scrolling_shows_a_temporary_overlay_without_reflow_in_both_views() {
-    use stilra_ui::{Shapes, Widgets};
+    use stilra_ui::{Shapes, Theme, Widgets};
     let mut text = Text::hermetic();
     let mut shapes = Shapes::default();
     let theme = Theme::default();
@@ -177,7 +177,7 @@ mod trends;
 
 #[test]
 fn hover_damage_covers_changed_pixels_and_restores_the_previous_row() {
-    use stilra_ui::{Shapes, Widgets};
+    use stilra_ui::{Shapes, Theme, Widgets};
     let mut text = Text::hermetic();
     for units in [120, 138, 240] {
         let scale = Scale::from_units(units);

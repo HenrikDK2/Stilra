@@ -268,8 +268,8 @@ pub(super) fn single_line(name: &str) -> String {
     name.chars()
         .map(|ch| match ch {
             // Neither launcher nor process names may reorder adjacent details.
-            '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => ' ',
-            ch if ch.is_control() => ' ',
+            '\u{2028}' | '\u{2029}' => ' ',
+            ch if stilra_announce::reorders(ch) => ' ',
             ch => ch,
         })
         .collect()

@@ -1,6 +1,6 @@
 use super::*;
 use std::time::Duration;
-use stilra_ui::{Scale, Shapes, Widgets};
+use stilra_ui::{Scale, Shapes, Theme, Widgets};
 
 #[test]
 fn logical_cpu_lines_match_the_labeled_scale_with_no_rule_below_zero() {

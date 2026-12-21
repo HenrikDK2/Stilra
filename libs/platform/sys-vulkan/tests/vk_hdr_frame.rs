@@ -4,6 +4,9 @@
 //! and the frame conversion lie under the opaque image, so dropping them must
 //! leave the codes unchanged (the equality test). The ignored timing test prints
 //! the cost of each variant; on lavapipe it is a CPU-raster proxy, not GPU time.
+#[path = "vk_hdr_frame/crop.rs"]
+mod crop;
+
 use std::rc::Rc;
 use std::time::Instant;
 use stilra_sys_vulkan::shaders::Color;

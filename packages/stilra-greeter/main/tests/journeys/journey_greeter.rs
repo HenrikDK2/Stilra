@@ -11,10 +11,11 @@ use std::{
     sync::mpsc::{self, Receiver},
 };
 
+use crate::pointer::{Pointer, REST, crop};
 use stilra_fakes::greetd::{Greetd, Reply, Request};
 use stilra_journey::{
-    BUTTON_LEFT, Frame, Journey, Meta, Options, Pixels, Rect, frame,
-    lockgreet::{SHAPE_DEFAULT, SHAPE_POINTER, SHAPE_TEXT, Shapes},
+    Frame, Journey, Meta, Options, Pixels, frame,
+    lockgreet::{SHAPE_DEFAULT, SHAPE_POINTER, SHAPE_TEXT},
 };
 
 const GREETER_CHOICES: Meta = Meta {
@@ -36,9 +37,6 @@ const GREETER_CHOICES: Meta = Meta {
 const USER: &str = "journey";
 /// The greeter theme's danger colour, the rejected-password ring.
 const DANGER: u32 = 0xff_6b_5e;
-/// Where the pointer rests between controls: on the background, clear of every control.
-const REST: (i32, i32) = (180, 445);
-
 enum Event {
     Denied,
     Started(Request),
@@ -123,79 +121,6 @@ fn launch(journey: &mut Journey, share: &Path) -> usize {
     )
 }
 
-fn crop((x, y): (i32, i32)) -> Rect {
-    [x - 9, y - 6, 18, 12]
-}
-
-/// Pointer input on one greeter, with its cursor-shape requests read forward.
-struct Pointer {
-    greeter: usize,
-    shapes: Shapes,
-}
-
-impl Pointer {
-    fn new(greeter: usize) -> Self {
-        Self {
-            greeter,
-            shapes: Shapes::default(),
-        }
-    }
-
-    fn move_to(journey: &mut Journey, (x, y): (i32, i32)) {
-        journey.pointer_to(x, y);
-    }
-
-    fn button(journey: &mut Journey, down: bool) {
-        journey.button(BUTTON_LEFT, down);
-    }
-
-    fn cursor(&mut self, journey: &mut Journey, shape: u32) {
-        let (greeter, shapes) = (self.greeter, &mut self.shapes);
-        journey.until(&format!("cursor shape {shape}"), |journey| {
-            shapes.next(journey.app(greeter), shape)
-        });
-    }
-
-    fn click(journey: &mut Journey, point: (i32, i32)) {
-        Self::move_to(journey, point);
-        Self::button(journey, true);
-        Self::button(journey, false);
-    }
-
-    /// `greeter_cases.py` `feedback`: hover with the pointer cursor, press, leave (press
-    /// cancelled, plain look), return (hover look, not pressed), release, leave.
-    fn feedback(&mut self, journey: &mut Journey, point: (i32, i32)) -> Frame {
-        let area = crop(point);
-        let before = journey.frame();
-        let what = format!("{point:?}");
-        Self::move_to(journey, point);
-        self.cursor(journey, SHAPE_POINTER);
-        let hover = journey.until_frame(&format!("hover at {what}"), |frame| {
-            frame::max_difference(frame, &before, area) > 3
-        });
-        Self::button(journey, true);
-        journey.until_frame(&format!("press at {what}"), |frame| {
-            frame::max_difference(frame, &hover, area) > 2
-        });
-        Self::move_to(journey, REST);
-        self.cursor(journey, SHAPE_DEFAULT);
-        journey.until_frame(&format!("press cancelled at {what}"), |frame| {
-            frame::max_difference(frame, &before, area) <= 2
-        });
-        Self::move_to(journey, point);
-        self.cursor(journey, SHAPE_POINTER);
-        journey.until_frame(&format!("hover again at {what}"), |frame| {
-            frame::max_difference(frame, &hover, area) <= 2
-        });
-        Self::button(journey, false);
-        Self::move_to(journey, REST);
-        self.cursor(journey, SHAPE_DEFAULT);
-        journey.until_frame(&format!("plain again at {what}"), |frame| {
-            frame::max_difference(frame, &before, area) <= 2
-        })
-    }
-}
-
 /// Waits until `trigger` visibly changes the area around `point`.
 fn transition(journey: &mut Journey, point: (i32, i32), trigger: impl FnOnce(&mut Journey)) {
     let before = journey.frame();
@@ -257,23 +182,35 @@ fn accounts(journey: &mut Journey, pointer: &mut Pointer) {
     });
 }
 
-/// Opens the session list, checks its rows, chooses the first session and prepares the
-/// password for pointer submission.
+/// Waits until the session list differs from the `closed` frame, or matches it again.
+fn session_list(journey: &mut Journey, closed: &Frame, open: bool, what: &str) {
+    journey.until_frame(what, |frame| {
+        let difference = frame::max_difference(frame, closed, crop((50, 523)));
+        if open {
+            difference > 10
+        } else {
+            difference <= 2
+        }
+    });
+}
+
+/// Opens the session list by pointer and keyboard, checks its rows, chooses the first
+/// session and prepares the password for pointer submission.
 fn session_and_password(journey: &mut Journey, pointer: &mut Pointer) -> Frame {
     let closed = journey.frame();
     Pointer::click(journey, (50, 576));
-    journey.until_frame("the session list to open", |frame| {
-        frame::max_difference(frame, &closed, crop((50, 523))) > 10
-    });
+    session_list(journey, &closed, true, "the session list to open");
+    journey.key("Escape");
+    session_list(journey, &closed, false, "Escape to close the session list");
+    journey.key("space");
+    session_list(journey, &closed, true, "Space to open the session list");
 
     for y in [501, 523, 545] {
         pointer.feedback(journey, (50, y));
     }
 
     Pointer::click(journey, (50, 523));
-    journey.until_frame("the session list to close", |frame| {
-        frame::max_difference(frame, &closed, crop((50, 523))) <= 2
-    });
+    session_list(journey, &closed, false, "the session list to close");
 
     Pointer::move_to(journey, (400, 324));
     pointer.cursor(journey, SHAPE_TEXT);

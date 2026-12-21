@@ -78,7 +78,13 @@ pub(crate) fn refresh_color(state: &mut State, index: usize) {
 
     let adjust = !surface.captured && state.render.output_color.is_none();
 
-    if let Some(mode) = sampling(image, surface.current_color(), adjust) {
+    let placement = surface.scaling.placement;
+    let mode = sampling(image, surface.current_color(), adjust).filter(|&mode| {
+        let gpu = state.render.gpu.as_ref();
+        gpu.is_some_and(|gpu| gpu.imports.places((buffer, image), mode, placement))
+    });
+
+    if let Some(mode) = mode {
         state
             .render
             .gpu

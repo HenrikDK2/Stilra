@@ -62,7 +62,9 @@ impl Status for Services {
                 let icon = network
                     .active_wifi()
                     .filter(|_| network.wifi_enabled)
-                    .map_or(WifiOff, |point| Wifi(point.strength.min(100).div_ceil(34)));
+                    .map_or(WifiOff, |point| {
+                        stilra_raster::IconKind::wifi(point.strength)
+                    });
                 indicator(icon, network.wifi_enabled)
             });
         let ethernet = network
@@ -77,17 +79,11 @@ impl Status for Services {
             .default_sink()
             .filter(|_| audio.available)
             .map(|sink| {
-                let level = sink.level();
+                let percent = sink.percent();
+                let icon = stilra_raster::IconKind::volume(percent, sink.muted);
 
-                let icon = if sink.muted || level == 0 {
-                    VolumeMute
-                } else if level < 32768 {
-                    VolumeLow
-                } else {
-                    VolumeHigh
-                };
                 Indicator {
-                    percent: Some(sink.percent()),
+                    percent: Some(percent),
                     ..indicator(icon, !sink.muted)
                 }
             });

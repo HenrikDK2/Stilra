@@ -21,6 +21,9 @@ const OPAQUE: usize = 0;
 /// Index of the view and set that sample the alpha channel.
 const ALPHA: usize = 1;
 
+/// Offset of the linearly filtered sets.
+const LINEAR: usize = 2;
+
 /// A client dma-buf imported as a sampled image, shared by every frame that
 /// draws it. Clones are cheap; the image is freed with the last clone, and the
 /// canvas keeps a clone until each frame that drew it completes.
@@ -29,6 +32,13 @@ const ALPHA: usize = 1;
 /// layout; each frame acquires and releases it (`Uploads::dmabuf`).
 #[derive(Clone)]
 pub struct DmabufTexture(pub(super) Rc<Imported>);
+
+impl DmabufTexture {
+    /// Whether [`DmabufDraw::linear`](super::DmabufDraw::linear) can filter this image.
+    pub fn filters_linear(&self) -> bool {
+        !self.0.sets[LINEAR].is_null()
+    }
+}
 
 pub(super) struct Imported {
     pub height: u32,
@@ -40,8 +50,9 @@ pub(super) struct Imported {
     views: [Handle; 2],
     /// Descriptor pool holding exactly `sets`.
     pool: Handle,
-    /// Combined image sampler sets over `views`, same indices.
-    sets: [Handle; 2],
+    /// Combined image sampler sets over `views`, same indices: nearest, then linear ones.
+    /// The linear ones stay null for formats the device cannot filter.
+    sets: [Handle; 4],
     /// Conversion and pipelines of a Y'CbCr image: one view and one set,
     /// sampled through the conversion's immutable sampler.
     ycbcr: Option<Rc<YcbcrPipelines>>,
@@ -52,9 +63,17 @@ impl Imported {
         self.fd.as_fd()
     }
 
-    /// Descriptor set sampling the alpha channel, or alpha as one.
-    pub fn set(&self, alpha: bool) -> Handle {
-        self.sets[if alpha { ALPHA } else { OPAQUE }]
+    /// Descriptor set sampling the alpha channel, or alpha as one, between texels when
+    /// `linear` and the device can.
+    pub fn set(&self, alpha: bool, linear: bool) -> Handle {
+        let view = if alpha { ALPHA } else { OPAQUE };
+        let filtered = self.sets[view + LINEAR];
+
+        if linear && !filtered.is_null() {
+            filtered
+        } else {
+            self.sets[view]
+        }
     }
 
     /// Graphics state of a Y'CbCr texture; `None` for packed RGB.
@@ -114,20 +133,21 @@ impl Imported {
         Ok(())
     }
 
-    /// Creates a two-set descriptor pool and points each set at its view.
-    fn bind(&mut self) -> Result<()> {
+    /// Creates the descriptor pool and points each set at its view.
+    fn bind(&mut self, linear: bool) -> Result<()> {
         let device = self.graphics.device.device;
         let functions = &self.graphics.functions;
 
         // A Y'CbCr descriptor may take one sampler per plane, up to three.
         let per_set = if self.ycbcr.is_some() { 3 } else { 1 };
+        let count: u32 = if linear { 4 } else { 2 };
         let size = DescriptorPoolSize {
             descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-            descriptor_count: 2 * per_set,
+            descriptor_count: count * per_set,
         };
 
         let pool = DescriptorPoolCreateInfo {
-            max_sets: 2,
+            max_sets: count,
             pool_size_count: 1,
             p_pool_sizes: &size,
             ..Default::default()
@@ -137,10 +157,10 @@ impl Imported {
             .ycbcr
             .as_ref()
             .map_or(self.graphics.set_layout, |ycbcr| ycbcr.set_layout);
-        let layouts = [set_layout; 2];
+        let layouts = [set_layout; 4];
 
-        // SAFETY: the pool holds as many combined image samplers as the two
-        // sets need. The views and the sampler outlive the sets, and frames
+        // SAFETY: the pool holds as many combined image samplers as `count`
+        // sets need. The views and the samplers outlive the sets, and frames
         // sample the image in GENERAL layout. Y'CbCr sets ignore the written
         // sampler: their layout holds the immutable conversion sampler.
         unsafe {
@@ -151,7 +171,7 @@ impl Imported {
 
             let allocate = DescriptorSetAllocateInfo {
                 descriptor_pool: self.pool,
-                descriptor_set_count: 2,
+                descriptor_set_count: count,
                 p_set_layouts: layouts.as_ptr(),
                 ..Default::default()
             };
@@ -161,10 +181,14 @@ impl Imported {
                 "vkAllocateDescriptorSets",
             )?;
 
-            for (set, view) in self.sets.iter().zip(self.views) {
+            for (index, set) in self.sets.iter().take(count as usize).enumerate() {
                 let image = DescriptorImageInfo {
-                    sampler: self.graphics.sampler,
-                    image_view: view,
+                    sampler: if index < LINEAR {
+                        self.graphics.sampler
+                    } else {
+                        self.graphics.linear_sampler
+                    },
+                    image_view: self.views[index % LINEAR],
                     image_layout: VK_IMAGE_LAYOUT_GENERAL,
                 };
 
@@ -250,12 +274,14 @@ impl Canvas {
             fd,
             views: [null_mut(); 2],
             pool: null_mut(),
-            sets: [null_mut(); 2],
+            sets: [null_mut(); 4],
             ycbcr,
         };
 
+        let linear =
+            imported.ycbcr.is_none() && imported.graphics.device.filters_linear(format, modifier);
         imported.create_views(format)?;
-        imported.bind()?;
+        imported.bind(linear)?;
 
         Ok(DmabufTexture(Rc::new(imported)))
     }

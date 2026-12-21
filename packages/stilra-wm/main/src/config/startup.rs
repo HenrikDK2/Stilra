@@ -47,13 +47,22 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
             config.scale_120 = Some(scale);
         }
 
+        // Passwords are typed on the system's layout. Without a usable one, US keys still log in.
+        let keyboard = PreparedLayouts::load(&mut config, None)
+            .unwrap_or_else(|error| {
+                stilra_log::warn!(
+                    "startup",
+                    error = error,
+                    "login keyboard layout unavailable"
+                );
+                None
+            })
+            .and_then(PreparedLayouts::into_login);
+
         return Ok(Some(Startup {
             path: None,
             watch: None,
-            loaded: source::Loaded {
-                config,
-                keyboard: None,
-            },
+            loaded: source::Loaded { config, keyboard },
             errors: Vec::new(),
         }));
     }

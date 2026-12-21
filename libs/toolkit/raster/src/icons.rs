@@ -120,6 +120,28 @@ pub enum IconKind {
     Save,
 }
 
+impl IconKind {
+    /// Wi-Fi arcs for a signal strength in percent: one per started third.
+    pub fn wifi(strength: u8) -> Self {
+        Self::Wifi(strength.min(100).div_ceil(34))
+    }
+
+    /// Output volume glyph: muted or silent, quiet below half, loud from half up.
+    ///
+    /// ```
+    /// use stilra_raster::IconKind;
+    /// assert_eq!(IconKind::volume(40, false), IconKind::VolumeLow);
+    /// ```
+    pub fn volume(percent: u16, muted: bool) -> Self {
+        match percent {
+            _ if muted => Self::VolumeMute,
+            0 => Self::VolumeMute,
+            1..50 => Self::VolumeLow,
+            _ => Self::VolumeHigh,
+        }
+    }
+}
+
 /// Side length of the grid that `geometry` draws icons on.
 const DESIGN_SIZE: f32 = 24.;
 

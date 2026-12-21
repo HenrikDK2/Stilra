@@ -12,7 +12,10 @@ let
       extra
     ];
   }).config;
-  enabled = evaluate true { services.stilra.greeter.users = [ "alice" "bob" ]; };
+  enabled = evaluate true {
+    services.stilra.greeter.users = [ "alice" "bob" ];
+    services.xserver.xkb = { layout = "us,dk"; variant = "dvorak,"; };
+  };
   bridge = evaluate true {
     services.stilra.greeter.displayKeeper.renderNode = "/dev/dri/renderD129";
   };
@@ -112,6 +115,8 @@ assert !(evaluates { services.stilra.greeter.users = [ "a;b" ]; });
 assert !(evaluates { services.stilra.greeter.users = [ "" ]; });
 assert contains "XDG_STATE_HOME=/var/lib/stilra-greeter";
 assert contains "XDG_CACHE_HOME=/var/lib/stilra-greeter/cache";
+# Passwords are typed on the system's layout.
+assert contains "XKB_DEFAULT_LAYOUT=us(dvorak),dk";
 assert contains "STILRA_LOG_DIR=/var/lib/stilra-greeter/logs";
 assert builtins.elem "d /var/lib/stilra-greeter/cache 0700 greeter greeter -" enabled.systemd.tmpfiles.rules;
 assert builtins.elem "d /var/lib/stilra-greeter/logs 0700 greeter greeter -" enabled.systemd.tmpfiles.rules;

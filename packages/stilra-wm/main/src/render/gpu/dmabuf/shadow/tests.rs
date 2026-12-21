@@ -1,9 +1,13 @@
 //! The GPU shadow of a converted dma-buf matches the CPU shadow the copier
 //! path draws (`render/hdr_mirror.rs`), and the sampling decision routes HDR
 //! and ten-bit buffers to it.
+mod scaled;
+
 use super::super::Sampling;
 use super::super::color::decide;
-use super::transform;
+use super::{places, transform};
+use crate::handlers::linux_dmabuf::Image;
+use crate::scale::surface::{Placement, Transform as Orientation};
 use std::rc::Rc;
 use stilra_color::{ColorDescription, Luminance, Options, Primaries, Transfer, Transform};
 use stilra_sys_vulkan::shaders;
@@ -178,4 +182,54 @@ fn hdr_and_ten_bit_buffers_convert_on_the_gpu() {
     // Y'CbCr keeps its own conversion; HDR Y'CbCr keeps the copier path.
     assert_eq!(decide(b"NV12", true, &sdr, true), gain);
     assert_eq!(decide(b"P010", true, &pq(), true), None);
+}
+
+fn placed(crop: (i32, i32, i32, i32), physical: (i32, i32)) -> Placement {
+    Placement {
+        logical: physical,
+        physical,
+        crop,
+        subpixels: [0; 4],
+        transform: Orientation::default(),
+    }
+}
+
+/// At a scale of 1.15 a client draws 1261 pixels and shows 1260 of them. The CPU path that
+/// a refusal takes copies the buffer and uploads it twice, every frame, and a half-float
+/// buffer has no such path: its window would be transparent.
+#[stilra_unit::test]
+fn a_converted_buffer_is_sampled_at_another_size() {
+    for format in [b"XR30", b"AR30", b"AR24", b"XB24", b"XB4H"] {
+        let mut image = Image::unmapped_for_test();
+        image.format = *format;
+        (image.width, image.height) = (1261, 1440);
+        let whole = (0, 0, 1261, 1440);
+        let sampled = |placement| places(Sampling::Convert, &image, placement);
+
+        assert!(sampled(placed(whole, (1261, 1440))), "{format:?} 1:1");
+        // The CPU path picks a scaled ten-bit buffer's texels; the sampler picks others.
+        let scales = !matches!(format, b"XR30" | b"AR30");
+        for size in [(1260, 1440), (2522, 2880)] {
+            assert_eq!(sampled(placed(whole, size)), scales, "{format:?} {size:?}");
+        }
+        assert!(sampled(placed((0, 0, 1260, 1440), (1260, 1440))), "crop");
+        assert!(
+            sampled(placed((1, 3, 1200, 1400), (1200, 1400))),
+            "crop inside"
+        );
+        assert!(
+            !sampled(placed((2, 0, 1260, 1440), (1260, 1440))),
+            "crop outside"
+        );
+        assert!(
+            !sampled(placed((0, 0, 630, 720), (1260, 1440))),
+            "scaled crop"
+        );
+        let mut turned = placed(whole, (1261, 1440));
+        turned.transform = Orientation(2);
+        assert!(!sampled(turned), "transform");
+        let mut fraction = placed(whole, (1260, 1440));
+        fraction.subpixels[0] = 128;
+        assert!(!sampled(fraction), "fractional crop");
+    }
 }

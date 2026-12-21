@@ -43,14 +43,9 @@ impl Dialog {
                     );
                 }
                 KEY_ENTER | KEY_KEYPAD_ENTER if !key.repeated => self.activate(true),
-                KEY_SPACE
-                    if self.remember.is_some()
-                        && self.focus == self.edit_count()
-                        && !key.repeated =>
-                {
+                KEY_SPACE if self.focus >= self.edit_count() && !key.repeated => {
                     self.activate(false);
                 }
-
                 _ if !self.busy && self.focus < self.edit_count() => self.edit(key),
                 _ => {}
             },
@@ -81,5 +76,67 @@ impl Dialog {
         {
             self.dirty = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{EmptyPolicy, SecretField};
+    use super::*;
+    use stilra_app::text_field::Credential;
+    use stilra_wlclient::{KeyEvent, KeyMods};
+
+    fn dialog() -> Dialog {
+        Dialog {
+            title: "",
+            submit: String::new(),
+            reserve_error: false,
+            empty_policy: EmptyPolicy::RequireNonEmpty,
+            connection: String::new(),
+            challenge: None,
+            icon: stilra_ui::IconKind::Vpn,
+            identity: None,
+            identity_label: "",
+            fields: vec![SecretField {
+                label: String::new(),
+                echo: false,
+                value: Credential::field(64),
+            }],
+            remember: Some(true),
+            busy: false,
+            error: None,
+            action: Action::Edit,
+            dirty: false,
+            focus: 0,
+            controls: Default::default(),
+        }
+    }
+
+    #[test]
+    fn space_types_in_a_field_and_presses_every_other_control() {
+        let press = |dialog: &mut Dialog| {
+            dialog.input(Input::Key(KeyEvent {
+                key: KEY_SPACE,
+                sym: 0x20,
+                text: Some(' '),
+                mods: KeyMods::NONE,
+                repeated: false,
+            }));
+        };
+
+        let mut dialog = dialog();
+        press(&mut dialog);
+        assert!(dialog.action == Action::Edit && !dialog.fields[0].value.is_empty());
+        dialog.set_focus(1);
+        press(&mut dialog);
+        assert_eq!(dialog.remember, Some(false));
+        dialog.set_focus(3);
+        press(&mut dialog);
+        assert!(dialog.action == Action::Submit);
+
+        dialog.action = Action::Edit;
+        dialog.set_focus(2);
+        press(&mut dialog);
+        assert!(dialog.action == Action::Cancel);
     }
 }

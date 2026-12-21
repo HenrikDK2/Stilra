@@ -8,6 +8,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-announce.workspace = true
 stilra-app = { workspace = true, features = ["ui"] }
 stilra-config.workspace = true
 stilra-desktop.workspace = true

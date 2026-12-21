@@ -167,7 +167,8 @@ impl Propagation {
             let mut open = vec![area];
 
             for above in scene.ordered().skip_while(|s| s.id != source).skip(1) {
-                let Some(tile) = above.rect.filter(|_| filtered(enabled, above)) else {
+                let Some(tile) = above.backdrop_extent().filter(|_| filtered(enabled, above))
+                else {
                     if let Some(cover) =
                         crate::render::visibility::occluder(state, above, area, enabled)
                     {
@@ -189,7 +190,7 @@ impl Propagation {
                 };
 
                 // Samples clamp into the blur region: changes beside it never reach it.
-                let sampled = above.blur_bounds().map_or(area, |region| area.clip(region));
+                let sampled = above.blur_extent().map_or(area, |region| area.clip(region));
 
                 if !visible(sampled) {
                     continue;

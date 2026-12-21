@@ -5,6 +5,14 @@ let
   greeterKeyring = cfg.enable && cfg.components.polkit && config.services.gnome.gnome-keyring.enable;
   # The greeter's compositor: the store binary, never the CAP_SYS_NICE wrapper.
   greeterCompositor = "${stilraPackages.compositor}/bin/stilra-wm";
+  # `layout` and `variant` lists as the layout names Stilra reads: `us(dvorak),dk`.
+  keyboardLayouts = let
+    inherit (config.services.xserver) xkb;
+    variants = lib.splitString "," xkb.variant;
+    named = index: layout: let
+      variant = if index < lib.length variants then lib.elemAt variants index else "";
+    in if variant == "" then layout else "${layout}(${variant})";
+  in lib.concatStringsSep "," (lib.imap0 named (lib.splitString "," xkb.layout));
   # The portal speaks PipeWire's private shared-memory ABI by hand (nix/upstream-pins.toml).
   pipewirePin = lib.findFirst (pin: pin.nixpkgs == "pipewire") null
     (builtins.fromTOML (builtins.readFile ../upstream-pins.toml)).pin;
@@ -85,7 +93,7 @@ in {
     };
     environment.sessionVariables.STILRA_DEFAULT_CONFIG = lib.mkIf cfg.installDefaults "/etc/stilra/config";
     environment.sessionVariables.STILRA_SEEK = lib.mkIf (!cfg.components.stilra-seek) "off";
-    environment.sessionVariables.XKB_DEFAULT_LAYOUT = lib.mkDefault config.services.xserver.xkb.layout;
+    environment.sessionVariables.XKB_DEFAULT_LAYOUT = lib.mkDefault keyboardLayouts;
     environment.sessionVariables.XCURSOR_THEME = lib.mkDefault cfg.cursor.theme;
     environment.sessionVariables.XCURSOR_SIZE = lib.mkDefault (toString cfg.cursor.size);
     environment.etc."stilra/global-shortcuts" = lib.mkIf (cfg.globalShortcuts != {}) {
@@ -135,6 +143,7 @@ in {
         "XDG_STATE_HOME=/var/lib/stilra-greeter"
         "XDG_CACHE_HOME=/var/lib/stilra-greeter/cache"
         "STILRA_LOG_DIR=/var/lib/stilra-greeter/logs"
+        "XKB_DEFAULT_LAYOUT=${keyboardLayouts}"
         "XDG_DATA_DIRS=${config.services.displayManager.sessionData.desktops}/share:/run/current-system/sw/share:/usr/share"
       ] ++ lib.optional greeter.displayKeeper.enable "STILRA_GREETER_HANDOFF=1"
         ++ lib.optional (greeter.users != []) "STILRA_GREETER_USERS=${lib.concatStringsSep " " greeter.users}" ++ [

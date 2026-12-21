@@ -1,6 +1,11 @@
 use super::*;
 use crate::{Key, Size, metrics::stat_identity, tests::fixture};
-use std::{fs, os::fd::AsFd, process::Command};
+use std::{
+    fs,
+    os::fd::AsFd,
+    process::Command,
+    time::{Duration, Instant},
+};
 use stilra_app::{
     keymap as key,
     ui::{Scale, Shapes, Text, Theme, Widgets, widgets::ScrollWindow},
@@ -12,8 +17,20 @@ fn child(name: &str) -> (KillOnDrop, Key) {
     // A shell that stops itself keeps the long name in argv without relying on
     // argv[0], which multicall coreutils builds reject.
     let child = KillOnDrop::spawn(Command::new("sh").args(["-c", "kill -STOP $$", name])).unwrap();
-    let stat = fs::read_to_string(format!("/proc/{}/stat", child.id())).unwrap();
-    (child, stat_identity(&stat).unwrap().0)
+    let path = format!("/proc/{}/stat", child.id());
+    let deadline = Instant::now() + Duration::from_secs(10);
+
+    // Linux lets the parent go on before it publishes the new argv, so an early read finds
+    // none. The shell can only stop itself after that.
+    loop {
+        let stat = fs::read_to_string(&path).unwrap();
+        let (key, _, state) = stat_identity(&stat).unwrap();
+        if state == 'T' {
+            return (child, key);
+        }
+        assert!(Instant::now() < deadline, "the shell never stopped");
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 fn ticket(app: &App) -> command::Ticket {

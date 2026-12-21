@@ -14,8 +14,11 @@ fn battery_pill(
     // Full charge needs room for a third digit and the percent sign.
     let width = if level == 100 { 84 } else { 76 };
     let pill = Rect::new(header.x, header.y + 2, width, header.height - 4);
-    let low = level < 15 && !charging;
-    let color = if low { theme.danger } else { theme.text1 };
+    let color = if crate::popup::battery_low(level, charging) {
+        theme.danger
+    } else {
+        theme.text1
+    };
 
     Badge::new(pill, &format!("{level} %"))
         .style(Style::Title)
@@ -144,7 +147,7 @@ fn draw_resources(painter: &mut Painter, content: &mut Content, row: Rect, marks
     let area = Rect::new(row.x, row.y + 2, right - row.x, row.height - 4);
     let battery = marks.battery.map(|(level, charging)| {
         Reading::new(IconKind::Battery { level, charging }, 180, Some(level)).tint(
-            if level < 15 && !charging {
+            if crate::popup::battery_low(level, charging) {
                 theme.danger
             } else {
                 theme.text1

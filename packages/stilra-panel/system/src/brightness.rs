@@ -43,7 +43,7 @@ impl System {
                 .as_ref()
                 .is_some_and(SessionControl::has_session),
         ) {
-            (Some(light), true) => Brightness::Percent(light.percent_ceil()),
+            (Some(light), true) => Brightness::Percent(light.percent()),
             _ => Brightness::Unavailable,
         }
     }
