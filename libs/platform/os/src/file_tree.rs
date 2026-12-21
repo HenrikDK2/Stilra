@@ -2,7 +2,7 @@
 
 use std::{
     fs::{self, DirBuilder, File, FileTimes, Metadata, OpenOptions},
-    io::{self, Read},
+    io,
     os::{
         fd::AsRawFd,
         unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt, symlink},
@@ -11,9 +11,11 @@ use std::{
 };
 
 mod attributes;
+mod contents;
 mod relocate;
 mod remove;
 pub use attributes::{acl_group_mode, copy_access};
+pub use contents::copy_contents;
 pub use relocate::relocate;
 
 /// Checks the directory entry itself, including dangling links. Other lookup errors propagate.
@@ -201,6 +203,7 @@ fn make_directories_writable_on_device(path: &Path, root_dev: u64) {
 pub struct CopyOptions {
     chunk_bytes: u64,
     sync: bool,
+    keep_holes: bool,
 }
 
 impl Default for CopyOptions {
@@ -208,6 +211,7 @@ impl Default for CopyOptions {
         Self {
             chunk_bytes: 8 * 1024 * 1024,
             sync: false,
+            keep_holes: true,
         }
     }
 }
@@ -227,6 +231,15 @@ impl CopyOptions {
         Self {
             chunk_bytes: 1024 * 1024,
             sync: true,
+            ..self
+        }
+    }
+
+    /// Write every byte in order, for destinations that may not support anything else.
+    pub fn sequential(self) -> Self {
+        Self {
+            keep_holes: false,
+            ..self
         }
     }
 }
@@ -281,14 +294,7 @@ pub fn copy(
             .write(true)
             .mode(0o600)
             .open(destination)?;
-        loop {
-            let copied = io::copy(&mut (&mut input).take(options.chunk_bytes), &mut output)?;
-            checkpoint(copied)?;
-
-            if copied == 0 {
-                break;
-            }
-        }
+        copy_contents(&mut input, &mut output, options, checkpoint)?;
 
         (input, output)
     } else {
