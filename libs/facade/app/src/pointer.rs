@@ -42,7 +42,7 @@ impl Motion {
     pub fn new() -> Self {
         Self {
             clock: FrameClock::new(),
-            enabled: crate::animations::enabled(),
+            enabled: crate::motion::MotionPreference::session().enabled(),
             pending: false,
         }
     }

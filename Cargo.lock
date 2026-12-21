@@ -605,6 +605,7 @@ dependencies = [
  "stilra-pulse",
  "stilra-sys",
  "stilra-sys-profiling",
+ "stilra-test",
  "stilra-time",
  "stilra-trace",
  "stilra-ui",

@@ -13,7 +13,7 @@ impl Motion {
     pub fn new(height: i32) -> Self {
         let preference = MotionPreference::session();
         Self {
-            animate_scroll: preference.duration_ns(1000) != 0,
+            animate_scroll: preference.enabled(),
             preference,
             selection_at: None,
             results_at: None,

@@ -110,7 +110,7 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         seat,
         cursor_shapes: globals.try_bind(&queue, 1),
         pointer_feedback: Default::default(),
-        animate_pointer: stilra_app::animations::enabled(),
+        animate_pointer: stilra_app::motion::MotionPreference::session().enabled(),
         queue: queue.clone(),
         text_clipboard,
         text,
