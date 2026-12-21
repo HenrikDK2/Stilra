@@ -8,13 +8,13 @@ workspace = true
 
 [features]
 # Generated bindings for the connecting side (wm-portal, test stand-ins).
-client = ["dep:wayland-client", "stilra-protocols/client"]
+client = ["dep:wayland-client", "dep:stilra-protocols", "stilra-protocols/client"]
 # Generated bindings for the compositor side.
-server = ["stilra-protocols/server"]
+server = ["dep:stilra-protocols", "stilra-protocols/server"]
 thumbnails = []
 thumbnail-client = ["client", "thumbnails", "dep:stilra-sys"]
 
 [dependencies]
 stilra-sys = { workspace = true, optional = true }
 wayland-client = { version = "0.31", optional = true }
-stilra-protocols.workspace = true
+stilra-protocols = { workspace = true, optional = true }
