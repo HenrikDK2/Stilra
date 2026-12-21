@@ -258,7 +258,7 @@ fn a_binary_replaced_during_the_copy_is_copied() {
         executable(&ready, "new");
         fs::rename(ready, late).expect("publish binary");
     });
-    copy_executables(&from, &to).expect("copy during a replacement");
+    copy_executables(&from, &to, super::REPLACED).expect("copy during a replacement");
     linker.join().expect("linker thread");
     let copied: Vec<_> = snapshot(&to).into_values().collect();
     assert_eq!(copied, [b"new".to_vec(), b"steady".to_vec()]);
@@ -272,6 +272,7 @@ fn a_binary_that_stays_missing_is_named() {
     let from = repo.0.join("from");
     fs::create_dir(&from).expect("create source");
     std::os::unix::fs::symlink("/nonexistent", from.join("lost")).expect("link");
-    let error = copy_executables(&from, &repo.0.join("to")).expect_err("a lost binary");
+    let error = copy_executables(&from, &repo.0.join("to"), Duration::from_millis(50))
+        .expect_err("a lost binary");
     assert!(error.to_string().contains("from/lost: "), "{error}");
 }
