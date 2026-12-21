@@ -6,7 +6,7 @@ Session cost of a tool is cold compile × P(built) + calls × latency ([iteratio
 
 `tools/scripts/dev/lib/tool-run` serves `stilra-dev`:
 
-1. A built binary runs at once. When a source is newer, one background job refreshes it (download first, then launcher build); the call never waits.
+1. A built binary runs at once. When a source is newer, one background job refreshes it (download first, then launcher build); the call never waits. A lock keeps it to one job and ends with it; `stilra-dev.refreshed` records its start.
 2. No binary: `lib/tool-fetch` fetches the build for the current source key from Cachix.
 3. No download: the launcher builds it, blocking.
 
