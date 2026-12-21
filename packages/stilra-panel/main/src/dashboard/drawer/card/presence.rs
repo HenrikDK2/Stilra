@@ -14,7 +14,7 @@ const STAGGER_MS: u64 = 35;
 const STAGGER_CAP: u64 = 8;
 
 fn nanos(millis: u64) -> u64 {
-    millis * 1_000_000 / u64::from(stilra_os::time::scale())
+    crate::drawer::motion_time(millis).as_nanos() as u64
 }
 
 struct Span {
