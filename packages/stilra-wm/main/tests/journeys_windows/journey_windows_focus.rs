@@ -2,6 +2,7 @@
 //! draw, raises the window it lands on, and close acts on the focused window only. With
 //! `focus-indicator = always`, only the focused tile wears the active outline.
 
+use std::time::Duration;
 use stilra_journey::{Control, Journey, Meta, Options, Pixels, frame};
 
 const WINDOWS_FOCUS_PIXELS: Meta = Meta {
@@ -88,6 +89,10 @@ fn check(
     assert_eq!(seen, colors, "{step}: pixels at {points:?}");
 }
 
+/// How long the pointer rests in a window before hover focuses it
+/// (docs/usage/desktop.md#focus-indicator).
+const DWELL: Duration = Duration::from_millis(28);
+
 /// The active outline colour, used by nothing else on screen.
 const MARK: u32 = 0xfd13b7;
 
@@ -166,6 +171,7 @@ fn windows_focus_pixels() {
         );
 
         journey.pointer_to(red_side.0, red_side.1);
+        journey.advance(DWELL);
         check(
             journey,
             "hovering red's side",
@@ -174,6 +180,7 @@ fn windows_focus_pixels() {
             &[red, red, blue],
         );
         journey.pointer_to(blue_side.0, blue_side.1);
+        journey.advance(DWELL);
         check(
             journey,
             "hovering blue's side",
