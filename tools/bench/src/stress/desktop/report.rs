@@ -164,8 +164,7 @@ mod tests {
                 name => name,
             };
             assert!(
-                recipe.split_whitespace().any(|token| {
-                    let token = token.trim_end_matches(')');
+                recipe.split([' ', '\n', '(', ')']).any(|token| {
                     token == package || token.strip_prefix("stilra-") == Some(package)
                 }),
                 "missing stress build for {package}"
