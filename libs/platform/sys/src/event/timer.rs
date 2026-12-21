@@ -187,6 +187,26 @@ impl Timer {
         self.consume_shared()
     }
 
+    /// Drain the expiration a poll reported. `false` when there is none any more: serving
+    /// one event of a batch can re-arm or stop a timer whose own event still waits in it.
+    ///
+    /// ```no_run
+    /// # use stilra_sys::event::Timer;
+    /// # fn serve(timer: &Timer) -> std::io::Result<()> {
+    /// if !timer.expired()? {
+    ///     return Ok(());
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn expired(&self) -> io::Result<bool> {
+        match self.consume_shared() {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Drain an expiration when the timer is shared with a reset handle.
     pub fn consume_shared(&self) -> io::Result<()> {
         match (&self.0).read_exact(&mut [0; EXPIRATION_COUNT_SIZE]) {

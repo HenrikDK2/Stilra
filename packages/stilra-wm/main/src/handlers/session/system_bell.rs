@@ -94,8 +94,10 @@ impl State {
             return self.expire_notice();
         }
 
-        if let Some(timer) = &mut self.bell_flash.timer {
-            timer.consume()?;
+        if let Some(timer) = &self.bell_flash.timer
+            && !timer.expired()?
+        {
+            return Ok(());
         }
 
         self.clear_bell_flash();
