@@ -38,6 +38,7 @@ import {
 } from "./router.ts"
 import { checkInspection, wrappedCargo } from "./shell-guard.ts"
 import { Archive, callID, captureKind } from "./receipts.ts"
+import { editedFiles, newErrors, snapshot, type Before } from "./syntax.ts"
 
 const safeId = (id: string): string => id.replace(/[^a-zA-Z0-9._-]/g, "_")
 type ReadEvidence = {id:string; hash:string; visible:boolean; pathHash?:string; cover?:string}
@@ -230,6 +231,10 @@ export default Plugin.define({
     }
 
     const pending = new Set<string>()
+    // Sessions whose summary hook ran without a started event yet, and each
+    // session's newest step since its last compaction.
+    const unexplained = new Set<string>()
+    const newestStep = new Map<string,string>()
     const handledSteps = new Map<string,string>()
     // Storm tracking is for logs and files only. It must never reach a prompt.
     const run = randomBytes(4).toString("hex")
@@ -399,13 +404,13 @@ export default Plugin.define({
         setBounded(summarizing,event.sessionID,noticeHash(event.messages[0]))
         event.messages = placeNotices(event.messages,await notices.load(event.sessionID))
       }
-      // The host can enter auto-compaction before the step event reaches us.
-      pending.add(event.sessionID)
-      recentReads.delete(event.sessionID)
-      history.delete(event.sessionID)
+      // The host also calls this to prepare a summary early, and says nothing about
+      // which it is. Only a started event means history is being replaced.
+      unexplained.add(event.sessionID)
     })
     const archive = new Archive()
     // 0. Token-aware shell guard + Band 1/2/3 subagent routing before tool execution.
+    const edits = new Map<string,Before>()
     await ctx.tool.hook("execute.before", (event: any) => {
       const sessionID = String(event.sessionID ?? "unknown")
       const tool = String(event.tool ?? "")
@@ -419,6 +424,9 @@ export default Plugin.define({
       if (event.model !== undefined) {
         maybeBindDetectedProfile(sessionID, event.model, "execute.before")
       }
+      const editing = editedFiles(tool,input)
+      const editID = editing.length ? callID(event) : undefined
+      if (editID) return snapshot(root,editing).then(before=>setBounded(edits,editID,before))
 
       const discovery = typeof input?.command === "string" && tool==="shell"
         ? /^bin\/agent tools (search|load|regex) ([\w.^$-]+)$/.exec(input.command) : null
@@ -525,6 +533,16 @@ export default Plugin.define({
       list.push({ tool, argsKey, failed })
       if (list.length > 12) list.shift()
       setBounded(history, sessionID, list, MAX_SESSION_ENTRIES)
+
+      const editID = callID(event)
+      const before = editID ? edits.get(editID) : undefined
+      if (editID && before) {
+        edits.delete(editID)
+        const text = event.status === "completed" && !failed ? await newErrors(root,before) : ""
+        const result = event.result as {content?: unknown} | undefined
+        if (text && result && Array.isArray(result.content))
+          event.result = {...result,content:[...result.content,{type:"text",text}]} as typeof event.result
+      }
 
       try {
         const id = callID(event)
@@ -689,92 +707,117 @@ export default Plugin.define({
     // 3. Log per-step telemetry, enforce model-aware compaction ceilings (90k Haiku / 200k default),
     //    and failover on session quota/spend-limit errors.
     const controller = new AbortController()
+    // Update compaction state as events arrive; the slower file writes queue behind it.
+    const track = (event: any) => {
+      const id = String(event.data?.sessionID ?? "unknown")
+      if (event.type === "session.step.ended") {
+        if (typeof event.data?.assistantMessageID === "string") setBounded(newestStep,id,event.data.assistantMessageID)
+      } else if (event.type.startsWith("session.compaction.")) {
+        unexplained.delete(id)
+        newestStep.delete(id)
+        if (event.type === "session.compaction.started") {
+          pending.add(id)
+          recentReads.delete(id)
+          history.delete(id)
+        } else pending.delete(id)
+      }
+    }
+    const handle = async (event: any) => {
+      try {
+        const data = event.data ?? {}
+        const sessionID = String(data.sessionID ?? "unknown")
+
+        if (legacyFailure(event.type)) {
+          const errMsg = extractToolOutput({ status: "error", error: data.error ?? data.message ?? data })
+          if (isQuotaOrRateLimitError(errMsg)) {
+            const sessionRouter = routers.forSession(sessionID)
+            const failedProvider = inferProviderFromError(errMsg, sessionRouter.activeProfile, data.model ?? null)
+            const nextProfile = markDegraded(sessionRouter, failedProvider)
+            console.warn(
+              `[agent-compact] session=${sessionID} ${event.type} quota/spend-limit for ${failedProvider}; active profile -> ${nextProfile ?? "none"}`,
+            )
+          }
+          return
+        }
+
+        if (event.type.startsWith("session.compaction.")) {
+          if (event.type === "session.compaction.started") pending.add(sessionID)
+          else pending.delete(sessionID)
+          if (event.type === "session.compaction.ended") compactedSessions.add(sessionID)
+          await appendJsonl(path.join(metricsDir,"compactions.jsonl"),{
+            ts:new Date().toISOString(), sessionID, event:event.type, reason:data.reason,
+          })
+          return
+        }
+        if (event.type !== "session.step.ended" || !data.tokens) return
+        if (typeof data.assistantMessageID === "string") {
+          if (handledSteps.get(sessionID) === data.assistantMessageID) return
+          setBounded(handledSteps,sessionID,data.assistantMessageID)
+        }
+        if (data.model !== undefined) {
+          maybeBindDetectedProfile(sessionID, data.model, "session.step.ended")
+        }
+        const modelName = extractModelName(data.model) ?? modelNames.get(sessionID) ?? null
+        const compactLimit = thresholdForModel(modelName)
+        const compactNow = shouldCompact(data.tokens, pending, sessionID, compactLimit)
+        const metric = buildStepMetric(
+          sessionID,
+          data.tokens,
+          lastSavedChars.get(sessionID) ?? 0,
+          compactNow,
+          lastStuck.get(sessionID) ?? false,
+          undefined,
+          { model: modelName, branch: currentBranch, afterCompaction: compactedSessions.delete(sessionID), run },
+        )
+        lastSavedChars.delete(sessionID)
+        try {
+          await appendJsonl(metricsFile, {...metric, worktree:root, surface:surfaces.get(sessionID),
+            compactLimit, compactPending:pending.has(sessionID)})
+        } catch (error) {
+          console.error(`[agent-compact] metric write failed for ${sessionID}`, error)
+        }
+        const storm = trackStorm(stormStates.get(sessionID) ?? {streak:0,tokens:0},metric)
+        setBounded(stormStates,sessionID,storm.state)
+        if (storm.alert) {
+          console.warn(`[agent-compact] session=${sessionID} write storm: ${storm.state.streak} warm steps in a row resent ` +
+            `${storm.state.tokens} tokens (${modelName ?? "unknown model"}); see bin/branch metrics --sessions`)
+          await appendJsonl(path.join(metricsDir,"alerts.jsonl"),{
+            ts:metric.ts, sessionID, event:"write_storm", steps:storm.state.streak, since:storm.state.since,
+            tokens:storm.state.tokens, model:modelName, branch:currentBranch, run,
+          }).catch(error=>console.error("[agent-compact] alert write failed",error))
+        }
+        // A summary hook with no started event is either early preparation, which must
+        // not stop us, or the host compacting now, whose event is about to arrive.
+        if (compactNow && unexplained.has(sessionID)) await new Promise(done=>setTimeout(done,50))
+        if (!compactNow || pending.has(sessionID)) return
+        // Already compacted, or a newer step will decide.
+        if (typeof data.assistantMessageID === "string" && newestStep.get(sessionID) !== data.assistantMessageID) return
+        pending.add(sessionID)
+        void appendJsonl(path.join(metricsDir,"compactions.jsonl"),{
+          ts:new Date().toISOString(),sessionID,event:"request",reason:"threshold",compactLimit,
+        }).catch(error=>console.error("[agent-compact] compaction metric failed",error))
+        console.log(
+          `[agent-compact] ${sessionID} context ${contextOf(data.tokens)} >= ${compactLimit} (${modelName ?? "default"}), compacting`,
+        )
+        try {
+          await ctx.session.compact({ sessionID })
+        } catch (error) {
+          pending.delete(sessionID)
+          console.error(`[agent-compact] compact failed for ${sessionID}`, error)
+        }
+      } catch (error) {
+        console.error("[agent-compact] event handler error", error)
+      }
+    }
     void (async () => {
+      let queue = Promise.resolve()
       for await (const event of ctx.event.subscribe({
         types: ["session.step.ended", "session.compaction.started", "session.compaction.ended",
           "session.compaction.failed", "session.error", "session.retry"] as any,
         signal: controller.signal,
       })) {
-        try {
-          const data = (event as any).data ?? {}
-          const sessionID = String(data.sessionID ?? "unknown")
-
-          if (legacyFailure(event.type)) {
-            const errMsg = extractToolOutput({ status: "error", error: data.error ?? data.message ?? data })
-            if (isQuotaOrRateLimitError(errMsg)) {
-              const sessionRouter = routers.forSession(sessionID)
-              const failedProvider = inferProviderFromError(errMsg, sessionRouter.activeProfile, data.model ?? null)
-              const nextProfile = markDegraded(sessionRouter, failedProvider)
-              console.warn(
-                `[agent-compact] session=${sessionID} ${event.type} quota/spend-limit for ${failedProvider}; active profile -> ${nextProfile ?? "none"}`,
-              )
-            }
-            continue
-          }
-
-          if (event.type.startsWith("session.compaction.")) {
-            if (event.type === "session.compaction.started") pending.add(sessionID)
-            else pending.delete(sessionID)
-            if (event.type === "session.compaction.ended") compactedSessions.add(sessionID)
-            await appendJsonl(path.join(metricsDir,"compactions.jsonl"),{
-              ts:new Date().toISOString(), sessionID, event:event.type, reason:data.reason,
-            })
-            continue
-          }
-          if (event.type !== "session.step.ended" || !data.tokens) continue
-          if (typeof data.assistantMessageID === "string") {
-            if (handledSteps.get(sessionID) === data.assistantMessageID) continue
-            setBounded(handledSteps,sessionID,data.assistantMessageID)
-          }
-          if (data.model !== undefined) {
-            maybeBindDetectedProfile(sessionID, data.model, "session.step.ended")
-          }
-          const modelName = extractModelName(data.model) ?? modelNames.get(sessionID) ?? null
-          const compactLimit = thresholdForModel(modelName)
-          const compactNow = shouldCompact(data.tokens, pending, sessionID, compactLimit)
-          const metric = buildStepMetric(
-            sessionID,
-            data.tokens,
-            lastSavedChars.get(sessionID) ?? 0,
-            compactNow,
-            lastStuck.get(sessionID) ?? false,
-            undefined,
-            { model: modelName, branch: currentBranch, afterCompaction: compactedSessions.delete(sessionID), run },
-          )
-          lastSavedChars.delete(sessionID)
-          try {
-            await appendJsonl(metricsFile, {...metric, worktree:root, surface:surfaces.get(sessionID),
-              compactLimit, compactPending:pending.has(sessionID)})
-          } catch (error) {
-            console.error(`[agent-compact] metric write failed for ${sessionID}`, error)
-          }
-          const storm = trackStorm(stormStates.get(sessionID) ?? {streak:0,tokens:0},metric)
-          setBounded(stormStates,sessionID,storm.state)
-          if (storm.alert) {
-            console.warn(`[agent-compact] session=${sessionID} write storm: ${storm.state.streak} warm steps in a row resent ` +
-              `${storm.state.tokens} tokens (${modelName ?? "unknown model"}); see bin/branch metrics --sessions`)
-            await appendJsonl(path.join(metricsDir,"alerts.jsonl"),{
-              ts:metric.ts, sessionID, event:"write_storm", steps:storm.state.streak, since:storm.state.since,
-              tokens:storm.state.tokens, model:modelName, branch:currentBranch, run,
-            }).catch(error=>console.error("[agent-compact] alert write failed",error))
-          }
-          if (!compactNow || pending.has(sessionID)) continue
-          pending.add(sessionID)
-          void appendJsonl(path.join(metricsDir,"compactions.jsonl"),{
-            ts:new Date().toISOString(),sessionID,event:"request",reason:"threshold",compactLimit,
-          }).catch(error=>console.error("[agent-compact] compaction metric failed",error))
-          console.log(
-            `[agent-compact] ${sessionID} context ${contextOf(data.tokens)} >= ${compactLimit} (${modelName ?? "default"}), compacting`,
-          )
-          try {
-            await ctx.session.compact({ sessionID })
-          } catch (error) {
-            pending.delete(sessionID)
-            console.error(`[agent-compact] compact failed for ${sessionID}`, error)
-          }
-        } catch (error) {
-          console.error("[agent-compact] event handler error", error)
-        }
+        track(event)
+        queue = queue.then(()=>handle(event))
       }
     })()
 
