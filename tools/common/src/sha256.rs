@@ -48,13 +48,16 @@ impl Sha256 {
                 return;
             }
 
-            compress(&mut self.state, &[self.buffer]);
+            compress(&mut self.state, &self.buffer);
             self.buffered = 0;
         }
 
         let (blocks, remainder) = data.as_chunks::<64>();
 
-        compress(&mut self.state, blocks);
+        for block in blocks {
+            compress(&mut self.state, block);
+        }
+
         self.buffer[..remainder.len()].copy_from_slice(remainder);
         self.buffered = remainder.len();
     }
@@ -64,12 +67,12 @@ impl Sha256 {
         self.buffer[self.buffered + 1..].fill(0);
 
         if self.buffered >= 56 {
-            compress(&mut self.state, &[self.buffer]);
+            compress(&mut self.state, &self.buffer);
             self.buffer.fill(0);
         }
 
         self.buffer[56..].copy_from_slice(&(self.length * 8).to_be_bytes());
-        compress(&mut self.state, &[self.buffer]);
+        compress(&mut self.state, &self.buffer);
         let mut out = [0; 32];
 
         for (chunk, word) in out.chunks_mut(4).zip(self.state) {
@@ -99,82 +102,8 @@ pub fn sha256(data: &[u8]) -> String {
     digest.hex()
 }
 
-/// Compress whole blocks with the CPU's SHA instructions where it has them.
 #[inline]
-fn compress(state: &mut [u32; 8], blocks: &[[u8; 64]]) {
-    #[cfg(target_arch = "x86_64")]
-    if is_x86_feature_detected!("sha")
-        && is_x86_feature_detected!("ssse3")
-        && is_x86_feature_detected!("sse4.1")
-    {
-        #[expect(unsafe_code, reason = "the caller proves the CPU features")]
-        // SAFETY: the CPU has every feature `accelerated` is compiled for.
-        unsafe {
-            accelerated(state, blocks);
-        }
-        return;
-    }
-
-    for block in blocks {
-        portable(state, block);
-    }
-}
-
-/// SHA-NI keeps the working variables as (a, b, e, f) and (c, d, g, h) and does two rounds at once.
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "sha,ssse3,sse4.1")]
-fn accelerated(state: &mut [u32; 8], blocks: &[[u8; 64]]) {
-    use std::arch::x86_64::{
-        __m128i, _mm_add_epi32, _mm_alignr_epi8, _mm_extract_epi32, _mm_set_epi32,
-        _mm_sha256msg1_epu32, _mm_sha256msg2_epu32, _mm_sha256rnds2_epu32, _mm_shuffle_epi32,
-    };
-
-    let from = state.map(u32::cast_signed);
-    let mut abef = _mm_set_epi32(from[0], from[1], from[4], from[5]);
-    let mut cdgh = _mm_set_epi32(from[2], from[3], from[6], from[7]);
-
-    for block in blocks {
-        let before = (abef, cdgh);
-        let (words, _) = block.as_chunks::<4>();
-        let four = |at: usize| -> __m128i {
-            let [w0, w1, w2, w3] = [0, 1, 2, 3].map(|n| i32::from_be_bytes(words[at + n]));
-            _mm_set_epi32(w3, w2, w1, w0)
-        };
-        let mut w = [four(0), four(4), four(8), four(12)];
-
-        for (round, k) in K.as_chunks::<4>().0.iter().enumerate() {
-            if round >= 4 {
-                let sum = _mm_add_epi32(
-                    _mm_sha256msg1_epu32(w[0], w[1]),
-                    _mm_alignr_epi8::<4>(w[3], w[2]),
-                );
-                w = [w[1], w[2], w[3], _mm_sha256msg2_epu32(sum, w[3])];
-            }
-
-            let [k0, k1, k2, k3] = k.map(u32::cast_signed);
-            let input = _mm_add_epi32(w[round.min(3)], _mm_set_epi32(k3, k2, k1, k0));
-            cdgh = _mm_sha256rnds2_epu32(cdgh, abef, input);
-            abef = _mm_sha256rnds2_epu32(abef, cdgh, _mm_shuffle_epi32::<0x0e>(input));
-        }
-
-        abef = _mm_add_epi32(abef, before.0);
-        cdgh = _mm_add_epi32(cdgh, before.1);
-    }
-
-    *state = [
-        _mm_extract_epi32::<3>(abef),
-        _mm_extract_epi32::<2>(abef),
-        _mm_extract_epi32::<3>(cdgh),
-        _mm_extract_epi32::<2>(cdgh),
-        _mm_extract_epi32::<1>(abef),
-        _mm_extract_epi32::<0>(abef),
-        _mm_extract_epi32::<1>(cdgh),
-        _mm_extract_epi32::<0>(cdgh),
-    ]
-    .map(i32::cast_unsigned);
-}
-
-fn portable(state: &mut [u32; 8], block: &[u8; 64]) {
+fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = [0u32; 64];
 
     for (index, chunk) in block.chunks(4).enumerate() {
@@ -218,27 +147,5 @@ fn portable(state: &mut [u32; 8], block: &[u8; 64]) {
 
     for (slot, value) in state.iter_mut().zip(v) {
         *slot = slot.wrapping_add(value);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn whole_runs_of_blocks_match_the_portable_rounds() {
-        let data: Vec<u8> = (0..64 * 9u32)
-            .map(|n| (n.wrapping_mul(2_654_435_761) >> 24) as u8)
-            .collect();
-        let (blocks, _) = data.as_chunks::<64>();
-        let mut state = Sha256::default().state;
-
-        for count in 0..=blocks.len() {
-            let (mut all, mut each) = (state, state);
-            compress(&mut all, &blocks[..count]);
-            blocks[..count].iter().for_each(|b| portable(&mut each, b));
-            assert_eq!(all, each, "{count} blocks");
-            state = all;
-        }
     }
 }
