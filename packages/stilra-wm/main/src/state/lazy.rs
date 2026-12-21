@@ -352,7 +352,7 @@ impl State {
     }
 
     /// The renderer lost its textures. A lazy surface reads its image again from the
-    /// client buffer of its last commit when that still exists (`shm_restore`). Otherwise
+    /// client buffer of its last commit, kept for this (`shm_restore`). Otherwise
     /// the compositor has no copy: the client is sent its current configure again (same
     /// size, new serial); the Stilra clients repaint on any configure, other clients only
     /// if their toolkit does, else when they next commit.
