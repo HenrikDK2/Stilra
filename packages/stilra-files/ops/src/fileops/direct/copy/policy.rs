@@ -31,6 +31,11 @@ impl Policy {
         self.options.chunk_bytes()
     }
 
+    #[cfg(test)]
+    pub fn syncs(&self) -> bool {
+        self.options.sync()
+    }
+
     pub fn finish(
         &self,
         input: &File,
