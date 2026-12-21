@@ -2,6 +2,8 @@
 
 mod config;
 
+pub use config::Configured;
+
 use std::{borrow::Cow, path::Path};
 
 use stilra_image::{Image, Mode, PackedPixels, published, render};
