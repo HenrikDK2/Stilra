@@ -1,3 +1,4 @@
+mod input;
 mod plain;
 mod view;
 
@@ -6,7 +7,7 @@ use plain::{Action, EmptyPolicy};
 use std::{cell::RefCell, io, ops::ControlFlow, os::fd::AsFd};
 use stilra_app::{
     overlay::{ActiveField, Input, Overlay},
-    text_field::{self, Credential},
+    text_field::Credential,
 };
 
 use stilra_network::secret_agent::{Prompt, SecretAgent};
@@ -146,82 +147,6 @@ impl Dialog {
 
     fn cancel_index(&self) -> usize {
         self.edit_count() + usize::from(self.remember.is_some())
-    }
-
-    fn activate(&mut self, enter: bool) {
-        let cancel = self.cancel_index();
-
-        if self.focus == cancel {
-            self.action = Action::Cancel;
-            return;
-        }
-
-        if self.busy {
-            return;
-        }
-
-        if self.focus == self.edit_count()
-            && let Some(remember) = &mut self.remember
-        {
-            *remember = !*remember;
-            self.dirty = true;
-        } else if (enter || self.focus > cancel) && self.complete() {
-            self.action = Action::Submit;
-        }
-    }
-
-    fn input(&mut self, input: Input) {
-        if self.action != Action::Edit {
-            return;
-        }
-
-        match input {
-            Input::Key(key) => match key.key {
-                1 => self.action = Action::Cancel,
-                15 => {
-                    let count = self.cancel_index() + 2;
-                    self.set_focus(
-                        (self.focus + if key.mods.shift() { count - 1 } else { 1 }) % count,
-                    );
-                }
-                28 | 96 if !key.repeated => self.activate(true),
-                57 if self.remember.is_some()
-                    && self.focus == self.edit_count()
-                    && !key.repeated =>
-                {
-                    self.activate(false);
-                }
-
-                _ if !self.busy && self.focus < self.edit_count() => self.edit(key),
-                _ => {}
-            },
-            Input::Pointer(PointerEvent::Button {
-                button: BUTTON_LEFT,
-                pressed: true,
-                x,
-                y,
-            }) => {
-                let hit = self
-                    .controls
-                    .borrow()
-                    .iter()
-                    .position(|rect| rect.contains(x as i32, y as i32));
-
-                if let Some(index) = hit {
-                    self.set_focus(index);
-                    self.activate(false);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn edit(&mut self, key: stilra_wlclient::KeyEvent) {
-        if let Some((edit, _)) = self.focused_edit()
-            && text_field::key(edit, key)
-        {
-            self.dirty = true;
-        }
     }
 }
 

@@ -3,8 +3,8 @@ use crate::details::{CardFocus, Prompt};
 use crate::drawer::SliderKey;
 use stilra_app::text_field::ClipboardCommand;
 use stilra_input::keys::{
-    KEY_COMPOSE, KEY_DOWN, KEY_END, KEY_ENTER, KEY_ESC, KEY_F10, KEY_HOME, KEY_LEFT, KEY_MENU,
-    KEY_PAGE_DOWN, KEY_PAGE_UP, KEY_RIGHT, KEY_SPACE, KEY_T, KEY_TAB, KEY_UP,
+    KEY_COMPOSE, KEY_DOWN, KEY_END, KEY_ENTER, KEY_ESC, KEY_F10, KEY_HOME, KEY_KEYPAD_ENTER,
+    KEY_LEFT, KEY_MENU, KEY_PAGE_DOWN, KEY_PAGE_UP, KEY_RIGHT, KEY_SPACE, KEY_T, KEY_TAB, KEY_UP,
 };
 use stilra_wlclient::KeyEvent;
 
@@ -88,7 +88,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
             KEY_DOWN | KEY_TAB => {
                 screen.options.selected = screen.options.step(screen.options.selected, true)
             }
-            KEY_ENTER | KEY_SPACE => {
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE => {
                 if screen.options.control == Some(crate::popup::Control::Ethernet)
                     && (screen.options.focus != CardFocus::Row || event.repeated)
                 {
@@ -124,7 +124,9 @@ fn switch_key(screen: &mut crate::Screen, event: KeyEvent) -> bool {
         .get(first)
         .is_some_and(crate::details::Row::selectable);
     match (event.key, options.focus == CardFocus::Switch) {
-        (KEY_ENTER | KEY_SPACE, true) => screen.click_card(crate::drawer::CardHit::Switch),
+        (KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE, true) => {
+            screen.click_card(crate::drawer::CardHit::Switch)
+        }
         (KEY_TAB, true) if has_rows => {
             options.focus = CardFocus::Row;
             options.selected = first;
@@ -159,7 +161,7 @@ fn calendar_key(screen: &mut crate::Screen, event: KeyEvent) {
         KEY_RIGHT | KEY_PAGE_DOWN => screen.calendar.month.step(1),
         KEY_HOME | KEY_T => screen.calendar.month.show_today(),
         KEY_TAB => screen.calendar.tab(event.mods.shift()),
-        KEY_ENTER | KEY_SPACE if screen.calendar.focus.is_some() => {
+        KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if screen.calendar.focus.is_some() => {
             screen.calendar.click(screen.calendar.focus);
         }
         _ => return,
@@ -217,7 +219,7 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
                 return;
             }
             KEY_DOWN | KEY_TAB => screen.drawer_focus.set(screen.drawer_step(current, true)),
-            28 | 57 => {
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE => {
                 screen.activate_control(index, None);
                 return;
             }
@@ -228,7 +230,7 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
         return;
     }
 
-    if matches!(key, 28 | 57) {
+    if matches!(key, KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE) {
         activate_rail(
             screen,
             screen.rail.as_ref().and_then(|rail| rail.focus.current()),
@@ -275,9 +277,9 @@ impl crate::Screen {
         let key = event.key;
 
         if matches!(self.options.reply, Some((Prompt::Bluetooth(..), _)))
-            && matches!(key, KEY_ESC | KEY_ENTER)
+            && matches!(key, KEY_ESC | KEY_ENTER | KEY_KEYPAD_ENTER)
         {
-            self.answer_pairing(key == KEY_ENTER);
+            self.answer_pairing(key != KEY_ESC);
             return;
         }
 
@@ -286,7 +288,9 @@ impl crate::Screen {
         };
 
         match key {
-            KEY_ESC | KEY_ENTER => return self.answer_reply(key == KEY_ENTER),
+            KEY_ESC | KEY_ENTER | KEY_KEYPAD_ENTER => {
+                return self.answer_reply(key != KEY_ESC);
+            }
             _ if stilra_app::text_field::key(entry, event) => {}
             _ => return,
         }

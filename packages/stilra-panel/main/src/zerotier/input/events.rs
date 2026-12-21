@@ -1,6 +1,9 @@
 use super::{Command, Effect, Field, Hit, Page, Snapshot, View, monotonic_ns};
 use panel_system::zerotier::valid_id;
 use stilra_app::text_field::ClipboardCommand;
+use stilra_input::keys::{
+    KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_SPACE, KEY_TAB, KEY_UP,
+};
 use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, KeyEvent, PointerEvent};
 
 impl View {
@@ -101,13 +104,13 @@ impl View {
         }
         let editing = self.focus == Some(Hit::Field);
         match event.key {
-            1 if !event.repeated => return self.activate(Hit::Back, data),
-            15 | 103 | 108 => self.step(
-                event.key == 103 || event.key == 15 && event.mods.shift(),
+            KEY_ESC if !event.repeated => return self.activate(Hit::Back, data),
+            KEY_TAB | KEY_UP | KEY_DOWN => self.step(
+                event.key == KEY_UP || event.key == KEY_TAB && event.mods.shift(),
                 data,
             ),
-            28 | 96 if editing && !event.repeated => return self.submit(),
-            28 | 96 | 57 if !editing && !event.repeated => {
+            KEY_ENTER | KEY_KEYPAD_ENTER if editing && !event.repeated => return self.submit(),
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if !editing && !event.repeated => {
                 if let Some(hit) = self.focus.clone() {
                     return self.activate(hit, data);
                 }
@@ -123,9 +126,9 @@ impl View {
 
     fn rename_key(&mut self, event: KeyEvent) -> Option<Effect> {
         match event.key {
-            1 if !event.repeated => self.leave_field(false),
-            15 | 28 | 96 if !event.repeated => self.leave_field(true),
-            15 | 28 | 96 | 103 | 108 => None,
+            KEY_ESC if !event.repeated => self.leave_field(false),
+            KEY_TAB | KEY_ENTER | KEY_KEYPAD_ENTER if !event.repeated => self.leave_field(true),
+            KEY_TAB | KEY_ENTER | KEY_KEYPAD_ENTER | KEY_UP | KEY_DOWN => None,
             _ => {
                 stilra_app::text_field::key(&mut self.field, event);
                 None

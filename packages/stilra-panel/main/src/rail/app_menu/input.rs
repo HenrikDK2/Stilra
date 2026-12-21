@@ -1,5 +1,6 @@
 use super::{Kind, MenuAction, MenuInput, RailAction, Screen};
 use crate::popup::Detail;
+use stilra_input::keys::{KEY_ESC, KEY_LEFT};
 use stilra_wlclient::monotonic_ns;
 
 impl Screen {
@@ -140,7 +141,7 @@ impl Screen {
 
         menu.stack.keyboard();
 
-        let back = menu.stack.parents() > 0 && matches!(key, 1 | 105);
+        let back = menu.stack.parents() > 0 && matches!(key, KEY_ESC | KEY_LEFT);
 
         if back {
             let Some((id, _)) = menu.tray else { return };

@@ -12,6 +12,7 @@ stilra-app = { workspace = true, features = ["ui", "lock-watch"] }
 stilra-lock-screen.workspace = true
 stilra-config = { workspace = true }
 stilra-image = { workspace = true, features = ["slideshow"] }
+stilra-input.workspace = true
 stilra-os = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-time = { workspace = true }

@@ -3,6 +3,9 @@ use crate::{
     destination::Intent,
     toolbar::{DELAYS, OptionsMenu, Stage},
 };
+use stilra_input::keys::{
+    KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP,
+};
 
 impl Editor {
     pub(super) fn handle_key(&mut self, id: u32, event: KeyEvent) {
@@ -18,7 +21,7 @@ impl Editor {
             return;
         }
 
-        if self.context.take().is_some() && event.key == 1 {
+        if self.context.take().is_some() && event.key == KEY_ESC {
             return;
         }
 
@@ -37,18 +40,18 @@ impl Editor {
 
         if self.controls.options == OptionsMenu::Delay {
             match event.key {
-                1 => {
+                KEY_ESC => {
                     self.controls.options = OptionsMenu::Settings;
                     self.focus = self
                         .toolbar(id)
                         .and_then(|toolbar| toolbar.index(Action::Delay));
                     return;
                 }
-                103 | 108 => {
-                    self.focus_delay(id, event.key == 108);
+                KEY_UP | KEY_DOWN => {
+                    self.focus_delay(id, event.key == KEY_DOWN);
                     return;
                 }
-                28 | 57 if self.focus.is_none() => {
+                KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if self.focus.is_none() => {
                     self.controls.options = OptionsMenu::Settings;
                     return;
                 }
@@ -57,28 +60,28 @@ impl Editor {
         }
 
         match event.key {
-            1 if self.controls.options == OptionsMenu::Settings => {
+            KEY_ESC if self.controls.options == OptionsMenu::Settings => {
                 self.controls.options = OptionsMenu::Closed;
                 self.focus = self
                     .toolbar(id)
                     .and_then(|toolbar| toolbar.index(Action::Options));
             }
-            1 if self.controls.style => self.controls.style = false,
-            1 => self.lifecycle.close(),
-            15 => self.tab(id, event.mods.shift()),
-            28 | 57 if self.focus.is_some() => {
+            KEY_ESC if self.controls.style => self.controls.style = false,
+            KEY_ESC => self.lifecycle.close(),
+            KEY_TAB => self.tab(id, event.mods.shift()),
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if self.focus.is_some() => {
                 if let Some(action) = self.focus.and_then(|index| self.toolbar(id)?.at(index))
                     && self.action_enabled(id, action)
                 {
                     self.action(action);
                 }
             }
-            28 if self.controls.editing() => self.action(Action::Save),
-            28 => self.start_capture(),
-            103 => self.nudge(0, -1, event.mods.shift()),
-            105 => self.nudge(-1, 0, event.mods.shift()),
-            106 => self.nudge(1, 0, event.mods.shift()),
-            108 => self.nudge(0, 1, event.mods.shift()),
+            KEY_ENTER | KEY_KEYPAD_ENTER if self.controls.editing() => self.action(Action::Save),
+            KEY_ENTER | KEY_KEYPAD_ENTER => self.start_capture(),
+            KEY_UP => self.nudge(0, -1, event.mods.shift()),
+            KEY_LEFT => self.nudge(-1, 0, event.mods.shift()),
+            KEY_RIGHT => self.nudge(1, 0, event.mods.shift()),
+            KEY_DOWN => self.nudge(0, 1, event.mods.shift()),
             _ => {}
         }
     }
@@ -271,11 +274,11 @@ impl Editor {
         };
 
         match key.key {
-            1 => {
+            KEY_ESC => {
                 selection.marks.cancel();
                 self.typing = None;
             }
-            28 => {
+            KEY_ENTER | KEY_KEYPAD_ENTER => {
                 selection.marks.finish(edit.value().to_owned());
                 self.typing = None;
             }

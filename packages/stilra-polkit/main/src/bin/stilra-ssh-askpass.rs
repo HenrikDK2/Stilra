@@ -5,6 +5,7 @@ use stilra_app::{
     text_field::{self, Credential},
 };
 
+use stilra_input::keys::{KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_TAB};
 use stilra_ui::{
     IconKind, Rect,
     interact::PointerHit,
@@ -81,7 +82,7 @@ impl Dialog {
 
         if self.mode == Mode::Notice {
             if let Input::Key(key) = event
-                && matches!(key.key, 1 | 28 | 96)
+                && matches!(key.key, KEY_ESC | KEY_ENTER | KEY_KEYPAD_ENTER)
                 && !key.repeated
             {
                 self.done = Some(true);
@@ -91,14 +92,14 @@ impl Dialog {
 
         match event {
             Input::Key(key) => match key.key {
-                1 => self.done = Some(false),
-                15 => {
+                KEY_ESC => self.done = Some(false),
+                KEY_TAB => {
                     let first = usize::from(self.mode == Mode::Confirm);
                     let count = 3 - first;
                     let step = if key.mods.shift() { count - 1 } else { 1 };
                     self.focus = first + (self.focus - first + step) % count;
                 }
-                28 | 96 if !key.repeated => self.done = Some(self.focus != 1),
+                KEY_ENTER | KEY_KEYPAD_ENTER if !key.repeated => self.done = Some(self.focus != 1),
                 _ if self.focus == 0 => {
                     text_field::key(&mut self.field, key);
                 }
