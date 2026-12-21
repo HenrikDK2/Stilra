@@ -23,7 +23,7 @@ mod sparse;
 #[cfg(test)]
 mod tests;
 pub use executable::{find_executable, is_executable};
-pub use flush::FilesystemFlush;
+pub use flush::{FilesystemFlush, await_writeback, start_writeback};
 pub use sparse::next_data;
 
 const O_NOFOLLOW: i32 = 0o400000;

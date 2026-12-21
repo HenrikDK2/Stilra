@@ -66,6 +66,16 @@ fn holes_stay_unwritten_and_still_count_as_progress() {
 }
 
 #[test]
+fn synchronized_copies_keep_every_byte() {
+    let content: Vec<u8> = (0..20 * MIB + 5).map(|at| (at % 251) as u8).collect();
+    let mut fixture = Fixture::new(0, &[(0, &content), (60 * MIB, b"end")]);
+
+    let (_, covered) = fixture.copy(&CopyOptions::default().removable());
+
+    assert_eq!(covered, 60 * MIB + 3);
+}
+
+#[test]
 fn a_file_that_is_one_hole_keeps_its_length() {
     let (output, covered) = Fixture::new(3 * MIB, &[]).copy(&CopyOptions::default());
 
