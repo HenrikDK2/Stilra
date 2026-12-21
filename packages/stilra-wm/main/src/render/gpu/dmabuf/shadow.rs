@@ -37,12 +37,21 @@ pub(super) fn places(mode: Sampling, image: &Image, placement: Placement) -> boo
 }
 
 /// Where the renderer draws the whole buffer it converts for `surface`, whose image is at
-/// `origin`; none for the image itself.
-pub(crate) fn converted_area(surface: &Surface, origin: (i32, i32)) -> Option<Rect> {
+/// `origin`, with `color` for the texels it takes there; none for the image itself.
+pub(crate) fn converted_area(
+    surface: &Surface,
+    origin: (i32, i32),
+    color: &mut shaders::Color,
+) -> Option<Rect> {
     let placement = surface.scaling.placement?;
     let image = surface.dma.current.as_ref()?.data::<Image>()?;
+    let rect = image.converted_area(placement, origin);
 
-    Some(image.converted_area(placement, origin))
+    if image.steps_texels(placement) {
+        *color = color.stepped(area(rect));
+    }
+
+    Some(rect)
 }
 
 /// The description `surface`'s buffer converts from, as `hdr_surface::import` reads it.
@@ -104,14 +113,10 @@ pub(super) fn draw(
         return Ok(());
     }
 
-    let color = transform(&drawn.source, drawn.alpha, drawn.clear);
+    let mut color = transform(&drawn.source, drawn.alpha, drawn.clear);
+    let target = converted_area(surface, (0, 0), &mut color).map(area);
     let native = super::super::hdr::native_texture(surface.id);
-    uploads.convert_in(
-        native,
-        surface.id,
-        converted_area(surface, (0, 0)).map(area),
-        &color,
-    )?;
+    uploads.convert_in(native, surface.id, target, &color)?;
     shadows.insert(surface.id, drawn);
 
     Ok(())

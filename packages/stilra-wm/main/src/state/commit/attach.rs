@@ -80,10 +80,13 @@ impl State {
     /// A buffer is now attached to a surface with a role: geometry, preferred size, first map.
     fn mapped_buffer(&mut self, index: usize, pass: &mut Pass, bounds: Rect) {
         let s = &mut self.surfaces[index];
-        // A resampled image is still buffer-sized here; the
-        // geometry is refreshed after the resample.
-        if !s.scaling.resample {
-            s.refresh_geometry();
+
+        // The window is placed from this geometry before a scaled image is resampled.
+        if s.refresh_geometry()
+            && s.scaling.resample
+            && let Some(rect) = s.rect
+        {
+            self.dirty.add(rect);
         }
 
         let (w, h) = (s.geometry_rect().w, s.geometry_rect().h);

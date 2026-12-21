@@ -11,11 +11,22 @@ impl Surface {
         self.buffer_rect_in(self.content())
     }
 
+    /// Size of the shown image. While a scaled buffer is being imported, `image_w` and
+    /// `image_h` still hold the buffer's own size.
+    pub(crate) fn physical_size(&self) -> (i32, i32) {
+        match self.scaling.placement.filter(|_| self.scaling.resample) {
+            Some(placement) => placement.physical,
+            None => (self.image_w, self.image_h),
+        }
+    }
+
     /// Window geometry inside the image: what layout, borders and focus
     /// treat as the window. CSD shadows lie outside it.
     pub fn geometry_rect(&self) -> Rect {
-        self.geometry
-            .unwrap_or_else(|| Rect::new(0, 0, self.image_w, self.image_h))
+        self.geometry.unwrap_or_else(|| {
+            let (width, height) = self.physical_size();
+            Rect::new(0, 0, width, height)
+        })
     }
 
     /// Buffer rectangle when the content area is `c`.
@@ -44,14 +55,17 @@ impl Surface {
             self.border && self.anchor_buffer.1,
         );
 
-        Rect::new(x, y, self.image_w, self.image_h)
+        let (width, height) = self.physical_size();
+
+        Rect::new(x, y, width, height)
     }
 
     /// Sets `geometry` from the committed logical window geometry at the
     /// surface scale, clamped to the image. Returns whether it changed.
     pub fn refresh_geometry(&mut self) -> bool {
         let scale = self.scale;
-        let image = Rect::new(0, 0, self.image_w, self.image_h);
+        let (width, height) = self.physical_size();
+        let image = Rect::new(0, 0, width, height);
 
         // X11 clients state their shadow as `_GTK_FRAME_EXTENTS`; the
         // window geometry is the image minus those margins.
@@ -62,8 +76,8 @@ impl Surface {
             (
                 left,
                 top,
-                self.image_w.saturating_sub(left).saturating_sub(right),
-                self.image_h.saturating_sub(top).saturating_sub(bottom),
+                width.saturating_sub(left).saturating_sub(right),
+                height.saturating_sub(top).saturating_sub(bottom),
             )
         });
 

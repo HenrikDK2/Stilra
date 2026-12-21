@@ -1,5 +1,6 @@
 //! Key routing after the source has committed local modifier state.
 use super::*;
+use wm_core::action::Action;
 
 pub(super) enum KeyDispatch {
     Other,
@@ -106,13 +107,18 @@ impl State {
         };
 
         // A shortcut inhibitor on the focused surface takes every key, global keys included,
-        // except the capture kill switches and the lock.
+        // except the capture kill switches and the lock. The lock screen takes all but the
+        // layout switch (`State::execute`).
         let shortcuts = !self.shortcuts_inhibited();
         let action = self
             .seat
             .keys
             .action(self.seat.binding(), combo)
-            .filter(|action| shortcuts || self.inhibitor_only() && action.survives_inhibitor());
+            .filter(|action| {
+                shortcuts
+                    || self.inhibitor_only() && action.survives_inhibitor()
+                    || self.session_lock.locked() && *action == Action::NextKeyboardLayout
+            });
         if self.seat.routes[i] == KeyRoute::Pass
             || (shortcuts
                 && !self.seat.keys.pass.is_empty()

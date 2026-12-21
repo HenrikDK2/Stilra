@@ -52,8 +52,8 @@ fn hidden_commit() {
                 journey.window("hidden").rect.is_none(),
                 "the window is hidden"
             );
-            // A hidden surface gets no frame callback: only the buffer release says the
-            // commit applied.
+            // A hidden surface waits up to a second for a frame callback: the buffer release
+            // says the commit applied.
             painter.paint(journey, 2);
             painter.until(journey, "the hidden commit to apply", |_, painter| {
                 painter.released() >= painter.commits() - 1

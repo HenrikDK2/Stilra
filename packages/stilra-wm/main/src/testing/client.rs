@@ -7,6 +7,8 @@
 #[cfg(feature = "unit-tests")]
 mod cleanup;
 #[cfg(feature = "unit-tests")]
+mod density;
+#[cfg(feature = "unit-tests")]
 mod icon;
 #[cfg(feature = "unit-tests")]
 mod panel;
@@ -71,7 +73,10 @@ pub struct Window {
     color: u32,
     /// Size from the latest toplevel configure; 0 leaves it to the client.
     pending: (i32, i32),
-    /// Size of the attached buffer; `None` until the first configure is answered.
+    /// Buffer pixels per logical pixel, as a client drawing for a high-density output.
+    #[cfg(feature = "unit-tests")]
+    buffer_scale: i32,
+    /// Logical size of the attached buffer; `None` until the first configure is answered.
     pub size: Option<(i32, i32)>,
     pub configures: u32,
     pub maximized: bool,
@@ -147,6 +152,8 @@ impl Client {
             toplevel,
             color: color | 0xff00_0000,
             pending: (0, 0),
+            #[cfg(feature = "unit-tests")]
+            buffer_scale: 1,
             size: None,
             configures: 0,
             maximized: false,
@@ -181,9 +188,15 @@ impl Handlers {
         };
 
         if window.size != Some((w, h)) {
-            let buffer = solid_buffer(shm, qh, (w, h), window.color)?;
+            #[cfg(feature = "unit-tests")]
+            let scale = window.buffer_scale;
+            #[cfg(not(feature = "unit-tests"))]
+            let scale = 1;
+            let (buffer_w, buffer_h) = (w * scale, h * scale);
+            let buffer = solid_buffer(shm, qh, (buffer_w, buffer_h), window.color)?;
+            window.surface.set_buffer_scale(scale);
             window.surface.attach(Some(&buffer), 0, 0);
-            window.surface.damage_buffer(0, 0, w, h);
+            window.surface.damage_buffer(0, 0, buffer_w, buffer_h);
             window.size = Some((w, h));
         }
 

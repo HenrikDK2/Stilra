@@ -30,10 +30,12 @@ fn call(notice: &Notice) -> Message {
             .filter(|c| !c.is_control())
             .take(256)
             .collect::<String>()
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
     };
+    // Only the body is markup; a title is shown as it is.
+    let body = clean(&notice.body)
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
     Message::call(
         NAME,
         PATH,
@@ -44,7 +46,7 @@ fn call(notice: &Notice) -> Message {
             Value::U32(0),
             Value::String("folder-remote".into()),
             Value::String(clean(&notice.title)),
-            Value::String(clean(&notice.body)),
+            Value::String(body),
             Value::Array(Type::Basic('s'), actions),
             Value::dict_sv([
                 ("desktop-entry".into(), Value::String("files".into())),

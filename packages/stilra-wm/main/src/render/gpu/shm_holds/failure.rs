@@ -1,4 +1,5 @@
 //! What a failed import of a client buffer leads to, and the report of it.
+use stilra_sys_dmabuf::shm_dmabuf::ineligible_step;
 use stilra_sys_dmabuf::shm_route::{Cause, Counters, Latches, Step, latch, transient};
 
 /// What one failed import does to its buffer.
@@ -78,12 +79,12 @@ impl Failures {
 }
 
 /// The cause of a failure of `wrap_image`: its tagged steps, else the udmabuf ioctl
-/// when it set an errno, else a pool the checks refused outright.
+/// when it set an errno, else the check that refused the pool outright.
 pub(super) fn wrap_cause(error: &std::io::Error) -> Cause {
     let step = if error.raw_os_error().is_some() {
         Step::UdmabufCreate
     } else {
-        Step::Populated
+        ineligible_step(error).unwrap_or(Step::Populated)
     };
 
     Cause::of(error, step)
@@ -92,6 +93,7 @@ pub(super) fn wrap_cause(error: &std::io::Error) -> Cause {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use std::os::fd::AsFd;
 
     fn cause(step: Step, errno: i32) -> Cause {
         Cause::new(step, errno)
@@ -202,10 +204,16 @@ mod tests {
     #[stilra_unit::test]
     fn wrap_errors_name_their_step() {
         let ioctl = std::io::Error::from_raw_os_error(22);
-        let refused =
-            std::io::Error::new(std::io::ErrorKind::InvalidInput, "pool is not a shmem file");
-
         assert_eq!(wrap_cause(&ioctl), cause(Step::UdmabufCreate, 22));
-        assert_eq!(wrap_cause(&refused), cause(Step::Populated, 0));
+
+        let unsealed = stilra_sys::memory::anonymous_file().unwrap();
+        let device = std::fs::File::open("/dev/null").unwrap();
+
+        for (pool, step) in [(&unsealed, Step::ShrinkSeal), (&device, Step::PoolKind)] {
+            let refused = stilra_sys_dmabuf::shm_dmabuf::check_pool(pool.as_fd()).unwrap_err();
+            assert_eq!(wrap_cause(&refused), cause(step, 0));
+            // A name of its own must not change what the failure leads to.
+            assert_eq!(judge(true, cause(step, 0), None, 0), Verdict::Refused);
+        }
     }
 }

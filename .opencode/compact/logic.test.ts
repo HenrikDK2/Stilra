@@ -19,6 +19,7 @@ import {
   shouldCompact,
   thresholdForModel,
   trackStorm,
+  ttlSeconds,
   type StepRow,
   type StormState,
 } from "./logic.ts"
@@ -76,6 +77,26 @@ test("only verified complete text is eligible on first delivery", async t => {
   assert.equal(await archive.append(file,{...row,failed:true}),undefined)
   assert.equal(await archive.append(file,{...row,callID:undefined}),undefined)
   await assert.rejects(archive.append(dir,row))
+})
+
+test("groups a file listing by folder without losing a name", () => {
+  const id = "a".repeat(32)
+  const send = (command: string, text: string, exit = 0) =>
+    firstDelivery("shell",command,{content:[{type:"text",text}],metadata:{exit,truncated:false}},text,id)
+  const files = ["README.md",...Array.from({length:30},(_,i)=>`src/components/error-${i}.ts`),"src/index.ts"]
+  const out = send("git ls-files src",files.join("\n")+"\n") ?? ""
+  assert.equal(out,`[32 files by folder]\n./ README.md\nsrc/components/ ${Array.from({length:30},(_,i)=>`error-${i}.ts`).join(" ")}\nsrc/ index.ts`)
+  const back = out.split("\n").slice(1).flatMap(line => {
+    const [folder,...names] = line.split(" ")
+    return names.map(name => (folder === "./" ? "" : folder)+name)
+  })
+  assert.deepEqual(back,files)
+  assert.ok(out.length < files.join("\n").length*0.6)
+  assert.equal(send("git ls-files","a.ts\nb.ts\n"),undefined,"short output is unchanged")
+  assert.equal(send("git ls-files src",files.join("\n"),1),undefined)
+  // Ambiguous or very long listings keep the recoverable excerpt.
+  assert.match(send("git ls-files",files.map(f=>f.replace("error","a b")).join("\n")) ?? "",/chars total; bin\/agent log read/)
+  assert.match(send("git ls-files",Array.from({length:500},(_,i)=>`src/inventory-${i}.md`).join("\n")) ?? "",/chars total; bin\/agent log read/)
 })
 
 test("only complete, byte-identical numbered tails can point into a visible read", () => {
@@ -218,6 +239,11 @@ test("builds structured step metric with honest null output and optional model/b
     "2026-12-18T00:00:00Z",
   )
   assert.equal(zeroOut.output, 0)
+})
+
+test("reads configured cache lifetimes", () => {
+  assert.deepEqual(["1h","5m","90s","1500ms","2d"].map(ttlSeconds),[3600,300,90,1,172800])
+  assert.deepEqual(["", "0m", "h", "1 h", 5, undefined].map(ttlSeconds),Array(6).fill(undefined))
 })
 
 type StepCase = { name: string; rows: StepRow[]; classes: string[]; alerts: number[] }

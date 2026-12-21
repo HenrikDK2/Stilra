@@ -9,6 +9,7 @@ mod commit;
 mod commit_damage;
 pub(crate) mod commit_fast;
 mod frame_callbacks;
+pub(crate) use frame_callbacks::overdue;
 mod geometry;
 mod init;
 pub(crate) mod layers;
@@ -134,6 +135,7 @@ pub struct State {
     pub(crate) applying_copy: Option<(u32, shm_copy::Ticket)>,
     /// Occluded surfaces, kept while nothing they depend on changes (`frame_callbacks.rs`).
     pub(crate) occlusion: frame_callbacks::Occlusion,
+    pub(crate) overdue: frame_callbacks::overdue::Overdue,
     row_scratch: PixelStorage,
     pub dirty: Damage,
     pub notice: crate::notice::Notice,

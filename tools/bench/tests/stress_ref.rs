@@ -88,28 +88,51 @@ fn explicit_origin_branch_resolves_the_remote_tip() {
     fixture.assert_cleaned_worktrees();
 }
 
+fn works_without_origin(fixture: &Fixture, reference: &str, expected: &str) {
+    fixture.git(&["remote", "remove", "origin"]);
+    let before = fixture.snapshot();
+    let output = fixture.run(&[reference, "--runs", "1"]);
+    assert_success(&output);
+    let artifact = fixture.artifact();
+    assert_identity(&manifest(&artifact), reference, expected, 1);
+    assert_call(fixture, 1, expected, &[]);
+    assert_eq!(fixture.snapshot(), before);
+    assert_zip(&artifact, &output);
+    fixture.assert_cleaned_worktrees();
+}
+
 #[test]
-fn local_head_full_refs_and_commit_ids_work_without_origin() {
-    for selection in 0..5 {
-        let fixture = Fixture::new();
-        fixture.git(&["remote", "remove", "origin"]);
-        let (reference, expected) = match selection {
-            0 => ("HEAD", &fixture.local_revision),
-            1 => ("refs/heads/caller", &fixture.local_revision),
-            2 => ("refs/tags/local-tag", &fixture.remote_revision),
-            3 => (fixture.remote_revision.as_str(), &fixture.remote_revision),
-            _ => (&fixture.remote_revision[..12], &fixture.remote_revision),
-        };
-        let before = fixture.snapshot();
-        let output = fixture.run(&[reference, "--runs", "1"]);
-        assert_success(&output);
-        let artifact = fixture.artifact();
-        assert_identity(&manifest(&artifact), reference, expected, 1);
-        assert_call(&fixture, 1, expected, &[]);
-        assert_eq!(fixture.snapshot(), before);
-        assert_zip(&artifact, &output);
-        fixture.assert_cleaned_worktrees();
-    }
+fn local_head_works_without_origin() {
+    let fixture = Fixture::new();
+    works_without_origin(&fixture, "HEAD", &fixture.local_revision);
+}
+
+#[test]
+fn a_full_branch_ref_works_without_origin() {
+    let fixture = Fixture::new();
+    works_without_origin(&fixture, "refs/heads/caller", &fixture.local_revision);
+}
+
+#[test]
+fn a_tag_ref_works_without_origin() {
+    let fixture = Fixture::new();
+    works_without_origin(&fixture, "refs/tags/local-tag", &fixture.remote_revision);
+}
+
+#[test]
+fn a_full_commit_id_works_without_origin() {
+    let fixture = Fixture::new();
+    works_without_origin(&fixture, &fixture.remote_revision, &fixture.remote_revision);
+}
+
+#[test]
+fn a_short_commit_id_works_without_origin() {
+    let fixture = Fixture::new();
+    works_without_origin(
+        &fixture,
+        &fixture.remote_revision[..12],
+        &fixture.remote_revision,
+    );
 }
 
 #[test]

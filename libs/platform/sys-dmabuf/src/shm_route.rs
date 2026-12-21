@@ -16,7 +16,7 @@ pub use latch::{Counters, Latches};
 pub enum Step {
     /// No step: the commit was held or failed before any import step.
     None = 0,
-    /// Pool checks of `populated`: file system, size and the seek fallback.
+    /// A failed system call of the pool checks, or, in older traces, any refusal by them.
     Populated = 1,
     /// `cachestat(2)` of the pool pages.
     Cachestat = 2,
@@ -38,9 +38,19 @@ pub enum Step {
     Bind = 10,
     /// The renderer copies on the CPU for the whole session (probe failed or off).
     CopyRoute = 11,
+    /// The image's layout cannot be copied or is past the udmabuf size limit.
+    Layout = 12,
+    /// The pool is not a regular shmem file.
+    PoolKind = 13,
+    /// The pool lacks `F_SEAL_SHRINK`.
+    ShrinkSeal = 14,
+    /// The pool is sealed against writing.
+    WriteSeal = 15,
+    /// The buffer's pages reach past the end of the pool.
+    PoolSize = 16,
 }
 
-const STEPS: [Step; 12] = [
+const STEPS: [Step; 17] = [
     Step::None,
     Step::Populated,
     Step::Cachestat,
@@ -53,6 +63,11 @@ const STEPS: [Step; 12] = [
     Step::Allocate,
     Step::Bind,
     Step::CopyRoute,
+    Step::Layout,
+    Step::PoolKind,
+    Step::ShrinkSeal,
+    Step::WriteSeal,
+    Step::PoolSize,
 ];
 
 impl Step {
@@ -74,7 +89,26 @@ impl Step {
             Self::Allocate => "allocate",
             Self::Bind => "bind",
             Self::CopyRoute => "copy-route",
+            Self::Layout => "layout",
+            Self::PoolKind => "pool-kind",
+            Self::ShrinkSeal => "shrink-seal",
+            Self::WriteSeal => "write-seal",
+            Self::PoolSize => "pool-size",
         }
+    }
+
+    /// Whether the step refuses a buffer by a check of its layout or pool, without a system
+    /// call failing.
+    pub fn pool_check(self) -> bool {
+        matches!(
+            self,
+            Self::Populated
+                | Self::Layout
+                | Self::PoolKind
+                | Self::ShrinkSeal
+                | Self::WriteSeal
+                | Self::PoolSize
+        )
     }
 
     /// Whether the step depends on the device only, so one failure speaks for every
@@ -203,7 +237,7 @@ mod tests {
             assert_eq!(Step::from_code(step as u64), Some(step));
         }
 
-        assert_eq!(Step::from_code(12), None);
+        assert_eq!(Step::from_code(STEPS.len() as u64), None);
     }
 
     #[test]

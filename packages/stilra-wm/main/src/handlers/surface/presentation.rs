@@ -50,7 +50,7 @@ requests!(
 pub struct Feedback {
     pub(crate) pending: Vec<WpPresentationFeedback>,
     pub(crate) cached: Vec<WpPresentationFeedback>,
-    ready: Vec<WpPresentationFeedback>,
+    pub(crate) ready: Vec<WpPresentationFeedback>,
     submitted: Vec<WpPresentationFeedback>,
     submitted_zero_copy: bool,
 }

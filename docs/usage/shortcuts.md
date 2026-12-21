@@ -35,7 +35,7 @@ Change bindings in [configuration](configuration.md#keybinding-rules).
 
 The [shared config](configuration.md#defaults) controls pointer speed, natural
 scrolling, tapping and keyboard layouts. `input NAME` customizes individual devices. Changing scroll mode preserves a held middle-button gesture through release. Touchpads use the full reported axis range for palm and button detection. Physical left, right and middle clicks and swipes suppress taps. After input loss, held mouse and tablet pad buttons release and interrupted motion is discarded.
-**Mod+Shift+Space** switches configured keyboard layouts; horizontal three- or
+**Mod+Shift+Space** switches configured keyboard layouts, even while locked; horizontal three- or
 four-finger touchpad swipes switch workspaces by default.
 
 ## Cursor shape

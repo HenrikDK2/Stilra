@@ -16,6 +16,20 @@ use std::rc::Rc;
 /// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
 const STAGE_FRAGMENT: u32 = 0x10;
 
+impl shaders::Color {
+    /// Shows the whole source scaled to `area` of the attachment, each pixel taking the texel
+    /// that CPU resampling picks for ten-bit images (`texel.glsl`), without filtering.
+    pub fn stepped(mut self, area: Area) -> Self {
+        // Whole numbers of this size are exact in f32. DISPLAY, the only shader that gives
+        // these lanes another meaning, never takes a scaled source.
+        self.rows[0][3] = area.width as f32;
+        self.rows[1][3] = area.height as f32;
+        self.rows[2][3] = area.x as f32;
+        self.dst[3] = area.y as f32;
+        self
+    }
+}
+
 impl Uploads<'_> {
     /// Makes `id` a render target of `width` × `height` texels for `convert`.
     /// Returns true when it replaced the texture, whose texels are then undefined.

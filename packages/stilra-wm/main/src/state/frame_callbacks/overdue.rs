@@ -1,0 +1,114 @@
+//! Keeps programs running while nothing shows them.
+//!
+//! A frame callback or a FIFO barrier is answered when its surface is shown. On a hidden
+//! workspace, behind the lock screen or with the display off that can take all night, and a
+//! program that waits for it stops everything else it does too. Whatever has waited for
+//! `PATIENCE_NS` is answered without a frame, so such a program draws about once a second.
+
+use crate::handlers::presentation::discard;
+use crate::state::{State, Surface};
+use stilra_sys::{event::Timer, time::monotonic_ns};
+use wayland_server::{Resource, backend::ObjectId};
+
+pub(crate) const TOKEN: u64 = (1 << 57) + 23;
+const PATIENCE_NS: u64 = 1_000_000_000;
+
+#[derive(Default)]
+pub(crate) struct Overdue {
+    timer: Option<Timer>,
+    armed: bool,
+    /// The oldest unanswered callback of each waiting surface when the timer was armed.
+    waiting: Vec<(u32, ObjectId)>,
+}
+
+impl Surface {
+    /// The oldest frame callback that no frame in flight answers.
+    fn oldest_callback(&self) -> Option<ObjectId> {
+        self.callbacks[..self.committed_callbacks]
+            .get(self.submitted_callbacks)
+            .map(Resource::id)
+    }
+
+    fn answer_callbacks(&mut self, now: u32) {
+        crate::profile::surfaces::callback_sent(self);
+        let waiting = self.submitted_callbacks..self.committed_callbacks;
+        self.committed_callbacks = self.submitted_callbacks;
+
+        for callback in self.callbacks.drain(waiting) {
+            callback.done(now);
+        }
+    }
+}
+
+impl State {
+    /// Runs every pass. Once armed it costs one test until the timer fires.
+    pub(crate) fn watch_overdue_frames(&mut self) -> std::io::Result<()> {
+        if self.overdue.armed {
+            return Ok(());
+        }
+
+        self.overdue.waiting.clear();
+        self.overdue.waiting.extend(
+            self.surfaces
+                .iter()
+                .filter_map(|surface| Some((surface.id, surface.oldest_callback()?))),
+        );
+
+        if self.overdue.waiting.is_empty() && !self.surfaces.iter().any(|s| self.waits_in_dark(s)) {
+            return Ok(());
+        }
+
+        if self.overdue.timer.is_none() {
+            self.overdue.timer = Some(Timer::registered(&self.dma_poll, TOKEN)?);
+        }
+
+        self.overdue.timer.as_ref().unwrap().set(PATIENCE_NS)?;
+        self.overdue.armed = true;
+
+        Ok(())
+    }
+
+    pub(crate) fn overdue_timer_fired(&mut self) -> std::io::Result<()> {
+        if let Some(timer) = &self.overdue.timer
+            && timer.expired()?
+        {
+            self.answer_overdue();
+        }
+
+        Ok(())
+    }
+
+    fn answer_overdue(&mut self) {
+        self.overdue.armed = false;
+        let now = (monotonic_ns() / 1_000_000) as u32;
+
+        for (id, callback) in self.overdue.waiting.drain(..) {
+            if let Some(surface) = self.surfaces.iter_mut().find(|surface| surface.id == id)
+                && surface.oldest_callback() == Some(callback)
+            {
+                surface.answer_callbacks(now);
+            }
+        }
+
+        for index in 0..self.surfaces.len() {
+            if self.waits_in_dark(&self.surfaces[index]) {
+                let surface = &mut self.surfaces[index];
+                surface.timing.ready = false;
+                discard(&mut surface.presentation.ready, surface.id, &mut self.trace);
+            }
+        }
+    }
+
+    /// Whether `surface` waits for a refresh of a display that is off.
+    fn waits_in_dark(&self, surface: &Surface) -> bool {
+        (surface.timing.ready || surface.ready_feedback())
+            && !surface.captured
+            && surface
+                .output
+                .is_some_and(|output| self.idle.outputs_off.contains(&output))
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+#[path = "overdue_tests.rs"]
+mod tests;
