@@ -95,11 +95,12 @@ fn dearer_frames_keep_a_cpu_gain_from_being_accepted() {
 }
 
 #[test]
-fn a_guard_vetoes_when_proven_and_leaves_doubt_when_likely() {
+fn a_guard_vetoes_when_proven_and_leaves_doubt_until_then() {
     let base = three(&[("cpu_s", SLOW), ("pss_mib", [100.0, 102.0, 104.0])]);
     for (pss, verdict) in [
         ([120.0, 122.0, 124.0], "REJECT"),
         ([106.0, 108.0, 110.0], "INCONCLUSIVE"),
+        ([101.0, 105.0, 105.5], "INCONCLUSIVE"),
         ([101.0, 102.0, 103.0], "ACCEPT"),
     ] {
         let table = text(&base, &three(&[("cpu_s", FAST), ("pss_mib", pss)]));
@@ -107,5 +108,12 @@ fn a_guard_vetoes_when_proven_and_leaves_doubt_when_likely() {
             table.contains(&format!("acceptance: {verdict}")),
             "{verdict}: {table}"
         );
+        if pss[1] == 105.0 {
+            assert!(table.contains("| unclear |"), "{table}");
+            assert!(
+                table.contains("regression not ruled out: wm all PSS"),
+                "{table}"
+            );
+        }
     }
 }

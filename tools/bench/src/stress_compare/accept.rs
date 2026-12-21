@@ -53,6 +53,9 @@ impl Acceptance {
             self.vetoes.push(change);
         } else if guard && j.worse(Evidence::Likely) {
             self.doubts.push(format!("likely regression: {change}"));
+        } else if guard && j.worse(Evidence::Unclear) {
+            self.doubts
+                .push(format!("regression not ruled out: {change}"));
         } else if per_frame && j.worse(Evidence::Likely) {
             self.doubts.push(format!("frames cost more: {change}"));
         }

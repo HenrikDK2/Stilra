@@ -14,11 +14,12 @@ Operational reference for cloud measurements, optimization switches, stress scre
 - Release builds compile `opt!` on; never push an unmeasured switch.
 
 ## Stress screening & confirmation
-- **Iterate:** `just stress REF --lane NAME --profile bench-fast -- --quick` (quick noise σ: wm CPU 3.5%, per-frame CPU 8–15%, lag p95 15%, PSS 21%).
+- **Iterate:** `just stress REF --lane NAME --profile bench-fast -- --quick`.
 - **Batch screen:** `just stress-batch REF --switches a,b,c -- STRESS_ARGS` runs Plackett-Burman + adaptive ABBA blocks (`--metric instructions` when `perf` is available; lag p95 or PSS regression vetoes).
 - **Confirm:** release full workload, 3 runs per side in one session: `just stress BASE --runs 3`, `just stress HEAD --runs 3`, `just stress-compare --confirm BASE_DIR -- HEAD_DIR`.
-- **Verdicts:** `unclear` moved but is unproven; `INCONCLUSIVE` needs more runs on both sides. Tables state the smallest change their runs show. Missing evidence exits nonzero.
-- **Slower frames:** read `compose p50 ms`; CPU seconds hardly move on a full core.
+- **Verdicts:** `unclear` is unproven; `INCONCLUSIVE` needs more runs on both sides. Missing evidence exits nonzero.
+- **What `ACCEPT` can miss** (3 quick runs a side, 5% risk): PSS +5% or lag p95 +20% in every phase, +60% in one.
+- **Slower frames:** read `compose p50 ms`; a full core hides them from CPU seconds.
 
 ## Iteration speed
 - Tool session cost: `cold compile × P(built) + calls × latency`. Measure via `just speed --tests --ci --session`.
