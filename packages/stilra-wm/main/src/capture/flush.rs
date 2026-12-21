@@ -30,6 +30,7 @@ impl State {
     /// Runs once per loop pass, after the frame was handed to the backend.
     pub(crate) fn flush_capture(&mut self) {
         self.release_unused_hdr_bytes();
+        self.capture.times.note_lease_waits();
 
         if !self.capture.active() {
             return;
@@ -136,7 +137,7 @@ impl State {
                 overlay,
                 // A locked session shows nothing to any capture, lock surface included.
                 masked: locked,
-                composed_ns: capture_time(session.content, self.capture.composed_ns, moved_ns),
+                shown_ns: self.capture.times.shown(session.content, moved_ns),
                 prepare_ns: 0,
                 trace: &mut self.trace,
                 poll: &self.dma_poll,
@@ -208,21 +209,6 @@ fn capture_bounds(session: &Session, outputs: &[Output], bounds: Rect) -> Option
         .map(|output| (canvas, output.hdr))
 }
 
-fn capture_time(content: Content, composed_ns: u64, moved_ns: u64) -> u64 {
-    let base = if composed_ns == 0 {
-        stilra_sys::time::monotonic_ns()
-    } else {
-        composed_ns
-    };
-
-    // Frames showing the cursor are at least as new as its last move.
-    if matches!(content, Content::Output { cursor: true } | Content::Cursor) {
-        base.max(moved_ns)
-    } else {
-        base
-    }
-}
-
 /// Main-loop context one session needs to deliver a frame.
 pub(super) struct Delivery<'a> {
     pub(super) source: &'a Source<'a>,
@@ -234,7 +220,8 @@ pub(super) struct Delivery<'a> {
     pub(super) overlay: Option<&'a Overlay<'a>>,
     /// Fill the damaged pixels with black without reading the source.
     pub(super) masked: bool,
-    pub(super) composed_ns: u64,
+    /// The presentation time to report.
+    pub(super) shown_ns: u64,
     /// Time spent preparing the source image (window composite), reported with the copy.
     pub(super) prepare_ns: u64,
     pub(super) trace: &'a mut Trace,
@@ -370,7 +357,7 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         masked: delivery.masked,
         draw,
         stride: delivery.source.stride,
-        composed_ns: delivery.composed_ns,
+        shown_ns: delivery.shown_ns,
         prepare_ns: delivery.prepare_ns,
     };
 

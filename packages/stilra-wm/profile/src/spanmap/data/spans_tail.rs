@@ -115,6 +115,15 @@ pub(super) const TAIL: &[Span] = &[
         &[("packages/stilra-wm/main/src/state/shm_gpu.rs", "route")],
     ),
     (
+        "pixel-lease-wait",
+        "marker",
+        "evidence",
+        &[(
+            "packages/stilra-wm/main/src/capture/times.rs",
+            "note_lease_waits",
+        )],
+    ),
+    (
         "surface-buffer-viewport",
         "marker",
         "evidence",

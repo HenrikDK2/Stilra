@@ -1,8 +1,24 @@
 //! Cooperative read leases for [`super::PixelMemory`].
 use std::sync::{
     Arc, Condvar, Mutex,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
 };
+
+static WAITS: AtomicU64 = AtomicU64::new(0);
+static WAITED_NS: AtomicU64 = AtomicU64::new(0);
+
+/// How often an owner had to wait for its readers in this process, and for how long in all.
+///
+/// ```
+/// let (waits, ns) = stilra_sys::memory::pixel_lease_waits();
+/// assert!(waits > 0 || ns == 0);
+/// ```
+pub fn pixel_lease_waits() -> (u64, u64) {
+    (
+        WAITS.load(Ordering::Relaxed),
+        WAITED_NS.load(Ordering::Relaxed),
+    )
+}
 
 /// Count of live leases and the owner's request to have the pixels back.
 #[derive(Default)]
@@ -21,6 +37,7 @@ impl Leases {
             return;
         }
 
+        let start = crate::time::monotonic_ns();
         self.revoked.store(true, Ordering::Relaxed);
         let guard = self.lock.lock().unwrap();
         let _guard = self
@@ -28,6 +45,8 @@ impl Leases {
             .wait_while(guard, |_| self.live.load(Ordering::Acquire) != 0)
             .unwrap();
         self.revoked.store(false, Ordering::Relaxed);
+        WAITED_NS.fetch_add(crate::time::monotonic_ns() - start, Ordering::Relaxed);
+        WAITS.fetch_add(1, Ordering::Relaxed);
     }
 }
 

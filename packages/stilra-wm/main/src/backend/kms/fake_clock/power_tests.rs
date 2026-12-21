@@ -112,3 +112,31 @@ fn locked_idle_screen_off_wakes_on_input_back_to_lock_screen() {
     assert_eq!(state.dirty.iter().next().unwrap().clip(canvas), canvas);
     assert_eq!(state.veil_areas(canvas).count(), 0);
 }
+
+/// Screen copies report when their frame reaches the screen, not when it was composed.
+#[stilra_unit::test]
+fn a_captured_frame_reports_the_refresh_it_is_shown_at() {
+    let (_display, mut state, mut clock) = fake();
+    let session =
+        crate::capture::Session::new(1, None, crate::capture::Content::Output { cursor: false });
+    state.capture.sessions.push(session);
+    let damage = wm_core::damage::Damage::full(state.w, state.h);
+    let mut composed = |clock: &Clock| {
+        // The commit itself needs a renderer: only the frame's times matter here.
+        clock.compose_frame(&mut state, false, true).unwrap();
+        state.capture.record(&damage);
+        state.capture.times.last()
+    };
+    clock
+        .timing
+        .observe(stilra_sys::time::monotonic_ns(), false);
+    let expected = clock.timing.predicted();
+    let (start, shown) = composed(&clock);
+    assert!(start < expected);
+    assert_eq!(shown, expected);
+
+    // Without a known refresh the compose time is all there is.
+    clock.timing.clear_anchor();
+    let (start, shown) = composed(&clock);
+    assert_eq!(shown, start);
+}

@@ -267,7 +267,7 @@ fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy
         index: 0,
         damage: FrameDamage::full(crop),
         cursor: None,
-        composed_ns: 1,
+        shown_ns: 1,
         submit_ns: 0,
     });
     // The earlier frame was destroyed and replaced by a newly created frame before finish().

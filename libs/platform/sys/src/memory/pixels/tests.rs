@@ -1,4 +1,4 @@
-use super::{PixelMemory, orphaned_pixel_bytes};
+use super::{PixelMemory, orphaned_pixel_bytes, pixel_lease_waits};
 
 #[test]
 fn touched_tracks_mutable_access_without_mincore() {
@@ -31,9 +31,12 @@ fn readers_share_a_lazy_lease_and_release_before_resize() {
         }
         assert_eq!(second.bytes()[0], 37);
     });
+    let before = pixel_lease_waits();
     pixels.resize(8192).unwrap();
     reader.join().unwrap();
     assert!(!pixels.lend(0..1).revoked());
+    let after = pixel_lease_waits();
+    assert!(after.0 > before.0 && after.1 > before.1);
 }
 
 /// Copy-on-write orphans pins too, so it runs in a child process: the parent's
