@@ -112,26 +112,23 @@ pub(super) fn store(root: &Path, sha: &str, stored: &Stored) -> Result<PathBuf, 
     Ok(target)
 }
 
-/// The head run's metrics, one entry per successful run with a capture.
+/// The head run's metrics, one entry per run.
 pub(super) fn head_rows(paths: &Paths, runs: usize) -> Result<Vec<Rows>, String> {
     rows_of(paths, (1..=runs).collect())
 }
 
 fn rows_of(paths: &Paths, indices: Vec<usize>) -> Result<Vec<Rows>, String> {
-    let mut rows = Vec::new();
-    for index in indices {
+    if indices.len() < 2 {
+        return Err(format!("{} run(s); a baseline needs 2+", indices.len()));
+    }
+    // A run without a capture is lost evidence: never store or compare the rest as if complete.
+    let rows = indices.into_iter().map(|index| {
         let captures = paths.directory.join(format!("run-{index:03}/captures"));
-        if let Some((_, found)) = stress_compare::first_capture(&captures)? {
-            rows.push(found);
-        }
-    }
-    if rows.len() < 2 {
-        return Err(format!(
-            "{} usable capture(s); a baseline needs 2+ runs",
-            rows.len()
-        ));
-    }
-    Ok(rows)
+        stress_compare::first_capture(&captures)?
+            .map(|(_, rows)| rows)
+            .ok_or_else(|| format!("run {index} left no capture below {}", captures.display()))
+    });
+    rows.collect()
 }
 
 /// The head run must repeat the baseline's workload, or the comparison means nothing.
@@ -156,11 +153,16 @@ pub(super) fn prepare(
     match options.baseline {
         Baseline::Off => Ok(false),
         Baseline::Store => {
-            let found = load(&paths.root, revision).is_some();
-            if found {
-                println!("stress: baseline for {revision} already stored; reusing it");
-            }
-            Ok(found)
+            let Some(stored) = load(&paths.root, revision) else {
+                return Ok(false);
+            };
+            // One baseline per commit: another workload must not pass for a stored one.
+            check_same(&stored, &options.workloads[0], &options.profile).map_err(|error| {
+                let kept = directory(&paths.root, revision).unwrap_or_default();
+                std::io::Error::other(format!("{error}, or remove {}", kept.display()))
+            })?;
+            println!("stress: baseline for {revision} already stored; reusing it");
+            Ok(true)
         }
         Baseline::Against => {
             let sha = revision::resolve(paths, REFERENCE)?;
