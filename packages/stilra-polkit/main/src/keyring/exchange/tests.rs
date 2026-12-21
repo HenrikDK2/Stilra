@@ -90,7 +90,9 @@ fn rejects_public_keys_that_force_the_secret() {
 
 #[test]
 fn rejects_malformed_messages() {
-    let client = Exchange::new().unwrap();
+    // Fixed keys: under a random one, zeros decrypt to valid padding once in about 256 runs.
+    let fixed = |byte| Exchange::group(&PRIME, &vec![byte; PRIME.len()]).unwrap();
+    let client = fixed(0x11);
     let good = client.begin();
 
     for bad in [
@@ -107,7 +109,7 @@ fn rejects_malformed_messages() {
         assert!(exchange.receive(bad).is_err(), "{bad:?}");
     }
 
-    let mut exchange = Exchange::new().unwrap();
+    let mut exchange = fixed(0x22);
     exchange.receive(&good).unwrap();
 
     for tail in [
