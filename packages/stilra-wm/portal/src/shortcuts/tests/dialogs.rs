@@ -38,6 +38,27 @@ fn focused_approval_is_unchanged_by_background_revocation() {
 }
 
 #[test]
+fn narrowing_a_batch_to_focus_forgets_an_approval_remembered_earlier() {
+    let mut h = Fixture::new();
+    let session = h.session("one", APP);
+    h.remember(APP, "talk", "CTRL+j");
+
+    let both = h.bind(&session, &[("talk", "CTRL+j"), ("mute", "CTRL+m")], true);
+    h.status(&session, "talk", true);
+    h.status(&session, "mute", true);
+    h.answer(h.ticket(), BindOutcome::Deny);
+    h.status(&session, "talk", true);
+    h.status(&session, "mute", true);
+    assert_eq!(h.response(both), 0);
+    assert_eq!(h.saved(APP, "talk"), None);
+
+    // Asking for it alone opens the dialog again instead of binding it globally.
+    h.bind(&session, &[("talk", "CTRL+j")], true);
+    h.status(&session, "talk", true);
+    assert_eq!(h.dialogs.open.len(), 1);
+}
+
+#[test]
 fn revoked_reopened_dialogs_reject_old_answers_and_require_a_fresh_view() {
     let mut h = Fixture::new();
     let session = h.session("one", APP);

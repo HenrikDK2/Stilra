@@ -47,4 +47,4 @@ Set `XCURSOR_THEME` and `XCURSOR_SIZE` before starting the session, or use
 
 Approve background access and assign registered actions to keys or mouse buttons. Desktop shortcuts and bare primary buttons stay reserved. [CLI commands](cli.md#desktop-commands) list apps and manage bindings.
 
-Revocation cancels pending background grants. Late replies cannot undo revocation or replace newer approvals.
+**Deny** also forgets earlier approvals. Revocation cancels pending background grants. Late replies cannot undo revocation or replace newer approvals.

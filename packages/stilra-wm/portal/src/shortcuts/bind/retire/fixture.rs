@@ -52,7 +52,6 @@ pub(super) fn item(id: &str, trigger: &str) -> Item {
             preferred_trigger: trigger.into(),
         },
         trigger.into(),
-        false,
     )
 }
 
