@@ -11,6 +11,7 @@ use std::{
     os::unix::fs::FileExt,
     path::{Path, PathBuf},
 };
+use stilra_os::xdg;
 
 /// A cursor image: premultiplied ARGB8888 pixels, row-major, `width * height` long.
 #[derive(Debug, PartialEq, Eq)]
@@ -222,7 +223,7 @@ impl Theme {
 
 /// `XCURSOR_PATH`, else the user and system icon directories.
 fn search_roots() -> Vec<PathBuf> {
-    let home = stilra_os::xdg::home();
+    let home = xdg::home();
 
     if let Some(path) = std::env::var_os("XCURSOR_PATH") {
         // Xcursor expands a leading ~ in each search directory.
@@ -234,18 +235,10 @@ fn search_roots() -> Vec<PathBuf> {
             .collect();
     }
 
-    let data_home = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| home.as_ref().map(|home| home.join(".local/share")));
-
-    let data_dirs = std::env::var("XDG_DATA_DIRS")
-        .ok()
-        .filter(|dirs| !dirs.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
-
-    let mut roots: Vec<PathBuf> = data_home.map(|dir| dir.join("icons")).into_iter().collect();
+    let icons = |dir: PathBuf| dir.join("icons");
+    let mut roots: Vec<PathBuf> = xdg::data_home().map(icons).into_iter().collect();
     roots.extend(home.map(|home| home.join(".icons")));
-    roots.extend(std::env::split_paths(&data_dirs).map(|dir| dir.join("icons")));
+    roots.extend(xdg::data_dirs().into_iter().map(icons));
     roots.push(PathBuf::from("/usr/share/pixmaps"));
 
     roots
