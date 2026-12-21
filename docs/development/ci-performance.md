@@ -10,7 +10,7 @@ The default shell adds browsers, terminals, nested compositors and profilers.
 `tools` builds `stilra-dev` once (cached on its sources) and every job downloads it as `STILRA_DEV_BIN`.
 `dev-build`, `lint` and `flow-build` compile once and save `.target`; test jobs restore it and
 `stilra-dev stamp-sources` marks files unchanged since the cached build as old, so Cargo
-rebuilds only changed crates. DE journeys shard four ways (`de-smoke --shard I/N`) without compiling.
+rebuilds only changed crates. DE journeys shard four ways (`de-smoke --shard I/N`) and build what that cache lacks.
 The four `components` shards (flake checks `vmtest-components-a` to `-d`, covering all
 stilra components of the driver) build only what no binary cache holds;
 Cachix carries outputs to `session`, which substitutes the closure and runs the KVM session.

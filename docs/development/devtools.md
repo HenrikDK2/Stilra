@@ -1,9 +1,9 @@
 # Developer tools
 
-`bin/peek` and `bin/branch` delegate to the [agent harness](agent-harness.md). Stilra maintains its Rust tools under `tools/devtools/`.
+Find a tool by task in the [tool index](tool-index.md). `bin/agent` and `bin/branch` delegate to the [agent harness](agent-harness.md). Stilra maintains its Rust tools under `tools/devtools/`.
 
 ```sh
-bin/peek find damage_decoration packages/stilra-wm
+bin/agent find damage_decoration packages/stilra-wm
 bin/run cargo clippy --all-targets
 bin/run just check-docs
 ```
@@ -12,9 +12,9 @@ bin/run just check-docs
 
 | Harness command | Output |
 | --- | --- |
-| `bin/peek read FILE START END` | Inclusive range, up to 400 lines |
-| `bin/peek find PATTERN [PATH]` | Up to 100 matching lines |
-| `bin/peek outline FILE` | Declarations or headings with line numbers |
+| `bin/agent read FILE START-END` | Inclusive range, up to 400 lines |
+| `bin/agent find PATTERN [PATH...]` | Matching lines |
+| `bin/agent outline FILE` | Declarations or headings with line numbers |
 
 For Rust queries, run `tools/devtools/dev-env peek` with one of these argument lists. It builds the local tool when needed. See [examples](context.md).
 
@@ -46,7 +46,7 @@ CPU cap: [CPU cap](cpu-cap.md).
 
 ## The shell
 
-`bin/run` and `bin/kit` cache the flake environment under `target/dev-env/` via `tools/devtools/dev-env` (`GIT_TERMINAL_PROMPT=0`, no `shellHook`).
+`bin/run` and `bin/kit` cache the flake environment under `target/dev-env/` via `tools/devtools/dev-env` (`GIT_TERMINAL_PROMPT=0`, no `shellHook`), keyed on the flake and `nix/`. Inside `tools/scripts/dev/dev` they keep its shell. A failed evaluation leaves `target/dev-env/failed.log`.
 
 ## Advisories
 

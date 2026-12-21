@@ -51,6 +51,7 @@
             rust bubblewrap pkg-config mold wild sccache just glslang spirv-tools
             dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git python3 ruff
             glibc.getent # Files ownership choices
+            zip unzip # stilra-vmtest guest_evidence builds and reads archives in the sandbox
             mesa zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
             libnotify pulseaudio sound-theme-freedesktop
             papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored

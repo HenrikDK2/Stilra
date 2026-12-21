@@ -16,7 +16,7 @@ The main worktree holds one ledger per branch under `target/agent/branches/`. `b
 
 ## One file's changes: bin/diff
 
-`bin/diff [BASE] FILE` prints `FILE`'s diff since merge base with `BASE` (default `dev`), capped at 200 lines (`cut:` marks omissions).
+`bin/diff [BASE] FILE` prints `FILE`'s diff since merge base with `BASE` (default `origin/dev`), capped at 200 lines (`cut:` marks omissions).
 
 ## Mutation check: bin/mutate
 

@@ -12,14 +12,34 @@ self=${BASH_SOURCE[0]}
 [[ $self == */* ]] || self=./$self
 root=$(cd "${self%/*}/../.." && pwd)
 
-# Set up the saved environment in this shell when Nix is available; else rely on PATH or cloud-env.
-enter() {
+# Whether this shell already is the dev shell of this checkout (tools/scripts/dev/dev sets
+# STILRA_DEV_ENV) and nothing that defines it changed since: entering again would only evaluate
+# the flake a second time and put every search path in front twice.
+inside() {
+    local env=${STILRA_DEV_ENV:-} input
+    [[ $env == .target/dev-env/*.sh && -s $root/$env ]] || return 1
+    # Directories count too: a deleted file changes only its directory.
+    for input in "${inputs[@]}"; do
+        [[ ! $input -nt $root/$env ]] || return 1
+    done
+}
+
+# Name the saved environment in $saved, making it first when needed; empty means rely on PATH.
+# The caller sources it outside any function, where `declare` cannot make its variables local.
+saved=
+prepare() {
     if command -v nix >/dev/null 2>&1 && [[ -f $root/flake.nix ]]; then
-        local files=("$root/flake.nix") extra key cache log
-        for extra in flake.lock nix/rust-toolchain.toml rust-toolchain.toml; do
-            [[ ! -f $root/$extra ]] || files+=("$root/$extra")
+        # flake.nix builds the shell from nix/ too (packages.nix, the toolchain pin).
+        local inputs files=() input key cache log
+        shopt -s globstar nullglob
+        inputs=("$root"/flake.nix "$root"/flake.lock* "$root"/rust-toolchain.toml* "$root"/nix/**)
+        shopt -u globstar nullglob
+        ! inside || return 0
+        for input in "${inputs[@]}"; do
+            [[ ! -f $input ]] || files+=("$input")
         done
-        key=$(cat "${files[@]}" | sha256sum)
+        # The leading number changes with the format of the saved file.
+        key=$({ echo 2; sha256sum "${files[@]}"; } | sha256sum)
         key=${key:0:16}
         cache=$root/target/dev-env/$key
         if [[ ! -f $cache ]]; then
@@ -43,24 +63,22 @@ enter() {
                 mv "$cache.$$" "$cache"
             else
                 rm -f "$cache.sh.$$"
+                mv "$log" "${cache%/*}/failed.log"
                 if ! command -v cargo >/dev/null 2>&1; then
-                    cat "$log" >&2
-                    rm -f "$log"
+                    cat "${cache%/*}/failed.log" >&2
                     exit 1
                 fi
-                rm -f "$log"
+                echo "dev-env: nix print-dev-env failed; running without the dev shell (log target/dev-env/failed.log)" >&2
                 return 0
             fi
         fi
-        # shellcheck source=/dev/null
-        source "$cache"
+        saved=$cache
         return 0
     fi
 
     # Non-Nix fallback (cloud containers / CI): use existing PATH or Stilra's cloud-env if present.
     if ! command -v cargo >/dev/null 2>&1 && [[ -f $root/tools/scripts/dev/cloud-env ]]; then
-        # shellcheck source=/dev/null
-        source "$root/tools/scripts/dev/cloud-env"
+        saved=$root/tools/scripts/dev/cloud-env
     fi
 }
 
@@ -93,18 +111,26 @@ case $1 in
         binary=$root/target/devtools/release/$tool
         entered=
         if stale "$binary" "$tool"; then
-            enter
+            prepare
+            # shellcheck source=/dev/null
+            [[ -z $saved ]] || source "$saved"
             entered=1
             build "$tool"
         fi
         # peek only needs git; run needs the shell for the command it runs.
-        [[ $tool == peek || $entered ]] || enter
+        if [[ $tool != peek && ! $entered ]]; then
+            prepare
+            # shellcheck source=/dev/null
+            [[ -z $saved ]] || source "$saved"
+        fi
         # kit finds the worktree it works on through this.
         [[ $tool != kit ]] || export KIT_ROOT=$root
         exec "$binary" "$@"
         ;;
     *)
-        enter
+        prepare
+        # shellcheck source=/dev/null
+        [[ -z $saved ]] || source "$saved"
         exec "$@"
         ;;
 esac

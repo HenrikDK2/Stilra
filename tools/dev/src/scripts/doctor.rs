@@ -1,9 +1,11 @@
 //! `doctor [docs|journey|nix]`: offline readiness check. May also run before Just is installed.
 
+mod journey;
+
 use super::cloud_env::{self, Setting};
 use super::env_util::{find_in, var};
 use crate::common::repo;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
 struct Doctor {
@@ -131,49 +133,6 @@ fn nix_checks(doctor: &mut Doctor) {
     }
 }
 
-fn journey_checks(doctor: &mut Doctor) {
-    let dir = |name: &str| var(name).is_some_and(|path| Path::new(&path).is_dir());
-    let fonts = dir("JOURNEY_FONTS");
-    doctor.report("Journey fonts", fonts);
-    doctor.report("Sandbox store", Path::new("/nix/store").is_dir());
-    let mesa = var("WM_APPS_MESA").map(|m| PathBuf::from(m).join("share/vulkan/icd.d"));
-    let found = mesa.is_some_and(|icd| exists_matching(&icd, "lvp_icd", ".json"));
-    doctor.report("Mesa Lavapipe manifest (WM_APPS_MESA)", found);
-    // Match the launcher's namespaces without exposing the checkout or a writable home.
-    let probe = find_in(&doctor.path(), "true").and_then(|p| std::fs::canonicalize(p).ok());
-    let probe = probe.map(|p| p.display().to_string()).unwrap_or_default();
-    let mounts: Vec<&str> = if probe.starts_with("/nix/store/") {
-        vec!["--ro-bind", "/nix/store", "/nix/store"]
-    } else {
-        vec![
-            "--ro-bind",
-            "/usr",
-            "/usr",
-            "--ro-bind-try",
-            "/lib",
-            "/lib",
-            "--ro-bind-try",
-            "/lib64",
-            "/lib64",
-        ]
-    };
-    let mut args = vec![
-        "--unshare-all",
-        "--die-with-parent",
-        "--new-session",
-        "--cap-drop",
-        "ALL",
-        "--clearenv",
-    ];
-    args.extend(mounts);
-    args.extend(["--", probe.as_str()]);
-    let ok = doctor
-        .command("bwrap", &args)
-        .status()
-        .is_ok_and(|status| status.success());
-    doctor.report("Bubblewrap namespace launch", ok);
-}
-
 fn gate_dependencies(doctor: &mut Doctor, native: &str) {
     let path = doctor.path();
 
@@ -244,7 +203,7 @@ fn main_checks(doctor: &mut Doctor, task: &str, cloud: &[Setting]) {
     doctor.check("Mold", "mold", &["--version"]);
 
     if task == "journey" {
-        journey_checks(doctor);
+        journey::checks(doctor);
     }
 
     let native = cloud

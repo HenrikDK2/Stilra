@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 export const THRESHOLD = 200_000
 export const HAIKU_THRESHOLD = 90_000
 export const MASK_MIN_CHARS = 600
@@ -46,6 +48,10 @@ export type StepMetric = {
   stuck: boolean
   model?: string | null
   branch?: string | null
+  // Set on the first step after a finished compaction.
+  afterCompaction?: true
+  // One plugin process. A change inside a session is a restart.
+  run?: string
 }
 
 export type ToolAfterEvent = {
@@ -151,6 +157,33 @@ export const isToolFailure = (
   return EXEC_FAILURE_RE.test(output) || UPPER_FAIL_RE.test(output)
 }
 
+export type Notice = { hash: string; texts: string[] }
+// Message index to the notices replayed after it.
+export type Notices = ReadonlyMap<number, Notice>
+type Message = { role?: unknown; content?: unknown }
+
+// Message IDs differ in a fork and are not sent, so identify a message by what is.
+export const noticeHash = (message: Message): string =>
+  createHash("sha256").update(JSON.stringify([message.role, message.content])).digest("hex")
+
+// Forget anchors whose message is gone, then anchor new texts to the last message.
+// A retry of the same history keeps the notice it already sent.
+export const anchorNotices = (messages: readonly Message[], anchors: Notices, texts: string[]): Notices => {
+  const next = new Map([...anchors].filter(([index, notice]) =>
+    index < messages.length && notice.hash === noticeHash(messages[index])))
+  const last = messages.length - 1
+  if (texts.length && last >= 0 && !next.has(last)) next.set(last, { hash: noticeHash(messages[last]), texts })
+  return next
+}
+
+export const placeNotices = <M extends Message>(messages: readonly M[], anchors: Notices): (M | Message)[] =>
+  messages.flatMap((message, index) => {
+    const notice = anchors.get(index)
+    if (!notice || notice.hash !== noticeHash(message)) return [message]
+    return [message, ...notice.texts.map((text) => (
+      { role: "user", content: [{ type: "text", text: `[agent-compact notice] ${text}` }] }))]
+  })
+
 const DIAGNOSTIC = /\b(?:error|warn(?:ing)?|fail(?:ed|ure)?|panic(?:ked)?|exception|traceback|denied|receipt)\b|log=|exit[=:]/i
 
 // Only reduce simple, complete text. Never summarize explicit evidence retrieval,
@@ -246,7 +279,7 @@ export const buildStepMetric = (
   compacted: boolean,
   stuck: boolean,
   ts = new Date().toISOString(),
-  extra?: { model?: string | null; branch?: string | null },
+  extra?: { model?: string | null; branch?: string | null; afterCompaction?: boolean; run?: string },
 ): StepMetric => ({
   ts,
   sessionID,
@@ -260,4 +293,65 @@ export const buildStepMetric = (
   stuck,
   ...(extra?.model !== undefined ? { model: extra.model } : {}),
   ...(extra?.branch !== undefined ? { branch: extra.branch } : {}),
+  ...(extra?.afterCompaction ? { afterCompaction: true as const } : {}),
+  ...(extra?.run !== undefined ? { run: extra.run } : {}),
 })
+
+// Why a step could or could not reuse the session's cache. Keep in step with
+// bin/retrieval/usage.py; both run .opencode/compact/steps.fixture.json.
+export const SPIKE_TOKENS = 20_000
+export const STORM_STEPS = 3
+export type StepClass = "cold" | "reset" | "idle" | "warm" | "unknown"
+export type StepRow = {
+  ts?: string
+  input?: number | null
+  cacheRead?: number | null
+  cacheWrite?: number | null
+  model?: string | null
+  compacted?: boolean
+  afterCompaction?: boolean
+}
+
+const stepCounters = (row: StepRow): [number, number, number] | null => {
+  const values = [row.input, row.cacheRead, row.cacheWrite]
+  if (!values.every((v) => Number.isInteger(v) && (v as number) >= 0)) return null
+  return values.some((v) => v !== 0) ? (values as [number, number, number]) : null
+}
+
+// Only warm steps should have hit. A restart is still warm: the provider keeps
+// the cache, so a miss there means that the prefix changed.
+export const classifyStep = (previous: StepRow | undefined, row: StepRow): StepClass => {
+  if (!stepCounters(row)) return "unknown"
+  if (!previous) return "cold"
+  if (row.afterCompaction === true || previous.compacted === true || (previous.model ?? null) !== (row.model ?? null)) return "reset"
+  const lifetime = (/claude/i.test(row.model ?? "") ? 5 : 30) * 60_000
+  return Date.parse(row.ts ?? "") - Date.parse(previous.ts ?? "") >= lifetime ? "idle" : "warm"
+}
+
+// A warm step that sent a large part of its context again at full price.
+export const isWriteSpike = (kind: StepClass, row: StepRow): boolean => {
+  const values = stepCounters(row)
+  if (kind !== "warm" || !values) return false
+  const [fresh, read, write] = values
+  return fresh + write >= SPIKE_TOKENS && read * 2 < fresh + read + write
+}
+
+export type StormState = { previous?: StepRow; streak: number; tokens: number; since?: string }
+
+// Alerts once per storm: on its third spike, then not again until a step without one.
+export const trackStorm = (state: StormState, row: StepRow): { state: StormState; kind: StepClass; alert: boolean } => {
+  const kind = classifyStep(state.previous, row)
+  if (kind === "unknown") return { state, kind, alert: false }
+  if (!isWriteSpike(kind, row)) return { state: { previous: row, streak: 0, tokens: 0 }, kind, alert: false }
+  const streak = state.streak + 1
+  return {
+    state: {
+      previous: row,
+      streak,
+      tokens: state.tokens + (row.input ?? 0) + (row.cacheWrite ?? 0),
+      since: state.streak ? state.since : row.ts,
+    },
+    kind,
+    alert: streak === STORM_STEPS,
+  }
+}

@@ -19,7 +19,7 @@ Read [shared rules](.agent-harness/docs/agents/rules/shared.md) and the assigned
 
 - Investigate before editing. Verify APIs against source. Use domain names, put changes in the owning layer and update its guide together. Keep topic pages concise and indexed.
 - Never weaken checks, raise limits, loosen tests, hide errors or invent measurements. Report conflicts and mark unknowns.
-- Keep provider settings separate from prompts. Use `bin/peek` for bounded reads and `bin/branch` for state.
+- Keep provider settings separate from prompts. Use `bin/agent` for bounded reads and `bin/branch` for state.
 
 ## Project extensions
 

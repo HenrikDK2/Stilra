@@ -68,8 +68,8 @@ export const BAND_TIERS: Record<ProfileName, Record<BandLevel, ModelSpec>> = {
   },
   anthropic: {
     1: m("anthropic", "claude-haiku-5-5", "medium"),
-    2: m("anthropic", "claude-sonnet-5-5", "high"),
-    3: m("anthropic", "claude-opus-5-5", "medium"),
+    2: m("anthropic", "claude-sonnet-5-6", "high"),
+    3: m("anthropic", "claude-opus-5-6", "medium"),
   },
   openai: {
     1: m("openai", "gpt-6-luna", "medium"),
@@ -126,10 +126,10 @@ export const BAND_PROFILES: Record<ProfileName, Record<RoleName, ModelSpec>> = {
     scout: m("google", "gemini-3.5-flash-lite", "low"),
   },
   anthropic: {
-    lead: m("anthropic", "claude-opus-5-5", "medium"),
-    reviewer: m("anthropic", "claude-sonnet-5-5", "high"),
-    "worker-big": m("anthropic", "claude-opus-5-5", "high"),
-    worker: m("anthropic", "claude-sonnet-5-5", "high"),
+    lead: m("anthropic", "claude-opus-5-6", "medium"),
+    reviewer: m("anthropic", "claude-sonnet-5-6", "high"),
+    "worker-big": m("anthropic", "claude-opus-5-6", "high"),
+    worker: m("anthropic", "claude-sonnet-5-6", "high"),
     runner: m("anthropic", "claude-haiku-5-5", "medium"),
     scout: m("anthropic", "claude-haiku-5-5", "medium"),
   },

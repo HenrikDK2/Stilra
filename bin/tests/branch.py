@@ -19,7 +19,7 @@ class Ledger(unittest.TestCase):
         self.command("git", "init", "-q", "-b", "base")
         source = Path(__file__).resolve().parents[2]
         (self.root / "bin").mkdir()
-        for tool in ("branch", "peek"):
+        for tool in ("agent", "branch"):
             shutil.copy(source / "bin" / tool, self.root / "bin" / tool)
         harness = source / ".agent-harness"
         self.assertTrue((harness / "bin/branch").is_file(),
@@ -47,9 +47,9 @@ class Ledger(unittest.TestCase):
         self.assertEqual(topic["claim"], "topic claim")
         self.assertFalse((linked / "target").exists())
 
-    def test_peek_forwards_literal_file_and_range(self):
+    def test_agent_shim_reads_a_literal_file_and_range(self):
         (self.root / "two lines").write_text("skip\nkeep\n")
-        output = self.command("bin/peek", "read", "two lines", "2", "2")
+        output = self.command("bin/agent", "read", "two lines", "2-2")
         self.assertIn("keep", output)
         self.assertNotIn("skip", output)
 

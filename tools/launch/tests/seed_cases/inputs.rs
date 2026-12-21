@@ -1,23 +1,23 @@
 //! Real Cargo confirms that the seed retains useful artifacts without importing stale inputs.
 
-use crate::seed_support::{CHANGED, Fixture, PLAIN, bytes, marker, write};
+use crate::seed_support::{CHANGED, Fixture, PLAIN, marker, units, write};
 
 #[test]
-fn identical_inputs_reuse_units_and_only_needed_metadata() {
+fn identical_inputs_reuse_every_build_and_check_unit() {
     let fixture = Fixture::new(PLAIN);
     fixture.cargo(&fixture.primary, "build", "dev");
     fixture.cargo(&fixture.primary, "check", "dev");
     let local = fixture.worktree("local", &fixture.head(&fixture.primary));
     fixture.seed(&local);
 
+    // One profile serves builds, tests and Clippy: the worktree needs all of its units.
+    let donated = units(&fixture.primary);
+    assert_eq!(donated.len(), 2, "{donated:?}");
+    assert_eq!(units(&local), donated);
     assert_eq!(marker(&local).0, fixture.head(&local));
     assert!(fixture.cargo(&local, "build", "dev"));
     assert_eq!(fixture.output(&local), "11");
     assert!(fixture.cargo(&local, "check", "dev"));
-    assert!(
-        bytes(&local.join(".target/debug/build"))
-            < bytes(&fixture.primary.join(".target/debug/build"))
-    );
 }
 
 #[test]

@@ -18,6 +18,8 @@
 
 | Task | Guide |
 | --- | --- |
+| Take a change from setup to the gate | [Work on a change](development/working.md) |
+| Find a tool for a task | [Tool index](development/tool-index.md) |
 | Prepare the development environment | [Get started](development/README.md), [developer launchers](development/launchers.md), [developer tools](development/devtools.md), [CPU cap](development/cpu-cap.md) |
 | Find components and APIs | [Architecture](development/architecture.md) |
 | Implement code and interactions | [Coding style](development/coding-style.md), [Design](development/design.md) |

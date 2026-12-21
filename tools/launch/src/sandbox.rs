@@ -4,7 +4,8 @@
 use crate::common::{Result, repo, slot};
 use crate::host;
 use crate::sandbox_env::{
-    Args, cargo_registry, environment, gpu, make_profile_dir, nix_binary, shell_bind, which,
+    Args, cargo_registry, environment, gpu, group_file, make_profile_dir, mount_checkout,
+    nix_binary, shell_bind, which,
 };
 
 use std::ffi::OsString;
@@ -46,6 +47,9 @@ const PASS: &[&str] = &[
     "JOURNEY_PICKER_FRAMES",
     "WM_TEST_TIME_SCALE",
     "XCURSOR_PATH",
+    // Read at compile time: without it the sandbox rebuilds the crates the host built with it.
+    "STILRA_OPENVPN_AUTH_DIALOG",
+    "STILRA_ZIP_BSDTAR",
 ];
 
 const SETUP: &str = r#"while [ "$1" != -- ]; do
@@ -126,9 +130,11 @@ fn launch(words: &[String]) -> Result<u8> {
     let runtime = format!("/run/user/{}", user.uid);
     let mut args = base_args(bwrap, &repo, &target, &runtime, appimage.as_deref());
 
-    for path in ["/etc/passwd", "/etc/group", "/etc/os-release"] {
+    for path in ["/etc/passwd", "/etc/os-release"] {
         args.same("--ro-bind", path);
     }
+
+    args.bind("--ro-bind", group_file(&target)?, "/etc/group");
 
     for (path, name) in [("/bin/sh", "bash"), ("/usr/bin/env", "env")] {
         args.bind("--ro-bind", nix_binary(path, name), path);
@@ -137,8 +143,10 @@ fn launch(words: &[String]) -> Result<u8> {
     let fonts = std::env::var_os("JOURNEY_FONTS").ok_or("JOURNEY_FONTS is not set")?;
     args.bind("--ro-bind", fonts, "/usr/share/fonts");
     let shell = shell_bind(&mut args, &user);
-    let (cargo_in_box, mounts) = cargo_registry(&mut args, &home, &repo)?;
-    let mut clean = environment(&user, &runtime, &shell, &cargo_in_box);
+    let (cargo_in_box, mut mounts) = cargo_registry(&mut args, &home, &repo)?;
+    let mut clean = environment(&user, &runtime, &shell, &cargo_in_box, &target);
+    mount_checkout(&mut args, &repo, &target);
+    mounts.push(repo.clone());
     make_profile_dir(&mut args, &mut clean)?;
 
     for key in PASS {
@@ -165,15 +173,7 @@ fn launch(words: &[String]) -> Result<u8> {
     inner.extend(host::host_paths(&home, &runtime, &mounts));
     inner.push("--".into());
 
-    for arg in rest {
-        let path = Path::new(arg);
-        let mapped = path
-            .strip_prefix(&repo)
-            .ok()
-            .map(|rel| Path::new("/workspace").join(rel));
-        inner.push(mapped.map_or_else(|| arg.into(), PathBuf::into_os_string));
-    }
-
+    inner.extend(rest.iter().map(OsString::from));
     args.0.push("--".into());
     args.0.extend(inner);
     let status = Command::new(&args.0[0]).args(&args.0[1..]).status();
@@ -222,6 +222,9 @@ fn base_args(
     args.add(&[
         "--size",
         &(12u64 << 30).to_string(),
+        // As on a host: a 0755 /tmp owned by root would pass for a trusted directory.
+        "--perms",
+        "1777",
         "--tmpfs",
         "/tmp",
         "--tmpfs",
@@ -236,14 +239,7 @@ fn base_args(
         "0700",
         runtime,
     ]);
-    args.add(&[
-        "--dev",
-        "/dev",
-        "--tmpfs",
-        "/dev/shm",
-        "--chdir",
-        "/workspace",
-    ]);
+    args.add(&["--dev", "/dev", "--tmpfs", "/dev/shm"]);
 
     if let Some(runtime_file) = &appimage {
         // Use the gated fixture instead of NixOS's host binfmt interpreter.

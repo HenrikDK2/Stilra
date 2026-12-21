@@ -244,8 +244,8 @@ fn evidence_export_copies_logs_and_reports_each_copy_failure() {
                 &quote(&root.join("input")),
             )
             .replace("/tmp/shared", &quote(&root.join("shared")));
-        let real_cp =
-            String::from_utf8(Command::new("which").arg("cp").output().unwrap().stdout).unwrap();
+        let found = Command::new("sh").args(["-c", "command -v cp"]).output();
+        let real_cp = String::from_utf8(found.unwrap().stdout).unwrap();
         let result = Command::new("bash")
             .args(["-c", &command])
             .current_dir(root.path())

@@ -11,7 +11,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just health` | Failures first |
 | `just lint-touched` | Clippy on changed crates |
 | `just wait-for PATH [PATTERN] [TIMEOUT]` | File or pattern |
-| `just wait [--max-minutes N] [--until-file PATH]` | Wait ≤20 min for changes |
+| `just wait [--max-minutes N] [--until-file PATH]` | Wait ≤10 min for changes |
 | `just smoke-de` | Desktop smoke journeys (`stilra-dev de-smoke`) |
 | `just affected [PATH...]` | Test picker, same selector as `test-crates --changed` |
 | `just opt lint` | Expire `opt!` switches |
