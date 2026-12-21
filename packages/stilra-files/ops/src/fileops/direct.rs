@@ -133,14 +133,16 @@ pub(super) fn move_path(
         replace,
         cancel,
         advance,
-        |source, destination, replace| {
-            if replace {
-                fs::rename(source, destination)
-            } else {
-                stilra_sys::rename::exclusive(source, destination)
-            }
-        },
-        File::sync_all,
+        (
+            |source: &Path, destination: &Path, replace| {
+                if replace {
+                    fs::rename(source, destination)
+                } else {
+                    stilra_sys::rename::exclusive(source, destination)
+                }
+            },
+            File::sync_all,
+        ),
     )
 }
 
@@ -150,8 +152,10 @@ fn move_with(
     replace: bool,
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
-    rename: impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
-    sync_folder: impl FnOnce(&File) -> io::Result<()>,
+    (rename, sync_folder): (
+        impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
+        impl FnOnce(&File) -> io::Result<()>,
+    ),
 ) -> io::Result<Entry> {
     checkpoint(cancel)?;
     let original = source.symlink_metadata()?;

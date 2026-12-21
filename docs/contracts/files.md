@@ -7,8 +7,9 @@
 Filter menus consume wheel events. Paging preserves selection.
 
 - Ctrl-click toggles selection; Shift extends it. Dragging empty space selects items.
-- Dragging within a volume moves; across volumes it copies. Ctrl forces copying; Shift forces moving.
-- Undo and redo verify moved files and folders by device, inode and available birth time. Recreating a file or folder updates later renames. Cross-device moves and Trash replay check both directions. Separate hard links keep independent histories through parent renames. Undo restores merged source directory permissions.
+- Dragging moves within a volume and copies across volumes; Ctrl copies, Shift moves.
+- Cross-disk moves flush the copy before deleting the source.
+- Undo and redo verify moved entries by device, inode and any birth time. Recreating an entry updates later renames. Cross-device moves and Trash replay check both directions. Separate hard links keep independent histories through parent renames. Undo restores merged directory permissions.
 - Permanent deletion requires confirmation, defaulting to Cancel. Permission errors may offer administrator authentication.
 - Copies, Trash and restore keep folder permissions. Emptying Trash overrides them.
 - Previews never execute programs. Type icons cover missing artwork. Visible theme icons have 100 ms before first paint. Automatic ELF searches require visible local files.
@@ -29,7 +30,7 @@ Programmatic changes replace even rejected addresses completely.
 Discovered targets normalize escaped IPv6 hosts. Selected-server shares
 omitting a port inherit its nondefault port; others keep theirs.
 
-Keep the current folder until GVfs supplies a usable share path.
+Keep the folder until GVfs supplies a usable share path.
 Keep input responsive. Cancellation or newer requests invalidate listings,
 authentication and replies. Report local D-Bus loss only during mounts or sign-in.
 
@@ -45,6 +46,6 @@ remain inline. Cancelled or stale work cannot notify.
 
 ## Archive availability
 
-Confirm absence before disabling actions or reporting missing tools. Reloads preserve unchanged programs’ probe results. Program changes invalidate results and late replies. Extraction rechecks executables at runtime. Lookup ignores relative PATH entries.
+Confirm absence before disabling actions or reporting missing tools. Reloads keep results of unchanged programs; changed ones invalidate results and late replies. Extraction rechecks executables. Lookup ignores relative PATH entries.
 
 Owner-approved **Create archive** R3 shows source, size when known and archive icon. **Format** opens upward. Keep errors and collisions inline. Encryption locks ZIP. Preserve grouped masked passwords, submission and cancellation.
