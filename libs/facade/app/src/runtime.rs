@@ -5,9 +5,8 @@ use std::{
 };
 
 use std::path::PathBuf;
-use std::{io, rc::Rc, time::Duration};
+use std::{cell::RefCell, io, rc::Rc, time::Duration};
 use stilra_sys::event::Timer;
-use stilra_sys::inotify::DirectoryWatch;
 use stilra_wlclient::{ClientWait, Error as WaylandError, Poll, Source, Wake};
 
 type Result<T> = std::io::Result<T>;
@@ -343,14 +342,29 @@ impl<'a, M: 'static> Runtime<'a, M> {
         }
     }
 
-    /// Coalesce one batch of application directory changes into one callback.
+    /// Coalesce one batch of application directory changes into one callback. Follows links:
+    /// a path that starts to reach another directory counts as a change.
     pub fn watch_directories(
         &mut self,
         paths: &[PathBuf],
-        mut changed: impl FnMut(&mut M) -> Result<()> + 'a,
+        changed: impl FnMut(&mut M) -> Result<()> + 'a,
     ) -> Result<()> {
-        self.on_readable(DirectoryWatch::new(paths)?, move |model, watch| {
-            if watch.changed()? {
+        let directories = Directories::new(paths)?;
+        let (entries, links) = (directories.entries.clone(), directories.links.clone());
+        let shared = Rc::new(RefCell::new((directories, changed)));
+        let linked = shared.clone();
+
+        self.on_readable(entries, move |model, _| {
+            let (directories, changed) = &mut *shared.borrow_mut();
+            if directories.entries_changed()? {
+                changed(model)?;
+            }
+
+            Ok(true)
+        })?;
+        self.on_readable(links, move |model, _| {
+            let (directories, changed) = &mut *linked.borrow_mut();
+            if directories.links_changed()? {
                 changed(model)?;
             }
 
@@ -375,5 +389,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
     }
 }
 
+mod directories;
+use directories::Directories;
 mod worker;
 pub use worker::worker;
