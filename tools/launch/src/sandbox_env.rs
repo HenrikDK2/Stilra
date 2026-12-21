@@ -186,7 +186,56 @@ pub fn cargo_registry(
     Ok((cargo, mounts))
 }
 
-pub fn environment(user: &User, runtime: &str, shell: &str, cargo: &Path) -> Vec<(String, String)> {
+/// The checkout at its host path, beside the short `/workspace` alias. Cargo hashes absolute paths
+/// (the linker's) into every unit and `env!("CARGO_MANIFEST_DIR")` compiles them in, so a sandbox
+/// that saw another path would rebuild the host's whole target, or run binaries that name a
+/// directory it lacks.
+pub fn mount_checkout(args: &mut Args, repo: &Path, target: &Path) {
+    if repo != Path::new("/workspace") {
+        args.same("--ro-bind", repo);
+        args.same("--bind", target);
+    }
+
+    args.add(&["--chdir"]);
+    args.0.push(repo.into());
+}
+
+/// The host's groups as the sandbox sees them. Its user namespace maps only the caller, so the
+/// kernel reports the Nix store's build group as the overflow group: name that one `nixbld`, or
+/// trusted-path checks refuse every tool in the store.
+fn sandbox_groups(host: &str) -> String {
+    host.lines()
+        .map(|line| {
+            let mut fields: Vec<&str> = line.split(':').collect();
+
+            if fields[0] == "nixbld" && fields.len() == 4 {
+                fields[2] = "65534";
+            }
+
+            fields.join(":") + "\n"
+        })
+        .collect()
+}
+
+/// `sandbox_groups` of this host as a file in `target` to bind over `/etc/group`.
+pub fn group_file(target: &Path) -> Result<PathBuf> {
+    let path = target.join(".sandbox-group");
+    let staged = target.join(format!(".sandbox-group.{}", std::process::id()));
+    let groups = fs::read_to_string("/etc/group").map_err(|e| format!("/etc/group: {e}"))?;
+    fs::write(&staged, sandbox_groups(&groups))
+        .and_then(|()| fs::rename(&staged, &path))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+
+    Ok(path)
+}
+
+pub fn environment(
+    user: &User,
+    runtime: &str,
+    shell: &str,
+    cargo: &Path,
+    target: &Path,
+) -> Vec<(String, String)> {
     let nix_path: Vec<String> = std::env::var("PATH")
         .unwrap_or_default()
         .split(':')
@@ -201,7 +250,6 @@ pub fn environment(user: &User, runtime: &str, shell: &str, cargo: &Path) -> Vec
         ("XDG_CACHE_HOME", "/home/journey/.cache"),
         ("XDG_PICTURES_DIR", "/home/journey/Pictures"),
         ("CARGO_NET_OFFLINE", "true"),
-        ("CARGO_TARGET_DIR", "/workspace/.target"),
         ("TMPDIR", "/tmp"),
     ];
     let mut clean: Vec<(String, String)> = fixed
@@ -212,6 +260,7 @@ pub fn environment(user: &User, runtime: &str, shell: &str, cargo: &Path) -> Vec
     clean.push(("SHELL".into(), shell.into()));
     clean.push(("XDG_RUNTIME_DIR".into(), runtime.into()));
     clean.push(("CARGO_HOME".into(), cargo.display().to_string()));
+    clean.push(("CARGO_TARGET_DIR".into(), target.display().to_string()));
     clean.push(("PATH".into(), nix_path.join(":")));
 
     clean
