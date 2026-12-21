@@ -1,4 +1,4 @@
-use super::CaseDir;
+use super::{CaseDir, copy_executables};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -235,4 +235,43 @@ fn case_names_are_single_components() {
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{name:?}");
     }
     assert_eq!(snapshot(&first.root), before);
+}
+
+fn executable(path: &Path, contents: &str) {
+    fs::write(path, contents).expect("write binary");
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("mark executable");
+}
+
+/// A dangling link is listed but cannot be opened, like a binary Cargo is replacing.
+#[test]
+fn a_binary_replaced_during_the_copy_is_copied() {
+    let repo = Repo::new();
+    let (from, to) = (repo.0.join("from"), repo.0.join("to"));
+    fs::create_dir(&from).expect("create source");
+    executable(&from.join("steady"), "steady");
+    fs::write(from.join("steady.d"), "not executable").expect("write dep info");
+    let late = repo.0.join("late");
+    std::os::unix::fs::symlink(&late, from.join("replaced")).expect("link");
+    let linker = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        let ready = late.with_extension("tmp");
+        executable(&ready, "new");
+        fs::rename(ready, late).expect("publish binary");
+    });
+    copy_executables(&from, &to).expect("copy during a replacement");
+    linker.join().expect("linker thread");
+    let copied: Vec<_> = snapshot(&to).into_values().collect();
+    assert_eq!(copied, [b"new".to_vec(), b"steady".to_vec()]);
+    let mode = fs::metadata(to.join("replaced")).expect("copy").mode();
+    assert_eq!(mode & 0o777, 0o755);
+}
+
+#[test]
+fn a_binary_that_stays_missing_is_named() {
+    let repo = Repo::new();
+    let from = repo.0.join("from");
+    fs::create_dir(&from).expect("create source");
+    std::os::unix::fs::symlink("/nonexistent", from.join("lost")).expect("link");
+    let error = copy_executables(&from, &repo.0.join("to")).expect_err("a lost binary");
+    assert!(error.to_string().contains("from/lost: "), "{error}");
 }

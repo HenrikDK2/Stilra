@@ -3,6 +3,7 @@
 use super::table;
 pub use super::table::Rows;
 use crate::common::{Result, json::Json};
+use crate::micro::report::summary;
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
@@ -19,23 +20,31 @@ fn read(path: &Path) -> Result<String> {
     fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-/// Composed frames and applied commits inside each phase window, from `frames.jsonl`.
-fn frame_counts(dir: &Path, windows: &[(String, f64, f64)]) -> Result<Vec<(f64, f64)>> {
+struct Frames {
+    /// Composed frames and applied commits inside each phase window.
+    counts: Vec<(f64, f64)>,
+    /// Compositor time of each composed frame.
+    durations_ms: Vec<f64>,
+}
+
+fn frames(text: &str, windows: &[(String, f64, f64)]) -> Result<Frames> {
+    let mut durations_ms = Vec::new();
     let mut counts = vec![(0.0, 0.0); windows.len()];
     let mut seen = HashSet::new();
-    for line in read(&dir.join("frames.jsonl"))?.lines() {
+    for line in text.lines() {
         let frame = Json::parse(line)?;
         let at = |ns: f64| {
             windows
                 .iter()
                 .position(|(_, start, end)| ns >= *start && ns < *end)
         };
-        if let (Some(ns), Some(_)) = (
+        if let (Some(ns), Some(duration)) = (
             frame.get("frame_ns").as_f64(),
             frame.get("duration_ns").as_f64(),
         ) && let Some(i) = at(ns)
         {
             counts[i].0 += 1.0;
+            durations_ms.push(duration / 1e6);
         }
         for surface in frame.get("surfaces").items() {
             let (Some(id), Some(sequence), Some(ns)) = (
@@ -52,7 +61,10 @@ fn frame_counts(dir: &Path, windows: &[(String, f64, f64)]) -> Result<Vec<(f64, 
             }
         }
     }
-    Ok(counts)
+    Ok(Frames {
+        counts,
+        durations_ms,
+    })
 }
 
 fn max_of(left: Option<f64>, right: Option<f64>) -> Option<f64> {
@@ -87,8 +99,13 @@ pub fn capture(dir: &Path) -> Result<Rows> {
         })
         .collect();
     let mut rows = table::parse(&read(&dir.join("stress.md"))?);
-    let counts = frame_counts(dir, &windows)?;
-    aggregate(&mut rows, &windows, &counts);
+    let frames = frames(&read(&dir.join("frames.jsonl"))?, &windows)?;
+    aggregate(&mut rows, &windows, &frames.counts);
+    if !frames.durations_ms.is_empty() {
+        rows.entry(("wm".into(), "all".into()))
+            .or_default()
+            .insert("compose_p50_ms", summary(&frames.durations_ms).0);
+    }
     instructions(dir, &mut rows);
     super::input_trace::add(&mut rows, dir);
     work(dir, &mut rows)?;
@@ -214,6 +231,18 @@ mod tests {
         assert!(all("single").is_empty());
         assert_eq!(all("wm")["cpu_ms_per_frame"], 100.);
     }
+    #[test]
+    fn composed_frames_inside_the_phases_give_counts_and_durations() {
+        let line = |at: u32, ms: u32| {
+            format!("{{\"frame_ns\":{at},\"duration_ns\":{ms}000000,\"surfaces\":[]}}\n")
+        };
+        let text = [line(1, 5), line(2, 6), line(9, 50)].concat()
+            + "{\"frame_ns\":3,\"duration_ns\":null,\"surfaces\":[]}\n";
+        let found = frames(&text, &[("a".into(), 0., 4.)]).unwrap();
+        assert_eq!(found.counts, [(2., 0.)]);
+        assert_eq!(found.durations_ms, [5., 6.]);
+    }
+
     #[test]
     fn a_phase_visited_twice_counts_once_per_visit() {
         let mut rows = table::parse(
