@@ -2,7 +2,10 @@
 //! as a `text/uri-list` of its own path, read here by the real `wl-paste`.
 
 use stilra_journey::{Journey, Meta, Options, Pixels};
-use stilra_journey::{files_a, files_b::settled};
+use stilra_journey::{
+    files_a,
+    files_b::{self, settled},
+};
 
 const CLIPBOARD_EXPORT: Meta = Meta {
     name: "clipboard_export",
@@ -107,8 +110,7 @@ fn property_copy() {
         j.key("Ctrl+c");
         files_a::until_logged(j, app, "files-clipboard set");
         assert!(paste(j, "text/uri-list").ends_with("/item"));
-        j.key("Alt+Return");
-        files_a::until_logged(j, app, "files-properties-frame tab=");
+        files_b::open_properties(j, app);
         j.key("Tab");
         j.key("Return");
         j.until_frame("copy status in Properties", |f| {
