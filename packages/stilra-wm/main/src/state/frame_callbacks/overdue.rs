@@ -22,17 +22,21 @@ pub(crate) struct Overdue {
 }
 
 impl Surface {
-    /// The oldest frame callback that no frame in flight answers.
+    /// How many of the oldest callbacks a frame answers, either in flight or already done.
+    fn answered_by_frames(&self) -> usize {
+        self.submitted_callbacks.max(self.completed_callbacks)
+    }
+
     fn oldest_callback(&self) -> Option<ObjectId> {
         self.callbacks[..self.committed_callbacks]
-            .get(self.submitted_callbacks)
+            .get(self.answered_by_frames())
             .map(Resource::id)
     }
 
     fn answer_callbacks(&mut self, now: u32) {
         crate::profile::surfaces::callback_sent(self);
-        let waiting = self.submitted_callbacks..self.committed_callbacks;
-        self.committed_callbacks = self.submitted_callbacks;
+        let waiting = self.answered_by_frames()..self.committed_callbacks;
+        self.committed_callbacks = waiting.start;
 
         for callback in self.callbacks.drain(waiting) {
             callback.done(now);
