@@ -59,7 +59,7 @@ libs/
   platform/
     display/         EDID/CTA/DisplayID, luminance overrides, DRM HDR metadata
     disk-image/      optional xz expansion, cancellable streaming writes, byte-for-byte FD checks
-    sys/             syscalls, event loop/clocks, memory/shared mappings, thread scheduling; few modules so edits rebuild little
+    sys/             syscalls, event loop/clocks (a batched wait can deliver a timer that was re-armed since: read it with `Timer::expired`), memory/shared mappings, thread scheduling; few modules so edits rebuild little
     sys-display/     DRM/KMS, device discovery/VT, evdev
     sys-dmabuf/      udmabuf, shm pool, shm-dmabuf import and route (wm, gpu, capture, colors, icons)
     sys-net/         netlink, dial, socket helpers, xattr, zstd

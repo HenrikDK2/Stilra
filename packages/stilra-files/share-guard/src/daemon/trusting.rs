@@ -21,6 +21,8 @@ use super::recording::{fingerprint, forget_pending, record, stale};
 use super::{aging::Aging, jobs::Jobs, probe, retry::Retry, sightings::Sightings, state::Guard};
 use crate::tools;
 
+mod attempts;
+
 /// A router's answer holds for one connection: reconnecting asks again.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Ask {
@@ -67,52 +69,6 @@ impl Trusting {
     pub fn probes(&self) -> &Jobs<Ask, Option<Anchor>> {
         &self.probes
     }
-
-    /// The helper changed something, maybe a new trust: routers whose
-    /// attempts failed are asked again from the start.
-    pub fn retry(&mut self) {
-        self.proofs.retain(|_, proof| !matches!(proof, Some(None)));
-        self.failures.clear();
-        self.aging.forget_stale();
-    }
-
-    /// The pause ended: expired proofs and failed attempts with tries left
-    /// are asked again.
-    pub fn retry_failed(&mut self) -> io::Result<()> {
-        self.pause.expired()?;
-        if let Some(next) = self.aging.expire(now(), &mut self.proofs) {
-            self.pause.after(next);
-        }
-        self.again();
-        Ok(())
-    }
-
-    fn again(&mut self) {
-        let failures = &self.failures;
-        self.proofs.retain(|ask, proof| {
-            !matches!(proof, Some(None))
-                || failures
-                    .get(ask)
-                    .is_none_or(|n| *n >= limits::PROBE_ATTEMPTS)
-        });
-    }
-
-    /// The router's answer failed as often as the cap allows.
-    fn gave_up(&self, ask: &Ask) -> bool {
-        self.failures
-            .get(ask)
-            .is_some_and(|n| *n >= limits::PROBE_ATTEMPTS)
-    }
-
-    fn failed(&mut self, ask: &Ask) {
-        let count = self.failures.entry(ask.clone()).or_default();
-        *count += 1;
-        if *count < limits::PROBE_ATTEMPTS {
-            self.pause.failed();
-        } else {
-            self.aging.give_up(ask);
-        }
-    }
 }
 
 impl Guard {
@@ -132,6 +88,8 @@ impl Guard {
                 .any(|c| c.path == ask.connection && c.interface.as_deref() == Some(&ask.interface))
         };
         self.trusting.proofs.retain(|ask, _| live(ask));
+        self.trusting.failures.retain(|ask, _| live(ask));
+        self.trusting.records.retain(|ask, _| live(ask));
         self.trusting.aging.retain(live);
         let owners: std::collections::BTreeSet<u32> = self
             .exports
@@ -296,9 +254,7 @@ impl Guard {
                 self.dirty = true;
                 continue;
             }
-            self.trusting.failures.remove(&key);
-            self.trusting.aging.proved(&key, now());
-            self.trusting.pause.after(limits::REPROBE_SECS);
+            self.trusting.proved(&key);
             // A key proven at trust time also counts for this connection.
             if let Some(method) = answer.as_ref().and_then(Method::for_anchor) {
                 let verify = Ask {

@@ -44,7 +44,10 @@ impl State {
 
     /// The timer reached a deadline: run what is due and re-arm for the rest.
     pub(crate) fn idle_timer_fired(&mut self) -> io::Result<()> {
-        self.idle.timer.consume()?;
+        if !self.idle.timer.expired()? {
+            return Ok(());
+        }
+
         self.idle_evaluate(stilra_sys::time::monotonic_ns());
 
         Ok(())

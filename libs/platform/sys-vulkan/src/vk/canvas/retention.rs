@@ -12,6 +12,24 @@ impl Canvas {
         self.dmabufs.is_sampled(id)
     }
 
+    /// Keeps the image of texture `from` as `to`, replacing what `to` held. Returns
+    /// false, changing nothing, when `from` has no finished image: none at all, one whose
+    /// frame was never submitted, or one that commits still wait for.
+    pub fn move_texture(&mut self, from: u32, to: u32) -> bool {
+        if self.commit_pending(from) || self.created.contains(&from) {
+            return false;
+        }
+
+        let Some(texture) = self.textures.remove(&from) else {
+            return false;
+        };
+
+        self.remove_texture(to);
+        self.textures.insert(to, texture);
+
+        true
+    }
+
     /// Removes an obsolete surface image and its pending uploads. Resources used by
     /// the current recording stay retired until its submitted work completes or the
     /// unsubmitted recording is reset. A confirmed submission needs no further frame.

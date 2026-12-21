@@ -74,12 +74,15 @@ impl Session<'_> {
     /// The repaint timer fired. The wakeup counter counts every fire of the timer fd; the
     /// `frame-repaint-wake` span exists only when a deadline was still armed. A fire whose
     /// deadline was cancelled or reset meanwhile (`cancel_repaint`, a session reset) counts as
-    /// a wakeup with no span and no work, so wakeups >= spans by exactly those stale fires.
+    /// a wakeup with no span and no work, so wakeups >= spans by exactly those stale fires. A pause
+    /// or output change earlier in the same batch does that, and must not end the session.
     pub(in crate::backend::kms::dispatch) fn repaint_wake(
         &mut self,
         state: &mut State,
     ) -> Result<()> {
-        self.timer.consume()?;
+        if !self.timer.expired()? {
+            return Ok(());
+        }
 
         if let Some(deadline) = self.deadline.take() {
             self.due = true;

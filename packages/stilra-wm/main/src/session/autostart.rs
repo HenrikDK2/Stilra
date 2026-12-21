@@ -67,7 +67,10 @@ impl Autostart {
     }
 
     pub fn fired(&mut self, state: &mut State, socket: &str) -> io::Result<()> {
-        self.timer.consume()?;
+        if !self.timer.expired()? {
+            return Ok(());
+        }
+
         let now = Instant::now();
         let due = self.pending.partition_point(|start| start.deadline <= now);
 

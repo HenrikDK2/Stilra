@@ -40,7 +40,7 @@ Leaving fullscreen or floating restores previous placement where possible.
 
 ## XWayland
 
-On-demand XWayland shares workspaces, controls and clipboard. Focused X11 apps receive [authorized clipboard managers’](configuration.md#application-rules) restored text under normal lock and clipboard rules. Exclusive prompts inhibit shortcuts and block X11 keys and buttons.
+On-demand XWayland shares workspaces, controls and clipboard until its owner exits. Focused X11 apps receive [authorized clipboard managers’](configuration.md#application-rules) restored text under lock and clipboard rules. Exclusive prompts block shortcuts, X11 keys and buttons.
 
 Wayland generates blur, panel and launcher bindings in `libs/protocol/protocols`.
 

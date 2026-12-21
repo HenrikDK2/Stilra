@@ -143,3 +143,80 @@ fn trash_redo_leaves_replacement_in_place() {
     let outcome = entry.apply(true, &cancel);
     assert!(source.exists() && outcome.is_err());
 }
+
+#[test]
+fn read_only_folder_moves_to_trash_and_back_with_its_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let stage = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".undo-").unwrap();
+    let source = stage.path().join("folder");
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join("file"), b"content").unwrap();
+    fs::set_permissions(&source, fs::Permissions::from_mode(0o555)).unwrap();
+    let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o777;
+    let cancel = AtomicBool::new(false);
+    let stored = put_at(
+        &source,
+        &cancel,
+        effective_uid().unwrap(),
+        (stage.path().join("Trash"), source.clone(), true),
+        false,
+        None,
+    )
+    .unwrap();
+    assert!(!source.exists());
+    assert_eq!(mode(&stored.destination), 0o555);
+
+    stored.apply(false, &cancel).unwrap();
+    assert_eq!(mode(&source), 0o555);
+    assert_eq!(fs::read(source.join("file")).unwrap(), b"content");
+}
+
+#[test]
+fn item_trashed_through_a_linked_folder_can_be_restored() {
+    let data = stilra_os::xdg::data_home().unwrap();
+    fs::create_dir_all(&data).unwrap();
+    let area = stilra_os::file_tree::Stage::with_prefix(&data, ".linked-trash-").unwrap();
+    let real = area.path().join("real");
+    let link = area.path().join("link");
+    fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    fs::write(link.join("note"), b"kept").unwrap();
+
+    let stored = put(&link.join("note"), &AtomicBool::new(false)).unwrap();
+    assert!(!real.join("note").exists());
+    let restored = restore(&stored.destination);
+
+    if restored.is_err() {
+        let _ = stored.apply(false, &AtomicBool::new(false));
+    }
+    restored.unwrap();
+    assert_eq!(fs::read(real.join("note")).unwrap(), b"kept");
+}
+
+#[test]
+fn bind_mounted_folder_uses_its_own_trash_on_the_same_device() {
+    let data = stilra_os::xdg::data_home().unwrap();
+    fs::create_dir_all(&data).unwrap();
+    let area = stilra_os::file_tree::Stage::with_prefix(&data, ".bound-trash-").unwrap();
+    let area = area.path().canonicalize().unwrap();
+    let bound = area.join("Documents");
+    fs::create_dir(&bound).unwrap();
+    for file in [area.join("near"), bound.join("note")] {
+        fs::write(file, b"text").unwrap();
+    }
+    let mounts = format!(
+        "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 8:1 /persist/Documents {} rw - ext4 /dev/sda1 rw\n",
+        bound.display()
+    );
+    let mut cache = super::super::batch_cache::BatchCache::with_mounts(&mounts);
+
+    // A rename never crosses mounts, even between two views of one filesystem.
+    let (root, original, home) = location_cached(&bound.join("note"), 7, &mut cache).unwrap();
+    assert_eq!(root, bound.join(".Trash-7"));
+    assert_eq!((original.as_path(), home), (Path::new("note"), false));
+
+    let (root, original, home) = location_cached(&area.join("near"), 7, &mut cache).unwrap();
+    assert_eq!(root, data.join("Trash"));
+    assert_eq!((original, home), (area.join("near"), true));
+}

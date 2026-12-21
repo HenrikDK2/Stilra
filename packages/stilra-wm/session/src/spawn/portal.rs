@@ -146,12 +146,12 @@ impl Portal {
         self.schedule()
     }
 
-    /// Consumes the timer expiry; the caller respawns.
-    pub fn fired(&mut self) -> io::Result<()> {
-        self.timer.consume()?;
-        self.pending = false;
+    /// Consumes the timer expiry; the caller respawns when it returns `true`.
+    pub fn fired(&mut self) -> io::Result<bool> {
+        let expired = self.timer.expired()?;
+        self.pending &= !expired;
 
-        Ok(())
+        Ok(expired)
     }
 
     fn schedule(&mut self) -> io::Result<()> {
@@ -254,7 +254,11 @@ impl super::Programs {
 
     /// Respawns the portal when its backoff timer fires; failures log and retry on backoff.
     pub fn portal_fired(&mut self, handle: &mut DisplayHandle) {
-        let result = self.portal.fired().and_then(|()| self.start_portal(handle));
+        let result = match self.portal.fired() {
+            Ok(false) => return,
+            Ok(true) => self.start_portal(handle),
+            Err(error) => Err(error),
+        };
 
         if let Err(e) = result {
             stilra_log::warn!("app", "wm-portal respawn failed: {e}");

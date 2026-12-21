@@ -47,3 +47,50 @@ fn open_verified_socket_dir_rejects_symlink_and_non_sticky_writable_dir() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+struct Peer;
+impl wayland_server::backend::ClientData for Peer {}
+
+/// Both listeners carry one token, so a batch can hold it twice when two X clients connect
+/// at once through different sockets. The second start must leave the waiting clients alone.
+#[test]
+fn clients_of_both_listeners_in_one_batch_start_xwayland_once() {
+    let base = std::env::temp_dir().join(format!("stilra-x11-batch-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    DirBuilder::new().mode(0o700).create(&base).unwrap();
+    let mut server = Server::reserve(&base, &base, false).unwrap();
+    let poll = Poll::new().unwrap();
+    server.listen(&poll).unwrap();
+    let path = base
+        .join(".X11-unix")
+        .join(format!("X{}", &server.display[1..]));
+    let named = UnixStream::connect(&path).unwrap();
+    let address = SocketAddr::from_abstract_name(path.as_os_str().as_bytes()).unwrap();
+    let unnamed = UnixStream::connect_addr(&address).unwrap();
+    let mut batch = [0; 64];
+    assert_eq!(poll.wait_batch(&mut batch).unwrap(), 2);
+    assert_eq!(batch[..2], [LISTENER, LISTENER]);
+
+    let display = wayland_server::Display::<()>::new().unwrap();
+    let signals = Signals::new().unwrap();
+    // Any program will do: it rejects Xwayland's arguments and exits.
+    let program: &'static Path = Box::leak(std::env::current_exe().unwrap().into_boxed_path());
+    let launch = Launch {
+        peer: std::sync::Arc::new(Peer),
+        program,
+        render_node: false,
+        cursor: (String::new(), 24),
+    };
+
+    for _ in 0..2 {
+        server
+            .start(&poll, &signals, &mut display.handle(), &launch)
+            .unwrap();
+    }
+
+    for listener in &server.listeners {
+        assert!(listener.accept().is_ok(), "the client still waits");
+    }
+    drop((named, unnamed, server));
+    let _ = fs::remove_dir_all(&base);
+}

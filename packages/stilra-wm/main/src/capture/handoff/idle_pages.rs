@@ -7,7 +7,7 @@ use crate::capture::{
     session::{Residency, SLOTS},
 };
 use crate::state::State;
-use std::io::{self, ErrorKind};
+use std::io;
 use stilra_sys::{
     event::{Poll, Timer},
     time::monotonic_ns,
@@ -40,17 +40,16 @@ impl IdlePages {
     }
 
     fn expire(&mut self) -> io::Result<bool> {
-        let Some(timer) = &mut self.timer else {
+        let Some(timer) = &self.timer else {
             return Ok(false);
         };
+        let expired = timer.expired()?;
 
-        match timer.consume() {
-            Ok(()) => self.armed = None,
-            Err(error) if error.kind() == ErrorKind::WouldBlock => return Ok(false),
-            Err(error) => return Err(error),
+        if expired {
+            self.armed = None;
         }
 
-        Ok(true)
+        Ok(expired)
     }
 }
 

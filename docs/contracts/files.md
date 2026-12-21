@@ -4,17 +4,18 @@
 
 ## Existing behavior
 
-Open filter menus consume wheel events. Paging preserves selection.
+Filter menus consume wheel events. Paging preserves selection.
 
 - Ctrl-click toggles selection; Shift extends it. Dragging empty space selects items.
 - Dragging within a volume moves; across volumes it copies. Ctrl forces copying; Shift forces moving.
 - Undo and redo verify moved files and folders by device, inode and available birth time. Recreating a file or folder updates later renames. Cross-device moves and Trash replay check both directions. Separate hard links keep independent histories through parent renames. Undo restores merged source directory permissions.
 - Permanent deletion requires confirmation, defaulting to Cancel. Permission errors may offer administrator authentication.
-- Previews never execute programs. Type icons cover missing artwork. Visible theme icons have 100 ms before first paint. Others load lazily. Automatic ELF searches require visible local files.
+- Copies, Trash and restore keep folder permissions. Emptying Trash overrides them.
+- Previews never execute programs. Type icons cover missing artwork. Visible theme icons have 100 ms before first paint. Automatic ELF searches require visible local files.
 
-Center modals. Drag headings inside the dimmed window. Block background input.
+Center modals. Drag headings inside the dimmed window. Block other input.
 
-Check [journeys](../../packages/stilra-files/main/tests/journeys/journey_grid_names.rs) and [tests](../development/testing.md) before changing modifiers, cancellation, recovery or selection persistence.
+Before changes, check [journeys](../../packages/stilra-files/main/tests/journeys/journey_grid_names.rs) and [tests](../development/testing.md).
 
 ## Sidebar
 
@@ -44,6 +45,6 @@ remain inline. Cancelled or stale work cannot notify.
 
 ## Archive availability
 
-Confirm absence before disabling archive actions or reporting missing tools. Reloads preserve unchanged programs’ probe results. Program changes invalidate results and late replies. Extraction rechecks executables at runtime. Lookup ignores relative PATH entries.
+Confirm absence before disabling actions or reporting missing tools. Reloads preserve unchanged programs’ probe results. Program changes invalidate results and late replies. Extraction rechecks executables at runtime. Lookup ignores relative PATH entries.
 
 Owner-approved **Create archive** R3 shows source, size when known and archive icon. **Format** opens upward. Keep errors and collisions inline. Encryption locks ZIP. Preserve grouped masked passwords, submission and cancellation.

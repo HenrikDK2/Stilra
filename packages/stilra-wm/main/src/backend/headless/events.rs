@@ -48,7 +48,9 @@ impl Events {
     }
 
     pub fn tick(&mut self, state: &mut crate::State, refresh: u32) -> io::Result<()> {
-        self.timer.consume()?;
+        if !self.timer.expired()? {
+            return Ok(());
+        }
 
         if let Some(clock) = &mut self.clock {
             return clock.tick(state, &self.timer);

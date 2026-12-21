@@ -69,7 +69,7 @@ pub(super) fn ensure_parent_dir_nofollow(
     anchor: &Path,
     relative_parent: &Path,
 ) -> io::Result<File> {
-    let mut dir = stilra_sys::fs::open_directory(anchor)?;
+    let mut dir = stilra_sys::fs::open_search_directory(anchor)?;
 
     for component in relative_parent.components() {
         let Component::Normal(part) = component else {
@@ -77,11 +77,11 @@ pub(super) fn ensure_parent_dir_nofollow(
         };
         let child = PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd())).join(part);
 
-        dir = match stilra_sys::fs::open_directory(&child) {
+        dir = match stilra_sys::fs::open_search_directory(&child) {
             Ok(next) => next,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 stilra_sys::fs::create_directory_at(dir.as_fd(), Path::new(part), 0o700)?;
-                stilra_sys::fs::open_directory(&child)?
+                stilra_sys::fs::open_search_directory(&child)?
             }
             Err(error) => return Err(error),
         };
@@ -110,16 +110,18 @@ pub(in super::super) fn restore(path: &Path) -> io::Result<()> {
     let safe_destination =
         PathBuf::from(format!("/proc/self/fd/{}", parent_dir.as_raw_fd())).join(file_name);
 
-    stilra_sys::rename::exclusive(path, &safe_destination).map_err(|error| match error.kind() {
-        io::ErrorKind::AlreadyExists => io::Error::new(
-            error.kind(),
-            format!("{} already exists", destination.display()),
-        ),
-        _ if error.raw_os_error() == Some(18) => io::Error::other(format!(
-            "{} is on another volume than the Trash",
-            destination.display()
-        )),
-        _ => error,
+    stilra_os::file_tree::relocate(path, &safe_destination).map_err(|error| {
+        match error.kind() {
+            io::ErrorKind::AlreadyExists => io::Error::new(
+                error.kind(),
+                format!("{} already exists", destination.display()),
+            ),
+            _ if error.raw_os_error() == Some(18) => io::Error::other(format!(
+                "{} is on another volume than the Trash",
+                destination.display()
+            )),
+            _ => error,
+        }
     })?;
 
     remove_record(&record)
@@ -311,6 +313,23 @@ mod tests {
         );
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn restore_crosses_folders_that_can_be_entered_but_not_listed() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let area = stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".enter-only-")
+            .unwrap();
+        let shared = area.path().join("shared");
+        fs::create_dir_all(shared.join("mine")).unwrap();
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o311)).unwrap();
+
+        let parent = ensure_parent_dir_nofollow(area.path(), Path::new("shared/mine/new"));
+
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(parent.unwrap().metadata().unwrap().is_dir());
+        assert!(shared.join("mine/new").is_dir());
     }
 
     #[test]

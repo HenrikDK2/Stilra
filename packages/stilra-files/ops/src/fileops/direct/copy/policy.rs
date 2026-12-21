@@ -1,9 +1,9 @@
 //! Keep native durability strict while tolerating unsupported FUSE metadata.
 
 use std::{
-    fs::{File, FileTimes, Metadata, Permissions},
+    fs::{File, FileTimes, Metadata},
     io,
-    os::unix::fs::{MetadataExt, PermissionsExt},
+    os::unix::fs::MetadataExt,
 };
 use stilra_os::file_tree::CopyOptions;
 
@@ -44,10 +44,11 @@ impl Policy {
                 .set_modified(modified);
             self.metadata_result(output.set_times(times))?;
         }
-        self.metadata_result(
-            output.set_permissions(Permissions::from_mode(metadata.mode() & 0o777)),
-        )?;
-        stilra_os::file_tree::copy_attributes(input, output, metadata.mode());
+        self.metadata_result(stilra_os::file_tree::copy_access(
+            input,
+            output,
+            metadata.mode() & 0o777,
+        ))?;
         self.synchronize(directory, || output.sync_all())
     }
 
