@@ -36,6 +36,15 @@ pub fn relocate(source: &Path, destination: &Path) -> io::Result<()> {
 
     let moved = stilra_sys::rename::exclusive(source, destination);
     let restored = folder.set_permissions(Permissions::from_mode(mode));
+    moved?;
 
-    moved.and(restored)
+    // An error tells the caller that nothing moved, so make that true. A folder that
+    // cannot go back has moved, and callers must record where it is.
+    if let Err(error) = restored
+        && stilra_sys::rename::exclusive(destination, source).is_ok()
+    {
+        return Err(error);
+    }
+
+    Ok(())
 }
