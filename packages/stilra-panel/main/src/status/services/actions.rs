@@ -2,7 +2,7 @@
 
 use super::Services;
 use crate::popup::Control;
-use panel_media::{AudioCommand, VolumeRounding, volume_percent, volume_raw};
+use panel_media::{AudioCommand, volume_raw};
 use panel_system::brightness::Brightness;
 use std::io;
 use stilra_pulse::cue;
@@ -17,15 +17,13 @@ impl Services {
         match control {
             Control::Volume => {
                 let sink = self.media.audio().default_sink()?;
-                let volume = sink.volume.iter().copied().max()?;
 
-                Some(volume_percent(volume, VolumeRounding::Down).min(100) as u8)
+                Some(sink.percent().min(100) as u8)
             }
             Control::Microphone => {
                 let source = self.media.audio().default_source()?;
-                let volume = source.volume.iter().copied().max()?;
 
-                Some(volume_percent(volume, VolumeRounding::Down).min(100) as u8)
+                Some(source.percent().min(100) as u8)
             }
             Control::Brightness => match self.system.brightness(false) {
                 Brightness::Percent(level) => Some(level),
@@ -42,7 +40,7 @@ impl Services {
         };
         self.media.audio_command(AudioCommand::SourceVolume {
             index: source.index,
-            volume: volume_raw(u16::from(level), VolumeRounding::Up),
+            volume: volume_raw(u16::from(level)),
         })
     }
 
@@ -166,23 +164,14 @@ impl Services {
 
         match control {
             Control::Volume => {
-                let level = self
-                    .media
-                    .audio()
-                    .default_sink()
-                    .and_then(|sink| sink.volume.iter().copied().max());
-
-                let Some(level) = level else {
+                let Some(sink) = self.media.audio().default_sink() else {
                     return Ok(());
                 };
 
-                let percent =
-                    (volume_percent(level, VolumeRounding::Down) as i32 + delta).clamp(0, 100);
+                let percent = (i32::from(sink.percent()) + delta).clamp(0, 100);
 
-                self.media.audio_command(AudioCommand::Volume(volume_raw(
-                    percent as u16,
-                    VolumeRounding::Up,
-                )))
+                self.media
+                    .audio_command(AudioCommand::Volume(volume_raw(percent as u16)))
             }
             Control::Microphone => {
                 let Some(level) = self.slider_level(control) else {

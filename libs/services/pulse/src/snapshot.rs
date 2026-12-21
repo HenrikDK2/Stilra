@@ -3,34 +3,14 @@ use std::io;
 
 const VOLUME_UNITY: u64 = 65_536;
 
-/// Rounding when converting between Pulse units and percent.
+/// Convert whole percent to raw Pulse volume, rounded down. [`Endpoint::percent`] rounds to
+/// the nearest percent, so every surface reads back the percent another one wrote.
 ///
-/// For example, `volume_percent(32768, VolumeRounding::Down)` returns 50.
-#[derive(Clone, Copy)]
-pub enum VolumeRounding {
-    Down,
-    Nearest,
-    Up,
-}
-
-impl VolumeRounding {
-    fn divide(self, numerator: u64, denominator: u64) -> u64 {
-        match self {
-            Self::Down => numerator / denominator,
-            Self::Nearest => (numerator + denominator / 2) / denominator,
-            Self::Up => numerator.div_ceil(denominator),
-        }
-    }
-}
-
-/// Convert a raw channel level to whole percent, including over-unity levels.
-pub fn volume_percent(raw: u32, rounding: VolumeRounding) -> u32 {
-    rounding.divide(u64::from(raw) * 100, VOLUME_UNITY) as u32
-}
-
-/// Convert whole percent to raw Pulse volume.
-pub fn volume_raw(percent: u16, rounding: VolumeRounding) -> u32 {
-    rounding.divide(u64::from(percent) * VOLUME_UNITY, 100) as u32
+/// ```
+/// assert_eq!(stilra_pulse::volume_raw(50), 32_768);
+/// ```
+pub fn volume_raw(percent: u16) -> u32 {
+    (u64::from(percent) * VOLUME_UNITY / 100) as u32
 }
 
 /// Latest Pulse state. Unavailable until all initial queries answer.
@@ -70,6 +50,20 @@ pub struct Endpoint {
     pub volume: Vec<u32>,
     /// Icon name of a stream: the application's icon name, else its binary name.
     pub icon: Option<String>,
+}
+
+impl Endpoint {
+    /// Raw level of the loudest channel; zero without channels.
+    pub fn level(&self) -> u32 {
+        self.volume.iter().copied().max().unwrap_or(0)
+    }
+
+    /// Level of the loudest channel in the nearest whole percent, above 100 when amplified.
+    pub fn percent(&self) -> u16 {
+        let percent = (u64::from(self.level()) * 100 + VOLUME_UNITY / 2) / VOLUME_UNITY;
+
+        u16::try_from(percent).unwrap_or(u16::MAX)
+    }
 }
 
 /// Decodes sink or source list replies. Monitor sources follow their output.
@@ -168,3 +162,6 @@ fn sink_input(fields: &mut Fields) -> io::Result<Endpoint> {
         icon,
     })
 }
+
+#[cfg(test)]
+mod tests;

@@ -135,9 +135,7 @@ fn streams(rows: &mut Rows, services: &Services) {
 }
 
 fn percent(endpoint: &panel_media::Endpoint) -> u8 {
-    let level = endpoint.volume.iter().copied().max().unwrap_or(0);
-
-    panel_media::volume_percent(level, panel_media::VolumeRounding::Down).min(100) as u8
+    endpoint.percent().min(100) as u8
 }
 
 /// Networks strongest first, with signal bars, a lock on secured ones and a check on the
@@ -292,4 +290,18 @@ fn format_speed(megabits: u32) -> String {
     }
 
     format!("{:.1} Gb/s", f64::from(megabits) / 1000.)
+}
+
+#[test]
+fn a_level_set_with_the_volume_keys_shows_the_same_percent() {
+    // 35 % as `stilra-osd` writes it: 22,937.6 rounded down.
+    let sink = panel_media::Endpoint {
+        index: 0,
+        name: "sink".into(),
+        label: "Speakers".into(),
+        muted: false,
+        volume: vec![22_937; 2],
+        icon: None,
+    };
+    assert_eq!(percent(&sink), 35);
 }
