@@ -86,7 +86,9 @@ pub trait XwmHost {
     fn announce_native_text(&mut self);
     /// Streams the native clipboard text into `fd`; false when there is none.
     fn send_native_text(&mut self, fd: OwnedFd) -> bool;
-    fn has_x_text(&self) -> bool;
+    /// Withdraws the X text whose owner is gone, whatever has the focus.
+    fn clear_x_text(&mut self);
+    /// Replaces the X text while an XWayland client may write the clipboard.
     fn set_x_text(&mut self, text: Option<Arc<[u8]>>);
 
     /// Xwayland applied the focus request for `window`: deliver held keys.

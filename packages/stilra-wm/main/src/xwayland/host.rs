@@ -124,8 +124,10 @@ impl XwmHost for State {
         true
     }
 
-    fn has_x_text(&self) -> bool {
-        self.clipboard.x_text.is_some()
+    fn clear_x_text(&mut self) {
+        if self.clipboard.x_text.is_some() {
+            State::set_x_text(self, None);
+        }
     }
 
     fn set_x_text(&mut self, text: Option<Arc<[u8]>>) {
@@ -207,9 +209,7 @@ impl XwmHost for State {
     }
 
     fn xwayland_lost(&mut self) {
-        if self.clipboard.x_text.is_some() {
-            State::set_x_text(self, None);
-        }
+        self.clear_x_text();
 
         self.x.passed_keys.fill(0);
         self.x.buttons = 0;
