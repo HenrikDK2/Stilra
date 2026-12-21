@@ -49,3 +49,22 @@ fn a_notice_left_while_a_question_is_open_is_shown_at_once() {
     assert!(!left.exists(), "the later notice still waits");
     assert_eq!(title(&desktop.receive(notify)), lockout.title);
 }
+
+/// The notification body is markup and the title is not, so escapes would show in it.
+#[test]
+fn only_the_body_is_escaped() {
+    let name = "Ann & <b>Bob</b>\n";
+    let device = Device::Ip(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7)));
+    let message = call(&Notice::new_device(name, "ann", device, name, "192.0.2.7"));
+
+    assert_eq!(
+        title(&message),
+        "Ann & <b>Bob</b> is trying to sign in from a new device"
+    );
+    assert!(
+        matches!(&message.body[4], Value::String(body)
+            if body == "Ann &amp; &lt;b&gt;Bob&lt;/b&gt; · 192.0.2.7"),
+        "{:?}",
+        message.body[4]
+    );
+}

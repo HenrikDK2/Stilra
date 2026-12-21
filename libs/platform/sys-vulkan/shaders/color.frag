@@ -7,9 +7,10 @@ layout(location=0) out vec4 pixel;
 layout(set=0,binding=0) uniform sampler2D source;
 
 #include "color.glsl"
+#include "texel.glsl"
 
 void main() {
-    vec4 texel = texture(source, uv);
+    vec4 texel = sourceTexel(uv);
     if ((p.src_tf & OPAQUE) != 0u) texel.a = 1.0;
     if (texel.a == 0.0) { pixel = vec4(0.0); return; }
     vec3 signal = sourceSignal(texel.rgb / texel.a);

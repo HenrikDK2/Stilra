@@ -161,3 +161,71 @@ fn a_cropped_buffer_is_drawn_around_its_crop() {
         rect(10, 20, 2522, 2880)
     );
 }
+
+/// Ten-bit images are scaled without filtering, with the texels the CPU path picks: exactly
+/// those, also where a pixel center falls halfway between two.
+#[stilra_unit::test]
+fn a_scaled_ten_bit_shadow_picks_the_texels_of_the_cpu_path() {
+    let device = match Device::open(0) {
+        Ok(device) => device,
+        Err(error) => return eprintln!("skipped: no Vulkan device: {error}"),
+    };
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let (width, height) = (WIDTH as i32, HEIGHT as i32);
+    let bytes: Vec<u8> = words(false)
+        .iter()
+        .flat_map(|word| word.to_le_bytes())
+        .collect();
+    let to_words = |bytes: &[u8]| -> Vec<u32> {
+        let pixels = bytes.as_chunks::<4>().0.iter();
+        pixels.map(|pixel| u32::from_le_bytes(*pixel)).collect()
+    };
+    let area = |width, height| Area {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    };
+
+    for physical in [(32, 24), (63, 47), (74, 55), (80, 60), (96, 72), (128, 96)] {
+        let mut scaled = vec![0; (physical.0 * physical.1 * 4) as usize];
+        crate::scale::resample::resample(
+            &crate::scale::resample::Source {
+                pixels: &bytes,
+                width,
+                height,
+                ten_bit: true,
+            },
+            &placed((0, 0, width, height), physical),
+            &mut scaled,
+            (0, 0, physical.0, physical.1),
+        );
+        let expected = cpu(&pq(), &to_words(&scaled), false);
+
+        let target = area(physical.0 as u32, physical.1 as u32);
+        let mut canvas = Canvas::new(graphics.clone(), target.width, target.height).unwrap();
+        let mut uploads = canvas.uploads().unwrap();
+        uploads
+            .texture_as(1, WIDTH, HEIGHT, false, Format::AR30)
+            .unwrap();
+        uploads.write(1, area(WIDTH, HEIGHT), &bytes, &[]).unwrap();
+        uploads
+            .shadow_target(2, target.width, target.height)
+            .unwrap();
+        let color = transform(&pq(), false, false).stepped(target);
+        uploads.convert(1, 2, &color).unwrap();
+        let mut paint = uploads.paint();
+        paint.overwrite(target, [0.; 4]).unwrap();
+        paint.blit(2, target, target, 1.).unwrap();
+        drop(paint.submit().unwrap());
+        canvas.completed().unwrap();
+        let drawn = to_words(&canvas.dump().unwrap());
+        assert_eq!(drawn.len(), expected.len());
+        let differ = drawn
+            .iter()
+            .zip(&expected)
+            .filter(|(a, b)| worst(&[**a], &[**b]).0 > 1)
+            .count();
+        assert_eq!(differ, 0, "{physical:?}: of {} pixels", drawn.len());
+    }
+}

@@ -97,12 +97,15 @@ impl HdrScratch {
 
             let (_, _, source) = image.native();
             let opaque = path != "over";
+            let mut transform = shader(&output.surface_transform(source, path == "copy"), opaque);
             let buffer = image
                 .is_gpu()
-                .then(|| super::dmabuf::converted_area(surface, (buffer.x, buffer.y)))
+                .then(|| {
+                    let origin = (buffer.x, buffer.y);
+                    super::dmabuf::converted_area(surface, origin, &mut transform)
+                })
                 .flatten()
                 .unwrap_or(buffer);
-            let transform = shader(&output.surface_transform(source, path == "copy"), opaque);
             self.layers.push(HdrLayer {
                 id: surface.id,
                 opaque,
