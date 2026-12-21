@@ -68,13 +68,13 @@ test("google profiles never reference non-existent google/gemini-4-neon and work
   assert.equal(formatModelSpec(BAND_PROFILES["google-ai-plan"].reviewer), "google-ai-plan/gemini-4-neon#medium")
   assert.equal(formatModelSpec(BAND_PROFILES.google.reviewer), "google/gemini-helium#high")
   assert.equal(formatModelSpec(BAND_PROFILES["claude-agent"].reviewer), "claude-agent/sonnet#high")
-  assert.equal(formatModelSpec(BAND_PROFILES.anthropic.reviewer), "anthropic/claude-sonnet-5-5#high")
+  assert.equal(formatModelSpec(BAND_PROFILES.anthropic.reviewer), "anthropic/claude-sonnet-5-6#high")
   assert.equal(formatModelSpec(BAND_PROFILES.openai.reviewer), "openai/gpt-6.2-sol#high")
   assert.equal(formatModelSpec(BAND_PROFILES["google-hybrid"]["worker-big"]), "google-ai-plan/gemini-4-neon#high")
   assert.equal(formatModelSpec(BAND_PROFILES["google-ai-plan"]["worker-big"]), "google-ai-plan/gemini-4-neon#high")
   assert.equal(formatModelSpec(BAND_PROFILES.google["worker-big"]), "google/gemini-helium#high")
   assert.equal(formatModelSpec(BAND_PROFILES["claude-agent"]["worker-big"]), "claude-agent/opus#high")
-  assert.equal(formatModelSpec(BAND_PROFILES.anthropic["worker-big"]), "anthropic/claude-opus-5-5#high")
+  assert.equal(formatModelSpec(BAND_PROFILES.anthropic["worker-big"]), "anthropic/claude-opus-5-6#high")
   assert.equal(formatModelSpec(BAND_PROFILES.openai["worker-big"]), "openai/gpt-6.3-astra#high")
   assert.equal(BAND_TIERS.google[1].id, "gemini-3.5-flash-lite")
 })
@@ -343,7 +343,7 @@ test("inferProfileFromModel extracts known profiles from string and object hints
   assert.equal(inferProfileFromModel("claude-agent/opus"), "claude-agent")
   assert.equal(inferProfileFromModel("google-ai-plan/gemini-4-neon#high"), "google-ai-plan")
   assert.equal(inferProfileFromModel({ providerID: "openai", modelID: "gpt-6.2-sol" }), "openai")
-  assert.equal(inferProfileFromModel({ provider: "anthropic", id: "claude-sonnet-5-5" }), "anthropic")
+  assert.equal(inferProfileFromModel({ provider: "anthropic", id: "claude-sonnet-5-6" }), "anthropic")
   assert.equal(inferProfileFromModel({ modelID: "google/gemini-helium" }), "google")
   assert.equal(inferProfileFromModel("unknown-vendor/model"), null)
   assert.equal(inferProfileFromModel(null), null)
@@ -568,7 +568,7 @@ test("band 2-lite routes OpenAI to terra#high and falls back to Band 2 #medium e
     ["google", "google/gemini-helium#medium"],
     ["google-hybrid", "google/gemini-helium#medium"],
     ["google-ai-plan", "google-ai-plan/gemini-4-neon#medium"],
-    ["anthropic", "anthropic/claude-sonnet-5-5#medium"],
+    ["anthropic", "anthropic/claude-sonnet-5-6#medium"],
     ["claude-agent", "claude-agent/sonnet#medium"],
   ]
   for (const [provider, expected] of cases) {

@@ -18,6 +18,9 @@ import {
   setBounded,
   shouldCompact,
   thresholdForModel,
+  trackStorm,
+  type StepRow,
+  type StormState,
 } from "./logic.ts"
 import { Archive, captureKind } from "./receipts.ts"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -144,7 +147,7 @@ test("detects three consecutive identical failing tool calls", () => {
 test("lowers compaction threshold for Haiku pricing cliff", () => {
   assert.equal(thresholdForModel("anthropic/claude-haiku-5-5"), HAIKU_THRESHOLD)
   assert.equal(thresholdForModel("claude-agent/haiku"), HAIKU_THRESHOLD)
-  assert.equal(thresholdForModel("anthropic/claude-sonnet-5-5"), THRESHOLD)
+  assert.equal(thresholdForModel("anthropic/claude-sonnet-5-6"), THRESHOLD)
   assert.equal(thresholdForModel(null), THRESHOLD)
   assert.equal(shouldCompact(t(HAIKU_THRESHOLD - 1), new Set(), "h", HAIKU_THRESHOLD), false)
   assert.equal(shouldCompact(t(HAIKU_THRESHOLD), new Set(), "h", HAIKU_THRESHOLD), true)
@@ -215,4 +218,34 @@ test("builds structured step metric with honest null output and optional model/b
     "2026-12-18T00:00:00Z",
   )
   assert.equal(zeroOut.output, 0)
+})
+
+type StepCase = { name: string; rows: StepRow[]; classes: string[]; alerts: number[] }
+for (const item of JSON.parse(readFileSync(new URL("./steps.fixture.json", import.meta.url), "utf8")) as StepCase[]) {
+  test(`step classes: ${item.name}`, () => {
+    let state: StormState = { streak: 0, tokens: 0 }
+    const kinds: string[] = []
+    const alerts: number[] = []
+    item.rows.forEach((row, index) => {
+      const step = trackStorm(state, row)
+      state = step.state
+      kinds.push(step.kind)
+      if (step.alert) alerts.push(index)
+    })
+    assert.deepEqual(kinds, item.classes)
+    assert.deepEqual(alerts, item.alerts)
+  })
+}
+
+test("the reconstructed trace raises one alert with the tokens it had resent", () => {
+  let state: StormState = { streak: 0, tokens: 0 }
+  const alerts: StormState[] = []
+  for (const line of readFileSync(new URL("./storm-reconstruction.fixture.jsonl", import.meta.url), "utf8").trim().split("\n")) {
+    const step = trackStorm(state, JSON.parse(line) as StepRow)
+    state = step.state
+    if (step.alert) alerts.push(step.state)
+  }
+  assert.equal(alerts.length, 1)
+  assert.equal(alerts[0].streak, 3)
+  assert.equal(alerts[0].tokens, 3 * 138_003)
 })
