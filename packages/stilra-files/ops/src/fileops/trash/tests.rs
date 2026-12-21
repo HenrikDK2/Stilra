@@ -212,8 +212,7 @@ fn bind_mounted_folder_uses_its_own_trash_on_the_same_device() {
     let mut cache = super::super::batch_cache::BatchCache::with_mounts(&mounts);
 
     // A rename never crosses mounts, even between two views of one filesystem.
-    let (root, original, home) =
-        location_cached(&bound.join("note"), 7, &mut cache).unwrap();
+    let (root, original, home) = location_cached(&bound.join("note"), 7, &mut cache).unwrap();
     assert_eq!(root, bound.join(".Trash-7"));
     assert_eq!((original.as_path(), home), (Path::new("note"), false));
 
