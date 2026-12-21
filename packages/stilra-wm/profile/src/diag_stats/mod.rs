@@ -80,6 +80,8 @@ pub struct Context<'a> {
     instants: HashMap<&'a str, Instants<'a>>,
     pub start: i64,
     pub end: i64,
+    /// Events before this were left in the recording or lost, so nothing says what ran.
+    pub events_from: i64,
     pub main_tid: Option<&'a Value>,
     pub exclusive: Vec<i64>,
     pub starts: Vec<i64>,
@@ -154,6 +156,7 @@ impl<'a> Context<'a> {
             instants,
             start,
             end,
+            events_from: capture["events_from_ns"].i(),
             main_tid,
             exclusive,
             starts,

@@ -38,6 +38,18 @@ pub fn missing(context: &Context, data: &Value, directory: &Path) -> Vec<Value> 
         ));
     }
 
+    if context.events_from > context.start {
+        rows.push((
+            format!(
+                "compositor events of the first {:.1} s",
+                (context.events_from - context.start) as f64 / 1e9
+            ),
+            "the event sections keep the newest samples; `session-segments/` in the capture \
+             has the rest, up to the disk cap"
+                .into(),
+        ));
+    }
+
     if context.samples.is_empty() {
         rows.push((
             "resource samples: wm vs client CPU split, memory mappings, off-CPU, kernel stacks"

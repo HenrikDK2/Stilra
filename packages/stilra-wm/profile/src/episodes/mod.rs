@@ -9,6 +9,8 @@ use crate::obj;
 use crate::py::round;
 
 const BUCKET_NS: i64 = 500_000_000;
+/// Label of time whose events the report does not have: neither idle nor active.
+pub const UNKNOWN: &str = "events not analysed";
 
 /// One merged episode: label, [begin, end) ns, detail and stats.
 pub struct Episode {
@@ -40,8 +42,12 @@ pub fn detect(context: &Context) -> Vec<Episode> {
 
     while begin < context.end {
         let end = (begin + BUCKET_NS).min(context.end);
-        let features = classify::features(context, begin, end);
-        let (label, detail) = classify::classify(&features, &mut previous);
+        let (label, detail) = if begin < context.events_from {
+            (UNKNOWN.to_owned(), Value::Null)
+        } else {
+            let features = classify::features(context, begin, end);
+            classify::classify(&features, &mut previous)
+        };
 
         match merged.last_mut() {
             Some(last) if last.0 == label && last.3 == detail => last.2 = end,

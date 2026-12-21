@@ -68,7 +68,10 @@ pub(super) fn build(
     data.insert("overwritten_events", overwritten);
     let (findings, surfaces) = analysis::summarize_frames(frames, &applied);
     data.insert("findings", findings);
-    data.extend(resources::summarize_resources(samples, frames, &ticks));
+    let partial = sources["frames"]["status"].s() == "partial";
+    data.extend(resources::summarize_resources(
+        samples, frames, &ticks, partial,
+    ));
     let mut data = Value::Dict(data);
     let inputs = Inputs {
         directory,

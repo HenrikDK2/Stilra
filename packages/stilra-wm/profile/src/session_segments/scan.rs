@@ -1,0 +1,190 @@
+//! Which recorded samples the compositor trace already holds, and from when on the event
+//! sections have every one.
+//!
+//! The trace holds the newest segments plus whatever each thread still had in memory. A quiet
+//! thread's memory reaches back to the start of the recording, so the trace's oldest event says
+//! nothing about the segments in between: samples are compared one by one.
+
+use super::decode::{NO_DURATION, Record, name_of};
+use super::{Recording, Row};
+use crate::json::Value;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+/// What reading one segment found.
+#[derive(Clone, Copy)]
+pub(super) struct Found {
+    /// Samples the trace does not hold.
+    pub(super) fresh: i64,
+    last_ns: i64,
+}
+
+fn print(name: &str, thread: i64, stamp: i64, duration: Option<i128>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (name, thread, stamp, duration).hash(&mut hasher);
+
+    hasher.finish()
+}
+
+/// Nanoseconds of a Chrome event's `dur`.
+pub(super) fn duration_ns(event: &Value) -> Option<i128> {
+    match &event["dur"] {
+        Value::Int(number) => Some(i128::from(*number) * 1000),
+        Value::Big(number) => Some(number * 1000),
+        Value::Null => None,
+        other => Some(i128::from(crate::py::round0(other.f() * 1000.0))),
+    }
+}
+
+/// Identity of one event of the trace.
+pub(super) fn of_event(name: &str, event: &Value) -> u64 {
+    print(
+        name,
+        event["tid"].i(),
+        crate::trace::stamp(event),
+        duration_ns(event),
+    )
+}
+
+/// Identity of the same event in a segment.
+fn of_record(name: &str, record: &Record) -> u64 {
+    let duration = (record.duration != NO_DURATION).then_some(i128::from(record.duration));
+
+    print(
+        name,
+        i64::from(record.thread),
+        record.stamp.cast_signed(),
+        duration,
+    )
+}
+
+impl Row {
+    fn samples(&self) -> i64 {
+        let samples = &self.index["samples"];
+
+        if samples.truthy() { samples.i() } else { 0 }
+    }
+
+    fn last_ns(&self) -> i64 {
+        self.index["last_ns"]
+            .as_i64()
+            .or(self.found.map(|found| found.last_ns))
+            .unwrap_or(0)
+    }
+}
+
+impl Recording {
+    /// Whether the capture spans this sample but its trace does not hold it.
+    pub(super) fn lacks(&self, name: &str, record: &Record) -> bool {
+        let busy = match record.duration {
+            NO_DURATION => 0,
+            duration => i128::from(duration),
+        };
+
+        let oldest = self.held_from_ns.get(&i64::from(record.thread));
+
+        i128::from(record.stamp) + busy <= self.held_until_ns
+            && (oldest.is_none_or(|oldest| record.stamp.cast_signed() < *oldest)
+                || !self.held.contains(&of_record(name, record)))
+    }
+
+    /// Read every segment once: count what the trace does not hold, then choose the segments
+    /// the analyzers get.
+    pub(super) fn scan(&mut self) {
+        for position in 0..self.rows.len() {
+            let Some((names, records)) = self.load(position) else {
+                self.skipped += 1;
+                continue;
+            };
+            let mut found = Found {
+                fresh: 0,
+                last_ns: 0,
+            };
+
+            // One sum per name of the segment, the last for records without a listed name.
+            let mut sums = vec![[0; 2]; names.len() + 1];
+
+            for record in &records {
+                let name = name_of(&names, record);
+                found.last_ns = found.last_ns.max(record.stamp.cast_signed());
+
+                if !self.lacks(name, record) {
+                    continue;
+                }
+
+                found.fresh += 1;
+                let sum = &mut sums[(record.name as usize).min(names.len())];
+                sum[0] += 1;
+                sum[1] += match record.duration {
+                    NO_DURATION => 0,
+                    busy => i128::from(busy),
+                };
+            }
+
+            for (name, [events, busy]) in names.iter().map(String::as_str).chain(["?"]).zip(sums) {
+                if events > 0 {
+                    self.count(name, events, busy);
+                }
+            }
+
+            if found.fresh == 0 && !records.is_empty() {
+                self.covered += 1;
+            } else {
+                self.read += 1;
+            }
+
+            self.rows[position].found = Some(found);
+        }
+
+        self.keep = self.kept_from();
+        self.events_from_ns = self.complete_from();
+    }
+
+    /// Index of the oldest segment whose events the analyzers also keep in memory: walks from
+    /// the newest segment until these and the trace reach `budget` samples.
+    fn kept_from(&self) -> usize {
+        let mut total = self.held.len() as i64;
+        let mut index = self.rows.len();
+
+        for (position, row) in self.rows.iter().enumerate().rev() {
+            let fresh = row.found.map_or(0, |found| found.fresh);
+            total += fresh;
+
+            if fresh > 0 && total > self.budget {
+                break;
+            }
+
+            index = position;
+        }
+
+        index
+    }
+
+    /// End of the newest segment that holds events the analyzers never see; 0 without one.
+    fn complete_from(&self) -> i64 {
+        let mut from = if self.pruned["pruned_segments"].truthy() {
+            self.pruned["pruned_before_ns"].i()
+        } else {
+            0
+        };
+        let mut replayed = 0;
+
+        for (position, row) in self.rows.iter().enumerate().rev() {
+            if row.first_ns().map(i128::from) > Some(self.held_until_ns) {
+                continue;
+            }
+
+            replayed += row.samples();
+            let missing = match row.found {
+                Some(found) => found.fresh > 0 && position < self.keep,
+                // Unreadable here, but the dump replayed the newest segments itself.
+                None => replayed > self.budget,
+            };
+
+            if missing {
+                from = from.max(row.last_ns());
+            }
+        }
+
+        from
+    }
+}
