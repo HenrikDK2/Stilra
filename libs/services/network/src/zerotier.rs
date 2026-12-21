@@ -100,6 +100,11 @@ mod tests {
         assert_eq!(super::node([0x02, 0x00, 0x00, 0x00, 0x00, 0x00], 0), None);
         assert_eq!(super::node([0xff; 6], nwid), None);
         assert_eq!(super::node(mac(0, nwid), nwid), None);
+        assert_eq!(super::node(mac(0xff_0000_0001, nwid), nwid), None);
+        assert_eq!(
+            super::node(mac(0xfe_0000_0001, nwid), nwid),
+            Some(0xfe_0000_0001)
+        );
     }
 
     #[test]
