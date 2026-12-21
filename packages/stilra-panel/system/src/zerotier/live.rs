@@ -80,7 +80,7 @@ fn candidates<'a>(
         let device = network.interface.as_deref()?;
         for seen in client.neighbors(&[device])? {
             if let Some((ip, mac)) = neighbors::usable(network, &seen)
-                && let Some(node) = mac::node_of(mac, nwid)
+                && let Some(node) = stilra_network::zerotier::node(mac, nwid)
             {
                 members.entry(node).or_default().ips.push(ip);
             }

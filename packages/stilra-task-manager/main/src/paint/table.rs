@@ -5,9 +5,7 @@ use stilra_ui::{
     widgets::{Badge, Button, Tooltip, column_dividers},
 };
 
-use super::{
-    BODY, SMALL, alpha, green, inset, state, symbol, write_memory, write_percent, write_rate,
-};
+use super::{BODY, SMALL, alpha, inset, state, symbol, write_memory, write_percent, write_rate};
 use crate::{App, Hit, LEVELS, Layout, Process, level, table::Kind};
 use std::fmt::Write;
 
@@ -219,7 +217,7 @@ fn status(brush: &mut Brush, process: &Process, cell: Rect, style: Style) {
     let theme = brush.theme;
     let dot = cell.place(7, 7, 0., 0.5);
     match process.status {
-        "Running" => Badge::dot(brush.painter, dot, green(theme)),
+        "Running" => Badge::dot(brush.painter, dot, theme.positive()),
         "Suspended" | "Tracing stop" => brush.frame(dot, 2, theme.accent_text, None),
         "Zombie" | "Dead" => Badge::dot(brush.painter, dot, theme.danger),
         _ => brush.frame(dot, 4, Rgba::TRANSPARENT, Some(theme.text2)),

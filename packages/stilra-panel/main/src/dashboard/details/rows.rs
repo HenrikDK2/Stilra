@@ -167,7 +167,7 @@ fn wifi(rows: &mut Rows, services: &Services) {
         let connected = active.as_ref().is_some_and(|point| point.path == ap.path);
         let row = rows.add(ap.ssid().to_string(), Some(action), connected);
 
-        row.icon = Some(IconKind::Wifi(ap.strength.min(100).div_ceil(34)));
+        row.icon = Some(IconKind::wifi(ap.strength));
         row.secured = !ap.open;
     }
 }

@@ -1,5 +1,5 @@
 use super::Brush;
-use crate::{Rect, Rgba, text::Style};
+use crate::{Rect, text::Style};
 
 /// Round account picture: a decoded image blended into physical pixels, else a placeholder
 /// silhouette or an initial on a highlight disc.
@@ -35,14 +35,14 @@ impl Avatar {
         let stroke = (tile.width / 42).max(1);
         brush
             .painter
-            .fill(tile, radius, fade(theme.highlight, alpha));
+            .fill(tile, radius, theme.highlight.faded(alpha));
         brush
             .painter
-            .ring(tile, radius, stroke, fade(theme.border, alpha));
+            .ring(tile, radius, stroke, theme.border.faded(alpha));
         let head_side = (tile.width * 22 / 100).max(1);
         let head = tile.place(head_side, head_side, 0.5, 0.33);
         let shoulders = tile.place((tile.width * 40 / 100).max(1), head_side, 0.5, 0.69);
-        let ink = fade(theme.text2, alpha);
+        let ink = theme.text2.faded(alpha);
         brush.painter.ring(head, head.width / 2, stroke, ink);
         brush
             .painter
@@ -108,12 +108,6 @@ impl Avatar {
             }
         }
     }
-}
-
-/// `color` with its alpha scaled by `alpha`.
-pub(crate) fn fade(mut color: Rgba, alpha: f32) -> Rgba {
-    color.alpha = (f32::from(color.alpha) * alpha).round() as u8;
-    color
 }
 
 /// `top` over `bottom` by `cover`, both opaque.

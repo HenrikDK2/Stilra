@@ -68,7 +68,7 @@ impl Client for Box_ {
             neighbor: Neighbor {
                 index: 1,
                 ip: "10.1.0.2".parse().unwrap(),
-                mac: crate::zerotier::mac::mac_of(ANN, nwid),
+                mac: stilra_network::zerotier::mac(ANN, nwid),
                 state: STALE,
             },
         }])

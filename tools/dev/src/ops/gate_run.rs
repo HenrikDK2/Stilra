@@ -36,5 +36,29 @@ pub fn run_logged(mut process: Command, log: &Path) -> i32 {
         .stdout(out)
         .stderr(err)
         .status()
-        .map_or(127, |status| status.code().unwrap_or(-1))
+        .map_or_else(
+            |error| {
+                // The stage never ran; an empty log would hide why.
+                let _ = std::fs::write(log, format!("cannot start {process:?}: {error}\n"));
+                127
+            },
+            |status| status.code().unwrap_or(-1),
+        )
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::*;
+
+    #[test]
+    fn a_stage_that_cannot_start_says_so_in_its_log() {
+        let dir = crate::common::testing::TempDir::new("gate-run");
+        let log = dir.path().join("stage.log");
+        assert_eq!(run_logged(Command::new("/nonexistent/tool"), &log), 127);
+        let text = std::fs::read_to_string(log).unwrap();
+        assert!(
+            text.contains("cannot start \"/nonexistent/tool\""),
+            "{text}"
+        );
+    }
 }

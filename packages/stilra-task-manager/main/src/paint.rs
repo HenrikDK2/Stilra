@@ -1,7 +1,7 @@
 //! Painting uses exactly the layout and indices used by input dispatch.
 
 use stilra_ui::{
-    Brush, IconKind, Rect, Rgba, Scale, Text, Theme,
+    Brush, IconKind, Rect, Rgba, Scale, Text,
     interact::State,
     text::Style,
     widgets::{Badge, Button, IconDisc, Tab, TextField},
@@ -34,14 +34,6 @@ fn alpha(color: Rgba, alpha: u8) -> Rgba {
 
 fn scroll_thumb(brush: &mut Brush, app: &App, track: Rect, offset: i32, max: i32) {
     brush.scroll_thumb_opacity(track, offset, max, 0.48, app.motion.scroll_alpha);
-}
-
-fn green(theme: &Theme) -> Rgba {
-    if theme.prefers_dark() {
-        Rgba::opaque(121, 212, 164)
-    } else {
-        Rgba::opaque(27, 115, 77)
-    }
 }
 
 fn inset(rect: Rect, left: i32, right: i32) -> Rect {

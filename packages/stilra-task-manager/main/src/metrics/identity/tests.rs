@@ -282,3 +282,12 @@ fn lowercase_matches_std_for_short_and_long_names() {
         assert_eq!(lowercase(name, &mut buffer), name.to_ascii_lowercase());
     }
 }
+
+#[test]
+fn a_process_name_cannot_reorder_or_break_the_row_around_it() {
+    for mark in [
+        '\u{61c}', '\u{200e}', '\u{200f}', '\u{202e}', '\u{2066}', '\u{2028}', '\n',
+    ] {
+        assert_eq!(single_line(&format!("a{mark}b")), "a b", "{mark:?}");
+    }
+}

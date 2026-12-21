@@ -7,7 +7,9 @@ use stilra_app::{
     ui::{TextEdit, interact::PointerHit, widgets::DisclosureMotion},
 };
 
-use stilra_input::keys::{KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_TAB, KEY_UP};
+use stilra_input::keys::{
+    KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_SPACE, KEY_TAB, KEY_UP,
+};
 use stilra_polkit_agent::{
     helper::{Event, Helper},
     identity::default_index,
@@ -212,10 +214,13 @@ impl Dialog {
 
             match event {
                 Input::Key(key) => match key.key {
-                    KEY_ESC => self.finish(Outcome::Cancelled),
+                    KEY_ESC => self.picker = None,
+                    KEY_TAB if key.mods.shift() => {
+                        self.picker = Some((selected + count - 1) % count);
+                    }
                     KEY_UP => self.picker = Some((selected + count - 1) % count),
                     KEY_DOWN | KEY_TAB => self.picker = Some((selected + 1) % count),
-                    KEY_ENTER | KEY_KEYPAD_ENTER if !key.repeated => {
+                    KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if !key.repeated => {
                         self.pick(selected, signals, poll)
                     }
                     _ => {}
@@ -261,6 +266,7 @@ impl Dialog {
                     self.dirty = true;
                 }
                 KEY_ENTER | KEY_KEYPAD_ENTER if !key.repeated => self.activate(self.focus),
+                KEY_SPACE if self.focus != 2 && !key.repeated => self.activate(self.focus),
                 _ if self.focus == 2 && self.prompt.is_some() => {
                     self.dirty |= text_field::key(&mut self.answer, key);
                 }

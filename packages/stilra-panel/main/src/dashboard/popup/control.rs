@@ -13,6 +13,11 @@ pub fn battery_glyph(battery: panel_system::battery::Battery) -> IconKind {
     }
 }
 
+/// Whether the charge is low enough to warn about.
+pub fn battery_low(level: u8, charging: bool) -> bool {
+    level < 15 && !charging
+}
+
 pub fn battery_status(battery: panel_system::battery::Battery) -> String {
     let (seconds, suffix) = if battery.charging {
         (battery.time_to_full, "to full")

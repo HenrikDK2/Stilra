@@ -64,7 +64,7 @@ pub(super) fn status(brush: &mut Brush, app: &App, area: Rect) {
     } else if app.paused {
         ("Paused", theme.accent_text)
     } else {
-        ("Live · Every 2 s", green(theme))
+        ("Live · Every 2 s", theme.positive())
     };
     let width = brush.text.measure(status, SMALL) + 16;
     Badge::dot(

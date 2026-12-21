@@ -5,7 +5,7 @@
 //! the same connection.
 use std::{collections::HashMap, io, sync::Arc};
 
-use stilra_dbus::{BusReady, DictSv, Kind, Message, ReconnectingBus, ServiceBus, Value};
+use stilra_dbus::{BusReady, DictSv, Kind, Message, Proxy, ReconnectingBus, ServiceBus, Value};
 use stilra_sys::event::Poll;
 
 const SYSTEMD: &str = "org.freedesktop.systemd1";
@@ -91,13 +91,7 @@ impl Units {
         let Some((unit, path)) = UNITS.iter().find(|(_, p)| *p == path).copied() else {
             return Ok(());
         };
-        let call = Message::call(
-            SYSTEMD,
-            path,
-            "org.freedesktop.DBus.Properties",
-            "GetAll",
-            vec![Value::String(UNIT.into())],
-        );
+        let call = Proxy::new(path, UNIT).get_all(SYSTEMD);
         let serial = self.bus.command(|connection| connection.send(call))?;
         // A peer that never answers must not grow this without bound.
         if self.asked.len() >= 16 {

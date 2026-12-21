@@ -90,16 +90,9 @@ pub fn paint_pill(painter: &mut Painter, theme: &Theme, pill: Rect, strength: f3
         ..theme.popover
     };
 
-    painter.fill(pill, 8, fade(base, strength));
-    painter.fill(pill, 8, fade(theme.soft, strength));
-    painter.ring(pill, 8, 1, fade(theme.border, strength));
-}
-
-pub fn fade(color: Rgba, factor: f32) -> Rgba {
-    Rgba {
-        alpha: (f32::from(color.alpha) * factor.clamp(0.0, 1.0)).round() as u8,
-        ..color
-    }
+    painter.fill(pill, 8, base.faded(strength));
+    painter.fill(pill, 8, theme.soft.faded(strength));
+    painter.ring(pill, 8, 1, theme.border.faded(strength));
 }
 
 /// Paint one centered caption line, returning its logical width.

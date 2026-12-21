@@ -1,6 +1,6 @@
 use crate::Rect;
 use stilra_ui_core::widgets::caption::{
-    COLLAPSED_LINES, INSET, LINE, PAD, STYLE, fade, paint_line, paint_pill, widest, wrap_lines,
+    COLLAPSED_LINES, INSET, LINE, PAD, STYLE, paint_line, paint_pill, widest, wrap_lines,
 };
 
 use super::{Brush, ItemSelection};
@@ -45,7 +45,7 @@ impl ItemSelection {
         paint_pill(brush.painter, brush.theme, pill, strength);
 
         if progress < 1.0 {
-            let faded = fade(ink, 1.0 - progress);
+            let faded = ink.faded(1.0 - progress);
             paint_line(brush, head, first, faded, true);
 
             if !tail.is_empty() {
@@ -55,7 +55,7 @@ impl ItemSelection {
 
         for (index, line) in lines.iter().enumerate() {
             let row = first.offset(0, index as i32 * LINE);
-            paint_line(brush, &name[line.clone()], row, fade(ink, progress), true);
+            paint_line(brush, &name[line.clone()], row, ink.faded(progress), true);
         }
     }
 }

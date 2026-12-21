@@ -1,4 +1,4 @@
-use crate::{Rect, Rgba, text::Style};
+use crate::{Rect, text::Style};
 
 use super::Brush;
 
@@ -121,7 +121,7 @@ impl ItemSelection {
             let backing = artwork.inset(-Self::ARTWORK_PADDING);
 
             let tint = if self.opacity > 0.0 {
-                fade(brush.theme.highlight, self.opacity)
+                brush.theme.highlight.faded(self.opacity)
             } else {
                 brush.theme.hover
             };
@@ -147,7 +147,7 @@ impl ItemSelection {
         if self.opacity > 0.0 {
             brush
                 .painter
-                .fill(area, radius, fade(brush.theme.soft, self.opacity));
+                .fill(area, radius, brush.theme.soft.faded(self.opacity));
         }
 
         if self.pressed {
@@ -199,12 +199,5 @@ impl ItemSelection {
 impl From<bool> for ItemSelection {
     fn from(selected: bool) -> Self {
         Self::new(selected, None, 0)
-    }
-}
-
-fn fade(color: Rgba, opacity: f32) -> Rgba {
-    Rgba {
-        alpha: (f32::from(color.alpha) * opacity).round() as u8,
-        ..color
     }
 }

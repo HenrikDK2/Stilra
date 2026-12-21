@@ -63,7 +63,7 @@ fn fade(brush: &mut Brush, opacity: f32, paint: impl FnOnce(&mut Brush)) {
         &mut t.separator,
         &mut t.ink,
     ] {
-        color.alpha = (f32::from(color.alpha) * opacity).round() as u8;
+        *color = color.faded(opacity);
     }
     paint(&mut brush.painter.widgets(brush.text, &t));
 }

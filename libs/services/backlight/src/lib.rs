@@ -134,13 +134,10 @@ impl Backlight {
         Ok(())
     }
 
+    /// Nearest whole percent, so a level written for a percent reads back as that percent.
     pub fn percent(&self) -> u8 {
         let maximum = u64::from(self.maximum);
         ((u64::from(self.current) * 100 + maximum / 2) / maximum) as u8
-    }
-
-    pub fn percent_ceil(&self) -> u8 {
-        (u64::from(self.current) * 100).div_ceil(u64::from(self.maximum)) as u8
     }
 
     pub fn raw_for_percent(&self, percent: u8) -> u32 {
