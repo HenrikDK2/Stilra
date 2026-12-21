@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 
 /// The revision `--against-baseline` compares to.
 pub(super) const REFERENCE: &str = "origin/dev";
-/// 2: totals count every visit of a repeated phase; earlier baselines are not comparable.
-const SCHEMA: f64 = 2.0;
+/// 2: totals count every visit of a repeated phase. 3: compose p50. Earlier baselines lack
+/// evidence that a comparison needs.
+const SCHEMA: f64 = 3.0;
 
 pub(super) struct Stored {
     pub args: Vec<String>,
@@ -193,11 +194,11 @@ pub(super) fn switch_table(paths: &Paths, runs: usize) -> Result<(), String> {
     let table = stress_compare::compare(&off, &on, false, false);
     fs::write(
         paths.directory.join("switch-compare.md"),
-        format!("{table}\n"),
+        format!("{}\n", table.text),
     )
     .map_err(|e| e.to_string())?;
-    println!("stress: base = switches off, head = all on (same binary, alternating runs)\n{table}");
-    Ok(())
+    println!("stress: base = switches off, head = all on (same binary, alternating runs)");
+    table.finish()
 }
 
 /// After the runs: store them as the baseline of `revision`, or compare them to `base`.
@@ -213,11 +214,10 @@ pub(super) fn conclude(
         let table = stress_compare::compare(&base.runs, &rows, false, false);
         fs::write(
             paths.directory.join("against-baseline.md"),
-            format!("{table}\n"),
+            format!("{}\n", table.text),
         )
         .map_err(|e| e.to_string())?;
-        println!("{table}");
-        return Ok(());
+        return table.finish();
     }
     let stored = Stored {
         args: options.workloads[0].clone(),
