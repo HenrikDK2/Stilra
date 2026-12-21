@@ -23,11 +23,13 @@ use stilra_fakes::greetd::{Greetd, Reply, Request};
 
 const CONFIG: &str = "app files {\n start = stilra-files\n}\n";
 const WAIT: Duration = Duration::from_secs(10);
-/// Typed as `greeter_cases.py` does: `x`, Shift+Home (select it), then `test` and Enter.
+/// The system layout: a login screen that ignores it reads the password as `kd;k`.
+const LAYOUT: &str = "us(dvorak)";
+/// Typed as `greeter_cases.py` does: a letter, Shift+Home (select it), then `test` and Enter.
 const KEY_X: u32 = 45;
 const KEY_LEFTSHIFT: u32 = 42;
 const KEY_HOME: u32 = 102;
-const PASSWORD: [u32; 4] = [20, 18, 31, 20];
+const PASSWORD: [u32; 4] = [37, 32, 39, 37];
 const KEY_ENTER: u32 = 28;
 const EV_SYN: u16 = 0;
 const EV_KEY: u16 = 1;
@@ -117,6 +119,7 @@ fn steps(desktop: &mut Desktop, host: &Host, run: &mut Run) -> io::Result<()> {
         ("GREETD_SOCK", &inside),
         ("STILRA_GREETER_USERS", &host.user),
         ("WM_TEST_EVDEV", &evdev),
+        ("XKB_DEFAULT_LAYOUT", LAYOUT),
     ])?;
     desktop.wait_line("greeter", "drawn", WAIT)?;
     run.greeter = started.elapsed();

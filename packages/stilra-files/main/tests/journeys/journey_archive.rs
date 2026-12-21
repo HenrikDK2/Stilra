@@ -10,6 +10,8 @@ use stilra_journey::appsmisc::rows::{BODY, BUTTON_RIGHT, ROW_Y, click, compress_
 use stilra_journey::files_b::settled;
 use stilra_journey::{Journey, Meta, Options, Pixels, frame};
 
+const KEY_LEFTSHIFT: u32 = 42;
+
 const EXTRACT: Meta = Meta {
     name: "archive_extract",
     risk: "Enter on a zip extracts nothing, the wrong members or into another folder, or an \
@@ -188,8 +190,16 @@ fn click_extract_and_trash(journey: &mut Journey, files: usize) {
     });
     journey.shot("archive-menu");
 
-    // Centre of the fourth row in the menu anchored at (600, 190).
-    journey.click(700.0, 322.0);
+    // Holding Shift turns Extract, the third row, into Extract and Trash Archive. Its longer
+    // label fills the space right of the short one.
+    let plain = journey.frame();
+    journey.send_key(KEY_LEFTSHIFT, true);
+    journey.until_frame("Shift to offer Extract and Trash Archive", |now| {
+        frame::max_difference(&plain, now, [700, 280, 100, 20]) > 20
+    });
+    journey.shot("archive-menu-shift");
+    journey.click(700.0, 290.0);
+    journey.send_key(KEY_LEFTSHIFT, false);
 }
 
 /// Holds the archiver until the `gate` fifo is written, signalling `ready` first.

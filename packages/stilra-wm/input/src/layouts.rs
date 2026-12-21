@@ -18,6 +18,8 @@ struct Layout {
     group: u32,
     right_alt: u32,
     caps: [u32; 256],
+    /// Whether its unshifted keys type Latin letters.
+    latin: bool,
 }
 
 /// Validated layouts and their compiled XKB keymap.
@@ -83,6 +85,11 @@ impl PreparedLayouts {
             choices.push(Layout {
                 name: name.clone(),
                 group,
+                latin: (0..u32::from(u8::MAX)).any(|key| {
+                    keymap
+                        .lookup(key, &state)
+                        .is_some_and(|key| key.keysym == u32::from(b'a'))
+                }),
                 // The active XKB level decides whether Caps holds LevelThree or toggles Lock.
                 caps: std::array::from_fn(|mods| {
                     let state = ModifierState {
@@ -107,6 +114,16 @@ impl PreparedLayouts {
             choices,
             level_three,
         }))
+    }
+
+    /// Keeps only the first layout that types Latin letters, for a login screen that cannot
+    /// switch layouts: `ru,us` must not lock out a Latin password. `None` when there is none.
+    pub fn into_login(mut self) -> Option<Self> {
+        let first = self.choices.iter().position(|layout| layout.latin)?;
+        self.choices.swap(0, first);
+        self.choices.truncate(1);
+
+        Some(self)
     }
 
     fn keymap_file(&self) -> io::Result<File> {
@@ -196,5 +213,28 @@ impl Layouts {
         } else {
             "keyboard-layout none".into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn login(layouts: &[&str]) -> Option<(String, u32)> {
+        let mut config = Config::default();
+        config.keyboard_layouts = layouts.iter().map(|name| (*name).into()).collect();
+        let prepared = PreparedLayouts::load(&mut config, None).unwrap().unwrap();
+        let layouts = Layouts::build(prepared.into_login()?, None).unwrap();
+
+        assert!(!layouts.switchable());
+        Some((layouts.active().name.clone(), layouts.group()))
+    }
+
+    #[test]
+    fn login_uses_the_first_layout_that_types_latin_letters() {
+        assert_eq!(login(&["dk", "us"]), Some(("dk".into(), 0)));
+        assert_eq!(login(&["us(dvorak)"]), Some(("us(dvorak)".into(), 0)));
+        assert_eq!(login(&["ru", "gr", "us"]), Some(("us".into(), 2)));
+        assert_eq!(login(&["ru"]), None);
     }
 }

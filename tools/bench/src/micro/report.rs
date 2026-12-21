@@ -145,7 +145,7 @@ fn quantile(values: &[f64], fraction: f64) -> f64 {
 }
 
 /// Median and relative half-IQR.
-pub(super) fn summary(values: &[f64]) -> (f64, f64) {
+pub(crate) fn summary(values: &[f64]) -> (f64, f64) {
     let median = quantile(values, 0.5);
     let half_iqr = (quantile(values, 0.75) - quantile(values, 0.25)) / 2.0;
 

@@ -2,7 +2,7 @@
 
 use super::stats::median;
 use crate::common::json::Json;
-use crate::stress_compare::Rows;
+use crate::stress_compare::{Rows, Visits};
 use std::fs;
 use std::path::Path;
 
@@ -42,6 +42,12 @@ pub const PRIMARY: &[(&str, &str, &str, &str)] = &[
         "panel",
         "cpu_ms_per_commit",
         "panel CPU ms/commit",
+    ),
+    (
+        "compose-p50",
+        "wm",
+        "compose_p50_ms",
+        "wm compose p50 ms (sees slower frames that CPU s hides on a full core)",
     ),
 ];
 
@@ -90,12 +96,14 @@ pub fn add_steady(rows: &mut Rows, capture: &Path) {
     let Ok(json) = Json::parse(&text) else { return };
     let phases = json.get("phases").items();
     let skip = usize::from(phases.len() >= 3);
+    let mut visits = Visits::default();
     let (mut pss, mut rss, mut lag) = (Vec::new(), Vec::new(), Vec::new());
-    for phase in &phases[skip.min(phases.len())..] {
-        let name = phase.get("name").as_str().unwrap_or("").to_owned();
+    for (index, phase) in phases.iter().enumerate() {
+        let phase_name = phase.get("name").as_str().unwrap_or("");
+        let name = visits.name("", phase_name);
 
         // The static-screen phase measures idle cost; it says nothing of working-set size.
-        if name == "idle" {
+        if index < skip || phase_name == "idle" {
             continue;
         }
 
@@ -143,12 +151,17 @@ mod tests {
                 phase("spawn", 900),
                 phase("a", 300),
                 phase("b", 320),
-                phase("c", 310)
+                phase("b", 310)
             ),
         )
         .unwrap();
         let mut rows = Rows::new();
-        for (name, pss) in [("spawn", 800.0), ("a", 400.0), ("b", 420.0), ("c", 410.0)] {
+        for (name, pss) in [
+            ("spawn", 800.0),
+            ("a", 400.0),
+            ("b", 420.0),
+            ("b #2", 410.0),
+        ] {
             rows.insert(("wm".into(), name.into()), [("pss_mib", pss)].into());
         }
         add_steady(&mut rows, &dir);
