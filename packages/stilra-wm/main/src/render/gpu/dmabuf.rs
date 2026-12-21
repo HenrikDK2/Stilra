@@ -2,6 +2,7 @@
 //! no host copy, no texture upload. The frame waits for the client's writes
 //! on the GPU (`Uploads::dmabuf`).
 mod color;
+mod placement;
 mod pq_read;
 mod retention;
 mod shadow;
@@ -15,7 +16,9 @@ use crate::trace::{Event, Trace};
 pub(crate) use color::Sampling;
 use color::sampling;
 pub(crate) use color::{refresh_color, restore_color_pixels};
+pub(crate) use placement::keeps_sampling;
 pub(crate) use pq_read::{land_reads, pixels_color, read_half_float};
+pub(crate) use shadow::converted_area;
 use std::collections::HashMap;
 use stilra_sys_vulkan::vk::{
     Canvas, DmabufDraw, DmabufTexture, Uploads, WriteFence,
@@ -147,9 +150,15 @@ impl Imports {
             [x, y, width, height]
         });
 
+        // A scaled buffer is filtered, as the CPU path does. A cropped one keeps its texels,
+        // and `Gain` filters in its shader.
+        let linear = mode == Sampling::Convert
+            && surface.scaling.placement.is_some_and(|placement| {
+                placement.physical != (placement.crop.2, placement.crop.3)
+            });
         let (id, signal_gain, crop) = match mode {
             Sampling::Gain(gain) => (surface.id, gain, crop),
-            // The shadow and the output-space image span the whole buffer.
+            // The shadow and the output-space image place the buffer (`converted_area`).
             Sampling::Convert => (super::hdr::native_texture(surface.id), 1., None),
         };
 
@@ -161,6 +170,7 @@ impl Imports {
                 signal_gain,
                 writes,
                 crop,
+                linear,
             },
         )?;
 
@@ -247,7 +257,8 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
 
     let key = image.next_key(surface);
 
-    !gpu.import(buffer, image, surface.id, key)
+    !(gpu.import(buffer, image, surface.id, key)
+        && gpu.imports.places((buffer, image), mode, Some(placement)))
 }
 
 /// A GPU dma-buf leaving a KMS plane: true when the Vulkan renderer composes and
@@ -282,7 +293,10 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
             .scaling
             .placement
             .is_none_or(|placement| shadow::places(mode, image, placement))
-        && gpu.import(buffer, image, surface.id, key);
+        && gpu.import(buffer, image, surface.id, key)
+        && gpu
+            .imports
+            .places((buffer, image), mode, surface.scaling.placement);
 
     if adopted {
         gpu.imports.stale_pixels(surface, mode);
@@ -336,6 +350,11 @@ pub(crate) fn sampled(
             (Some((Some(_), _)), Some(image)) => gpu.import(buffer, image, surface.id, key),
             _ => false,
         }
+        && gpu.imports.places(
+            (buffer, image.expect("sampled dma-buf data")),
+            mode,
+            surface.scaling.placement,
+        )
     {
         let image = image.expect("sampled dma-buf data");
         (surface.image_w, surface.image_h) = surface
