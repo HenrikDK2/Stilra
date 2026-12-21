@@ -37,10 +37,14 @@ pub fn clippy(affected: Option<&BTreeSet<String>>) -> Result<()> {
 }
 
 fn exit(result: Result<()>) -> ExitCode {
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::FAILURE,
+    let Err(message) = result else {
+        return ExitCode::SUCCESS;
+    };
+    if !message.is_empty() {
+        eprintln!("{message}");
     }
+
+    ExitCode::FAILURE
 }
 
 pub fn run_clippy(_args: &[String]) -> ExitCode {
@@ -106,28 +110,45 @@ fn packages(scoped: bool) -> Result<()> {
         return Ok(());
     }
 
-    // One invocation; package unification resolves each crate's features on its own, as
-    // separate `cargo check -p` runs would. `-Z` fails loudly on a Cargo without it.
     let start = Instant::now();
-    let mut command = Command::new("cargo");
-    command
-        .args(["check", "--locked", "--quiet", "--keep-going"])
-        .args(["-Z", "feature-unification"])
-        .args(names.iter().flat_map(|name| ["-p", name.as_str()]))
-        .env("CARGO_RESOLVER_FEATURE_UNIFICATION", "package")
-        .current_dir(crate::common::repo::root())
-        .stdin(Stdio::null());
-    let ok = command
-        .status()
-        .map_err(|error| format!("check-packages: cargo: {error}"))?
-        .success();
+    let mut failed = Vec::new();
+
+    for name in &names {
+        if !passes_alone(name)? {
+            failed.push(name.as_str());
+        }
+    }
 
     println!(
         "Package checks: {} crates {} in {:.2}s",
         names.len(),
-        if ok { "passed" } else { "FAILED" },
+        if failed.is_empty() {
+            "passed"
+        } else {
+            "FAILED"
+        },
         start.elapsed().as_secs_f64()
     );
 
-    if ok { Ok(()) } else { Err(String::new()) }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("check-packages: failed: {}", failed.join(", ")))
+    }
+}
+
+/// `cargo check` of one package with its own features. One call selecting several packages under
+/// package unification links crates against two builds of one dependency, which fails with
+/// "multiple different versions of crate". `-Z` fails loudly on a Cargo without the feature.
+fn passes_alone(name: &str) -> Result<bool> {
+    let status = Command::new("cargo")
+        .args(["check", "--locked", "--quiet", "--keep-going"])
+        .args(["-Z", "feature-unification", "-p", name])
+        .env("CARGO_RESOLVER_FEATURE_UNIFICATION", "package")
+        .current_dir(crate::common::repo::root())
+        .stdin(Stdio::null())
+        .status()
+        .map_err(|error| format!("check-packages: cargo: {error}"))?;
+
+    Ok(status.success())
 }

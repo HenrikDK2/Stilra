@@ -82,32 +82,29 @@ pub(crate) fn first_capture(dir: &Path) -> Result<Option<(PathBuf, Rows)>> {
 
 type Key = (String, String, &'static str);
 
-fn samples(runs: &[load::Rows]) -> BTreeMap<Key, Vec<f64>> {
+/// Whether any run recorded the panel: hidden and journey workloads start none.
+fn has_panel(runs: &[load::Rows]) -> bool {
+    runs.iter()
+        .any(|rows| rows.contains_key(&("panel".into(), "all".into())))
+}
+
+/// Every run's metrics by key. A `wm+panel` total exists only for a run that has each part, so a
+/// lost process never reads as a gain.
+fn samples(runs: &[load::Rows], panel: bool) -> BTreeMap<Key, Vec<f64>> {
+    let parts: &[&str] = if panel { &["wm", "panel"] } else { &["wm"] };
     let mut by_key: BTreeMap<Key, Vec<f64>> = BTreeMap::new();
     for rows in runs {
-        let sum: f64 = ["wm", "panel"]
-            .iter()
-            .filter_map(|p| rows.get(&((*p).to_owned(), "all".to_owned()))?.get("cpu_s"))
-            .sum();
-        if sum > 0.0 {
-            by_key
-                .entry(("wm+panel".into(), "all".into(), "cpu_s"))
-                .or_default()
-                .push(sum);
-        }
-        let ins: Vec<f64> = ["wm", "panel"]
-            .iter()
-            .filter_map(|p| {
-                rows.get(&((*p).to_owned(), "all".to_owned()))?
-                    .get("instructions_g")
-            })
-            .copied()
-            .collect();
-        if ins.len() == 2 {
-            by_key
-                .entry(("wm+panel".into(), "all".into(), "instructions_g"))
-                .or_default()
-                .push(ins.iter().sum());
+        for metric in ["cpu_s", "instructions_g"] {
+            let total: Option<f64> = parts
+                .iter()
+                .map(|p| rows.get(&((*p).to_owned(), "all".to_owned()))?.get(metric))
+                .sum();
+            if let Some(total) = total.filter(|total| *total > 0.0) {
+                by_key
+                    .entry(("wm+panel".into(), "all".into(), metric))
+                    .or_default()
+                    .push(total);
+            }
         }
         for ((process, phase), metrics) in rows {
             for (name, value) in metrics {
@@ -119,6 +116,30 @@ fn samples(runs: &[load::Rows]) -> BTreeMap<Key, Vec<f64>> {
         }
     }
     by_key
+}
+
+/// Whole-run compositor and panel metrics of the base that some run lacks: a comparison without
+/// them is not a verdict. Metrics only the head has (a newer tool) are not missing.
+fn incomplete(
+    base: &BTreeMap<Key, Vec<f64>>,
+    head: &BTreeMap<Key, Vec<f64>>,
+    (base_runs, head_runs): (usize, usize),
+) -> Vec<String> {
+    let own = |key: &&Key| key.1 == "all" && matches!(key.0.as_str(), "wm" | "panel" | "wm+panel");
+    base.keys()
+        .filter(own)
+        .filter_map(|key| {
+            let count = |side: &BTreeMap<Key, Vec<f64>>| side.get(key).map_or(0, Vec::len);
+            let (b, h) = (count(base), count(head));
+            (b < base_runs || h < head_runs).then(|| {
+                format!(
+                    "{} {}: {b} of {base_runs} base and {h} of {head_runs} head runs",
+                    key.0,
+                    label(key.2)
+                )
+            })
+        })
+        .collect()
 }
 
 fn verdict(row: &Row) -> &'static str {
@@ -156,7 +177,10 @@ pub(crate) fn compare(
     all: bool,
     confirm: bool,
 ) -> String {
-    let (base, head) = (samples(base), samples(head));
+    let runs = (base.len(), head.len());
+    let panel = has_panel(base) || has_panel(head);
+    let (base, head) = (samples(base, panel), samples(head, panel));
+    let gaps = incomplete(&base, &head, runs);
     let mut lines = vec![
         "| process | phase | metric | base | head | delta | spread | verdict |".to_owned(),
         "|---|---|---|---:|---:|---:|---:|---|".to_owned(),
@@ -178,7 +202,10 @@ pub(crate) fn compare(
         let word = verdict(&r);
         let (process, phase, metric) = key;
         let (want, who): (&str, &[&str]) = if confirm {
-            ("cpu_ms_per_frame", &["wm", "panel"])
+            (
+                "cpu_ms_per_frame",
+                &["wm", "panel"][..1 + usize::from(panel)],
+            )
         } else {
             ("cpu_s", &["wm+panel"])
         };
@@ -208,13 +235,13 @@ pub(crate) fn compare(
             ));
         }
     }
-    let runs = |m: &BTreeMap<Key, Vec<f64>>| m.values().map(Vec::len).max().unwrap_or(0);
     lines.push(String::new());
     lines.push(format!(
         "{} base vs {} head runs. Medians; a change counts beyond 2x the larger half-IQR spread (min 1%). Lower is better.",
-        runs(&base), runs(&head)
+        runs.0, runs.1
     ));
-    let missing = primary.len() < who_count(confirm);
+    lines.extend(gaps.iter().map(|gap| format!("missing: {gap}")));
+    let missing = primary.len() < who_count(confirm, panel) || !gaps.is_empty();
     let accepted = !missing && primary.iter().all(|p| p.1) && vetoes.is_empty();
     for (process, ok, delta) in &primary {
         lines.push(format!(
@@ -231,7 +258,7 @@ pub(crate) fn compare(
     lines.push(format!(
         "acceptance: {}",
         if missing {
-            "unknown (primary metric missing)"
+            "unknown (evidence missing)"
         } else if accepted {
             "ACCEPT"
         } else {
@@ -243,7 +270,8 @@ pub(crate) fn compare(
 
 /// `--noise RUNDIR...`: mean, standard deviation and CV of whole-run metrics over identical runs.
 fn noise(paths: &[String]) -> Result<String> {
-    let by_key = samples(&side(paths)?);
+    let runs = side(paths)?;
+    let by_key = samples(&runs, has_panel(&runs));
     let mut lines = vec![
         "| process | metric | runs | mean | sigma | CV |".to_owned(),
         "|---|---|---:|---:|---:|---:|".to_owned(),
@@ -268,8 +296,8 @@ fn noise(paths: &[String]) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
-fn who_count(confirm: bool) -> usize {
-    if confirm { 2 } else { 1 }
+fn who_count(confirm: bool, panel: bool) -> usize {
+    if confirm && panel { 2 } else { 1 }
 }
 
 fn run_inner(args: &[String]) -> Result<()> {
@@ -293,3 +321,6 @@ fn run_inner(args: &[String]) -> Result<()> {
 pub fn run(args: &[String]) -> ExitCode {
     finish(run_inner(args))
 }
+
+#[cfg(test)]
+mod tests;

@@ -12,7 +12,8 @@ pub(super) struct Maps(BTreeMap<(u32, u32), (u32, Kind)>);
 fn kind(name: &str) -> Option<Kind> {
     match name {
         "foot" => Some(Kind::Terminal),
-        "files" => Some(Kind::Files),
+        // The app ID, and the executable.
+        "files" | "stilra-files" => Some(Kind::Files),
         "firefox" | "firefox-esr" | "firefox-bin" | "firefox-default" | "org.mozilla.firefox" => {
             Some(Kind::Firefox)
         }
