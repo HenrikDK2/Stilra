@@ -6,9 +6,22 @@ set quiet := true
 export STILRA_BENCH_PROFILE := env("STILRA_BENCH_PROFILE", "bench-fast")
 bench_profile := STILRA_BENCH_PROFILE
 
-# Build the release binaries; harness and bench crates stay out so no test switch unifies in.
+# Build PACKAGE...'s binaries with each package's own features, as shipped: one Cargo call per package, since
+# package feature unification links a crate against two builds of a dependency when one call selects several (E0308).
+build_each := 'flags=(); while [[ $1 != -- ]]; do flags+=("$1"); shift; done; shift; export CARGO_RESOLVER_FEATURE_UNIFICATION=package; for package; do cargo build --quiet --locked "${flags[@]}" -p "$package" --bins || exit; done'
+
+# Build the release binaries; the harness and bench crates, which turn test switches on, stay out.
 build:
-    @CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --release --workspace --exclude stilra-journey --exclude stilra-journey-boot --exclude stilra-fakes --exclude stilra-test --exclude wm-bench --exclude wm-journey
+    #!/usr/bin/env bash
+    set -euo pipefail
+    packages=$(cargo metadata --no-deps --locked --format-version 1 --manifest-path '{{justfile_directory()}}/Cargo.toml' | python3 -c '
+    import json, sys
+    for package in json.load(sys.stdin)["packages"]:
+        if package["name"] not in sys.argv and any("bin" in target["kind"] for target in package["targets"]):
+            print(package["name"])
+    ' stilra-journey-boot stilra-fakes wm-bench wm-journey)
+    mapfile -t packages <<<"$packages"
+    bash -c {{quote(build_each)}} build --release -- "${packages[@]}"
 
 # Build for development (wild, else mold).
 build-dev:
@@ -250,7 +263,7 @@ bench-stress *args:
     # Match stress::parse: the last --files / --rounds wins.
     # Forward every argument unchanged so the runner still reports invalid inputs.
     build_stress() {
-        local files=default rounds=default mode=default services=1 switches=()
+        local files=default rounds=default mode=default services=1
         while (( $# )); do
             case "$1" in
                 --no-perf) shift; continue ;;
@@ -272,25 +285,21 @@ bench-stress *args:
                 --desktop-only|--focus-only|--hidden-workspace) mode=$1; shift; continue ;;
                 --smoke) mode=--hidden-workspace; shift; continue ;;
                 --journey) mode=--hidden-workspace ;;
-                --opt) switches=(--features stilra-sys/test-switches) ;;
                 --files) files=${2-} ;;
                 --rounds) rounds=${2-} ;;
             esac
             (( $# >= 2 )) || break
             shift 2
         done
-        # Shipped packages apart from the harness ones, whose features turn on test switches: one
-        # Cargo call that selects both links a crate against two builds of stilra-sys (E0308).
-        local packages=(-p stilra-wm -p stilra-profile) harness=(-p wm-bench)
-        [[ $mode == --hidden-workspace ]] || packages+=(-p stilra-panel)
+        local packages=(stilra-wm stilra-profile wm-bench)
+        [[ $mode == --hidden-workspace ]] || packages+=(stilra-panel)
         if [[ $mode == --focus-only ]]; then
-            packages+=(-p stilra-task-manager)
+            packages+=(stilra-task-manager)
         elif [[ $mode == --desktop-only || ( $mode == default && ! $rounds =~ ^[+]?0+$ ) ]]; then
-            packages+=(-p stilra-files -p stilra-wallpaper -p stilra-seek -p stilra-image-viewer -p stilra-task-manager -p stilra-lock
-                       -p stilra-osd -p stilra-screenshot -p stilra-greeter -p stilra-polkit -p stilra-notifications-daemon -p stilra-portal)
-            harness+=(-p stilra-fakes)
+            packages+=(stilra-files stilra-wallpaper stilra-seek stilra-image-viewer stilra-task-manager stilra-lock stilra-osd stilra-screenshot
+                       stilra-greeter stilra-polkit stilra-notifications-daemon stilra-portal stilra-fakes)
         elif [[ $mode == default && ! $files =~ ^[+]?0+$ ]]; then
-            packages+=(-p stilra-files)
+            packages+=(stilra-files)
         fi
         # --panel-services serves the panel's buses with its fixture example (mixed run only).
         local fixtures=0
@@ -307,12 +316,10 @@ bench-stress *args:
             export CARGO_BUILD_JOBS=$jobs
             echo "stress build: $jobs cargo jobs for ${avail_kib} KiB available (fat LTO)"
         fi
-        # With package feature unification every --bin must exist in every -p package, so
-        # --bins builds each package's binaries; the example needs its own package.
-        local build=(env CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}")
-        tools/scripts/dev/run --tee stress-release-build -- "${build[@]}" "${packages[@]}" --bins
-        tools/scripts/dev/run --tee stress-harness-build -- "${build[@]}" "${harness[@]}" --bins
-        (( ! fixtures )) || tools/scripts/dev/run --tee stress-fixtures-build -- "${build[@]}" -p stilra-panel --example panel-fixtures
+        # The workload drives and measures through test switches (WM_PANEL_MEASURE, WM_TEST_ANIMATIONS, STILRA_OPT).
+        local flags=(--profile "$STILRA_BENCH_PROFILE" --features stilra-sys/test-switches)
+        tools/scripts/dev/run --tee stress-release-build -- bash -c {{quote(build_each)}} build "${flags[@]}" -- "${packages[@]}"
+        (( ! fixtures )) || tools/scripts/dev/run --tee stress-fixtures-build -- env CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked "${flags[@]}" -p stilra-panel --example panel-fixtures
     }
     build_stress "$@"
     tools/scripts/dev/run --tee stress-tool-build -- cargo build --quiet --locked -p stilra-bench
