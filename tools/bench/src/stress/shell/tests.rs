@@ -7,7 +7,7 @@ fn grace_tracks_the_child_and_client_serial_not_a_previous_map() {
     let prefix = "wall=1 mono_ns=7 pid=53 level=Info component=wm";
     let connect = |serial, pid| {
         format!(
-            r#"{prefix} category=client client=InnerClientId {{ id: 2, serial: {serial} }} peer_pid=Some({pid}) exe="/usr/bin/files" msg=client connected"#
+            r#"{prefix} category=client client=InnerClientId {{ id: 2, serial: {serial} }} peer_pid=Some({pid}) exe="/usr/bin/stilra-files" msg=client connected"#
         )
     };
     let shown = |serial, role| {
@@ -36,6 +36,7 @@ fn grace_rejects_late_previous_child_or_wrong_application() {
     let mut panel = super::Panel {
         stream,
         rail: super::Rail::default(),
+        log: super::Tail::default(),
     };
     for frame in [
         Frame::Mapped(111, Kind::Files),
@@ -52,4 +53,24 @@ fn grace_rejects_late_previous_child_or_wrong_application() {
     super::pace(Some(&mut panel), 112, Kind::Files);
     assert_eq!(panel.rail.windows, 12);
     assert!(matches!(panel.stream.try_recv(), Ok(Frame::Workspace(3))));
+}
+
+#[test]
+fn a_missing_frame_is_explained_by_the_newest_log_lines() {
+    let (_sender, stream) = std::sync::mpsc::channel();
+    let log = super::Tail::default();
+    for line in 0..20 {
+        log.push(format!("line {line}"));
+    }
+    let panel = super::Panel {
+        stream,
+        rail: super::Rail::default(),
+        log,
+    };
+    let text = panel.log.explain("no frame".into());
+    assert!(
+        text.starts_with("no frame\nlast log lines:\n  line 8\n"),
+        "{text}"
+    );
+    assert!(text.ends_with("  line 19"), "{text}");
 }
