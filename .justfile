@@ -8,7 +8,7 @@ bench_profile := STILRA_BENCH_PROFILE
 
 # Build the release binaries; harness and bench crates stay out so no test switch unifies in.
 build:
-    @CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --release --workspace --exclude stilra-journey --exclude stilra-journey-boot --exclude stilra-fakes --exclude stilra-test --exclude wm-bench
+    @CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --release --workspace --exclude stilra-journey --exclude stilra-journey-boot --exclude stilra-fakes --exclude stilra-test --exclude wm-bench --exclude wm-journey
 
 # Build for development (wild, else mold).
 build-dev:
@@ -279,22 +279,18 @@ bench-stress *args:
             (( $# >= 2 )) || break
             shift 2
         done
-        local bins=(--bin stilra-wm --bin stilra --bin wm-bench --bin stilra-profile --bin stilra-panel)
-        # Keep -p stilra-files for identical feature resolution, even without the executable.
-        local packages=(-p stilra-wm -p wm-bench -p stilra-files -p stilra-profile -p stilra-panel)
-        if [[ $mode == --hidden-workspace ]]; then
-            bins=(--bin stilra-wm --bin wm-bench --bin stilra-profile)
-        elif [[ $mode == --focus-only ]]; then
+        # Shipped packages apart from the harness ones, whose features turn on test switches: one
+        # Cargo call that selects both links a crate against two builds of stilra-sys (E0308).
+        local packages=(-p stilra-wm -p stilra-profile) harness=(-p wm-bench)
+        [[ $mode == --hidden-workspace ]] || packages+=(-p stilra-panel)
+        if [[ $mode == --focus-only ]]; then
             packages+=(-p stilra-task-manager)
-            bins+=(--bin stilra-task-manager)
-        elif [[ $mode == --desktop-only || ! $rounds =~ ^[+]?0+$ ]]; then
-            packages+=(-p stilra-wallpaper -p stilra-seek -p stilra-image-viewer -p stilra-task-manager -p stilra-lock -p stilra-osd
-                       -p stilra-screenshot -p stilra-greeter -p stilra-polkit -p stilra-notifications-daemon -p stilra-fakes -p stilra-portal)
-            bins+=(--bin stilra-files --bin stilra-wallpaper --bin stilra-seek --bin stilra-image-viewer --bin stilra-task-manager
-                   --bin stilra-lock --bin stilra-osd --bin stilra-screenshot --bin stilra-greeter --bin stilra-ssh-askpass
-                   --bin stilra-notify --bin stilra-fakes --bin stilra-polkit --bin stilra-portal)
-        else
-            [[ $files =~ ^[+]?0+$ ]] || bins+=(--bin stilra-files)
+        elif [[ $mode == --desktop-only || ( $mode == default && ! $rounds =~ ^[+]?0+$ ) ]]; then
+            packages+=(-p stilra-files -p stilra-wallpaper -p stilra-seek -p stilra-image-viewer -p stilra-task-manager -p stilra-lock
+                       -p stilra-osd -p stilra-screenshot -p stilra-greeter -p stilra-polkit -p stilra-notifications-daemon -p stilra-portal)
+            harness+=(-p stilra-fakes)
+        elif [[ $mode == default && ! $files =~ ^[+]?0+$ ]]; then
+            packages+=(-p stilra-files)
         fi
         # --panel-services serves the panel's buses with its fixture example (mixed run only).
         local fixtures=0
@@ -313,8 +309,10 @@ bench-stress *args:
         fi
         # With package feature unification every --bin must exist in every -p package, so
         # --bins builds each package's binaries; the example needs its own package.
-        tools/scripts/dev/run --tee stress-release-build -- env CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" "${packages[@]}" --bins
-        (( ! fixtures )) || tools/scripts/dev/run --tee stress-fixtures-build -- env CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}" -p stilra-panel --example panel-fixtures
+        local build=(env CARGO_RESOLVER_FEATURE_UNIFICATION=package cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${switches[@]}")
+        tools/scripts/dev/run --tee stress-release-build -- "${build[@]}" "${packages[@]}" --bins
+        tools/scripts/dev/run --tee stress-harness-build -- "${build[@]}" "${harness[@]}" --bins
+        (( ! fixtures )) || tools/scripts/dev/run --tee stress-fixtures-build -- "${build[@]}" -p stilra-panel --example panel-fixtures
     }
     build_stress "$@"
     tools/scripts/dev/run --tee stress-tool-build -- cargo build --quiet --locked -p stilra-bench
