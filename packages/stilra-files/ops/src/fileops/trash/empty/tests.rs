@@ -54,3 +54,29 @@ fn orphan_is_preserved_when_counterpart_appears() {
     empty_item(&pair).unwrap();
     assert!(!path.exists() && !record.exists());
 }
+
+#[test]
+fn emptying_trash_removes_folders_with_read_only_contents() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".delete-").unwrap();
+    let path = dir.path().join("item");
+    let record = dir.path().join("info");
+    let nested = path.join("module");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join("source"), "text").unwrap();
+    fs::write(&record, "original").unwrap();
+    fs::set_permissions(&nested, fs::Permissions::from_mode(0o555)).unwrap();
+
+    // Outside Trash the folder's permissions still protect its contents.
+    let unprotected = removal(path.clone(), None, false).unwrap();
+    assert_eq!(
+        empty_item(&unprotected).unwrap_err().kind(),
+        io::ErrorKind::PermissionDenied
+    );
+    assert!(nested.join("source").exists());
+
+    let trashed = removal(path.clone(), Some(record.clone()), false).unwrap();
+    empty_item(&trashed).unwrap();
+    assert!(!path.exists() && !record.exists());
+}

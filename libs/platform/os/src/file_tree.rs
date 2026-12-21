@@ -124,25 +124,23 @@ impl Drop for Stage {
 }
 
 fn remove_stage(path: &Path) -> io::Result<()> {
-    match remove::remove(path) {
-        Ok(()) => return Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
-        Err(error) => {
-            return Err(io::Error::other(format!(
-                "Could not clean up {}: {error}",
-                path.display()
-            )));
-        }
-    }
-
-    remove::refuse_mounts(path).map_err(|error| {
-        io::Error::other(format!("Could not clean up {}: {error}", path.display()))
-    })?;
-    make_directories_writable(path);
-
-    remove::remove(path).map_err(|error| {
+    remove_protected(path).map_err(|error| {
         io::Error::other(format!("Could not clean up {}: {error}", path.display()))
     })
+}
+
+/// [`remove`] for a tree whose complete deletion was requested: folders the user owns
+/// but may not write to are made writable when they block it.
+pub fn remove_protected(path: &Path) -> io::Result<()> {
+    match remove::remove(path) {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
+        result => return result,
+    }
+
+    remove::refuse_mounts(path)?;
+    make_directories_writable(path);
+
+    remove::remove(path)
 }
 
 fn make_directories_writable(path: &Path) {
