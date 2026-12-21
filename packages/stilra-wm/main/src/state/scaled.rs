@@ -7,6 +7,7 @@ mod error;
 use error::post_placement_error;
 mod gpu;
 mod rescale;
+mod sampling;
 mod snapshot;
 mod texture;
 
