@@ -1,5 +1,7 @@
 //! Effects data lives in `wm-effects`; this module re-exports it at the old
 //! paths and keeps the glue that reads `State` and `Surface`.
+mod animated;
+
 use crate::{
     render::{animated::Placement, outline::Outline},
     state::{State, Surface},
