@@ -17,7 +17,7 @@ pub(in super::super) struct Policy {
 impl Policy {
     pub fn direct() -> Self {
         Self {
-            options: CopyOptions::default().removable(),
+            options: CopyOptions::default().removable().sequential(),
             native: false,
             folders: false,
         }
@@ -39,8 +39,8 @@ impl Policy {
         }
     }
 
-    pub fn chunk_bytes(&self) -> u64 {
-        self.options.chunk_bytes()
+    pub fn options(&self) -> &CopyOptions {
+        &self.options
     }
 
     #[cfg(test)]

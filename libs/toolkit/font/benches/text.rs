@@ -18,6 +18,12 @@ fn main() {
     bench.run_switch("shape/label-plan-cache", "font-shape-plan-cache", || {
         layout.line(black_box(LABEL))
     });
+    bench.run("line/label-new-layout", || {
+        Layout::new(vec![Face::new(&font, 14., 400, true).unwrap()])
+            .unwrap()
+            .line(black_box(LABEL))
+    });
+    bench.run("face/new", || Face::new(&font, 14., 400, true).unwrap());
     bench.run("measure/label", || layout.measure(black_box(LABEL)));
     bench.run("line/label", || layout.line(black_box(LABEL)));
     bench.run("ellipsize/label-120px", || {
