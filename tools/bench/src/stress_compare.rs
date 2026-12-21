@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+pub(crate) use table::Visits;
 
 const USAGE: &str = "usage: stilra-bench stress-compare BASE_RUNDIR... -- HEAD_RUNDIR... [--all] [--confirm] | --noise RUNDIR... (each side needs 2+ runs)";
 const METRICS: &[(&str, &str)] = &[

@@ -39,7 +39,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, ExitCode, Stdio};
 
-const USAGE: &str = "usage: stilra-bench stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--target-se PCT] [--max-runs N] [--max-minutes M] [--metric cpu-s|cpu-per-frame|cpu-per-commit|instructions] [--lane NAME] [--seed N] [--no-preflight] [-- STRESS_ARGS...] | --analyze RESULTS_DIR... [--metric M]";
+const USAGE: &str = "usage: stilra-bench stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--target-se PCT] [--max-runs N] [--max-minutes M] [--metric cpu-s|cpu-per-frame|cpu-per-commit|compose-p50|instructions] [--lane NAME] [--seed N] [--no-preflight] [-- STRESS_ARGS...] | --analyze RESULTS_DIR... [--metric M]";
 
 struct Options {
     reference: String,
