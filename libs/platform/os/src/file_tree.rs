@@ -11,8 +11,10 @@ use std::{
 };
 
 mod attributes;
+mod relocate;
 mod remove;
-pub use attributes::{acl_group_mode, copy_attributes};
+pub use attributes::{acl_group_mode, copy_access};
+pub use relocate::relocate;
 
 /// Checks the directory entry itself, including dangling links. Other lookup errors propagate.
 pub fn entry_exists(path: &Path) -> io::Result<bool> {
@@ -299,8 +301,7 @@ pub fn copy(
         .set_accessed(metadata.accessed()?)
         .set_modified(metadata.modified()?);
     output.set_times(times)?;
-    output.set_permissions(fs::Permissions::from_mode(metadata.mode() & 0o777))?;
-    copy_attributes(&input, &output, metadata.mode());
+    copy_access(&input, &output, metadata.mode() & 0o777)?;
 
     if options.sync {
         output.sync_all()?;

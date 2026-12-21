@@ -218,7 +218,7 @@ impl<'a> Transfer<'a> {
             }
             Kind::Extract => {
                 let copied = Copied::new(self.source, destination)?;
-                exclusive(self.source, destination)?;
+                file_tree::relocate(self.source, destination)?;
                 Ok(vec![Change::Copy(copied)])
             }
             Kind::Rename => {
@@ -258,7 +258,7 @@ fn merge_errors(publish: io::Error, rollback: Option<io::Error>) -> io::Error {
 fn publish_copy(stage: &Stage, destination: &Path) -> io::Result<Vec<Change>> {
     let payload = stage.path().join("payload");
     let copied = Copied::new(&payload, destination)?;
-    exclusive(&payload, destination)?;
+    file_tree::relocate(&payload, destination)?;
 
     Ok(vec![Change::Copy(copied)])
 }

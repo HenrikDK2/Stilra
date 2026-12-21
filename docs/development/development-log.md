@@ -14,7 +14,7 @@ Files R1 [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files
 
 [Archive passwords](../contracts/files.md#archive-availability) [guest ZIP tests](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
 
-`check-dead-pub` rejects unused exports.
+[Read-only folders](../contracts/files.md) survive copies.
 
 Files R4 [sharing](../usage/samba.md) pins devices. Workers require admin approval for shares/share-only accounts. Network R5 B updates SMB dialog/picker/sidebar.
 
