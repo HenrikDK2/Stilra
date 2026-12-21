@@ -18,10 +18,14 @@ pub struct Deadline {
 
 impl Deadline {
     pub fn arm(seconds: u64, label: &str) -> Deadline {
+        Self::after(Duration::from_secs(seconds), label)
+    }
+
+    fn after(budget: Duration, label: &str) -> Deadline {
         let done = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&done);
         let label = label.to_owned();
-        let limit = Instant::now() + Duration::from_secs(seconds);
+        let limit = Instant::now() + budget;
 
         std::thread::spawn(move || {
             while !flag.load(Ordering::Relaxed) {
@@ -64,8 +68,9 @@ mod tests {
 
     #[test]
     fn dropping_disarms_the_watchdog() {
-        let deadline = Deadline::arm(1, "test");
+        let deadline = Deadline::after(POLL, "test");
         drop(deadline);
-        std::thread::sleep(Duration::from_millis(1300));
+        // An armed watchdog would end the process at its first poll past the budget.
+        std::thread::sleep(4 * POLL);
     }
 }

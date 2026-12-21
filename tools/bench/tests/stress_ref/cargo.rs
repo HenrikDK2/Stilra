@@ -48,42 +48,63 @@ fn fresh(fixture: &Fixture, index: usize) -> bool {
         .unwrap()
 }
 
-#[test]
-fn warm_cargo_revalidates_environment_flags_features_inputs_and_missing_artifacts() {
-    for (case, expected) in [
-        ("warm", "initial:false:false:initial"),
-        ("environment", "changed:false:false:initial"),
-        ("flags", "initial:false:true:initial"),
-        ("features", "initial:true:false:initial"),
-        ("build-input", "initial:false:false:changed"),
-        ("missing", "initial:false:false:initial"),
-    ] {
-        let fixture = Fixture::new();
-        crate_source(&fixture);
-        let path = file(&fixture, "[[],[\"--hidden-workspace\"]]");
-        let output = fixture
-            .command(&["HEAD", "--runs", "1", "--workloads", path_text(&path)])
-            .env("STRESS_REF_CARGO_CASE", case)
-            .output()
-            .unwrap();
-        assert_success(&output);
-        assert_eq!(fixture.call_count(), 2);
-        assert_eq!(
-            fixture.call_text(1, "cargo-output").trim(),
-            "initial:false:false:initial"
-        );
-        assert_eq!(
-            fixture.call_text(2, "cargo-output").trim(),
-            expected,
-            "{case}"
-        );
-        assert!(!fresh(&fixture, 1));
-        if case != "missing" {
-            assert_eq!(fresh(&fixture, 2), case == "warm", "{case}");
-        }
-        assert_zip(&fixture.artifact(), &output);
-        fixture.assert_cleaned_worktrees();
+/// Two runs on one cache; the case changes something before the second, which must print `expected`.
+fn second_run(case: &str, expected: &str) {
+    let fixture = Fixture::new();
+    crate_source(&fixture);
+    let path = file(&fixture, "[[],[\"--hidden-workspace\"]]");
+    let output = fixture
+        .command(&["HEAD", "--runs", "1", "--workloads", path_text(&path)])
+        .env("STRESS_REF_CARGO_CASE", case)
+        .output()
+        .unwrap();
+    assert_success(&output);
+    assert_eq!(fixture.call_count(), 2);
+    assert_eq!(
+        fixture.call_text(1, "cargo-output").trim(),
+        "initial:false:false:initial"
+    );
+    assert_eq!(
+        fixture.call_text(2, "cargo-output").trim(),
+        expected,
+        "{case}"
+    );
+    assert!(!fresh(&fixture, 1));
+    if case != "missing" {
+        assert_eq!(fresh(&fixture, 2), case == "warm", "{case}");
     }
+    assert_zip(&fixture.artifact(), &output);
+    fixture.assert_cleaned_worktrees();
+}
+
+#[test]
+fn warm_cargo_reuses_an_unchanged_build() {
+    second_run("warm", "initial:false:false:initial");
+}
+
+#[test]
+fn warm_cargo_revalidates_the_environment() {
+    second_run("environment", "changed:false:false:initial");
+}
+
+#[test]
+fn warm_cargo_revalidates_flags() {
+    second_run("flags", "initial:false:true:initial");
+}
+
+#[test]
+fn warm_cargo_revalidates_features() {
+    second_run("features", "initial:true:false:initial");
+}
+
+#[test]
+fn warm_cargo_revalidates_build_inputs() {
+    second_run("build-input", "initial:false:false:changed");
+}
+
+#[test]
+fn warm_cargo_rebuilds_missing_artifacts() {
+    second_run("missing", "initial:false:false:initial");
 }
 
 #[test]
