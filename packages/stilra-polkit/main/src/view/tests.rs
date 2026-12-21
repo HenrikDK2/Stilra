@@ -1,6 +1,7 @@
 use super::*;
 use crate::{Challenge, Message, Request, dialog::Outcome};
 use stilra_app::overlay::Input;
+use stilra_input::keys::{KEY_ESC, KEY_TAB};
 use stilra_polkit_agent::identity::Account;
 use stilra_sys::event::{Poll, SignalWatch};
 use stilra_ui::{
@@ -127,4 +128,43 @@ fn can_submit_allows_empty_answer_for_active_prompt() {
 
     dialog.prompt = None;
     assert!(!dialog.can_submit());
+}
+
+#[test]
+fn escape_closes_the_account_list_before_it_cancels_the_request() {
+    let mut dialog = prompt();
+    dialog.request.challenge.users = ["one", "two", "three"]
+        .map(|name| Account {
+            uid: 1000,
+            login: name.into(),
+            display: name.into(),
+        })
+        .into();
+    dialog.picker = Some(0);
+
+    let layout = render(&dialog, &PointerFeedback::default());
+    let signals = SignalWatch::new().unwrap();
+    let poll = Poll::new().unwrap();
+    let press = |dialog: &mut Dialog, key, mods| {
+        let event = KeyEvent {
+            key,
+            sym: 0,
+            text: None,
+            mods,
+            repeated: false,
+        };
+        dialog.input(Input::Key(event), &layout, &signals, &poll);
+    };
+
+    press(&mut dialog, KEY_TAB, KeyMods::SHIFT);
+    assert_eq!(dialog.picker, Some(2), "Shift+Tab goes back");
+    press(&mut dialog, KEY_TAB, KeyMods::NONE);
+    assert_eq!(dialog.picker, Some(0));
+
+    press(&mut dialog, KEY_ESC, KeyMods::NONE);
+    assert!(dialog.picker.is_none() && dialog.outcome == Outcome::Open);
+    assert!(dialog.can_submit() && !dialog.answer.is_empty());
+
+    press(&mut dialog, KEY_ESC, KeyMods::NONE);
+    assert!(dialog.outcome == Outcome::Cancelled);
 }

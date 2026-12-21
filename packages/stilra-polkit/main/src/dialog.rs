@@ -212,7 +212,10 @@ impl Dialog {
 
             match event {
                 Input::Key(key) => match key.key {
-                    KEY_ESC => self.finish(Outcome::Cancelled),
+                    KEY_ESC => self.picker = None,
+                    KEY_TAB if key.mods.shift() => {
+                        self.picker = Some((selected + count - 1) % count);
+                    }
                     KEY_UP => self.picker = Some((selected + count - 1) % count),
                     KEY_DOWN | KEY_TAB => self.picker = Some((selected + 1) % count),
                     KEY_ENTER | KEY_KEYPAD_ENTER if !key.repeated => {
