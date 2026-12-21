@@ -48,7 +48,8 @@ const AUDIO: &[&str] = &[
     "mp3", "flac", "ogg", "oga", "opus", "wav", "m4a", "aac", "wma", "aif", "aiff", "mid",
 ];
 const IMAGE: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "tif", "tiff", "ico", "avif", "heic",
+    "png", "jpg", "jpeg", "jpe", "jfif", "gif", "webp", "bmp", "svg", "svgz", "tif", "tiff", "ico",
+    "avif", "heic", "pnm", "pbm", "pgm", "ppm",
 ];
 const TEXT: &[&str] = &[
     "txt", "md", "log", "ini", "cfg", "conf", "json", "yaml", "yml", "toml", "xml", "csv", "py",

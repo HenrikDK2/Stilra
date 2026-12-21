@@ -3,32 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_image::Image;
-
-/// File extensions for the still formats supported by the viewer.
-pub const FORMATS: &[(&str, &[&str])] = &[
-    ("PNG", &["png"]),
-    ("JPEG", &["jpg", "jpeg", "jpe"]),
-    ("GIF", &["gif"]),
-    ("BMP", &["bmp"]),
-    ("ICO", &["ico"]),
-    ("WebP", &["webp"]),
-    ("TIFF", &["tiff", "tif"]),
-    ("Portable anymap", &["pnm", "pbm", "pgm", "ppm"]),
-];
-
-/// Whether the path has a supported image extension.
-pub fn supported_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            FORMATS.iter().any(|(_, extensions)| {
-                extensions
-                    .iter()
-                    .any(|candidate| ext.eq_ignore_ascii_case(candidate))
-            })
-        })
-}
+use stilra_image::{Image, supported_path};
 
 /// List supported neighboring files and the selected index. Keep a missing requested path visible.
 pub fn neighbors(path: PathBuf) -> (Vec<PathBuf>, usize) {

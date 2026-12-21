@@ -6,6 +6,7 @@ mod backdrop_blur;
 mod bmp;
 mod crc;
 mod encode;
+mod formats;
 mod gif;
 mod ico;
 mod inflate;
@@ -23,6 +24,7 @@ mod webp;
 
 pub use backdrop_blur::BackdropBlur;
 pub use encode::{Level, Png};
+pub use formats::{FORMATS, supported_path};
 pub use jpeg::{Exif, JpegScale, decode_jpeg, jpeg_metadata};
 pub use metadata::ImageMetadata;
 pub use packed_pixels::PackedPixels;

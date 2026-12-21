@@ -241,3 +241,18 @@ impl Drop for Chooser {
         }
     }
 }
+
+#[test]
+fn every_image_the_viewer_opens_is_listed_as_an_image() {
+    use stilra_desktop::{FileCategory, file_category};
+
+    for extension in FORMATS.iter().flat_map(|(_, extensions)| *extensions) {
+        let name = format!("photo.{extension}");
+        assert!(file_category(&name) == FileCategory::Image, "{name}");
+    }
+
+    // Files makes thumbnails for this JPEG suffix, so the viewer must open it too.
+    assert!(stilra_app::image_view::supported_path(
+        "photo.JFIF".as_ref()
+    ));
+}
