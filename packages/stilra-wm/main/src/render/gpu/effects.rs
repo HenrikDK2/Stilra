@@ -26,20 +26,20 @@ pub(super) type Backdrops = HashMap<u32, Blurred>;
 /// opacity hides it.
 pub(super) fn filtered(effects_enabled: bool, surface: &Surface) -> bool {
     effects_enabled
-        && surface.rect.is_some()
+        && (surface.rect.is_some() || surface.visual.is_some())
         && (surface.effects.blur != 0 || surface.effects.frost != 0)
         && (surface.alpha || !surface.full_opacity())
 }
 
-/// Output rects of `clip` behind which `surface` shows its filtered backdrop:
-/// the visible buffer, or only its blur region pieces.
+/// Output rects of `clip` behind which `surface` shows its filtered backdrop where this
+/// frame draws it: the visible buffer, or only its blur region pieces.
 pub(super) fn pieces(surface: &Surface, clip: Rect) -> impl Iterator<Item = Rect> + '_ {
-    let shown = surface.buffer_rect().clip(surface.content());
+    let shown = surface.backdrop_shown().unwrap_or_default();
     let limited = surface.blur_limited();
     let whole = (!limited).then_some(clip);
 
     surface
-        .blur_pieces(clip)
+        .drawn_blur_pieces(clip)
         .filter(move |_| limited)
         .chain(whole)
         .map(move |rect| rect.clip(shown))
@@ -127,7 +127,7 @@ impl BlurCaches {
         entry.stale.push(rect);
 
         if entry.stale.len() > STALE_LIMIT {
-            let bounds = entry.stale.iter().copied().reduce(bounding).unwrap();
+            let bounds = entry.stale.iter().copied().reduce(Rect::union).unwrap();
             entry.stale.clear();
             entry.stale.push(bounds);
         }
@@ -139,15 +139,6 @@ impl BlurCaches {
         self.entries.clear();
         self.scratch = None;
     }
-}
-
-fn bounding(first: Rect, second: Rect) -> Rect {
-    let left = first.x.min(second.x);
-    let top = first.y.min(second.y);
-    let right = (first.x + first.w).max(second.x + second.w);
-    let bottom = (first.y + first.h).max(second.y + second.h);
-
-    Rect::new(left, top, right - left, bottom - top)
 }
 
 /// Brings the caches of filtered surfaces under this frame's damage up to
@@ -227,7 +218,7 @@ impl Frame<'_, '_, '_> {
                 continue;
             }
 
-            let clip = surface.rect.unwrap().clip(area);
+            let clip = surface.backdrop_shown().unwrap_or_default().clip(area);
 
             if visible(clip) && pieces(surface, clip).next().is_some() {
                 self.backdrop(surface)?;
@@ -243,18 +234,34 @@ impl Frame<'_, '_, '_> {
         let bounds = self.scene.bounds;
 
         // A blur region clamps samples to its bounds, like effects/cache.
-        let region = surface.blur_bounds();
+        let region = surface.blur_extent();
         let clamp = region.map_or(bounds, |region| region.clip(bounds));
-        let shown = surface.buffer_rect().clip(surface.content());
-        let key = Key {
+        let extent = surface.backdrop_extent().unwrap_or_default();
+        let mut key = Key {
             background: self.state.desktop_pixel(),
             inactive_outline: self.state.theme.outline_inactive,
-            area: shown.clip(clamp),
+            area: extent.clip(clamp),
             clamp,
             radius: surface.effects.blur,
             backdrop: surface.backdrop,
         };
 
+        // Filtering a whole window costs more than keeping a larger cache for the rest of
+        // an animation.
+        if surface.visual.is_some()
+            && let Some(entry) = self.caches.entries.get(&surface.id)
+            && entry.key.area.clip(key.area) == key.area
+            && entry.key.clamp.clip(key.clamp) == key.clamp
+            && (Key {
+                area: entry.key.area,
+                clamp: entry.key.clamp,
+                ..key
+            }) == entry.key
+        {
+            key = entry.key;
+        }
+
+        let clamp = key.clamp;
         let spec = BlurSpec {
             scale: grid.scale,
             sigma: grid.sigma(),
