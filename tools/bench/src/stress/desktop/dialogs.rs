@@ -3,6 +3,9 @@
 use super::{Desktop, Instant, Pipes, QUIET, Result, Session, fs, scene};
 use std::os::unix::fs::PermissionsExt;
 
+/// The app `stilra-fakes stress-dialog` asks as.
+const STRESS_APP: &str = "org.stilra.Stress";
+
 impl Desktop<'_> {
     fn request(&mut self, kind: &str) -> Result<()> {
         let mut peer = self.session.spawn(
@@ -63,6 +66,21 @@ impl Desktop<'_> {
         self.dismiss("stilra-keyring-prompt")
     }
 
+    /// A state directory where the test app has one approved shortcut: the portal opens its
+    /// shortcut editor only for an app that has any.
+    fn remembered_shortcut(&self) -> Result<String> {
+        let state = self.session.join("portal-state");
+        fs::create_dir_all(state.join("stilra"))
+            .and_then(|()| {
+                fs::write(
+                    state.join("stilra/share-shortcuts"),
+                    format!("wm-share-shortcuts 1\n{STRESS_APP}\tstress\tCTRL+ALT+s\n"),
+                )
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(state.display().to_string())
+    }
+
     pub(super) fn portal(&mut self, address: &str) -> Result<()> {
         let mut start = Instant::now();
         self.request("picker")?;
@@ -71,6 +89,7 @@ impl Desktop<'_> {
             self.bin.display(),
             std::env::var("PATH").unwrap_or_default()
         );
+        let state = self.remembered_shortcut()?;
         let mut portal = Session::start(
             self.bin,
             &["--size", "1280x800"],
@@ -79,6 +98,7 @@ impl Desktop<'_> {
                 ("PATH", &path),
                 ("WM_PORTAL", "stilra-portal"),
                 ("DBUS_SESSION_BUS_ADDRESS", address),
+                ("XDG_STATE_HOME", &state),
             ],
             None,
         )?;
@@ -97,7 +117,7 @@ impl Desktop<'_> {
             if role == "Shortcut editor" {
                 portal.spawn(
                     &self.bin.join("stilra"),
-                    &["shortcuts", "manage", "org.stilra.Stress"],
+                    &["shortcuts", "manage", STRESS_APP],
                     &[],
                     QUIET,
                 )?;

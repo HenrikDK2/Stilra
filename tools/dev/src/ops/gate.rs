@@ -87,8 +87,8 @@ fn work(name: &str, command: &[String], cache: &GateCache, cpus: &Cpus) -> Stage
 
 fn build_plan(narrow: bool, skip: &[&str]) -> Result<Plan> {
     let changes = if narrow { branch_changes() } else { None };
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut tests = vec![exe.display().to_string(), "test-crates".to_string()];
+    // Through the wrapper: a refresh or the test build may replace this executable meanwhile.
+    let mut tests = vec![LINT_COMMAND[0].to_string(), "test-crates".to_string()];
 
     if narrow {
         tests.push("--changed".into());
@@ -274,6 +274,16 @@ pub fn run(args: &[String]) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// This executable's own path ends in ` (deleted)` once a refresh or build replaced it.
+    #[test]
+    fn the_tests_stage_starts_through_the_wrapper() {
+        let plan = build_plan(false, &["lint", "journey"]).unwrap();
+        assert_eq!(
+            plan,
+            [("tests", vec![LINT_COMMAND[0].into(), "test-crates".into()])]
+        );
+    }
 
     #[test]
     fn journey_selection() {
