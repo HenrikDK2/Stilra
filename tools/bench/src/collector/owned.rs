@@ -1,15 +1,14 @@
 //! Own the foreground worker and inherited helpers, including perf's detached session.
 
+use super::scan::{Look, OWNER, Process, generation, look, observation, processes};
 use crate::common::Result;
-use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-const OWNER: &str = "STILRA_BENCH_COLLECTOR_OWNER";
 pub(super) const POLL: Duration = Duration::from_millis(5);
 /// Failure-only inventory: finding the owners walks all of `/proc`, which on a loaded host
 /// takes far longer than reading the few rows afterwards, so each has its own budget.
@@ -51,7 +50,7 @@ impl Owned {
 
     /// Failure-only observations before cleanup; no arguments or environment are emitted.
     pub(super) fn diagnose(&self, timeout: Instant) {
-        let owners = processes(&self.marker, Instant::now() + SCAN_BUDGET);
+        let owners = processes(&self.marker, Instant::now() + SCAN_BUDGET, &look).map(|s| s.owners);
         let deadline = Instant::now() + ROW_BUDGET;
         let complete = owners.is_ok();
         let candidates = owners.as_ref().map_or(0, Vec::len);
@@ -96,13 +95,17 @@ impl Owned {
     }
 
     pub(super) fn close(&mut self) -> Result<()> {
+        self.close_with(&look)
+    }
+
+    fn close_with(&mut self, look: &Look) -> Result<()> {
         if self.closed {
             return Ok(());
         }
         let deadline = Instant::now() + CLEANUP;
         loop {
-            let signal =
-                processes(&self.marker, deadline).and_then(|owners| signal(&owners, deadline));
+            let signal = processes(&self.marker, deadline, look)
+                .and_then(|scan| signal(&scan.owners, deadline));
             // Direct children remain safely addressable even if a wrapper removed its marker.
             for child in &mut self.children {
                 if child.try_wait().map_err(|e| e.to_string())?.is_none() {
@@ -114,7 +117,8 @@ impl Owned {
             for child in &mut self.children {
                 reaped &= child.try_wait().map_err(|e| e.to_string())?.is_some();
             }
-            if reaped && processes(&self.marker, deadline)?.is_empty() {
+            let left = processes(&self.marker, deadline, look)?;
+            if reaped && left.owners.is_empty() && !left.starting {
                 self.closed = true;
                 return Ok(());
             }
@@ -130,86 +134,6 @@ impl Drop for Owned {
     fn drop(&mut self) {
         let _ = self.close();
     }
-}
-
-#[derive(Clone, Copy)]
-struct Process {
-    pid: u32,
-    started: u64,
-}
-
-fn generation(pid: u32) -> Option<(char, u64)> {
-    let text = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let mut fields = text.rsplit_once(") ")?.1.split_whitespace();
-    let state = fields.next()?.chars().next()?;
-    let started = fields.nth(18)?.parse().ok()?;
-    Some((state, started))
-}
-
-fn observation(process: Process) -> Option<[i128; 8]> {
-    let file = File::open(format!("/proc/{}/stat", process.pid)).ok()?;
-    let mut text = String::new();
-    file.take(4096).read_to_string(&mut text).ok()?;
-    let fields: Vec<_> = text.rsplit_once(") ")?.1.split_whitespace().collect();
-    if fields.get(19)?.parse::<u64>().ok()? != process.started
-        || generation(process.pid)?.1 != process.started
-    {
-        return None;
-    }
-    Some([
-        i128::from(*fields.first()?.as_bytes().first()?),
-        fields.get(1)?.parse().ok()?,
-        fields.get(2)?.parse().ok()?,
-        fields.get(11)?.parse().ok()?,
-        fields.get(12)?.parse().ok()?,
-        fields.get(13)?.parse().ok()?,
-        fields.get(14)?.parse().ok()?,
-        fields.get(21)?.parse().ok()?,
-    ])
-}
-
-fn processes(marker: &str, deadline: Instant) -> Result<Vec<Process>> {
-    let expected = format!("{OWNER}={marker}");
-    let mut found = Vec::new();
-    for entry in fs::read_dir("/proc").map_err(|e| e.to_string())? {
-        if Instant::now() >= deadline {
-            return Err("profile helper inventory exceeded cleanup deadline".into());
-        }
-        let entry = entry.map_err(|e| e.to_string())?;
-        let Some(pid) = entry
-            .file_name()
-            .to_str()
-            .and_then(|name| name.parse().ok())
-        else {
-            continue;
-        };
-        // Environment first: it is the one read every candidate needs, and a zombie has none.
-        let Ok(file) = File::open(entry.path().join("environ")) else {
-            continue;
-        };
-        let mut bytes = Vec::new();
-        if file.take(4 * 1024 * 1024).read_to_end(&mut bytes).is_err()
-            || !bytes
-                .split(|byte| *byte == 0)
-                .any(|value| value == expected.as_bytes())
-        {
-            continue;
-        }
-        let Some((state, started)) = generation(pid) else {
-            continue;
-        };
-        // A match is rare: confirm the same process still carries the marker after its
-        // generation was read, so a recycled pid is never signalled.
-        let confirmed = fs::read(entry.path().join("environ")).is_ok_and(|bytes| {
-            bytes
-                .split(|byte| *byte == 0)
-                .any(|value| value == expected.as_bytes())
-        });
-        if confirmed && !matches!(state, 'Z' | 'X') {
-            found.push(Process { pid, started });
-        }
-    }
-    Ok(found)
 }
 
 fn signal(owners: &[Process], deadline: Instant) -> Result<()> {
@@ -245,21 +169,4 @@ fn signal(owners: &[Process], deadline: Instant) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn diagnostic_observations_require_the_original_generation() {
-        let pid = std::process::id();
-        let (_, started) = generation(pid).unwrap();
-        let row = observation(Process { pid, started }).unwrap();
-        assert!(row[7] > 0);
-        assert!(
-            observation(Process {
-                pid,
-                started: started + 1
-            })
-            .is_none()
-        );
-    }
-}
+mod tests;
