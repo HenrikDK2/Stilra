@@ -1,11 +1,11 @@
-//! Case `profile-key`: the profile key (Super+Shift+F12) records 30 s of the session and saves
-//! a zip with a trace; the profiler informs by notification only, never by a banner (a banner
+//! Case `profile-key`: the profile key (Super+Shift+F12) records until it is pressed again, asks
+//! for the workload and saves a zip with a trace; the profiler informs by notification only, never by a banner (a banner
 //! makes every frame CPU-composed while it shows) and a Vulkan session CPU-scales no frame.
-//! The 30 s window runs on the session's virtual clock, so the case takes seconds.
+//! The recording runs on the session's virtual clock, so the case takes seconds.
 
 use crate::flags;
 use crate::host::Host;
-use crate::proflogs::{Case, chord, with_desktop};
+use crate::proflogs::{Case, KEY_ENTER, chord, with_desktop};
 use crate::session::{Desktop, Options};
 use std::fs;
 use std::io;
@@ -16,6 +16,10 @@ use std::time::{Duration, Instant};
 const KEY_LEFTSHIFT: u32 = 42;
 const KEY_F12: u32 = 88;
 const KEY_SUPER: u32 = 125;
+/// The workload description typed into the dialog, and its keys.
+const WORKLOAD: &str = "boot";
+const WORKLOAD_KEYS: [u32; 4] = [48, 24, 24, 20];
+const SAVING: &str = "Profile captured, saving";
 /// `state/lazy.rs` gate bit 16: a banner gates the surface.
 const BANNER_GATE: u64 = 1 << 16;
 const STEP: Duration = Duration::from_secs(60);
@@ -24,7 +28,7 @@ pub const CASE: Case = Case {
     name: "profile-key",
     doc: "docs/usage/troubleshooting.md#troubleshooting",
     risk: "the profile key shows a banner (CPU-composed frames), CPU-scales a Vulkan frame, \
-           or never saves the 30 s window",
+           saves before the second press, or drops the recording or its workload",
     run,
 };
 
@@ -143,17 +147,59 @@ fn banner_check(archive: &Path, work: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Types a description into the dialog a manual save opens and returns the finished zip, which
+/// must carry it.
+fn answer_and_collect(desktop: &mut Desktop) -> io::Result<PathBuf> {
+    let home = desktop.dir.home.clone();
+    let dialog = desktop
+        .control()
+        .wait_windows(STEP, |windows| {
+            windows.iter().any(|window| window.app_id == "zenity")
+        })?
+        .into_iter()
+        .find(|window| window.app_id == "zenity")
+        .ok_or_else(|| io::Error::other("no workload dialog"))?;
+    desktop.control().focus(dialog.id)?;
+
+    for key in WORKLOAD_KEYS.into_iter().chain([KEY_ENTER]) {
+        chord(desktop.control(), &[key])?;
+    }
+
+    let archive = until("the profile zip", || archives(&home).pop())?;
+    let capture = member(&archive, "/capture.json")?;
+
+    if !capture.contains(&format!("\"workload\": \"{WORKLOAD}\"")) {
+        return Err(io::Error::other(format!(
+            "the zip lacks the typed workload: {capture}"
+        )));
+    }
+
+    Ok(archive)
+}
+
 fn steps(desktop: &mut Desktop) -> io::Result<()> {
     let home = desktop.dir.home.clone();
-    let control = desktop.control();
-    chord(control, &[KEY_SUPER, KEY_LEFTSHIFT, KEY_F12])?;
     let log =
         |desktop: &Desktop, needle: &str| desktop.log_tail("wm.log", 1 << 20).contains(needle);
-    until("the 30 s recording notice", || {
-        log(desktop, "Profiling for 30 s").then_some(())
+    chord(desktop.control(), &[KEY_SUPER, KEY_LEFTSHIFT, KEY_F12])?;
+    until("the recording notice", || {
+        log(
+            desktop,
+            "Profiling… press Super+Shift+F12 again to stop and save",
+        )
+        .then_some(())
     })?;
     desktop.control().advance_clock(31_000_000_000)?;
-    let archive = until("the profile zip", || archives(&home).pop())?;
+
+    if log(desktop, SAVING) || !archives(&home).is_empty() {
+        return Err(io::Error::other(
+            "the recording ended before the second press",
+        ));
+    }
+
+    chord(desktop.control(), &[KEY_SUPER, KEY_LEFTSHIFT, KEY_F12])?;
+    until("the saving notice", || log(desktop, SAVING).then_some(()))?;
+    let archive = answer_and_collect(desktop)?;
 
     banner_check(&archive, &home)
 }
@@ -219,7 +265,7 @@ fn session_steps(desktop: &mut Desktop) -> io::Result<()> {
     })?;
 
     chord(desktop.control(), &[KEY_SUPER, KEY_LEFTSHIFT, KEY_F12])?;
-    let archive = until("the whole-session profile zip", || archives(&home).pop())?;
+    let archive = answer_and_collect(desktop)?;
     let index = member(&archive, "session-segments/index.json")?;
     let status = member(&archive, "/session.recording.json")?;
 
