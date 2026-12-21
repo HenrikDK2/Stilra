@@ -1,7 +1,8 @@
 //! Direct copies and verified moves; cleanup requires exclusive claims for safe recovery.
 
 use std::{
-    fs, io,
+    fs::{self, File},
+    io,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -18,7 +19,7 @@ use super::{
 mod cleanup;
 mod copy;
 mod staged;
-use copy::{copy_tree, validate_target};
+use copy::{Policy, copy_tree, copy_tree_with, ignore_unsupported, validate_target};
 pub(super) use staged::move_copy;
 
 #[cfg(test)]
@@ -132,13 +133,16 @@ pub(super) fn move_path(
         replace,
         cancel,
         advance,
-        |source, destination, replace| {
-            if replace {
-                fs::rename(source, destination)
-            } else {
-                stilra_sys::rename::exclusive(source, destination)
-            }
-        },
+        (
+            |source: &Path, destination: &Path, replace| {
+                if replace {
+                    fs::rename(source, destination)
+                } else {
+                    stilra_sys::rename::exclusive(source, destination)
+                }
+            },
+            File::sync_all,
+        ),
     )
 }
 
@@ -148,7 +152,10 @@ fn move_with(
     replace: bool,
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
-    rename: impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
+    (rename, sync_folder): (
+        impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
+        impl FnOnce(&File) -> io::Result<()>,
+    ),
 ) -> io::Result<Entry> {
     checkpoint(cancel)?;
     let original = source.symlink_metadata()?;
@@ -159,13 +166,24 @@ fn move_with(
         Err(error) if can_copy_instead(&error, replace) => {
             // Some FUSE backends cannot do RENAME_NOREPLACE. Copying with exclusive
             // creation is safe; a check followed by plain rename would overwrite races.
-            let copies = copy_tree(source, destination, replace, cancel, advance)?;
-            let moved = destination
-                .symlink_metadata()
-                .map_err(|error| io::Error::other(Published(error, destination.into())))?;
-            cleanup::retire(&copies, &original)
-                .map(|()| Entry::moved(&original, &moved))
-                .map_err(|error| io::Error::other(Published(error, destination.into())))
+            let folder = File::open(destination.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+            let copies = copy_tree_with(
+                source,
+                destination,
+                replace,
+                cancel,
+                advance,
+                Policy::direct_move(),
+            )?;
+            let retire = || {
+                let moved = destination.symlink_metadata()?;
+                // The files are flushed, but their names are not until the folder is. A backend
+                // that cannot flush folders gives no stronger promise to wait for.
+                ignore_unsupported(sync_folder(&folder))?;
+                cleanup::retire(&copies, &original)?;
+                Ok(Entry::moved(&original, &moved))
+            };
+            retire().map_err(|error| io::Error::other(Published(error, destination.into())))
         }
         Err(error) => Err(error),
     }

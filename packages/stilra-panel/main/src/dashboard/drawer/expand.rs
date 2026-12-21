@@ -1,6 +1,7 @@
 //! Height animation of the dashboard detail card.
 
 use std::time::{Duration, Instant};
+use stilra_app::motion::MotionPreference;
 use stilra_ui::Rect;
 
 pub const POPOVER_GAP: i32 = 8;
@@ -11,15 +12,13 @@ const REVEAL: i32 = 1000;
 /// Time the card takes to open or close at time scale 1 and motion speed 1.
 const DURATION_MS: u64 = 180;
 
-/// The card's open/close time under the session's motion speed (`STILRA_MOTION_SPEED`).
-fn duration() -> Duration {
-    static BASE: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+/// `millis` at time scale 1 and motion speed 1, under the test clock and the session's motion
+/// speed (`STILRA_MOTION_SPEED`). Every timed movement of the panel goes through this.
+pub(crate) fn motion_time(millis: u64) -> Duration {
+    static PREFERENCE: std::sync::OnceLock<MotionPreference> = std::sync::OnceLock::new();
+    let preference = PREFERENCE.get_or_init(MotionPreference::session);
 
-    *BASE.get_or_init(|| {
-        let nanos = stilra_app::motion::MotionPreference::session().duration_ns(DURATION_MS);
-
-        Duration::from_nanos(nanos)
-    })
+    Duration::from_nanos(preference.duration_ns(millis)) / stilra_os::time::scale()
 }
 
 /// The card that is open or closing, and its animated height.
@@ -132,7 +131,7 @@ impl Expand {
             return false;
         };
 
-        let duration = duration() / stilra_os::time::scale();
+        let duration = motion_time(DURATION_MS);
         let elapsed = now.saturating_duration_since(start);
 
         if !animate || elapsed >= duration {

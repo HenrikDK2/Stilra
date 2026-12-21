@@ -18,9 +18,11 @@ use std::{
 use crate::syscall::{O_NONBLOCK, check};
 
 mod executable;
+mod flush;
 #[cfg(test)]
 mod tests;
 pub use executable::{find_executable, is_executable};
+pub use flush::FilesystemFlush;
 
 const O_NOFOLLOW: i32 = 0o400000;
 const O_NOCTTY: i32 = 0o400;

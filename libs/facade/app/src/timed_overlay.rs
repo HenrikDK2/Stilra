@@ -1,6 +1,7 @@
 //! Timed indicator cards with a command socket and optional lazy Pulse requests.
 use crate::{
     CommandSocket, Size,
+    motion::MotionPreference,
     overlay::{Overlay, OverlaySession, Result},
     wl::{
         LayerSurface,
@@ -18,6 +19,12 @@ use stilra_ui::{
 
 mod content;
 use content::{Content, Revision};
+
+#[cfg(test)]
+mod tests;
+
+/// How long a feedback card takes to fade out at motion speed 1.
+const FADE_MS: u64 = 220;
 
 /// Content of an indicator card.
 ///
@@ -147,24 +154,24 @@ struct Popup<R> {
     look: Look,
     text: Text,
     dirty: bool,
+    /// A large glyph card that fades out, instead of the indicator strip.
+    centered: bool,
     fade_ns: u64,
 }
 
 impl<R: Card> Popup<R> {
     fn new(duration: Duration, centered_glyph: bool) -> Self {
         let look = Look::load();
-        let fade = Duration::from_millis(220) / stilra_os::time::scale();
+        let fade_ns =
+            MotionPreference::session().duration_ns(FADE_MS) / u64::from(stilra_os::time::scale());
 
         Self {
             content: Content::new(duration),
             text: Text::new(&look.font, &look.mono),
             look,
             dirty: false,
-            fade_ns: if centered_glyph {
-                fade.as_nanos() as u64
-            } else {
-                0
-            },
+            centered: centered_glyph,
+            fade_ns: if centered_glyph { fade_ns } else { 0 },
         }
     }
 
@@ -211,9 +218,13 @@ impl<R: Card> Popup<R> {
         app.draw(|painter, size| {
             let rect = Rect::new(0, 0, size.width as i32, size.height as i32);
 
-            if self.fade_ns != 0 {
+            if self.centered {
                 if let Some(icon) = reading.icon() {
-                    let progress = (remaining as f32 / self.fade_ns as f32).min(1.0);
+                    let progress = if remaining >= self.fade_ns {
+                        1.0
+                    } else {
+                        remaining as f32 / self.fade_ns as f32
+                    };
                     let opacity = progress * progress * (3.0 - 2.0 * progress);
                     let caption = reading.caption();
                     FeedbackCard::new(&caption, icon)

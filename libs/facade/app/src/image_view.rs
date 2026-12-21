@@ -24,7 +24,8 @@ use crate::{
     wl::{BUTTON_LEFT, PinchPhase, PointerEvent},
 };
 
-pub use read::{FORMATS, neighbors, supported_path};
+pub use read::neighbors;
+pub use stilra_image::{FORMATS, supported_path};
 
 const DURATION_MS: u64 = 220;
 

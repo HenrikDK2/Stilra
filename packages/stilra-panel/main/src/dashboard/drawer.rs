@@ -26,6 +26,7 @@ pub use card::{
     trust,
 };
 
+pub(crate) use expand::motion_time;
 pub use expand::{Expand, POPOVER_GAP, POPOVER_RADIUS, POPOVER_SHADOW, animated};
 pub use header::Header;
 pub(crate) use layout::{CONTENT_WIDTH, DASHBOARD_SURFACE, PAD, SECTION_SURFACE};

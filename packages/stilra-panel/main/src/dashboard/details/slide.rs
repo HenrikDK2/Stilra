@@ -1,9 +1,9 @@
 //! Slide of detail rows that changed place, for example the default device moving to the top.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-/// Time the rows take to settle at time scale 1.
-const DURATION: Duration = Duration::from_millis(200);
+/// Time the rows take to settle at motion speed 1.
+const DURATION_MS: u64 = 200;
 
 /// Rows moving from where they were to where the list now puts them.
 #[derive(Default)]
@@ -65,7 +65,7 @@ impl Slide {
             return false;
         };
 
-        let duration = DURATION / stilra_os::time::scale();
+        let duration = crate::drawer::motion_time(DURATION_MS);
         let elapsed = now.saturating_duration_since(start);
 
         if !animate || elapsed >= duration {
