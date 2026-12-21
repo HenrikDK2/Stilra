@@ -105,7 +105,9 @@ fn registry_child() {
         home: root.join("passwd-home"),
         shell: "/bin/sh".into(),
     };
-    let clean = environment(&user, "/run/user/1000", "/bin/sh", &cargo);
+    let target = root.join("repo/.target");
+    let clean = environment(&user, "/run/user/1000", "/bin/sh", &cargo, &target);
+    assert!(clean.contains(&("CARGO_TARGET_DIR".into(), target.display().to_string())));
     assert!(clean.contains(&("CARGO_HOME".into(), expected.display().to_string())));
     let expected_mounts: Vec<PathBuf> = ["src", "cache", "index"]
         .map(|component| expected.join("registry").join(component))
@@ -194,4 +196,35 @@ fn profile_error_child() {
     assert!(error.starts_with(&format!("profile output {destination}: ")));
     assert!(args.0.is_empty());
     assert!(clean.is_empty());
+}
+
+/// Host and sandbox builds share units, and binaries carry paths that exist on both sides, only
+/// when the checkout has one path.
+#[test]
+fn the_checkout_keeps_its_host_path() {
+    let words = |repo: &str| {
+        let mut args = Args::default();
+        let repo = Path::new(repo);
+        mount_checkout(&mut args, repo, &repo.join(".target"));
+        args.0
+            .join(std::ffi::OsStr::new(" "))
+            .into_string()
+            .unwrap()
+    };
+    assert_eq!(
+        words("/home/me/stilra"),
+        "--ro-bind /home/me/stilra /home/me/stilra \
+         --bind /home/me/stilra/.target /home/me/stilra/.target --chdir /home/me/stilra"
+    );
+    // The alias is mounted already.
+    assert_eq!(words("/workspace"), "--chdir /workspace");
+}
+
+#[test]
+fn the_nix_build_group_has_the_id_the_namespace_reports() {
+    let host = "root:x:0:\nnixbld:x:30000:nixbld1,nixbld2\nusers:x:100:me\n";
+    assert_eq!(
+        sandbox_groups(host),
+        "root:x:0:\nnixbld:x:65534:nixbld1,nixbld2\nusers:x:100:me\n"
+    );
 }

@@ -1,11 +1,9 @@
 //! Copy a donor worktree's build units into a staging directory, keeping only what a worktree
 //! can reuse, then rebase their fingerprints.
 
-use crate::seed_dep_info::{
-    Inputs, Res, bad, dep_hashes, files_where, mtime_ns, resolve, set_times, subdirs,
-};
+use crate::seed_dep_info::{Inputs, Res, bad, files_where, mtime_ns, resolve, set_times, subdirs};
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeMap;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::os::unix::fs::MetadataExt;
@@ -13,109 +11,19 @@ use std::path::{Path, PathBuf};
 
 pub type Packages = BTreeMap<String, PathBuf>;
 
-/// Keep local metadata-only targets and the host units they depend on.
-fn check_units(build: &Path, workspace: &Packages) -> HashMap<PathBuf, BTreeSet<String>> {
-    let mut entries: HashMap<u64, (PathBuf, Vec<u64>)> = HashMap::new();
-    let mut pending = Vec::new();
-
-    for package in subdirs(build) {
-        for unit in subdirs(&package) {
-            for metadata in files_where(&unit.join("fingerprint"), |name| name.ends_with(".json")) {
-                let parsed = (|| {
-                    let sum = fs::read_to_string(metadata.with_extension("")).ok()?;
-                    let bytes: Vec<u8> = (0..sum.trim().len() / 2)
-                        .map(|i| u8::from_str_radix(&sum.trim()[2 * i..2 * i + 2], 16))
-                        .collect::<Result<_, _>>()
-                        .ok()?;
-                    let mut raw = [0u8; 8];
-                    raw.get_mut(..bytes.len())?.copy_from_slice(&bytes);
-
-                    Some((
-                        u64::from_le_bytes(raw),
-                        dep_hashes(&fs::read_to_string(&metadata).ok()?)?,
-                    ))
-                })();
-                let Some((checksum, deps)) = parsed else {
-                    continue;
-                };
-
-                entries.insert(checksum, (unit.clone(), deps));
-                let name = package
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let outputs: Vec<PathBuf> = files_where(&unit.join("out"), |_| true);
-                let suffix = |p: &PathBuf| p.extension().map(|e| e.to_string_lossy().into_owned());
-
-                if workspace.contains_key(&name)
-                    && unit.join("out").is_dir()
-                    && outputs
-                        .iter()
-                        .any(|p| suffix(p).as_deref() == Some("rmeta"))
-                    && outputs
-                        .iter()
-                        .all(|p| matches!(suffix(p).as_deref(), Some("rmeta" | "d")))
-                {
-                    pending.push(checksum);
-                }
-            }
-        }
-    }
-
-    let mut seen = BTreeSet::new();
-    let mut keep: HashMap<PathBuf, BTreeSet<String>> =
-        HashMap::from([(build.to_path_buf(), BTreeSet::new())]);
-
-    while let Some(checksum) = pending.pop() {
-        let Some((unit, deps)) = entries.get(&checksum) else {
-            continue;
-        };
-
-        if !seen.insert(checksum) {
-            continue;
-        }
-
-        let parent = unit.parent().unwrap_or(build);
-        let file = |p: &Path| {
-            p.file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        };
-
-        keep.entry(build.to_path_buf())
-            .or_default()
-            .insert(file(parent));
-        keep.entry(parent.to_path_buf())
-            .or_default()
-            .insert(file(unit));
-        pending.extend(deps);
-    }
-
-    keep
-}
-
-/// `shutil.copytree(symlinks=True, copy2)` with an ignore map; false when a symlink is met.
-fn copy_tree(src: &Path, dst: &Path, keep: &HashMap<PathBuf, BTreeSet<String>>) -> Res<bool> {
+/// `shutil.copytree(symlinks=True, copy2)`; false when a symlink is met.
+fn copy_tree(src: &Path, dst: &Path) -> Res<bool> {
     fs::create_dir_all(dst)?;
 
     for entry in fs::read_dir(src)? {
         let entry = entry?;
-        let name = entry.file_name();
-
-        if keep
-            .get(src)
-            .is_some_and(|only| !only.contains(&*name.to_string_lossy()))
-        {
-            continue;
-        }
-
-        let (from, to) = (entry.path(), dst.join(&name));
+        let (from, to) = (entry.path(), dst.join(entry.file_name()));
         let kind = entry.file_type()?;
 
         if kind.is_symlink() {
             return Ok(false);
         } else if kind.is_dir() {
-            if !copy_tree(&from, &to, keep)? {
+            if !copy_tree(&from, &to)? {
                 return Ok(false);
             }
         } else {
@@ -241,19 +149,7 @@ pub fn copy_donor(
         TryLockError::Error(error) => error,
     })?;
 
-    // A dev build can occupy gigabytes without providing Clippy metadata: follow Cargo's stored
-    // dependency hashes so host tools stay available.
-    let keep = if profile == "debug" {
-        check_units(&build, donor_packages)
-    } else {
-        HashMap::new()
-    };
-
-    if profile == "debug" && keep.get(&build).is_none_or(BTreeSet::is_empty) {
-        return Ok(false);
-    }
-
-    if !copy_tree(&build, staged, &keep)? {
+    if !copy_tree(&build, staged)? {
         fs::remove_dir_all(staged)?;
 
         return Ok(false);

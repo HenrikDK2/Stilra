@@ -61,7 +61,6 @@ fn busy_local_cargo_preserves_completion_and_retries() {
     fixture.seed_locked(&local, &local.join(".target/debug/.cargo-build-lock"));
     assert_eq!(marker(&local), before);
     assert!(local.join(retained).is_file());
-    assert!(!local.join(".target/debug").exists());
 
     fixture.seed(&local);
     assert_eq!(

@@ -33,10 +33,13 @@ impl Env {
         }
     }
 
+    /// The recorded environment, without what shells rewrite on every call.
     pub fn json(&self) -> Json {
+        const BOOKKEEPING: [&[u8]; 3] = [b"_", b"SHLVL", b"OLDPWD"];
         Json::Obj(
             self.0
                 .iter()
+                .filter(|(key, _)| !BOOKKEEPING.contains(&&key[..]))
                 .map(|(key, value)| (key.clone(), Json::str(value)))
                 .collect(),
         )
