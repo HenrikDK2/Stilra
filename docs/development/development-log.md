@@ -26,7 +26,7 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 ## Maintenance
 
-[Upstream pins](upstream-pins.md) guard ABIs.
+[Tool index](tool-index.md), [pinned ABIs](upstream-pins.md).
 
 [Host-tool launcher](launchers.md#host-tools) is std-only Rust, built by `rustc`. [Nightly pin](checks.md) brought lint fixes.
 

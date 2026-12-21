@@ -9,7 +9,7 @@ python3 bin/tests/branch.py
 just check-docs
 ```
 
-The shims `bin/branch` and `bin/peek` search the current checkout, the main worktree, then the user installation. Successful fallback can hide an uninitialized submodule. Stilra's `check-harness` and documentation checks need a clean local checkout at the recorded revision.
+The shims `bin/agent` and `bin/branch` search the current checkout, the main worktree, then the user installation. `bin/peek` is an alias for `bin/agent read`, `find` and `outline`. Successful fallback can hide an uninitialized submodule. Stilra's `check-harness` and documentation checks need a clean local checkout at the recorded revision.
 
 ## Working in Stilra
 

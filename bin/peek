@@ -1,20 +1,10 @@
 #!/bin/sh
-# Worktree-safe shim for .agent-harness/bin/peek
+# peek read FILE START END | find PATTERN [PATH...] | outline FILE: alias for the same bin/agent commands.
+# The harness replaced its own peek with agent; this name keeps working for existing instructions.
 set -eu
 case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
-repo_root=$(cd "$here/.." && pwd)
-if [ -x "$repo_root/.agent-harness/bin/peek" ]; then
-  exec "$repo_root/.agent-harness/bin/peek" "$@"
-fi
-if cdir=$(git -C "$repo_root" rev-parse --git-common-dir 2>/dev/null) && [ -n "$cdir" ]; then
-  case $cdir in /*) abs=$cdir ;; *) abs=$repo_root/$cdir ;; esac
-  if [ -x "$abs/../.agent-harness/bin/peek" ]; then
-    exec "$abs/../.agent-harness/bin/peek" "$@"
-  fi
-fi
-global_bin="${XDG_CONFIG_HOME:-$HOME/.config}/agent-harness/bin/peek"
-if [ -x "$global_bin" ]; then
-  exec "$global_bin" "$@"
-fi
-echo "peek: could not locate .agent-harness/bin/peek" >&2
-exit 127
+case ${1:-} in
+  read | find | outline) exec "$here/agent" "$@" ;;
+esac
+echo "usage: bin/peek read FILE START END | find PATTERN [PATH...] | outline FILE (see bin/agent --help)" >&2
+exit 2

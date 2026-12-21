@@ -1,6 +1,6 @@
 # Source map
 
-Use `bin/peek find PATTERN [PATH]` to search text, `tools/devtools/dev-env peek symbol NAME` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
+Use `bin/agent find PATTERN [PATH]` to search text, `tools/devtools/dev-env peek symbol NAME` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
 
 ```text
 packages/<component>/<crate>/
