@@ -8,6 +8,21 @@ mod support;
 use support::Sandbox;
 
 #[test]
+fn vulkan_tests_find_the_loader_setting_they_need() {
+    let user = host::user();
+    let clean = environment(
+        &user,
+        "/run",
+        "/bin/sh",
+        Path::new("/cargo"),
+        Path::new("/target"),
+    );
+    let layers = ("VK_LOADER_LAYERS_DISABLE".to_string(), "*".to_string());
+
+    assert!(clean.contains(&layers));
+}
+
+#[test]
 fn cargo_home_resolves_a_new_relative_directory() {
     let sandbox = Sandbox::new();
     let expected = sandbox.repo.join("new cargo");
