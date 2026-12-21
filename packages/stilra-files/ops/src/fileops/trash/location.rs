@@ -24,7 +24,8 @@ pub(super) fn location_cached(
     let metadata = source.symlink_metadata()?;
 
     if metadata.dev() == data.metadata()?.dev() {
-        return Ok((data.join("Trash"), source.to_owned(), true));
+        // Restore never follows links, so record where the item really was.
+        return Ok((data.join("Trash"), cache.canonicalize_parent(source)?, true));
     }
 
     let absolute = cache.canonicalize_parent(source)?;

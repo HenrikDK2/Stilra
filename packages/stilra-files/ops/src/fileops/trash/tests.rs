@@ -143,3 +143,53 @@ fn trash_redo_leaves_replacement_in_place() {
     let outcome = entry.apply(true, &cancel);
     assert!(source.exists() && outcome.is_err());
 }
+
+#[test]
+fn read_only_folder_moves_to_trash_and_back_with_its_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let stage = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".undo-").unwrap();
+    let source = stage.path().join("folder");
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join("file"), b"content").unwrap();
+    fs::set_permissions(&source, fs::Permissions::from_mode(0o555)).unwrap();
+    let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o777;
+    let cancel = AtomicBool::new(false);
+    let stored = put_at(
+        &source,
+        &cancel,
+        effective_uid().unwrap(),
+        (stage.path().join("Trash"), source.clone(), true),
+        false,
+        None,
+    )
+    .unwrap();
+    assert!(!source.exists());
+    assert_eq!(mode(&stored.destination), 0o555);
+
+    stored.apply(false, &cancel).unwrap();
+    assert_eq!(mode(&source), 0o555);
+    assert_eq!(fs::read(source.join("file")).unwrap(), b"content");
+}
+
+#[test]
+fn item_trashed_through_a_linked_folder_can_be_restored() {
+    let data = stilra_os::xdg::data_home().unwrap();
+    fs::create_dir_all(&data).unwrap();
+    let area = stilra_os::file_tree::Stage::with_prefix(&data, ".linked-trash-").unwrap();
+    let real = area.path().join("real");
+    let link = area.path().join("link");
+    fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    fs::write(link.join("note"), b"kept").unwrap();
+
+    let stored = put(&link.join("note"), &AtomicBool::new(false)).unwrap();
+    assert!(!real.join("note").exists());
+    let restored = restore(&stored.destination);
+
+    if restored.is_err() {
+        let _ = stored.apply(false, &AtomicBool::new(false));
+    }
+    restored.unwrap();
+    assert_eq!(fs::read(real.join("note")).unwrap(), b"kept");
+}
