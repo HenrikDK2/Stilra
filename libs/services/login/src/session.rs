@@ -3,6 +3,7 @@ use std::{io, os::fd::OwnedFd, sync::Arc};
 use stilra_dbus::{
     Connection, Kind, Message, NameWatch, Value,
     object_manager::{MirrorBuilder, ObjectMirror},
+    unavailable,
 };
 
 const BROKER: &str = "org.freedesktop.DBus";
@@ -340,10 +341,6 @@ fn manager(destination: &str, member: &str, body: Vec<Value>) -> Message {
 
 fn accepts_reply(message: &Message, from_owner: bool) -> bool {
     from_owner || (message.kind == Kind::Error && message.sender.as_deref() == Some(BROKER))
-}
-
-fn unavailable() -> io::Error {
-    io::Error::new(io::ErrorKind::NotConnected, "service unavailable")
 }
 
 impl stilra_dbus::Service for SessionControl {
