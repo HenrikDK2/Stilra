@@ -100,6 +100,11 @@ fn import_step(message: &str) -> Option<&'static str> {
         "allocate",
         "bind",
         "copy-route",
+        "layout",
+        "pool-kind",
+        "shrink-seal",
+        "write-seal",
+        "pool-size",
     ]
     .into_iter()
     .find(|&name| name == step)

@@ -41,6 +41,19 @@ fn shm_fallback_requires_the_exact_template() {
     let out = export(row);
     assert!(out.ends_with("step=udmabuf-create msg=shm import failed\n"));
     assert!(!out.contains("640") && !out.contains("1228800"));
+    for check in [
+        "layout",
+        "pool-kind",
+        "shrink-seal",
+        "write-seal",
+        "pool-size",
+    ] {
+        let out = export(&row.replace("udmabuf-create errno 12", &format!("{check} errno 0")));
+        assert!(
+            out.ends_with(&format!("step={check} msg=shm import failed\n")),
+            "{out}"
+        );
+    }
     for bad in [
         format!("{row} private"),
         row.replace("udmabuf-create", "private"),

@@ -3,7 +3,7 @@
 use crate::json::Value;
 use crate::obj;
 use std::collections::HashMap;
-use stilra_sys_dmabuf::shm_route::{Cause, Step};
+use stilra_sys_dmabuf::shm_route::Cause;
 
 /// Name of a `shm-route` reason code (`render/gpu/shm_holds/miss.rs::Miss`), the low byte
 /// of arg2; the failing import step and errno above it decode with `Cause::decode`.
@@ -14,7 +14,7 @@ fn reason(code: i64, cause: Cause) -> &'static str {
         2 => "first commit of its buffer",
         3 => "client or total pin limit",
         4 => "import rate limit",
-        5 if cause.step == Step::Populated && cause.errno == 0 => {
+        5 if cause.step.pool_check() && cause.errno == 0 => {
             "SHM import refused during pool or backing checks"
         }
         5 => "SHM import refused",

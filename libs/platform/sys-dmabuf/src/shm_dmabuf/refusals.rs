@@ -1,6 +1,7 @@
 //! Every reason a client buffer keeps the CPU copy path.
 use super::{Layout, admit, wrap_image};
 use crate::dmabuf::Udmabuf;
+use crate::shm_route::{Cause, Step};
 use std::os::fd::{AsFd, AsRawFd};
 use stilra_sys::memory::anonymous_file;
 use stilra_sys::syscall::fcntl;
@@ -84,6 +85,7 @@ fn unsealed_write_sealed_and_non_page_aligned_pools_fail_before_ioctl() {
     unsealed.set_len(8192).unwrap();
     unsealed.write_all_at(&[1; 8192], 0).unwrap();
     let error = super::check_pool(unsealed.as_fd()).unwrap_err();
+    assert_eq!(super::ineligible_step(&error), Some(Step::ShrinkSeal));
     assert!(super::ineligible(&error), "{error}");
     assert_eq!(error.raw_os_error(), None, "must fail before ioctl");
 
@@ -102,6 +104,7 @@ fn unsealed_write_sealed_and_non_page_aligned_pools_fail_before_ioctl() {
             0
         );
         let error = super::check_pool(write_sealed.as_fd()).unwrap_err();
+        assert_eq!(super::ineligible_step(&error), Some(Step::WriteSeal));
         assert!(super::ineligible(&error), "{error}");
         assert_eq!(error.raw_os_error(), None, "must fail before ioctl");
     }
@@ -118,4 +121,24 @@ fn unsealed_write_sealed_and_non_page_aligned_pools_fail_before_ioctl() {
     let error = super::check_range_fits(start, pinned, file_size).unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
     assert!(!super::ineligible(&error), "size mismatch is per-buffer");
+    assert_eq!(
+        Cause::of(&error, Step::Populated),
+        Cause::new(Step::PoolSize, 0)
+    );
+}
+
+#[test]
+fn a_refused_layout_names_its_step() {
+    let image = Layout {
+        width: 64,
+        height: 64,
+        stride: 64 * 4,
+        offset: 0,
+    };
+    let over_the_limit = super::admitted_pages(&image, 4096).unwrap_err();
+
+    assert_eq!(
+        Cause::of(&over_the_limit, Step::Populated),
+        Cause::new(Step::Layout, 0)
+    );
 }

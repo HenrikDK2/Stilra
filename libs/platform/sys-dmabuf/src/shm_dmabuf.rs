@@ -11,13 +11,16 @@
 //! the dma-buf on the old pages, so it shows stale pixels of the same client and
 //! never another file's memory.
 use crate::dmabuf::Udmabuf;
+use crate::shm_route::{Step, tag};
 use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
 
 mod backing;
 mod budget;
 mod pending;
-pub use backing::{Ineligible, Unwritten, check_pool, ineligible, populated, unwritten};
+pub use backing::{
+    Ineligible, Unwritten, check_pool, ineligible, ineligible_step, populated, unwritten,
+};
 pub use budget::{Budget, Limits};
 pub use pending::Pending;
 
@@ -40,12 +43,21 @@ pub fn pages(offset: u64, span: u64) -> Option<(u64, u64)> {
     (span > 0).then_some((start, end - start))
 }
 
+/// The pages of an image that [`admit`] accepts, as [`pages`] gives them.
+fn admitted_pages(layout: &Layout, limit: u64) -> io::Result<(u64, u64)> {
+    admit(layout, limit)
+        .and_then(|(span, _)| {
+            pages(layout.offset, span)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "range overflows"))
+        })
+        .map_err(|error| tag(error, Step::Layout))
+}
+
 fn check_range_fits(start: u64, len: u64, file_size: u64) -> io::Result<()> {
     if start.checked_add(len).is_none_or(|end| end > file_size) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "range exceeds pool size",
-        ));
+        let error = io::Error::new(io::ErrorKind::InvalidInput, "range exceeds pool size");
+
+        return Err(tag(error, Step::PoolSize));
     }
 
     Ok(())
@@ -146,9 +158,7 @@ pub fn wrap_image(
     layout: &Layout,
     limit: u64,
 ) -> io::Result<Range> {
-    let (span, _) = admit(layout, limit)?;
-    let (start, len) = pages(layout.offset, span)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "range overflows"))?;
+    let (start, len) = admitted_pages(layout, limit)?;
     let file_size = check_pool(pool)?;
     check_range_fits(start, len, file_size)?;
     backing::populated_with_size(pool, start, len, file_size)?;

@@ -87,7 +87,7 @@ pub fn unwritten(error: &io::Error) -> bool {
 /// Error of a pool that cannot be wrapped as a udmabuf (not shmem, not regular,
 /// missing `F_SEAL_SHRINK`, or write-sealed). Every buffer on the pool fails alike.
 #[derive(Debug)]
-pub struct Ineligible(&'static str);
+pub struct Ineligible(&'static str, Step);
 
 impl std::fmt::Display for Ineligible {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -104,8 +104,15 @@ pub fn ineligible(error: &io::Error) -> bool {
         .is_some_and(|inner| inner.is::<Ineligible>())
 }
 
-fn ineligible_error(reason: &'static str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidInput, Ineligible(reason))
+/// The check that rejected the whole pool, if one did ([`ineligible`]).
+pub fn ineligible_step(error: &io::Error) -> Option<Step> {
+    let inner = error.get_ref()?.downcast_ref::<Ineligible>()?;
+
+    Some(inner.1)
+}
+
+fn ineligible_error(reason: &'static str, step: Step) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, Ineligible(reason, step))
 }
 
 #[repr(C)]
@@ -174,21 +181,27 @@ pub fn check_pool(pool: BorrowedFd<'_>) -> io::Result<u64> {
     if stilra_sys::memory::file_system(pool).map_err(|error| tag(error, Step::Populated))?
         != TMPFS_MAGIC
     {
-        return Err(ineligible_error("pool is not a shmem file"));
+        return Err(ineligible_error("pool is not a shmem file", Step::PoolKind));
     }
 
     let (mode, size) = file_stat(pool)?;
     if mode & S_IFMT != S_IFREG {
-        return Err(ineligible_error("pool is not a regular file"));
+        return Err(ineligible_error(
+            "pool is not a regular file",
+            Step::PoolKind,
+        ));
     }
 
     // SAFETY: F_GET_SEALS takes a live descriptor and no pointer arguments.
     let seals = unsafe { fcntl(pool.as_raw_fd(), F_GET_SEALS) };
     if seals < 0 || seals & F_SEAL_SHRINK == 0 {
-        return Err(ineligible_error("pool lacks F_SEAL_SHRINK"));
+        return Err(ineligible_error(
+            "pool lacks F_SEAL_SHRINK",
+            Step::ShrinkSeal,
+        ));
     }
     if seals & (F_SEAL_WRITE | F_SEAL_FUTURE_WRITE) != 0 {
-        return Err(ineligible_error("pool is write-sealed"));
+        return Err(ineligible_error("pool is write-sealed", Step::WriteSeal));
     }
 
     Ok(size)
@@ -252,12 +265,15 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
     if stilra_sys::memory::file_system(pool).map_err(|error| tag(error, Step::Populated))?
         != TMPFS_MAGIC
     {
-        return Err(ineligible_error("pool is not a shmem file"));
+        return Err(ineligible_error("pool is not a shmem file", Step::PoolKind));
     }
 
     let (mode, size) = file_stat(pool)?;
     if mode & S_IFMT != S_IFREG {
-        return Err(ineligible_error("pool is not a regular file"));
+        return Err(ineligible_error(
+            "pool is not a regular file",
+            Step::PoolKind,
+        ));
     }
 
     populated_with_size(pool, start, len, size)
