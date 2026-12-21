@@ -91,7 +91,7 @@ fn late_hash_only_work_cannot_skip_a_copy_after_partial_or_full_invalidation() {
             );
             assert_ne!(rows.hashes()[77], before[77]);
             assert_eq!(rows.epoch(), epoch + 2);
-            assert!(rows.complete());
+            assert!(!rows.hashes().is_empty() && !rows.hashes().contains(&UNKNOWN));
             assert!(!rows.proven());
             let next = unchanged(rows, buffer, bounds);
             assert_eq!(
