@@ -21,8 +21,9 @@ const TASK_MANAGER: Meta = Meta {
 const KEY_LEFTSHIFT: u32 = 42;
 const APP_ID: &str = "stilra-task-manager";
 
-/// Two identifiable Linux task names, blocked on private pipes for the whole case.
-fn workers(journey: &mut Journey) {
+/// Two identifiable Linux task names, blocked on private pipes for the whole case. Cases that run
+/// at once list each other's processes, so every case needs its own `stem`.
+fn workers(journey: &mut Journey, stem: &str) {
     let executable = env::current_exe().expect("the journey test executable");
     let icon = journey.home().join("probe.png");
     png(&icon, 20, 20, &[[0, 255, 255]]);
@@ -30,11 +31,11 @@ fn workers(journey: &mut Journey) {
         &xdg("XDG_DATA_HOME").join("applications"),
         "org.example.Probe.desktop",
         &format!(
-            "[Desktop Entry]\nType=Application\nName=Probe Tool\nExec=tmprobe-one\nIcon={}\n",
+            "[Desktop Entry]\nType=Application\nName=Probe Tool\nExec={stem}-one\nIcon={}\n",
             icon.display()
         ),
     );
-    for name in [".tmprobe-one-wrapped", "tmprobe-two"] {
+    for name in [format!(".{stem}-one-wrapped"), format!("{stem}-two")] {
         let path = journey.home().join(name);
         symlink(&executable, &path).expect("name the worker");
         journey.launch_piped(
@@ -148,7 +149,7 @@ fn select_range(journey: &mut Journey, row: (i32, i32), selected: impl Fn(&Frame
 #[test]
 fn task_manager_priority() {
     stilra_journey::run(&TASK_MANAGER, Options::default(), |journey| {
-        workers(journey);
+        workers(journey, "tmprobe");
         let app = journey.launch(env!("CARGO_BIN_EXE_stilra-task-manager"), &[]);
         journey.until_mapped(APP_ID);
         let content = journey.content(APP_ID);
@@ -255,13 +256,13 @@ const COPY_DETAIL: Meta = Meta {
 #[test]
 fn task_manager_copy_detail() {
     stilra_journey::run(&COPY_DETAIL, Options::default(), |j| {
-        workers(j);
+        workers(j, "tmdetail");
         j.launch(env!("CARGO_BIN_EXE_stilra-task-manager"), &[]);
         j.until_mapped(APP_ID);
         let [x, y, _, _] = j.content(APP_ID);
         click(j, (x + 70, y + 232), BUTTON_LEFT);
         j.key("Ctrl+f");
-        j.text("tmprobe-two");
+        j.text("tmdetail-two");
         j.until_frame("one matching worker", |f| {
             label(f, [x + 60, y + 310, 170, 24]) && !label(f, [x + 60, y + 354, 170, 24])
         });
@@ -273,7 +274,7 @@ fn task_manager_copy_detail() {
         j.until_frame("copy status in Details", |f| label(f, [850, 205, 50, 45]));
         let paste = j.launch("wl-paste", &["--type", "text/plain"]);
         assert!(j.until_exit(paste), "{}", j.app(paste).log());
-        assert_eq!(j.app(paste).log().trim(), "tmprobe-two");
+        assert_eq!(j.app(paste).log().trim(), "tmdetail-two");
         j.shot("process-name");
     });
 }

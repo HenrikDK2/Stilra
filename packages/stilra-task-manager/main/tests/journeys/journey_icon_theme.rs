@@ -28,10 +28,10 @@ fn worker(journey: &mut Journey) {
     write(
         &xdg("XDG_DATA_HOME").join("applications"),
         "org.example.Probe.desktop",
-        "[Desktop Entry]\nType=Application\nName=Probe Tool\nExec=tmprobe-one\nIcon=journey-themed\n",
+        "[Desktop Entry]\nType=Application\nName=Probe Tool\nExec=tmthemed-one\nIcon=journey-themed\n",
     );
     let executable = env::current_exe().expect("the journey test executable");
-    let path = journey.home().join(".tmprobe-one-wrapped");
+    let path = journey.home().join(".tmthemed-one-wrapped");
     symlink(&executable, &path).expect("name the worker");
     journey.launch_piped(
         path.to_str().expect("worker path"),
