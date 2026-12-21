@@ -51,11 +51,11 @@ impl Compositor for Fixture {
     }
 
     fn start_profile(&self) {
-        stilra_trace::profile::start();
+        super::external::start_profile();
     }
 
     fn stop_profile(&mut self) -> Vec<Sample> {
-        stilra_trace::profile::stop()
+        super::external::stop_profile()
             .samples()
             .iter()
             .map(|sample| Sample {
