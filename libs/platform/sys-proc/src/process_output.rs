@@ -36,7 +36,7 @@ unsafe extern "C" {
 ///
 /// ```no_run
 /// use std::process::Command;
-/// use stilra_sys::process_output::ProcessOutput;
+/// use stilra_sys_proc::process_output::ProcessOutput;
 /// let output = ProcessOutput::default();
 /// output.run(Command::new("date"), |line| eprintln!("{}", String::from_utf8_lossy(line)))?;
 /// # Ok::<(), std::io::Error>(())

@@ -13,10 +13,6 @@ pub(crate) mod warm;
 pub(crate) use retirement::ShmRetirement;
 pub struct Buffer {
     /// Keeps the pool fd and mapping charged to the client while this buffer lives.
-    #[expect(
-        dead_code,
-        reason = "held for its Drop, which releases the client charge"
-    )]
     pub(crate) lease: budget::BufferLease,
     pub(crate) file: Arc<File>,
     pub(crate) uses: std::sync::atomic::AtomicUsize,

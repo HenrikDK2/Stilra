@@ -24,6 +24,18 @@ const DEVICE_LOSS_FOREIGN: Meta = Meta {
     ..Meta::DEFAULT
 };
 
+const DEVICE_LOSS_DRAWN_ONCE: Meta = Meta {
+    name: "device_loss_drawn_once",
+    risk: "a window whose client drew once and destroyed its buffer turns black when the \
+           Vulkan device is lost, because only repainted windows kept a way to restore it",
+    doc: "docs/usage/display.md#renderer-selection-and-recovery",
+    paths: &[
+        "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/main/src/state",
+    ],
+    ..Meta::DEFAULT
+};
+
 /// Share of the window's middle that must show the pattern.
 const SHOWN: f64 = 0.99;
 /// Per-channel slack: software and Vulkan composition may round differently.
@@ -101,4 +113,39 @@ fn device_loss_foreign() {
     );
 }
 
-stilra_journey::catalog!(DEVICE_LOSS_FOREIGN);
+#[test]
+fn device_loss_drawn_once() {
+    stilra_journey::run(
+        &DEVICE_LOSS_DRAWN_ONCE,
+        Options::default(),
+        |journey: &mut Journey| {
+            let neighbour = journey.add_client();
+            journey
+                .client(neighbour)
+                .create_window("neighbour", 0x30_40_50);
+            // The tile keeps its size from here on, so the painter never draws again.
+            let mut painter = Painter::open(journey, "idle", 2);
+            let content = journey.content("idle");
+            painter.until(journey, "the idle window to show", |journey, _| {
+                shows(&journey.frame(), content, 2, TOLERANCE) >= SHOWN
+            });
+            painter.settle(journey);
+            let commits = painter.commits();
+
+            journey.lose_device_on_next_submit();
+            journey.key("Super+2");
+            painter.until(journey, "the device loss to strike", |journey, _| {
+                !journey.device_loss_pending()
+            });
+            journey.key("Super+1");
+            painter.until(
+                journey,
+                "the idle window to show its content after the device loss",
+                |journey, _| shows(&journey.frame(), content, 2, TOLERANCE) >= SHOWN,
+            );
+            assert_eq!(painter.commits(), commits, "the painter drew nothing new");
+        },
+    );
+}
+
+stilra_journey::catalog!(DEVICE_LOSS_FOREIGN, DEVICE_LOSS_DRAWN_ONCE);
