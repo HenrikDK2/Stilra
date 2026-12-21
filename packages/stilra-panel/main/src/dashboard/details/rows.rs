@@ -157,7 +157,6 @@ fn wifi(rows: &mut Rows, services: &Services) {
     points.sort_by_key(|ap| std::cmp::Reverse(ap.strength));
 
     for ap in points {
-        let ssid: Vec<_> = ap.ssid().collect();
         let known = ap.open || network.saved_profile(&ap).is_some();
 
         let action = if known {
@@ -166,7 +165,7 @@ fn wifi(rows: &mut Rows, services: &Services) {
             Action::Secure(ap.path.to_owned())
         };
         let connected = active.as_ref().is_some_and(|point| point.path == ap.path);
-        let row = rows.add(String::from_utf8_lossy(&ssid), Some(action), connected);
+        let row = rows.add(ap.ssid().to_string(), Some(action), connected);
 
         row.icon = Some(IconKind::Wifi(ap.strength.min(100).div_ceil(34)));
         row.secured = !ap.open;

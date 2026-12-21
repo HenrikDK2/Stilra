@@ -48,7 +48,7 @@ fn network(value: &Value, health: Health) -> Option<Network> {
         return None;
     }
     let name = value.get("name").s().trim();
-    let name = if name.is_empty() || name.contains(char::is_control) {
+    let name = if name.is_empty() || name.contains(stilra_announce::reorders) {
         "Unnamed network"
     } else {
         name
@@ -104,6 +104,21 @@ pub(super) fn valid_interface(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn network_names_cannot_reorder_the_panel() {
+        for (name, shown) in [
+            ("Home lab", "Home lab"),
+            ("خانه\u{200c}ها", "خانه\u{200c}ها"),
+            ("Home\u{202e}bal", "Unnamed network"),
+            ("Home\u{61c}", "Unnamed network"),
+            (r"a\nb", "Unnamed network"),
+        ] {
+            let body = format!(r#"[{{"nwid":"0123456789abcdef","status":"OK","name":"{name}"}}]"#);
+            let parsed = networks(body.as_bytes(), Health::Online).unwrap();
+            assert_eq!(parsed[0].name, shown, "{name:?}");
+        }
+    }
 
     #[test]
     fn port_device_name_rejects_path_traversal() {

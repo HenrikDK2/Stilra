@@ -12,7 +12,7 @@ mod nbns;
 mod tests;
 mod text;
 
-pub use text::{MAX_CHARS, Via, clean, invisible};
+pub use text::{MAX_CHARS, Via, clean, invisible, reorders};
 
 use std::{
     collections::hash_map::RandomState,

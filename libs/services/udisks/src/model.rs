@@ -100,17 +100,7 @@ pub(crate) fn sanitize_device_text(raw: &str) -> String {
 
     raw.trim()
         .chars()
-        .filter(|ch| {
-            !ch.is_control()
-                && !matches!(
-                    ch,
-                    '\u{061C}'
-                        | '\u{200E}'
-                        | '\u{200F}'
-                        | '\u{202A}'..='\u{202E}'
-                        | '\u{2066}'..='\u{2069}'
-                )
-        })
+        .filter(|&ch| !stilra_announce::reorders(ch))
         .take(MAX_CHARS)
         .collect()
 }

@@ -110,17 +110,9 @@ impl<'a> Snapshot<'a> {
     }
 }
 
-fn is_unsafe_char(ch: char) -> bool {
-    ch.is_control()
-        || matches!(
-            ch,
-            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-        )
-}
-
 fn safe_label(raw: &str) -> Option<&str> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > 256 || trimmed.chars().any(is_unsafe_char) {
+    if trimmed.is_empty() || trimmed.len() > 256 || trimmed.chars().any(stilra_announce::reorders) {
         return None;
     }
     Some(trimmed)

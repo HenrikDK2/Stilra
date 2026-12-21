@@ -634,6 +634,7 @@ dependencies = [
 name = "stilra-bluetooth"
 version = "0.1.0"
 dependencies = [
+ "stilra-announce",
  "stilra-dbus",
 ]
 
@@ -970,6 +971,7 @@ dependencies = [
 name = "stilra-network"
 version = "0.1.0"
 dependencies = [
+ "stilra-announce",
  "stilra-dbus",
  "stilra-desktop",
  "stilra-sys",
@@ -1390,6 +1392,7 @@ dependencies = [
 name = "stilra-udisks"
 version = "0.1.0"
 dependencies = [
+ "stilra-announce",
  "stilra-dbus",
  "stilra-disk-image",
  "stilra-os",
