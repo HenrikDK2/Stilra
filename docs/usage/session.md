@@ -18,9 +18,9 @@ Windows, workspace selection and temporary UI state reset.
 
 ## Idle and power
 
-The panel tracks pending logind brightness changes until the last reply, including rejected writes, then reads the hardware level again.
+The panel tracks pending logind brightness changes until the last reply, including rejected writes, then rereads the hardware level.
 
-Configure idle actions in [shared config](configuration.md):
+Configure in [shared config](configuration.md):
 
 ```conf
 idle {
@@ -33,7 +33,7 @@ idle {
 
 Screen-off blanks, then powers displays down; input wakes them, lock first
 when locked. Captured displays stay on, black. Monitors dropping off in standby
-keep their place.
+keep their place. Hidden programs keep drawing once a second.
 
 Visible surfaces can inhibit idle actions; an inhibitor created after one waits
 for the next wake. Input-only notifications track input during inhibition.

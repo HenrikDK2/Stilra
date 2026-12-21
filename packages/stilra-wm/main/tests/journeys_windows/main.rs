@@ -2,6 +2,7 @@
 //! are named `<file>::<case>`.
 
 mod journey_hidden_commit;
+mod journey_hidden_progress;
 mod journey_issue_report;
 mod journey_move_trails;
 mod journey_recorder;

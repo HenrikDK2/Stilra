@@ -43,6 +43,7 @@ impl State {
             shm_copies: Default::default(),
             applying_copy: None,
             occlusion: Default::default(),
+            overdue: Default::default(),
             row_scratch: PixelStorage::default(),
             pixel_pool: None,
             hdr_active: false,

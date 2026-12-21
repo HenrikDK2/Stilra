@@ -163,7 +163,7 @@ impl Clock {
             return self.commit_flip(state.seq, timer, true);
         }
 
-        if self.phase != Phase::Active || self.power_gate(state) || self.wake.is_some() {
+        if self.held(state) || self.phase != Phase::Active || self.wake.is_some() {
             return Ok(());
         }
 
