@@ -15,7 +15,8 @@ use std::path::{Path, PathBuf};
 
 /// The revision `--against-baseline` compares to.
 pub(super) const REFERENCE: &str = "origin/dev";
-const SCHEMA: f64 = 1.0;
+/// 2: totals count every visit of a repeated phase; earlier baselines are not comparable.
+const SCHEMA: f64 = 2.0;
 
 pub(super) struct Stored {
     pub args: Vec<String>,
