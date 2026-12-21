@@ -30,9 +30,7 @@ impl stilra_app::timed_overlay::Card for Reading {
 
     fn icon(&self) -> Option<IconKind> {
         let icon = match self {
-            Self::Volume { muted: true, .. } => IconKind::VolumeMute,
-            Self::Volume { percent, .. } if *percent < 34 => IconKind::VolumeLow,
-            Self::Volume { .. } => IconKind::VolumeHigh,
+            Self::Volume { percent, muted } => IconKind::volume(*percent, *muted),
             Self::Microphone { muted: true } => IconKind::MicrophoneOff,
             Self::Microphone { muted: false } => IconKind::Microphone,
             Self::Brightness { .. } => IconKind::Brightness,
@@ -125,4 +123,16 @@ fn osd_led_root_uses_default_without_override() {
     if !stilra_sys::test_switch::ENABLED {
         assert_eq!(led_root(), DEFAULT_LED_ROOT);
     }
+}
+
+#[test]
+fn the_volume_icon_matches_the_panel_at_every_level() {
+    let icon =
+        |percent, muted| stilra_app::timed_overlay::Card::icon(&Reading::Volume { percent, muted });
+
+    // The panel shows its own glyph beside this one while the level changes.
+    assert_eq!(icon(0, false), Some(IconKind::VolumeMute));
+    assert_eq!(icon(40, false), Some(IconKind::VolumeLow));
+    assert_eq!(icon(50, false), Some(IconKind::VolumeHigh));
+    assert_eq!(icon(80, true), Some(IconKind::VolumeMute));
 }

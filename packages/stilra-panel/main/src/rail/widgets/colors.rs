@@ -76,7 +76,9 @@ impl Widget {
             }
             Kind::Status(indicator) => {
                 colors.icon = match indicator.icon {
-                    IconKind::Battery { level, charging } if level < 15 && !charging => {
+                    IconKind::Battery { level, charging }
+                        if crate::popup::battery_low(level, charging) =>
+                    {
                         theme.danger
                     }
                     IconKind::BatteryExternal { charging: true, .. } => theme.accent_text,
