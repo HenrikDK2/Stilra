@@ -14,6 +14,7 @@ use wm_core::layout::Rect;
 pub(super) struct HdrLayer {
     pub id: u32,
     pub opaque: bool,
+    /// Where the native image lies; `content` clips it.
     pub buffer: Rect,
     pub content: Rect,
     pub transform: Color,
@@ -96,6 +97,11 @@ impl HdrScratch {
 
             let (_, _, source) = image.native();
             let opaque = path != "over";
+            let buffer = image
+                .is_gpu()
+                .then(|| super::dmabuf::converted_area(surface, (buffer.x, buffer.y)))
+                .flatten()
+                .unwrap_or(buffer);
             let transform = shader(&output.surface_transform(source, path == "copy"), opaque);
             self.layers.push(HdrLayer {
                 id: surface.id,

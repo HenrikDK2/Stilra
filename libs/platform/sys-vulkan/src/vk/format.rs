@@ -199,6 +199,19 @@ impl Format {
 }
 
 impl Device {
+    /// Whether an image of `format` and `modifier` can be sampled between texels.
+    pub(super) fn filters_linear(&self, format: Format, modifier: u64) -> bool {
+        // VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT.
+        const FILTER_LINEAR: u32 = 0x1000;
+
+        self.modifier_properties(format.raw())
+            .iter()
+            .any(|properties| {
+                properties.drm_format_modifier == modifier
+                    && properties.drm_format_modifier_tiling_features & FILTER_LINEAR != 0
+            })
+    }
+
     /// All DRM format modifiers the driver reports for `format`, via the two-call
     /// `VkDrmFormatModifierPropertiesListEXT` query.
     pub(super) fn modifier_properties(&self, format: u32) -> Vec<DrmFormatModifierPropertiesEXT> {

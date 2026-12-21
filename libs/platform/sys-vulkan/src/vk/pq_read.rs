@@ -99,7 +99,7 @@ impl Uploads<'_> {
         let drawn = draw(
             canvas,
             source,
-            &read.target,
+            (&read.target, None),
             OutputPipeline::ShadowPq,
             transform,
         );

@@ -270,6 +270,7 @@ mod dma_tests {
                         signal_gain: 1.0,
                         writes: WriteFence::Implicit,
                         crop: None,
+                        linear: false,
                     },
                 )
                 .unwrap();

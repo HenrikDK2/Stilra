@@ -7,6 +7,7 @@ mod journey_move_trails;
 mod journey_recorder;
 mod journey_window_handle_damage;
 mod journey_windows;
+mod journey_windows_blur;
 mod journey_windows_fade;
 mod journey_windows_focus;
 mod journey_windows_indicator;

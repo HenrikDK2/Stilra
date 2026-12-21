@@ -251,6 +251,8 @@ pub fn environment(
         ("XDG_PICTURES_DIR", "/home/journey/Pictures"),
         ("CARGO_NET_OFFLINE", "true"),
         ("TMPDIR", "/tmp"),
+        // Vulkan refuses to load without it, and the unit tests then skip and count as passed.
+        ("VK_LOADER_LAYERS_DISABLE", "*"),
     ];
     let mut clean: Vec<(String, String)> = fixed
         .iter()

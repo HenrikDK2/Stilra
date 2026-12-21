@@ -33,6 +33,48 @@ impl Image {
                 && placement.physical.0 > 0
                 && placement.physical.1 > 0)
     }
+
+    /// Whether a converted buffer can be drawn as `placement`: part of it pixel for pixel, or
+    /// the whole buffer at another size. `converted_area` is where the buffer goes. Scaled
+    /// ten-bit buffers take the CPU path, whose choice of texels the sampler does not match;
+    /// half-float ones have no CPU path.
+    pub(crate) fn converts_placement(&self, placement: Placement) -> bool {
+        let size = (self.width, self.height);
+        let (x, y, width, height) = placement.crop;
+
+        placement.is_identity(size)
+            || (self.yuv.is_none()
+                && size.0 <= MAX_SIDE
+                && size.1 <= MAX_SIDE
+                && placement.transform.is_normal()
+                && !placement.fractional()
+                && placement.physical.0 > 0
+                && placement.physical.1 > 0
+                && ((placement.crop == (0, 0, size.0, size.1)
+                    && (!self.ten_bit() || self.half_float()))
+                    || (placement.physical == (width, height)
+                        && x >= 0
+                        && y >= 0
+                        && width <= size.0 - x
+                        && height <= size.1 - y)))
+    }
+
+    /// Where the whole converted buffer lies when `placement` is drawn at `origin`. A cropped
+    /// buffer reaches past the placed image, which clips it, so its texels keep their pixels.
+    pub(crate) fn converted_area(&self, placement: Placement, origin: (i32, i32)) -> Rect {
+        let (x, y, width, height) = placement.crop;
+
+        if placement.physical == (width, height) {
+            Rect::new(origin.0 - x, origin.1 - y, self.width, self.height)
+        } else {
+            Rect::new(
+                origin.0,
+                origin.1,
+                placement.physical.0,
+                placement.physical.1,
+            )
+        }
+    }
 }
 
 impl State {
@@ -44,7 +86,14 @@ impl State {
         let size = (image.width, image.height);
 
         match surface.scaling.current.place(size, surface.scale) {
-            Ok(placement) if image.samples_placement(placement) => {
+            Ok(placement)
+                if crate::gpu::dmabuf::keeps_sampling(
+                    &self.render.gpu,
+                    surface,
+                    &buffer,
+                    placement,
+                ) =>
+            {
                 let surface = &mut self.surfaces[index];
                 surface.scaling.placement = (!placement.is_identity(size)).then_some(placement);
                 surface.scaling.resample = false;
