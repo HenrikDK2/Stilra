@@ -8,6 +8,7 @@ layout(location=0) out vec4 pixel;
 layout(set=0,binding=0) uniform sampler2D source;
 
 #include "color.glsl"
+#include "texel.glsl"
 #include "blue.glsl"
 #include "pq_code.glsl"
 
@@ -20,6 +21,6 @@ vec3 storedHalf(vec3 v) {
 }
 
 void main() {
-    vec3 signal = sourceSignal(texture(source, uv).rgb);
+    vec3 signal = sourceSignal(sourceTexel(uv).rgb);
     pixel = pqCode(storedHalf(toLight(signal)), ivec2(gl_FragCoord.xy));
 }

@@ -11,6 +11,7 @@ layout(location=0) out vec4 pixel;
 layout(set=0,binding=0) uniform sampler2D source;
 
 #include "color.glsl"
+#include "texel.glsl"
 
 // Bit of src_tf: write transparent black (a linear-light overlay's SDR backdrop).
 const uint CLEAR = 512;
@@ -27,7 +28,7 @@ float encode(float light) {
 }
 
 void main() {
-    vec4 texel = texture(source, uv);
+    vec4 texel = sourceTexel(uv);
     if ((p.src_tf & CLEAR) != 0u) { pixel = vec4(0.0); return; }
     if ((p.src_tf & OPAQUE) != 0u) texel.a = 1.0;
     bool pq = p.dst_tf == PQ;

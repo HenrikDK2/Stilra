@@ -207,10 +207,8 @@ fn a_converted_buffer_is_sampled_at_another_size() {
         let sampled = |placement| places(Sampling::Convert, &image, placement);
 
         assert!(sampled(placed(whole, (1261, 1440))), "{format:?} 1:1");
-        // The CPU path picks a scaled ten-bit buffer's texels; the sampler picks others.
-        let scales = !matches!(format, b"XR30" | b"AR30");
         for size in [(1260, 1440), (2522, 2880)] {
-            assert_eq!(sampled(placed(whole, size)), scales, "{format:?} {size:?}");
+            assert!(sampled(placed(whole, size)), "{format:?} {size:?}");
         }
         assert!(sampled(placed((0, 0, 1260, 1440), (1260, 1440))), "crop");
         assert!(

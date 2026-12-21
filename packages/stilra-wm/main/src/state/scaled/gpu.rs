@@ -35,9 +35,7 @@ impl Image {
     }
 
     /// Whether a converted buffer can be drawn as `placement`: part of it pixel for pixel, or
-    /// the whole buffer at another size. `converted_area` is where the buffer goes. Scaled
-    /// ten-bit buffers take the CPU path, whose choice of texels the sampler does not match;
-    /// half-float ones have no CPU path.
+    /// the whole buffer at another size. `converted_area` is where the buffer goes.
     pub(crate) fn converts_placement(&self, placement: Placement) -> bool {
         let size = (self.width, self.height);
         let (x, y, width, height) = placement.crop;
@@ -50,13 +48,20 @@ impl Image {
                 && !placement.fractional()
                 && placement.physical.0 > 0
                 && placement.physical.1 > 0
-                && ((placement.crop == (0, 0, size.0, size.1)
-                    && (!self.ten_bit() || self.half_float()))
+                && (placement.crop == (0, 0, size.0, size.1)
                     || (placement.physical == (width, height)
                         && x >= 0
                         && y >= 0
                         && width <= size.0 - x
                         && height <= size.1 - y)))
+    }
+
+    /// Whether the converted buffer is scaled without filtering, as the CPU path scales
+    /// packed ten-bit pixels. Half-float ones have no CPU path and are filtered.
+    pub(crate) fn steps_texels(&self, placement: Placement) -> bool {
+        self.ten_bit()
+            && !self.half_float()
+            && placement.physical != (placement.crop.2, placement.crop.3)
     }
 
     /// Where the whole converted buffer lies when `placement` is drawn at `origin`. A cropped
