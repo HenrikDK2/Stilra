@@ -11,11 +11,31 @@ use std::{
     sync::Arc,
 };
 
+/// Ring budget (MiB) of a case. The recorder grants a process without a control thread 2 MiB in
+/// 16 lanes, which the software renderer's events of one unlock already overflow.
+const RING_MIB: usize = 64;
+
+pub(super) fn start_profile() {
+    stilra_trace::profile::start_with(stilra_trace::profile::Settings {
+        ring_mib: Some(RING_MIB),
+        ..Default::default()
+    });
+}
+
+/// The whole recording. A case that counts events must not pass or fail on a truncated one.
+pub(super) fn stop_profile() -> stilra_trace::profile::Snapshot {
+    let recording = stilra_trace::profile::stop();
+    let lost = recording.dropped() + recording.overwritten();
+    assert_eq!(lost, 0, "events the recording lost");
+
+    recording
+}
+
 impl Fixture {
     /// Record compositor events in this isolated case until the caller stops it.
     pub fn record_profile(&self) -> impl FnOnce() -> stilra_trace::profile::Snapshot + use<> {
-        stilra_trace::profile::start();
-        stilra_trace::profile::stop
+        start_profile();
+        stop_profile
     }
 
     /// Supply the built lock client and isolated authentication helper for

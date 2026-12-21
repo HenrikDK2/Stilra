@@ -1,7 +1,7 @@
 //! File type icons by name: category, MIME type and freedesktop icon-name chain.
 
-use super::{MimeGlobs, dirs};
-use std::{fs, os::unix::ffi::OsStrExt, path::Path};
+use super::MimeGlobs;
+use std::{os::unix::ffi::OsStrExt, path::Path};
 use stilra_os::archive;
 
 /// Coarse kind of a file, used to pick a built-in glyph when no theme art exists.
@@ -175,20 +175,7 @@ impl MimeGlobs {
     /// assert!(stilra_desktop::MimeGlobs::generic_icon("../x/y").is_none());
     /// ```
     pub fn generic_icon(mime: &str) -> Option<String> {
-        let (top, subtype) = mime.split_once('/')?;
-
-        if [top, subtype]
-            .iter()
-            .any(|part| part.is_empty() || *part == "." || *part == "..")
-            || subtype.contains('/')
-        {
-            return None;
-        }
-
-        dirs::mime_dirs().into_iter().find_map(|dir| {
-            let xml = fs::read_to_string(dir.join(top).join(format!("{subtype}.xml"))).ok()?;
-            icon_attribute(&xml, "<generic-icon")
-        })
+        Self::installed_type(mime, |xml| icon_attribute(xml, "<generic-icon"))
     }
 
     /// Freedesktop icon names for `mime`: `type-subtype`, then the type's

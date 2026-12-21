@@ -1,9 +1,8 @@
+//! Motion of the login screen, which has no user session. Session surfaces use
+//! [`MotionPreference::session`] instead, so the user's own setting applies.
+
 use crate::motion::MotionPreference;
 use std::{fs, sync::OnceLock, time::Duration};
-
-pub fn enabled() -> bool {
-    duration(Duration::from_nanos(1_000_000_000)) != 0
-}
 
 pub fn duration(base: Duration) -> u64 {
     if stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off") {

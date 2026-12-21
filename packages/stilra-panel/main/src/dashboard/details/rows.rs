@@ -135,9 +135,7 @@ fn streams(rows: &mut Rows, services: &Services) {
 }
 
 fn percent(endpoint: &panel_media::Endpoint) -> u8 {
-    let level = endpoint.volume.iter().copied().max().unwrap_or(0);
-
-    panel_media::volume_percent(level, panel_media::VolumeRounding::Down).min(100) as u8
+    endpoint.percent().min(100) as u8
 }
 
 /// Networks strongest first, with signal bars, a lock on secured ones and a check on the
@@ -159,7 +157,6 @@ fn wifi(rows: &mut Rows, services: &Services) {
     points.sort_by_key(|ap| std::cmp::Reverse(ap.strength));
 
     for ap in points {
-        let ssid: Vec<_> = ap.ssid().collect();
         let known = ap.open || network.saved_profile(&ap).is_some();
 
         let action = if known {
@@ -168,7 +165,7 @@ fn wifi(rows: &mut Rows, services: &Services) {
             Action::Secure(ap.path.to_owned())
         };
         let connected = active.as_ref().is_some_and(|point| point.path == ap.path);
-        let row = rows.add(String::from_utf8_lossy(&ssid), Some(action), connected);
+        let row = rows.add(ap.ssid().to_string(), Some(action), connected);
 
         row.icon = Some(IconKind::Wifi(ap.strength.min(100).div_ceil(34)));
         row.secured = !ap.open;
@@ -292,4 +289,18 @@ fn format_speed(megabits: u32) -> String {
     }
 
     format!("{:.1} Gb/s", f64::from(megabits) / 1000.)
+}
+
+#[test]
+fn a_level_set_with_the_volume_keys_shows_the_same_percent() {
+    // 35 % as `stilra-osd` writes it: 22,937.6 rounded down.
+    let sink = panel_media::Endpoint {
+        index: 0,
+        name: "sink".into(),
+        label: "Speakers".into(),
+        muted: false,
+        volume: vec![22_937; 2],
+        icon: None,
+    };
+    assert_eq!(percent(&sink), 35);
 }

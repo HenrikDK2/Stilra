@@ -105,7 +105,9 @@ impl Screen {
     }
 
     pub fn preview_key(&mut self, key: u32, desktop: &Desktop) -> bool {
-        use stilra_input::keys::{KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_LEFT, KEY_RIGHT, KEY_UP};
+        use stilra_input::keys::{
+            KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_LEFT, KEY_RIGHT, KEY_UP,
+        };
 
         let Some(previews) = self.previews.as_mut() else {
             return false;
@@ -127,7 +129,7 @@ impl Screen {
                     .map(|handle| handle.id().protocol_id());
                 self.dirty_previews();
             }
-            KEY_ENTER => {
+            KEY_ENTER | KEY_KEYPAD_ENTER => {
                 let index = previews
                     .selected
                     .unwrap_or_else(|| previews.layout.visible().start);

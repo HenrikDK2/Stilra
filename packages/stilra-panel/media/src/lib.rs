@@ -9,7 +9,7 @@ use stilra_dbus::{BusEndpoint, Connection, ServiceBus, Value};
 pub use stilra_notifications::{Action, Notification, Notifications};
 
 pub use stilra_mpris::{Playback, Player, TrackId, Transport};
-pub use stilra_pulse::{Audio, AudioCommand, Endpoint, VolumeRounding, volume_percent, volume_raw};
+pub use stilra_pulse::{Audio, AudioCommand, Endpoint, volume_raw};
 
 /// What changed during dispatch; re-read the matching snapshot.
 #[derive(Debug, PartialEq, Eq)]

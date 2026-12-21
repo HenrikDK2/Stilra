@@ -4,7 +4,7 @@ mod prefetch;
 mod read;
 
 use std::{
-    fs, io,
+    io,
     os::fd::AsFd,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc},
@@ -40,9 +40,7 @@ pub fn motion_from_config(source: &str) -> ImageMotion {
 
 /// The session's config at the default path, for hosts without a config of their own.
 pub fn motion_session() -> ImageMotion {
-    let source = stilra_config::default_path()
-        .and_then(|path| fs::read_to_string(path).ok())
-        .unwrap_or_default();
+    let source = stilra_config::default_source().unwrap_or_default();
 
     motion_from_source(&source, &MotionPreference::session())
 }
@@ -263,7 +261,7 @@ fn picture(path: &Path) -> Option<Picture> {
 
 #[test]
 fn shared_loader_rejects_fifo_and_oversize_then_opens_a_linked_image() {
-    use std::{env, os::unix::fs::symlink, process::Command, time::Duration};
+    use std::{env, fs, os::unix::fs::symlink, process::Command, time::Duration};
 
     let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
     let pipe = dir.path().join("pipe.ppm");
@@ -320,7 +318,7 @@ fn pending_decode_replies_keep_only_the_latest_generation() {
 
     let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
     let valid = dir.path().join("valid.ppm");
-    fs::write(&valid, b"P3 1 1 255 255 0 0\n").unwrap();
+    std::fs::write(&valid, b"P3 1 1 255 255 0 0\n").unwrap();
     let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
     for _ in 0..3 {
         loader.load(&valid);
@@ -347,7 +345,7 @@ fn decoded_pictures_arrive_with_their_reductions_built() {
 
     let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
     let path = dir.path().join("four.ppm");
-    fs::write(&path, format!("P3 4 4 255 {}\n", "255 0 0 ".repeat(16))).unwrap();
+    std::fs::write(&path, format!("P3 4 4 255 {}\n", "255 0 0 ".repeat(16))).unwrap();
     let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
     loader.load(&path);
     assert!(

@@ -15,6 +15,7 @@ stilra-ui-core.workspace = true
 stilra-trace.workspace = true
 stilra-color = { workspace = true }
 stilra-font = { workspace = true }
+stilra-input.workspace = true
 stilra-log.workspace = true
 stilra-raster = { workspace = true }
 stilra-scale = { workspace = true }

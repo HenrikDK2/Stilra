@@ -1,6 +1,7 @@
-use super::{KEY_DOWN, KEY_ENTER, KEY_ESCAPE, KEY_SPACE, KEY_UP, Menu, MenuAction, ROW_HEIGHT};
-
-const KEY_TAB: u32 = 15;
+use super::{Menu, MenuAction, ROW_HEIGHT};
+use stilra_input::keys::{
+    KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_SPACE, KEY_TAB, KEY_UP,
+};
 
 pub(super) struct ActionRows {
     height: i32,
@@ -55,10 +56,12 @@ impl Menu {
                 .rev()
                 .find(|&index| enabled(index)),
             KEY_DOWN => (self.focus.saturating_add(1)..count).find(|&index| enabled(index)),
-            KEY_ENTER | KEY_SPACE if self.focus < count && enabled(self.focus) => {
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE
+                if self.focus < count && enabled(self.focus) =>
+            {
                 return MenuAction::Activate(self.focus);
             }
-            KEY_ESCAPE | KEY_TAB => return MenuAction::Close,
+            KEY_ESC | KEY_TAB => return MenuAction::Close,
             _ => return MenuAction::Keep,
         };
 

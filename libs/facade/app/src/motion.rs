@@ -1,6 +1,6 @@
 //! Timing and motion preferences for shell surfaces.
 
-use std::{fs, time::Duration};
+use std::time::Duration;
 
 /// Motion speed for a shell surface, with zero duration under reduced motion.
 ///
@@ -25,9 +25,7 @@ impl MotionPreference {
             return Self(speed);
         }
 
-        let config = stilra_config::default_path()
-            .and_then(|path| fs::read_to_string(path).ok())
-            .unwrap_or_default();
+        let config = stilra_config::default_source().unwrap_or_default();
 
         Self::from_sources([config.as_str()])
     }
@@ -87,12 +85,17 @@ impl MotionPreference {
         stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off")
     }
 
+    /// False when the setting makes every transition immediate.
+    pub fn enabled(&self) -> bool {
+        self.0 != 0.0
+    }
+
     pub fn duration_ns(&self, millis: u64) -> u64 {
         self.scaled_ns(Duration::from_millis(millis))
     }
 
     pub(crate) fn scaled_ns(&self, base: Duration) -> u64 {
-        if self.0 == 0.0 {
+        if !self.enabled() {
             return 0;
         }
 
@@ -152,6 +155,9 @@ impl Transition {
         self.progress(now).powi(3)
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 mod curve_tests {

@@ -171,7 +171,9 @@ impl Capture {
     }
 
     pub fn key(&mut self, event: stilra_wlclient::KeyEvent) -> bool {
-        use stilra_input::keys::{KEY_DOWN, KEY_ENTER, KEY_SPACE, KEY_TAB, KEY_UP};
+        use stilra_input::keys::{
+            KEY_DOWN, KEY_ENTER, KEY_KEYPAD_ENTER, KEY_SPACE, KEY_TAB, KEY_UP,
+        };
         let count = self.popover().buttons.len();
 
         if count == 0 {
@@ -188,7 +190,7 @@ impl Capture {
                     (Some(index), true) => (index + count - 1) % count,
                 });
             }
-            KEY_ENTER | KEY_SPACE if let Some(index) = self.focus => {
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if let Some(index) = self.focus => {
                 let action = self.popover().buttons[index].action.clone();
                 self.act(&action);
                 self.focus = match action {

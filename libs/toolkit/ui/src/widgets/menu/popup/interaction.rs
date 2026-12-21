@@ -2,10 +2,8 @@
 
 use super::{SECTION, height_of, item::Kind};
 use crate::Rect;
-use crate::widgets::menu::{
-    Driver, KEY_END, KEY_ENTER, KEY_HOME, KEY_RIGHT, KEY_SPACE, Menu, MenuAction, PopupItem,
-    ROW_HEIGHT,
-};
+use crate::widgets::menu::{Driver, Menu, MenuAction, PopupItem, ROW_HEIGHT};
+use stilra_input::keys::{KEY_END, KEY_ENTER, KEY_HOME, KEY_KEYPAD_ENTER, KEY_RIGHT, KEY_SPACE};
 
 impl Menu {
     pub fn hover_popup<'a>(
@@ -88,7 +86,9 @@ impl Menu {
             KEY_RIGHT if self.focus < count && items(self.focus).is_submenu() => {
                 return MenuAction::Activate(self.focus);
             }
-            KEY_ENTER | KEY_SPACE if self.focus < count && !enabled(self.focus) => {
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE
+                if self.focus < count && !enabled(self.focus) =>
+            {
                 return MenuAction::Keep;
             }
             _ => {

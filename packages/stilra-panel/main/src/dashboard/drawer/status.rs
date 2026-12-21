@@ -20,7 +20,6 @@ pub fn indicator(
 
     if control == Control::Microphone {
         let source = services.media.audio().default_source()?;
-        let level = source.volume.iter().copied().max().unwrap_or(0);
 
         return Some(crate::providers::Indicator {
             icon: if source.muted {
@@ -30,10 +29,7 @@ pub fn indicator(
             },
             available: true,
             badge: None,
-            percent: Some(
-                panel_media::volume_percent(level, panel_media::VolumeRounding::Down).min(100)
-                    as u16,
-            ),
+            percent: Some(source.percent().min(100)),
         });
     }
 

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+stilra-announce.workspace = true
 stilra-dbus = { workspace = true, features = ["object-manager"] }
 stilra-desktop = { workspace = true, optional = true }
 stilra-sys.workspace = true

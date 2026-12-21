@@ -6,8 +6,8 @@ use std::{
     path::Path,
 };
 
-use stilra_image::{Image, published};
-use stilra_lock_screen::wallpaper::Wallpaper;
+use stilra_image::{Image, Mode, published};
+use stilra_lock_screen::wallpaper::{Configured, Wallpaper};
 use stilra_test::Sandbox;
 
 fn configure(home: &Path, block: &str) {
@@ -120,4 +120,61 @@ fn hostile_store_entries_are_not_read() {
     fs::write(&elsewhere, &bytes).unwrap();
     std::os::unix::fs::symlink(&elsewhere, &file).unwrap();
     assert!(Wallpaper::load_published(&directory, uid).is_none());
+}
+
+#[test]
+fn a_switched_off_wallpaper_hides_the_configured_picture() {
+    let sandbox = Sandbox::new("greeter-backdrop-off");
+    let home = sandbox.path();
+    let uid = fs::metadata(home).unwrap().uid();
+    fs::write(home.join("a.ppm"), b"P3 1 1 255 255 0 0").unwrap();
+    let block = "wallpaper {\n path = ~/a.ppm\n color = #405060\n}\n";
+    let config = home.join(".config/stilra/config");
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+
+    for (source, color) in [
+        (
+            format!("wallpaper = off\n{block}"),
+            published::DEFAULT_COLOR,
+        ),
+        (
+            format!("wallpaper = off\nwallpaper = on\n{block}"),
+            0xff_00_00,
+        ),
+        // Only the top-level switch counts.
+        (
+            format!("panel {{\n wallpaper = off\n}}\n{block}"),
+            0xff_00_00,
+        ),
+    ] {
+        fs::write(&config, &source).unwrap();
+        let mut wallpaper = Wallpaper::load_for_account(Some(home), uid).expect(&source);
+        assert_eq!(solid(&mut wallpaper), Some(color | 0xff00_0000), "{source}");
+    }
+}
+
+#[test]
+fn settings_resolve_like_the_desktop() {
+    let home = Path::new("/home/alice");
+    let parse =
+        |block: &str| Configured::parse(&format!("wallpaper {{\n{block}\n}}\n"), Some(home));
+
+    for (value, path) in [
+        ("~", "/home/alice"),
+        ("~/a.png", "/home/alice/a.png"),
+        ("a.png", "/home/alice/a.png"),
+        ("/srv/a.png", "/srv/a.png"),
+    ] {
+        let configured = parse(&format!("path = {value}"));
+        assert_eq!(configured.path.as_deref(), Some(Path::new(path)), "{value}");
+        assert_eq!((configured.mode, configured.color), (Mode::Fill, None));
+    }
+
+    // A setting the desktop would refuse keeps the one before it.
+    let configured = parse("mode = fit\nmode = wide\ncolor = #102030\ncolor = blueish");
+    assert_eq!(
+        (configured.mode, configured.color),
+        (Mode::Fit, Some(0x10_20_30))
+    );
+    assert_eq!(parse("path = a.png\nmode = solid").path, None);
 }

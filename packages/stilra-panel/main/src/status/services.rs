@@ -97,7 +97,7 @@ impl Services {
         command: crate::drawer::Command,
     ) -> io::Result<bool> {
         use crate::{details::LevelTarget, drawer::Command, popup::Control};
-        use panel_media::{AudioCommand, VolumeRounding, volume_raw};
+        use panel_media::{AudioCommand, volume_raw};
 
         let command = match command {
             Command::Session(action) => {
@@ -167,10 +167,8 @@ impl Services {
             Command::Level(Control::Volume, level)
                 if self.media.audio().default_sink().is_some() =>
             {
-                self.media.audio_command(AudioCommand::Volume(volume_raw(
-                    u16::from(level),
-                    VolumeRounding::Up,
-                )))?
+                self.media
+                    .audio_command(AudioCommand::Volume(volume_raw(u16::from(level))))?
             }
 
             Command::Activate(Control::Microphone) => self.toggle_microphone()?,
@@ -180,7 +178,7 @@ impl Services {
             Command::Transport(button) => self.media.transport(button)?,
             Command::Step(control, direction) => self.step(control, direction)?,
             Command::CardLevel(target, level) => {
-                let volume = volume_raw(u16::from(level), VolumeRounding::Up);
+                let volume = volume_raw(u16::from(level));
 
                 self.media.audio_command(match target {
                     LevelTarget::Stream(index) => AudioCommand::StreamVolume { index, volume },

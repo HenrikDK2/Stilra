@@ -69,7 +69,8 @@ fn panel_sound() {
             let Event::Volume(raw) = events.until(journey, "speaker wheel step", |_| true) else {
                 panic!("wheel did not adjust output volume");
             };
-            assert_eq!(raw * 100 / 65_536, percent, "displayed volume after wheel");
+            // The same level the volume keys write for this percent.
+            assert_eq!(raw, percent * 65_536 / 100, "volume after wheel");
         }
 
         // The Sound icon opens the full Devices card; the output slider writes the volume.

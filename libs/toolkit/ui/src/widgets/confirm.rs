@@ -1,6 +1,9 @@
 use crate::{IconKind, Rect, Text};
 
 use super::{Brush, DialogActions, DialogHeading, Modal, dialog_controls::trailing_actions};
+use stilra_input::keys::{
+    KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB,
+};
 
 const MAX_LINES: usize = 3;
 
@@ -110,17 +113,10 @@ impl ConfirmDialog {
 
     /// Handle a pressed Linux key code. Return a decision on activation or Escape.
     pub fn key(&mut self, code: u32) -> Option<Decision> {
-        const ESCAPE: u32 = 1;
-        const TAB: u32 = 15;
-        const ENTER: u32 = 28;
-        const SPACE: u32 = 57;
-        const LEFT: u32 = 105;
-        const RIGHT: u32 = 106;
-
         match code {
-            ESCAPE => Some(Decision::Cancel),
-            ENTER | SPACE => self.activate(),
-            TAB | LEFT | RIGHT => {
+            KEY_ESC => Some(Decision::Cancel),
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE => self.activate(),
+            KEY_TAB | KEY_LEFT | KEY_RIGHT => {
                 self.move_focus();
                 None
             }

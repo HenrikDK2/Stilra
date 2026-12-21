@@ -16,9 +16,22 @@ pub enum Via {
 /// a label, not a sentence.
 pub const MAX_CHARS: usize = 48;
 
-/// Control, bidi, zero-width and tag characters: never shown in a name.
-pub fn invisible(ch: char) -> bool {
+/// Control characters and the bidi marks, overrides and isolates: they break a line or reorder
+/// the text around a name, so no device may put one into a label.
+pub fn reorders(ch: char) -> bool {
     ch.is_control()
+        || matches!(
+            ch,
+            '\u{61c}'
+                | '\u{200e}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2066}'..='\u{2069}'
+        )
+}
+
+/// [`reorders`], and zero-width, line-separator and tag characters: never shown in a name.
+pub fn invisible(ch: char) -> bool {
+    reorders(ch)
         || matches!(
             ch,
             '\u{ad}'
@@ -62,9 +75,21 @@ mod tests {
             "\u{feff}x",
             "a\u{2066}b",
             "a\u{ad}b",
+            "a\u{61c}b",
             "\u{e0041}",
         ] {
             assert_eq!(clean(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn joiners_shape_a_name_but_never_reorder_it() {
+        // Emoji sequences and Persian names join letters with these.
+        for joiner in ['\u{200c}', '\u{200d}'] {
+            assert!(invisible(joiner) && !reorders(joiner));
+        }
+
+        let hidden = |ch: &char| reorders(*ch) && !invisible(*ch);
+        assert_eq!((char::MIN..=char::MAX).find(hidden), None);
     }
 }

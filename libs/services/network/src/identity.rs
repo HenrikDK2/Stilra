@@ -54,10 +54,13 @@ impl Ssid {
     }
 }
 
-/// Lossy text for display; never use it to compare networks.
+/// Lossy text for display; never use it to compare networks. Anyone in range picks the bytes, so
+/// characters that break or reorder a line show as U+FFFD.
 impl fmt::Display for Ssid {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&String::from_utf8_lossy(&self.0))
+        let text = String::from_utf8_lossy(&self.0);
+
+        formatter.write_str(&text.replace(stilra_announce::reorders, "\u{fffd}"))
     }
 }
 
@@ -108,4 +111,16 @@ impl Identity {
             Self::Wifi { uuid, .. } | Self::Ethernet { uuid, .. } => uuid,
         }
     }
+}
+
+#[test]
+fn a_broadcast_name_cannot_break_or_reorder_the_line_it_shows_on() {
+    let shown = |bytes: &[u8]| Ssid::new(bytes.to_vec()).to_string();
+
+    assert_eq!(shown("Café 👩‍💻".as_bytes()), "Café 👩‍💻");
+    assert_eq!(
+        shown("Home\u{202e}eert\n".as_bytes()),
+        "Home\u{fffd}eert\u{fffd}"
+    );
+    assert_eq!(shown(&[0xff, b'a']), "\u{fffd}a");
 }
