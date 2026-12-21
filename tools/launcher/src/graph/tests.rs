@@ -26,7 +26,8 @@ fn components_include_reviewed_libraries() {
         components("dev"),
         [
             ("dev".into(), "tools/dev".into()),
-            ("common".into(), "tools/common".into())
+            ("common".into(), "tools/common".into()),
+            ("file-uri".into(), "libs/platform/file-uri".into())
         ]
     );
 }

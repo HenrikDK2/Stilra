@@ -7,13 +7,19 @@ use crate::py::{self, join1};
 use crate::{Error, field};
 use std::collections::HashSet;
 
-const ALLOWED: [&str; 6] = [
+/// Cargo variables that cannot change what a build produces, or whose effect the stamp records.
+/// `tools/scripts/dev/dev` sets the job count and `bin/run` the progress bar: refusing them would
+/// refuse the fast path inside the dev shell.
+const ALLOWED: [&str; 9] = [
     "CARGO_HOME",
     "CARGO_TARGET_DIR",
     "CARGO_BUILD_TARGET_DIR",
     "CARGO_BUILD_BUILD_DIR",
+    "CARGO_BUILD_JOBS",
+    "CARGO_HTTP_CAINFO",
     "CARGO_NET_OFFLINE",
     "CARGO_TERM_COLOR",
+    "CARGO_TERM_PROGRESS_WHEN",
 ];
 const UNSUPPORTED: [&str; 4] = [
     "RUSTFLAGS",
@@ -268,4 +274,29 @@ pub fn eligible(
     let files = field(state, "files")?;
     Ok(dependencies(binary)
         .is_some_and(|paths| paths.iter().all(|path| files.get_bytes(path).is_some())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn supported(names: &[&str]) -> bool {
+        environment_supported(&Env(names
+            .iter()
+            .map(|name| (name.as_bytes().to_vec(), b"1".to_vec()))
+            .collect()))
+    }
+
+    #[test]
+    fn the_dev_shell_and_runner_variables_keep_the_fast_path() {
+        assert!(supported(&[
+            "CARGO_BUILD_JOBS",
+            "CARGO_TERM_COLOR",
+            "CARGO_TERM_PROGRESS_WHEN",
+            "CARGO_HTTP_CAINFO",
+        ]));
+        for name in ["CARGO_BUILD_RUSTC", "CARGO_PROFILE_DEV_DEBUG", "RUSTFLAGS"] {
+            assert!(!supported(&["CARGO_BUILD_JOBS", name]), "{name}");
+        }
+    }
 }
