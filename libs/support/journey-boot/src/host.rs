@@ -6,6 +6,8 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+use stilra_sys::event::Timer;
 
 /// What the dev shell provides, read once per run.
 #[derive(Clone)]
@@ -110,18 +112,7 @@ impl Host {
         let guard = BinarySnapshot(snapshot.clone());
 
         for sub in ["", "examples"] {
-            let from = self.binaries.join(sub);
-            let to = snapshot.join(sub);
-            fs::create_dir_all(&to)?;
-
-            for entry in fs::read_dir(&from)? {
-                let entry = entry?;
-                let meta = entry.metadata()?;
-
-                if meta.is_file() && meta.permissions().mode() & 0o111 != 0 {
-                    fs::copy(entry.path(), to.join(entry.file_name()))?;
-                }
-            }
+            copy_executables(&self.binaries.join(sub), &snapshot.join(sub))?;
         }
 
         self.binaries = snapshot;
@@ -152,6 +143,45 @@ impl Host {
 
         found.join(":")
     }
+}
+
+/// A listed file may be missing for this many waits (one second) before the copy fails.
+const WAITS: usize = 200;
+const WAIT: Duration = Duration::from_millis(5);
+
+/// Copy the executable files of `from`. The test build beside a gate replaces its own binaries
+/// here, and Cargo removes the old file before it links the new one, so a listed file can be
+/// gone for a moment.
+fn copy_executables(from: &Path, to: &Path) -> io::Result<()> {
+    let at = |path: &Path, error: io::Error| {
+        io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+    };
+    fs::create_dir_all(to)?;
+
+    for entry in fs::read_dir(from).map_err(|error| at(from, error))? {
+        let path = entry?.path();
+        let mut waits = 0;
+        // The opened file stays whole when its name is replaced.
+        let mut source = loop {
+            match fs::File::open(&path) {
+                Ok(source) => break source,
+                Err(error) if error.kind() == io::ErrorKind::NotFound && waits < WAITS => {
+                    waits += 1;
+                    Timer::sleep(WAIT)?;
+                }
+                Err(error) => return Err(at(&path, error)),
+            }
+        };
+        let meta = source.metadata()?;
+
+        if meta.is_file() && meta.permissions().mode() & 0o111 != 0 {
+            let copy = to.join(path.file_name().unwrap_or_default());
+            io::copy(&mut source, &mut fs::File::create(&copy)?)?;
+            fs::set_permissions(&copy, meta.permissions())?;
+        }
+    }
+
+    Ok(())
 }
 
 /// The private copy of the binaries one gate runs; removed when it drops.
