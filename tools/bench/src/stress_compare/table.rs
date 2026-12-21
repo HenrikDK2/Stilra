@@ -5,6 +5,24 @@ use std::collections::BTreeMap;
 /// `(process, phase) -> metric -> value`; wm rows use the process name `wm`.
 pub type Rows = BTreeMap<(String, String), BTreeMap<&'static str, f64>>;
 
+/// Names repeated phases apart (`idle`, `idle #2`): a workload may visit one twice, and rows are
+/// keyed by name, so the later visit would replace the earlier one and count twice in totals.
+#[derive(Default)]
+pub struct Visits(BTreeMap<(String, String), usize>);
+
+impl Visits {
+    pub fn name(&mut self, process: &str, phase: &str) -> String {
+        let key = (process.to_owned(), phase.to_owned());
+        let visit = self.0.entry(key).or_default();
+        *visit += 1;
+        if *visit == 1 {
+            phase.to_owned()
+        } else {
+            format!("{phase} #{visit}")
+        }
+    }
+}
+
 fn number(cell: &str) -> Option<f64> {
     cell.split_whitespace().next()?.parse().ok()
 }
@@ -24,6 +42,7 @@ fn column(header: &[&str], name: &str) -> Option<usize> {
 /// Collect wm CPU, PSS and lag p95 per phase, and peer CPU and wakeups per phase and process.
 pub fn parse(markdown: &str) -> Rows {
     let mut rows = Rows::new();
+    let mut visits = Visits::default();
     let mut header: Vec<&str> = Vec::new();
     let lines: Vec<&str> = markdown.lines().collect();
     for (index, line) in lines.iter().enumerate().filter(|(_, l)| l.starts_with('|')) {
@@ -41,8 +60,8 @@ pub fn parse(markdown: &str) -> Rows {
             continue;
         }
         let value = |name: &str| column(&header, name).and_then(|i| number(row.get(i)?));
-        let phase = row[0].to_owned();
         if let Some(index) = column(&header, "process") {
+            let phase = visits.name(row[index], row[0]);
             let entry = rows.entry((row[index].to_owned(), phase)).or_default();
             for (name, metric) in [("CPU s", "cpu_s"), ("wakeups/s", "wakeups_s")] {
                 if let Some(v) = value(name) {
@@ -50,6 +69,7 @@ pub fn parse(markdown: &str) -> Rows {
                 }
             }
         } else if column(&header, "wm CPU s").is_some() {
+            let phase = visits.name("wm", row[0]);
             let entry = rows.entry(("wm".into(), phase)).or_default();
             for (name, metric) in [
                 ("wall s", "wall_s"),

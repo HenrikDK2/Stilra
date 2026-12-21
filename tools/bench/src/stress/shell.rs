@@ -5,8 +5,10 @@ use super::{Input, Phase, Result, Session, measure};
 use crate::clock::clock_ns;
 use crate::common::json::Json;
 pub(super) use launch::pace;
+use std::collections::VecDeque;
 use std::io::BufRead;
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 type Point = (i32, i32);
@@ -49,9 +51,36 @@ fn frame(line: &str) -> Option<Frame> {
     }
 }
 
+/// The newest compositor and panel log lines, which explain a frame that never came.
+#[derive(Clone, Default)]
+struct Tail(Arc<Mutex<VecDeque<String>>>);
+
+impl Tail {
+    const LINES: usize = 12;
+
+    fn push(&self, line: String) {
+        let mut lines = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if lines.len() == Self::LINES {
+            lines.pop_front();
+        }
+        lines.push_back(line);
+    }
+
+    /// `error` with the kept lines below it.
+    fn explain(&self, error: String) -> String {
+        let lines = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        lines
+            .iter()
+            .fold(error + "\nlast log lines:", |text, line| {
+                text + "\n  " + line
+            })
+    }
+}
+
 pub(super) struct Panel {
     stream: Receiver<Frame>,
     rail: Rail,
+    log: Tail,
 }
 
 impl Panel {
@@ -59,19 +88,28 @@ impl Panel {
         let log = session.wm_stderr.take().ok_or("missing compositor log")?;
         let (sender, stream) = mpsc::channel();
         let wm = session.wm_pid;
+        let tail = Tail::default();
+        let kept = tail.clone();
         std::thread::spawn(move || {
             let mut maps = launch::Maps::default();
             for line in log.lines().map_while(std::result::Result::ok) {
                 if let Some(frame) = frame(&line).or_else(|| maps.observe(wm, &line)) {
                     let _ = sender.send(frame);
+                } else {
+                    kept.push(line);
                 }
             }
         });
         let mut panel = Self {
             stream,
             rail: Rail::default(),
+            log: tail,
         };
-        panel.wait("initial panel frame", |f| matches!(f, Frame::Rail(_)))?;
+        panel
+            .wait("initial panel frame", |f| matches!(f, Frame::Rail(_)))
+            .map_err(|error| {
+                format!("{error}\nThe panel reports frames only when built with stilra-sys/test-switches.")
+            })?;
         Ok(panel)
     }
 
@@ -82,10 +120,10 @@ impl Panel {
                 .stream
                 .recv_timeout(deadline.saturating_duration_since(Instant::now()))
                 .map_err(|error| {
-                    format!(
+                    self.log.explain(format!(
                         "{what} not observed on workspace {}: {error}",
                         self.rail.workspace
-                    )
+                    ))
                 })?;
             if let Frame::Rail(rail) = frame {
                 self.rail = rail;

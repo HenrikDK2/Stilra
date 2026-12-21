@@ -73,13 +73,14 @@ fn per(rows: &mut Rows, process: &str, phase: &str, metric: &'static str, cpu: f
 /// Load `dir` (holds `stress.phases.json`); adds `all` rows with whole-run totals.
 pub fn capture(dir: &Path) -> Result<Rows> {
     let phases = Json::parse(&read(&dir.join("stress.phases.json"))?)?;
+    let mut visits = table::Visits::default();
     let windows: Vec<(String, f64, f64)> = phases
         .get("phases")
         .items()
         .iter()
         .filter_map(|p| {
             Some((
-                p.get("name").as_str()?.to_owned(),
+                visits.name("", p.get("name").as_str()?),
                 p.get("start_ns").as_f64()?,
                 p.get("end_ns").as_f64()?,
             ))
@@ -212,5 +213,17 @@ mod tests {
         assert!(!all("bar").contains_key("wakeups_s"));
         assert!(all("single").is_empty());
         assert_eq!(all("wm")["cpu_ms_per_frame"], 100.);
+    }
+    #[test]
+    fn a_phase_visited_twice_counts_once_per_visit() {
+        let mut rows = table::parse(
+            "| phase | wall s | wm CPU s |\n|---|---|---|\n|idle|8|5|\n|act|1|1|\n|idle|2|0.5|\n",
+        );
+        let mut visits = table::Visits::default();
+        let windows = ["idle", "act", "idle"].map(|name| (visits.name("", name), 0., 1.));
+        aggregate(&mut rows, &windows, &[(1., 1.), (1., 1.), (1., 1.)]);
+        assert_eq!(rows[&("wm".into(), "all".into())]["cpu_s"], 6.5);
+        assert_eq!(rows[&("wm".into(), "idle".into())]["cpu_s"], 5.);
+        assert_eq!(rows[&("wm".into(), "idle #2".into())]["cpu_s"], 0.5);
     }
 }
