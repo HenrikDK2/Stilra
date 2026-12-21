@@ -1,5 +1,6 @@
 //! `kit`: self-review tools for agents.
 
+mod cargo;
 mod changed;
 mod diff;
 mod load;
