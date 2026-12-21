@@ -9,9 +9,10 @@ mod tone;
 use std::{
     ffi::OsString,
     fs, io,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, Stdio},
 };
+use stilra_os::xdg;
 
 /// Sound themes searched, in order.
 const THEMES: &[&str] = &["freedesktop"];
@@ -53,22 +54,13 @@ pub struct Environment {
 impl Environment {
     /// The process environment.
     pub fn current() -> Self {
-        let var = |name| std::env::var_os(name).filter(|value| !value.is_empty());
-        let home = var("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| var("HOME").map(|home| Path::new(&home).join(".local/share")));
-        let dirs = var("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-        let data_dirs = home
-            .into_iter()
-            .chain(std::env::split_paths(&dirs))
-            .collect();
-
         Self {
-            path: var("PATH").unwrap_or_default(),
-            data_dirs,
-            scratch: var("XDG_RUNTIME_DIR")
-                .map(PathBuf::from)
-                .unwrap_or_default(),
+            path: std::env::var_os("PATH").unwrap_or_default(),
+            data_dirs: xdg::data_home()
+                .into_iter()
+                .chain(xdg::data_dirs())
+                .collect(),
+            scratch: xdg::runtime_dir().unwrap_or_default(),
         }
     }
 

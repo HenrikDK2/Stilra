@@ -79,7 +79,7 @@ impl GlobalShortcuts {
             );
 
             all_authorized &= approved;
-            items.push(Item::new(request, trigger, approved));
+            items.push(Item::new(request, trigger));
         }
 
         self.next_ticket += 1;

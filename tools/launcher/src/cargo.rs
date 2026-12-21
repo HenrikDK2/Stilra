@@ -122,7 +122,8 @@ pub fn compiler(root: &[u8], environment: &Env) -> Result<Json, Error> {
     Ok(value)
 }
 
-/// Build the tool; returns its executable and every `compiler-artifact` message.
+/// Build the tool's own binary, not the fixture binaries its package also declares: those are
+/// units the fast path does not know. Returns the executable and every `compiler-artifact` message.
 pub fn build(root: &[u8], tool: &str, environment: &Env) -> Result<(Vec<u8>, Vec<Json>), Error> {
     let package = format!("stilra-{tool}");
     let arguments = [
@@ -131,6 +132,8 @@ pub fn build(root: &[u8], tool: &str, environment: &Env) -> Result<(Vec<u8>, Vec
         "--quiet",
         "--locked",
         "-p",
+        &package,
+        "--bin",
         &package,
         "--message-format=json-render-diagnostics",
     ];

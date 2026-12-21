@@ -19,6 +19,7 @@ use stilra_lock_screen::{
 };
 
 mod clock;
+use stilra_input::keys::{KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER};
 use stilra_time::LocalTime;
 use stilra_ui::TextEdit;
 use stilra_wlclient::{KeyEvent, OutputId, Seat, monotonic_ns};
@@ -27,12 +28,8 @@ type Result<T> = std::io::Result<T>;
 
 const PASSWORD_CAPACITY: usize = 16 * 1024;
 
-/// Evdev codes of the editing keys.
-const KEY_ESCAPE: u32 = 1;
-const KEY_ENTER: u32 = 28;
-const KEY_KPENTER: u32 = 96;
 fn submit_key(key: u32) -> bool {
-    matches!(key, KEY_ENTER | KEY_KPENTER)
+    matches!(key, KEY_ENTER | KEY_KEYPAD_ENTER)
 }
 
 /// Where the client is between asking for the lock and unlocking.
@@ -120,7 +117,7 @@ impl App {
 
         match event.key {
             key if submit_key(key) => return self.submit(),
-            KEY_ESCAPE => self.secret.clear(),
+            KEY_ESC => self.secret.clear(),
             _ if text_field::key(&mut self.secret, event) => {}
             _ => return,
         }

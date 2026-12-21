@@ -31,36 +31,104 @@ pub(super) fn load_confined(home: &Path, uid: u32) -> Option<Wallpaper> {
     load(Some(home), Some(&confined))
 }
 
-/// The wallpaper block's path, mode and color; later settings win, as on the desktop.
-fn settings(source: &str) -> (Option<&str>, Mode, u32) {
-    let (mut path, mut mode, mut color) = (None, Mode::Fill, DEFAULT_COLOR);
+/// The desktop's wallpaper settings, as the lock and login screens show them.
+///
+/// ```
+/// use std::path::Path;
+/// use stilra_lock_screen::wallpaper::Configured;
+/// let source = "wallpaper {\n path = ~/beach.png\n}\n";
+/// let wallpaper = Configured::parse(source, Some(Path::new("/home/alice")));
+/// assert_eq!(wallpaper.path.as_deref(), Some(Path::new("/home/alice/beach.png")));
+/// ```
+#[derive(Debug, PartialEq, Eq)]
+pub struct Configured {
+    /// The picture or folder, below the account's home unless absolute. None shows the color.
+    pub path: Option<PathBuf>,
+    pub mode: Mode,
+    /// 0xRRGGBB, when the block sets one.
+    pub color: Option<u32>,
+}
 
-    for (key, value) in stilra_config::block_settings(source, "wallpaper") {
-        match key {
-            "path" => path = (!value.is_empty() && value != "@default").then_some(value),
-            "mode" => mode = Mode::parse(value).unwrap_or(mode),
-            "color" => color = Color::parse(value, Alpha::Never).map_or(color, Color::rgb),
-            _ => {}
+impl Configured {
+    /// Later settings win, as on the desktop. `wallpaper = off` shows neither picture nor color.
+    pub fn parse(source: &str, home: Option<&Path>) -> Self {
+        let mut configured = Self {
+            path: None,
+            mode: Mode::Fill,
+            color: None,
+        };
+
+        if switched_off(source) {
+            configured.mode = Mode::Solid;
+            return configured;
         }
+
+        for (key, value) in stilra_config::block_settings(source, "wallpaper") {
+            match key {
+                "path" => {
+                    configured.path =
+                        (!value.is_empty() && value != "@default").then(|| below(home, value));
+                }
+                "mode" => configured.mode = Mode::parse(value).unwrap_or(configured.mode),
+                "color" => {
+                    configured.color = Color::parse(value, Alpha::Never)
+                        .map(Color::rgb)
+                        .or(configured.color);
+                }
+                _ => {}
+            }
+        }
+
+        if configured.mode == Mode::Solid {
+            configured.path = None;
+        }
+
+        configured
+    }
+}
+
+/// Whether the last top-level `wallpaper` switch turns the wallpaper off.
+fn switched_off(source: &str) -> bool {
+    let mut off = false;
+
+    stilra_config::visit_entries(source, |blocks, entry| {
+        if blocks.is_empty()
+            && let Some(("wallpaper", value)) = entry.setting()
+        {
+            off = value == "off";
+        }
+    });
+
+    off
+}
+
+/// `value` with `~` and relative paths resolved against `home`; unchanged without one.
+fn below(home: Option<&Path>, value: &str) -> PathBuf {
+    let Some(home) = home else {
+        return PathBuf::from(value);
+    };
+
+    if value == "~" {
+        return home.to_owned();
     }
 
-    (path, mode, color)
+    home.join(value.strip_prefix("~/").unwrap_or(value))
 }
 
 pub(super) fn load(home: Option<&Path>, confined: Option<&Confined>) -> Option<Wallpaper> {
     let config_home = home.map(|home| home.join(".config"));
     let source = stilra_config::read_user_config(config_home.as_deref(), 1024 * 1024).ok()?;
-    let (value, mode, color) = settings(&source);
+    let Configured { path, mode, color } = Configured::parse(&source, home);
+    let color = color.unwrap_or(DEFAULT_COLOR);
 
-    let Some(value) = value.filter(|_| mode != Mode::Solid) else {
+    let Some(path) = path else {
         return Some(Wallpaper::solid(color));
     };
 
-    let path = if Path::new(value).is_absolute() {
-        PathBuf::from(value)
-    } else {
-        home?.join(value.strip_prefix("~/").unwrap_or(value))
-    };
+    // Without a home, a relative path names no account's file.
+    if !path.is_absolute() {
+        return None;
+    }
 
     let image = if let Some(confined) = confined {
         let real = path.canonicalize().ok()?;

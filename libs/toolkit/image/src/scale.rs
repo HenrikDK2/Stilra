@@ -16,7 +16,7 @@ const PARALLEL_MIN_PIXELS: usize = 1024 * 1024;
 const MAX_WORKERS: usize = 8;
 
 /// How the wallpaper image is placed on the output.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     /// Scale to cover the output, cropping the overflow evenly.
     Fill,

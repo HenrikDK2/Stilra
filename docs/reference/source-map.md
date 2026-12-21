@@ -1,6 +1,6 @@
 # Source map
 
-Use `bin/peek find PATTERN [PATH]` to search text, `tools/devtools/dev-env peek symbol NAME` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
+Use `bin/agent find PATTERN [PATH]` to search text, `tools/devtools/dev-env peek symbol NAME` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
 
 ```text
 packages/<component>/<crate>/
@@ -86,7 +86,7 @@ libs/
     icons/           cached window/freedesktop icons; key-file parser (keyfile) for desktop entries/config/MIME; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header; themed rasters shared across apps in a private per-user disk cache (disk). Misses expire after 30 s and searches periodically reopen GTK indexes. Each resolver retains up to 32 recent writes (2 MiB), batches publication and drains the UI queue on its last request
     svg/             static paths/shapes/gradients/transforms/clips/simple CSS over stilra-raster
     font/            TrueType/OpenType, variable weights, glyph cache/line layout; HarfRust shaping
-    ui/              widget library over stilra-ui-core (re-exported)
+    ui/              widget library over stilra-ui-core (re-exported); breadcrumbs share measured keyboard and pointer targets after truncation
     ui-core/         geometry, damage, theme, paint, text, input, scroll, text edit, Brush/Banner/workspace grid; all stilra-wm links (no widgets)
     color/           pure HDR/SDR models/transforms
   services/
@@ -99,7 +99,7 @@ libs/
     notifications/   protocol/bounded history/hints, panel snapshots; file paths (`image-path`, absolute icon, `sound-file`) only from unconfined same-user senders, else `image-data`
     dbusmenu/        remote menu pages/actions/signals
     network/         NetworkManager mirror, borrowed Wi-Fi/Ethernet/VPN, async commands, active-network identity (profile + SSID or gateway MAC) with change flag, optional Secret Service agent
-    announce/        name a device announces (Bonjour/NetBIOS/LLMNR), asked of the device only, with a timeout; safe-name cleaning
+    announce/        name a device announces (Bonjour/NetBIOS/LLMNR), asked of the device only, with a timeout; safe-name cleaning and the shared filter for untrusted names (`reorders`)
     bluetooth/       BlueZ mirror, borrowed adapters/devices, outgoing pairing agent
     upower/          battery aggregation/snapshot ownership
     udisks/          filtered UDisks2 mirror, async mount, sequential unmount/power-off
@@ -108,7 +108,7 @@ libs/
     greetd/          framed greetd JSON requests/PAM replies
     backlight/       sysfs discovery/cache/scaling/change FD
     config/          lexer/diagnostics/value parsers; Look colors/fonts over stilra-color Theme; layout-preserving edits, atomic defaults/component blocks
-    pulse/           sinks/sources/playback; source_mute changes on write acknowledgment
+    pulse/           sinks/sources/playback; one percent conversion (`Endpoint::percent`, `volume_raw`); source_mute changes on write acknowledgment
   facade/
     lock-screen/     lock/greeter wallpaper, identity/paint/sign-in through stilra-app
     app/             views/frost, runtime/services, worker delivery

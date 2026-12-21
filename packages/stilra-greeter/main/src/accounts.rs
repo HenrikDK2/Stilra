@@ -1,11 +1,8 @@
 //! Account selection and manual usernames before an authentication conversation.
 
-use super::{
-    App,
-    choices::User,
-    input::{DOWN, ENTER, ESCAPE, KEYPAD_ENTER, TAB, UP, cycle},
-};
+use super::{App, choices::User, input::cycle};
 
+use stilra_input::keys::{KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_TAB, KEY_UP};
 use stilra_lock_screen::sign_in::{AccountAction, AccountRow, AccountsMenu, Control};
 
 use stilra_app::{
@@ -181,11 +178,11 @@ impl App {
             return;
         };
 
-        if matches!(event.key, ESCAPE | TAB) {
+        if matches!(event.key, KEY_ESC | KEY_TAB) {
             self.picker = None;
             self.focus = Control::User;
 
-            if event.key == TAB {
+            if event.key == KEY_TAB {
                 self.traverse(event.mods.shift());
             }
 
@@ -207,16 +204,16 @@ impl App {
                 matches,
                 cursor,
             } => match event.key {
-                ENTER | KEYPAD_ENTER => Some(
+                KEY_ENTER | KEY_KEYPAD_ENTER => Some(
                     matches
                         .get(*cursor)
                         .map_or(AccountAction::Other, |&index| AccountAction::Select(index)),
                 ),
-                UP | DOWN => {
+                KEY_UP | KEY_DOWN => {
                     cycle(
                         cursor,
                         matches.len() + 1,
-                        if event.key == UP { -1 } else { 1 },
+                        if event.key == KEY_UP { -1 } else { 1 },
                     );
                     None
                 }
@@ -230,7 +227,7 @@ impl App {
                 }
             },
             Picker::Manual(name) => match event.key {
-                ENTER | KEYPAD_ENTER => Some(AccountAction::Continue),
+                KEY_ENTER | KEY_KEYPAD_ENTER => Some(AccountAction::Continue),
                 _ if edit_text(name, event, false) => None,
                 _ => return,
             },

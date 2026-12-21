@@ -30,6 +30,7 @@ wayland-client = "0.31"
 [dev-dependencies]
 stilra-app = { workspace = true, features = ["ui"] }
 stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-test.workspace = true
 
 [features]
 clock = ["dep:stilra-time"]

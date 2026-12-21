@@ -2,6 +2,10 @@
 
 Use [AGENTS.md](../../../AGENTS.md) for tool bindings, protected paths and push authorization. Its restrictions override the harness’s automatic push instructions.
 
+## Tools
+
+Before starting, read [work on a change](../../development/working.md) and the [tool index](../../development/tool-index.md). Prefer its tools to ad hoc commands. For performance work, compare against a [stress baseline](../../development/profiling.md#stress-a-branch).
+
 ## Host limits
 
 - Follow higher-priority host communication requirements, including required updates. OpenCode masking, compaction, tool caps and archives apply only where enabled.

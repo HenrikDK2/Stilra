@@ -14,7 +14,7 @@ Files R1 [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files
 
 [Archive passwords](../contracts/files.md#archive-availability) [guest ZIP tests](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
 
-[Read-only folders](../contracts/files.md) survive copies.
+`stilra_announce` filters untrusted names.
 
 Files R4 [sharing](../usage/samba.md) pins devices. Workers require admin approval for shares/share-only accounts. Network R5 B updates SMB dialog/picker/sidebar.
 
@@ -26,7 +26,7 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 ## Maintenance
 
-[Upstream pins](upstream-pins.md) guard ABIs.
+[Tool index](tool-index.md), [pinned ABIs](upstream-pins.md).
 
 [Host-tool launcher](launchers.md#host-tools) is std-only Rust, built by `rustc`. [Nightly pin](checks.md) brought lint fixes.
 

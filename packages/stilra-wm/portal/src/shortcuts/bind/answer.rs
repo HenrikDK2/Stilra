@@ -75,10 +75,10 @@ impl GlobalShortcuts {
     fn deny(&mut self, mut pending: Pending, env: &mut Env) -> io::Result<()> {
         if pending.focus_available == Some(true) {
             if let Some(session) = self.sessions.get(&pending.session) {
+                // The session loses global access below. An approval left in the store would
+                // give it back on the next call without asking.
                 for item in &pending.items {
-                    if !item.previously_approved {
-                        self.store.forget(&session.app_id, &item.id);
-                    }
+                    self.store.forget(&session.app_id, &item.id);
                 }
             }
 

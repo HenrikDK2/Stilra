@@ -14,6 +14,18 @@ Load the base instructions under `.agent-harness/docs/agents/` first. Then read 
 
 Use the [Stilra checklists](checklists/README.md) alongside the corresponding base checklists.
 
-## Parallel Audit & Optimization
+## Do the work
 
-For the exact activation phrase, see “Available workflows” in `.agent-harness/docs/agents/roles/lead.md`. The [lead overlay](roles/lead.md) covers when to show it.
+Follow [work on a change](../development/working.md) from setup to the final gate. It also explains where failures are logged.
+
+Pick commands from the [tool index](../development/tool-index.md). It covers reading code, checks, tests, journeys, stress runs, profiling and hardening.
+
+## Workflows
+
+The harness provides three audits in `.agent-harness/docs/agents/workflows/`. Start one only when the user asks for it.
+
+| Workflow | File |
+| --- | --- |
+| Bugs & Performance | `bugs-and-perf.md` |
+| Architecture Drift & Duplication | `architecture-drift.md` |
+| Dev Loop Speed | `dev-speed.md` |

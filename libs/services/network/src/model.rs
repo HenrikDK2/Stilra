@@ -52,11 +52,14 @@ pub struct AccessPoint<'a> {
 }
 
 impl AccessPoint<'_> {
-    pub fn ssid(&self) -> impl Iterator<Item = u8> + '_ {
-        self.ssid.iter().filter_map(|value| match value {
+    /// The name the network broadcasts. Its text is safe to show.
+    pub fn ssid(&self) -> crate::Ssid {
+        let bytes = self.ssid.iter().filter_map(|value| match value {
             Value::Byte(byte) => Some(*byte),
             _ => None,
-        })
+        });
+
+        crate::Ssid::new(bytes.collect())
     }
 }
 

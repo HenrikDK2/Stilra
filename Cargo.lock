@@ -605,6 +605,7 @@ dependencies = [
  "stilra-pulse",
  "stilra-sys",
  "stilra-sys-profiling",
+ "stilra-test",
  "stilra-time",
  "stilra-trace",
  "stilra-ui",
@@ -633,6 +634,7 @@ dependencies = [
 name = "stilra-bluetooth"
 version = "0.1.0"
 dependencies = [
+ "stilra-announce",
  "stilra-dbus",
 ]
 
@@ -789,6 +791,7 @@ dependencies = [
  "stilra-fakes",
  "stilra-greetd",
  "stilra-image",
+ "stilra-input",
  "stilra-journey",
  "stilra-lock-screen",
  "stilra-log",
@@ -905,6 +908,7 @@ dependencies = [
  "stilra-app",
  "stilra-config",
  "stilra-image",
+ "stilra-input",
  "stilra-journey",
  "stilra-lock-screen",
  "stilra-log",
@@ -967,6 +971,7 @@ dependencies = [
 name = "stilra-network"
 version = "0.1.0"
 dependencies = [
+ "stilra-announce",
  "stilra-dbus",
  "stilra-desktop",
  "stilra-sys",
@@ -1084,6 +1089,7 @@ dependencies = [
  "stilra-app",
  "stilra-dbus",
  "stilra-fakes",
+ "stilra-input",
  "stilra-journey",
  "stilra-log",
  "stilra-network",
@@ -1214,6 +1220,7 @@ dependencies = [
  "stilra-dbus",
  "stilra-desktop",
  "stilra-image",
+ "stilra-input",
  "stilra-log",
  "stilra-os",
  "stilra-raster",
@@ -1385,6 +1392,7 @@ dependencies = [
 name = "stilra-udisks"
 version = "0.1.0"
 dependencies = [
+ "stilra-announce",
  "stilra-dbus",
  "stilra-disk-image",
  "stilra-os",
@@ -1398,6 +1406,7 @@ dependencies = [
  "stilra-color",
  "stilra-font",
  "stilra-icons",
+ "stilra-input",
  "stilra-log",
  "stilra-raster",
  "stilra-scale",

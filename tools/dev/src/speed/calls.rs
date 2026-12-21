@@ -56,7 +56,7 @@ fn bash_hits(command: &str) -> [bool; 5] {
             || command.contains(&format!(" {needle}"))
             || command.contains(&format!("/{needle}"))
     };
-    let ctx = word("ctx ") || command.contains("bin/peek");
+    let ctx = word("ctx ") || command.contains("bin/agent");
     let q = word("q ") || word("q -s ");
     let dev = command.contains("scripts/dev/dev ");
     let just = word("just ");
@@ -138,6 +138,7 @@ mod tests {
     fn counts_hooks_and_tools() {
         let text = [
             bash("just ctx show x"),
+            bash("bin/agent read AGENTS.md 1-9"),
             bash("tools/scripts/dev/q -s cargo test"),
             bash("tools/scripts/dev/dev cargo check"),
             bash("ls"),
@@ -145,7 +146,7 @@ mod tests {
         .join("\n");
         let counts = count(&text);
 
-        assert_eq!(counts, [4.0, 1.0, 1.0, 1.0, 1.0, 3.0]);
+        assert_eq!(counts, [5.0, 2.0, 1.0, 1.0, 1.0, 4.0]);
     }
 
     #[test]

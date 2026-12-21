@@ -27,8 +27,6 @@ pub(super) struct Item {
     pub(super) verdict: Verdict,
     /// The user changed the trigger: a refusal reopens the dialog.
     pub(super) edited: bool,
-    /// Already authorized before this BindShortcuts call (remembered or declared).
-    pub(super) previously_approved: bool,
 }
 
 /// A BindShortcuts call waiting for wm's verdicts or for the user.
@@ -46,7 +44,7 @@ pub struct Pending {
 }
 
 impl Item {
-    pub(super) fn new(request: Request, trigger: String, previously_approved: bool) -> Self {
+    pub(super) fn new(request: Request, trigger: String) -> Self {
         Self {
             id: request.id,
             description: request.description,
@@ -55,7 +53,6 @@ impl Item {
             trigger_description: String::new(),
             verdict: Verdict::Waiting,
             edited: false,
-            previously_approved,
         }
     }
 

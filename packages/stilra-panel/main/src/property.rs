@@ -112,7 +112,12 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Screen, details::Row, drawer::Card, input::keyboard};
+    use crate::{
+        Screen,
+        details::{self, Row},
+        drawer::Card,
+        input::keyboard,
+    };
     use stilra_ui::{Painter, Shapes, Text, Theme, widgets::CopyFeedback};
     use stilra_wlclient::{KeyEvent, KeyMods};
 
@@ -159,6 +164,31 @@ mod tests {
             card.hit(options, card.switch().center().0, card.switch().center().1),
             Some(CardHit::Switch)
         );
+    }
+
+    #[test]
+    fn enter_and_keypad_enter_submit_a_password() {
+        use stilra_input::keys::{KEY_ENTER, KEY_KEYPAD_ENTER};
+
+        for key in [KEY_ENTER, KEY_KEYPAD_ENTER] {
+            let mut screen = ethernet();
+            let mut edit = stilra_app::text_field::Credential::field(64);
+            edit.insert('x');
+            screen.options.reply = Some((details::Prompt::Password("/ap".into()), edit));
+            let event = KeyEvent {
+                key,
+                sym: 0,
+                text: Some('\r'),
+                mods: KeyMods::NONE,
+                repeated: false,
+            };
+            keyboard::press(&mut screen, event, 0);
+            assert!(screen.options.reply.is_none());
+            assert!(matches!(
+                screen.commands.as_slice(),
+                [crate::drawer::Command::Connect(path, text)] if path == "/ap" && text == "x"
+            ));
+        }
     }
 
     #[test]

@@ -16,10 +16,10 @@ use crypto_bigint::{
 
 use hkdf::Hkdf;
 use sha2::Sha256;
-use std::{fs::File, io, io::Read};
+use std::io;
 use zeroize::{Zeroize, Zeroizing};
 
-use stilra_os::base64;
+use stilra_os::{base64, random};
 
 use stilra_network::secret_agent::Exchange as KeyringExchange;
 const BYTES: usize = 192;
@@ -63,10 +63,6 @@ fn invalid(reason: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, reason)
 }
 
-fn random(bytes: &mut [u8]) -> io::Result<()> {
-    File::open("/dev/urandom")?.read_exact(bytes)
-}
-
 pub(crate) fn network_exchange() -> io::Result<Box<dyn KeyringExchange>> {
     Ok(Box::new(Exchange::random_group(&SERVICE_PRIME)?))
 }
@@ -94,7 +90,7 @@ impl Exchange {
         let mut private = Zeroizing::new(vec![0u8; modulus.len()]);
 
         loop {
-            random(&mut private)?;
+            random::fill(&mut private)?;
             // Below the prime for certain, and never zero.
             private[0] &= 0x7f;
 
@@ -249,7 +245,7 @@ impl KeyringExchange for Exchange {
     fn encrypt(&self, plain: &[u8]) -> io::Result<([u8; 16], Vec<u8>)> {
         let key = self.key.as_ref().ok_or_else(|| invalid("no peer key"))?;
         let mut iv = [0u8; 16];
-        random(&mut iv)?;
+        random::fill(&mut iv)?;
         let sealed = cbc::Encryptor::<Aes128>::new(&(**key).into(), &iv.into())
             .encrypt_padded_vec_mut::<Pkcs7>(plain);
         Ok((iv, sealed))

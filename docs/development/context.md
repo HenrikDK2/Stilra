@@ -2,16 +2,18 @@
 
 Follow the [agent entrypoint](../../AGENTS.md) and [Stilra overlays](../agents/README.md) after [initializing the harness](agent-harness.md). Open additional pages as needed through the [docs index](../README.md).
 
-## Peek before reading
+## Search before reading
 
 Search first, then narrow the query or read the exact line span. The harness caps output at 8,000 bytes. Reads use inclusive, one-based line numbers.
 
 ```sh
-bin/peek find damage_decoration packages/stilra-wm
-bin/peek outline packages/stilra-wm/main/src/render/damage.rs
-bin/peek read packages/stilra-wm/main/src/render/damage.rs 6 10
+bin/agent find damage_decoration packages/stilra-wm
+bin/agent outline packages/stilra-wm/main/src/render/damage.rs
+bin/agent read packages/stilra-wm/main/src/render/damage.rs 6-10
 bin/diff dev packages/stilra-wm/main/src/render/damage.rs
 ```
+
+For repeated questions, build the harness index with `bin/agent index refresh .`, then use `symbol`, `section`, `context` and `callers`. See `.agent-harness/docs/guides/agent/README.md`.
 
 Use [Stilra's Rust tool](devtools.md) for indexed definitions, references and Markdown sections.
 

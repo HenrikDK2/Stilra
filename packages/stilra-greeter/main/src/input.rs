@@ -3,6 +3,9 @@
 use super::{App, Stage, auth};
 use stilra_app::text_field::{self, Credential};
 use stilra_greetd::Prompt;
+use stilra_input::keys::{
+    KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_LEFT, KEY_RIGHT, KEY_TAB, KEY_UP,
+};
 use stilra_lock_screen::sign_in::Control;
 use stilra_login::PowerAction;
 use stilra_wlclient::{
@@ -10,14 +13,6 @@ use stilra_wlclient::{
     wayland_client::protocol::wl_surface::WlSurface,
 };
 
-pub(super) const ESCAPE: u32 = 1;
-pub(super) const TAB: u32 = 15;
-pub(super) const ENTER: u32 = 28;
-pub(super) const KEYPAD_ENTER: u32 = 96;
-const LEFT: u32 = 105;
-const RIGHT: u32 = 106;
-pub(super) const UP: u32 = 103;
-pub(super) const DOWN: u32 = 108;
 pub(super) const MAX_ANSWER: usize = 4096;
 
 impl App {
@@ -124,14 +119,14 @@ impl App {
 
     fn menu_key(&mut self, mut cursor: usize, event: KeyEvent) {
         match event.key {
-            ENTER | KEYPAD_ENTER => self.select_session(cursor),
-            ESCAPE => self.menu = None,
-            TAB => {
+            KEY_ENTER | KEY_KEYPAD_ENTER => self.select_session(cursor),
+            KEY_ESC => self.menu = None,
+            KEY_TAB => {
                 self.menu = None;
                 self.traverse(event.mods.shift());
             }
-            UP | DOWN | LEFT | RIGHT => {
-                let direction = if matches!(event.key, UP | LEFT) {
+            KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT => {
+                let direction = if matches!(event.key, KEY_UP | KEY_LEFT) {
                     -1
                 } else {
                     1
@@ -195,12 +190,14 @@ impl SeatHandler for App {
         }
 
         match event.key {
-            TAB => self.traverse(event.mods.shift()),
-            ENTER | KEYPAD_ENTER => self.activate(),
-            LEFT | RIGHT if self.stage == Stage::Choose && self.focus != Control::Answer => {
-                self.move_account(if event.key == LEFT { -1 } else { 1 });
+            KEY_TAB => self.traverse(event.mods.shift()),
+            KEY_ENTER | KEY_KEYPAD_ENTER => self.activate(),
+            KEY_LEFT | KEY_RIGHT
+                if self.stage == Stage::Choose && self.focus != Control::Answer =>
+            {
+                self.move_account(if event.key == KEY_LEFT { -1 } else { 1 });
             }
-            ESCAPE => self.escape(),
+            KEY_ESC => self.escape(),
             _ => self.edit(event),
         }
     }

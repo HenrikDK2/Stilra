@@ -30,6 +30,7 @@ and 8 outputs per account) and replaces the stored raw frame atomically; only th
 can read it.
 
 Until an account has published a frame, the greeter reads its wallpaper setting with its own
-privileges: `path`, `mode` and `color`, with `@default` or `solid` showing the color. It
+privileges: `path`, `mode` and `color`, with `@default` or `solid` showing the color and
+`wallpaper = off` the default color. It
 accepts only regular files owned by that account inside its home (links leading out are
 refused) and sources up to 16 megapixels. The lock screen runs as you and follows links.

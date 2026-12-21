@@ -3,6 +3,10 @@ use crate::{
     Rect, TextEdit, ViewportGrid,
     interact::{PointerFeedback, State},
 };
+use stilra_input::keys::{
+    KEY_DOWN, KEY_END, KEY_ENTER, KEY_ESC, KEY_HOME, KEY_KEYPAD_ENTER, KEY_LEFT, KEY_RIGHT,
+    KEY_SPACE, KEY_UP,
+};
 
 mod actions;
 mod popup;
@@ -101,15 +105,6 @@ enum Driver {
 }
 
 const ROW_HEIGHT: i32 = 32;
-const KEY_ESCAPE: u32 = 1;
-const KEY_ENTER: u32 = 28;
-const KEY_SPACE: u32 = 57;
-const KEY_HOME: u32 = 102;
-const KEY_UP: u32 = 103;
-const KEY_LEFT: u32 = 105;
-const KEY_RIGHT: u32 = 106;
-const KEY_END: u32 = 107;
-const KEY_DOWN: u32 = 108;
 
 impl Menu {
     /// Use compact, left-aligned popup rows with pointer highlighting.
@@ -163,7 +158,7 @@ impl Menu {
         count: usize,
         item: impl Fn(usize) -> MenuItem<'a>,
     ) -> MenuAction {
-        if code == KEY_ESCAPE {
+        if code == KEY_ESC {
             return MenuAction::Close;
         }
 
@@ -178,7 +173,7 @@ impl Menu {
             KEY_DOWN => self.focus = (self.focus + 1).min(last),
             KEY_HOME => self.focus = 0,
             KEY_END => self.focus = last,
-            KEY_ENTER | KEY_SPACE => return self.activate(item(self.focus)),
+            KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE => return self.activate(item(self.focus)),
             KEY_LEFT | KEY_RIGHT => {
                 if let MenuItem::Slider(_, percent) = item(self.focus) {
                     let delta = if code == KEY_LEFT { -1 } else { 1 };

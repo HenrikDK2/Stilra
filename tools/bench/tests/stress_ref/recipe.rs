@@ -8,9 +8,10 @@ use std::process::Command;
 use stilra_tool_common::json::Json;
 use stilra_tool_common::testing::TempDir;
 
-/// Records argv in `calls.jsonl`; `cargo` exits 23 in the phase named by `RECIPE_FAIL`.
+/// Records argv in `calls.jsonl`, except the workspace query that the real Cargo answers; `cargo` exits 23 in the phase named by `RECIPE_FAIL`.
 const COMMAND: &str = r#"#!/bin/bash
 name=${0##*/}
+if [ "$name $1" = "cargo metadata" ]; then exec "$REAL_CARGO" "$@"; fi
 phase=tool
 printf '["%s"' "$name" >> calls.jsonl
 for arg in "$@"; do
@@ -30,19 +31,6 @@ printf %s "$count" > copies
 if [ "${EXPORT_FAIL:-}" = "$count" ]; then exit 23; fi
 exec "$REAL_CP" "$@"
 "#;
-
-const PACKAGES: [&str; 10] = [
-    "-p",
-    "stilra-wm",
-    "-p",
-    "wm-bench",
-    "-p",
-    "stilra-files",
-    "-p",
-    "stilra-profile",
-    "-p",
-    "stilra-panel",
-];
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -68,7 +56,8 @@ fn strings(row: &Json) -> Vec<&str> {
         .collect()
 }
 
-fn run_recipe(root: &TempDir, args: &[&str], failure: &str) -> std::process::Output {
+/// `just ARGS` from this repository's recipes, in `root` with the command fixtures.
+fn just(root: &TempDir, args: &[&str], failure: &str) -> std::process::Output {
     let repository = repository();
     executable(&root.join("bin/cargo"), COMMAND);
     executable(&root.join("tools/scripts/dev/sandbox"), COMMAND);
@@ -84,12 +73,12 @@ fn run_recipe(root: &TempDir, args: &[&str], failure: &str) -> std::process::Out
         .arg(repository.join(".justfile"))
         .arg("--working-directory")
         .arg(root.path())
-        .arg("bench-stress")
         .args(args)
         .env("PATH", path_with(&root.join("bin")))
         .env("CARGO_TARGET_DIR", ".target")
         .env("STILRA_BENCH_PROFILE", "release")
         .env("RECIPE_FAIL", failure)
+        .env("REAL_CARGO", env!("CARGO"))
         .output()
         .unwrap()
 }
@@ -102,40 +91,53 @@ fn check(hidden: bool, failure: &str) {
         vec!["--windows", "1", "--files", "0", "--rounds", "0"]
     };
     args.extend(["--out", ".target/stress/proof"]);
-    let result = run_recipe(&root, &args, failure);
-    let calls = check_calls(&root, &args, &result, failure);
-    check_metrics(&root, calls, failure);
+    let result = just(&root, &[&["bench-stress"], &args[..]].concat(), failure);
+    let phases = check_calls(&root, &args, &result, hidden, failure);
+    check_metrics(&root, phases, failure);
+}
+
+/// The stress build of one package. Selecting several in one call links shared crates against two
+/// builds of a dependency; package feature unification also needs --bins rather than --bin. The
+/// workload measures through test switches, which no shipped package turns on by itself.
+fn build(package: &str) -> Vec<&str> {
+    let flags =
+        "cargo build --quiet --locked --profile release --features stilra-sys/test-switches";
+    let mut call: Vec<&str> = flags.split(' ').collect();
+    call.extend(["-p", package, "--bins"]);
+    call
+}
+
+/// Every recorded command, in order.
+fn calls(root: &TempDir) -> Vec<Vec<String>> {
+    let text = fs::read_to_string(root.join("calls.jsonl")).unwrap();
+    let words = |line| {
+        strings(&Json::parse(line).unwrap())
+            .into_iter()
+            .map(String::from)
+            .collect()
+    };
+    text.lines().map(words).collect()
 }
 
 fn check_calls(
     root: &TempDir,
     args: &[&str],
     result: &std::process::Output,
+    hidden: bool,
     failure: &str,
 ) -> usize {
-    let text = fs::read_to_string(root.join("calls.jsonl")).unwrap();
-    let calls: Vec<Vec<String>> = text
-        .lines()
-        .map(|line| {
-            strings(&Json::parse(line).unwrap())
-                .into_iter()
-                .map(String::from)
-                .collect()
-        })
-        .collect();
-    let mut expected: Vec<&str> = [
-        "cargo",
-        "build",
-        "--quiet",
-        "--locked",
-        "--profile",
-        "release",
-    ]
-    .to_vec();
-    expected.extend(PACKAGES);
-    // Package feature unification needs every --bin in every package, so the recipe builds --bins.
-    expected.push("--bins");
-    assert_eq!(calls[0], expected, "{calls:?}");
+    let calls = calls(root);
+    let mut packages = vec!["stilra-wm", "stilra-profile", "wm-bench"];
+    if !hidden {
+        packages.push("stilra-panel");
+    }
+    if failure == "release" {
+        packages.truncate(1);
+    }
+    let count = packages.len();
+    for (call, package) in calls.iter().zip(packages) {
+        assert_eq!(*call, build(package), "{calls:?}");
+    }
     if failure != "release" {
         let tool = [
             "cargo",
@@ -145,7 +147,7 @@ fn check_calls(
             "-p",
             "stilra-bench",
         ];
-        assert_eq!(calls[1], tool, "{calls:?}");
+        assert_eq!(calls[count], tool, "{calls:?}");
     }
     if failure.is_empty() {
         assert!(
@@ -161,11 +163,12 @@ fn check_calls(
             ".target/release",
         ];
         sandbox.extend(args);
-        assert_eq!(calls[2], sandbox, "{calls:?}");
+        assert_eq!(calls[count + 1], sandbox, "{calls:?}");
     } else {
         assert!(!result.status.success(), "{result:?}");
     }
-    calls.len()
+    // Phases: every package build is one.
+    calls.len() - count + 1
 }
 
 fn check_metrics(root: &TempDir, calls: usize, failure: &str) {
@@ -203,6 +206,36 @@ fn recipe_phase_wrappers_preserve_release_arguments_and_failures() {
     check(true, "");
     check(false, "release");
     check(false, "tool");
+}
+
+/// `just build` over the real workspace: one Cargo call per package with a binary, none for a
+/// package whose features turn test hooks on.
+#[test]
+fn release_build_selects_each_shipped_package_alone() {
+    let root = TempDir::new("release build");
+    let result = just(&root, &["build"], "");
+    assert!(result.status.success(), "{result:?}");
+    let calls = calls(&root);
+    let mut packages = Vec::new();
+
+    for call in calls.iter().filter(|call| call[1] == "build") {
+        let selected: Vec<_> = call.iter().skip_while(|word| *word != "-p").collect();
+        assert_eq!(selected.len(), 3, "one -p PACKAGE --bins: {call:?}");
+        assert!(call.contains(&"--release".to_owned()), "{call:?}");
+        packages.push(selected[1].as_str());
+    }
+
+    for shipped in ["stilra-wm", "stilra-files", "stilra-panel", "wm-session"] {
+        assert!(packages.contains(&shipped), "{shipped}: {packages:?}");
+    }
+    for harness in [
+        "wm-bench",
+        "wm-journey",
+        "stilra-fakes",
+        "stilra-journey-boot",
+    ] {
+        assert!(!packages.contains(&harness), "{harness} must not ship");
+    }
 }
 
 /// The single `machine.execute("..." "...")` command of the VM test script.
@@ -244,8 +277,8 @@ fn evidence_export_copies_logs_and_reports_each_copy_failure() {
                 &quote(&root.join("input")),
             )
             .replace("/tmp/shared", &quote(&root.join("shared")));
-        let real_cp =
-            String::from_utf8(Command::new("which").arg("cp").output().unwrap().stdout).unwrap();
+        let found = Command::new("sh").args(["-c", "command -v cp"]).output();
+        let real_cp = String::from_utf8(found.unwrap().stdout).unwrap();
         let result = Command::new("bash")
             .args(["-c", &command])
             .current_dir(root.path())

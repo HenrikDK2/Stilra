@@ -57,6 +57,20 @@ impl MimeGlobs {
     /// let description = stilra_desktop::MimeGlobs::description("image/png");
     /// ```
     pub fn description(mime: &str) -> Option<String> {
+        Self::installed_type(mime, |xml| {
+            let comment = xml.split_once("<comment>")?.1.split_once("</comment>")?.0;
+            Some(
+                comment
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&amp;", "&"),
+            )
+        })
+    }
+
+    /// What `find` reads from the first installed `mime/TYPE/SUBTYPE.xml` that has it. A type
+    /// that would name a file elsewhere is refused.
+    pub(crate) fn installed_type<T>(mime: &str, find: impl Fn(&str) -> Option<T>) -> Option<T> {
         let (kind, subtype) = mime.split_once('/')?;
 
         if [kind, subtype]
@@ -69,13 +83,7 @@ impl MimeGlobs {
 
         dirs::mime_dirs().into_iter().find_map(|dir| {
             let xml = fs::read_to_string(dir.join(kind).join(format!("{subtype}.xml"))).ok()?;
-            let comment = xml.split_once("<comment>")?.1.split_once("</comment>")?.0;
-            Some(
-                comment
-                    .replace("&lt;", "<")
-                    .replace("&gt;", ">")
-                    .replace("&amp;", "&"),
-            )
+            find(&xml)
         })
     }
 

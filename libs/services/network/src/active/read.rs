@@ -2,7 +2,7 @@
 
 use super::{ActiveConnection, ActiveNetworks, Gateway, Kind, WifiAccess};
 use crate::{
-    ACTIVE, DEVICE, DHCP4, IP4, IP6, NM, NeighborTable, Prefix, ROOT, Ssid, WIFI, ethernet::field,
+    ACTIVE, DEVICE, DHCP4, IP4, IP6, NM, NeighborTable, Prefix, ROOT, WIFI, ethernet::field,
     model::access_point,
 };
 use std::net::IpAddr;
@@ -161,7 +161,7 @@ fn wifi(objects: &Objects, active: &Properties, device: Option<&str>) -> Option<
     let point = access_point(objects, point, device)?;
 
     Some(WifiAccess {
-        ssid: Ssid::new(point.ssid().collect()),
+        ssid: point.ssid(),
         open: point.open,
     })
 }

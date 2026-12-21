@@ -228,6 +228,12 @@ fn seed_worktree() -> Res<()> {
         return Ok(());
     }
 
+    let config = fs::read_to_string(worktree.join(".cargo/config.toml")).unwrap_or_default();
+
+    if pinned_to_checkout(&config) {
+        return Ok(());
+    }
+
     fs::create_dir_all(&target)?;
     // Lock the directory itself so a cold fallback leaves no marker. Another developer shell
     // must finish seeding before its Cargo command can start.
@@ -284,6 +290,18 @@ pub fn run(_args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Whether the Cargo config names a linker by a path inside the checkout. Cargo hashes its absolute
+/// path into every unit, so no other checkout can reuse one: copying a cache would only cost time.
+fn pinned_to_checkout(config: &str) -> bool {
+    config.lines().any(|line| {
+        line.trim()
+            .strip_prefix("linker")
+            .and_then(|rest| rest.trim_start().strip_prefix('='))
+            .map(|value| value.trim().trim_matches(['"', '\'']))
+            .is_some_and(|value| value.contains('/') && !value.starts_with('/'))
+    })
+}
+
 /// `name` of the `[package]` table; the manifest syntax beyond that is Cargo's business.
 fn package_name(manifest: &str) -> Option<&str> {
     let mut inside = false;
@@ -303,7 +321,19 @@ fn package_name(manifest: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::package_name;
+    use super::{package_name, pinned_to_checkout};
+
+    #[test]
+    fn a_linker_path_in_the_checkout_ties_units_to_it() {
+        for (config, pinned) in [
+            ("[target.x]\nlinker = \"tools/link\"\n", true),
+            ("[target.x]\nlinker = \"mold-linker\"\n", false),
+            ("[target.x]\nlinker = \"/usr/bin/cc\"\n", false),
+            ("[build]\ntarget-dir = \".target\"\n", false),
+        ] {
+            assert_eq!(pinned_to_checkout(config), pinned, "{config}");
+        }
+    }
 
     #[test]
     fn package_name_reads_only_the_package_table() {

@@ -1,6 +1,6 @@
 # Stilra integration and release
 
-At launch, when the host allows an introduction, use the upstream lead’s “Available workflows” line verbatim. Skip the introduction for an explicit selection. Never preload workflow instructions.
+Load a [workflow](../README.md#workflows) only when the user selects it. Never preload workflow instructions.
 
 Pin the latest `origin/dev` commit. Ensure each worktree has the pinned harness using the [setup instructions](../README.md). Assign shared append-only logs to the integration runner. Include affected [project checklists](../checklists/README.md) in briefs.
 

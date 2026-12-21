@@ -176,11 +176,7 @@ impl Control {
                 };
 
                 match network.active_wifi() {
-                    Some(point) => {
-                        let ssid: Vec<u8> = point.ssid().collect();
-
-                        String::from_utf8_lossy(&ssid).into_owned().into()
-                    }
+                    Some(point) => point.ssid().to_string().into(),
                     None if network.wifi_enabled => "Not connected".into(),
                     None => "Off".into(),
                 }

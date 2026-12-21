@@ -75,8 +75,7 @@ fn embedded_popup_and_measured_popup_share_rows_and_focus() {
     assert_eq!(priority.bottom(), area.bottom() - Menu::POPUP_ROW_INSET);
     menu.hover_popup(area, Some(priority.center()), rows.len(), |i| rows[i]);
     assert_eq!(
-        menu.key_popup(area, crate::widgets::menu::KEY_RIGHT, rows.len(), |i| rows
-            [i]),
+        menu.key_popup(area, stilra_input::keys::KEY_RIGHT, rows.len(), |i| rows[i]),
         MenuAction::Activate(2)
     );
 }
@@ -169,4 +168,29 @@ fn shifted_popup_row_paints_danger_wash_and_keycap_pill() {
     assert!((shifted_hover_px[sample] >> 24) > (shifted_px[sample] >> 24));
     // Overall pixel buffer differs because of the danger wash and shortcut keycap pill.
     assert_ne!(normal_px, shifted_px);
+}
+
+#[test]
+fn enter_keypad_enter_and_space_activate_every_menu_and_dialog() {
+    use crate::widgets::{ConfirmDialog, Decision, MenuAction, MenuItem};
+    use stilra_input::keys::{KEY_ENTER, KEY_KEYPAD_ENTER, KEY_SPACE};
+
+    let area = Rect::new(0, 0, 200, 100);
+    let row = |_| PopupItem::new("Open");
+
+    for key in [KEY_ENTER, KEY_KEYPAD_ENTER, KEY_SPACE] {
+        let chosen = MenuAction::Activate(0);
+        assert_eq!(Menu::default().key(key, &[MenuItem::Row("Open")]), chosen);
+        assert_eq!(Menu::default().key_action(key, 1, |_| true), chosen);
+        assert_eq!(Menu::popup().key_popup(area, key, 1, row), chosen);
+        let disabled = |index| PopupItem {
+            enabled: false,
+            ..row(index)
+        };
+        assert_eq!(
+            Menu::popup().key_popup(area, key, 1, disabled),
+            MenuAction::Keep
+        );
+        assert_eq!(ConfirmDialog::new().key(key), Some(Decision::Cancel));
+    }
 }
