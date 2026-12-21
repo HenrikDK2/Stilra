@@ -5,7 +5,7 @@ use stilra_app::{
     text_field::{self, Credential},
 };
 
-use stilra_input::keys::{KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_TAB};
+use stilra_input::keys::{KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_SPACE, KEY_TAB};
 use stilra_ui::{
     IconKind, Rect,
     interact::PointerHit,
@@ -82,7 +82,7 @@ impl Dialog {
 
         if self.mode == Mode::Notice {
             if let Input::Key(key) = event
-                && matches!(key.key, KEY_ESC | KEY_ENTER | KEY_KEYPAD_ENTER)
+                && matches!(key.key, KEY_ESC | KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE)
                 && !key.repeated
             {
                 self.done = Some(true);
@@ -100,6 +100,7 @@ impl Dialog {
                     self.focus = first + (self.focus - first + step) % count;
                 }
                 KEY_ENTER | KEY_KEYPAD_ENTER if !key.repeated => self.done = Some(self.focus != 1),
+                KEY_SPACE if self.focus != 0 && !key.repeated => self.done = Some(self.focus != 1),
                 _ if self.focus == 0 => {
                     text_field::key(&mut self.field, key);
                 }
@@ -285,6 +286,29 @@ mod tests {
             classify_prompt("Enter passphrase:", ""),
             (Mode::Secret, "SSH authentication")
         );
+    }
+
+    #[test]
+    fn space_types_a_passphrase_and_presses_the_focused_button() {
+        let press = |mode, focus| {
+            let mut dialog = Dialog::new(mode);
+            dialog.focus = focus;
+            dialog.input(Input::Key(stilra_wlclient::KeyEvent {
+                key: KEY_SPACE,
+                sym: 0x20,
+                text: Some(' '),
+                mods: stilra_wlclient::KeyMods::NONE,
+                repeated: false,
+            }));
+            (dialog.done, dialog.field.is_empty())
+        };
+
+        assert_eq!(press(Mode::Secret, 0), (None, false));
+        assert_eq!(press(Mode::Secret, 1), (Some(false), true));
+        assert_eq!(press(Mode::Confirm, 2), (Some(true), true));
+        assert_eq!(press(Mode::Notice, 1), (Some(true), true));
+        // A space typed as the question appears must refuse it.
+        assert_eq!(Dialog::new(Mode::Confirm).focus, 1);
     }
 
     #[test]

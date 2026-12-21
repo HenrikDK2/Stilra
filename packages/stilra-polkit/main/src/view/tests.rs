@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Challenge, Message, Request, dialog::Outcome};
 use stilra_app::overlay::Input;
-use stilra_input::keys::{KEY_ESC, KEY_TAB};
+use stilra_input::keys::{KEY_ESC, KEY_SPACE, KEY_TAB};
 use stilra_polkit_agent::identity::Account;
 use stilra_sys::event::{Poll, SignalWatch};
 use stilra_ui::{
@@ -164,6 +164,15 @@ fn escape_closes_the_account_list_before_it_cancels_the_request() {
     press(&mut dialog, KEY_ESC, KeyMods::NONE);
     assert!(dialog.picker.is_none() && dialog.outcome == Outcome::Open);
     assert!(dialog.can_submit() && !dialog.answer.is_empty());
+
+    // Space belongs to the answer there and presses the control anywhere else.
+    press(&mut dialog, KEY_SPACE, KeyMods::NONE);
+    assert!(dialog.can_submit() && dialog.picker.is_none());
+    dialog.focus = 1;
+    press(&mut dialog, KEY_SPACE, KeyMods::NONE);
+    assert_eq!(dialog.picker, Some(0));
+    press(&mut dialog, KEY_SPACE, KeyMods::NONE);
+    assert!(dialog.picker.is_none() && dialog.focus == 2);
 
     press(&mut dialog, KEY_ESC, KeyMods::NONE);
     assert!(dialog.outcome == Outcome::Cancelled);
