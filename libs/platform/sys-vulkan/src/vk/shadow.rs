@@ -70,6 +70,18 @@ impl Uploads<'_> {
     /// dma-buf this frame samples or an uploaded texture, converted by SHADOW
     /// with `transform` and stretched over the whole target.
     pub fn convert(&mut self, source: u32, target: u32, transform: &shaders::Color) -> Result<()> {
+        self.convert_in(source, target, None, transform)
+    }
+
+    /// Like `convert`, with `source` stretched over `area` of the target, which must cover
+    /// it all (`None`: exactly) and clips it.
+    pub fn convert_in(
+        &mut self,
+        source: u32,
+        target: u32,
+        area: Option<Area>,
+        transform: &shaders::Color,
+    ) -> Result<()> {
         let canvas = &mut self.canvas;
         let texture = canvas
             .textures
@@ -78,7 +90,13 @@ impl Uploads<'_> {
             .cloned()
             .ok_or_else(|| Error::other("unknown shadow target"))?;
 
-        draw(canvas, source, &texture, OutputPipeline::Shadow, transform)
+        draw(
+            canvas,
+            source,
+            (&texture, area),
+            OutputPipeline::Shadow,
+            transform,
+        )
     }
 }
 
@@ -94,12 +112,12 @@ fn source_set(canvas: &Canvas, source: u32) -> Result<Handle> {
     }
 }
 
-/// Records SHADOW pipeline `kind` drawing `source` over all of render target
-/// `texture`, with the barriers around its pass. Call outside a render pass.
+/// Records SHADOW pipeline `kind` drawing `source` over `area` (all when none) of render
+/// target `texture`, with the barriers around its pass. Call outside a render pass.
 pub(super) fn draw(
     canvas: &mut Canvas,
     source: u32,
-    texture: &Texture,
+    (texture, area): (&Texture, Option<Area>),
     kind: OutputPipeline,
     transform: &shaders::Color,
 ) -> Result<()> {
@@ -133,7 +151,7 @@ pub(super) fn draw(
         height,
     };
     let mut paint = Paint::new(canvas, (0, 0), extent);
-    let drawn = paint.set_area(whole, whole);
+    let drawn = paint.set_area(area.unwrap_or(whole), whole);
     let functions = &graphics.functions;
 
     // SAFETY: the pass on the target's framebuffer is active; the set samples

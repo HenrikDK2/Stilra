@@ -18,6 +18,7 @@ use color::sampling;
 pub(crate) use color::{refresh_color, restore_color_pixels};
 pub(crate) use placement::keeps_sampling;
 pub(crate) use pq_read::{land_reads, pixels_color, read_half_float};
+pub(crate) use shadow::converted_area;
 use std::collections::HashMap;
 use stilra_sys_vulkan::vk::{
     Canvas, DmabufDraw, DmabufTexture, Uploads, WriteFence,
@@ -149,11 +150,15 @@ impl Imports {
             [x, y, width, height]
         });
 
-        // `samples_placement` images are filtered by their crop's shader.
-        let linear = mode == Sampling::Convert && crop.is_some();
+        // A scaled buffer is filtered, as the CPU path does. A cropped one keeps its texels,
+        // and `Gain` filters in its shader.
+        let linear = mode == Sampling::Convert
+            && surface.scaling.placement.is_some_and(|placement| {
+                placement.physical != (placement.crop.2, placement.crop.3)
+            });
         let (id, signal_gain, crop) = match mode {
             Sampling::Gain(gain) => (surface.id, gain, crop),
-            // The shadow and the output-space image span the whole buffer.
+            // The shadow and the output-space image place the buffer (`converted_area`).
             Sampling::Convert => (super::hdr::native_texture(surface.id), 1., None),
         };
 

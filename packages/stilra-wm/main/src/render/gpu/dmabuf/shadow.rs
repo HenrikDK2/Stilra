@@ -11,7 +11,9 @@ use std::io::Result;
 use stilra_color::{ColorDescription, Options, Transform};
 use stilra_sys_vulkan::{shaders, vk::Uploads};
 
-use super::Sampling;
+use super::{super::scene::area, Sampling};
+use wayland_server::Resource;
+use wm_core::layout::Rect;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
@@ -26,13 +28,21 @@ pub(super) struct Drawn {
     alpha: bool,
 }
 
-/// Whether `mode` can draw `image` under `placement`: a shadow spans the whole
-/// buffer, so converted buffers cannot be cropped.
+/// Whether `mode` can draw `image` under `placement`.
 pub(super) fn places(mode: Sampling, image: &Image, placement: Placement) -> bool {
     match mode {
         Sampling::Gain(_) => image.samples_placement(placement),
         Sampling::Convert => image.converts_placement(placement),
     }
+}
+
+/// Where the renderer draws the whole buffer it converts for `surface`, whose image is at
+/// `origin`; none for the image itself.
+pub(crate) fn converted_area(surface: &Surface, origin: (i32, i32)) -> Option<Rect> {
+    let placement = surface.scaling.placement?;
+    let image = surface.dma.current.as_ref()?.data::<Image>()?;
+
+    Some(image.converted_area(placement, origin))
 }
 
 /// The description `surface`'s buffer converts from, as `hdr_surface::import` reads it.
@@ -96,7 +106,12 @@ pub(super) fn draw(
 
     let color = transform(&drawn.source, drawn.alpha, drawn.clear);
     let native = super::super::hdr::native_texture(surface.id);
-    uploads.convert(native, surface.id, &color)?;
+    uploads.convert_in(
+        native,
+        surface.id,
+        converted_area(surface, (0, 0)).map(area),
+        &color,
+    )?;
     shadows.insert(surface.id, drawn);
 
     Ok(())

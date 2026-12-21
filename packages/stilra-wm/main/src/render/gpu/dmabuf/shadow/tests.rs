@@ -194,8 +194,8 @@ fn placed(crop: (i32, i32, i32, i32), physical: (i32, i32)) -> Placement {
     }
 }
 
-/// At a scale of 1.15 a client can draw 1261 pixels for a tile of 1260. The CPU path that
-/// a refusal takes resamples the buffer and uploads it twice, every frame, and a half-float
+/// At a scale of 1.15 a client draws 1261 pixels and shows 1260 of them. The CPU path that
+/// a refusal takes copies the buffer and uploads it twice, every frame, and a half-float
 /// buffer has no such path: its window would be transparent.
 #[stilra_unit::test]
 fn a_converted_buffer_is_sampled_at_another_size() {
@@ -207,13 +207,24 @@ fn a_converted_buffer_is_sampled_at_another_size() {
         let sampled = |placement| places(Sampling::Convert, &image, placement);
 
         assert!(sampled(placed(whole, (1261, 1440))), "{format:?} 1:1");
+        // The CPU path picks a scaled ten-bit buffer's texels; the sampler picks others.
+        let scales = !matches!(format, b"XR30" | b"AR30");
+        for size in [(1260, 1440), (2522, 2880)] {
+            assert_eq!(sampled(placed(whole, size)), scales, "{format:?} {size:?}");
+        }
+        assert!(sampled(placed((0, 0, 1260, 1440), (1260, 1440))), "crop");
         assert!(
-            sampled(placed(whole, (1260, 1440))),
-            "{format:?} 1261 to 1260"
+            sampled(placed((1, 3, 1200, 1400), (1200, 1400))),
+            "crop inside"
         );
-        assert!(sampled(placed(whole, (2522, 2880))), "{format:?} doubled");
-        // The shadow and the output-space image span the whole buffer, upright.
-        assert!(!sampled(placed((1, 0, 1260, 1440), (1260, 1440))), "crop");
+        assert!(
+            !sampled(placed((2, 0, 1260, 1440), (1260, 1440))),
+            "crop outside"
+        );
+        assert!(
+            !sampled(placed((0, 0, 630, 720), (1260, 1440))),
+            "scaled crop"
+        );
         let mut turned = placed(whole, (1261, 1440));
         turned.transform = Orientation(2);
         assert!(!sampled(turned), "transform");

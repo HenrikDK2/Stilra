@@ -138,3 +138,26 @@ fn a_scaled_gpu_shadow_matches_the_cpu_path() {
         }
     }
 }
+
+/// Where a crop is drawn: the whole buffer around it, so the crop fills the image.
+#[stilra_unit::test]
+fn a_cropped_buffer_is_drawn_around_its_crop() {
+    let mut image = Image::unmapped_for_test();
+    image.format = *b"AR30";
+    (image.width, image.height) = (1261, 1440);
+    let area = |crop, physical| image.converted_area(placed(crop, physical), (10, 20));
+    let rect = wm_core::layout::Rect::new;
+
+    assert_eq!(
+        area((0, 0, 1260, 1440), (1260, 1440)),
+        rect(10, 20, 1261, 1440)
+    );
+    assert_eq!(
+        area((1, 3, 1200, 1400), (1200, 1400)),
+        rect(9, 17, 1261, 1440)
+    );
+    assert_eq!(
+        area((0, 0, 1261, 1440), (2522, 2880)),
+        rect(10, 20, 2522, 2880)
+    );
+}

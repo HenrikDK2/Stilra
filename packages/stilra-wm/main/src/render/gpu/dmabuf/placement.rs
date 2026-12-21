@@ -8,7 +8,8 @@ use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 impl Imports {
     /// Whether the imported `buffer` can be drawn in `mode` as `placement` (none: 1:1).
-    /// Conversion samples the buffer itself, so another size needs a device that filters it.
+    /// Conversion samples the buffer itself, so scaling it needs a device that filters it,
+    /// unless there is no CPU path to do it instead.
     pub(super) fn places(
         &self,
         (buffer, image): (&WlBuffer, &Image),
@@ -18,7 +19,8 @@ impl Imports {
         placement.is_none_or(|placement| {
             shadow::places(mode, image, placement)
                 && (mode != Sampling::Convert
-                    || placement.is_identity((image.width, image.height))
+                    || image.half_float()
+                    || placement.physical == (placement.crop.2, placement.crop.3)
                     || matches!(self.buffers.get(buffer),
                         Some((Some(texture), _)) if texture.filters_linear()))
         })
