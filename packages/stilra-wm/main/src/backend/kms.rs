@@ -42,7 +42,7 @@ use std::{cell::RefCell, io, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
 use stilra_sys_display::{drm, evdev};
 #[cfg(feature = "unit-tests")]
-pub(crate) use timing::tests::cursor_state;
+pub(crate) use timing::tests::{cursor_state, present};
 
 pub(crate) use dumb_gauge::{DUMB_BYTES, DUMB_PAINTED_BYTES};
 pub(crate) use target::Pixels;
