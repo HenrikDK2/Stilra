@@ -14,7 +14,9 @@ Load the base instructions under `.agent-harness/docs/agents/` first. Then read 
 
 Use the [Stilra checklists](checklists/README.md) alongside the corresponding base checklists.
 
-## Tools
+## Do the work
+
+Follow [work on a change](../development/working.md) from setup to the final gate. It also explains where failures are logged.
 
 Pick commands from the [tool index](../development/tool-index.md). It covers reading code, checks, tests, journeys, stress runs, profiling and hardening.
 

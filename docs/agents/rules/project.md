@@ -4,7 +4,7 @@ Use [AGENTS.md](../../../AGENTS.md) for tool bindings, protected paths and push 
 
 ## Tools
 
-Before planning, testing or measuring, read the [tool index](../../development/tool-index.md). Prefer its tools to ad hoc commands. For performance work, compare against a [stress baseline](../../development/profiling.md#stress-a-branch).
+Before starting, read [work on a change](../../development/working.md) and the [tool index](../../development/tool-index.md). Prefer its tools to ad hoc commands. For performance work, compare against a [stress baseline](../../development/profiling.md#stress-a-branch).
 
 ## Host limits
 
