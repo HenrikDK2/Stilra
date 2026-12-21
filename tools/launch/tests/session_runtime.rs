@@ -21,9 +21,10 @@ impl Runtime {
         }
     }
 
-    fn invoke(&self) -> Output {
+    /// `session COMMAND` in this runtime directory.
+    fn invoke(&self, command: &str) -> Output {
         let mut child = Command::new(env!("CARGO_BIN_EXE_stilra-launch"))
-            .args(["session", "invalid-runtime-test-command"])
+            .args(["session", command])
             .current_dir(self.root.path())
             .env_clear()
             .env("CARGO_TARGET_DIR", self.root.join("target"))
@@ -51,12 +52,16 @@ impl Runtime {
 #[test]
 fn new_runtime_is_private_before_session_dispatch() {
     let runtime = Runtime::new();
-    let output = runtime.invoke();
+    let output = runtime.invoke("invalid-runtime-test-command");
     assert!(String::from_utf8_lossy(&output.stderr).contains("usage: just session"));
     assert_eq!(
         fs::metadata(&runtime.path).unwrap().permissions().mode() & 0o777,
         0o700
     );
+    // Only starting and stopping the compositor take the control lock.
+    assert!(!runtime.path.join("control.lock").exists());
+    let output = runtime.invoke("stop");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("session unavailable"));
     assert!(runtime.path.join("control.lock").is_file());
 }
 
@@ -67,8 +72,7 @@ fn existing_private_runtime_retains_its_files() {
     fs::set_permissions(&runtime.path, fs::Permissions::from_mode(0o700)).unwrap();
     let state = runtime.path.join("process.json");
     fs::write(&state, "keep existing state").unwrap();
-    let output = runtime.invoke();
-    assert!(String::from_utf8_lossy(&output.stderr).contains("usage: just session"));
+    assert!(!runtime.invoke("stop").status.success());
     assert_eq!(fs::read_to_string(state).unwrap(), "keep existing state");
     assert!(runtime.path.join("control.lock").is_file());
 }
@@ -80,7 +84,7 @@ fn permissive_runtime_is_rejected_without_session_file_mutation() {
     fs::set_permissions(&runtime.path, fs::Permissions::from_mode(0o777)).unwrap();
     let state = runtime.path.join("process.json");
     fs::write(&state, "keep existing state").unwrap();
-    let output = runtime.invoke();
+    let output = runtime.invoke("stop");
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(
         error.contains(&format!("session runtime {}", runtime.path.display())),
@@ -102,7 +106,7 @@ fn symlinked_runtime_checks_and_reports_the_resolved_directory() {
     fs::create_dir(&target).unwrap();
     fs::set_permissions(&target, fs::Permissions::from_mode(0o777)).unwrap();
     std::os::unix::fs::symlink(&target, &runtime.path).unwrap();
-    let output = runtime.invoke();
+    let output = runtime.invoke("stop");
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(
         error.contains(&format!("session runtime {}", target.display())),

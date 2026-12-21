@@ -245,17 +245,24 @@ pub fn marker(root: &Path) -> (Vec<u8>, SystemTime) {
     )
 }
 
-pub fn bytes(root: &Path) -> u64 {
-    fs::read_dir(root)
-        .unwrap()
-        .map(|entry| {
-            let path = entry.unwrap().path();
-
-            if path.is_dir() {
-                bytes(&path)
-            } else {
-                fs::metadata(path).unwrap().len()
-            }
+/// `package/unit` for every development unit below `root`'s target, sorted.
+pub fn units(root: &Path) -> Vec<String> {
+    let names = |path: &Path| -> Vec<String> {
+        fs::read_dir(path)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect()
+    };
+    let build = root.join(".target/debug/build");
+    let mut found: Vec<String> = names(&build)
+        .into_iter()
+        .flat_map(|package| {
+            let units = names(&build.join(&package));
+            units
+                .into_iter()
+                .map(move |unit| format!("{package}/{unit}"))
         })
-        .sum()
+        .collect();
+    found.sort_unstable();
+    found
 }
