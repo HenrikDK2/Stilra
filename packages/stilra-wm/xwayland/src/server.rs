@@ -197,6 +197,11 @@ impl Server {
         handle: &mut DisplayHandle,
         launch: &Launch,
     ) -> io::Result<()> {
+        // Both listeners were ready in one wakeup batch: the first start serves both.
+        if self.running.is_some() {
+            return Ok(());
+        }
+
         let (client, wayland) = UnixStream::pair()?;
         let (wm, xwm) = UnixStream::pair()?;
         let (ready, notify) = UnixStream::pair()?;
@@ -244,10 +249,6 @@ impl Server {
 
                 return Err(e);
             }
-        }
-
-        if let Some(server) = self.running.as_mut() {
-            server.manager.selection.clear(poll);
         }
 
         self.running = Some(running);

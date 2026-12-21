@@ -1,5 +1,5 @@
 use crate::COMPLETE;
-use std::io::{ErrorKind, Result};
+use std::io::Result;
 use stilra_sys::event::{Poll, Timer};
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_vulkan::vk::Canvas;
@@ -99,10 +99,8 @@ impl StagingIdle {
             return Ok(());
         };
 
-        match timer.consume() {
-            Ok(()) => {}
-            Err(error) if error.kind() == ErrorKind::WouldBlock => return Ok(()),
-            Err(error) => return Err(error),
+        if !timer.expired()? {
+            return Ok(());
         }
 
         if let Some(deadline) = self.plan.fired(monotonic_ns()) {

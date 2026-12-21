@@ -53,9 +53,7 @@ pub(crate) struct RowDiff {
 }
 
 impl Surface {
-    /// A different image or a readback invalidates the retained recovery source too.
     pub(crate) fn forget_row_hashes(&mut self) {
-        self.release_hashed_source();
         self.rows.discard();
     }
 }

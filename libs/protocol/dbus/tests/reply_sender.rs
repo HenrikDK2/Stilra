@@ -54,8 +54,9 @@ fn scripted_peer(name: &str, frames: Vec<Vec<u8>>) -> thread::JoinHandle<()> {
             socket.write_all(&frame).unwrap();
         }
 
-        // Hold the connection open until the client has read everything.
-        let _ = socket.read(&mut chunk);
+        // Hold the connection open until the client drops it. One read is not enough: it can
+        // return the client's first call, and closing then breaks the client's next write.
+        while matches!(socket.read(&mut chunk), Ok(count) if count > 0) {}
     })
 }
 

@@ -19,7 +19,7 @@ use super::{KILL_GRACE, SIGKILL, STOP_TICK, kill, terminate, wait_exited};
 ///
 /// ```no_run
 /// use std::{process::Command, time::Duration};
-/// let (status, out) = stilra_sys::process_output::run_timeout(
+/// let (status, out) = stilra_sys_proc::process_output::run_timeout(
 ///     Command::new("date"), Duration::from_secs(5), || false, 64)?;
 /// assert!(status.success() && !out.is_empty());
 /// # Ok::<(), std::io::Error>(())
@@ -63,7 +63,7 @@ pub fn run_timeout_stdin(
 /// use std::{io::Read, process::{Command, Stdio}, time::{Duration, Instant}};
 /// let mut cmd = Command::new("date");
 /// cmd.stdin(Stdio::null());
-/// let (status, text, _) = stilra_sys::process_output::read_until(
+/// let (status, text, _) = stilra_sys_proc::process_output::read_until(
 ///     cmd, Instant::now() + Duration::from_secs(5), |out| {
 ///         let mut text = String::new();
 ///         out.take(64).read_to_string(&mut text)?;

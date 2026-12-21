@@ -37,6 +37,18 @@ const WINDOWS_CLOSE_FADE: Meta = Meta {
     ..Meta::DEFAULT
 };
 
+const WINDOWS_CLOSE_FADE_LOSS: Meta = Meta {
+    name: "windows_close_fade_loss",
+    risk: "a GPU lost while a window fades out ends the session, because its closing \
+           snapshot was a texture of the lost device",
+    doc: "docs/usage/display.md#renderer-selection-and-recovery",
+    paths: &[
+        "packages/stilra-wm/main/src/render/animation",
+        "packages/stilra-wm/main/src/render/gpu",
+    ],
+    ..Meta::DEFAULT
+};
+
 const FRONT: u32 = 0xe0_30_20;
 
 fn open(journey: &mut Journey, color: u32) -> [i32; 4] {
@@ -139,4 +151,41 @@ fn windows_close_fade() {
     });
 }
 
-stilra_journey::catalog!(WINDOWS_OPACITY, WINDOWS_CLOSE_FADE);
+#[test]
+fn windows_close_fade_loss() {
+    let options = Options {
+        config: "animations {\n enabled = yes\n open = off\n retile = off\n \
+                 workspace = off\n focus = off\n close = linear 480ms\n}\n"
+            .into(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(
+        &WINDOWS_CLOSE_FADE_LOSS,
+        options,
+        |journey: &mut Journey| {
+            journey.frames(1);
+            let empty = journey.frame();
+            let (x, y) = middle(open(journey, FRONT));
+            let (back, front) = (empty.rgb(x, y), journey.frame().rgb(x, y));
+            journey.key("Super+d");
+            journey.frames(10);
+            let fading = journey.frame().rgb(x, y);
+            assert!(
+                between(fading[0], front[0], back[0], 3),
+                "the window fades before the loss: {fading:?}"
+            );
+
+            journey.lose_device_on_next_submit();
+            journey.frames(3);
+            assert!(!journey.device_loss_pending(), "the device loss struck");
+            assert!(journey.gpu_fallback(), "the renderer was rebuilt");
+            // The rebuilt renderer draws the wallpaper again some frames later.
+            journey.until("the wallpaper without the snapshot", |journey| {
+                journey.frame().rgb(x, y) == back && journey.animation().settled
+            });
+        },
+    );
+}
+
+stilra_journey::catalog!(WINDOWS_OPACITY, WINDOWS_CLOSE_FADE, WINDOWS_CLOSE_FADE_LOSS);

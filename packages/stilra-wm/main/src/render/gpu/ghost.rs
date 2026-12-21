@@ -31,7 +31,7 @@ pub(super) fn upload_ghosts(state: &State, uploads: &mut Uploads<'_>) -> Result<
     for ghost in &state.render.anim.ghosts {
         let picture = ghost.picture();
 
-        if !picture.complete() || picture.solid.is_some() {
+        if ghost.textured || !picture.complete() || picture.solid.is_some() {
             continue;
         }
 
@@ -64,7 +64,7 @@ pub(super) fn draw_ghost(frame: &mut Paint<'_>, ghost: &Ghost, damage: Rect) -> 
 
     border(frame, place.outline, clip, place.border)?;
 
-    if !picture.complete() {
+    if !ghost.textured && !picture.complete() {
         return Ok(());
     }
 

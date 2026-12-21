@@ -227,6 +227,24 @@ fn copy_keeps_user_attributes_and_acls_where_supported() {
 }
 
 #[test]
+fn copy_keeps_user_attributes_of_a_read_only_file() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".attr-read-only-").unwrap();
+    let source = area.path().join("source");
+    fs::write(&source, b"x").unwrap();
+    let user = std::ffi::OsStr::new("user.stilra");
+    if stilra_sys_net::xattr::set(&File::open(&source).unwrap(), user, b"tag").is_err() {
+        eprintln!("skipped: no extended attributes here");
+        return;
+    }
+    fs::set_permissions(&source, fs::Permissions::from_mode(0o444)).unwrap();
+    let destination = area.path().join("destination");
+    copy(&source, &destination, &CopyOptions::default(), &|_| Ok(())).unwrap();
+    let copied = File::open(&destination).unwrap();
+    assert_eq!(copied.metadata().unwrap().mode() & 0o777, 0o444);
+    assert_eq!(stilra_sys_net::xattr::get(&copied, user).unwrap(), b"tag");
+}
+
+#[test]
 fn make_directories_writable_never_chmods_symlink_target() {
     let area = Stage::with_prefix(&std::env::temp_dir(), ".chmod-link-").unwrap();
     let outside = area.path().join("outside");

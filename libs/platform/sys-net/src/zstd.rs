@@ -76,7 +76,7 @@ fn library() -> Option<&'static Library> {
 /// Whether `libzstd` could be loaded.
 ///
 /// ```
-/// let _ = stilra_sys::zstd::available();
+/// let _ = stilra_sys_net::zstd::available();
 /// ```
 pub fn available() -> bool {
     library().is_some()
@@ -85,8 +85,8 @@ pub fn available() -> bool {
 /// Compress `data` into one frame; `None` when the library is missing or fails.
 ///
 /// ```
-/// if let Some(packed) = stilra_sys::zstd::compress(&[7; 4096], 3) {
-///     assert_eq!(stilra_sys::zstd::decompress(&packed), Some(vec![7; 4096]));
+/// if let Some(packed) = stilra_sys_net::zstd::compress(&[7; 4096], 3) {
+///     assert_eq!(stilra_sys_net::zstd::decompress(&packed), Some(vec![7; 4096]));
 /// }
 /// ```
 pub fn compress(data: &[u8], level: i32) -> Option<Vec<u8>> {

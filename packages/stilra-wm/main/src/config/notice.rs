@@ -136,7 +136,9 @@ impl State {
     }
 
     pub fn expire_notice(&mut self) -> io::Result<()> {
-        self.notice.timer.consume()?;
+        if !self.notice.timer.expired()? {
+            return Ok(());
+        }
 
         if let Some(previous) = self.notice.previous.take() {
             if let Some(b) = self.banner.take() {

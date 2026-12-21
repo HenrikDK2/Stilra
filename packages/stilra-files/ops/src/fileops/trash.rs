@@ -86,7 +86,7 @@ fn move_entry(
         super::direct::move_path(source, destination, false, cancel, &|_| {})
     } else {
         let entry = Entry::capture(source)?;
-        stilra_sys::rename::exclusive(source, destination)?;
+        stilra_os::file_tree::relocate(source, destination)?;
         Ok(entry)
     }
 }

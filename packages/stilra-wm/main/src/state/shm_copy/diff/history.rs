@@ -29,10 +29,6 @@ impl RowHistory {
         &self.hashes
     }
 
-    pub(crate) fn complete(&self) -> bool {
-        !self.hashes.is_empty() && !self.hashes.contains(&UNKNOWN)
-    }
-
     /// The client may have switched from video to mostly static content.
     pub(crate) fn retry(&mut self) {
         if !self.enabled() {

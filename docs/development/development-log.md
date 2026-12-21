@@ -12,15 +12,15 @@ Sorted [switch registry](../../libs/platform/sys/src/opt/registry.rs) covers SDR
 
 Files R1 [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), [SMB](../usage/files.md#network-shares), [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress** (272px minimum).
 
-[Archive passwords](../contracts/files.md#archive-availability) [guest ZIP tests](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd via nix-ld.
+[Archive passwords](../contracts/files.md#archive-availability) [guest ZIP tests](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd.
 
-`stilra_announce` filters untrusted names.
+`stilra_announce` filters untrusted names. [Read-only folders](../contracts/files.md) survive copies.
 
-Files R4 [sharing](../usage/samba.md) pins devices. Workers require admin approval for shares/share-only accounts. Network R5 B updates SMB dialog/picker/sidebar.
+Files R4 [sharing](../usage/samba.md) pins devices. Workers need admin approval for shares and share-only accounts. Network R5 B updates SMB dialog/picker/sidebar.
 
 Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) measures per-window dwell.
 
-[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases, preserving frames.
+[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases.
 
 [Rendering and thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). Memory trim (Task Manager scratch, `CroppedSurface::free_memory`, `LayerViews::trim_released`, `Text::trim_idle`, `Shapes::clear_masks`, `EffectImages`, `shm_copy`, `tune_heap`, scroll/reclaim).
 
@@ -28,7 +28,7 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 [Tool index](tool-index.md), [pinned ABIs](upstream-pins.md).
 
-[Host-tool launcher](launchers.md#host-tools) is std-only Rust, built by `rustc`. [Nightly pin](checks.md) brought lint fixes.
+[Host-tool launcher](launchers.md#host-tools) is std-only Rust. [Nightly pin](checks.md) brought lint fixes.
 
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 
@@ -46,9 +46,9 @@ Smoke: compiled catalogs; fakes replace syncobj, flips; Nix checks components, a
 
 Wayland [reparenting](wm-pixels.md) preserves queued commits. [Downscaled SHM](hidden-workspaces.md) handles overlaps.
 
-WM tracks row generations/retries. Delayed comparisons require full copies.
+WM tracks row generations/retries. Delayed comparisons need full copies.
 
-WM checks callbacks, retention, frosted bindings. Opaque wallpaper skips redundant blur layers/fills.
+WM checks callbacks, retention, frosted bindings. Opaque wallpaper skips blur layers/fills.
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events).
 

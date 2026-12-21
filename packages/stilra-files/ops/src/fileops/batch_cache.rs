@@ -21,6 +21,16 @@ pub(super) struct BatchCache {
 }
 
 impl BatchCache {
+    #[cfg(test)]
+    pub(super) fn with_mounts(mountinfo: &str) -> Self {
+        Self {
+            mounts: Some(Ok(
+                stilra_os::mountinfo::parse(mountinfo.as_bytes()).collect()
+            )),
+            ..Self::default()
+        }
+    }
+
     pub(super) fn effective_uid(&mut self) -> io::Result<u32> {
         if let Some(uid) = self.effective_uid {
             return Ok(uid);

@@ -10,7 +10,9 @@ use std::{
 use stilra_dbus::{Connection, Kind, Message, Type, Value};
 use stilra_samba_admin::{client, devices::Device};
 use stilra_share_guard::notice::{DIRECTORY, Notice};
-use stilra_sys::event::Poll;
+use stilra_sys::{event::Poll, inotify::DirectoryWatch};
+
+use crate::tools;
 
 const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -76,19 +78,13 @@ fn answer(account: &str, device: Device, key: &str) {
     };
 }
 
-pub fn run() -> io::Result<()> {
-    let uid = stilra_sys::peercred::effective_uid();
-    let directory = Path::new(DIRECTORY).join(uid.to_string());
-    let mut bus = Connection::session()?;
-    for member in ["ActionInvoked", "NotificationClosed"] {
-        bus.add_match(&format!(
-            "type='signal',sender='{NAME}',interface='{NAME}',member='{member}'"
-        ))?;
-    }
-    // Reply serial → device question; notification id → device question.
-    let mut sent: BTreeMap<u32, (String, Device)> = BTreeMap::new();
-    let mut open: BTreeMap<u32, (String, Device)> = BTreeMap::new();
-    for path in pending(&directory) {
+/// Shows and removes every waiting notice; questions go to `sent` by reply serial.
+fn show(
+    bus: &mut Connection,
+    directory: &Path,
+    sent: &mut BTreeMap<u32, (String, Device)>,
+) -> io::Result<()> {
+    for path in pending(directory) {
         let notice = fs::read(&path).ok().and_then(|b| Notice::decode(&b));
         let _ = fs::remove_file(&path);
         let Some(notice) = notice else { continue };
@@ -97,10 +93,51 @@ pub fn run() -> io::Result<()> {
             sent.insert(serial, question);
         }
     }
+
+    Ok(())
+}
+
+pub fn run() -> io::Result<()> {
+    let uid = stilra_sys::peercred::effective_uid();
+    serve(
+        Connection::session()?,
+        &Path::new(DIRECTORY).join(uid.to_string()),
+    )
+}
+
+/// Shows the notices in `directory` until none waits for an answer.
+fn serve(mut bus: Connection, directory: &Path) -> io::Result<()> {
+    for member in ["ActionInvoked", "NotificationClosed"] {
+        bus.add_match(&format!(
+            "type='signal',sender='{NAME}',interface='{NAME}',member='{member}'"
+        ))?;
+    }
+    // Reply serial → device question; notification id → device question.
+    let mut sent: BTreeMap<u32, (String, Device)> = BTreeMap::new();
+    let mut open: BTreeMap<u32, (String, Device)> = BTreeMap::new();
     let poll = Poll::new()?;
     poll.watch(bus.as_fd(), 1)?;
+    // The path unit starts nothing while this runs, and a question can stay open for
+    // hours: later notices are seen here. Watched before the first look, so none is missed.
+    let mut watch = match DirectoryWatch::new(&[directory.to_path_buf()]) {
+        Ok(watch) => {
+            poll.watch(watch.as_fd(), 2)?;
+            Some(watch)
+        }
+        Err(error) => {
+            let text = format!("later notices wait for this one: {error}");
+            tools::journal("stilra-share-notify", &text, &[]);
+            None
+        }
+    };
+    show(&mut bus, directory, &mut sent)?;
     while !sent.is_empty() || !open.is_empty() {
         poll.wait()?;
+        if let Some(watch) = &mut watch
+            && watch.changed()?
+        {
+            show(&mut bus, directory, &mut sent)?;
+        }
         for message in bus.poll_read()? {
             match (
                 message.kind,
@@ -131,3 +168,6 @@ pub fn run() -> io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

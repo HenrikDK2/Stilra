@@ -263,7 +263,7 @@ pub fn until_color(control: &mut Control, what: &str, rgb: [u8; 3]) -> io::Resul
 fn wallpaper(color: &str) -> String {
     format!(
         "wallpaper {{\n path = {HOME}/blue.ppm\n mode = fill\n color = {color}\n}}\n\
-         launcher = files\n"
+         launcher = stilra-files\n"
     )
 }
 

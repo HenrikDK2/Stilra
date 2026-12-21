@@ -48,8 +48,8 @@ pub(super) fn recover_or_fail<C, T>(
 
 impl State {
     /// Rebuilds on lavapipe after `cause` on `gpu`, which this consumes. Surfaces keep
-    /// their pixels except texture-only ones (`forget_lazy_pixels`: their clients are
-    /// asked to repaint and they show nothing until they do). Sampled dma-bufs are
+    /// their pixels; texture-only ones read them back from their last buffer
+    /// (`forget_lazy_pixels`), or show nothing until their client repaints. Sampled dma-bufs are
     /// copied back through the copier (until that lands a surface shows its previous
     /// pixels). A copier on the lost device re-advertises linear-only feedback;
     /// late failures from an older device preserve a selected replacement
@@ -71,6 +71,7 @@ impl State {
         gpu.imports.restore_pixels(self, false);
 
         self.forget_lazy_pixels();
+        self.drop_textured_ghosts();
 
         // Teardown with the device lost: every Vulkan object frees here.
         drop(gpu);

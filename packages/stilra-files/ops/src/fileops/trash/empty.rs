@@ -297,7 +297,15 @@ impl Item {
 
 pub(in super::super) fn empty_item(item: &Item) -> io::Result<()> {
     item.verify_removal()?;
-    stilra_os::file_tree::remove(&item.source)?;
+
+    // Trash holds only what its owner deleted. Elsewhere a read-only folder still
+    // protects its contents.
+    if item.destination.is_some() {
+        stilra_os::file_tree::remove_protected(&item.source)?;
+    } else {
+        stilra_os::file_tree::remove(&item.source)?;
+    }
+
     item.forget_record()
 }
 

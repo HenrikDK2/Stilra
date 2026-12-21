@@ -115,6 +115,19 @@ impl<K: Hash + Eq + Clone> MapLease<K> {
     }
 }
 
+impl<K: Hash + Eq + Clone> BufferLease<K> {
+    /// Whether the client uses at most half of its pools, bytes and buffers. Keeping one
+    /// of its buffers longer than it does itself must not cost it a later allocation.
+    pub(crate) fn roomy(&self) -> bool {
+        let fd = &self.map.fd;
+        fd.budget.change(&fd.client, |usage| {
+            usage.pools <= MAX_POOLS * fd.quota / 2
+                && usage.bytes <= MAX_BYTES * fd.quota / 2
+                && usage.buffers <= MAX_BUFFERS * fd.quota / 2
+        })
+    }
+}
+
 impl<K: Hash + Eq + Clone> Drop for FdLease<K> {
     fn drop(&mut self) {
         self.budget.change(&self.client, |usage| {
@@ -187,6 +200,22 @@ mod tests {
         assert!(budget.pool(&1, 1).is_none(), "leaked pools went uncharged");
         buffers.pop();
         assert!(budget.pool(&1, 1).is_some());
+    }
+
+    #[stilra_unit::test]
+    fn a_client_past_half_its_budget_is_not_roomy() {
+        let budget = Arc::new(Budget::<u32>::default());
+        let half = budget.pool(&1, 1).unwrap().map(MAX_BYTES / 2).unwrap();
+        let buffer = half.buffer().unwrap();
+        assert!(buffer.roomy());
+        let more = budget.pool(&1, 1).unwrap().map(1).unwrap();
+        assert!(!buffer.roomy());
+        drop(more);
+        assert!(buffer.roomy());
+        let _pools: Vec<_> = (0..MAX_POOLS / 2)
+            .map(|_| budget.pool(&1, 1).unwrap())
+            .collect();
+        assert!(!buffer.roomy());
     }
 
     #[stilra_unit::test]

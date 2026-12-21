@@ -11,8 +11,10 @@ use std::{
 };
 
 mod attributes;
+mod relocate;
 mod remove;
-pub use attributes::{acl_group_mode, copy_attributes};
+pub use attributes::{acl_group_mode, copy_access};
+pub use relocate::relocate;
 
 /// Checks the directory entry itself, including dangling links. Other lookup errors propagate.
 pub fn entry_exists(path: &Path) -> io::Result<bool> {
@@ -122,25 +124,23 @@ impl Drop for Stage {
 }
 
 fn remove_stage(path: &Path) -> io::Result<()> {
-    match remove::remove(path) {
-        Ok(()) => return Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
-        Err(error) => {
-            return Err(io::Error::other(format!(
-                "Could not clean up {}: {error}",
-                path.display()
-            )));
-        }
-    }
-
-    remove::refuse_mounts(path).map_err(|error| {
-        io::Error::other(format!("Could not clean up {}: {error}", path.display()))
-    })?;
-    make_directories_writable(path);
-
-    remove::remove(path).map_err(|error| {
+    remove_protected(path).map_err(|error| {
         io::Error::other(format!("Could not clean up {}: {error}", path.display()))
     })
+}
+
+/// [`remove`] for a tree whose complete deletion was requested: folders the user owns
+/// but may not write to are made writable when they block it.
+pub fn remove_protected(path: &Path) -> io::Result<()> {
+    match remove::remove(path) {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
+        result => return result,
+    }
+
+    remove::refuse_mounts(path)?;
+    make_directories_writable(path);
+
+    remove::remove(path)
 }
 
 fn make_directories_writable(path: &Path) {
@@ -299,8 +299,7 @@ pub fn copy(
         .set_accessed(metadata.accessed()?)
         .set_modified(metadata.modified()?);
     output.set_times(times)?;
-    output.set_permissions(fs::Permissions::from_mode(metadata.mode() & 0o777))?;
-    copy_attributes(&input, &output, metadata.mode());
+    copy_access(&input, &output, metadata.mode() & 0o777)?;
 
     if options.sync {
         output.sync_all()?;

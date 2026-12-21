@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use stilra_os::mountinfo::Mount;
+
 use super::super::batch_cache::BatchCache;
 
 pub(super) fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf, bool)> {
@@ -21,19 +23,24 @@ pub(super) fn location_cached(
         .ok_or_else(|| io::Error::other("Trash location unavailable"))?;
     fs::create_dir_all(&data)?;
 
-    let metadata = source.symlink_metadata()?;
+    let same_device = source.symlink_metadata()?.dev() == data.metadata()?.dev();
+    let data_real = cache.canonicalize_dir(&data)?;
+    // Restore never follows links, so record where the item really was.
+    let absolute = cache.canonicalize_parent(source)?;
+    let mounts = match cache.mounts() {
+        Err(_) if same_device => return Ok((data.join("Trash"), absolute, true)),
+        mounts => mounts?,
+    };
+    let mount = deepest(mounts, &absolute);
 
-    if metadata.dev() == data.metadata()?.dev() {
-        return Ok((data.join("Trash"), source.to_owned(), true));
+    // Bind mounts share a device number, but a rename never crosses mounts.
+    if same_device
+        && mount.map(|mount| &mount.point) == deepest(mounts, &data_real).map(|mount| &mount.point)
+    {
+        return Ok((data.join("Trash"), absolute, true));
     }
 
-    let absolute = cache.canonicalize_parent(source)?;
-    let mounts = cache.mounts()?;
-    let mount = mounts
-        .iter()
-        .filter(|mount| absolute.starts_with(&mount.point))
-        .max_by_key(|mount| mount.point.components().count())
-        .ok_or_else(|| io::Error::other("Cannot find the mount for this item"))?;
+    let mount = mount.ok_or_else(|| io::Error::other("Cannot find the mount for this item"))?;
     let original = absolute
         .strip_prefix(&mount.point)
         .expect("mount contains path");
@@ -57,6 +64,14 @@ pub(super) fn location_cached(
     };
 
     Ok((root, original.to_owned(), false))
+}
+
+/// The mount that holds `path`: the last one listed among the longest matches is on top.
+fn deepest<'a>(mounts: &'a [Mount], path: &Path) -> Option<&'a Mount> {
+    mounts
+        .iter()
+        .filter(|mount| path.starts_with(&mount.point))
+        .max_by_key(|mount| mount.point.components().count())
 }
 
 pub(super) fn shared_directory(path: &Path) -> bool {

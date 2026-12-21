@@ -69,8 +69,10 @@ pub(crate) struct Scheduler {
 
 impl State {
     pub(crate) fn timing_wake(&mut self) -> std::io::Result<()> {
-        if let Some(timer) = &mut self.commit_scheduler.timer {
-            timer.consume()?;
+        if let Some(timer) = &self.commit_scheduler.timer
+            && !timer.expired()?
+        {
+            return Ok(());
         }
 
         self.commit_scheduler.armed = None;
