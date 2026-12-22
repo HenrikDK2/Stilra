@@ -5,12 +5,13 @@ mod identity;
 pub mod motion;
 mod paint;
 pub mod shake;
+mod shared;
 pub mod sign_in;
 pub mod stage;
 pub mod wallpaper;
 pub use identity::Identity;
 pub use paint::{Painting, View};
-use std::ops::Range;
+use std::{ops::Range, rc::Rc};
 use stilra_app::{OutputMemory, Size, wl::Scale};
 use stilra_ui::{Rect, wash};
 
@@ -41,11 +42,42 @@ impl Default for Backdrop {
 #[derive(Default)]
 pub struct Screen {
     size: Size,
-    /// Blurred wallpaper at `size` (physical pixels).
-    background: Backdrop,
+    /// Blurred and shaded wallpaper at `size` (physical pixels).
+    background: Shaded,
     pixels: Vec<u32>,
     /// Backdrop rows of a zone while it fades.
     scratch: Vec<u32>,
+}
+
+/// A [`Backdrop`] after the scrim, shared by the monitors that show the same.
+enum Shaded {
+    Solid(u32),
+    Image(Rc<Vec<u32>>),
+}
+
+impl Default for Shaded {
+    fn default() -> Self {
+        Self::Solid(0)
+    }
+}
+
+impl Shaded {
+    fn new(backdrop: Backdrop, pixels: usize, painting: &mut Painting) -> Self {
+        let scrim = painting.look.theme.lock_scrim;
+
+        match backdrop {
+            Backdrop::Image(mut image) if image.len() == pixels => {
+                wash(&mut image, scrim);
+                Self::Image(painting.backdrops.keep(image))
+            }
+            Backdrop::Image(_) => Self::Solid(0xff00_0000),
+            Backdrop::Solid(color) => {
+                let mut color = [color | 0xff00_0000];
+                wash(&mut color, scrim);
+                Self::Solid(color[0])
+            }
+        }
+    }
 }
 
 fn repaint_rows(rows: Option<Range<i32>>, height: i32, full: bool) -> Range<i32> {
@@ -58,6 +90,11 @@ fn repaint_rows(rows: Option<Range<i32>>, height: i32, full: bool) -> Range<i32>
 }
 
 impl Screen {
+    /// Ask for the backdrop again on the next draw.
+    pub fn forget_backdrop(&mut self) {
+        self.size = Size::default();
+    }
+
     pub fn draw(
         &mut self,
         size: Size,
@@ -76,18 +113,19 @@ impl Screen {
             ),
             memory,
             painting,
-            view,
+            Some(view),
             background,
         );
     }
 
-    /// Repaint the given logical rows of an initialized slot, or the full slot.
+    /// Repaint the given logical rows of an initialized slot, or the full slot. Without a
+    /// `view` the output shows its backdrop only.
     pub fn draw_rows(
         &mut self,
         target: (sign_in::Surface, Option<Range<i32>>),
         memory: &mut OutputMemory,
         painting: &mut Painting,
-        view: &View,
+        view: Option<&View>,
         background: impl FnOnce(usize, usize) -> Backdrop,
     ) {
         let (sign_in::Surface { size, scale }, rows) = target;
@@ -111,28 +149,15 @@ impl Screen {
 
         if changed {
             self.size = physical;
-            self.background = background(width, physical.height as usize);
-
-            let samples = match &mut self.background {
-                Backdrop::Solid(color) => {
-                    *color |= 0xff00_0000;
-                    std::slice::from_mut(color)
-                }
-                Backdrop::Image(pixels) if pixels.len() == physical.area() => pixels.as_mut_slice(),
-                Backdrop::Image(_) => {
-                    self.background = Backdrop::Solid(0xff00_0000);
-                    &mut []
-                }
-            };
-
-            wash(samples, painting.look.theme.lock_scrim);
+            let backdrop = background(width, physical.height as usize);
+            self.background = Shaded::new(backdrop, physical.area(), painting);
         }
 
-        let reading = sign_in::reading(view.time);
-        let levels = view.levels;
-        let view = view.sign_in(&reading);
-        let surface = (size, view.sleep);
-        let rows = repaint_rows(rows, height, changed || !levels.settled());
+        let reading = view.map(|view| sign_in::reading(view.time));
+        let content = view.zip(reading.as_ref());
+        let content = content.map(|(view, reading)| (view.levels, view.sign_in(reading)));
+        let moving = content.as_ref().is_some_and(|(at, _)| !at.settled());
+        let rows = repaint_rows(rows, height, changed || moving);
 
         for top in (rows.start..rows.end).step_by(BAND_ROWS as usize) {
             let band = Rect::new(0, top, size.width as i32, BAND_ROWS.min(rows.end - top));
@@ -143,20 +168,25 @@ impl Screen {
             self.pixels.resize((end - first) * width, 0);
 
             match &self.background {
-                Backdrop::Solid(color) => self.pixels.fill(*color),
-                Backdrop::Image(source) => {
+                Shaded::Solid(color) => self.pixels.fill(*color),
+                Shaded::Image(source) => {
                     self.pixels.copy_from_slice(&source[offset..end * width]);
                 }
             }
 
-            stage::paint_band(
-                &mut self.pixels,
-                (band, scale),
-                surface,
-                levels,
-                &mut self.scratch,
-                |pixels, area, layout| painting.sign_in_region(pixels, area, scale, &view, layout),
-            );
+            if let Some((levels, view)) = &content {
+                stage::paint_band(
+                    &mut self.pixels,
+                    (band, scale),
+                    (size, view.sleep),
+                    *levels,
+                    &mut self.scratch,
+                    |pixels, area, layout| {
+                        painting.sign_in_region(pixels, area, scale, view, layout);
+                    },
+                );
+            }
+
             memory.copy_pixels(offset, &self.pixels);
         }
     }

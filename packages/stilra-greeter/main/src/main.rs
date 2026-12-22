@@ -68,6 +68,7 @@ struct App {
     stage: Stage,
     focus: Control,
     painting: Painting,
+    /// Where the keyboard was in the last frame.
     field_output: Option<OutputId>,
     time: LocalTime,
     clock_deadline_monotonic_ns: u64,
@@ -111,7 +112,7 @@ impl ClipboardClient for App {
         };
 
         if changed {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
     }
 }
@@ -138,7 +139,7 @@ impl App {
         self.accounts.picker = None;
         self.secret.clear();
         self.note.clear();
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     /// A step of the user: what PAM said before it is done with.
@@ -154,7 +155,7 @@ impl App {
         self.stage = Stage::Busy;
         self.failed = false;
         self.note = "Please wait…".into();
-        self.screens.invalidate();
+        self.screens.invalidate_content();
 
         if let Err(error) = thread::Builder::new().name("greetd".into()).spawn(move || {
             let _ = mail.send(request.run(client));
@@ -213,7 +214,7 @@ fn run_greeter() -> Result<i32> {
     }
 
     let (mut runtime, globals) = Runtime::<App>::connect()?;
-    runtime.on_fonts_ready(|app| app.screens.invalidate())?;
+    runtime.on_fonts_ready(|app| app.screens.invalidate_content())?;
     let queue = runtime.queue();
     let seat = Seat::<OutputId>::builder()
         .keyboard()
@@ -223,7 +224,7 @@ fn run_greeter() -> Result<i32> {
 
     let suspend = runtime.model_mailbox(|app, available| {
         app.suspend = available;
-        app.screens.invalidate();
+        app.screens.invalidate_content();
     })?;
     thread::spawn(move || {
         if PowerAction::can_suspend().unwrap_or(false) {

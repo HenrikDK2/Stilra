@@ -1,4 +1,4 @@
-//! Short gate summary: at most five lines on stdout, failure excerpts in a log.
+//! Short gate summary: one line per stage on stdout, failure excerpts in a log.
 //!
 //! Each stage row ends with its log path. One trailing line names what failed in every failed
 //! stage.

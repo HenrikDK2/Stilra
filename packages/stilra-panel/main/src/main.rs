@@ -105,7 +105,7 @@ fn run() -> Result<()> {
             let caret = state.reply_caret_deadline(monotonic_now_ns);
             state.refresh_resources(&resource_view)?;
             state.sync_screens(&mut content, &handle)?;
-            state.report_icons_idle(&mut content);
+            let icons_pending = state.settle_icons(&mut content);
             state.desktop.changed = false;
             state.live.changed = false;
 
@@ -120,7 +120,7 @@ fn run() -> Result<()> {
                 .chain(properties)
                 .chain(network)
                 .min();
-            Ok((monotonic_deadline_ns, content.icons.has_pending()))
+            Ok((monotonic_deadline_ns, icons_pending))
         },
         |state| {
             state.load_icon(&mut content.borrow_mut());

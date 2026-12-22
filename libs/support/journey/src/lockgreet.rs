@@ -7,7 +7,7 @@
 //! journey.until("the lock to cover the output", |j| ..);
 //! ```
 
-use crate::{App, Frame, Journey, Rect, frame};
+use crate::{App, Frame, Journey, Pixels, Rect, frame};
 use std::{
     fs,
     io::Read,
@@ -73,6 +73,29 @@ pub fn launch<C: Compositor>(
         .collect();
 
     journey.launch_env(exe, &[], &env)
+}
+
+/// Whether the 800 px wide monitor that starts at `left` shows the clock of the lock or login
+/// screen: white, where the standard wallpaper and the login screen's gradient are dark.
+pub fn clock(frame: &Frame, left: i32) -> bool {
+    let bright = |rgb: [u8; 3]| rgb.iter().all(|&channel| channel > 200);
+    frame
+        .pixels([left + 330, 60, 140, 40])
+        .any(|(_, _, rgb)| bright(rgb))
+}
+
+/// How often a lock client with this protocol log committed a frame for the monitor `name`.
+pub fn commits(log: &str, name: &str) -> usize {
+    let output = log.lines().find_map(|line| {
+        let (event, _) = line.split_once(&format!(".name, (Some(\"{name}\"))"))?;
+        event.rsplit_once(' ').map(|(_, output)| output)
+    });
+    let output = output.expect("the lock knows the monitor");
+    let role = |line: &&str| line.contains(".get_lock_surface(") && line.contains(output);
+    let role = log.lines().find(role).expect("it has a lock surface");
+    let surface = role.split(", ").find(|word| word.starts_with("wl_surface"));
+    let commit = format!("{}.commit()", surface.expect("a surface"));
+    log.lines().filter(|line| line.ends_with(&commit)).count()
 }
 
 /// Prepare the replacement before terminating the original lock. Its child

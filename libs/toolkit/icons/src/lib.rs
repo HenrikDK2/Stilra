@@ -257,11 +257,18 @@ impl Icons {
     /// until the queue drains or [`FIRST_FRAME_LIMIT_NS`] passes. Returns false on the
     /// limit, leaving the rest queued for idle loading.
     ///
+    /// The queue also holds what other views asked for: `loaded` gets the app ID of each icon
+    /// that is now cached, as [`Self::load_next`] would have returned it.
+    ///
     /// ```
     /// let mut icons = stilra_icons::Icons::default();
-    /// assert!(icons.preload([("", 32)]));
+    /// assert!(icons.preload([("", 32)], |id| println!("{id} is cached")));
     /// ```
-    pub fn preload<'a>(&mut self, wanted: impl IntoIterator<Item = (&'a str, u32)>) -> bool {
+    pub fn preload<'a>(
+        &mut self,
+        wanted: impl IntoIterator<Item = (&'a str, u32)>,
+        mut loaded: impl FnMut(String),
+    ) -> bool {
         let start = stilra_sys::time::monotonic_ns();
         let mut missing = false;
 
@@ -274,7 +281,9 @@ impl Icons {
                 return false;
             }
 
-            self.load_next();
+            if let Some(Some(app_id)) = self.load_next() {
+                loaded(app_id);
+            }
         }
 
         true

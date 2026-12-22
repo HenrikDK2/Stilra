@@ -3,7 +3,11 @@
 use super::App;
 use std::{path::PathBuf, thread};
 use stilra_app::motion::Transition;
-use stilra_lock_screen::{Identity, sign_in::AccountRow, wallpaper::Wallpaper};
+use stilra_lock_screen::{
+    Identity,
+    sign_in::AccountRow,
+    wallpaper::{Monitor, Wallpaper},
+};
 
 /// The gradient hands over to a wallpaper that arrives after the first frame.
 const BACKDROP_FADE: std::time::Duration = std::time::Duration::from_millis(250);
@@ -15,6 +19,8 @@ const PORTRAIT_RADIUS: usize = AccountRow::CAPACITY + 2;
 #[derive(Default)]
 pub(crate) struct Background {
     home: Option<Option<PathBuf>>,
+    /// The monitors the current wallpaper was looked up for.
+    monitors: Vec<Monitor>,
     pub(crate) wallpaper: Option<Wallpaper>,
     pub(crate) wallpaper_revision: u64,
     pub(crate) portraits: Vec<(usize, Option<Vec<u32>>)>,
@@ -23,6 +29,8 @@ pub(crate) struct Background {
     loading: bool,
     /// The wallpaper replacing the gradient after the first paint.
     fade: Fade,
+    /// Whether the sharp backdrops are ready for the exit.
+    exit_expected: bool,
     /// A frame has been painted, so a late wallpaper crossfades instead of popping.
     shown: bool,
 }
@@ -57,6 +65,11 @@ impl Background {
         }
     }
 
+    /// Whether the monitors must get their sharp backdrop ready now, or may free it.
+    pub(super) fn expect_exit(&mut self, expected: bool) -> bool {
+        std::mem::replace(&mut self.exit_expected, expected) != expected
+    }
+
     /// Whether the fade still needs frames, and whether this is the first one after it.
     pub(super) fn advance(&mut self, now_ns: u64) -> (bool, bool) {
         match self.fade {
@@ -78,10 +91,25 @@ pub(crate) struct Appearance {
 }
 
 impl App {
+    /// Looks again when a monitor came whose own picture nobody looked for yet.
+    pub(crate) fn follow_monitors(&mut self) {
+        let known = &self.background.monitors;
+        let new = |output: &stilra_wlclient::Output| {
+            !known
+                .iter()
+                .any(|monitor| monitor.connector == output.name())
+        };
+
+        if !self.background.loading && !known.is_empty() && self.screens.outputs().iter().any(new) {
+            self.background.home = None;
+            self.load_wallpaper();
+        }
+    }
+
     pub(crate) fn load_wallpaper(&mut self) {
         self.background.revision += 1;
         self.background.manual_picture = None;
-        self.screens.invalidate();
+        self.screens.invalidate_content();
         self.start_wallpaper();
     }
 
@@ -117,6 +145,18 @@ impl App {
         }
 
         let revision = self.background.revision;
+
+        if change_wallpaper {
+            let outputs = self.screens.outputs().iter();
+            self.background.monitors = outputs
+                .map(|output| Monitor {
+                    connector: output.name().to_owned(),
+                    description: output.description().to_owned(),
+                })
+                .collect();
+        }
+
+        let monitors = self.background.monitors.clone();
         let mail = self.appearance.clone();
         self.background.loading = thread::Builder::new()
             .name("wallpaper".into())
@@ -124,7 +164,9 @@ impl App {
                 let assets = Appearance {
                     wallpaper: change_wallpaper.then(|| {
                         let wallpaper = match (home.as_deref(), uid) {
-                            (Some(path), Some(uid)) => Wallpaper::load_for_account(Some(path), uid),
+                            (Some(path), Some(uid)) => {
+                                Wallpaper::load_for_monitors(Some(path), uid, &monitors)
+                            }
                             _ => Wallpaper::load(None),
                         };
                         (home, wallpaper)
@@ -167,12 +209,13 @@ impl App {
                 self.background.home = Some(home);
                 self.background.wallpaper = wallpaper;
                 self.background.wallpaper_revision += 1;
+                self.screens.invalidate();
             }
 
             self.background.manual_picture = assets.manual_picture;
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 }
 

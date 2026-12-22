@@ -1,6 +1,6 @@
 #!/bin/sh
-# pre-review [--base REF]: run the gate, the tests of tools/devtools and the slowest tests,
-# log telemetry, print DONE evidence block.
+# pre-review [--base REF]: run the gate, the tests of tools/devtools, the package source check and
+# the slowest tests, log telemetry, print DONE evidence block.
 set -eu
 
 case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
@@ -16,8 +16,8 @@ while [ $# -gt 0 ]; do
             ;;
         -h | --help)
             echo "usage: bin/pre-review [--base REF]"
-            echo "Runs Stilra gate (tools/scripts/dev/stilra-dev gate via bin/run), the tests of tools/devtools"
-            echo "and bin/slowest (--base REF),"
+            echo "Runs Stilra gate (tools/scripts/dev/stilra-dev gate via bin/run), the tests of tools/devtools,"
+            echo "stilra-dev package-source and bin/slowest (--base REF),"
             echo "logs JSONL telemetry, and prints commit + diff stat + DONE evidence template."
             exit 0
             ;;
@@ -42,46 +42,47 @@ fi
 metrics_dir="$root/target/agent-metrics"
 mkdir -p "$metrics_dir"
 
-gate_ok=1
-if "$here/run" "$root/tools/scripts/dev/stilra-dev" gate; then
-    gate_ok=0
-fi
+# The steps that passed, and the one that failed: it ends the run.
+passed=" "
+failed=""
+failure=""
 
-# The gate's table with one more row, so that it never reads as green when a later step fails.
-row() {
-    line=$(printf '  %-8s %-14s %7s s  %s' "$1" "$2" "$3" "$4")
+# step NAME LOG COMMAND...: a row for the gate's table, so that it never reads as green when a
+# later step fails.
+step() {
+    [ -z "$failed" ] || return 0
+    name=$1
+    log=$2
+    shift 2
+    start=$(date +%s)
+    code=0
+    failure=$("$@" 2>&1) || code=$?
+    if [ "$code" -eq 0 ]; then
+        state=ok
+        passed="$passed$name "
+    else
+        state="FAILED exit $code"
+        failed=$name
+    fi
+    line=$(printf '  %-8s %-14s %7s s  %s' "$name" "$state" "$(($(date +%s) - start))" "$log")
     echo "$line"
     echo "$line" >>"$root/.target/logs/gate-summary.log"
 }
 
-# tools/devtools is a workspace of its own, which the gate does not test.
-tools_ok=1
-tools_out=""
-if [ "$gate_ok" -eq 0 ]; then
-    tools_start=$(date +%s)
-    tools_code=0
-    tools_out=$("$here/run" cargo test --quiet --locked --manifest-path "$root/tools/devtools/Cargo.toml" 2>&1) || tools_code=$?
-    tools_state="FAILED exit $tools_code"
-    if [ "$tools_code" -eq 0 ]; then
-        tools_ok=0
-        tools_state=ok
-    fi
-    row devtools "$tools_state" "$(($(date +%s) - tools_start))" "tools/devtools"
+did_pass() {
+    case $passed in *" $1 "*) echo true ;; *) echo false ;; esac
+}
+
+if "$here/run" "$root/tools/scripts/dev/stilra-dev" gate; then
+    passed=" gate "
+else
+    failed=gate
 fi
 
-slow_ok=1
-slow_out=""
-if [ "$tools_ok" -eq 0 ]; then
-    slow_start=$(date +%s)
-    slow_code=0
-    slow_out=$("$here/slowest" --base "$base" 2>&1) || slow_code=$?
-    slow_state="FAILED exit $slow_code"
-    if [ "$slow_code" -eq 0 ]; then
-        slow_ok=0
-        slow_state=ok
-    fi
-    row slowest "$slow_state" "$(($(date +%s) - slow_start))" ".target/logs/slowest-*.log"
-fi
+# tools/devtools is a workspace of its own, which the gate does not test.
+step devtools tools/devtools "$here/run" cargo test --quiet --locked --manifest-path "$root/tools/devtools/Cargo.toml"
+step packages "stilra-dev package-source" "$here/run" "$root/tools/scripts/dev/stilra-dev" package-source
+step slowest ".target/logs/slowest-*.log" "$here/slowest" --base "$base"
 
 branch=$(git -C "$root" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
 commit=$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo "none")
@@ -91,26 +92,15 @@ if [ -n "$(git -C "$root" status --porcelain 2>/dev/null)" ]; then
 fi
 ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-printf '{"ts":"%s","branch":"%s","commit":"%s","base":"%s","gate_pass":%s,"devtools_pass":%s,"slowest_pass":%s,"dirty":%s}\n' \
+printf '{"ts":"%s","branch":"%s","commit":"%s","base":"%s","gate_pass":%s,"devtools_pass":%s,"packages_pass":%s,"slowest_pass":%s,"dirty":%s}\n' \
     "$ts" "$branch" "$commit" "$base" \
-    "$([ "$gate_ok" -eq 0 ] && echo true || echo false)" \
-    "$([ "$tools_ok" -eq 0 ] && echo true || echo false)" \
-    "$([ "$slow_ok" -eq 0 ] && echo true || echo false)" \
+    "$(did_pass gate)" "$(did_pass devtools)" "$(did_pass packages)" "$(did_pass slowest)" \
     "$([ "$dirty" -eq 1 ] && echo true || echo false)" \
     >> "$metrics_dir/pre-review.jsonl"
 
-if [ "$gate_ok" -ne 0 ]; then
-    echo "pre-review: FAIL gate" >&2
-    exit 1
-fi
-if [ "$tools_ok" -ne 0 ]; then
-    printf '%s\n' "$tools_out" >&2
-    echo "pre-review: FAIL devtools" >&2
-    exit 1
-fi
-if [ "$slow_ok" -ne 0 ]; then
-    printf '%s\n' "$slow_out" >&2
-    echo "pre-review: FAIL slowest" >&2
+if [ -n "$failed" ]; then
+    [ "$failed" = gate ] || printf '%s\n' "$failure" >&2
+    echo "pre-review: FAIL $failed" >&2
     exit 1
 fi
 

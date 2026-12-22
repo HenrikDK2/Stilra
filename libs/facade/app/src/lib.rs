@@ -82,7 +82,7 @@ pub mod timed_overlay;
 #[cfg(feature = "config")]
 pub use config::Config;
 pub use layers::{LayerViews, OutputModel, ViewFrame};
-pub use lock_views::LockViews;
+pub use lock_views::{LockViews, LockViewsOutputs, PrimaryHandler};
 #[cfg(feature = "ui")]
 pub use named::RegionBackdrop;
 pub use named::{NamedView, ViewRole};

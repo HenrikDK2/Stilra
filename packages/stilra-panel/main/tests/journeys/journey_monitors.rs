@@ -2,7 +2,10 @@
 //! shortcut acts.
 
 use std::{fs, path::PathBuf};
-use stilra_journey::panel::panel_control;
+use stilra_journey::files_b::halves_png;
+use stilra_journey::frame::{Pixels, rgb};
+use stilra_journey::icon_theme::install_icon_theme;
+use stilra_journey::panel::{panel_control, xdg};
 use stilra_journey::{Frame, Journey, Meta, Options};
 
 const PANEL_MONITORS: Meta = Meta {
@@ -17,6 +20,22 @@ const PANEL_MONITORS: Meta = Meta {
     replaces: "",
     ..Meta::DEFAULT
 };
+
+const LATE_ICONS: Meta = Meta {
+    name: "panel_monitors_late_icons",
+    risk: "a monitor plugged in while dock icons load gets them, and the first monitor's panel \
+           keeps the initial letters",
+    doc: "docs/usage/panel.md#monitors",
+    paths: &[
+        "packages/stilra-panel/main/src/render",
+        "libs/toolkit/icons/src",
+    ],
+    replaces: "",
+    ..Meta::DEFAULT
+};
+
+/// Side of a dock icon's file: large enough that a monitor arrives while they still load.
+const LARGE_ICON: usize = 2048;
 
 const SIZE: (i32, i32) = (900, 700);
 /// Panel width in logical pixels.
@@ -119,4 +138,61 @@ fn panel_monitors() {
     });
 }
 
-stilra_journey::catalog!(PANEL_MONITORS);
+#[test]
+fn panel_monitors_late_icons() {
+    let options = Options {
+        size: SIZE,
+        outputs: 2,
+        config: panel_control(),
+        ..Options::default()
+    };
+    let colors = [
+        0xe0206a, 0x20e06a, 0x206ae0, 0xe0e020, 0x20e0e0, 0xe020e0, 0xe08020, 0x8020e0,
+    ];
+
+    stilra_journey::run(&LATE_ICONS, options, |journey: &mut Journey| {
+        install_icon_theme(&[]);
+        let icons = xdg("XDG_DATA_HOME").join("icons/Papirus-Dark/24x24/apps");
+        let applications = xdg("XDG_DATA_HOME").join("applications");
+        fs::create_dir_all(&applications).expect("create the applications directory");
+        let dock = colors.map(|color| {
+            let name = format!("late-{color:06x}");
+            let icon = halves_png(LARGE_ICON, LARGE_ICON, color, color);
+            fs::write(icons.join(format!("{name}.png")), icon).expect("an icon");
+            let entry =
+                format!("[Desktop Entry]\nType=Application\nName=L\nExec=true\nIcon={name}\n");
+            fs::write(applications.join(format!("{name}.desktop")), entry).expect("an app");
+            name
+        });
+        let dock = dock.join(" ");
+        let path = journey.root().join("panel.conf");
+        write(&path, "all\n dock = \"\"");
+        let path_text = path.to_str().expect("utf-8 path").to_owned();
+        journey.ctl("output off WM-2").expect("unplugged");
+        let panel = journey.launch(
+            env!("CARGO_BIN_EXE_stilra-panel"),
+            &["--config", &path_text],
+        );
+        journey.until("a panel on the only monitor", |j| panels(j) == [0]);
+
+        let shown = |frame: &Frame, column: i32| {
+            let shows = |color: u32| {
+                let rail = [column * SIZE.0, 0, RAIL, SIZE.1];
+                frame.pixels(rail).any(|(_, _, pixel)| pixel == rgb(color))
+            };
+            colors.into_iter().filter(|&color| shows(color)).count()
+        };
+        // The new panel's surface needs an answer from the compositor, which comes while the
+        // first icons of the new dock load.
+        journey.app(panel).pause();
+        write(&path, &format!("all\n dock = {dock}"));
+        journey.ctl("output on WM-2").expect("plugged in");
+        journey.app(panel).go_on();
+        let frame = journey.until_frame("every icon on both panels", |frame| {
+            [shown(frame, 0), shown(frame, 1)] == [colors.len(); 2]
+        });
+        journey.shot_frame("late-icons", &frame);
+    });
+}
+
+stilra_journey::catalog!(PANEL_MONITORS, LATE_ICONS);

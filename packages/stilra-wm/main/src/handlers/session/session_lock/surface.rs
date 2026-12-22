@@ -121,10 +121,10 @@ impl State {
     }
 
     /// Surface id of the mapped lock surface that takes keyboard focus while locked: the one on
-    /// the focused monitor, or any until that one is there.
+    /// the primary output, where the password field is, or any until that one is there.
     pub(crate) fn lock_surface_id(&self) -> Option<u32> {
-        let focused = self.outputs.get(self.model.focused_monitor());
-        let focused = focused.map(|output| output.id);
+        let primary = self.displays.monitors.primary(&self.outputs);
+        let primary = self.outputs.get(primary).map(|output| output.id);
         let shown = self.surfaces.iter().filter(|s| s.mapped).filter_map(|s| {
             let lock = s.lock.as_ref()?;
             let output = lock.output(&self.session.lock, &self.outputs)?;
@@ -132,7 +132,7 @@ impl State {
         });
 
         shown
-            .min_by_key(|&(_, output)| Some(output) != focused)
+            .min_by_key(|&(_, output)| Some(output) != primary)
             .map(|(id, _)| id)
     }
 }
