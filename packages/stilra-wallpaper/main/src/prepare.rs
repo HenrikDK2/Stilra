@@ -3,7 +3,7 @@
 use crate::{options::Settings, screen::publish};
 use std::path::PathBuf;
 use stilra_app::profiling;
-use stilra_image::{Image, Playlist, wallpaper::Preview};
+use stilra_image::{Image, Mode, Pictures, Playlist, shown, wallpaper::Preview};
 use stilra_wlclient::monotonic_ns;
 
 /// One serial queue, so a picture's preview is always answered before the next picture.
@@ -34,6 +34,8 @@ pub struct Job {
     pub resume: Option<PathBuf>,
     /// Login waits for the first picture, so its preview follows once it is shown.
     pub preview_later: bool,
+    /// Another output still waits for its first picture, probably this one.
+    pub shared: bool,
 }
 
 /// The worker's answer to a `Job`.
@@ -69,10 +71,35 @@ pub fn preview_can_wait(interval: u64) -> bool {
     interval == 0 || interval > crate::MIN_PREFETCH_LEAD_NS
 }
 
-pub fn perform(work: Work) -> Reply {
+/// Start on the picture the first output will ask for while the compositor is still starting.
+pub fn ahead(settings: &Settings) -> Pictures {
+    match first_picture(settings, shown::latest) {
+        Some(path) => Pictures::ahead(path),
+        None => Pictures::default(),
+    }
+}
+
+/// The configured file, or the slide a folder resumes on.
+fn first_picture(settings: &Settings, latest: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
+    let path = settings.path.as_ref()?;
+
+    if settings.mode == Mode::Solid {
+        None
+    } else if path.is_dir() {
+        latest().filter(|shown| shown.starts_with(path))
+    } else {
+        Some(path.clone())
+    }
+}
+
+pub fn perform(pictures: &mut Pictures, work: Work) -> Reply {
     match work {
-        Work::Image(job) => Reply::Image(prepare_image(job)),
-        Work::Finish(finished) => finish(finished),
+        Work::Image(job) => Reply::Image(prepare_image(pictures, job)),
+        Work::Finish(finished) => {
+            // Every output known at login has its picture by now.
+            pictures.forget();
+            finish(finished)
+        }
     }
 }
 
@@ -101,7 +128,7 @@ fn finish(finished: Finished) -> Reply {
     }
 }
 
-fn prepare_image(job: Job) -> Ready {
+fn prepare_image(pictures: &mut Pictures, job: Job) -> Ready {
     let started = monotonic_ns();
     profiling::phase("wallpaper:job");
     let settings = &job.settings;
@@ -129,7 +156,7 @@ fn prepare_image(job: Job) -> Ready {
         "service:wallpaper-prepare",
         [job.generation, u64::from(job.id), 0],
         || {
-            playlist.next(width, height, job.resume, |path, error| {
+            playlist.next(job.size, job.resume, pictures, job.shared, |path, error| {
                 stilra_log::warn!("app", "wallpaper: {}: {error}", path.display());
             })
         },
@@ -164,6 +191,7 @@ fn prepare_image(job: Job) -> Ready {
 
 #[test]
 fn the_first_picture_is_answered_before_its_preview_is_blurred() {
+    let mut pictures = Pictures::default();
     let job = |preview_later| {
         Work::Image(Job {
             compositor: Some(std::process::id()),
@@ -175,30 +203,34 @@ fn the_first_picture_is_answered_before_its_preview_is_blurred() {
             reload: false,
             resume: None,
             preview_later,
+            shared: false,
         })
     };
-    let Reply::Image(first) = perform(job(true)) else {
+    let Reply::Image(first) = perform(&mut pictures, job(true)) else {
         panic!("a picture job answers with a picture");
     };
     assert!(first.preview.is_none() && first.preview_later);
     let pixels = first.pixels.unwrap();
 
-    let Reply::Preview { id, generation, .. } = perform(Work::Finish(Finished {
-        compositor: Some(std::process::id()),
-        id: 7,
-        generation: 3,
-        output: String::new(),
-        shown: Shown {
-            path: None,
-            size: (64, 32),
-            pixels,
-        },
-    })) else {
+    let Reply::Preview { id, generation, .. } = perform(
+        &mut pictures,
+        Work::Finish(Finished {
+            compositor: Some(std::process::id()),
+            id: 7,
+            generation: 3,
+            output: String::new(),
+            shown: Shown {
+                path: None,
+                size: (64, 32),
+                pixels,
+            },
+        }),
+    ) else {
         panic!("a shown picture answers with its preview");
     };
     assert_eq!((id, generation), (7, 3));
 
-    let Reply::Image(later) = perform(job(false)) else {
+    let Reply::Image(later) = perform(&mut pictures, job(false)) else {
         panic!("a picture job answers with a picture");
     };
     assert!(!later.preview_later);
@@ -209,4 +241,30 @@ fn only_a_slideshow_too_fast_to_prefetch_blurs_first() {
     assert!(preview_can_wait(0));
     assert!(preview_can_wait(60 * crate::MIN_PREFETCH_LEAD_NS));
     assert!(!preview_can_wait(crate::MIN_PREFETCH_LEAD_NS));
+}
+
+#[test]
+fn only_a_known_first_picture_is_decoded_ahead() {
+    let mut settings = Settings::defaults();
+    let none = || None;
+    assert_eq!(first_picture(&settings, none), None);
+
+    settings.path = Some("/walls/one.png".into());
+    assert_eq!(first_picture(&settings, none), settings.path);
+    settings.mode = Mode::Solid;
+    assert_eq!(first_picture(&settings, none), None);
+
+    let folder = std::env::temp_dir();
+    let slide = folder.join("slide.png");
+    settings.mode = Mode::Fill;
+    settings.path = Some(folder);
+    assert_eq!(first_picture(&settings, none), None);
+    assert_eq!(
+        first_picture(&settings, || Some("/elsewhere/slide.png".into())),
+        None
+    );
+    assert_eq!(
+        first_picture(&settings, || Some(slide.clone())),
+        Some(slide)
+    );
 }

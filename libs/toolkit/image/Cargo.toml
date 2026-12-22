@@ -37,3 +37,7 @@ harness = false
 [[example]]
 name = "wallpaper-kernels"
 required-features = ["slideshow"]
+
+[[bench]]
+name = "wallpaper"
+harness = false

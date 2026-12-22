@@ -62,6 +62,11 @@ impl OutputModel for Screen {
 }
 
 impl Screen {
+    /// No picture is shown, prepared or requested yet.
+    pub fn needs_first(&self) -> bool {
+        self.current.is_none() && self.next.is_none() && !self.working
+    }
+
     /// Let the lock screen use the blur of the picture on screen.
     pub fn present_preview(&mut self, preview: Option<Preview>) {
         self.presented = preview.and_then(Preview::present);

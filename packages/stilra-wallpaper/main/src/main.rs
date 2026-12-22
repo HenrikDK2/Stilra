@@ -83,6 +83,7 @@ impl State {
     /// Returns the earliest time a timer must wake the loop.
     fn update(&mut self, queue: &QueueHandle<Self>, now: u64) -> Result<Option<u64>> {
         let mut earliest: Option<u64> = None;
+        let mut waiting = self.screens.iter().filter(|(_, s)| s.needs_first()).count();
 
         self.screens.update(
             queue,
@@ -142,11 +143,13 @@ impl State {
                         .is_none()
                         .then(|| screen.shown.clone())
                         .flatten();
+                    waiting = waiting.saturating_sub(usize::from(screen.needs_first()));
 
                     self.jobs
                         .send(Work::Image(Job {
                             compositor: self.compositor,
                             preview_later: screen.current.is_none() && preview_can_wait(interval),
+                            shared: screen.current.is_none() && waiting > 0,
                             id,
                             generation: screen.generation,
                             size,
@@ -228,6 +231,7 @@ impl State {
 
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
+    let mut pictures = prepare::ahead(&options.settings(""));
     let (mut runtime, globals) = stilra_app::Runtime::<State>::connect_profiled(|state| {
         for (output, screen) in state.screens.iter() {
             let bytes = screen
@@ -244,7 +248,7 @@ fn run(options: Options) -> Result<()> {
     let jobs = stilra_app::worker(
         &mut runtime,
         "wallpaper-image",
-        prepare::perform,
+        move |work| prepare::perform(&mut pictures, work),
         State::accept,
     )?;
 
