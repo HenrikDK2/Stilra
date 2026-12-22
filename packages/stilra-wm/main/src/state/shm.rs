@@ -30,11 +30,8 @@ impl State {
         let output = self.bounds();
         let buffer = attachment.shm();
 
-        // A fractional-scale buffer can extend past the output by a pixel.
         // Match the texture against the same clipped extent as the CPU image.
-        let (max_w, max_h) = self.import_limit(index);
-        let width = buffer.w.min(max_w);
-        let height = buffer.h.min(max_h);
+        let (width, height) = self.import_size(index, (buffer.w, buffer.h));
         let bounds = Rect::new(0, 0, width, height);
 
         if !retain && self.lazy_commit_ok(index, buffer, bounds) {

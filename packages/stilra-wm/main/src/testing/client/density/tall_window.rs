@@ -40,6 +40,21 @@ fn a_window_larger_than_the_screen_keeps_its_top_left_in_view() {
     assert!(placed(&state).h > area.h, "{:?}", placed(&state));
     assert_eq!(corner(placed(&state)), (area.x, area.y), "opened");
 
+    // The whole window is kept, so dragging it up shows what lies below the screen.
+    let shown = |state: &State| {
+        let surface = &state.surfaces[0];
+        let border = 2 * surface.border_width();
+        let rect = surface.rect.unwrap();
+        (
+            (rect.w - border, rect.h - border),
+            (surface.image_w, surface.image_h),
+        )
+    };
+    assert_eq!(
+        shown(&state),
+        ((area.w + 400, area.h + 600), (area.w + 400, area.h + 600))
+    );
+
     // The shortcut that floats a tiled window.
     let id = state.surfaces[0].id;
     state.set_floating(id, false, None);
