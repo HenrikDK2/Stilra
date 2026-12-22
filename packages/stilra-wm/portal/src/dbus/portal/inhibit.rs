@@ -94,7 +94,9 @@ impl Portal {
             ) if call.path.as_deref() == Some(OBJECT_PATH)
                 && options.ty().signature() == "a{sv}" =>
             {
-                if *flags != IDLE {
+                // The frontend tells the app it worked whatever we answer. Many apps ask for
+                // more than idle, so the part we offer must hold.
+                if *flags & IDLE == 0 {
                     call.error(
                         "org.freedesktop.DBus.Error.NotSupported",
                         "idle inhibition unavailable for these flags",

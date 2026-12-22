@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 pub(crate) const PROPS: &str = "org.freedesktop.DBus.Properties";
 pub(crate) const INTRO: &str = "org.freedesktop.DBus.Introspectable";
+const PEER: &str = "org.freedesktop.DBus.Peer";
 
 /// Message flag: the caller does not want a method return or error.
 const NO_REPLY_EXPECTED: u8 = 1;
@@ -158,6 +159,11 @@ impl ObjectServer {
             return self.introspect(path, &call.body);
         }
 
+        // The connection answers these, whatever the path.
+        if interface_name == Some(PEER) {
+            return peer(member, &call.body);
+        }
+
         let interfaces = self
             .objects
             .get_mut(path)
@@ -196,6 +202,30 @@ impl ObjectServer {
 
         Ok(vec![Value::String(xml)])
     }
+}
+
+/// `Ping` shows that the peer answers; `GetMachineId` names its machine.
+fn peer(member: &str, body: &[Value]) -> Result<Vec<Value>, MethodError> {
+    match member {
+        "Ping" | "GetMachineId" if !body.is_empty() => Err(StandardError::InvalidArgs.into()),
+        "Ping" => Ok(vec![]),
+        "GetMachineId" => MACHINE_ID_FILES
+            .iter()
+            .find_map(|file| machine_id(&std::fs::read_to_string(file).ok()?))
+            .map(|id| vec![Value::String(id)])
+            .ok_or_else(|| StandardError::Failed.into()),
+        _ => Err(StandardError::UnknownMethod.into()),
+    }
+}
+
+/// Where systemd and D-Bus keep the id of the machine.
+const MACHINE_ID_FILES: [&str; 2] = ["/etc/machine-id", "/var/lib/dbus/machine-id"];
+
+/// The id in a machine id file: 32 hex digits. Early in the first boot it says "uninitialized".
+fn machine_id(text: &str) -> Option<String> {
+    let id = text.trim_end();
+
+    (id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| id.to_owned())
 }
 
 /// Look a method up on the named interface, or on any interface of the
@@ -307,4 +337,40 @@ fn properties_changed(path: &str, interface_name: &str, key: &str, property: &Pr
             invalidated,
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ask(member: &str, body: Vec<Value>) -> Message {
+        let call = Message::call("org.stilra.Test", "/no/such/object", PEER, member, body);
+        let mut replies = ObjectServer::default().dispatch(&call);
+        assert_eq!(replies.len(), 1);
+        replies.remove(0)
+    }
+
+    #[test]
+    fn a_ping_is_answered_on_any_path() {
+        let reply = ask("Ping", vec![]);
+        assert_eq!((reply.kind, reply.body), (Kind::Return, vec![]));
+        assert_eq!(ask("Ping", vec![Value::U32(1)]).kind, Kind::Error);
+        assert_eq!(ask("Pong", vec![]).kind, Kind::Error);
+    }
+
+    #[test]
+    fn the_machine_id_is_answered_or_an_error() {
+        let reply = ask("GetMachineId", vec![]);
+        match reply.kind {
+            Kind::Return => {
+                assert!(matches!(&reply.body[..], [Value::String(id)] if id.len() == 32));
+            }
+            kind => assert_eq!(kind, Kind::Error, "a machine without an id"),
+        }
+
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(machine_id(&format!("{id}\n")).as_deref(), Some(id));
+        assert_eq!(machine_id("uninitialized\n"), None);
+        assert_eq!(machine_id(""), None);
+    }
 }

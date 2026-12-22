@@ -5,17 +5,23 @@ use stilra_sys::file_limit;
 /// Accepts and drops every waiting client. Never an error: the compositor has to survive a
 /// shortage of descriptors, which is also what may have stopped Xwayland.
 pub(super) fn reject(listener: &UnixListener) {
+    if let Err(e) = turn_away(listener) {
+        stilra_log::warn!("app", "Cannot turn an X11 client away: {e}");
+    }
+}
+
+fn turn_away(listener: &UnixListener) -> io::Result<()> {
     loop {
-        match listener.accept() {
-            Ok(_) => {}
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return,
+        let accepted = match listener.accept() {
+            // The kernel asks for a descriptor before it looks whether anyone waits.
+            Err(e) if file_limit::exhausted(&e) => file_limit::shed(|| listener.accept()).map(drop),
+            accepted => accepted.map(drop),
+        };
+
+        match accepted {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e)
-                if file_limit::exhausted(&e) && file_limit::shed(|| listener.accept()).is_ok() => {}
-            Err(e) => {
-                stilra_log::warn!("app", "Cannot turn an X11 client away: {e}");
-                return;
-            }
+            accepted => accepted?,
         }
     }
 }
@@ -70,6 +76,7 @@ mod tests {
         }
 
         server.reject_pending();
+        turn_away(&server.listeners[0]).expect("an empty queue is no failure");
         drop(held);
         assert_eq!(
             server.listeners[0].accept().unwrap_err().kind(),
