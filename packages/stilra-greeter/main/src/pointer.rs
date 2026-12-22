@@ -45,9 +45,14 @@ impl App {
             PointerEvent::Scroll { .. } | PointerEvent::Pinch { .. } => return,
         };
 
+        // The other monitors show nothing to point at or to click.
+        if self.screens.content() != Some(output) {
+            return self.retarget_sign_in(output, point);
+        }
+
         let hit = point.map_or(PointerHit::None, |(x, y)| self.sign_in_target(output, x, y));
 
-        if self.seat.keyboard_focus() == Some(output) {
+        if self.seat.keyboard_focus().is_some() {
             let edited = if let Some(picker) = &mut self.accounts.picker {
                 self.painting.text_pointer(picker.field(), event)
             } else {
@@ -57,7 +62,7 @@ impl App {
             };
 
             if edited {
-                self.screens.invalidate();
+                self.screens.invalidate_content();
             }
         }
 
@@ -70,14 +75,14 @@ impl App {
             let (changed, activated) = self.pointer.tint.button(hit, pressed, monotonic_ns());
 
             if changed {
-                self.screens.invalidate();
+                self.screens.invalidate_content();
             }
 
             if let Some((_, hit)) = activated {
                 self.activate_pointer(hit);
             } else if !pressed && self.sessions.menu.is_some() && hit.action().is_none() {
                 self.sessions.menu = None;
-                self.screens.invalidate();
+                self.screens.invalidate_content();
             }
         }
 
@@ -94,7 +99,7 @@ impl App {
     fn retarget_sign_in(&mut self, output: OutputId, point: Option<(i32, i32)>) {
         let hit = point.map_or(PointerHit::None, |(x, y)| self.sign_in_target(output, x, y));
         if self.pointer.update(hit.action()) {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
         if point.is_some() {
             self.seat.set_pointer_cursor(
@@ -111,9 +116,13 @@ impl App {
         x: i32,
         y: i32,
     ) -> PointerHit<(OutputId, PointerTarget)> {
+        if self.screens.content() != Some(output) {
+            return PointerHit::None;
+        }
+
         let hit = self.sign_in_hit(output, x, y);
         let submit = hit == Some(PointerTarget::Control(Control::Submit));
-        let text = self.seat.keyboard_focus() == Some(output)
+        let text = self.seat.keyboard_focus().is_some()
             && if let Some(picker) = &mut self.accounts.picker {
                 picker.field().pointer_over(x, y)
             } else {
@@ -173,7 +182,7 @@ impl App {
                 self.focus = control;
 
                 if control == Control::Answer {
-                    self.screens.invalidate();
+                    self.screens.invalidate_content();
                 } else {
                     self.activate();
                 }

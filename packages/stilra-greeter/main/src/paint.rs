@@ -1,4 +1,5 @@
-//! Paints the sign-in surface of every output.
+//! Paints the sign-in surface of every output: the content on the primary one, a wallpaper on
+//! all of them.
 
 use super::{App, Result, Stage};
 use stilra_lock_screen::{
@@ -50,7 +51,7 @@ impl App {
         &mut self,
         now_ns: u64,
         (position, paced): (f32, bool),
-        keyboard: Option<OutputId>,
+        focused: bool,
         sample: &Sample,
     ) -> Result<bool> {
         let names = self.output_names();
@@ -100,11 +101,12 @@ impl App {
             note: &self.note,
             failed: self.failed,
             focus: self.focus,
-            field_focused: false,
+            field_focused: focused,
             enabled: &enabled[..count],
             pointer: None,
         };
 
+        let content = self.screens.content();
         let mix = self.background.mix(now_ns);
         let leaving_soon = self.stage.leaving_soon();
         let painting = &mut self.painting;
@@ -113,7 +115,6 @@ impl App {
         let painted = self
             .screens
             .paint_rows(paced, |id, screen, size, scale, memory, rows| {
-                view.field_focused = keyboard == Some(id);
                 screen.set_levels(sample.frame.levels);
                 screen.set_backdrop_mix(mix);
                 screen.expect_unblur(leaving_soon);
@@ -127,24 +128,13 @@ impl App {
                         u64::MAX
                     },
                 ));
-                let draw = || {
-                    screen.draw_rows(
-                        (Surface { size, scale }, rows),
-                        memory,
-                        painting,
-                        &view,
-                        (revision, wallpaper.as_mut(), backdrop_names(&names, id)),
-                    );
-                };
-                if view.field_focused {
-                    draw();
-                } else if let Some(picker) = &accounts.picker {
-                    self.secret.preserve_pointer_layout(|| {
-                        picker.field_ref().preserve_pointer_layout(draw)
-                    });
-                } else {
-                    self.secret.preserve_pointer_layout(draw);
-                }
+                screen.draw_rows(
+                    (Surface { size, scale }, rows),
+                    memory,
+                    painting,
+                    (content == Some(id)).then_some(&view),
+                    (revision, wallpaper.as_mut(), backdrop_names(&names, id)),
+                );
             })?
             != 0;
 

@@ -35,7 +35,7 @@ impl App {
             auth::Outcome::Started => self.leave(),
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     fn passes(&mut self, kind: Prompt, text: &str) -> bool {

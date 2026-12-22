@@ -80,6 +80,7 @@ pub struct Painting {
     pub(super) look: Look,
     pub(super) text: Text,
     pub(super) shapes: Shapes,
+    pub(super) backdrops: super::shared::Shared,
 }
 
 impl Default for Painting {
@@ -109,6 +110,7 @@ impl Painting {
             look,
             text,
             shapes: Shapes::default(),
+            backdrops: super::shared::Shared::default(),
         }
     }
 

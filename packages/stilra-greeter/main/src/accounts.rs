@@ -31,12 +31,6 @@ impl Picker {
         }
     }
 
-    pub fn field_ref(&self) -> &TextEdit {
-        match self {
-            Self::List { filter, .. } | Self::Manual(filter) => filter,
-        }
-    }
-
     fn refresh(&mut self, users: &[User]) {
         if let Self::List {
             filter,
@@ -184,7 +178,7 @@ impl App {
             }
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     pub(super) fn move_account(&mut self, offset: isize) {
@@ -235,7 +229,7 @@ impl App {
                 self.traverse(event.mods.shift());
             }
 
-            self.screens.invalidate();
+            self.screens.invalidate_content();
             return;
         }
 
@@ -243,7 +237,7 @@ impl App {
             && clipboard.key(&self.queue, self.seat.serial(), picker.field(), event, true)
         {
             picker.refresh(&self.accounts.users);
-            self.screens.invalidate();
+            self.screens.invalidate_content();
             return;
         }
 
@@ -285,7 +279,7 @@ impl App {
         if let Some(action) = action {
             self.account_action(action);
         } else {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
     }
 }

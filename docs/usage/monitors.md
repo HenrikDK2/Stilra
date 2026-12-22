@@ -1,6 +1,6 @@
 # Monitors
 
-Plug in a monitor and it works: it joins on the right, with its own workspace, wallpaper and panel.
+A new monitor joins on the right, with its own workspace, wallpaper and panel.
 
 ## Name a monitor
 
@@ -41,23 +41,23 @@ output {
 
 | Setting | Meaning |
 | --- | --- |
-| `free` | Any monitor shows any workspace. The default. |
-| `numbered` | Monitor 1 owns workspace 1, monitor 2 owns workspace 2, and so on. |
+| `free` | Any monitor shows any workspace (default). |
+| `numbered` | Monitor 1 owns workspace 1, monitor 2 workspace 2, and so on. |
 | `workspaces = 1 4 7` in a named block | This monitor owns these workspaces, in either mode. |
 
 An owned workspace only opens on its monitor: **Mod+2** goes to monitor 2 from anywhere. Workspaces nobody owns open on the focused monitor.
 
-The primary monitor is number 1. The others count from left to right at login, then in the order you plug them in. A monitor keeps its number while it is away. One with `primary = yes` becomes number 1 when plugged in; the others move up.
+The primary monitor is number 1. The others count from left to right at login, then as you plug them in. A monitor keeps its number while it is away. One with `primary = yes` becomes number 1 when plugged in; the others move up.
 
 If one claims every workspace, others borrow. If two claim the same one, the first block wins and a banner says so.
 
 ## Primary monitor
 
-Without `primary = yes`, it is the laptop's own screen, else the monitor that was connected first. While the chosen one is away, the next stands in. X11 games open there.
+Without `primary = yes`, it is the laptop's own screen, else the monitor that was connected first. While the chosen one is away, the next stands in. X11 games open there. Only it shows the lock and login controls; the others show their own wallpaper, blurred.
 
 ## Unplug and return
 
-Windows stay on their workspaces, and you can open those on any other monitor. Pointer and focus go to the nearest. A returning monitor shows the workspace it had before unless another shows that now. Owned workspaces always return.
+Windows stay on their workspaces, which open on any other monitor. Pointer and focus go to the nearest. A returning monitor shows the workspace it had before unless another shows that now. Owned workspaces always return.
 
 At most ten monitors work at once, one per workspace.
 
