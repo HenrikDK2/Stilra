@@ -34,6 +34,17 @@ pub struct Apps {
     next: u32,
 }
 
+fn client((index, name): &(u32, String)) -> Vec<u8> {
+    [
+        number(*index),
+        string(name.as_bytes()),
+        number(u32::MAX),
+        string(b"driver"),
+        properties(&[("application.name", name)]),
+    ]
+    .concat()
+}
+
 fn entry(name: &str) -> String {
     format!("sink-input-by-application-name:{name}")
 }
@@ -72,18 +83,12 @@ impl Apps {
     }
 
     pub fn list_clients(&self) -> Vec<u8> {
-        let client = |(index, name): &(u32, String)| {
-            [
-                number(*index),
-                string(name.as_bytes()),
-                number(u32::MAX),
-                string(b"driver"),
-                properties(&[("application.name", name)]),
-            ]
-            .concat()
-        };
-
         self.clients.iter().flat_map(client).collect()
+    }
+
+    /// One client, or nothing for one that left.
+    pub fn describe_client(&self, index: u32) -> Option<Vec<u8>> {
+        self.clients.iter().find(|(at, _)| *at == index).map(client)
     }
 
     pub fn list_streams(&self) -> Vec<u8> {

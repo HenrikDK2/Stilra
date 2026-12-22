@@ -70,6 +70,8 @@ const APPLICATION_BINARY_KEY: &str = "application.process.binary";
 const APPLICATION_ID_KEY: &str = "application.id";
 const APPLICATION_PID_KEY: &str = "application.process.id";
 const MEDIA_ROLE_KEY: &str = "media.role";
+/// Marks the desktop's own sounds, see [`cue::mark_own_sound`].
+const OWN_SOUND_KEY: &str = "stilra.own-sound";
 /// Name under which the server keeps a stream's volume; both servers put it on the stream.
 const RESTORE_KEY: &str = "module-stream-restore.id";
 const CLIENT_NAME: &[u8] = b"panel\0";
@@ -186,7 +188,7 @@ impl Client {
             let tag = fields.num()?;
 
             if cmd == SUBSCRIBE_EVENT {
-                self.handle_subscribe_event(&mut fields)?;
+                changed |= self.handle_subscribe_event(&mut fields)?;
                 continue;
             }
 
@@ -222,22 +224,22 @@ impl Client {
         Ok(changed)
     }
 
-    /// Re-queries the list that the event names.
-    fn handle_subscribe_event(&mut self, fields: &mut Fields) -> io::Result<()> {
-        let facility = fields.num()? & FACILITY_MASK;
-        // Object index.
-        fields.num()?;
+    /// Re-queries the list that the event names. True when the snapshot changed already.
+    fn handle_subscribe_event(&mut self, fields: &mut Fields) -> io::Result<bool> {
+        let event = fields.num()?;
+        let index = fields.num()?;
+        let facility = event & FACILITY_MASK;
 
         let list = match facility {
             FACILITY_SINK => OUTPUTS,
             FACILITY_SOURCE => INPUTS,
             FACILITY_SINK_INPUT => STREAMS,
-            FACILITY_CLIENT if self.apps.on() => apps::CLIENTS,
+            FACILITY_CLIENT if self.apps.on() => return self.client_event(event, index),
             FACILITY_SERVER => SERVER,
-            _ => return Ok(()),
+            _ => return Ok(false),
         };
 
-        self.request(list, &[])
+        self.request(list, &[]).map(|()| false)
     }
 
     /// Applies one reply. Returns whether the snapshot changed.

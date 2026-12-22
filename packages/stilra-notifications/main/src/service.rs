@@ -90,8 +90,8 @@ impl Service {
         };
 
         command
-            // No application in volume lists, and as loud as system sounds are set.
-            .env("PULSE_PROP", "media.role=event")
+            // Volume lists leave out the desktop's own sounds (`stilra_pulse::cue`).
+            .env("PULSE_PROP", "stilra.own-sound=1")
             .arg("--")
             .arg(format!("/proc/self/fd/{fd}"))
             .stdout(Stdio::null());

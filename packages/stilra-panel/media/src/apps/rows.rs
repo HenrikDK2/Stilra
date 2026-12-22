@@ -37,12 +37,13 @@ impl AppRow {
     }
 }
 
-/// Notification and event sounds have their own setting and last a moment.
+/// The desktop's own sounds, and event sounds, which have their own setting. Both last a moment.
 pub(super) fn event_sound(app: &Identity) -> bool {
-    matches!(
-        app.role.as_deref(),
-        Some("event" | "notification" | "Notification")
-    )
+    app.own_sound
+        || matches!(
+            app.role.as_deref(),
+            Some("event" | "notification" | "Notification")
+        )
 }
 
 fn label_of(app: &Identity, fallback: &str) -> String {
@@ -161,7 +162,12 @@ impl Apps {
             let mine =
                 |identity: &Identity| owner(identity, &self.running, processes) == Some(index);
             let known = self.memory.apps.iter().find(|known| mine(known));
-            let client = audio.clients.iter().find(|client| mine(&client.app));
+            // What an app calls itself matters only until it played once.
+            let client = known.is_none().then(|| {
+                let mut clients = audio.clients.iter();
+                clients.find(|client| mine(&client.app))
+            });
+            let client = client.flatten();
 
             if !app.plays && known.is_none() && client.is_none() {
                 continue;
@@ -180,22 +186,19 @@ impl Apps {
 
         // A player without window, tray item or media controls, such as a music server.
         for client in &audio.clients {
-            if owner(&client.app, &self.running, processes).is_some() {
-                continue;
-            }
-            let Some(known) = self
-                .memory
-                .apps
-                .iter()
-                .find(|known| same_app(known, client))
-            else {
-                continue;
-            };
+            // Few clients ever played, so the cheap question comes first.
+            let known = self.memory.apps.iter().find(|app| same_app(app, client));
+            let Some(known) = known else { continue };
             let key = key_of(known, "");
-            if rows.iter().all(|row| row.slot.0 != key) {
-                let label = label_of(known, &key);
-                rows.push(self.silent(audio, key, label, known.clone()));
+
+            if rows.iter().any(|row| row.slot.0 == key)
+                || owner(&client.app, &self.running, processes).is_some()
+            {
+                continue;
             }
+
+            let label = label_of(known, &key);
+            rows.push(self.silent(audio, key, label, known.clone()));
         }
     }
 

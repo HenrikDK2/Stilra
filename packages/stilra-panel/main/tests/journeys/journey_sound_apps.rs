@@ -40,29 +40,29 @@ const APPLICATIONS: (i32, i32) = (358, 534);
 const DRAWER: Rect = [80, 500, 420, 300];
 /// Rows of the list, 40 px apart, and 30 % along a level track.
 const FIRST: i32 = 576;
-const SECOND: i32 = 616;
-const AT_THIRTY: i32 = 344;
+pub(super) const SECOND: i32 = 616;
+pub(super) const AT_THIRTY: i32 = 344;
 const MUTE: i32 = 112;
 const THIRTY: u32 = 19_660;
 const SLACK: u32 = 1_400;
 
 const PLAYBACK: u32 = 1 | 2 | 4 | 128;
 const CLIENTS: u32 = 32;
-const FIREFOX: &str = "sink-input-by-application-name:Firefox";
+pub(super) const FIREFOX: &str = "sink-input-by-application-name:Firefox";
 
-fn near(volume: u32) -> bool {
+pub(super) fn near(volume: u32) -> bool {
     volume.abs_diff(THIRTY) <= SLACK
 }
 
-struct Case {
-    fake: Arc<Pulse>,
-    events: Events<Event>,
+pub(super) struct Case {
+    pub(super) fake: Arc<Pulse>,
+    pub(super) events: Events<Event>,
     panel: usize,
 }
 
 /// Open windows: a browser, a music player that plays, a video player, and an editor that
 /// makes no sound.
-fn open(journey: &mut Journey, prepare: impl FnOnce(&Pulse)) -> Case {
+pub(super) fn open(journey: &mut Journey, prepare: impl FnOnce(&Pulse)) -> Case {
     let entries = xdg("XDG_DATA_HOME").join("applications");
     for (id, name, categories) in [
         ("firefox", "Firefox", "Network;WebBrowser;"),
@@ -97,16 +97,7 @@ fn open(journey: &mut Journey, prepare: impl FnOnce(&Pulse)) -> Case {
         "a closed card follows no clients"
     );
 
-    let closed = journey.frame();
-    click(journey, SPEAKER, BUTTON_LEFT);
-    journey.until_frame("the Sound card", |f| {
-        frame::max_difference(f, &closed, DRAWER) > 20
-    });
-    let devices = journey.frame();
-    click(journey, APPLICATIONS, BUTTON_LEFT);
-    journey.until_frame("the Applications tab", |f| {
-        frame::max_difference(f, &devices, DRAWER) > 20
-    });
+    open_list(journey, 0);
     journey.until("the open list follows clients", |_| {
         fake.subscription() == PLAYBACK | CLIENTS
     });
@@ -118,7 +109,25 @@ fn open(journey: &mut Journey, prepare: impl FnOnce(&Pulse)) -> Case {
     }
 }
 
-fn finish(journey: &mut Journey, case: &mut Case) {
+/// Opens the Applications list of the panel whose monitor starts at `left`.
+pub(super) fn open_list(journey: &mut Journey, left: i32) {
+    let at = |(x, y): (i32, i32)| (left + x, y);
+    let [x, y, width, height] = DRAWER;
+    let drawer = [left + x, y, width, height];
+
+    let closed = journey.frame();
+    click(journey, at(SPEAKER), BUTTON_LEFT);
+    journey.until_frame("the Sound card", |f| {
+        frame::max_difference(f, &closed, drawer) > 20
+    });
+    let devices = journey.frame();
+    click(journey, at(APPLICATIONS), BUTTON_LEFT);
+    journey.until_frame("the Applications tab", |f| {
+        frame::max_difference(f, &devices, drawer) > 20
+    });
+}
+
+pub(super) fn finish(journey: &mut Journey, case: &mut Case) {
     let unexpected = |event: &Event| matches!(event, Event::Unexpected(_));
     let pending = case.events.pending();
     assert!(!pending.iter().any(unexpected), "{pending:?}");
@@ -126,7 +135,7 @@ fn finish(journey: &mut Journey, case: &mut Case) {
 }
 
 /// Pixels of a row's name, mute button and track.
-fn row(y: i32) -> Rect {
+pub(super) fn row(y: i32) -> Rect {
     [98, y - 16, 380, 32]
 }
 

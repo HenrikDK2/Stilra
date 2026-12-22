@@ -2,12 +2,15 @@
 
 use super::{
     APPLICATION_BINARY_KEY, APPLICATION_ICON_KEY, APPLICATION_ID_KEY, APPLICATION_NAME_KEY,
-    APPLICATION_PID_KEY, Client, MEDIA_ROLE_KEY, RESTORE_KEY, SUBSCRIBE, SUBSCRIBE_MASK, restore,
+    APPLICATION_PID_KEY, Client, MEDIA_ROLE_KEY, OWN_SOUND_KEY, RESTORE_KEY, SUBSCRIBE,
+    SUBSCRIBE_MASK, restore,
     wire::{Fields, number},
 };
 use std::io;
 
 pub(super) const CLIENTS: u32 = 28;
+const CLIENT: u32 = 27;
+const EVENT_REMOVED: u32 = 0x20;
 const SUBSCRIBE_CLIENTS: u32 = 1 << 5;
 
 /// Longest name kept; the server passes on whatever an app sends.
@@ -29,6 +32,8 @@ pub struct Identity {
     pub role: Option<String>,
     /// Name of the server's stored level for this stream, see [`crate::Entry`].
     pub entry: Option<String>,
+    /// A sound of the desktop itself.
+    pub own_sound: bool,
     /// The client that owns a stream.
     pub client: Option<u32>,
 }
@@ -46,6 +51,10 @@ impl Identity {
                 self.entry = value
                     .filter(|name| restore::usable(name))
                     .map(str::to_owned);
+                return;
+            }
+            OWN_SOUND_KEY => {
+                self.own_sound = true;
                 return;
             }
             APPLICATION_PID_KEY => {
@@ -139,7 +148,7 @@ impl Watch {
 pub(super) fn optional(request: u32) -> bool {
     matches!(
         request,
-        CLIENTS | restore::EXTENSION | restore::READ_ENTRIES
+        CLIENTS | CLIENT | restore::EXTENSION | restore::READ_ENTRIES
     )
 }
 
@@ -182,6 +191,20 @@ impl Client {
         self.request(SUBSCRIBE, &mask)
     }
 
+    /// Reads the one client an event names, or drops it. True when the list changed now.
+    pub(super) fn client_event(&mut self, event: u32, index: u32) -> io::Result<bool> {
+        if event & EVENT_REMOVED != 0 {
+            let before = self.snapshot.clients.len();
+            self.snapshot.clients.retain(|client| client.index != index);
+            return Ok(self.snapshot.clients.len() != before);
+        }
+
+        let mut args = vec![];
+        number(&mut args, index);
+
+        self.request(CLIENT, &args).map(|()| false)
+    }
+
     pub(super) fn query_apps(&mut self) -> io::Result<()> {
         if !self.apps.wanted {
             return Ok(());
@@ -201,6 +224,18 @@ impl Client {
         match (request, fields) {
             (CLIENTS, Some(fields)) if self.apps.wanted => {
                 self.snapshot.clients = clients(fields)?;
+                Ok(true)
+            }
+            (CLIENT, Some(fields)) if self.apps.wanted => {
+                let known = &mut self.snapshot.clients;
+                for client in clients(fields)? {
+                    let place = known.iter().position(|old| old.index == client.index);
+                    match place {
+                        Some(place) => known[place] = client,
+                        None if known.len() < MAX_CLIENTS => known.push(client),
+                        None => {}
+                    }
+                }
                 Ok(true)
             }
             (restore::READ_ENTRIES, fields) if self.apps.wanted => {

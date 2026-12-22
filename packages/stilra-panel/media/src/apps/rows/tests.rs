@@ -37,7 +37,9 @@ fn a_player_without_a_window_stays_while_it_is_connected() {
 fn event_sounds_are_not_applications() {
     let mut chime = stream(9, "Mail", FULL);
     chime.app.role = Some("event".into());
-    let list = List::open(vec![chime]);
+    let mut cue = stream(10, "paplay", FULL);
+    cue.app.own_sound = true;
+    let list = List::open(vec![chime, cue]);
     assert!(list.rows().iter().all(|row| row.1.is_none()));
     assert!(list.apps.memory.apps.is_empty());
 }

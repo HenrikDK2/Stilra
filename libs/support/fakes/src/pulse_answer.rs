@@ -8,6 +8,7 @@ pub const GET_SERVER_INFO: u32 = 20;
 pub const GET_SINK_INFO_LIST: u32 = 22;
 pub const GET_SOURCE_INFO_LIST: u32 = 24;
 pub const GET_SINK_INPUT_INFO_LIST: u32 = 30;
+pub const GET_CLIENT_INFO: u32 = 27;
 pub const GET_CLIENT_INFO_LIST: u32 = 28;
 pub const SUBSCRIBE: u32 = 35;
 pub const SET_SINK_VOLUME: u32 = 36;
@@ -96,6 +97,10 @@ pub fn answer(state: &mut State, command: u32, body: &[u8]) -> Outcome {
         GET_SINK_INFO_LIST => none(state.sinks()),
         GET_SOURCE_INFO_LIST => none(state.sources()),
         GET_SINK_INPUT_INFO_LIST => none(state.sink_inputs()),
+        GET_CLIENT_INFO => match state.apps.describe_client(tail_number(body)) {
+            Some(client) => none(client),
+            None => Err(REFUSED.into()),
+        },
         GET_CLIENT_INFO_LIST => none(state.apps.list_clients()),
         SUBSCRIBE => {
             state.apps.mask = tail_number(body);

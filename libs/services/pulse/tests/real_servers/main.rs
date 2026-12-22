@@ -8,6 +8,7 @@
 //! Precondition: the programs of `server::Kind::programs` on PATH (the dev shell has them);
 //! otherwise the case prints `skipped:` and passes.
 
+mod own_sounds;
 mod server;
 
 use server::*;

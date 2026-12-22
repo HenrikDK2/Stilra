@@ -38,14 +38,29 @@ fn clients_are_followed_only_while_someone_looks() {
         Some("Firefox")
     );
 
-    // A new client is read while the list shows, and not after.
+    // Only the client that an event names is read, and one that left is dropped unasked.
     server.event(5, 9);
-    assert!(
-        server
-            .requests()
-            .iter()
-            .any(|(command, _)| *command == CLIENTS)
+    assert_eq!(server.requests(), [(CLIENT, number_of(9))]);
+    server.answer(CLIENT, &client_entry(9, "Spotify"));
+    server.event(0x15, 9);
+    server.requests();
+    server.answer(CLIENT, &client_entry(9, "Spotify 2"));
+    let names = |server: &TestServer| -> Vec<Option<String>> {
+        let clients = server.client.snapshot.clients.iter();
+        clients.map(|client| client.app.name.clone()).collect()
+    };
+    assert_eq!(
+        names(&server),
+        [Some("Firefox".into()), Some("Spotify 2".into())]
     );
+    server.event(0x25, 4);
+    assert!(server.requests().is_empty());
+    assert_eq!(names(&server), [Some("Spotify 2".into())]);
+    // It left before the answer.
+    server.event(5, 11);
+    server.requests();
+    server.refuse(CLIENT);
+    assert!(server.client.snapshot.available);
 
     server.client.watch_apps(false).unwrap();
     assert!(server.client.snapshot.clients.is_empty());

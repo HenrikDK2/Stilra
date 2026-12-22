@@ -10,7 +10,7 @@ An app shows when it plays, or when it runs and can play:
 - it offers media controls,
 - it is connected to the sound server, or it played before.
 
-A row keeps its place while the list is open, also when the app starts or stops. Each stream of an app that plays several has its own row. Notification sounds are not listed; they follow the volume of system sounds.
+A row keeps its place while the list is open, also when the app starts or stops. Each stream of an app that plays several has its own row. Notification sounds and the desktop's own cues are not listed.
 
 ## How the level is kept
 

@@ -13,6 +13,7 @@ mod journey_rail;
 mod journey_resources;
 mod journey_sound;
 mod journey_sound_apps;
+mod journey_sound_apps_focus;
 mod journey_tray;
 mod journey_wheel;
 mod journey_zerotier;
