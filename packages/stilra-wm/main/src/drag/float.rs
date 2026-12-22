@@ -1,6 +1,6 @@
 use crate::state::State;
 use crate::trace::Event;
-use wm_core::layout::Rect;
+use wm_core::{floating::keep_corner, layout::Rect};
 
 impl State {
     pub fn update_stack_roots(&mut self) {
@@ -52,11 +52,14 @@ impl State {
                     .map(|r| (r.x + r.w / 2, r.y + r.h / 2))
             })
             .unwrap_or((area.x + area.w / 2, area.y + area.h / 2));
-        let r = s.limits.centered(
+        let mut r = s.limits.centered(
             (cx, cy),
             (s.geometry_rect().w, s.geometry_rect().h),
             s.border_width(),
         );
+        if center.is_none() {
+            r = keep_corner(r, area, area);
+        }
         let first = on && !s.ever_floated && s.top.is_some();
 
         if self.model.set_float(id, on, r) {

@@ -163,11 +163,12 @@ impl Surface {
     fn preferred_rect(&self, model: &Desktop, area: Rect) -> Rect {
         let center = self.parent_id.and_then(|id| model.rect(id)).unwrap_or(area);
         let geometry = self.geometry_rect();
-        self.limits.centered(
+        let rect = self.limits.centered(
             (center.x + center.w / 2, center.y + center.h / 2),
             self.x.preferred.unwrap_or((geometry.w, geometry.h)),
             self.border_width(),
-        )
+        );
+        wm_core::floating::keep_corner(rect, area, area)
     }
 
     /// Late roles and constraints are placement hints, not activation
