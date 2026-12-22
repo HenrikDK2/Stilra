@@ -30,7 +30,7 @@ impl Head<'_> {
 
     /// The first reason moving the plane alone cannot show this frame.
     pub(super) fn cursor_refusal(&self, state: &State, variable: bool) -> Option<Refusal> {
-        let Some(plane) = &self.cursor_plane else {
+        let Some(plane) = &self.pointer.plane else {
             return Some(Refusal::NoPlane);
         };
 
@@ -41,10 +41,10 @@ impl Head<'_> {
         });
 
         [
-            (!self.cursor_moved, Refusal::NotMoved),
+            (!self.pointer.moved, Refusal::NotMoved),
             (!state.dirty.is_empty(), Refusal::Dirty),
-            (!self.shown_gpu, Refusal::NotGpuFrame),
-            (self.scanned_out, Refusal::ScannedOut),
+            (!self.shown.gpu, Refusal::NotGpuFrame),
+            (self.shown.client, Refusal::ScannedOut),
             (self.modeset, Refusal::Modeset),
             (
                 variable
@@ -75,11 +75,11 @@ impl Head<'_> {
     /// Re-commit the shown framebuffer with only the cursor plane changed: no GPU draw,
     /// swapchain acquire or render fence. `false` leaves the frame to the full path.
     pub(super) fn commit_cursor(&mut self, s: &mut State) -> Result<bool> {
-        let Some(plane) = &mut self.cursor_plane else {
+        let Some(plane) = &mut self.pointer.plane else {
             return Ok(false);
         };
 
-        let target = Target::of(self.cursor, self.plan.crtc, false, s);
+        let target = Target::of(self.pointer.rect, self.plan.crtc, false, s);
         let image = s.pointer.cursor.image();
         let sprite = crate::backend::sprite::sprite_rect(target.pointer, image);
         plane
@@ -112,12 +112,12 @@ impl Head<'_> {
         stilra_trace::profile::instant!("frame-cursor-only", [seq, 0, 0, 0]);
         motion::cursor_path(motion::PATH_PLANE);
         frame_trace::planes(seq, false, true);
-        self.timing.cursor_only();
-        self.cursor_moved = false;
+        self.pace.timing.cursor_only();
+        self.pointer.moved = false;
         s.trace_frame(Some(s.outputs[0].id), seq, true);
         timing::submit(s);
         self.pending = Some(seq);
-        self.cursor_flip = Some(seq);
+        self.pointer.flip = Some(seq);
 
         Ok(true)
     }

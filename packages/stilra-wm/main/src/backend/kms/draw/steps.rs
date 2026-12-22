@@ -16,7 +16,7 @@ impl Head<'_> {
             return Ok(None);
         }
 
-        if !self.retry_flip.ready(self.phase, self.due)
+        if !self.retry_flip.ready(self.phase, self.pace.due)
             || self.pending.is_some()
             || state.session.exit
         {
@@ -25,9 +25,9 @@ impl Head<'_> {
 
         // The greeter's picture stays on the plane until the wallpaper maps, briefly.
         if let Some(until) = state.login_hold(stilra_sys::time::monotonic_ns()) {
-            if self.deadline.is_none() {
-                self.timer.set_at(until)?;
-                self.deadline = Some(until);
+            if self.pace.deadline.is_none() {
+                self.pace.timer.set_at(until)?;
+                self.pace.deadline = Some(until);
             }
             return Ok(None);
         }
@@ -54,7 +54,7 @@ impl Head<'_> {
         self.sync_crtc_color(state);
 
         let enabled = self.plan.vrr.enabled(pacing::vrr_wants(state));
-        let changed = enabled != self.enabled;
+        let changed = enabled != self.vrr.enabled;
 
         if self.vblank.pending() && (state.dirty.is_empty() || changed || pacing::may_tear(state)) {
             return Ok(None);
@@ -66,16 +66,16 @@ impl Head<'_> {
             state.pointer.hover.position.1 as i32,
         );
 
-        if (self.cursor.x, self.cursor.y) != position {
-            (self.cursor.x, self.cursor.y) = position;
-            self.cursor_moved |= state.cursor_motion_needs_frame();
+        if (self.pointer.rect.x, self.pointer.rect.y) != position {
+            (self.pointer.rect.x, self.pointer.rect.y) = position;
+            self.pointer.moved |= state.cursor_motion_needs_frame();
         }
 
         self.note_cursor_image(&state.pointer.cursor);
 
         if !self.modeset && !changed {
             if state.dirty.is_empty()
-                && !self.cursor_moved
+                && !self.pointer.moved
                 && (!state.pending_callbacks() || self.queue_vblank(state)?)
             {
                 self.cancel_repaint()?;
@@ -93,7 +93,7 @@ impl Head<'_> {
             return Ok(None);
         }
 
-        if self.cursor_moved
+        if self.pointer.moved
             && stilra_trace::profile::enabled()
             && let Some(reason) = self.cursor_refusal(state, enabled)
         {
@@ -137,19 +137,19 @@ impl Head<'_> {
                 .push(Event::Number("kms-vrr", u64::from(enabled)));
         }
 
-        self.enabled = enabled;
+        self.vrr.enabled = enabled;
 
         if self.modeset {
             self.modeset = false;
             self.power_woke(state);
         }
 
-        self.cursor_moved = false;
+        self.pointer.moved = false;
         state.trace_frame(Some(state.outputs[0].id), state.clock.seq, true);
         timing::submit_composed(state);
         self.pending = Some(state.clock.seq);
-        self.shown_gpu = gpu;
-        let dumb = !gpu && !self.scanned_out;
+        self.shown.gpu = gpu;
+        let dumb = !gpu && !self.shown.client;
         super::super::buffer::Record::presented(&mut self.buffers, self.next, dumb);
 
         if let Some(scanout) = &mut state.direct.scanout {
@@ -191,10 +191,10 @@ impl Head<'_> {
         enabled: bool,
     ) -> Result<(bool, bool, bool)> {
         state.flush_before_compose(input)?;
-        state.capture.times.aims_for(self.timing.predicted());
-        let compose = frame_trace::begin(state, enabled, || self.timing.predicted());
+        state.capture.times.aims_for(self.pace.timing.predicted());
+        let compose = frame_trace::begin(state, enabled, || self.pace.timing.predicted());
         let software = self.cursor_in_software(state);
-        let allow = self.cursor_plane.is_some()
+        let allow = self.pointer.plane.is_some()
             && !software
             && self.buffers[self.next].matches_output(state);
         state.direct.target = if allow {
@@ -212,7 +212,7 @@ impl Head<'_> {
             || paint_dumb(
                 &mut self.buffers,
                 self.next,
-                self.cursor,
+                self.pointer.rect,
                 state,
                 (&self.plan, software, &mut self.clips),
             )?;
@@ -221,9 +221,13 @@ impl Head<'_> {
 
         // A GPU frame is ready once its fence signals; the flip event reports that time.
         if gpu {
-            self.timing.compose_done(stilra_sys::time::monotonic_ns());
+            self.pace
+                .timing
+                .compose_done(stilra_sys::time::monotonic_ns());
         } else {
-            self.timing.frame_done(stilra_sys::time::monotonic_ns());
+            self.pace
+                .timing
+                .frame_done(stilra_sys::time::monotonic_ns());
         }
 
         Ok((gpu, vulkan, software))

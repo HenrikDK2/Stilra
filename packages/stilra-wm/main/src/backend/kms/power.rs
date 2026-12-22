@@ -197,7 +197,7 @@ impl Head<'_> {
             }
             Step::Wake => {
                 self.modeset = true;
-                self.cursor_moved = true;
+                self.pointer.moved = true;
                 state.dirty.add(state.bounds());
                 for buffer in &mut self.buffers {
                     buffer.damage.add(state.bounds());
@@ -249,8 +249,8 @@ impl Head<'_> {
     /// does not rely solely on DRM uevents.
     pub(super) fn arm_wake_retry(&mut self) -> io::Result<()> {
         if let Some(at) = self.power.retry_at() {
-            self.timer.set_at(at)?;
-            self.deadline = Some(at);
+            self.pace.timer.set_at(at)?;
+            self.pace.deadline = Some(at);
         }
         Ok(())
     }

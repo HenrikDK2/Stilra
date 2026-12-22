@@ -1,17 +1,18 @@
 //! One monitor of the display: its plan, buffers, timing and what its planes show.
 use super::{
-    Buffer, FlipMode, Phase, Plan, blobs, crtc_color, cursor::CursorPlane, damage_clips, flip,
-    handoff, plan::Result, power, prepared, restore, resume, scanout, timing, vblank,
+    Buffer, FlipMode, Phase, Plan, blobs, crtc_color, cursor::Pointer, damage_clips, flip, handoff,
+    pacing, plan::Result, power, prepared, restore, resume, scanout, vblank,
 };
 use std::io;
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
 use stilra_sys_display::drm;
-use wm_core::layout::Rect;
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "quality backlog: group state flags"
-)]
+/// Variable refresh of the CRTC.
+pub(super) struct Vrr {
+    pub property: Option<drm::ScalarProperty>,
+    pub enabled: bool,
+}
+
 pub(super) struct Head<'a> {
     pub plan: Plan,
     pub poll: &'a Poll,
@@ -26,34 +27,20 @@ pub(super) struct Head<'a> {
     pub initial: drm::AtomicRequest,
     pub flip: drm::AtomicRequest,
     pub fb: drm::ScalarProperty,
-    pub vrr: Option<drm::ScalarProperty>,
+    pub vrr: Vrr,
     pub modeset: bool,
     pub restore_color: restore::ColorRestore,
     pub pending: Option<u64>,
     pub displayed: Option<crate::render::direct::DirectPresent>,
     pub flip_mode: FlipMode,
     pub retry_flip: flip::Retry,
-    pub enabled: bool,
-    pub timing: timing::Timing,
-    pub deadline: Option<u64>,
-    pub timer: Timer,
-    pub due: bool,
+    pub pace: pacing::Pace,
     pub vblank: vblank::Vblank,
-    pub cursor: Rect,
-    pub cursor_plane: Option<CursorPlane>,
-    pub cursor_moved: bool,
+    pub pointer: Pointer,
     pub scanout_device: Option<scanout::CardDevice>,
     /// `FB_DAMAGE_CLIPS` of the primary plane.
     pub clips: damage_clips::Clips,
-    /// A client buffer was on the primary plane last frame.
-    pub scanned_out: bool,
-    /// The last committed frame was a GPU frame (not software, not a client buffer).
-    pub shown_gpu: bool,
-    /// Consecutive GPU page flips that landed; two free the dumb buffers.
-    pub gpu_flips: scanout::dumb_idle::GpuStreak,
-    /// The flip in flight moves only the cursor plane; its scanout queue is untouched.
-    pub cursor_flip: Option<u64>,
-    pub cursor_generation: u64,
+    pub shown: scanout::session::Shown,
     pub power: power::Power,
     pub returning: resume::Returning,
     /// CRTC color tables carrying the SDR stage (`kms-hw-gamma`).
@@ -86,33 +73,26 @@ impl<'a> Head<'a> {
             initial,
             flip,
             fb,
-            vrr,
+            vrr: Vrr {
+                property: vrr,
+                enabled: false,
+            },
             modeset: true,
             restore_color: restore::ColorRestore::default(),
             pending: None,
             displayed: None,
             flip_mode: FlipMode::Vsync,
             retry_flip: flip::Retry::default(),
-            enabled: false,
-            timing: plan.timing(),
-            deadline: None,
-            timer,
-            due: false,
+            pace: pacing::Pace::new(plan.timing(), timer),
             vblank: vblank::Vblank::default(),
-            cursor_plane,
-            cursor_moved: false,
+            pointer: Pointer::new(cursor_plane),
             scanout_device: None,
             clips: damage_clips::Clips::default(),
-            scanned_out: false,
-            shown_gpu: false,
-            gpu_flips: Default::default(),
-            cursor_flip: None,
-            cursor_generation: 0,
+            shown: Default::default(),
             power: power::Power::default(),
             returning: resume::Returning::default(),
             crtc_color,
             plan,
-            cursor: Rect::new(0, 0, 12, 20),
         })
     }
 
@@ -133,9 +113,9 @@ impl<'a> Head<'a> {
         }
 
         let (vrr, color) = restore::output(
-            &mut self.enabled,
+            &mut self.vrr.enabled,
             || {
-                let Some(vrr) = &self.vrr else {
+                let Some(vrr) = &self.vrr.property else {
                     return Ok(());
                 };
                 let mut request = self.plan.card.atomic_request();

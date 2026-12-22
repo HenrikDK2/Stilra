@@ -89,7 +89,7 @@ impl Head<'_> {
                 "page flip rejected, repainting with a modeset"
             );
             self.modeset = true;
-            self.cursor_moved = true;
+            self.pointer.moved = true;
         }
 
         self.retry_repaint(state)
@@ -115,7 +115,7 @@ impl Head<'_> {
         let req = if self.modeset {
             let mut req = super::prepared::initial_request(&self.plan, &self.initial)?;
             super::power::retrain(&self.power, &self.plan, &mut req)?;
-            Self::reattached_cursor_plane(&mut self.cursor_plane);
+            Self::reattached_cursor_plane(&mut self.pointer.plane);
             initial.insert(req)
         } else {
             &mut self.flip
@@ -127,14 +127,14 @@ impl Head<'_> {
         self.clips
             .attach(&self.plan.card, primary, req, self.modeset)?;
 
-        if let Some(prop) = &self.vrr {
+        if let Some(prop) = &self.vrr.property {
             req.set(self.plan.crtc, prop, enabled.into())?
         }
 
-        if let Some(p) = &mut self.cursor_plane {
+        if let Some(p) = &mut self.pointer.plane {
             p.place(
                 req,
-                Target::of(self.cursor, self.plan.crtc, software, state),
+                Target::of(self.pointer.rect, self.plan.crtc, software, state),
                 &state.pointer.cursor,
             )?;
         }
@@ -151,7 +151,7 @@ impl Head<'_> {
             }
         }
 
-        Self::note_cursor_path(state, seq, self.cursor_plane.is_some(), (software, vulkan));
+        Self::note_cursor_path(state, seq, self.pointer.plane.is_some(), (software, vulkan));
         let mut commit = |request: &drm::AtomicRequest, state: &mut State| {
             let parts = (self.watchdog, &mut self.restore_color, &self.plan);
             commit_atomic(parts, state, request, (seq, reused))
@@ -173,7 +173,7 @@ impl Head<'_> {
 
         let committed = result.is_ok() && !self.retry_flip.pending();
         self.clips.committed(&self.plan.card, committed);
-        if let Some(p) = &mut self.cursor_plane {
+        if let Some(p) = &mut self.pointer.plane {
             p.committed(committed, self.modeset);
         }
         if let Some(color) = &mut self.crtc_color {
@@ -182,9 +182,9 @@ impl Head<'_> {
         if !committed
             && !self.modeset
             && changed
-            && let Some(prop) = &self.vrr
+            && let Some(prop) = &self.vrr.property
         {
-            let _ = req.set(self.plan.crtc, prop, self.enabled.into());
+            let _ = req.set(self.plan.crtc, prop, self.vrr.enabled.into());
         }
 
         if self.retry_flip.defers(self.modeset, result.is_err()) {
@@ -254,7 +254,7 @@ impl Head<'_> {
         req: &mut drm::AtomicRequest,
         error: std::io::Error,
     ) -> Result<()> {
-        let Some(p) = self.cursor_plane.take() else {
+        let Some(p) = self.pointer.plane.take() else {
             return Err(error.into());
         };
         stilra_log::event!(
@@ -262,7 +262,7 @@ impl Head<'_> {
             "kms",
             "cursor plane rejected ({error}); using software cursor"
         );
-        let paint = (&mut self.buffers, self.next, self.cursor, &self.plan);
+        let paint = (&mut self.buffers, self.next, self.pointer.rect, &self.plan);
         software_cursor(&p, [req, &mut self.initial], state, paint)?;
         let fb = self.buffers[self.next].fb_id();
         req.set(self.plan.plane, &self.fb, fb.into())?;
@@ -273,7 +273,7 @@ impl Head<'_> {
     }
 
     fn abort_probe_wake(&mut self, state: &mut State) -> Result<Drawn> {
-        if let Some(p) = &mut self.cursor_plane {
+        if let Some(p) = &mut self.pointer.plane {
             p.committed(false, true);
         }
         self.commit_crtc_color(state, false);
@@ -282,7 +282,7 @@ impl Head<'_> {
     }
 
     fn abort_probe_sdr(&mut self, state: &mut State, reason: &str) -> Result<Drawn> {
-        if let Some(p) = &mut self.cursor_plane {
+        if let Some(p) = &mut self.pointer.plane {
             p.committed(false, true);
         }
         self.commit_crtc_color(state, false);

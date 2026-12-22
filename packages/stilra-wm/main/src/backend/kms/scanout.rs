@@ -12,7 +12,7 @@ pub(super) mod dumb_idle;
 mod import;
 mod refusal;
 mod retirement;
-mod session;
+pub(super) mod session;
 mod show;
 pub(crate) use retirement::Retirement;
 pub(in crate::backend::kms) use session::apply;

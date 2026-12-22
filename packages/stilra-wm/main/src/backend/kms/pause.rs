@@ -39,7 +39,7 @@ impl Head<'_> {
 
     /// HDR replaces only display resources; the card/input watches stay registered.
     pub(super) fn disarm_for_replacement(&self) -> Result<()> {
-        disarm(self.deadline, || self.timer.set_at(0))?;
+        disarm(self.pace.deadline, || self.pace.timer.set_at(0))?;
         Ok(())
     }
 }

@@ -53,6 +53,17 @@ fn reset_for_modeset(state: &mut State, scanned_out: &mut bool) {
     *scanned_out = false;
 }
 
+/// What the last committed frame put on the primary plane.
+#[derive(Default)]
+pub(in crate::backend::kms) struct Shown {
+    /// A client buffer.
+    pub client: bool,
+    /// A GPU frame: not software, not a client buffer.
+    pub gpu: bool,
+    /// Consecutive GPU page flips that landed; two free the dumb buffers.
+    pub gpu_flips: super::dumb_idle::GpuStreak,
+}
+
 impl Head<'_> {
     /// Plans this frame's planes. While a client buffer is on the primary plane nothing
     /// is composed; the first composed frame after it repaints the whole output.
@@ -65,7 +76,7 @@ impl Head<'_> {
         // Use the initial modeset request and its composed buffer first, and
         // drop any previous frame's plane request and closed fence references.
         if self.modeset {
-            reset_for_modeset(state, &mut self.scanned_out);
+            reset_for_modeset(state, &mut self.shown.client);
             return Ok(false);
         }
 
@@ -81,7 +92,7 @@ impl Head<'_> {
         let device = self.scanout_device.as_mut().expect("device created above");
         // A frame that draws the pointer itself (HDR, oversized sprite) must not also
         // plan the plane: its buffer still holds the last plane image, the white arrow.
-        let plane = self.cursor_plane.as_ref().filter(|_| !software_cursor);
+        let plane = self.pointer.plane.as_ref().filter(|_| !software_cursor);
         let cursor = plane.map(|plane| CursorImage {
             fb: plane.images.fb(),
             rect: state
@@ -106,7 +117,7 @@ impl Head<'_> {
         } else if gpu {
             self.clips
                 .commit_scratch(super::super::damage_clips::ClipSource::Gpu);
-        } else if self.scanned_out {
+        } else if self.shown.client {
             state.dirty.add(state.bounds());
 
             for buffer in &mut self.buffers {
@@ -114,7 +125,7 @@ impl Head<'_> {
             }
         }
 
-        self.scanned_out = client;
+        self.shown.client = client;
 
         Ok(gpu)
     }
@@ -134,8 +145,8 @@ impl Head<'_> {
 
         state.dirty.add(state.bounds());
         let deadline = stilra_sys::time::monotonic_ns() + state.outputs[0].refresh_period_ns();
-        self.timer.set_at(deadline)?;
-        self.deadline = Some(deadline);
+        self.pace.timer.set_at(deadline)?;
+        self.pace.deadline = Some(deadline);
         Ok(())
     }
 
@@ -159,9 +170,9 @@ impl Head<'_> {
         }
         stilra_sys::opt_active!("kms-dumb-lazy");
 
-        let idle = self.shown_gpu && !self.scanned_out && !self.modeset && self.pending.is_none();
+        let idle = self.shown.gpu && !self.shown.client && !self.modeset && self.pending.is_none();
 
-        if self.gpu_flips.landed(idle) {
+        if self.shown.gpu_flips.landed(idle) {
             for buffer in &mut self.buffers {
                 buffer.release();
             }

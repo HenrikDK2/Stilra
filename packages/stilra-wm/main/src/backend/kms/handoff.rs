@@ -171,8 +171,7 @@ impl Head<'_> {
             buffers,
             fb,
             vrr,
-            shown_gpu,
-            scanned_out,
+            shown,
             ..
         } = self;
         let gpu_source;
@@ -181,8 +180,8 @@ impl Head<'_> {
             if dumb.is_some() {
                 dumb
             } else if gpu_eligible(
-                *shown_gpu,
-                *scanned_out,
+                shown.gpu,
+                shown.client,
                 state.veil_active(),
                 !state.capture.indicator.strips.is_empty(),
             ) {
@@ -202,7 +201,7 @@ impl Head<'_> {
             || crate::keeper::prepare(plan),
             || {
                 let (frame, content) = neutral::frame(&mut Plane(plan), source, monotonic)?;
-                commit(plan, fb, vrr.as_ref(), &frame)?;
+                commit(plan, fb, vrr.property.as_ref(), &frame)?;
                 Ok((frame, content))
             },
             OwnedFramebuffer::close,
@@ -212,7 +211,7 @@ impl Head<'_> {
             Ok(content) => {
                 // VRR was disabled in the same commit. The keeper has
                 // published the saved connector values for this scanout.
-                self.enabled = false;
+                self.vrr.enabled = false;
                 self.restore_color = Default::default();
                 stilra_log::info!(
                     "kms",
