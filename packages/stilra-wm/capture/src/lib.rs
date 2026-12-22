@@ -1,5 +1,5 @@
 //! Capture pixel mechanics below `wm`: client buffer targets ([`target`]) built from
-//! plain buffer views ([`client`]), damage per buffer ([`damage`]), row copies and
+//! views of `wm_buffer` data ([`client`]), damage per buffer ([`damage`]), row copies and
 //! box-filter downscales into targets ([`copy`], [`scale`]), excluded-content
 //! overlays ([`overlay`]), share buffer rings ([`ring`]), screencopy frame objects
 //! ([`frame`]) and capture trace rows ([`trace`]). No `wm` types and no `State`: the

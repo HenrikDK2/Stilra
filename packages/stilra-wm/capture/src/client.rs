@@ -8,11 +8,6 @@ use std::{
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::{dmabuf::Image, shm::Buffer};
 
-/// Descriptor of a live dma-buf client buffer, read from the compositor's buffer
-/// data; `None` once the client destroyed the buffer. Called around each CPU
-/// access window (fence, sync start, sync end), never per row.
-pub type DmabufFd = for<'b> fn(&'b WlBuffer) -> Option<BorrowedFd<'b>>;
-
 /// A client buffer as the compositor's buffer data describes it.
 pub enum ClientBuffer<'a> {
     Shm(Shm<'a>),
@@ -32,11 +27,10 @@ pub struct Shm<'a> {
     pub ten_bit: bool,
 }
 
-/// A `linux-dmabuf` buffer: its first plane and the object to re-resolve it by.
+/// A `linux-dmabuf` buffer: its first plane and the object that owns it.
 pub struct Dmabuf<'a> {
     pub buffer: &'a WlBuffer,
     pub fd: &'a File,
-    pub resolve: DmabufFd,
     pub format: [u8; 4],
     pub modifier: u64,
     pub offset: usize,
@@ -68,7 +62,6 @@ impl<'a> ClientBuffer<'a> {
         Self::Dmabuf(Dmabuf {
             buffer,
             fd: &image.fd,
-            resolve: dmabuf_fd,
             format: image.format,
             modifier: image.modifier,
             offset: image.offset,
@@ -80,6 +73,9 @@ impl<'a> ClientBuffer<'a> {
     }
 }
 
-fn dmabuf_fd(buffer: &WlBuffer) -> Option<BorrowedFd<'_>> {
+/// Descriptor of a live dma-buf client buffer; `None` once the client destroyed the
+/// buffer. Called around each CPU access window (fence, sync start, sync end), never
+/// per row.
+pub(crate) fn dmabuf_fd(buffer: &WlBuffer) -> Option<BorrowedFd<'_>> {
     buffer.data::<Image>().map(|image| image.fd.as_fd())
 }
