@@ -1,10 +1,10 @@
 use std::{
     env,
     ffi::{OsStr, OsString},
-    io::{self, Write},
+    io::{self, Read, Write},
     os::{
         fd::{AsFd, OwnedFd},
-        unix::{ffi::OsStrExt, net::UnixDatagram, process::ExitStatusExt},
+        unix::{ffi::OsStrExt, net::UnixStream, process::ExitStatusExt},
     },
     process::{Child, Command, ExitCode, ExitStatus, Stdio},
 };
@@ -176,6 +176,7 @@ fn activate(
     environment: &[(&str, &OsStr)],
     imported: &[&str],
     x11: &[OsString; 2],
+    ready: &mut UnixStream,
 ) -> io::Result<()> {
     let mut import = helper_command("dbus-update-activation-environment");
     import
@@ -191,6 +192,10 @@ fn activate(
             "Stilra could not import the Wayland session environment: {status}"
         )));
     }
+
+    // Autostarted programs wait for this: services they activate now see the display.
+    // A compositor that is gone needs no answer; waiting for it reports why.
+    let _ = ready.write_all(b"\n");
 
     let mut start = helper_command("systemctl");
     start.args(["--user", "start", SESSION_TARGET]);
@@ -213,7 +218,7 @@ fn run(
     environment: &[(&str, &OsStr)],
     imported: &[&str],
 ) -> io::Result<ExitStatus> {
-    let (ready, notify) = UnixDatagram::pair()?;
+    let (mut ready, notify) = UnixStream::pair()?;
     let wm = Compositor::resolve()?;
     stilra_log::info!(
         "startup",
@@ -263,9 +268,9 @@ fn run(
 
     let mut child = compositor.spawn().map_err(|error| wm.failed(error))?;
     drop(compositor);
-    let startup = receive_display(signals, &ready, &mut child).and_then(|x11| {
+    let startup = receive_display(signals, &mut ready, &mut child).and_then(|x11| {
         let Some(x11) = x11 else { return Ok(false) };
-        activate(signals, environment, imported, &x11)?;
+        activate(signals, environment, imported, &x11, &mut ready)?;
         writeln!(io::stdout().lock(), "{display}")?;
 
         Ok(true)
@@ -281,9 +286,22 @@ fn run(
     }
 }
 
+fn display_line(line: &[u8]) -> io::Result<[OsString; 2]> {
+    if line.is_empty() {
+        return Ok(Default::default());
+    }
+
+    let separator = line
+        .iter()
+        .position(|&byte| byte == 0)
+        .ok_or_else(|| io::Error::other("invalid compositor display notification"))?;
+
+    Ok([&line[..separator], &line[separator + 1..]].map(|value| OsStr::from_bytes(value).into()))
+}
+
 fn receive_display(
     signals: &mut SignalWatch,
-    ready: &UnixDatagram,
+    ready: &mut UnixStream,
     child: &mut Child,
 ) -> io::Result<Option<[OsString; 2]>> {
     const SIGNAL: u64 = 0;
@@ -292,24 +310,23 @@ fn receive_display(
     poll.watch(signals.as_fd(), SIGNAL)?;
     poll.watch(ready.as_fd(), READY)?;
 
+    // One line: empty without X11, else the display and its authority file.
+    let mut line = Vec::new();
+
     while child.try_wait()?.is_none() {
         if poll.wait()? == READY {
-            let mut buffer = [0; 8192];
-            let size = ready.recv(&mut buffer)?;
+            let mut buffer = [0; 1024];
+            let size = ready.read(&mut buffer)?;
+            line.extend_from_slice(&buffer[..size]);
 
             if size == 0 {
-                return Ok(Some(Default::default()));
+                // The compositor is ending; its exit follows as a signal.
+                poll.unwatch(ready.as_fd())?;
+            } else if let Some(line) = line.strip_suffix(b"\n") {
+                return display_line(line).map(Some);
             }
 
-            if let Some(separator) = buffer[..size].iter().position(|&byte| byte == 0) {
-                let display = &buffer[..separator];
-                let auth = &buffer[separator + 1..size];
-                return Ok(Some(
-                    [display, auth].map(|value| OsStr::from_bytes(value).into()),
-                ));
-            }
-
-            return Err(io::Error::other("invalid compositor display notification"));
+            continue;
         }
 
         if signals.read()? == Some(SignalEvent::Stop) {

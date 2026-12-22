@@ -7,7 +7,7 @@ pub(crate) mod spawn;
 
 use std::{
     io::{self, Write},
-    os::{fd::AsFd, unix::net::UnixDatagram},
+    os::{fd::AsFd, unix::net::UnixStream},
     path::Path,
 };
 
@@ -18,15 +18,17 @@ use wayland_server::{Display, DisplayHandle, ListeningSocket};
 use crate::State;
 use idle::screensaver::ScreenSaver;
 
+/// Says that clients can connect; returns the launcher when it started this process. It
+/// answers there once the programs of the session can be started.
 pub(crate) fn ready(
     socket_name: &str,
     xserver: Option<&crate::xwayland::Server>,
-) -> io::Result<latency::Latency> {
+) -> io::Result<(latency::Latency, Option<UnixStream>)> {
     let latency = latency::Latency::start();
 
     if std::env::var_os("STILRA_SESSION_READY").is_some() {
-        // The launcher gives wm one end of a private datagram socket as stdin.
-        let channel = UnixDatagram::from(io::stdin().as_fd().try_clone_to_owned()?);
+        // The launcher gives wm one end of a private socket as stdin.
+        let mut channel = UnixStream::from(io::stdin().as_fd().try_clone_to_owned()?);
         let mut message = Vec::new();
 
         if let Some(xserver) = xserver {
@@ -35,15 +37,16 @@ pub(crate) fn ready(
             message.extend_from_slice(xserver.authority().as_os_str().as_encoded_bytes());
         }
 
-        channel.send(&message)?;
+        message.push(b'\n');
+        channel.write_all(&message)?;
 
-        return Ok(latency);
+        return Ok((latency, Some(channel)));
     }
 
     println!("{socket_name}");
     io::stdout().flush()?;
 
-    Ok(latency)
+    Ok((latency, None))
 }
 
 /// Start Xwayland for a client on its listening socket; a failure rejects the client.

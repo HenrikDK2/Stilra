@@ -7,13 +7,14 @@ use std::{
     os::fd::AsFd,
     path::{Path, PathBuf},
 };
-use stilra_dbus::{Connection, Kind, Message, Type, Value};
+use stilra_dbus::{Connection, Kind, Message, NameWatch, Type, Value};
 use stilra_samba_admin::{client, devices::Device};
 use stilra_share_guard::notice::{DIRECTORY, Notice};
 use stilra_sys::{event::Poll, inotify::DirectoryWatch};
 
 use crate::tools;
 
+const BUS: &str = "org.freedesktop.DBus";
 const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 
@@ -80,8 +81,8 @@ type Question = (String, Device);
 struct Questions {
     /// By the serial of the request that shows them.
     sent: BTreeMap<u32, Question>,
-    /// By the unique name of the daemon that shows them and its notification id.
-    open: BTreeMap<(String, u32), Question>,
+    /// By the notification id of the daemon that shows them.
+    open: BTreeMap<u32, Question>,
 }
 
 impl Questions {
@@ -90,10 +91,19 @@ impl Questions {
     }
 
     /// Follows `message`; returns the question it answers and the answer. Any program can
-    /// send a signal straight to us, past the match rules: only the daemon that shows a
-    /// question may answer or close it.
-    fn follow<'a>(&mut self, message: &'a Message) -> Option<(Question, &'a str)> {
-        let sender = message.sender.as_ref()?;
+    /// send a reply or a signal straight to us, past the match rules: only `daemon`, the
+    /// owner of the notification name, may show, answer or close a question.
+    fn follow<'a>(
+        &mut self,
+        message: &'a Message,
+        daemon: Option<&str>,
+    ) -> Option<(Question, &'a str)> {
+        let sender = message.sender.as_deref()?;
+
+        // The bus itself reports a daemon that is missing or gone.
+        if Some(sender) != daemon && !(message.kind == Kind::Error && sender == BUS) {
+            return None;
+        }
 
         match (
             message.kind,
@@ -102,7 +112,7 @@ impl Questions {
         ) {
             (Kind::Return, _, [Value::U32(id), ..]) => {
                 let question = self.sent.remove(&message.reply_serial?)?;
-                self.open.insert((sender.clone(), *id), question);
+                self.open.insert(*id, question);
                 None
             }
             (Kind::Error, ..) => {
@@ -110,11 +120,11 @@ impl Questions {
                 None
             }
             (Kind::Signal, Some("ActionInvoked"), [Value::U32(id), Value::String(key), ..]) => {
-                let question = self.open.remove(&(sender.clone(), *id))?;
+                let question = self.open.remove(id)?;
                 Some((question, key))
             }
             (Kind::Signal, Some("NotificationClosed"), [Value::U32(id), ..]) => {
-                self.open.remove(&(sender.clone(), *id));
+                self.open.remove(id);
                 None
             }
             _ => None,
@@ -164,6 +174,7 @@ fn serve(mut bus: Connection, directory: &Path) -> io::Result<()> {
             "type='signal',sender='{NAME}',interface='{NAME}',member='{member}'"
         ))?;
     }
+    let mut daemon = NameWatch::name(&mut bus, NAME)?;
     let mut questions = Questions::default();
     let poll = Poll::new()?;
     poll.watch(bus.as_fd(), 1)?;
@@ -197,7 +208,11 @@ fn serve(mut bus: Connection, directory: &Path) -> io::Result<()> {
             show(&mut bus, directory, &mut questions.sent)?;
         }
         for message in bus.poll_read()? {
-            if let Some(((account, device), key)) = questions.follow(&message) {
+            if daemon.handle(&mut bus, &message)?.is_some() {
+                // What the previous daemon showed went with it; its devices stay refused.
+                questions.open.clear();
+            }
+            if let Some(((account, device), key)) = questions.follow(&message, daemon.owner(NAME)) {
                 answer(&account, device, key);
             }
         }
