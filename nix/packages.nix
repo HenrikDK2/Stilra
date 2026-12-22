@@ -317,6 +317,8 @@ let
     postInstall = ''
       data=packages/stilra-files/main/data
       ${desktopEntry "$data" "files"}
+      # Folders open in Files in Stilra sessions only; a user's mimeapps.list still wins.
+      install -Dm644 "$data/wm-mimeapps.list" -t "$out/share/applications"
       install -Dm644 "$data/files.portal" -t "$out/share/xdg-desktop-portal/portals"
       service=org.freedesktop.impl.portal.desktop.files.service
       install -Dm644 "$data/$service" -t "$out/share/dbus-1/services"

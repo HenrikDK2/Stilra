@@ -166,6 +166,8 @@ fn too_many_requests() -> MethodError {
 
 #[cfg(test)]
 mod tests {
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
+
     use super::*;
 
     fn call_body(uris: impl IntoIterator<Item = String>) -> Vec<Value> {
@@ -196,6 +198,36 @@ mod tests {
         let err = enqueue_request(Action::Folders, &call_body(over_uris), &queue, 0).unwrap_err();
         assert_eq!(err.name, "org.freedesktop.DBus.Error.LimitsExceeded");
         assert!(queue.borrow().is_empty());
+    }
+
+    #[test]
+    fn show_items_selects_the_named_files_without_touching_the_disk() {
+        let queue = RefCell::new(VecDeque::new());
+        let uris = [
+            "file:///nonexistent/My%20Downloads/a%20b.pdf",
+            "file:///nonexistent/My%20Downloads/%FF.bin",
+            "file:///nonexistent/other/c",
+        ];
+
+        let body = call_body(uris.map(String::from));
+        assert!(enqueue_request(Action::Items, &body, &queue, 0).is_ok());
+
+        let windows: Vec<_> = queue
+            .borrow()
+            .iter()
+            .map(|window| (window.directory.clone(), window.names().to_vec()))
+            .collect();
+        let name = |bytes: &[u8]| OsString::from_vec(bytes.to_vec());
+        assert_eq!(
+            windows,
+            [
+                (
+                    PathBuf::from("/nonexistent/My Downloads"),
+                    vec![name(b"a b.pdf"), name(b"\xff.bin")]
+                ),
+                (PathBuf::from("/nonexistent/other"), vec![name(b"c")]),
+            ]
+        );
     }
 
     #[test]
