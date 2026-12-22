@@ -208,15 +208,22 @@ impl State {
             stilra_log::warn!("renderer", "images of an unplugged monitor: {error}");
         }
 
-        if self.views.list.len() == 1 {
-            self.views.list.clear();
-            self.dirty.add(self.bounds());
+        self.join_views();
+    }
 
-            let color = self.render.output_color.as_ref();
-            let color = color.map_or_else(Default::default, |color| color.description);
-            self.set_output_color(color);
-            self.announce_output_color();
+    /// The only monitor draws the whole desktop again.
+    pub(crate) fn join_views(&mut self) {
+        if self.views.list.len() != 1 {
+            return;
         }
+
+        self.views.list.clear();
+        self.dirty.add(self.bounds());
+
+        let color = self.render.output_color.as_ref();
+        let color = color.map_or_else(Default::default, |color| color.description);
+        self.set_output_color(color);
+        self.announce_output_color();
     }
 
     /// Follows a change of the output layout: every monitor repaints its area.

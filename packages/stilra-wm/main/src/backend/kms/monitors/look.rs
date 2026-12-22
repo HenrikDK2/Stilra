@@ -144,7 +144,7 @@ impl Session<'_> {
             .collect();
         let lit = self.others.len();
         let settled = self.settled();
-        let next = ready.map(|ready| (ready, waiting[0].id));
+        let next = ready.zip(waiting.first().map(|monitor| monitor.id));
         self.tell_desktop(waiting.clone(), all_gone, state);
 
         if let Some(monitor) = next {
@@ -178,6 +178,8 @@ impl Session<'_> {
 
         if all_gone {
             self.lose_last(state)?;
+            // Another one can be there already.
+            self.wait.look_now();
         }
 
         self.monitors.strays = true;
@@ -358,5 +360,21 @@ impl Session<'_> {
         let monitors: Vec<_> = lit.chain(waiting).filter(|_| !gone).collect();
 
         state.monitors_connected(&monitors);
+
+        self.divide_desktop(state);
+    }
+
+    /// The first monitor draws only its part from the moment the desktop has more of them,
+    /// lit or not.
+    pub(super) fn divide_desktop(&self, state: &mut State) {
+        if !self.others.is_empty() {
+            return;
+        }
+
+        if state.outputs.len() == 1 {
+            state.join_views();
+        } else if !state.views.several() {
+            state.split_views(&[self.head.output]);
+        }
     }
 }

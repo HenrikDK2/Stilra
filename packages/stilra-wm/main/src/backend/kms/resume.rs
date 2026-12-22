@@ -249,7 +249,7 @@ impl Session<'_> {
         }
 
         self.head.warn_level = self.wait.warn_level();
-        let drawn = if self.others.is_empty() {
+        let drawn = if !state.views.several() {
             let output = self.head.output;
             let drawn = state.draw_view(output, |state| self.head.draw_frame(state, input));
             drawn.map_err(Into::into).and_then(|drawn| drawn)

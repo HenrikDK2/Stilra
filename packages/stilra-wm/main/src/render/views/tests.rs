@@ -300,3 +300,29 @@ fn a_monitor_that_returns_keeps_the_brightness_and_night_light_of_the_panel() {
     start(state);
     assert_eq!(shown(state), configured);
 }
+
+/// Between the look that finds a second monitor and its first frame.
+#[stilra_unit::test]
+fn the_first_monitor_draws_its_part_while_another_one_is_coming() {
+    let (Some(mut whole), Some(mut split)) = (desktop(), desktop()) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let state = &mut split.state;
+    let first = state.outputs[0].id;
+    state.split_views(&[first]);
+    let expected = draw(&mut whole.state);
+    state.deal_damage();
+    let shown = |state: &mut State| {
+        let image = state.draw_view(first, |state| {
+            state.gpu_compose_dumb(false).unwrap();
+            dump(state)
+        });
+        image.unwrap()
+    };
+    assert!(shown(state) == expected[0]);
+
+    // The other one never came on.
+    state.join_views();
+    assert!(!state.views.several());
+    assert!(!state.dirty.is_empty(), "all of it is drawn again");
+}

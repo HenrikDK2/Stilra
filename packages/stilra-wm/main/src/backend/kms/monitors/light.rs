@@ -205,6 +205,8 @@ impl<'a> Session<'a> {
         if self.others.is_empty() {
             self.head.company = Company::Alone;
         }
+
+        self.divide_desktop(state);
     }
 
     /// Finds what the console or another session left running, which would hold hardware and
@@ -212,7 +214,7 @@ impl<'a> Session<'a> {
     fn find_strays(&mut self) -> io::Result<()> {
         let shown = self.heads().all(|head| head.lit_since.is_some());
 
-        if !self.monitors.strays || !shown {
+        if !self.monitors.strays || !shown || self.monitors.stops.next().is_some() {
             return Ok(());
         }
 
