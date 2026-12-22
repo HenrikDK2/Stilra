@@ -19,6 +19,10 @@ struct Session {
 impl Session {
     /// A compositor that has just told its launcher that it is ready.
     fn ready(label: &str) -> Self {
+        Self::ready_with(label, |_| {})
+    }
+
+    fn ready_with(label: &str, configure: impl FnOnce(&mut Command)) -> Self {
         let sandbox = Sandbox::new(label);
         let started = sandbox.join("started");
         let config = sandbox.join("wm.conf");
@@ -39,6 +43,7 @@ impl Session {
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("DISPLAY")
             .stdin(OwnedFd::from(stdin));
+        configure(&mut command);
         let compositor = KillOnDrop::spawn(&mut command).unwrap();
         // The command holds the other end of the link.
         drop(command);
@@ -90,6 +95,8 @@ fn programs_start_when_the_launcher_is_gone() {
 
 #[test]
 fn programs_start_although_the_launcher_never_answers() {
-    let session = Session::ready("launcher-silent");
+    let session = Session::ready_with("launcher-silent", |command| {
+        command.env("WM_TEST_TIME_SCALE", "20");
+    });
     assert!(session.starts_within(Duration::from_secs(20)));
 }
