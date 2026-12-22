@@ -316,7 +316,67 @@ impl Canvas<'_> {
 fn blit_pixel(pixel: &mut u32, source: u32, alpha: u8) {
     if alpha == 255 && source >> 24 == 255 {
         *pixel = source;
-    } else if alpha != 0 {
+    } else if alpha != 0 && source != 0 {
+        // A clear pixel changes nothing, and close to half of an icon is clear.
         Color(source).over(pixel, alpha);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stilra_sys_pixels::coverage::over_pixel;
+
+    /// Skipped and copied pixels must come out as the full blend gives them.
+    #[test]
+    fn masked_pixels_match_the_blend_of_each_pixel() {
+        let mut state = 0x9e37_79b9u32;
+        let mut random = || {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state
+        };
+        let (width, height) = (23, 17);
+        let source: Vec<u32> = (0..width * height)
+            .map(|index| match index % 5 {
+                0 | 1 => 0,
+                2 => random() | 0xff00_0000,
+                _ => random(),
+            })
+            .collect();
+
+        // As stored, enlarged and reduced.
+        for (across, down) in [(23, 17), (40, 31), (9, 5)] {
+            let mask = crate::Mask {
+                width: across,
+                height: down,
+                pixels: (0..across * down)
+                    .map(|index| [255, 0, random() as u8][index % 3])
+                    .collect(),
+                ..Default::default()
+            };
+            let mut pixels: Vec<u32> = (0..across * down).map(|_| random()).collect();
+            let before = pixels.clone();
+            let area = Rect {
+                x: 0,
+                y: 0,
+                width: across as u32,
+                height: down as u32,
+            };
+            Canvas::new(&mut pixels, across as u32, down as u32, across).blit_masked(
+                &source,
+                (width, height),
+                area,
+                &mask,
+            );
+
+            for (index, pixel) in pixels.into_iter().enumerate() {
+                let (x, y) = (index % across, index / across);
+                let shown = source[y * height / down * width + x * width / across];
+                let expected = over_pixel(before[index], shown, mask.pixels[index]);
+                assert_eq!(pixel, expected, "{shown:x} at {x},{y} of {across}x{down}");
+            }
+        }
     }
 }
