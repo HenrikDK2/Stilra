@@ -37,12 +37,23 @@ enum Reply {
     Resources,
 }
 
+/// The `WM_PROTOCOLS` a window takes part in.
 #[derive(Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "quality backlog: group state flags"
-)]
+struct Protocols {
+    delete: bool,
+    take_focus: bool,
+}
+
+/// What changed since the compositor last looked at the window.
+#[derive(Default)]
+pub struct Changes {
+    pub class: bool,
+    pub urgent: bool,
+    pub extents: bool,
+}
+
 /// A tracked top-level X window: what its properties and requests said.
+#[derive(Default)]
 pub struct Window {
     pub pid: u32,
     pub serial: Option<u64>,
@@ -52,12 +63,8 @@ pub struct Window {
     pub override_redirect: bool,
     pub requested: Rect,
     pub parent: Option<u32>,
-    dialog: bool,
-    modal: bool,
-    fixed: Option<(i32, i32)>,
-    no_resize: bool,
-    pub delete: bool,
-    pub take_focus: bool,
+    hints: sizing::Hints,
+    protocols: Protocols,
     pub fullscreen: bool,
     pub iconic: Option<bool>,
     pub maximized: Option<bool>,
@@ -67,14 +74,12 @@ pub struct Window {
     pub titles: crate::XTitles,
     pub class: Vec<u8>,
     pub startup_id: Option<String>,
-    pub class_changed: bool,
     /// WM_HINTS asks for attention.
     pub urgent: bool,
-    pub urgent_changed: bool,
     /// X units (left, right, top, bottom).
     pub gtk_extents: Option<[i32; 4]>,
     pub net_extents: Option<[i32; 4]>,
-    pub extents_changed: bool,
+    pub changed: Changes,
 }
 
 pub struct Manager {
@@ -280,7 +285,7 @@ impl Manager {
 
     pub fn rematch_classes(&mut self) {
         for window in self.windows.values_mut() {
-            window.class_changed = true;
+            window.changed.class = true;
         }
     }
 

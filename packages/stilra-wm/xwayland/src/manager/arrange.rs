@@ -64,7 +64,7 @@ impl Manager {
                 continue;
             };
 
-            if w.delete {
+            if w.protocols.delete {
                 a.delete_window(&mut self.conn, id, time)?;
             } else {
                 self.conn.kill_client(id)?;
@@ -140,7 +140,7 @@ pub(super) fn focus_plan(
     }
 
     let accepts = window.is_none_or(|w| w.accepts_focus != Some(false));
-    let take_focus = window.is_some_and(|w| w.take_focus);
+    let take_focus = window.is_some_and(|w| w.protocols.take_focus);
 
     // A late InputHint=false must also clear focus previously assigned directly.
     let set_input_focus = if accepts { focus } else { 0 };
@@ -154,12 +154,15 @@ pub(super) fn focus_plan(
 
 #[cfg(test)]
 mod tests {
-    use super::{FocusPlan, Window, focus_plan};
+    use super::{FocusPlan, Protocols, Window, focus_plan};
 
     fn win(accepts_focus: Option<bool>, take_focus: bool) -> Window {
         Window {
             accepts_focus,
-            take_focus,
+            protocols: Protocols {
+                take_focus,
+                ..Protocols::default()
+            },
             ..Window::default()
         }
     }
