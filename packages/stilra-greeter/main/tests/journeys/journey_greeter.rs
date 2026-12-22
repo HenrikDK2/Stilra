@@ -66,7 +66,7 @@ fn greetd(path: &Path) -> (Receiver<Event>, mpsc::Sender<()>) {
 }
 
 /// Two sessions in a private data directory; `b` is remembered for the user.
-fn sessions(root: &Path) -> PathBuf {
+pub(crate) fn sessions(root: &Path) -> PathBuf {
     let share = root.join("share");
     let sessions = share.join("wayland-sessions");
     std::fs::create_dir_all(&sessions).expect("wayland-sessions");
@@ -94,7 +94,7 @@ fn sessions(root: &Path) -> PathBuf {
     share
 }
 
-fn launch(journey: &mut Journey, share: &Path) -> usize {
+pub(crate) fn launch(journey: &mut Journey, share: &Path) -> usize {
     let greetd = journey.root().join("greetd").display().to_string();
     // Fonts stay reachable; other wayland-sessions directories do not (greeter_cases.py).
     let inherited = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
@@ -136,7 +136,7 @@ fn greeter_log(journey: &Journey) -> String {
 }
 
 /// Whether the greeter's surface has keyboard focus (`WAYLAND_DEBUG` `wl_keyboard.enter`).
-fn focused(app: &stilra_journey::App) -> bool {
+pub(crate) fn focused(app: &stilra_journey::App) -> bool {
     app.log()
         .lines()
         .any(|line| line.contains("<- wl_keyboard@") && line.contains(".enter, "))

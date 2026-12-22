@@ -9,6 +9,7 @@ Failed cancellation requires a fresh connection.
   anything else fails evaluation.
 - Accounts with the same display name also show their login name.
 - Passwords use the first Latin layout of `services.xserver.xkb`, else US.
+- Messages such as "Touch your security key" show until PAM continues.
 - The compositor and greeter disable core dumps and process inspection.
 
 ## Motion
