@@ -1,12 +1,7 @@
-export type RoleName =
-  | "lead"
-  | "worker"
-  | "worker-big"
-  | "reviewer"
-  | "runner"
-  | "scout"
+export type RoleName = "lead" | "worker" | "reviewer" | "runner" | "scout"
 
-export type BandLevel = 1 | 2 | 3
+// One scale for every role: how hard the work is, what a mistake costs, and how well a check would show it.
+export type Band = 1 | 2 | 3 | 4 | 5 | 6
 
 export type ProfileName =
   | "claude-agent"
@@ -22,14 +17,7 @@ export type ModelSpec = {
   variant?: string
 }
 
-export const ROLE_NAMES: readonly RoleName[] = [
-  "lead",
-  "worker",
-  "worker-big",
-  "reviewer",
-  "runner",
-  "scout",
-]
+export const ROLE_NAMES: readonly RoleName[] = ["lead", "worker", "reviewer", "runner", "scout"]
 
 export const DEFAULT_FALLBACK_ORDER: readonly ProfileName[] = [
   "claude-agent",
@@ -45,121 +33,79 @@ export const DEFAULT_DEGRADED_COOLDOWN_MS = 15 * 60 * 1000
 const m = (providerID: string, id: string, variant?: string): ModelSpec =>
   variant ? { providerID, id, variant } : { providerID, id }
 
-export const BAND_TIERS: Record<ProfileName, Record<BandLevel, ModelSpec>> = {
-  "claude-agent": {
-    1: m("claude-agent", "haiku", "medium"),
-    2: m("claude-agent", "sonnet", "high"),
-    3: m("claude-agent", "opus", "medium"),
-  },
-  "google-ai-plan": {
-    1: m("google-ai-plan", "gemini-3.5-flash-lite", "medium"),
-    2: m("google-ai-plan", "gemini-4-neon", "medium"),
-    3: m("google-ai-plan", "gemini-4-neon", "high"),
-  },
-  "google-hybrid": {
-    1: m("google", "gemini-3.5-flash-lite", "medium"),
-    2: m("google", "gemini-helium", "high"),
-    3: m("google-ai-plan", "gemini-4-neon", "high"),
-  },
-  google: {
-    1: m("google", "gemini-3.5-flash-lite", "medium"),
-    2: m("google", "gemini-helium", "high"),
-    3: m("google", "gemini-helium", "high"),
-  },
-  anthropic: {
-    1: m("anthropic", "claude-haiku-5-5", "medium"),
-    2: m("anthropic", "claude-sonnet-5-6", "high"),
-    3: m("anthropic", "claude-opus-5-6", "medium"),
-  },
-  openai: {
-    1: m("openai", "gpt-6-luna", "medium"),
-    2: m("openai", "gpt-6.2-sol", "high"),
-    3: m("openai", "gpt-6.3-astra", "medium"),
-  },
+type Bands = readonly [ModelSpec, ModelSpec, ModelSpec, ModelSpec, ModelSpec, ModelSpec]
+
+const claude = (provider: string, haiku: string, sonnet: string, opus: string): Bands => [
+  m(provider, haiku, "medium"),
+  m(provider, haiku, "high"),
+  m(provider, sonnet, "medium"),
+  m(provider, sonnet, "high"),
+  m(provider, sonnet, "xhigh"),
+  m(provider, opus, "high"),
+]
+
+// Tables: docs/agents/providers/.
+export const BANDS: Record<ProfileName, Bands> = {
+  "claude-agent": claude("claude-agent", "haiku", "sonnet", "opus"),
+  anthropic: claude("anthropic", "claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"),
+  openai: [
+    m("openai", "gpt-6-luna", "max"),
+    m("openai", "gpt-6.1-terra", "medium"),
+    m("openai", "gpt-6.2-sol", "high"),
+    m("openai", "gpt-6.2-sol", "max"),
+    m("openai", "gpt-6.3-astra", "high"),
+    m("openai", "gpt-6.3-astra", "max"),
+  ],
+  "google-ai-plan": [
+    m("google-ai-plan", "gemini-3.5-flash-lite", "high"),
+    m("google-ai-plan", "gemini-4-neon", "low"),
+    m("google-ai-plan", "gemini-4-neon", "medium"),
+    m("google-ai-plan", "gemini-4-neon", "high"),
+    m("google-ai-plan", "gemini-4-neon", "xhigh"),
+    // The plan has nothing stronger: band 6 is a fresh agent on the same model.
+    m("google-ai-plan", "gemini-4-neon", "xhigh"),
+  ],
+  "google-hybrid": [
+    m("google", "gemini-helium", "low"),
+    m("google", "gemini-helium", "medium"),
+    m("google", "gemini-helium", "high"),
+    m("google", "gemini-helium", "xhigh"),
+    m("google-ai-plan", "gemini-4-neon", "high"),
+    m("google-ai-plan", "gemini-4-neon", "xhigh"),
+  ],
+  google: [
+    m("google", "gemini-helium", "low"),
+    m("google", "gemini-helium", "medium"),
+    m("google", "gemini-helium", "high"),
+    m("google", "gemini-helium", "xhigh"),
+    m("google", "gemini-4-neon", "high"),
+    m("google", "gemini-4-neon", "xhigh"),
+  ],
 }
 
-// Optional per-provider light Band 2 model; omitted providers fall back to Band 2 #medium.
-export const BAND_2_LITE: Partial<Record<ProfileName, ModelSpec>> = {
-  openai: m("openai", "gpt-6.1-terra", "high"),
-}
-
-export const ROLE_DEFAULT_BAND: Record<RoleName, BandLevel> = {
-  lead: 3,
-  reviewer: 2,
-  "worker-big": 3,
-  worker: 2,
+// Used when a brief names no band.
+export const ROLE_DEFAULT_BAND: Record<RoleName, Band> = {
+  lead: 4,
+  reviewer: 3,
+  worker: 3,
   runner: 1,
   scout: 1,
 }
 
-export const BAND_PROFILES: Record<ProfileName, Record<RoleName, ModelSpec>> = {
-  "claude-agent": {
-    lead: m("claude-agent", "opus", "medium"),
-    reviewer: m("claude-agent", "sonnet", "high"),
-    "worker-big": m("claude-agent", "opus", "high"),
-    worker: m("claude-agent", "sonnet", "high"),
-    runner: m("claude-agent", "haiku", "medium"),
-    scout: m("claude-agent", "haiku", "medium"),
-  },
-  "google-ai-plan": {
-    lead: m("google-ai-plan", "gemini-4-neon", "medium"),
-    reviewer: m("google-ai-plan", "gemini-4-neon", "medium"),
-    "worker-big": m("google-ai-plan", "gemini-4-neon", "high"),
-    worker: m("google-ai-plan", "gemini-4-neon", "medium"),
-    runner: m("google-ai-plan", "gemini-3.5-flash-lite", "medium"),
-    scout: m("google-ai-plan", "gemini-3.5-flash-lite", "low"),
-  },
-  "google-hybrid": {
-    lead: m("google-ai-plan", "gemini-4-neon", "medium"),
-    reviewer: m("google", "gemini-helium", "high"),
-    "worker-big": m("google-ai-plan", "gemini-4-neon", "high"),
-    worker: m("google", "gemini-helium", "high"),
-    runner: m("google", "gemini-3.5-flash-lite", "medium"),
-    scout: m("google", "gemini-3.5-flash-lite", "low"),
-  },
-  google: {
-    lead: m("google", "gemini-helium", "medium"),
-    reviewer: m("google", "gemini-helium", "high"),
-    "worker-big": m("google", "gemini-helium", "high"),
-    worker: m("google", "gemini-helium", "high"),
-    runner: m("google", "gemini-3.5-flash-lite", "medium"),
-    scout: m("google", "gemini-3.5-flash-lite", "low"),
-  },
-  anthropic: {
-    lead: m("anthropic", "claude-opus-5-6", "medium"),
-    reviewer: m("anthropic", "claude-sonnet-5-6", "high"),
-    "worker-big": m("anthropic", "claude-opus-5-6", "high"),
-    worker: m("anthropic", "claude-sonnet-5-6", "high"),
-    runner: m("anthropic", "claude-haiku-5-5", "medium"),
-    scout: m("anthropic", "claude-haiku-5-5", "medium"),
-  },
-  openai: {
-    lead: m("openai", "gpt-6.3-astra", "medium"),
-    reviewer: m("openai", "gpt-6.2-sol", "high"),
-    "worker-big": m("openai", "gpt-6.3-astra", "high"),
-    worker: m("openai", "gpt-6.2-sol", "high"),
-    runner: m("openai", "gpt-6-luna", "medium"),
-    scout: m("openai", "gpt-6-luna", "low"),
-  },
-}
-
 export const isProfileName = (value: string): value is ProfileName =>
-  Object.prototype.hasOwnProperty.call(BAND_PROFILES, value)
+  Object.prototype.hasOwnProperty.call(BANDS, value)
 
 export const isRoleName = (value: string): value is RoleName =>
   (ROLE_NAMES as readonly string[]).includes(value)
 
-export const parseBandLevel = (raw: unknown): BandLevel | null => {
-  if (raw === 1) return 1
-  if (raw === 2) return 2
-  if (raw === 3) return 3
-  if (typeof raw === "string") {
-    const trimmed = raw.trim()
-    if (trimmed === "1") return 1
-    if (trimmed === "2") return 2
-    if (trimmed === "3") return 3
-  }
-  return null
+export type RequestedBand = { band: Band; reason?: string }
+
+// The reason may follow in parentheses, in any words: "4 (security, unknown cause)".
+const BAND_RE = /^([1-6])(?:[ \t]*\(([^()\r\n]*)\))?$/
+
+const parseBand = (raw: unknown): RequestedBand | null => {
+  const found = BAND_RE.exec(typeof raw === "number" ? String(raw) : typeof raw === "string" ? raw.trim() : "")
+  return found ? { band: Number(found[1]) as Band, ...(found[2] ? { reason: found[2] } : {}) } : null
 }
 
 export const formatModelSpec = (spec: ModelSpec): string =>
@@ -314,12 +260,8 @@ export const createSessionRouterRegistry = (
   }
 }
 
-const profileUsesProvider = (profile: ProfileName, providerID: string): boolean => {
-  if (profile === providerID) return true
-  const roles = Object.values(BAND_PROFILES[profile])
-  const tiers = Object.values(BAND_TIERS[profile])
-  return roles.some((spec) => spec.providerID === providerID) || tiers.some((spec) => spec.providerID === providerID)
-}
+const profileUsesProvider = (profile: ProfileName, providerID: string): boolean =>
+  profile === providerID || BANDS[profile].some((spec) => spec.providerID === providerID)
 
 export const isProfileHealthy = (
   state: RouterState,
@@ -360,30 +302,12 @@ export const markDegraded = (
   return next
 }
 
-// Resolves the Band-appropriate model for a role under the highest-priority healthy profile
-// in the configured allowlist, recovering to preferred profiles once cooldown expires.
-// Returns null when no profile override/failover is active or when all approved profiles are degraded.
-export const resolveRoleModel = (
-  state: RouterState,
-  role: string,
-  nowMs = Date.now(),
-): ModelSpec | null => {
-  if (!isRoleName(role)) return null
-  const hasDegraded = Object.values(state.degradedUntil).some((expiry) => expiry > nowMs)
-  if (!state.configuredProfile && !state.activeProfile && !hasDegraded) return null
-  if (state.fallbackOrder.length === 0) return null
-
-  const profile = nextHealthyProfile(state, nowMs)
-  state.activeProfile = profile
-  if (!profile) return null
-  return BAND_PROFILES[profile][role]
-}
-
-// Resolves a specific Band 1/2/3 model (with optional effort variant override)
-// so a single role (worker, reviewer, scout) can scale up or down after grouping.
+// The model of a band under the highest-priority healthy profile in the configured allowlist. Recovers to
+// preferred profiles once their cooldown expires. Returns null when no profile override or failover is
+// active, or when all approved profiles are degraded.
 export const resolveBandModel = (
   state: RouterState,
-  band: BandLevel,
+  band: Band,
   variant?: string,
   nowMs = Date.now(),
 ): ModelSpec | null => {
@@ -394,36 +318,15 @@ export const resolveBandModel = (
   const profile = nextHealthyProfile(state, nowMs)
   state.activeProfile = profile
   if (!profile) return null
-  const base = BAND_TIERS[profile][band]
+  const base = BANDS[profile][band - 1]
   return variant ? { providerID: base.providerID, id: base.id, variant } : base
 }
 
-export const isBand2Lite = (raw: unknown): boolean =>
-  typeof raw === "string" && raw.trim().toLowerCase() === "2-lite"
-
-// Some dispatch tools only expose a prompt. Read the brief's first line in that case.
+// The band field, or the brief's first line where the dispatch tool only takes a prompt.
 export const requestedSubagentBand = (input: Record<string, unknown>): unknown => {
   if (input.band != null) return input.band
   if (typeof input.prompt !== "string") return null
-  const header = /^band:[ \t]*(2-lite|[123])(?:[ \t]+\([a-z-]+\))?[ \t]*(?=\r?\n|$)/
-  return header.exec(input.prompt)?.[1] ?? null
-}
-
-export const resolveBand2LiteModel = (
-  state: RouterState,
-  variant?: string,
-  nowMs = Date.now(),
-): ModelSpec | null => {
-  const hasDegraded = Object.values(state.degradedUntil).some((expiry) => expiry > nowMs)
-  if (!state.configuredProfile && !state.activeProfile && !hasDegraded) return null
-  if (state.fallbackOrder.length === 0) return null
-
-  const profile = nextHealthyProfile(state, nowMs)
-  state.activeProfile = profile
-  if (!profile) return null
-  const lite = BAND_2_LITE[profile]
-  const base = lite ?? { providerID: BAND_TIERS[profile][2].providerID, id: BAND_TIERS[profile][2].id, variant: "medium" }
-  return variant ? { providerID: base.providerID, id: base.id, variant } : base
+  return /^band:[ \t]*([^\r\n]*)/.exec(input.prompt)?.[1].trim() ?? null
 }
 
 export type RouteSubagentResult = {
@@ -431,7 +334,7 @@ export type RouteSubagentResult = {
   model?: string
   overriddenFrom?: string
   role?: RoleName
-  band?: BandLevel
+  band?: Band
   profile?: ProfileName
   preserved?: boolean
   pinnedSession?: boolean
@@ -439,10 +342,10 @@ export type RouteSubagentResult = {
   reason?: string
 }
 
-// Routes subagent tool inputs to the active healthy profile's Band-appropriate model.
-// Uses the explicit band field or brief header, with an optional input.variant override.
-// Overrides same-provider explicit input.model to prevent +1 tier drift (e.g., sol for runner/scout,
-// astra for worker/reviewer), while preserving explicit cross-provider input.model overrides.
+// Gives a subagent the model of its band under the active healthy profile. The band is the explicit field,
+// the brief's first line or the role's default; input.variant overrides the effort.
+// Overrides an explicit input.model of the same provider, so that cost follows the band and nothing else;
+// an explicit model of another provider is kept.
 // Never switches an existing session mid-patch, and blocks instead of falling back to an
 // unapproved provider when all allowlisted profiles are degraded.
 export const routeSubagentInput = (
@@ -473,16 +376,15 @@ export const routeSubagentInput = (
   }
 
   const requestedBand = requestedSubagentBand(input)
-  const band2Lite = isBand2Lite(requestedBand)
-  const explicitBand = band2Lite ? 2 : parseBandLevel(requestedBand)
-  if (requestedBand !== null && explicitBand === null) {
-    return {
-      mutated: false,
-      blocked: true,
-      role: validRole,
-      reason: `BLOCKED: invalid band '${String(requestedBand)}' (expected 1, 2, 2-lite, or 3)`,
-    }
+  const requested = parseBand(requestedBand)
+  const refuse = (reason: string): RouteSubagentResult => ({ mutated: false, blocked: true, role: validRole, reason })
+  if (requestedBand !== null && !requested) {
+    return refuse(`BLOCKED: invalid band '${String(requestedBand).slice(0, 40)}' (expected 1 to 6, alone on the first line)`)
   }
+  if (requested?.band === 6 && !/\bfailed-5\b/.test(requested.reason ?? "")) {
+    return refuse("BLOCKED: band 6 is only for work that failed at band 5. If it did, begin the brief with: band: 6 (failed-5)")
+  }
+  const band = requested?.band ?? ROLE_DEFAULT_BAND[validRole]
 
   let overriddenFrom: string | undefined
   if (explicitModel.length > 0) {
@@ -499,14 +401,7 @@ export const routeSubagentInput = (
     typeof input.variant === "string" && input.variant.trim().length > 0
       ? input.variant.trim()
       : undefined
-  const spec = band2Lite
-    ? resolveBand2LiteModel(state, variant, nowMs)
-    : explicitBand
-      ? resolveBandModel(state, explicitBand, variant, nowMs)
-      : (() => {
-          const base = resolveRoleModel(state, validRole, nowMs)
-          return base && variant ? { providerID: base.providerID, id: base.id, variant } : base
-        })()
+  const spec = resolveBandModel(state, band, variant, nowMs)
   if (!spec || !state.activeProfile) {
     const hasDegraded = Object.values(state.degradedUntil).some((expiry) => expiry > nowMs)
     if (state.fallbackOrder.length > 0 && (state.configuredProfile !== null || hasDegraded)) {
@@ -521,14 +416,13 @@ export const routeSubagentInput = (
   }
 
   const formatted = formatModelSpec(spec)
-  const resolvedBand = explicitBand ?? ROLE_DEFAULT_BAND[validRole]
   if (overriddenFrom && overriddenFrom === formatted) {
     return {
       mutated: false,
       preserved: true,
       model: formatted,
       role: validRole,
-      band: resolvedBand,
+      band,
       profile: state.activeProfile,
     }
   }
@@ -538,7 +432,7 @@ export const routeSubagentInput = (
     model: formatted,
     ...(overriddenFrom ? { overriddenFrom } : {}),
     role: validRole,
-    band: resolvedBand,
+    band,
     profile: state.activeProfile,
   }
 }

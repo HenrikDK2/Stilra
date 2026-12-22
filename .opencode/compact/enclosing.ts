@@ -5,25 +5,27 @@ const MAX_HITS = 30
 const MAX_FILES = 8
 const MAX_FILE = 2*1024*1024
 const MAX_NOTE = 700
-const CODE = /\.(?:py|pyi|js|jsx|mjs|cjs|ts|tsx|mts|cts|rs|go|java|kt|cs|rb|php|swift|scala)$/
+const CODE = /\.(?:py|pyi|js|jsx|mjs|cjs|ts|tsx|mts|cts|rs|go|java|kt|cs|rb|php|swift|scala|dart)$/
 const SEARCH = /(?:^|[\s;&|(])(?:grep|rg|bin\/agent find)\s/
 
-const MODIFIER = String.raw`(?:(?:export|default|declare|abstract|async|public|private|protected|internal|static|final|override|virtual|sealed|partial|open|data|pub(?:\([^)]*\))?|const|unsafe|extern(?: "[^"]*")?)\s+)*`
+const MODIFIER = String.raw`(?:(?:export|default|declare|abstract|async|public|private|protected|internal|static|final|override|virtual|sealed|partial|open|data|inline|operator|suspend|mutating|fileprivate|readonly|pub(?:\([^)]*\))?|const|unsafe|extern(?: "[^"]*")?)\s+)*`
 const NAMED = new RegExp(`^${MODIFIER}(?:def|class|function\\*?|func|fun|fn|interface|trait|struct|enum|module|mod|namespace|object)\\s+(?:self\\.)?([\\w$]+[?!]?)`)
 const RECEIVER = /^func\s+\(\s*(?:\w+\s+)?\*?(\w+)[^)]*\)\s*(\w+)/
+const GO_TYPE = /^type\s+(\w+)(?:\[[^\]]*\])?\s+(?:struct|interface)\b/
 const IMPL = /^(?:unsafe\s+)?impl\b(?:<[^{]*?>)?\s+(?:[^{]*\sfor\s+)?&?(?:\w+::)*(\w+)/
 const ARROW = /^(?:export\s+)?(?:default\s+)?(?:const|let|var)\s+([\w$]+)[^=]*=\s*(?:async\s*)?(?:function\b|\([^)]*\)[^=]*=>|\($|[\w$]+\s*=>)/
-const METHOD = new RegExp(`^${MODIFIER}(?:(?:get|set|readonly)\\s+)?(?:[\\w$<>\\[\\],.?]+\\s+)?([#\\w$]+)\\s*(?:<[^(]*>)?\\([^"'\`]*$`)
+const METHOD = new RegExp(`^${MODIFIER}(?:(?:get|set|readonly)\\s+)?(?:[\\w$.?]+(?:<[^()]*>)?[\\w$<>\\[\\],.?]*\\s+)?([#\\w$]+)\\s*(?:<[^(]*>)?\\((?!\\s*\\*)[^"'\`]*$`)
 const NOT_METHOD = /^(?:if|for|foreach|while|switch|catch|return|with|using|lock|do|else|try|new|await|yield|throw|match|loop|unless|until)\b/
 
 type Owner = { name: string; member: boolean }
 
-function definition(text: string): Owner | undefined {
+function definition(line: string): Owner | undefined {
   // Minified code. No definition worth naming is this long.
-  if (text.length > 500) return
+  if (line.length > 500) return
+  const text = line.replace(/\{\s*(?:\/\/.*|\/\*.*\*\/)$/,"{")
   const receiver = RECEIVER.exec(text)
   if (receiver) return {name:`${receiver[1]}.${receiver[2]}`,member:false}
-  const found = NAMED.exec(text) ?? IMPL.exec(text) ?? ARROW.exec(text)
+  const found = NAMED.exec(text) ?? GO_TYPE.exec(text) ?? IMPL.exec(text) ?? ARROW.exec(text)
   if (found) return {name:found[1]!,member:false}
   if (NOT_METHOD.test(text) || !/[{(,]$/.test(text)) return
   const method = METHOD.exec(text)
@@ -38,14 +40,22 @@ export function enclosing(lines: readonly string[], index: number): string | und
   const names: string[] = []
   let margin = indent(line)
   let pending: string | undefined
-  for (let i = index-1; i >= 0 && margin > 0; i--) {
+  // A "{" on its own line belongs to the definition above it, at the same margin.
+  let below = false
+  for (let i = index-1; i >= 0 && (margin > 0 || below); i--) {
     const text = lines[i]!.trim()
     // Closing brackets belong to a signature or block above. Comments may sit anywhere.
-    if (!text || /^(?:[)\]}#*]|\/[/*])/.test(text) || indent(lines[i]!) >= margin) continue
+    if (!text || /^(?:[)\]}#*]|\/[/*])/.test(text)) continue
+    if (indent(lines[i]!) >= margin && !(below && indent(lines[i]!) === margin)) continue
+    const owner = definition(below ? text+" {" : text)
     margin = indent(lines[i]!)
-    const owner = definition(text)
+    if (text === "{") {
+      below = true
+      continue
+    }
+    below = false
     // "name(...) {" is a method only directly inside a class; elsewhere it is a call.
-    if (pending && owner && !owner.member && /\b(?:class|interface|enum|object|struct)\b/.test(text)) names.unshift(pending)
+    if (pending && owner && !owner.member && /\b(?:class|interface|enum|object|struct|record|trait|extension)\b/.test(text)) names.unshift(pending)
     pending = owner?.member ? owner.name : undefined
     if (owner && !owner.member) names.unshift(owner.name)
   }

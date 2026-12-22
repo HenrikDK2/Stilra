@@ -21,14 +21,7 @@ fn run_harness(repo: &Repo) -> support::Run {
     }
 }
 
-const ROLES: [&str; 6] = [
-    "lead",
-    "worker",
-    "worker-big",
-    "reviewer",
-    "runner",
-    "scout",
-];
+const ROLES: [&str; 5] = ["lead", "worker", "reviewer", "runner", "scout"];
 const CONFIG: &str = ".opencode/opencode.jsonc";
 const BASE: &str = ".agent-harness";
 const DOCS: &str = ".agent-harness/docs/agents";
@@ -61,8 +54,7 @@ fn valid_repo(name: &str) -> Repo {
     let mut upstream = vec![];
     let mut local = vec![];
     for role in ROLES {
-        let prompt = if role == "worker-big" { "worker" } else { role };
-        let path = format!("roles/{prompt}.md");
+        let path = format!("roles/{role}.md");
         repo.write(&format!("{DOCS}/{path}"), "Role");
         writeln!(table, "| [{role}]({path}) | Work |").unwrap();
         let base =
@@ -82,6 +74,10 @@ fn valid_repo(name: &str) -> Repo {
     repo.write(&format!("{BASE}/{CONFIG}"), &config(upstream));
     repo.write(CONFIG, &config(local));
     repo.write(&format!("{DOCS}/README.md"), &table);
+    let mut table = String::from("| Band | Model |\n| --- | --- |\n");
+    for band in 1..=6 {
+        writeln!(table, "| {band} | `model#{band}` |").unwrap();
+    }
     for provider in ["anthropic", "google", "openai"] {
         repo.write(&format!("{DOCS}/providers/{provider}.md"), &table);
     }
@@ -162,11 +158,11 @@ fn rejects_unresolved_opencode_file_ref() {
 }
 
 #[test]
-fn rejects_role_mismatch_in_opencode_or_providers() {
-    let repo = valid_repo("harness-roles");
+fn rejects_a_provider_without_a_model_for_each_band() {
+    let repo = valid_repo("harness-bands");
     repo.write(
         ".agent-harness/docs/agents/providers/google.md",
-        "# Models\n\n| Role | Model |\n| --- | --- |\n| lead | m1 |\n| extra-role | m3 |\n",
+        "# Models\n\n| Band | Model |\n| --- | --- |\n| 1 | m1 |\n| 2-lite | m3 |\n",
     );
     let run = run_harness(&repo);
     assert_eq!(run.code, 1);
@@ -178,11 +174,11 @@ fn rejects_role_mismatch_in_opencode_or_providers() {
     );
     assert!(
         run.stderr
-            .contains("missing: reviewer, runner, scout, worker, worker-big"),
+            .contains("bands do not match the harness bands (missing: 2, 3, 4, 5, 6"),
         "{}",
         run.stderr
     );
-    assert!(run.stderr.contains("extra: extra-role"), "{}", run.stderr);
+    assert!(run.stderr.contains("extra: 2-lite"), "{}", run.stderr);
 }
 
 #[test]
@@ -237,23 +233,16 @@ fn rejects_wrong_overlay_order_and_missing_role_overlay() {
         repo.write(CONFIG, &wrong);
         let run = run_harness(&repo);
         assert_eq!(run.code, 1);
-        assert!(run.stderr.contains("worker-big"), "{}", run.stderr);
+        assert!(run.stderr.contains("worker must load"), "{}", run.stderr);
     }
 }
 
 #[test]
 fn rejects_role_dropped_everywhere() {
     let repo = valid_repo("harness-parity");
-    for path in [
-        "README.md",
-        "providers/google.md",
-        "providers/openai.md",
-        "providers/anthropic.md",
-    ] {
-        let file = format!("{DOCS}/{path}");
-        let contents = std::fs::read_to_string(repo.dir.join(&file)).unwrap();
-        repo.write(&file, &contents.replace("[scout]", "[other]"));
-    }
+    let readme = format!("{DOCS}/README.md");
+    let contents = std::fs::read_to_string(repo.dir.join(&readme)).unwrap();
+    repo.write(&readme, &contents.replace("[scout]", "[other]"));
     for file in [CONFIG.to_string(), format!("{BASE}/{CONFIG}")] {
         let config = std::fs::read_to_string(repo.dir.join(&file)).unwrap();
         repo.write(&file, &config.replace("\"scout\"", "\"other\""));
@@ -285,17 +274,16 @@ fn cached_pass_cannot_hide_a_missing_checkout() {
     assert!(String::from_utf8_lossy(&after.stderr).contains("git submodule update --init"));
 }
 
+/// The harness replaced `worker-big` with bands; a profile that stays behind routes nowhere.
 #[test]
-fn optional_worker_big_additions_follow_common_worker_rules() {
-    let repo = valid_repo("harness-worker-big");
-    let path = ["docs/agents/roles", "worker-big.md"].join("/");
-    repo.write(&path, "Large Stilra tasks");
+fn rejects_a_profile_of_a_removed_role() {
+    let repo = valid_repo("harness-removed-role");
     let config = std::fs::read_to_string(repo.dir.join(CONFIG)).unwrap();
-    let (before, worker_big) = config.split_once("\"worker-big\":").unwrap();
-    let worker = "{file:../docs/agents/roles/worker.md}";
-    let extra = format!(r"{worker}\n{{file:../{path}}}");
-    let changed = worker_big.replacen(worker, &extra, 1);
-    repo.write(CONFIG, &format!(r#"{before}"worker-big":{changed}"#));
+    let (before, worker) = config.split_once("\"worker\":").unwrap();
+    let (profile, _) = worker.split_once("},").unwrap();
+    let left = format!("{before}\"worker-big\":{profile}}},\"worker\":{worker}");
+    repo.write(CONFIG, &left);
     let run = run_harness(&repo);
-    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(run.code, 1);
+    assert!(run.stderr.contains("extra: worker-big"), "{}", run.stderr);
 }

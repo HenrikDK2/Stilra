@@ -6,14 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 const BASE: &str = ".agent-harness";
-const ROLES: &[&str] = &[
-    "lead",
-    "worker",
-    "worker-big",
-    "reviewer",
-    "runner",
-    "scout",
-];
+const ROLES: &[&str] = &["lead", "worker", "reviewer", "runner", "scout"];
 const RESTORE: &str = "git submodule update --init -- .agent-harness";
 const DOCTOR: &str = ".agent-harness/bin/harness-doctor";
 const UPDATE: &str = ".agent-harness/install.sh --update";

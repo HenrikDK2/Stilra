@@ -23,7 +23,7 @@ Read [shared rules](.agent-harness/docs/agents/rules/shared.md) and the assigned
 
 ## Project extensions
 
-Never edit `.agent-harness/`. After the upstream rules load [project rules](docs/agents/rules/project.md), then the matching `docs/agents/roles/<role>.md` if present. Both worker bands use `worker.md` in each layer. Load relevant Stilra checklists after their upstream counterparts. Overlays extend the base and override only explicit conflicts.
+Never edit `.agent-harness/`. After the upstream rules load [project rules](docs/agents/rules/project.md), then the matching `docs/agents/roles/<role>.md` if present. Load relevant Stilra checklists after their upstream counterparts. Overlays extend the base and override only explicit conflicts.
 
 - Host constraints and user authorization govern delegation, updates and external actions. Keep personal details, project names, secrets, capture data and internals out of web queries.
 - Owner approval is required for `tools/dev/`, `.github/`, `.cargo/`, `.opencode/`, `.claude/`, `.agents/`, `AGENTS.md`, `CLAUDE.md`, `.gitmodules`, the harness pin, `flake.*`, `nix/upstream-pins.toml`, `tools/deny.toml`, `tools/scripts/checks/baselines/`, lint, toolchain, CI and dependency policy.

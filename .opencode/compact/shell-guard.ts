@@ -9,20 +9,44 @@ type Segment = {
   // Input comes from a pipe, a redirect or xargs, so no file operand is needed.
   fed: boolean
   writes: boolean
-  // Text of the command before the pipe.
-  source: string
   // Files named after ">". null: not a plain name.
   targets: (string | null)[]
 }
 
-// Printing a range or numbering lines. sed scripts can also write files and run commands.
-const SED_SCRIPT = /^(?:\d+|\$)(?:,(?:\d+|\$|\+\d+))?[pdq]$|^\/[\w .:=-]+\/(?:,\/[\w .:=-]+\/)?[pd]$|^s([/|#,])[^\n;\\]*\1[^\n;\\]*\1g?$/
-const CHECK = /(?:^|\s)cargo (?:test|build|check|clippy|nextest|fmt)(?:\s|$)/
+// Printing or deleting lines, and plain substitutions. Every other sed script is refused: "w" writes a
+// file and "e" runs a command, also as flags of "s", so an unescaped delimiter must end each part.
+const ADDRESS = String.raw`(?:\d+|\$|\/(?:[^\/\\\n]|\\.)+\/)`
+const SED_SCRIPT = new RegExp(String.raw`^(?:${ADDRESS}(?:,(?:${ADDRESS}|\+\d+))?)?[pdq]$|^s([/|#,])(?:(?!\1)[^\n\\]|\\.)*\1(?:(?!\1)[^\n\\]|\\.)*\1g?$`)
+const CHECK = /(?:^|\s)cargo (?:test|build|check|clippy|nextest|fmt)(?:[\s)]|$)/
+const PIPEFAIL = /(?:^|[\n;&(])\s*set -\w*o pipefail\b/
+
+// Folders that may hold what Git ignores, or lie outside the checkout.
+const WIDE = /^(?:(?:\.{1,2}\/*)+|\/*|~.*|\*)$/
+
+const isRecursive = (words: string[]): boolean =>
+  words.some(word => /^-[a-zA-Z]*[rR]|^--(?:recursive|dereference-recursive|directories)/.test(word))
+
+/** What grep searches: its words without options, their values and the pattern. */
+const grepOperands = (words: string[]): string[] => {
+  const rest: string[] = []
+  let given = false
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i]
+    if (word === "--") {
+      rest.push(...words.slice(i + 1))
+      break
+    }
+    if (/^--(?:regexp|file)(?:=|$)|^-[^-ABCmdDef]*[ef]/.test(word)) given = true
+    if (/^-[^-ABCmdDef]*[ABCmdDef]$|^--(?:regexp|file|(?:after-|before-)?context|max-count|include|exclude|exclude-dir|exclude-from|directories|devices|label)$/.test(word)) i += 1
+    else if (!word.startsWith("-") || word === "-") rest.push(word)
+  }
+  return given ? rest : rest.slice(1)
+}
 
 // A refusal costs the agent a whole step. Let a read-only command run when the host's output
 // cap is enough to bound it. Refuse the rest: writes, commands that start others, commands that
 // follow or wait, and walks through folders that Git ignores.
-const isBounded = (command: string, {words, fed, writes, source}: Omit<Segment, "targets">, mayEdit: boolean): boolean => {
+const isBounded = (command: string, {words, fed, writes}: Omit<Segment, "targets">, mayEdit: boolean): boolean => {
   if (writes && !mayEdit) return false
   const flags = words.filter(word => word.startsWith("-") && word.length > 1)
   const plain = words.filter(word => !word.startsWith("-"))
@@ -34,8 +58,6 @@ const isBounded = (command: string, {words, fed, writes, source}: Omit<Segment, 
     return words.includes("-maxdepth") && depth <= 2 || words.length > 0 && !/^(?:-|\.{0,2}\/*$|~)/.test(words[0])
   }
   if (!fed && plain.length === 0) return false
-  // A pipe hides whether the check passed.
-  if (fed && CHECK.test(source)) return false
   if (command === "cat" || command === "nl" || command === "head") return true
   if (command === "tail") return !has(/^-[a-zA-Z0-9]*[fF]|^--(?:follow|retry)/)
   if (command === "sed") {
@@ -48,9 +70,8 @@ const isBounded = (command: string, {words, fed, writes, source}: Omit<Segment, 
     return !has(/^--(?:pre|hostname-bin|no-ignore|open-files|unrestricted)|^-[a-zA-Z]*[uO]/)
   if (["grep", "egrep", "fgrep"].includes(command)) {
     if (fed) return true
-    if (plain.length < 2 && !has(/^-[a-zA-Z]*e|^--regexp=/)) return false
-    const recursive = has(/^-[a-zA-Z]*[rR]|^--(?:recursive|dereference-recursive|directories)/)
-    return !recursive || plain.length > 1 && !plain.slice(1).some(word => /^(?:\.{0,2}\/*|~.*|\*)$/.test(word))
+    const operands = grepOperands(words)
+    return operands.length > 0 && !(isRecursive(words) && operands.some(word => WIDE.test(word)))
   }
   return false
 }
@@ -59,6 +80,21 @@ const plainName = (word: string): string | null => {
   const name = /^'([^']+)'$|^"([^"]+)"$|^([^'"]+)$/.exec(word)
   const text = name?.[1] ?? name?.[2] ?? name?.[3]
   return text && !/[$`*?[\]{}~\\\n]/.test(text) ? text : null
+}
+
+// Fills in names the command itself sets once to a plain path, as in "F=src/a.py; sed -i s/a/b/ $F".
+// A name mentioned in any other way could hold something else by then, so it stays unknown.
+export const fillNames = (command: string): string => {
+  let text = command
+  const seen = new Set<string>()
+  for (const [, name, value] of command.matchAll(/(?<=^|[\n;]|&&)[ \t]*([A-Za-z_]\w*)=([\w./@+-]+)[ \t]*(?=[\n;]|&&)/g)) {
+    if (seen.has(name)) continue
+    seen.add(name)
+    const mentions = command.match(new RegExp(`(?<![\\w$])(?<!\\$\\{)${name}(?!\\w)|\\$\\{[!#]?${name}(?!\\})`, "g"))
+    if (mentions?.length !== 1) continue
+    text = text.replace(new RegExp(`(?<![\\\\'])\\$(?:${name}(?!\\w)|\\{${name}\\})`, "g"), () => value)
+  }
+  return text
 }
 
 const inPlace = (words: string[]): boolean => words.some(word => /^(?:-[nErsuz]*i|--in-place)/.test(word))
@@ -170,10 +206,19 @@ const baseCommandName = (token: string): string => {
   return slash >= 0 ? token.slice(slash + 1) : token
 }
 
+/** One command between two separators at the top level, outside brackets and quotes. */
+export type Stage = {from: number; to: number; fed: boolean; dir: string | null}
+
+/**
+ * A recursive grep from "." or above, for walks.ts to bound: where its options may start, the folders
+ * it searches (null: unknown), and whether "--include" limits which files it reads.
+ */
+export type Walk = {at: number; dirs: (string | null)[]; typed: boolean}
+
 // Token-aware shell command checker that catches unbounded inspection
 // only in command positions (start of command, after |, ||, ;, &, &&, newline, (, $(, `),
 // avoiding false positives on quoted strings, commit messages, or arguments.
-export const checkShellCommand = (command: string, mayEdit = false): ShellGuardResult => {
+export const checkShellCommand = (command: string, mayEdit = false, stages?: Stage[], walks?: Walk[]): ShellGuardResult => {
   if (!command || typeof command !== "string") return { blocked: false }
 
   const files: (string | null)[] = []
@@ -181,6 +226,8 @@ export const checkShellCommand = (command: string, mayEdit = false): ShellGuardR
   let folder: string | null = ""
   // How many subshells and substitutions deep.
   let level = 0
+  // A pipe reports its last command's status, so it hides whether a check passed.
+  let hidden = false
   const place = (name: string | null): string | null =>
     name?.startsWith("/") ? name : name === null || folder === null ? null : folder === "" ? name : `${folder}/${name}`
   const note = (command: string, ahead: Segment): void => {
@@ -189,6 +236,17 @@ export const checkShellCommand = (command: string, mayEdit = false): ShellGuardR
     const operands = ahead.words.filter((word, i) => !word.startsWith("-") && !/^-[ef]$/.test(ahead.words[i - 1] ?? ""))
     const named = ahead.words.some(word => /^(?:-[ef]|--expression|--file)/.test(word)) ? operands : operands.slice(1)
     files.push(...named.length ? named.map(plainName).map(place) : [null])
+  }
+
+  // Leaves a recursive grep to the caller if nothing else is wrong with it.
+  const leave = (command: string, {words, fed, writes}: Segment, at: number): boolean => {
+    if (!walks || level !== 1 || fed || writes || !["grep", "egrep", "fgrep"].includes(command) || !isRecursive(words)) return false
+    if (words.every(word => word.startsWith("-")) && !words.some(word => /^(?:--regexp=|-[^-ABCmdDef]*e.)/.test(word))) return false
+    const wide = grepOperands(words).filter(word => WIDE.test(word))
+    if (wide.some(word => /^[~/]/.test(word))) return false
+    const dirs = wide.length ? wide.map(word => word === "*" ? "." : word) : ["."]
+    walks.push({at, dirs: dirs.map(place), typed: words.some(word => word.startsWith("--include"))})
+    return true
   }
 
   const scan = (src: string): string | null => {
@@ -342,7 +400,7 @@ export const checkShellCommand = (command: string, mayEdit = false): ShellGuardR
         if (i === at) i += 1
       }
       i = from
-      return {words, fed, writes, source, targets}
+      return {words, fed, writes, targets}
     }
 
     while (i < len) {
@@ -363,6 +421,7 @@ export const checkShellCommand = (command: string, mayEdit = false): ShellGuardR
       // Command separators reset command position
       if (ch === "\n" || ch === ";" || ch === "|" || ch === "&" || ch === "(") {
         source = src.slice(start, i)
+        if (level === 1) stages?.push({from: start, to: i, fed: piped, dir: folder})
         if (ch === "\n") {
           const {next, run} = heredocBodies(src, i + 1, heredocs, src.slice(line, i))
           for (const text of run) {
@@ -374,6 +433,7 @@ export const checkShellCommand = (command: string, mayEdit = false): ShellGuardR
           heredocs = []
           line = i + 1
         }
+        if (ch === "|" && src[i + 1] !== ch && CHECK.test(source)) hidden = true
         if ((ch === "|" || ch === "&") && src[i + 1] === ch) {
           i += 2
           piped = false
@@ -495,8 +555,8 @@ export const checkShellCommand = (command: string, mayEdit = false): ShellGuardR
       }
       if (cmdName === "agent") {
         const rest = src.slice(i).trimStart()
-        if (/^run(?:\s|$)/.test(rest) || /^[^\s;|&]*['"$`\\]/.test(rest))
-          return "agent run"
+        if (/^(?:run|check)(?:\s|$)/.test(rest) || /^[^\s;|&]*['"$`\\]/.test(rest))
+          return /^(?:run|check)\s[^\n;|&]*\b(?:cargo|node --test|unittest|git diff)\b|^(?:run|check)\s*$|^[^rc]/.test(rest) ? "agent run" : "agent run other"
       }
       if (COMMAND_PREFIXES.has(cmdName)) {
         if (cmdName === "sudo") refused = true
@@ -508,9 +568,8 @@ export const checkShellCommand = (command: string, mayEdit = false): ShellGuardR
 
       if (DENIED_SHELL_COMMANDS.has(cmdName)) {
         const ahead = segment()
-        if (refused || !isBounded(cmdName, ahead, mayEdit))
-          return !mayEdit && (ahead.writes || cmdName === "sed" && inPlace(ahead.words)) ? "write" :
-            ahead.fed && CHECK.test(ahead.source) ? "pipe" : cmdName
+        if (refused || !isBounded(cmdName, ahead, mayEdit) && !leave(cmdName, ahead, i))
+          return !mayEdit && (ahead.writes || cmdName === "sed" && inPlace(ahead.words)) ? "write" : cmdName
         if (redirected && cmdName === "sed" && inPlace(ahead.words)) files.push(null)
         note(cmdName, ahead)
         activeWrapper = null
@@ -518,19 +577,22 @@ export const checkShellCommand = (command: string, mayEdit = false): ShellGuardR
 
       atCommandPos = false
     }
-
+    if (level === 1) stages?.push({from: start, to: len, fed: piped, dir: folder})
     return null
   }
 
-  const blockedCmd = scan(command)
+  const blockedCmd = scan(fillNames(command))
   if (blockedCmd) return denyInspection(blockedCmd)
+  if (hidden && !PIPEFAIL.test(command)) return denyInspection("pipe")
   if (files.includes(null)) return denyInspection("write")
   return files.length ? { blocked: false, files: files as string[] } : { blocked: false }
 }
 
-const denyInspection = (command: string): ShellGuardResult => {
+export const denyInspection = (command: string): ShellGuardResult => {
   if (command === "agent run")
     return { blocked: true, command, reason: "Runner only: use standalone bin/agent run --format cargo-test or check with authorized literal arguments." }
+  if (command === "agent run other")
+    return { blocked: true, command: "agent run", reason: "bin/agent run is only for cargo tests and builds. Run this command directly." }
   if (command === "write")
     return { blocked: true, command, reason: "Change files with the edit or write tool, not the shell." }
   if (command === "pipe")
@@ -547,11 +609,11 @@ const denyInspection = (command: string): ShellGuardResult => {
 
 // Keep authorization and execution unambiguous: no shell expansion, chains,
 // quoting, redirects or wrapper options in host-mediated capture.
-const supportedCargo = (command: string): boolean => {
+export const supportedCargo = (command: string): boolean => {
   if (!/^(?:bin\/run )?cargo test(?: [A-Za-z0-9_:.,=+-]+)*$/.test(command)) return false
   for (const arg of command.replace(/^bin\/run /,"").split(" ").slice(2)) {
     if (arg === "--") break
-    if (/^(?:--config|--manifest|--target-dir|--lockfile|--no-run|--help|--version|-h$|-Z|-C|\+|@)/.test(arg)) return false
+    if (/^(?:--config|--manifest|--target-dir|--lockfile|--no-run|--help|--version|--fix|--artifact-dir|--out-dir|-h$|-Z|-C|\+|@)/.test(arg)) return false
   }
   return true
 }
@@ -563,22 +625,22 @@ export const wrappedCargo = (command: string): string | undefined => {
   return inner && supportedCargo(inner) ? inner : undefined
 }
 
-const supportedCheck = (command: string): boolean => {
+export const supportedCheck = (command: string): boolean => {
   if (!/^[A-Za-z0-9_:.,=+/-]+(?: [A-Za-z0-9_:.,=+/-]+)*$/.test(command)) return false
   if (/^git diff (?:--cached --check|--check(?: HEAD)?)$/.test(command)) return true
   if (/^(?:node --test|python3 -m unittest)(?: |$)/.test(command)) return true
   if (command==="cargo fmt --check") return true
   if (!/^(?:bin\/run )?cargo (?:build|check|clippy|nextest run|metadata(?=.* --no-deps(?: |$)))(?: |$)/.test(command)) return false
-  return !/ (?:--config|--manifest|--target-dir|--lockfile|--no-run|--help|--version|-h|-Z|-C|\+)/.test(command)
+  return !/ (?:--config|--manifest|--target-dir|--lockfile|--no-run|--help|--version|--fix|--artifact-dir|--out-dir|-h|-Z|-C|\+)/.test(command)
 }
 
-export const checkInspection = (tool: string, input?: Record<string, unknown>, mayEdit = false): ShellGuardResult => {
+export const checkInspection = (tool: string, input?: Record<string, unknown>, mayEdit = false, walks?: Walk[]): ShellGuardResult => {
   if (tool === "grep" || tool === "glob") return denyInspection(tool === "grep" ? tool : "find")
   if ((tool === "shell" || tool === "bash") && typeof input?.command === "string") {
     const plain = input.command.trim().replace(/[ \t]+/g," ")
-    if (supportedCargo(plain) || supportedCheck(plain))
+    if (supportedCargo(plain) || supportedCheck(plain) && !plain.startsWith("git diff "))
       return denyInspection("agent run")
-    return checkShellCommand(input.command, mayEdit)
+    return checkShellCommand(input.command, mayEdit, undefined, walks)
   }
   return { blocked: false }
 }
