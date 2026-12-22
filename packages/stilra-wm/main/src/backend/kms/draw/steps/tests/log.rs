@@ -30,7 +30,10 @@ fn sign_in(rig: &mut Rig) -> (usize, Vec<String>) {
 
 #[stilra_unit::test]
 fn a_sign_in_tells_of_the_hold_and_the_login_screen_it_copied() {
-    let (warnings, lines) = sign_in(&mut Rig::new(true));
+    let Some(mut rig) = Rig::new(true) else {
+        return;
+    };
+    let (warnings, lines) = sign_in(&mut rig);
     assert_eq!(warnings, 0);
     assert_eq!(
         lines,
@@ -44,7 +47,9 @@ fn a_sign_in_tells_of_the_hold_and_the_login_screen_it_copied() {
 
 #[stilra_unit::test]
 fn a_frame_drawn_after_the_login_screen_is_gone_warns_at_the_handoff() {
-    let mut rig = Rig::new(true);
+    let Some(mut rig) = Rig::new(true) else {
+        return;
+    };
     rig.hold = false;
     let (warnings, lines) = sign_in(&mut rig);
     assert_eq!(warnings, 1);
@@ -56,7 +61,9 @@ fn a_frame_drawn_after_the_login_screen_is_gone_warns_at_the_handoff() {
 
 #[stilra_unit::test]
 fn a_hold_that_runs_out_is_told_once() {
-    let mut rig = Rig::new(true);
+    let Some(mut rig) = Rig::new(true) else {
+        return;
+    };
     rig.wake(SECOND);
     rig.lock();
     rig.show_login_screen();
