@@ -42,7 +42,7 @@ fn site(id: i128) -> Value {
     }
 }
 
-/// The registered event kinds, sorted (Python iterates `sorted(KINDS)`).
+/// The registered event kinds, sorted.
 pub const KINDS: &[&str] = &[
     "gpu-job-allocation",
     "gpu-job-dependency",
@@ -185,7 +185,7 @@ pub fn jobs<'a>(events: impl IntoIterator<Item = &'a Value>) -> Vec<Value> {
         .filter(|event| is_kind(event["name"].s()))
         .map(decode)
         .collect();
-    // Python dict comprehension: first-seen key order, last submit wins.
+    // Keys keep first-seen order; the last submit wins.
     let mut order: Vec<Key> = Vec::new();
     let mut submits: HashMap<Key, usize> = HashMap::new();
 

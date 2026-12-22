@@ -122,7 +122,7 @@ fn replacement(ch: char) -> Option<&'static str> {
     while range.start < range.end {
         let middle = range.start.midpoint(range.end);
         let entry = &FOLD[middle * RECORD..][..RECORD];
-        let code = u32::from_le_bytes(entry[..4].try_into().unwrap());
+        let code = u32::from_le_bytes(entry[..4].try_into().expect("four bytes"));
 
         match code.cmp(&u32::from(ch)) {
             Ordering::Less => range.start = middle + 1,

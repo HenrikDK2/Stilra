@@ -14,11 +14,8 @@ use super::texture::Texture;
 use super::{Canvas, Format, Uploads};
 use crate::shaders;
 use std::io::{Error, Result};
-use std::ptr::{from_ref, null};
 use std::rc::Rc;
 
-/// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
-const STAGE_FRAGMENT: u32 = 0x10;
 /// Index of BLIT in the quad pipeline arrays.
 const BLIT_PIPELINE: usize = 1;
 
@@ -117,7 +114,9 @@ impl Uploads<'_> {
                     (true, Some(window)) => clip(window, whole_buffer),
                     (true, None) => {
                         // Nothing to resample: the upload has nothing to write either.
-                        canvas.textures.insert(id, target.unwrap());
+                        canvas
+                            .textures
+                            .insert(id, target.expect("matched as present"));
                         return upload(self);
                     }
                     (false, _) => whole_buffer,
@@ -211,7 +210,7 @@ fn draw(
     begin(
         canvas,
         graphics.layer_pass,
-        target.framebuffer,
+        target.framebuffer(),
         Rect2D {
             offset: Offset2D::default(),
             extent,
@@ -228,24 +227,8 @@ fn draw(
             VK_PIPELINE_BIND_POINT_GRAPHICS,
             graphics.opaque[BLIT_PIPELINE],
         );
-        (functions.bind_set)(
-            command,
-            VK_PIPELINE_BIND_POINT_GRAPHICS,
-            graphics.layout,
-            0,
-            1,
-            &set,
-            0,
-            null(),
-        );
-        (functions.push)(
-            command,
-            graphics.layout,
-            STAGE_FRAGMENT,
-            0,
-            size_of::<shaders::Blit>() as u32,
-            from_ref(&blit).cast(),
-        );
+        graphics.bind_sets(command, graphics.layout, &[set]);
+        graphics.push_fragment(command, graphics.layout, &blit);
     }
 
     let mut paint = Paint::new(canvas, (0, 0), extent);
@@ -259,7 +242,7 @@ fn draw(
 
 /// Whether `texture` is a whole buffer-size image a downscale can start from.
 fn native(texture: &Texture, spec: &Downscale) -> bool {
-    texture.framebuffer.is_null()
+    texture.framebuffer().is_null()
         && !texture.windowed()
         && texture.dimensions == (spec.buffer.0, spec.buffer.1, spec.alpha)
         && texture.format == Format::AR24.raw()

@@ -244,7 +244,7 @@ impl Console {
         SAVED
             .set(saved)
             .map_err(|_| io::Error::other("console already initialized"))?;
-        let console = Self(SAVED.get().unwrap());
+        let console = Self(SAVED.get().expect("set above"));
 
         stilra_sys::event::install_fault_handlers(emergency_restore)?;
         let previous = std::panic::take_hook();

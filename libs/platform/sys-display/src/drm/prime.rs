@@ -127,7 +127,7 @@ impl GemHandle {
 impl Drop for GemHandle {
     fn drop(&mut self) {
         let mut refs = self.card.gem_handles.lock().unwrap();
-        let count = refs.get_mut(&self.id).unwrap();
+        let count = refs.get_mut(&self.id).expect("counted since the import");
         *count -= 1;
 
         if *count == 0 {

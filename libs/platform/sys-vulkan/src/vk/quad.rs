@@ -108,7 +108,7 @@ impl Paint<'_> {
             }
             Texture::Layer(layer) => {
                 let image = canvas.effects.get(layer.image);
-                let mut binding = rgba(image.set);
+                let mut binding = rgba(image.storage.set);
                 if image.width != layer.area.width || image.height != layer.area.height {
                     // The pool rounds up allocations and can reuse larger images.
                     // Only the recorded render area contains this layer.

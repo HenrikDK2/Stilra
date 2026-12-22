@@ -17,7 +17,7 @@ use std::time::Duration;
 
 pub const CPU_HZ: u32 = 997;
 pub const CPU_EVENT: &str = "software/cpu-clock/u";
-/// `(source, data file)` in Python `EVENTS` order.
+/// `(source, data file)`, in report order.
 pub const EVENTS: [(&str, &str); 2] = [("cpu", "perf.data"), ("off_cpu", "perf-offcpu.data")];
 pub const SYNTHETIC_OFFCPU_TIME: i128 = ((1i128 << 32) - 1) << 32;
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -57,7 +57,7 @@ pub fn record_flags(source: &str) -> Vec<String> {
     flags.iter().map(|flag| (*flag).to_owned()).collect()
 }
 
-/// Python `tool_env()` additions to the inherited environment.
+/// Make a tool print stable text and fetch nothing.
 pub fn tool_env(command: &mut Command) {
     command
         .env("LC_ALL", "C")
@@ -65,7 +65,7 @@ pub fn tool_env(command: &mut Command) {
         .env("PERF_CONFIG", "/dev/null");
 }
 
-/// Python `str.splitlines()`.
+/// Lines of `text` at every Unicode line boundary, without their terminators.
 pub fn splitlines(text: &str) -> Vec<&str> {
     let mut lines = Vec::new();
     let mut start = 0;
@@ -115,7 +115,7 @@ pub fn valid_module_path(path: &Path) -> bool {
         && std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file())
 }
 
-/// Python `elf_id(path)`: the GNU build-id `readelf -n` reports.
+/// The GNU build-id `readelf -n` reports.
 pub fn elf_id(path: &Path) -> Option<String> {
     if !valid_module_path(path) {
         return None;
@@ -135,7 +135,7 @@ pub fn elf_id(path: &Path) -> Option<String> {
     if result.returncode == 0 { found } else { None }
 }
 
-/// Python `checked_debug`: a version-matched split object and the rejected candidates.
+/// A version-matched split object and the rejected candidates.
 pub fn checked_debug(build_id: &str, roots: &[PathBuf]) -> (Option<PathBuf>, Vec<String>) {
     let (head, tail) = build_id.split_at(build_id.len().min(2));
     let relative = Path::new(".build-id")

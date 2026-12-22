@@ -122,9 +122,9 @@ impl Ring {
                     out.extend(sample(&body[8..], misc & MISC_CPUMODE_MASK == MISC_KERNEL));
                 }
                 RECORD_LOST => {
-                    *lost += body
-                        .get(16..24)
-                        .map_or(0, |id| u64::from_ne_bytes(id.try_into().unwrap()));
+                    *lost += body.get(16..24).map_or(0, |id| {
+                        u64::from_ne_bytes(id.try_into().expect("eight bytes"))
+                    });
                 }
                 _ => {}
             }

@@ -261,7 +261,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
             });
         }
 
-        Ok(slot.as_mut().unwrap().subscribe())
+        Ok(slot.as_mut().expect("filled above").subscribe())
     }
 }
 

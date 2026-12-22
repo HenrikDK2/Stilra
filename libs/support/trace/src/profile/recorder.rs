@@ -121,7 +121,7 @@ pub fn register_control_thread(priority: fn(&str) -> bool) {
     assert!(RINGS.get().is_none());
     CONTROL_THREAD
         .set((thread::current().id(), priority))
-        .unwrap();
+        .expect("registered once");
 }
 
 fn with_local(visit: impl FnOnce(&RefCell<[Lane; 2]>)) {

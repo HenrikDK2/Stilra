@@ -1,11 +1,10 @@
-//! Insertion-ordered maps keyed by JSON values, with Python `dict` / `collections.Counter`
-//! semantics (first-insertion order, stable `most_common`).
+//! Insertion-ordered maps and counters keyed by JSON values; ties keep insertion order.
 
 use crate::diag_stats;
 use crate::json::{Style, Value, write_into};
 
-/// Hash key of a value used as a Python dict key or tuple: its compact JSON, with integral floats
-/// written as integers (Python `1 == 1.0`).
+/// Hash key of a value used as a map key: its compact JSON, with integral floats
+/// written as integers (`1` equals `1.0`).
 pub fn key_of(value: &Value) -> String {
     let mut out = String::new();
     push_key(&mut out, value);
@@ -35,7 +34,7 @@ fn push_key(out: &mut String, value: &Value) {
     }
 }
 
-/// Python `dict` keyed by JSON-shaped values, iterated in first-insertion order.
+/// A map keyed by JSON values, iterated in first-insertion order.
 #[derive(Clone, Debug)]
 pub struct Ordered<V> {
     rows: diag_stats::Ordered<String, (Value, V)>,
@@ -54,14 +53,14 @@ impl<V> Ordered<V> {
         Self::default()
     }
 
-    /// Python `d.setdefault(key, default())` (and `defaultdict` access).
+    /// The value of `key`, inserted from `default` when missing.
     pub fn entry(&mut self, key: Value, default: impl FnOnce() -> V) -> &mut V {
         let name = key_of(&key);
 
         &mut self.rows.entry(name, || (key, default())).1
     }
 
-    /// Python `d[key] = value`: replace in place (keeping the first key) or append.
+    /// Replace in place (keeping the first key) or append.
     pub fn insert(&mut self, key: Value, value: V) {
         let name = key_of(&key);
 
@@ -84,28 +83,28 @@ impl<V> Ordered<V> {
     }
 }
 
-/// Python `collections.Counter` of integer weights.
+/// Integer weights by key.
 pub type Counter = Ordered<i128>;
 
 impl Ordered<i128> {
-    /// Python `counter[key] += weight`.
+    /// Add `weight` to `key`.
     pub fn add(&mut self, key: Value, weight: i128) {
         *self.entry(key, || 0) += weight;
     }
 
-    /// Python `counter[key]` (0 when absent, without inserting).
+    /// The weight of `key`, 0 when absent.
     pub fn count(&self, key: &Value) -> i128 {
         self.get(key).copied().unwrap_or(0)
     }
 
-    /// Python `counter.update(other)`.
+    /// Add every weight of `other`.
     pub fn update(&mut self, other: &Counter) {
         for (key, weight) in other.iter() {
             self.add(key.clone(), *weight);
         }
     }
 
-    /// Python `counter.most_common()`: by weight, descending, ties in insertion order.
+    /// By weight, descending, ties in insertion order.
     pub fn most_common(&self) -> Vec<(&Value, i128)> {
         let mut rows: Vec<(&Value, i128)> =
             self.iter().map(|(key, weight)| (key, *weight)).collect();

@@ -50,7 +50,7 @@ fn inside(idle: &[(i64, i64)], begin: i64, end: i64) -> bool {
         .any(|(start, stop)| begin >= *start && end <= *stop)
 }
 
-/// Python `rate(rows, field, multiplier)`.
+/// Growth of `field` per second over all rows, times `multiplier`.
 fn rate(rows: &[Value], field: &str, multiplier: i64) -> Value {
     let observed: Vec<&Value> = rows.iter().filter(|row| !row[field].is_null()).collect();
     let seconds = py_sum(observed.iter().map(|row| &row["seconds"]));
@@ -64,7 +64,7 @@ fn rate(rows: &[Value], field: &str, multiplier: i64) -> Value {
     num::div(&num::mul(&Value::Int(multiplier), &total), &seconds)
 }
 
-/// Python `mean_runqueue_ns(rows)`.
+/// Mean wait for a CPU per time slice.
 fn mean_runqueue_ns(rows: &[Value]) -> Value {
     let matched: Vec<&Value> = rows
         .iter()

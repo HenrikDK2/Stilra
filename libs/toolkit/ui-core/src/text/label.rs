@@ -16,7 +16,10 @@ impl ColorRun {
         for (row, pixels) in self.tile.pixels.chunks(self.tile.size.0).enumerate() {
             let visible = |&pixel: &u32| pixel >> 24 >= u32::from(minimum);
             if let Some(first) = pixels.iter().position(visible) {
-                let last = pixels.iter().rposition(visible).unwrap();
+                let last = pixels
+                    .iter()
+                    .rposition(visible)
+                    .expect("the row has a visible pixel");
                 bounds = bounds.union(Rect::new(
                     self.left + first as i32,
                     self.top + row as i32,
@@ -108,7 +111,10 @@ impl Label {
 
         for (y, row) in self.mask.pixels.chunks(self.mask.width).enumerate() {
             if let Some(first) = row.iter().position(|&pixel| pixel != 0) {
-                let last = row.iter().rposition(|&pixel| pixel != 0).unwrap();
+                let last = row
+                    .iter()
+                    .rposition(|&pixel| pixel != 0)
+                    .expect("the row has a visible pixel");
                 left = left.min(first as i32);
                 right = right.max(last as i32 + 1);
                 top = top.min(y as i32);

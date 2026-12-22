@@ -162,7 +162,7 @@ pub(crate) fn contours(
             }
         }
 
-        pen = *points.last().unwrap();
+        pen = *points.last().expect("a curve ends in a point");
     }
 
     points.dedup();

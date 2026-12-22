@@ -85,7 +85,7 @@ fn debug_file(module: PathBuf) -> PathBuf {
         .unwrap_or(module)
 }
 
-/// Python `Path(path).name`.
+/// The last component of `path`.
 fn file_name(path: &str) -> &str {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or("")
 }

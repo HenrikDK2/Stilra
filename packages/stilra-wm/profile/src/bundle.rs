@@ -31,8 +31,7 @@ pub fn publish(directory: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Python `subprocess.run(argv, capture_output=True, timeout=300, check=True)` and the text of
-/// the exception it raises.
+/// Run `argv` for at most 300 s; anything but success is an error that names it.
 fn run(argv: &[String]) -> Result<Vec<u8>, String> {
     let mut command = Command::new(&argv[0]);
     command.args(&argv[1..]);

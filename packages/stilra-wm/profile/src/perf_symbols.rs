@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-/// Python `int(field, 16)` (an optional `0x` prefix).
+/// A hexadecimal number with an optional `0x` prefix.
 fn hex(field: &str) -> Option<i128> {
     let digits = field
         .strip_prefix("0x")
@@ -16,7 +16,7 @@ fn hex(field: &str) -> Option<i128> {
     i128::from_str_radix(digits, 16).ok()
 }
 
-/// Python `load_segments`: executable LOAD file offsets → `(end offset, virtual address)`.
+/// Executable LOAD file offsets → `(end offset, virtual address)`.
 pub fn load_segments(binary: &Path) -> BTreeMap<i128, (i128, i128)> {
     if !valid_module_path(binary) {
         return BTreeMap::new();
@@ -51,13 +51,13 @@ pub fn load_segments(binary: &Path) -> BTreeMap<i128, (i128, i128)> {
     segments
 }
 
-/// Python `bisect_right(starts, offset) - 1` lookup: the virtual address of a file offset.
+/// The virtual address of a file offset, by the segment that holds it.
 pub fn virtual_address(segments: &BTreeMap<i128, (i128, i128)>, offset: i128) -> Option<i128> {
     let (base, (finish, address)) = segments.range(..=offset).next_back()?;
     (offset < *finish).then(|| address + offset - base)
 }
 
-/// Python `inline_names`: inline chains by file offset, innermost first, or a problem.
+/// Inline chains by file offset, innermost first, or a problem.
 fn inline_names(
     binary: &Path,
     debug: &Path,
@@ -104,7 +104,7 @@ fn inline_names(
     }
 }
 
-/// Python `resolve_split`: replace physical frames where matching DWARF names the inline chain.
+/// Replace physical frames where matching DWARF names the inline chain.
 pub fn resolve_split(
     rows: &mut [Sample],
     debug_files: &HashMap<String, PathBuf>,

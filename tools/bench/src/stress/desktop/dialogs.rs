@@ -94,7 +94,7 @@ impl Desktop<'_> {
             self.bin,
             &["--size", "1280x800"],
             &[
-                ("WM_TEST_STRESS", &scene::spec()),
+                ("WM_TEST_STRESS", &scene::spec()?),
                 ("PATH", &path),
                 ("WM_PORTAL", "stilra-portal"),
                 ("DBUS_SESSION_BUS_ADDRESS", address),

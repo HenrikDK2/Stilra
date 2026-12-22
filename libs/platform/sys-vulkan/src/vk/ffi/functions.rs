@@ -83,7 +83,7 @@ macro_rules! dispatch {
                             let name = CStr::from_bytes_with_nul(
                                 concat!($name, "\0").as_bytes(),
                             )
-                            .unwrap();
+                            .expect("one NUL, at the end");
                             let address = lookup(get, handle, name, concat!("missing ", $name))?;
 
                             // SAFETY: the declared argument and return types match the

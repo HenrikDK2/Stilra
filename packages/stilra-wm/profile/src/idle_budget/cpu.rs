@@ -151,7 +151,7 @@ fn tally(bucket: &mut Bucket, frames: Vec<&Value>) {
     }
 }
 
-/// Python `summarize_cpu`: `table` names the sampled addresses, `names` the wakeup sources.
+/// `table` names the sampled addresses, `names` the wakeup sources.
 pub fn summarize_cpu(
     data: &Value,
     table: &HashMap<i128, Vec<Value>>,

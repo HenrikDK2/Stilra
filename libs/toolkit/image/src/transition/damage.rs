@@ -86,7 +86,7 @@ fn widen_for_segment(segment: &Segment, damage: &mut Damage) {
             .iter()
             .zip(after)
             .position(|(old_pixel, new_pixel)| old_pixel != new_pixel)
-            .unwrap();
+            .expect("the slices differ");
         damage.left = offset + first_difference;
     }
 
@@ -97,7 +97,7 @@ fn widen_for_segment(segment: &Segment, damage: &mut Damage) {
             .iter()
             .zip(&after[suffix_start..])
             .rposition(|(old_pixel, new_pixel)| old_pixel != new_pixel)
-            .unwrap();
+            .expect("the slices differ");
         damage.right = offset + suffix_start + last_difference + 1;
     }
 }
