@@ -75,8 +75,9 @@ impl State {
             return;
         }
 
+        // Whatever changed can be on a card or under the blur.
         if !self.dirty.is_empty() {
-            self.dirty.add(self.bounds());
+            self.damage_overview();
         }
 
         self.sync_overview_cards();
