@@ -37,6 +37,7 @@ impl Overlay {
             background: |_| stilra_ui::Rgba::TRANSPARENT,
             bounds: None,
             wake: Vec::new(),
+            hidden: None,
             size: None,
             window: None,
             resizable: None,
@@ -68,6 +69,7 @@ impl Overlay {
 /// ```
 pub struct Menu<'a> {
     wake: Vec<std::os::fd::BorrowedFd<'a>>,
+    hidden: Option<&'a std::cell::Cell<bool>>,
     name: &'a str,
     background: fn(&stilra_ui::Theme) -> stilra_ui::Rgba,
     bounds: Option<fn(Size) -> stilra_ui::Rect>,
@@ -143,6 +145,13 @@ impl<'a> Menu<'a> {
     /// Wake the update callback on external readiness. The caller handles shutdown signals.
     pub fn wake_on(mut self, fd: std::os::fd::BorrowedFd<'a>) -> Self {
         self.wake.push(fd);
+        self
+    }
+
+    /// Keep `hidden` set while the dialog window is minimized or fully hidden. It changes
+    /// before the next update, so the model can release what only a visible window needs.
+    pub fn report_hidden(mut self, hidden: &'a std::cell::Cell<bool>) -> Self {
+        self.hidden = Some(hidden);
         self
     }
 
@@ -274,6 +283,10 @@ impl<'a> Menu<'a> {
             }
 
             window.pasted = None;
+
+            if let Some(hidden) = self.hidden {
+                hidden.set(window.hidden);
+            }
 
             let (dirty, model_deadline) = match update(model, window.modifiers) {
                 ControlFlow::Continue(frame) => frame,

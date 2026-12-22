@@ -125,12 +125,17 @@ pub struct ImageLoader {
     mailbox: Arc<Mutex<Mailbox>>,
     ready: Arc<EventFd>,
     generation: u64,
+    /// The picture of `generation` is on screen.
+    shown: bool,
+    /// Nobody can step to a neighbour while the window is hidden.
+    hidden: bool,
     settings: ImageMotion,
 }
 
 impl ImageSource for ImageLoader {
     fn load(&mut self, path: &Path) -> u64 {
         self.generation = self.generation.wrapping_add(1);
+        self.shown = false;
         self.mailbox.lock().unwrap().requested = Some(self.generation);
         // Navigation cancels decode-ahead; a prefetched `path` stays for the worker. Switched
         // off, the cache empties so every load decodes.
@@ -211,6 +216,8 @@ impl ImageLoader {
             mailbox,
             ready,
             generation: 0,
+            shown: false,
+            hidden: false,
             settings: motion,
         })
     }
@@ -218,6 +225,7 @@ impl ImageLoader {
     /// Release decoded neighbours and discard queued or late replies when a view closes.
     pub fn cancel(&mut self) {
         *self.mailbox.lock().unwrap() = Mailbox::default();
+        self.shown = false;
         self.prefetch.want(Vec::new(), Vec::new());
     }
 
@@ -234,19 +242,41 @@ impl ImageLoader {
         let reply = self.mailbox.lock().unwrap().reply.take();
         Ok(view.zip(reply).is_some_and(|(view, (generation, image))| {
             let shown = view.receive(generation, image, monotonic_ns());
-            // opt-switch: owner=lead since=2026-12-17
-            if shown && stilra_sys::opt!("image-view-prefetch") {
-                stilra_sys::opt_active!("image-view-prefetch");
-                let mut adjacent: Vec<PathBuf> = Vec::new();
-                for path in view.adjacent() {
-                    if !adjacent.iter().any(|known| known == path) {
-                        adjacent.push(path.to_owned());
-                    }
-                }
-                self.prefetch.want(adjacent.clone(), adjacent);
+            self.shown |= shown;
+            if shown {
+                self.look_ahead(view);
             }
             shown
         }))
+    }
+
+    /// Follow the window's visibility. A hidden window gives its decoded neighbours back, up
+    /// to 192 MiB, and keeps the picture it shows and any load under way. They are decoded
+    /// again when the window returns.
+    pub fn set_hidden(&mut self, hidden: bool, view: Option<&ImageView>) {
+        if std::mem::replace(&mut self.hidden, hidden) == hidden || !self.shown {
+            return;
+        }
+
+        if hidden {
+            self.prefetch.want(Vec::new(), Vec::new());
+        } else if let Some(view) = view {
+            self.look_ahead(view);
+        }
+    }
+
+    /// Decode the pictures one step away.
+    fn look_ahead(&self, view: &ImageView) {
+        // opt-switch: owner=lead since=2026-12-17
+        if self.hidden || !stilra_sys::opt!("image-view-prefetch") {
+            return;
+        }
+
+        stilra_sys::opt_active!("image-view-prefetch");
+        // At most the next and the previous picture, which can be the same one.
+        let mut adjacent: Vec<_> = view.adjacent().into_iter().map(Path::to_owned).collect();
+        adjacent.dedup();
+        self.prefetch.want(adjacent.clone(), adjacent);
     }
 }
 
@@ -260,98 +290,5 @@ fn picture(path: &Path) -> Option<Picture> {
     })
 }
 
-#[test]
-fn shared_loader_rejects_fifo_and_oversize_then_opens_a_linked_image() {
-    use std::{env, fs, os::unix::fs::symlink, process::Command, time::Duration};
-
-    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
-    let pipe = dir.path().join("pipe.ppm");
-    assert!(
-        Command::new("mkfifo")
-            .arg(&pipe)
-            .status()
-            .unwrap()
-            .success()
-    );
-    let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
-    let mut read = |path: &Path| {
-        let expected = loader.load(path);
-        let ready =
-            stilra_sys::event::wait_readable(loader.ready.as_fd(), Duration::from_secs(3)).unwrap();
-        if !ready && path == pipe {
-            // Release a stuck reader before reporting the regression.
-            drop(
-                fs::OpenOptions::new()
-                    .read(true)
-                    .write(true)
-                    .open(&pipe)
-                    .unwrap(),
-            );
-        }
-        assert!(ready);
-        loader.ready.read().unwrap();
-        let (generation, picture) = loader.mailbox.lock().unwrap().reply.take().unwrap();
-        assert_eq!(generation, expected);
-        picture
-    };
-    assert!(read(&pipe).is_none());
-    let large = dir.path().join("large.ppm");
-    let valid = dir.path().join("valid.ppm");
-    let link = dir.path().join("linked.ppm");
-    let image = b"P3 1 1 255 255 0 0\n";
-    fs::write(&large, image).unwrap();
-    fs::File::options()
-        .write(true)
-        .open(&large)
-        .unwrap()
-        .set_len((256 << 20) + 1)
-        .unwrap();
-    assert!(read(&large).is_none());
-    fs::write(&valid, image).unwrap();
-    symlink(valid, &link).unwrap();
-    let picture = read(&link).unwrap();
-    assert_eq!((picture.width, picture.height), (1, 1));
-}
-
-#[test]
-fn pending_decode_replies_keep_only_the_latest_generation() {
-    use std::{env, time::Duration};
-
-    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
-    let valid = dir.path().join("valid.ppm");
-    std::fs::write(&valid, b"P3 1 1 255 255 0 0\n").unwrap();
-    let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
-    for _ in 0..3 {
-        loader.load(&valid);
-        assert!(
-            stilra_sys::event::wait_readable(loader.ready.as_fd(), Duration::from_secs(3)).unwrap()
-        );
-        loader.ready.read().unwrap();
-    }
-    let mut view = ImageView::new(vec![valid.clone()], 0, &mut loader);
-    let ready = loader.readiness();
-    assert!(stilra_sys::event::wait_readable(ready.as_fd(), Duration::from_secs(3)).unwrap());
-    assert!(loader.receive(Some(&mut view)).unwrap());
-    assert!(!loader.receive(Some(&mut view)).unwrap());
-
-    loader.load(&valid);
-    assert!(stilra_sys::event::wait_readable(ready.as_fd(), Duration::from_secs(3)).unwrap());
-    assert!(!loader.receive(None).unwrap());
-    assert!(loader.mailbox.lock().unwrap().reply.is_none());
-}
-
-#[test]
-fn decoded_pictures_arrive_with_their_reductions_built() {
-    use std::{env, time::Duration};
-
-    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
-    let path = dir.path().join("four.ppm");
-    std::fs::write(&path, format!("P3 4 4 255 {}\n", "255 0 0 ".repeat(16))).unwrap();
-    let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
-    loader.load(&path);
-    assert!(
-        stilra_sys::event::wait_readable(loader.ready.as_fd(), Duration::from_secs(3)).unwrap()
-    );
-    let (_, picture) = loader.mailbox.lock().unwrap().reply.take().unwrap();
-    assert_eq!(picture.unwrap().levels.levels(), 2);
-}
+#[cfg(test)]
+mod tests;

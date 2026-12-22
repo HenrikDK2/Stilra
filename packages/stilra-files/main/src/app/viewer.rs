@@ -50,6 +50,10 @@ impl Embedded {
         })?;
         Ok(Some(Self { loader, view: None }))
     }
+
+    pub fn set_hidden(&mut self, hidden: bool) {
+        self.loader.set_hidden(hidden, self.view.as_ref());
+    }
 }
 
 impl App {

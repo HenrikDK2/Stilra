@@ -202,6 +202,9 @@ impl App {
         let entering_suspend = self.window.visibility != window::Visibility::Suspended
             && visibility == window::Visibility::Suspended;
         self.window.visibility = visibility;
+        if let Some(viewer) = &mut self.viewer {
+            viewer.set_hidden(visibility == window::Visibility::Suspended);
+        }
         self.window.first_frame = self.window.first_frame.max(window::FirstFrame::Configured);
 
         // PERF: P-files-suspended-reclaim
