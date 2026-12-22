@@ -18,6 +18,9 @@ const FAST_NS: u64 = 66_000_000;
 const FAST_RUN: u8 = 3;
 /// How long a busy surface keeps the buffer-size texture after its last fast run.
 const BUSY_NS: u64 = 2_000_000_000;
+/// How long after its last commit a surface that still has its buffer-size texture is
+/// looked at once more. Long, because the next fast run brings that texture back.
+const QUIET_NS: u64 = 10_000_000_000;
 
 /// Per-surface downscale choice and commit pacing.
 #[derive(Default, Clone, Copy, Debug)]
@@ -33,6 +36,14 @@ pub struct Downscale {
 }
 
 impl Downscale {
+    /// A new surface whose only commit came at `now`.
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn committed_at(now: u64) -> Self {
+        let mut choice = Self::default();
+        choice.busy(now);
+        choice
+    }
+
     /// Compact only after the commit burst settles.
     /// Bound both the leased source and retained target.
     fn can_park(&self, buffer: (i32, i32), physical: (i32, i32), now: u64) -> bool {
@@ -43,6 +54,14 @@ impl Downscale {
             && fits(buffer, 48)
             && fits(physical, 16)
             && pays(buffer, physical)
+    }
+
+    /// The last commit came too early to choose, or the surface was busy, and none followed.
+    fn quiet(&self, now: u64) -> bool {
+        !self.active
+            && self.snapshot_buffer.is_none()
+            && self.last_ns != 0
+            && now >= self.last_ns.saturating_add(QUIET_NS)
     }
 
     /// Records a commit at `now`; true while commits come too fast. Hysteresis:
@@ -114,11 +133,7 @@ impl State {
             .can_park(buffer, placement.physical, now)
             // Never put this optional transfer on a wake-up input event,
             // workspace transition or login animation. No follow-up is armed.
-            && !self.greeter
-            && !self.session_lock.locked()
-            && !self.idle.recent_input(now, 500_000_000)
-            && !self.render.anim.active()
-            && !self.render.anim.moving()
+            && self.optional_transfers(now)
             && (surface.image_w, surface.image_h) == placement.physical
             && surface.scaling.downscale.snapshot_buffer.is_none()
             && !surface.scaling.resample
@@ -128,6 +143,49 @@ impl State {
             && surface.native_pixels_held()
             && self.texture_gate_with_upload(surface, true) == 0
             && enabled()
+    }
+
+    /// A quiet surface out of sight whose only image is a buffer-size texture worth
+    /// downscaling, with the sizes for that. In sight it stays: a downscale rounds some
+    /// colours differently from the sampler that draws the buffer-size texture. The choice is otherwise made on commits, and a window that drew
+    /// once and went quiet makes none. Asked for frames that are drawn anyway: no timer.
+    pub(crate) fn quiet_native_texture(
+        &self,
+        now: u64,
+        shown: impl Fn(&Surface) -> bool,
+    ) -> Option<(usize, Placement)> {
+        let candidate = self
+            .surfaces
+            .iter()
+            .enumerate()
+            .find_map(|(index, surface)| {
+                let (image, placement) =
+                    (surface.native_scaled_image()?, surface.scaling.placement?);
+                let whole = (0, 0, image.width, image.height);
+                (surface.mapped
+                    && surface.lazy
+                    && !surface.pixels_lost
+                    && !shown(surface)
+                    && !surface.scaling.resample
+                    && surface.scaling.downscale.quiet(now)
+                    && !placement.fractional()
+                    && placement.transform.is_normal()
+                    && placement.crop == whole
+                    && pays((image.width, image.height), placement.physical))
+                .then_some((index, placement))
+            });
+
+        // Its cost must not meet input or an animation.
+        candidate.filter(|_| enabled() && self.optional_transfers(now))
+    }
+
+    /// Whether work that only saves memory may run now.
+    fn optional_transfers(&self, now: u64) -> bool {
+        !self.greeter
+            && !self.session_lock.locked()
+            && !self.idle.recent_input(now, 500_000_000)
+            && !self.render.anim.active()
+            && !self.render.anim.moving()
     }
 
     /// Whether a commit placing `buffer` per `placement` should downscale on the GPU.

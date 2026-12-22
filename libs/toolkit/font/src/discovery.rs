@@ -13,7 +13,7 @@ use names::{
 };
 
 use cache::{DirStamp, Record, Snapshot};
-use live::shared_font;
+pub(crate) use live::shared_font;
 use roots::font_roots;
 use stilra_os::xdg;
 
