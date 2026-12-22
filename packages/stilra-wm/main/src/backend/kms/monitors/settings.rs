@@ -31,7 +31,6 @@ impl Session<'_> {
             .map(|head| head.output)
             .filter(|output| !on(*output))
             .collect();
-        let lit = self.others.len() + 1 - off.len();
 
         for output in off {
             if !self.others.is_empty() {
@@ -39,16 +38,15 @@ impl Session<'_> {
             }
         }
 
-        // One that was turned on again.
-        if state
-            .outputs
-            .iter()
-            .filter(|output| output.connected)
-            .count()
-            > lit
-        {
-            self.monitors.look = true;
-        }
+        // One that was turned on again. Those that are still coming have their look anyway.
+        let on = state.outputs.iter().filter(|output| output.connected);
+        let unlit: Vec<u32> = on
+            .map(|output| output.id)
+            .filter(|output| self.head_of(*output).is_none())
+            .collect();
+        let known = std::mem::replace(&mut self.monitors.unlit, unlit);
+        let turned_on = self.monitors.unlit.iter().any(|id| !known.contains(id));
+        self.monitors.look |= turned_on && !self.monitors.coming;
 
         let named = state.displays.monitors.named();
 

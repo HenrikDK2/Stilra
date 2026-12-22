@@ -12,6 +12,8 @@ pub(crate) struct Displays {
     /// planned offline, so `output_transforms` is off on KMS.
     pub(crate) scaling: wm_output::apply::ScalePolicy,
     pub(crate) monitors: MonitorSettings,
+    /// The last monitor is gone and off: the output that stays shows nothing.
+    pub(crate) unlit: bool,
     /// Names of connected outputs that no workspace is left for.
     pub(super) dark: Vec<String>,
     pub(crate) wl: Vec<WlOutput>,

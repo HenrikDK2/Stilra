@@ -46,11 +46,11 @@ fn a_wake_without_its_connector_retries_later_or_on_a_uevent() {
     let mut power = Power::default();
     power.powered_off(true);
     assert_eq!(power.step(false, true, 10), Step::Wake);
-    power.wake_refused(10);
+    power.wake_refused(10, true);
     assert!(!power.woke(), "the CRTC stays off");
     assert_eq!(power.step(false, true, 11), Step::Hold);
     assert_eq!(power.step(false, true, 10 + super::RETRY_NS), Step::Wake);
-    power.wake_refused(20);
+    power.wake_refused(20, true);
     power.retry_at = None; // a DRM uevent
     assert_eq!(power.step(false, true, 21), Step::Wake);
     assert!(power.woke());
@@ -64,11 +64,39 @@ fn a_lost_link_is_trained_by_the_next_frame() {
     assert_eq!(power.step(false, true, 1), Step::Wake);
     assert!(power.waking, "the modeset resets the link status");
     // A driver that cannot do it yet is asked again.
-    power.wake_refused(1);
+    power.wake_refused(1, true);
     assert_eq!(power.step(false, true, 2), Step::Hold);
     assert_eq!(power.step(false, true, 1 + super::RETRY_NS), Step::Wake);
     assert!(power.woke());
     assert_eq!(power.step(false, true, 3 + super::RETRY_NS), Step::Run);
+}
+
+#[stilra_unit::test]
+fn only_a_connected_monitor_that_keeps_refusing_is_hopeless() {
+    let mut power = Power::default();
+    power.powered_off(true);
+    let refuse = |power: &mut Power, gone, times: u64| {
+        for now in 0..times {
+            let now = now * super::RETRY_NS;
+            assert_eq!(power.step(false, true, now), Step::Wake);
+            power.wake_refused(now, gone);
+        }
+    };
+
+    // One that is slow to return from standby has its own time.
+    refuse(&mut power, true, 10);
+    assert!(!power.hopeless());
+    power.retry_at = None;
+    refuse(&mut power, false, 2);
+    assert!(!power.hopeless());
+    power.retry_at = None;
+    refuse(&mut power, false, 1);
+    assert!(power.hopeless());
+
+    power.retry_at = None;
+    assert_eq!(power.step(false, true, 0), Step::Wake);
+    assert!(power.woke());
+    assert!(!power.hopeless());
 }
 
 /// The full modeset request of the running session: the mode, VRR, color signalling,
@@ -213,7 +241,7 @@ fn returning_to_dark_clears_a_pending_wake_and_retry_deadline() {
     let mut power = Power::default();
     power.powered_off(true);
     assert_eq!(power.step(false, true, 10), Step::Wake);
-    power.wake_refused(10);
+    power.wake_refused(10, true);
     assert_eq!(power.retry_at(), Some(10 + super::RETRY_NS));
     assert_eq!(power.step(true, true, 15), Step::Hold);
     assert_eq!(power.retry_at(), None);

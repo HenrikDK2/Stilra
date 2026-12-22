@@ -18,8 +18,8 @@ use stilra_sys_display::drm;
 use wm_kms::heads::{ladder, off};
 use wm_kms::plan::{Wanted, hdr::Request};
 
-/// The driver has let go of the last picture of a monitor by then.
-const LETTING_GO_NS: u64 = 1_000_000_000;
+/// This long after its CRTC went off the driver has let go of the last picture of a monitor.
+pub(super) const LETTING_GO_NS: u64 = 1_000_000_000;
 
 /// A monitor whose configuration the driver accepted.
 pub(super) struct Ready {
@@ -33,7 +33,7 @@ impl Ready {
     }
 }
 
-/// What the driver may still read of a monitor that was turned off.
+/// What the driver may still read of a monitor that is turned off.
 pub(super) struct Gone<'a> {
     /// Owns the framebuffers in memory of the CPU.
     head: Head<'a>,
@@ -41,6 +41,12 @@ pub(super) struct Gone<'a> {
     framebuffers: Vec<u32>,
     /// Those a change of its mode or colours replaced.
     replaced: Retirement,
+}
+
+impl Gone<'_> {
+    pub(super) fn crtc(&self) -> u32 {
+        self.head.plan.crtc
+    }
 }
 
 impl Drop for Gone<'_> {
@@ -169,17 +175,31 @@ impl<'a> Session<'a> {
         let name = self.heads().find(|head| head.output == output);
         let name = name.map(|head| head.plan.name.clone()).unwrap_or_default();
         stilra_log::warn!("kms", output = name, "monitor turned off: {reason}");
-        self.monitors.try_later(monotonic_ns());
+        let tell = self.monitors.rests.failed(&name, reason, monotonic_ns());
+        self.monitors.look = true;
 
         if self.others.is_empty() {
-            return self.lose_last(state);
+            self.lose_last(state)?;
+            // It is there but refuses, so the next tries come ever later.
+            self.wait.refused(monotonic_ns());
+            self.arm_retry()?;
+            return Ok(self.monitors.arm()?);
         }
 
         self.take_down(output, state);
         self.tell_desktop(Vec::new(), false, state);
-        state.show_notice(&format!("{name}: {reason}"));
 
-        Ok(())
+        if tell {
+            state.show_notice(&format!("{name}: {reason}"));
+        }
+
+        // As the next look finds it, which then has nothing to tell.
+        self.monitors.dark.retain(|(dark, _)| *dark != name);
+        self.monitors.dark.push((name, reason.to_owned()));
+        self.monitors.dark.sort_unstable();
+
+        // This runs while drawing: without it the loop could sleep through what is due.
+        Ok(self.monitors.arm()?)
     }
 
     /// Turns off the monitor of `output`, which is not the only one.
@@ -230,6 +250,12 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
+    /// Whether any CRTC of the card may be on. Without an answer it may.
+    fn shows_anything(&self) -> bool {
+        self.monitors.stops.next().is_some()
+            || off::strays(&self.head.plan.card, &[]).map_or(true, |on| !on.is_empty())
+    }
+
     fn used_crtcs(&self) -> Vec<u32> {
         if self.waits_for_output() {
             return Vec::new();
@@ -240,7 +266,7 @@ impl<'a> Session<'a> {
 
     /// Turns off the CRTCs of monitors that are gone. A monitor that stays dark for lack of
     /// one gets another look then.
-    pub(super) fn stop_crtcs(&mut self) {
+    pub(super) fn stop_crtcs(&mut self, state: &mut State) {
         if let Err(error) = self.find_strays() {
             stilra_log::warn!("kms", "what runs on the display: {error}");
         }
@@ -251,8 +277,17 @@ impl<'a> Session<'a> {
 
         let (card, used) = (self.head.plan.card.clone(), self.used_crtcs());
 
-        if self.monitors.stops.step(&card, &used, monotonic_ns()) {
+        let now = (monotonic_ns(), self.settled());
+
+        if self.monitors.stops.step(&card, &used, now) {
             self.monitors.look |= !self.monitors.dark.is_empty();
+
+            if self.waits_for_output()
+                && self.monitors.last_gone.is_some()
+                && !self.shows_anything()
+            {
+                state.display_unlit();
+            }
         }
     }
 
@@ -262,6 +297,7 @@ impl<'a> Session<'a> {
         stilra_log::info!("kms", output = head.plan.name, "no monitor is left");
         let (crtc, name) = (vec![head.plan.crtc], &head.plan.name);
         self.monitors.stops.add(crtc, name, monotonic_ns());
+        self.monitors.last_gone = Some(head.output);
         head.vblank.cancel(state);
         head.lit_since = None;
 

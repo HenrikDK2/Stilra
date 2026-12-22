@@ -50,6 +50,8 @@ pub(super) fn leave(
     };
 
     active.pause(state, cooperative)?;
+    // Another session shows something from now on.
+    state.displays.unlit = false;
     let plan = active.head.plan.clone();
     // The descriptors it closes leave room for the timer.
     drop(active);
@@ -145,6 +147,8 @@ fn open<'a>(
     plan.card.atomic()?;
     let mut session = Session::new(plan, devices, poll, watchdog)?;
     session.wait_for_output(state)?;
+    // Nobody listened to plugging meanwhile.
+    session.probe();
     // Without a first frame nothing else opens the keyboards.
     session.reconcile_inputs(state)?;
     stilra_log::warn!("kms", output = name, "no display to resume; waiting");
@@ -165,6 +169,7 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
 
     options.start_color(state, Some(plan), "kms");
     session.wait.found();
+    session.monitors.last_gone = None;
     state.display_returned();
     state.dirty.add(state.bounds());
     state
@@ -214,16 +219,16 @@ pub(crate) fn step<'a>(
             }
             let output = devices.borrow_mut().numbers(&[&prepared.plan])[0];
             session.head.install(prepared, state);
-            session.head.output = output;
+            let same = std::mem::replace(&mut session.head.output, output) == output;
             // A monitor can be off for a moment, or turned off by its button.
-            state.keeping_colors(|state| show(session, options, state, planes));
+            state.keeping_colors(same, |state| show(session, options, state, planes));
             // Others can be there as well.
             session.monitors.look_now();
         }
         Err(error) => {
             stilra_log::debug!("kms", "still no display: {error}");
+            // Plugging in is announced, and the connectors are probed then.
             session.wait_for_output(state)?;
-            session.probe();
         }
     }
 
@@ -249,12 +254,15 @@ impl Session<'_> {
         }
 
         self.head.warn_level = self.wait.warn_level();
-        let drawn = if !state.views.several() {
+        let fault = self.wait.returning() && self.monitors.check_fault("first").is_err();
+        let drawn = if state.views.several() {
+            self.draw_monitors(state, fault.then_some(self.head.output), input)
+        } else if fault {
+            Err("asked for by the test".into())
+        } else {
             let output = self.head.output;
             let drawn = state.draw_view(output, |state| self.head.draw_frame(state, input));
             drawn.map_err(Into::into).and_then(|drawn| drawn)
-        } else {
-            self.draw_monitors(state, input)
         };
 
         if self.settle_frame(drawn, state)? == Drawn::Lit {
@@ -291,6 +299,8 @@ impl Session<'_> {
     }
 
     fn go_dark(&mut self, state: &mut State) -> Result<()> {
+        // What asked for a look before would cut the wait short.
+        self.monitors.forget_look();
         self.head.cancel_repaint()?;
         self.arm_retry()?;
         state.display_left();

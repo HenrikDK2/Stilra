@@ -315,8 +315,15 @@ fn a_monitor_that_returns_keeps_the_brightness_and_night_light_of_the_panel() {
     state.set_night_light(true, 3000);
     assert_eq!(shown(state), (40, 3000));
 
-    state.keeping_colors(start);
+    state.set_reference_white(180);
+    state.keeping_colors(true, start);
     assert_eq!(shown(state), (40, 3000));
+    assert_eq!(state.render.color_control.white(), Some(180));
+
+    // Another monitor was plugged in: its white is its own.
+    state.keeping_colors(false, start);
+    assert_eq!(shown(state), (40, 3000));
+    assert_eq!(state.render.color_control.white(), None);
 
     // Coming back from another console starts from the config.
     start(state);

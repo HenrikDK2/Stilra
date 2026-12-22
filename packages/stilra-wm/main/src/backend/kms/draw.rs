@@ -13,6 +13,7 @@ use super::{
     Buffer, Head,
     cursor::{CursorPlane, Target},
     frame_trace,
+    head::Company,
     plan::{self, Plan, Result},
     power::Power,
 };
@@ -229,7 +230,7 @@ impl Head<'_> {
             return Ok(Some(Drawn::Settled));
         }
         if self.modeset && super::power::wake_refused(&mut self.power, &self.plan, state, &error) {
-            self.arm_wake_retry()?;
+            self.after_wake_refusal()?;
             return Ok(Some(Drawn::Settled));
         }
         if !self.modeset {
@@ -279,8 +280,17 @@ impl Head<'_> {
             p.committed(false, true);
         }
         self.commit_crtc_color(state, false);
-        self.arm_wake_retry()?;
+        self.after_wake_refusal()?;
         Ok(Drawn::Settled)
+    }
+
+    /// Tries again later, unless others are lit and this one keeps refusing.
+    fn after_wake_refusal(&mut self) -> Result<()> {
+        if self.company == Company::Beside && self.power.hopeless() {
+            return Err("the monitor does not wake up".into());
+        }
+
+        Ok(self.arm_wake_retry()?)
     }
 
     fn abort_probe_sdr(&mut self, state: &mut State, reason: &str) -> Result<Drawn> {

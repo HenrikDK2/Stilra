@@ -5,7 +5,8 @@
 //! output (lock surfaces or the background colour). Its presentation, a KMS
 //! page flip or a headless frame completion, confirms the lock. Monitors drawn one at a
 //! time each need such a frame. Output changes during the wait require later ones. While the VT is away no frame can be
-//! presented, so `locked` waits for the first flip after the VT returns. Outputs
+//! presented, so `locked` waits for the first flip after the VT returns. Without any monitor
+//! nothing is displayed either, and `locked` need not wait. Outputs
 //! that already show black (screen-off) count as showing the locked scene: nothing is
 //! composed for them, and their wake repaints the locked scene first.
 
@@ -31,8 +32,8 @@ impl State {
     pub(super) fn announce_lock(&mut self, object: lock::ExtSessionLockV1) {
         let dark = self.all_outputs_dark();
         let presentation = &mut self.session.lock.presentation;
-        // Nothing is displayed without outputs, and every later frame is locked.
-        presentation.shown |= self.outputs.is_empty() || dark;
+        // Nothing is displayed without monitors, and every later frame is locked.
+        presentation.shown |= self.outputs.is_empty() || self.displays.unlit || dark;
         if presentation.shown {
             object.locked();
         } else {
@@ -117,6 +118,20 @@ impl State {
             return;
         }
 
+        self.confirm_lock(sequence);
+    }
+
+    /// The last monitor is gone and its CRTC off. The output stays for programs, but shows
+    /// nothing until [`Self::display_returned`].
+    pub(crate) fn display_unlit(&mut self) {
+        self.displays.unlit = true;
+
+        if self.session.lock.locked && !self.session.lock.presentation.shown {
+            self.confirm_lock(self.clock.seq);
+        }
+    }
+
+    fn confirm_lock(&mut self, sequence: u64) {
         let presentation = &mut self.session.lock.presentation;
         presentation.shown = true;
         self.trace
