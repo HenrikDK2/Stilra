@@ -1,6 +1,6 @@
 //! Deterministic per-frame GPU work counters. On lavapipe they are *simulated*: exact counts
 //! of recorded work, never owner-hardware evidence. `instrument` wraps the renderer's command
-//! entry points once; `take` drains the sums since the last call (one frame for the wm).
+//! entry points once; `take` returns the work since its last call (one frame for the wm).
 //!
 //! Shaded pixels: each draw adds `min(viewport, scissor)` area, both defaulting to the pass's
 //! render area, so a full-screen draw counts width*height. Copy bytes are image-region texels
@@ -32,7 +32,10 @@ enum Counter {
 }
 
 const COUNTERS: usize = Counter::RenderCpuNs as usize + 1;
+/// These only grow, so a bench reads them beside a compositor that takes every frame.
 static SUMS: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
+/// The sums at the last [`take`].
+static TAKEN: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 
 /// Work recorded since the previous [`take`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -70,9 +73,12 @@ pub(super) fn render_cpu(ns: u64) {
     add(Counter::RenderCpuNs, ns);
 }
 
-/// Sums since the last call, then zero.
+/// Work since the last call.
 pub fn take() -> Frame {
-    let sum = |counter: Counter| SUMS[counter as usize].swap(0, Relaxed);
+    let sum = |counter: Counter| {
+        let sum = SUMS[counter as usize].load(Relaxed);
+        sum.wrapping_sub(TAKEN[counter as usize].swap(sum, Relaxed))
+    };
 
     Frame {
         passes: sum(Counter::Passes),
@@ -110,8 +116,7 @@ fn totals(out: &mut [u64]) {
     }
 }
 
-/// Report these counters per iteration under `bench --counters`. Call once at bench start;
-/// benches never [`take`], so the sums only grow.
+/// Report these counters per iteration under `bench --counters`. Call once at bench start.
 pub fn register_bench() {
     stilra_sys::bench_host::register_extra(&NAMES, totals);
 }
