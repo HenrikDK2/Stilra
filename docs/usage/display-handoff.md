@@ -1,30 +1,28 @@
 # Greeter display handoff
 
-Keeps the picture on screen between the login screen and the desktop. With the [NixOS greeter](nix.md#nixos), the display keeper is on by default.
-The greeter ends on tty1 on a fresh copy of its last presented frame, not
-console SDR, so HDR sign-ins keep the link and picture. Unproven frames, such
-as a timed-out sign-in, end on black. Over a copy, the desktop skips its black
-fade, waiting up to 500 ms for its wallpaper. Holding the render node open for
-five seconds delays DRM’s last-close restore. The desktop takes control independently
-through logind.
+Keeps the picture from login to desktop. With the [NixOS greeter](nix.md#nixos),
+the display keeper is on by default. The greeter ends on a fresh copy of its
+last presented frame, so HDR sign-ins keep link and picture. Unproven frames,
+such as a timed-out sign-in, end on black. The greeter disconnects before it
+exits, so its compositor draws nothing over the last frame for up to 2 s. Over
+a copy, the desktop skips its black fade and waits up to 500 ms for its
+wallpaper. Holding the render node for five seconds delays DRM’s last-close
+restore.
 
-Desktop starts, VT returns and HDR changes keep a link at the planned
-mode, changing only differing properties.
+Desktop starts, VT returns and HDR changes keep a link at the planned mode.
 
 ## Hidden console on tty1
 
-Restoring tty1 to text mode can trigger a framebuffer console (fbcon)
-modeset, so the keeper adds the [`fbcon=vc:2-63`](https://docs.kernel.org/fb/fbcon.html)
-kernel parameter. **Boot messages, passphrase prompts and rescue or
-emergency shells on tty1 become invisible.** Use tty2 (Ctrl+Alt+F2) for a
-text console. If boot stops on a blank screen, boot the previous NixOS
-generation.
+Restoring tty1 to text mode can trigger a framebuffer console (fbcon) modeset,
+so the keeper adds the [`fbcon=vc:2-63`](https://docs.kernel.org/fb/fbcon.html)
+kernel parameter. **Boot messages, passphrase prompts and rescue shells on tty1
+become invisible.** Use tty2 (Ctrl+Alt+F2). If boot stops on a blank screen,
+boot the previous NixOS generation.
 
 The keeper stays off by default when boot may prompt for a passphrase: any
-`boot.initrd.luks.devices` (including TPM or FIDO2 fallbacks), ZFS with
-`boot.zfs.requestEncryptionCredentials` enabled, or bcachefs. Disks unlocked
-after early boot (stage-2 `/etc/crypttab`) are not detected: [opt
-out](#opt-out) for them and wherever a tty1 console matters.
+`boot.initrd.luks.devices` (TPM and FIDO2 too), ZFS with
+`requestEncryptionCredentials`, or bcachefs. Stage-2 `/etc/crypttab` is not
+detected: [opt out](#opt-out) there and wherever tty1 matters.
 
 ## Opt out
 
@@ -50,12 +48,25 @@ done
 journalctl -b -k -g 'Console:'
 ```
 
-The kernel log should report `Console: switching consoles 2-63`.
-Compare sign-ins at identical settings. Watch for signal loss, input
-banners or black. Inspect
-`journalctl -b -g 'display keeper|neutral scanout|greeter frame|display rollback|first display commit'`.
-`retained=true`: the neutral frame survived. `content=true`: it held the
-greeter's picture. `modeset=false`: the desktop kept the link.
+The kernel log should report `Console: switching consoles 2-63`. QEMU
+(virtio-gpu) kept the frame only with the render node hold and fbcon exclusion;
+physical signal continuity is unverified.
 
-QEMU (virtio-gpu) retained the neutral frame only with the render node hold
-and fbcon exclusion; physical signal continuity is unverified.
+## Read the log
+
+Watch for signal loss, black or grey, then run as root (for the greeter's
+journal):
+
+```sh
+journalctl -b -g 'neutral scanout|display rollback|first display commit|login (exit|handoff|first|plain|wallpaper)'
+```
+
+`retained=true`: the copy survived. `content=true`: it held the picture.
+`modeset=false`: the link stayed.
+
+- `login handoff frame`: `login_screen=false` warns of a copy without the login
+  screen. `after_disconnect_ms` is negative for one drawn before.
+- `login exit hold started`/`ended`: `reason`, `held_ms`.
+- `login first frame`: `output`, `wallpaper`, `waited_ms`, `wait`, `black`.
+- `login plain background`: warns of a frame without the wanted wallpaper.
+- `login wallpaper replaced plain background`/`still missing`: `plain_ms`.

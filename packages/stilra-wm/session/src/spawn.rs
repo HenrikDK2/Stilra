@@ -304,6 +304,11 @@ impl Programs {
         }
     }
 
+    /// Whether the desktop is to have the wallpaper program.
+    pub fn wallpaper_wanted(&self) -> bool {
+        self.wallpaper.wanted()
+    }
+
     pub fn wallpaper(
         &mut self,
         args: Option<Vec<String>>,

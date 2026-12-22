@@ -159,6 +159,8 @@ impl Session<'_> {
     /// The desktop takes over every monitor. The keeper holds the card open, so frames of the
     /// others stay as well; one in HDR goes back to the console's signalling.
     pub(crate) fn handoff(&mut self, ending: Ending, state: &mut State) {
+        state.login_session_ends(stilra_sys::time::monotonic_ns());
+
         if !self.head.handoff(ending, true, state) {
             return;
         }
@@ -236,6 +238,9 @@ impl Head<'_> {
                     content = content,
                     "greeter neutral scanout handed off"
                 );
+                if content {
+                    state.login_handoff(self.output, wm_session::greeter::disconnected_at());
+                }
                 true
             }
             Err(error) => {

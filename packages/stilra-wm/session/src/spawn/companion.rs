@@ -78,6 +78,11 @@ impl Companion {
         self.child.is_some()
     }
 
+    /// Whether it is switched on, running or not.
+    pub fn wanted(&self) -> bool {
+        self.args.is_some()
+    }
+
     pub fn new(name: &'static str) -> Self {
         Self {
             name,
