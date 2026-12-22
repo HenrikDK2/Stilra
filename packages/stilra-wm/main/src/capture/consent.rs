@@ -21,6 +21,8 @@ use wayland_server::{Client, DisplayHandle, Resource};
 pub(crate) struct Consent {
     pub(crate) share: Share,
     pub(crate) policy: Policy,
+    /// Direct clients whose dialog the portal has not answered.
+    pub(crate) pending: Vec<Pending>,
 }
 
 impl Consent {
@@ -28,6 +30,7 @@ impl Consent {
         Self {
             share: Default::default(),
             policy: Policy::load(),
+            pending: Vec::new(),
         }
     }
 }
@@ -112,7 +115,7 @@ impl State {
         held: Held,
         subject: &Subject<'_>,
     ) {
-        let joined = self.consent.policy.pending.iter_mut().find(|pending| {
+        let joined = self.consent.pending.iter_mut().find(|pending| {
             pending.client.id() == client.id() && pending.permission == subject.permission
         });
 
@@ -167,7 +170,7 @@ impl State {
         };
 
         pending.add(held);
-        self.consent.policy.pending.push(pending);
+        self.consent.pending.push(pending);
     }
 
     /// Gate a new toplevel list by the direct-capture policy.
@@ -233,7 +236,6 @@ impl State {
     ) {
         let Some(index) = self
             .consent
-            .policy
             .pending
             .iter()
             .position(|p| p.consent == *object)
@@ -241,7 +243,7 @@ impl State {
             return;
         };
 
-        let pending = self.consent.policy.pending.remove(index);
+        let pending = self.consent.pending.remove(index);
         let origin = pending.client.get_data::<Origin>();
 
         let id = pending.sessions.first().copied().unwrap_or(0);
@@ -329,7 +331,7 @@ impl State {
 
         let live_sessions: std::collections::HashSet<u32> =
             self.capture.sessions.iter().map(|s| s.id).collect();
-        let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.consent.policy.pending)
+        let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.consent.pending)
             .into_iter()
             .map(|mut pending| {
                 pending.sessions.retain(|id| live_sessions.contains(id));
@@ -344,7 +346,7 @@ impl State {
                     || (pending.sessions.is_empty() && pending.lists.is_empty())
             });
 
-        self.consent.policy.pending = live;
+        self.consent.pending = live;
 
         for pending in dead {
             if pending.consent.is_alive() {

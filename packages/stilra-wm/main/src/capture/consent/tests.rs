@@ -82,7 +82,7 @@ impl ConsentCase {
     }
 
     fn allow_first(&mut self) {
-        let consent = self.state.consent.policy.pending[0].consent.clone();
+        let consent = self.state.consent.pending[0].consent.clone();
         self.state.finish_consent(&consent, Answer::Once, true);
     }
 
@@ -113,7 +113,7 @@ fn allow_once_keeps_same_title_windows_and_remapped_sources_held() {
         case.allow_first();
         assert!(!case.held(approved));
         assert!(case.held(separate), "another window needs its own answer");
-        assert_eq!(case.state.consent.policy.pending.len(), 1);
+        assert_eq!(case.state.consent.pending.len(), 1);
     }
 }
 
@@ -161,12 +161,12 @@ fn one_answer_releases_repeated_requests_for_the_exact_source() {
         !case.held(renamed),
         "a changed title is still the same source"
     );
-    assert!(case.state.consent.policy.pending.is_empty());
+    assert!(case.state.consent.pending.is_empty());
 }
 
 impl ConsentCase {
     fn answer_first(&mut self, answer: Answer) {
-        let consent = self.state.consent.policy.pending[0].consent.clone();
+        let consent = self.state.consent.pending[0].consent.clone();
         self.state.finish_consent(&consent, answer, true);
     }
 }
@@ -201,7 +201,7 @@ fn list_answers_never_allow_pixel_capture() {
             "a later list is not gated"
         );
         assert!(
-            case.state.consent.policy.pending.is_empty(),
+            case.state.consent.pending.is_empty(),
             "nor asked about again"
         );
     }
@@ -251,11 +251,11 @@ fn capture_session_answer_still_covers_listing_and_pointer() {
 fn ending_held_session_cancels_zombie_consent_modal() {
     let mut case = ConsentCase::new();
     let id = case.capture(Source::Output(1), "Output");
-    assert_eq!(case.state.consent.policy.pending.len(), 1);
+    assert_eq!(case.state.consent.pending.len(), 1);
 
     case.state.end_capture(id, StopReason::Client);
     assert!(
-        case.state.consent.policy.pending.is_empty(),
+        case.state.consent.pending.is_empty(),
         "consent modal must not outlive its only held session"
     );
 }
@@ -274,13 +274,10 @@ fn pending_lists_are_deduplicated_and_capped() {
         case.state
             .hold(&case.client, &handle, Held::List(first.clone()), &subject);
     }
-    assert_eq!(case.state.consent.policy.pending[0].lists.len(), 1);
+    assert_eq!(case.state.consent.pending[0].lists.len(), 1);
 
     for _ in 0..(MAX_PENDING_LISTS + 8) {
         let _ = case.list();
     }
-    assert_eq!(
-        case.state.consent.policy.pending[0].lists.len(),
-        MAX_PENDING_LISTS
-    );
+    assert_eq!(case.state.consent.pending[0].lists.len(), MAX_PENDING_LISTS);
 }

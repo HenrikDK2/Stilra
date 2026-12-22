@@ -14,8 +14,6 @@ use wm_capture::policy::{
     list, saved,
 };
 
-use super::consent::Pending;
-
 use std::{
     collections::BTreeMap,
     fs,
@@ -226,7 +224,6 @@ pub(crate) struct Policy {
     /// Executables answered `always`, from `$XDG_STATE_HOME/stilra/share-direct`.
     saved: Vec<Image>,
     file: Option<PathBuf>,
-    pub(crate) pending: Vec<Pending>,
     /// Lists that stay empty until their client is allowed.
     gated: list::GatedLists,
     /// Bumped whenever rules or saved grants change, so cursor sessions can cache verdicts.
@@ -259,7 +256,6 @@ impl Policy {
             panel_control: Vec::new(),
             saved,
             file,
-            pending: Vec::new(),
             gated: list::GatedLists::default(),
             generation: 0,
         }
