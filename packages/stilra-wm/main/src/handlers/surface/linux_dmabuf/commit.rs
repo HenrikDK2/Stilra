@@ -1,13 +1,14 @@
 //! State of a commit deferred behind its dma-buf fence or copy (`State::defer_dma`).
 use crate::{
     effects::Region,
-    handlers::{commit_timing::Scheduler, staged::Update},
+    handlers::commit_timing::Scheduler,
     state::{InputRegionUpdate, State, Surface},
 };
 
 use std::os::fd::OwnedFd;
 use wayland_protocols::wp::presentation_time::server::wp_presentation_feedback;
 use wayland_server::protocol::{wl_buffer::WlBuffer, wl_callback::WlCallback};
+use wm_buffer::staged::Update;
 
 impl State {
     pub(crate) fn timed_queue_state(&self) -> (bool, Option<u64>, bool) {
@@ -78,7 +79,7 @@ fn head_deadline(surface: &Surface, head: &Commit) -> Option<u64> {
 pub(super) struct Color {
     pub(super) description: Update<stilra_color::ColorDescription>,
     pub(super) pending: Option<crate::handlers::color_representation::PendingRepresentation>,
-    pub(super) cached: Option<crate::handlers::color_representation::SurfaceRepresentation>,
+    pub(super) cached: Option<wm_buffer::representation::SurfaceRepresentation>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

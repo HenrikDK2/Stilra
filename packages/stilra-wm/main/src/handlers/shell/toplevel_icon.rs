@@ -17,6 +17,7 @@ use wayland_protocols::xdg::toplevel_icon::v1::server::{
     xdg_toplevel_icon_manager_v1 as manager, xdg_toplevel_icon_v1 as icon,
 };
 use wayland_server::backend::ClientId;
+use wm_buffer::shm::Buffer;
 
 /// Icon sizes advertised to clients: the panel draws 32 px icons at scale 1 and 2.
 const PREFERRED_SIZES: [i32; 2] = [32, 64];

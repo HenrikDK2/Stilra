@@ -1,8 +1,8 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 
 use super::{PixelStorage, Rect, State, Surface};
-use crate::handlers::Buffer;
 use crate::profile::storage::{self, Read};
+use wm_buffer::shm::Buffer;
 
 impl Surface {
     pub(crate) fn install_downscale_snapshot(&mut self, pixels: PixelStorage) {
@@ -144,7 +144,7 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::handlers::staged::Update;
+    use wm_buffer::staged::Update;
 
     #[stilra_unit::test]
     fn detach_without_a_renderer_forgets_the_old_texture_hashes() {

@@ -185,7 +185,7 @@ jobs:
             -p stilra-screenshot-editor -p stilra-task-manager -p stilra-ui -p stilra-ui-core -p wm-portal-picker \
             -p stilra-lock -p stilra-panel -p stilra-notifications-daemon -p stilra-polkit-agent \
             -p stilra-greeter -p stilra-polkit -p stilra-mpris -p stilra-bluetooth -p panel-system \
-            -p stilra-wm -p stilra-portal -p wm-core -p wm-input -p wm-output -p wm-capture -p wm-kms \
+            -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output -p wm-capture -p wm-kms \
             -p wm-xwayland -p wm-effects -p wm-session -p stilra-input -p stilra-scale \
             --features "$DEV_FEATURES"
           cargo build --locked -p stilra-bench --bins
@@ -243,7 +243,7 @@ jobs:
         shell: bash tools/scripts/dev/run --tee ci-clippy-wm -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo clippy --locked --no-deps \
-            -p stilra-wm -p stilra-portal -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
+            -p stilra-wm -p stilra-portal -p wm-buffer -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             --all-targets -- -D warnings
       - uses: ./.github/actions/command-costs
@@ -630,7 +630,7 @@ jobs:
         run: |
           # stilra-wm's unit tests are its `unit` binary; `--lib` would build an empty copy of it.
           cargo nextest run --locked --no-fail-fast \
-            -p stilra-wm -p stilra-portal -p wm-core -p wm-input -p wm-output \
+            -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output \
             -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session -p stilra-network \
             --features "$DEV_FEATURES" \
             -E 'not package(stilra-network) & (kind(lib) | binary_id(stilra-wm::unit))' \

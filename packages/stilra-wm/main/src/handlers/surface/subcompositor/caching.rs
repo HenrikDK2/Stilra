@@ -1,6 +1,7 @@
 //! Test constructor for a subsurface with a cached buffer.
 
 use super::*;
+use wm_buffer::staged;
 
 impl Subsurface {
     /// A subsurface that caches `buffer`, without going through the protocol.

@@ -1,5 +1,4 @@
 use super::*;
-use crate::handlers::linux_dmabuf::FORMATS;
 use std::{os::unix::net::UnixStream, sync::Arc};
 use wayland_client::{Connection, EventQueue, QueueHandle, protocol::wl_registry};
 use wayland_protocols::wp::linux_dmabuf::zv1::{
@@ -9,6 +8,7 @@ use wayland_protocols::wp::linux_dmabuf::zv1::{
     server::zwp_linux_dmabuf_v1 as manager,
 };
 use wayland_server::{Client, DataInit, Display, DisplayHandle, New};
+use wm_buffer::dmabuf::FORMATS;
 
 type Shared = Arc<Feedback>;
 

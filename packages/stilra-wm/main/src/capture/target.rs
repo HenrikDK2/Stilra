@@ -9,7 +9,7 @@ use wm_core::layout::Rect;
 
 pub(crate) use wm_capture::target::*;
 
-use crate::handlers::{Buffer, linux_dmabuf::Image};
+use wm_buffer::{dmabuf::Image, shm::Buffer};
 
 /// Build a target for `buffer`; see [`Target::new`].
 pub(crate) fn target(

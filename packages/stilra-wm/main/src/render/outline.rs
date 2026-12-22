@@ -1,6 +1,6 @@
 use super::{Rect, State, Surface, strips};
-use crate::handlers::Buffer;
 use crate::scale::resample::Source;
+use wm_buffer::shm::Buffer;
 
 impl State {
     /// Detects the committed image's rounded corners; `buffer` is the commit's shm buffer.

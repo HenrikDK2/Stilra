@@ -1,10 +1,10 @@
 //! What a first import of a client's shm buffer would pin.
 use super::{Imports, worth_holding};
-use crate::handlers::Buffer;
 use stilra_sys_dmabuf::shm_dmabuf::Layout;
 use wayland_server::Resource;
 use wayland_server::backend::ClientId;
 use wayland_server::protocol::wl_buffer::WlBuffer;
+use wm_buffer::shm::Buffer;
 
 impl<S: Clone> Imports<S> {
     /// What a first import of shm buffer `resource` would pin and for whom; None for

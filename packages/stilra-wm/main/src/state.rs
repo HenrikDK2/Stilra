@@ -38,7 +38,7 @@ pub(crate) use surface_outputs::output_bit;
 mod surface_scale;
 pub use size_sync::SizeSync;
 pub use surface::Surface;
-pub(crate) use surface::{Decoration, FocusIndicator, InputRegionUpdate, Material, SurfaceImage};
+pub(crate) use surface::{Decoration, FocusIndicator, InputRegionUpdate, Material};
 mod time_scale;
 mod window;
 

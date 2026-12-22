@@ -252,8 +252,8 @@ fn hidden_downscale_discards_stale_results_and_revokes_on_write() {
 
 #[stilra_unit::test]
 fn hidden_downscale_new_partial_attachment_replaces_the_whole_snapshot() {
-    use crate::handlers::staged::Update;
     use std::os::unix::fs::FileExt;
+    use wm_buffer::staged::Update;
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();

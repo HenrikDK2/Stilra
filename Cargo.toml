@@ -87,6 +87,7 @@ wm-core = { path = "packages/stilra-wm/core" }
 wm-ctl = { path = "packages/stilra-wm/ctl" }
 wm-output = { path = "packages/stilra-wm/output" }
 wm-effects = { path = "packages/stilra-wm/effects" }
+wm-buffer = { path = "packages/stilra-wm/buffer" }
 wm-gpu = { path = "packages/stilra-wm/gpu" }
 wm-kms = { path = "packages/stilra-wm/kms" }
 wm-capture = { path = "packages/stilra-wm/capture" }
@@ -173,6 +174,9 @@ opt-level = 2
 # Render and pixel crates. Icon decoding also runs before an app's first frame, which waits for it
 # at most 100 ms: unoptimized, parallel journey cases overrun that wait and paint built-in glyphs.
 [profile.dev.package.stilra-wm]
+opt-level = 1
+
+[profile.dev.package.wm-buffer]
 opt-level = 1
 
 [profile.dev.package.wm-gpu]

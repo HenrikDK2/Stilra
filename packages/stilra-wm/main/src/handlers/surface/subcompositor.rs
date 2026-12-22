@@ -1,6 +1,7 @@
 use crate::handlers::*;
 use crate::{render::Damage, state::Surface};
 use wl_surface::WlSurface;
+use wm_buffer::staged;
 
 /// Deepest subsurface chain a client may build; every commit walks the tree.
 pub(crate) const MAX_SUBSURFACE_DEPTH: usize = 64;
@@ -55,7 +56,7 @@ impl Subsurface {
             .as_set()
             .and_then(crate::render::direct::DirectPresent::from_resource);
         if let staged::Update::Set(old) = std::mem::replace(&mut self.buffer, next)
-            && old.data::<linux_dmabuf::Image>().is_some()
+            && old.data::<wm_buffer::dmabuf::Image>().is_some()
             && old.is_alive()
         {
             old.release();
@@ -339,7 +340,7 @@ impl Surface {
         }
         sub.buffer
             .into_set()
-            .filter(|b| b.data::<linux_dmabuf::Image>().is_some())
+            .filter(|b| b.data::<wm_buffer::dmabuf::Image>().is_some())
     }
 
     pub fn dead_sub(&self) -> bool {

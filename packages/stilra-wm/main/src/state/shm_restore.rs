@@ -11,10 +11,10 @@
 //! pool. Rows without one are taken as they are, as for a still-live wl_buffer.
 
 use super::{PixelStorage, Rect, State, Surface, shm_copy::diff};
-use crate::handlers::Buffer;
 use std::{os::unix::fs::MetadataExt, sync::Arc};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::{Resource, Weak};
+use wm_buffer::shm::Buffer;
 
 pub(super) enum Source {
     /// Usable only while the client keeps the buffer.

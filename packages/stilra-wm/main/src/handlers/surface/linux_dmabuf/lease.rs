@@ -125,7 +125,7 @@ impl State {
 
         // The placeholder flag set at start makes this a full-image copy.
         self.apply_restored(index, &buffer, |image, surface, width, height, new| {
-            let imported = image.import(surface, width, height, new);
+            let imported = surface.import(image, width, height, new);
             surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
             imported
         })

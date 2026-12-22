@@ -1,8 +1,8 @@
 use super::*;
 use crate::handlers::linux_dmabuf::commit::Commit;
-use crate::handlers::staged::Update;
 use crate::testing::scene::Scene;
 use wayland_server::protocol::{wl_subsurface::WlSubsurface, wl_surface::WlSurface};
+use wm_buffer::staged::Update;
 
 /// Queues a commit that attaches a buffer on a surface of the scene.
 trait Queue {

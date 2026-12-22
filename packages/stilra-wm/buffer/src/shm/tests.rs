@@ -1,11 +1,21 @@
 use super::*;
-use std::os::unix::fs::FileExt;
+use std::os::unix::{fs::FileExt, net::UnixStream};
 use stilra_sys::memory::seal_size;
+use wayland_server::{Client, Display};
 
-#[stilra_unit::test]
+/// A connected client for the buffer budget; it lives as long as the display.
+fn client(display: &Display<()>) -> Client {
+    let (server, _client) = UnixStream::pair().unwrap();
+    display
+        .handle()
+        .insert_client(server, Arc::new(()))
+        .unwrap()
+}
+
+#[test]
 fn packed_and_pitched_damage_keep_offsets_bands_and_solid_rows() {
-    let (_display, state, _client) = crate::backend::kms::cursor_state();
-    let client = state.surfaces[1].obj.client().unwrap();
+    let display = Display::new().unwrap();
+    let client = client(&display);
     for sealed in [false, true] {
         for pitch in [0, 8] {
             let mut buffer = Buffer::test_shm(&client, 8, 40);
@@ -47,10 +57,10 @@ fn packed_and_pitched_damage_keep_offsets_bands_and_solid_rows() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn packed_damage_rejects_truncation_and_old_view_after_regrowth() {
-    let (_display, state, _client) = crate::backend::kms::cursor_state();
-    let client = state.surfaces[1].obj.client().unwrap();
+    let display = Display::new().unwrap();
+    let client = client(&display);
     let buffer = Buffer::test_shm(&client, 128, 128);
     let read = |map| {
         buffer.copy_changed(

@@ -41,7 +41,7 @@ pub(crate) struct Pending {
     pub(super) restoring: bool,
     pub(super) spare: Option<stilra_sys_vulkan::vk::external::HostBuffer>,
     /// Scratch of the Y'CbCr decode; allocated on the first YCbCr commit.
-    pub(super) yuv: Option<super::yuv::Decoding>,
+    pub(super) yuv: Option<wm_buffer::dmabuf::yuv::Decoding>,
     pub current: Option<WlBuffer>,
 }
 
@@ -262,7 +262,7 @@ impl Pending {
     /// Last color change waiting to apply before the next commit.
     pub(crate) fn queued_color(
         &self,
-    ) -> Option<super::staged::Update<stilra_color::ColorDescription>> {
+    ) -> Option<wm_buffer::staged::Update<stilra_color::ColorDescription>> {
         self.queue
             .iter()
             .rev()

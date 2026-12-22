@@ -2,9 +2,7 @@
 use crate::handlers::*;
 use single_pixel::wp_single_pixel_buffer_manager_v1 as manager;
 use wayland_protocols::wp::single_pixel_buffer::v1::server as single_pixel;
-
-/// Inline premultiplied BGRA, independent of SHM and its pool lifetime.
-pub(crate) struct SolidPixel(pub(crate) [u8; 4]);
+use wm_buffer::SolidPixel;
 
 requests!(
     wl_buffer::WlBuffer,

@@ -12,7 +12,7 @@
 
 /// A surface update that can leave the committed value alone, clear it or set it.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Update<T> {
+pub enum Update<T> {
     #[default]
     Preserve,
     Clear,
@@ -20,25 +20,25 @@ pub(crate) enum Update<T> {
 }
 
 impl<T> Update<T> {
-    pub(crate) fn is_preserved(&self) -> bool {
+    pub fn is_preserved(&self) -> bool {
         matches!(self, Self::Preserve)
     }
 
-    pub(crate) fn as_set(&self) -> Option<&T> {
+    pub fn as_set(&self) -> Option<&T> {
         match self {
             Self::Set(value) => Some(value),
             Self::Preserve | Self::Clear => None,
         }
     }
 
-    pub(crate) fn into_set(self) -> Option<T> {
+    pub fn into_set(self) -> Option<T> {
         match self {
             Self::Set(value) => Some(value),
             Self::Preserve | Self::Clear => None,
         }
     }
 
-    pub(crate) fn or_cached<'a>(&'a self, cached: Option<&'a Self>) -> &'a Self {
+    pub fn or_cached<'a>(&'a self, cached: Option<&'a Self>) -> &'a Self {
         if self.is_preserved() {
             cached.unwrap_or(self)
         } else {
@@ -46,7 +46,7 @@ impl<T> Update<T> {
         }
     }
 
-    pub(crate) fn apply(self, current: &mut Option<T>) {
+    pub fn apply(self, current: &mut Option<T>) {
         match self {
             Self::Preserve => {}
             Self::Clear => *current = None,
@@ -54,7 +54,7 @@ impl<T> Update<T> {
         }
     }
 
-    pub(crate) fn cache(&mut self, pending: &mut Self) {
+    pub fn cache(&mut self, pending: &mut Self) {
         if !pending.is_preserved() {
             *self = std::mem::take(pending);
         }

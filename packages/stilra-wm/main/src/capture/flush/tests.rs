@@ -3,13 +3,13 @@
 use crate::{
     backend::kms::Pixels,
     capture::{Content, Formats, Frame, FrameData, FrameObject, Session},
-    handlers::Buffer,
     render::output_color::{self, Settings},
     state::State,
 };
 use std::{os::unix::fs::FileExt, os::unix::net::UnixStream, sync::Arc};
 use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1;
 use wayland_server::{Client, Display, Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::shm::Buffer;
 use wm_core::layout::Rect;
 
 mod reported;

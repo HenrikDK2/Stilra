@@ -1,10 +1,8 @@
-use crate::{
-    handlers::{Buffer, linux_dmabuf::Image, single_pixel_buffer::SolidPixel},
-    state::Surface,
-};
+use crate::state::Surface;
 
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use wayland_server::Resource;
+use wm_buffer::{SolidPixel, dmabuf::Image, shm::Buffer};
 use wm_core::layout::Rect;
 
 pub(crate) use wm_profile_probe::surfaces::{

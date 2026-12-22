@@ -69,11 +69,11 @@ impl Surface {
 
             let size = match buffer {
                 Some(buffer) => buffer
-                    .data::<super::shm::Buffer>()
+                    .data::<wm_buffer::shm::Buffer>()
                     .map(|buffer| (buffer.w, buffer.h))
                     .or_else(|| {
                         buffer
-                            .data::<super::linux_dmabuf::Image>()
+                            .data::<wm_buffer::dmabuf::Image>()
                             .map(|image| (image.width, image.height))
                     }),
                 None => Some(

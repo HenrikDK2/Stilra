@@ -5,9 +5,9 @@
 //! call `materialize_pixels`, which reads the texture back.
 use super::shm_copy::{Prepared, diff::PendingRows};
 use super::{Damage, PixelStorage, Rect, State, Surface};
-use crate::handlers::Buffer;
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
+use wm_buffer::shm::Buffer;
 
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;

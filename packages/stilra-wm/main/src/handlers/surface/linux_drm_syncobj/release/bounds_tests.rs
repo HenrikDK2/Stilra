@@ -3,10 +3,10 @@
 
 use super::super::{SurfaceSync, surface, timeline::WpLinuxDrmSyncobjTimelineV1};
 use super::*;
-use crate::handlers::staged::Update;
 use crate::testing::scene::Scene;
 use stilra_sys_display::drm::syncobj::fake::Fake;
 use wayland_server::Dispatch;
+use wm_buffer::staged::Update;
 
 pub(in super::super) struct BoundsRig {
     pub(in super::super) scene: Scene,

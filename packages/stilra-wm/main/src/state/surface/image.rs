@@ -4,7 +4,7 @@ use super::super::{PixelStorage, shm_copy, shm_restore};
 use crate::effects::Region;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
-pub(crate) type InputRegionUpdate = crate::handlers::staged::Update<Region>;
+pub(crate) type InputRegionUpdate = wm_buffer::staged::Update<Region>;
 
 /// The committed image: its pixels, where they live and what is known about them.
 #[derive(Default)]
@@ -49,7 +49,7 @@ pub(crate) struct SurfaceRegions {
 
 /// What the next commit applies.
 pub(crate) struct StagedCommit {
-    pub(crate) buffer: crate::handlers::staged::Update<WlBuffer>,
+    pub(crate) buffer: wm_buffer::staged::Update<WlBuffer>,
     /// A request since the last commit may have changed double-buffered state
     /// (`handlers::pending`); clean means the next commit carries only frame callbacks.
     pub(crate) dirty: bool,

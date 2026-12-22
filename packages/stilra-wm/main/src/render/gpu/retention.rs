@@ -115,7 +115,7 @@ fn dma_replaces_texture(state: &State, canvas: &Canvas, surface: &Surface) -> bo
         return false;
     }
 
-    let Some(image) = buffer.data::<crate::handlers::linux_dmabuf::Image>() else {
+    let Some(image) = buffer.data::<wm_buffer::dmabuf::Image>() else {
         return false;
     };
     if image.map.is_some() || image.inverted {
@@ -166,7 +166,6 @@ fn keep_texture(state: &State, surface: &Surface) -> bool {
 #[cfg(feature = "unit-tests")]
 mod dma_tests {
     use super::*;
-    use crate::handlers::linux_dmabuf::Image;
     use crate::state::PixelStorage;
     use std::os::fd::AsFd;
     use std::rc::Rc;
@@ -175,6 +174,7 @@ mod dma_tests {
         external::{ImageSize, Plane},
     };
     use wayland_server::protocol::wl_buffer::WlBuffer;
+    use wm_buffer::dmabuf::Image;
     use wm_core::layout::Rect;
 
     fn dmabuf_buffer(

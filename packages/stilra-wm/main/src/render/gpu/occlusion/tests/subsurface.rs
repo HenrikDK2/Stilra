@@ -147,7 +147,7 @@ fn detaching_a_child_reveals_its_parent_across_both_damage_clips() {
     };
     parent_visible(&state, false);
     state.dirty.clear();
-    state.surfaces[1].staged.buffer = crate::handlers::staged::Update::Clear;
+    state.surfaces[1].staged.buffer = wm_buffer::staged::Update::Clear;
     state.surfaces[1].staged.dirty = true;
     let child = state.surfaces[1].obj.clone();
     let parent = state.surfaces[0].obj.clone();

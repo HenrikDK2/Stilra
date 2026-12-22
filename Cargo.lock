@@ -1525,6 +1525,7 @@ dependencies = [
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-server",
+ "wm-buffer",
  "wm-capture",
  "wm-core",
  "wm-ctl",
@@ -1729,6 +1730,21 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "wm-buffer"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-profiling",
+ "stilra-sys-vulkan",
+ "stilra-trace",
+ "wayland-protocols",
+ "wayland-server",
+ "wm-core",
 ]
 
 [[package]]

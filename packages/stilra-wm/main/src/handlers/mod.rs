@@ -141,7 +141,6 @@ mod seat;
 mod selection;
 mod session;
 mod shell;
-pub mod staged;
 mod surface;
 #[cfg(feature = "testing")]
 pub(crate) mod test_control;
@@ -171,7 +170,6 @@ pub(crate) use surface::content_type;
 pub(crate) use surface::linux_dmabuf;
 pub(crate) use surface::linux_drm_syncobj;
 pub(crate) use surface::presentation;
-pub(crate) use surface::single_pixel_buffer;
 pub(crate) use surface::subsurface_commit;
 pub(crate) use surface::tearing_control;
 pub(crate) use surface::viewporter;
@@ -236,10 +234,7 @@ pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::R
     Ok(())
 }
 
-pub(crate) use surface::shm::DIFF_MIN_ROWS;
-pub(crate) use surface::shm::ShmRetirement;
 pub(crate) use surface::shm::warm as shm_warm;
-pub use surface::shm::{Buffer, Image};
 
 pub use surface::subcompositor::Subsurface;
 

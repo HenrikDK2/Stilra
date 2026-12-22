@@ -1,7 +1,7 @@
 use super::*;
-use crate::handlers::{Buffer, staged::Update};
 use std::{fs::File, os::unix::fs::FileExt, sync::Arc, sync::Weak as SyncWeak};
 use stilra_sys::memory::Mapping;
+use wm_buffer::{shm::Buffer, staged::Update};
 
 /// What the row table knows of the last commit.
 #[derive(Clone, Copy)]
