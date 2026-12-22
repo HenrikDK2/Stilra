@@ -228,7 +228,7 @@ impl State {
             );
 
             if rect != r {
-                self.model.place(id, rect);
+                self.model.recenter(id, rect);
                 pass.map_change = true;
             }
         }

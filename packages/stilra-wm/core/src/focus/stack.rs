@@ -2,7 +2,7 @@
 //! and floating placement.
 
 use super::Desktop;
-use crate::floating::bounded;
+use crate::floating::{bounded, keep_corner};
 use crate::layout::Rect;
 
 impl Desktop {
@@ -193,8 +193,16 @@ impl Desktop {
             size,
             border,
         );
-        window.rect = bounded(rect, space.area);
+        window.rect = bounded(keep_corner(rect, r, space.area), space.area);
         window.rect != r
+    }
+
+    /// Gives a floating window a size its client chose, centered at `rect`.
+    pub fn recenter(&mut self, id: u32, rect: Rect) {
+        let (Some(workspace), Some(from)) = (self.workspace_of(id), self.rect(id)) else {
+            return;
+        };
+        self.place(id, keep_corner(rect, from, self.spaces[workspace].area));
     }
 
     /// Moves a floating window that the pointer on `monitor` holds. It may leave its own

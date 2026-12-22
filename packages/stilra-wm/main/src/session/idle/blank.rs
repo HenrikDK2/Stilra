@@ -60,6 +60,7 @@ impl State {
             .retain(|id| idle.outputs_off.contains(id));
 
         if idle.outputs_off.is_empty() {
+            idle.blank_interrupted.clear();
             return;
         }
 
@@ -67,7 +68,16 @@ impl State {
             idle.blank_shown.clear();
             idle.blank_frame.clear();
             idle.blank_presented.clear();
+            idle.blank_interrupted.clone_from(&idle.outputs_off);
             return;
+        }
+
+        for id in std::mem::take(&mut idle.blank_interrupted) {
+            if idle.outputs_off.contains(&id)
+                && let Some(output) = self.outputs.iter().find(|output| output.id == id)
+            {
+                self.dirty.add(output.canvas);
+            }
         }
 
         for index in 0..self.outputs.len() {

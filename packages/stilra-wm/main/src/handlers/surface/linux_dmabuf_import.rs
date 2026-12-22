@@ -270,10 +270,8 @@ impl State {
             return false;
         };
 
-        let (max_w, max_h) = self.import_limit(index);
+        let (w, h) = self.import_size(index, (image.width, image.height));
         let surface = &mut self.surfaces[index];
-        let w = image.width.min(max_w);
-        let h = image.height.min(max_h);
         let alpha = image.alpha();
         let ten_bit = image.ten_bit();
         let old_image = (

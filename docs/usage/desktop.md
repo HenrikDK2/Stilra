@@ -19,13 +19,13 @@ Grabs persist outside windows until release. Hiding or closing cancels grabs and
 
 Pointer locks and confinement stop on lost focus or unusable content. Persistent constraints can resume.
 
-Held keys and buttons release after the last device lets go. Disconnect releases its input. Lock and session handoff cancel grabs and reset input. Input methods and shortcuts share held keys without duplicate presses.
+Held keys and buttons release after the last device lets go. Disconnect releases its input. Lock and session handoff cancel grabs and reset input. Input methods and shortcuts share held keys without duplicates.
 
-Hold **Mod+W** for previews. Select by mouse or Tab, then release modifiers. Escape cancels. **Mod+Tab** cycles layouts.
+Hold **Mod+W** for previews. Select by mouse or Tab, then release. Escape cancels. **Mod+Tab** cycles layouts.
 
 ## Floating
 
-**Mod+T** toggles floating. Hold Mod and drag left to move or right to resize. Dialogs and fixed-size windows may float automatically. Shift toggles a tiling preview during drags. Drop to tile. Escape cancels.
+**Mod+T** toggles floating. Hold Mod and drag left to move, right to resize. Dialogs and fixed-size windows may float; oversized ones keep their top visible. Shift toggles a tiling preview; drop to tile. Escape cancels.
 
 ## Focus indicator
 
