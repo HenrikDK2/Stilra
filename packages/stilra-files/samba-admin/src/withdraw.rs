@@ -184,6 +184,12 @@ fn prune(
     outcome.result()
 }
 
+/// Replacing a file can fail after the new one is in place, while its folder
+/// is flushed. Then the shares did end, and everything after must follow.
+fn written(result: Result<(), Error>, in_place: impl FnOnce() -> bool) -> Result<(), Error> {
+    result.or_else(|error| if in_place() { Ok(()) } else { Err(error) })
+}
+
 struct Installed;
 
 impl System for Installed {
@@ -192,7 +198,10 @@ impl System for Installed {
     }
 
     fn save_shares(&mut self, shares: &[Record]) -> Result<(), Error> {
-        state::replace(Path::new(FILE), &encode(shares).ok_or(Error::Invalid)?)
+        let text = encode(shares).ok_or(Error::Invalid)?;
+        written(state::replace(Path::new(FILE), &text), || {
+            records().is_ok_and(|now| now == shares)
+        })
     }
 
     fn announce(&mut self, shares: &[String]) -> Result<(), Error> {

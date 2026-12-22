@@ -310,3 +310,11 @@ fn prune_records_older_folders_and_leaves_what_it_cannot_tell() {
     assert_eq!(recorded, [true, true, true, false], "Erik's stays as it is");
     assert!(fake.running && fake.open.len() == 4);
 }
+
+#[test]
+fn a_list_that_was_replaced_counts_even_when_flushing_it_failed() {
+    let failed = || Err(Error::Failed);
+    assert_eq!(written(Ok(()), || unreachable!()), Ok(()));
+    assert_eq!(written(failed(), || true), Ok(()));
+    assert_eq!(written(failed(), || false), failed());
+}

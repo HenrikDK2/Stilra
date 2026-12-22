@@ -141,6 +141,10 @@ fn invited() -> Vec<Folder> {
         Ok(bridge::view::read(uid)?.people)
     })
     .unwrap_or_default();
+    // Without the helper there is nobody to forget them, and nothing to join.
+    if people.iter().all(|p| p.pending.is_none()) || !bridge::enabled() {
+        return Vec::new();
+    }
     people
         .iter()
         .filter_map(|person| {
