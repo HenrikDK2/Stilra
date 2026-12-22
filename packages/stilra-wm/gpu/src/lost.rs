@@ -175,6 +175,21 @@ impl Recovery {
         Ok(Some(self.backend))
     }
 
+    /// Spends one retry at once, for a session that has no software renderer to wait on;
+    /// `None` when none is left.
+    pub fn now(&mut self) -> Option<&'static str> {
+        self.retries_left = self.retries_left.checked_sub(1)?;
+
+        // The planned retry would replace the renderer this one opens.
+        if let Some(timer) = &self.timer
+            && let Err(error) = timer.set(0)
+        {
+            stilra_log::warn!("renderer", "gpu: retry timer: {error}");
+        }
+
+        Some(self.backend)
+    }
+
     /// Drains the retry timer. `false` for a spurious wakeup (timer not expired).
     fn consume_due(&mut self) -> Result<bool> {
         self.timer.as_ref().map_or(Ok(true), Timer::expired)
@@ -231,6 +246,21 @@ mod tests {
         assert!(!retryable(&Error::other(
             "invalid surface texture dimensions"
         )));
+    }
+
+    #[test]
+    fn a_retry_at_once_replaces_the_planned_one_and_counts() {
+        let poll = Poll::new().unwrap();
+        let retry = Retry {
+            count: 1,
+            seconds: 0,
+        };
+        let mut recovery = Recovery::new(retry, "kms", 1);
+        recovery.arm(&poll).unwrap();
+        assert_eq!(recovery.now(), Some("kms"));
+        assert_eq!(poll.wait_timeout(20).unwrap(), None, "the timer stopped");
+        assert_eq!(recovery.now(), None, "a device lost again and again ends");
+        assert_eq!(Recovery::none().now(), None);
     }
 
     #[test]

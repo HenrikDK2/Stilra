@@ -74,6 +74,15 @@ pub fn gpu_absent() -> bool {
     GPU_ABSENT.load(Ordering::Relaxed)
 }
 
+/// While set, opening the software renderer after a loss fails (Mesa without lavapipe).
+#[cfg(feature = "testing")]
+static LAVAPIPE_ABSENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(feature = "testing")]
+pub fn set_lavapipe_absent(absent: bool) {
+    LAVAPIPE_ABSENT.store(absent, Ordering::Relaxed);
+}
+
 /// The render node of the dma-buf feedback and copier: `/dev/dri/renderD128`,
 /// 0 (none) without one or with `WM_COPY_FLOW_NODE=0`.
 pub fn device_number() -> Result<u64> {
@@ -150,6 +159,16 @@ impl Selection {
         }
 
         Self::open_node(0, backend, size).map_err(no_renderer)
+    }
+
+    /// Opens lavapipe in place of a lost device.
+    pub fn open_fallback(size: (i32, i32)) -> Result<Renderer> {
+        #[cfg(feature = "testing")]
+        if LAVAPIPE_ABSENT.load(Ordering::Relaxed) {
+            return Err(Error::other("no lavapipe (test)"));
+        }
+
+        Self::open_node(0, "recovery", size)
     }
 
     /// Opens the GPU: `WM_VK_RENDER_NODE` (`0` is lavapipe), else the render node.

@@ -43,6 +43,11 @@ impl Fixture {
         Self::with_options(options)
     }
 
+    /// From here on lavapipe cannot stand in for a lost device, as without its package.
+    pub fn without_lavapipe(&mut self) {
+        wm_gpu::options::set_lavapipe_absent(true);
+    }
+
     /// The renderer composes on lavapipe (Vulkan on the CPU), not a GPU.
     pub fn lavapipe(&self) -> bool {
         self.state
