@@ -9,6 +9,7 @@ How to measure speed so a loaded machine cannot excuse a result. Use `bin/measur
 - "It's the machine" is accepted only with deterministic counters (thread CPU or user instructions via `perf stat`) plus a scaling test that passes.
 - Briefs and reviews state pass marks as numbers (e.g., max CPU time, 0 allocations, bounded work across 10 vs 60 windows), never "fast".
 - Cloud Lavapipe GPU, VRAM, pacing, and latency numbers are `simulated` A/B evidence only; hardware absolutes require an owner capture.
+- Never read single stress runs: three identical full ones differed by 25% in compositor PSS and 12% in CPU.
 - Wall-clock reports go through `bin/measure` and state the cores and load it printed.
 
 ## Crate benchmarks & counters
