@@ -2,6 +2,11 @@ use std::time::{Duration, Instant};
 
 use crate::{Cap, FillRule, Mask, Path};
 
+/// The working buffers of a mask that was drawn into.
+fn scratch(mask: &Mask) -> &crate::path::Scratch {
+    mask.scratch.as_ref().expect("the mask was drawn into")
+}
+
 /// Builds a path with `pairs * 2` edges that mutually cross at distinct y values inside
 /// `y = 0..height`, approximating a hostile crossing-segments SVG payload.
 fn crossing_mesh(pairs: usize, width: f32, height: f32) -> Path {
@@ -40,7 +45,7 @@ fn hostile_crossing_segments_exhaust_budget_quickly() {
         "hostile crossing mesh must exhaust shared Scan::allowance"
     );
     assert!(
-        mask.scan.strips.is_empty(),
+        scratch(&mask).scan.strips.is_empty(),
         "strips stack must be empty after early abort"
     );
     assert!(
@@ -59,11 +64,11 @@ fn unbudgeted_hostile_crossing_segments_degrade_and_complete_fast() {
     mask.fill(&path, FillRule::NonZero);
     let elapsed = start.elapsed();
 
-    assert!(mask.scan.strips.is_empty());
+    assert!(scratch(&mask).scan.strips.is_empty());
     assert!(
-        mask.scan.strips.capacity() <= super::rasterizer::MAX_ROW_CROSSING_SPLITS * 4,
+        scratch(&mask).scan.strips.capacity() <= super::rasterizer::MAX_ROW_CROSSING_SPLITS * 4,
         "strips stack grew unexpectedly to capacity {}",
-        mask.scan.strips.capacity()
+        scratch(&mask).scan.strips.capacity()
     );
     assert!(
         mask.pixels[..16].iter().any(|&coverage| coverage > 0),
@@ -87,14 +92,17 @@ fn per_row_crossing_cap_degrades_to_midpoint_and_charges_allowance() {
     mask.fill(&path, FillRule::NonZero);
 
     assert!(!mask.curve_points_exhausted());
-    let remaining = mask.scan.allowance.expect("allowance remains set");
+    let remaining = scratch(&mask)
+        .scan
+        .allowance
+        .expect("allowance remains set");
     // 200 edges alone would only spend ~200; crossing splits must spend much more.
     assert!(
         initial_budget - remaining > 50_000,
         "expected crossing splits to charge allowance, spent only {}",
         initial_budget - remaining
     );
-    assert!(mask.scan.strips.is_empty());
+    assert!(scratch(&mask).scan.strips.is_empty());
     assert!(mask.pixels[..16].iter().any(|&coverage| coverage > 0));
 }
 
@@ -118,7 +126,7 @@ fn reused_mask_renders_cleanly_after_exhausted_fill() {
     mask.fill(&rect, FillRule::NonZero);
 
     assert!(!mask.curve_points_exhausted());
-    assert!(mask.scan.strips.is_empty());
+    assert!(scratch(&mask).scan.strips.is_empty());
 
     for y in 0..16 {
         for x in 0..16 {
@@ -200,7 +208,7 @@ fn exhausted_allowance_aborts_fill_and_stroke_cleanly() {
     assert!(mask.curve_points_exhausted());
     assert!(mask.pixels.iter().all(|&p| p == 0));
     assert!(
-        mask.stroke.outline.commands.is_empty(),
+        scratch(&mask).stroke.outline.commands.is_empty(),
         "exhausted stroke must return before constructing outline commands"
     );
 }
