@@ -2,8 +2,8 @@
 //!
 //! `--changed` limits tests to crates the branch affects and runs the tier-2 `journey-boot gate`
 //! when session code or shared build inputs changed. A clean tree that already passed a stage
-//! with the same inputs skips it (`gate_cache`); `--no-cache` forces every stage. Output is at most
-//! five lines; failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
+//! with the same inputs skips it (`gate_cache`); `--no-cache` forces every stage. Output is one
+//! line per stage and one for the failures; failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
 //! `.target/logs/gate-*.log`.
 
 use super::gate_cache::{GateCache, LINT_COMMAND};
@@ -33,7 +33,7 @@ const BOOT_PREFIXES: [&str; 11] = [
     "rust-toolchain.toml",
 ];
 
-/// The stages of a normal gate, in the order of its summary.
+/// The stages of a normal gate that run side by side, in the order of its summary.
 const STAGES: [&str; 4] = ["lint", "shipped", "tests", "journey"];
 
 type Plan = Vec<(&'static str, Vec<String>)>;
@@ -109,6 +109,13 @@ fn build_plan(narrow: bool, skip: &[&str]) -> Result<Plan> {
     plan.retain(|(name, _)| !skip.contains(name));
 
     Ok(plan)
+}
+
+/// What runs after green full tests: it reads the names of all tests from their build.
+fn filter_plan() -> Plan {
+    let command = [LINT_COMMAND[0], "check-ci-filters"].map(str::to_string);
+
+    vec![("filters", command.into())]
 }
 
 /// Run every stage of `plan` that the cache cannot answer; results in plan order.
@@ -225,6 +232,12 @@ fn gate(args: &[String]) -> Result<i32> {
     let cache = GateCache::new(target_dir().join("gate-cache"), !parsed.flag("--no-cache"));
     let plan = build_plan(narrow, &skip)?;
     let mut ordered = run_plan(&plan, &cache);
+
+    let tested = |(name, stage): &(String, Stage)| name == "tests" && stage.code == 0;
+
+    if !narrow && ordered.iter().any(tested) {
+        ordered.extend(run_plan(&filter_plan(), &cache));
+    }
 
     if full && ordered.iter().all(|(_, stage)| stage.code == 0) {
         ordered.extend(run_full_stages());

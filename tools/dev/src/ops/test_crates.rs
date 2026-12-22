@@ -11,7 +11,8 @@ use super::test_packages::{packages, resolve};
 use super::verdict_base::changes_since_green;
 use super::{test_cache, test_cache_run};
 use crate::common::cargo::Package;
-use crate::common::repo;
+use crate::common::json::Json;
+use crate::common::{Result, repo};
 use std::process::{Command, ExitCode};
 
 const FEATURE_PACKAGE: &str = "stilra-sys";
@@ -124,6 +125,11 @@ pub(super) fn list_command(
     command.extend(positional.iter().cloned());
 
     command
+}
+
+/// Every test of the workspace as `cargo nextest list` prints it, from the build of `test-crates`.
+pub(crate) fn list_tests() -> Result<Json> {
+    test_cache_run::list(&list_command(&[], &[], &[])).ok_or("cargo nextest list failed".into())
 }
 
 /// The nextest argv. A `-p` set without the feature's package adds it and filters its tests out.

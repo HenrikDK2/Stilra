@@ -6,6 +6,7 @@ mod allowlist;
 mod audited_hashes;
 mod build_shape;
 mod cargo_runs;
+mod ci_filters;
 mod ci_summary;
 mod crate_line_report;
 mod crates;
@@ -168,6 +169,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-test-switches",
         help: "test switches stay out of shipped binaries [--release|--binaries F...|--self-test]",
         run: switches::run,
+    },
+    Command {
+        name: "check-ci-filters",
+        help: "every term of the workflows' nextest filters matches a test (after building the tests)",
+        run: ci_filters::run,
     },
     Command {
         name: "check-shipped",
