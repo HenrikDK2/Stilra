@@ -12,6 +12,8 @@ use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_captu
 use wayland_server::{Client, Display, Resource, protocol::wl_buffer::WlBuffer};
 use wm_core::layout::Rect;
 
+mod reported;
+
 /// Composed output pixels: the lock screen, or whatever lies under it.
 const SHOWN: u8 = 0xA5;
 /// What the client's buffer held before the capture.

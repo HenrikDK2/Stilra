@@ -12,7 +12,7 @@ mod claim;
 pub(super) use claim::remove;
 
 #[derive(Debug)]
-pub(super) struct Copy {
+pub(in crate::fileops) struct Copy {
     source: PathBuf,
     before: Stamp,
     destination: PathBuf,

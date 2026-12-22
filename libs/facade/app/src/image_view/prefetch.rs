@@ -101,6 +101,19 @@ impl Prefetch {
         drop::<HashMap<_, _>>(evicted);
         let _ = self.requests.send(decode);
     }
+
+    /// Whether the cache comes to hold `count` pictures.
+    #[cfg(test)]
+    pub(super) fn settles_at(&self, count: usize) -> bool {
+        let (state, changed) = &*self.shared;
+        let wait = std::time::Duration::from_secs(3);
+        let state = state.lock().unwrap();
+        let (state, _) = changed
+            .wait_timeout_while(state, wait, |state| state.cache.len() != count)
+            .unwrap();
+
+        state.cache.len() == count
+    }
 }
 
 /// Decodes `wanted` in order until done or a newer list arrives.

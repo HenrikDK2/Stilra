@@ -1,8 +1,10 @@
 mod batch_cache;
+mod batch_move;
 pub mod clipboard;
 mod direct;
 mod elevate;
 mod engine;
+mod item;
 pub(super) use engine::Engine;
 #[path = "extract.rs"]
 pub mod extract;
@@ -24,6 +26,7 @@ use std::{
 
 use crate::compress::Compression;
 use extract::Extraction;
+pub(crate) use item::Item;
 use relocate::relocate;
 use stilra_os::file_tree::Stage;
 use transfer::{Conflict, Transfer};
@@ -130,13 +133,6 @@ pub enum Notice {
     Done(&'static str),
 }
 
-struct Item {
-    source: PathBuf,
-    destination: Option<PathBuf>,
-    finishing_merge: bool,
-    removal: Option<Box<trash::Removal>>,
-}
-
 /// One resumable batch. The app owns it only while asking for a decision.
 pub struct Job {
     pub kind: Kind,
@@ -154,6 +150,8 @@ pub struct Job {
     answers: [Option<Answer>; 2],
     elevation: elevate::Elevation,
     cache: batch_cache::BatchCache,
+    /// Moves copied but not finished. Dropping it removes the copies; no source is gone yet.
+    batch: Option<Box<direct::Batch>>,
 }
 
 impl Job {
@@ -167,12 +165,7 @@ impl Job {
                     }
                     _ => destination.clone(),
                 });
-                Item {
-                    source,
-                    destination,
-                    finishing_merge: false,
-                    removal: None,
-                }
+                Item::new(source, destination)
             })
             .collect::<VecDeque<_>>();
         Self {
@@ -191,6 +184,7 @@ impl Job {
             compress: None,
             elevation: Default::default(),
             cache: batch_cache::BatchCache::default(),
+            batch: None,
         }
     }
 
@@ -303,20 +297,14 @@ impl Job {
         for path in paths {
             self.checkpoint()?;
             let name = path.file_name().unwrap_or_default();
-            children.push(Item {
-                destination: Some(destination.join(name)),
-                source: path,
-                finishing_merge: false,
-                removal: None,
-            });
+            let destination = destination.join(name);
+            children.push(Item::new(path, Some(destination)));
         }
 
         if matches!(self.kind, Kind::Move | Kind::Rename) {
             children.push(Item {
-                source: source.into(),
-                destination: None,
                 finishing_merge: true,
-                removal: None,
+                ..Item::new(source.into(), None)
             });
         }
 

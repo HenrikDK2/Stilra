@@ -96,16 +96,8 @@ impl Job {
             self.changes.extend(payload.publish()?);
         } else {
             self.pending.extend(payload.items.iter().map(|source| {
-                Item {
-                    destination: Some(
-                        payload
-                            .destination
-                            .join(source.file_name().unwrap_or_default()),
-                    ),
-                    source: source.clone(),
-                    finishing_merge: false,
-                    removal: None,
-                }
+                let name = source.file_name().unwrap_or_default();
+                Item::new(source.clone(), Some(payload.destination.join(name)))
             }));
             self.total = self.pending.len();
             self.stage = Some(payload.stage);

@@ -214,9 +214,8 @@ pub(super) fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) 
         let report = frame.wait_for_damage;
 
         if frame.object.is_alive() {
-            frame
-                .object
-                .ready(&copy.damage, origin, report, copy.shown_ns);
+            let time = session.report_time(copy.shown_ns);
+            frame.object.ready(&copy.damage, origin, report, time);
         }
     }
 

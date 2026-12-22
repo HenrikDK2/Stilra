@@ -20,7 +20,7 @@ mod cleanup;
 mod copy;
 mod staged;
 use copy::{Policy, copy_tree, copy_tree_with, ignore_unsupported, validate_target};
-pub(super) use staged::move_copy;
+pub(super) use staged::{Batch, Settled, move_copy};
 
 #[cfg(test)]
 mod tests;

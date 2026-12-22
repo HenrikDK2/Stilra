@@ -96,6 +96,8 @@ pub(crate) struct Session {
     pub(crate) fence: Option<OwnedFd>,
     /// Frames delivered so far.
     pub(crate) seq: u64,
+    /// Presentation time of the last frame.
+    reported_ns: u64,
     /// A frame was requested after the first delivery, indicating ongoing capture.
     activity: Activity,
     /// Buffer kind and fourcc last reported by `capture-format`.
@@ -132,6 +134,7 @@ impl Session {
             slots: Vec::with_capacity(SLOTS),
             fence: None,
             seq: 0,
+            reported_ns: 0,
             activity: Activity::Still,
             format: None,
             detached: false,
@@ -253,6 +256,13 @@ impl Session {
             self.content.fourcc(),
             self.formats == Formats::SdrAndHdr,
         )
+    }
+
+    /// The time to report for a frame shown at `ns`: always later than the last one, as two
+    /// frames can aim for one refresh and recorders refuse a frame that is not newer.
+    pub(super) fn report_time(&mut self, ns: u64) -> u64 {
+        self.reported_ns = ns.max(self.reported_ns + 1);
+        self.reported_ns
     }
 
     pub(crate) fn mark_used(&mut self, index: usize) {

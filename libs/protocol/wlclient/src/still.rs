@@ -1,8 +1,8 @@
 //! Single-frame XRGB stills through ext-image-copy-capture.
 
-use std::{error::Error, os::fd::AsFd, os::unix::fs::FileExt};
+use std::{error::Error, fs::File, os::fd::AsFd, os::unix::fs::FileExt};
 
-use stilra_sys::memory::OutputMemory;
+use stilra_sys::memory::{OutputMemory, pixel_bytes_mut};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop, event_created_child,
     globals::registry_queue_init, protocol::wl_shm,
@@ -26,6 +26,25 @@ use wayland_protocols::ext::{
 use crate::{Globals, OutputHandler, OutputId, Outputs, Size};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+/// Pixels per read: small enough that the opaque pass finds them in the cache.
+const CHUNK: usize = 32 * 1024;
+
+/// Reads `count` XRGB pixels straight into place and makes them opaque.
+fn read_opaque(file: &File, count: usize) -> std::io::Result<Vec<u32>> {
+    let mut pixels = vec![0; count];
+
+    for (index, chunk) in pixels.chunks_mut(CHUNK).enumerate() {
+        let offset = (index * CHUNK * size_of::<u32>()) as u64;
+        file.read_exact_at(pixel_bytes_mut(chunk), offset)?;
+
+        for pixel in chunk {
+            *pixel |= 0xff00_0000;
+        }
+    }
+
+    Ok(pixels)
+}
 
 /// One tightly packed screenshot in 0xFFRRGGBB.
 pub struct Still {
@@ -181,16 +200,10 @@ impl Capture {
         buffer.destroy();
         result?;
 
-        let mut bytes = vec![0; length];
-        file.read_exact_at(&mut bytes, 0)?;
-        let pixels = bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|bytes| u32::from_ne_bytes(*bytes) | 0xff00_0000)
-            .collect();
-
-        Ok(Still { size, pixels })
+        Ok(Still {
+            size,
+            pixels: read_opaque(&file, count)?,
+        })
     }
 
     fn wait_frame(&mut self) -> Result<()> {
@@ -240,3 +253,25 @@ impl OutputHandler for Events {
 }
 
 mod events;
+
+#[test]
+fn a_capture_is_read_in_order_and_made_opaque_across_chunks() {
+    // One pixel past two chunks, with every byte lane and an unset alpha.
+    let count = 2 * CHUNK + 1;
+    let source: Vec<u32> = (0..count as u32)
+        .map(|index| index.wrapping_mul(2_654_435_761))
+        .collect();
+    let (_, file) = OutputMemory::wayland_pool(count * 4).unwrap();
+    file.write_all_at(stilra_sys::memory::pixel_bytes(&source), 0)
+        .unwrap();
+
+    let pixels = read_opaque(&file, count).unwrap();
+    assert_eq!(pixels.capacity(), count);
+    assert!(
+        pixels
+            .iter()
+            .zip(&source)
+            .all(|(read, source)| *read == source | 0xff00_0000)
+    );
+    assert!(read_opaque(&file, count + CHUNK).is_err(), "a short file");
+}
