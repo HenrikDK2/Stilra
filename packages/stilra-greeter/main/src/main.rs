@@ -37,6 +37,8 @@ enum Stage {
     Choose,
     Busy,
     Prompt(Prompt),
+    /// Signed in, but a message just came: the session starts at this time, or on Enter.
+    Reading(u64),
     /// Greetd accepted the session; the content leaves before the greeter exits.
     Leaving,
     /// Exit animation finished; painting one final sharp frame on every output.
