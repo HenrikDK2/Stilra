@@ -235,36 +235,6 @@ fn git_failures_show_the_error() -> Outcome {
 }
 
 #[test]
-fn grep_summarises_long_results_and_keeps_failures() -> Outcome {
-    let dir = Dir::new("grep")?;
-    let lines = "hit\n".repeat(40);
-    // Not the directory root: the run's own log is there.
-    std::fs::create_dir(dir.0.join("d"))?;
-    std::fs::write(dir.0.join("d/a.txt"), lines)?;
-    std::fs::write(dir.0.join("d/b.txt"), "hit once\n")?;
-    let (code, out) = dir.run(&["grep", "-rn", "hit", "d"])?;
-    assert_eq!(code, 0);
-    assert!(
-        out.starts_with("41 matches in 2 files\n   40 d/a.txt"),
-        "{out}"
-    );
-    assert!(out.contains("cut: 21 more matches"), "{out}");
-    let (code, out) = dir.run(&["grep", "-rn", "absent", "d"])?;
-    assert_eq!(code, 1);
-    assert!(
-        out.starts_with("ok: grep -rn absent d: no matches"),
-        "{out}"
-    );
-    let (code, out) = dir.run(&["grep", "x", "missing.txt"])?;
-    assert_eq!(code, 2);
-    assert!(
-        out.contains("missing.txt") && out.contains("FAILED exit 2"),
-        "{out}"
-    );
-    Ok(())
-}
-
-#[test]
 fn fmt_prints_one_line_when_clean_and_the_files_otherwise() -> Outcome {
     let dir = Dir::new("fmt")?;
     let clean = dir.program("cargo", "", 0)?;

@@ -30,7 +30,6 @@ Replace `.` with a folder to search less. See [examples](context.md).
 - `cargo check`/`clippy`/`build`: one line per error, no source frames;
 - `cargo nextest`/`test`: failed tests and output;
 - `git diff`/`status`/`log`/`show`: compact stat/short output;
-- `grep`/`rg`: counts per file, first 20 matches;
 - `cargo fmt`: `fmt: clean` or changed files.
 
 CPU cap: [CPU cap](cpu-cap.md).
