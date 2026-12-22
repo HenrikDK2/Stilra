@@ -110,9 +110,13 @@ fn contents(brush: &mut Brush, app: &mut App, layout: &Layout) -> Rect {
     if app.performance.active {
         performance::paint(brush, app);
     } else {
-        toolbar(brush, app, layout);
+        if clip.y < layout.header.y {
+            toolbar(brush, app, layout);
+        }
         tooltip = table::paint(brush, app, layout);
-        footer::footer(brush, app, layout);
+        if clip.bottom() > layout.footer.y {
+            footer::footer(brush, app, layout);
+        }
     }
     let page = if app.performance.active {
         Hit::Performance
