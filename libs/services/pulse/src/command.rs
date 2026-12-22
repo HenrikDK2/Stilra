@@ -1,5 +1,6 @@
 use super::{
     AudioCommand, Client, Endpoint, INPUTS, OUTPUTS,
+    snapshot::{scaled, spread},
     wire::{self, TAG_FALSE, TAG_NULL, TAG_TRUE, number, string},
 };
 
@@ -38,7 +39,14 @@ impl Client {
                 self.device_request(Some(index), DeviceChange::Mute(mute))?
             }
             AudioCommand::StreamVolume { index, volume } => {
-                self.stream_volume_request(index, volume)?
+                let stream = self.stream(index)?;
+                // The app's own balance stays.
+                stream_volume(index, &scaled(&stream.volume, volume))
+            }
+            AudioCommand::StreamLevel { index, volume } => {
+                let channels = self.stream(index)?.volume.len();
+                let volume: Vec<u32> = spread(volume).take(channels).collect();
+                stream_volume(index, &volume)
             }
             AudioCommand::StreamMute { index, mute } => self.stream_mute_request(index, mute)?,
         };
@@ -118,16 +126,6 @@ impl Client {
         Ok((command, args))
     }
 
-    fn stream_volume_request(&self, index: u32, volume: u32) -> io::Result<(u32, Vec<u8>)> {
-        let stream = self.stream(index)?;
-
-        let mut args = vec![];
-        number(&mut args, stream.index);
-        push_volume(&mut args, stream, volume);
-
-        Ok((SET_STREAM_VOLUME, args))
-    }
-
     fn stream_mute_request(&self, index: u32, mute: bool) -> io::Result<(u32, Vec<u8>)> {
         self.stream(index)?;
 
@@ -145,6 +143,14 @@ impl Client {
             .find(|stream| stream.index == index)
             .ok_or_else(|| io::ErrorKind::NotFound.into())
     }
+}
+
+fn stream_volume(index: u32, volume: &[u32]) -> (u32, Vec<u8>) {
+    let mut args = vec![];
+    number(&mut args, index);
+    push_channels(&mut args, volume);
+
+    (SET_STREAM_VOLUME, args)
 }
 
 pub(super) enum DeviceChange {
@@ -165,12 +171,13 @@ fn default_request(devices: &[Endpoint], name: &str, command: u32) -> io::Result
 
 /// Appends a volume tag with `volume` for every channel of `endpoint`.
 fn push_volume(args: &mut Vec<u8>, endpoint: &Endpoint, volume: u32) {
-    args.push(wire::TAG_VOLUME);
-    args.push(endpoint.volume.len() as u8);
+    push_channels(args, &vec![volume; endpoint.volume.len()]);
+}
 
-    for _ in &endpoint.volume {
-        args.extend(volume.to_be_bytes());
-    }
+fn push_channels(args: &mut Vec<u8>, volume: &[u32]) {
+    args.push(wire::TAG_VOLUME);
+    args.push(volume.len() as u8);
+    args.extend(volume.iter().flat_map(|level| level.to_be_bytes()));
 }
 
 #[test]
@@ -181,6 +188,7 @@ fn source_volume_uses_requested_level_until_the_latest_readback() {
         wire: Wire::new(socket).unwrap(),
         pending: Default::default(),
         source_mute: Default::default(),
+        apps: Default::default(),
         initialized: super::INIT_ALL,
         snapshot: Audio {
             available: true,
@@ -188,11 +196,8 @@ fn source_volume_uses_requested_level_until_the_latest_readback() {
                 .into_iter()
                 .map(|index| Endpoint {
                     index,
-                    name: String::new(),
-                    label: String::new(),
-                    muted: false,
                     volume: vec![10, 10],
-                    icon: None,
+                    ..Endpoint::default()
                 })
                 .collect(),
             ..Audio::default()

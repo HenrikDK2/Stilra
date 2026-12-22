@@ -6,6 +6,7 @@
 //! Nothing is installed or linked for this: with no player the cue is silent.
 mod tone;
 
+use crate::OWN_SOUND_KEY;
 use std::{
     ffi::OsString,
     fs, io,
@@ -16,7 +17,7 @@ use stilra_os::xdg;
 
 /// Sound themes searched, in order.
 const THEMES: &[&str] = &["freedesktop"];
-/// Players tried in order; both take the sound file as their only argument.
+/// Players tried in order; both take the sound file as an argument.
 const PLAYERS: &[&str] = &["pw-play", "paplay"];
 const EXTENSIONS: &[&str] = &["oga", "ogg", "wav"];
 
@@ -121,6 +122,15 @@ pub fn plan(cue: Cue, environment: &Environment) -> Option<Plan> {
     }
 }
 
+/// Marks what `command` plays as a sound of the desktop itself, so volume lists leave it out.
+/// The property decides nothing else: name, role and volume stay those of the player.
+pub fn mark_own_sound(command: &mut Command) {
+    command
+        // `paplay` and `pw-play` read one each.
+        .env("PULSE_PROP", format!("{OWN_SOUND_KEY}=1"))
+        .env("PIPEWIRE_PROPS", format!("{{ {OWN_SOUND_KEY} = 1 }}"));
+}
+
 /// Plays a cue without blocking: argv only, no shell, output discarded, child reaped by a
 /// short-lived thread. Returns whether a player was started.
 pub fn play(cue: Cue, environment: &Environment) -> io::Result<bool> {
@@ -133,6 +143,7 @@ pub fn play(cue: Cue, environment: &Environment) -> io::Result<bool> {
     }
 
     let mut command = Command::new(&plan.player);
+    mark_own_sound(&mut command);
     stilra_sys::event::restore_signals_in_child(&mut command);
     let child = command
         .arg(&plan.file)

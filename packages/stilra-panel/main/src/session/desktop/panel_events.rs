@@ -18,6 +18,14 @@ impl WindowIcons {
             .find_map(|(id, icon)| (id == app_id && icon.pid != 0).then_some(icon.pid))
     }
 
+    /// Processes that own the windows of `app_id`.
+    pub(crate) fn processes<'a>(&'a self, app_id: &'a str) -> impl Iterator<Item = u32> + 'a {
+        self.windows
+            .values()
+            .filter(move |(id, icon)| id == app_id && icon.pid != 0)
+            .map(|(_, icon)| icon.pid)
+    }
+
     fn apply(&mut self, event: panel::Event) -> Option<panel::Event> {
         match event {
             panel::Event::WindowIcon {

@@ -17,6 +17,7 @@ fn row(kind: Kind, action: Option<Action>) -> Row {
         kind,
         icon: None,
         secured: false,
+        quiet: false,
         note: "".into(),
     }
 }

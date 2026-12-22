@@ -7,7 +7,7 @@ Find the guide for a task. See also the [project overview](../README.md), [produ
 - Install and log in: [installation](usage/install.md), [NixOS / Home Manager](usage/nix.md)
 - Use commands: [CLI](usage/cli.md)
 - Customize the desktop: [configuration](usage/configuration.md), [shortcuts](usage/shortcuts.md)
-- Work with windows and apps: [desktop](usage/desktop.md), [Files](usage/files.md), [panel](usage/panel.md), [utilities](usage/apps.md)
+- Work with windows and apps: [desktop](usage/desktop.md), [Files](usage/files.md), [panel](usage/panel.md) and [app volume](usage/panel-sound.md), [utilities](usage/apps.md)
 - Search, capture or share the screen: [Seek and capture](usage/capture.md)
 - Set up hardware and sessions: [display](usage/display.md), [monitors](usage/monitors.md), [sessions](usage/session.md), [greeter](usage/greeter.md), [greeter handoff](usage/display-handoff.md)
 - Diagnose a problem: [troubleshooting](usage/troubleshooting.md)

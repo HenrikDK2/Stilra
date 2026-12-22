@@ -182,16 +182,18 @@ impl Services {
             Command::CardLevel(target, level) => {
                 let volume = volume_raw(u16::from(level));
 
-                self.media.audio_command(match target {
-                    LevelTarget::Stream(index) => AudioCommand::StreamVolume { index, volume },
-                    LevelTarget::Input(index) => AudioCommand::SourceVolume { index, volume },
-                    LevelTarget::Output => AudioCommand::Volume(volume),
-                })?
+                match target {
+                    LevelTarget::App(id) => self.media.set_app(id, Some(volume), None)?,
+                    LevelTarget::Input(index) => self
+                        .media
+                        .audio_command(AudioCommand::SourceVolume { index, volume })?,
+                    LevelTarget::Output => {
+                        self.media.audio_command(AudioCommand::Volume(volume))?
+                    }
+                }
             }
             Command::CardMute(target, mute) => match target {
-                LevelTarget::Stream(index) => self
-                    .media
-                    .audio_command(AudioCommand::StreamMute { index, mute })?,
+                LevelTarget::App(id) => self.media.set_app(id, None, Some(mute))?,
                 LevelTarget::Input(index) => self.media.mute_source(index, mute, self.mic_cue)?,
                 LevelTarget::Output => self.media.audio_command(AudioCommand::Mute(mute))?,
             },

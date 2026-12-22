@@ -1,14 +1,22 @@
 //! PulseAudio native protocol client for sinks, sources and playback streams.
 #![forbid(unsafe_code)]
 
+mod apps;
 mod command;
 pub mod cue;
 mod link;
+mod restore;
+mod session;
 mod snapshot;
 mod source_mute;
+#[cfg(test)]
+mod test_server;
 mod wire;
+pub use apps::{AppClient, Identity, app_entry};
 pub use link::{AudioEvent, LazyClient, Link};
-pub use snapshot::{Audio, Endpoint, volume_raw};
+pub use restore::{Entry, Kept, entry_label};
+pub use session::{Session, SessionEvent, socket_path};
+pub use snapshot::{Audio, Endpoint, scaled, spread, volume_percent, volume_raw};
 use std::{
     collections::HashMap,
     env, fs, io,
@@ -42,6 +50,7 @@ const FACILITY_MASK: u32 = 15;
 const FACILITY_SINK: u32 = 0;
 const FACILITY_SOURCE: u32 = 1;
 const FACILITY_SINK_INPUT: u32 = 2;
+const FACILITY_CLIENT: u32 = 5;
 const FACILITY_SERVER: u32 = 7;
 
 /// Subscription mask bits: sinks, sink inputs, server.
@@ -58,6 +67,13 @@ const INIT_ALL: u8 = INIT_SERVER | INIT_OUTPUTS | INIT_STREAMS | INIT_INPUTS;
 const APPLICATION_NAME_KEY: &str = "application.name";
 const APPLICATION_ICON_KEY: &str = "application.icon_name";
 const APPLICATION_BINARY_KEY: &str = "application.process.binary";
+const APPLICATION_ID_KEY: &str = "application.id";
+const APPLICATION_PID_KEY: &str = "application.process.id";
+const MEDIA_ROLE_KEY: &str = "media.role";
+/// Marks the desktop's own sounds, see [`cue::mark_own_sound`].
+const OWN_SOUND_KEY: &str = "stilra.own-sound";
+/// Name under which the server keeps a stream's volume; both servers put it on the stream.
+const RESTORE_KEY: &str = "module-stream-restore.id";
 const CLIENT_NAME: &[u8] = b"panel\0";
 
 pub enum AudioCommand<'a> {
@@ -74,9 +90,15 @@ pub enum AudioCommand<'a> {
     Mute(bool),
     /// Set all channels to the given Pulse volume.
     Volume(u32),
+    /// Loudest channel of a stream; the others follow in proportion.
     StreamVolume {
         index: u32,
         volume: u32,
+    },
+    /// Every channel of a stream as given, see [`spread`].
+    StreamLevel {
+        index: u32,
+        volume: &'a [u32],
     },
     StreamMute {
         index: u32,
@@ -89,6 +111,7 @@ pub struct Client {
     wire: Wire,
     pending: HashMap<u32, u32>,
     source_mute: source_mute::Confirmation,
+    apps: apps::Watch,
     /// `INIT_*` bits seen so far; the snapshot is available once all are set.
     initialized: u8,
     pub snapshot: Audio,
@@ -123,6 +146,7 @@ impl Client {
             wire: Wire::new(UnixStream::connect(path)?)?,
             pending: HashMap::new(),
             source_mute: source_mute::Confirmation::default(),
+            apps: apps::Watch::default(),
             initialized: 0,
             snapshot: Audio::default(),
         };
@@ -164,7 +188,7 @@ impl Client {
             let tag = fields.num()?;
 
             if cmd == SUBSCRIBE_EVENT {
-                self.handle_subscribe_event(&mut fields)?;
+                changed |= self.handle_subscribe_event(&mut fields)?;
                 continue;
             }
 
@@ -173,9 +197,20 @@ impl Client {
                 continue;
             }
 
+            if cmd == restore::EXTENSION {
+                self.entries_changed()?;
+                continue;
+            }
+
             let Some(request) = self.pending.remove(&tag) else {
                 continue;
             };
+
+            // Optional queries: a server may lack the extension or refuse the stream.
+            if apps::optional(request) {
+                changed |= self.optional_reply(request, (cmd == REPLY).then_some(&mut fields))?;
+                continue;
+            }
 
             if cmd != REPLY {
                 return Err(invalid());
@@ -189,21 +224,22 @@ impl Client {
         Ok(changed)
     }
 
-    /// Re-queries the list that the event names.
-    fn handle_subscribe_event(&mut self, fields: &mut Fields) -> io::Result<()> {
-        let facility = fields.num()? & FACILITY_MASK;
-        // Object index.
-        fields.num()?;
+    /// Re-queries the list that the event names. True when the snapshot changed already.
+    fn handle_subscribe_event(&mut self, fields: &mut Fields) -> io::Result<bool> {
+        let event = fields.num()?;
+        let index = fields.num()?;
+        let facility = event & FACILITY_MASK;
 
         let list = match facility {
             FACILITY_SINK => OUTPUTS,
             FACILITY_SOURCE => INPUTS,
             FACILITY_SINK_INPUT => STREAMS,
+            FACILITY_CLIENT if self.apps.on() => return self.client_event(event, index),
             FACILITY_SERVER => SERVER,
-            _ => return Ok(()),
+            _ => return Ok(false),
         };
 
-        self.request(list, &[])
+        self.request(list, &[]).map(|()| false)
     }
 
     /// Applies one reply. Returns whether the snapshot changed.
@@ -219,19 +255,21 @@ impl Client {
                 Ok(false)
             }
             SET_CLIENT_NAME => {
-                let mut mask = vec![];
-                number(&mut mask, SUBSCRIBE_MASK);
-                self.request(SUBSCRIBE, &mask)?;
+                self.subscribe()?;
 
                 for query in [SERVER, OUTPUTS, STREAMS, INPUTS] {
                     self.request(query, &[])?;
                 }
 
+                self.query_apps()?;
+
                 Ok(false)
             }
             SERVER => {
-                // Package name, version, user name and host name.
-                for _ in 0..4 {
+                self.apps.server = apps::Server::named(fields.text()?.unwrap_or_default());
+                self.snapshot.session_managed = self.apps.server == apps::Server::PipeWire;
+                // Version, user name and host name.
+                for _ in 0..3 {
                     fields.text()?;
                 }
 
@@ -255,7 +293,14 @@ impl Client {
                 Ok(true)
             }
             STREAMS => {
-                self.snapshot.streams = snapshot::sink_inputs(fields)?;
+                let mut streams = snapshot::sink_inputs(fields)?;
+                if self.apps.server == apps::Server::PipeWire {
+                    snapshot::mark_unsettled(&mut streams, &self.snapshot.streams);
+                    for stream in &mut streams {
+                        stream.app.stored_by_session();
+                    }
+                }
+                self.snapshot.streams = streams;
                 self.initialized |= INIT_STREAMS;
 
                 Ok(true)

@@ -12,6 +12,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 impl State {
     pub(crate) fn sync_service_events(&mut self, content: &Content) {
         self.update_status(&content.services);
+        self.sound_apps_stale = true;
         self.sync_tray(content);
         for (_, screen) in self.screens.iter_mut() {
             screen.refresh_tip(content);
@@ -198,6 +199,9 @@ impl State {
             screen.options.control == Some(crate::dashboard::popup::Control::Wifi)
         });
         let _ = content.services.system.watch_access_points(listed);
+
+        // A closed card follows no applications, whatever woke the panel last.
+        self.sync_sound_apps(content);
 
         // PERF: reclaim drawer/popup SHM slots, shape/text caches, and heap right after close.
         if had_overlay {
