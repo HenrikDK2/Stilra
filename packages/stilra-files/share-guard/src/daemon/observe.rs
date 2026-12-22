@@ -1,9 +1,5 @@
 //! Current links from NetworkManager and the local ZeroTier service.
-use std::{
-    io::{Read, Write},
-    net::{IpAddr, SocketAddr, TcpStream},
-    time::Duration,
-};
+use std::net::IpAddr;
 use stilra_json::{Value, parse};
 use stilra_network::{ActiveNetworks, Kind};
 use stilra_samba_admin::{
@@ -11,12 +7,9 @@ use stilra_samba_admin::{
     reach::{Kind as Reach, Reachable},
 };
 use stilra_share_guard::{
-    local_api,
+    local_api::{self, Networks},
     pairs::{Link, Observed, Prefix},
 };
-
-const PORT: &str = "/var/lib/zerotier-one/zerotier-one.port";
-const TOKEN: &str = "/var/lib/zerotier-one/authtoken.secret";
 
 /// A joined ZeroTier network with its interface and addresses.
 pub struct Joined {
@@ -72,52 +65,14 @@ pub fn parse_networks(body: &[u8]) -> Option<Vec<Joined>> {
     Some(rows.iter().filter_map(joined).collect())
 }
 
-/// Whether root owns every listener on the API port: the token goes nowhere
-/// else, so a user who binds the port of a stopped service learns nothing.
-fn trusted(port: u16) -> bool {
-    let read = |path| std::fs::read_to_string(path).unwrap_or_default();
-    let (v4, v6) = (read("/proc/net/tcp"), read("/proc/net/tcp6"));
-    local_api::trusted(&[&v4, &v6], port)
-}
-
-fn trusted_peer(stream: &TcpStream) -> bool {
-    let (Ok(local), Ok(peer)) = (stream.local_addr(), stream.peer_addr()) else {
-        return false;
-    };
-    let read = |path| std::fs::read_to_string(path).unwrap_or_default();
-    let (v4, v6) = (read("/proc/net/tcp"), read("/proc/net/tcp6"));
-    local_api::trusted_peer(&[&v4, &v6], local, peer)
-}
-
 /// `None` when ZeroTier answers but cannot be read: its links stay closed.
 /// No service, no token or an unverified listener means no ZeroTier networks.
 pub fn zerotier() -> Option<Vec<Joined>> {
-    let port = local_api::port(std::fs::read_to_string(PORT).ok().as_deref());
-    if !trusted(port) {
-        return Some(Vec::new());
+    match local_api::networks() {
+        Networks::Absent => Some(Vec::new()),
+        Networks::Unreadable => None,
+        Networks::Listed(body) => parse_networks(&body),
     }
-    let address = SocketAddr::from(([127, 0, 0, 1], port));
-    let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_secs(2)) else {
-        return Some(Vec::new());
-    };
-    if !trusted_peer(&stream) {
-        return Some(Vec::new());
-    }
-    let Ok(token) = std::fs::read_to_string(TOKEN) else {
-        return Some(Vec::new());
-    };
-    stream.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
-    let request = format!(
-        "GET /network HTTP/1.0\r\nHost: 127.0.0.1\r\nX-ZT1-Auth: {}\r\n\r\n",
-        token.trim()
-    );
-    stream.write_all(request.as_bytes()).ok()?;
-    let mut reply = Vec::new();
-    stream.take(1 << 20).read_to_end(&mut reply).ok()?;
-    let split = reply.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let status = std::str::from_utf8(&reply[..split]).ok()?;
-    status.lines().next()?.contains(" 200 ").then_some(())?;
-    parse_networks(&reply[split + 4..])
 }
 
 /// What owners see of the networks: names, addresses and reached shares.

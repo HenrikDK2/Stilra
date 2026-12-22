@@ -95,6 +95,13 @@ fn visit(state: &State, emit: &mut impl FnMut(Gauge)) {
     ] {
         emit(Gauge::new(name, "mapped_span", process, bytes, (0, 0)).detail());
     }
+    emit(Gauge::new(
+        "memory:SHM pools kept for idle windows",
+        "resident_page_estimate",
+        process,
+        state.kept_shm_bytes(),
+        (0, 0),
+    ));
     for surface in &state.surfaces {
         surfaces::visit(surface, emit);
     }

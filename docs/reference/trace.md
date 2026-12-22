@@ -164,6 +164,7 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `surface-buffer-geometry` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-lazy-gate` | marker | evidence | `profile-probe/src/surfaces.rs::lazy_gate` |
 | `shm-route` | marker | evidence | `state/shm_gpu.rs::route` |
+| `pixel-lease-wait` | marker | evidence | `capture/times.rs::note_lease_waits` |
 | `surface-buffer-viewport` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-oversized` | marker | evidence | `profile-probe/src/surfaces.rs::oversized` |
 | `surface-viewport-fallback` | marker | evidence | `profile-probe/src/surfaces.rs::viewport_fallback` |
@@ -182,6 +183,8 @@ Arguments:
 - `surface-lazy-gate` arg1 mask (`state/lazy.rs::gate`), aggregated by app. `surface-buffer-viewport` arg1 surface damage px before mapping, arg2 `x<<32|y`, arg3 `w<<32|h` after viewport/scale/transform. `surface-viewport-fallback` arg1 reason (1 geometry changed this commit, 2 unknown buffer size, 3 geometry does not fit buffer), arg2 surface damage px. `surface-oversized` (WM-16, once/size) arg1 width, arg2 height, arg3 texture edge limit.
 
 `shm-route` (large SHM commits with udmabuf imports): arg0 surface, arg1 stage (0 prepare, 1 apply), arg2 0 for GPU copy from client pages, else `reason | step<<8 | errno<<16` (reason: `render/gpu/shm_holds/miss.rs`; step, the failing import sub-step, and errno: `stilra_sys_dmabuf::shm_route`; older traces hold the bare reason), arg3 buffer bytes. `shm_routes` counts apply decisions. Prepare and apply may describe the same commit. `layout`, `pool-kind`, `shrink-seal`, `write-seal` and `pool-size` refuse by a check, without errno; older traces name all of these `populated`. `buffer_bytes` is the maximum buffer size. `recorded_shm_copy_bytes` sums independent SHM and prepared SHM writes from `commit-copy` across that surface, or null without evidence.
+
+`pixel-lease-wait`: arg0 ns the loop waited for capture copies to release pixels it wanted to write, arg1 waits.
 
 Optional events; absence leaves their evidence unavailable:
 

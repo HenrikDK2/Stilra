@@ -8,7 +8,7 @@ use std::{
     path::Path,
 };
 
-use super::{Seen, open_dir_nofollow, open_path, proc_fd_child};
+use super::{Seen, open_directory, open_path, proc_fd_child};
 use crate::permissions::trusted::is_trusted_mode;
 
 pub(super) struct SubtreePolicy<'a> {
@@ -40,7 +40,7 @@ pub(super) fn verify_recursive_subtree_with(
     policy: &SubtreePolicy<'_>,
 ) -> io::Result<()> {
     let refuse = |why: &str| io::Error::other(format!("{}: {why}", display_path.display()));
-    let root_dir = open_dir_nofollow(&proc_fd_child(parent_dir, name))?;
+    let root_dir = open_directory(&proc_fd_child(parent_dir, name))?;
     let root_meta = root_dir.metadata()?;
 
     if !root_meta.is_dir() || Seen::from_metadata(&root_meta) != expected {
@@ -89,7 +89,7 @@ pub(super) fn verify_recursive_subtree_with(
                     ));
                 }
 
-                let child_dir = open_dir_nofollow(&proc_fd_child(dir, &child_name))?;
+                let child_dir = open_directory(&proc_fd_child(dir, &child_name))?;
                 let opened_meta = child_dir.metadata()?;
 
                 if Seen::from_metadata(&opened_meta) != Seen::from_metadata(&child_meta)

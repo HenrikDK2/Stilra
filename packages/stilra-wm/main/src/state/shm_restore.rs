@@ -12,6 +12,7 @@
 
 use super::{PixelStorage, Rect, State, Surface, shm_copy::diff};
 use crate::handlers::Buffer;
+use std::{os::unix::fs::MetadataExt, sync::Arc};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::{Resource, Weak};
 
@@ -38,6 +39,29 @@ impl Surface {
 }
 
 impl State {
+    /// Memory only the compositor still holds: pools whose client dropped them while their
+    /// image is kept here.
+    pub(crate) fn kept_shm_bytes(&self) -> usize {
+        let mut buffers: Vec<&Buffer> = self
+            .surfaces
+            .iter()
+            .filter_map(|surface| match &surface.shm_source {
+                Some(Source::Kept(buffer)) if !buffer.is_alive() => buffer.data::<Buffer>(),
+                _ => None,
+            })
+            .collect();
+        let pool = |buffer: &Buffer| Arc::as_ptr(&buffer.file);
+        buffers.sort_unstable_by_key(|buffer| (pool(buffer), std::ptr::from_ref(*buffer)));
+        buffers.dedup_by_key(|buffer| std::ptr::from_ref(*buffer));
+
+        buffers
+            .chunk_by(|left, right| pool(left) == pool(right))
+            .filter(|kept| Arc::strong_count(&kept[0].file) == kept.len())
+            .filter_map(|kept| kept[0].file.metadata().ok())
+            .map(|pool| pool.blocks() as usize * 512)
+            .sum()
+    }
+
     /// Publish only a complete image. A truncated or reused pool leaves the
     /// surface to the repaint request.
     pub(super) fn reimport_lost_pixels(&mut self, index: usize) -> bool {

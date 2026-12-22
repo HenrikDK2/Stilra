@@ -48,7 +48,7 @@ pub(super) struct Job {
     /// Cursor image and the part of it inside the buffer.
     pub(super) draw: Option<cursor::Draw>,
     pub(super) stride: usize,
-    pub(super) composed_ns: u64,
+    pub(super) shown_ns: u64,
     /// Main-thread time spent preparing the source (window composite).
     pub(super) prepare_ns: u64,
 }
@@ -92,7 +92,7 @@ pub(super) fn submit(
         masked: _,
         draw,
         stride,
-        composed_ns,
+        shown_ns,
         prepare_ns,
     } = job;
 
@@ -146,7 +146,7 @@ pub(super) fn submit(
         index,
         damage,
         cursor: drawn,
-        composed_ns,
+        shown_ns,
         submit_ns: monotonic_ns() - start + prepare_ns,
     });
 
@@ -216,7 +216,7 @@ pub(super) fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) 
         if frame.object.is_alive() {
             frame
                 .object
-                .ready(&copy.damage, origin, report, copy.composed_ns);
+                .ready(&copy.damage, origin, report, copy.shown_ns);
         }
     }
 

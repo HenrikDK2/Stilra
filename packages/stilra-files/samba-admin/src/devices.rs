@@ -2,7 +2,15 @@
 //! the most stable identity the host can verify. A ZeroTier node ID is bound
 //! to the peer's key, so a new virtual IP cannot escape a ban. A LAN device
 //! is its hardware address; its IP is shown but never trusted alone.
-use std::{collections::BTreeMap, fmt, net::IpAddr};
+use std::{
+    collections::BTreeMap,
+    fmt,
+    fs::{File, OpenOptions},
+    io,
+    net::IpAddr,
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+};
 use stilra_json::{Dict, Style, Value, dumps, parse};
 
 use super::network::{format_mac, parse_mac};
@@ -12,6 +20,18 @@ pub const PINS: &str = "/var/lib/stilra-samba/pins/pins.json";
 /// Refused new devices per person, waiting for Allow or Block. Same format
 /// as [`PINS`]; written by the connection check under the pin lock.
 pub const WAITING: &str = "/var/lib/stilra-samba/pins/waiting.json";
+/// Waits for the lock every change of [`PINS`] and [`WAITING`] holds; it ends with the file.
+pub fn lock() -> io::Result<File> {
+    let lock = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(Path::new(PINS).with_file_name("lock"))?;
+    lock.lock()?;
+
+    Ok(lock)
+}
+
 pub const BANS: &str = "/var/lib/stilra-samba/bans.json";
 pub const MAX_DEVICES: usize = 4096;
 

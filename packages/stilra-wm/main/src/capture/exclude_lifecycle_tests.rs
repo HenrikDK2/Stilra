@@ -99,7 +99,7 @@ fn prepare_capture_masks_inflight_non_window_sessions_on_exclusion_change() {
         index: 0,
         damage: FrameDamage::full(bounds),
         cursor: None,
-        composed_ns: 1,
+        shown_ns: 1,
         submit_ns: 0,
     });
     scene.state.capture.sessions.push(session);
