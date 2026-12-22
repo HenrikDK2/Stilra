@@ -205,18 +205,22 @@ fn step(job: &mut super::job::Job, event: CaptureEvent, requests: &mut Vec<WmReq
     }
 }
 
-/// The wm source of the picker's choice, or of the first output without one.
+/// The wm source of the picker's choice, or of the output in use without one.
 fn resolve_source(selection: Option<&Selection>, topology: &Topology) -> Option<CaptureSource> {
-    let first_output = || {
-        topology.outputs.first().map(|output| Selection {
-            source: Source::Output {
-                name: output.name.clone(),
-            },
-            options: Options::default(),
-        })
+    let output_in_use = || {
+        let output = topology.outputs.named(&topology.focused);
+
+        output
+            .or_else(|| topology.outputs.first())
+            .map(|output| Selection {
+                source: Source::Output {
+                    name: output.name.clone(),
+                },
+                options: Options::default(),
+            })
     };
 
-    let selection = selection.cloned().or_else(first_output)?;
+    let selection = selection.cloned().or_else(output_in_use)?;
 
     resolve::resolve(&selection, CURSOR_HIDDEN, topology).map(|resolved| resolved.source)
 }

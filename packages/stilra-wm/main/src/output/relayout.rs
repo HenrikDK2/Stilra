@@ -36,6 +36,7 @@ impl State {
         self.announce_scale();
         let focused = self.model.focused_monitor_id();
         self.sync_output_monitors();
+        self.captures_follow_outputs();
 
         // The drag may have held the window over an output that left.
         if let Some(id) = dragged

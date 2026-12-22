@@ -218,7 +218,7 @@ impl Dispatch<WlRegistry, ()> for State {
         } = event
             && interface == "wm_share_v1"
         {
-            let version = version.min(5);
+            let version = version.min(6);
 
             state.share = Some(registry.bind(name, version, queue, ()));
             state.share_version = version;

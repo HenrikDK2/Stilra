@@ -13,21 +13,24 @@ impl State {
 
     /// Places outputs in the logical space and the canvas, and reallocates
     /// the canvas when its size changed.
-    pub(super) fn repack_outputs(&mut self) {
+    /// Returns whether the canvas has another size now.
+    pub(super) fn repack_outputs(&mut self) -> bool {
         outputs::place_in_row(&mut self.outputs);
         let (w, h) = outputs::pack(&mut self.outputs);
+        let resized = (w, h) != (self.w, self.h);
 
-        if (w, h) != (self.w, self.h) {
+        if resized {
             self.resize_canvas(w, h);
         }
 
         self.scale = self.outputs[0].scale;
         self.follow_cursor_scale();
+
+        resized
     }
 
     fn resize_canvas(&mut self, w: i32, h: i32) {
-        // Both read the old canvas size, so they run before it changes.
-        self.stop_direct_captures();
+        // Reads the old canvas size, so it runs before that changes.
         self.capture_canvas_changed();
 
         self.w = w;
@@ -66,7 +69,9 @@ impl State {
         output.refresh_mhz = refresh_mhz;
         output.set_native_size(size);
         self.consent.share.refresh_mhz = refresh_mhz as u32;
-        self.repack_outputs();
+        if self.repack_outputs() {
+            self.stop_direct_captures();
+        }
         self.lock_outputs_changed();
         self.trace_outputs();
         self.outputs_changed();
