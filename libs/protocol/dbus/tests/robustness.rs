@@ -60,7 +60,9 @@ fn byte_array_frame(count: usize) -> Vec<u8> {
     let length_at = frame.len() - 5;
 
     frame[length_at..length_at + 4].copy_from_slice(&(count as u32).to_le_bytes());
-    frame.resize(length_at + 4 + count, 7);
+    frame.truncate(length_at + 4);
+    // Not `resize`: unoptimized, it takes most of a second for 64 MiB.
+    frame.extend_from_slice(&vec![7; count]);
 
     frame[4..8].copy_from_slice(&((4 + count) as u32).to_le_bytes());
 
@@ -68,24 +70,67 @@ fn byte_array_frame(count: usize) -> Vec<u8> {
 }
 
 #[test]
-fn huge_byte_array_is_rejected_but_icon_sized_one_decodes() {
+fn huge_unpacked_byte_array_is_rejected() {
     // Each unpacked byte costs a 48-byte `Value`: 64 MiB of wire must not become 3 GiB.
     assert!(Message::decode(&byte_array_frame(64 << 20)).is_err());
+}
+
+#[test]
+fn unpacked_byte_array_decodes_just_below_the_limit() {
     assert!(Message::decode(&byte_array_frame(1 << 20)).is_err());
     assert!(Message::decode(&byte_array_frame((1 << 20) - 16)).is_ok());
+}
+
+#[test]
+fn huge_packed_byte_array_is_rejected_but_icon_sized_one_decodes() {
     // Packed bytes cost one byte each, so notification images up to 4 MiB decode.
     assert!(Message::decode_packed(&byte_array_frame(64 << 20)).is_err());
     assert!(Message::decode_packed(&byte_array_frame(4 << 20)).is_ok());
 }
 
-/// A call frame holding `count` empty arrays of `element`.
-fn empty_arrays_frame(element: &Type, count: usize) -> Vec<u8> {
-    let outer = Type::Array(Box::new(element.clone()));
-    let inner = Value::Array(element.clone(), vec![]);
+/// A call frame holding an array of `count` times `value`.
+fn encoded_array(element: &Type, value: &Value, count: usize) -> Vec<u8> {
     let mut message = sample();
-    message.body = vec![Value::Array(outer, vec![inner; count])];
+    message.body = vec![Value::Array(element.clone(), vec![value.clone(); count])];
 
     message.encode().unwrap()
+}
+
+/// [`encoded_array`] for a `value` whose bytes are all zero, without encoding every element:
+/// that takes far longer than the decoding under test.
+fn zeros_array(element: &Type, value: &Value, count: usize) -> Vec<u8> {
+    let mut frame = encoded_array(element, value, 2);
+    let more = (count - 2) * (encoded_array(element, value, 3).len() - frame.len());
+    let body = u32::from_le_bytes(frame[4..8].try_into().unwrap()) as usize;
+    let length_at = frame.len() - body;
+
+    for at in [4, length_at] {
+        let length = u32::from_le_bytes(frame[at..at + 4].try_into().unwrap());
+        frame[at..at + 4].copy_from_slice(&(length + more as u32).to_le_bytes());
+    }
+    frame.extend_from_slice(&vec![0; more]);
+
+    frame
+}
+
+fn empty_array(element: &Type) -> (Type, Value) {
+    (
+        Type::Array(Box::new(element.clone())),
+        Value::Array(element.clone(), vec![]),
+    )
+}
+
+#[test]
+fn directly_built_arrays_equal_encoded_ones() {
+    let (arrays, empty) = empty_array(&wide_struct(251));
+    let wide = Value::Struct(vec![Value::Byte(0); 252]);
+
+    for (element, value) in [(arrays, empty), (wide_struct(252), wide)] {
+        assert_eq!(
+            zeros_array(&element, &value, 9),
+            encoded_array(&element, &value, 9)
+        );
+    }
 }
 
 fn peak_decoding(frame: &[u8], packed: bool) -> usize {
@@ -105,26 +150,29 @@ fn wide_struct(fields: usize) -> Type {
 }
 
 #[test]
-fn amplifying_frames_stay_within_the_memory_budget() {
+fn empty_arrays_of_wide_structs_stay_within_the_memory_budget() {
     // Empty arrays of wide structs: each clones its element type.
-    let nested = wide_struct(251);
-    let frame = empty_arrays_frame(&nested, 131_000);
+    let (arrays, empty) = empty_array(&wide_struct(251));
+    let frame = zeros_array(&arrays, &empty, 131_000);
     assert!(frame.len() < (2 << 20));
     let peak = peak_decoding(&frame, false);
     println!("aa(y*251) peak {peak}");
     assert!(peak < PEAK_LIMIT, "aa peak {peak}");
+}
 
+#[test]
+fn wide_structs_stay_within_the_memory_budget() {
     // Wide structs: every field is a `Value`.
     let wide = Value::Struct(vec![Value::Byte(0); 252]);
-    let mut message = sample();
-    message.body = vec![Value::Array(wide_struct(252), vec![wide; 20_000])];
-    let frame = message.encode().unwrap();
+    let frame = zeros_array(&wide_struct(252), &wide, 20_000);
     assert!(frame.len() < (6 << 20));
     let peak = peak_decoding(&frame, false);
     println!("a(y*252) peak {peak}");
     assert!(peak < PEAK_LIMIT, "a(y*252) peak {peak}");
+}
 
-    // A legitimate large packed image stays small.
+#[test]
+fn a_large_packed_image_stays_small() {
     let peak = peak_decoding(&byte_array_frame(4 << 20), true);
     assert!(peak < 16 << 20, "ay peak {peak}");
 }
