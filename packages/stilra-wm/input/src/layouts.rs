@@ -220,9 +220,16 @@ impl Layouts {
 mod tests {
     use super::*;
 
-    fn login(layouts: &[&str]) -> Option<(String, u32)> {
+    const FIXTURES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../libs/platform/keymap/tests/fixtures"
+    );
+    const RU_GR_US: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/layouts/ru-gr-us.xkb");
+
+    fn login(layouts: &[&str], keymap: &str) -> Option<(String, u32)> {
         let mut config = Config::default();
         config.keyboard_layouts = layouts.iter().map(|name| (*name).into()).collect();
+        config.keyboard_keymap = Some(keymap.into());
         let prepared = PreparedLayouts::load(&mut config, None).unwrap().unwrap();
         let layouts = Layouts::build(prepared.into_login()?, None).unwrap();
 
@@ -232,9 +239,12 @@ mod tests {
 
     #[test]
     fn login_uses_the_first_layout_that_types_latin_letters() {
-        assert_eq!(login(&["dk", "us"]), Some(("dk".into(), 0)));
-        assert_eq!(login(&["us(dvorak)"]), Some(("us(dvorak)".into(), 0)));
-        assert_eq!(login(&["ru", "gr", "us"]), Some(("us".into(), 2)));
-        assert_eq!(login(&["ru"]), None);
+        let real = |name: &str| login(&[name], &format!("{FIXTURES}/{name}.xkb"));
+
+        assert_eq!(real("dk"), Some(("dk".into(), 0)));
+        assert_eq!(real("us"), Some(("us".into(), 0)));
+        assert_eq!(real("gr"), None);
+        assert_eq!(login(&["ru", "gr", "us"], RU_GR_US), Some(("us".into(), 2)));
+        assert_eq!(login(&["ru", "gr"], RU_GR_US), None);
     }
 }

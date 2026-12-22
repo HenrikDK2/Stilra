@@ -16,7 +16,7 @@ mod stamp;
 
 use super::load::Raster;
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     fs::{self, DirBuilder, OpenOptions},
     io::Write,
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
@@ -57,6 +57,8 @@ pub struct Disk {
     /// The current stamp's pack, opened on first use; `None` inside when unreadable.
     pack: Option<Option<Pack>>,
     writes: u32,
+    /// Misses stored once. They expire within seconds, so a repeat is not worth a write.
+    misses: HashSet<u64>,
     /// Entries not yet written; writing never delays the caller's first frame.
     pending: Vec<Record>,
     recent: VecDeque<Record>,
@@ -109,6 +111,7 @@ impl Disk {
             stamp: None,
             pack: None,
             writes: 0,
+            misses: HashSet::new(),
             pending: Vec::new(),
             recent: VecDeque::new(),
             bytes: 0,
@@ -125,6 +128,7 @@ impl Disk {
     pub fn adopt(&mut self, roots: &[&Path]) {
         self.pending.clear();
         self.recent.clear();
+        self.misses.clear();
         self.bytes = 0;
         self.stamp = None;
         let roots: Option<Vec<PathBuf>> = roots
@@ -176,12 +180,23 @@ impl Disk {
             return;
         }
 
+        let hash = key_hash(key);
+
+        if found.is_none() && self.misses.contains(&hash) {
+            return;
+        }
+
         let Some(bytes) = entry::encode(key, found) else {
             return;
         };
+
+        if found.is_none() {
+            self.misses.insert(hash);
+        }
+
         self.writes += 1;
         self.bytes += bytes.len();
-        let record = (key_hash(key), Arc::new(bytes));
+        let record = (hash, Arc::new(bytes));
         self.pending.push(record.clone());
         self.recent.push_back(record);
         while self.recent.len() > BATCH || self.bytes > RECENT_BYTES {
