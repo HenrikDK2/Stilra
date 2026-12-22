@@ -141,6 +141,13 @@ fn with(status: &Value, entries: &[(&str, Value)]) -> Value {
     Value::Dict(dict)
 }
 
+/// No samples, and why.
+fn unavailable(status: &Value, reason: &str) -> (Vec<Sample>, Value) {
+    let coverage = [("status", "unavailable".into()), ("reason", reason.into())];
+
+    (Vec::new(), with(status, &coverage))
+}
+
 /// Every sample of `data` as text, its symbols looked up in `tree`.
 fn script(executable: &Path, data: &Path, tree: &Path) -> Completed {
     let cache = tree.join("cache");
@@ -186,29 +193,12 @@ pub fn decode(
             } else {
                 "perf data missing"
             };
-            return (
-                Vec::new(),
-                with(
-                    &status,
-                    &[("status", "unavailable".into()), ("reason", reason.into())],
-                ),
-            );
+            return unavailable(&status, reason);
         };
 
         let tree = match TemporaryDirectory::new("stilra-symfs-") {
             Ok(tree) => tree,
-            Err(error) => {
-                return (
-                    Vec::new(),
-                    with(
-                        &status,
-                        &[
-                            ("status", "unavailable".into()),
-                            ("reason", error.to_string().into()),
-                        ],
-                    ),
-                );
-            }
+            Err(error) => return unavailable(&status, &error.to_string()),
         };
 
         let (mut problems, aliases, debug_files) =
@@ -220,14 +210,7 @@ pub fn decode(
         });
 
         if result.returncode != 0 && !result.cut {
-            let reason = Value::from(result.stderr.trim());
-            return (
-                Vec::new(),
-                with(
-                    &status,
-                    &[("status", "unavailable".into()), ("reason", reason)],
-                ),
-            );
+            return unavailable(&status, result.stderr.trim());
         }
 
         // Retain the line index through symbolization, as before the stage wrapper.
