@@ -160,6 +160,18 @@ pub fn primary(outputs: &[Output], named: &[NamedOutput]) -> usize {
         .unwrap_or(0)
 }
 
+/// Index of the output that a touchscreen or tablet covers: the one its rule names by
+/// connector or description, else a built-in panel, else the one that connected first.
+pub fn touched(outputs: &[Output], named: Option<&str>) -> usize {
+    let named = named.and_then(|name| {
+        outputs
+            .iter()
+            .position(|output| output.name == name || output.description == name)
+    });
+
+    named.unwrap_or_else(|| primary(outputs, &[]))
+}
+
 /// Index of the output whose canvas rectangle holds the point, else the
 /// nearest one.
 pub fn index_at(outputs: &[Output], point: (f64, f64)) -> usize {
