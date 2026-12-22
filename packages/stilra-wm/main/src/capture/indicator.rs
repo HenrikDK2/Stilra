@@ -115,6 +115,15 @@ impl Indicator {
     }
 }
 
+#[cfg(feature = "unit-tests")]
+impl Indicator {
+    /// Shows the strips around `area`, as sharing it would.
+    pub(crate) fn mark(&mut self, area: Rect, bounds: Rect, dirty: &mut Damage) {
+        append(&mut self.next, area, bounds, self.colors);
+        self.show_next(dirty);
+    }
+}
+
 impl State {
     /// Re-packs the indicator colors through the current output transform.
     pub(crate) fn refresh_indicator_colors(&mut self) {
