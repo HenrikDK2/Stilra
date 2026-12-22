@@ -1,9 +1,11 @@
 # Sessions
 
+Power, locking, agents.
+
 ## Session environment
 
 Start components through [installation](install.md); logout stops them.
-Use **Mod+Shift+E** to log out; **Ctrl+Alt+Backspace** exits an unlocked session.
+**Mod+Shift+E** logs out; **Ctrl+Alt+Backspace** exits an unlocked session.
 
 ## Scheduling
 
@@ -11,7 +13,7 @@ The compositor requests nice `-5` via RTKit or the kernel without retaining the 
 
 ## State across restarts
 
-Wallpaper publishers save each output’s latest slide under a shared directory lock.
+Each display’s latest wallpaper slide is saved under a shared lock.
 
 Settings, dock pins, input preferences and display configuration persist.
 Windows, workspace selection and temporary UI state reset.
@@ -20,7 +22,7 @@ Windows, workspace selection and temporary UI state reset.
 
 The panel tracks pending logind brightness changes until the last reply, including rejected writes, then rereads the hardware level.
 
-Configure in [shared config](configuration.md):
+Set in [config](configuration.md):
 
 ```conf
 idle {

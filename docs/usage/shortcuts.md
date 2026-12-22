@@ -1,5 +1,7 @@
 # Shortcuts and input
 
+Keys and input devices.
+
 ## Keybindings
 
 `Mod` is Super by default, usually the Windows key.
@@ -29,7 +31,7 @@ Custom maps can assign Caps to AltGr and Ctrl+Caps to Caps Lock.
 Volume and brightness keys work. **Super+M** toggles microphone mute.
 **Ctrl+Alt+Backspace** exits an unlocked session. A shortcut inhibitor
 cannot block Lock, private sharing or stop capture.
-Change bindings in [configuration](configuration.md#keybinding-rules).
+[Change bindings](configuration.md#keybinding-rules).
 
 ## Input devices
 

@@ -1,6 +1,6 @@
 # Trace contract
 
-Fields, joins and attribution limits for the [profiler](../development/profiling.md). Related: [work counters](../development/profiling.md), [services/resources](../development/profiling.md), [logs/crashes](../usage/troubleshooting.md#troubleshooting).
+Fields, joins and attribution limits for the [profiler](../development/profiling.md). Related: [profiling](../development/profiling.md) (work counters, services, resources), [logs and crashes](../usage/troubleshooting.md#troubleshooting).
 
 # Process exit tails
 
@@ -43,7 +43,7 @@ The wm drains Vulkan-layer counters once per frame into instants `gpu-sim`, `gpu
 
 # Function attribution
 
-- `record --perf`/`start --perf`: CPU DWARF + available scheduler off-CPU stacks (may include wake-to-run). `stacks.evidence.json`: `stack-cpu`, `stack-off_cpu`, `args.frames` root-to-leaf function/IP/DSO/inline, `args.period_ns`.
+- `start --perf`: CPU DWARF + available scheduler off-CPU stacks (may include wake-to-run). `stacks.evidence.json`: `stack-cpu`, `stack-off_cpu`, `args.frames` root-to-leaf function/IP/DSO/inline, `args.period_ns`.
 - `stack-frame-window`, `stack-input-window`: owner intervals, `args.cause` and `args.participants` (process/thread generations). `gpu-job-submit` adds `submit_site`; `heap-alloc` gives bytes/frames, `heap-free` closes allocation lifetime.
 - CPU sample counts ≠ scheduler durations ([debug info](../development/profiling.md#interpretation)).
 
@@ -81,7 +81,7 @@ Producer/analyzer `<source>.evidence.json`: `schema_version: 1`, `capture_id`, `
 
 # Rolling resource history
 
-Profiling on: one wm sampler thread (4 Hz default, `STILRA_PROFILE_RESOURCE_HZ` 4–10; none off), 30 s ring. Rolling dump `[cutoff, now)`, plain dump full ring → `samples.jsonl` (`profiler.samples.jsonl` beside collector file), incl. tick cost. Extends the `stilra-profile record` schema (`proc::Sampler`). Timed `record` keeps collector samples. Cache size is measured at start and stop. Intermediate rows carry `cache_bytes: null`.
+Profiling on: one wm sampler thread (4 Hz default, `STILRA_PROFILE_RESOURCE_HZ` 4–10; none off), 30 s ring. Rolling dump `[cutoff, now)`, plain dump full ring → `samples.jsonl` (`profiler.samples.jsonl` beside collector file), incl. tick cost. Extends the collector's `proc::Sampler` schema; the collector's own `samples.jsonl` stays untouched. Cache size is measured at start and stop. Intermediate rows carry `cache_bytes: null`.
 
 - Coverage: wm, components with `<display>.profile.<pid>` socket, top four across all known Wayland clients by smoothed CPU delta, with discovery order breaking ties. First selection initializes memory and switch counters even between heavy ticks.
 - Tick: `{"mono_ns","system":{},"processes":[…]}`. Process row: collector fields (`pid`, `started`, `name`, `utime`, `stime`, `minor_faults`, `major_faults`, `pss_kib`, `rss_kib`, `memory_rollup_kib {Pss_Anon,Pss_File,Pss_Shmem}`, `gpu_engine_ns`, `gpu_memory_bytes`), `threads` (aggregate: `tid`=pid, `name`, summed `voluntary`/`involuntary`), plus `thread_count`, `source` (`stilra`, `component`, `client`) and `heavy` (false: cached memory/switches/GPU; CPU every tick, heavy reads 1 Hz while busy and rollups every fifth heavy tick; idle cadence: [profiling](../development/profiling.md#interpretation)) and `tick_cpu_ns` (whole-tick sampler CPU, distinguished by `heavy`/light). Client rows use RSS without a PSS rollup. `memory_mappings` is empty.

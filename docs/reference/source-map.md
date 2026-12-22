@@ -58,6 +58,7 @@ packages/<component>/<crate>/
     share-guard/     root service: firewall sets, Samba connection check, owner Allow/Block notices
 libs/
   platform/
+    file-uri/        local filesystem URI encoding/decoding for non-UTF-8 paths; shared by os and the repository tools
     display/         EDID/CTA/DisplayID, luminance overrides, DRM HDR metadata
     disk-image/      optional xz expansion, cancellable streaming writes, byte-for-byte FD checks
     sys/             syscalls, event loop/clocks (a batched wait can deliver a timer that was re-armed since: read it with `Timer::expired`), memory/shared mappings, thread scheduling; few modules so edits rebuild little
@@ -123,6 +124,8 @@ libs/
     fakes/           test-only lib/bin: D-Bus peers (NM/UDisks/polkit/keyring/Pulse/greetd/file chooser), X11 clients
     journey/         test-only tier-1 Rust journeys; private compositor/virtual clock
     journey-boot/    test-only lib; bin journey-boot: real-session greeter/lock/terminal/notifications/profiler/Firefox/dmabuf, gate/ram
+    wm-control/      test-only control of a running compositor, shared by wm's fixture and the journey harness
+    score/           performance score areas, weights and gauge keys (profile report, stress-batch)
 tools/
   dev/               bin stilra-dev; depends only on stilra-tool-common
     src/checks/      check-* / lint / documentation links / harness parity
@@ -132,6 +135,9 @@ tools/
   devtools/          standalone Cargo workspace (Rust symbol lookup, run, kit)
   common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
+  launcher/          std-only validator that builds or runs the cached host tools
+  vmtest/            bin stilra-vmtest: NixOS VM test helpers
+  perf/              techniques.toml, the technique register
   zerotier-import/   bin stilra-zerotier-import: offline ZeroTier member directory importer (std only, NixOS unit)
   bench/             bin stilra-bench: stress, crate benches; no stilra-dev dependency on it
 tools/scripts/             thin wrappers; logic in stilra-dev/stilra-bench
@@ -144,7 +150,7 @@ nix/                 packages, NixOS/Home Manager modules, VM test: nix/tests/se
 docs/                usage guides, contributor guides and exact reference data
   usage/             installation, CLI, configuration and desktop behavior
   development/       build, checks, design, maintenance and scoped agent policies
-  reference/         source map, trace format, profiler rules and benchmark weights
+  reference/         source map, trace format and profiler rules
 ```
 
 ## Buffer path

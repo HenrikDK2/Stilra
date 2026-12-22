@@ -1,6 +1,6 @@
 # Measuring rendering and thumbnails
 
-[Stress loop](stress-loop.md)
+Work counts and tests behind the rendering and thumbnail experiments. See [stress loop](stress-loop.md).
 
 ## Rendering
 
