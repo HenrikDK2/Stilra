@@ -20,16 +20,8 @@ on network**.
 **Add person** creates a share-only account (no login, shell or home), showing
 its password once. Files are written as you.
 
-**Available on**: private networks (ZeroTier or local, marked private), one network or all. The firewall admits only their
+**Available on**: private networks (ZeroTier or local, [marked private](samba-networks.md)), one network or all. The firewall admits only their
 subnets.
-
-## Trusted networks
-
-Only the connected network can be marked private. Marking records its routers, subnet and LLDP port and pins its HTTPS or SSH key; shares stay closed until that works (a notice if it never answers). Every 30 minutes the router proves the key: **Verified**.
-Keyless routers are only **Recognized**. A different key or fingerprint keeps shares closed and asks you to re-trust the network; failures retry promptly. Older marks need two sightings ten minutes apart.
-
-**Verified** means the key holder answered, not that you are home: relays to the real router (WAN or global-IPv6 management, a compromised home device), stolen keys and controlled routers pass. A spoofed ICMP refusal can record "no key"; an older mark may pin an impostor.
-Elsewhere use private ZeroTier networks. Passwords always required.
 
 ## Devices and bans
 
@@ -39,6 +31,12 @@ Five wrong passwords pause the account for 30 minutes; a second pause within
 an hour block it for an hour; a second block within 24 hours
 is permanent. **Block** bans on every share here; menus allow or
 unblock.
+
+## When a shared folder goes
+
+Trashing, deleting or replacing a folder ends its shares and those below it, disconnects everyone and removes people without another share. If that fails, the folder stays. If the folder can't be removed afterwards, the popup says that it is no longer shared. Restoring a folder never shares it again.
+
+Moving or renaming ends sharing too, but people keep their account. Files ends the shares of folders another program deleted when it next starts; until then a new folder there is refused.
 
 ## Privacy
 
@@ -52,4 +50,6 @@ Sharing starts once Samba and the guard run; failures restore the old state. The
 
 ## Existing shares
 
-Keep shares in Nix, or recreate them in Files once removed.
+Keep shares in Nix, or recreate them in Files once removed. Files can't end shares from Nix or another user; deleting their folder says so.
+
+Without the Samba module, Files deletes your own usershares with their folder. People already connected stay until they disconnect.

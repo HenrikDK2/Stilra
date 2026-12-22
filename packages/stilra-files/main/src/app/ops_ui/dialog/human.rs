@@ -35,7 +35,9 @@ fn item(message: &str) -> Option<&str> {
 fn reason(kind: Kind, message: &str) -> &'static str {
     let has = |needles: &[&str]| needles.iter().any(|needle| message.contains(needle));
 
-    if has(&["os error 13)", "os error 1)", "Permission denied"]) {
+    if has(&["Sharing couldn’t be stopped"]) {
+        "Its sharing couldn't be stopped."
+    } else if has(&["os error 13)", "os error 1)", "Permission denied"]) {
         "You don't have permission to change it."
     } else if has(&["os error 28)", "No space left"]) {
         "There isn't enough free space at the destination."
@@ -65,6 +67,16 @@ pub(super) fn summary(kind: Kind, message: &str) -> String {
     }
 }
 
+impl super::Dialog {
+    /// Another sentence after an error's plain summary.
+    pub fn add_to_summary(&mut self, line: &str) {
+        if let Self::Error { human, .. } = self {
+            human.push(' ');
+            human.push_str(line);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,6 +102,16 @@ mod tests {
         assert_eq!(
             text,
             "Could not copy “b.txt”. You don't have permission to change it."
+        );
+    }
+
+    #[test]
+    fn a_shared_folder_that_stays_says_why() {
+        let error = "/home/u/Photos: Sharing couldn’t be stopped. Samba couldn’t confirm it.";
+
+        assert_eq!(
+            summary(Kind::Trash, error),
+            "Could not move to Trash “Photos”. Its sharing couldn't be stopped."
         );
     }
 

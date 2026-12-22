@@ -1,7 +1,7 @@
 //! Files' side of people, devices and networks. Reads come from the caller's
 //! own view without a prompt; changes go through the polkit helper.
 //! Restricting changes need no administrator.
-use std::{io::Read, process::Stdio};
+use std::{io::Read, path::Path, process::Stdio};
 
 use super::{
     Error, Network, command,
@@ -64,7 +64,7 @@ pub fn zerotier_seen() -> Result<Vec<Seen>, Error> {
 /// other share) lists them. A share of `folder` gives them `permission`.
 pub fn add_person(
     name: &str,
-    folder: &std::path::Path,
+    folder: &Path,
     permission: Permission,
 ) -> Result<(String, String), Error> {
     let folder = folder.to_str().ok_or(Error::Invalid)?;
@@ -95,6 +95,19 @@ pub fn enable_person(account: &str) -> Result<(), Error> {
 /// Only for a person no share lists any more.
 pub fn remove_person(account: &str) -> Result<(), Error> {
     run(&["restrict", "remove", account])
+}
+
+/// End the caller's shares at `path` and below it, before the folder goes.
+/// People who had nothing else are removed. `path` has no links in it.
+pub fn withdraw(path: &Path) -> Result<(), Error> {
+    let text = path.to_str().ok_or(Error::Invalid)?;
+    run(&["restrict", "withdraw", text])
+}
+
+/// End the caller's shares whose folder is gone. Their people stay invited
+/// nowhere, but keep their account.
+pub fn prune() -> Result<(), Error> {
+    run(&["restrict", "prune"])
 }
 
 pub fn trust_network(network: &Network, name: &str) -> Result<(), Error> {

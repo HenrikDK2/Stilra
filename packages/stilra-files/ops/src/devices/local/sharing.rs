@@ -7,6 +7,7 @@ use stilra_sys::peercred::effective_uid;
 mod admin;
 mod edit;
 mod fixture;
+pub(crate) mod folders;
 mod model;
 mod people;
 
@@ -275,6 +276,8 @@ pub(crate) fn perform(path: &Path, action: &Action, hidden: &[String]) -> Result
         return fixture::perform(path, &home, action);
     }
     let original = target(path, hidden)?;
+    // A folder that replaced a shared one must not show up as shared.
+    folders::prune_missing();
     if !Path::new(CONFIG).is_file() || effective_uid() == 0 {
         return Err(Error::Setup);
     }
@@ -286,12 +289,17 @@ pub(crate) fn perform(path: &Path, action: &Action, hidden: &[String]) -> Result
         Ok(())
     });
     // Even a timeout can follow a completed update. Re-read on the next device refresh.
-    if !matches!(action, Action::Inspect)
-        && let Ok(mut cache) = EXPORTS.lock()
-    {
-        *cache = None;
+    if !matches!(action, Action::Inspect) {
+        refresh_listing();
     }
     result
+}
+
+/// Ask Samba again at the next device refresh.
+fn refresh_listing() {
+    if let Ok(mut cache) = EXPORTS.lock() {
+        *cache = None;
+    }
 }
 
 #[cfg(test)]
