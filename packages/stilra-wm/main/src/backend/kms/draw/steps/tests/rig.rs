@@ -1,5 +1,6 @@
 //! A compositor with the Vulkan renderer and one lock client, woken as the KMS
-//! loop wakes a monitor. It needs a Vulkan device and fails without one.
+//! loop wakes a monitor. Without a Vulkan device its tests are skipped, unless
+//! a driver was chosen: then they fail.
 
 use super::super::held_by_login;
 use crate::{
@@ -78,18 +79,16 @@ pub(super) struct Rig {
 }
 
 impl Rig {
-    pub(super) fn new(greeter: bool) -> Self {
+    pub(super) fn new(greeter: bool) -> Option<Self> {
         Self::scaled(greeter, 120)
     }
 
-    pub(super) fn scaled(greeter: bool, scale: u32) -> Self {
+    pub(super) fn scaled(greeter: bool, scale: u32) -> Option<Self> {
         let (harness, stream) = PassHarness::new(false);
         let (display, mut state) = harness.into_parts();
         state.outputs[0].scale = wm_output::scale::Scale::from_120(scale);
         state.display_replaced(1, SIZE, 60_000);
-        let renderer = crate::gpu::Selection::Vulkan
-            .open("headless", (state.w, state.h))
-            .expect("a Vulkan device: lavapipe in the dev shell");
+        let renderer = vulkan((state.w, state.h))?;
         state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
         state.session.greeter = greeter;
         let poll = Poll::new().unwrap();
@@ -106,7 +105,7 @@ impl Rig {
             hold: true,
         };
         rig.pump();
-        rig
+        Some(rig)
     }
 
     fn peer(&self) -> &peer::Peer<Probe> {
@@ -199,6 +198,21 @@ impl Rig {
     pub(super) fn disconnect(&mut self) {
         self.client[0].take().unwrap().disconnect();
         self.state.dispatch_clients(&mut self.display).unwrap();
+    }
+}
+
+fn vulkan(size: (i32, i32)) -> Option<wm_gpu::Renderer> {
+    let chosen = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some());
+
+    match crate::gpu::Selection::Vulkan.open("headless", size) {
+        Ok(renderer) => Some(renderer),
+        Err(error) => {
+            assert!(!chosen, "the chosen Vulkan driver opens no device: {error}");
+            eprintln!("skipped: no Vulkan device");
+            None
+        }
     }
 }
 

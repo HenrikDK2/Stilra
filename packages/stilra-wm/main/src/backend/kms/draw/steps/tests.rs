@@ -39,7 +39,9 @@ fn keeps_its_last_frame(rig: &mut Rig) -> (Vec<u8>, Vec<u8>) {
 
 #[stilra_unit::test]
 fn the_greeters_compositor_never_draws_over_its_last_frame() {
-    let mut rig = Rig::new(true);
+    let Some(mut rig) = Rig::new(true) else {
+        return;
+    };
     let background = rig.state.desktop_pixel();
     let (plain, login) = keeps_its_last_frame(&mut rig);
     assert!(filled(&plain, background) && filled(&login, PICTURE));
@@ -47,7 +49,9 @@ fn the_greeters_compositor_never_draws_over_its_last_frame() {
 
 #[stilra_unit::test]
 fn the_greeters_compositor_keeps_its_last_frame_at_a_fractional_scale() {
-    let mut rig = Rig::scaled(true, FRACTIONAL);
+    let Some(mut rig) = Rig::scaled(true, FRACTIONAL) else {
+        return;
+    };
     let background = rig.state.desktop_pixel();
     assert_eq!(rig.state.outputs[0].scale.units_120(), FRACTIONAL);
     let (plain, login) = keeps_its_last_frame(&mut rig);
@@ -56,7 +60,9 @@ fn the_greeters_compositor_keeps_its_last_frame_at_a_fractional_scale() {
 
 #[stilra_unit::test]
 fn the_greeters_compositor_keeps_its_last_frame_in_hdr() {
-    let mut rig = Rig::new(true);
+    let Some(mut rig) = Rig::new(true) else {
+        return;
+    };
     let settings = output_color::Settings {
         white: None,
         frame_average: None,
@@ -73,7 +79,9 @@ fn the_greeters_compositor_keeps_its_last_frame_in_hdr() {
 
 #[stilra_unit::test]
 fn lock_surfaces_that_go_while_the_greeter_stays_are_drawn_at_once() {
-    let mut rig = Rig::new(true);
+    let Some(mut rig) = Rig::new(true) else {
+        return;
+    };
     let plain = rig.wake(SECOND);
     rig.lock();
     let (surface, role) = rig.show_login_screen();
@@ -89,7 +97,9 @@ fn lock_surfaces_that_go_while_the_greeter_stays_are_drawn_at_once() {
 
 #[stilra_unit::test]
 fn replugging_the_only_monitor_at_the_login_screen_does_not_stall() {
-    let mut rig = Rig::new(true);
+    let Some(mut rig) = Rig::new(true) else {
+        return;
+    };
     let background = rig.state.desktop_pixel();
     rig.lock();
     rig.show_login_screen();
@@ -121,7 +131,9 @@ fn replugging_the_only_monitor_at_the_login_screen_does_not_stall() {
 /// The lock of a user's session stays opaque over the desktop when its client dies.
 #[stilra_unit::test]
 fn a_users_session_draws_its_lock_without_waiting_for_a_lost_client() {
-    let mut rig = Rig::new(false);
+    let Some(mut rig) = Rig::new(false) else {
+        return;
+    };
     let background = rig.state.desktop_pixel();
     rig.lock();
     rig.show_login_screen();
