@@ -5,7 +5,8 @@ Pick a tool for a task. Run commands from the repository root. If one reports a 
 ## Read and navigate
 
 - Search, outline or read a range: [`bin/agent find`, `outline`, `read`](context.md)
-- Rust definitions and uses: [`tools/devtools/dev-env peek`](devtools.md)
+- Rust definitions and uses: [`bin/agent symbol`, `around`](devtools.md)
+- Query a CSV, JSONL or SQLite file: [`bin/agent data`](devtools.md)
 - One file's changes: [`bin/diff`](agent-tools.md)
 - Find tests for a layout word: `just tool layout-tests WORD`
 - List shared UI components: `just ui-catalog`

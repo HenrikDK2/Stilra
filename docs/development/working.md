@@ -14,7 +14,7 @@ tools/scripts/dev/dev just doctor
 ## 2. Find the owner
 
 1. Look up the component in the [source map](../reference/source-map.md).
-2. Search with `bin/agent find` and `tools/devtools/dev-env peek symbol NAME`.
+2. Search with `bin/agent find` and `bin/agent symbol NAME . --source`.
 3. Check the layer rules in [architecture](architecture.md#contracts).
 
 [AGENTS.md](../../AGENTS.md) lists paths that need owner approval.
