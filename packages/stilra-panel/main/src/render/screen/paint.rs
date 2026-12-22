@@ -168,7 +168,7 @@ impl Screen {
         }
 
         let mut measurement = None;
-        let surface = self.surface.as_ref().unwrap().clone();
+        let surface = self.surface.clone().expect("a painted screen is mapped");
         let mut region = std::mem::take(&mut self.frost_region);
         let mut shapes = std::mem::take(&mut self.shapes);
         let painted = frame.paint_frame(
@@ -239,11 +239,11 @@ impl Screen {
         let width = size.width as usize;
         let drawer = self.drawer.map(|_| self.drawer_layout());
         let body = drawer.map(|_| self.full_drawer_layout().glass);
-        let rail = self.rail.as_ref().unwrap();
+        let rail = self.rail.as_ref().expect("prepare_rail made it");
         let sample = rail.pointer_sample;
         let marks = self.drawer_marks(sample);
         let view = self.card_view(sample);
-        let surface = self.surface.as_ref().unwrap();
+        let surface = self.surface.as_ref().expect("a painted screen is mapped");
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
         let rows = |rect| stilra_ui::damage::pixel_rows(rect, self.scale, width);

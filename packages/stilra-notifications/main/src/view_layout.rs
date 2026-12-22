@@ -70,12 +70,13 @@ impl State {
         let margin = config.margin;
 
         if let Some(role) = &self.role
+            && let Some(view) = &self.view
             && self.placement.is_some_and(|(id, ..)| id == output.id())
         {
             role.set_anchor(config.anchor);
             role.set_margin(margin, margin, margin, margin);
             role.set_size(size.width, size.height);
-            self.view.as_ref().unwrap().surface().commit();
+            view.surface().commit();
         } else {
             // Drop state tied to the previous wl_surface before replacing it.
             self.frost_region = FrostRegion::default();

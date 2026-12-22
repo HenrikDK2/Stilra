@@ -22,6 +22,8 @@ const HELPER: u64 = 3;
 const PARENT: u64 = 4;
 const RETRY: u64 = 5;
 const RETRY_NS: u64 = 1_000_000_000;
+/// Why the callbacks of a running dialog find one.
+const ACTIVE: &str = "a dialog runs until its request is taken back";
 
 struct Request {
     call: Message,
@@ -87,8 +89,8 @@ impl Agent {
                     .queue
                     .iter()
                     .position(|r| r.challenge.cookie == *cookie)
+                    && let Some(request) = self.queue.remove(index)
                 {
-                    let request = self.queue.remove(index).unwrap();
                     self.bus.send(request.call.error(CANCELLED, "Cancelled"))?;
                 }
 
@@ -163,7 +165,7 @@ impl Agent {
                         |size| size,
                         (
                             |agent: &mut Agent, event, _| {
-                                let dialog = agent.active.as_mut().unwrap();
+                                let dialog = agent.active.as_mut().expect(ACTIVE);
 
                                 if dialog.outcome == Outcome::Open {
                                     dialog.input(
@@ -175,13 +177,17 @@ impl Agent {
                                 }
                             },
                             |agent: &Agent, _, x, y| {
-                                agent.active.as_ref().unwrap().hit(&hitboxes.get(), x, y)
+                                agent
+                                    .active
+                                    .as_ref()
+                                    .expect(ACTIVE)
+                                    .hit(&hitboxes.get(), x, y)
                             },
                         ),
                         |agent, _| agent.update(),
                         (
                             |agent, brush, size, focused, pointer| {
-                                let dialog = agent.active.as_ref().unwrap();
+                                let dialog = agent.active.as_ref().expect(ACTIVE);
                                 hitboxes.set(view::paint(dialog, brush, *size, focused, pointer));
                             },
                             |agent, _| {
@@ -195,7 +201,7 @@ impl Agent {
                             },
                         ),
                     );
-                let dialog = self.active.take().unwrap();
+                let dialog = self.active.take().expect(ACTIVE);
 
                 if dialog.outcome == Outcome::Failed || result.is_err() {
                     stilra_log::warn!(
@@ -236,7 +242,7 @@ impl Agent {
             }
         }
 
-        let dialog = self.active.as_mut().unwrap();
+        let dialog = self.active.as_mut().expect(ACTIVE);
 
         if self.stop || dialog.outcome != Outcome::Open {
             ControlFlow::Break(MenuExit::Dismiss)

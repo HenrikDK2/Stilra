@@ -226,19 +226,21 @@ impl State {
 
             if accepted != hover.accepted {
                 hover.accepted = accepted;
-                hover.offer.accept(
-                    hover.serial,
-                    accepted.then(|| hover.item.as_ref().unwrap().mime().into()),
-                );
+                let item = hover.item.as_ref().filter(|_| accepted);
+                hover
+                    .offer
+                    .accept(hover.serial, item.map(|item| item.mime().into()));
             }
 
             if let Some(screen) = screen {
-                if let Some(slot) = hover.slot {
-                    let (_, source) = target.unwrap();
+                if let Some(slot) = hover.slot
+                    && let Some((_, source)) = target
+                    && let Some(item) = &hover.item
+                {
                     screen.open_dock_gap(
                         slot,
                         source,
-                        hover.item.as_ref().unwrap(),
+                        item,
                         monotonic_now_ns,
                         content.config.dock_motion,
                     );

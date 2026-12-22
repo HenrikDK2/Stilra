@@ -73,12 +73,8 @@ impl MountService {
                 "StartServiceByName",
                 vec![Value::String(DAEMON.into()), Value::U32(0)],
             ))?;
-            self.active.as_mut().unwrap().phase = Phase::Activate(serial);
-            trace(
-                self.active.as_ref().unwrap().request,
-                "activate",
-                "requested",
-            );
+            self.active().phase = Phase::Activate(serial);
+            trace(self.active().request, "activate", "requested");
             return Ok(None);
         }
         self.owner(bus, message)
@@ -91,7 +87,7 @@ impl MountService {
             let error = errors::remote(message);
             stilra_log::debug!(
                 "network",
-                request = self.active.as_ref().unwrap().request,
+                request = self.active().request,
                 phase = "activate",
                 error_kind = error.kind(),
                 reason = errors::reason(&error),
@@ -102,7 +98,7 @@ impl MountService {
             "GetNameOwner",
             vec![Value::String(DAEMON.into())],
         ))?;
-        self.active.as_mut().unwrap().phase = Phase::Owner(serial);
+        self.active().phase = Phase::Owner(serial);
         Ok(None)
     }
 
@@ -123,7 +119,7 @@ impl MountService {
         if message.kind != Kind::Return || !owner.starts_with(':') {
             return self.fail(bus, protocol::unavailable());
         }
-        let active = self.active.as_mut().unwrap();
+        let active = self.active();
         let serial = bus.send(protocol::tracker(
             owner,
             "MountLocation",
@@ -142,7 +138,7 @@ impl MountService {
     }
 
     fn resolved(&mut self, bus: &mut Connection, message: &Message) -> io::Result<Option<Event>> {
-        let active = self.active.as_mut().unwrap();
+        let active = self.active();
         let result = if message.kind == Kind::Return {
             protocol::mounted(&message.body, &active.location)
         } else {
@@ -150,7 +146,7 @@ impl MountService {
         };
         match result {
             Ok(path) => {
-                let active = self.active.take().unwrap();
+                let active = self.active.take().expect("matched above");
                 trace(active.request, "lookup", "ready");
                 Ok(Some(Event::Ready {
                     request: active.request,

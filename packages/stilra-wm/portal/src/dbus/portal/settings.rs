@@ -118,11 +118,10 @@ pub(super) fn interface(theme: &Theme) -> Interface {
                 message: "Setting not found".into(),
             })
         })
-        .unwrap();
-    let mut types = Type::parse("a{sa{sv}}").unwrap();
-    let Type::Array(entry_type) = types.pop().unwrap() else {
-        unreachable!();
-    };
+        .expect("valid Read signatures");
+    // One `{sa{sv}}` entry of the reply: a namespace and its settings.
+    let dict = |value| Type::Entry(Box::new(Type::Basic('s')), Box::new(value));
+    let namespace_type = dict(Type::Array(Box::new(dict(Type::Basic('v')))));
 
     interface
         .method("ReadAll", "as", "a{sa{sv}}", move |call| {
@@ -148,9 +147,9 @@ pub(super) fn interface(theme: &Theme) -> Interface {
                 }
             }
 
-            Ok(vec![Value::Array((*entry_type).clone(), entries)])
+            Ok(vec![Value::Array(namespace_type.clone(), entries)])
         })
-        .unwrap();
+        .expect("valid ReadAll signatures");
 
     interface
 }

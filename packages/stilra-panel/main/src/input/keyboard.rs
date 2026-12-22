@@ -318,7 +318,7 @@ impl crate::Screen {
             self.commands.push(match prompt {
                 Prompt::Reply(id) => Command::Reply(id, message),
                 Prompt::Password(path) => Command::Connect(path, message),
-                Prompt::Bluetooth(..) => unreachable!(),
+                Prompt::Bluetooth(..) => unreachable!("answer_pairing answers these"),
             });
         }
 

@@ -73,7 +73,7 @@ impl State {
                         && crate::widgets::drag_started(press.at, (x as i32, y as i32))
                 }) =>
             {
-                let press = drop.press.take().unwrap();
+                let press = drop.press.take().expect("the guard found a press");
                 if let Some(rail) = &mut screen.rail {
                     rail.cancel_dock_press();
                 }

@@ -250,7 +250,7 @@ impl Job {
                     answer,
                 );
             }
-            Kind::Undo | Kind::Redo | Kind::Compress => unreachable!(),
+            Kind::Undo | Kind::Redo | Kind::Compress => unreachable!("these run without items"),
         }
 
         Ok(None)

@@ -257,7 +257,7 @@ impl Editor {
                 self.lifecycle
                     .queue(Command::ChooseDestination(Intent::SaveAs));
             }
-            _ => unreachable!(),
+            _ => unreachable!("not an export"),
         }
     }
 

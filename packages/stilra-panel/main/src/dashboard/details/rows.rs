@@ -22,7 +22,7 @@ impl Rows {
             note: std::borrow::Cow::Borrowed(""),
         });
 
-        self.0.last_mut().unwrap()
+        self.0.last_mut().expect("the row was just added")
     }
 
     fn section(&mut self, label: &str) {

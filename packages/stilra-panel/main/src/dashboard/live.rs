@@ -145,16 +145,10 @@ impl Capture {
 
     /// The layout of the open page; rebuilt only after a change.
     pub fn popover(&mut self) -> &Popover {
-        if self.popover.is_none() {
-            let now = Instant::now();
-
-            self.popover = Some(match self.page {
-                Page::Sessions => Popover::sessions(&self.sessions, self.grants.len(), now),
-                Page::Saved => Popover::saved(&self.grants),
-            });
-        }
-
-        self.popover.as_ref().unwrap()
+        self.popover.get_or_insert_with(|| match self.page {
+            Page::Sessions => Popover::sessions(&self.sessions, self.grants.len(), Instant::now()),
+            Page::Saved => Popover::saved(&self.grants),
+        })
     }
 
     /// Drops the cached layout and pointer state when the buttons can change.

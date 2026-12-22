@@ -135,7 +135,7 @@ impl State {
                     }
                 }
 
-                let settings = screen.settings.as_ref().unwrap();
+                let settings = screen.settings.as_ref().expect("set above");
                 let interval = settings.interval;
                 let prefetch_at = screen.deadline.saturating_sub(screen.prefetch_lead);
 

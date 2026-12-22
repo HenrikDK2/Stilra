@@ -114,7 +114,7 @@ impl Writer {
 
     fn submit(&self, raw: u32) -> io::Result<()> {
         self.pending.lock().unwrap().level = Some(raw);
-        match self.wake.as_ref().unwrap().try_send(()) {
+        match self.wake.as_ref().expect("taken only by drop").try_send(()) {
             Ok(()) | Err(mpsc::TrySendError::Full(())) => Ok(()),
             Err(mpsc::TrySendError::Disconnected(())) => Err(io::ErrorKind::BrokenPipe.into()),
         }
@@ -125,7 +125,7 @@ impl Drop for Writer {
     fn drop(&mut self) {
         // Shutdown follows the last queued target, even if the popup closed while logind was busy.
         drop(self.wake.take());
-        if self.worker.take().unwrap().join().is_err() {
+        if self.worker.take().expect("taken only here").join().is_err() {
             stilra_log::warn!("app", "osd: brightness worker panicked");
         }
     }

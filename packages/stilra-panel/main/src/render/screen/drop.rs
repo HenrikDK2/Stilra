@@ -157,7 +157,7 @@ impl Screen {
     }
 
     fn damage_dock_offsets(&mut self, count: usize) {
-        let rail = self.rail.as_ref().unwrap();
+        let Some(rail) = &self.rail else { return };
         let preview = &self.dock_preview;
 
         for index in 0..count {

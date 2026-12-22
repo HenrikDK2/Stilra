@@ -149,7 +149,7 @@ impl Operations {
                 | Dialog::Delete(..)
                 | Dialog::Elevate { .. },
             ) => {
-                unreachable!()
+                unreachable!("painted as a confirmation")
             }
             None => self.paint_progress(
                 brush,
