@@ -160,6 +160,12 @@ fn copy_executables(from: &Path, to: &Path, patience: Duration) -> io::Result<()
 
     for entry in fs::read_dir(from).map_err(|error| at(from, error))? {
         let path = entry?.path();
+
+        // Cargo's dependency notes are no binaries, and a rebuild removes them until it ends.
+        if path.extension().is_some_and(|extension| extension == "d") {
+            continue;
+        }
+
         let mut waited = Duration::ZERO;
         // The opened file stays whole when its name is replaced.
         let mut source = loop {
