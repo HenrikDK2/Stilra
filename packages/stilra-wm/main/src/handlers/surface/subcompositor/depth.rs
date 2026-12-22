@@ -1,78 +1,84 @@
-//! Depth and cycle validation when attaching a subsurface under a parent.
+//! Depth and cycle validation when one surface is hung under another.
 
 use super::MAX_SUBSURFACE_DEPTH;
 use crate::state::Surface;
 use std::collections::HashMap;
-use wayland_server::{Resource, backend::ObjectId, protocol::wl_surface::WlSurface};
+use std::hash::Hash;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum AttachmentError {
+pub(super) enum NestingError {
     Cycle,
     TooDeep,
 }
 
-/// Validates that attaching `surface` as a child of `parent` neither creates a cycle
-/// nor produces a subsurface tree deeper than [`MAX_SUBSURFACE_DEPTH`].
-pub(super) fn validate_attachment(
-    surfaces: &[Surface],
-    surface: &WlSurface,
-    parent: &WlSurface,
-) -> Result<(), AttachmentError> {
-    let mut ancestor = Some(parent);
-    let mut ancestor_depth = 0usize;
-
-    while let Some(current) = ancestor {
-        if current == surface {
-            return Err(AttachmentError::Cycle);
-        }
-
-        ancestor_depth += 1;
-
-        if ancestor_depth > MAX_SUBSURFACE_DEPTH {
-            return Err(AttachmentError::TooDeep);
-        }
-
-        // perf-ok: ancestors of one new subsurface, bounded by MAX_SUBSURFACE_DEPTH.
-        ancestor = surfaces
-            .iter()
-            .find(|w| &w.obj == current)
-            .and_then(|w| w.sub.as_ref())
-            .map(|r| &r.parent);
+/// Validates that hanging `child` under `parent` neither creates a cycle nor produces a tree
+/// deeper than [`MAX_SUBSURFACE_DEPTH`]. `key` names a surface, `parent_of` the one it hangs from.
+pub(super) fn check_nesting<'a, K: Copy + Eq + Hash>(
+    surfaces: &'a [Surface],
+    child: K,
+    parent: K,
+    key: impl Fn(&'a Surface) -> K,
+    parent_of: impl Fn(&'a Surface) -> Option<K>,
+) -> Result<(), NestingError> {
+    if child == parent {
+        return Err(NestingError::Cycle);
     }
 
-    // Fast path: most newly attached subsurfaces have no children yet.
-    let has_children = surfaces
+    // Fast path: most surfaces hang from a root and have no children yet.
+    let parent_nested = surfaces
         .iter()
-        .any(|w| w.sub.as_ref().is_some_and(|r| r.parent == *surface));
+        .find(|s| key(s) == parent)
+        .is_some_and(|s| parent_of(s).is_some());
+    let has_children = surfaces.iter().any(|s| parent_of(s) == Some(child));
+
+    if !parent_nested && !has_children {
+        return Ok(());
+    }
+
+    let links = || {
+        surfaces
+            .iter()
+            .filter_map(|s| Some((key(s), parent_of(s)?)))
+    };
+    let parents: HashMap<K, K> = links().collect();
+    let mut depth = 1;
+    let mut ancestor = parent;
+
+    while let Some(&next) = parents.get(&ancestor) {
+        if next == child {
+            return Err(NestingError::Cycle);
+        }
+
+        depth = deeper(depth)?;
+        ancestor = next;
+    }
 
     if !has_children {
         return Ok(());
     }
 
-    let mut children = HashMap::<ObjectId, Vec<usize>>::new();
-    for (index, candidate) in surfaces.iter().enumerate() {
-        if let Some(sub) = &candidate.sub {
-            children.entry(sub.parent.id()).or_default().push(index);
-        }
+    let mut children = HashMap::<K, Vec<K>>::new();
+    for (surface, parent) in links() {
+        children.entry(parent).or_default().push(surface);
     }
 
-    let mut stack = vec![(surface.id(), ancestor_depth)];
+    let mut stack = vec![(child, depth)];
     while let Some((node, depth)) = stack.pop() {
-        let Some(child_indices) = children.get(&node) else {
-            continue;
-        };
-
-        let next_depth = depth + 1;
-        if next_depth > MAX_SUBSURFACE_DEPTH {
-            return Err(AttachmentError::TooDeep);
-        }
-
-        for &index in child_indices {
-            stack.push((surfaces[index].obj.id(), next_depth));
+        if let Some(nested) = children.get(&node) {
+            let depth = deeper(depth)?;
+            stack.extend(nested.iter().map(|&surface| (surface, depth)));
         }
     }
 
     Ok(())
+}
+
+fn deeper(depth: usize) -> Result<usize, NestingError> {
+    if depth < MAX_SUBSURFACE_DEPTH {
+        Ok(depth + 1)
+    } else {
+        Err(NestingError::TooDeep)
+    }
 }
 
 #[cfg(feature = "unit-tests")]

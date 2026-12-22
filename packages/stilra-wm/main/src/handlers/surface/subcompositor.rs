@@ -78,13 +78,21 @@ requests!(
             // DataInit::post_error only handles global binds.
             let role = init.init(id, surface.clone());
 
-            match depth::validate_attachment(&s.surfaces, &surface, &parent) {
+            let nesting = depth::check_nesting(
+                &s.surfaces,
+                &surface,
+                &parent,
+                |w| &w.obj,
+                |w| w.sub.as_ref().map(|sub| &sub.parent),
+            );
+
+            match nesting {
                 Ok(()) => {}
-                Err(depth::AttachmentError::Cycle) => {
+                Err(depth::NestingError::Cycle) => {
                     obj.post_error(wl_subcompositor::Error::BadParent, "cyclic subsurface");
                     return;
                 }
-                Err(depth::AttachmentError::TooDeep) => {
+                Err(depth::NestingError::TooDeep) => {
                     obj.post_error(
                         wl_subcompositor::Error::BadParent,
                         "subsurface chain too deep",
