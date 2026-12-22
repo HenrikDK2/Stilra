@@ -45,7 +45,7 @@ pub(crate) fn memory() -> u32 {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmShareV1, _>(5, ());
+    display.create_global::<State, WmShareV1, _>(6, ());
 }
 
 impl GlobalDispatch<WmShareV1, ()> for State {

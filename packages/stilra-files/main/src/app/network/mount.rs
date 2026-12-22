@@ -207,13 +207,20 @@ impl MountService {
         Ok(())
     }
 
+    /// The mount in progress, for the steps that handle a reply to it.
+    fn active(&mut self) -> &mut Active {
+        self.active
+            .as_mut()
+            .expect("a reply matched the active mount")
+    }
+
     pub(super) fn cancel(&mut self, bus: &mut Connection, request: u64) -> io::Result<()> {
         if self
             .active
             .as_ref()
             .is_some_and(|active| active.request == request)
         {
-            let active = self.active.take().unwrap();
+            let active = self.active.take().expect("checked above");
             trace(request, active.phase.label(), "cancelled");
             self.retire(bus, active)?;
         }

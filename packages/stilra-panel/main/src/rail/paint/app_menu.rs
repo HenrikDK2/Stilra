@@ -1,7 +1,7 @@
 //! Painting of the app and tray context menus.
 
-use super::{Painter, Rect};
-use crate::{Content, app_menu::AppMenu};
+use crate::{Content, rail::app_menu::AppMenu};
+use stilra_ui::{Painter, Rect};
 
 pub fn app_menu(
     painter: &mut Painter,

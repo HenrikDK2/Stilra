@@ -20,14 +20,16 @@
   # Omit to use XKB_DEFAULT_LAYOUT (set from services.xserver.xkb.layout on NixOS).
   keyboard-layouts = [ "dk" "us" ];
   keybinds = { "Super+D" = null; "Super+Return" = "terminal"; };
-  output = { reference-white = 203; scale = 1.25; };
+  output = { reference-white = 203; scale = 1.25; workspaces = "numbered"; };
   outputs = {
     "DP-1" = { position = [ 0 0 ]; vrr = "auto"; };
     "HDMI-A-1" = { enabled = false; };
+    "Example U2720Q 8B7Q2H3" = { primary = true; workspaces = [ 1 4 7 ]; };
   };
   panel = {
     dock = [ "Alacritty" "firefox" "files" ];
     enabled = true;
+    outputs = [ "DP-1" "Example U2720Q 8B7Q2H3" ];
     tray-hidden = [ "chat" "sync" ];
     tray-order = [ "network" "chat" "sync" ];
   };
@@ -43,6 +45,7 @@
   terminal._words = [ "alacritty" "--title" ''Work "files"\docs'' ];
   theme.accent = "#f5a524";
   wallpaper = { color = "#1e1e2e"; mode = "solid"; transition = "none"; };
+  wallpapers."DP-1".color = "#205080";
   window.opacity = "100%";
   _entries = [
     { name = "animations"; value = true; }

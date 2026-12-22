@@ -1,7 +1,7 @@
 //! Input clip of a popup whose surface is taller than its body.
 
 use super::*;
-use crate::drawer::POPOVER_SHADOW;
+use crate::dashboard::drawer::POPOVER_SHADOW;
 
 // Reserve the expanded surface once. Exclude its transparent tail from input
 // without asking the compositor to reposition on every disclosure frame.

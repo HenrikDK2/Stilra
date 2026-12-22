@@ -5,10 +5,10 @@ mod lifecycle;
 mod session;
 
 use crate::{
-    bus::Bus,
-    grants::{Grant, Grants, Persist, source::Source},
+    capture::streams::{StreamRequest, Streams},
+    dbus::bus::Bus,
+    permissions::grants::{Grant, Grants, Persist, source::Source},
     picker::{PickKind, PickRequest, Picker},
-    streams::{StreamRequest, Streams},
 };
 
 use session::{PendingStart, Phase, Session, SourceRequest};

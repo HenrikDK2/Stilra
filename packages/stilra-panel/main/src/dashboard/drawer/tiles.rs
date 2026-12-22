@@ -1,6 +1,6 @@
 use super::{CONTROLS, View, indicator, slot_of};
-use crate::popup::Control;
-use crate::providers::Indicator;
+use crate::dashboard::popup::Control;
+use crate::status::providers::Indicator;
 use std::ops::Range;
 
 /// Slots of the slider rows, the toggle grid and the rest, in `CONTROLS` order.
@@ -26,7 +26,7 @@ impl Tiles {
 
     /// Tiles whose device or service reports state.
     pub fn from_services(
-        services: &crate::services::Services,
+        services: &crate::status::services::Services,
         indicators: &[Option<Indicator>],
     ) -> Self {
         let reported = |wanted: Control| {
@@ -71,7 +71,7 @@ impl Tiles {
 /// What a dashboard row showed when it was last painted.
 #[derive(Default)]
 pub struct Value {
-    indicator: Option<crate::providers::Indicator>,
+    indicator: Option<crate::status::providers::Indicator>,
     subtitle: String,
     active: bool,
 }
@@ -79,8 +79,8 @@ pub struct Value {
 impl crate::Screen {
     pub fn update_controls(
         &mut self,
-        services: &crate::services::Services,
-        indicators: &[Option<crate::providers::Indicator>; 10],
+        services: &crate::status::services::Services,
+        indicators: &[Option<crate::status::providers::Indicator>; 10],
     ) {
         if self.rail.is_none() {
             return;
@@ -180,8 +180,8 @@ impl crate::Screen {
                 self.drawer,
                 Some(View::Dashboard | View::Section(Control::Media))
             ) {
-                self.drawer_click = None;
-                self.drawer_pointer = Default::default();
+                self.drawer_input.hit = None;
+                self.drawer_input.pointer = Default::default();
                 self.dirty[0] = true;
             }
         }
@@ -202,19 +202,20 @@ impl crate::Screen {
         }
 
         self.dirty[0] = true;
-        self.drawer_click = None;
-        self.drawer_pointer = Default::default();
+        self.drawer_input.hit = None;
+        self.drawer_input.pointer = Default::default();
 
         if self
-            .drawer_focus
+            .drawer_input
+            .focus
             .current()
             .is_some_and(|slot| !tiles.shown(slot))
         {
-            self.drawer_focus.set(None);
+            self.drawer_input.focus.set(None);
         }
 
         let detail_slot = match self.detail {
-            Some(crate::popup::Detail::Status(control)) => {
+            Some(crate::dashboard::popup::Detail::Status(control)) => {
                 CONTROLS.iter().position(|item| *item == control)
             }
             _ => None,

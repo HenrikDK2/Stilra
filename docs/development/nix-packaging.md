@@ -24,9 +24,9 @@ and `stilra-dev check-audited-hashes` with `FILE audited-hash: …. Fix: …`; i
 back to the full source. Review readers and inputs, then re-pin the hash.
 Sources broaden for symlinks, external targets, unknown includes, unaudited workspace
 procedural macros and unreviewed build scripts.
-POSIX classes match brackets and braces. Unsupported tokens, renamed includes, inner path attributes and
+Unsupported tokens, renamed includes, inner path attributes and
 conditional attributes beyond existing Debug/PartialEq test derives broaden
-sources without whole-file wildcard backtracking.
+sources.
 
 Development `.cargo` configuration stays outside Nix sources;
 packages supply frame pointers and Nix owns the target directory.
@@ -39,8 +39,7 @@ so a commit rebuilds no Rust.
 With Nix, `stilra-dev package-scope` checks filtered components against
 locked Cargo metadata. For full verification, run `stilra-dev package-source`;
 `--identity-report PATH` saves validated identities, excluding graph/build proof.
-[Fixtures](../../tools/dev/src/checks/package_source/fixtures.rs) share one snapshot listing.
-Edits replace hardlinks. New crates require fresh directories. Graph checks copy writable trees once.
+In [fixtures](../../tools/dev/src/checks/package_source/fixtures.rs), edits replace hardlinks and new crates require fresh directories.
 [Assertions](../../tools/dev/src/checks/package_source/assertions.rs) compare exact Nix source/derivation
 paths across leaf/shared-source, dependency, build, resource, compiler, flag
 and fallback changes, then verify bytes and independent Cargo graphs.
@@ -49,5 +48,3 @@ Run package/full-session checks for build evidence.
 Read `package-source-timing` rows individually: `parent` and `includes_children` mark
 inclusive intervals, never sum them. Check diagnostics with
 `cargo test -p stilra-dev -- package_source`.
-
-Measure dependency reuse and VM debug changes while preserving features, paths and diagnostics.

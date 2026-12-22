@@ -1,6 +1,6 @@
 //! D-Bus method dispatch and caller authorization for [`Portal`].
 use super::{Portal, settings};
-use crate::{frontend::ACCESS_DENIED, shortcuts};
+use crate::{dbus::frontend::ACCESS_DENIED, shortcuts};
 use std::io;
 use stilra_dbus::Message;
 

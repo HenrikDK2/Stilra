@@ -7,7 +7,7 @@
 //! BindShortcuts of the same app and id restores that trigger instead of the
 //! app's preference. Writes replace the file atomically.
 use super::trigger::MAX_FIELD;
-use crate::grants::{escape, state_file, unescape, write_atomic};
+use crate::permissions::grants::{escape, state_file, unescape, write_atomic};
 
 use std::{fs, io, path::PathBuf};
 

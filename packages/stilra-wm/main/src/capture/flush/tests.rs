@@ -12,6 +12,7 @@ use wayland_server::{Client, Display, Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::shm::Buffer;
 use wm_core::layout::Rect;
 
+mod outputs;
 mod reported;
 
 /// Composed output pixels: the lock screen, or whatever lies under it.
@@ -100,7 +101,7 @@ impl LockedCapture {
 
     fn pixels(&self) -> Vec<u8> {
         let shm = self.buffer.data::<Buffer>().unwrap();
-        let mut bytes = vec![0; self.state.frame_bytes()];
+        let mut bytes = vec![0; shm.stride * shm.h as usize];
         shm.file.read_exact_at(&mut bytes, 0).unwrap();
         bytes
     }

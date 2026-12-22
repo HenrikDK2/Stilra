@@ -45,3 +45,50 @@ fn wallpaper_per_monitor() {
         });
     });
 }
+
+pub(crate) const MONITOR_MEMORY: Meta = Meta {
+    name: "wallpaper_monitor_memory",
+    risk: "a picture shown on several monitors stays decoded, or a monitor that is gone keeps \
+           its picture in memory",
+    ..PER_MONITOR
+};
+
+#[test]
+fn wallpaper_monitor_memory() {
+    let options = Options {
+        config: GAPS.into(),
+        size: (800, 600),
+        outputs: 3,
+        ..Options::default()
+    };
+
+    stilra_journey::run(&MONITOR_MEMORY, options, |journey: &mut Journey| {
+        let picture = journey.root().join("large.ppm");
+        ppm(&picture, 4096, 4096, &vec![RED; 4096 * 4096]);
+        let config = journey.root().join("large.conf");
+        fs::write(
+            &config,
+            format!("wallpaper {{\npath = {}\n}}\n", picture.display()),
+        )
+        .expect("write the config");
+        launch(journey, &config);
+        let config = config.to_str().expect("utf-8 path").to_owned();
+        journey.until_frame("the picture on every monitor", |frame| {
+            (0..3).all(|monitor| frame.rgb(monitor * 800 + 10, 10) == RED)
+        });
+        // 64 MiB decoded; the compositor holds what the monitors show.
+        let freed = |_: &mut Journey| resident(&config).is_some_and(|mib| mib < 40);
+        journey.until("the shared picture to be freed", freed);
+
+        journey.ctl("output off WM-3").expect("unplugged");
+        journey.frames(10);
+        journey.ctl("output on WM-3").expect("plugged in again");
+        // The desktop's own wallpaper returns there too, over or under this one.
+        journey.until("both wallpapers on the monitor that returned", |j| {
+            let layers = j.layers().into_iter();
+            let there = layers.filter(|layer| layer.rect == Some([1600, 0, 800, 600]));
+            there.filter(|layer| layer.namespace == "wallpaper").count() == 2
+        });
+        journey.until("the picture to be freed again", freed);
+    });
+}

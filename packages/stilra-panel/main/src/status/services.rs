@@ -1,5 +1,5 @@
 use crate::Content;
-use crate::drawer::Command;
+use crate::dashboard::drawer::Command;
 use panel_media::Media;
 use panel_system::System;
 use std::{
@@ -11,9 +11,7 @@ use std::{
 use stilra_app::{EventService, Interest};
 use stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1;
 
-#[path = "services/actions.rs"]
 mod actions;
-#[path = "services/status.rs"]
 mod status;
 
 impl crate::State {
@@ -94,9 +92,11 @@ impl Services {
     pub fn command(
         &mut self,
         panel: Option<&WmPanelV1>,
-        command: crate::drawer::Command,
+        command: crate::dashboard::drawer::Command,
     ) -> io::Result<bool> {
-        use crate::{details::LevelTarget, drawer::Command, popup::Control};
+        use crate::{
+            dashboard::details::LevelTarget, dashboard::drawer::Command, dashboard::popup::Control,
+        };
         use panel_media::{AudioCommand, volume_raw};
 
         let command = match command {
@@ -126,7 +126,7 @@ impl Services {
 
         match command {
             Command::Choose(action) => {
-                use crate::details::Action;
+                use crate::dashboard::details::Action;
 
                 match action {
                     Action::Output(name) => {
@@ -346,5 +346,4 @@ impl EventService for ServiceEvents<'_> {
 }
 
 #[cfg(test)]
-#[path = "services/connection_tests.rs"]
 mod connection_tests;

@@ -79,21 +79,35 @@ fn read_dir(dir: &Path, metric: Option<&str>) -> Result<Batch> {
     let text =
         fs::read_to_string(dir.join("design.json")).map_err(|e| format!("design.json: {e}"))?;
     let design = Json::parse(&text)?;
-    let names: Vec<String> = design
-        .get("switches")
-        .items()
-        .iter()
-        .filter_map(|n| n.as_str().map(str::to_owned))
-        .collect();
-    let rows = design.get("runs").items();
+    let mut batch = planned(&design, metric);
+    for (i, row) in design.get("runs").items().iter().enumerate() {
+        let run = i + 1;
+        let label = format!("run-{run:03}");
+        batch
+            .times
+            .push((label.clone(), row.get("seconds").as_f64()));
+        match first_capture(&dir.join(&label)) {
+            Ok(Some((path, data))) => batch.add(row, label, &path, data),
+            _ => batch.failed.push(Failed {
+                dir: dir.to_owned(),
+                run,
+                kind: failure_kind(dir, run, row),
+            }),
+        }
+    }
+    Ok(batch)
+}
+
+/// The batch as its design plans it, without any run.
+fn planned(design: &Json, metric: Option<&str>) -> Batch {
     let budget = design.get("budget");
-    let mut batch = Batch {
+    Batch {
         kind: design.get("design").as_str().unwrap_or("pb").to_owned(),
         metric: metric
             .or(design.get("metric").as_str())
             .unwrap_or("cpu-s")
             .to_owned(),
-        planned: rows.len(),
+        planned: design.get("runs").items().len(),
         runs: Vec::new(),
         hits: Hits::new(),
         counters: false,
@@ -109,71 +123,74 @@ fn read_dir(dir: &Path, metric: Option<&str>) -> Result<Batch> {
                 budget.get("elapsed_s").as_f64().unwrap_or(0.0),
             )
         }),
-        names,
-    };
-    for (i, row) in rows.iter().enumerate() {
+        names: design
+            .get("switches")
+            .items()
+            .iter()
+            .filter_map(|n| n.as_str().map(str::to_owned))
+            .collect(),
+    }
+}
+
+/// The ABBA block of a design row.
+fn block(row: &Json) -> Option<(usize, usize)> {
+    match row.get("pair").items() {
+        [s, b] => s
+            .as_f64()
+            .zip(b.as_f64())
+            .map(|(s, b)| (s as usize, b as usize)),
+        _ => None,
+    }
+}
+
+impl Batch {
+    /// Adds the finished run of the design's `row`: its capture at `path`, read into `data`.
+    fn add(&mut self, row: &Json, label: String, path: &Path, mut data: Rows) {
+        super::metrics::add_steady(&mut data, path);
+        super::gauges::add_gauges(&mut data, path);
+        super::vram::add(&mut data, path);
+        super::owner::add(&mut data, path);
+        super::contend::add(&mut data);
+        let values = metrics(&self.metric)
+            .into_iter()
+            .filter_map(|(process, key, _)| Some(((process, key), value(&data, process, key)?)))
+            .collect();
         let on: Vec<bool> = row
             .get("on")
             .items()
             .iter()
             .map(|v| v.as_bool() == Some(true))
             .collect();
-        let pair = match row.get("pair").items() {
-            [s, b] => s
-                .as_f64()
-                .zip(b.as_f64())
-                .map(|(s, b)| (s as usize, b as usize)),
-            _ => None,
-        };
-        let label = format!("run-{:03}", i + 1);
-        batch
-            .times
-            .push((label.clone(), row.get("seconds").as_f64()));
-        let Ok(Some((path, mut data))) = first_capture(&dir.join(&label)) else {
-            batch.failed.push(Failed {
-                dir: dir.to_owned(),
-                run: i + 1,
-                kind: failure_kind(dir, i + 1, row),
-            });
-            continue;
-        };
-        super::metrics::add_steady(&mut data, &path);
-        super::gauges::add_gauges(&mut data, &path);
-        super::vram::add(&mut data, &path);
-        super::owner::add(&mut data, &path);
-        super::contend::add(&mut data);
-        let mut values = BTreeMap::new();
-        for (process, key, _) in metrics(&batch.metric) {
-            if let Some(v) = value(&data, process, key) {
-                values.insert((process, key), v);
-            }
-        }
-        let active: Vec<String> = batch
-            .names
-            .iter()
-            .zip(&on)
-            .filter(|(_, o)| **o)
-            .map(|(n, _)| n.clone())
-            .collect();
-        let (present, map) = hits(&path, &active);
-        batch.counters |= present;
-        for (name, (count, file)) in map {
-            batch.hits.entry(name).or_insert((0.0, file)).0 += count;
-        }
-        let (source, tallies) = hits::read(&path);
-        if source != Source::Counted {
-            batch.uncounted.push((label, source));
-        }
-        hits::merge(&mut batch.tallies, tallies);
-        batch.runs.push(Finished {
+        self.count(path, label, &on);
+        self.runs.push(Finished {
             phase_lag: phase_lags(&data),
             on,
             center: row.get("center").as_bool() == Some(true),
-            pair,
+            pair: block(row),
             values,
         });
     }
-    Ok(batch)
+
+    /// Adds the `opt!` entries that the capture at `path` counted.
+    fn count(&mut self, path: &Path, label: String, on: &[bool]) {
+        let active: Vec<String> = self
+            .names
+            .iter()
+            .zip(on)
+            .filter(|(_, o)| **o)
+            .map(|(n, _)| n.clone())
+            .collect();
+        let (present, map) = hits(path, &active);
+        self.counters |= present;
+        for (name, (count, file)) in map {
+            self.hits.entry(name).or_insert((0.0, file)).0 += count;
+        }
+        let (source, tallies) = hits::read(path);
+        if source != Source::Counted {
+            self.uncounted.push((label, source));
+        }
+        hits::merge(&mut self.tallies, tallies);
+    }
 }
 
 /// Add the per-switch on-side counts of `from` into `into`.

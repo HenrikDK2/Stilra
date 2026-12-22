@@ -1,20 +1,17 @@
 //! The detail card that opens under a dashboard row.
 
-use super::{Painter, Rect, Style};
-#[path = "card/audio.rs"]
+use crate::render::text::Style;
+use stilra_ui::{Painter, Rect};
 mod audio;
-#[path = "card/entry.rs"]
 mod entry;
-#[path = "card/notice.rs"]
 mod notice;
-#[path = "card/overflow.rs"]
 mod overflow;
 
 use crate::{
     Content,
-    details::{Kind, Options, Row},
-    drawer::{Card, CardHit, ServiceCard},
-    popup::Control,
+    dashboard::details::{Kind, Options, Row},
+    dashboard::drawer::{Card, CardHit, ServiceCard},
+    dashboard::popup::Control,
 };
 
 use stilra_raster::IconKind;
@@ -72,13 +69,13 @@ pub fn card(
     content: &mut Content,
     view: CardView,
     options: &Options,
-    drawer: crate::drawer::View,
+    drawer: crate::dashboard::drawer::View,
 ) {
     let card = view.card;
     let outer = painter.clip();
 
     painter.set_clip(outer.intersection(card.rect));
-    let standalone = matches!(drawer, crate::drawer::View::Section(_));
+    let standalone = matches!(drawer, crate::dashboard::drawer::View::Section(_));
 
     if !standalone {
         let theme = &content.config.theme;
@@ -115,7 +112,7 @@ fn card_heading(painter: &mut Painter, content: &mut Content, view: CardView, op
     let service = ServiceCard(card.rect);
     let switch = card.has_switch().then(|| {
         let state = State {
-            focus: options.focus == crate::details::CardFocus::Switch,
+            focus: options.focus == crate::dashboard::details::CardFocus::Switch,
             ..State::default()
         };
         (on, state, view.tint(CardHit::Switch))
@@ -170,7 +167,8 @@ fn card_rows(painter: &mut Painter, content: &mut Content, view: CardView, optio
 
     for (index, rect) in card.rows(options) {
         let row = &options.rows[index];
-        let selected = options.focus == crate::details::CardFocus::Row && index == options.selected;
+        let selected =
+            options.focus == crate::dashboard::details::CardFocus::Row && index == options.selected;
         let tint = view
             .tint(CardHit::Row(index))
             .max(if selected { 1. } else { 0. });
@@ -204,7 +202,7 @@ fn card_rows(painter: &mut Painter, content: &mut Content, view: CardView, optio
             let trust = options
                 .rows
                 .get(index + 1)
-                .is_some_and(crate::drawer::trust);
+                .is_some_and(crate::dashboard::drawer::trust);
             card_row(
                 painter,
                 content,
@@ -243,7 +241,7 @@ fn card_row(
 ) {
     let theme = &content.config.theme;
 
-    if crate::drawer::trust(row) {
+    if crate::dashboard::drawer::trust(row) {
         Button::new(rect.inset(3), &row.label)
             .kind(stilra_ui::widgets::Kind::Plain)
             .pointer_tint(tint)

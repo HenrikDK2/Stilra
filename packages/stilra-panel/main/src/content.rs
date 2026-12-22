@@ -1,4 +1,4 @@
-use crate::{Result, config, desktop, services, widgets};
+use crate::{Result, config, rail::widgets, session::desktop, status::services};
 
 use stilra_app::{ClockReading, MinuteClock};
 use stilra_desktop::AppGroups;

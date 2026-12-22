@@ -6,7 +6,7 @@
 use super::{State, WmEvent};
 use crate::{
     capture::{CaptureEvent, Key, ToplevelInfo, Topology},
-    protocol::share::{
+    compositor::protocol::share::{
         wm_share_picker_v1::{self, WmSharePickerV1},
         wm_share_v1::WmShareV1,
     },
@@ -84,6 +84,7 @@ impl Dispatch<WmSharePickerV1, Key> for State {
                     .toplevels
                     .retain(|toplevel| toplevel.handle != handle);
             }
+            wm_share_picker_v1::Event::FocusedOutput { name } => topology.focused = name,
             wm_share_picker_v1::Event::Done => {
                 let topology = feeds.remove(&picker.id()).unwrap_or_default();
 

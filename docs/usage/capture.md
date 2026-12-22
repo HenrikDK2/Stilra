@@ -9,8 +9,7 @@ Ctrl+Enter opens its containing folder. Seek also evaluates simple arithmetic
 and copies the result. Enter and Ctrl+Enter keep their action while waiting
 for results, even after the modifier is released.
 
-Arrow keys scroll the selected result into view; reduced motion scrolls
-immediately. Seek preserves selection during scanning. If the file disappears from final results, pending opens are canceled.
+If a file disappears before scanning finishes, its pending open is canceled.
 
 Seek searches visible home files and known Steam folders. For a versioned
 program like `Tool.2.1.exe`, try `tool.exe`. Linux programs, AppImages and
@@ -25,19 +24,15 @@ cancels capture and background export before publication. **Shift+Print** saves
 the full output under the pointer.
 Delays allow pointer input through. Window crops stay inside the captured window.
 
-## Portal appearance
-
-The picker uses the session config. Valid theme changes refresh dialogs and notify clients of scheme and accent changes.
-
 ## Screen sharing
 
-Sharing needs session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal with Stilra’s backend. Choose a display, window or region. Drag scrollbar thumbs or click tracks to jump.
+Sharing needs session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal with Stilra’s backend. Choose a display, window or region. Dialogs follow your theme, and apps are told when scheme or accent change.
 
 The panel's **LIVE** indicator opens active shares. **Mod+Shift+P** toggles
 private mode; **Mod+Shift+X** stops all captures. Sharing controls also stop
 individual shares and revoke saved permissions.
 
-PipeWire cursor metadata reserves 256×256 pixels; re-entry restores the cursor. `PickColor` keeps fractional coordinates.
+Cursor metadata reserves 256×256 pixels, and `PickColor` keeps fractional coordinates.
 
 Pausing or enabling private mode discards unfinished frames before delivering
 the paused or private view. Locking blacks out every share, screenshot and
@@ -56,5 +51,3 @@ quality, notifications, remembered permissions and excluded windows (redacted
 across overlaps and Overview). [Application rules](configuration.md#application-rules)
 grant per-app permissions. Toasts hold while locked or sharing. Apps can
 request [global shortcuts](shortcuts.md#global-shortcuts) for background actions.
-
-ScreenCast failures log warnings with closed reasons.

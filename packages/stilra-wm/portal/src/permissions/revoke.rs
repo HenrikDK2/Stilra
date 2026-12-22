@@ -7,8 +7,8 @@
 //! `wm` and the `grant` hint equals the revoked id. Old tokens then fall back
 //! to the picker.
 use crate::{
-    bus::{Awaiting, Bus},
-    grants,
+    dbus::bus::{Awaiting, Bus},
+    permissions::grants,
 };
 
 use std::io;

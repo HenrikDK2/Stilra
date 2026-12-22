@@ -15,6 +15,8 @@ const ROLES: &[&str] = &[
     "scout",
 ];
 const RESTORE: &str = "git submodule update --init -- .agent-harness";
+const DOCTOR: &str = ".agent-harness/bin/harness-doctor";
+const UPDATE: &str = ".agent-harness/install.sh --update";
 
 const PROVIDER_SHIM_LIMIT: usize = 20;
 const AGENT_DOC_LIMIT: usize = 400;
@@ -102,6 +104,25 @@ fn checkout(root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Ask the harness itself: its doctor compares the installed OpenCode plugin, shell permissions and
+/// `bin/` shims with the pinned checkout.
+fn doctor(root: &Path, problems: &mut Vec<String>) {
+    let output = Command::new(root.join(DOCTOR)).current_dir(root).output();
+    let output = match output {
+        Ok(output) if output.status.success() => return,
+        Ok(output) => output,
+        Err(error) => {
+            problems.push(format!("{DOCTOR}: cannot run: {error}"));
+            return;
+        }
+    };
+    problems.push(format!(
+        "{DOCTOR} found drift, run `{UPDATE}` or restore the files:\n{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    ));
+}
+
 fn overlays(root: &Path, problems: &mut Vec<String>) {
     let project = "docs/agents/rules/project.md";
     if !std::fs::read_link(root.join("CLAUDE.md")).is_ok_and(|path| path == Path::new("AGENTS.md"))
@@ -167,10 +188,13 @@ pub fn problems_in(root: &Path) -> Vec<String> {
         &mut problems,
     );
 
-    if let Err(error) = checkout(root) {
-        problems.push(error);
-        if !root.join(BASE).join(".git").exists() {
-            return problems;
+    match checkout(root) {
+        Ok(()) => doctor(root, &mut problems),
+        Err(error) => {
+            problems.push(error);
+            if !root.join(BASE).join(".git").exists() {
+                return problems;
+            }
         }
     }
     check_word_cap(

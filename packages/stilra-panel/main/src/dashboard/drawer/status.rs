@@ -1,16 +1,16 @@
 //! Dashboard row readings: the status indicator and the glyph shown without one.
 
-use crate::popup::Control;
+use crate::dashboard::popup::Control;
 
 pub fn indicator(
-    services: &crate::services::Services,
-    indicators: &[Option<crate::providers::Indicator>],
+    services: &crate::status::services::Services,
+    indicators: &[Option<crate::status::providers::Indicator>],
     control: Control,
-) -> Option<crate::providers::Indicator> {
+) -> Option<crate::status::providers::Indicator> {
     if control == Control::Brightness
         && let Some(level) = services.output_brightness()
     {
-        return Some(crate::providers::Indicator {
+        return Some(crate::status::providers::Indicator {
             icon: stilra_raster::IconKind::Brightness,
             available: true,
             badge: None,
@@ -21,7 +21,7 @@ pub fn indicator(
     if control == Control::Microphone {
         let source = services.media.audio().default_source()?;
 
-        return Some(crate::providers::Indicator {
+        return Some(crate::status::providers::Indicator {
             icon: if source.muted {
                 stilra_raster::IconKind::MicrophoneOff
             } else {

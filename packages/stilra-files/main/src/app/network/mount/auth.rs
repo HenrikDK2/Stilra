@@ -10,6 +10,8 @@ use super::{
 
 mod identity;
 
+const SIGN_IN: &str = "these steps follow a sign-in request";
+
 impl MountService {
     pub(super) fn auth_message(
         &mut self,
@@ -109,7 +111,7 @@ impl MountService {
     }
 
     fn verified(&mut self, bus: &mut Connection, message: &Message) -> io::Result<Option<Event>> {
-        let active = self.active.as_mut().unwrap();
+        let active = self.active();
         if let Err(reason) = identity::verify(message, &active.location) {
             stilra_log::warn!(
                 "network",
@@ -127,7 +129,7 @@ impl MountService {
                 ),
             );
         }
-        let auth = active.authentication.as_mut().unwrap();
+        let auth = active.authentication.as_mut().expect(SIGN_IN);
         auth.verification = None;
         active.sender = auth.call.sender.clone();
         self.offer(bus)
@@ -137,7 +139,7 @@ impl MountService {
         if secret::disable_dumps().is_err() {
             stilra_log::warn!(
                 "network",
-                request = self.active.as_ref().unwrap().request,
+                request = self.active().request,
                 phase = "authentication",
                 reason = "credential_protection",
                 "Could not protect GVfs sign-in details"
@@ -147,8 +149,8 @@ impl MountService {
                 io::Error::other("Could not protect sign-in details. Restart Files and try again"),
             );
         }
-        let active = self.active.as_mut().unwrap();
-        let auth = active.authentication.as_mut().unwrap();
+        let active = self.active();
+        let auth = active.authentication.as_mut().expect(SIGN_IN);
         active.deadline = monotonic_ns().saturating_add(AUTH_NS);
         trace(active.request, "authentication", "offered");
         Ok(auth.prompt.take().map(|prompt| Event::Authenticate {
@@ -175,7 +177,7 @@ impl MountService {
             return Ok(());
         }
         let body = reply(&mut answer, auth.flags)?;
-        let auth = active.authentication.take().unwrap();
+        let auth = active.authentication.take().expect(SIGN_IN);
         bus.send(auth.call.reply(body))?;
         trace(active.request, "authentication", "replied");
         active.deadline = monotonic_ns().saturating_add(CONNECT_NS);

@@ -5,6 +5,7 @@ use crate::Reconcile;
 impl Manager {
     pub fn sync(&mut self, host: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
         self.publish_settings(host)?;
+        self.publish_primary(host)?;
 
         let Some(a) = &self.atoms else {
             return self.flush(poll);

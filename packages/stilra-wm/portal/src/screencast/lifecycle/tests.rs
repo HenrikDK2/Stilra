@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    grants::{Grants, source::Options},
+    permissions::grants::{Grants, source::Options},
     screencast::session::Session,
 };
 

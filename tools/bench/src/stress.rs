@@ -168,6 +168,50 @@ fn announce(options: &Options, plan: &[Kind], fillers: usize) {
     );
 }
 
+/// Opens the planned windows over the workspaces. Returns how many the panel never showed.
+fn spawn(
+    plan: &[Kind],
+    workspaces: usize,
+    input: &mut Input,
+    (launcher, session): (&mut Launcher, &mut Session),
+    mut panel: Option<&mut shell::Panel>,
+) -> Result<usize> {
+    let mut shown = 0;
+
+    for (index, kind) in plan.iter().enumerate() {
+        let workspace = index * workspaces / plan.len() + 1;
+
+        if workspace != shown {
+            launcher.wait_for_fillers();
+            input.key(&format!("Super+{workspace}"), 250)?;
+            shown = workspace;
+        }
+
+        let client = launcher.launch(session, *kind)?;
+        // One window at a time: tiles go to windows in the order they map. Side by side that
+        // order changed with every run, and with it which client got the largest tile.
+        launcher.wait_for_fillers();
+        if let Some(recorder) = &mut input.fixtures {
+            recorder.commit(index, *kind);
+        }
+        shell::pace(panel.as_deref_mut(), client, *kind);
+        input.point(input.at.0, input.at.1)?;
+    }
+
+    launcher.wait_for_fillers();
+    let Some(panel) = panel else {
+        // The spawn-only comparison deliberately runs without the panel.
+        std::thread::sleep(Duration::from_secs(4));
+        return Ok(0);
+    };
+    let missing = panel.wait_for_windows(plan.len());
+    // Start the pair from the left edge, including on centered ultrawide layouts.
+    input.tap("Super+1", 250)?;
+    input.tap("Super+Left", 100)?;
+    input.tap("Super+Left", 100)?;
+    Ok(missing)
+}
+
 fn mixed(options: &Options) -> Result<Duration> {
     let scale: f64 = options.scale.parse().map_err(|e| format!("--scale: {e}"))?;
     let mut config = format!("output {{\n scale = {}\n}}\n", options.scale);
@@ -197,39 +241,13 @@ fn mixed(options: &Options) -> Result<Duration> {
     let (mut missing, mut phases) = (0, Vec::new());
 
     phases.push(measure("spawn", pid, &mut input, |input| {
-        let mut shown = 0;
-
-        for (index, kind) in plan.iter().enumerate() {
-            let workspace = index * workspaces / plan.len() + 1;
-
-            if workspace != shown {
-                launcher.wait_for_fillers();
-                input.key(&format!("Super+{workspace}"), 250)?;
-                shown = workspace;
-            }
-
-            let client = launcher.launch(&mut session, *kind)?;
-            // One window at a time: tiles go to windows in the order they map. Side by side that
-            // order changed with every run, and with it which client got the largest tile.
-            launcher.wait_for_fillers();
-            if let Some(recorder) = &mut input.fixtures {
-                recorder.commit(index, *kind);
-            }
-            shell::pace(panel.as_mut(), client, *kind);
-            input.point(input.at.0, input.at.1)?;
-        }
-
-        launcher.wait_for_fillers();
-        if let Some(panel) = &mut panel {
-            missing = panel.wait_for_windows(plan.len());
-            // Start the pair from the left edge, including on centered ultrawide layouts.
-            input.tap("Super+1", 250)?;
-            input.tap("Super+Left", 100)?;
-            input.tap("Super+Left", 100)?;
-        } else {
-            // The spawn-only comparison deliberately runs without the panel.
-            std::thread::sleep(Duration::from_secs(4));
-        }
+        missing = spawn(
+            &plan,
+            workspaces,
+            input,
+            (&mut launcher, &mut session),
+            panel.as_mut(),
+        )?;
         Ok(())
     })?);
 

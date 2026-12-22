@@ -5,7 +5,8 @@ Pick a tool for a task. Run commands from the repository root. If one reports a 
 ## Read and navigate
 
 - Search, outline or read a range: [`bin/agent find`, `outline`, `read`](context.md)
-- Rust definitions and uses: [`tools/devtools/dev-env peek`](devtools.md)
+- Rust definitions and uses: [`bin/agent symbol`, `around`](devtools.md)
+- Query a CSV, JSONL or SQLite file: [`bin/agent data`](devtools.md)
 - One file's changes: [`bin/diff`](agent-tools.md)
 - Find tests for a layout word: `just tool layout-tests WORD`
 - List shared UI components: `just ui-catalog`
@@ -13,6 +14,7 @@ Pick a tool for a task. Run commands from the repository root. If one reports a 
 ## Check and test
 
 - Run anything with short output: [`bin/run CMD`](devtools.md)
+- Keep a check's result as proof: [`bin/agent run`](branch-ledger.md#receipts)
 - Test one crate: `just test-crates -p CRATE`
 - Test what changed: `just affected`, `just verdict`
 - Full gate before review: [`bin/pre-review`](agent-tools.md)
@@ -44,4 +46,4 @@ Use `just fuzz`, `just sanitize CRATE`, `just robustness` and `just advisories` 
 
 ## Coordinate
 
-Track work with [`bin/branch`](agent-tools.md). Free disk with [`bin/prune`](devtools.md).
+Track work with [`bin/branch`](branch-ledger.md). Free disk with [`bin/prune`](devtools.md).

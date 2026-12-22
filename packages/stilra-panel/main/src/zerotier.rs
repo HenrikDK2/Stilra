@@ -6,8 +6,8 @@ mod watch;
 
 use crate::{
     Screen, State,
-    popup::Detail,
-    widgets::{Kind, Rail},
+    dashboard::popup::Detail,
+    rail::widgets::{Kind, Rail},
 };
 use panel_system::zerotier::{self, Command, Handle, Snapshot, Watch};
 use std::rc::Rc;
@@ -105,7 +105,7 @@ impl Panel {
 
 impl Rail {
     pub(crate) fn zerotier_index(&self) -> usize {
-        self.widgets.len() - 1 - crate::widgets::status::SLOTS
+        self.widgets.len() - 1 - crate::rail::widgets::status::SLOTS
     }
 }
 
@@ -187,9 +187,9 @@ impl Screen {
 mod tests {
     use super::*;
     use crate::{
-        desktop::Desktop,
-        providers::{Indicator, Status},
-        widgets::Plan,
+        rail::widgets::Plan,
+        session::desktop::Desktop,
+        status::providers::{Indicator, Status},
     };
     use panel_system::zerotier::Health;
     use std::sync::mpsc;

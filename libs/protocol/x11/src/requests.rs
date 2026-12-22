@@ -2,8 +2,10 @@ use super::*;
 
 mod cursor;
 mod properties;
+mod randr;
 
 pub use cursor::argb32_format;
+pub use randr::{randr_output_name, randr_outputs};
 
 pub type Sequence = io::Result<u16>;
 

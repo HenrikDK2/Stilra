@@ -14,6 +14,15 @@ let
   enum = types.enum;
   text = optional types.str;
   color = types.strMatching "#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?";
+  wallpaper = {
+    color = optional (types.strMatching "#[0-9a-fA-F]{6}") "Wallpaper background color.";
+    path = optional (types.either types.path types.str) "Wallpaper image or directory.";
+    mode = optional (enum [ "fill" "fit" "stretch" "center" "tile" "solid" ]) "Wallpaper placement.";
+    interval = text "Slideshow interval with a time unit.";
+    order = optional (enum [ "random" "sorted" ]) "Slideshow order.";
+    transition = optional (enum [ "none" "fade" "slide" "wipe" ]) "Slideshow transition.";
+    duration = text "Transition duration with a time unit.";
+  };
 in {
   options.programs.stilra = {
     enable = mkEnableOption "Stilra";
@@ -81,6 +90,8 @@ in {
             "Process filter selected when Task Manager opens. Defaults to applications.";
         } "Task Manager settings.";
         output = optionalBlock {
+          workspaces = optional (enum [ "free" "numbered" ])
+            "free gives every monitor its own current workspace; numbered makes workspace N belong to monitor N.";
           scale = optional (types.either types.number types.str) "Default output scale.";
           vrr = optional (enum [ "off" "on" "auto" ]) "Variable refresh rate policy.";
           reference-white = optional (types.either (types.ints.between 80 1000) (enum [ "auto" "@default" ]))
@@ -111,9 +122,11 @@ in {
         } "Default output settings. Use attributes named `output NAME` for named outputs.";
         outputs = mkOption {
           default = {};
-          description = "Named output blocks, indexed by connector name.";
+          description = "Named output blocks, indexed by connector name or by \"MAKE MODEL SERIAL\" as `stilra output` lists it.";
           type = types.attrsOf (block {
             enabled = optional types.bool "Enable this output.";
+            primary = optional types.bool "Make this the primary output.";
+            workspaces = optional (types.listOf (types.ints.between 1 10)) "Workspaces that always open on this output.";
             scale = optional (types.either types.number types.str) "Output scale.";
             position = optional (types.either types.str (types.listOf types.int)) "Logical X,Y position.";
             mode = text "Mode in WxH[@Hz] format.";
@@ -129,6 +142,8 @@ in {
           "Map key combinations to actions. A null action removes the binding.";
         panel = optional (types.either (types.either types.bool (enum [ "on" "off" "@default" ])) (block {
           enabled = optional types.bool "Start the panel with the compositor.";
+          outputs = optional (types.either types.str (types.listOf types.str))
+            "Outputs with a panel: all, primary, or a list of names as in outputs.";
           font = text "Panel proportional font family or path.";
           mono = text "Panel monospace font family or path.";
           clock = optional (enum [ "12h" "24h" ]) "Clock format.";
@@ -147,15 +162,13 @@ in {
           exclude = text "Comma-separated desktop entries to suppress completely.";
           mute = text "Comma-separated desktop entries to display silently.";
         })) "Notification settings or a top-level daemon switch.";
-        wallpaper = optional (types.either (types.either types.bool (enum [ "on" "off" ])) (block {
-          color = optional (types.strMatching "#[0-9a-fA-F]{6}") "Wallpaper background color.";
-          path = optional (types.either types.path types.str) "Wallpaper image or directory.";
-          mode = optional (enum [ "fill" "fit" "stretch" "center" "tile" "solid" ]) "Wallpaper placement.";
-          interval = text "Slideshow interval with a time unit.";
-          order = optional (enum [ "random" "sorted" ]) "Slideshow order.";
-          transition = optional (enum [ "none" "fade" "slide" "wipe" ]) "Slideshow transition.";
-          duration = text "Transition duration with a time unit.";
-        })) "Wallpaper settings or a top-level wallpaper switch.";
+        wallpaper = optional (types.either (types.either types.bool (enum [ "on" "off" ])) (block wallpaper))
+          "Wallpaper settings or a top-level wallpaper switch.";
+        wallpapers = mkOption {
+          default = {};
+          description = "Wallpaper settings of single monitors, named as in outputs; the rest comes from wallpaper.";
+          type = types.attrsOf (block wallpaper);
+        };
         image-viewer = optionalBlock {
           transition = optional (enum [ "none" "fade" "slide" ]) "Image change animation, shared by the standalone and Files viewers.";
         } "Image Viewer settings.";

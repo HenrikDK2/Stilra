@@ -1,5 +1,5 @@
 use super::{
-    CaptureEvent, Content, Session, StopReason, TOKEN,
+    CaptureEvent, Content, Session, TOKEN,
     copy::Source,
     cursor,
     damage::FrameDamage,
@@ -156,17 +156,6 @@ impl State {
         for id in failed {
             self.stop_failed_session(id);
         }
-    }
-
-    /// Stop a session whose delivery failed: `stopped`, then the error stop reason.
-    pub(crate) fn stop_failed_session(&mut self, id: u32) {
-        if let Some(session) = self.capture.session_mut(id)
-            && let Some(object) = &session.object
-        {
-            object.stopped();
-        }
-
-        self.end_capture(id, StopReason::Error);
     }
 
     /// A busy dma-buf target finished its reads, or worker copies finished:

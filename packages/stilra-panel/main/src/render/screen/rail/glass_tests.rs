@@ -23,7 +23,10 @@ fn glass_and_rail_tint_keep_the_old_shadow_without_full_damage() {
     let bounds = patch.unwrap_or(SURFACE).scaled(scale);
     let bytes = bounds.width * bounds.height * 4;
     eprintln!("drawer shadow damage: {bytes} B");
-    assert_eq!(patch, Some(OPEN.inset(-crate::drawer::POPOVER_SHADOW)));
+    assert_eq!(
+        patch,
+        Some(OPEN.inset(-crate::dashboard::drawer::POPOVER_SHADOW))
+    );
     assert!(bytes < 1_000_000);
 }
 
@@ -74,7 +77,7 @@ fn glass_and_other_changes_publish_every_pixel_at_fractional_scales() {
         let stride = surface.width as usize;
         let mut expected = vec![0u32; stride * surface.height as usize];
         for rect in [
-            OPEN.inset(-crate::drawer::POPOVER_SHADOW),
+            OPEN.inset(-crate::dashboard::drawer::POPOVER_SHADOW),
             hover,
             exposed,
             glow,

@@ -1,7 +1,7 @@
 //! Brings screens up to date with the desktop and paints them, once per loop pass.
 
-use crate::providers::{Indicator, Status};
-use crate::services::Services;
+use crate::status::providers::{Indicator, Status};
+use crate::status::services::Services;
 use crate::{Content, Result, State};
 use stilra_wlclient::{LayerSurface, Size};
 use wayland_client::QueueHandle;
@@ -70,7 +70,7 @@ impl State {
     /// app tiles came or went.
     pub fn sync_desktop(&mut self, content: &mut Content, worker: &stilra_icons::ProcessIcons) {
         let animate = content.config.dock_motion == crate::config::DockMotion::Animate
-            && crate::drawer::animated();
+            && crate::dashboard::drawer::animated();
         self.desktop.update_launches(&mut content.dock, animate);
 
         let focus = std::mem::take(&mut self.desktop.updates.focus);
@@ -154,7 +154,7 @@ impl State {
                 screen.set_scale(frame.scale());
                 screen.set_session_actions(self.session_actions);
                 screen.set_resource_usage(self.resources.usage);
-                let previous = screen.card_hit;
+                let previous = screen.drawer_input.card_hit;
                 screen.refresh_details(content);
                 screen.check_app_menu();
                 screen.sync_live(&self.live);
@@ -169,7 +169,7 @@ impl State {
                     cursor_changed = if key.popup {
                         screen.app_menu.is_some()
                     } else {
-                        previous != screen.card_hit
+                        previous != screen.drawer_input.card_hit
                     };
                 }
                 screen.sync_previews(self.panel.as_ref(), output, queue);
@@ -194,10 +194,9 @@ impl State {
             self.update_pointer_cursor(key);
         }
         // Strength of every network matters only while a Wi-Fi list is open.
-        let listed = self
-            .screens
-            .iter()
-            .any(|(_, screen)| screen.options.control == Some(crate::popup::Control::Wifi));
+        let listed = self.screens.iter().any(|(_, screen)| {
+            screen.options.control == Some(crate::dashboard::popup::Control::Wifi)
+        });
         let _ = content.services.system.watch_access_points(listed);
 
         // PERF: reclaim drawer/popup SHM slots, shape/text caches, and heap right after close.

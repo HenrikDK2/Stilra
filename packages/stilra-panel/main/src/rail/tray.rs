@@ -2,9 +2,9 @@
 
 use crate::{
     Content, Screen, State,
-    app_menu::{AppMenu, MenuRow},
-    popup::Detail,
-    widgets::{Kind, Rail},
+    dashboard::popup::Detail,
+    rail::app_menu::{AppMenu, MenuRow},
+    rail::widgets::{Kind, Rail},
 };
 
 use stilra_tray::{Item, ItemId, Tray};
@@ -13,15 +13,21 @@ use stilra_wlclient::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
 
 pub const SLOTS: usize = 64;
 
-#[path = "tray_menu.rs"]
 mod menu;
-#[path = "tray_pointer.rs"]
 mod pointer;
 use pointer::Press;
 use pointer::{Gesture, gesture};
-#[path = "tray_click.rs"]
 mod click;
 pub(crate) use click::Click;
+
+/// Tray state of one output: the held icon, tooltips and commands waiting for the main loop.
+#[derive(Default)]
+pub(crate) struct Icons {
+    pub(crate) commands: Vec<Command>,
+    pub(crate) input: Input,
+    /// Title and description of each icon's tooltip.
+    tips: Vec<(ItemId, String, String)>,
+}
 
 /// The primary button on a tray icon: held, then the click its app may still refuse.
 #[derive(Default)]
@@ -29,9 +35,7 @@ pub(crate) struct Input {
     press: Option<Press>,
     click: Option<Click>,
 }
-#[path = "tray_preferences.rs"]
 pub(crate) mod preferences;
-#[path = "tray_settings.rs"]
 mod settings;
 pub(crate) use settings::has_entries;
 
@@ -92,11 +96,11 @@ impl State {
         }
     }
 
-    pub(crate) fn apply_tray_commands(&mut self, services: &mut crate::services::Services) {
+    pub(crate) fn apply_tray_commands(&mut self, services: &mut crate::status::services::Services) {
         let focus = self.activation.as_ref().zip(self.seat.wl_seat());
 
         for (output, screen) in self.screens.iter_mut() {
-            let commands = std::mem::take(&mut screen.tray_commands);
+            let commands = std::mem::take(&mut screen.tray.commands);
 
             if let Some(tray) = &mut services.tray {
                 for command in commands {
@@ -192,7 +196,7 @@ impl Screen {
                 y,
             } => {
                 if pressed {
-                    self.tray_commands.push(Command::Button {
+                    self.tray.commands.push(Command::Button {
                         button,
                         click: Click {
                             id,
@@ -209,7 +213,8 @@ impl Screen {
             }
             PointerEvent::Scroll { vertical, .. } => {
                 if vertical != 0. {
-                    self.tray_commands
+                    self.tray
+                        .commands
                         .push(Command::Scroll(id, (-vertical * 12.).round() as i32));
                 }
 
@@ -224,17 +229,18 @@ impl Screen {
             return None;
         };
 
-        let (_, title, description) = self.tray_tips.iter().find(|(handle, _, _)| *handle == id)?;
+        let (_, title, description) = self.tray.tips.iter().find(|(handle, _, _)| *handle == id)?;
 
         Some((title, description))
     }
 
     fn refresh_tray(&mut self, tray: Option<&Tray>) {
-        self.tray_tips.clear();
+        self.tray.tips.clear();
 
         for item in tray.into_iter().flat_map(Tray::items) {
             let (title, description) = tooltip(item);
-            self.tray_tips
+            self.tray
+                .tips
                 .push((item.handle, title.into(), description.into()));
         }
 
@@ -258,7 +264,7 @@ impl Screen {
     ) -> std::io::Result<()> {
         match command {
             Command::Button { button, click } => {
-                self.tray_input.click = None;
+                self.tray.input.click = None;
                 let menu_only = click.menu_only(tray);
 
                 match gesture(button, menu_only, || tray.open_menu(click.id))? {
@@ -325,7 +331,7 @@ fn tooltip(item: &Item) -> (&str, &str) {
 fn menu_row(label: String, action: MenuAction) -> MenuRow {
     MenuRow {
         label,
-        action: crate::app_menu::MenuAction::Tray(action),
+        action: crate::rail::app_menu::MenuAction::Tray(action),
         enabled: true,
         icon: None,
         symbol: Some(stilra_ui::IconKind::ChevronLeft),

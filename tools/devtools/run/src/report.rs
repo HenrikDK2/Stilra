@@ -195,7 +195,6 @@ impl Run<'_> {
             Kind::Build | Kind::Test => self.cargo(),
             Kind::Diff(_) => self.diff(),
             Kind::Git(_) => self.git(),
-            Kind::Grep => self.grep(),
             Kind::Fmt | Kind::Other if self.code == 0 => {
                 let lines = self.log.lines().count();
                 self.success(&format!(", {lines} lines"))
@@ -213,17 +212,6 @@ impl Run<'_> {
             return self.success(": nothing to show");
         }
         wrap::bounded(self.log, self.log_path)
-    }
-
-    /// Exit 1 is "no match", not a failure.
-    fn grep(&self) -> String {
-        if self.code > 1 {
-            return self.failed(Vec::new(), "");
-        }
-        if self.log.is_empty() {
-            return self.success(": no matches");
-        }
-        wrap::grep_summary(self.log, self.log_path)
     }
 }
 

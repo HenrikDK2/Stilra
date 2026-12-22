@@ -3,7 +3,7 @@ use super::{
     data::Catalog,
     layout::Layout,
     model::{Model, Tab, Zone},
-    paint_side,
+    paint::side,
     ui::input::Key,
 };
 
@@ -100,14 +100,14 @@ fn edit_filter(model: &mut Model, catalog: &Catalog, key: &Key) -> Reply {
 }
 
 fn options(model: &mut Model, layout: &Layout, sym: u32, backwards: bool) -> Reply {
-    if let Some((setting, _)) = paint_side::active_menu(model, layout) {
+    if let Some((setting, _)) = side::active_menu(model, layout) {
         match sym {
             ESCAPE => model.dropdown = None,
             UP => model.dropdown_focus = model.dropdown_focus.saturating_sub(1),
             DOWN => {
                 model.dropdown_focus = (model.dropdown_focus + 1).min(setting.choices().len() - 1)
             }
-            RETURN | KP_ENTER | SPACE => paint_side::choose(model, model.dropdown_focus),
+            RETURN | KP_ENTER | SPACE => side::choose(model, model.dropdown_focus),
             TAB | ISO_LEFT_TAB => {
                 model.close_options();
                 tab(model, backwards);
@@ -117,7 +117,7 @@ fn options(model: &mut Model, layout: &Layout, sym: u32, backwards: bool) -> Rep
     } else {
         match sym {
             ESCAPE => model.close_options(),
-            RETURN | KP_ENTER | SPACE => paint_side::activate(model, model.option_focus),
+            RETURN | KP_ENTER | SPACE => side::activate(model, model.option_focus),
             UP => model.option_focus = model.option_focus.saturating_sub(1),
             DOWN => {
                 model.option_focus =

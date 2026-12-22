@@ -64,6 +64,15 @@ impl XwmHost for State {
         State::apply_client_cursor(self);
     }
 
+    fn primary_monitor(&self) -> Option<&str> {
+        if self.outputs.len() < 2 {
+            return None;
+        }
+
+        let primary = self.displays.monitors.primary(&self.outputs);
+        self.outputs.get(primary).map(|output| output.name.as_str())
+    }
+
     fn cursor_theme(&self) -> (String, u32) {
         Theme::selection()
     }

@@ -1,8 +1,9 @@
-use super::{Painter, Rect, Style};
+use crate::render::text::Style;
 use crate::{
     Content,
-    calendar::{Calendar, Geometry, Target},
+    dashboard::calendar::{Calendar, Geometry, Target},
 };
+use stilra_ui::{Painter, Rect};
 
 use stilra_raster::IconKind;
 use stilra_ui::{
@@ -32,15 +33,15 @@ pub fn calendar_popup(
         .widgets(&mut content.text, theme)
         .shadowed_panel_glass(
             glass,
-            crate::drawer::POPOVER_RADIUS,
-            crate::drawer::POPOVER_SHADOW,
+            crate::dashboard::drawer::POPOVER_RADIUS,
+            crate::dashboard::drawer::POPOVER_SHADOW,
             theme.panel_popover(),
         );
     // A 4 px inset fits inside the 12 px arcs, even as the reveal shrinks.
     painter.set_clip(
         painter
             .clip()
-            .intersection(glass.inset(crate::drawer::POPOVER_RADIUS / 3)),
+            .intersection(glass.inset(crate::dashboard::drawer::POPOVER_RADIUS / 3)),
     );
 
     calendar_time(painter, content, &geometry);

@@ -97,6 +97,4 @@ Tune: `lib.overlayWith { extraRustflags = "-C target-cpu=x86-64-v3"; extraCFlags
 Default cursor `Sunity-cursors`, 24 px; change `programs.stilra.cursor.theme` and `size`. `home.pointerCursor` takes precedence.
 `programs.stilra.globalShortcuts` declares [registered app shortcuts](shortcuts.md#global-shortcuts).
 
-CI check `toplevel-eval` evaluates a full NixOS system with every Stilra module, Samba and wsdd enabled, so a module reading a missing option fails before main.
-
 See [options](../../nix/modules/options.nix), [example](../../nix/checks/config-example.nix) and [packages](../../nix/packages.nix).

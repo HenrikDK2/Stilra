@@ -66,45 +66,43 @@ fn distinguish(users: &mut [User]) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// The installed sessions and which one starts.
+pub struct Sessions {
+    pub list: Vec<Session>,
+    pub labels: Vec<String>,
+    pub selected: usize,
+    /// The row under the cursor while the session menu is open.
+    pub menu: Option<usize>,
+    /// The session greetd was asked to start.
+    pub starting: Option<usize>,
+}
 
-    fn user(name: &str, label: &str) -> User {
-        User {
-            name: name.into(),
-            label: label.into(),
-            shown: label.into(),
-            home: None,
-            uid: None,
+impl Sessions {
+    pub fn installed() -> Self {
+        let (list, labels) = installed().into_iter().unzip();
+
+        Self {
+            list,
+            labels,
+            selected: 0,
+            menu: None,
+            starting: None,
         }
     }
 
-    #[test]
-    fn equal_labels_show_the_login_name() {
-        let mut users = [
-            user("ann", "Ann Lee"),
-            user("ann2", "ann lee"),
-            user("bob", "Bob"),
-        ];
-        distinguish(&mut users);
-
-        assert_eq!(users[0].shown, "Ann Lee · ann");
-        assert_eq!(users[1].shown, "ann lee · ann2");
-        assert_eq!(users[2].shown, "Bob");
+    pub fn current(&self) -> &Session {
+        &self.list[self.selected]
     }
 
-    #[test]
-    fn label_equal_to_login_name_stays_plain() {
-        let mut users = [user("ann", "ann"), user("ann2", "Ann")];
-        distinguish(&mut users);
-
-        assert_eq!(users[0].shown, "ann");
-        assert_eq!(users[1].shown, "Ann · ann2");
+    /// Selects the session a user last chose, or the first without one.
+    pub fn recall(&mut self, id: Option<&str>) {
+        self.selected = id
+            .and_then(|id| self.list.iter().position(|session| session.id == id))
+            .unwrap_or(0);
     }
 }
 
-pub fn sessions() -> Vec<(Session, String)> {
+fn installed() -> Vec<(Session, String)> {
     let mut installed = wayland_sessions();
 
     if !installed.iter().any(|entry| entry.id == "stilra") {
@@ -150,39 +148,19 @@ impl Session {
 
 impl super::App {
     pub(super) fn accepted_session(&self, handoff: Option<stilra_login::greeter::Notification>) {
-        if let Some(user) = self.other.as_ref().or_else(|| self.users.get(self.user)) {
-            self.remember
-                .save(&user.name, &self.sessions[self.session].id);
+        if let Some(user) = self.accounts.current() {
+            self.remember.save(&user.name, &self.sessions.current().id);
         }
 
         // Match the request greetd accepted, not a later selection change.
         if let Some(notification) = handoff
-            && let Some(index) = self.starting_session
-            && self.sessions[index].is_stilra()
+            && let Some(index) = self.sessions.starting
+            && self.sessions.list[index].is_stilra()
         {
             notification.started_stilra(self.ending);
         }
     }
 }
 
-#[test]
-fn only_the_stock_stilra_session_requests_handoff() {
-    let entry =
-        DesktopEntry::parse("stilra", stilra_desktop::STILRA_SESSION, &Locale::default()).unwrap();
-    let mut session = Session {
-        command: entry.command(&[]).unwrap(),
-        id: entry.id,
-        desktop: entry.desktop_names.join(":"),
-    };
-    assert!(session.is_stilra());
-    session.id = "different".into();
-    assert!(!session.is_stilra());
-    session.id = "stilra".into();
-    session.desktop = "another".into();
-    assert!(!session.is_stilra());
-    session.desktop = "wm".into();
-    session.command.push("--other".into());
-    assert!(!session.is_stilra());
-    session.command = vec!["different-session".into()];
-    assert!(!session.is_stilra());
-}
+#[cfg(test)]
+mod tests;
