@@ -1,6 +1,6 @@
 # The compositor on a real kernel with a virtual card, while monitors come and go and
 # another console takes the display. Needs no KVM and no graphics card.
-# The last line of its log is "desktop-monitors: PASS (7 steps)".
+# The last line of its log is "desktop-monitors: PASS (10 steps)".
 #
 #   cargo build -p stilra-wm -p stilra-fakes
 #   nix build --impure --expr 'import ./nix/tests/desktop-monitors.nix {
@@ -88,6 +88,17 @@ let
     expect "unplugged behind another console" "Virtual-2 1"
     console 2; sleep 1; plug 0; sleep 1; console 1
     expect "plugged in behind another console" "Virtual-1 Virtual-2 2"
+
+    # Without a monitor the session waits; it must not look for one all the time.
+    unplug 0; unplug 1; expect "both gone" "Virtual-1 0"
+    ticks() { set -- $(cat /proc/$wm/stat); echo $((''${14} + ''${15})); }
+    sleep 2; before=$(ticks); sleep 5; used=$(($(ticks) - before))
+    if [ $used -gt 100 ]; then
+      echo "FAILED: asleep without a monitor: $used of 500 ticks" >&3
+      poweroff -f
+    fi
+    echo "ok: asleep without a monitor ($used of 500 ticks)" >&3
+    plug 0; plug 1; expect "both back" "Virtual-1 Virtual-2 2"
     echo "all steps passed" >&3
     poweroff -f
   '';
