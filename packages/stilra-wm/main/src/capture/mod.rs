@@ -19,19 +19,19 @@ pub(crate) mod policy;
 mod session;
 pub(crate) mod source;
 pub(crate) mod stream;
-mod times;
 mod trace;
 mod underlay;
 mod window;
 
-use wm_capture::{copy, damage, frame, overlay, scale, target};
+use wm_capture::{copy, damage, frame, overlay, scale, target, times};
 pub(crate) use wm_capture::{jobs::TOKEN, ring, stream_cursor};
 
 pub(crate) use cursor::CursorSession;
 pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
-pub(crate) use session::{Content, Formats, Session};
+pub(crate) use session::{Formats, Session};
 pub(crate) use target::{Refused, XRGB8888};
 pub(crate) use trace::{CaptureEvent, StopReason};
+pub(crate) use wm_capture::content::Content;
 
 pub(crate) use stream::{Purpose, Stream};
 pub(crate) use target::Kind;

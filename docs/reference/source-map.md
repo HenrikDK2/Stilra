@@ -15,8 +15,8 @@ packages/<component>/<crate>/
     gpu/             Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
     kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
-    capture/         client-buffer views/function-pointer FD resolver, damage/copies/downscale, exclusion overlays, share rings/frames/trace
-    session/         resolve/spawn/respawn/reap commands/companions; report writes session logs/facts/config as DEFLATE ZIP
+    capture/         client-buffer views, damage/copies/downscale, exclusion overlays, pointer, share rings/slot writes/frames/trace, copy worker, client identity and saved answers
+    session/         resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
     input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes
     profile-probe/   motion/surface/app-id profiler instants; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State

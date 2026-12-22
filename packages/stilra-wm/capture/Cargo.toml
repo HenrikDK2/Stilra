@@ -16,6 +16,7 @@ stilra-os = { workspace = true }
 stilra-protocols = { workspace = true, features = ["server"] }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
+stilra-trace.workspace = true
 wm-buffer = { workspace = true }
 wm-core = { workspace = true }
 wayland-server = "0.31"

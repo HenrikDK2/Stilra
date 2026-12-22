@@ -1,10 +1,11 @@
 //! The times captures report, and the time the loop loses to their copies.
-use super::Content;
+
+use crate::content::Content;
 use stilra_sys::{memory::pixel_lease_waits, time::monotonic_ns};
 
 /// CLOCK_MONOTONIC times of the last composed frame; 0 before the first.
 #[derive(Default)]
-pub(crate) struct Times {
+pub struct Times {
     composed_ns: u64,
     /// When that frame reaches the screen, or its compose time where no refresh is known.
     shown_ns: u64,
@@ -16,18 +17,19 @@ pub(crate) struct Times {
 
 impl Times {
     /// The frame composed next is to reach the screen at `ns`; 0 when that is unknown.
-    pub(crate) fn aims_for(&mut self, ns: u64) {
+    #[inline]
+    pub fn aims_for(&mut self, ns: u64) {
         self.target_ns = ns;
     }
 
     /// A frame that captures follow is being composed.
-    pub(super) fn composed(&mut self) {
+    pub fn composed(&mut self) {
         self.composed_ns = monotonic_ns();
         self.shown_ns = std::mem::take(&mut self.target_ns).max(self.composed_ns);
     }
 
     /// The presentation time of a screen copy of `content`.
-    pub(super) fn shown(&self, content: Content, moved_ns: u64) -> u64 {
+    pub fn shown(&self, content: Content, moved_ns: u64) -> u64 {
         let base = known(self.shown_ns);
 
         // Frames showing the cursor are at least as new as its last move.
@@ -39,12 +41,13 @@ impl Times {
     }
 
     /// The `pts` of a portal stream's frame: when its content was composed.
-    pub(super) fn pts(&self, is_window: bool) -> u64 {
+    #[inline]
+    pub fn pts(&self, is_window: bool) -> u64 {
         known(if is_window { 0 } else { self.composed_ns })
     }
 
     /// Traces how long this thread stood still for copies that read pixels it wanted to write.
-    pub(super) fn note_lease_waits(&mut self) {
+    pub fn note_lease_waits(&mut self) {
         let now = pixel_lease_waits();
         let last = std::mem::replace(&mut self.lease_waits, now);
 
@@ -57,8 +60,8 @@ impl Times {
     }
 
     /// When the last frame was composed and when it is shown.
-    #[cfg(feature = "unit-tests")]
-    pub(crate) fn last(&self) -> (u64, u64) {
+    #[cfg(feature = "testing")]
+    pub fn last(&self) -> (u64, u64) {
         (self.composed_ns, self.shown_ns)
     }
 }

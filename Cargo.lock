@@ -1756,6 +1756,7 @@ dependencies = [
  "stilra-protocols",
  "stilra-sys",
  "stilra-sys-dmabuf",
+ "stilra-trace",
  "wayland-protocols",
  "wayland-protocols-wlr",
  "wayland-server",
