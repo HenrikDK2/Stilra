@@ -6,6 +6,7 @@ use crate::testing::scene::Scene;
 mod fullscreen;
 mod hdr;
 mod locked;
+mod overlays;
 mod overview;
 
 const LEFT: (i32, i32) = (96, 64);
@@ -76,10 +77,15 @@ fn paint(surface: &mut Surface, seed: u32) {
 
 /// Draws what is damaged and returns the images of the monitors, left to right.
 fn draw(state: &mut State) -> Vec<Vec<u8>> {
+    draw_with(state, false)
+}
+
+/// Like [`draw`]; `pointer`: with the pointer image, as without a cursor plane.
+fn draw_with(state: &mut State, pointer: bool) -> Vec<Vec<u8>> {
     let outputs: Vec<_> = state.outputs.iter().map(|o| (o.id, o.canvas)).collect();
 
     if !state.views.several() {
-        state.gpu_compose_dumb(false).unwrap();
+        state.gpu_compose_dumb(pointer).unwrap();
         let desktop = dump(state);
         let width = state.w as usize;
 
@@ -96,13 +102,23 @@ fn draw(state: &mut State) -> Vec<Vec<u8>> {
             state
                 .draw_view(*id, |state| {
                     if !state.dirty.is_empty() {
-                        state.gpu_compose_dumb(false).unwrap();
+                        state.gpu_compose_dumb(pointer).unwrap();
                     }
 
                     dump(state)
                 })
                 .unwrap()
         })
+        .collect()
+}
+
+/// Ids of the monitors that still have something to draw.
+fn waiting(state: &mut State) -> Vec<u32> {
+    state.deal_damage();
+    let outputs = state.views.outputs().into_iter();
+
+    outputs
+        .filter(|id| state.in_view(*id, |state| !state.dirty.is_empty()))
         .collect()
 }
 
