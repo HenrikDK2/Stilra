@@ -58,13 +58,16 @@ fn signal(child: &Child, name: &str) {
     assert!(status.success());
 }
 
-/// Start `run --tee` and wait for the child's first output line, `ready`.
 fn start_ready(
     target: &Path,
     name: &str,
     program: &str,
 ) -> (Child, BufReader<std::process::ChildStdout>) {
-    let mut run = command(target, &["--tee"], name, program);
+    wait_ready(&mut command(target, &["--tee"], name, program))
+}
+
+/// Start a `run --tee` command and wait for its child's first output line, `ready`.
+fn wait_ready(run: &mut Command) -> (Child, BufReader<std::process::ChildStdout>) {
     let mut child = run
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -260,11 +263,29 @@ fn cancellation_reaches_and_reaps_the_process_group() {
 #[test]
 fn cancellation_escalates_when_the_child_ignores_termination() {
     let dir = TempDir::new("stilra-metrics");
-    let (mut child, _out) =
-        start_ready(dir.path(), "ignored", "trap '' TERM; echo ready; sleep 30");
+    let mut run = command(
+        dir.path(),
+        &["--tee", "--grace", "200"],
+        "ignored",
+        "trap '' TERM; echo ready; sleep 30",
+    );
+    let (mut child, _out) = wait_ready(&mut run);
 
     signal(&child, "TERM");
 
     assert_eq!(wait_within(&mut child, 8).code(), Some(137));
     assert_eq!(exit_code(&rows(dir.path())[0]), -9);
+}
+
+#[test]
+fn a_cancelled_child_has_five_seconds_to_end_unless_told_otherwise() {
+    let result = Command::new(run_script()).output().unwrap();
+
+    assert_eq!(result.status.code(), Some(2));
+    let usage = String::from_utf8_lossy(&result.stderr);
+    assert!(usage.contains("[--grace MS]"), "{usage}");
+    assert!(
+        usage.contains("The grace is 5000 ms unless given."),
+        "{usage}"
+    );
 }
