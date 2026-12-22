@@ -53,6 +53,8 @@ pub(super) struct Monitors<'a> {
     rests: rest::Rests,
     /// Outputs of the desktop whose monitor was not lit in the last pass.
     unlit: Vec<u32>,
+    /// The output of the last monitor, which is gone. The desktop hears when it is off.
+    pub(super) last_gone: Option<u32>,
     /// CRTCs to turn off.
     stops: stop::Stops,
     /// Monitors turned off, whose framebuffers the driver may still read until then.
@@ -89,6 +91,7 @@ impl Monitors<'_> {
             tries: Default::default(),
             rests: Default::default(),
             unlit: Vec::new(),
+            last_gone: None,
             stops: Default::default(),
             gone: Vec::new(),
             look: true,
@@ -248,7 +251,7 @@ impl<'a> Session<'a> {
             }
         }
 
-        self.stop_crtcs();
+        self.stop_crtcs(state);
 
         Ok(self.monitors.arm()?)
     }

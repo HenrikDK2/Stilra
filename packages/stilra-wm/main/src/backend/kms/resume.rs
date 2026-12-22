@@ -50,6 +50,8 @@ pub(super) fn leave(
     };
 
     active.pause(state, cooperative)?;
+    // Another session shows something from now on.
+    state.displays.unlit = false;
     let plan = active.head.plan.clone();
     // The descriptors it closes leave room for the timer.
     drop(active);
@@ -165,6 +167,7 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
 
     options.start_color(state, Some(plan), "kms");
     session.wait.found();
+    session.monitors.last_gone = None;
     state.display_returned();
     state.dirty.add(state.bounds());
     state

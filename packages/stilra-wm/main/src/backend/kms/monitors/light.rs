@@ -247,6 +247,12 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
+    /// Whether any CRTC of the card may be on. Without an answer it may.
+    fn shows_anything(&self) -> bool {
+        self.monitors.stops.next().is_some()
+            || off::strays(&self.head.plan.card, &[]).map_or(true, |on| !on.is_empty())
+    }
+
     fn used_crtcs(&self) -> Vec<u32> {
         if self.waits_for_output() {
             return Vec::new();
@@ -257,7 +263,7 @@ impl<'a> Session<'a> {
 
     /// Turns off the CRTCs of monitors that are gone. A monitor that stays dark for lack of
     /// one gets another look then.
-    pub(super) fn stop_crtcs(&mut self) {
+    pub(super) fn stop_crtcs(&mut self, state: &mut State) {
         if let Err(error) = self.find_strays() {
             stilra_log::warn!("kms", "what runs on the display: {error}");
         }
@@ -272,6 +278,13 @@ impl<'a> Session<'a> {
 
         if self.monitors.stops.step(&card, &used, now) {
             self.monitors.look |= !self.monitors.dark.is_empty();
+
+            if self.waits_for_output()
+                && self.monitors.last_gone.is_some()
+                && !self.shows_anything()
+            {
+                state.display_unlit();
+            }
         }
     }
 
@@ -281,6 +294,7 @@ impl<'a> Session<'a> {
         stilra_log::info!("kms", output = head.plan.name, "no monitor is left");
         let (crtc, name) = (vec![head.plan.crtc], &head.plan.name);
         self.monitors.stops.add(crtc, name, monotonic_ns());
+        self.monitors.last_gone = Some(head.output);
         head.vblank.cancel(state);
         head.lit_since = None;
 

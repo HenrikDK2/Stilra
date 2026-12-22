@@ -130,6 +130,7 @@ impl State {
 
     /// This session has the display again.
     pub(crate) fn display_returned(&mut self) {
+        self.displays.unlit = false;
         self.callbacks.overdue.away = false;
     }
 
