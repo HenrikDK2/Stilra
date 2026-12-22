@@ -159,6 +159,7 @@ impl App {
             return Ok(ControlFlow::Continue((deadline_ns, false)));
         }
 
+        self.follow_monitors();
         let painted =
             self.paint_sign_in(now_ns, (frame.position, paced), keyboard.is_some(), &sample)?;
 
