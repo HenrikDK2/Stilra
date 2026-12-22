@@ -10,6 +10,7 @@ use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 
 use wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_capture::client::ClientBuffer;
 use wm_core::layout::Rect;
 
 /// Client buffers whose damage a session tracks; clients rotate two to four.
@@ -201,8 +202,8 @@ impl Session {
 
         let slot = Slot {
             buffer: buffer.clone(),
-            target: Arc::new(super::target::target(
-                buffer,
+            target: Arc::new(Target::new(
+                ClientBuffer::of(buffer),
                 crop,
                 self.content.fourcc(),
                 self.formats == Formats::SdrAndHdr,
@@ -238,8 +239,8 @@ impl Session {
     /// Validate `buffer` against `crop` without touching the slots, for a request that
     /// arrives while a worker copy holds slot indices.
     pub(crate) fn check(&self, buffer: &WlBuffer, crop: Rect) -> Result<(), Refused> {
-        super::target::target(
-            buffer,
+        Target::new(
+            ClientBuffer::of(buffer),
             crop,
             self.content.fourcc(),
             self.formats == Formats::SdrAndHdr,
@@ -250,8 +251,8 @@ impl Session {
     /// Validate `buffer` constraints without mapping or retaining a slot, for a
     /// session still held awaiting consent.
     pub(crate) fn check_constraints(&self, buffer: &WlBuffer, crop: Rect) -> Result<(), Refused> {
-        super::target::check_constraints(
-            buffer,
+        Target::check_constraints(
+            ClientBuffer::of(buffer),
             crop,
             self.content.fourcc(),
             self.formats == Formats::SdrAndHdr,

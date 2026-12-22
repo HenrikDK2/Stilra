@@ -22,14 +22,13 @@ mod slot_write;
 pub(crate) mod source;
 pub(crate) mod stream;
 pub(crate) mod stream_cursor;
-mod target;
 mod times;
 mod trace;
 mod underlay;
 mod window;
 
 pub(crate) use wm_capture::ring;
-use wm_capture::{copy, damage, frame, overlay, scale};
+use wm_capture::{copy, damage, frame, overlay, scale, target};
 
 pub(crate) use cursor::CursorSession;
 pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};

@@ -1,8 +1,12 @@
-//! Client buffers as capture sees them: the compositor reads its buffer data
-//! into these views, so capture needs no compositor types.
+//! Client buffers as capture sees them: the layouts read from the buffer data
+//! of `wm_buffer`.
 
-use std::{fs::File, os::fd::BorrowedFd};
-use wayland_server::protocol::wl_buffer::WlBuffer;
+use std::{
+    fs::File,
+    os::fd::{AsFd, BorrowedFd},
+};
+use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::{dmabuf::Image, shm::Buffer};
 
 /// Descriptor of a live dma-buf client buffer, read from the compositor's buffer
 /// data; `None` once the client destroyed the buffer. Called around each CPU
@@ -40,4 +44,42 @@ pub struct Dmabuf<'a> {
     pub width: i32,
     pub height: i32,
     pub inverted: bool,
+}
+
+impl<'a> ClientBuffer<'a> {
+    /// The layout of `buffer`, read from the data its global attached.
+    pub fn of(buffer: &'a WlBuffer) -> Self {
+        if let Some(shm) = buffer.data::<Buffer>() {
+            return Self::Shm(Shm {
+                file: &shm.file,
+                offset: shm.offset,
+                stride: shm.stride,
+                width: shm.w,
+                height: shm.h,
+                alpha: shm.alpha,
+                ten_bit: shm.ten_bit,
+            });
+        }
+
+        let Some(image) = buffer.data::<Image>() else {
+            return Self::Other;
+        };
+
+        Self::Dmabuf(Dmabuf {
+            buffer,
+            fd: &image.fd,
+            resolve: dmabuf_fd,
+            format: image.format,
+            modifier: image.modifier,
+            offset: image.offset,
+            stride: image.stride,
+            width: image.width,
+            height: image.height,
+            inverted: image.inverted,
+        })
+    }
+}
+
+fn dmabuf_fd(buffer: &WlBuffer) -> Option<BorrowedFd<'_>> {
+    buffer.data::<Image>().map(|image| image.fd.as_fd())
 }
