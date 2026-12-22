@@ -11,10 +11,12 @@ use stilra_sys::{
     event::{Poll, Timer},
     time::monotonic_ns,
 };
+use wm_core::config::NamedOutput;
 use wm_kms::heads::{probe::Probe, settle::Settle};
 
 mod light;
 mod look;
+mod settings;
 
 /// Wakeup of the probe that ended.
 const PROBE: u64 = (1 << 55) + 8;
@@ -40,6 +42,8 @@ pub(super) struct Monitors<'a> {
     look: bool,
     /// Monitors that cannot light up and why, as the user was told.
     dark: Vec<String>,
+    /// The settings the lit monitors follow, from the first pass on.
+    applied: Option<Vec<NamedOutput>>,
 }
 
 impl Monitors<'_> {
@@ -58,6 +62,7 @@ impl Monitors<'_> {
             gone: Vec::new(),
             look: true,
             dark: Vec::new(),
+            applied: None,
         })
     }
 
@@ -137,11 +142,18 @@ impl<'a> Session<'a> {
             self.probe();
         }
 
+        if !self.waits_for_output() {
+            self.follow_settings(devices, options, state);
+        }
+
         if self.monitors.take_look(now) {
             self.wait.look_now();
 
-            if !self.waits_for_output() {
-                self.look(devices, options, state)?;
+            // The monitors that run go on whatever happened to another one.
+            if !self.waits_for_output()
+                && let Err(error) = self.look(devices, options, state)
+            {
+                stilra_log::warn!("kms", "looking for monitors: {error}");
             }
         }
 

@@ -58,6 +58,11 @@ impl MonitorSettings {
         output.settings(&self.named)
     }
 
+    /// The blocks in force, changes made at runtime included.
+    pub(crate) fn named(&self) -> &[NamedOutput] {
+        &self.named
+    }
+
     /// Name of the config block that decides about `output`.
     pub(crate) fn block_of<'a>(&self, output: &'a Output) -> &'a str {
         let by_monitor = |named: &NamedOutput| named.name == output.description;

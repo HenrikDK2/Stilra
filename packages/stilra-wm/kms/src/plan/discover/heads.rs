@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     heads::routes::{self, Kind, NoRoute, Route, Topology},
-    plan::{FORMAT, Options, Plan, Result, hdr, hz, select, vrr},
+    plan::{FORMAT, Options, Plan, Result, hdr, hz, vrr},
 };
 use std::{cell::RefCell, collections::HashMap, io, path::Path};
 use stilra_display::EdidIdentity;
@@ -136,7 +136,7 @@ fn monitor(
     });
     let mode = match wanted.only {
         Some((_, mode)) => mode,
-        None => select(&connector.modes, caps.as_ref(), opts.mode.as_deref())?,
+        None => opts.mode_of(&name, caps.as_ref(), &connector.modes)?,
     };
 
     if !(5..=8192).contains(&mode.hdisplay) || !(5..=8192).contains(&mode.vdisplay) {

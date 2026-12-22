@@ -71,9 +71,7 @@ impl<'a> Session<'a> {
         };
         let mut accepted = None;
         let (rung, mode) = ladder::climb_down(&ladder::ladder(&modes, best), |mode| {
-            let at_mode = if (mode.clock, mode.htotal, mode.vtotal)
-                == (best.clock, best.htotal, best.vtotal)
-            {
+            let at_mode = if same_mode(mode, &best) {
                 plan.clone()
             } else {
                 devices
@@ -151,7 +149,7 @@ impl<'a> Session<'a> {
         let name = self.heads().find(|head| head.output == output);
         let name = name.map(|head| head.plan.name.clone()).unwrap_or_default();
         stilra_log::warn!("kms", output = name, "monitor turned off: {reason}");
-        self.take_down(output, state)?;
+        self.take_down(output, state);
         self.tell_desktop(&[], false, state);
         state.show_notice(&format!("{name}: {reason}"));
 
@@ -159,13 +157,13 @@ impl<'a> Session<'a> {
     }
 
     /// Turns off the monitor of `output`, which is not the only one.
-    pub(super) fn take_down(&mut self, output: u32, state: &mut State) -> Result<()> {
+    pub(super) fn take_down(&mut self, output: u32, state: &mut State) {
         let head = if self.head.output == output {
             let next = self.others.remove(0);
             std::mem::replace(&mut self.head, next)
         } else {
             let Some(index) = self.others.iter().position(|head| head.output == output) else {
-                return Ok(());
+                return;
             };
             self.others.remove(index)
         };
@@ -179,8 +177,6 @@ impl<'a> Session<'a> {
         if self.others.is_empty() {
             self.head.company = Company::Alone;
         }
-
-        Ok(())
     }
 
     /// The last monitor is gone. Programs go on; the next one that is plugged in shows them.
@@ -197,6 +193,16 @@ impl<'a> Session<'a> {
 
         self.wait_for_output(state)
     }
+}
+
+/// Whether a monitor shows the same with both.
+pub(super) fn same_mode(one: &drm::Mode, other: &drm::Mode) -> bool {
+    let timing = |mode: &drm::Mode| {
+        let visible = (mode.hdisplay, mode.vdisplay);
+        (visible, mode.clock, mode.htotal, mode.vtotal, mode.flags)
+    };
+
+    timing(one) == timing(other)
 }
 
 /// Without a wait: a dead link must not hold up the monitors that run.

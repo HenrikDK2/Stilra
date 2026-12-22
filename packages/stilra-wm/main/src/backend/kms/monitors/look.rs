@@ -107,7 +107,7 @@ impl Session<'_> {
                 break;
             }
 
-            self.take_down(output, state)?;
+            self.take_down(output, state);
         }
 
         let found = if all_gone {
@@ -134,8 +134,19 @@ impl Session<'_> {
         let ready: Vec<_> = ready.into_iter().zip(numbers).collect();
         self.tell_desktop(&ready, all_gone, state);
 
+        let mut failed = false;
+
         for monitor in ready {
-            self.add(monitor, options, state)?;
+            let name = monitor.0.plan().name.clone();
+
+            if let Err(error) = self.add(monitor, options, state) {
+                dark.push(format!("{name}: {error}"));
+                failed = true;
+            }
+        }
+
+        if failed {
+            self.tell_desktop(&[], all_gone, state);
         }
 
         if dark != self.monitors.dark {

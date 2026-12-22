@@ -1,3 +1,4 @@
+pub mod configured;
 mod discover;
 pub(crate) mod gamma;
 pub mod hdr;
