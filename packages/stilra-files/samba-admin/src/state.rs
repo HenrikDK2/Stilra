@@ -9,7 +9,7 @@ use std::{
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
     Change, DIRECTORY, Error, Export, FILE, encode,
-    folder::{Place, Record},
+    folder::{Place, Record, list},
     pending, records,
     runtime::Fault,
     target,
@@ -94,7 +94,7 @@ fn proposed(
     } else if let Some(i) = index {
         rows.remove(i);
     }
-    encode(&rows).ok_or(Error::Conflict)?;
+    encode(&plain(&rows)).ok_or(Error::Conflict)?;
     Ok(rows)
 }
 
@@ -110,6 +110,32 @@ pub(super) fn replace(path: &Path, text: &str) -> Result<(), Error> {
     File::open(path.parent().ok_or(Error::Invalid)?)
         .and_then(|dir| dir.sync_all())
         .map_err(|_| Error::Failed)
+}
+
+/// Replace the whole list, each folder recorded before its share is listed.
+pub(super) fn save(next: &[Record]) -> Result<(), Error> {
+    let text = encode(&plain(next)).ok_or(Error::Invalid)?;
+    record_folders(next)?;
+    replace(Path::new(FILE), &text)?;
+    drop_folders(next);
+    Ok(())
+}
+
+/// Before shares.conf lists `next`. Folders it no longer needs stay, because
+/// the old list still counts until it is replaced.
+fn record_folders(next: &[Record]) -> Result<(), Error> {
+    let older = list::read().map_err(|_| Error::Unavailable)?;
+    let entries = list::with_older(next, older);
+    replace(Path::new(list::FOLDERS), &list::encode(&entries))
+}
+
+/// After shares.conf lists `next`. A folder left behind opens nothing: it
+/// only refuses other folders at its path until the next change.
+fn drop_folders(next: &[Record]) {
+    let text = list::encode(&list::of(next));
+    if let Err(error) = replace(Path::new(list::FOLDERS), &text) {
+        eprintln!("stilra-samba-admin: could not drop old folders: {error:?}");
+    }
 }
 
 fn commit(
@@ -155,9 +181,9 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
         None => None,
     };
     let next = proposed(current.clone(), change, &people, place)?;
-    let old = encode(&current).ok_or(Error::Changed)?;
-    let new = encode(&next).ok_or(Error::Invalid)?;
     let (before, after) = (plain(&current), plain(&next));
+    let old = encode(&before).ok_or(Error::Changed)?;
+    let new = encode(&after).ok_or(Error::Invalid)?;
     policy::validate(&before, &after)?;
     if change.after.is_some() {
         stilra_samba_admin::safety::check(change.path(), &home).map_err(|_| Error::Unsafe)?;
@@ -174,6 +200,7 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
         return Err(Error::Changed);
     }
     crate::sessions::announce(&crate::sessions::narrowed(&before, &after))?;
+    record_folders(&next)?;
     commit(
         Path::new(FILE),
         &old,
@@ -201,7 +228,9 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
         },
         || crate::units::sync(shared),
         |fault| crate::reconcile::undo(&old, !current.is_empty(), fault),
-    )
+    )?;
+    drop_folders(&next);
+    Ok(())
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@
 use crate::{access, person, reconcile, sessions, state, units};
 use std::path::Path;
 use stilra_samba_admin::{
-    Error, FILE, encode,
+    Error,
     folder::{Place, Record, Standing, within},
     people::{Permission, Person},
     records,
@@ -198,8 +198,7 @@ impl System for Installed {
     }
 
     fn save_shares(&mut self, shares: &[Record]) -> Result<(), Error> {
-        let text = encode(shares).ok_or(Error::Invalid)?;
-        written(state::replace(Path::new(FILE), &text), || {
+        written(state::save(shares), || {
             records().is_ok_and(|now| now == shares)
         })
     }

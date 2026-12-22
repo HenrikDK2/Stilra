@@ -11,6 +11,8 @@ use std::{
 
 use super::{Error, Export, accounts};
 
+pub mod list;
+
 /// Survives renames and reboots. The device number can change at boot, and
 /// file systems reuse inode numbers, so the birth time tells reuses apart
 /// where the file system keeps one.
@@ -91,7 +93,7 @@ impl Place {
     }
 }
 
-/// One entry of shares.conf.
+/// One entry of shares.conf with its folder.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Record {
     pub export: Export,

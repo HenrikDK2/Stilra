@@ -1,4 +1,4 @@
-use super::*;
+use super::{list, *};
 use stilra_os::file_tree::Stage;
 use stilra_sys::peercred::effective_uid;
 
@@ -117,4 +117,40 @@ fn only_plain_paths_in_the_home_are_accepted() {
     ] {
         assert_eq!(within(home, path), Err(Error::Invalid), "{path}");
     }
+}
+
+#[test]
+fn recorded_folders_stay_out_of_the_list_an_older_helper_reads() {
+    let place = Place::parse("31@1700000000.7 2").unwrap();
+    let shared = record(Path::new("/home/alex/My photos"), Some(place));
+    let older = record(Path::new("/home/alex/Music"), None);
+    let records = [shared.clone(), older.clone()];
+    let text = list::encode(&list::of(&records));
+    assert_eq!(text, "alex 31@1700000000.7 2 /home/alex/My photos\n");
+    let entries = list::decode(text.as_bytes()).unwrap();
+    let exports = vec![shared.export.clone(), older.export];
+    assert_eq!(list::join(exports, &entries), records);
+    // The same path of another owner has no folder.
+    let mut erik = shared.export;
+    erik.owner = "erik".into();
+    assert_eq!(list::join(vec![erik], &entries)[0].place, None);
+    assert_eq!(list::decode(b""), Some(vec![]));
+    for bad in [
+        "alex 31 2\n",
+        "alex x 2 /home/alex/a\n",
+        "alex 31 2 /a",
+        "\n",
+    ] {
+        assert_eq!(list::decode(bad.as_bytes()), None, "{bad:?}");
+    }
+}
+
+#[test]
+fn a_new_folder_replaces_the_recorded_one_and_others_wait_for_the_list() {
+    let place = |text| Place::parse(text).unwrap();
+    let photos = |text| record(Path::new("/home/alex/Photos"), Some(place(text)));
+    let music = record(Path::new("/home/alex/Music"), Some(place("5 2")));
+    let old = list::of(&[photos("3 2"), music.clone()]);
+    let merged = list::with_older(&[photos("9 2")], old);
+    assert_eq!(merged, list::of(&[photos("9 2"), music]));
 }

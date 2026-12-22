@@ -6,18 +6,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::{
-    accounts::login,
-    folder::{Place, Record},
-    network::Availability,
-    people::generated_account,
-};
+use super::{accounts::login, network::Availability, people::generated_account};
 
 pub(crate) const LIMIT: u64 = 256 * 1024;
 const PREFIX: &str = "# Stilra owner = ";
 const AVAILABLE: &str = "# Stilra available = ";
-/// Left out of entries from before folders were recorded.
-const FOLDER: &str = "# Stilra folder = ";
 /// Run as root before each share connection. It refuses unpinned devices and
 /// networks this share is not available on. Samba strips quotes, `$`, `;` and
 /// backquotes from substitutions, so the quoted arguments stay data.
@@ -89,14 +82,13 @@ impl Export {
         self.readers.iter().chain(&self.writers).cloned().collect()
     }
 
-    fn append(&self, place: Option<Place>, out: &mut String) -> Option<()> {
+    fn append(&self, out: &mut String) -> Option<()> {
         let people = self.people();
         // An empty `valid users` admits everyone, so a share without people is off.
         let available = if people.is_empty() { "no" } else { "yes" };
-        let place = place.map_or_else(String::new, |p| format!("{FOLDER}{}\n", p.text()));
         writeln!(
             out,
-            "{PREFIX}{owner}\n{AVAILABLE}{}\n{place}[{}]\npath = {}\navailable = {available}\n\
+            "{PREFIX}{owner}\n{AVAILABLE}{}\n[{}]\npath = {}\navailable = {available}\n\
              force user = {owner}\nvalid users = {}\nread only = yes\nwrite list = {}",
             self.available,
             self.name,
@@ -117,19 +109,18 @@ impl Export {
     }
 }
 
-pub fn encode(records: &[Record]) -> Option<String> {
+pub fn encode(exports: &[Export]) -> Option<String> {
     let mut names = BTreeSet::new();
     let mut paths = BTreeSet::new();
     let mut text = String::new();
-    for record in records {
-        let share = &record.export;
+    for share in exports {
         if !share.valid()
             || !names.insert(share.name.to_ascii_lowercase())
             || !paths.insert(&share.path)
         {
             return None;
         }
-        share.append(record.place, &mut text)?;
+        share.append(&mut text)?;
         if text.len() as u64 > LIMIT {
             return None;
         }
@@ -145,25 +136,17 @@ fn names(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
 }
 
-pub fn decode(bytes: &[u8]) -> Option<Vec<Record>> {
+pub fn decode(bytes: &[u8]) -> Option<Vec<Export>> {
     if bytes.len() as u64 > LIMIT {
         return None;
     }
     let text = std::str::from_utf8(bytes).ok()?;
-    let mut records = Vec::new();
+    let mut exports = Vec::new();
     for section in text.split_terminator("\n\n") {
         let mut lines = section.lines();
         let owner = field(&mut lines, PREFIX)?.to_owned();
         let available = Availability::parse(field(&mut lines, AVAILABLE)?)?;
-        let mut line = lines.next()?;
-        let place = match line.strip_prefix(FOLDER) {
-            Some(text) => {
-                line = lines.next()?;
-                Some(Place::parse(text)?)
-            }
-            None => None,
-        };
-        let name = line.strip_prefix('[')?.strip_suffix(']')?.to_owned();
+        let name = field(&mut lines, "[")?.strip_suffix(']')?.to_owned();
         let path = PathBuf::from(field(&mut lines, "path = ")?);
         lines.nth(1)?;
         let mut readers = names(field(&mut lines, "valid users = ")?);
@@ -173,64 +156,21 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Record>> {
             return None;
         }
         readers.truncate(readers.len() - writers.len());
-        let export = Export {
+        exports.push(Export {
             owner,
             name,
             path,
             readers,
             writers,
             available,
-        };
-        records.push(Record { export, place });
+        });
     }
-    (encode(&records)? == text).then_some(records)
+    (encode(&exports)? == text).then_some(exports)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The file of shares from before folders were recorded.
-    fn encode(exports: &[Export]) -> Option<String> {
-        let plain = |export: &Export| Record {
-            export: export.clone(),
-            place: None,
-        };
-        super::encode(&exports.iter().map(plain).collect::<Vec<_>>())
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Vec<Export>> {
-        Some(
-            super::decode(bytes)?
-                .into_iter()
-                .map(|r| r.export)
-                .collect(),
-        )
-    }
-
-    #[test]
-    fn the_folder_is_recorded_and_older_entries_still_decode() {
-        let old = Record {
-            export: row(),
-            place: None,
-        };
-        let new = Record {
-            place: Place::parse("31@1700000000.7 2"),
-            export: Export {
-                name: "Second".into(),
-                path: "/home/alex/Second".into(),
-                ..row()
-            },
-        };
-        let text = super::encode(&[old.clone(), new.clone()]).unwrap();
-        assert_eq!(text.matches(FOLDER).count(), 1);
-        assert_eq!(super::decode(text.as_bytes()), Some(vec![old, new]));
-        for bad in ["31@1700000000.07 2", "31", "x 2", "31 2 3"] {
-            let text = text.replace("31@1700000000.7 2", bad);
-            assert!(super::decode(text.as_bytes()).is_none(), "{bad}");
-        }
-    }
-
     fn row() -> Export {
         Export {
             owner: "alex".into(),

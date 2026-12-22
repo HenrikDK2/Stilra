@@ -110,13 +110,15 @@ pub fn enabled() -> bool {
 }
 
 pub fn exports() -> io::Result<Vec<Export>> {
-    Ok(records()?.into_iter().map(|r| r.export).collect())
+    let bytes = root_file(FILE, config::LIMIT)?;
+    decode(&bytes).ok_or_else(|| io::ErrorKind::InvalidData.into())
 }
 
 /// Every share with the folder it was made for.
 pub fn records() -> io::Result<Vec<folder::Record>> {
-    let bytes = root_file(FILE, config::LIMIT)?;
-    decode(&bytes).ok_or_else(|| io::ErrorKind::InvalidData.into())
+    // In this order: a share is listed after its folder is recorded.
+    let exports = exports()?;
+    Ok(folder::list::join(exports, &folder::list::read()?))
 }
 
 fn root_file(path: &str, limit: u64) -> io::Result<Vec<u8>> {
