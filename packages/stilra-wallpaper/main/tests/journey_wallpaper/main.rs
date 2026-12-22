@@ -321,5 +321,6 @@ stilra_journey::catalog!(
     WALLPAPER_DEFAULT,
     WEBP_FOLDER,
     PLAIN_MEMORY,
-    monitors::PER_MONITOR
+    monitors::PER_MONITOR,
+    monitors::MONITOR_MEMORY
 );

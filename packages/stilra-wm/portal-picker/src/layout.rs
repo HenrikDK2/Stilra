@@ -136,7 +136,7 @@ impl Layout {
 
         let bounds = self.dialog.union(self.popup.area());
 
-        super::paint_side::active_menu(model, self)
+        crate::paint::side::active_menu(model, self)
             .and_then(|(_, menu)| menu.menu_area())
             .map_or(bounds, |area| bounds.union(area))
     }

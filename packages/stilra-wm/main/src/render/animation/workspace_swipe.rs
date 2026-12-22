@@ -43,12 +43,14 @@ impl Preview {
 
 impl State {
     pub(crate) fn preview_workspace(&mut self, target: usize, delta: f64) {
-        if self.model.monitor_of_workspace(target).is_some() {
+        let monitor = self.model.focused_monitor();
+        let elsewhere = self.model.opens_on(target) != monitor;
+
+        if elsewhere || self.model.monitor_of_workspace(target).is_some() {
             self.end_workspace_preview(PreviewEnd::Restore);
             return;
         }
 
-        let monitor = self.model.focused_monitor();
         let output = &self.outputs[monitor];
         let clip = output.canvas;
         let offset = (delta * output.scale.factor()).round() as i32;
@@ -195,3 +197,6 @@ fn damage_slide(dirty: &mut Damage, old: Option<Rect>, next: Option<Rect>, gpu: 
         dirty.add(rect);
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

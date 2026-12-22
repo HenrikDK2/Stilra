@@ -3,40 +3,16 @@ use crate::{
     bars::Bars,
     config::Config,
     motion::{ActionTint, Edge, Motion},
+    pacing::Pacing,
     service::Service,
     toast::{Card, Command, Stack},
 };
 
-use stilra_wlclient::{FrameClock, monotonic_ns};
+use stilra_wlclient::monotonic_ns;
 
-#[path = "view_handlers.rs"]
 mod handlers;
-#[path = "view_layout.rs"]
-mod layout_impl;
-#[path = "view_paint.rs"]
+mod layout;
 mod paint;
-
-/// Whether card transitions are running and frames are being paced.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Pace {
-    Idle,
-    Running,
-}
-
-impl Pace {
-    fn of(running: bool) -> Self {
-        if running { Self::Running } else { Self::Idle }
-    }
-}
-
-/// Retry cadence while a paced frame waits on a buffer release, and the lost-callback
-/// timeout of the remaining-time bar (hidden or occluded toasts get no callbacks).
-pub const TICK_NS: u64 = 250_000_000;
-/// The remaining-time bar steps at most this often (30 per second). Each step commit
-/// costs the daemon two wakes: its timer and the compositor's buffer release.
-const STEP_NS: u64 = 33_333_333;
-/// A frame callback for a card transition that has not fired by now is presumed lost.
-const FRAME_TIMEOUT_NS: u64 = 120_000_000;
 
 use stilra_app::{Frost, FrostRegion, NamedView, PixelCanvas};
 use stilra_ui::{
@@ -73,15 +49,8 @@ pub struct State {
     base: Stack,
     motion: Motion<Card>,
     tint: ActionTint,
-    clock: FrameClock,
-    animating: Pace,
+    pacing: Pacing,
     surface_height: i32,
-    /// When the outstanding frame callback was requested.
-    last_frame: u64,
-    /// When a repaint was last asked for.
-    last_tick: u64,
-    /// When the remaining-time bar is next due a step; `None` when no step is pending.
-    step_at: Option<u64>,
     pub pointer: Interact,
     pub focus: Focus,
     pub reply: crate::reply::Reply,
@@ -130,13 +99,9 @@ impl State {
             stack: Stack::default(),
             base: Stack::default(),
             motion: Motion::new(Edge::Right),
-            clock: FrameClock::new(),
             tint: ActionTint::default(),
-            animating: Pace::Idle,
+            pacing: Pacing::default(),
             surface_height: 0,
-            last_frame: 0,
-            last_tick: 0,
-            step_at: None,
             pointer: Interact::default(),
             focus: Focus::default(),
             reply: crate::reply::Reply::default(),
@@ -167,33 +132,6 @@ impl State {
         // Pointer over a card, a Tab-focused control, or typing a reply. Keyboard
         // focus alone (left behind by a click) must not pin the popups.
         self.pointer_inside || self.reply.id().is_some() || self.focus.current().is_some()
-    }
-
-    /// Lost-callback timeout: short for card transitions, a bar tick for the bar alone.
-    fn frame_timeout(&self) -> u64 {
-        match self.animating {
-            Pace::Running => FRAME_TIMEOUT_NS,
-            Pace::Idle => TICK_NS,
-        }
-    }
-
-    /// Next monotonic wakeup this view needs. Card transitions are paced by frame
-    /// callbacks, so the timer only covers a lost callback (from when it was requested)
-    /// or a declined paint (no released buffer yet). The countdown bar alone has no
-    /// callback loop: it wakes when its next step is due, none while held or settled.
-    /// Release and configure events wake the loop by themselves.
-    pub fn wake(&self, animating: bool, ticking: bool) -> Option<u64> {
-        if animating {
-            if self.clock.ready() {
-                Some(self.last_tick + TICK_NS)
-            } else {
-                Some(self.last_frame + self.frame_timeout())
-            }
-        } else if ticking {
-            self.step_at
-        } else {
-            None
-        }
     }
 
     pub fn update_cursor(&mut self, hit: PointerHit<usize>) {
@@ -228,12 +166,8 @@ impl State {
         self.sprites.clear();
         self.stack = Stack::default();
         self.base = Stack::default();
-        self.animating = Pace::Idle;
         self.surface_height = 0;
-        self.last_frame = 0;
-        self.last_tick = 0;
-        self.step_at = None;
-        self.clock.reset();
+        self.pacing.reset();
         self.shapes = Shapes::default();
         // PERF: reclaim cached notification text/glyphs while toasts are hidden.
         self.text.trim_idle();
@@ -263,9 +197,9 @@ impl State {
 
         let mut relayout = std::mem::take(&mut self.changed);
 
-        if self.animating == Pace::Running && !self.motion.active(now) {
+        if self.pacing.running && !self.motion.active(now) {
             // Settled: shrink the surface to the final stack once.
-            self.animating = Pace::Idle;
+            self.pacing.running = false;
             relayout = true;
         }
 
@@ -273,14 +207,11 @@ impl State {
             self.layout(service, queue, now);
         }
 
-        self.animating = Pace::of(self.motion.active(now));
-        let animating = self.animating == Pace::Running;
+        let animating = self.motion.active(now);
+        self.pacing.running = animating;
+        self.pacing.give_up_lost_callback(now);
 
-        if !self.clock.ready() && now.saturating_sub(self.last_frame) >= self.frame_timeout() {
-            self.clock.reset();
-        }
-
-        let compose = relayout || (animating && self.clock.ready());
+        let compose = relayout || (animating && self.pacing.ready());
 
         if compose {
             self.compose(now);
@@ -297,7 +228,7 @@ impl State {
         let pending = self.tint.pending;
         let moving = self.tint.step(key, pressed, now, self.motion.unit);
         let animating = animating || moving;
-        let frame = compose || (pending && (!moving || self.clock.ready()));
+        let frame = compose || (pending && (!moving || self.pacing.ready()));
         if frame {
             self.repaint();
         }
@@ -306,14 +237,13 @@ impl State {
         let fills = self.stack.timer_fills(history, instant);
 
         // The countdown alone steps on its own timer, never from a callback loop.
-        if countdown_due(&mut self.step_at, now, ticking, animating, relayout) {
+        if self.pacing.countdown_due(now, ticking, animating, relayout) {
             if !frame {
                 self.bar_frame(&fills);
             }
 
-            self.step_at = self.stack.next_fill_change(history, instant).map(|wait| {
-                (now + wait.as_nanos() as u64 + 1_000_000).max(self.last_tick + STEP_NS)
-            });
+            let wait = self.stack.next_fill_change(history, instant);
+            self.pacing.schedule_step(now, wait);
         }
 
         let editing = self.focus.current().is_none() && self.seat.keyboard_focus().is_some();
@@ -325,7 +255,12 @@ impl State {
         let theme = &service.config.theme;
         self.draw(history, theme, (queue, now, animating), fills)?;
 
-        Ok(self.wake(animating, ticking).into_iter().chain(caret).min())
+        Ok(self
+            .pacing
+            .wake(animating, ticking)
+            .into_iter()
+            .chain(caret)
+            .min())
     }
 
     /// The stack grows downward from a bottom edge: cards mirror vertically.
@@ -340,19 +275,6 @@ impl State {
         let poses = self.motion.poses(now);
         self.stack = self.base.placed(&poses, self.surface_height, self.bottom());
     }
-}
-
-fn countdown_due(
-    step_at: &mut Option<u64>,
-    now: u64,
-    ticking: bool,
-    animating: bool,
-    relayout: bool,
-) -> bool {
-    if relayout || animating || !ticking {
-        *step_at = None;
-    }
-    ticking && !animating && step_at.is_none_or(|due| now >= due)
 }
 
 /// Toasts must disappear immediately under privacy hold, even mid-animation;

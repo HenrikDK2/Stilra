@@ -12,6 +12,7 @@ use wayland_server::{Client, Display, Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::shm::Buffer;
 use wm_core::layout::Rect;
 
+mod outputs;
 mod reported;
 
 /// Composed output pixels: the lock screen, or whatever lies under it.
@@ -100,7 +101,7 @@ impl LockedCapture {
 
     fn pixels(&self) -> Vec<u8> {
         let shm = self.buffer.data::<Buffer>().unwrap();
-        let mut bytes = vec![0; self.state.frame_bytes()];
+        let mut bytes = vec![0; shm.stride * shm.h as usize];
         shm.file.read_exact_at(&mut bytes, 0).unwrap();
         bytes
     }
@@ -217,7 +218,7 @@ fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
         "cursor blending over an excluded rect leaked cleartext source pixels"
     );
     let mut expected_blend = u32::from_le_bytes(mask);
-    crate::render::sprite::blend_pixel(&mut expected_blend, 0x8000_0000);
+    wm_core::sprite::blend_pixel(&mut expected_blend, 0x8000_0000);
     let blend_at = (16 * case.state.w as usize + 17) * 4;
     assert_eq!(
         &pixels[blend_at..blend_at + 4],

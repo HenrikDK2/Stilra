@@ -102,8 +102,18 @@ fn panel_monitors() {
         write(&path, "\"Stilra Virtual WM-1\" WM-2");
         journey.until("both by name", |j| panels(j) == [0, 1]);
 
+        journey.key("Super+3");
+        journey.key("Super+s");
+        journey.until("the status card on the second monitor", |j| open(j, 1));
         journey.ctl("output off WM-2").expect("unplugged");
         journey.until("the panel to go with its monitor", |j| panels(j) == [0]);
+        assert!(
+            !open(journey, 0),
+            "the card does not move to another monitor"
+        );
+        journey.key("Super+s");
+        journey.until("a new card on the one that is left", |j| open(j, 0));
+        journey.key("Escape");
         journey.ctl("output on WM-2").expect("plugged in again");
         journey.until("the panel to return with it", |j| panels(j) == [0, 1]);
     });

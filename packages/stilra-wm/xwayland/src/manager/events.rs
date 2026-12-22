@@ -171,6 +171,7 @@ impl Manager {
             Event::ConfigureRequest { .. } => self.configure_request(event, host)?,
             Event::Unmap { .. } | Event::Destroy { .. } => self.window_gone(event, host)?,
             Event::ClientMessage { format: 32, .. } => self.client_message(event, host)?,
+            Event::Unknown(code) => self.outputs_changed(code)?,
             _ => {}
         }
 

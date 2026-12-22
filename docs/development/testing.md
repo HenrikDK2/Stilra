@@ -8,7 +8,7 @@
 
 ## Journeys
 
-Write `tests/journey_*.rs`, grouped in `tests/journeys/main.rs` (or `tests/<group>/main.rs`): one `mod` per file, one link per group, cases `file::case`. Assert with bound waits; await a click's focus and a window's map first.
+Write `tests/journey_*.rs`, grouped in `tests/journeys/main.rs` (or `tests/<group>/main.rs`): one `mod` per file, one link per group, cases `file::case`. Assert with bound waits; first await a click's focus, a window's map, a fake's delivered reply.
 
 - Merge matching journeys, preserving assertions, risks, docs and paths. Separate for different apps, boot modes, fixtures or clearer failures.
 - Booted journeys and `just session` screenshots use the default [config](../../tools/fixtures/standard-config) and wallpaper; cases add only functional settings.
@@ -27,7 +27,7 @@ App journeys rebuild [`journey-wm`](../../packages/stilra-wm/journey/src/host.rs
 
 Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`. `stilra-fakes` gates gcr and keyring fakes behind `polkit` (default on).
 
-KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching (`vmtest`, `stilra-vmtest`). Log: `.target/logs/vm-test.log`. [Stress VM](../../nix/tests/stress.nix) checks main, HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes: scene identity, client destruction, memory, ZIP, timings.
+KVM [CI](ci.md) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching (`vmtest`, `stilra-vmtest`). Log: `.target/logs/vm-test.log`. [Stress VM](../../nix/tests/stress.nix) checks main, HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes: scene identity, client destruction, memory, ZIP, timings.
 
 ## Result cache
 
@@ -35,4 +35,4 @@ KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` prove
 
 ## Hardware
 
-Headless tests cannot prove GPU, display or input; live KMS is single-display. Configure [NixOS](../usage/nix.md), then run [`tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT, no graphical session, SysRq (`kernel.sysrq=1`), SSH and a confirmed login from another device. Recovery: `loginctl terminate-session ID` from SSH or another TTY. Checklist: [hardware checks](hardware-checks.md).
+Headless tests cannot prove GPU, display or input; live KMS is single-display. Configure [NixOS](../usage/nix.md), run [`tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT, no graphics, SysRq (`kernel.sysrq=1`), SSH and confirmed login from another device. Recovery: `loginctl terminate-session ID` over SSH or another TTY. Checklist: [hardware checks](hardware-checks.md).

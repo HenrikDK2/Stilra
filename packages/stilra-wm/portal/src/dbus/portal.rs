@@ -2,17 +2,17 @@
 //! connection. Picker and stream seams complete without fds of their own in
 //! this slice, so their queues drain after every event batch.
 use crate::{
-    bus::Bus,
     capture::WmRequest,
-    environment,
-    frontend::{Frontend, OwnerChange},
-    grants::Grants,
+    capture::streams::{self, Streams},
+    compositor::wm::{WmEvent, WmLink},
+    dbus::bus::Bus,
+    dbus::frontend::{Frontend, OwnerChange},
+    permissions::grants::Grants,
     picker::{self, Picker},
     screencast::{self, GrantNotice, ScreenCast, Services},
     screenshot::{self, Screenshots},
+    session::environment,
     shortcuts::{self, GlobalShortcuts},
-    streams::{self, Streams},
-    wm::{WmEvent, WmLink},
 };
 
 use std::{collections::HashMap, io, os::fd::AsFd};
@@ -21,19 +21,12 @@ use stilra_dbus::{DO_NOT_QUEUE, OwnedName, Ownership, own_name};
 use stilra_dbus::{Kind, Message, ObjectServer, Value};
 use stilra_sys::event::Poll;
 
-#[path = "portal/access.rs"]
 mod access;
-#[path = "portal/dispatch.rs"]
 mod dispatch;
-#[path = "portal/events.rs"]
 mod events;
-#[path = "portal/inhibit.rs"]
 mod inhibit;
-#[path = "portal/screenshots.rs"]
 mod screenshots;
-#[path = "portal/settings.rs"]
 mod settings;
-#[path = "portal/shortcut_calls.rs"]
 mod shortcut_calls;
 
 pub const NAME: &str = "org.freedesktop.impl.portal.desktop.wm";

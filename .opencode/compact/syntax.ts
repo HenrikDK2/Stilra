@@ -83,6 +83,13 @@ export function editedFiles(tool: string, input: Record<string, unknown> | undef
   return Array.from(new Set(files)).slice(0, MAX_FILES)
 }
 
+/** Source files a shell command names, if it looks as if it changes any. */
+export function shellEdits(command: unknown): string[] {
+  if (typeof command !== "string" || !/(?:^|[^-=<>\d&])>{1,2}(?!\s*(?:&|\/dev\/null))|\bsed\s(?:.*\s)?(?:-[nErsuz]*i|--in-place)|\bwrite|\btee\b|\b(?:perl|ruby)\s+-\w*i/m.test(command)) return []
+  const names = command.match(/(?:[\w@.-]*\/)*[\w@.-]+\.(?:pyi?|[cm]?[jt]sx?|sh|bash)(?![\w/.-])/g) ?? []
+  return Array.from(new Set(names)).slice(0, MAX_FILES)
+}
+
 async function read(file: string): Promise<string | null> {
   try {
     const info = await stat(file)

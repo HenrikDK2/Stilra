@@ -72,7 +72,9 @@ pub(super) fn finish(
 /// Old shares.conf, then the old marker state and units, then the reason,
 /// published so the owner sees "Sharing is off" instead of "Shared".
 pub(super) fn undo(old: &str, was_shared: bool, fault: Fault) {
-    let _ = state::replace(Path::new(FILE), old);
+    if let Err(error) = state::replace(Path::new(FILE), old) {
+        eprintln!("stilra-samba-admin: rolling back shares.conf failed: {error:?}");
+    }
     if crate::units::smbd_running().unwrap_or(false) {
         let _ = policy::reload();
     }

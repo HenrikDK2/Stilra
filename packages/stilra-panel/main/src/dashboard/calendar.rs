@@ -1,6 +1,6 @@
 //! Calendar popup state and geometry. Painting lives in `paint/calendar.rs`.
 
-use crate::{drawer::PAD, popup::Detail};
+use crate::{dashboard::drawer::PAD, dashboard::popup::Detail};
 
 use panel_system::{Date, MonthSelection};
 use stilra_ui::{
@@ -223,7 +223,7 @@ impl crate::Screen {
 
         match origin {
             Origin::Clock => self.open_calendar(),
-            Origin::Status => self.set_drawer(Some(crate::drawer::View::Dashboard)),
+            Origin::Status => self.set_drawer(Some(crate::dashboard::drawer::View::Dashboard)),
             _ => {}
         }
     }

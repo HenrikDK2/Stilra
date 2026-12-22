@@ -1,8 +1,5 @@
-#[path = "widgets/colors.rs"]
 mod colors;
-#[path = "widgets/overflow.rs"]
 mod overflow;
-#[path = "widgets/status.rs"]
 pub mod status;
 pub use colors::Colors;
 pub(crate) use overflow::{TILE_HEIGHT, TILE_PITCH};
@@ -12,7 +9,7 @@ pub(crate) fn drag_started(from: (i32, i32), to: (i32, i32)) -> bool {
     from.0.abs_diff(to.0).max(from.1.abs_diff(to.1)) >= 5
 }
 
-use crate::providers::*;
+use crate::status::providers::*;
 use stilra_desktop::AppGroup;
 use stilra_ui::{
     Rect,
@@ -91,11 +88,11 @@ impl Rail {
     pub fn new(
         h: i32,
         plan: Plan,
-        desktop: &crate::desktop::Desktop,
+        desktop: &crate::session::desktop::Desktop,
         status: &impl Status,
     ) -> Self {
         // The fixed tail contains the tray, LIVE chip, status slots and clock.
-        let tail = crate::tray::SLOTS + 1 + status::SLOTS + 1;
+        let tail = crate::rail::tray::SLOTS + 1 + status::SLOTS + 1;
         let mut widgets = Vec::with_capacity(plan.numbers.len() + plan.apps.len() + tail);
         // Every control keeps its design size; on short outputs `fit_dock` hides the app
         // tiles that would reach the status group.
@@ -131,7 +128,7 @@ impl Rail {
             )
         }
 
-        for _ in 0..crate::tray::SLOTS {
+        for _ in 0..crate::rail::tray::SLOTS {
             add(Rect::default(), Kind::Hidden);
         }
 
@@ -244,7 +241,7 @@ impl Rail {
     pub fn update_desktop(
         &mut self,
         numbers: &[usize],
-        desktop: &crate::desktop::Desktop,
+        desktop: &crate::session::desktop::Desktop,
         dirty: &mut [bool],
     ) {
         let start = self.dock_start();

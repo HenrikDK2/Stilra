@@ -87,7 +87,7 @@ impl Screen {
     ) -> Result<Option<Shown>> {
         let size = view.size();
         let width = size.width as usize;
-        let settings = self.settings.as_ref().unwrap();
+        let settings = self.settings.as_ref().expect("callers set them first");
         let (effect, duration, interval) = (settings.effect, settings.duration, settings.interval);
         let before_commit =
             |surface: &stilra_wlclient::wayland_client::protocol::wl_surface::WlSurface| {

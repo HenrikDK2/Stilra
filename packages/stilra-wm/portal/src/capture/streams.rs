@@ -5,9 +5,9 @@
 //! wm's private connection; without it `Unavailable` fails every start
 //! (Start response 2).
 use crate::{
+    capture::stream::Producer,
     capture::{CaptureEvent, Key, WmRequest},
-    grants::source::Selection,
-    stream::Producer,
+    permissions::grants::source::Selection,
 };
 
 use std::io;

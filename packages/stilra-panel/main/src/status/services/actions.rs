@@ -1,7 +1,7 @@
 //! Secondary rail actions: right click toggles and scroll steps.
 
 use super::Services;
-use crate::popup::Control;
+use crate::dashboard::popup::Control;
 use panel_media::{AudioCommand, volume_raw};
 use panel_system::brightness::Brightness;
 use std::io;
@@ -63,9 +63,9 @@ impl Services {
     pub(super) fn output_command(
         &self,
         panel: Option<&WmPanelV1>,
-        command: &crate::drawer::Command,
+        command: &crate::dashboard::drawer::Command,
     ) -> bool {
-        use crate::drawer::Command;
+        use crate::dashboard::drawer::Command;
 
         let Some(panel) = panel.filter(|panel| panel.version() >= 3) else {
             return false;

@@ -1,8 +1,9 @@
-use super::{Kind, Painter, Rect, Widget};
+use crate::rail::widgets::{Kind, Widget};
 use crate::{
     Content,
-    live::{Action, Capture, Tone},
+    dashboard::live::{Action, Capture, Tone},
 };
+use stilra_ui::{Painter, Rect};
 
 use stilra_raster::IconKind;
 use stilra_ui::{
@@ -14,7 +15,7 @@ use stilra_ui::{
 
 /// LIVE chip: recording dot, "LIVE", session count badge, ring while the popover is open.
 /// Draws nothing for other widgets. Self-contained: only parameters and theme tokens.
-pub(super) fn live_chip(
+pub(crate) fn live_chip(
     painter: &mut Painter,
     text: &mut Text,
     theme: &Theme,
@@ -47,7 +48,7 @@ pub fn live_popover(
     painter.widgets(text, theme).shadowed_panel_glass(
         glass,
         12,
-        crate::drawer::POPOVER_SHADOW,
+        crate::dashboard::drawer::POPOVER_SHADOW,
         theme.panel_detail(),
     );
     painter.set_clip(painter.clip().intersection(glass.inset(2)));

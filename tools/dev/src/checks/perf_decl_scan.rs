@@ -93,6 +93,7 @@ pub fn typed_names(line: &str) -> Vec<(&str, usize)> {
 mod tests {
     use super::*;
     use crate::checks::perf_scan::re;
+    use crate::checks::tool_lines::distinct_lines;
 
     #[test]
     fn matchers_agree_with_the_regexes() {
@@ -115,20 +116,7 @@ mod tests {
             "Foo: bar, _x :\ty",
             "a: é b:é c:",
         ];
-        let mut all: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let mut stack = vec![root];
-        while let Some(dir) = stack.pop() {
-            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                let path = entry.path();
-                if path.is_dir() && !path.ends_with(".target") {
-                    stack.push(path);
-                } else if path.extension().is_some_and(|e| e == "rs") {
-                    let text = std::fs::read_to_string(&path).unwrap_or_default();
-                    all.extend(text.lines().map(str::to_string));
-                }
-            }
-        }
+        let all = distinct_lines(&lines);
         for line in all.iter().map(String::as_str) {
             let regex = re!(r"\blet\s+(?:mut\s+)?([a-z_]\w*)\s*(:[^=]*)?(?:=(.*))?").captures(line);
             let regex = regex.map(|c| {

@@ -14,7 +14,7 @@ fn battery_pill(
     // Full charge needs room for a third digit and the percent sign.
     let width = if level == 100 { 84 } else { 76 };
     let pill = Rect::new(header.x, header.y + 2, width, header.height - 4);
-    let color = if crate::popup::battery_low(level, charging) {
+    let color = if crate::dashboard::popup::battery_low(level, charging) {
         theme.danger
     } else {
         theme.text1
@@ -38,7 +38,7 @@ pub(super) fn section_slider(painter: &mut Painter, content: &mut Content, row: 
 
     let theme = &content.config.theme;
     let y = row.rect.center().1 - 16;
-    let track = crate::drawer::section_level_track(row.rect);
+    let track = crate::dashboard::drawer::section_level_track(row.rect);
 
     LevelRow::new(track, level, 16)
         .focused(row.state.focus)
@@ -55,9 +55,9 @@ pub(super) fn section_heading(
     painter: &mut Painter,
     content: &mut Content,
     glass: Rect,
-    control: crate::popup::Control,
+    control: crate::dashboard::popup::Control,
 ) {
-    use crate::popup::Control;
+    use crate::dashboard::popup::Control;
     let theme = &content.config.theme;
     let area = Rect::new(glass.x + 16, glass.y + 8, glass.width - 32, 36);
 
@@ -83,7 +83,7 @@ pub(super) fn section_heading(
         };
         let badge = area.place(32, 32, 0., 0.5).offset(0, 2);
         IconDisc::blank(badge).paint(&mut painter.widgets(&mut content.text, theme));
-        Reading::new(crate::popup::battery_glyph(battery), 180, None).paint_icon(
+        Reading::new(crate::dashboard::popup::battery_glyph(battery), 180, None).paint_icon(
             painter,
             badge,
             21,
@@ -104,7 +104,7 @@ pub(super) fn section_heading(
             theme.text1,
         );
         brush.label_right(
-            &crate::popup::battery_status(battery),
+            &crate::dashboard::popup::battery_status(battery),
             TextStyle::new(12, 400),
             Rect::new(reading.right() - 88, reading.y, 88, reading.height),
             theme.text2,
@@ -128,7 +128,7 @@ pub(super) fn drawer_header(painter: &mut Painter, content: &mut Content, row: R
         };
 
         button
-            .pointer_tint(marks.tint(slot, crate::drawer::Zone::Body))
+            .pointer_tint(marks.tint(slot, crate::dashboard::drawer::Zone::Body))
             .paint(&mut painter.widgets(&mut content.text, theme), state);
     }
 }
@@ -147,7 +147,7 @@ fn draw_resources(painter: &mut Painter, content: &mut Content, row: Rect, marks
     let area = Rect::new(row.x, row.y + 2, right - row.x, row.height - 4);
     let battery = marks.battery.map(|(level, charging)| {
         Reading::new(IconKind::Battery { level, charging }, 180, Some(level)).tint(
-            if crate::popup::battery_low(level, charging) {
+            if crate::dashboard::popup::battery_low(level, charging) {
                 theme.danger
             } else {
                 theme.text1

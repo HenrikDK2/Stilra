@@ -4,10 +4,10 @@ use crate::{
     backend::kms::{Plan, plan::Result},
     cursor_theme::Image,
     handlers::cursor_shape::Cursor,
-    render::{output_color::OutputColor, sprite::sprite_rect},
+    render::output_color::OutputColor,
 };
 use stilra_sys_display::drm;
-use wm_core::layout::Rect;
+use wm_core::{layout::Rect, sprite::sprite_rect};
 
 /// The pointer as this display shows it.
 pub(in crate::backend::kms) struct Pointer {

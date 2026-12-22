@@ -6,7 +6,7 @@ mod menu;
 mod peers;
 
 use super::input::{Hit, Page, View};
-use crate::drawer::ServiceCard;
+use crate::dashboard::drawer::ServiceCard;
 use panel_system::zerotier::{Health, Snapshot};
 use stilra_ui::{
     Brush, IconKind as I, Rect,
@@ -51,12 +51,12 @@ impl View {
             self.navigate(Page::List);
         }
         let clip = brush.painter.clip();
-        let outer = clip.intersection(visible.inset(-crate::drawer::POPOVER_SHADOW));
+        let outer = clip.intersection(visible.inset(-crate::dashboard::drawer::POPOVER_SHADOW));
         brush.painter.set_clip(outer);
         brush.shadowed_panel_glass(
             visible,
-            crate::drawer::POPOVER_RADIUS,
-            crate::drawer::POPOVER_SHADOW,
+            crate::dashboard::drawer::POPOVER_RADIUS,
+            crate::dashboard::drawer::POPOVER_SHADOW,
             brush.theme.panel_detail(),
         );
         brush.painter.set_clip(clip.intersection(visible));
@@ -146,7 +146,7 @@ impl View {
         }
         brush.label_left(
             title,
-            Style::from(crate::text::Style::Heading).with_weight(600),
+            Style::from(crate::render::text::Style::Heading).with_weight(600),
             heading,
             brush.theme.text1,
         );

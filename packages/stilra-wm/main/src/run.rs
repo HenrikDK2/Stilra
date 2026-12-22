@@ -87,6 +87,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
         greeter_binary.as_deref(),
         &mut handle,
         &s.session.programs.signals,
+        diagnostics::disconnected,
     )?;
     let (mut latency, launcher_link) = session::ready(name, xserver.as_ref())?;
     stilra_trace::profile::instant!("wm-startup", [5, 0, 0, 0]);

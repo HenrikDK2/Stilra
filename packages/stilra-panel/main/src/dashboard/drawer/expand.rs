@@ -183,5 +183,4 @@ pub fn animated() -> bool {
 }
 
 #[cfg(test)]
-#[path = "expand/tests.rs"]
 mod tests;

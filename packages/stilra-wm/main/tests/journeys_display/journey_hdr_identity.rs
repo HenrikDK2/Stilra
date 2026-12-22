@@ -16,6 +16,7 @@ const HDR_IDENTITY: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/session/idle",
+        "packages/stilra-wm/session/src/idle",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",
     ],

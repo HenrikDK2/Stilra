@@ -1,5 +1,5 @@
 [workspace]
-members = ["peek", "run", "kit"]
+members = ["run", "kit"]
 resolver = "3"
 
 [workspace.package]

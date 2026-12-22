@@ -1,6 +1,6 @@
 use super::{
     NANOS_PER_MILLISECOND,
-    stages::Stage,
+    stage::Stage,
     test_client::{
         Event::{Idled, Resumed},
         Pair,

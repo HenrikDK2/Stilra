@@ -15,9 +15,11 @@ impl App {
             },
             auth::Outcome::Prompt(kind, text) if self.passes(kind, &text) => {
                 // PAM goes on only after the answer, and may then wait for a touch.
-                self.send(auth::Request::Answer(None));
-                self.failed = kind == Prompt::Error;
-                self.note = text;
+                self.send(auth::Request::Continue {
+                    password: result.password,
+                });
+                self.failed = self.messages.failed();
+                self.messages.shown().clone_into(&mut self.note);
             }
             auth::Outcome::Prompt(kind, text) => {
                 self.stage = Stage::Prompt(kind);
@@ -55,8 +57,8 @@ impl App {
     }
 
     pub(super) fn start_session(&mut self) {
-        let session = &self.sessions[self.session];
-        self.starting_session = Some(self.session);
+        self.sessions.starting = Some(self.sessions.selected);
+        let session = self.sessions.current();
         stilra_log::info!(
             "session",
             session = session.id,

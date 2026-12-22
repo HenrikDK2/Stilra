@@ -2,7 +2,7 @@
 //! Keep the previous window's opening sequence for that one dock click.
 
 use super::{Desktop, Toplevel};
-use crate::widgets::Rail;
+use crate::rail::widgets::Rail;
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
 
 impl Rail {
@@ -90,9 +90,9 @@ mod tests {
     use crate::{
         Screen,
         input::keyboard,
-        providers::Demo,
-        rail_actions::{self, RailAction},
-        widgets::Plan,
+        rail::rail_actions::{self, RailAction},
+        rail::widgets::Plan,
+        status::providers::Demo,
     };
     use std::os::unix::net::UnixStream;
     use stilra_desktop::AppGroup;
@@ -240,11 +240,14 @@ mod tests {
         let connection = Connection::from_socket(client).unwrap();
         let mut windows = desktop.app_windows(&["browser".into()]);
         // Only the second card has a handle. Enter on the first cannot close the popup.
-        windows[1].handle = Some(crate::desktop::WindowHandle::inert(
+        windows[1].handle = Some(crate::session::desktop::WindowHandle::inert(
             connection.backend().downgrade(),
         ));
-        screen.previews = Some(crate::previews::Previews::new("browser".into(), windows));
-        screen.detail = Some(crate::popup::Detail::Previews(0));
+        screen.previews = Some(crate::rail::previews::Previews::new(
+            "browser".into(),
+            windows,
+        ));
+        screen.detail = Some(crate::dashboard::popup::Detail::Previews(0));
         assert!(screen.preview_key(stilra_input::keys::KEY_RIGHT, &desktop));
         assert!(screen.preview_key(stilra_input::keys::KEY_ENTER, &desktop));
         assert!(screen.previews.is_some());

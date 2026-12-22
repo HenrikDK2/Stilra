@@ -9,8 +9,8 @@ use super::{
 };
 
 use crate::{
+    capture::streams::{StreamEvent, StreamRequest},
     capture::{Key, WmRequest, reason},
-    streams::{StreamEvent, StreamRequest},
 };
 
 use std::{io, os::fd::OwnedFd, path::PathBuf};

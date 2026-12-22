@@ -1,5 +1,5 @@
 use super::Services;
-use crate::providers::{Indicator, Status};
+use crate::status::providers::{Indicator, Status};
 use panel_media::Playback;
 use panel_system::brightness::Brightness;
 use panel_system::network::VpnState;
@@ -137,11 +137,11 @@ impl Status for Services {
     }
 }
 
-fn battery_indicator(services: &crate::services::Services) -> Option<Indicator> {
+fn battery_indicator(services: &crate::status::services::Services) -> Option<Indicator> {
     services
         .system
         .battery()
-        .map(|battery| indicator(crate::popup::battery_glyph(battery), true))
+        .map(|battery| indicator(crate::dashboard::popup::battery_glyph(battery), true))
 }
 
 #[cfg(test)]

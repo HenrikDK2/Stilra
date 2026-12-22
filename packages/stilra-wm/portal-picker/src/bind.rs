@@ -1,6 +1,9 @@
 //! The GlobalShortcuts approval seam: what the dialog shows, what the user
 //! answers, and the scripted answer the headless pick flows use.
 
+pub(crate) mod keys;
+pub(crate) mod ui;
+
 /// One shortcut the dialog lists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BindItem {

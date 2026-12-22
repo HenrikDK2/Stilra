@@ -177,9 +177,9 @@ fn read_selection(file: &mut File, scope: u64) -> io::Result<Selection> {
 
     let (token, paths) = if tag == 2 {
         let (bytes, paths) = paths
-            .split_at_checked(16)
+            .split_first_chunk()
             .ok_or(io::ErrorKind::InvalidData)?;
-        let generation = u128::from_le_bytes(bytes.try_into().unwrap());
+        let generation = u128::from_le_bytes(*bytes);
         (Some(CutToken { scope, generation }), paths)
     } else {
         (None, paths)

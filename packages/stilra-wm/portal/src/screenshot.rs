@@ -13,9 +13,9 @@ mod saver;
 mod stage;
 
 use crate::{
-    bus::Bus,
     capture::{Key, WmRequest, reason},
-    grants::source::Selection,
+    dbus::bus::Bus,
+    permissions::grants::source::Selection,
     picker::{PickOutcome, Picker},
     screencast::{RESPONSE_CANCELLED, RESPONSE_OTHER, RESPONSE_SUCCESS, response},
 };

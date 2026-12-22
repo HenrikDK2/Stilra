@@ -47,6 +47,8 @@ fn first_frame_icon_theme() {
 
         journey.frame();
         journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
+        // Until the panel shows, the cell holds the wallpaper, which is not one colour either.
+        journey.until("the panel", |j| j.layer("panel").is_some());
         // The panel may paint its rail before the dock: the first frame that matters is the
         // first with anything in the tile's cell, measured against the same frame's own rail.
         let first = journey.until_frame("the first panel frame with the dock tile", |f| {

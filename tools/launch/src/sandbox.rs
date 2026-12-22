@@ -74,27 +74,46 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 }
 
-fn launch(words: &[String]) -> Result<u8> {
-    let mut rest = words;
-    let bench = rest.first().is_some_and(|a| a == "--bench");
+/// What the command line asks for.
+struct Request<'a> {
+    bench: bool,
+    /// Resolved path of the runtime that AppImages of the tests use.
+    appimage: Option<PathBuf>,
+    command: &'a [String],
+}
 
-    if bench {
-        rest = &rest[1..];
+impl<'a> Request<'a> {
+    fn parse(words: &'a [String]) -> Result<Self> {
+        let mut command = words;
+        let bench = command.first().is_some_and(|a| a == "--bench");
+
+        if bench {
+            command = &command[1..];
+        }
+
+        let mut appimage = None;
+
+        if command.first().is_some_and(|a| a == "--appimage-runtime") && command.len() > 1 {
+            appimage = Some(host::resolve(Path::new(&command[1])));
+            command = &command[2..];
+        }
+
+        if command.is_empty() {
+            return Err(
+                "usage: sandbox [--bench] [--appimage-runtime PATH] COMMAND [ARG ...]".into(),
+            );
+        }
+
+        Ok(Self {
+            bench,
+            appimage,
+            command,
+        })
     }
+}
 
-    let mut appimage = None;
-
-    if rest.first().is_some_and(|a| a == "--appimage-runtime") && rest.len() > 1 {
-        appimage = Some(host::resolve(Path::new(&rest[1])));
-        rest = &rest[2..];
-    }
-
-    if rest.is_empty() {
-        return Err("usage: sandbox [--bench] [--appimage-runtime PATH] COMMAND [ARG ...]".into());
-    }
-
-    let bwrap = which("bwrap").ok_or("sandbox unavailable: bubblewrap required")?;
-    let repo = repo::root().to_path_buf();
+/// The build output, the one writable part of the checkout. It must be the worktree's own.
+fn build_output(repo: &Path, appimage: Option<&Path>) -> Result<PathBuf> {
     let target_env =
         std::env::var_os("CARGO_TARGET_DIR").map_or(repo.join(".target"), PathBuf::from);
     let target = host::resolve(&target_env);
@@ -103,22 +122,16 @@ fn launch(words: &[String]) -> Result<u8> {
         return Err("sandbox requires build output in the worktree .target".into());
     }
 
-    if appimage
-        .as_ref()
-        .is_some_and(|runtime| !runtime.starts_with(&target))
-    {
+    if appimage.is_some_and(|runtime| !runtime.starts_with(&target)) {
         return Err("sandbox AppImage runtime must be in the worktree .target".into());
     }
 
-    if bench {
-        slot::claim()?;
-    }
+    Ok(target)
+}
 
-    let user = host::user();
-    let home = user.home.clone();
-
-    for path in host::host_state_paths(&home) {
-        if path.starts_with(&target) || target.starts_with(&path) {
+fn refuse_host_state(home: &Path, target: &Path) -> Result<()> {
+    for path in host::host_state_paths(home) {
+        if path.starts_with(target) || target.starts_with(&path) {
             return Err(format!(
                 "sandbox build output overlaps host state: {}",
                 path.display()
@@ -126,15 +139,16 @@ fn launch(words: &[String]) -> Result<u8> {
         }
     }
 
-    let _ = fs::create_dir(&target);
-    let runtime = format!("/run/user/{}", user.uid);
-    let mut args = base_args(bwrap, &repo, &target, &runtime, appimage.as_deref());
+    Ok(())
+}
 
+/// Files of the system that programs look up by their fixed path.
+fn system_files(args: &mut Args, target: &Path) -> Result<()> {
     for path in ["/etc/passwd", "/etc/os-release"] {
         args.same("--ro-bind", path);
     }
 
-    args.bind("--ro-bind", group_file(&target)?, "/etc/group");
+    args.bind("--ro-bind", group_file(target)?, "/etc/group");
 
     for (path, name) in [("/bin/sh", "bash"), ("/usr/bin/env", "env")] {
         args.bind("--ro-bind", nix_binary(path, name), path);
@@ -142,13 +156,12 @@ fn launch(words: &[String]) -> Result<u8> {
 
     let fonts = std::env::var_os("JOURNEY_FONTS").ok_or("JOURNEY_FONTS is not set")?;
     args.bind("--ro-bind", fonts, "/usr/share/fonts");
-    let shell = shell_bind(&mut args, &user);
-    let (cargo_in_box, mut mounts) = cargo_registry(&mut args, &home, &repo)?;
-    let mut clean = environment(&user, &runtime, &shell, &cargo_in_box, &target);
-    mount_checkout(&mut args, &repo, &target);
-    mounts.push(repo.clone());
-    make_profile_dir(&mut args, &mut clean)?;
 
+    Ok(())
+}
+
+/// The variables of this process that the sandboxed command gets too.
+fn pass_environment(clean: &mut Vec<(String, String)>) {
     for key in PASS {
         if let Ok(value) = std::env::var(key) {
             clean.push(((*key).into(), value));
@@ -162,20 +175,43 @@ fn launch(words: &[String]) -> Result<u8> {
 
     let xdg = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
     clean.push(("XDG_DATA_DIRS".into(), format!("/usr/share:{xdg}")));
+}
+
+fn launch(words: &[String]) -> Result<u8> {
+    let request = Request::parse(words)?;
+    let bwrap = which("bwrap").ok_or("sandbox unavailable: bubblewrap required")?;
+    let repo = repo::root().to_path_buf();
+    let appimage = request.appimage.as_deref();
+    let target = build_output(&repo, appimage)?;
+
+    if request.bench {
+        slot::claim()?;
+    }
+
+    let user = host::user();
+    let home = user.home.clone();
+    refuse_host_state(&home, &target)?;
+    let _ = fs::create_dir(&target);
+    let runtime = format!("/run/user/{}", user.uid);
+    let mut args = base_args(bwrap, &repo, &target, &runtime, appimage);
+    system_files(&mut args, &target)?;
+    let shell = shell_bind(&mut args, &user);
+    let (cargo_in_box, mut mounts) = cargo_registry(&mut args, &home, &repo)?;
+    let mut clean = environment(&user, &runtime, &shell, &cargo_in_box, &target);
+    mount_checkout(&mut args, &repo, &target);
+    mounts.push(repo.clone());
+    make_profile_dir(&mut args, &mut clean)?;
+    pass_environment(&mut clean);
 
     for (key, value) in &clean {
         args.setenv(key, value);
     }
 
-    let mut inner: Vec<OsString> = ["/bin/sh", "-ec", SETUP, "sandbox"]
-        .map(OsString::from)
-        .into();
-    inner.extend(host::host_paths(&home, &runtime, &mounts));
-    inner.push("--".into());
-
-    inner.extend(rest.iter().map(OsString::from));
+    args.0
+        .extend(["--", "/bin/sh", "-ec", SETUP, "sandbox"].map(OsString::from));
+    args.0.extend(host::host_paths(&home, &runtime, &mounts));
     args.0.push("--".into());
-    args.0.extend(inner);
+    args.0.extend(request.command.iter().map(OsString::from));
     let status = Command::new(&args.0[0]).args(&args.0[1..]).status();
     let status = status.map_err(|e| format!("bwrap: {e}"))?;
 

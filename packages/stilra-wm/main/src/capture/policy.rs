@@ -7,12 +7,12 @@
 
 pub(crate) mod access;
 mod grants;
-mod identity;
-mod list;
 mod state;
-use grants::{recordable, saved_file, saved_records};
-use identity::{Image, Peer};
-pub(crate) use list::List;
+pub(crate) use wm_capture::policy::list::List;
+use wm_capture::policy::{
+    image::{self, Image, Peer},
+    list, saved,
+};
 
 use crate::handlers::share::consent::Pending;
 
@@ -241,12 +241,12 @@ impl Policy {
             .and_then(|word| Direct::parse(&word))
             .unwrap_or(Direct::Ask);
 
-        let file = saved_file();
+        let file = saved::file();
 
         let saved = file
             .as_ref()
             .and_then(|path| fs::read_to_string(path).ok())
-            .map(|text| saved_records(&text).collect())
+            .map(|text| saved::records(&text).collect())
             .unwrap_or_default();
 
         Self {
@@ -279,7 +279,7 @@ impl Policy {
             };
             self.rules.push((app.pattern.clone(), mode));
             if mode != Direct::Allow
-                && let Some(alias) = identity::alias(&app.pattern)
+                && let Some(alias) = image::alias(&app.pattern)
             {
                 self.rules.push((alias, mode));
             }
