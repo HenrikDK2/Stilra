@@ -173,7 +173,7 @@ impl State {
 mod tests {
     use crate::{
         capture::{Content, Session, StopReason, window::Window},
-        handlers::viewporter::Swapped,
+        commit::viewport::Swapped,
         scale::Scale,
         state::PixelStorage,
     };

@@ -9,8 +9,8 @@ mod shadow;
 mod stale;
 
 use super::{Renderer, lost};
-use crate::handlers::linux_dmabuf::copier;
-use crate::handlers::linux_drm_syncobj::ShownAcquire;
+use crate::commit::dmabuf::copier;
+use crate::commit::syncobj::ShownAcquire;
 use crate::state::{State, Surface};
 use crate::trace::{Event, Trace};
 use color::sampling;
@@ -224,7 +224,7 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
     };
 
     // Role-less cursor candidates keep a sprite after the client buffer releases.
-    if crate::handlers::cursor_surface::candidate(surface, image) {
+    if crate::commit::cursor_surface::candidate(surface, image) {
         return true;
     }
 

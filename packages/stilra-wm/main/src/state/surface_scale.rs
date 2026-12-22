@@ -23,7 +23,7 @@ impl Surface {
     }
 
     /// The size limits the next commit applies.
-    pub(super) fn next_limits(&self) -> Limits {
+    pub(crate) fn next_limits(&self) -> Limits {
         if self.x.client.is_some() {
             self.window.pending_limits
         } else {
@@ -107,7 +107,7 @@ impl State {
 
     /// Scale surface `index` belongs at: its output's, or its root's for
     /// subsurfaces and popups.
-    pub(super) fn target_scale(&self, index: usize) -> Scale {
+    pub(crate) fn target_scale(&self, index: usize) -> Scale {
         self.target_scale_in(index, None)
     }
 
@@ -139,7 +139,7 @@ impl State {
     /// Moves surface `index` to the scale it belongs at, if it changed.
     /// Commits run it first, so a new popup or layer surface is placed at
     /// its output's scale from its first buffer.
-    pub(super) fn sync_surface_scale(&mut self, index: usize) {
+    pub(crate) fn sync_surface_scale(&mut self, index: usize) {
         self.sync_surface_scale_in(index, None);
     }
 

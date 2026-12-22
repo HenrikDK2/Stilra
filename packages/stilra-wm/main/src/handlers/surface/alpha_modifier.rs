@@ -1,21 +1,11 @@
 //! `wp_alpha_modifier_v1`: a per-surface opacity multiplier.
 //!
 //! The factor follows the buffer commit and multiplies rule and animation opacity.
+use crate::commit::hints::OPAQUE;
 use crate::handlers::*;
 use wayland_protocols::wp::alpha_modifier::v1::server::{
     wp_alpha_modifier_surface_v1 as modifier, wp_alpha_modifier_v1 as manager,
 };
-
-/// Multiplier meaning "no change": the full 32-bit range.
-pub const OPAQUE: u32 = u32::MAX;
-
-use crate::state::Surface;
-
-impl Surface {
-    pub(crate) fn full_opacity(&self) -> bool {
-        self.material.effects.opacity == 100 && self.hints.alpha_modifier.current() == OPAQUE
-    }
-}
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::WpAlphaModifierV1, _>(1, ());

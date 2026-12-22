@@ -50,13 +50,33 @@ pub(super) fn flags(step: &str, account: &str, flags: &str) -> Result<(), Error>
     .map(drop)
 }
 
+/// An account Samba doesn't have counts as deleted.
 pub(super) fn delete(account: &str) -> Result<(), Error> {
-    tool(
+    let deleted = tool(
         "delete the Samba account",
         option_env!("STILRA_SMBPASSWD"),
         &["-c", CONFIG, "-x", account],
-    )
-    .map(drop)
+    );
+    if deleted.is_ok() {
+        return Ok(());
+    }
+    let accounts = tool(
+        "list the Samba accounts",
+        option_env!("STILRA_PDBEDIT"),
+        &["-s", CONFIG, "-L"],
+    )?;
+    if lists(&accounts, account) {
+        Err(Error::Failed)
+    } else {
+        Ok(())
+    }
+}
+
+/// `pdbedit -L` prints `NAME:UID:FULL NAME` per account.
+fn lists(accounts: &str, account: &str) -> bool {
+    accounts
+        .lines()
+        .any(|line| line.split(':').next() == Some(account))
 }
 
 #[cfg(test)]
@@ -79,6 +99,13 @@ mod tests {
             .unwrap();
         assert_eq!(stdin, "abcde-fghjk\nabcde-fghjk\n");
         assert!(!create.iter().any(|arg| arg.contains("abcde")));
+    }
+
+    #[test]
+    fn a_deleted_account_is_told_from_one_that_could_not_be_deleted() {
+        let accounts = "anna-k3x:60706:\nbob-2222:4294967295:\n";
+        assert!(lists(accounts, "anna-k3x") && lists(accounts, "bob-2222"));
+        assert!(!lists(accounts, "anna-k3") && !lists("", "anna-k3x"));
     }
 
     #[test]

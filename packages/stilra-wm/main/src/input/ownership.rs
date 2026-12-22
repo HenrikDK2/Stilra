@@ -1,5 +1,6 @@
 //! One source ledger for hardware, decoded devices and authorized virtual input.
 use super::*;
+use crate::capture::policy::access;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
 use wayland_protocols_wlr::virtual_pointer::v1::server::zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1;
 use wayland_server::{Resource, protocol::wl_pointer::ButtonState};
@@ -13,8 +14,26 @@ pub(crate) enum Source {
     Pointer(ZwlrVirtualPointerV1),
 }
 
+/// Why virtual input is checked, and so which devices lose what they hold.
+#[derive(Clone, Copy)]
+pub(crate) enum Refresh {
+    Disconnected,
+    Policy,
+    Lock,
+}
+
+impl Refresh {
+    pub(crate) fn expires(&self, device: &impl Resource) -> bool {
+        match self {
+            Self::Disconnected => !device.is_alive(),
+            Self::Policy => !device.client().as_ref().is_some_and(access::virtual_input),
+            Self::Lock => true,
+        }
+    }
+}
+
 impl Source {
-    pub(crate) fn expires(&self, reason: crate::handlers::VirtualRefresh) -> bool {
+    pub(crate) fn expires(&self, reason: Refresh) -> bool {
         match self {
             Self::Keyboard(device) => reason.expires(device),
             Self::Pointer(device) => reason.expires(device),

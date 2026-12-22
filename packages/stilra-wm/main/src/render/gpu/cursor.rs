@@ -6,7 +6,7 @@
 //! the frame the sprite rectangle is damaged every frame, so ENCODE rewrites it
 //! without the sprite before the copy.
 use super::scene::{area, visible};
-use crate::backend::sprite::{sdr_under, sprite_rect};
+use crate::render::sprite::{sdr_under, sprite_rect};
 use crate::state::State;
 use std::io::Result;
 use stilra_sys_vulkan::vk::{Area, Format, Shown, Uploads};
@@ -14,6 +14,18 @@ use wm_core::layout::Rect;
 
 /// Texture id of the sprite; below the overview chrome, above surface ids.
 pub(super) const TEXTURE: u32 = u32::MAX - 5;
+
+/// `WM_TEST_FRAMES_CURSOR`: while this path exists, HDR frame dumps include the pointer,
+/// drawn by the GPU light pass, as on a plane-less KMS output.
+pub(super) fn frames_cursor() -> bool {
+    #[cfg(feature = "testing")]
+    if crate::testing::frames_cursor() {
+        return true;
+    }
+
+    stilra_sys::test_var!("WM_TEST_FRAMES_CURSOR")
+        .is_some_and(|path| std::path::Path::new(&path).exists())
+}
 
 #[derive(Default)]
 pub(super) struct Sprite {

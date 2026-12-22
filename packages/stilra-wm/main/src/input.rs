@@ -12,6 +12,7 @@ pub(crate) mod ownership;
 mod pass;
 pub(crate) mod pointer;
 pub(crate) mod seat;
+mod virtual_input;
 use crate::{state::State, trace::Event};
 pub use seat::Seat;
 use wayland_server::protocol::wl_keyboard::WlKeyboard;
@@ -73,7 +74,7 @@ impl State {
         self.x.focus.finish();
         self.retire_sources(0, |_| true);
         self.release_delivered_keys();
-        self.refresh_virtual_input(crate::handlers::VirtualRefresh::Lock);
+        self.refresh_virtual_input(ownership::Refresh::Lock);
         self.reset_input_devices();
 
         if self.seat.routes.contains(&KeyRoute::Pass) {

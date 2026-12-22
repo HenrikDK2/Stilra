@@ -8,9 +8,9 @@
 //! alone.
 
 use crate::handlers::desktop::panel::wm_launch_metadata_v1 as metadata;
-use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::handlers::*;
 use crate::trace::Event;
+use crate::trace::protocol::ProtocolEvent;
 use std::hash::{BuildHasher, RandomState};
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path, sync::Mutex};
 use wayland_protocols::xdg::activation::v1::server::{

@@ -1739,6 +1739,7 @@ dependencies = [
  "stilra-color",
  "stilra-sys",
  "stilra-sys-dmabuf",
+ "stilra-sys-pixels",
  "stilra-sys-profiling",
  "stilra-sys-vulkan",
  "stilra-trace",

@@ -3,7 +3,6 @@ use crate::handlers::*;
 use wm_buffer::shm::Buffer;
 
 mod pool;
-pub(crate) mod warm;
 
 impl Dispatch<wl_buffer::WlBuffer, Buffer> for State {
     fn request(

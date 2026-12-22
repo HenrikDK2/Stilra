@@ -9,11 +9,13 @@ impl Engine {
 
         if matches!(notice, Notice::Error(_)) {
             job.archive_to_trash = None;
+            job.sharing.stopped();
         }
 
         if matches!(notice, Notice::Done(_)) {
             job.stage = None;
             job.batch = None;
+            job.sharing.finish();
         }
 
         if matches!(notice, Notice::Done(_)) && !job.changes.is_empty() {
@@ -37,11 +39,7 @@ impl Engine {
         }
 
         if matches!(job.kind, Kind::Undo | Kind::Redo) {
-            return match self.0.replay(job.kind == Kind::Redo, &job.progress.cancel) {
-                Ok(()) => Notice::Done("ok"),
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => Notice::Done("cancel"),
-                Err(error) => Self::failure(job.kind, None, &error),
-            };
+            return self.replay(job);
         }
 
         if let Some(compress) = &job.compress {
@@ -138,6 +136,19 @@ impl Engine {
         }
 
         Self::finish(job)
+    }
+
+    fn replay(&mut self, job: &mut Job) -> Notice {
+        let forward = job.kind == Kind::Redo;
+        let replayed = self
+            .0
+            .replay(forward, &job.progress.cancel, &mut job.sharing);
+
+        match replayed {
+            Ok(()) => Notice::Done("ok"),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => Notice::Done("cancel"),
+            Err(error) => Self::failure(job.kind, None, &error),
+        }
     }
 
     /// Copies `item` into the open batch, and settles the batch when the next move cannot join.

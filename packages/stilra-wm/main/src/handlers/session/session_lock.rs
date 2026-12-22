@@ -105,7 +105,7 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
                         object,
                         role,
                         &surface,
-                        crate::handlers::output::output_id(&output),
+                        crate::output::outputs::output_id(&output),
                     );
                 }
             }
@@ -153,7 +153,7 @@ impl State {
             return;
         }
         if !was_locked {
-            self.refresh_virtual_input(crate::handlers::VirtualRefresh::Lock);
+            self.refresh_virtual_input(crate::input::ownership::Refresh::Lock);
         }
         self.session.lock.locked = true;
         // Drop any client cursor: only the lock client may draw one now.

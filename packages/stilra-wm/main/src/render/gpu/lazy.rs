@@ -57,11 +57,6 @@ impl Renderer {
             })
     }
 
-    /// Staging for a copy of `bytes` into texture `id` that a worker fills.
-    pub(crate) fn commit_detach(&mut self, id: u32, bytes: usize) -> Result<DetachedRows> {
-        self.core.canvas.commit_detach(id, bytes)
-    }
-
     /// Rejected worker rows require a fresh inline copy of this damage.
     pub(crate) fn commit_prepared(
         &mut self,

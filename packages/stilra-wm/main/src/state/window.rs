@@ -77,7 +77,7 @@ impl Surface {
         wm_core::config::App::placement(apps, self.window())
     }
 
-    pub(super) fn starts_floating(&self, apps: &[wm_core::config::App], model: &Desktop) -> bool {
+    pub(crate) fn starts_floating(&self, apps: &[wm_core::config::App], model: &Desktop) -> bool {
         let target = self
             .placement(apps)
             .and_then(|rule| rule.workspace)

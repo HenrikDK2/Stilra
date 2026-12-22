@@ -152,7 +152,7 @@ impl State {
     }
 
     /// Applies a null buffer commit. Returns whether a mapped surface was unmapped.
-    pub(super) fn unmap_surface(&mut self, index: usize) -> bool {
+    pub(crate) fn unmap_surface(&mut self, index: usize) -> bool {
         if self.surfaces[index].mapped {
             self.animate_close(index);
         }

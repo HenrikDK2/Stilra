@@ -5,7 +5,7 @@ use super::{read_lossy, root, verdict};
 use crate::spanmap::{FAMILIES, TOKENS};
 use crate::surface_report::GATE_BITS;
 
-const LAZY: &str = "packages/stilra-wm/main/src/state/lazy.rs";
+const LAZY: &str = "packages/stilra-wm/main/src/commit/lazy.rs";
 
 /// Every mapped token names an existing file that declares its Rust constant.
 #[test]

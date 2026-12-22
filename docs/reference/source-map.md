@@ -5,13 +5,13 @@ Use `bin/agent find PATTERN [PATH]` to search text, `tools/devtools/dev-env peek
 ```text
 packages/<component>/<crate>/
   stilra-wm/         tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
-    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts)
+    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
     session/         wm-session: bin stilra-session (launcher)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
     core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
     output/          outputs, scale/apply, surface placement/resampling
     effects/         blur grids/regions, paint order, backdrop damage history
-    buffer/          client shm/dma-buf/solid buffers: budgets, row diffs, dma-buf validation, CPU copies, Y'CbCr decode, staged values
+    buffer/          client shm/dma-buf/solid buffers: budgets, row hashes and diffs, copy worker, dma-buf validation, CPU copies, Y'CbCr decode, staged values
     gpu/             Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
     kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
@@ -155,4 +155,4 @@ docs/                usage guides, contributor guides and exact reference data
 
 ## Buffer path
 
-The compositor uses [lazy uploads](../../packages/stilra-wm/main/src/state/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/main/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/main/src/state/commit_fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.
+The compositor uses [lazy uploads](../../packages/stilra-wm/main/src/commit/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/main/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/main/src/commit/fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.

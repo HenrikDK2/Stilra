@@ -17,18 +17,18 @@ use super::*;
 
 pub struct Surface {
     pub(crate) trace: SurfaceTrace,
-    pub(crate) dma: crate::handlers::linux_dmabuf::fence::Pending,
+    pub(crate) dma: crate::commit::dmabuf::fence::Pending,
     pub(crate) held: Option<crate::render::direct::DirectPresent>,
     pub(crate) hints: ContentHints,
-    pub scaling: crate::handlers::viewporter::SurfaceScale,
+    pub scaling: crate::commit::viewport::SurfaceScale,
     /// Explicit sync (`wp_linux_drm_syncobj_surface_v1`) points and shown acquire fence.
-    pub(crate) sync: Option<Box<crate::handlers::linux_drm_syncobj::SurfaceSync>>,
+    pub(crate) sync: Option<Box<crate::commit::syncobj::SurfaceSync>>,
     pub x: crate::xwayland::XSurface,
     pub(crate) xwayland: XwaylandRole,
     pub(crate) material: Material,
     pub(crate) regions: SurfaceRegions,
     pub(crate) popups: PopupRoles,
-    pub sub: Option<Box<crate::handlers::Subsurface>>,
+    pub sub: Option<Box<crate::commit::subsurfaces::Subsurface>>,
     pub obj: WlSurface,
     pub id: u32,
     pub xdg: Option<XdgSurface>,

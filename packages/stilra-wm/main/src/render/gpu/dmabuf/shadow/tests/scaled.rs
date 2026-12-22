@@ -150,7 +150,7 @@ fn a_cropped_buffer_is_drawn_around_its_crop() {
     image.format = *b"AR30";
     (image.width, image.height) = (1261, 1440);
     let area = |crop, physical| {
-        crate::state::scaled::sampling::converted_area(&image, placed(crop, physical), (10, 20))
+        crate::commit::scaled::sampling::converted_area(&image, placed(crop, physical), (10, 20))
     };
     let rect = wm_core::layout::Rect::new;
 

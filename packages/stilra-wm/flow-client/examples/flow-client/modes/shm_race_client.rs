@@ -1,5 +1,5 @@
 //! `shm-race-<case>`: a tiled SHM toplevel whose full-damage commits are large
-//! enough to copy off the compositor's event loop (`state/shm_copy.rs`), raced by
+//! enough to copy off the compositor's event loop (`commit/shm_copy.rs`), raced by
 //! the client while a copy runs. Prints `race ready <w> <h>` once two commits are
 //! shown (the second goes to the texture), runs the case, then prints
 //! `race done <case> <detail>` and exits.

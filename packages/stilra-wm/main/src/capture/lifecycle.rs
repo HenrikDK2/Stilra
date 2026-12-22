@@ -177,7 +177,7 @@ pub(super) fn send_constraints(
         session.shm_format(wl_shm::Format::Xrgb2101010);
     }
 
-    if let Ok(device) = crate::handlers::linux_dmabuf::device_number()
+    if let Ok(device) = wm_gpu::options::device_number()
         && device != 0
     {
         session.dmabuf_device(device.to_ne_bytes().to_vec());

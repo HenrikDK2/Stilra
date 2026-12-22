@@ -93,7 +93,7 @@ impl Job {
         self.flush_with(remove_elevated)
     }
 
-    fn flush_with(
+    pub(super) fn flush_with(
         &mut self,
         remove: impl FnOnce(&[(std::path::PathBuf, Seen)]) -> io::Result<()>,
     ) -> Option<Notice> {
@@ -109,13 +109,21 @@ impl Job {
                     .ok_or_else(|| io::Error::other("Item changed since the error"))
             })
             .collect::<io::Result<Vec<_>>>();
-        let result = targets.and_then(|targets| remove(&targets)).and_then(|()| {
-            for item in &items {
-                self.forget(item)?;
-            }
+        let result = targets
+            .and_then(|targets| {
+                for item in &items {
+                    self.sharing.before_removing(&item.source, || Ok(()))?;
+                }
 
-            Ok(())
-        });
+                remove(&targets)
+            })
+            .and_then(|()| {
+                for item in &items {
+                    self.forget(item)?;
+                }
+
+                Ok(())
+            });
 
         match result {
             Ok(()) => {

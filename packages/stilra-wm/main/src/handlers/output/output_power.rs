@@ -16,7 +16,7 @@ requests!(
     (),
     |state, _manager, request, _data, init| {
         if let manager::Request::GetOutputPower { id, output } = request {
-            let output = crate::handlers::output::output_id(&output);
+            let output = crate::output::outputs::output_id(&output);
             let object = init.init(id, output);
 
             if state.output_by_id(output).is_none() {

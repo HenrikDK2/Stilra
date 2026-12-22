@@ -81,7 +81,7 @@ impl Dispatch<ZwlrScreencopyManagerV1, Sessions> for State {
             _ => return,
         };
 
-        let output_id = crate::handlers::output::output_id(&output);
+        let output_id = crate::output::outputs::output_id(&output);
         let output = state.outputs.iter().find(|output| output.id == output_id);
         let crop = output.map_or_else(Rect::default, |output| {
             region.map_or(output.canvas, |rect| {
@@ -217,9 +217,7 @@ impl State {
 fn dmabuf_supported() -> bool {
     static SUPPORTED: OnceLock<bool> = OnceLock::new();
 
-    *SUPPORTED.get_or_init(|| {
-        crate::handlers::linux_dmabuf::device_number().is_ok_and(|device| device != 0)
-    })
+    *SUPPORTED.get_or_init(|| wm_gpu::options::device_number().is_ok_and(|device| device != 0))
 }
 
 impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for State {

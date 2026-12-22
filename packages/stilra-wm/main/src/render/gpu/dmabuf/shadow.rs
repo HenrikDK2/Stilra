@@ -4,7 +4,7 @@
 //! buffer it samples: the same `Transform` to the default SDR description,
 //! evaluated by SHADOW into the surface texture the scene draws.
 use crate::scale::surface::Placement;
-use crate::state::{Surface, scaled::sampling};
+use crate::{commit::scaled::sampling, state::Surface};
 use std::collections::HashMap;
 use std::io::Result;
 use stilra_color::{ColorDescription, Options, Transform};

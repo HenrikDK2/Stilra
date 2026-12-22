@@ -1,6 +1,5 @@
 pub mod headless;
 pub mod kms;
-pub(crate) mod sprite;
 
 use crate::State;
 use std::{cell::RefCell, io};

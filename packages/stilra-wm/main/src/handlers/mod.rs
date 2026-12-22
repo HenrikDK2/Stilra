@@ -136,7 +136,6 @@ mod capture;
 mod desktop;
 pub(crate) mod output;
 pub(crate) mod pending;
-pub(crate) mod protocol_trace;
 mod seat;
 mod selection;
 mod session;
@@ -149,12 +148,10 @@ pub(crate) use capture::share;
 pub(crate) use desktop::panel;
 pub(crate) use output::drm_lease;
 pub(crate) use seat::cursor_shape;
-pub(crate) use seat::cursor_surface;
 pub(crate) use seat::input_lock;
 pub(crate) use seat::input_method;
 pub(crate) use seat::pointer_gestures;
 pub(crate) use seat::tablet;
-pub(crate) use seat::virtual_input::{Refresh as VirtualRefresh, VirtualInput};
 pub(crate) use selection::Selection;
 pub(crate) use selection::dnd_grab;
 pub(crate) use session::security_context;
@@ -163,17 +160,7 @@ pub(crate) use session::system_bell;
 pub(crate) use shell::ShellState;
 pub(crate) use shell::toplevel_icon;
 pub(crate) use shell::xdg_dialog::ModalBlocks;
-pub(crate) use surface::alpha_modifier;
 pub(crate) use surface::color_management;
-pub(crate) use surface::color_representation;
-pub(crate) use surface::commit_timing;
-pub(crate) use surface::content_type;
-pub(crate) use surface::linux_dmabuf;
-pub(crate) use surface::linux_drm_syncobj;
-pub(crate) use surface::presentation;
-pub(crate) use surface::subsurface_commit;
-pub(crate) use surface::tearing_control;
-pub(crate) use surface::viewporter;
 
 pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {
     if headless && fake_kms {
@@ -234,10 +221,6 @@ pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::R
 
     Ok(())
 }
-
-pub(crate) use surface::shm::warm as shm_warm;
-
-pub use surface::subcompositor::Subsurface;
 
 pub use selection::data_device::Clipboard;
 pub use shell::xdg_shell::Popup;

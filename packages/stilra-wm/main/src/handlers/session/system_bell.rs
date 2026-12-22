@@ -148,7 +148,7 @@ requests!(
 
         let surface = surface.and_then(|surface| state.surface_mut(&surface).map(|s| s.id));
         state.trace.push(Event::Protocol(
-            crate::handlers::protocol_trace::ProtocolEvent::Bell { surface },
+            crate::trace::protocol::ProtocolEvent::Bell { surface },
         ));
 
         if let Err(error) = state.flash_bell(surface) {
