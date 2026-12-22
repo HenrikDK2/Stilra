@@ -3,6 +3,9 @@
 //! While a session holds the display the kernel only announces that something changed: a
 //! new monitor counts as disconnected until it is probed. A slow monitor or dock answers
 //! after hundreds of milliseconds, which the running monitors must not notice.
+//!
+//! A probe that hangs in the driver holds the kernel's lock on connectors. Frames of the
+//! running monitors and input do not need it; turning a monitor on does.
 
 use std::{
     io,
@@ -11,18 +14,33 @@ use std::{
 use stilra_sys::eventfd::EventFd;
 use stilra_sys_display::drm::Card;
 
-/// Readable once a probe is over.
-pub struct Probe(EventFd);
+/// One probe at a time; readable once it is over.
+pub struct Probe {
+    over: EventFd,
+    running: bool,
+}
 
 impl Probe {
     pub fn new() -> io::Result<Self> {
-        EventFd::new(0, false).map(Self)
+        Ok(Self {
+            over: EventFd::new(0, false)?,
+            running: false,
+        })
     }
 
-    /// Probes every connector of `card`. One probe at a time: wait for [`Self::finished`].
-    pub fn start(&self, card: &Card) -> io::Result<()> {
+    pub fn running(&self) -> bool {
+        self.running
+    }
+
+    /// Probes every connector of `card`, unless a probe still runs. Nothing waits for the
+    /// thread, not even the end of the session.
+    pub fn start(&mut self, card: &Card) -> io::Result<()> {
+        if self.running {
+            return Ok(());
+        }
+
         let card = card.clone();
-        let done = self.0.try_clone()?;
+        let over = self.over.try_clone()?;
 
         std::thread::Builder::new()
             .name("monitor-probe".into())
@@ -31,22 +49,27 @@ impl Probe {
                     stilra_log::warn!("kms", "monitor probe: {error}");
                 }
 
-                if let Err(error) = done.signal(1) {
+                if let Err(error) = over.signal(1) {
                     stilra_log::warn!("kms", "monitor probe signal: {error}");
                 }
-            })
-            .map(drop)
+            })?;
+        self.running = true;
+
+        Ok(())
     }
 
-    /// Whether a probe ended since the last call.
-    pub fn finished(&self) -> io::Result<bool> {
-        Ok(self.0.read()?.is_some())
+    /// Whether the probe is over since the last call.
+    pub fn finished(&mut self) -> io::Result<bool> {
+        let finished = self.over.read()?.is_some();
+        self.running &= !finished;
+
+        Ok(finished)
     }
 }
 
 impl AsFd for Probe {
     fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.as_fd()
+        self.over.as_fd()
     }
 }
 

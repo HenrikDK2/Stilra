@@ -115,7 +115,7 @@ fn main() -> Result<()> {
         .ok_or("no monitor connected")?;
     let card = found.lit[0].card.clone();
     let poll = Poll::new()?;
-    let probe = Probe::new()?;
+    let mut probe = Probe::new()?;
     poll.watch(card.as_fd(), 0)?;
     poll.watch(probe.as_fd(), PROBE)?;
     let mut lit = Vec::new();

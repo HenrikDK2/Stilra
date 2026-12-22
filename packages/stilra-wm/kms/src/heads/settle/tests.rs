@@ -32,13 +32,10 @@ fn an_event_during_a_look_brings_another_one() {
     let mut settle = Settle::default();
     settle.event(0);
     assert!(settle.take(QUIET_NS));
+    assert_eq!(settle.due(), None);
 
     settle.event(200 * MS);
-    assert_eq!(settle.due(), None);
-    assert!(!settle.take(1000 * MS), "one look at a time");
-
-    settle.looked();
+    assert_eq!(settle.due(), Some(200 * MS + QUIET_NS));
     assert!(settle.take(1000 * MS));
-    settle.looked();
     assert_eq!(settle.due(), None);
 }

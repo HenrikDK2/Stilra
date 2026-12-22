@@ -231,11 +231,19 @@ fn wiring(card: &Card, connector: &Connector) -> io::Result<routes::Connector> {
         .properties
         .get("CRTC_ID")
         .and_then(|property| u32::try_from(property.value).ok());
-    let encoders = std::iter::once(connector.encoder)
+    let mut encoders = Vec::new();
+
+    for id in std::iter::once(connector.encoder)
         .chain(connector.encoders.iter().copied())
         .filter(|id| *id != 0)
-        .map(|id| Ok(card.encoder(id)?.possible_crtcs))
-        .collect::<io::Result<_>>()?;
+    {
+        match card.encoder(id) {
+            // A dock can take it away after the connector was read. A monitor without any
+            // encoder gets no CRTC and stays dark; the others go on.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            encoder => encoders.push(encoder?.possible_crtcs),
+        }
+    }
 
     Ok(routes::Connector {
         id: connector.id,

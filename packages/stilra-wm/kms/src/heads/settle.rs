@@ -16,8 +16,6 @@ const LIMIT_NS: u64 = 600_000_000;
 pub struct Settle {
     /// Time of the first and of the last event not looked at yet.
     burst: Option<(u64, u64)>,
-    /// A look is under way; events after its start need another one.
-    looking: bool,
 }
 
 impl Settle {
@@ -27,9 +25,9 @@ impl Settle {
         self.burst = Some((first, now));
     }
 
-    /// The time to call [`Self::take`] at, if there is anything to wait for.
+    /// The time to call [`Self::take`] at, if there is anything to look at.
     pub fn due(&self) -> Option<u64> {
-        let (first, last) = self.burst.filter(|_| !self.looking)?;
+        let (first, last) = self.burst?;
 
         Some(
             last.saturating_add(QUIET_NS)
@@ -37,19 +35,15 @@ impl Settle {
         )
     }
 
-    /// Whether to look now. [`Self::looked`] must follow.
+    /// Whether to look now, which takes everything up to now into account. An event that
+    /// arrives during the look needs another one.
     pub fn take(&mut self, now: u64) -> bool {
         let due = self.due().is_some_and(|due| due <= now);
 
         if due {
             self.burst = None;
-            self.looking = true;
         }
 
         due
-    }
-
-    pub fn looked(&mut self) {
-        self.looking = false;
     }
 }
