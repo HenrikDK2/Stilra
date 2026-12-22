@@ -41,6 +41,8 @@ pub(super) struct Monitors<'a> {
     /// Monitors turned off, whose framebuffers the driver may still read until then.
     gone: Vec<(u64, light::Gone<'a>)>,
     look: bool,
+    /// Something from before this session may still run, once the monitors are lit.
+    strays: bool,
     lid: lid::Lid<'a>,
     /// Monitors that cannot light up and why, as the user was told.
     dark: Vec<String>,
@@ -63,6 +65,7 @@ impl Monitors<'_> {
             returns: None,
             gone: Vec::new(),
             look: true,
+            strays: false,
             lid: Default::default(),
             dark: Vec::new(),
             applied: None,
@@ -169,6 +172,10 @@ impl<'a> Session<'a> {
             {
                 stilra_log::warn!("kms", "looking for monitors: {error}");
             }
+        }
+
+        if let Err(error) = self.stop_strays() {
+            stilra_log::warn!("kms", "what runs on the display: {error}");
         }
 
         Ok(self.monitors.arm()?)

@@ -133,6 +133,7 @@ impl Session<'_> {
             self.lose_last(state)?;
         }
 
+        self.monitors.strays = true;
         // A monitor that came on makes the screen behind a closed lid useless.
         self.monitors.look |= !self.behind_lid(&self.lit(), devices).is_empty();
 

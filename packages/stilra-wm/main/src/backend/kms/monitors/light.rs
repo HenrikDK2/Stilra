@@ -179,11 +179,33 @@ impl<'a> Session<'a> {
         }
     }
 
+    /// Turns off what the console or another session left running, which would hold hardware
+    /// and a picture from before. Waits until every monitor shows its first frame.
+    pub(super) fn stop_strays(&mut self) -> io::Result<()> {
+        let shown = self.heads().all(|head| head.lit_since.is_some());
+
+        if !self.monitors.strays || !shown {
+            return Ok(());
+        }
+
+        self.monitors.strays = false;
+        let card = &self.head.plan.card;
+        let kept: Vec<u32> = self.heads().map(|head| head.plan.crtc).collect();
+        let strays = off::strays(card, &kept)?;
+
+        if !strays.is_empty() {
+            stilra_log::info!("kms", crtcs = strays, "turning off what nobody uses");
+            switch_off(card, &strays, "left from before");
+        }
+
+        Ok(())
+    }
+
     /// The last monitor is gone. Programs go on; the next one that is plugged in shows them.
     pub(super) fn lose_last(&mut self, state: &mut State) -> Result<()> {
         let head = &mut self.head;
         stilra_log::info!("kms", output = head.plan.name, "no monitor is left");
-        switch_off(&head.plan);
+        switch_off(&head.plan.card, &[head.plan.crtc], &head.plan.name);
         head.vblank.cancel(state);
         head.lit_since = None;
 
@@ -206,24 +228,20 @@ pub(super) fn same_mode(one: &drm::Mode, other: &drm::Mode) -> bool {
 }
 
 /// Without a wait: a dead link must not hold up the monitors that run.
-fn switch_off(plan: &Plan) {
-    let off = off::request(&plan.card, &[plan.crtc]).and_then(|request| {
+fn switch_off(card: &drm::Card, crtcs: &[u32], name: &str) {
+    let off = off::request(card, crtcs).and_then(|request| {
         request
             .commit(drm::NONBLOCK | drm::ALLOW_MODESET, 0)
             .or_else(|_| request.commit(drm::ALLOW_MODESET, 0))
     });
 
     if let Err(error) = off {
-        stilra_log::warn!(
-            "kms",
-            output = plan.name,
-            "turning the monitor off: {error}"
-        );
+        stilra_log::warn!("kms", output = name, "turning the monitor off: {error}");
     }
 }
 
 fn turn_off<'a>(mut head: Head<'a>, state: &mut State) -> Gone<'a> {
-    switch_off(&head.plan);
+    switch_off(&head.plan.card, &[head.plan.crtc], &head.plan.name);
     // The CRTC is off: there is no signalling left to restore.
     head.phase = Phase::Paused;
     head.vblank.cancel(state);
