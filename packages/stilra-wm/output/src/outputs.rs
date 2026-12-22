@@ -17,8 +17,6 @@ pub struct Output {
     pub name: String,
     /// Make, model and serial, as `output "..."` names the monitor; empty without EDID.
     pub description: String,
-    /// What a monitor that comes back is recognised by (`stilra_display::MonitorId`).
-    pub monitor: String,
     /// The monitor is plugged in. One turned off in the config still is.
     pub connected: bool,
     /// Physical rectangle inside the canvas.
@@ -45,7 +43,6 @@ impl Output {
             id,
             name: format!("WM-{id}"),
             description: format!("Stilra Virtual WM-{id}"),
-            monitor: format!("Stilra-Virtual-WM-{id}"),
             connected: true,
             canvas: Rect::new(0, 0, w, h),
             position: (0, 0),
@@ -56,6 +53,15 @@ impl Output {
             headless_deadline_ns: 0,
             hdr: false,
             global: None,
+        }
+    }
+
+    /// `wl_output.description`: make, model and serial, or the connector without them.
+    pub fn public_description(&self) -> &str {
+        if self.description.is_empty() {
+            &self.name
+        } else {
+            &self.description
         }
     }
 
@@ -152,16 +158,6 @@ pub fn primary(outputs: &[Output], named: &[NamedOutput]) -> usize {
             (!chosen(output), !output.internal(), output.id)
         })
         .unwrap_or(0)
-}
-
-/// Index of the output that `monitor` on `connector` was before it went away. Equal
-/// monitors can report the same serial, so the one last seen on `connector` comes first.
-pub fn returning(away: &[Output], monitor: &str, connector: &str) -> Option<usize> {
-    let known = |output: &Output| !output.connected && output.monitor == monitor;
-
-    away.iter()
-        .position(|output| known(output) && output.name == connector)
-        .or_else(|| away.iter().position(known))
 }
 
 /// Index of the output whose canvas rectangle holds the point, else the
