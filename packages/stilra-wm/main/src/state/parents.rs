@@ -86,19 +86,20 @@ impl SurfaceIndex {
         None
     }
 
-    /// Root of surface `index`: its parent chain followed to the end, at most `len` hops so a
+    /// Surfaces that surface `index` hangs from, the nearest first, at most `len` of them so a
     /// cycle cannot loop forever.
+    pub(crate) fn ancestors<'a>(
+        &'a self,
+        surfaces: &'a [Surface],
+        index: usize,
+    ) -> impl Iterator<Item = usize> + 'a {
+        let above = |&index: &usize| self.parent(&surfaces[index]);
+        std::iter::successors(above(&index), above).take(surfaces.len())
+    }
+
+    /// Root of surface `index`: its parent chain followed to the end.
     pub(crate) fn root(&self, surfaces: &[Surface], index: usize) -> usize {
-        let mut current = index;
-
-        for _ in 0..surfaces.len() {
-            let Some(parent) = self.parent(&surfaces[current]) else {
-                break;
-            };
-            current = parent;
-        }
-
-        current
+        self.ancestors(surfaces, index).last().unwrap_or(index)
     }
 }
 

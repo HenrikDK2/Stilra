@@ -1,6 +1,6 @@
 //! Popup placement, grab containment, nesting limits, and dismissal.
 use crate::handlers::*;
-use crate::state::{MAX_NESTING_DEPTH, NestingError, Surface, SurfaceIndex, check_nesting};
+use crate::state::{NestingError, Surface, SurfaceIndex, check_nesting};
 use wm_core::layout::Rect;
 
 impl State {
@@ -161,8 +161,8 @@ impl State {
         })
     }
 
-    /// Whether `surface` is a popup nested under the focused grabbing popup.
-    /// A client may map a submenu without its own grab; pressing it stays
+    /// Whether `surface` hangs from the focused grabbing popup, as a subsurface of it or as
+    /// a popup below it. A client may map a submenu without its own grab; pressing it stays
     /// inside the grab instead of dismissing the menu chain.
     pub(crate) fn inside_popup_grab(&self, surface: Option<&wl_surface::WlSurface>) -> bool {
         let (Some(grab), Some(surface)) = (self.focused_grab(), surface) else {
@@ -172,36 +172,18 @@ impl State {
 
         parents
             .position(surface)
-            .is_some_and(|index| self.popup_nested_in(&parents, index, grab))
+            .is_some_and(|index| self.hangs_from(&parents, index, grab))
     }
 
-    /// Whether the popups surface `index` hangs from lead to `ancestor`.
-    fn popup_nested_in(
+    fn hangs_from(
         &self,
         parents: &SurfaceIndex,
         index: usize,
         ancestor: &wl_surface::WlSurface,
     ) -> bool {
-        let mut current = index;
-
-        for _ in 0..MAX_NESTING_DEPTH {
-            let surface = &self.surfaces[current];
-
-            if surface
-                .popup
-                .as_ref()
-                .is_some_and(|popup| popup.parent == *ancestor)
-            {
-                return true;
-            }
-
-            let Some(parent) = parents.parent(surface).filter(|_| surface.popup.is_some()) else {
-                return false;
-            };
-            current = parent;
-        }
-
-        false
+        parents
+            .ancestors(&self.surfaces, index)
+            .any(|above| self.surfaces[above].obj == *ancestor)
     }
 
     /// Escape closes the innermost popup first: a submenu mapped without its
@@ -218,7 +200,7 @@ impl State {
                         .popup
                         .as_ref()
                         .is_some_and(|p| !p.grabbed && !p.dismissed)
-                    && self.popup_nested_in(&parents, index, grab)
+                    && self.hangs_from(&parents, index, grab)
             })
         });
 

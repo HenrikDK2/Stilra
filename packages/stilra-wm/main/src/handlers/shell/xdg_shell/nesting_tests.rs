@@ -173,3 +173,34 @@ fn placement_visits_every_popup_once_and_after_its_parent() {
         }
     }
 }
+
+/// A menu that draws part of itself in a subsurface: pressing there must not close it.
+#[stilra_unit::test]
+fn a_subsurface_of_the_grabbing_popup_is_inside_the_grab() {
+    let (display, mut state, _connection) = crate::testing::pass::subsurface::pair();
+    let menu = state.surfaces.iter().position(|s| s.sub.is_none()).unwrap();
+    let part = state.surfaces.iter().position(|s| s.sub.is_some()).unwrap();
+    let object = state.surfaces[menu].obj.clone();
+    let placement = Positioner::default();
+    let role = object
+        .client()
+        .unwrap()
+        .create_resource::<xdg_popup::XdgPopup, _, State>(
+            &display.handle(),
+            1,
+            (object.clone(), placement),
+        )
+        .unwrap();
+    state.surfaces[menu].popup = Some(Popup {
+        role,
+        parent: object.clone(),
+        placement,
+        grabbed: true,
+        dismissed: false,
+        pending_configure: false,
+    });
+    state.focused = Some(object);
+
+    let part = state.surfaces[part].obj.clone();
+    assert!(state.inside_popup_grab(Some(&part)));
+}
