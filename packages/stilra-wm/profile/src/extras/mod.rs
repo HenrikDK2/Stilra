@@ -8,6 +8,7 @@ use crate::json::{self, Dict, Value};
 use crate::{num, obj, spanmap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use stilra_os::programs::is_known;
 
 pub use markdown::markdown;
 
@@ -29,39 +30,7 @@ fn selected(name: &str, suffix: &str) -> bool {
     let Some((binary, pid)) = hidden.rsplit_once("-wrapped-") else {
         return false;
     };
-    !pid.starts_with(['0', '+'])
-        && pid.parse::<u32>().is_ok()
-        && matches!(
-            binary,
-            "wm" | "stilra-session"
-                | "panel"
-                | "wallpaper"
-                | "lock"
-                | "files"
-                | "osd"
-                | "screenshot"
-                | "wm-portal"
-                | "stilra-notify"
-                | "stilra-greeter"
-                | "stilra-polkit"
-                | "image-viewer"
-                | "task-manager"
-                | "seek"
-                | "stilra-seek"
-                | "stilra-task-manager"
-                | "stilra-notifications-daemon"
-                | "stilra-screenshot-editor"
-                | "wm-portal-picker"
-                | "stilra-wm"
-                | "stilra-panel"
-                | "stilra-wallpaper"
-                | "stilra-lock"
-                | "stilra-files"
-                | "stilra-osd"
-                | "stilra-screenshot"
-                | "stilra-portal"
-                | "stilra-image-viewer"
-        )
+    !pid.starts_with(['0', '+']) && pid.parse::<u32>().is_ok() && is_known(binary)
 }
 
 /// Regular sidecars in filename order.
