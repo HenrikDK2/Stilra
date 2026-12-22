@@ -56,6 +56,21 @@ fn a_wake_without_its_connector_retries_later_or_on_a_uevent() {
     assert!(power.woke());
 }
 
+#[stilra_unit::test]
+fn a_lost_link_is_trained_by_the_next_frame() {
+    let mut power = Power::default();
+    assert_eq!(power.step(false, true, 0), Step::Run);
+    power.lost_link();
+    assert_eq!(power.step(false, true, 1), Step::Wake);
+    assert!(power.waking, "the modeset resets the link status");
+    // A driver that cannot do it yet is asked again.
+    power.wake_refused(1);
+    assert_eq!(power.step(false, true, 2), Step::Hold);
+    assert_eq!(power.step(false, true, 1 + super::RETRY_NS), Step::Wake);
+    assert!(power.woke());
+    assert_eq!(power.step(false, true, 3 + super::RETRY_NS), Step::Run);
+}
+
 /// The full modeset request of the running session: the mode, VRR, color signalling,
 /// HDR metadata and the frame (as `Prepared` builds it).
 fn session(device: &Fake, vrr: bool) -> (Route, fake::Request) {

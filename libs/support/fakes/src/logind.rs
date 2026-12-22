@@ -4,7 +4,7 @@
 //! It answers what `stilra_login::Seat` asks, so a compositor can drive a real DRM device
 //! in a virtual machine that boots in seconds. `Seat.SwitchTo` pauses the devices for any
 //! console but the first and gives them back for that one; the card's descriptor stays its
-//! master throughout.
+//! master throughout. Consoles after the second do not wait for the session to let go.
 
 use crate::{
     bus::Peer,
@@ -45,7 +45,7 @@ pub fn serve(address: &str, ready: impl FnOnce()) -> Result<()> {
                     (message.member.as_deref(), message.body.as_slice())
                 {
                     for (device, descriptor) in &taken {
-                        peer.send(switched(*device, descriptor, *console == 1))?;
+                        peer.send(switched(*device, descriptor, *console))?;
                     }
                 }
             }
@@ -89,12 +89,13 @@ fn answer(call: &Message, taken: &mut HashMap<Device, Arc<OwnedFd>>) -> Message 
 }
 
 /// What the session hears about `device` when its console comes to the front or leaves it.
-fn switched((major, minor): Device, descriptor: &Arc<OwnedFd>, front: bool) -> Message {
+fn switched((major, minor): Device, descriptor: &Arc<OwnedFd>, console: u32) -> Message {
     let device = [Value::U32(major), Value::U32(minor)];
-    let (member, last) = if front {
-        ("ResumeDevice", Value::Fd(0))
-    } else {
-        ("PauseDevice", string("pause"))
+    let front = console == 1;
+    let (member, last) = match console {
+        1 => ("ResumeDevice", Value::Fd(0)),
+        2 => ("PauseDevice", string("pause")),
+        _ => ("PauseDevice", string("force")),
     };
     let body = device.into_iter().chain([last]).collect();
     let mut signal = Message::signal(SESSION, INTERFACE, member, body);

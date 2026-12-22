@@ -16,9 +16,14 @@ use wm_output::outputs::built_in;
 /// `drmModeConnection`: nothing is plugged in.
 const DISCONNECTED: u32 = 2;
 
+/// `link-status`: the monitor needs a modeset, perhaps in a smaller mode.
+const LINK_BAD: u64 = 1;
+
 /// What a look says about a monitor that is lit.
 enum Line {
     Up,
+    /// Connected, but the driver lost the link: it shows nothing.
+    Broken,
     /// Down, but it may return until then.
     Down(u64),
     /// Unplugged, or another monitor is there now.
@@ -38,8 +43,12 @@ fn line(head: &Head<'_>, now: u64) -> Line {
     };
 
     if connector.connection != DISCONNECTED {
+        let link = connector.properties.get(drm::LINK_STATUS);
+
         return if replaced(plan, &connector) {
             Line::Gone
+        } else if link.is_some_and(|link| link.value == LINK_BAD) {
+            Line::Broken
         } else {
             Line::Up
         };
@@ -84,7 +93,7 @@ impl Session<'_> {
         options: &mut Options,
         state: &mut State,
     ) -> Result<()> {
-        let gone = self.gone(devices);
+        let (gone, broken) = self.lines(devices);
         let all_gone = gone.len() == self.others.len() + 1;
 
         for output in gone {
@@ -95,6 +104,10 @@ impl Session<'_> {
             }
 
             self.take_down(output, state);
+        }
+
+        for output in broken {
+            self.train_link(output, devices, options, state);
         }
 
         let (ready, mut dark) = if all_gone {
@@ -112,6 +125,7 @@ impl Session<'_> {
             let name = monitor.0.plan().name.clone();
 
             if let Err(error) = self.add(monitor, options, state) {
+                stilra_log::warn!("kms", output = name, "adding the monitor: {error}");
                 dark.push(format!("{name}: {error}"));
                 failed = true;
             }
@@ -119,6 +133,9 @@ impl Session<'_> {
 
         if failed {
             self.tell_desktop(&[], all_gone, state);
+            self.monitors.try_later(monotonic_ns());
+        } else if self.monitors.returns.is_none() {
+            self.monitors.failures = 0;
         }
 
         if dark != self.monitors.dark {
@@ -140,15 +157,17 @@ impl Session<'_> {
         Ok(())
     }
 
-    /// The outputs of lit monitors that are unplugged or behind the closed lid.
-    fn gone(&mut self, devices: &RefCell<Devices>) -> Vec<u32> {
+    /// The outputs of lit monitors that are unplugged or behind the closed lid, and of those
+    /// without a link.
+    fn lines(&mut self, devices: &RefCell<Devices>) -> (Vec<u32>, Vec<u32>) {
         let now = monotonic_ns();
-        let mut gone = Vec::new();
+        let (mut gone, mut broken) = (Vec::new(), Vec::new());
         self.monitors.returns = None;
 
         for head in std::iter::once(&self.head).chain(&self.others) {
             match line(head, now) {
                 Line::Up => {}
+                Line::Broken => broken.push(head.output),
                 Line::Down(until) => {
                     let returns = self.monitors.returns.unwrap_or(until);
                     self.monitors.returns = Some(returns.min(until));
@@ -160,7 +179,8 @@ impl Session<'_> {
         let mut lit = self.lit();
         lit.retain(|(output, _)| !gone.contains(output));
         gone.extend(self.behind_lid(&lit, devices));
-        gone
+        broken.retain(|output| !gone.contains(output));
+        (gone, broken)
     }
 
     fn lit(&self) -> Vec<(u32, String)> {
@@ -193,12 +213,14 @@ impl Session<'_> {
         state: &mut State,
     ) -> (Vec<Ready>, Vec<String>) {
         // The desktop hears about the lit monitors in any case.
-        let mut found = self
-            .find_more(devices, options)
-            .inspect_err(|error| stilra_log::warn!("kms", "looking for more monitors: {error}"))
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        let mut found = match self.find_more(devices, options) {
+            Ok(found) => found.unwrap_or_default(),
+            Err(error) => {
+                stilra_log::warn!("kms", "looking for more monitors: {error}");
+                self.monitors.try_later(monotonic_ns());
+                Default::default()
+            }
+        };
         let (mut ready, mut dark) = (Vec::<Ready>::new(), Vec::new());
         found.lit.sort_by_key(|plan| built_in(&plan.name));
 
@@ -238,10 +260,11 @@ impl Session<'_> {
     }
 
     fn find_more(
-        &self,
+        &mut self,
         devices: &RefCell<Devices>,
         options: &mut Options,
     ) -> Result<Option<wm_kms::plan::Found>> {
+        self.monitors.check_fault("find")?;
         let held: Vec<Route> = self
             .heads()
             .map(|head| head.plan.route(Vec::new()))

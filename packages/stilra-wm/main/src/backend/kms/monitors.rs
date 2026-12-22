@@ -28,6 +28,9 @@ const LOOK: u64 = (1 << 55) + 9;
 /// Wakeup of a repaint timer: this plus the id of its output.
 const REPAINT: u64 = (1 << 55) + 64;
 
+/// Wait before a monitor that could not be added gets the next try.
+const RETRY_NS: u64 = 2_000_000_000;
+
 /// When to look for monitors.
 pub(super) struct Monitors<'a> {
     settle: Settle,
@@ -36,8 +39,11 @@ pub(super) struct Monitors<'a> {
     timer: Timer,
     /// What the timer is set to.
     armed: Option<u64>,
-    /// A monitor that dropped its line has until then to return.
+    /// A monitor that dropped its line has until then to return, and one that failed gets
+    /// another try.
     returns: Option<u64>,
+    /// Looks in a row that failed.
+    failures: u32,
     /// Monitors turned off, whose framebuffers the driver may still read until then.
     gone: Vec<(u64, light::Gone<'a>)>,
     look: bool,
@@ -46,6 +52,8 @@ pub(super) struct Monitors<'a> {
     lid: lid::Lid<'a>,
     /// Monitors that cannot light up and why, as the user was told.
     dark: Vec<String>,
+    /// `WM_TEST_KMS_FAULTS`: steps with a new monitor that fail once, `find,add`.
+    faults: String,
     /// The settings the lit monitors follow, from the first pass on.
     applied: Option<Vec<NamedOutput>>,
 }
@@ -63,11 +71,13 @@ impl Monitors<'_> {
             timer: Timer::registered(poll, LOOK)?,
             armed: None,
             returns: None,
+            failures: 0,
             gone: Vec::new(),
             look: true,
             strays: false,
             lid: Default::default(),
             dark: Vec::new(),
+            faults: stilra_sys::test_string!("WM_TEST_KMS_FAULTS").unwrap_or_default(),
             applied: None,
         })
     }
@@ -109,6 +119,23 @@ impl Monitors<'_> {
         self.gone.retain(|(until, _)| *until > now);
 
         std::mem::take(&mut self.look)
+    }
+
+    fn check_fault(&mut self, step: &str) -> io::Result<()> {
+        if !self.faults.contains(step) {
+            return Ok(());
+        }
+
+        self.faults = self.faults.replacen(step, "", 1);
+        Err(io::Error::other("asked for by the test"))
+    }
+
+    /// Something about a new monitor failed: the next try, ever later.
+    fn try_later(&mut self, now: u64) {
+        let delay = RETRY_NS << self.failures.min(5);
+        let at = now.saturating_add(delay);
+        self.failures += 1;
+        self.returns = Some(self.returns.map_or(at, |returns| returns.min(at)));
     }
 
     /// Wakes the loop for whatever comes next.

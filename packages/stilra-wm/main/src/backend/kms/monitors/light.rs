@@ -120,6 +120,7 @@ impl<'a> Session<'a> {
             return Ok(());
         }
 
+        self.monitors.check_fault("add")?;
         let Ready { prepared, planes } = monitor;
         let mut head = Head::of(
             prepared,

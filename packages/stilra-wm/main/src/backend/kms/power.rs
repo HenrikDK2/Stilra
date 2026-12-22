@@ -71,6 +71,13 @@ impl Power {
         self.refused = !ok;
     }
 
+    /// The driver lost the link to the monitor and shows nothing until a modeset trains it
+    /// again, as after standby.
+    pub(super) fn lost_link(&mut self) {
+        self.off = true;
+        self.retry_at = None;
+    }
+
     /// The wake modeset landed.
     pub(crate) fn woke(&mut self) -> bool {
         let woke = std::mem::take(&mut self.waking);

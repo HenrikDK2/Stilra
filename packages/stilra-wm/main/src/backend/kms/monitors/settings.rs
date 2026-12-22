@@ -2,7 +2,8 @@
 use super::light::same_mode;
 use crate::{
     backend::kms::{
-        Options, Plan, Session, devices::Devices, plan, prepared::Prepared, start::PreparedPlanes,
+        Head, Options, Plan, Session, devices::Devices, plan, prepared::Prepared,
+        start::PreparedPlanes,
     },
     state::State,
 };
@@ -86,13 +87,9 @@ impl Session<'_> {
         let mut changes = Vec::new();
 
         for head in self.heads() {
-            let plan = &head.plan;
-            let connector = plan.card.connector(plan.connector)?;
-            let caps = connector.edid.as_deref();
-            let caps = caps.and_then(|bytes| stilra_display::parse(bytes).ok());
-            let mode = options.mode_of(&plan.name, caps.as_ref(), &connector.modes)?;
+            let (_, mode) = self.wanted_mode(head, options)?;
 
-            if !same_mode(&mode, &plan.mode) {
+            if !same_mode(&mode, &head.plan.mode) {
                 changes.push((head.output, mode));
             }
         }
@@ -132,6 +129,48 @@ impl Session<'_> {
 
         self.tell_desktop(&[], false, state);
         Ok(())
+    }
+
+    /// Has the next frame of `output` set its mode again, which trains the link. The driver
+    /// takes modes off the list that the link cannot carry any more.
+    pub(super) fn train_link(
+        &mut self,
+        output: u32,
+        devices: &RefCell<Devices>,
+        options: &Options,
+        state: &mut State,
+    ) {
+        let Some(head) = self.head_of(output) else {
+            return;
+        };
+        let (name, running) = (head.plan.name.clone(), head.plan.mode);
+        stilra_log::warn!("kms", output = name, "the link to the monitor is lost");
+
+        let smaller = self.wanted_mode(head, options).and_then(|(modes, mode)| {
+            let listed = modes.iter().any(|mode| same_mode(mode, &running));
+            (!listed)
+                .then(|| self.switch_mode((output, mode), devices, options, state))
+                .transpose()
+        });
+
+        if let Err(error) = smaller {
+            stilra_log::warn!("kms", output = name, "a mode for the link: {error}");
+        }
+
+        if let Some(head) = self.head_of_mut(output) {
+            head.power.lost_link();
+        }
+    }
+
+    /// The modes of a monitor now, and the one the settings choose.
+    fn wanted_mode(&self, head: &Head<'_>, options: &Options) -> plan::Result<(Vec<Mode>, Mode)> {
+        let plan = &head.plan;
+        let connector = plan.card.connector(plan.connector)?;
+        let caps = connector.edid.as_deref();
+        let caps = caps.and_then(|bytes| stilra_display::parse(bytes).ok());
+        let mode = options.mode_of(&plan.name, caps.as_ref(), &connector.modes)?;
+
+        Ok((connector.modes, mode))
     }
 
     /// A new plan for the running monitor of `output`, without the hardware of the others.
