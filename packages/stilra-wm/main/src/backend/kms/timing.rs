@@ -23,6 +23,11 @@ fn submit_with(state: &mut State, early: bool) {
     let seq = state.seq;
     state.dma_release.submit();
     state.submit_feedback();
+
+    if early {
+        state.flush_motion_with_callbacks(|surface| surface.committed_callbacks);
+    }
+
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
     let cursor = state.cursor.surface();
@@ -86,6 +91,8 @@ pub(super) fn complete_callback_vblank(state: &mut State, event: &FlipEvent) {
         state.presentation_seq += u64::from(advance);
     }
 
+    state.flush_motion_with_callbacks(|surface| surface.vblank_callbacks);
+
     for surface in &mut state.surfaces {
         let count = std::mem::take(&mut surface.vblank_callbacks);
         surface.submitted_callbacks -= count;
@@ -128,6 +135,8 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
 
     let _feedback =
         stilra_trace::profile::span!("presentation-feedback", [event.user_data, 0, 0, 0]);
+
+    state.flush_motion_with_callbacks(|surface| surface.submitted_callbacks);
 
     for surface in &mut state.surfaces {
         frame.complete(surface, &state.wl_outputs, &mut state.trace);
@@ -261,6 +270,21 @@ pub(crate) mod tests {
         }
 
         (display, state, client)
+    }
+
+    /// Queues frame `seq` and lands its flip.
+    pub(crate) fn present(state: &mut State, seq: u32) {
+        let event = FlipEvent {
+            sequence: seq,
+            seconds: 1,
+            microseconds: 0,
+            crtc: 0,
+            user_data: seq.into(),
+            page_flip: true,
+        };
+
+        submit_composed(state);
+        complete(state, &event, 120_000, false);
     }
 
     #[stilra_unit::test]

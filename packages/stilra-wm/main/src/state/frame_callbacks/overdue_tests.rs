@@ -21,7 +21,14 @@ fn only_a_callback_that_waited_the_whole_time_is_answered() {
     state.answer_overdue();
     assert_eq!(state.surfaces[0].committed_callbacks, 1);
 
+    // Neither is one whose frame is done and only waits for the next tick.
     state.surfaces[0].submitted_callbacks = 0;
+    state.watch_overdue_frames().unwrap();
+    state.surfaces[0].completed_callbacks = 1;
+    state.answer_overdue();
+    assert_eq!(state.surfaces[0].committed_callbacks, 1);
+
+    state.surfaces[0].completed_callbacks = 0;
     state.watch_overdue_frames().unwrap();
     state.answer_overdue();
     assert_eq!(state.surfaces[0].committed_callbacks, 0);

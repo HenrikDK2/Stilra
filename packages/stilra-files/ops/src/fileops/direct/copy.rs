@@ -1,8 +1,8 @@
 //! Direct, exclusive publication for backends that cannot stage hidden files.
 
 use std::{
-    fs::{self, DirBuilder, File, Metadata, OpenOptions},
-    io::{self, Read},
+    fs::{self, DirBuilder, Metadata, OpenOptions},
+    io,
     os::{
         fd::AsRawFd,
         unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, symlink},
@@ -287,33 +287,14 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
             .open(destination)?;
         self.remember(destination, &output.metadata()?);
 
-        stream_file(
-            &mut input,
-            &mut output,
-            self.cancel,
-            self.advance,
-            self.policy.chunk_bytes(),
-        )?;
+        let (cancel, advance) = (self.cancel, self.advance);
+        checkpoint(cancel)?;
+        file_tree::copy_contents(&mut input, &mut output, self.policy.options(), &|copied| {
+            advance(copied);
+            checkpoint(cancel)
+        })?;
         self.policy.finish(&input, &output, metadata, false)?;
         output.metadata()
-    }
-}
-
-fn stream_file(
-    input: &mut File,
-    output: &mut File,
-    cancel: &AtomicBool,
-    advance: &impl Fn(u64),
-    chunk_bytes: u64,
-) -> io::Result<()> {
-    loop {
-        checkpoint(cancel)?;
-        let copied = io::copy(&mut (&mut *input).take(chunk_bytes), output)?;
-        advance(copied);
-
-        if copied == 0 {
-            return checkpoint(cancel);
-        }
     }
 }
 

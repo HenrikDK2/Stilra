@@ -50,14 +50,6 @@ pub fn stamp(event: &Value) -> i64 {
     crate::py::round0(event["ts"].f() * 1000.0)
 }
 
-fn first_ns(events: &[Value]) -> Option<i64> {
-    events
-        .iter()
-        .filter(|event| event.has("ts"))
-        .map(stamp)
-        .min()
-}
-
 struct Export<'a> {
     name: String,
     analyzer_kinds: &'a HashSet<&'a str>,
@@ -294,10 +286,8 @@ fn export(
         if !pid.is_null() && recording.is_some() {
             let all = source.all()?;
 
-            if let Some(stamp) = first_ns(&all) {
-                recording.count_trace(&all);
-                history = recording.events(pid.i(), stamp);
-            }
+            recording.count_trace(&all);
+            history = Box::new(recording.events(pid.i()));
 
             parsed = Some(all);
         }

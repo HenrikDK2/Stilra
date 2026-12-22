@@ -5,14 +5,19 @@
 //! `pruned.json` / `session.recording.json` say what the disk cap already deleted.
 
 mod decode;
+mod scan;
 mod summary;
 mod zip;
 
 use crate::json::{self, Value};
-use decode::{NO_DURATION, Record, decode, event, name_of};
-use std::collections::HashMap;
+use decode::{Record, decode, event, name_of};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+pub use decode::{NO_DURATION, encode};
+#[cfg(test)]
+pub(crate) use decode::{Record as TestRecord, event as test_event};
 pub use zip::unpack;
 
 const DIRECTORY: &str = "session-segments";
@@ -27,6 +32,8 @@ fn read_json(path: &Path) -> Option<Value> {
 struct Row {
     path: PathBuf,
     index: Value,
+    /// `None` before the scan and for an unreadable segment.
+    found: Option<scan::Found>,
 }
 
 impl Row {
@@ -41,6 +48,17 @@ impl Row {
 pub struct Recording {
     rows: Vec<Row>,
     pruned: Value,
+    /// Every event of the compositor trace, hashed.
+    held: HashSet<u64>,
+    /// Oldest event of each thread in the trace.
+    held_from_ns: HashMap<i64, i64>,
+    /// When the trace's newest event ended. Later samples are not part of the capture.
+    held_until_ns: i128,
+    /// Samples the analyzers get, the trace's included.
+    budget: i64,
+    /// First segment the analyzers get, once scanned.
+    keep: usize,
+    events_from_ns: i64,
     read: i64,
     covered: i64,
     analysed: i64,
@@ -80,6 +98,7 @@ impl Recording {
                 Row {
                     index: listed.get(&name).cloned().unwrap_or_else(|| crate::obj! {}),
                     path,
+                    found: None,
                 }
             })
             .collect();
@@ -97,6 +116,12 @@ impl Recording {
         Self {
             rows,
             pruned,
+            held: HashSet::new(),
+            held_from_ns: HashMap::new(),
+            held_until_ns: 0,
+            budget: ANALYSIS_BUDGET,
+            keep: 0,
+            events_from_ns: 0,
             read: 0,
             covered: 0,
             analysed: 0,
@@ -125,21 +150,11 @@ impl Recording {
         (last != 0).then_some(last)
     }
 
-    fn open(&mut self, index: usize) -> Option<(Vec<String>, Vec<Record>)> {
-        let decoded = std::fs::read(&self.rows[index].path)
-            .ok()
-            .and_then(|data| decode(&data));
-
-        if decoded.is_some() {
-            self.read += 1;
-        } else {
-            self.skipped += 1;
-        }
-
-        decoded
+    fn load(&self, index: usize) -> Option<(Vec<String>, Vec<Record>)> {
+        decode(&std::fs::read(&self.rows[index].path).ok()?)
     }
 
-    fn count(&mut self, name: &str, busy_ns: i128) {
+    fn count(&mut self, name: &str, events: i128, busy_ns: i128) {
         let position = match self.positions.get(name) {
             Some(position) => *position,
             None => {
@@ -150,151 +165,79 @@ impl Recording {
         };
 
         let stat = &mut self.totals[position].1;
-        stat[0] += 1;
+        stat[0] += events;
         stat[1] += busy_ns;
     }
 
-    /// Add the dump's own compositor events so `totals` covers the whole span.
+    /// Add the dump's own compositor events so `totals` covers the whole span, and remember
+    /// them so that no segment repeats one.
     pub fn count_trace(&mut self, events: &[Value]) {
+        self.held.reserve(events.len());
+
         for item in events {
             let Some(name) = item.as_dict().and_then(|dict| dict.get("name")) else {
                 continue;
             };
 
             if item["ph"].as_str() != Some("M") {
-                let duration = &item["dur"];
-
-                let busy = match duration {
-                    Value::Int(number) => i128::from(*number) * 1000,
-                    Value::Big(number) => number * 1000,
-                    Value::Null => 0,
-                    other => i128::from(crate::py::round0(other.f() * 1000.0)),
-                };
-
-                self.count(&crate::py::str_of(name), busy);
+                let name = crate::py::str_of(name);
+                let busy = scan::duration_ns(item).unwrap_or(0);
+                let stamp = crate::trace::stamp(item);
+                let end = i128::from(stamp) + busy;
+                let oldest = self.held_from_ns.entry(item["tid"].i()).or_insert(stamp);
+                *oldest = stamp.min(*oldest);
+                self.held.insert(scan::of_event(&name, item));
+                self.held_until_ns = self.held_until_ns.max(end);
+                self.count(&name, 1, busy);
             }
         }
     }
 
-    /// Index of the oldest segment whose events the analyzers also keep in memory: walks from
-    /// the newest segment until `ANALYSIS_BUDGET` samples are covered.
-    fn analysed_from(&self, before_ns: i64) -> usize {
-        let mut total = 0;
-        let mut index = self.rows.len();
+    /// Session events of `pid` that the trace given to [`count_trace`](Self::count_trace) does
+    /// not hold, streamed segment by segment. Every segment is read and counted (`totals`);
+    /// only what the trace leaves of `ANALYSIS_BUDGET` is yielded, newest first in line.
+    pub fn events(&mut self, pid: i64) -> impl Iterator<Item = Value> + '_ {
+        self.scan();
+        let kept: Vec<usize> = (self.keep..self.rows.len())
+            .filter(|&position| {
+                self.rows[position]
+                    .found
+                    .is_some_and(|found| found.fresh > 0)
+            })
+            .collect();
+        self.analysed = kept.len() as i64;
 
-        for position in (0..self.rows.len()).rev() {
-            let row = &self.rows[position];
-
-            if row.first_ns().is_some_and(|first| first >= before_ns) {
-                index = position;
-                continue;
-            }
-
-            let samples = &row.index["samples"];
-            total += if samples.truthy() { samples.i() } else { 0 };
-
-            if total > ANALYSIS_BUDGET {
-                break;
-            }
-
-            index = position;
-        }
-
-        index
+        kept.into_iter()
+            .flat_map(move |position| self.fresh_events(position, pid))
     }
 
-    /// Session events of `pid` from before `before_ns`, streamed segment by segment. Every
-    /// segment is read and counted (`totals`); only the newest `ANALYSIS_BUDGET` samples are
-    /// yielded.
-    pub fn events(&mut self, pid: i64, before_ns: i64) -> Box<dyn Iterator<Item = Value> + '_> {
-        let keep = self.analysed_from(before_ns);
-        Box::new(Segments {
-            recording: self,
-            pid,
-            before_ns,
-            keep,
-            position: 0,
-            pending: Vec::new().into_iter(),
-        })
+    /// The events of one segment that the trace does not hold, in time order.
+    fn fresh_events(&self, position: usize, pid: i64) -> Vec<Value> {
+        let Some((names, mut records)) = self.load(position) else {
+            return Vec::new();
+        };
+
+        records.retain(|record| self.lacks(name_of(&names, record), record));
+        // perf-ok: stable order matters (ties keep input order)
+        records.sort_by_key(|record| record.stamp);
+        records
+            .iter()
+            .map(|record| event(name_of(&names, record), record, pid))
+            .collect()
+    }
+
+    /// Whether the recording holds events the trace does not, or lost some.
+    pub fn beyond_trace(&self) -> bool {
+        self.read + self.skipped > 0 || self.pruned["pruned_segments"].truthy()
+    }
+
+    /// From when on the event sections have every recorded event (monotonic ns).
+    pub fn events_from_ns(&self) -> i64 {
+        self.events_from_ns
     }
 
     pub fn summary(&self, frames_from_ns: Option<i64>, end_ns: i64) -> Value {
         summary::summary(self, frames_from_ns, end_ns)
-    }
-}
-
-/// The lazy walk behind [`Recording::events`].
-struct Segments<'a> {
-    recording: &'a mut Recording,
-    pid: i64,
-    before_ns: i64,
-    keep: usize,
-    position: usize,
-    pending: std::vec::IntoIter<Value>,
-}
-
-impl Iterator for Segments<'_> {
-    type Item = Value;
-
-    fn next(&mut self) -> Option<Value> {
-        loop {
-            if let Some(item) = self.pending.next() {
-                return Some(item);
-            }
-
-            let position = self.position;
-
-            if position >= self.recording.rows.len() {
-                return None;
-            }
-
-            self.position += 1;
-
-            if self.recording.rows[position]
-                .first_ns()
-                .is_some_and(|first| first >= self.before_ns)
-            {
-                self.recording.covered += 1;
-                continue;
-            }
-
-            let Some((names, records)) = self.recording.open(position) else {
-                continue;
-            };
-
-            let before = i128::from(self.before_ns);
-            let mut older: Vec<Record> = records
-                .into_iter()
-                .filter(|record| i128::from(record.stamp) < before)
-                .collect();
-
-            for record in &older {
-                let busy = if record.duration == NO_DURATION {
-                    0
-                } else {
-                    i128::from(record.duration)
-                };
-                self.recording.count(name_of(&names, record), busy);
-            }
-
-            if position < self.keep {
-                continue;
-            }
-
-            self.recording.analysed += 1;
-            // perf-ok: stable order matters (ties keep input order)
-            older.sort_by_key(|record| record.stamp);
-            // perf-ok: `pending` owns its events; `older` and `names` are rebuilt per segment
-            #[expect(
-                clippy::needless_collect,
-                reason = "perf-ok: `pending` owns its events"
-            )]
-            let events: Vec<Value> = older
-                .iter()
-                .map(|record| event(name_of(&names, record), record, self.pid))
-                .collect();
-            self.pending = events.into_iter();
-        }
     }
 }
 
