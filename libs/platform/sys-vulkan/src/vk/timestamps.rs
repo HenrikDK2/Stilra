@@ -1,4 +1,6 @@
-use super::{Canvas, Device, Instance, Paint, Uploads, check, ffi::*, instance::SelectedDevice};
+use super::{
+    Canvas, Device, Instance, Paint, Uploads, check, device_selection::SelectedDevice, ffi::*,
+};
 use std::{
     ffi::CStr,
     ptr::{null, null_mut},
