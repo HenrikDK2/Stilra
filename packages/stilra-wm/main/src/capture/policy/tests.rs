@@ -1,4 +1,4 @@
-use super::{Grant, Origin, Policy, recordable, saved_records};
+use super::{Grant, Origin, Policy, saved};
 use std::os::unix::net::UnixStream;
 
 #[stilra_unit::test]
@@ -16,25 +16,6 @@ fn panel_control_needs_a_matching_rule_and_is_denied_otherwise() {
     .unwrap();
     policy.configure(&wm_core::config::Screenshare::default(), &config.apps);
     assert!(policy.panel_allowed(&origin, None));
-}
-
-#[stilra_unit::test]
-fn only_complete_representable_grants_round_trip() {
-    let exe = "/opt/é ditor";
-    assert!(recordable(exe));
-
-    for invalid in ["", "relative", "/a\rb", "/a\nb", "/a\0b"] {
-        assert!(!recordable(invalid));
-    }
-
-    let record = format!("v2\t1\t2\t3\t4\t{exe}");
-    let text = format!("{exe}\n{record}\n/old\r\n\n{record}");
-    assert_eq!(
-        saved_records(&text)
-            .map(|image| image.record())
-            .collect::<Vec<_>>(),
-        [record]
-    );
 }
 
 #[stilra_unit::test]
@@ -68,7 +49,7 @@ fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     state.consent.policy.saved.clear();
     state.consent.policy.save(&origin);
     assert!(state.consent.policy.saved.is_empty());
-    state.consent.policy.saved = saved_records(std::str::from_utf8(&initial).unwrap()).collect();
+    state.consent.policy.saved = saved::records(std::str::from_utf8(&initial).unwrap()).collect();
     assert_eq!(std::fs::read(&path).unwrap(), initial);
     assert_eq!(state.consent.policy.saved.len(), 1);
     let mut app = App::default();
@@ -169,7 +150,7 @@ fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
     ));
     assert!(policy.panel_allowed(&first, None));
     policy.save(&first);
-    policy.saved = saved_records(&fs::read_to_string(sandbox.join("grants")).unwrap()).collect();
+    policy.saved = saved::records(&fs::read_to_string(sandbox.join("grants")).unwrap()).collect();
     assert_eq!(policy.saved.len(), 1);
 
     let (_changed, mut peer, changed) = connect(&policy);

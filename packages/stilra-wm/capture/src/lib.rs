@@ -2,7 +2,8 @@
 //! views of `wm_buffer` data ([`client`]), damage per buffer ([`damage`]), row copies and
 //! box-filter downscales into targets ([`copy`], [`scale`]), excluded-content
 //! overlays ([`overlay`]), share buffer rings ([`ring`]), screencopy frame objects
-//! ([`frame`]) and capture trace rows ([`trace`]). No `wm` types and no `State`: the
+//! ([`frame`]), capture trace rows ([`trace`]) and the identity of clients that
+//! capture directly ([`policy`]). No `wm` types and no `State`: the
 //! root's `capture` module keeps sessions, streams, policy, pacing and the State glue,
 //! and hands these borrowed frames, layouts and buffer views.
 
@@ -14,6 +15,7 @@ pub mod cursor;
 pub mod damage;
 pub mod frame;
 pub mod overlay;
+pub mod policy;
 pub mod ring;
 pub mod scale;
 pub mod target;

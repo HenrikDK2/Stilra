@@ -11,6 +11,7 @@ workspace = true
 testing = ["stilra-sys/test-switches"]
 
 [dependencies]
+stilra-os = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
 wm-buffer = { workspace = true }
