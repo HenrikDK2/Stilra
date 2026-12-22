@@ -5,7 +5,7 @@ use crate::handlers::{Buffer, linux_dmabuf as dmabuf};
 use crate::scale::{
     Scale,
     resample::{Source, resample},
-    surface::{Geometry, Invalid, Placement},
+    surface::Geometry,
 };
 use crate::state::Surface;
 use std::os::fd::AsFd;
@@ -48,60 +48,48 @@ impl CursorPixels {
     }
 
     /// The surface at output `scale`, viewport, transform and buffer scale included.
-    /// `None` when its geometry does not fit the buffer or a cursor.
+    /// `None` when its viewport does not fit the buffer or a cursor.
     pub(super) fn placed(&self, scale: Scale) -> Option<Image> {
-        let size = (self.image.width as i32, self.image.height as i32);
-        let placement = match self.geometry.place(size, scale) {
-            Err(Invalid::BufferSize) => self.rounded(size).place(size, scale),
-            placed => placed,
-        }
-        .ok()
-        .filter(|placement| fits(placement.logical.0, placement.logical.1))?;
+        let Geometry {
+            buffer_scale,
+            transform,
+            source,
+            destination,
+        } = self.geometry;
 
+        if transform.is_normal() && source.is_none() && destination.is_none() {
+            let units = scale.units_120() / buffer_scale.max(1) as u32;
+            return Some(self.image.scaled(units.max(1)));
+        }
+
+        let size = (self.image.width as i32, self.image.height as i32);
+        let placement = self
+            .geometry
+            .place(size, scale)
+            .ok()
+            .filter(|placement| fits(placement.logical.0, placement.logical.1))?;
         let (width, height) = placement.physical;
-        let (width, height) = (width.max(1), height.max(1));
-        let placement = Placement {
-            physical: (width, height),
-            ..placement
+        let bytes: Vec<u8> = self
+            .image
+            .pixels
+            .iter()
+            .flat_map(|pixel| pixel.to_le_bytes())
+            .collect();
+        let source = Source {
+            pixels: &bytes,
+            width: size.0,
+            height: size.1,
+            ten_bit: false,
         };
-        let pixels = if placement.is_identity(size) {
-            self.image.pixels.clone()
-        } else {
-            let bytes: Vec<u8> = self
-                .image
-                .pixels
-                .iter()
-                .flat_map(|pixel| pixel.to_le_bytes())
-                .collect();
-            let source = Source {
-                pixels: &bytes,
-                width: size.0,
-                height: size.1,
-                ten_bit: false,
-            };
-            let mut target = vec![0; width as usize * height as usize * 4];
-            resample(&source, &placement, &mut target, (0, 0, width, height));
-            pixels_from(&target, 0)
-        };
+        let mut target = vec![0; width as usize * height as usize * 4];
+        resample(&source, &placement, &mut target, (0, 0, width, height));
 
         Some(Image {
             width: width as u32,
             height: height as u32,
             hotspot: (0, 0),
-            pixels,
+            pixels: pixels_from(&target, 0),
         })
-    }
-
-    /// The geometry for a buffer that is no multiple of its scale: the nearest smaller size.
-    fn rounded(&self, (width, height): (i32, i32)) -> Geometry {
-        let factor = self.geometry.buffer_scale.max(1);
-
-        Geometry {
-            buffer_scale: 1,
-            source: None,
-            destination: Some(((width / factor).max(1), (height / factor).max(1))),
-            ..self.geometry
-        }
     }
 
     /// The sprite for output `scale`, hotspot converted from logical units.

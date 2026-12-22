@@ -90,7 +90,7 @@ fn a_buffer_scale_and_transform_place_the_cursor() {
     assert_eq!((width, height), (24, 16));
     // 48 is no multiple of 5: the cursor stays usable.
     let (width, height, _) = shown(Scale::ONE, |_, surface| surface.set_buffer_scale(5));
-    assert_eq!((width, height), (9, 6));
+    assert_eq!((width, height), (10, 6));
 
     let (width, height, pixels) = shown(Scale::ONE, |_, surface| {
         surface.set_buffer_transform(wayland_client::protocol::wl_output::Transform::_180);
