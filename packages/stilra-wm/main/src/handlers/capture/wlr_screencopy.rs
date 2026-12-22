@@ -217,9 +217,7 @@ impl State {
 fn dmabuf_supported() -> bool {
     static SUPPORTED: OnceLock<bool> = OnceLock::new();
 
-    *SUPPORTED.get_or_init(|| {
-        crate::handlers::linux_dmabuf::device_number().is_ok_and(|device| device != 0)
-    })
+    *SUPPORTED.get_or_init(|| wm_gpu::options::device_number().is_ok_and(|device| device != 0))
 }
 
 impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for State {

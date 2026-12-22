@@ -1,4 +1,4 @@
-use crate::{handlers::presentation::Frame, state::State, trace::Event};
+use crate::{render::presentation::Frame, state::State, trace::Event};
 use stilra_sys_display::drm::FlipEvent;
 pub(super) use wm_kms::timing::{Timing, note_flip_event, timestamp};
 
@@ -166,7 +166,7 @@ fn send_callbacks(surface: &mut crate::state::Surface, count: usize, ns: u64) {
 #[cfg(feature = "unit-tests")]
 pub(crate) mod tests {
     use super::*;
-    use crate::handlers::cursor_surface::Source;
+    use crate::commit::cursor_surface::Source;
     use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
     use wayland_server::Display;
 

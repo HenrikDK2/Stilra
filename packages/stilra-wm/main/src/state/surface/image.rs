@@ -1,6 +1,7 @@
 //! The committed image of a surface and the regions its client described.
 
-use super::super::{PixelStorage, shm_copy, shm_restore};
+use super::super::PixelStorage;
+use crate::commit::{shm_copy, shm_restore};
 use crate::effects::Region;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
@@ -20,7 +21,7 @@ pub(crate) struct SurfaceImage {
     pub(crate) w: i32,
     pub(crate) h: i32,
     /// Pixels of a role-less surface, for `wl_pointer.set_cursor`.
-    pub(crate) cursor_pixels: Option<crate::handlers::cursor_surface::CursorPixels>,
+    pub(crate) cursor_pixels: Option<crate::commit::cursor_surface::CursorPixels>,
     pub(crate) alpha: bool,
 }
 
@@ -33,7 +34,7 @@ pub(crate) struct UploadState {
     /// The texture was lost with its device: the next commit copies the whole image.
     pub(crate) lost: bool,
     /// Recovery source for the last shm attachment, independent of buffer release.
-    pub(in crate::state) source: Option<shm_restore::Source>,
+    pub(crate) source: Option<shm_restore::Source>,
     /// Texture baseline and the shared payoff of row comparisons.
     pub(crate) rows: shm_copy::diff::RowHistory,
 }

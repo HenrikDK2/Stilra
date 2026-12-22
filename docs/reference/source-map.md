@@ -155,4 +155,4 @@ docs/                usage guides, contributor guides and exact reference data
 
 ## Buffer path
 
-The compositor uses [lazy uploads](../../packages/stilra-wm/main/src/state/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/main/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/main/src/state/commit_fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.
+The compositor uses [lazy uploads](../../packages/stilra-wm/main/src/commit/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/main/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/main/src/commit/fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.

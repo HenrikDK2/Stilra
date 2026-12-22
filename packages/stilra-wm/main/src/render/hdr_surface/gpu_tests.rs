@@ -38,9 +38,7 @@ fn hdr_content_under_an_opaque_surface_leaves_auto_mode() {
         surface.order.root = None;
     }
     state.surfaces[0].hints.color = Some(Box::new(
-        crate::handlers::color_management::SurfaceColor::described_for_test(
-            ColorDescription::scrgb(),
-        ),
+        crate::commit::color::SurfaceColor::described_for_test(ColorDescription::scrgb()),
     ));
     assert!(!super::content_on(&state, area));
     state.surfaces[1].image.alpha = true;

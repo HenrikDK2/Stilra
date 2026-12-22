@@ -1,6 +1,5 @@
 pub(super) mod core;
 pub(crate) mod cursor_shape;
-pub(crate) mod cursor_surface;
 pub(crate) mod input_lock;
 pub(crate) mod input_method;
 pub(crate) mod pointer_gestures;

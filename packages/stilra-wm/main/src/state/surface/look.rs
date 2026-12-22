@@ -41,12 +41,11 @@ pub(crate) struct Material {
 
 /// What the client says about its content: colours, transparency, kind and tearing.
 pub(crate) struct ContentHints {
-    pub(crate) representation:
-        Option<Box<crate::handlers::color_representation::RepresentationState>>,
-    pub(crate) color: Option<Box<crate::handlers::color_management::SurfaceColor>>,
+    pub(crate) representation: Option<Box<crate::commit::representation::RepresentationState>>,
+    pub(crate) color: Option<Box<crate::commit::color::SurfaceColor>>,
     pub(crate) alpha_modifier: Staged<u32>,
-    pub(crate) content_type: Staged<crate::handlers::content_type::Kind>,
-    pub(crate) tearing: crate::handlers::tearing_control::Hints,
+    pub(crate) content_type: Staged<crate::commit::hints::ContentKind>,
+    pub(crate) tearing: crate::commit::hints::Tearing,
 }
 
 impl Default for ContentHints {
@@ -54,7 +53,7 @@ impl Default for ContentHints {
         Self {
             representation: None,
             color: None,
-            alpha_modifier: Staged::new(crate::handlers::alpha_modifier::OPAQUE),
+            alpha_modifier: Staged::new(crate::commit::hints::OPAQUE),
             content_type: Staged::new(Default::default()),
             tearing: Default::default(),
         }

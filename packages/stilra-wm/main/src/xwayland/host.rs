@@ -39,7 +39,7 @@ fn render_node() -> bool {
 
     // Journeys without a render node force the glamor path to test the shm retry.
     stilra_sys::fixture_var!("WM_TEST_XWAYLAND_GLAMOR").is_some()
-        || crate::handlers::linux_dmabuf::device_number().is_ok_and(|device| device != 0)
+        || wm_gpu::options::device_number().is_ok_and(|device| device != 0)
 }
 
 impl XwmHost for State {

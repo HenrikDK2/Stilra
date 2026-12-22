@@ -166,7 +166,7 @@ mod tests {
         assert!(hot["symptom"].s().ends_with("on thread wm-shm-copy"));
         assert_eq!(
             hot["entries"].items()[0].s(),
-            "state/shm_copy/diff.rs::diff"
+            "commit/shm_copy/diff.rs::diff"
         );
         assert!(hot["fix"].s().starts_with("Cut the work of diff::diff"));
         assert_eq!(findings.items()[1]["symptom"].s(), "x");

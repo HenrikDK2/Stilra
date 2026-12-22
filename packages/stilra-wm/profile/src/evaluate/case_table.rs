@@ -68,7 +68,7 @@ pub(super) const CASES: &[Case] = &[
         "commit-storm",
         cases::commit_storm,
         Some("commit-storm"),
-        Some("handlers/surface/subsurface_commit.rs::commit"),
+        Some("commit/subsurfaces.rs::commit"),
         Some(12),
     ),
     case(
@@ -82,7 +82,7 @@ pub(super) const CASES: &[Case] = &[
         "frame-callback-rate",
         cases::frame_callbacks,
         Some("frame-callback-rate"),
-        Some("state/frame_callbacks.rs::callbacks"),
+        Some("render/frame_callbacks.rs::callbacks"),
         None,
     ),
     case(

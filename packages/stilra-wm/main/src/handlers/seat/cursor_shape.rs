@@ -1,9 +1,9 @@
 //! `wp_cursor_shape_v1`: clients name a cursor, the wm draws it from the cursor theme.
 
 use crate::cursor_theme::{Image, Theme};
-use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::handlers::*;
 use crate::trace::Event;
+use crate::trace::protocol::ProtocolEvent;
 use std::sync::Arc;
 use wayland_protocols::wp::cursor_shape::v1::server::{
     wp_cursor_shape_device_v1 as device, wp_cursor_shape_manager_v1 as manager,
@@ -74,7 +74,7 @@ pub struct Cursor {
     /// `image` comes from a client cursor surface, not from `shape`.
     client: bool,
     /// The client cursor surface the pointer shows, if any (`cursor_surface.rs`).
-    pub(crate) source: Option<super::cursor_surface::Source>,
+    pub(crate) source: Option<crate::commit::cursor_surface::Source>,
     /// Pointer the GPU output pass draws this frame (HDR outputs); `render/gpu/cursor.rs`.
     pub(crate) pass: Option<wm_core::layout::Rect>,
     /// How the last frame drew the pointer: `gpu-pass`, `plane` or `cpu`.
@@ -310,7 +310,7 @@ impl State {
         }
     }
 
-    pub(super) fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool {
+    pub(crate) fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool {
         self.pointer
             .hover
             .over
