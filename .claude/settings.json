@@ -10,6 +10,17 @@
           }
         ]
       }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agent-harness/bin/sync-harness --subagent",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
