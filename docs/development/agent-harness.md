@@ -19,6 +19,6 @@ The lead assigns work and review by band. Workers run cheap checks and provide e
 
 ## Updating the pin
 
-Use `AGENT_HARNESS_NO_SYNC=1` for reproducible sessions. Session-start sync can advance a clean harness checkout. OpenCode skips automatic pulls for submodules. Use `git submodule status -- .agent-harness` to spot drift. A leading `+` means the checkout differs from the index.
+Use `AGENT_HARNESS_NO_SYNC=1` for reproducible sessions. The Claude session-start hook fetches a missing checkout first, as in fresh cloud clones. Session-start sync can advance a clean harness checkout. OpenCode skips automatic pulls for submodules. Use `git submodule status -- .agent-harness` to spot drift. A leading `+` means the checkout differs from the index.
 
 For an intentional update, run `.agent-harness/install.sh --update` from a clean project root. It moves the pin, refreshes `.opencode/compact/` and reports drift. Review the upstream changes. If the harness now covers one of our tools, replace ours. Its Rust parser versions (`bin/retrieval/requirements.txt`) must match the development shell's. Stage the pin and companion changes together, then run `just tool check-harness`, which also runs `harness-doctor`.
