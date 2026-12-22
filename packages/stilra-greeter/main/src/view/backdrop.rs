@@ -23,6 +23,8 @@ pub(crate) struct Background {
     loading: bool,
     /// The wallpaper replacing the gradient after the first paint.
     fade: Fade,
+    /// Whether the sharp backdrops are ready for the exit.
+    exit_expected: bool,
     /// A frame has been painted, so a late wallpaper crossfades instead of popping.
     shown: bool,
 }
@@ -57,6 +59,11 @@ impl Background {
         }
     }
 
+    /// Whether the monitors must get their sharp backdrop ready now, or may free it.
+    pub(super) fn expect_exit(&mut self, expected: bool) -> bool {
+        std::mem::replace(&mut self.exit_expected, expected) != expected
+    }
+
     /// Whether the fade still needs frames, and whether this is the first one after it.
     pub(super) fn advance(&mut self, now_ns: u64) -> (bool, bool) {
         match self.fade {
@@ -81,7 +88,7 @@ impl App {
     pub(crate) fn load_wallpaper(&mut self) {
         self.background.revision += 1;
         self.background.manual_picture = None;
-        self.screens.invalidate();
+        self.screens.invalidate_content();
         self.start_wallpaper();
     }
 
@@ -167,12 +174,13 @@ impl App {
                 self.background.home = Some(home);
                 self.background.wallpaper = wallpaper;
                 self.background.wallpaper_revision += 1;
+                self.screens.invalidate();
             }
 
             self.background.manual_picture = assets.manual_picture;
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 }
 

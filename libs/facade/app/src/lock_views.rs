@@ -1,6 +1,12 @@
 //! Per-output session lock roles and retained paint targets.
+mod content;
+mod damage;
+
 use crate::{OutputMemory, wl::*};
+use content::Primary;
+pub use content::{LockViewsOutputs, PrimaryHandler};
 use lock::{ExtSessionLockManagerV1, ExtSessionLockSurfaceV1, ExtSessionLockV1, LockSurfaceData};
+use panel_protocol::monitors::wm_monitors_v1::WmMonitorsV1;
 use std::{collections::BTreeMap, ops::Range, sync::Arc};
 use wayland_client::{
     Dispatch, QueueHandle,
@@ -18,6 +24,9 @@ macro_rules! lock_views {
         $crate::wl::delegate_core!($state);
         $crate::wl::delegate_outputs!($state);
         $crate::wl::delegate_session_lock!($state);
+        $crate::wl::wayland_client::delegate_dispatch!($state:
+            [$crate::wl::panel_protocol::monitors::wm_monitors_v1::WmMonitorsV1: ()]
+                => $crate::LockViewsOutputs);
         impl $crate::wl::OutputHandler for $state {
             fn outputs(&mut self) -> &mut $crate::wl::Outputs {
                 self.$field.outputs()
@@ -43,6 +52,11 @@ macro_rules! lock_views {
                 self.$field.configure(id, size);
             }
         }
+        impl $crate::PrimaryHandler for $state {
+            fn primary_changed(&mut self, name: String) {
+                self.$field.set_primary(name);
+            }
+        }
     };
 }
 
@@ -61,7 +75,8 @@ struct Screen<V> {
     damage: Option<stilra_ui::Rect>,
 }
 
-/// Request the lock and maintain one screen and paint target per output.
+/// Request the lock and maintain one screen and paint target per output. One output, the user's
+/// primary one, shows the content ([`Self::content`]); the others only cover the desktop.
 ///
 /// ```no_run
 /// use stilra_app::{LockViews, lock_views, wl};
@@ -79,6 +94,8 @@ pub struct LockViews<D, V> {
     screens: BTreeMap<OutputId, Screen<V>>,
     lock: Option<SessionLock>,
     outputs: Outputs,
+    primary: Primary,
+    content: Option<OutputId>,
     compositor: WlCompositor,
     shm: WlShm,
     queue: QueueHandle<D>,
@@ -98,8 +115,12 @@ where
             + Dispatch<ExtSessionLockV1, ()>
             + Dispatch<WlOutput, OutputId>
             + Dispatch<WlShm, ()>
-            + Dispatch<WlCompositor, ()>,
+            + Dispatch<WlCompositor, ()>
+            + Dispatch<WmMonitorsV1, ()>
+            + 'static,
     {
+        // Asked before the lock, so that the answer is here before the first frame.
+        let primary = Primary::ask(globals, queue);
         let manager = globals.bind(queue, 1)?;
         let compositor = globals.bind(queue, 4)?;
         let shm = globals.bind(queue, 1)?;
@@ -109,6 +130,8 @@ where
             screens: BTreeMap::new(),
             lock: Some(lock),
             outputs,
+            primary,
+            content: None,
             compositor,
             shm,
             queue: queue.clone(),
@@ -147,6 +170,8 @@ where
                 screen.invalidate();
             }
         }
+
+        self.settle_content();
     }
 }
 
@@ -157,6 +182,7 @@ impl<D, V> LockViews<D, V> {
 
     pub fn remove(&mut self, id: OutputId) {
         self.screens.remove(&id);
+        self.settle_content();
     }
 
     pub fn configure(&mut self, id: OutputId, size: Size) {
@@ -165,35 +191,8 @@ impl<D, V> LockViews<D, V> {
         {
             screen.size = size;
             screen.invalidate();
+            self.settle_content();
         }
-    }
-
-    pub fn invalidate(&mut self) {
-        for screen in self.screens.values_mut() {
-            screen.invalidate();
-        }
-    }
-
-    #[cfg(feature = "ui")]
-    pub fn invalidate_rect(&mut self, output: OutputId, rect: stilra_ui::Rect) {
-        if let Some(screen) = self.screens.get_mut(&output) {
-            screen.invalidate_rect(rect);
-        }
-    }
-
-    /// Damage a logical rectangle on each output, using its configured size.
-    #[cfg(feature = "ui")]
-    pub fn invalidate_regions(&mut self, mut region: impl FnMut(Size) -> stilra_ui::Rect) {
-        for screen in self.screens.values_mut() {
-            screen.invalidate_rect(region(screen.size));
-        }
-    }
-
-    /// Whether a configured output can paint its pending damage.
-    pub fn needs_paint(&self, paced: bool) -> bool {
-        self.screens
-            .values()
-            .any(|screen| screen.needs_paint(paced))
     }
 
     /// Whether the compositor has shown every output's last commit (its frame callback came
@@ -335,31 +334,5 @@ where
         }
 
         Ok(count)
-    }
-}
-
-impl<V> Screen<V> {
-    fn needs_paint(&self, paced: bool) -> bool {
-        self.dirty && !self.size.is_empty() && (!paced || self.target.ready())
-    }
-
-    #[cfg(feature = "ui")]
-    fn invalidate_rect(&mut self, rect: stilra_ui::Rect) {
-        if !self.dirty {
-            self.damage = Some(rect);
-        } else if let Some(damage) = &mut self.damage {
-            *damage = damage.union(rect);
-        }
-
-        self.dirty = true;
-    }
-
-    fn invalidate(&mut self) {
-        self.dirty = true;
-
-        #[cfg(feature = "ui")]
-        {
-            self.damage = None;
-        }
     }
 }

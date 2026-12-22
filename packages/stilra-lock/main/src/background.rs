@@ -12,31 +12,41 @@ pub struct Monitor {
     pub description: String,
 }
 
-/// Opaque lock pixels. Use the already placed, blurred desktop slide whenever
-/// possible. The lock surface can be smaller than the wallpaper's pixel buffer.
-pub fn blurred(
+/// The slide the desktop shows on `monitor`, already placed and blurred, as opaque pixels. The
+/// lock surface can be smaller than the wallpaper's pixel buffer.
+pub fn shown(
     compositor: Option<u32>,
     monitor: Option<&Monitor>,
     (w, h): (usize, usize),
     fallback: u32,
-) -> Backdrop {
-    let explicit = stilra_sys::test_var!("LOCK_WALLPAPER").map(PathBuf::from);
-
-    if explicit.is_none()
-        && let Some(image) = compositor.and_then(|pid| wallpaper::current(pid, monitor?.id))
-    {
-        return render(Some(&image), w, h, Mode::Stretch, fallback)
-            .map(Backdrop::Image)
-            .unwrap_or(Backdrop::Solid(fallback));
+) -> Option<Backdrop> {
+    if explicit().is_some() {
+        return None;
     }
 
-    let Configured { path, mode, color } = match explicit {
+    let image = wallpaper::current(compositor?, monitor?.id)?;
+
+    Some(
+        render(Some(&image), w, h, Mode::Stretch, fallback)
+            .map(Backdrop::Image)
+            .unwrap_or(Backdrop::Solid(fallback)),
+    )
+}
+
+/// The picture a test asks for.
+pub fn explicit() -> Option<PathBuf> {
+    stilra_sys::test_var!("LOCK_WALLPAPER").map(PathBuf::from)
+}
+
+/// The picture the config names for `monitor`, blurred, while the desktop shows none there.
+pub fn configured(monitor: Option<&Monitor>, (w, h): (usize, usize), fallback: u32) -> Backdrop {
+    let Configured { path, mode, color } = match explicit() {
         Some(path) => Configured {
             path: Some(path),
             mode: Mode::Fill,
             color: None,
         },
-        None => configured(monitor),
+        None => settings(monitor),
     };
     let color = color.unwrap_or(fallback);
 
@@ -90,7 +100,7 @@ fn load(path: &Path, fit: (usize, usize)) -> Option<Image> {
         .find_map(|file| wallpaper::still_for(file, Some(fit)))
 }
 
-fn configured(monitor: Option<&Monitor>) -> Configured {
+fn settings(monitor: Option<&Monitor>) -> Configured {
     let source =
         stilra_config::read_user_config(stilra_os::xdg::config_home().as_deref(), 1024 * 1024)
             .unwrap_or_default();

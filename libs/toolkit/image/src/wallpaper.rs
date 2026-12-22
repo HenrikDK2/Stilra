@@ -132,6 +132,15 @@ pub fn current(compositor: u32, output: u32) -> Option<Image> {
     read(&location(compositor, output)?)
 }
 
+/// The folder that [`current`]'s file for `output` appears in, made for a reader that wants to
+/// watch it before the wallpaper client drew there.
+pub fn folder(compositor: u32, output: u32) -> Option<PathBuf> {
+    let folder = location(compositor, output)?.parent()?.to_owned();
+    fs::create_dir_all(&folder).ok()?;
+
+    Some(folder)
+}
+
 fn read(path: &Path) -> Option<Image> {
     let _directory = open_directory(path.parent()?).ok()?;
     let file = open_regular(path).ok()?;
