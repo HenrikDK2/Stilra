@@ -6,7 +6,7 @@
 
 WM compacts hidden scaled images off-loop. Occlusion culling. KMS flip recovery (three modesets), descriptor-shortage retries, DPMS `link-status`, 250 ms outputless rescans. Hermetic fonts; relative crash `file:line`.
 
-Sorted [switch registry](../../libs/platform/sys/src/opt/registry.rs) covers SDR night-tint, Vulkan pipeline cache/release, effect and PQ-path prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, pinned-DSO trim.
+[Switch registry](../../libs/platform/sys/src/opt/registry.rs) covers SDR night-tint, Vulkan pipeline cache/release, effect and PQ-path prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, pinned-DSO trim.
 
 [ZeroTier](../usage/panel.md#zerotier) collapses IDs. [Frost](../usage/display.md#appearance) keeps 7% background and panel/dock blur.
 
@@ -16,7 +16,7 @@ Files R1 [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files
 
 `stilra_announce` filters untrusted names. [Read-only folders](../contracts/files.md) survive copies.
 
-Files R4 [sharing](../usage/samba.md) pins devices. Workers need admin approval for shares and share-only accounts. Network R5 B updates SMB dialog/picker/sidebar.
+Files R4 [sharing](../usage/samba.md) pins devices. Workers need admin approval for shares, share-only accounts. Network R5 B updates SMB dialog/picker/sidebar.
 
 Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) measures per-window dwell.
 
@@ -26,7 +26,7 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 ## Maintenance
 
-[Tool index](tool-index.md), [pinned ABIs](upstream-pins.md).
+[Tool index](tool-index.md), [pinned ABIs](upstream-pins.md), [agent harness](agent-harness.md#updating-the-pin).
 
 [Host-tool launcher](launchers.md#host-tools) is std-only Rust. [Nightly pin](checks.md).
 

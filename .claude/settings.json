@@ -5,8 +5,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".agent-harness/bin/sync-harness",
-            "timeout": 10
+            "command": "[ -x .agent-harness/bin/sync-harness ] || GIT_TERMINAL_PROMPT=0 git submodule update --init -- .agent-harness >/dev/null 2>&1; .agent-harness/bin/sync-harness",
+            "timeout": 60
           }
         ]
       }
