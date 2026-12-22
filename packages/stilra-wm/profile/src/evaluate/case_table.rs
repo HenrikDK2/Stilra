@@ -49,7 +49,7 @@ pub(super) const CASES: &[Case] = &[
         name: "shm-focus-switch",
         build: cases::firefox_shm_focus_switch,
         rule: Some("main-thread-copy"),
-        entry: Some("handlers/surface/shm.rs::copy_damage"),
+        entry: Some("buffer/src/shm.rs::copy_damage"),
         surface: Some(49),
         extra: Extra {
             episode: Some("focus switching (keyboard)"),
