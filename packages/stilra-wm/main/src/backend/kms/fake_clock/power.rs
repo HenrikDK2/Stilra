@@ -4,7 +4,6 @@
 use super::{Clock, Phase};
 
 #[cfg(feature = "unit-tests")]
-#[path = "power_tests.rs"]
 mod tests;
 use crate::{backend::kms::power::Step, state::State, trace::Event};
 

@@ -156,5 +156,4 @@ pub fn register(display: &DisplayHandle) {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "tests.rs"]
 mod tests;

@@ -76,5 +76,4 @@ pub(super) fn validate_attachment(
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "depth_tests.rs"]
-mod depth_tests;
+mod tests;

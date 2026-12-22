@@ -4,7 +4,6 @@ use crate::state::State;
 use std::{io, os::fd::AsFd};
 
 #[cfg(feature = "unit-tests")]
-#[path = "pause_tests.rs"]
 mod tests;
 
 /// Disarm first: metadata and owners remain unchanged if the timer rejects it.

@@ -103,5 +103,4 @@ impl Dispatch<relative::ZwpRelativePointerV1, ()> for State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "relative_tests.rs"]
 mod tests;

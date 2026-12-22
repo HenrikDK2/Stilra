@@ -348,5 +348,4 @@ impl Drop for Staging {
 }
 
 #[cfg(test)]
-#[path = "staging/tests.rs"]
 mod tests;

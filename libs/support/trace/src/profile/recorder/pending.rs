@@ -5,7 +5,6 @@ use super::{
     with_local,
 };
 
-#[path = "pending_merge.rs"]
 mod merge;
 #[cfg(test)]
 use super::Lane;
@@ -285,5 +284,4 @@ fn deferred(cutoff: u64) -> Pending {
 }
 
 #[cfg(test)]
-#[path = "pending_tests.rs"]
 mod tests;

@@ -1,10 +1,8 @@
 use std::sync::Arc;
 
-#[path = "scroll_feed.rs"]
 mod feed;
 pub use feed::ScrollFeed;
 
-#[path = "scroll_driver.rs"]
 mod driver;
 pub use driver::{FRAME_NS as SCROLL_FRAME_NS, ScrollDriver};
 

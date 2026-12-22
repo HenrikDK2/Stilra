@@ -8,11 +8,9 @@
 //! The write runs on the capture worker (`jobs.rs`); `ready` follows on
 //! the main thread when it finishes. A stream has at most one write running.
 
-#[path = "pace_copy.rs"]
 mod copy;
 
 #[cfg(feature = "unit-tests")]
-#[path = "pace_tests.rs"]
 mod tests;
 
 use super::{
