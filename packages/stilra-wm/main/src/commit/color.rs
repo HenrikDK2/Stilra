@@ -142,7 +142,7 @@ impl Surface {
 pub struct ColorChange(u32, Option<P>, Transfer, f32);
 
 impl fmt::Display for ColorChange {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         let p = match self.1 {
             Some(P::Srgb) => "srgb",
             Some(P::Bt2020) => "bt2020",
@@ -159,7 +159,7 @@ impl fmt::Display for ColorChange {
         };
 
         write!(
-            f,
+            out,
             "color surface={} primaries={p} tf={t} max={}",
             self.0, self.3
         )

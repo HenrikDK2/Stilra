@@ -140,7 +140,7 @@ impl Surface {
 pub struct RepresentationChange(u32, SurfaceRepresentation);
 
 impl fmt::Display for RepresentationChange {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self(id, r) = self;
 
         let alpha = match r.alpha_mode {
@@ -164,7 +164,7 @@ impl fmt::Display for RepresentationChange {
         };
 
         write!(
-            f,
+            out,
             "color-repr surface={id} alpha={alpha} coeffs={coefficients} range={range}"
         )
     }

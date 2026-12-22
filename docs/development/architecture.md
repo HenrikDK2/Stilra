@@ -11,7 +11,7 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 | `tools/` | Development commands, benchmarks and launchers |
 | `tools/scripts/`, `nix/` | Thin wrappers over `stilra-dev`, packaging, system integration |
 
-`packages/stilra-wm/main` connects clients, devices, services: `handlers` and `backend` use `commit`, `render` and `capture`; those use `state` (`check-structure`). `wm-*` crates split subsystems, session, flow-client. Rendering uses Vulkan; lavapipe covers software. Owners: [source map](../reference/source-map.md).
+`packages/stilra-wm/main` connects clients, devices, services: `handlers` and `backend` use `commit`, `render` and `capture`; those use `state` (`check-structure`). `wm-*` crates split subsystems, session, flow-client. Rendering uses Vulkan (software: lavapipe). Owners: [source map](../reference/source-map.md).
 
 ## Contracts
 
@@ -23,7 +23,7 @@ Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stil
 
 Reuse implementations; record verdicts in [dependency register](../../tools/scripts/checks/baselines/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates need proof own code cannot be faster. Profiles name packages.
 
-Store preferences in [configuration](../usage/configuration.md) or Home Manager; credentials, temporary state stay with their service.
+Preferences: [configuration](../usage/configuration.md) or Home Manager; credentials, temporary state stay with their service.
 
 ## App API
 
