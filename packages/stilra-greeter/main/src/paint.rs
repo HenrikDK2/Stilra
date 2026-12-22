@@ -99,10 +99,8 @@ impl App {
             pointer: None,
         };
 
-        let mix = self
-            .background
-            .fade
-            .map_or(1.0, |fade| fade.ease_out(now_ns));
+        let mix = self.background.mix(now_ns);
+        let leaving_soon = self.stage.leaving_soon();
         let painting = &mut self.painting;
         let revision = self.background.wallpaper_revision;
         let wallpaper = &mut self.background.wallpaper;
@@ -112,6 +110,7 @@ impl App {
                 view.field_focused = keyboard == Some(id);
                 screen.set_levels(sample.frame.levels);
                 screen.set_backdrop_mix(mix);
+                screen.expect_unblur(leaving_soon);
                 screen.set_unblur(sample.frame.levels.unblur());
                 view.pointer = Some(PointerPaint::scoped(
                     &self.pointer.tint,
@@ -143,8 +142,12 @@ impl App {
             })?
             != 0;
 
-        if painted && let Some(wallpaper) = wallpaper {
-            wallpaper.compact();
+        if painted {
+            if let Some(wallpaper) = wallpaper {
+                wallpaper.compact();
+            }
+
+            self.background.painted(stilra_wlclient::monotonic_ns());
         }
 
         Ok(painted)
