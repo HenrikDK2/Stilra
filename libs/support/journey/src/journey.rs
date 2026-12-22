@@ -13,7 +13,8 @@ mod settle;
 const QUIET: Duration = Duration::from_millis(2);
 
 use crate::{
-    App, Frame, Meta, activity::Activity, desktop, desktop::Desktop, input, remote::Remote, shot,
+    App, Frame, Meta, activity::Activity, desktop, desktop::Desktop, input, limits::Spent,
+    remote::Remote, shot,
 };
 use std::{
     ops::{Deref, DerefMut},
@@ -23,11 +24,6 @@ use std::{
 
 use stilra_sys::event::wait_readable;
 use stilra_wm_control::{Compositor, Input, LayerInfo};
-
-// A wait fails after the wait limit of quiet frames (no wakeup, no app CPU time),
-// `crate::limits::wait`. Counted in steps, not wall time, so load does not fail a wait
-// on a starved app; the case watchdog catches a wait that never goes quiet.
-use crate::limits::wait as wait_limit;
 
 /// Boot settings for one case.
 pub struct Options {
@@ -218,8 +214,7 @@ impl<C: Compositor> Journey<C> {
     /// working app count too), or when an app exits while waited on. Limits scale with
     /// `STILRA_JOURNEY_TIMEOUT_SCALE` ([`crate::limits`]).
     pub fn until(&mut self, what: &str, mut ready: impl FnMut(&mut Self) -> bool) {
-        let (mut waited, mut total) = (Duration::ZERO, Duration::ZERO);
-        let limit = wait_limit();
+        let mut spent = Spent::default();
         self.fixture.advance(Duration::ZERO);
 
         while !ready(self) {
@@ -235,13 +230,12 @@ impl<C: Compositor> Journey<C> {
                 );
             }
 
-            if waited > limit || total > 3 * limit {
+            if spent.expired() {
                 let apps: Vec<_> = self.apps.iter_mut().map(App::report).collect();
                 let frame = self.fixture.frame();
                 let shot = self.shot_frame("timeout", &frame);
                 panic!(
-                    "{}waiting for {what}: timed out after {waited:?} quiet, {total:?} in all; \
-                     still busy: {:?}; last frame {}\n{}",
+                    "{}waiting for {what}: {spent}; still busy: {:?}; last frame {}\n{}",
                     self.step,
                     self.busy,
                     shot.display(),
@@ -261,12 +255,13 @@ impl<C: Compositor> Journey<C> {
                 self.frame
             };
 
-            if !working {
-                waited += step;
+            if working {
+                // Real time, so a loaded machine gets as long as before.
+                spent.working(QUIET);
+            } else {
+                spent.quiet(step);
             }
 
-            // Real time for a working app, so a loaded machine gets as long as before.
-            total += if working { QUIET } else { step };
             self.fixture.advance(step);
         }
     }

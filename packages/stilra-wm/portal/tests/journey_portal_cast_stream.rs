@@ -11,7 +11,6 @@
 //! libpipewire consumer: buffer crop and damage metadata, and the DmaBuf offer.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use stilra_journey::portalshare::{self, Desk, Message, Value, options, response};
 use stilra_journey::{Clock, Control, Journey, Meta, Options};
@@ -118,10 +117,6 @@ fn start_daemons(desk: &mut Desk, journey: &mut Journey, run: &Path) {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one end-to-end case through the portal, pipewire and gst"
-)]
 fn portal_cast_stream_pipewire() {
     let missing: Vec<_> = ["pipewire", "wireplumber", "gst-launch-1.0"]
         .into_iter()
@@ -185,31 +180,25 @@ fn portal_cast_stream_pipewire() {
 
         // pipewiresrc negotiates BGRx at the output size and pulls the first buffer.
         let raw = desk.root().join("stream.raw");
-        let log = std::fs::File::create(desk.root().join("gst.log")).expect("gst log");
         let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
         let pipeline = format!(
-            "-v pipewiresrc target-object={serial} num-buffers=1 \\
-             ! video/x-raw,format=BGRx,width={w},height={h} \\
+            "-v pipewiresrc target-object={serial} num-buffers=1 \
+             ! video/x-raw,format=BGRx,width={w},height={h} \
              ! filesink location={}",
             raw.display()
         );
-        let mut gst = Command::new(on_path("gst-launch-1.0").expect("checked before the case"))
-            .args(pipeline.replace("\\\n", " ").split_whitespace())
-            .env("PIPEWIRE_RUNTIME_DIR", run_text)
-            .env("XDG_RUNTIME_DIR", run_text)
-            .stdin(Stdio::null())
-            .stdout(log.try_clone().expect("gst log"))
-            .stderr(log)
-            .spawn()
-            .expect("start gst-launch-1.0");
-        let mut status = None;
-        desk.until(journey, "gst-launch to pull the first buffer", |_, _| {
-            status = gst.try_wait().expect("poll gst-launch");
-            status.is_some()
-        });
-        let text = std::fs::read_to_string(desk.root().join("gst.log")).unwrap_or_default();
+        let gst = on_path("gst-launch-1.0").expect("checked before the case");
+        let (status, text) = desk.run(
+            journey,
+            gst.to_str().expect("utf-8 path"),
+            &pipeline.split_whitespace().collect::<Vec<_>>(),
+            &[
+                ("PIPEWIRE_RUNTIME_DIR", run_text),
+                ("XDG_RUNTIME_DIR", run_text),
+            ],
+        );
         assert!(
-            status.is_some_and(|s| s.success()) && text.contains("Got EOS"),
+            status.success() && text.contains("Got EOS"),
             "gst-launch failed ({status:?}):\n{text}"
         );
 
