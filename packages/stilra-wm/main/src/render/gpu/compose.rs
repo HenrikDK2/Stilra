@@ -102,6 +102,8 @@ impl Renderer {
         if result.is_ok() {
             state.release_uploaded_pixels(self);
             state.retire_shm_copies(self);
+        } else {
+            self.overview.forget();
         }
 
         if result.is_ok() && self.core.canvas.has_transient_uploads() {
@@ -164,6 +166,7 @@ impl Renderer {
         self.native.retain(mapped);
         ghost::upload_ghosts(state, &mut uploads)?;
         self.imports.purge(&state.surfaces);
+        self.overview.release(&mut uploads);
 
         let mut parts = surface::Parts {
             damage: &mut self.core.damage,
@@ -207,7 +210,14 @@ impl Renderer {
             &mut uploads,
         )?;
 
-        let fence = record_and_submit(state, uploads, &backdrops, readback, probe, job)?;
+        let overview = overview::prepare(
+            state,
+            &mut uploads,
+            &backdrops,
+            readback,
+            &mut self.overview,
+        )?;
+        let fence = record_and_submit(state, uploads, &backdrops, &overview, probe, job)?;
         self.caches.recycle(backdrops);
         if let Some((index, place)) = seeded {
             let surface = &mut state.surfaces[index];
@@ -235,14 +245,12 @@ fn texture_alpha(surface: &Surface, effects: bool) -> bool {
 
 fn record_and_submit(
     state: &State,
-    mut uploads: Uploads<'_>,
+    uploads: Uploads<'_>,
     backdrops: &effects::Backdrops,
-    readback: Option<wm_core::layout::Rect>,
+    overview: &overview::Frame,
     probe: Probe,
     job: u64,
 ) -> Result<OwnedFd> {
-    let overview = overview::prepare(state, &mut uploads, backdrops, readback)?;
-
     if let Some(output) = state
         .render
         .sdr_output

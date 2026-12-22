@@ -99,6 +99,7 @@ impl EffectImages {
             .enumerate()
             .filter(|(_, image)| {
                 (image.used != frame || image.reusable)
+                    && image.held.is_none()
                     && image.kind == kind
                     && image.width >= width
                     && image.height >= height
@@ -129,6 +130,39 @@ impl EffectImages {
     /// storage referenced by the command buffer.
     pub fn recycle(&mut self, index: usize) {
         self.images[index].reusable = true;
+    }
+
+    /// Keeps the contents of an image for later frames as `id`. It is still freed with the
+    /// other pooled images, when idle or out of use.
+    pub fn hold(&mut self, id: u32, index: usize) {
+        self.images[index].held = Some(id);
+    }
+
+    /// Whether the next frame can still use the image held as `id`.
+    pub fn holds(&self, id: u32) -> bool {
+        let kept = |image: &EffectImage| image.used + IDLE_FRAMES > self.frame + 1;
+
+        self.images
+            .iter()
+            .any(|image| image.held == Some(id) && kept(image))
+    }
+
+    /// The image held as `id`, for this frame.
+    pub fn held(&mut self, id: u32) -> Option<usize> {
+        let index = self
+            .images
+            .iter()
+            .position(|image| image.held == Some(id))?;
+        self.images[index].used = self.frame;
+
+        Some(index)
+    }
+
+    /// Images held under an id `keep` rejects can serve any request again.
+    pub fn release_held(&mut self, keep: impl Fn(u32) -> bool) {
+        for image in &mut self.images {
+            image.held = image.held.filter(|id| keep(*id));
+        }
     }
 
     pub fn get(&self, index: usize) -> &EffectImage {

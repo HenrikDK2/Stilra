@@ -184,7 +184,7 @@ impl State {
             overview.enabled = true;
             self.pointer_leave();
             self.overview_pointer();
-            self.damage_overview();
+            self.refresh_overview(false);
         }
     }
 
@@ -210,6 +210,7 @@ impl State {
         // (the frozen test clock) every finished frame would ask for another. That
         // includes the last nanoseconds of a fade-out that already rounds to hidden.
         let changed = overview.animating() && now > overview.now;
+        let whole = overview.fading();
         overview.now = now.max(overview.now);
         let locked = self.session.lock.locked();
 
@@ -220,8 +221,10 @@ impl State {
             overview.pointer = Default::default();
         }
 
-        if changed || locked {
+        if locked {
             self.damage_overview();
+        } else if changed {
+            self.refresh_overview(whole);
         }
     }
 
@@ -255,6 +258,8 @@ impl State {
         // The monitor it left shows the desktop again.
         if moved {
             self.dirty.add(self.bounds());
+        } else {
+            self.refresh_overview(true);
         }
 
         // A held click belongs to the layout that received the press.
@@ -308,7 +313,7 @@ impl State {
             } else {
                 DEFAULT
             });
-            self.damage_overview();
+            self.refresh_overview(false);
         }
     }
 
@@ -351,7 +356,7 @@ impl State {
             }
 
             self.advance_overview(now);
-            self.damage_overview();
+            self.refresh_overview(false);
         }
 
         if !down && self.render.anim.overview.session.is_none() {

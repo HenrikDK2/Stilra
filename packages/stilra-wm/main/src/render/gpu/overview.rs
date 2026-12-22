@@ -13,15 +13,61 @@ use crate::{
 };
 
 use std::io::Result;
-use stilra_sys_vulkan::vk::{BlurSpec, Blurred, LayerImage, Paint, Uploads};
+use stilra_sys_vulkan::vk::{BlurSpec, Blurred, Canvas, LayerImage, Paint, Uploads};
 use wm_core::layout::Rect;
 
 pub(super) const CHROME_TEXTURE: u32 = u32::MAX - 4;
 
-#[derive(Default)]
-pub(super) struct Chrome(u64);
+/// Ids of the layers kept from frame to frame.
+const DESKTOP: u32 = 0;
+const FROST: u32 = 1;
 
-impl Chrome {
+/// What the overview keeps between frames: while only the feedback of its cards changes, or
+/// how far it is open, the desktop below is the picture of the frame before.
+#[derive(Default)]
+pub(super) struct Overview {
+    /// Generation of the uploaded chrome.
+    chrome: u64,
+    kept: Option<Kept>,
+}
+
+/// The kept layers, which the canvas may have freed since.
+#[derive(Clone, Copy)]
+struct Kept {
+    bounds: Rect,
+    /// How far open the blur was made for.
+    amount: f32,
+}
+
+impl Overview {
+    /// Before the damage of a frame is final: decides whether it draws on kept layers, and
+    /// widens the damage when it does not.
+    pub fn plan(&mut self, state: &mut State, canvas: &Canvas) {
+        let overview = &state.render.anim.overview;
+        let usable = state.draws_overview()
+            && !state.dirty.changes_scene()
+            && !state.capture.reads_frame()
+            && overview.outgoing().is_none()
+            && canvas.keeps_layer(DESKTOP);
+
+        let area = state.overview_area();
+        let here = area.clip(state.drawn_area()) == area;
+        self.kept = self
+            .kept
+            .filter(|kept| usable && here && kept.bounds == area);
+        state.place_overview(self.kept.is_some());
+    }
+
+    /// Frees the layers this frame does not use for whatever else it draws.
+    pub fn release(&self, uploads: &mut Uploads<'_>) {
+        uploads.release_kept(|_| self.kept.is_some());
+    }
+
+    /// The frame that wrote the layers was not submitted.
+    pub fn forget(&mut self) {
+        self.kept = None;
+    }
+
     pub fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
         if !state.render.anim.overview.visible() || state.session.lock.locked() {
             return Ok(());
@@ -30,14 +76,14 @@ impl Chrome {
         if let Some((rect, pixels, generation)) = state.render.anim.overview.pixels() {
             let fresh = uploads.texture(CHROME_TEXTURE, rect.w as u32, rect.h as u32, true)?;
 
-            if fresh || self.0 != generation {
+            if fresh || self.chrome != generation {
                 uploads.write(
                     CHROME_TEXTURE,
                     area(Rect::new(0, 0, rect.w, rect.h)),
                     pixels,
                     &[],
                 )?;
-                self.0 = generation;
+                self.chrome = generation;
             }
         }
 
@@ -57,6 +103,7 @@ pub(super) fn prepare(
     uploads: &mut Uploads<'_>,
     backdrops: &Backdrops,
     readback: Option<Rect>,
+    overview: &mut Overview,
 ) -> Result<Frame> {
     let amount = state.render.anim.overview.amount();
     let desktop = Scene::from_state(state, effects::scene(state));
@@ -77,7 +124,8 @@ pub(super) fn prepare(
         return Ok(empty);
     };
 
-    let result = build(state, &desktop, uploads, backdrops, bounds, amount)?;
+    let layers = overview.layers(state, &desktop, uploads, backdrops, bounds)?;
+    let result = build(state, &desktop, uploads, bounds, layers)?;
 
     if state.capture.exclude.overview_redacted()
         && let Some(readback) = readback
@@ -86,7 +134,9 @@ pub(super) fn prepare(
 
         if visible(part) {
             let redacted = desktop.with_exclusions(&state.capture.exclude);
-            let capture = build(state, &redacted, uploads, backdrops, bounds, amount)?;
+            let image = paint_desktop(state, &redacted, uploads, backdrops, bounds)?;
+            let frost = uploads.blur(&image, area(bounds), blur_spec(amount))?;
+            let capture = build(state, &redacted, uploads, bounds, (image, frost))?;
             let mut patch = uploads.layer(area(part))?;
             patch.overwrite(area(part), [0.0; 4])?;
 
@@ -113,21 +163,65 @@ pub(super) fn prepare(
     Ok(result)
 }
 
-fn build(
+impl Overview {
+    /// The desktop and its blur, kept for the next frame unless a workspace fades out.
+    fn layers(
+        &mut self,
+        state: &State,
+        desktop: &Scene<'_>,
+        uploads: &mut Uploads<'_>,
+        backdrops: &Backdrops,
+        bounds: Rect,
+    ) -> Result<(LayerImage, Blurred)> {
+        let amount = state.render.anim.overview.amount();
+        let spec = blur_spec(amount);
+        let kept = self.kept.take();
+
+        let image = match kept.and_then(|_| uploads.kept_layer(DESKTOP, area(bounds))) {
+            Some(image) => image,
+            None => paint_desktop(state, desktop, uploads, backdrops, bounds)?,
+        };
+        let frost = match kept
+            .filter(|kept| kept.amount == amount)
+            .and_then(|_| uploads.kept_blur(FROST, area(bounds), spec))
+        {
+            Some(frost) => frost,
+            None => {
+                uploads.release_kept(|id| id != FROST);
+                uploads.blur(&image, area(bounds), spec)?
+            }
+        };
+
+        if desktop.outgoing().is_none() && !state.capture.reads_frame() {
+            uploads.keep_layer(DESKTOP, &image);
+            uploads.keep_blur(FROST, &frost);
+            self.kept = Some(Kept { bounds, amount });
+        }
+
+        Ok((image, frost))
+    }
+}
+
+fn blur_spec(amount: f32) -> BlurSpec {
+    let grid = Grid::overview(amount);
+
+    BlurSpec {
+        scale: grid.scale,
+        sigma: grid.sigma(),
+        reach: grid.reach(),
+        frost: 0,
+        smooth: false,
+    }
+}
+
+/// Paints all of the desktop, with the workspace that fades out over it.
+fn paint_desktop(
     state: &State,
     desktop: &Scene<'_>,
     uploads: &mut Uploads<'_>,
     backdrops: &Backdrops,
     bounds: Rect,
-    amount: f32,
-) -> Result<Frame> {
-    let mut result = Frame {
-        frost: None,
-        transition: None,
-        cards: None,
-        amount,
-    };
-
+) -> Result<LayerImage> {
     let outgoing = if let Some((workspace, weight)) = desktop.outgoing() {
         let mut layer = uploads.layer(area(bounds))?;
         paint_workspace(desktop, &mut layer, workspace, bounds)?;
@@ -148,17 +242,23 @@ fn build(
         layer.layer_image(image, area(bounds), *weight)?;
     }
 
-    let image = layer.finish();
-    let grid = Grid::overview(amount);
-    let spec = BlurSpec {
-        scale: grid.scale,
-        sigma: grid.sigma(),
-        reach: grid.reach(),
-        frost: 0,
-        smooth: false,
-    };
+    Ok(layer.finish())
+}
 
-    let frost = uploads.blur(&image, area(bounds), spec)?;
+fn build(
+    state: &State,
+    desktop: &Scene<'_>,
+    uploads: &mut Uploads<'_>,
+    bounds: Rect,
+    (image, frost): (LayerImage, Blurred),
+) -> Result<Frame> {
+    let amount = state.render.anim.overview.amount();
+    let mut result = Frame {
+        frost: None,
+        transition: None,
+        cards: None,
+        amount,
+    };
     let mix = blur_mix(amount);
 
     if mix < 1.0 {
@@ -231,18 +331,26 @@ impl Frame {
             scene::paint(state, frame, backdrops)?;
         }
 
-        if let Some((bounds, blur)) = &self.frost {
-            frame.blurred(blur, area(*bounds))?;
-        } else if let Some((bounds, image)) = &self.transition {
-            frame.layer_image(image, area(*bounds), 1.0)?;
-        }
+        // Each part replaces what is there first, so parts that overlap do no harm.
+        let damage = state.dirty.iter();
+        for part in damage.map(|rect| rect.clip(coverage.unwrap_or_default())) {
+            if !visible(part) {
+                continue;
+            }
 
-        if let Some(bounds) = coverage {
-            frame.fill(area(bounds), [0.0, 0.0, 0.0, SCRIM * self.amount])?;
-        }
+            if let Some((_, blur)) = &self.frost {
+                frame.blurred(blur, area(part))?;
+            } else if let Some((_, image)) = &self.transition {
+                frame.layer_image(image, area(part), 1.0)?;
+            }
 
-        if let Some((rect, image)) = &self.cards {
-            frame.layer_image(image, area(*rect), self.amount)?;
+            frame.fill(area(part), [0.0, 0.0, 0.0, SCRIM * self.amount])?;
+
+            if let Some((rect, image)) = &self.cards
+                && visible(rect.clip(part))
+            {
+                frame.layer_image(image, area(rect.clip(part)), self.amount)?;
+            }
         }
 
         Ok(())

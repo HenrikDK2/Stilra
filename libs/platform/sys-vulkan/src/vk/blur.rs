@@ -132,12 +132,55 @@ impl super::Canvas {
     pub fn effect_bytes(&self) -> usize {
         self.effects.bytes()
     }
+
+    /// Whether the next frame can use the layer kept as `id`.
+    pub fn keeps_layer(&self, id: u32) -> bool {
+        self.effects.holds(id)
+    }
 }
 
 impl Uploads<'_> {
     /// Frees effect images this frame has not used, for a scene without effects.
     pub fn release_effects(&mut self) {
         self.canvas.effects.release_idle();
+    }
+
+    /// Keeps `layer` for later frames as `id`, once this one is submitted. An idle canvas
+    /// frees it all the same: ask [`super::Canvas::keeps_layer`] first.
+    pub fn keep_layer(&mut self, id: u32, layer: &LayerImage) {
+        self.canvas.effects.hold(id, layer.image);
+    }
+
+    /// The layer of `area` kept as `id`.
+    pub fn kept_layer(&mut self, id: u32, area: Area) -> Option<LayerImage> {
+        let image = self.canvas.effects.held(id)?;
+
+        Some(LayerImage { image, area })
+    }
+
+    /// Keeps the cells of `blurred` like [`Self::keep_layer`].
+    pub fn keep_blur(&mut self, id: u32, blurred: &Blurred) {
+        if let Cells::Pool(image) = blurred.source {
+            self.canvas.effects.hold(id, image);
+        }
+    }
+
+    /// The blur of `area` with `spec` kept as `id`.
+    pub fn kept_blur(&mut self, id: u32, area: Area, spec: BlurSpec) -> Option<Blurred> {
+        let image = self.canvas.effects.held(id)?;
+        let (first, last) = spec.cells(area);
+
+        Some(Blurred {
+            source: Cells::Pool(image),
+            cells: first,
+            size: [last[0] - first[0] + 1, last[1] - first[1] + 1],
+            spec,
+        })
+    }
+
+    /// Lets go of every kept image whose id `keep` rejects.
+    pub fn release_kept(&mut self, keep: impl Fn(u32) -> bool) {
+        self.canvas.effects.release_held(keep);
     }
 
     /// Begins an offscreen layer covering output `area`. Its contents are

@@ -141,3 +141,45 @@ fn moving_cells_reuse_the_cache_image_and_are_all_written_again() {
     let image = &effects.cached(3).unwrap().image;
     assert_eq!((image.width, image.height), (16, 16));
 }
+
+#[test]
+fn held_images_serve_no_other_request_and_are_freed_like_the_rest() {
+    let Ok(device) = crate::vk::Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let mut effects = EffectImages::default();
+    effects.rewind();
+    let kept = effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
+    let handle = effects.get(kept).storage.image;
+    effects.hold(5, kept);
+
+    for _ in 0..IDLE_FRAMES * 2 {
+        assert!(effects.holds(5));
+        effects.rewind();
+        let other = effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
+        assert_ne!(effects.get(other).storage.image, handle);
+        let held = effects.held(5).unwrap();
+        assert_eq!(effects.get(held).storage.image, handle);
+        assert_eq!(effects.images.len(), 2);
+    }
+
+    // Out of use, it goes when any other image would, and says so a frame ahead.
+    for _ in 1..IDLE_FRAMES {
+        assert!(effects.holds(5));
+        effects.rewind();
+    }
+    assert!(!effects.holds(5));
+    effects.rewind();
+    assert!(effects.held(5).is_none());
+    assert_eq!(effects.images.len(), 0);
+
+    // Released, it serves the next request without another allocation.
+    let kept = effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
+    effects.hold(5, kept);
+    effects.rewind();
+    effects.release_held(|_| false);
+    effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
+    assert_eq!(effects.images.len(), 1);
+}

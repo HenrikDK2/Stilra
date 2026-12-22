@@ -259,13 +259,7 @@ impl State {
         self.spread_damage();
 
         for view in &mut self.views.list {
-            for rect in self.dirty.iter() {
-                let rect = rect.clip(view.area);
-
-                if !rect.is_empty() {
-                    view.dirty.add(rect);
-                }
-            }
+            view.dirty.add_all(&self.dirty, view.area);
         }
 
         self.dirty.clear();

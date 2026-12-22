@@ -41,3 +41,36 @@ fn a_whole_desktop_leaves_the_monitor_covered_by_one_rectangle() {
     damage.take_beside(&mut again);
     assert!(again.is_empty());
 }
+
+/// What is drawn over the scene says nothing about the scene, wherever it goes.
+#[test]
+fn only_scene_damage_counts_as_a_change_of_the_scene() {
+    let whole = Rect::new(0, 0, 200, 100);
+    let left = Rect::new(0, 0, 100, 100);
+    let mut damage = Damage::of_monitor(left, (200, 100));
+    damage.add_over(whole);
+    assert!(!damage.is_empty() && !damage.changes_scene());
+
+    let mut desktop = Damage::new(200, 100);
+    damage.take_beside(&mut desktop);
+    assert!(!desktop.is_empty() && !desktop.changes_scene());
+
+    // Damage that is covered already is news of the scene all the same.
+    desktop.add(Rect::new(150, 10, 4, 4));
+    assert!(desktop.changes_scene());
+    assert_eq!(desktop.iter().count(), 1);
+
+    // It goes to the monitor that shows it and to no other.
+    let mut right = Damage::new(200, 100);
+    right.add_all(&desktop, Rect::new(100, 0, 100, 100));
+    assert!(right.changes_scene());
+    damage.clear();
+    damage.add_all(&desktop, left);
+    assert!(damage.is_empty() && !damage.changes_scene());
+
+    // Whole damage replaces what was there, not what is known about it.
+    desktop.add_over(whole);
+    assert!(desktop.changes_scene());
+    desktop.clear();
+    assert!(!desktop.changes_scene());
+}

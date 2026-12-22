@@ -59,7 +59,7 @@ pub struct Renderer {
     propagation: propagation::Propagation,
     retention: retention::Retention,
     caches: effects::BlurCaches,
-    overview: overview::Chrome,
+    overview: overview::Overview,
     imports: dmabuf::Imports,
     /// Client buffers held for a GPU copy, and their imports.
     shm_holds: shm_holds::Holds,
@@ -76,7 +76,7 @@ impl Renderer {
             propagation: propagation::Propagation::default(),
             retention: retention::Retention::default(),
             caches: effects::BlurCaches::default(),
-            overview: overview::Chrome::default(),
+            overview: overview::Overview::default(),
             imports: dmabuf::Imports::default(),
             shm_holds: shm_holds::Holds::default(),
             native: hdr::NativeImages::default(),
@@ -101,6 +101,7 @@ impl Renderer {
     fn merge_dirty(&mut self, state: &mut State) {
         let _damage = stilra_trace::profile::span!("damage");
         capture::record(&mut self.core.capture, state);
+        self.overview.plan(state, &self.core.canvas);
         scene::erase_indicator(state);
         state.gpu_repair_damage();
         coalesce::paint(&state.dirty, &mut self.core.merged);

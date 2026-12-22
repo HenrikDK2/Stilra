@@ -4,12 +4,13 @@
 //! count for one frame. Each window cycle destroys its window and settles, so iterations
 //! start from the same scene. Under the software Vulkan driver most of the time is the
 //! driver's; profile `wm::backend::draw` for the compositor's own share. The simulated
-//! `gpu.sim.*` counters are exact counts of the recorded GPU work.
+//! `gpu.sim.*` counters are exact counts of the recorded GPU work, `vram_sim` the device
+//! memory a cycle holds at peak.
 //! Run with `just bench stilra-wm animation --counters`.
 
 use std::time::Duration;
 use stilra_microbench::Bench;
-use stilra_sys_vulkan::vk::sim_counters;
+use stilra_sys_vulkan::vk::{register_bench_probe, sim_counters};
 use wm::testing::{Control, Fixture, Input, Options};
 
 const WINDOWS: usize = 6;
@@ -32,6 +33,7 @@ fn key(wm: &mut Fixture, code: u32, down: bool) {
 fn main() {
     let mut bench = Bench::from_args();
     sim_counters::register_bench();
+    register_bench_probe();
     let mut wm = Fixture::with_options(Options {
         config: "animations {\n enabled = yes\n}\n".into(),
         ..Options::default()

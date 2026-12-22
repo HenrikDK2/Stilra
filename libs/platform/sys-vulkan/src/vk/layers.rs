@@ -93,6 +93,8 @@ pub(super) struct EffectImage {
     pub(super) used: u64,
     /// Its last reader was recorded, so another pass may overwrite this image.
     pub(super) reusable: bool,
+    /// Kept for a later frame under this id (`EffectImages::hold`).
+    pub(super) held: Option<u32>,
 }
 
 impl EffectImage {
@@ -120,6 +122,7 @@ impl EffectImage {
             height,
             used: 0,
             reusable: false,
+            held: None,
         })
     }
 
