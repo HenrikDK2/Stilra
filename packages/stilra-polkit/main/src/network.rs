@@ -234,7 +234,7 @@ fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog, vpn: bool) -> io::
 
 pub fn run() -> io::Result<()> {
     stilra_sys::secret::disable_dumps()?;
-    let signals = SignalWatch::shutdown_only()?;
+    let mut signals = SignalWatch::shutdown_only()?;
 
     let mut agent = match SecretAgent::connect(crate::keyring::network_exchange) {
         Ok(agent) => agent,
@@ -270,6 +270,10 @@ pub fn run() -> io::Result<()> {
             break;
         }
     }
+
+    // Only its readiness was watched. Left unread, a stop request would kill this process
+    // once the mask is restored, and an orderly stop would look like a crash.
+    while signals.read()?.is_some() {}
 
     Ok(())
 }

@@ -17,6 +17,8 @@ use std::{
 use super::O_CLOEXEC;
 use crate::{syscall::O_NONBLOCK, syscall::check};
 
+mod child;
+pub use child::restore_signals_in_child;
 mod watch;
 pub use watch::{SignalEvent, SignalWatch};
 mod worker;
@@ -257,6 +259,7 @@ impl Signals {
 
         // The shutdown thread inherits this mask, which sigwait requires.
         change_mask(SIG_BLOCK, &blocked, Some(&mut previous_mask))?;
+        child::remember(previous_mask);
 
         let signals = Self {
             termination,

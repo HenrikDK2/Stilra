@@ -25,6 +25,7 @@ pub fn spawn_bound(mut command: Command) -> io::Result<Child> {
     }
 
     let parent = std::process::id();
+    crate::event::restore_signals_in_child(&mut command);
     crate::file_limit::restore_in_child(&mut command);
 
     // SAFETY: the post-fork hook uses scalar syscall arguments and never takes
@@ -61,8 +62,10 @@ pub fn descriptor(command: &mut Command, fd: impl AsFd) -> io::Result<i32> {
     Ok(number)
 }
 
-/// Make the child leader of a new session, so it outlives the parent's terminal and process group.
+/// Make the child leader of a new session, so it outlives the parent's terminal and process
+/// group. It gets the signal mask this process was started with.
 pub fn new_session(command: &mut Command) {
+    crate::event::restore_signals_in_child(command);
     // SAFETY: the closure calls only setsid, which is async-signal-safe, between fork and exec.
     unsafe {
         command.pre_exec(|| check(setsid()).map(drop));

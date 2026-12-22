@@ -40,7 +40,10 @@ fn lock_program_or(override_value: Option<String>) -> String {
 
 /// Starts the lock program; without one, asks logind to lock the session.
 fn lock() -> io::Result<()> {
-    let started = Command::new(lock_program()).stdin(Stdio::null()).spawn();
+    let mut command = Command::new(lock_program());
+    // Blocked signals would stay blocked in the lock screen and in all that it starts.
+    stilra_sys::event::restore_signals_in_child(&mut command);
+    let started = command.stdin(Stdio::null()).spawn();
 
     match started {
         Ok(_) => Ok(()),

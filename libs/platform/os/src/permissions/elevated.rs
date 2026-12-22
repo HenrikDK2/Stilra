@@ -83,7 +83,9 @@ pub(super) fn remove_through(pkexec: &OsStr, items: &[(PathBuf, Seen)]) -> io::R
 }
 
 pub(super) fn invoke_remove(pkexec: &OsStr, rm: &Path, targets: &[PathBuf]) -> io::Result<()> {
-    let elevated = Command::new(pkexec)
+    let mut command = Command::new(pkexec);
+    stilra_sys::event::restore_signals_in_child(&mut command);
+    let elevated = command
         .arg(rm)
         .args(["-rf", "--one-file-system", "--"])
         .args(targets)

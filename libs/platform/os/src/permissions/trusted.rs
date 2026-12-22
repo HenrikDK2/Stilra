@@ -8,7 +8,8 @@ use std::{
 };
 
 /// Prepare pkexec for an installed helper using the system authentication agent.
-/// The caller verifies the helper path and supplies its arguments and streams.
+/// The caller verifies the helper path and supplies its arguments and streams. The helper
+/// gets the signal mask this process was started with.
 pub fn pkexec() -> Option<Command> {
     pkexec_with(verified_tool)
 }
@@ -19,6 +20,7 @@ fn pkexec_with(mut verify: impl FnMut(&Path) -> io::Result<PathBuf>) -> Option<C
         .find_map(|path| verify(Path::new(path)).ok())?;
     let mut command = Command::new(path);
     command.arg("--disable-internal-agent");
+    stilra_sys::event::restore_signals_in_child(&mut command);
     Some(command)
 }
 
