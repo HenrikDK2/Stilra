@@ -167,5 +167,4 @@ fn matches_namespace(group: &Value, namespace: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "settings/tests.rs"]
 mod tests;

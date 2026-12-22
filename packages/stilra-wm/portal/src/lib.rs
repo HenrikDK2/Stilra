@@ -6,39 +6,16 @@
 //! PipeWire production and the picker plug in behind `streams` and `picker`.
 #![forbid(unsafe_code)]
 
-#[path = "dbus/bus.rs"]
-mod bus;
-#[path = "capture/messages.rs"]
 pub mod capture;
-#[path = "session/ensure.rs"]
-mod ensure;
-#[path = "session/environment.rs"]
-mod environment;
-#[path = "dbus/frontend.rs"]
-mod frontend;
-#[path = "permissions/grants.rs"]
-pub mod grants;
+mod compositor;
+mod dbus;
+pub mod permissions;
+pub mod session;
 pub use wm_portal_picker as picker;
-#[path = "dbus/portal.rs"]
-mod portal;
-#[path = "compositor/protocol.rs"]
-mod protocol;
-#[path = "permissions/revoke.rs"]
-mod revoke;
-#[path = "session/scope.rs"]
-pub mod scope;
 mod screencast;
 mod screenshot;
 mod shortcuts;
 use wm_portal_picker::slot;
-#[path = "capture/stream/mod.rs"]
-mod stream;
-#[path = "capture/streams.rs"]
-pub mod streams;
-#[path = "session/systemd.rs"]
-mod systemd;
-#[path = "compositor/wm.rs"]
-mod wm;
 
-pub use ensure::{ensure, exit_status as ensure_exit_status};
-pub use portal::serve;
+pub use crate::dbus::portal::serve;
+pub use crate::session::ensure::{ensure, exit_status as ensure_exit_status};

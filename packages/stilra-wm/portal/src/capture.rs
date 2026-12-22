@@ -5,6 +5,10 @@
 //! which `WmLink` applies, and receives [`CaptureEvent`]s keyed by the
 //! session ticket. wm allocates every slot; fds arrive here and go to
 //! PipeWire unchanged.
+
+pub(crate) mod stream;
+pub mod streams;
+
 use std::os::fd::OwnedFd;
 use stilra_share_protocol::picker::Outputs;
 

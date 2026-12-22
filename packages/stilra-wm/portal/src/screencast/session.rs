@@ -1,5 +1,5 @@
 //! One ScreenCast session and its option parsing.
-use crate::grants::{self, Persist, source::Selection};
+use crate::permissions::grants::{self, Persist, source::Selection};
 use stilra_dbus::{Message, Value};
 
 pub const CURSOR_HIDDEN: u32 = 1;
@@ -27,7 +27,7 @@ impl SourceRequest {
             Some(_) => None,
         };
 
-        let types = number("types", crate::grants::source::SOURCE_MONITOR)?;
+        let types = number("types", crate::permissions::grants::source::SOURCE_MONITOR)?;
         let cursor_mode = number("cursor_mode", CURSOR_HIDDEN)?;
         let persist_mode = number("persist_mode", 0)?;
         let restore = options
