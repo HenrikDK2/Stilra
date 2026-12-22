@@ -18,15 +18,18 @@ const BUILD: [&str; 8] = [
 /// Every test runs, whatever fails before it, and once. nextest refuses these with `--no-run`.
 pub const RUN: [&str; 5] = ["--no-fail-fast", "--retries", "0", "--no-tests", "pass"];
 
-/// `cargo nextest run` for `crates`, with `extra` (`RUN` or `--no-run`).
-pub fn nextest(crates: &[String], extra: &[&str]) -> Vec<String> {
+/// `cargo nextest run` for `crates`, with `extra` (`RUN` or `--no-run`) and a `filter` on tests.
+pub fn nextest(crates: &[String], extra: &[&str], filter: Option<&str>) -> Vec<String> {
     let mut command: Vec<String> = BUILD.iter().chain(extra).map(ToString::to_string).collect();
     for name in crates {
         command.extend(["-p".to_string(), name.clone()]);
     }
     if !crates.iter().any(|name| name == FEATURE_PACKAGE) {
         command.extend(["-p", FEATURE_PACKAGE, "-E"].map(str::to_string));
-        command.push(format!("not package({FEATURE_PACKAGE})"));
+        let others = format!("not package({FEATURE_PACKAGE})");
+        command.push(filter.map_or(others.clone(), |f| format!("({f}) & {others}")));
+    } else if let Some(filter) = filter {
+        command.extend(["-E", filter].map(str::to_string));
     }
     command
 }
@@ -85,13 +88,13 @@ mod tests {
 
     #[test]
     fn the_feature_package_is_selected_but_its_tests_only_when_named() {
-        let command = nextest(&["a".into(), "b".into()], &["--no-run"]).join(" ");
+        let command = nextest(&["a".into(), "b".into()], &["--no-run"], None).join(" ");
         assert!(
             command
                 .ends_with("--locked --no-run -p a -p b -p stilra-sys -E not package(stilra-sys)"),
             "{command}"
         );
-        let command = nextest(&["stilra-sys".into()], &RUN).join(" ");
+        let command = nextest(&["stilra-sys".into()], &RUN, None).join(" ");
         assert!(
             command.ends_with("--no-tests pass -p stilra-sys"),
             "{command}"

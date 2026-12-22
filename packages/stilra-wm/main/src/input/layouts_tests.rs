@@ -21,7 +21,14 @@ fn a_locked_session_switches_its_layout_and_runs_no_other_shortcut() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let mut config = Config::default();
-    config.keyboard_layouts = ["gr", "us"].map(Into::into).to_vec();
+    config.keyboard_layouts = ["us", "de"].map(Into::into).to_vec();
+    config.keyboard_keymap = Some(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../libs/platform/keymap/src/us-de.xkb"
+        )
+        .into(),
+    );
     let prepared = PreparedLayouts::load(&mut config, None).unwrap().unwrap();
     state.seat.keyboard_layouts = Some(Layouts::build(prepared, None).unwrap());
     let group = |state: &State| state.seat.keyboard_layouts.as_ref().unwrap().group();

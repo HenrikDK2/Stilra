@@ -3,6 +3,7 @@
 mod cargo;
 mod changed;
 mod diff;
+mod journeys;
 mod load;
 mod mutate;
 mod profile;
@@ -32,6 +33,7 @@ kit: self-review tools; run through bin/mutate, bin/load, bin/slowest, bin/profi
   bin/mutate FILE:LINE OLD NEW -- TEST_ARGS   do the tests catch this edit? (scratch copy)
   bin/load N -- CMD...                        CMD beside N busy loops; slowest tests
   bin/slowest [--base REF] [--min SECS]       changed crates' tests twice at once; slow ones
+  bin/slowest --record NAME|all               record the journeys whose name contains NAME
   bin/profile [--top N] -- CMD...             perf record CMD; hottest symbols";
 
 /// What a tool returns: its exit code, or a message for a usage or setup error.

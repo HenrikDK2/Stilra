@@ -35,6 +35,16 @@ pub fn files(root: &Path, base: &str) -> Result<BTreeSet<String>, String> {
         .collect())
 }
 
+/// Every tracked manifest of a package, relative to `root`.
+pub fn manifests(root: &Path) -> Result<Vec<String>, String> {
+    let list = git(root, &["ls-files", "-z", "--", "*/Cargo.toml"])?;
+    Ok(list
+        .split('\0')
+        .filter(|p| !p.is_empty() && !p.starts_with("tools/devtools/"))
+        .map(str::to_string)
+        .collect())
+}
+
 /// The `name` in a manifest's `[package]` table.
 pub fn package_name(manifest: &str) -> Option<String> {
     let mut in_package = false;

@@ -25,7 +25,7 @@ The main worktree holds one ledger per branch under `target/agent/branches/`. `b
 ## Contention & slow tests: bin/load, bin/slowest
 
 - `bin/load N -- CMD...` runs `CMD` beside `N` busy loops under the CPU cap and lists the 10 slowest tests.
-- `bin/slowest [--base REF] [--min SECS]` runs changed crates' tests twice in parallel and fails if any hits `SECS` (default 0.8).
+- `bin/slowest [--base REF] [--min SECS]` runs changed crates' tests twice in parallel and fails if any hits `SECS` (default 0.8). A journey is held to its time in `tools/devtools/kit/journeys.times` instead, corrected by the run's median; `--record NAME|all` writes it. Explain a rise in the commit.
 
 ## Profiling & screenshots
 
