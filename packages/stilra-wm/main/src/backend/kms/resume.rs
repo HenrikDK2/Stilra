@@ -3,7 +3,8 @@
 //! The monitor can be unplugged or replaced while another console shows. The session then
 //! has nothing to draw on, but it must not end: that would end every open program. It opens
 //! its keyboards, so that a console switch still works, stays dark, and looks for an output
-//! on every DRM uevent and every [`RETRY_NS`].
+//! on every DRM uevent and every [`RETRY_NS`]. An output that refuses its first frame gets
+//! ever later attempts, up to [`REFUSED_NS`] apart.
 
 use super::{
     Options, Session, Start as _,
@@ -31,6 +32,9 @@ pub(super) const TOKEN: u64 = (1 << 55) + 7;
 /// The kernel can drop the uevent of a connector that a probe already saw.
 const RETRY_NS: u64 = 1_000_000_000;
 
+/// Longest time between two attempts on an output that keeps refusing its first frame.
+const REFUSED_NS: u64 = 30_000_000_000;
+
 /// What a session still waits for.
 #[derive(Default)]
 pub(super) struct Wait {
@@ -42,6 +46,8 @@ pub(super) struct Wait {
     armed: Option<u64>,
     /// No frame reached the screen since the resume.
     returning: bool,
+    /// First frames refused since one reached the screen.
+    refusals: u32,
 }
 
 impl Wait {
@@ -55,6 +61,17 @@ impl Wait {
 
     pub(super) fn presented(&mut self) {
         self.returning = false;
+        self.refusals = 0;
+    }
+
+    /// The level of what goes wrong with a frame: once a display refused its first one, every
+    /// further attempt would only repeat the warning.
+    pub(super) fn warn_level(&self) -> stilra_log::Level {
+        if self.refusals == 0 {
+            stilra_log::Level::Warn
+        } else {
+            stilra_log::Level::Debug
+        }
     }
 
     pub(super) fn look_now(&mut self) {
@@ -69,6 +86,13 @@ impl Wait {
 
     fn put_off(&mut self, now: u64) {
         self.look_at = Some(now.saturating_add(RETRY_NS));
+    }
+
+    /// The output refused its first frame: the next attempts come ever later.
+    fn refused(&mut self, now: u64) {
+        let delay = RETRY_NS << self.refusals.min(5);
+        self.look_at = Some(now.saturating_add(delay.min(REFUSED_NS)));
+        self.refusals = self.refusals.saturating_add(1);
     }
 
     pub(super) fn put_off_inputs(&mut self, now: u64) {
@@ -230,7 +254,9 @@ pub(crate) fn step(
 
     match session.replacement(devices, options, state) {
         Ok((prepared, planes)) => {
-            stilra_log::info!("kms", output = prepared.plan.name, "display found");
+            if session.wait.refusals == 0 {
+                stilra_log::info!("kms", output = prepared.plan.name, "display found");
+            }
             session.unwatch_connectors();
             session.install(prepared, state);
             show(session, options, state, planes);
@@ -251,8 +277,18 @@ impl Session<'_> {
 
     /// Goes dark until [`step`] finds an output.
     pub(super) fn wait_for_output(&mut self, state: &mut State) -> Result<()> {
-        self.cancel_repaint()?;
         self.wait.put_off(stilra_sys::time::monotonic_ns());
+        self.go_dark(state)
+    }
+
+    /// Goes dark after the returned output refused its first frame.
+    pub(super) fn wait_after_refusal(&mut self, state: &mut State) -> Result<()> {
+        self.wait.refused(stilra_sys::time::monotonic_ns());
+        self.go_dark(state)
+    }
+
+    fn go_dark(&mut self, state: &mut State) -> Result<()> {
+        self.cancel_repaint()?;
         self.arm_retry()?;
         super::power::watch_connectors(&mut self.uevents, self.poll);
         state.display_left();
