@@ -258,7 +258,6 @@ pub(crate) fn step(
             if session.wait.refusals == 0 {
                 stilra_log::info!("kms", output = prepared.plan.name, "display found");
             }
-            session.unwatch_connectors();
             session.install(prepared, state);
             show(session, options, state, planes);
         }
@@ -291,7 +290,6 @@ impl Session<'_> {
     fn go_dark(&mut self, state: &mut State) -> Result<()> {
         self.cancel_repaint()?;
         self.arm_retry()?;
-        super::power::watch_connectors(&mut self.uevents, self.poll);
         state.display_left();
         Ok(())
     }

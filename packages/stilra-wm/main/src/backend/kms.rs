@@ -1,5 +1,6 @@
 mod blobs;
 mod buffer;
+mod connectors;
 mod crtc_color;
 mod cursor;
 mod damage_clips;
@@ -136,8 +137,7 @@ pub struct Session<'a> {
     wait: resume::Wait,
     /// Wakes the loop for `wait`. The repaint timer belongs to frames, which move it.
     retry: Timer,
-    /// DRM uevents while a wake or a resume waits for a connector.
-    uevents: Option<stilra_sys_display::device::DrmMonitor>,
+    connectors: connectors::Connectors,
     /// CRTC color tables carrying the SDR stage (`kms-hw-gamma`).
     crtc_color: Option<crtc_color::CrtcColor>,
 }
@@ -215,7 +215,7 @@ impl<'a> Session<'a> {
             power: power::Power::default(),
             wait: resume::Wait::default(),
             retry,
-            uevents: None,
+            connectors: connectors::Connectors::watch(poll),
             crtc_color,
             plan,
             cursor: Rect::new(0, 0, 12, 20),

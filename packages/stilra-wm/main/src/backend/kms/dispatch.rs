@@ -42,7 +42,7 @@ impl Session<'_> {
             return self.input_nodes_changed(s);
         }
 
-        if token == super::power::TOKEN {
+        if token == super::connectors::TOKEN {
             return Ok(self.power_uevent()?);
         }
 

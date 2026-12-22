@@ -6,8 +6,6 @@ mod steps;
 use super::damage_clips::Clips;
 use dumb::paint_dumb;
 use steps::{commit_atomic, detach_cursor_plane, link_reused};
-use stilra_sys::event::Poll;
-use stilra_sys_display::device::DrmMonitor;
 use wm_core::layout::Rect;
 
 use super::{
@@ -136,8 +134,7 @@ impl Session<'_> {
             self.modeset && link_reused(self.watchdog, (&self.plan, &self.blobs), req, state, seq);
 
         if self.modeset && !reused {
-            let wake = (&mut self.power, &mut self.uevents);
-            match hdr_test_only(wake, self.poll, &self.plan, state, req) {
+            match hdr_test_only(&mut self.power, &self.plan, state, req) {
                 HdrProbe::Accepted => {}
                 HdrProbe::Woke => return self.abort_probe_wake(state),
                 HdrProbe::Rejected(reason) => return self.abort_probe_sdr(state, &reason),
@@ -211,8 +208,7 @@ impl Session<'_> {
         initial: Option<&mut drm::AtomicRequest>,
         error: std::io::Error,
     ) -> Result<bool> {
-        let wake = (&mut self.power, &mut self.uevents);
-        if self.modeset && super::power::wake_refused(wake, self.poll, &self.plan, state, &error) {
+        if self.modeset && super::power::wake_refused(&mut self.power, &self.plan, state, &error) {
             self.arm_wake_retry()?;
             return Ok(true);
         }
@@ -289,8 +285,7 @@ enum HdrProbe {
 /// Asks the driver about the HDR modeset first: a refusal picks SDR before any
 /// frame of the failed configuration is committed.
 fn hdr_test_only(
-    wake: (&mut Power, &mut Option<DrmMonitor>),
-    poll: &Poll,
+    power: &mut Power,
     plan: &Plan,
     state: &mut State,
     req: &drm::AtomicRequest,
@@ -301,7 +296,7 @@ fn hdr_test_only(
 
     match req.commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0) {
         Ok(()) => HdrProbe::Accepted,
-        Err(e) if super::power::wake_refused(wake, poll, plan, state, &e) => HdrProbe::Woke,
+        Err(e) if super::power::wake_refused(power, plan, state, &e) => HdrProbe::Woke,
         Err(e) => HdrProbe::Rejected(format!("TEST_ONLY check rejected ({e})")),
     }
 }
