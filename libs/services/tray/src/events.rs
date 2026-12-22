@@ -78,6 +78,22 @@ impl Tray {
             return Ok(changed);
         }
 
+        let mut changed = self.item_event(message)?;
+
+        if message.sender.as_deref() == Some(BUS) {
+            return self.bus_event(message);
+        }
+
+        if let Some((_, menu)) = &mut self.menu {
+            changed |= menu.handle(&mut self.bus, message)?;
+        }
+
+        Ok(changed)
+    }
+
+    /// Read an item again when it says it changed, and keep what it answers.
+    /// Returns whether an item is different now.
+    fn item_event(&mut self, message: &Message) -> io::Result<bool> {
         let mut changed = false;
 
         for entry in &mut self.registrations {
@@ -114,14 +130,6 @@ impl Tray {
             {
                 entry.refresh(&mut self.bus)?;
             }
-        }
-
-        if message.sender.as_deref() == Some(BUS) {
-            return self.bus_event(message);
-        }
-
-        if let Some((_, menu)) = &mut self.menu {
-            changed |= menu.handle(&mut self.bus, message)?;
         }
 
         Ok(changed)

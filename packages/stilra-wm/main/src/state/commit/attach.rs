@@ -1,7 +1,8 @@
 use super::steps::Pass;
 use super::*;
-use crate::{handlers::single_pixel_buffer::SolidPixel, render::direct::DirectPresent};
+use crate::render::direct::DirectPresent;
 use finish::FirstMap;
+use wm_buffer::SolidPixel;
 
 impl State {
     /// Attaches the pending buffer (import, unmap or first map); `false` when the commit is abandoned.
@@ -24,7 +25,7 @@ impl State {
             let role = s.has_role();
             let dma_buf = buffer
                 .as_ref()
-                .filter(|b| b.data::<crate::handlers::linux_dmabuf::Image>().is_some())
+                .filter(|b| b.data::<wm_buffer::dmabuf::Image>().is_some())
                 .cloned();
             if dma_buf.is_none() {
                 s.dma.leave_copy_path();
@@ -170,8 +171,8 @@ impl State {
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]
 fn roleless_dmabuf_commit_retires_buffer() {
-    use crate::handlers::linux_dmabuf::Image;
     use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+    use wm_buffer::dmabuf::Image;
 
     let mut scene = crate::testing::scene::Scene::new(1);
     let idx = scene.surface(0, 4);
@@ -185,7 +186,7 @@ fn roleless_dmabuf_commit_retires_buffer() {
             Image::unmapped_for_test(),
         )
         .unwrap();
-    scene.state.surfaces[idx].staged.buffer = crate::handlers::staged::Update::Set(dmabuf);
+    scene.state.surfaces[idx].staged.buffer = wm_buffer::staged::Update::Set(dmabuf);
 
     let mut pass = Pass::default();
     let bounds = scene.state.bounds();

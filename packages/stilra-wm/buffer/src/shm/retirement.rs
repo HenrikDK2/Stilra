@@ -8,13 +8,13 @@ use super::Buffer;
 /// Keep the final reference across dispatch so dropping an abandoned pool can
 /// free its pages on the worker, even when destroy precedes a commit.
 #[derive(Default)]
-pub(crate) struct ShmRetirement {
+pub struct ShmRetirement {
     staged: Option<(Arc<Mapping>, Arc<File>)>,
     worker: Option<(Background<()>, Arc<()>)>,
 }
 
 impl ShmRetirement {
-    pub(super) fn stage(&mut self, buffer: &Buffer) {
+    pub fn stage(&mut self, buffer: &Buffer) {
         const MIN_BYTES: usize = 8 * 1024 * 1024;
         let busy = self
             .worker
@@ -30,7 +30,7 @@ impl ShmRetirement {
         }
     }
 
-    pub(crate) fn submit(&mut self) {
+    pub fn submit(&mut self) {
         let Some(backing) = self.staged.take() else {
             return;
         };

@@ -18,10 +18,7 @@ pub(super) const HEAD: &[Span] = &[
                 "packages/stilra-wm/main/src/handlers/surface/subsurface_commit.rs",
                 "commit",
             ),
-            (
-                "packages/stilra-wm/main/src/handlers/surface/shm.rs",
-                "copy_damage",
-            ),
+            ("packages/stilra-wm/buffer/src/shm.rs", "copy_damage"),
         ],
     ),
     (

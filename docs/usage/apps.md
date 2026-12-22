@@ -1,10 +1,12 @@
 # Desktop apps
 
+Notifications, indicators, viewer, Task Manager.
+
 ## Notifications
 
 PNG icons and raw images retain transparency. Cards offer actions or replies. Do Not Disturb hides new cards and mutes sounds while preserving history. Transient popups refresh panel history only when replacing or evicting retained items.
 
-[Configure](configuration.md#defaults) placement, sounds and timeouts under `notifications`. Players exit after playback. Cards stay clickable while entering, sliding and fading within 0.3 s. Reduced motion is instant. Timers adapt when the stack settles.
+[Configure](configuration.md#defaults) placement, sounds and timeouts under `notifications`. Sound players exit afterwards. Cards stay clickable while entering, sliding and fading within 0.3 s. Reduced motion is instant. Timers adapt when the stack settles.
 
 Drag to select reply text. **Tab** moves between editor and actions without hiding drafts. **Enter** sends from the editor or activates the focused button.
 

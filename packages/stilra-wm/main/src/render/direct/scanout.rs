@@ -1,5 +1,5 @@
 use super::{DirectPresent, PresentPath};
-use crate::handlers::Buffer;
+use wm_buffer::shm::Buffer;
 
 /// Client buffers shown without composition, and the planes that show them.
 pub(crate) struct DirectScanout {

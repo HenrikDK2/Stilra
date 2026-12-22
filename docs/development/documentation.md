@@ -1,14 +1,22 @@
 # Maintaining documentation
 
+Rules for writing and updating these pages.
+
 ## Structure
 
-`README.md` introduces Stilra. Link each guide from the [docs index](../README.md), directly or through its section.
+`README.md` introduces Stilra. Link each guide from the [docs index](../README.md), directly or through its section. [Vision](../vision.md) records owner-approved principles.
 
-Under `docs/`, use `usage/` for installation and desktop behavior, `development/` for contributors, `agents/` for [Stilra harness extensions](agent-harness.md), `reference/` for machine inputs, `contracts/` for observable guarantees. [Vision](../vision.md) records owner-approved principles.
+| Folder under `docs/` | Holds |
+| --- | --- |
+| `usage/` | Installation and desktop behavior |
+| `development/` | Pages for contributors |
+| `agents/` | [Stilra harness extensions](agent-harness.md) |
+| `reference/` | Machine inputs |
+| `contracts/` | Observable guarantees |
 
 ## Rules
 
-- Give each topic one owning page; link it, including [design](design.md), never restate.
+- Give each topic one owning page. Link to it, for example [design](design.md); never restate it.
 - Replace a rule that a check enforces with a pointer to that check.
 - Omit history, changelog prose and rationale essays. No decision records, design notes or "not implemented" plans: rationale goes in commit messages; unimplemented work is done, not documented.
 - Delete stale or duplicated text in touched pages. Add pages only for distinct tasks.

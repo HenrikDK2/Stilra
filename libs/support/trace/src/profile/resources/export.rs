@@ -1,4 +1,4 @@
-//! Write the ring as `samples.jsonl` in the schema `stilra-profile record` produces.
+//! Write the ring as `samples.jsonl` in the schema of the collector (`stilra-profile start`).
 use super::{RING, Row, Source, drm};
 use crate::profile::json_string;
 use std::io::{self, Write};

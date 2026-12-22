@@ -13,6 +13,7 @@ struct Session {
 
 impl Session {
     fn new(name: &str, compositor: &str) -> Self {
+        // Private to the test sandbox: two runs of one build can be under way at once.
         let root = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("runtime")).unwrap();

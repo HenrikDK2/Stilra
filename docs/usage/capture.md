@@ -1,5 +1,7 @@
 # Search and capture
 
+Find things, take screenshots, share screens.
+
 ## Seek
 
 **Mod+Space** searches apps, files and folders. Enter opens a result;
@@ -29,15 +31,13 @@ The picker uses the session config. Valid theme changes refresh dialogs and noti
 
 ## Screen sharing
 
-Navigation reuses filtered results. PickColor preserves fractional coordinates.
-
-PipeWire cursor metadata reserves 256×256 pixels. Re-entry restores the cursor.
-
 Sharing needs session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal with Stilra’s backend. Choose a display, window or region. Drag scrollbar thumbs or click tracks to jump.
 
 The panel's **LIVE** indicator opens active shares. **Mod+Shift+P** toggles
 private mode; **Mod+Shift+X** stops all captures. Sharing controls also stop
 individual shares and revoke saved permissions.
+
+PipeWire cursor metadata reserves 256×256 pixels; re-entry restores the cursor. `PickColor` keeps fractional coordinates.
 
 Pausing or enabling private mode discards unfinished frames before delivering
 the paused or private view. Locking blacks out every share, screenshot and
@@ -56,7 +56,5 @@ quality, notifications, remembered permissions and excluded windows (redacted
 across overlaps and Overview). [Application rules](configuration.md#application-rules)
 grant per-app permissions. Toasts hold while locked or sharing. Apps can
 request [global shortcuts](shortcuts.md#global-shortcuts) for background actions.
-
-Private Wayland protocols live in `libs/protocol/protocols`.
 
 ScreenCast failures log warnings with closed reasons.

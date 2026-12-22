@@ -6,10 +6,8 @@
 //! while a KMS plane shows them, have no CPU view: leaving the plane imports them
 //! through the Vulkan copier (`State::restore_lease`).
 use super::direct::{DirectPresent, PresentPath};
-use crate::{
-    handlers::{Buffer, linux_dmabuf::Image},
-    state::State,
-};
+use crate::state::State;
+use wm_buffer::{dmabuf::Image, shm::Buffer};
 
 use std::os::fd::AsFd;
 use stilra_sys::memory::Mapping;

@@ -1,8 +1,8 @@
-use super::{Buffer, budget};
 use crate::handlers::*;
 use std::fs::File;
 use std::sync::{Arc, Mutex};
 use stilra_sys::memory::Mapping;
+use wm_buffer::shm::{Buffer, budget};
 
 struct Pool {
     fd: Arc<File>,

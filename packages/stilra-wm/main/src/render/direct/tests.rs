@@ -1,7 +1,7 @@
 use super::*;
-use crate::handlers::staged::Update;
 use std::os::unix::fs::FileExt;
 use stilra_color::{ColorDescription, Transfer};
+use wm_buffer::staged::Update;
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]

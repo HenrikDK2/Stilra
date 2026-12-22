@@ -1,12 +1,13 @@
 //! Real scanout bookkeeping with fake imports, without a DRM or Vulkan device.
 use super::*;
-use crate::{backend::kms::scanout, handlers::Buffer};
+use crate::backend::kms::scanout;
 use scanout::{
     Device, FakeDevice, FbSource,
     request::{Assignment, Prop},
 };
 use std::{os::fd::AsFd, rc::Rc};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::shm::Buffer;
 
 fn imported(
     scanout: &mut Scanout,

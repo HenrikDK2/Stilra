@@ -1,7 +1,7 @@
 //! Release points of explicit sync commits, signaled once wm stops using the buffer.
 use super::Point;
-use crate::handlers::linux_dmabuf::Image;
 use crate::state::State;
+use wm_buffer::dmabuf::Image;
 
 use std::collections::HashMap;
 use std::os::fd::AsFd;

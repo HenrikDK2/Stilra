@@ -1,9 +1,10 @@
 //! Real synchronized surfaces with queued offsets and a stacking-order change.
 use super::*;
-use crate::{handlers::staged::Update, state::PixelStorage};
+use crate::state::PixelStorage;
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
 use wayland_server::{Display, protocol::wl_surface::WlSurface};
+use wm_buffer::staged::Update;
 use wm_core::layout::Rect;
 
 #[derive(Default)]

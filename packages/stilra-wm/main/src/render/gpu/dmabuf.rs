@@ -9,13 +9,12 @@ mod shadow;
 mod stale;
 
 use super::{Renderer, lost};
-use crate::handlers::linux_dmabuf::{Image, copier, yuv::conversion::Key};
+use crate::handlers::linux_dmabuf::copier;
 use crate::handlers::linux_drm_syncobj::ShownAcquire;
 use crate::state::{State, Surface};
 use crate::trace::{Event, Trace};
-pub(crate) use color::Sampling;
 use color::sampling;
-pub(crate) use color::{refresh_color, restore_color_pixels};
+pub(crate) use color::{Sampling, refresh_color, restore_color_pixels};
 pub(crate) use placement::keeps_sampling;
 pub(crate) use pq_read::{land_reads, pixels_color, read_half_float};
 pub(crate) use shadow::converted_area;
@@ -24,6 +23,7 @@ use stilra_sys_vulkan::vk::{
     Canvas, DmabufDraw, DmabufTexture, Uploads, WriteFence,
     external::{ImageSize, Plane},
 };
+use wm_buffer::dmabuf::{Image, yuv::conversion::Key};
 
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
@@ -255,7 +255,7 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
         return true;
     }
 
-    let key = image.next_key(surface);
+    let key = surface.next_key(image);
 
     !(gpu.import(buffer, image, surface.id, key)
         && gpu.imports.places((buffer, image), mode, Some(placement)))
@@ -285,7 +285,7 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
         return false;
     };
 
-    let key = image.current_key(surface);
+    let key = surface.current_key(image);
     let (width, height) = gpu.core.canvas.size();
     let adopted = image.width as u32 <= width
         && image.height as u32 <= height
@@ -309,7 +309,7 @@ impl Renderer {
     /// Imports `buffer` for sampling unless the renderer cannot draw it:
     /// inverted buffers and failed imports keep the copier path. Ten-bit RGB
     /// samples only through `Sampling::Convert` (`color::sampling`). Y'CbCr buffers sample through the conversion
-    /// `key` (`Image::next_key` at commit, `Image::current_key` once applied).
+    /// `key` (`Surface::next_key` at commit, `Surface::current_key` once applied).
     fn import(&mut self, buffer: &WlBuffer, image: &Image, surface: u32, key: Option<Key>) -> bool {
         let eligible = !image.inverted && (image.yuv.is_none() || image.format[2] != b'3');
 
@@ -333,7 +333,7 @@ pub(crate) fn sampled(
     };
 
     let image = buffer.data::<Image>();
-    let key = image.and_then(|image| image.current_key(surface));
+    let key = image.and_then(|image| surface.current_key(image));
     let mode = image
         .filter(|image| image.map.is_none() && surface.dma.active_copy.is_none())
         .and_then(|image| sampling(image, surface.current_color(), true))

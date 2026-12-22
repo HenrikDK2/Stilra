@@ -3,9 +3,9 @@
 #[cfg(feature = "unit-tests")]
 use super::diff;
 use super::{Rect, Request, RowDiff, UNKNOWN};
-use crate::handlers::Buffer;
 use std::sync::Arc;
 use stilra_sys::memory::Mapping;
+use wm_buffer::shm::Buffer;
 
 const DIFF_OFF: i8 = -3;
 const DIFF_RETRY: i8 = -64;
@@ -27,6 +27,10 @@ pub(crate) struct RowHistory {
 impl RowHistory {
     pub(crate) fn hashes(&self) -> &[u64] {
         &self.hashes
+    }
+
+    pub(crate) fn shared_hashes(&self) -> Arc<Vec<u64>> {
+        Arc::clone(&self.hashes)
     }
 
     /// The client may have switched from video to mostly static content.

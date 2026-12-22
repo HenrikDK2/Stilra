@@ -3,25 +3,27 @@ use crate::state::{PixelStorage, Surface};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_core::layout::Rect;
 
-impl Image {
-    pub(crate) fn import(&self, surface: &mut Surface, w: i32, h: i32, new_image: bool) -> bool {
-        if self.half_float() {
-            return self.import_placeholder(surface, (w, h));
+impl Surface {
+    /// Shows `image`, `w` by `h` pixels of it, through the CPU path; `new_image` replaces
+    /// every pixel. False when client memory is unreadable.
+    pub(crate) fn import(&mut self, image: &Image, w: i32, h: i32, new_image: bool) -> bool {
+        if image.half_float() {
+            return self.import_placeholder((w, h));
         }
 
-        self.import_cpu(surface, w, h, new_image)
+        self.import_cpu(image, w, h, new_image)
     }
 
     /// Eight-byte pixels have no CPU reader: the surface keeps a transparent
     /// ten-bit placeholder until the renderer samples the buffer.
-    fn import_placeholder(&self, surface: &mut Surface, (w, h): (i32, i32)) -> bool {
+    fn import_placeholder(&mut self, (w, h): (i32, i32)) -> bool {
         let stride = w as usize * 4;
-        if surface.image.pixels.len() != stride * h as usize {
-            surface.image.pixels = PixelStorage::new(stride * h as usize);
+        if self.image.pixels.len() != stride * h as usize {
+            self.image.pixels = PixelStorage::new(stride * h as usize);
         }
 
-        surface.damage.clear();
-        surface.damage.add(Rect::new(0, 0, w, h));
+        self.damage.clear();
+        self.damage.add(Rect::new(0, 0, w, h));
         true
     }
 }

@@ -6,6 +6,7 @@ use wayland_protocols::wp::linux_dmabuf::zv1::server::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_feedback_v1 as feedback,
     zwp_linux_dmabuf_v1 as manager,
 };
+use wm_buffer::dmabuf::{Account, FORMATS, Format, HALF_FLOAT, Image};
 
 mod commit;
 pub(crate) mod copier;
@@ -18,42 +19,21 @@ mod parameters;
 mod release;
 pub(crate) mod scanout;
 pub(crate) mod yuv;
-pub(crate) use parameters::{Image, is_half_float};
 pub(crate) use release::Release;
 
-const FORMATS: &[([u8; 4], u64, u32)] = &[
-    (*b"XR24", 0, 1),
-    (*b"AR24", 0, 1),
-    (*b"XB24", 0, 1),
-    (*b"AB24", 0, 1),
-    (*b"XR30", 0, 1),
-    (*b"AR30", 0, 1),
-    (*b"XB30", 0, 1),
-    (*b"AB30", 0, 1),
-    // Y'CbCr: decoded on the CPU from system-memory dma-bufs (`yuv`).
-    (*b"NV12", 0, 2),
-    (*b"P010", 0, 2),
-    (*b"YUYV", 0, 1),
-    (*b"YU12", 0, 3),
-];
-/// Half-float RGB (scRGB when undescribed), offered only while the Vulkan
-/// renderer composes (`Copier::open`): it samples them in place and no CPU
-/// reader reads their eight-byte pixels, so the feedback withdraws them with
-/// that renderer.
-const HALF_FLOAT: &[([u8; 4], u64, u32)] = &[(*b"XB4H", 0, 1), (*b"AB4H", 0, 1)];
 type Accounts = std::collections::HashMap<
     wayland_server::backend::ClientId,
     std::sync::Weak<std::sync::atomic::AtomicUsize>,
 >;
 struct Feedback {
     accounts: std::sync::Mutex<Accounts>,
-    formats: Vec<([u8; 4], u64, u32)>,
+    formats: Vec<Format>,
     table: File,
     device: Vec<u8>,
 }
 
 impl Feedback {
-    fn with_formats(formats: Vec<([u8; 4], u64, u32)>) -> io::Result<Self> {
+    fn with_formats(formats: Vec<Format>) -> io::Result<Self> {
         let mut table = stilra_sys::memory::anonymous_file()?;
 
         for &(format, modifier, _) in &formats {
@@ -147,7 +127,7 @@ impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
 }
 requests!(
     manager::ZwpLinuxDmabufV1,
-    (Shared, parameters::Account),
+    (Shared, Account),
     |s, manager, req, data, init| {
         match req {
             manager::Request::CreateParams { params_id } => {
@@ -210,6 +190,6 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
 #[cfg(feature = "testing")]
 pub(crate) fn queue_held(surface: &mut crate::state::Surface, buffer: &wl_buffer::WlBuffer) {
     let mut commit = commit::Commit::snapshot(surface, None, None, false, false);
-    commit.buffer = crate::handlers::staged::Update::Set(buffer.clone());
+    commit.buffer = wm_buffer::staged::Update::Set(buffer.clone());
     surface.dma.queue.push_back(commit);
 }

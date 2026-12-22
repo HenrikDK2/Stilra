@@ -95,11 +95,13 @@ impl Combo {
         };
 
         // The key comes last; every earlier part is a modifier.
-        let mut parts = lower.rsplit('+');
-        let name = parts.next().unwrap();
+        let (names, name) = match lower.rsplit_once('+') {
+            Some((names, name)) => (Some(names), name),
+            None => (None, lower),
+        };
         let mut modifiers = Mods::NONE;
 
-        for part in parts {
+        for part in names.into_iter().flat_map(|names| names.split('+')) {
             let bit = Mods::from_name(part, binding_mod)?;
 
             // perf-ok: small fixed list (modifier bits)
@@ -146,7 +148,7 @@ fn key_code(name: &str) -> Option<u32> {
         "f11" => KEY_F11,
         "f12" => KEY_F12,
         "f13" | "f14" | "f15" | "f16" | "f17" | "f18" | "f19" | "f20" | "f21" | "f22" | "f23"
-        | "f24" => KEY_F13 + name[1..].parse::<u32>().unwrap() - 13,
+        | "f24" => KEY_F13 + name[1..].parse::<u32>().ok()? - 13,
         _ if name.len() == 1 => return printable_key_code(name),
         _ => {
             return low_function_key_code(name)

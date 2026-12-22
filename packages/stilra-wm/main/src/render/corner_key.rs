@@ -10,11 +10,11 @@
 
 use super::Rect;
 use super::outline::Corners;
-use crate::handlers::Buffer;
 use crate::output::scale::surface::Placement;
 use crate::scale::resample::Source;
 use crate::state::{PixelStorage, State, Surface};
 use stilra_sys::memory::Mapping;
+use wm_buffer::shm::Buffer;
 
 /// Inputs of one corner detection.
 #[derive(Clone, Copy, PartialEq, Eq)]

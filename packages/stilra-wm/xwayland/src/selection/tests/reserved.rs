@@ -10,7 +10,7 @@ fn long_text(requestor: u32) -> (usize, Option<u32>) {
     let Some((
         _,
         Transfer::Receive {
-            request: Event::SelectionRequest {
+            request: Request {
                 requestor: place, ..
             },
             bytes,

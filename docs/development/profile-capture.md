@@ -1,6 +1,6 @@
 # Profile capture
 
-How `stilra-profile` captures are completed. See [profiling](profiling.md).
+What a finished `stilra-profile` capture holds and how to control it. See [profiling](profiling.md).
 
 ## Workload
 

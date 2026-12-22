@@ -53,49 +53,24 @@ Episodes include the [time fields](#time-attribution), frames/s, commits/s, top 
 
 ## Rules
 
-Rules evaluate the full capture and non-idle episodes ≥1 s.
+Rules evaluate the full capture and non-idle episodes ≥1 s. Each threshold is written as `name` value.
 
 | Rule | Fires when | Entry points |
 | --- | --- | --- |
-| `main-thread-copy` | surface commits ≥ `commit_min_count`, mean `client-commit` ≥ `commit_mean_ns`, elapsed core % ≥ `commit_min_core_percent` | `client-commit`, `surface-readback` for dma-buf |
-| `full-damage` | surface whole-buffer damage share ≥ `full_damage_share`, buffer px ≥ `full_damage_min_px` | `surface-buffer-geometry` |
-| `full-upload` | surface `surface-full-upload` share ≥ `upload_full_share` | `surface-full-upload` |
-| `overdraw` | `frame-paint-area` painted/damaged px ≥ `overdraw_ratio` | `damage`, `upload` |
-| `no-change-frames` | ≥ `no_change_frame_share` of ≥ `no_change_min_frames` frames repeat previous surface commits | `repaint-scheduled`, `compose` |
-| `idle-wakeups` | 2 s idle episode loop wakes/s ≥ `idle_handlers_per_s`, or idle-gap process voluntary switches/s ≥ `idle_process_wakeups_per_s` | wake token source |
-| `frame-callback-rate` | `frame-callbacks`/s ≥ `callback_over_refresh` × refresh | `frame-callbacks` |
-| `commit-storm` | surface commits/s ≥ `storm_over_refresh` × refresh or total ≥ `storm_total_per_s` | `client-commit` |
-| `duplicate-copy` | independent per-process-generation CPU category peaks (sum `Surface pixel copy`, `Surface DMA-BUF fallback image`, `Surface parked unscaled pixels`, `Surface CPU reader copy`, `Surface HDR native image`) and `Surface Vulkan texture` peak each ≥ `duplicate_min_mib` MiB. Check peak geometry, timing and scaling before inferring duplication | `surface-full-upload` |
-| `memory-growth` | process PSS growth ≥ `growth_min_mib` MiB and ≥ `growth_min_percent` % over ≥ `growth_min_seconds` s | none |
-| `process-cpu` | sampled process (incl. rolling history) core % ≥ `process_cpu_core_percent` over ≥2 s; five busiest included | none |
-| `profiler-overhead` | ring overwrite/drop, collector core % ≥ `collector_cpu_percent`, or retained events/s ≥ `events_per_s` | none |
-| `compose-cost` | compose elapsed self core % ≥ `compose_min_core_percent`; dominant stage span named | the stage span |
+| `main-thread-copy` | surface commits ≥ `commit_min_count` 20, mean `client-commit` ≥ `commit_mean_ns` 500000, elapsed core % ≥ `commit_min_core_percent` 2.0 | `client-commit`, `surface-readback` for dma-buf |
+| `full-damage` | surface whole-buffer damage share ≥ `full_damage_share` 0.9, buffer px ≥ `full_damage_min_px` 1000000 | `surface-buffer-geometry` |
+| `full-upload` | surface `surface-full-upload` share ≥ `upload_full_share` 0.5 | `surface-full-upload` |
+| `overdraw` | `frame-paint-area` painted/damaged px ≥ `overdraw_ratio` 4.0 | `damage`, `upload` |
+| `no-change-frames` | ≥ `no_change_frame_share` 0.25 of ≥ `no_change_min_frames` 30 frames repeat previous surface commits | `repaint-scheduled`, `compose` |
+| `idle-wakeups` | 2 s idle episode loop wakes/s ≥ `idle_handlers_per_s` 4.0, or idle-gap process voluntary switches/s ≥ `idle_process_wakeups_per_s` 20.0 | wake token source |
+| `frame-callback-rate` | `frame-callbacks`/s ≥ `callback_over_refresh` 1.25 × refresh | `frame-callbacks` |
+| `commit-storm` | surface commits/s ≥ `storm_over_refresh` 1.5 × refresh or total ≥ `storm_total_per_s` 400 | `client-commit` |
+| `duplicate-copy` | independent per-process-generation CPU category peaks (sum `Surface pixel copy`, `Surface DMA-BUF fallback image`, `Surface parked unscaled pixels`, `Surface CPU reader copy`, `Surface HDR native image`) and `Surface Vulkan texture` peak each ≥ `duplicate_min_mib` 4.0 MiB. Check peak geometry, timing and scaling before inferring duplication | `surface-full-upload` |
+| `memory-growth` | process PSS growth ≥ `growth_min_mib` 32.0 MiB and ≥ `growth_min_percent` 20.0 % over ≥ `growth_min_seconds` 10.0 s | none |
+| `process-cpu` | sampled process (incl. rolling history) core % ≥ `process_cpu_core_percent` 10.0 over ≥2 s; five busiest included | none |
+| `profiler-overhead` | ring overwrite/drop, collector core % ≥ `collector_cpu_percent` 1.0, or retained events/s ≥ `events_per_s` 50000 | none |
+| `compose-cost` | compose elapsed self core % ≥ `compose_min_core_percent` 8.0; dominant stage span named | the stage span |
 | `deadline` | existing frame-miss findings (`compose_over_budget`, `repaint_timer_late`, `fence`, `scanout`) | cause span |
-
-| Key | Value |
-| --- | --- |
-| `commit_min_count` | 20 |
-| `commit_mean_ns` | 500000 |
-| `commit_min_core_percent` | 2.0 |
-| `full_damage_share` | 0.9 |
-| `full_damage_min_px` | 1000000 |
-| `upload_full_share` | 0.5 |
-| `overdraw_ratio` | 4.0 |
-| `no_change_frame_share` | 0.25 |
-| `no_change_min_frames` | 30 |
-| `callback_over_refresh` | 1.25 |
-| `storm_over_refresh` | 1.5 |
-| `storm_total_per_s` | 400 |
-| `compose_min_core_percent` | 8.0 |
-| `idle_handlers_per_s` | 4.0 |
-| `idle_process_wakeups_per_s` | 20.0 |
-| `duplicate_min_mib` | 4.0 |
-| `process_cpu_core_percent` | 10.0 |
-| `growth_min_mib` | 32.0 |
-| `growth_min_percent` | 20.0 |
-| `growth_min_seconds` | 10.0 |
-| `collector_cpu_percent` | 1.0 |
-| `events_per_s` | 50000 |
 
 ## Reading incomplete evidence
 

@@ -1,3 +1,5 @@
+#[cfg(feature = "unit-tests")]
+mod nesting_tests;
 mod popup;
 #[cfg(feature = "unit-tests")]
 mod role_tests;
@@ -6,6 +8,7 @@ mod tests;
 
 use super::positioner::Positioner;
 use crate::handlers::*;
+use crate::state::NestingError;
 use std::sync::Mutex;
 use wm_core::layout::Rect;
 
@@ -89,7 +92,7 @@ requests!(
                     );
                 }
 
-                if let Some(surf) = s.prepare(surface) {
+                if let Some(surf) = s.reset_for_role(surface) {
                     crate::profile::remember_app_id(surf.id, surf.window.app_id.as_deref());
                     surf.window.app_id = None;
                     surf.window.tag = None;
@@ -130,12 +133,19 @@ requests!(
                         return;
                     };
 
-                    if s.popup_parent_creates_cycle(surface, &parent) {
-                        role.post_error(0u32, "cyclic popup parent");
-                        return;
+                    match s.check_popup_parent(surface, &parent) {
+                        Ok(()) => {}
+                        Err(NestingError::Cycle) => {
+                            role.post_error(0u32, "cyclic popup parent");
+                            return;
+                        }
+                        Err(NestingError::TooDeep) => {
+                            role.post_error(0u32, "popup chain too deep");
+                            return;
+                        }
                     }
 
-                    if let Some(w) = s.prepare(surface) {
+                    if let Some(w) = s.reset_for_role(surface) {
                         w.popups.pending = None;
                         w.decoration.border = false;
                         w.decoration.tiled_outline = false;
@@ -193,7 +203,10 @@ requests!(
                     let id = w.id;
                     let scale = w.scale;
 
-                    if let Some((parent, r)) = s.popup_rect(id) {
+                    // The client waits for the answer even while nothing shows the parent.
+                    if let Some((parent, r)) =
+                        s.popup_rect(id).or_else(|| s.hidden_popup_rect(surface))
+                    {
                         role.repositioned(token);
                         let (local_x, local_y, w, h) = scale.rect_to_logical((
                             r.x.saturating_sub(parent.x),

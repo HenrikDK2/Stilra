@@ -35,7 +35,9 @@ impl Desktop {
                 return false;
             };
 
-            let window = space.remove(id).unwrap();
+            let Some(window) = space.remove(id) else {
+                return false;
+            };
 
             if !window.floating {
                 for (other_slot, _) in space.minimized.iter().filter(|(_, other)| !other.floating) {
