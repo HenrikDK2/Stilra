@@ -63,7 +63,7 @@ impl Autostart {
         poll.watch(link.as_fd(), TOKEN)?;
         self.launcher = Some(Launcher {
             link,
-            limit: Instant::now() + LAUNCHER_LIMIT,
+            limit: Instant::now() + LAUNCHER_LIMIT / self.scale,
         });
         self.arm(None)
     }
@@ -172,5 +172,23 @@ impl Autostart {
                 .as_nanos()
                 .max(1) as u64
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_silent_launcher_holds_programs_back_for_ten_seconds() {
+        let poll = Poll::new().unwrap();
+        let mut autostart = Autostart::new(&poll, 1).unwrap();
+        let (link, _launcher) = UnixStream::pair().unwrap();
+        let before = Instant::now();
+        autostart.wait_for(Some(link), &poll).unwrap();
+
+        let limit = autostart.next().unwrap();
+        assert!(limit >= before + Duration::from_secs(10));
+        assert!(limit <= Instant::now() + Duration::from_secs(10));
     }
 }

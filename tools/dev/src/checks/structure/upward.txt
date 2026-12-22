@@ -5,11 +5,7 @@ packages/stilra-wm/main/src/capture/cursor.rs handlers
 packages/stilra-wm/main/src/capture/hdr.rs backend
 packages/stilra-wm/main/src/capture/hdr_stream.rs backend
 packages/stilra-wm/main/src/capture/pace.rs handlers
-packages/stilra-wm/main/src/capture/pace/copy.rs handlers
 packages/stilra-wm/main/src/capture/policy.rs handlers
-packages/stilra-wm/main/src/capture/slot_write.rs handlers
-packages/stilra-wm/main/src/capture/stream.rs handlers
-packages/stilra-wm/main/src/capture/stream_cursor.rs handlers
 packages/stilra-wm/main/src/render/direct/scanout.rs backend
 packages/stilra-wm/main/src/render/gpu/kms.rs backend
 packages/stilra-wm/main/src/render/output_color.rs backend

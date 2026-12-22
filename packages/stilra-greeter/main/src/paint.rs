@@ -55,33 +55,34 @@ impl App {
     ) -> Result<bool> {
         let names = self.output_names();
         let (enabled, count) = self.paint_controls();
-        let user = self.other.as_ref().or_else(|| self.users.get(self.user));
+        let accounts = &self.accounts;
+        let user = accounts.current();
         let mut entries = [Account::default(); AccountRow::CAPACITY];
-        let visible = AccountRow::visible(position, self.users.len());
-        let row = (self.other.is_none() && !visible.is_empty()).then(|| {
+        let visible = AccountRow::visible(position, accounts.users.len());
+        let row = (accounts.other.is_none() && !visible.is_empty()).then(|| {
             account_row_entries(
-                &self.users,
+                &accounts.users,
                 &self.background.portraits,
                 visible.clone(),
                 &mut entries,
             );
-            AccountRow::new(position, self.users.len(), &entries[..visible.len()])
+            AccountRow::new(position, accounts.users.len(), &entries[..visible.len()])
         });
         let [clock, date] = sign_in::reading(&self.time);
         let mut view = View {
             time: &clock,
             date: &date,
             user: user.map_or("Sign in", |user| &user.shown),
-            session: &self.session_labels[self.session],
-            sessions: &self.session_labels,
-            menu: self.menu,
-            accounts: self
+            session: &self.sessions.labels[self.sessions.selected],
+            sessions: &self.sessions.labels,
+            menu: self.sessions.menu,
+            accounts: accounts
                 .picker
                 .as_ref()
-                .map(|picker| picker.view(&self.user_labels)),
+                .map(|picker| picker.view(&accounts.labels)),
             row,
             account_control: (self.stage == Stage::Choose).then_some(
-                if self.users.len() > AccountRow::CAPACITY {
+                if accounts.users.len() > AccountRow::CAPACITY {
                     "Switch user"
                 } else {
                     OTHER_USER
@@ -120,7 +121,7 @@ impl App {
                 view.pointer = Some(PointerPaint::scoped(
                     &self.pointer.tint,
                     id,
-                    if self.motion.enabled() {
+                    if accounts.motion.enabled() {
                         now_ns
                     } else {
                         u64::MAX
@@ -137,7 +138,7 @@ impl App {
                 };
                 if view.field_focused {
                     draw();
-                } else if let Some(picker) = &self.picker {
+                } else if let Some(picker) = &accounts.picker {
                     self.secret.preserve_pointer_layout(|| {
                         picker.field_ref().preserve_pointer_layout(draw)
                     });

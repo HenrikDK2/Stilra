@@ -2,7 +2,7 @@
 //! token. Only the authenticated frontend can create a session. Never trust a
 //! PID in an app-controlled token or a window's own app ID.
 use super::{Env, GlobalShortcuts};
-use crate::bus::Awaiting;
+use crate::dbus::bus::Awaiting;
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},

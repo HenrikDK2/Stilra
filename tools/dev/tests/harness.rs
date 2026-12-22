@@ -32,6 +32,13 @@ const ROLES: [&str; 6] = [
 const CONFIG: &str = ".opencode/opencode.jsonc";
 const BASE: &str = ".agent-harness";
 const DOCS: &str = ".agent-harness/docs/agents";
+const DOCTOR: &str = ".agent-harness/bin/harness-doctor";
+
+fn doctor(repo: &Repo, script: &str) {
+    repo.write(DOCTOR, &format!("#!/bin/sh\n{script}\n"));
+    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(repo.dir.join(DOCTOR), mode).unwrap();
+}
 
 fn commit_base(repo: &Repo) {
     repo.git(&["-C", BASE, "add", "-A"]);
@@ -78,6 +85,7 @@ fn valid_repo(name: &str) -> Repo {
     for provider in ["anthropic", "google", "openai"] {
         repo.write(&format!("{DOCS}/providers/{provider}.md"), &table);
     }
+    doctor(&repo, "exit 0");
     commit_base(&repo);
     repo
 }
@@ -87,6 +95,21 @@ fn valid_harness_passes() {
     let repo = valid_repo("harness-valid");
     let run = run_harness(&repo);
     assert_eq!(run.code, 0, "stderr: {}", run.stderr);
+}
+
+#[test]
+fn reports_what_the_harness_doctor_finds() {
+    let repo = valid_repo("harness-doctor");
+    doctor(
+        &repo,
+        "echo 'opencode_compact: DRIFT (diff:logic.ts)'; echo 'check permissions' >&2; exit 1",
+    );
+    commit_base(&repo);
+    let run = run_harness(&repo);
+    assert_eq!(run.code, 1);
+    for part in ["DRIFT (diff:logic.ts)", "check permissions", "--update"] {
+        assert!(run.stderr.contains(part), "{part}: {}", run.stderr);
+    }
 }
 
 #[test]

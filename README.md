@@ -25,23 +25,7 @@ git submodule update --init -- .agent-harness
 nix develop
 ```
 
-Run these from the repository root:
-
-| Task | Command |
-| --- | --- |
-| Check tools and dependencies | `just doctor` |
-| Build the development compositor | `just build-dev` |
-| Find tests for your change | `just affected` |
-| Check documentation | `just check-docs` |
-| See all commands | `just --list` |
-
-See [development](docs/development/README.md) and [checks](docs/development/checks.md). Contributor tools and documentation checks use the [agent harness](docs/development/agent-harness.md). Initialize the submodule in each worktree.
-
-## Profile and stress-test
-
-Inside the development shell, `just stress main` runs three isolated release captures of the desktop under lavapipe. `just stress HEAD --runs 1 -- --rounds 1` tests your commit. Results land in `.target/stress/`. `just bench-stress --hidden-workspace` checks window retention ([workload guide](docs/development/hidden-workspaces.md)).
-
-On an installed desktop, run `stilra-profile start`, reproduce the problem, then `stilra-profile stop`. See [profiling](docs/development/profiling.md) and the [optimization guide](docs/development/performance.md).
+Set up, check and test as in [development](docs/development/README.md). To record a performance profile on an installed desktop, run `stilra-profile start`, reproduce the problem, then `stilra-profile stop` ([profiling](docs/development/profiling.md), which also covers stress tests).
 
 ## More help
 

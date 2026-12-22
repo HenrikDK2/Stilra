@@ -11,7 +11,7 @@ use super::{
 
 use crate::{
     capture::{Key, WmRequest, reason},
-    grants::source::{Options, Selection, Source},
+    permissions::grants::source::{Options, Selection, Source},
     picker::{PickKind, PickRequest},
     screencast::response_other,
 };

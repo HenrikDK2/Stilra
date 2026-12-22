@@ -1,12 +1,11 @@
 //! The context menu of an app tile: rows, their actions and the keyboard handling.
 
 use crate::{
-    Screen, State, desktop::WindowHandle, popup::Detail, rail_actions::RailAction, widgets::Kind,
+    Screen, State, dashboard::popup::Detail, rail::rail_actions::RailAction, rail::widgets::Kind,
+    session::desktop::WindowHandle,
 };
 
-#[path = "app_menu/input.rs"]
 mod input;
-#[path = "app_menu/submenu.rs"]
 mod submenu;
 
 use std::path::{Path, PathBuf};
@@ -35,8 +34,8 @@ pub enum MenuAction {
     CloseWindow(Vec<String>),
     /// Close every window of the app with these window app IDs.
     QuitAll(Vec<String>),
-    Tray(crate::tray::MenuAction),
-    TrayEdit(crate::tray::preferences::Edit),
+    Tray(crate::rail::tray::MenuAction),
+    TrayEdit(crate::rail::tray::preferences::Edit),
     TrayPage(usize),
 }
 
@@ -44,7 +43,7 @@ pub struct MenuRow {
     pub label: String,
     pub action: MenuAction,
     pub enabled: bool,
-    pub icon: Option<crate::tray::MenuIcon>,
+    pub icon: Option<crate::rail::tray::MenuIcon>,
     pub symbol: Option<IconKind>,
     pub separator: bool,
 }
@@ -64,7 +63,7 @@ impl MenuRow {
 
         if matches!(
             self.action,
-            MenuAction::Tray(crate::tray::MenuAction::Page(_, Some(_)))
+            MenuAction::Tray(crate::rail::tray::MenuAction::Page(_, Some(_)))
         ) {
             item = item.submenu();
         }
@@ -143,7 +142,7 @@ impl AppMenu {
     pub fn new(
         widget: usize,
         app: &AppGroup,
-        windows: &[crate::desktop::WindowInfo],
+        windows: &[crate::session::desktop::WindowInfo],
         image: Option<(&Path, &str)>,
     ) -> Self {
         let running = !windows.is_empty();
@@ -325,6 +324,6 @@ impl State {
         menu.grab = self.seat.wl_seat().cloned().map(|seat| (seat, serial));
         screen.app_menu = Some(menu);
         screen.detail = Some(Detail::AppMenu(index));
-        screen.tip_hover = None;
+        screen.tip.hover = None;
     }
 }

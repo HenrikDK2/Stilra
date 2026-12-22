@@ -1,5 +1,8 @@
 use super::*;
-use std::{os::fd::AsFd, sync::Mutex};
+use std::{
+    os::fd::AsFd,
+    sync::{Mutex, MutexGuard},
+};
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, WEnum, event_created_child,
     protocol::{wl_data_device, wl_data_offer, wl_data_source},
@@ -15,8 +18,15 @@ pub(super) struct Offer {
     copy: bool,
 }
 
+fn data(offer: &WlDataOffer) -> MutexGuard<'_, Offer> {
+    let data = offer.data::<Mutex<Offer>>();
+    data.expect("every offer is created with one")
+        .lock()
+        .unwrap()
+}
+
 pub(super) fn copy(offer: &WlDataOffer) -> bool {
-    offer.data::<Mutex<Offer>>().unwrap().lock().unwrap().copy
+    data(offer).copy
 }
 
 impl Dispatch<WlDataOffer, Mutex<Offer>> for State {
@@ -129,7 +139,7 @@ impl Dispatch<WlDataSource, Source> for State {
 impl DockDrop {
     fn enter(&mut self, offer: WlDataOffer, serial: u32, output: u32, at: (i32, i32)) {
         let (tile, uri) = {
-            let data = offer.data::<Mutex<Offer>>().unwrap().lock().unwrap();
+            let data = data(&offer);
             (data.tile, data.uri)
         };
 

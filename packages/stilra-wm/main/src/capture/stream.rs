@@ -10,13 +10,14 @@ use super::{
     source::{Resolved, ShareSource},
 };
 
-use crate::handlers::share::protocol::{
+use stilra_protocols::server::share::{
     wm_share_pool_v1::WmSharePoolV1,
     wm_share_session_v1::{State as Shown, WmShareSessionV1},
 };
 
 use std::{os::fd::OwnedFd, sync::Arc};
 use wayland_server::backend::ClientId;
+pub(crate) use wm_capture::placement::Placement;
 use wm_core::{config::StreamSize, layout::Rect};
 
 /// `stream-size = 1080p`: streams fit inside this.
@@ -35,15 +36,6 @@ pub(crate) enum Purpose {
     Thumbnail,
     Preview,
     Still,
-}
-
-/// Placement of source pixels inside a slot.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Placement {
-    /// Area of `State.frame` shown, buffer pixels.
-    pub(crate) source: Rect,
-    /// Where the (possibly scaled) content lands in the slot.
-    pub(crate) content: Rect,
 }
 
 #[expect(
@@ -272,7 +264,9 @@ impl Stream {
             return;
         }
 
-        if let (Some(projected), Some(ring)) = (self.project(rect), &mut self.ring) {
+        let projected = self.placement.and_then(|placement| placement.project(rect));
+
+        if let (Some(projected), Some(ring)) = (projected, &mut self.ring) {
             ring.damage(projected);
         }
     }
@@ -343,49 +337,5 @@ impl Stream {
         // A worker copy may still hold the old tables; it keeps them.
         Arc::make_mut(&mut self.scaler).prepare((source.w, source.h), (content.w, content.h));
         self.placement = Some(Placement { source, content });
-    }
-
-    /// Map `rect` of `State.frame` to the slot pixels it changes.
-    pub(crate) fn project(&self, rect: Rect) -> Option<Rect> {
-        let placement = self.placement?;
-        let visible = rect.clip(placement.source);
-
-        if visible.w <= 0 || visible.h <= 0 {
-            return None;
-        }
-
-        let (source, content) = (placement.source, placement.content);
-        // Scale an offset from source to content pixels; edges round outward.
-        let scale = |offset: i32, origin: i32, from: i32, to: i32, round_up: bool| {
-            let value = i64::from(offset) * i64::from(to);
-            let divisor = i64::from(from.max(1));
-
-            let scaled = if round_up {
-                (value + divisor - 1) / divisor
-            } else {
-                value / divisor
-            };
-
-            scaled as i32 + origin
-        };
-
-        let left = scale(visible.x - source.x, content.x, source.w, content.w, false);
-        let top = scale(visible.y - source.y, content.y, source.h, content.h, false);
-        let right = scale(
-            visible.x + visible.w - source.x,
-            content.x,
-            source.w,
-            content.w,
-            true,
-        );
-        let bottom = scale(
-            visible.y + visible.h - source.y,
-            content.y,
-            source.h,
-            content.h,
-            true,
-        );
-
-        Some(Rect::new(left, top, right - left, bottom - top))
     }
 }

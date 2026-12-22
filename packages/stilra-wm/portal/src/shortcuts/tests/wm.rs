@@ -1,5 +1,5 @@
 //! A private WM socket that records ordinary requests and lets tests delay their verdicts.
-use crate::wm::{WmEvent, WmLink, testing::from_connection};
+use crate::compositor::wm::{WmEvent, WmLink, testing::from_connection};
 use std::{collections::VecDeque, os::unix::net::UnixStream, sync::Arc};
 use stilra_share_protocol::server::wm_share_v1::{self, WmShareV1};
 use wayland_server::{Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New};

@@ -3,8 +3,8 @@
 //! environment, then one restart of a frontend that started without
 //! `XDG_CURRENT_DESKTOP=wm`.
 use crate::{
-    bus::{Awaiting, Bus},
-    systemd,
+    dbus::bus::{Awaiting, Bus},
+    session::systemd,
 };
 
 use std::io;

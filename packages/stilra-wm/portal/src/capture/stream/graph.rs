@@ -3,8 +3,8 @@
 use super::session::{Buffers, Phase, Stream};
 
 use crate::{
+    capture::streams::{StreamEvent, StreamInfo},
     capture::{WmRequest, memory, reason},
-    streams::{StreamEvent, StreamInfo},
 };
 
 use stilra_pipewire::{

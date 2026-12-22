@@ -44,9 +44,10 @@ impl Header {
 impl crate::Screen {
     pub fn drawer_battery(&self) -> Option<(u8, bool)> {
         match self.drawer {
-            Some(super::View::Dashboard | super::View::Section(crate::popup::Control::Battery)) => {
-                self.battery
-            }
+            Some(
+                super::View::Dashboard
+                | super::View::Section(crate::dashboard::popup::Control::Battery),
+            ) => self.battery,
             _ => None,
         }
     }
@@ -89,9 +90,9 @@ impl crate::Screen {
                 *full = true;
             }
 
-            self.drawer_click = None;
-            self.drawer_pointer = Default::default();
-            self.drawer_focus.set(None);
+            self.drawer_input.hit = None;
+            self.drawer_input.pointer = Default::default();
+            self.drawer_input.focus.set(None);
         }
     }
 

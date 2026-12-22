@@ -218,7 +218,7 @@ fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
         "cursor blending over an excluded rect leaked cleartext source pixels"
     );
     let mut expected_blend = u32::from_le_bytes(mask);
-    crate::render::sprite::blend_pixel(&mut expected_blend, 0x8000_0000);
+    wm_core::sprite::blend_pixel(&mut expected_blend, 0x8000_0000);
     let blend_at = (16 * case.state.w as usize + 17) * 4;
     assert_eq!(
         &pixels[blend_at..blend_at + 4],

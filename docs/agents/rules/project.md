@@ -16,4 +16,4 @@ Before starting, read [work on a change](../../development/working.md) and the [
 
 Follow [architecture](../../development/architecture.md), [documentation rules](../../development/documentation.md) and [quality gates](../../development/quality-gates.md). Use [project checklists](../checklists/README.md) for desktop behavior.
 
-Apply the harness security effort rule to greeter and login, lock and DPMS, Polkit, portals, Wayland and IPC parsing, Files share guards, `CAP_SYS_NICE`, cache trust, `unsafe` and Nix service units.
+Apply the harness security effort rule to the [security-sensitive areas](../../development/hardening.md#security-sensitive-areas).

@@ -7,7 +7,7 @@ pub(super) fn overflow_marks(
     painter: &mut Painter,
     content: &mut Content,
     rect: Rect,
-    overflow: &crate::drawer::Overflow,
+    overflow: &crate::dashboard::drawer::Overflow,
 ) {
     let theme = &content.config.theme;
     let track = overflow.track;

@@ -1,7 +1,7 @@
 //! Per-kind rail widget colors from theme tokens.
 
 use super::{Kind, Widget};
-use crate::providers::Workspace;
+use crate::status::providers::Workspace;
 use stilra_color::Rgba;
 use stilra_raster::IconKind;
 use stilra_ui::Theme;
@@ -77,7 +77,7 @@ impl Widget {
             Kind::Status(indicator) => {
                 colors.icon = match indicator.icon {
                     IconKind::Battery { level, charging }
-                        if crate::popup::battery_low(level, charging) =>
+                        if crate::dashboard::popup::battery_low(level, charging) =>
                     {
                         theme.danger
                     }

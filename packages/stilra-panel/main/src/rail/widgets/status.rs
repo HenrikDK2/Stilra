@@ -1,7 +1,7 @@
 //! Placement of the adaptive tray and status groups.
 
 use super::{Rail, Widget};
-use crate::paint::RAIL_WIDTH;
+use crate::rail::paint::RAIL_WIDTH;
 use stilra_ui::Rect;
 
 pub const GLYPH: i32 = 20;
@@ -51,7 +51,7 @@ impl Rail {
         let tray_start = self.tray_start();
         let chevron = self.widgets.len() - 2;
         let status_start = chevron + 1 - SLOTS;
-        let tray = &self.widgets[tray_start..tray_start + crate::tray::SLOTS];
+        let tray = &self.widgets[tray_start..tray_start + crate::rail::tray::SLOTS];
         let tray_count = tray.iter().filter(|slot| !slot.kind.invisible()).count();
         let status_count = self.widgets[status_start..chevron]
             .iter()
@@ -83,7 +83,7 @@ impl Rail {
         // cell, including when it occupies the other half of the same row.
         let mut position = 0;
 
-        for slot in &mut self.widgets[tray_start..tray_start + crate::tray::SLOTS] {
+        for slot in &mut self.widgets[tray_start..tray_start + crate::rail::tray::SLOTS] {
             let rect = if !slot.kind.invisible() && position < visible_tray {
                 let rect = grid_cell(tray_top, position, columns);
                 position += 1;
@@ -160,5 +160,4 @@ fn set_cell(widget: &mut Widget, rect: Rect) -> bool {
 }
 
 #[cfg(test)]
-#[path = "status/tests.rs"]
 mod tests;

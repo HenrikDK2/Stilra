@@ -12,7 +12,6 @@ use super::scene::{area, visible};
 use crate::profile::surfaces;
 use crate::render::Damage;
 use crate::render::hdr_surface::Image;
-use crate::render::sprite::sprite_rect;
 use crate::state::{State, Surface};
 use std::collections::HashMap;
 use std::io::Result;
@@ -21,6 +20,7 @@ use stilra_color::Transform;
 use stilra_sys_vulkan::shaders::Color;
 use stilra_sys_vulkan::vk::{Format, Paint, Shown, Uploads};
 use wm_core::layout::Rect;
+use wm_core::sprite::sprite_rect;
 
 /// Bit of a native-image texture id; below the closing-snapshot bit.
 const NATIVE_TEXTURE: u32 = 1 << 30;

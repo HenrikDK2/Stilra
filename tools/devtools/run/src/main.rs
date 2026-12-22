@@ -23,7 +23,6 @@ The exit code is CMD's. Logs: target/run-logs/ (newest 30).
   failed tests and their output   run cargo nextest run
   compact patch, shown always     run git diff origin/dev
   short status, log, show         run git status | log | show (flags: as typed)
-  counts per file, first matches  run rg -n TERM src
   files changed, else one line    run cargo fmt
   anything else                   run just gate";
 

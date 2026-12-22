@@ -4,7 +4,7 @@
 use super::SurfaceKey;
 use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, PointerEvent};
 
-use crate::{State, popup::Detail, rail_actions::RailAction, widgets::Kind};
+use crate::{State, dashboard::popup::Detail, rail::rail_actions::RailAction, rail::widgets::Kind};
 
 /// Scroll distance in logical pixels that makes one step; one wheel notch exceeds it.
 const SCROLL_STEP: f64 = 10.;
@@ -213,8 +213,8 @@ fn scroll(screen: &mut crate::Screen, index: usize, vertical: f64) {
 }
 
 pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>, origin: Option<u64>) {
-    use crate::widgets::Kind;
-    use crate::{drawer::View, popup::Control};
+    use crate::rail::widgets::Kind;
+    use crate::{dashboard::drawer::View, dashboard::popup::Control};
 
     let Some(rail) = &screen.rail else { return };
 
@@ -231,16 +231,18 @@ pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>, or
         }
         Kind::Live(_) => {
             screen.set_drawer(None);
-            let detail = crate::popup::Detail::Live;
+            let detail = crate::dashboard::popup::Detail::Live;
             screen.detail = (screen.detail != Some(detail)).then_some(detail);
             return;
         }
         Kind::Status(indicator) if indicator.icon == stilra_raster::IconKind::MicrophoneOff => {
             if let Some(index) = screen.rail.as_ref().and_then(|rail| rail.mic_source) {
-                screen.commands.push(crate::drawer::Command::CardMute(
-                    crate::details::LevelTarget::Input(index),
-                    false,
-                ));
+                screen
+                    .commands
+                    .push(crate::dashboard::drawer::Command::CardMute(
+                        crate::dashboard::details::LevelTarget::Input(index),
+                        false,
+                    ));
             }
 
             return;
@@ -256,13 +258,13 @@ pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>, or
         Kind::Layout(_) => {
             screen
                 .rail_actions
-                .push(crate::rail_actions::RailAction::NextLayout);
+                .push(crate::rail::rail_actions::RailAction::NextLayout);
             return;
         }
         Kind::Cell(_) | Kind::Dock(_) => {
             screen
                 .rail_actions
-                .extend(crate::rail_actions::primary(rail, index, origin));
+                .extend(crate::rail::rail_actions::primary(rail, index, origin));
             return;
         }
         _ => return,

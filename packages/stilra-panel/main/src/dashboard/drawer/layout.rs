@@ -1,6 +1,6 @@
 use super::tiles::{MEDIA, SLIDERS, TOGGLES, Tiles};
 use super::{CONTROLS, Zone};
-use crate::popup::Control;
+use crate::dashboard::popup::Control;
 use stilra_ui::{
     Rect,
     widgets::{SettingsTile, Slider},

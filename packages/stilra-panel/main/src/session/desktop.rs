@@ -1,14 +1,8 @@
-#[path = "desktop/actions.rs"]
 mod actions;
-#[path = "desktop/cycle.rs"]
 mod cycle;
-#[path = "desktop/focus.rs"]
 mod focus;
-#[path = "desktop/launch.rs"]
 mod launch;
-#[path = "desktop/panel_events.rs"]
 mod panel_events;
-#[path = "desktop/pending.rs"]
 mod pending;
 mod spaces;
 pub use actions::WindowInfo;
@@ -17,7 +11,7 @@ use spaces::{OutputGroup, SpaceSlot};
 
 use crate::{
     State,
-    providers::{Workspace, Workspaces},
+    status::providers::{Workspace, Workspaces},
 };
 
 use std::collections::HashMap;
@@ -83,7 +77,7 @@ pub struct Desktop {
     urgent: [Vec<String>; 10],
     changed_sketch: [bool; 10],
     pub changed: bool,
-    pub layout: Option<crate::widgets::status::LayoutLabel>,
+    pub layout: Option<crate::rail::widgets::status::LayoutLabel>,
     layout_switchable: bool,
     pub(crate) updates: RailUpdates,
 }

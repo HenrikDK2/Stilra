@@ -20,7 +20,7 @@ Find the guide for a task. See also the [project overview](../README.md), [produ
 - Find components and APIs: [architecture](development/architecture.md)
 - Find source and load scoped context: [context commands](development/context.md)
 - Implement code and interactions: [coding style](development/coding-style.md), [design](development/design.md)
-- Choose and run checks: [checks](development/checks.md), [agent tools](development/agent-tools.md), [quality gates](development/quality-gates.md)
+- Choose and run checks: [checks](development/checks.md), [agent tools](development/agent-tools.md), [branch ledger](development/branch-ledger.md), [quality gates](development/quality-gates.md), [what CI runs](development/ci.md)
 - Test journeys and hardware: [testing](development/testing.md)
 - Check compositor output: [WM pixels](development/wm-pixels.md)
 - Package components: [Nix source and build contracts](development/nix-packaging.md)

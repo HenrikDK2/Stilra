@@ -20,10 +20,10 @@ mod tests;
 pub(crate) use wm_portal_picker::trigger;
 
 use crate::{
-    bus::Bus,
+    compositor::wm::WmLink,
+    dbus::bus::Bus,
     picker::Picker,
     screencast::{RESPONSE_OTHER, RESPONSE_SUCCESS, SESSION, response},
-    wm::WmLink,
 };
 
 use bind::Pending;
@@ -266,7 +266,7 @@ impl GlobalShortcuts {
             Value::dict_sv([]),
         ];
 
-        let mut signal = Message::signal(super::portal::OBJECT_PATH, INTERFACE, member, body);
+        let mut signal = Message::signal(crate::dbus::portal::OBJECT_PATH, INTERFACE, member, body);
         // Only the frontend that created this session forwards its activations.
         signal.destination = Some(owner.frontend.clone());
         env.bus.send(signal)

@@ -1,5 +1,5 @@
 use super::{CardHit, CardView, Content, IconKind, Options, Painter, Rect, Row, State};
-use crate::details::{CardFocus, Kind};
+use crate::dashboard::details::{CardFocus, Kind};
 use stilra_ui::text::Style;
 use stilra_ui::widgets::{Button, LevelRow, Tabs};
 
@@ -7,7 +7,7 @@ const NAME: Style = Style::new(14, 400);
 
 fn name_bounds(rect: Rect, level: bool) -> Rect {
     let right = if level {
-        crate::drawer::level_track(rect).x - 8
+        crate::dashboard::drawer::level_track(rect).x - 8
     } else {
         rect.right() - 8
     };
@@ -89,8 +89,13 @@ pub(super) fn audio_row(
         );
 
         if let Some(icon) = row.icon {
-            Button::glyph(crate::drawer::level_mute(rect), icon, 300 + index % 24, 14)
-                .paint(&mut brush, State::default());
+            Button::glyph(
+                crate::dashboard::drawer::level_mute(rect),
+                icon,
+                300 + index % 24,
+                14,
+            )
+            .paint(&mut brush, State::default());
         }
 
         brush.label_left(&row.label, NAME, name_bounds(rect, false), theme.text1);
@@ -107,7 +112,7 @@ pub(super) fn level_row(
     (focused, mute, track_tint): (bool, f32, f32),
 ) {
     let theme = &content.config.theme;
-    let track = crate::drawer::level_track(rect);
+    let track = crate::dashboard::drawer::level_track(rect);
     let label = name_bounds(rect, true);
 
     if row.active {
@@ -127,7 +132,7 @@ pub(super) fn level_row(
         .focused(focused)
         .track_tint(track_tint)
         .mute(
-            crate::drawer::level_mute(rect),
+            crate::dashboard::drawer::level_mute(rect),
             glyph,
             300 + index % 24,
             mute,

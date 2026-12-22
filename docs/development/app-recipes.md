@@ -21,7 +21,7 @@ Start with [`MenuStack::default()`](../../libs/toolkit/ui/src/widgets/menu/stack
 
 Derive hints from [`app_keymap! { shortcuts … }`](../../packages/stilra-files/main/src/app/bindings.rs) with the same overrides as input.
 
-[Files](../../packages/stilra-files/main/src/app/viewer.rs) uses `ImageView::embedded` for immediate image switches. The [standalone viewer](../../packages/stilra-image-viewer/main/src/main.rs) keeps configured transitions with `ImageView::new`. Both share `ImageLayout`; call `advance` while `animating`, bind pinch with `Seat::bind_pinch` and use `ImageMotion::embedded` for zoom-only glides. [`ImageLoader`](../../libs/facade/app/src/image_view.rs) prefetches next then previous (switch `image-view-prefetch`, 192 MiB). Reuse requires unchanged file metadata throughout decode and on access. Retained loaders need `ImageLoader::cancel` on close. Thumbnails, previews and the lock wallpaper ask `JpegScale::for_ratio`; reduced JPEG scales use a scaled inverse DCT (switch `jpeg-dct-scale`).
+[Files](../../packages/stilra-files/main/src/app/viewer.rs) uses `ImageView::embedded` for immediate image switches. The [standalone viewer](../../packages/stilra-image-viewer/main/src/main.rs) keeps configured transitions with `ImageView::new`. Both share `ImageLayout`; call `advance` while `animating`, bind pinch with `Seat::bind_pinch` and use `ImageMotion::embedded` for zoom-only glides. [`ImageLoader`](../../libs/facade/app/src/image_view.rs) prefetches neighbors (192 MiB) and reuses an image only while file metadata is unchanged. Retained loaders need `ImageLoader::cancel` on close. For downscaled JPEGs ask `JpegScale::for_ratio`.
 
 ## Background work
 
@@ -29,7 +29,7 @@ Derive hints from [`app_keymap! { shortcuts … }`](../../packages/stilra-files/
 
 [Files mounts](../../packages/stilra-files/main/src/app/network/service.rs) prepare a service, register events and call `start()` on demand. [`SystemHandle`](../../libs/facade/app/src/system_bus.rs) can accept startup while waiting for the bus. Handle command errors separately.
 
-After attachment fails, repeated starts return the error kind without replaying registrations. Reconnection retries attachment and notifies successful services before returning the first error. [Dispatch](../../libs/facade/app/src/runtime.rs) propagates that error, which can end the runtime loop.
+After attachment fails, repeated starts return the error without replaying registrations. [Dispatch](../../libs/facade/app/src/runtime.rs) propagates a reconnection error, which can end the runtime loop.
 
 ## Verify
 

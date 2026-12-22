@@ -1,6 +1,6 @@
 //! Shared authorization for privileged seat protocols. Wayland global filters
 //! have no State reference, so existing clients share the current grant list.
-use super::{Image, Origin, Policy, identity};
+use super::{Image, Origin, Policy, image};
 use std::sync::{Arc, RwLock};
 use wayland_server::{Client, Resource};
 use wm_core::config::{App, Direct};
@@ -31,7 +31,7 @@ fn restrictions(apps: &[App]) -> Vec<(Access, String)> {
         for (access, setting) in settings(app) {
             if setting == Some(false) {
                 denied.push((access, app.pattern.clone()));
-                if let Some(alias) = identity::alias(&app.pattern) {
+                if let Some(alias) = image::alias(&app.pattern) {
                     denied.push((access, alias));
                 }
             }
@@ -74,7 +74,7 @@ impl Policy {
             let target = self.pins.entry(app.pattern.clone()).or_insert_with(|| {
                 previous
                     .remove(&app.pattern)
-                    .unwrap_or_else(|| identity::resolve(&app.pattern))
+                    .unwrap_or_else(|| image::resolve(&app.pattern))
             });
             let Some(image) = target else { continue };
             let basename = image.path.rsplit('/').next().unwrap_or_default();
@@ -101,7 +101,7 @@ impl Policy {
         if let Some(image) = stilra_sys::fixture_var!("WM_TEST_VIRTUAL_INPUT")
             .and_then(|path| path.into_string().ok())
             .filter(|path| path.starts_with('/'))
-            .and_then(|path| identity::resolve(&path))
+            .and_then(|path| image::resolve(&path))
         {
             grants.push((Access::VirtualInput, image));
         }

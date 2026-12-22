@@ -3,8 +3,8 @@
 //! has an owner (exit 0) or 5 s pass (exit 1). Activation never sees this
 //! process exit before the name exists.
 use crate::{
-    portal::NAME,
-    protocol::launcher::wm_share_launcher_v1::{self, WmShareLauncherV1},
+    compositor::protocol::launcher::wm_share_launcher_v1::{self, WmShareLauncherV1},
+    dbus::portal::NAME,
 };
 
 use std::{error::Error, io, os::fd::AsFd};

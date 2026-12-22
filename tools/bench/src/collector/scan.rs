@@ -3,6 +3,7 @@
 use crate::common::Result;
 use std::fs::{self, File};
 use std::io::{self, Read};
+use std::sync::OnceLock;
 use std::time::Instant;
 
 pub(super) const OWNER: &str = "STILRA_BENCH_COLLECTOR_OWNER";
@@ -16,7 +17,7 @@ pub(super) struct Process {
 /// What `/proc` says about one process and the marker.
 pub(super) enum Seen {
     Owner(Process),
-    /// Being started: the kernel shows no environment yet, so it may be an owner.
+    /// Being started: the kernel shows no environment or still ours, so it may be an owner.
     Starting,
     Other,
 }
@@ -48,6 +49,31 @@ pub(super) fn starting(stat: &str) -> bool {
         && *end == "0"
 }
 
+/// What `/proc` says about this process. A child that we start shows the same until the kernel
+/// gives it memory of its own, which can be after `spawn` returned.
+struct Own {
+    environ: Vec<u8>,
+    stack: Option<String>,
+}
+
+fn own() -> &'static Own {
+    static OWN: OnceLock<Own> = OnceLock::new();
+    OWN.get_or_init(|| {
+        let pid = std::process::id();
+        let stat = read(pid, "stat").unwrap_or_default();
+        Own {
+            environ: read(pid, "environ").unwrap_or_default(),
+            stack: stack(&String::from_utf8_lossy(&stat)).map(str::to_owned),
+        }
+    })
+}
+
+/// Where the stack of a program starts, from its `/proc/PID/stat`. The kernel moves it at random
+/// for every program.
+fn stack(stat: &str) -> Option<&str> {
+    stat.rsplit_once(") ")?.1.split_whitespace().nth(25)
+}
+
 /// Reads the file `name` of one process in `/proc`.
 pub(super) fn read(pid: u32, name: &str) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
@@ -70,11 +96,13 @@ pub(super) fn look_with(
     let Ok(mut bytes) = read("environ") else {
         return Seen::Other;
     };
-    if bytes.is_empty() {
+    let borrowed = pid != std::process::id() && bytes == own().environ;
+    if bytes.is_empty() || borrowed {
         let Ok(stat) = read("stat") else {
             return Seen::Other;
         };
-        if starting(&String::from_utf8_lossy(&stat)) {
+        let stat = String::from_utf8_lossy(&stat);
+        if starting(&stat) || borrowed && stack(&stat) == own().stack.as_deref() {
             return Seen::Starting;
         }
         // The start may have finished between the two reads.

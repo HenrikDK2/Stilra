@@ -68,6 +68,57 @@ fn a_process_seen_right_after_its_start_is_never_taken_for_a_stranger() {
     assert!(strangers.is_empty(), "of 200: {strangers:#?}");
 }
 
+/// The kernel lets `spawn` return just before the child gets its own memory: until then `/proc`
+/// shows the child with our environment and our stack.
+#[test]
+fn a_child_that_still_has_our_memory_is_starting() {
+    let owned = Owned::new(Path::new("borrowed"));
+    let expected = format!("{OWNER}={}", owned.marker);
+    let mut child = marked(&owned);
+    let ours = |name: &str| read(std::process::id(), name);
+
+    let before = look_with(child.id(), expected.as_bytes(), &mut |name| ours(name));
+    // The new program is there from the second read on.
+    while !matches!(look(child.id(), expected.as_bytes()), Seen::Owner(_)) {
+        std::thread::yield_now();
+    }
+    let mut reads = 0;
+    let between = look_with(child.id(), expected.as_bytes(), &mut |name| {
+        reads += 1;
+        if reads == 1 {
+            return ours(name);
+        }
+        read(child.id(), name)
+    });
+    child.kill().unwrap();
+    child.wait().unwrap();
+
+    assert!(matches!(before, Seen::Starting));
+    assert!(matches!(between, Seen::Owner(process) if process.pid == child.id()));
+}
+
+#[test]
+fn a_started_child_with_our_environment_is_a_stranger() {
+    let owned = Owned::new(Path::new("inherited"));
+    let expected = format!("{OWNER}={}", owned.marker);
+    let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+    let end = Instant::now() + Duration::from_secs(10);
+    let seen = loop {
+        let seen = look(child.id(), expected.as_bytes());
+        if !matches!(seen, Seen::Starting) || Instant::now() > end {
+            break seen;
+        }
+    };
+    child.kill().unwrap();
+    child.wait().unwrap();
+
+    assert!(matches!(seen, Seen::Other));
+    assert!(matches!(
+        look(std::process::id(), expected.as_bytes()),
+        Seen::Other
+    ));
+}
+
 #[test]
 fn closing_waits_for_a_helper_that_is_still_starting() {
     let mut owned = Owned::new(Path::new("starting"));

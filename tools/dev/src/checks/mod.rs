@@ -56,6 +56,8 @@ mod structure;
 mod switches;
 mod switches_bin;
 mod techniques;
+#[cfg(test)]
+mod tool_lines;
 mod uihome;
 mod unsettled;
 mod vclock;

@@ -1,5 +1,5 @@
 //! Move a wm-launched app into its systemd scope so portals can identify it.
-use crate::bus::{Awaiting, Bus};
+use crate::dbus::bus::{Awaiting, Bus};
 use std::io;
 
 pub fn request(bus: &mut Bus, pid: u32, desktop_id: &str) -> io::Result<()> {

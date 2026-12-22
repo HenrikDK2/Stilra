@@ -20,8 +20,8 @@ pub mod slots;
 mod wm_events;
 
 use crate::{
+    capture::streams::{StreamEvent, StreamRequest, Streams},
     capture::{CaptureEvent, Key, WmRequest},
-    streams::{StreamEvent, StreamRequest, Streams},
 };
 
 use session::{Retired, Stream};
@@ -68,7 +68,7 @@ impl Producer {
             timer_deadline: None,
             timer_watched: false,
             max_fps: 0,
-            time_scale: crate::ensure::time_scale(),
+            time_scale: crate::session::ensure::time_scale(),
         })
     }
 

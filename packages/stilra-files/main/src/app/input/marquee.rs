@@ -109,7 +109,7 @@ impl App {
                 y,
             } => {
                 self.move_marquee(x as i32, y as i32);
-                let marquee = self.input.marquee.take().unwrap();
+                let marquee = self.input.marquee.take().expect("checked above");
 
                 if let Some(area) = marquee.rect() {
                     self.damage.add(area);
@@ -149,7 +149,7 @@ impl App {
         self.input.at = (x, y);
         let (view, scroll) = (self.layout.list, self.list.scroll);
         let bounds = view.area();
-        let marquee = self.input.marquee.as_mut().unwrap();
+        let marquee = self.input.marquee.as_mut().expect("active marquee");
         let (start_x, start_y) = (marquee.start.0, marquee.start.1 - scroll);
 
         if !marquee.active && start_x.abs_diff(x).max(start_y.abs_diff(y)) < 5 {
@@ -186,7 +186,7 @@ impl App {
             return;
         }
 
-        let marquee = self.input.marquee.as_mut().unwrap();
+        let marquee = self.input.marquee.as_mut().expect("active marquee");
         marquee.first = None;
         let touched = if before.is_empty() {
             content

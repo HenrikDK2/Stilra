@@ -1,6 +1,6 @@
 # Source map
 
-Use `bin/agent find PATTERN [PATH]` to search text, `tools/devtools/dev-env peek symbol NAME` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
+Use `bin/agent find PATTERN [PATH]` to search text, `bin/agent symbol NAME . --source` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
 
 ```text
 packages/<component>/<crate>/
@@ -15,8 +15,8 @@ packages/<component>/<crate>/
     gpu/             Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
     kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
-    capture/         client-buffer views/function-pointer FD resolver, damage/copies/downscale, exclusion overlays, share rings/frames/trace
-    session/         resolve/spawn/respawn/reap commands/companions; report writes session logs/facts/config as DEFLATE ZIP
+    capture/         client-buffer views, damage/copies/downscale, exclusion overlays, pointer, share rings/slot writes/frames/trace, copy worker, client identity and saved answers
+    session/         resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
     input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes
     profile-probe/   motion/surface/app-id profiler instants; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State
@@ -127,13 +127,13 @@ libs/
     wm-control/      test-only control of a running compositor, shared by wm's fixture and the journey harness
     score/           performance score areas, weights and gauge keys (profile report, stress-batch)
 tools/
-  dev/               bin stilra-dev; depends only on stilra-tool-common
+  dev/               bin stilra-dev; depends on stilra-tool-common, stilra-file-uri and regex-lite
     src/checks/      check-* / lint / documentation links / harness parity
     src/ops/         gate/verdict/test-crates/review
     src/tables/      `tables` command: checked-in keysym and filename-fold generators (just tables)
     tests/           tooling/launcher tests
   devtools/          standalone Cargo workspace (Rust symbol lookup, run, kit)
-  common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
+  common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers; launcher/ includes its inflate.rs and sha256.rs
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
   launcher/          std-only validator that builds or runs the cached host tools
   vmtest/            bin stilra-vmtest: NixOS VM test helpers

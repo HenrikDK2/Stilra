@@ -49,7 +49,10 @@
           inherit buildInputs;
           packages = with pkgs; [
             rust bubblewrap pkg-config mold wild sccache just glslang spirv-tools
-            dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git python3 ruff
+            dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git ruff
+            # Rust parser of `bin/agent symbol|around|refs`: the versions the harness pins
+            # (.agent-harness/bin/retrieval/requirements.txt); with others it guesses.
+            (python3.withPackages (p: [ p.tree-sitter p.tree-sitter-rust ]))
             glibc.getent # Files ownership choices
             zip unzip # stilra-vmtest guest_evidence builds and reads archives in the sandbox
             mesa zenity kdePackages.kdialog fuzzel wl-clipboard xwayland

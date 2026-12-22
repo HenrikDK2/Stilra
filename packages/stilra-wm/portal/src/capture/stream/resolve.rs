@@ -3,7 +3,7 @@
 //! and the PipeWire node need (rate cap, logical position and size).
 use crate::{
     capture::{CaptureSource, ToplevelInfo, Topology},
-    grants::source::{Rect, Selection, Source, UltrawidePart},
+    permissions::grants::source::{Rect, Selection, Source, UltrawidePart},
 };
 
 use stilra_share_protocol::picker::{Output, OutputMode};

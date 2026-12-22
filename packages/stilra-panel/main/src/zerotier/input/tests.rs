@@ -1,5 +1,5 @@
 use super::*;
-use crate::drawer::ServiceCard;
+use crate::dashboard::drawer::ServiceCard;
 use panel_system::zerotier::Device;
 use stilra_wlclient::{BUTTON_LEFT, KeyEvent, PointerEvent};
 
@@ -192,9 +192,9 @@ fn only_online_service_claims_an_empty_network_list() {
 #[test]
 fn vpn_and_zerotier_share_switch_and_first_row_placement() {
     use crate::{
-        details::{Action, Kind, Options, Row},
-        drawer::{Card, CardHit},
-        popup::Control,
+        dashboard::details::{Action, Kind, Options, Row},
+        dashboard::drawer::{Card, CardHit},
+        dashboard::popup::Control,
     };
     use stilra_ui::{Painter, Shapes, Text, Theme};
 
@@ -267,7 +267,7 @@ mod rename;
 
 #[test]
 fn popup_frost_follows_reveal_and_clears_on_close() {
-    use crate::drawer::POPOVER_RADIUS;
+    use crate::dashboard::drawer::POPOVER_RADIUS;
     use stilra_ui::{Painter, Shapes, Text, Theme};
 
     let mut view = View::default();
