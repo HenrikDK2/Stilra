@@ -37,87 +37,93 @@ impl Request {
     }
 
     fn exchange(self, client: Option<Client>) -> Result {
-        let result = client
+        client
             .map_or_else(Client::connect, Ok)
-            .and_then(|mut client| {
-                let state = match self {
-                    Self::Create { .. } => "create",
-                    Self::Answer(_) => "answer",
-                    Self::Start { .. } => "start",
-                    Self::Cancel => "cancel",
-                };
+            .and_then(|client| self.converse(client))
+            .unwrap_or_else(|error| {
+                stilra_log::warn!("auth", "cannot reach greetd: {error}");
+                Result {
+                    client: None,
+                    outcome: Outcome::Failed(format!("Cannot reach greetd: {error}")),
+                }
+            })
+    }
 
-                stilra_log::info!("auth", state = state, "greetd request");
+    fn converse(self, mut client: Client) -> io::Result<Result> {
+        stilra_log::info!("auth", state = self.name(), "greetd request");
+        let reply = self.send(&mut client)?;
+        log_reply(&reply);
 
-                let response = match &self {
-                    Self::Create { user, password } => {
-                        let reply = client.create(user)?;
+        let mut reusable = true;
+        let outcome = match reply {
+            Reply::Success => match self {
+                Self::Start { .. } => {
+                    stilra_log::info!("session", "greetd accepted session start");
+                    Outcome::Started
+                }
+                Self::Cancel => Outcome::Cancelled,
+                Self::Create { .. } | Self::Answer(_) => Outcome::Ready,
+            },
+            Reply::Message { kind, text } => Outcome::Prompt(kind, text),
+            Reply::Error { denied, text } => {
+                if matches!(self, Self::Start { .. }) {
+                    stilra_log::warn!("session", denied = denied, "start refused");
+                }
 
-                        let asks_for_password = matches!(
-                            &reply,
-                            Reply::Message { kind: Prompt::Secret, text } if standard_password(text)
-                        );
+                reusable = !matches!(self, Self::Cancel) && cancel_for_retry(&mut client);
 
-                        if !password.is_empty() && asks_for_password {
-                            log_reply(&reply);
-                            respond(&mut client, Some(password))
-                        } else {
-                            Ok(reply)
-                        }
-                    }
-                    Self::Answer(answer) => respond(&mut client, answer.as_ref()),
-                    Self::Start { command, desktop } => {
-                        client.start(command, desktop).inspect_err(|error| {
-                            stilra_log::warn!(
-                                "session",
-                                errno = error.raw_os_error(),
-                                "greetd start failed: {error}"
-                            );
-                        })
-                    }
-                    Self::Cancel => client.cancel(),
-                }?;
-                log_reply(&response);
-
-                let mut reusable = true;
-                let outcome = match response {
-                    Reply::Success => match self {
-                        Self::Start { .. } => {
-                            stilra_log::info!("session", "greetd accepted session start");
-                            Outcome::Started
-                        }
-                        Self::Cancel => Outcome::Cancelled,
-                        _ => Outcome::Ready,
-                    },
-                    Reply::Message { kind, text } => Outcome::Prompt(kind, text),
-                    Reply::Error { denied, text } => {
-                        if matches!(self, Self::Start { .. }) {
-                            stilra_log::warn!("session", denied = denied, "start refused");
-                        }
-
-                        reusable = !matches!(self, Self::Cancel) && cancel_for_retry(&mut client);
-
-                        Outcome::Failed(if denied {
-                            format!("Sign-in failed: {text}")
-                        } else {
-                            text
-                        })
-                    }
-                };
-
-                Ok(Result {
-                    client: reusable.then_some(client),
-                    outcome,
+                Outcome::Failed(if denied {
+                    format!("Sign-in failed: {text}")
+                } else {
+                    text
                 })
-            });
-
-        result.unwrap_or_else(|error: io::Error| {
-            stilra_log::warn!("auth", "cannot reach greetd: {error}");
-            Result {
-                client: None,
-                outcome: Outcome::Failed(format!("Cannot reach greetd: {error}")),
             }
+        };
+
+        Ok(Result {
+            client: reusable.then_some(client),
+            outcome,
         })
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Create { .. } => "create",
+            Self::Answer(_) => "answer",
+            Self::Start { .. } => "start",
+            Self::Cancel => "cancel",
+        }
+    }
+
+    fn send(&self, client: &mut Client) -> io::Result<Reply> {
+        match self {
+            Self::Create { user, password } => {
+                let reply = client.create(user)?;
+
+                let asks_for_password = matches!(
+                    &reply,
+                    Reply::Message { kind: Prompt::Secret, text } if standard_password(text)
+                );
+
+                if !password.is_empty() && asks_for_password {
+                    log_reply(&reply);
+                    client.answer(Some(password.value()))
+                } else {
+                    Ok(reply)
+                }
+            }
+            Self::Answer(answer) => client.answer(answer.as_ref().map(TextEdit::value)),
+            Self::Start { command, desktop } => {
+                client.start(command, desktop).inspect_err(|error| {
+                    stilra_log::warn!(
+                        "session",
+                        errno = error.raw_os_error(),
+                        "greetd start failed: {error}"
+                    );
+                })
+            }
+            Self::Cancel => client.cancel(),
+        }
     }
 }
 
@@ -145,10 +151,6 @@ fn log_reply(reply: &Reply) {
             stilra_log::warn!("auth", reply = "error", denied = denied, "greetd reply")
         }
     }
-}
-
-fn respond(client: &mut Client, answer: Option<&TextEdit<Credential>>) -> io::Result<Reply> {
-    client.answer(answer.map(TextEdit::value))
 }
 
 // Only the conventional password prompt can consume a pre-entered password.
