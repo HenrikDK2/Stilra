@@ -6,11 +6,11 @@ Browse, share and manage files.
 
 Open with **Mod+E**, the dock or `files [path]`. Pickers recheck selections; Save accepts paste.
 
-Folders open here in Stilra by default.
+Stilra opens folders here by default.
 
 ## Selection and views
 
-**Ctrl+1** Details, **Ctrl+2** Grid. [Selection](../contracts/files.md#existing-behavior) supports Ctrl-click, Shift and dragging; the footer totals selected sizes. In Details, drop on non-Name columns, headers or empty pathbar for this folder. Right-click headers/pathbar for actions. **Ctrl+H** toggles hidden files; **Ctrl+scroll** zooms.
+**Ctrl+1** Details, **Ctrl+2** Grid. [Selection](../contracts/files.md#existing-behavior) supports Ctrl-click, Shift and dragging; footer totals selected sizes. In Details, drop on non-Name columns, headers or empty pathbar for this folder. Right-click headers/pathbar for actions. **Ctrl+H** toggles hidden files; **Ctrl+scroll** zooms.
 
 ## Navigation and devices
 
@@ -32,11 +32,11 @@ A move to another disk verifies the originals before deleting them; if something
 
 ## Opening files
 
-Enter opens selections. Executables, AppImages and copied launchers ask before running. **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer). In Properties (**Alt+Enter**), hover or focus read-only values for **Copy**.
+Enter opens selections. Executables, AppImages and copied launchers ask before running. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer). In Properties (**Alt+Enter**), hover or focus read-only values for **Copy**.
 
 ## Archives
 
-**Compress** asks for name and **Format**. ZIP passwords encrypt contents (AES-256), leaving names and metadata visible. Free space before retrying a failed extraction. Canceled jobs stay canceled.
+**Compress** asks for name and **Format**. ZIP passwords encrypt contents (AES-256), leaving names and metadata visible. Free space before retrying failed extractions. Canceled jobs stay canceled.
 
 ## Previews
 

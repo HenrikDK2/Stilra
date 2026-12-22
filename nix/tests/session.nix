@@ -25,6 +25,23 @@ let
       Type=Application
     '';
   };
+  # A second folder handler, searched before the system's: GIO picks it without a default.
+  folderRival = pkgs.symlinkJoin {
+    name = "folder-rival";
+    paths = [
+      (pkgs.writeTextDir "applications/folder-rival.desktop" ''
+        [Desktop Entry]
+        Type=Application
+        Name=Folder Rival
+        Exec=${pkgs.coreutils}/bin/true %F
+        MimeType=inode/directory;
+      '')
+      (pkgs.writeTextDir "applications/mimeinfo.cache" ''
+        [MIME Cache]
+        inode/directory=folder-rival.desktop;
+      '')
+    ];
+  };
   authorize = pkgs.writeShellScriptBin "journey-authorize" ''
     status=0
     /run/wrappers/bin/pkexec ${pkgs.coreutils}/bin/touch /run/journey-authorized || status=$?
@@ -307,8 +324,13 @@ in pkgs.testers.nixosTest {
         event(r"^Reached target Current graphical user session\.$", "_UID=1000")
         machine.succeed(manager + " is-active --quiet graphical-session.target")
         with subtest("folders open in Files"):
-            machine.succeed(run + "${pkgs.glib.bin}/bin/gio mime inode/directory "
-                            "| grep -q 'Default application.*files\\.desktop'")
+            folders = (run + "${pkgs.coreutils}/bin/env XDG_DATA_HOME=${folderRival} "
+                       "{} ${pkgs.glib.bin}/bin/gio mime inode/directory")
+            # The list applies to the Stilra session only; elsewhere the rival wins.
+            other = machine.succeed(folders.format("XDG_CURRENT_DESKTOP=Weston"))
+            assert "folder-rival.desktop" in other.splitlines()[0], other
+            stilra = machine.succeed(folders.format(""))
+            assert "files.desktop" in stilra.splitlines()[0], stilra
         with subtest("the desktop wallpaper reaches the login screen"):
             frames = "/var/lib/stilra-greeter/backdrops/1000"
             machine.wait_until_succeeds(f"test -n \"$(ls -A {frames})\"", timeout=timedelta(minutes=1))
