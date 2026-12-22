@@ -57,9 +57,15 @@ jobs:
             ~/.cargo/git
           key: flaky-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml') }}
           restore-keys: flaky-
+      # As on the cloud machines that run the gate. The sandbox maps only the caller's user: with
+      # another one, files of root belong to nobody and tests of trusted system files refuse them.
+      - name: Give the checkout to root
+        run: |
+          mkdir -p "$RUNNER_TEMP/flaky"
+          sudo chown -R root:root .
       # The same command as the local gate: it builds the helper programs and runs in the sandbox.
       - name: Build the tests
-        shell: bash tools/scripts/dev/run --tee ci-flaky-build-tests -- bash --noprofile --norc -euo pipefail {0}
+        shell: sudo -E bash tools/scripts/dev/run --tee ci-flaky-build-tests -- bash --noprofile --norc -euo pipefail {0}
         run: |
           $ND bash -euo pipefail -c '
             export PATH="$RUNNER_TEMP/host-tools:$PATH"
@@ -67,9 +73,8 @@ jobs:
             tools/scripts/dev/stilra-dev test-crates --no-doc --no-cache --no-run
           '
       - name: Run the tests five times
-        shell: bash tools/scripts/dev/run --tee ci-flaky-run-tests -- bash --noprofile --norc -euo pipefail {0}
+        shell: sudo -E bash tools/scripts/dev/run --tee ci-flaky-run-tests -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          mkdir -p "$RUNNER_TEMP/flaky"
           for run in 1 2 3 4 5; do
             code=0
             $ND bash -euo pipefail -c '
@@ -81,7 +86,7 @@ jobs:
           done
       - name: Summarize tests that failed in some runs
         if: always()
-        shell: bash tools/scripts/dev/run --tee ci-flaky-summarize -- bash --noprofile --norc -euo pipefail {0}
+        shell: sudo -E bash tools/scripts/dev/run --tee ci-flaky-summarize -- bash --noprofile --norc -euo pipefail {0}
         run: |
           python3 - <<'PY'
           import collections, os, pathlib, re, sys
@@ -121,6 +126,9 @@ jobs:
           if total != 5 or any(code != '0' for code in (s.read_text().strip() for s in runs)):
               sys.exit(1)
           PY
+      - name: Give the files back
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" . "$RUNNER_TEMP/flaky"
       - name: Preserve flaky test logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
