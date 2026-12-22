@@ -70,6 +70,49 @@ fn glass_keeps_pixels_and_logical_frost_without_caching_rectangles() {
     }
 }
 
+/// Fills keep their corners only. Every size around the point where a side gets a middle, and
+/// radii that do not fit, look like the whole coverage blended at once.
+#[test]
+fn filled_corners_and_middle_match_full_path_coverage() {
+    let bounds = Rect::new(-7, 5, 90, 70);
+    let count = (bounds.width * bounds.height) as usize;
+    let clips = [bounds, Rect::new(-3, 9, 50, 31), Rect::new(30, 20, 9, 2)];
+    let sides = [1, 2, 7, 16, 17, 18, 19, 20, 33, 40, 63, 90];
+
+    for (w, h) in sides
+        .iter()
+        .flat_map(|&w| sides.map(|h| (w, h.min(bounds.height))))
+    {
+        for radius in [1, 3, 8, 9, 20, 64] {
+            let rect = Rect::new(-7, 5, w, h);
+            let mut shapes = Shapes::default();
+            for (clip, alpha) in clips.into_iter().zip([255, 128, 1]) {
+                let color = Rgba::from_u32(0x2357ab00 | alpha);
+                let mut expected = vec![0x90604020; count];
+                let mut actual = expected.clone();
+                let mask = shapes.rounded(w, h, radius, 0);
+                let mut canvas = Canvas::in_region(&mut expected, bounds.into(), 90);
+                canvas.set_clip(clip.into());
+                canvas.composite(&mask, rect.x, rect.y, color.into());
+                Painter::in_region(&mut actual, bounds, 1, &mut shapes)
+                    .with_clip(clip)
+                    .fill(rect, radius, color);
+                assert!(actual == expected, "{rect:?} {clip:?} {radius} {alpha}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_fill_keeps_only_corner_pixels() {
+    let mut shapes = Shapes::default();
+    let mut pixels = vec![0; 1024 * 256];
+    let mut painter = Painter::new(&mut pixels, (1024, 256), 1, &mut shapes);
+    painter.fill(Rect::new(0, 0, 1024, 256), 8, Rgba::opaque(1, 2, 3));
+    painter.fill(Rect::new(0, 0, 100, 16), 8, Rgba::opaque(1, 2, 3));
+    assert_eq!(shapes.mask_bytes(), 18 * 18 + 18 * 16);
+}
+
 #[test]
 fn ring_corners_and_edges_match_full_path_coverage() {
     for scale in [Scale::ONE, Scale::from_units(150), Scale::from_integer(2)] {

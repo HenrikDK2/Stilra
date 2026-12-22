@@ -134,6 +134,23 @@ struct Rank {
     depth: usize,
 }
 
+/// What the ranks of all names in one directory share.
+#[derive(Clone, Copy)]
+pub(super) struct Parent {
+    depth: usize,
+    /// Whether anything in it was opened before.
+    used: bool,
+}
+
+impl Parent {
+    pub fn new(path: &Path, scores: &Scores) -> Self {
+        Self {
+            depth: path.components().count(),
+            used: scores.used_in(path),
+        }
+    }
+}
+
 pub(super) struct Ranked<'a> {
     limit: usize,
     scores: &'a Scores,
@@ -151,12 +168,16 @@ impl<'a> Ranked<'a> {
         }
     }
 
+    pub fn scores(&self) -> &'a Scores {
+        self.scores
+    }
+
     pub fn consider(
         &mut self,
         quality: Quality,
-        parent: &Path,
+        parent: impl FnOnce() -> Parent,
         directory: bool,
-        path: impl FnOnce() -> std::path::PathBuf,
+        path: impl Fn() -> std::path::PathBuf,
     ) {
         if self.paths.len() == self.limit
             && self
@@ -167,18 +188,31 @@ impl<'a> Ranked<'a> {
             return;
         }
 
-        let path = path();
+        let parent = parent();
+        let activity = if parent.used {
+            self.scores.get(Usage::Path(&path()))
+        } else {
+            Score::default()
+        };
         let rank = Rank {
             name: quality,
-            activity: Reverse(self.scores.get(Usage::Path(&path))),
+            activity: Reverse(activity),
             file: !directory,
-            depth: parent.components().count(),
+            depth: parent.depth,
         };
-
         // Preserve the best file even when the ordinary top matches are
         // all folders. No filesystem reads or guesses about executability.
-        if !directory
-            && quality == Quality::Prefix
+        let before = |other: Option<&(Rank, PathMatch)>| other.is_none_or(|(old, _)| rank <= *old);
+        let file = !directory && quality == Quality::Prefix && before(self.prefix_file.as_ref());
+
+        // Most names of a large tree rank behind the ones found already: they need no path.
+        if !file && self.paths.len() == self.limit && !before(self.paths.last()) {
+            return;
+        }
+
+        let path = path();
+
+        if file
             && self
                 .prefix_file
                 .as_ref()
@@ -241,6 +275,7 @@ impl<'a> Ranked<'a> {
                 } else {
                     quality
                 };
+                let parent = || Parent::new(parent, self.scores);
                 self.consider(quality, parent, metadata.is_dir(), || path.to_owned());
             }
         }
@@ -265,56 +300,4 @@ impl<'a> Ranked<'a> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn versioned_program_names_keep_their_extension() {
-        for (query, file) in [
-            ("bsglauncher.exe", "bsglauncher.15.2.0.4683.exe"),
-            ("example.appimage", "example-v1.2.appimage"),
-        ] {
-            let query = Query::new(query);
-            assert!(matches!(query.file(file), Some(Quality::Prefix)));
-            assert!(matches!(query.file(query.text), Some(Quality::Exact)));
-        }
-        let query = Query::new("bsglauncher.exe");
-        for name in [
-            "bsglauncher.docs.exe",
-            "bsglauncher.15.2.exe.txt",
-            "bsglauncher-helper.exe",
-        ] {
-            assert!(query.file(name).is_none());
-        }
-        assert!(
-            Query::new("invoice.pdf")
-                .file("invoice.15.2.1.pdf")
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn crowded_prefix_keeps_a_file_without_displacing_the_leading_folder() {
-        let scores = Scores::default();
-        for index in [0, 5, 12] {
-            let mut ranked = Ranked::new(8, &scores);
-            let dir = Path::new("/home/test");
-            for i in 0..=12 {
-                if i == index {
-                    ranked.consider(Quality::Prefix, dir, false, || {
-                        dir.join("nvforever-launcher")
-                    });
-                } else {
-                    ranked.consider(Quality::Prefix, dir, true, || {
-                        dir.join(format!("nvforever-{i}"))
-                    });
-                }
-            }
-            let paths: Vec<_> = ranked.paths().collect();
-            assert_eq!(paths.len(), 8);
-            assert!(paths[0].directory);
-            assert!(paths[2].path.ends_with("nvforever-launcher"));
-            assert_eq!(paths.iter().filter(|item| !item.directory).count(), 1);
-        }
-    }
-}
+mod tests;

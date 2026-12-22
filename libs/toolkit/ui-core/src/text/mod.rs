@@ -4,13 +4,14 @@
 mod cache;
 mod fit;
 mod label;
+mod measure;
 mod prewarm;
 mod shaper;
 pub mod spans;
 
 use crate::{Rect, Rgba};
 use cache::Lru;
-use fit::{fit_label, fit_middle, line_end};
+use fit::{fit_label, fit_middle};
 pub use label::Label;
 pub use prewarm::{FontsReadyGuard, add_default_fonts_ready};
 use shaper::Shaper;
@@ -117,6 +118,8 @@ pub struct Text {
     fitted: Lru<(Style, i32, bool), Option<Label>>,
     /// Byte length of the longest prefix within a width limit in buffer pixels.
     ends: Lru<(Style, i32), usize>,
+    /// Advance widths of text that is only measured.
+    widths: Lru<Style, i32>,
     wraps: Lru<(Style, i32, usize), Vec<String>>,
 }
 
@@ -128,6 +131,7 @@ impl Text {
             labels: Lru::new(LABEL_CACHE, LABEL_CACHE_BYTES),
             fitted: Lru::new(LAYOUT_CACHE, FITTED_CACHE_BYTES),
             ends: Lru::new(LAYOUT_CACHE, LAYOUT_CACHE_BYTES),
+            widths: Lru::new(LABEL_CACHE, LAYOUT_CACHE_BYTES),
             wraps: Lru::new(LAYOUT_CACHE, LAYOUT_CACHE_BYTES),
         }
     }
@@ -178,6 +182,7 @@ impl Text {
             self.labels.clear();
             self.fitted.clear();
             self.ends.clear();
+            self.widths.clear();
             self.wraps.clear();
         }
     }
@@ -187,6 +192,7 @@ impl Text {
         self.labels.bytes()
             + self.fitted.bytes()
             + self.ends.bytes()
+            + self.widths.bytes()
             + self.wraps.bytes()
             + self.glyph_bytes()
     }
@@ -197,6 +203,7 @@ impl Text {
         self.labels.clear_and_shrink();
         self.fitted.clear_and_shrink();
         self.ends.clear_and_shrink();
+        self.widths.clear_and_shrink();
         self.wraps.clear_and_shrink();
         self.shaper.trim_idle();
     }
@@ -302,35 +309,6 @@ impl Text {
                 }
             })
             .as_ref()
-    }
-
-    /// Byte length of the longest prefix of `text` (at most 96 characters, at
-    /// least one) whose label fits `rect`'s width.
-    pub fn line_end(
-        &mut self,
-        text: &str,
-        style: impl Into<Style>,
-        rect: Rect,
-        scale: impl Into<Scale>,
-    ) -> usize {
-        self.sync_fonts();
-
-        let scale = scale.into();
-        let style = style.into().at(rect.height, scale);
-
-        line_end(
-            &mut self.shaper,
-            &mut self.ends,
-            text,
-            style,
-            scale.physical(rect.width),
-        )
-    }
-
-    /// Advance width of one line in buffer pixels.
-    pub fn measure(&mut self, text: &str, style: Style) -> i32 {
-        self.label(text, style, style.px, Scale::ONE)
-            .map_or(0, Label::advance)
     }
 
     /// At most `max_lines` lines of `width` buffer pixels; the last is ellipsized.

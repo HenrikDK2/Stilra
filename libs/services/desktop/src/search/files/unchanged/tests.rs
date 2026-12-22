@@ -7,7 +7,7 @@ use std::{
 use stilra_test::Sandbox;
 
 use super::*;
-use crate::search::{file_cache::encode, files::FileNames};
+use crate::search::files::FileNames;
 
 /// A home tree with an old modification time everywhere, and its index.
 struct Tree {
@@ -60,8 +60,7 @@ impl Tree {
         while !names.complete() {
             names.advance(64);
         }
-        let paths: Vec<_> = self.roots.iter().map(|(path, _)| path.clone()).collect();
-        self.blob = encode(&paths, &names.cached().unwrap());
+        self.blob = names.encoded().unwrap();
     }
 
     fn unchanged(&self) -> bool {

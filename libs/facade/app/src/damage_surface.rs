@@ -215,7 +215,12 @@ impl DamageSurface {
     }
 }
 
-fn write_band(area: Rect, stride: usize, pixels: &[u32], mut write: impl FnMut(usize, &[u32])) {
+pub(crate) fn write_band(
+    area: Rect,
+    stride: usize,
+    pixels: &[u32],
+    mut write: impl FnMut(usize, &[u32]),
+) {
     let width = area.width as usize;
     let first = area.y as usize * stride + area.x as usize;
     if area.x == 0 && width == stride {

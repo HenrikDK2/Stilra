@@ -7,8 +7,11 @@
 use std::{os::fd::AsFd, time::Duration};
 
 use stilra_desktop::search::{Search, file_index_changed};
-use stilra_microbench::{Bench, black_box};
+use stilra_microbench::{Bench, CountingAlloc, black_box};
 use stilra_sys::{event::wait_readable, opt::with_opt};
+
+#[global_allocator]
+static ALLOC: CountingAlloc = CountingAlloc;
 
 /// What to wait for after asking for a query.
 #[derive(Clone, Copy)]
@@ -23,7 +26,10 @@ enum Until {
 
 /// Start a search, ask for `query`, and return once `until` holds.
 fn first_file(query: &str, until: Until) -> usize {
-    let search = Search::start(8).unwrap();
+    ask(&Search::start(8).unwrap(), query, until)
+}
+
+fn ask(search: &Search, query: &str, until: Until) -> usize {
     let generation = search.query(query);
 
     loop {
@@ -62,6 +68,15 @@ fn main() {
         std::thread::sleep(Duration::from_millis(500));
         assert!(!file_index_changed());
         bench.run("revalidate, unchanged", file_index_changed);
+
+        // Typing on: a common letter, a word with a typo, and a name in a folder.
+        let search = Search::start(8).unwrap();
+        for query in ["n", "reprot", "work/a"] {
+            ask(&search, query, Until::Complete);
+            bench.run(&format!("typing/{}", query.replace('/', "-")), || {
+                ask(&search, black_box(query), Until::Complete)
+            });
+        }
     });
 
     for (name, until) in [

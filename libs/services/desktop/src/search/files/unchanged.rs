@@ -4,9 +4,13 @@
 //! over the bytes of the cache: one `stat` for each directory, and a listing only where
 //! that moved.
 
-use std::{ffi::OsStr, fs, path::Path};
+use std::{
+    ffi::{OsStr, OsString},
+    fs::{self, ReadDir},
+    path::Path,
+};
 
-use super::{Next, Source, next_entry};
+use super::{Next, next_entry};
 use crate::search::{
     cache::State,
     file_cache::{self, Header},
@@ -78,7 +82,7 @@ pub(super) fn unchanged(roots: &[(std::path::PathBuf, bool)], blob: &[u8]) -> Op
             if reread > REREAD_LIMIT {
                 return Some(false);
             }
-            disk = Some(Source::Disk(entries));
+            disk = Some(entries);
         }
 
         for _ in 0..header.entries {
@@ -86,7 +90,7 @@ pub(super) fn unchanged(roots: &[(std::path::PathBuf, bool)], blob: &[u8]) -> Op
 
             if let Some(disk) = &mut disk
                 && !listed(disk, place.visible_tree)
-                    .is_some_and(|(found, kind)| *found == *name && kind == is_directory)
+                    .is_some_and(|(found, kind)| found == name && kind == is_directory)
             {
                 return Some(false);
             }
@@ -110,9 +114,9 @@ pub(super) fn unchanged(roots: &[(std::path::PathBuf, bool)], blob: &[u8]) -> Op
     Some(next.is_none() && reader.done())
 }
 
-fn listed(source: &mut Source, visible_tree: bool) -> Option<(Box<OsStr>, bool)> {
+fn listed(entries: &mut ReadDir, visible_tree: bool) -> Option<(OsString, bool)> {
     loop {
-        match next_entry(source, visible_tree) {
+        match next_entry(entries, visible_tree) {
             Next::Done => return None,
             Next::Skip => {}
             Next::Entry(name, is_directory) => return Some((name, is_directory)),

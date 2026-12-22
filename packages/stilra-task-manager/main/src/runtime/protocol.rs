@@ -61,9 +61,16 @@ impl Client {
         else {
             return Ok(());
         };
-        self.canvas.observe(frame.size(), now);
         let moving = self.app.animate(now);
         let layout = self.app.layout;
+        let graph_page = self.app.performance.active;
+        let tallest = repair::strips(&layout, layout.bounds, graph_page)
+            .map(|strip| strip.scaled(scale).height as u32)
+            .max();
+        self.canvas.observe(
+            Size::new(frame.size().width, tallest.unwrap_or_default()),
+            now,
+        );
         let repaint = repair::Repaint::new(&layout, self.dirty, self.hover_rows, self.tooltip);
         // Drawing advances each trend, including its final frame.
         let mut graphs = paint::graph_regions(&self.app);
@@ -79,20 +86,23 @@ impl Client {
             band == layout.bounds,
             |shapes| {
                 let mut widgets = Widgets::new(&mut self.text, &self.theme, shapes);
-                while !band.is_empty() {
-                    let physical = band.scaled(scale);
-                    let pixels = self.canvas.band(physical);
-                    self.tooltip = paint::frame(&mut widgets, pixels, band, scale, &mut self.app);
-                    // A newly wrapped tooltip may extend beyond this slot's
-                    // previous footprint. Repaint before submitting any pixels.
-                    if band != layout.bounds
-                        && !self.tooltip.is_empty()
-                        && self.tooltip.intersection(band) != self.tooltip
-                    {
-                        band = layout.bounds;
-                        continue;
+                'frame: loop {
+                    for strip in repair::strips(&layout, band, graph_page) {
+                        let physical = strip.scaled(scale);
+                        let pixels = self.canvas.band(physical);
+                        self.tooltip =
+                            paint::frame(&mut widgets, pixels, strip, scale, &mut self.app);
+                        // A newly wrapped tooltip may extend beyond this slot's
+                        // previous footprint. Paint the whole window instead.
+                        if band != layout.bounds
+                            && !self.tooltip.is_empty()
+                            && self.tooltip.intersection(band) != self.tooltip
+                        {
+                            band = layout.bounds;
+                            continue 'frame;
+                        }
+                        target.copy_pixels(physical.y as usize * physical.width as usize, pixels);
                     }
-                    target.copy_pixels(physical.y as usize * physical.width as usize, pixels);
                     break;
                 }
                 if band != layout.bounds {

@@ -123,8 +123,9 @@ impl Mask {
             return;
         }
 
-        self.temp.resize(self.pixels.len(), 0);
-        self.sums.resize(self.width, 0u64);
+        let mut scratch = self.scratch.take().unwrap_or_default();
+        scratch.temp.resize(self.pixels.len(), 0);
+        scratch.sums.resize(self.width, 0u64);
 
         for radius in box_radii(sigma) {
             if radius == 0 {
@@ -132,13 +133,15 @@ impl Mask {
             }
 
             let filter = BoxFilter::new(radius);
-            self.box_blur_rows(filter);
-            self.box_blur_columns(filter);
+            self.box_blur_rows(filter, &mut scratch.temp);
+            self.box_blur_columns(filter, &scratch.temp, &mut scratch.sums);
         }
+
+        self.scratch = Some(scratch);
     }
 
     /// Horizontal pass from `pixels` into `temp`. Samples outside the row count as zero.
-    fn box_blur_rows(&mut self, filter: BoxFilter) {
+    fn box_blur_rows(&self, filter: BoxFilter, temp: &mut [u8]) {
         let width = self.width;
         let radius = filter.radius;
 
@@ -148,12 +151,12 @@ impl Mask {
 
             // Identical source rows blur to identical output rows.
             if y > 0 && row == &self.pixels[start - width..start] {
-                self.temp.copy_within(start - width..start, start);
+                temp.copy_within(start - width..start, start);
                 continue;
             }
 
             // Sliding sum over samples x - radius ..= x + radius.
-            let blurred = &mut self.temp[start..start + width];
+            let blurred = &mut temp[start..start + width];
             let mut sum: u64 = row.iter().take(radius).map(|&value| value as u64).sum();
 
             for (x, output) in blurred.iter_mut().enumerate() {
@@ -172,16 +175,16 @@ impl Mask {
 
     /// Vertical pass from `temp` back into `pixels`, keeping one running sum
     /// per column in `sums`. Rows outside the mask count as zero.
-    fn box_blur_columns(&mut self, filter: BoxFilter) {
+    fn box_blur_columns(&mut self, filter: BoxFilter, temp: &[u8], sums: &mut [u64]) {
         let width = self.width;
         let height = self.height;
         let radius = filter.radius;
 
         // Prime the sums with the rows below the first output row.
-        self.sums.fill(0);
+        sums.fill(0);
 
-        for row in self.temp.chunks_exact(width).take(radius) {
-            add_row(&mut self.sums, row);
+        for row in temp.chunks_exact(width).take(radius) {
+            add_row(sums, row);
         }
 
         for y in 0..height {
@@ -193,7 +196,7 @@ impl Mask {
                 let entering = (y + radius) * width;
                 let leaving = (y - radius - 1) * width;
 
-                if self.temp[entering..entering + width] == self.temp[leaving..leaving + width] {
+                if temp[entering..entering + width] == temp[leaving..leaving + width] {
                     self.pixels.copy_within(start - width..start, start);
                     continue;
                 }
@@ -201,15 +204,15 @@ impl Mask {
 
             if y > radius {
                 let leaving = (y - radius - 1) * width;
-                subtract_row(&mut self.sums, &self.temp[leaving..]);
+                subtract_row(sums, &temp[leaving..]);
             }
 
             if y + radius < height {
                 let entering = (y + radius) * width;
-                add_row(&mut self.sums, &self.temp[entering..]);
+                add_row(sums, &temp[entering..]);
             }
 
-            for (output, &sum) in self.pixels[start..].iter_mut().zip(&self.sums) {
+            for (output, &sum) in self.pixels[start..].iter_mut().zip(&*sums) {
                 *output = filter.average(sum);
             }
         }

@@ -32,6 +32,11 @@ impl ColorRun {
     }
 }
 
+/// The advance of a label whose line is `width` pixels wide.
+pub(super) fn advance(width: f32) -> i32 {
+    (width.ceil() as usize).min(MAX_MASK_WIDTH) as i32
+}
+
 /// One shaped line: coverage mask with a one pixel margin left and right and the
 /// baseline `px` rows below its top.
 pub struct Label {
@@ -43,12 +48,12 @@ pub struct Label {
 
 impl Label {
     pub(super) fn new(width: f32, px: i32) -> Self {
-        let advance = (width.ceil() as usize).min(MAX_MASK_WIDTH);
+        let advance = advance(width);
         Self {
-            mask: Mask::new(advance + 2, (px * 2) as usize),
+            mask: Mask::new(advance as usize + 2, (px * 2) as usize),
             colors: Vec::new(),
             px,
-            advance: advance as i32,
+            advance,
         }
     }
 

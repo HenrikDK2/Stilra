@@ -1,15 +1,16 @@
 //! Shape plans and shaping buffers reused across runs.
 //!
 //! The shaping library builds a plan (feature and lookup selection) on every call that
-//! passes none. A face keeps the plans it has built, matched the library's own way by
-//! script, direction, language, features and variation location.
+//! passes none. A font keeps the plans it has built, matched the library's own way by
+//! script, direction, language, features and, where lookups depend on it, variation
+//! location. Faces are made anew for each label, so they share them.
 
 use std::{
     cell::RefCell,
     sync::{Arc, Mutex},
 };
 
-/// Plans kept per face; tabular runs add one per digit-group count.
+/// Plans kept per font; tabular runs add one per digit-group count.
 const CAPACITY: usize = 16;
 
 #[derive(Default)]

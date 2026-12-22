@@ -22,9 +22,13 @@ use wayland_protocols::wp::{
 };
 
 #[cfg(feature = "ui")]
+mod bands;
+#[cfg(feature = "ui")]
 mod damage;
 #[cfg(feature = "ui")]
 mod region;
+#[cfg(feature = "ui")]
+pub(crate) use bands::Band;
 #[cfg(feature = "ui")]
 pub use damage::buffer_damage;
 
@@ -73,7 +77,7 @@ pub struct NamedView<K> {
     key: K,
     #[cfg(feature = "ui")]
     solid: Option<SolidOverlay>,
-    target: BufferedSurface<Option<RegionBackdrop>>,
+    target: BufferedSurface<Shown>,
     role: ViewRole,
     logical: Size,
     dirty: bool,
@@ -94,8 +98,16 @@ pub struct RegionBackdrop {
     pub color: u32,
 }
 
-#[cfg(not(feature = "ui"))]
-type RegionBackdrop = ();
+/// What one buffer of a view holds.
+#[derive(Default)]
+struct Shown {
+    /// Surroundings of the bounded region painted last.
+    #[cfg(feature = "ui")]
+    backdrop: Option<RegionBackdrop>,
+    /// Parts that changed since the buffer was painted; `None` before it was, by bands.
+    #[cfg(feature = "ui")]
+    stale: Option<stilra_ui::Damage>,
+}
 
 impl<K: Copy + Send + Sync + 'static> NamedView<K> {
     pub fn new<D>(
@@ -284,8 +296,8 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             + Dispatch<WlCallback, FrameTicket>
             + 'static,
     {
-        self.paint_slot(shm, queue, |size, memory, backdrop| {
-            *backdrop = None;
+        self.paint_slot(shm, queue, |size, memory, shown| {
+            *shown = Shown::default();
             draw(size, memory);
         })
     }
@@ -294,7 +306,7 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         &mut self,
         shm: &WlShm,
         queue: &QueueHandle<D>,
-        draw: impl FnOnce(Size, &mut OutputMemory, &mut Option<RegionBackdrop>),
+        draw: impl FnOnce(Size, &mut OutputMemory, &mut Shown),
     ) -> Result<bool, Error>
     where
         D: Dispatch<WlShmPool, ()>
@@ -319,8 +331,10 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             return Ok(false);
         };
         let size = slot.size();
-        let (memory, backdrop) = slot.pixels();
-        draw(size, memory, backdrop);
+        #[cfg(feature = "ui")]
+        slot.update_history(|shown| shown.change(self.damage, self.logical));
+        let (memory, shown) = slot.pixels();
+        draw(size, memory, shown);
 
         #[cfg(feature = "ui")]
         if let Some(solid) = &mut self.solid {

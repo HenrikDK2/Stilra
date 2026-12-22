@@ -1,4 +1,7 @@
-use crate::{Canvas, Cap, Color, FillRule, Mask, Path, Rect, path::Command};
+use crate::{
+    Canvas, Cap, Color, FillRule, Mask, Path, Rect,
+    path::{Command, Scratch},
+};
 
 mod geometry;
 
@@ -161,14 +164,22 @@ const MUTED_DENOMINATOR: u32 = 10;
 /// Icon renderer with a single-entry cache of rasterized masks.
 #[derive(Default)]
 pub struct Icon {
-    /// Coverage per layer, indexed by `DIM_LAYER`, `OUTLINE_LAYER`, `SOLID_LAYER`.
-    /// A mask is only valid while its path has commands.
+    /// Coverage per layer, indexed by `DIM_LAYER`, `OUTLINE_LAYER`, `SOLID_LAYER`; empty for
+    /// a layer the icon lacks.
     masks: [Mask; 3],
     /// Kind and pixel size the masks were last rasterized for.
     cached: Option<(IconKind, u32)>,
+    /// Only for an icon that changed, which may be turning. The others are drawn once.
+    drawing: Option<Box<Drawing>>,
+}
+
+/// Buffers to rasterize one icon after the other with.
+#[derive(Default)]
+struct Drawing {
     outline: Path,
     solid: Path,
     dim: Path,
+    scratch: Option<Box<Scratch>>,
 }
 
 impl Icon {
@@ -196,13 +207,13 @@ impl Icon {
         let y = rect.y.saturating_add_unsigned((rect.height - size) / 2);
 
         let layers = [
-            (DIM_LAYER, &self.dim, muted(color)),
-            (OUTLINE_LAYER, &self.outline, color),
-            (SOLID_LAYER, &self.solid, color),
+            (DIM_LAYER, muted(color)),
+            (OUTLINE_LAYER, color),
+            (SOLID_LAYER, color),
         ];
 
-        for (layer, path, ink) in layers {
-            if !path.commands.is_empty() {
+        for (layer, ink) in layers {
+            if self.masks[layer].width > 0 {
                 canvas.composite(&self.masks[layer], x, y, ink);
             }
         }
@@ -218,15 +229,7 @@ impl Icon {
         let mut left = size as i32;
         let mut right = 0;
 
-        for (mask, path) in self
-            .masks
-            .iter()
-            .zip([&self.dim, &self.outline, &self.solid])
-        {
-            if path.commands.is_empty() {
-                continue;
-            }
-
+        for mask in &self.masks {
             if let Some(span) = mask.horizontal_ink(minimum) {
                 left = left.min(span.start);
                 right = right.max(span.end);
@@ -246,32 +249,48 @@ impl Icon {
     /// Rebuild the paths for `kind` and rasterize each non-empty layer at
     /// `size` x `size` pixels.
     fn rasterize(&mut self, kind: IconKind, size: u32) {
-        self.outline.clear();
-        self.solid.clear();
-        self.dim.clear();
-        geometry::build(kind, &mut self.outline, &mut self.solid, &mut self.dim);
+        let mut drawing = self.drawing.take().unwrap_or_default();
+        let Drawing {
+            outline,
+            solid,
+            dim,
+            scratch,
+        } = &mut *drawing;
+        outline.clear();
+        solid.clear();
+        dim.clear();
+        geometry::build(kind, outline, solid, dim);
 
         let scale = size as f32 / DESIGN_SIZE;
         let layers = [
-            (DIM_LAYER, &mut self.dim),
-            (OUTLINE_LAYER, &mut self.outline),
-            (SOLID_LAYER, &mut self.solid),
+            (DIM_LAYER, dim),
+            (OUTLINE_LAYER, outline),
+            (SOLID_LAYER, solid),
         ];
 
         for (layer, path) in layers {
+            let mask = &mut self.masks[layer];
+
             if path.commands.is_empty() {
+                *mask = Mask::default();
                 continue;
             }
 
-            let mask = &mut self.masks[layer];
             mask.resize(size as usize, size as usize);
             scale_path(path, scale);
+            mask.scratch = scratch.take();
 
             if layer == SOLID_LAYER {
                 mask.fill(path, FillRule::NonZero);
             } else {
                 mask.stroke(path, STROKE_WIDTH * scale, Cap::Round);
             }
+
+            *scratch = mask.scratch.take();
+        }
+
+        if self.cached.is_some() {
+            self.drawing = Some(drawing);
         }
     }
 }
@@ -307,5 +326,24 @@ fn scale_path(path: &mut Path, scale: f32) {
             }
             Command::Close => {}
         }
+    }
+}
+
+#[test]
+fn an_icon_drawn_once_keeps_only_its_coverage() {
+    let draw = |icon: &mut Icon, kind| {
+        let mut pixels = [0; 32 * 32];
+        let mut canvas = Canvas::new(&mut pixels, 32, 32, 32);
+        icon.paint(&mut canvas, kind, Rect::new(0, 0, 20, 20), Color(!0));
+        pixels
+    };
+    let mut reused = Icon::default();
+    let kinds = [IconKind::Wifi(1), IconKind::Folder, IconKind::Wifi(3)];
+
+    for (changes, kind) in kinds.into_iter().enumerate() {
+        let mut once = Icon::default();
+        assert_eq!(draw(&mut reused, kind), draw(&mut once, kind), "{kind:?}");
+        assert!(once.drawing.is_none() && once.masks.iter().all(|mask| mask.scratch.is_none()));
+        assert_eq!(reused.drawing.is_some(), changes > 0);
     }
 }

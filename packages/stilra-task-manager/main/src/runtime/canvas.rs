@@ -8,8 +8,8 @@ pub(super) struct Canvas {
 }
 
 impl Canvas {
-    /// PERF: observe the physical window, never a graph's damage band. Release
-    /// excess only after one sampling interval at the same smaller size.
+    /// PERF: observe the largest strip of a whole frame, never a graph's damage band.
+    /// Release excess only after one sampling interval at the same smaller size.
     pub(super) fn observe(&mut self, size: Size, now: u64) {
         const MIB_PIXELS: usize = (1 << 20) / size_of::<u32>();
         let count = size.width as usize * size.height as usize;

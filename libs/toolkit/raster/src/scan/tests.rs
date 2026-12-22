@@ -2,6 +2,11 @@ use std::time::{Duration, Instant};
 
 use crate::{Cap, FillRule, Mask, Path};
 
+/// The working buffers of a mask that was drawn into.
+fn scratch(mask: &Mask) -> &crate::path::Scratch {
+    mask.scratch.as_ref().expect("the mask was drawn into")
+}
+
 /// Builds a path with `pairs * 2` edges that mutually cross at distinct y values inside
 /// `y = 0..height`, approximating a hostile crossing-segments SVG payload.
 fn crossing_mesh(pairs: usize, width: f32, height: f32) -> Path {
@@ -40,7 +45,7 @@ fn hostile_crossing_segments_exhaust_budget_quickly() {
         "hostile crossing mesh must exhaust shared Scan::allowance"
     );
     assert!(
-        mask.scan.strips.is_empty(),
+        scratch(&mask).scan.strips.is_empty(),
         "strips stack must be empty after early abort"
     );
     assert!(
@@ -59,11 +64,11 @@ fn unbudgeted_hostile_crossing_segments_degrade_and_complete_fast() {
     mask.fill(&path, FillRule::NonZero);
     let elapsed = start.elapsed();
 
-    assert!(mask.scan.strips.is_empty());
+    assert!(scratch(&mask).scan.strips.is_empty());
     assert!(
-        mask.scan.strips.capacity() <= super::rasterizer::MAX_ROW_CROSSING_SPLITS * 4,
+        scratch(&mask).scan.strips.capacity() <= super::rasterizer::MAX_ROW_CROSSING_SPLITS * 4,
         "strips stack grew unexpectedly to capacity {}",
-        mask.scan.strips.capacity()
+        scratch(&mask).scan.strips.capacity()
     );
     assert!(
         mask.pixels[..16].iter().any(|&coverage| coverage > 0),
@@ -87,14 +92,17 @@ fn per_row_crossing_cap_degrades_to_midpoint_and_charges_allowance() {
     mask.fill(&path, FillRule::NonZero);
 
     assert!(!mask.curve_points_exhausted());
-    let remaining = mask.scan.allowance.expect("allowance remains set");
+    let remaining = scratch(&mask)
+        .scan
+        .allowance
+        .expect("allowance remains set");
     // 200 edges alone would only spend ~200; crossing splits must spend much more.
     assert!(
         initial_budget - remaining > 50_000,
         "expected crossing splits to charge allowance, spent only {}",
         initial_budget - remaining
     );
-    assert!(mask.scan.strips.is_empty());
+    assert!(scratch(&mask).scan.strips.is_empty());
     assert!(mask.pixels[..16].iter().any(|&coverage| coverage > 0));
 }
 
@@ -118,7 +126,7 @@ fn reused_mask_renders_cleanly_after_exhausted_fill() {
     mask.fill(&rect, FillRule::NonZero);
 
     assert!(!mask.curve_points_exhausted());
-    assert!(mask.scan.strips.is_empty());
+    assert!(scratch(&mask).scan.strips.is_empty());
 
     for y in 0..16 {
         for x in 0..16 {
@@ -200,7 +208,7 @@ fn exhausted_allowance_aborts_fill_and_stroke_cleanly() {
     assert!(mask.curve_points_exhausted());
     assert!(mask.pixels.iter().all(|&p| p == 0));
     assert!(
-        mask.stroke.outline.commands.is_empty(),
+        scratch(&mask).stroke.outline.commands.is_empty(),
         "exhausted stroke must return before constructing outline commands"
     );
 }
@@ -237,4 +245,40 @@ fn non_crossing_dense_vertex_row_is_budgeted() {
         elapsed < Duration::from_millis(100),
         "dense vertex row took {elapsed:?}, expected <100ms"
     );
+}
+
+/// Columns beside the path are neither cleared nor stored. A contour as wide as the mask but
+/// above it, which covers nothing, makes a fill visit all of them.
+#[test]
+fn a_fill_is_the_same_when_it_visits_every_column() {
+    let (width, height) = (61, 40);
+    let mut mask = Mask::new(width, height);
+    let mut all = Mask::new(width, height);
+
+    for (left, right, inked) in [
+        (5.3, 20., 5..20),
+        (0., 9.7, 0..10),
+        (41., 61., 41..61),
+        (-8., 3.2, 0..4),
+        (50.5, 90., 50..61),
+        (70., 80., 61..61),
+    ] {
+        let mut path = Path::new();
+        path.move_to(left, 3.2);
+        path.quad_to(right, 9., right, 31.7);
+        path.line_to(left + 0.5, 22.);
+        path.close();
+        let mut wide = Path::new();
+        wide.move_to(0., -9.);
+        wide.line_to(width as f32, -4.);
+        wide.line_to(0., -4.);
+        wide.close();
+        wide.commands.extend_from_slice(&path.commands);
+
+        assert_eq!(all.fill(&wide, FillRule::NonZero), 0..width);
+        assert_eq!(mask.fill(&path, FillRule::NonZero), inked);
+        assert!(mask.pixels == all.pixels, "{left}..{right}");
+        assert!((0..width * height).all(|i| mask.pixels[i] == 0 || inked.contains(&(i % width))));
+        assert!(inked.is_empty() || mask.pixels.contains(&255));
+    }
 }

@@ -19,6 +19,12 @@ impl CacheBytes for usize {
     }
 }
 
+impl CacheBytes for i32 {
+    fn cache_bytes(&self) -> usize {
+        0
+    }
+}
+
 impl CacheBytes for Vec<String> {
     fn cache_bytes(&self) -> usize {
         self.iter().map(String::len).sum()
@@ -93,6 +99,11 @@ impl<P: Copy + Eq + Hash, V: CacheBytes> Lru<P, V> {
         }
 
         &self.buckets[&params][text].value
+    }
+
+    /// The cached value, which stays as old as it was.
+    pub fn get(&self, params: P, text: &str) -> Option<&V> {
+        Some(&self.buckets.get(&params)?.get(text)?.value)
     }
 
     pub fn bytes(&self) -> usize {
@@ -186,6 +197,7 @@ fn text_trim_idle_reclaims_cached_labels_layouts_and_glyphs() {
     let area = Rect::new(0, 0, 80, 20);
     let before = text.measure("Hello Stilra", style);
     assert!(before > 0);
+    assert_eq!(text.glyph_bytes(), 0, "measuring draws no glyphs");
     assert!(
         text.ellipsized("A longer label that must be fitted", style, area, 1)
             .is_some()
@@ -205,6 +217,34 @@ fn text_trim_idle_reclaims_cached_labels_layouts_and_glyphs() {
     assert_eq!(text.labels.len, 0);
     assert_eq!(text.fitted.len, 0);
     assert_eq!(text.ends.len, 0);
+    assert_eq!(text.widths.len, 0);
     assert_eq!(text.wraps.len, 0);
     assert_eq!(text.measure("Hello Stilra", style), before);
+}
+
+#[test]
+fn a_measured_width_is_the_advance_of_the_drawn_label() {
+    use super::{Style, Text};
+
+    let long = "Wide ".repeat(4000);
+    for value in [
+        "",
+        " ",
+        "AVATAR To.",
+        "1000.0 KB",
+        "Büro\u{301}",
+        "a\nb",
+        &long,
+    ] {
+        for style in [Style::new(13, 400), Style::mono(12), Style::new(0, 400)] {
+            let (mut measured, mut drawn) = (Text::hermetic(), Text::hermetic());
+            let advance = drawn
+                .label(value, style, style.px, 1)
+                .map_or(0, super::Label::advance);
+
+            assert_eq!(measured.measure(value, style), advance, "{value:.20}");
+            // The label answers when it is there already.
+            assert_eq!(drawn.measure(value, style), advance, "{value:.20}");
+        }
+    }
 }

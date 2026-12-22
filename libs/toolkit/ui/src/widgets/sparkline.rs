@@ -2,6 +2,7 @@ mod strip;
 mod trend;
 use super::Brush;
 use crate::{Rect, Rgba};
+use std::ops::Range;
 use stilra_raster::{Cap, FillRule, Mask, Path};
 pub use strip::SparklineStrip;
 pub use trend::SparklineTrend;
@@ -92,20 +93,34 @@ impl Sparkline {
             return;
         }
         let radius = brush.painter.scale().physical(radius);
-        self.rasterize(rect, area.height, samples, |mask, stroke| {
+        self.rasterize(rect, area.height, radius, samples, |mask, top, stroke| {
+            if mask.height == 0 {
+                return;
+            }
             let ink = if stroke { color } else { tint(color) };
+            let part = Rect::new(rect.x, rect.y + top, rect.width, mask.height as i32);
+            // Rows that end above the corners are not cut by them.
+            let radius = if part.bottom() == rect.bottom() {
+                radius
+            } else {
+                0
+            };
             brush
                 .painter
-                .composite_bottom(mask, rect, radius, ink.into());
+                .composite_bottom(mask, part, radius, ink.into());
         });
     }
 
+    /// Draw the fill, then the stroke. `layer` gets the rows of the plot with ink, which the
+    /// first of them is, and whether it is the stroke. Rows that reach into the lowest
+    /// `corner` ones include all of these.
     fn rasterize(
         &mut self,
         rect: Rect,
         logical_height: i32,
+        corner: i32,
         samples: impl Iterator<Item = Option<(f64, f64)>>,
-        mut layer: impl FnMut(&mut Mask, bool),
+        mut layer: impl FnMut(&mut Mask, i32, bool),
     ) {
         let height = rect.height as f32;
         // Scan along time. A horizontal scanline can intersect every spike
@@ -140,14 +155,24 @@ impl Sparkline {
                 fill.close();
             }
         }
-        mask.resize(rect.width as usize, rect.height as usize);
-        columns.resize(mask.height, mask.width);
-        columns.fill(fill, FillRule::NonZero);
-        transpose::<true>(columns, mask);
-        layer(mask, false);
-        columns.stroke(line, 1.75 * height / logical_height as f32, Cap::Round);
-        transpose::<false>(columns, mask);
-        layer(mask, true);
+        let (width, rows) = (rect.width as usize, rect.height as usize);
+        let uncut = rows.saturating_sub(corner as usize);
+        let part = |ink: Range<usize>| {
+            if ink.end > uncut {
+                ink.start.min(uncut)..rows
+            } else {
+                ink
+            }
+        };
+        columns.resize(rows, width);
+        let ink = part(columns.fill(fill, FillRule::NonZero));
+        mask.resize(width, ink.len());
+        transpose::<true>(columns, ink.start, mask);
+        layer(mask, ink.start as i32, false);
+        let ink = part(columns.stroke(line, 1.75 * height / logical_height as f32, Cap::Round));
+        mask.resize(width, ink.len());
+        transpose::<false>(columns, ink.start, mask);
+        layer(mask, ink.start as i32, true);
     }
 }
 
@@ -158,11 +183,11 @@ fn tint(color: Rgba) -> Rgba {
     }
 }
 
-// Write each row contiguously, fading the fill while the coverage is in hand.
+// Write the rows from `top` on contiguously, fading the fill while the coverage is in hand.
 // Keep the original f32 division and truncation at partially covered edges.
-fn transpose<const FADE: bool>(columns: &Mask, rows: &mut Mask) {
-    let height = rows.height as f32;
-    for (y, row) in rows.pixels.chunks_exact_mut(rows.width).enumerate() {
+fn transpose<const FADE: bool>(columns: &Mask, top: usize, rows: &mut Mask) {
+    let height = columns.width as f32;
+    for (y, row) in (top..).zip(rows.pixels.chunks_exact_mut(rows.width)) {
         let amount = (height - y as f32) / height;
         let samples = columns.pixels[y..].iter().step_by(columns.width);
         for (out, &coverage) in row.iter_mut().zip(samples) {

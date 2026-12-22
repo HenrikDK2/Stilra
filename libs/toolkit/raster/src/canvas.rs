@@ -1,4 +1,4 @@
-use crate::Mask;
+use crate::{Mask, scan::Ends};
 use stilra_color::Rgba;
 
 /// Integer pixel rectangle with origin at its top-left corner.
@@ -135,37 +135,86 @@ impl<'a> Canvas<'a> {
         let area = self
             .clip
             .intersect(Rect::new(x, y, mask.width as u32, mask.height as u32));
+        let width = area.width as usize;
+
+        if width == 0 {
+            return;
+        }
+
         for dy in area.y..area.y + area.height as i32 {
-            let width = area.width as usize;
-
-            if width == 0 {
-                return;
-            }
-
             let start = self.pixel_index(area.x, dy);
             let source = (dy - y) as usize * mask.width + (area.x - x) as usize;
-            let dst = &mut self.pixels[start..start + width];
-            let coverage = &mask.pixels[source..source + width];
-            // Uniform blocks, long through the center of panel masks, blend as one run.
-            let mut run = (0, coverage[0]);
-            for (index, block) in coverage.chunks(UNIFORM_BLOCK).enumerate() {
-                let start = index * UNIFORM_BLOCK;
-                if is_uniform(block, block[0]) {
-                    if block[0] != run.1 {
-                        blend_run(&mut dst[run.0..start], color, run.1);
-                        run = (start, block[0]);
-                    }
-                    continue;
-                }
-
-                blend_run(&mut dst[run.0..start], color, run.1);
-                let end = start + block.len();
-                stilra_sys_pixels::coverage::over(&mut dst[start..end], color.0, block);
-                run = (end, 0);
-            }
-            blend_run(&mut dst[run.0..], color, run.1);
+            blend_row(
+                &mut self.pixels[start..start + width],
+                color,
+                &mask.pixels[source..source + width],
+            );
         }
     }
+
+    /// Blends `color` over `area` through the coverage of its corners, drawn with
+    /// [`Mask::fill_corners`]. The middle columns and rows the mask lacks are fully covered.
+    pub fn composite_corners(&mut self, mask: &Mask, area: Rect, color: Color) {
+        if (mask.width, mask.height) == (area.width as usize, area.height as usize) {
+            return self.composite(mask, area.x, area.y, color);
+        }
+
+        let visible = self.clip.intersect(area);
+        let width = visible.width as usize;
+
+        if width == 0 {
+            return;
+        }
+
+        let columns = Ends::new(area.width as usize, mask.width);
+        let rows = Ends::new(area.height as usize, mask.height);
+        let left = (visible.x - area.x) as usize;
+        // Where the middle columns start and end in the visible part of a row.
+        let middle = columns.before.clamp(left, left + width) - left;
+        let right = (columns.before + columns.middle).clamp(left, left + width) - left;
+
+        for y in visible.y..visible.y + visible.height as i32 {
+            let start = self.pixel_index(visible.x, y);
+            let dst = &mut self.pixels[start..start + width];
+            let row = (y - area.y) as usize;
+            let kept = rows.before(row);
+
+            if kept == rows.before(row + 1) {
+                blend_solid(dst, color);
+                continue;
+            }
+
+            let coverage = &mask.pixels[kept * mask.width..][..mask.width];
+            let coverage = &coverage[columns.before(left)..columns.before(left + width)];
+            let (before, after) = coverage.split_at(middle);
+            blend_row(&mut dst[..middle], color, before);
+            blend_solid(&mut dst[middle..right], color);
+            blend_row(&mut dst[right..], color, after);
+        }
+    }
+}
+
+/// Blends `color` over a row of pixels through their `coverage`.
+#[inline]
+fn blend_row(dst: &mut [u32], color: Color, coverage: &[u8]) {
+    // Uniform blocks, long through the center of panel masks, blend as one run.
+    let mut run = (0, coverage.first().copied().unwrap_or(0));
+    for (index, block) in coverage.chunks(UNIFORM_BLOCK).enumerate() {
+        let start = index * UNIFORM_BLOCK;
+        if is_uniform(block, block[0]) {
+            if block[0] != run.1 {
+                blend_run(&mut dst[run.0..start], color, run.1);
+                run = (start, block[0]);
+            }
+            continue;
+        }
+
+        blend_run(&mut dst[run.0..start], color, run.1);
+        let end = start + block.len();
+        stilra_sys_pixels::coverage::over(&mut dst[start..end], color.0, block);
+        run = (end, 0);
+    }
+    blend_run(&mut dst[run.0..], color, run.1);
 }
 
 /// Whether every byte of `run` equals `value`. An or-reduction over xors

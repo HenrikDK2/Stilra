@@ -143,6 +143,24 @@ impl Shapes {
         true
     }
 
+    /// Coverage of a `width` x `height` rounded rectangle without the middle columns and rows,
+    /// which are fully covered. For [`stilra_raster::Canvas::composite_corners`].
+    pub(crate) fn corners(&mut self, width: i32, height: i32, radius: i32) -> Coverage<'_> {
+        let key = MaskKey::Corners {
+            width,
+            height,
+            radius,
+        };
+
+        self.masks.get_or_insert_with(key, || {
+            // Beyond that an edge need not lie on a pixel boundary in f32.
+            let exact = width.max(height) <= 1 << 24;
+            let drawn = radius.clamp(0, (width.min(height) + 1) / 2);
+            let kept = if exact { drawn + 1 } else { i32::MAX };
+            corners(width, height, radius, 0, kept)
+        })
+    }
+
     /// Coverage of a `width` x `height` rounded rectangle, or of a ring `ring`
     /// pixels wide inside it. For separable rings only the four corner squares
     /// are retained. The painter fills the straight spans at full coverage.
@@ -211,31 +229,10 @@ impl Shapes {
         };
 
         masks.get_or_insert_with(key, || {
-            let mut path = Path::new();
-
-            path.rounded_rect(0., 0., width as f32, height as f32, [radius as f32; 4]);
-
-            if ring > 0 {
-                let inner = (radius - ring).max(0) as f32;
-
-                path.rounded_rect(
-                    ring as f32,
-                    ring as f32,
-                    (width - 2 * ring) as f32,
-                    (height - 2 * ring) as f32,
-                    [inner; 4],
-                );
-            }
-
-            let mut mask = Mask::new(width as usize, height as usize);
-
-            mask.fill(&path, FillRule::EvenOdd);
-            mask.release_scratch();
             let corner = radius.max(ring).saturating_add(1);
-            if pack_ring(width, height, corner, ring) {
-                pack_corners(&mut mask, corner as usize);
-            }
-            mask
+            let packed = pack_ring(width, height, corner, ring);
+            let kept = if packed { corner } else { i32::MAX };
+            corners(width, height, radius, ring, kept)
         })
     }
 
@@ -298,24 +295,31 @@ pub fn pack_ring(width: i32, height: i32, corner: i32, ring: i32) -> bool {
         && width.max(height) >= corner.saturating_mul(4)
 }
 
+/// Coverage of a rounded rectangle, or of a ring `ring` pixels wide inside it, with at most
+/// `corner` columns and rows from each side.
 // Rasterize in the original coordinates: translating a Bézier curve before
-// flattening can change rounding. Each destination precedes its source.
-fn pack_corners(mask: &mut Mask, corner: usize) {
-    let side = 2 * corner;
-    for row in 0..side {
-        let y = if row < corner {
-            row
-        } else {
-            row + mask.height - side
-        };
-        let left = y * mask.width;
-        let right = left + mask.width - corner;
-        mask.pixels.copy_within(left..left + corner, row * side);
-        mask.pixels
-            .copy_within(right..right + corner, row * side + corner);
+// flattening can change rounding.
+fn corners(width: i32, height: i32, radius: i32, ring: i32, corner: i32) -> Mask {
+    let mut path = Path::new();
+    path.rounded_rect(0., 0., width as f32, height as f32, [radius as f32; 4]);
+
+    if ring > 0 {
+        let inner = (radius - ring).max(0) as f32;
+
+        path.rounded_rect(
+            ring as f32,
+            ring as f32,
+            (width - 2 * ring) as f32,
+            (height - 2 * ring) as f32,
+            [inner; 4],
+        );
     }
-    mask.resize(side, side);
-    mask.pixels.shrink_to_fit();
+
+    let kept = |side: i32| side.min(corner.saturating_mul(2)) as usize;
+    let mut mask = Mask::new(kept(width), kept(height));
+    mask.fill_corners(&path, FillRule::EvenOdd, (width as usize, height as usize));
+    mask.release_scratch();
+    mask
 }
 
 #[cfg(test)]

@@ -61,11 +61,29 @@ impl<'a> Painter<'a> {
     ) -> Self {
         let bounds = Rect::new(0, 0, buffer_width as i32, buffer_height as i32);
 
+        Self::in_band(
+            pixels,
+            (Rect::new(0, 0, width, height), bounds),
+            scale,
+            shapes,
+        )
+    }
+
+    /// Paint the logical `band` of a surface into pixels that hold the rectangle `bounds` of
+    /// its buffer. At the edge of a padded buffer `bounds` is larger than the scaled band.
+    pub fn in_band(
+        pixels: &'a mut [u32],
+        (band, bounds): (Rect, Rect),
+        scale: Scale,
+        shapes: &'a mut Shapes,
+    ) -> Self {
+        let bounds = bounds.raster();
+
         Self {
-            canvas: Canvas::in_region(pixels, bounds.into(), buffer_width as usize),
+            canvas: Canvas::in_region(pixels, bounds, bounds.width as usize),
             shapes,
             scale,
-            clip: Rect::new(0, 0, width, height),
+            clip: band,
         }
     }
 
@@ -84,15 +102,7 @@ impl<'a> Painter<'a> {
         shapes: &'a mut Shapes,
     ) -> Self {
         let scale = scale.into();
-        let bounds = region.scaled(scale).raster();
-        let canvas = Canvas::in_region(pixels, bounds, bounds.width as usize);
-
-        Self {
-            canvas,
-            shapes,
-            scale,
-            clip: region,
-        }
+        Self::in_band(pixels, (region, region.scaled(scale)), scale, shapes)
     }
 
     /// Restricts drawing to the logical `clip` rectangle.
@@ -153,10 +163,10 @@ impl<'a> Painter<'a> {
             return;
         }
 
-        let mask = self.shapes.rounded(rect.width, rect.height, radius, 0);
+        let mask = self.shapes.corners(rect.width, rect.height, radius);
 
         self.canvas
-            .composite(&mask, rect.x, rect.y, Color::from(rgba));
+            .composite_corners(&mask, rect.raster(), Color::from(rgba));
     }
 
     /// Intersect a physical mask with the lower corners of a card.

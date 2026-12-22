@@ -1,5 +1,6 @@
 use crate::{
     FillRule, Mask, Path,
+    path::Scratch,
     scan::{MAX_CURVE_POINTS, Point, contours},
 };
 
@@ -265,18 +266,20 @@ fn max_join_angle(radius: f64) -> f64 {
 }
 
 impl Mask {
-    /// Centered stroke with round joins. Closed contours ignore cap style.
-    pub fn stroke(&mut self, path: &Path, width: f32, cap: Cap) {
+    /// Centered stroke with round joins. Closed contours ignore cap style. Returns the
+    /// columns that can have coverage; the others are clear.
+    pub fn stroke(&mut self, path: &Path, width: f32, cap: Cap) -> std::ops::Range<usize> {
+        let Scratch { stroke, scan, .. } = &mut **self.scratch.get_or_insert_default();
         let Stroke {
             points,
             outline,
             segments,
-        } = &mut self.stroke;
+        } = stroke;
         outline.clear();
 
-        if self.scan.allowance == Some(0) {
+        if scan.allowance == Some(0) {
             self.pixels.fill(0);
-            return;
+            return 0..0;
         }
 
         let radius = f64::from(width) * 0.5;
@@ -288,25 +291,20 @@ impl Mask {
                 cap,
             };
 
-            let mut budget = self.scan.allowance.unwrap_or(MAX_CURVE_POINTS);
+            let mut budget = scan.allowance.unwrap_or(MAX_CURVE_POINTS);
             let mut visited = 0;
             contours(path, points, &mut budget, |contour_points, closed| {
                 visited += contour_points.len();
                 stroke_contour(outline, segments, contour_points, closed, style);
             });
 
-            if self.scan.allowance.is_some() {
+            if scan.allowance.is_some() {
                 let charge = visited + outline.commands.len();
-                self.scan.allowance = Some(budget.saturating_sub(charge));
+                scan.allowance = Some(budget.saturating_sub(charge));
             }
         }
 
-        self.scan.fill(
-            outline,
-            FillRule::NonZero,
-            self.width,
-            self.height,
-            &mut self.pixels,
-        );
+        let size = (self.width, self.height);
+        scan.fill(outline, FillRule::NonZero, size, size, &mut self.pixels)
     }
 }

@@ -61,3 +61,23 @@ required-features = ["ui"]
 name = "pictures"
 harness = false
 required-features = ["ui"]
+
+[[bench]]
+name = "text"
+harness = false
+required-features = ["ui"]
+
+[[bench]]
+name = "icons"
+harness = false
+required-features = ["ui"]
+
+[[bench]]
+name = "fills"
+harness = false
+required-features = ["ui"]
+
+[[bench]]
+name = "trends"
+harness = false
+required-features = ["ui"]

@@ -11,6 +11,11 @@ const MAX_STACKED: usize = 24;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum MaskKey {
+    Corners {
+        width: i32,
+        height: i32,
+        radius: i32,
+    },
     Rounded {
         width: i32,
         height: i32,
