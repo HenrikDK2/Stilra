@@ -69,6 +69,35 @@ fn channels(color: ColorType) -> usize {
     }
 }
 
+/// Writes the pixels of `data` into every `step`th column of `output` from `first` on.
+fn unpack_row(
+    output: &mut [u32],
+    (first, step): (usize, usize),
+    data: &[u8],
+    color: ColorType,
+    wide: bool,
+) {
+    let adjacent = first == 0 && step == 1 && !wide;
+
+    match color {
+        ColorType::Rgba if adjacent => {
+            for (pixel, &[r, g, b, a]) in output.iter_mut().zip(data.as_chunks::<4>().0) {
+                *pixel = u32::from_be_bytes([a, r, g, b]);
+            }
+        }
+        ColorType::Rgb if adjacent => {
+            for (pixel, &[r, g, b]) in output.iter_mut().zip(data.as_chunks::<3>().0) {
+                *pixel = u32::from_be_bytes([255, r, g, b]);
+            }
+        }
+        _ => {
+            for (x, pixel) in output.iter_mut().skip(first).step_by(step).enumerate() {
+                *pixel = pack(data, x, color, wide);
+            }
+        }
+    }
+}
+
 /// Decoded raw scanline bytes always allowed, whatever the compressed length.
 const FREE_DECODED_BYTES: usize = 1 << 20;
 /// Largest theoretical deflate expansion ratio (1032:1).
@@ -159,15 +188,7 @@ pub(super) fn read(
         }
 
         let output = &mut pixels[offset..][..width];
-        if *first == 0 && *step == 1 && color == ColorType::Rgba && !wide {
-            for (pixel, &[r, g, b, a]) in output.iter_mut().zip(data.as_chunks::<4>().0) {
-                *pixel = u32::from_be_bytes([a, r, g, b]);
-            }
-        } else {
-            for (x, pixel) in output.iter_mut().skip(*first).step_by(*step).enumerate() {
-                *pixel = pack(data, x, color, wide);
-            }
-        }
+        unpack_row(output, (*first, *step), data, color, wide);
 
         if streaming && let Some(consume) = consume.as_mut() {
             consume(y, output)?;

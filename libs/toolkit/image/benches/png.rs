@@ -1,7 +1,10 @@
-//! PNG export of a 4K screenshot-like picture at the levels the desktop uses.
+//! PNG export of a 4K screenshot-like picture at the levels the desktop uses, and reading it.
 
 use stilra_image::{Image, Level, Png};
-use stilra_microbench::{Bench, black_box};
+use stilra_microbench::{Bench, CountingAlloc, black_box};
+
+#[global_allocator]
+static ALLOC: CountingAlloc = CountingAlloc;
 
 /// Flat window areas, text-like rows and one noisy photo area.
 fn screenshot(width: usize, height: usize) -> Image {
@@ -47,4 +50,14 @@ fn main() {
     bench.run("png_checked_prefix/3840x2160", || {
         Png::checked_prefix(black_box(&file)).map(<[u8]>::len)
     });
+
+    // An opaque picture is stored as RGB, one with a translucent pixel as RGBA.
+    let mut translucent = screenshot(3840, 2160);
+    translucent.pixels[0] = 0;
+    let rgba = Png::with_level(Level::Fast).write(&translucent).unwrap();
+    for (name, file) in [("rgb", &file), ("rgba", &rgba)] {
+        bench.run(&format!("png_decode/{name}-3840x2160"), || {
+            stilra_image::decode(black_box(file)).unwrap().pixels.len()
+        });
+    }
 }
