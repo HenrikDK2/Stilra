@@ -34,8 +34,7 @@ fn waiting(state: &mut State) -> Vec<u32> {
 
 #[stilra_unit::test]
 fn the_overview_covers_its_monitor_and_no_other() {
-    let (Some(mut whole), Some(mut split)) =
-        (desktop_of(FIRST, SECOND), desktop_of(FIRST, SECOND))
+    let (Some(mut whole), Some(mut split)) = (desktop_of(FIRST, SECOND), desktop_of(FIRST, SECOND))
     else {
         return eprintln!("skipped: no Vulkan device");
     };
