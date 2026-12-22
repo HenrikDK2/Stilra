@@ -54,7 +54,7 @@ pub use associations::{MimeHandlers, editors};
 pub use dirs::{application_dirs, data_dirs, mime_dirs};
 pub use entry::DesktopEntry;
 pub use exec::exec_words;
-pub use groups::{AppGroup, AppGroups};
+pub use groups::{AppDetails, AppGroup, AppGroups};
 pub use launch::{
     Children, ExecutableSearch, Launch, default_terminal, executable, is_app_image, is_executable,
     is_runnable_file,
