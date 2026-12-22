@@ -131,7 +131,7 @@ check-packages:
 verdict:
     @tools/scripts/dev/stilra-dev verdict
 
-# One gate: lint + shipped builds + tests + journeys in parallel, then the CI test filters; a summary line for each (logs in .target/logs). `--changed` runs only what the branch touches; `--no-cache` ignores earlier passes of an identical clean tree.
+# One gate: lint + shipped builds + tests + journeys in parallel, then the test list; a summary line for each (logs in .target/logs). `--changed` runs only what the branch touches; `--no-cache` ignores earlier passes of an identical clean tree.
 [positional-arguments]
 [no-exit-message]
 gate *args:

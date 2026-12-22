@@ -93,3 +93,30 @@ fn a_share_follows_its_output_and_waits_while_that_is_away() {
     assert!(state.apply_output_states(&[]));
     assert_eq!(left(state), Some(width));
 }
+
+#[stilra_unit::test]
+fn a_capture_waits_for_the_monitors_it_shows_only() {
+    for whole in [false, true] {
+        let mut capture = capture_of_the_second();
+        let state = &mut capture.state;
+        let ids: Vec<u32> = state.outputs.iter().map(|output| output.id).collect();
+        state.split_views(&ids);
+        paint(state, 1);
+        for (id, moving) in [(ids[0], true), (ids[1], false)] {
+            state.in_view(id, |state| {
+                state.dirty.clear();
+                if moving {
+                    state.dirty.add(state.drawn_area());
+                }
+            });
+        }
+        if whole {
+            state.capture.sessions[0].output = None;
+        }
+
+        state.flush_capture();
+        let session = &capture.state.capture.sessions[0];
+        let waits = session.copying.is_none() && session.frame.is_some();
+        assert_eq!(waits, whole, "the whole desktop: {whole}");
+    }
+}

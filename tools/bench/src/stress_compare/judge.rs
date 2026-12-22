@@ -37,6 +37,8 @@ pub struct Judged {
     pub delta: f64,
     pub spread: f64,
     pub evidence: Evidence,
+    /// Every head run is above every base run.
+    pub apart: bool,
     /// Smallest change of the mean these runs can show at 95%, in percent of the base.
     pub resolution: f64,
 }
@@ -111,6 +113,7 @@ pub fn judge(base: &[f64], head: &[f64]) -> Judged {
         delta: r.delta,
         spread: r.spread,
         evidence,
+        apart: head.iter().all(|h| base.iter().all(|b| h > b)),
         resolution,
     }
 }

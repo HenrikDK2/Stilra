@@ -50,6 +50,20 @@ impl Stream {
             && self.shown == Shown::Live
     }
 
+    /// Whether the stream shows part of the desktop in `areas`. A window on no monitor and a
+    /// source that is gone show none.
+    fn shows_any(&self, areas: &[Rect], surfaces: &[crate::state::Surface]) -> bool {
+        let shown = match (&self.window, self.resolved) {
+            (Some(window), _) => {
+                window::find(surfaces, window.key()).and_then(|root| surfaces[root].rect)
+            }
+            (None, Resolved::Area(area)) => Some(area),
+            (None, Resolved::Gone) => None,
+        };
+
+        shown.is_some_and(|shown| areas.iter().any(|area| !area.clip(shown).is_empty()))
+    }
+
     fn report_cursor(&mut self, pointer: Option<&Placed>) {
         if self.cursor.mode == Mode::Metadata {
             let pointer = slot_pointer(self.shown, self.placement, pointer, Mode::Metadata);
@@ -91,10 +105,11 @@ impl Stream {
 }
 
 impl State {
-    /// Fill armed share slots. Runs from `flush_capture`, once the composed frame is complete.
+    /// Fill armed share slots. Runs from `flush_capture`, once the composed frame is complete
+    /// but for the `stale` areas; streams that show one of those wait.
     ///
     /// `pointer` is the pointer image on the output, for streams that show it.
-    pub(crate) fn flush_streams(&mut self, pointer: Option<&Placed>) {
+    pub(crate) fn flush_streams(&mut self, pointer: Option<&Placed>, stale: &[Rect]) {
         if self.capture.streams.is_empty() {
             return;
         }
@@ -111,6 +126,11 @@ impl State {
 
         for index in 0..self.capture.streams.len() {
             let stream = &mut self.capture.streams[index];
+
+            if !stale.is_empty() && stream.shows_any(stale, &self.surfaces) {
+                continue;
+            }
+
             let cursor = (self.pointer.hover.position, &self.pointer.cursor);
             let exclude = &self.capture.exclude;
             let Some(window) = window_frame(stream, &self.surfaces, exclude, cursor) else {

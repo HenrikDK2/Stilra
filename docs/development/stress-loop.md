@@ -11,7 +11,8 @@ Screen optimizations on a cloud machine and confirm them. Numbers there are simu
 Reading the result:
 
 - `unclear` is unproven. `INCONCLUSIVE` needs more runs on both sides. Missing evidence exits nonzero.
-- `ACCEPT` can miss (3 quick runs a side, 5% risk) PSS +5% or lag p95 +20% in every phase, or +60% in one.
+- `ACCEPT` can miss (3 quick runs a side) PSS +5%, middle-phase lag p95 +32% or slow round trips +17%.
+- Lag counts by the middle phase's p95 and the share of round trips over 50 ms. One phase leaves a doubt from +45% without overlapping runs. Identical runs vary 14%, 7.5% and 20% (14 runs, one machine).
 - For slower frames read `compose p50 ms`: a full core hides them from CPU seconds.
 
 Stress runs size themselves to host RAM; pass `-- --quick` if one runs out of memory. `bench-stress` and `stress-batch` enable `test-switches`.
@@ -30,4 +31,4 @@ A tool costs a session `cold compile × P(built) + calls × latency`; measure wi
 
 Weights (`libs/support/score`): latency ×5, GPU ×4, VRAM ×3, CPU ×2, RAM ×1, input-to-photon ×5, frame pacing ×5, contention latency ×5, time to interactive ×4, client impact ×4, transitions ×3, idle cost ×3, memory growth ×2, other-process CPU ×2, other-process RAM ×1, disk I/O ×1, stilra-wm RAM ×4 while RSS exceeds 100 MiB. Power is out of scope.
 
-Profile scores match libraries by path and processes by binary name, pairing same-name peers in PID order; tables keep display PIDs and per-capture weights. Higher-is-better costs measure the shortfall below the reference. Whole-run CPU and wakeup rates need complete phase coverage per metric; a measured zero counts. End VRAM is the latest sample of any phase, even if the final phase has none.
+Profile scores match libraries by path and processes by binary name, pairing same-name peers in PID order; tables keep display PIDs and per-capture weights. Higher-is-better costs measure the shortfall below the reference. Whole-run CPU and wakeup rates need every phase; a measured zero counts. End VRAM is the latest sample of any phase.

@@ -8,6 +8,21 @@ const MIN_GAIN: f64 = 2.0;
 /// time by 29% and CPU seconds by under 4%.
 const PER_FRAME: &[&str] = &["compose_p50_ms", "cpu_ms_per_frame"];
 
+/// The whole run's input lag, and memory in every phase.
+const GUARDS: &[&str] = &["lag_middle_ms", "lag_slow_pct", "pss_mib"];
+/// Rise of one phase's lag p95, in percent, that needs an explanation if every head run is above
+/// every base run: what three runs a side can show for the worst phase. Eleven identical quick
+/// runs on one cloud machine varied by 19.7% (coefficient of variation); 2.777 is t at 95% for
+/// 4 degrees of freedom, and 2.777 * 19.7 * sqrt(2 / 3) = 45.
+const PHASE_LAG: f64 = 45.0;
+/// Shown for every phase, but judged only by [`phase_lags`].
+pub const PHASE_P95: &str = "lag_p95_ms";
+
+/// Whether one phase lags so much more that it needs an explanation.
+pub fn phase_lags(phase: &str, metric: &str, j: &Judged) -> bool {
+    phase != "all" && metric == PHASE_P95 && j.apart && j.delta >= PHASE_LAG
+}
+
 /// Collects the evidence for one verdict while the table is written.
 pub struct Acceptance {
     confirm: bool,
@@ -42,7 +57,7 @@ impl Acceptance {
     pub fn add(&mut self, (process, phase, metric): (&str, &str, &str), label: &str, j: &Judged) {
         let whole = phase == "all";
         let asked = whole && self.asked(process, metric);
-        let guard = matches!(metric, "lag_p95_ms" | "pss_mib");
+        let guard = GUARDS.contains(&metric);
         let per_frame = whole && process == "wm" && PER_FRAME.contains(&metric);
         let change = format!("{process} {phase} {label} {:+.1}%", j.delta);
         if asked {
@@ -56,6 +71,8 @@ impl Acceptance {
         } else if guard && j.worse(Evidence::Unclear) {
             self.doubts
                 .push(format!("regression not ruled out: {change}"));
+        } else if phase_lags(phase, metric, j) {
+            self.doubts.push(format!("one phase lags more: {change}"));
         } else if per_frame && j.worse(Evidence::Likely) {
             self.doubts.push(format!("frames cost more: {change}"));
         }
