@@ -140,11 +140,12 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
         .base
         .as_deref()
         .unwrap_or_else(|| changed::default_base(&root));
-    let crates: Vec<String> = changed::crates(&root, base)?.into_iter().collect();
-    if crates.is_empty() {
+    let changed = changed::crates(&root, base)?;
+    if changed.is_empty() {
         sayln!(out, "slowest: no crate changed since {base}");
         return Ok(0);
     }
+    let crates: Vec<String> = changed.iter().cloned().collect();
     if let Some(code) = build(&root, &cargo::nextest(&crates, &["--no-run"], None), out)? {
         return Ok(code);
     }
@@ -154,7 +155,7 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
         .into_iter()
         .filter(|t| {
             t.split_once("::")
-                .is_some_and(|(p, _)| crates.iter().any(|c| c == p))
+                .is_some_and(|(package, _)| changed.contains(package))
         })
         .collect();
     let (only, rest) = journeys::filters(&targets);
