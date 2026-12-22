@@ -8,7 +8,11 @@ use std::{
 };
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
-    Change, DIRECTORY, Error, Export, FILE, encode, exports, pending, runtime::Fault, target,
+    Change, DIRECTORY, Error, Export, FILE, encode,
+    folder::{Place, Record},
+    pending, records,
+    runtime::Fault,
+    target,
 };
 
 pub(super) fn lock() -> Result<File, Error> {
@@ -41,12 +45,13 @@ pub(super) fn lock() -> Result<File, Error> {
 }
 
 fn proposed(
-    mut rows: Vec<Export>,
+    mut rows: Vec<Record>,
     change: &Change,
     users: &[String],
-) -> Result<Vec<Export>, Error> {
-    let index = rows.iter().position(|row| row.path == change.path());
-    if index.map(|i| &rows[i]) != change.before.as_ref() {
+    place: Option<Place>,
+) -> Result<Vec<Record>, Error> {
+    let index = rows.iter().position(|row| row.export.path == change.path());
+    if index.map(|i| &rows[i].export) != change.before.as_ref() {
         return Err(Error::Changed);
     }
     if let Some(new) = &change.after {
@@ -59,16 +64,30 @@ fn proposed(
         {
             return Err(Error::Invalid);
         }
+        // Another folder at this path never takes over the old one's people.
+        if let Some(old) = index.and_then(|i| rows[i].place)
+            && place.is_none_or(|now| !old.folder.same(now.folder))
+        {
+            return Err(Error::Changed);
+        }
+        let row = Record {
+            export: new.clone(),
+            place,
+        };
         if let Some(i) = index {
-            rows[i] = new.clone()
+            rows[i] = row
         } else {
-            rows.push(new.clone())
+            rows.push(row)
         }
     } else if let Some(i) = index {
         rows.remove(i);
     }
     encode(&rows).ok_or(Error::Conflict)?;
     Ok(rows)
+}
+
+fn plain(records: &[Record]) -> Vec<Export> {
+    records.iter().map(|r| r.export.clone()).collect()
 }
 
 pub(super) fn replace(path: &Path, text: &str) -> Result<(), Error> {
@@ -100,7 +119,7 @@ fn commit(
 }
 
 pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
-    let inspect = || exports().map_err(|_| Error::Unavailable);
+    let inspect = || records().map_err(|_| Error::Unavailable);
     let current = inspect()?;
     let invited: Vec<_> = stilra_samba_admin::people()
         .map_err(|_| Error::Unavailable)?
@@ -118,12 +137,17 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
         identity: change.identity,
     };
     let people: Vec<_> = invited.into_iter().map(|person| person.account).collect();
-    let next = proposed(current.clone(), change, &people)?;
+    let (_, home) = stilra_samba_admin::account(uid).map_err(|_| Error::Denied)?;
+    let place = match change.after {
+        Some(_) => Some(Place::read(uid, change.path(), &home).map_err(|_| Error::Changed)?),
+        None => None,
+    };
+    let next = proposed(current.clone(), change, &people, place)?;
     let old = encode(&current).ok_or(Error::Changed)?;
     let new = encode(&next).ok_or(Error::Invalid)?;
-    policy::validate(&current, &next)?;
+    let (before, after) = (plain(&current), plain(&next));
+    policy::validate(&before, &after)?;
     if change.after.is_some() {
-        let (_, home) = stilra_samba_admin::account(uid).map_err(|_| Error::Denied)?;
         stilra_samba_admin::safety::check(change.path(), &home).map_err(|_| Error::Unsafe)?;
     }
     let guard = || {
@@ -146,7 +170,7 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
             if inspect()? != next {
                 return Err(Error::Changed);
             }
-            policy::validate(&next, &next)
+            policy::validate(&after, &after)
         },
         || {
             if crate::units::smbd_running()? {
@@ -158,7 +182,7 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
     )?;
     let shared = !next.is_empty();
     crate::reconcile::finish(
-        || crate::person::activate(uid, &next).map_err(|_| Fault::Activate),
+        || crate::person::activate(uid, &after).map_err(|_| Fault::Activate),
         || crate::units::sync(shared),
         |fault| crate::reconcile::undo(&old, !current.is_empty(), fault),
     )

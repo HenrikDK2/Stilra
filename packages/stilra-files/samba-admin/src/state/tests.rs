@@ -1,6 +1,7 @@
 use super::*;
 use std::cell::Cell;
 use stilra_os::file_tree::Stage;
+use stilra_samba_admin::folder::Identity;
 
 fn request(old: &str, new: &str) -> Change {
     let person = |name: &str| if name.is_empty() { "" } else { "anna-k7f3" };
@@ -25,6 +26,36 @@ fn request(old: &str, new: &str) -> Change {
     .unwrap()
 }
 
+fn place_of(path: &str) -> Place {
+    let identity = Identity::of(&fs::symlink_metadata(path).unwrap());
+    Place {
+        folder: identity,
+        home: identity,
+    }
+}
+
+#[test]
+fn another_folder_at_the_path_never_gets_the_old_ones_people() {
+    let users = ["anna-k7f3".into()];
+    let (shared, other) = (place_of("/"), place_of("/proc"));
+    let rows = proposed(vec![], &request("", "First"), &users, Some(shared)).unwrap();
+    let edit = request("First", "Second");
+    assert_eq!(
+        proposed(rows.clone(), &edit, &users, Some(other)),
+        Err(Error::Changed)
+    );
+    assert!(proposed(rows.clone(), &edit, &users, Some(shared)).is_ok());
+    // It can still be ended, and an older entry adopts its folder.
+    assert_eq!(
+        proposed(rows.clone(), &request("First", ""), &users, None),
+        Ok(vec![])
+    );
+    let mut old = rows;
+    old[0].place = None;
+    let adopted = proposed(old, &edit, &users, Some(other)).unwrap();
+    assert_eq!(adopted[0].place, Some(other));
+}
+
 #[test]
 fn owner_changes_preserve_unrelated_exports_and_reject_stale_state() {
     let users = ["anna-k7f3".into()];
@@ -36,7 +67,14 @@ fn owner_changes_preserve_unrelated_exports_and_reject_stale_state() {
         writers: vec!["carl-2222".into()],
         available: stilra_samba_admin::Availability::All,
     };
-    let original = vec![extra];
+    let original = vec![Record {
+        export: extra,
+        place: None,
+    }];
+    let place = place_of("/");
+    let proposed = |rows, change: &Change, users: &[String]| {
+        proposed(rows, change, users, change.after.is_some().then_some(place))
+    };
     let created = proposed(original.clone(), &request("", "First"), &users).unwrap();
     assert_eq!(
         proposed(created.clone(), &request("First", "OTHER"), &users),
