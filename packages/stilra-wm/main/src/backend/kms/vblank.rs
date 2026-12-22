@@ -5,7 +5,6 @@ use std::io;
 use stilra_sys_display::drm::FlipEvent;
 
 #[cfg(feature = "unit-tests")]
-#[path = "vblank_tests.rs"]
 mod tests;
 
 pub(super) struct Vblank {

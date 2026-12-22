@@ -149,5 +149,4 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "overdue_tests.rs"]
 mod tests;

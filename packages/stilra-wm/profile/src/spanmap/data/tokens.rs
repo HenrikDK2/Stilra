@@ -222,7 +222,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         18446744073709551614,
         "dma-buf fence",
-        "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf_fence.rs",
+        "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf/fence.rs",
         Some("TOKEN"),
     ),
 ];

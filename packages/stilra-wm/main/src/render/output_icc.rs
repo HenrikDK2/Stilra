@@ -33,5 +33,4 @@ pub(super) fn load_profile(tuning: &ColorTuning) -> Option<IccProfile> {
 thread_local! { static PROFILE_LOADS: std::cell::Cell<usize> = const {std::cell::Cell::new(0)}; }
 
 #[cfg(feature = "unit-tests")]
-#[path = "output_icc_tests.rs"]
 mod tests;

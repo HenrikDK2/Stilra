@@ -126,5 +126,4 @@ pub fn link_events(bytes: &[u8]) -> Vec<LinkEvent> {
 }
 
 #[cfg(test)]
-#[path = "parse_tests.rs"]
 mod tests;

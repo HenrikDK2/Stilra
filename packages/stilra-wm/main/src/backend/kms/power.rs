@@ -14,7 +14,6 @@ use stilra_sys::event::Poll;
 use stilra_sys_display::{device::DrmMonitor, drm};
 
 #[cfg(feature = "unit-tests")]
-#[path = "power_tests.rs"]
 mod tests;
 
 /// DRM uevents while a wake waits for its connector.

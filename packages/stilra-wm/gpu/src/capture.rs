@@ -349,5 +349,4 @@ fn copy_stream_codes(words: &mut [u32], stride: usize, area: Area, codes: &[u8])
 }
 
 #[cfg(test)]
-#[path = "capture/tests.rs"]
 mod tests;

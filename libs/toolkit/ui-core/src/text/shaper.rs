@@ -383,5 +383,4 @@ fn layout(fonts: &[Font], style: Style) -> Option<Layout<'_>> {
 }
 
 #[cfg(test)]
-#[path = "shaper_tests.rs"]
 mod tests;

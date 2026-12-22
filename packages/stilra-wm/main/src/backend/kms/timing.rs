@@ -326,9 +326,7 @@ pub(crate) mod tests {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "timing_early_tests.rs"]
 mod early_tests;
 
 #[cfg(feature = "unit-tests")]
-#[path = "timing_lock_tests.rs"]
 mod lock_tests;

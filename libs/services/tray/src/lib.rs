@@ -290,7 +290,6 @@ impl AsFd for Tray {
     }
 }
 
-#[path = "events.rs"]
 mod events;
 
 #[cfg(test)]

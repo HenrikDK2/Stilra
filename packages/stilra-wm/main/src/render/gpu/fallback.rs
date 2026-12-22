@@ -7,7 +7,6 @@ use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 
 #[cfg(feature = "unit-tests")]
-#[path = "fallback/tests.rs"]
 mod tests;
 
 /// Keep the old renderer alive through DMA restoration and lost-pixel recovery.

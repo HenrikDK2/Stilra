@@ -166,5 +166,4 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "lost_tests.rs"]
 mod tests;

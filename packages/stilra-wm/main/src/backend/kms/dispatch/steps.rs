@@ -331,5 +331,4 @@ impl RelAccumulator {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "steps_tests.rs"]
 mod tests;
