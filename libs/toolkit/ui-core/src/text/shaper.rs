@@ -56,7 +56,7 @@ impl Family {
         // only when a label needs a glyph that file lacks.
         let fonts = std::path::Path::new(name)
             .is_file()
-            .then(|| std::fs::read(name).ok().and_then(Font::parse_owned))
+            .then(|| Font::open(name.as_ref()))
             .flatten()
             .into_iter()
             .collect();
@@ -381,3 +381,7 @@ fn layout(fonts: &[Font], style: Style) -> Option<Layout<'_>> {
 
     Layout::new(faces)
 }
+
+#[cfg(test)]
+#[path = "shaper_tests.rs"]
+mod tests;

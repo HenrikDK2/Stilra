@@ -17,7 +17,7 @@ thread_local! {
 /// Independent text caches on one UI thread often use the same font. Keep
 /// only weak references: reloading a replaced file must never return the
 /// previous face, so each discovery checks the file's stamp (mapped) or bytes (read).
-pub(super) fn shared_font(path: &Path) -> Option<Font> {
+pub(crate) fn shared_font(path: &Path) -> Option<Font> {
     // opt-switch: owner=lead since=2026-12-17
     if stilra_sys::opt!("font-mmap-files")
         && let Some(font) = mapped_font(path)

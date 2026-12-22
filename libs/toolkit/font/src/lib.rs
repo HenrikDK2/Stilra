@@ -119,6 +119,12 @@ impl Font {
         Self::from_bytes(Arc::new(Bytes::Shared(data.into())))
     }
 
+    /// The font file at `path`, mapped and shared with every other user of it on this thread
+    /// for as long as the file stays the same.
+    pub fn open(path: &std::path::Path) -> Option<Self> {
+        discovery::shared_font(path)
+    }
+
     /// Keep a file read's allocation for shaping and rasterization. Discard
     /// any unused capacity before sharing the immutable bytes.
     pub fn parse_owned(data: Vec<u8>) -> Option<Self> {
