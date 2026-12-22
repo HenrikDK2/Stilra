@@ -13,7 +13,7 @@ impl Session<'_> {
     pub(super) fn frame_gate(&mut self, state: &mut State) -> Result<Option<(bool, bool)>> {
         state.discard_blanked_damage();
 
-        if self.power_gate(state)? || self.phase == Phase::Paused {
+        if self.wait.active() || self.power_gate(state)? || self.phase == Phase::Paused {
             state.release_without_frame();
             return Ok(None);
         }

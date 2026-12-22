@@ -1,4 +1,4 @@
-use super::{Options, Plan, Start as _, plan::Result};
+use super::{Options, Plan, plan::Result};
 use std::{
     collections::HashMap,
     fs, io,
@@ -18,6 +18,8 @@ pub(crate) struct Devices {
     pub seat: Seat,
     _console: stilra_sys_display::device::vt::ManagedConsole,
     card: Option<DeviceId>,
+    /// The output of the session that left the display.
+    pub(super) last: Option<Plan>,
     inputs: HashMap<DeviceId, Option<OwnedFd>>,
 }
 
@@ -41,6 +43,7 @@ impl Devices {
             seat,
             _console: console,
             card: None,
+            last: None,
             inputs: HashMap::new(),
         })
     }
@@ -229,11 +232,7 @@ pub(crate) fn dispatch<'a>(
     changes(devices, |change| {
         match change {
             Change::Pause { cooperative } => {
-                if let Some(mut active) = kms.take() {
-                    active.pause(state, cooperative)?;
-                    state.scanout = None;
-                    state.planes = None;
-                }
+                super::resume::leave(devices, kms, state, cooperative)?;
             }
             Change::RemoveInput(id) => {
                 if let Some(active) = kms {
@@ -241,31 +240,14 @@ pub(crate) fn dispatch<'a>(
                 }
             }
             Change::Resume(fd) => {
-                if kms.is_some() {
-                    return Err("unexpected display resume".into());
-                }
-
-                wm_profile_report::frames::gauges::request(
-                    wm_profile_report::frames::gauges::RESUME,
-                );
-                let output = devices.borrow().resume(options, fd)?;
-
-                if (
-                    i32::from(output.mode.hdisplay),
-                    i32::from(output.mode.vdisplay),
-                ) != (state.w, state.h)
-                {
-                    return Err("display size changed on resume".into());
-                }
-
-                options.start_planes(state, None, Some(&output))?;
-                options.start_color(state, Some(&output), "kms");
-                *kms = Some(super::Session::new(output, devices, poll, watchdog)?);
-                state.display_returned();
-                state.dirty.add(state.bounds());
-                state
-                    .trace
-                    .push(crate::trace::Event::Number("kms-resume", state.seq));
+                // A lease that comes back twice starts over.
+                super::resume::leave(devices, kms, state, false)?;
+                *kms = Some(super::resume::resume(
+                    (devices, poll, watchdog),
+                    options,
+                    state,
+                    fd,
+                )?);
             }
             Change::RefreshInputs => {
                 if let Some(active) = kms {

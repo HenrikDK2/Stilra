@@ -23,6 +23,7 @@ mod pause;
 mod power;
 mod prepared;
 mod restore;
+pub(crate) mod resume;
 use wm_kms::phase;
 pub(crate) use wm_kms::plan;
 mod routed;
@@ -130,7 +131,8 @@ pub struct Session<'a> {
     cursor_flip: Option<u64>,
     cursor_generation: u64,
     power: power::Power,
-    /// DRM uevents while a wake waits for a connector that dropped in standby.
+    wait: resume::Wait,
+    /// DRM uevents while a wake or a resume waits for a connector.
     uevents: Option<stilra_sys_display::device::DrmMonitor>,
     /// CRTC color tables carrying the SDR stage (`kms-hw-gamma`).
     crtc_color: Option<crtc_color::CrtcColor>,
@@ -204,6 +206,7 @@ impl<'a> Session<'a> {
             cursor_flip: None,
             cursor_generation: 0,
             power: power::Power::default(),
+            wait: resume::Wait::default(),
             uevents: None,
             crtc_color,
             plan,

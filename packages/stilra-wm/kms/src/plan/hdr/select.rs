@@ -22,6 +22,7 @@ enum Levels {
     Unknown,
 }
 
+#[derive(Clone)]
 pub struct HdrPlan {
     pub peak: Option<f64>,
     pub min: Option<f64>,

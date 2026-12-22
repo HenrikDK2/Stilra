@@ -84,6 +84,7 @@ impl Options {
     }
 }
 
+#[derive(Clone)]
 pub struct Plan {
     pub card: Card,
     pub crtc: u32,

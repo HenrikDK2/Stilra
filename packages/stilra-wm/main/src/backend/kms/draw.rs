@@ -220,8 +220,17 @@ impl Session<'_> {
             self.fall_back_to_sdr(state, &format!("modeset rejected ({error})"))?;
             return Ok(true);
         }
-        self.recover_modeset_cursor(state, (seq, reused), initial.unwrap(), error)?;
-        Ok(false)
+        match self.recover_modeset_cursor(state, (seq, reused), initial.unwrap(), error) {
+            Err(error) if self.wait.returning() => {
+                stilra_log::warn!(
+                    "kms",
+                    "the returned display refused its first frame: {error}"
+                );
+                self.wait_for_output(state)?;
+                Ok(true)
+            }
+            result => result.map(|()| false),
+        }
     }
 
     fn recover_modeset_cursor(
