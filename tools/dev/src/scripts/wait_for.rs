@@ -69,7 +69,8 @@ pub fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(124);
         }
 
-        std::thread::sleep(Duration::from_millis(200));
+        let left = Duration::from_secs_f64((limit - elapsed.as_secs_f64()).min(0.2));
+        std::thread::sleep(left);
     }
 }
 
