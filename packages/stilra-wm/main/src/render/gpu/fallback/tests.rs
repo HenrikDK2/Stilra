@@ -1,7 +1,6 @@
 use super::*;
 use crate::state::PixelStorage;
 
-#[path = "test_client.rs"]
 mod client;
 use client::{BYTES, HEIGHT, WIDTH, Wire};
 

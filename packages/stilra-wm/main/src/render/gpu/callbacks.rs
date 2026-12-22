@@ -244,21 +244,16 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "callbacks/tests.rs"]
 mod retirement_tests;
 
 #[cfg(feature = "unit-tests")]
-#[path = "callbacks/eligibility_tests.rs"]
 mod eligibility_tests;
 
 #[cfg(feature = "unit-tests")]
-#[path = "callbacks/prefix_tests.rs"]
 mod prefix_tests;
 
 #[cfg(feature = "unit-tests")]
-#[path = "callbacks/test_client.rs"]
 pub(crate) mod test_client;
 
 #[cfg(feature = "unit-tests")]
-#[path = "callbacks/cursor_tests.rs"]
 mod cursor_tests;

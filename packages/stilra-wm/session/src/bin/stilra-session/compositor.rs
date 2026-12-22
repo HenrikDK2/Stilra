@@ -123,5 +123,4 @@ fn choose(wrapper: &Path, sibling: PathBuf, identity: Option<Identity>) -> Compo
 }
 
 #[cfg(test)]
-#[path = "compositor/tests.rs"]
 mod tests;

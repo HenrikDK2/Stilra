@@ -9,10 +9,8 @@
 
 use crate::{render::Damage, state::Surface};
 #[cfg(feature = "unit-tests")]
-#[path = "exclude_anim_tests.rs"]
 mod anim_tests;
 #[cfg(feature = "unit-tests")]
-#[path = "exclude_tests.rs"]
 mod tests;
 use wm_core::{
     config::{ExcludeMode, ExcludeRule},

@@ -1,11 +1,7 @@
-#[path = "hdr_gpu.rs"]
 mod gpu;
 #[cfg(feature = "unit-tests")]
-#[path = "hdr_gpu_tests.rs"]
 mod gpu_tests;
-#[path = "hdr_mirror.rs"]
 mod mirror;
-#[path = "hdr_pixels.rs"]
 mod pixels;
 use super::{image_rect, visibility};
 use crate::{

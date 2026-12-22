@@ -3,7 +3,6 @@ use std::io;
 use stilra_sys_display::drm;
 
 #[cfg(feature = "unit-tests")]
-#[path = "blobs_tests.rs"]
 mod tests;
 
 pub(super) trait Device {

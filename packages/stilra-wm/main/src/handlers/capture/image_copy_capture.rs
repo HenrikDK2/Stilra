@@ -25,7 +25,6 @@ use wayland_protocols::ext::image_copy_capture::v1::server::{
 mod cursor;
 #[cfg(feature = "unit-tests")]
 pub(crate) use cursor::cursor_session_active;
-#[path = "image_copy_capture/frame.rs"]
 mod frame_dispatch;
 
 /// What an `ext_image_copy_capture_session_v1` captures.

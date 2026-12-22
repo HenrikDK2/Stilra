@@ -6,7 +6,6 @@ mod elevate;
 mod engine;
 mod item;
 pub(super) use engine::Engine;
-#[path = "extract.rs"]
 pub mod extract;
 mod progress;
 mod relocate;

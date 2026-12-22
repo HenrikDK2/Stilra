@@ -22,11 +22,9 @@ use crate::handlers::*;
 use crate::trace::Event;
 use wayland_server::backend::ClientId;
 
-#[path = "session/retarget.rs"]
 mod retarget;
 
 #[cfg(feature = "unit-tests")]
-#[path = "session/tests.rs"]
 mod tests;
 
 /// DRM fourcc of the SDR stream format: little-endian B, G, R, X bytes.

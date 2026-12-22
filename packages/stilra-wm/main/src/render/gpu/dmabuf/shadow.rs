@@ -1,6 +1,6 @@
 //! SDR shadows of converted dma-bufs (`Sampling::Convert`). Where the copier
 //! path reads the buffer back and tone-maps it on the CPU
-//! (`render/hdr_mirror.rs`), the renderer draws the shadow on the GPU from the
+//! (`render/hdr_surface/mirror.rs`), the renderer draws the shadow on the GPU from the
 //! buffer it samples: the same `Transform` to the default SDR description,
 //! evaluated by SHADOW into the surface texture the scene draws.
 use crate::handlers::linux_dmabuf::Image;
