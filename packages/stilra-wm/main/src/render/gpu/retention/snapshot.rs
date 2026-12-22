@@ -69,7 +69,8 @@ impl Retention {
         if queue.worker.is_none() {
             let worker = Background::new("hidden-scale")?;
             state
-                .dma_poll
+                .sync
+                .poll
                 .watch(worker.as_fd(), crate::gpu::HIDDEN_SNAPSHOT)?;
             queue.worker = Some(worker);
         }

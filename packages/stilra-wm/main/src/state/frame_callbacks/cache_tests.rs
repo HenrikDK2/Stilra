@@ -4,7 +4,7 @@ use super::*;
 
 fn with_cover(test: impl FnOnce(&mut State)) {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    state.cursor.source = None;
+    state.pointer.cursor.source = None;
 
     for (index, surface) in state.surfaces.iter_mut().enumerate() {
         surface.rect = Some(Rect::new(0, 0, 16, 16));
@@ -24,7 +24,7 @@ fn with_cover(test: impl FnOnce(&mut State)) {
 fn hidden(state: &State, expected: &[u32]) {
     let ids = state.occluded_ids();
     assert_eq!(ids, expected);
-    state.occlusion.recycle(ids);
+    state.callbacks.occlusion.recycle(ids);
 }
 
 fn prime(state: &State) {
@@ -128,7 +128,7 @@ fn cached_cover_tracks_anchored_buffer_placement() {
 fn cached_cover_tracks_blanked_output_canvas() {
     with_cover(|state| {
         state.surfaces[1].alpha = true;
-        state.idle.outputs_off.push(state.outputs[0].id);
+        state.session.idle.outputs_off.push(state.outputs[0].id);
         prime(state);
         state.outputs[0].canvas.x += 1;
         damage_then_expose(state, true);
@@ -139,13 +139,27 @@ fn cached_cover_tracks_blanked_output_canvas() {
 fn dirty_frames_hit_occlusion_cache_without_rebuilding() {
     with_cover(|state| {
         prime(state);
-        let cached_key = state.occlusion.cached.borrow().as_ref().unwrap().0;
+        let cached_key = state
+            .callbacks
+            .occlusion
+            .cached
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .0;
 
         // Typical active-frame damage does not change geometry or stacking: cache hits.
         state.dirty.add(Rect::new(0, 0, 8, 8));
         hidden(state, &[state.surfaces[0].id]);
         assert_eq!(
-            state.occlusion.cached.borrow().as_ref().unwrap().0,
+            state
+                .callbacks
+                .occlusion
+                .cached
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .0,
             cached_key
         );
 
@@ -153,7 +167,14 @@ fn dirty_frames_hit_occlusion_cache_without_rebuilding() {
         state.surfaces[1].rect = Some(Rect::new(32, 0, 16, 16));
         hidden(state, &[]);
         assert_ne!(
-            state.occlusion.cached.borrow().as_ref().unwrap().0,
+            state
+                .callbacks
+                .occlusion
+                .cached
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .0,
             cached_key
         );
     });

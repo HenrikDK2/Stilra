@@ -23,7 +23,9 @@ impl State {
     pub(super) fn bind_holder(&mut self, client: &wayland_server::Client, obj: WmPanelV1) {
         let daemon = client
             .get_data::<crate::capture::policy::Origin>()
-            .is_some_and(|origin| origin.is_notifications(self.programs.notifications_pid()));
+            .is_some_and(|origin| {
+                origin.is_notifications(self.session.programs.notifications_pid())
+            });
 
         if daemon {
             self.add_holder(obj);

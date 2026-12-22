@@ -126,7 +126,8 @@ requests!(
         };
 
         let taken = state
-            .input_lock
+            .pointer
+            .lock
             .constraints
             .iter()
             .any(|c| c.surface == surface && !c.spent && c.object.is_alive());
@@ -147,7 +148,7 @@ requests!(
             _ => return,
         };
 
-        state.input_lock.add_constraint(object, surface, oneshot);
+        state.pointer.lock.add_constraint(object, surface, oneshot);
 
         state.input_lock_geometry();
     }
@@ -158,7 +159,7 @@ requests!(
     (),
     |state, object, request, _data, _init| {
         match request {
-            locked::Request::Destroy => state.input_lock.remove_constraint(&object.id()),
+            locked::Request::Destroy => state.pointer.lock.remove_constraint(&object.id()),
             // The hint is not used to warp the pointer; the trace shows it for tests.
             locked::Request::SetCursorPositionHint {
                 surface_x,
@@ -176,7 +177,7 @@ requests!(
     (),
     |state, object, request, _data, _init| {
         if let confined::Request::Destroy = request {
-            state.input_lock.remove_constraint(&object.id());
+            state.pointer.lock.remove_constraint(&object.id());
         }
     }
 );

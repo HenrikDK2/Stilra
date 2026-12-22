@@ -100,9 +100,9 @@ fn renderer_boundary_clears_target_refusal_and_preserves_retired_framebuffers() 
         scanout.gpu.off,
         "an ordinary drop must retain the current renderer's refusal"
     );
-    state.scanout = Some(scanout);
+    state.direct.scanout = Some(scanout);
     state.drop_gpu_targets();
-    let scanout = state.scanout.as_mut().unwrap();
+    let scanout = state.direct.scanout.as_mut().unwrap();
     assert!(
         !scanout.gpu.off,
         "the next renderer must be allowed to negotiate targets"
@@ -137,9 +137,9 @@ fn renderer_boundary_retires_displayed_and_queued_targets_only_after_flip() {
     targets.rendered(next);
     scanout.committed();
 
-    state.scanout = Some(scanout);
+    state.direct.scanout = Some(scanout);
     state.drop_gpu_targets();
-    let scanout = state.scanout.as_mut().unwrap();
+    let scanout = state.direct.scanout.as_mut().unwrap();
     assert!(scanout.gpu.targets.is_none());
     assert!(scanout.gpu.frame.is_none());
     assert!(
@@ -233,7 +233,7 @@ fn hold_error_drops_gpu_target_and_returns_no_gpu_primary() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let mut device: FakeDevice = "default".parse().unwrap();
     let (scanout, _fbs) = target_history(&mut device);
-    state.scanout = Some(scanout);
+    state.direct.scanout = Some(scanout);
 
     let (_client_primary, gpu_primary) = state.recover_hold_error(&mut device, None);
 

@@ -30,7 +30,7 @@ impl Session<'_> {
         state.finish_dma_release();
 
         // The fence signals before the flip it gates, so its time is known here.
-        if let Some(signalled) = state.gpu_signalled(&state.dma_poll.clone()) {
+        if let Some(signalled) = state.gpu_signalled(&state.sync.poll.clone()) {
             self.timing
                 .gpu_done_after(signalled, state.gpu_client_wait());
         }
@@ -40,7 +40,7 @@ impl Session<'_> {
         if event.page_flip {
             self.first_presented = true;
             self.wait.presented();
-            self.displayed = state.presented.clone();
+            self.displayed = state.direct.presented.clone();
 
             // A cursor-plane commit queued nothing for the scanout to retire.
             if !cursor_only {
@@ -92,7 +92,7 @@ impl Session<'_> {
             stilra_sys::event::note_work();
             self.timing.wake(deadline);
             self.timing.woke(stilra_sys::time::monotonic_ns());
-            frame_trace::wake(state.seq.wrapping_add(1), deadline, || {
+            frame_trace::wake(state.clock.seq.wrapping_add(1), deadline, || {
                 self.timing.next_vblank(deadline)
             });
             state
@@ -106,7 +106,7 @@ impl Session<'_> {
 
 pub(super) fn complete_kms_staging(state: &mut State, frame_follows: bool) {
     if let Some(gpu) = &mut state.render.gpu
-        && let Err(error) = gpu.core.staging_completed(&state.dma_poll, frame_follows)
+        && let Err(error) = gpu.core.staging_completed(&state.sync.poll, frame_follows)
     {
         stilra_log::warn!("kms", "gpu staging idle timer: {error}");
     }

@@ -259,7 +259,7 @@ impl State {
 
         let _read = crate::profile::storage::read(
             surface,
-            self.seq,
+            self.clock.seq,
             crate::profile::storage::Read::Corners,
         );
         let read = gpu.read_pixels(surface.id, bytes);

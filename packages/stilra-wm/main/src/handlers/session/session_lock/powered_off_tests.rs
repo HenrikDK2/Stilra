@@ -10,7 +10,10 @@ fn dark() -> LockPeer {
     peer.state.lock_frame_shown(black);
     peer.state.dirty.clear();
     peer.state.discard_blanked_damage();
-    assert!(!peer.state.idle.blank_shown.is_empty(), "black was shown");
+    assert!(
+        !peer.state.session.idle.blank_shown.is_empty(),
+        "black was shown"
+    );
     peer
 }
 
@@ -32,7 +35,10 @@ fn locked_arrives_without_input_while_the_outputs_are_powered_off() {
     turn(&mut peer);
     assert_eq!(peer.events.locked, 1, "off and showing nothing is safe");
     assert!(peer.state.lock_presented());
-    assert!(!peer.state.idle.outputs_off.is_empty(), "still powered off");
+    assert!(
+        !peer.state.session.idle.outputs_off.is_empty(),
+        "still powered off"
+    );
 }
 
 #[stilra_unit::test]
@@ -51,7 +57,7 @@ fn waking_after_a_lock_while_off_repaints_the_locked_scene_only() {
         "the first frame after the wake repaints the whole output"
     );
     assert!(
-        peer.state.session_lock.locked(),
+        peer.state.session.lock.locked(),
         "the scene is the locked one"
     );
 }
@@ -74,7 +80,10 @@ fn a_lock_between_the_black_compose_and_its_flip_waits_for_the_flip() {
     let black = peer.compose();
     peer.state.dirty.clear();
     peer.state.discard_blanked_damage();
-    assert!(!peer.state.idle.blank_shown.is_empty(), "black composed");
+    assert!(
+        !peer.state.session.idle.blank_shown.is_empty(),
+        "black composed"
+    );
 
     // The old desktop frame may still be on screen: its flip does not count.
     peer.lock();

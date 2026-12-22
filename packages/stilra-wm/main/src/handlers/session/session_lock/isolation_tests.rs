@@ -168,7 +168,7 @@ impl Rig {
     fn new() -> Self {
         let (harness, first) = PassHarness::new(false);
         let (display, state) = harness.into_parts();
-        let second = peer::connect(&display, &state.policy);
+        let second = peer::connect(&display, &state.consent.policy);
         let mut rig = Self {
             display,
             state,
@@ -200,8 +200,8 @@ impl Rig {
         let lock = client.bind::<LockManager>(1).lock(q, ());
         self.pump();
         self.state.prepare_present();
-        self.state.seq += 1;
-        let seq = self.state.seq;
+        self.state.clock.seq += 1;
+        let seq = self.state.clock.seq;
         self.state.lock_frame_shown(seq);
         self.pump();
         lock
@@ -220,8 +220,8 @@ impl Rig {
         let id = lock_surf.id;
         self.state.arrange();
         self.state.prepare_present();
-        self.state.seq += 1;
-        let seq = self.state.seq;
+        self.state.clock.seq += 1;
+        let seq = self.state.clock.seq;
         self.state.lock_frame_shown(seq);
         self.pump();
         (lock, role, id)

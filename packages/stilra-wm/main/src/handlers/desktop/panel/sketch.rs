@@ -90,7 +90,7 @@ impl State {
             }
 
             let window = &mut sketch.windows[count];
-            let urgent = self.activation.is_urgent(id);
+            let urgent = self.shell.activation.is_urgent(id);
             changed |=
                 coordinates != window.rect || focused != window.focused || urgent != window.urgent;
             window.urgent = urgent;

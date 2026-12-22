@@ -151,12 +151,12 @@ mod virtual_input {
         seat.pump();
         assert!(seat.state.seat.pressed[42]);
         assert_eq!(seat.state.seat.pointer_focus.buttons_held, 1);
-        seat.state.idle.input_seen = false;
+        seat.state.session.idle.input_seen = false;
         seat.configure("");
         assert!(!seat.state.seat.pressed[42]);
         assert_eq!(seat.state.seat.mods[0], 0);
         assert_eq!(seat.state.seat.pointer_focus.buttons_held, 0);
-        assert!(!seat.state.idle.input_seen);
+        assert!(!seat.state.session.idle.input_seen);
     }
 
     #[stilra_unit::test]
@@ -185,7 +185,7 @@ mod virtual_input {
         keyboard.key(1, 48, 1);
         pointer.motion(1, 7., 8.);
         seat.pump();
-        assert!(seat.state.idle.input_seen);
+        assert!(seat.state.session.idle.input_seen);
         assert!(seat.state.seat.pressed[48]);
         keyboard.key(2, 48, 0);
         seat.pump();
@@ -195,18 +195,18 @@ mod virtual_input {
                 seat.configure("virtual-input");
                 let _lock = seat.bind::<LockManager>().lock(q, ());
                 seat.pump();
-                assert!(seat.state.session_lock.locked());
+                assert!(seat.state.session.lock.locked());
             } else {
                 seat.configure("");
             }
-            seat.state.idle.input_seen = false;
-            let position = seat.state.hover.position;
+            seat.state.session.idle.input_seen = false;
+            let position = seat.state.pointer.hover.position;
             pointer.motion(3, 10., 12.);
             keyboard.key(3, 48, 1);
             seat.pump();
-            assert!(!seat.state.idle.input_seen);
+            assert!(!seat.state.session.idle.input_seen);
             assert!(!seat.state.seat.pressed[48]);
-            assert_eq!(seat.state.hover.position, position);
+            assert_eq!(seat.state.pointer.hover.position, position);
         }
     }
 }

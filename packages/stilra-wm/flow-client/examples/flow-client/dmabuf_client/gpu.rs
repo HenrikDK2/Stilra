@@ -5,9 +5,7 @@ use stilra_sys_vulkan::vk::{
     external::producer::{Content, export_image, export_image_as},
 };
 
-#[path = "dmabuf_sampled_client.rs"]
 mod sampled;
-#[path = "dmabuf_tiled_client.rs"]
 mod tiled;
 
 fn buffer(

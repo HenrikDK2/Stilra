@@ -38,7 +38,7 @@ impl Pair {
     pub fn new() -> Self {
         let (harness, first) = PassHarness::new(false);
         let (display, state) = harness.into_parts();
-        let second = peer::connect(&display, &state.policy);
+        let second = peer::connect(&display, &state.consent.policy);
         let mut pair = Self {
             state,
             display,

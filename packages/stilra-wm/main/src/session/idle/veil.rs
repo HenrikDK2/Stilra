@@ -95,16 +95,16 @@ impl Veil {
 
 impl State {
     pub(crate) fn veil_active(&self) -> bool {
-        self.idle.veil.active() || !self.idle.outputs_off.is_empty()
+        self.session.idle.veil.active() || !self.session.idle.outputs_off.is_empty()
     }
 
     /// Display-only shading over the part of each output covered by damage.
     pub(crate) fn veil_areas(&self, damage: Rect) -> impl Iterator<Item = (Rect, u8)> {
         self.outputs.iter().filter_map(move |output| {
-            let alpha = if self.idle.outputs_off.contains(&output.id) {
+            let alpha = if self.session.idle.outputs_off.contains(&output.id) {
                 BLANK_ALPHA
             } else {
-                self.idle.veil.alpha
+                self.session.idle.veil.alpha
             };
             let area = output.canvas.clip(damage);
 

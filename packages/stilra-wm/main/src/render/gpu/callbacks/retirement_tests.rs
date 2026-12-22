@@ -22,7 +22,7 @@ fn counts(wire: &Wire) -> (usize, usize, usize, usize) {
 fn abandoned_submission_discards_feedback_without_advancing_presentation() {
     let mut wire = Wire::new();
     commit(&mut wire, 1);
-    wire.state.presentation_seq = 41;
+    wire.state.clock.presentation_seq = 41;
     wire.state.surfaces[0].timing.ready = true;
     submit(&mut wire.state);
     assert!(wire.state.surfaces[0].timing.submitted);
@@ -31,13 +31,13 @@ fn abandoned_submission_discards_feedback_without_advancing_presentation() {
     retire(&mut wire.state, false);
 
     assert_eq!(wire.events(), [Event::Discarded(1)]);
-    assert_eq!(wire.state.presentation_seq, 41);
+    assert_eq!(wire.state.clock.presentation_seq, 41);
     assert!(!wire.state.surfaces[0].timing.submitted);
     assert!(!wire.state.surfaces[0].submitted_feedback());
     assert_eq!(counts(&wire), (1, 1, 0, 0));
     retire(&mut wire.state, false);
     assert!(wire.events().is_empty());
-    assert_eq!(wire.state.presentation_seq, 41);
+    assert_eq!(wire.state.clock.presentation_seq, 41);
     assert_eq!(counts(&wire), (1, 1, 0, 0));
 }
 
@@ -130,13 +130,13 @@ fn committed_and_uncommitted_callbacks_survive_until_their_own_pacing_tick() {
 fn confirmed_replacement_finishes_feedback_and_defers_callback_delivery() {
     let mut wire = Wire::new();
     commit(&mut wire, 1);
-    wire.state.presentation_seq = 41;
+    wire.state.clock.presentation_seq = 41;
     submit(&mut wire.state);
 
     retire(&mut wire.state, true);
 
     assert_eq!(wire.events(), [Event::Sync(1), Event::Presented(1, 42)]);
-    assert_eq!(wire.state.presentation_seq, 42);
+    assert_eq!(wire.state.clock.presentation_seq, 42);
     assert_eq!(counts(&wire), (1, 1, 0, 0));
     wire.state.headless_tick_output(0);
     assert_eq!(wire.events(), [Event::Callback(1)]);
@@ -165,7 +165,7 @@ fn a_completed_prefix_is_not_replayed_when_a_newer_inflight_frame_fails() {
     assert_eq!(counts(&wire), (2, 1, 1, 0));
     retire(&mut wire.state, false);
     assert_eq!(wire.events(), [Event::Discarded(2)]);
-    assert_eq!(wire.state.presentation_seq, 1);
+    assert_eq!(wire.state.clock.presentation_seq, 1);
     assert_eq!(counts(&wire), (2, 1, 0, 0));
     submit(&mut wire.state);
     complete(&mut wire.state, Some(60));
@@ -189,7 +189,7 @@ fn failure_with_no_submitted_feedback_keeps_the_ready_update_and_sequence() {
 
     retire(&mut wire.state, false);
 
-    assert_eq!(wire.state.presentation_seq, 0);
+    assert_eq!(wire.state.clock.presentation_seq, 0);
     assert!(wire.events().is_empty());
     assert!(wire.state.surfaces[0].ready_feedback());
     assert_eq!(counts(&wire), (1, 1, 0, 0));

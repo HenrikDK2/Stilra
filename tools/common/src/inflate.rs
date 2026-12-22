@@ -1,5 +1,8 @@
 //! DEFLATE (RFC 1951) decoder after zlib's `puff`: stored, fixed and dynamic blocks, with
-//! every malformed stream rejected. Callers verify the gzip CRC-32 and length of the output.
+//! every malformed stream rejected. Callers verify the checksum and length of the output.
+//!
+//! The launcher includes this file by path, because it is built with plain rustc: std only, and
+//! nothing from the rest of this crate.
 
 pub type Fail = &'static str;
 
@@ -246,6 +249,3 @@ fn codes(
 fn extra(bits: &mut Bits, count: u8) -> Result<usize, Fail> {
     Ok(usize::try_from(bits.take(u32::from(count))?).unwrap_or(0))
 }
-
-#[cfg(test)]
-mod tests;

@@ -6,7 +6,6 @@ libs/facade/app/src/lock_watch.rs
 libs/facade/app/src/solid_overlay.rs
 libs/platform/disk-image/src/lib.rs
 libs/platform/os/src/file_usage.rs
-libs/platform/scale/src/region.rs
 libs/platform/sys-profiling/src/perf/timer.rs
 libs/platform/sys/src/event/signal.rs
 libs/platform/sys-proc/src/process_output.rs

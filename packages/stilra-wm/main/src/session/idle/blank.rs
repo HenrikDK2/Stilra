@@ -8,38 +8,49 @@ use wm_core::layout::Rect;
 impl State {
     /// Forgets that `id` shows black: it was unblanked or blanked again.
     pub(super) fn blank_unshown(&mut self, id: u32) {
-        self.idle.blank_shown.retain(|shown| *shown != id);
-        self.idle.blank_frame.retain(|(held, _)| *held != id);
-        self.idle.blank_presented.retain(|shown| *shown != id);
+        self.session.idle.blank_shown.retain(|shown| *shown != id);
+        self.session
+            .idle
+            .blank_frame
+            .retain(|(held, _)| *held != id);
+        self.session
+            .idle
+            .blank_presented
+            .retain(|shown| *shown != id);
     }
 
     /// `id`'s black frame was presented and nothing needs it composed: its display may
     /// sleep, and nothing of the desktop can still be on it.
     pub(crate) fn output_may_sleep(&self, id: u32) -> bool {
-        self.idle.blank_presented.contains(&id)
+        self.session.idle.blank_presented.contains(&id)
     }
 
     /// The frame about to be composed is `seq + 1`: for blanked outputs it is their black
     /// frame when damage still covers the whole canvas.
     pub(crate) fn note_black_composing(&mut self) {
-        let frame = self.seq.wrapping_add(1);
+        let frame = self.clock.seq.wrapping_add(1);
 
         for output in &self.outputs {
             let id = output.id;
 
-            if self.idle.outputs_off.contains(&id)
-                && !self.idle.blank_presented.contains(&id)
-                && !self.idle.blank_frame.iter().any(|(held, _)| *held == id)
+            if self.session.idle.outputs_off.contains(&id)
+                && !self.session.idle.blank_presented.contains(&id)
+                && !self
+                    .session
+                    .idle
+                    .blank_frame
+                    .iter()
+                    .any(|(held, _)| *held == id)
                 && covered(&self.dirty, output.canvas)
             {
-                self.idle.blank_frame.push((id, frame));
+                self.session.idle.blank_frame.push((id, frame));
             }
         }
     }
 
     /// The display presented frame `sequence`: black frames up to it are on screen.
     pub(crate) fn black_frame_shown(&mut self, sequence: u64) {
-        let idle = &mut self.idle;
+        let idle = &mut self.session.idle;
         let (done, waiting): (Vec<_>, Vec<_>) = idle
             .blank_frame
             .drain(..)
@@ -52,7 +63,7 @@ impl State {
     /// Drops damage inside outputs that already presented their black frame. Called before
     /// each draw decision. A capture that copies composed frames keeps full composition.
     pub(crate) fn discard_blanked_damage(&mut self) {
-        let idle = &mut self.idle;
+        let idle = &mut self.session.idle;
         idle.blank_shown.retain(|id| idle.outputs_off.contains(id));
         idle.blank_frame
             .retain(|(id, _)| idle.outputs_off.contains(id));
@@ -84,22 +95,22 @@ impl State {
             let (id, canvas) = (self.outputs[index].id, self.outputs[index].canvas);
 
             // The black frame is pending while damage still covers the whole canvas.
-            if self.idle.outputs_off.contains(&id)
-                && !self.idle.blank_shown.contains(&id)
+            if self.session.idle.outputs_off.contains(&id)
+                && !self.session.idle.blank_shown.contains(&id)
                 && !covered(&self.dirty, canvas)
             {
-                self.idle.blank_shown.push(id);
+                self.session.idle.blank_shown.push(id);
             }
         }
 
-        if self.idle.blank_shown.is_empty() || self.dirty.is_empty() {
+        if self.session.idle.blank_shown.is_empty() || self.dirty.is_empty() {
             return;
         }
 
         let cuts: Vec<Rect> = self
             .outputs
             .iter()
-            .filter(|output| self.idle.blank_shown.contains(&output.id))
+            .filter(|output| self.session.idle.blank_shown.contains(&output.id))
             .map(|output| output.canvas)
             .collect();
         let before: Vec<Rect> = self.dirty.iter().collect();

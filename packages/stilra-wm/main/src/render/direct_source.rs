@@ -174,8 +174,8 @@ impl State {
         if self.outputs[0].transform != stilra_scale::Transform::Normal {
             PresentPath::Compose
         } else if let Some(shm) = buffer.data::<Buffer>() {
-            (self.direct_target)(shm)
-        } else if self.direct_dmabuf {
+            (self.direct.target)(shm)
+        } else if self.direct.cpu_dmabuf {
             PresentPath::Direct
         } else {
             PresentPath::Compose

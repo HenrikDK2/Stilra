@@ -133,7 +133,7 @@ mod security_tests {
     fn hover_enter_serial_cannot_steal_focus_but_press_serial_succeeds() {
         let (harness, stream_a) = PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
-        let stream_b = peer::connect(&display, &state.policy);
+        let stream_b = peer::connect(&display, &state.consent.policy);
         let mut peer_a = peer::Peer::<Probe>::new(stream_a);
         let mut peer_b = peer::Peer::<Probe>::new(stream_b);
         let mut pump = |a: &mut peer::Peer<Probe>, b: &mut peer::Peer<Probe>, s: &mut State| {
@@ -170,7 +170,7 @@ mod security_tests {
         // no grab_press recorded for B).
         state.serial = state.serial.wrapping_add(1);
         let enter_serial = state.serial;
-        state.hover.over = Some(obj_b.clone());
+        state.pointer.hover.over = Some(obj_b.clone());
 
         let tok_hover = act_b.get_activation_token(&peer_b.queue.handle(), ());
         tok_hover.set_serial(enter_serial, &seat_b);
@@ -187,7 +187,7 @@ mod security_tests {
             "passive wl_pointer.enter serial must not steal focus"
         );
         assert!(
-            state.activation.is_urgent(id_b),
+            state.shell.activation.is_urgent(id_b),
             "rejected activation should only mark urgency"
         );
 
@@ -213,7 +213,7 @@ mod security_tests {
         // Compositor-driven focus change (e.g. Super+N / Alt+Tab) moves focus back to A
         // and clears hover on B without replacing `grab_press` (which still holds B's press).
         // B's stale press serial must now be rejected.
-        state.hover.over = None;
+        state.pointer.hover.over = None;
         state.model.focus(id_a);
         state.arrange();
         assert_eq!(state.focused.as_ref(), Some(&obj_a));
@@ -278,14 +278,14 @@ mod security_tests {
         assert_eq!(client.probe.wlr_handles.len(), 2);
 
         // Mint a valid pre-lock token while unlocked.
-        let pre_lock_token = state.activation.issue(true);
+        let pre_lock_token = state.shell.activation.issue(true);
 
         // Lock session via real ext_session_lock_manager_v1.
         let _lock = client
             .bind_default::<LockManager>()
             .lock(&client.queue.handle(), ());
         pump(&mut client, &mut state);
-        assert!(state.session_lock.locked());
+        assert!(state.session.lock.locked());
         assert_eq!(state.model.active_workspace(), 0);
 
         // 1) Token minted while locked must be invalid.
@@ -295,7 +295,7 @@ mod security_tests {
         pump(&mut client, &mut state);
         let locked_token = client.probe.tokens.pop().expect("token done");
         assert!(
-            !state.activation.redeem(&locked_token),
+            !state.shell.activation.redeem(&locked_token),
             "token minted while locked must be invalid"
         );
 
@@ -311,11 +311,11 @@ mod security_tests {
         );
         assert_eq!(state.model.current(), Some(id_a));
         assert!(
-            !state.activation.is_urgent(id_b),
+            !state.shell.activation.is_urgent(id_b),
             "activation while locked must not mark urgency"
         );
         assert!(
-            state.activation.redeem(&pre_lock_token),
+            state.shell.activation.redeem(&pre_lock_token),
             "pre-lock token must not be consumed while locked"
         );
 

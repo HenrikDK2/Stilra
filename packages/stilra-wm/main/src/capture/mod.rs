@@ -3,6 +3,7 @@
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`. Protocol entry points live in
 //! `handlers/capture/image_capture_source.rs` and `handlers/capture/image_copy_capture.rs`.
 
+pub(crate) mod consent;
 mod cursor;
 pub(crate) mod exclude;
 mod flush;

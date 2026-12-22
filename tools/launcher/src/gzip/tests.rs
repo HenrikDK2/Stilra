@@ -1,5 +1,5 @@
-use super::inflate;
-use crate::gzip::{crc32, gunzip};
+use super::{crc32, gunzip};
+use crate::inflate::inflate;
 use std::io::Write;
 use std::process::{Command, Stdio};
 

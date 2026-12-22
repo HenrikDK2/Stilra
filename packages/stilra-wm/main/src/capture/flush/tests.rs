@@ -74,7 +74,7 @@ impl LockedCapture {
     }
 
     fn lock(&mut self) {
-        self.state.session_lock.set_locked(true);
+        self.state.session.lock.set_locked(true);
         self.state.capture_lock_changed();
     }
 
@@ -88,7 +88,7 @@ impl LockedCapture {
             if session.frame.is_none() && session.copying.is_none() {
                 return;
             }
-            self.state.dma_poll.wait_timeout(10).unwrap();
+            self.state.sync.poll.wait_timeout(10).unwrap();
         }
 
         panic!("the capture never completed");
@@ -192,14 +192,17 @@ fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
         "test sentinel must differ from desktop mask color"
     );
 
-    case.state.cursor.show_client(crate::cursor_theme::Image {
-        width: 4,
-        height: 4,
-        hotspot: (0, 0),
-        pixels: [0x0000_0000, 0x8000_0000, 0xff00_0000, 0xffff_ffff].repeat(4),
-    });
+    case.state
+        .pointer
+        .cursor
+        .show_client(crate::cursor_theme::Image {
+            width: 4,
+            height: 4,
+            hotspot: (0, 0),
+            pixels: [0x0000_0000, 0x8000_0000, 0xff00_0000, 0xffff_ffff].repeat(4),
+        });
     case.state.capture.sessions[0].content = Content::Output { cursor: true };
-    case.state.hover.position = (16.0, 16.0);
+    case.state.pointer.hover.position = (16.0, 16.0);
     let covered = wm_capture::overlay::Covered {
         rect: Rect::new(0, 0, case.state.w, case.state.h),
         mode: wm_core::config::ExcludeMode::Mask,

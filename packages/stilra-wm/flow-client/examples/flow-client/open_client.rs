@@ -14,7 +14,6 @@
 //! `closed` and exits.
 use super::*;
 use stilra_wlclient::{ignore_registry, noop_core, xdg_ping};
-#[path = "open_memory.rs"]
 mod memory;
 use memory::Memory;
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{

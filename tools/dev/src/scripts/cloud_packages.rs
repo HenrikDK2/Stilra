@@ -347,5 +347,4 @@ pub fn run(args: &[String]) -> ExitCode {
 }
 
 #[cfg(test)]
-#[path = "cloud_packages_tests.rs"]
 mod tests;

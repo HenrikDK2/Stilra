@@ -230,8 +230,8 @@ impl State {
         surface.rows.retry();
 
         // A deferred commit may bring its rows, copied off the event loop.
-        let prepared = self.applying_copy.take_if(|(id, _)| *id == surface.id);
-        let mut prepared = prepared.map(|(_, ticket)| self.shm_copies.take(&ticket));
+        let prepared = self.shm.applying.take_if(|(id, _)| *id == surface.id);
+        let mut prepared = prepared.map(|(_, ticket)| self.shm.copies.take(&ticket));
 
         if matches!(prepared, Some(Prepared::Superseded)) {
             // The newer commit applying next in this dispatch copies this damage.

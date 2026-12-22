@@ -22,6 +22,7 @@ Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
 | `just tool check-shaders [--write]` | SPIR-V matches GLSL |
 | `just tool check-dead-pub` | Unused `pub` fn/type |
+| `just tool check-structure` | `#[path]`, module layers |
 | `just tool check-vclock` | Real-time reads, stale exceptions |
 | `just tool check-build-shape` | Build, test, Clippy share `dev`, rustflags, linker, features |
 | `just lint` | Format changed Rust; source checks/scoped Clippy |
@@ -51,6 +52,6 @@ Build into `.target/`: `just build-dev` or `just build` (release).
 Builds, checks, tests use `dev`; benchmarks `bench-fast`, NixOS `vmtest`.
 Stress-batch compile: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
 VM tests exclude shipping builds.
-[Launcher setup](launchers.md) (`dev_launcher`) covers Nix, artifact identity, worktrees, sandbox dependencies. [Justfile](../../.justfile) and [profiling](profiling.md).
+See [launchers](launchers.md) (`dev_launcher`), [Justfile](../../.justfile), [profiling](profiling.md).
 
 Harness edges and hosts: `crates_tables.rs`.

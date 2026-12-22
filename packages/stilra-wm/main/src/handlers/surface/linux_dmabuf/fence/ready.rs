@@ -5,8 +5,8 @@ use super::*;
 
 impl State {
     pub(crate) fn ready_dma(&mut self) {
-        self.dma_release.reap_copies();
-        self.shm_copies.collect(self.render.gpu.as_mut());
+        self.sync.release.reap_copies();
+        self.shm.copies.collect(self.render.gpu.as_mut());
 
         for surface in &mut self.surfaces {
             // A later fence may wake epoll before the head of the queue.
@@ -52,7 +52,7 @@ impl State {
             }
 
             // A surface visited earlier may now have every member at its head.
-            if !progress || !self.commit_scheduler.queued {
+            if !progress || !self.sync.scheduler.queued {
                 break;
             }
         }
@@ -187,7 +187,7 @@ impl State {
             surface.dma.active_copy = self.render.copier.start(
                 image,
                 surface.dma.spare.take(),
-                &self.dma_poll,
+                &self.sync.poll,
                 self.render.gpu.as_ref(),
                 !gate_passed() && !head.acquire.dropped,
             );
@@ -203,7 +203,7 @@ impl State {
                         "buffer-ready",
                         [u64::from(surface.id), head.profile_received_ns, 0, 0]
                     );
-                    let _ = self.dma_poll.unwatch(copy.completion());
+                    let _ = self.sync.poll.unwatch(copy.completion());
                 }
                 Err(_) => {
                     retry = self.render.copier.copy_failed(copy);
@@ -255,13 +255,13 @@ impl State {
                 "buffer-ready",
                 [u64::from(id), surface.profile_received_ns, 0, 0]
             );
-            self.applying_copy = Some((id, copy));
+            self.shm.applying = Some((id, copy));
         }
 
         self.apply_commit(index);
 
-        if let Some((_, copy)) = self.applying_copy.take() {
-            self.shm_copies.forget(&copy, self.render.gpu.as_mut());
+        if let Some((_, copy)) = self.shm.applying.take() {
+            self.shm.copies.forget(&copy, self.render.gpu.as_mut());
         }
 
         let surface = &mut self.surfaces[index];

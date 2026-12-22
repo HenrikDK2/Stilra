@@ -35,10 +35,10 @@ impl State {
 
         let next = target.map(|s| s.obj.clone());
 
-        self.share.shortcuts.leaving_focus(next.as_ref());
+        self.consent.share.shortcuts.leaving_focus(next.as_ref());
         self.seat.handlers.recorder.leave();
         self.profile_focus_change(id);
-        self.foreign.changed();
+        self.shell.foreign.changed();
         self.panel.dirty = true;
         let x_window = target.and_then(|s| s.x.window);
         self.change_xfocus(x_window);
@@ -61,7 +61,7 @@ impl State {
     }
 
     pub fn reset_input(&mut self) {
-        let seen = self.idle.input_seen;
+        let seen = self.session.idle.input_seen;
         let locked = self.seat.mods[2];
         self.cancel_input_drag();
         self.finish_overview(true);
@@ -94,7 +94,7 @@ impl State {
         if self.x.focus.generation() == generation && self.x.focus.window.is_none() {
             self.x.focus.window = pending;
         }
-        self.idle.input_seen = seen;
+        self.session.idle.input_seen = seen;
     }
 
     /// Recomputes the depressed modifier mask when `key` is a modifier key.
@@ -113,11 +113,11 @@ impl State {
     }
 
     pub(crate) fn set_num_lock(&mut self, enabled: bool) {
-        if self.share.shortcuts.num_lock_led == Some(enabled) {
+        if self.consent.share.shortcuts.num_lock_led == Some(enabled) {
             return;
         }
 
-        self.share.shortcuts.num_lock_led = Some(enabled);
+        self.consent.share.shortcuts.num_lock_led = Some(enabled);
         self.modifiers(self.seat.mods);
     }
 

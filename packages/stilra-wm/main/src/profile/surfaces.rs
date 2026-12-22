@@ -197,14 +197,14 @@ impl crate::state::State {
     /// arg2 surface) stays open until `take_drag`.
     pub(crate) fn set_drag(&mut self, drag: crate::drag::Drag) {
         let id = u64::from(drag.id);
-        self.profile_capture.grab =
+        self.diagnostics.capture.grab =
             stilra_trace::profile::span!("window-grab", [id, u64::from(drag.resize), id, 0]);
         self.drag = Some(drag);
     }
 
     /// Ends the window drag and its `window-grab` span.
     pub(crate) fn take_drag(&mut self) -> Option<crate::drag::Drag> {
-        self.profile_capture.grab = None;
+        self.diagnostics.capture.grab = None;
         self.drag.take()
     }
 

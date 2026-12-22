@@ -44,7 +44,7 @@ impl State {
             !matches!(pending_input, crate::state::InputRegionUpdate::Preserve);
         pending_input.apply(&mut s.input_region);
         if input_region_changed {
-            self.motion_out.invalidate_hit_cache();
+            self.pointer.motion.invalidate_hit_cache();
         }
 
         let blur_changed = s
@@ -164,8 +164,8 @@ impl State {
                 role.configure(self.serial, w as u32, h as u32);
                 s.configured = Some((r.w, r.h, false, false));
             } else if s.top.is_some() {
-                s.prefer_size = s.starts_floating(&self.apps, &self.model);
-                s.queue_initial_toplevel_configure(&self.model, bounds, &self.apps);
+                s.prefer_size = s.starts_floating(&self.style.apps, &self.model);
+                s.queue_initial_toplevel_configure(&self.model, bounds, &self.style.apps);
             }
         }
     }
@@ -212,7 +212,8 @@ impl State {
 
         let geometry_only = !pass.map_change && s.top.is_some();
         if pass.became_fixed {
-            pass.map_change |= s.float_from_hint(&mut self.model, &self.apps, &mut self.trace);
+            pass.map_change |=
+                s.float_from_hint(&mut self.model, &self.style.apps, &mut self.trace);
         }
 
         if pass.limits_changed && limits.fixed() {

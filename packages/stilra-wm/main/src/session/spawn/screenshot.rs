@@ -9,11 +9,11 @@ use crate::{capture::policy::Origin, state::State};
 
 impl State {
     pub(crate) fn start_screenshot(&mut self, display: &DisplayHandle) {
-        let Some(full) = self.programs.take_screenshot_request() else {
+        let Some(full) = self.session.programs.take_screenshot_request() else {
             return;
         };
 
-        if self.session_lock.locked()
+        if self.session.lock.locked()
             || self.outputs.is_empty()
             || self
                 .capture
@@ -34,8 +34,8 @@ impl State {
     fn launch_screenshot(&mut self, display: &DisplayHandle, full: bool) -> io::Result<()> {
         let args = self.screenshot_targets(full);
         let (server, client) = UnixStream::pair()?;
-        self.programs.spawn_screenshot(args, client)?;
-        let origin = Arc::new(Origin::screenshot(&server, &self.policy));
+        self.session.programs.spawn_screenshot(args, client)?;
+        let origin = Arc::new(Origin::screenshot(&server, &self.consent.policy));
         display.clone().insert_client(server, origin.clone())?;
         self.capture.screenshot = Some(origin);
 
@@ -43,7 +43,7 @@ impl State {
     }
 
     fn screenshot_targets(&self, full: bool) -> Vec<OsString> {
-        let (x, y) = self.hover.position;
+        let (x, y) = self.pointer.hover.position;
         let point = wm_core::layout::Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);
         let output = self
             .outputs

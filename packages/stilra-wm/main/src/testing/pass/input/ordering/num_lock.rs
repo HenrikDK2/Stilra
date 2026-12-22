@@ -70,7 +70,7 @@ fn coalesced_led_result_publishes_without_a_key_but_rejected_input_does_not() {
     fixture.pump();
     assert!(events(&mut fixture, 0).is_empty());
     assert_eq!(
-        fixture.harness.state.share.shortcuts.num_lock_led,
+        fixture.harness.state.consent.share.shortcuts.num_lock_led,
         Some(true)
     );
     assert_eq!(fixture.harness.state.seat.mods, NUM_LOCK);

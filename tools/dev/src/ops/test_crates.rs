@@ -348,9 +348,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
-#[path = "test_crates_journey.rs"]
 mod journey;
 
 #[cfg(test)]
-#[path = "test_crates_tests.rs"]
 mod tests;

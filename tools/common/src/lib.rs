@@ -3,6 +3,7 @@
 pub mod args;
 pub mod cargo;
 pub mod git;
+pub mod inflate;
 pub mod json;
 pub mod process;
 pub mod repo;

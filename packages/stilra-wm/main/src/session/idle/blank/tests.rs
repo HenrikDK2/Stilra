@@ -16,7 +16,7 @@ fn damage_under_a_presented_black_frame_is_dropped_until_unblank() {
     state.discard_blanked_damage();
     assert!(!state.dirty.is_empty(), "the black frame is pending");
     state.note_black_composing();
-    state.black_frame_shown(state.seq.wrapping_add(1));
+    state.black_frame_shown(state.clock.seq.wrapping_add(1));
     assert!(state.output_may_sleep(id));
 
     // The compose consumed it. Later client damage is dropped.
@@ -65,15 +65,15 @@ fn an_output_plugged_back_during_screen_off_stays_dark_and_a_removed_one_is_forg
     state.add_outputs(1);
     let (first, second) = (state.outputs[0].id, state.outputs[1].id);
     let name = state.outputs[1].name.clone();
-    state.idle.config.screen_off = Some(std::time::Duration::ZERO);
+    state.session.idle.config.screen_off = Some(std::time::Duration::ZERO);
     state.idle_evaluate(stilra_sys::time::monotonic_ns());
-    assert_eq!(state.idle.outputs_off, [first, second]);
+    assert_eq!(state.session.idle.outputs_off, [first, second]);
 
     let mut named = wm_core::config::NamedOutput::new(&name);
     named.enabled = false;
     assert!(state.apply_output_states(std::slice::from_ref(&named)));
     assert_eq!(
-        state.idle.outputs_off,
+        state.session.idle.outputs_off,
         [first],
         "a removed output is forgotten"
     );
@@ -81,7 +81,7 @@ fn an_output_plugged_back_during_screen_off_stays_dark_and_a_removed_one_is_forg
     named.enabled = true;
     assert!(state.apply_output_states(&[named]));
     assert!(
-        state.idle.outputs_off.contains(&second),
+        state.session.idle.outputs_off.contains(&second),
         "it follows screen-off"
     );
 }

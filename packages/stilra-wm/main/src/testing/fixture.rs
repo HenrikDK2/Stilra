@@ -50,7 +50,7 @@ impl Fixture {
     /// Connects a new client over a socket pair and binds its globals.
     pub fn add_client(&mut self) -> ClientId {
         let (server, client) = std::os::unix::net::UnixStream::pair().expect("socket pair");
-        let origin = crate::capture::policy::Origin::new(&server, &self.state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &self.state.consent.policy);
         self.display
             .handle()
             .insert_client(server, std::sync::Arc::new(origin))
@@ -92,7 +92,7 @@ impl Fixture {
             let token = match self.poll.try_wait()? {
                 Some(token) => token,
                 // A due timer or background SHM copy is about to wake the poll; block until it does.
-                None if self.clock.timers_due()? || self.state.shm_copies.any_in_flight() => {
+                None if self.clock.timers_due()? || self.state.shm.copies.any_in_flight() => {
                     due_waits += 1;
 
                     if due_waits > DUE_WAIT_LIMIT {

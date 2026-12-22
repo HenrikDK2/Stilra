@@ -63,12 +63,12 @@ impl State {
         let scene = Scene {
             surfaces: &self.surfaces,
             model: &self.model,
-            banner: self.banner.as_ref().map(|banner| banner.rect),
+            banner: self.overlays.banner.as_ref().map(|banner| banner.rect),
             overview: self
                 .render
                 .anim
                 .overview
-                .coverage(&self.outputs, self.session_lock.locked()),
+                .coverage(&self.outputs, self.session.lock.locked()),
             has_ghosts: !self.render.anim.ghosts.is_empty(),
             bounds: self.bounds(),
             background: self.desktop_pixel(),

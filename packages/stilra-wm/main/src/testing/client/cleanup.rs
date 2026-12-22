@@ -16,7 +16,7 @@ fn window() -> (Display<State>, State, Client) {
     client.flush().unwrap();
     state.dispatch_clients(&mut display).unwrap();
     assert!(state.surfaces[0].top.is_some());
-    assert!(!state.resource_destroyed);
+    assert!(!state.cleanup.destroyed);
     (display, state, client)
 }
 
@@ -57,7 +57,7 @@ fn disconnect_and_protocol_error_during_another_clients_request() {
         state.dispatch_clients(&mut display).unwrap();
         assert_eq!(state.seat.keyboards.len(), 1);
         let (server, socket) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         display
             .handle()
             .insert_client(server, Arc::new(origin))
@@ -88,7 +88,7 @@ fn server_destroy_is_visible_even_without_a_pending_request() {
             .unwrap()
             .create_resource::<WlOutput, _, State>(&handle, 1, 1)
             .unwrap();
-        state.wl_outputs.push(output.clone());
+        state.displays.wl.push(output.clone());
         handle
             .backend_handle()
             .destroy_object::<State>(&output.id())
@@ -98,6 +98,6 @@ fn server_destroy_is_visible_even_without_a_pending_request() {
             client.flush().unwrap();
         }
         state.dispatch_clients(&mut display).unwrap();
-        assert!(state.wl_outputs.is_empty());
+        assert!(state.displays.wl.is_empty());
     }
 }

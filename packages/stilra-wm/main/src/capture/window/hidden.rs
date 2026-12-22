@@ -54,7 +54,7 @@ impl State {
     ///
     /// Visible tree surfaces keep the display path's timing.
     pub(in crate::capture) fn present_hidden(&mut self, root: usize) {
-        let frame = presentation::Frame::offscreen(self.presentation_seq);
+        let frame = presentation::Frame::offscreen(self.clock.presentation_seq);
         let now = (frame.ns / 1_000_000) as u32;
 
         let mut parents = None;
@@ -72,7 +72,7 @@ impl State {
 
             let surface = &mut self.surfaces[index];
             surface.submit_captured_feedback();
-            frame.complete(surface, &self.wl_outputs, &mut self.trace);
+            frame.complete(surface, &self.displays.wl, &mut self.trace);
 
             // Display-owned prefixes finish with the flip or completed-frame tick.
             if surface.submitted_callbacks == 0 && surface.completed_callbacks == 0 {

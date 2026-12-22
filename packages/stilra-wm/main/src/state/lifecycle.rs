@@ -20,7 +20,7 @@ impl State {
     pub fn new_surface(&mut self, obj: WlSurface) {
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1).max(1);
-        self.child_queue.reserve(self.surfaces.len() + 1);
+        self.scratch.children.reserve(self.surfaces.len() + 1);
         let xclient = self.track_xclient(&obj);
         let decoration_scale = self.focused_output_scale();
 
@@ -58,7 +58,7 @@ impl State {
             pending_opaque: None,
             input_region: None,
             pending_input_region: InputRegionUpdate::Preserve,
-            settings: self.window,
+            settings: self.style.effects,
             effects: Default::default(),
             force_opaque: false,
             popup: None,
@@ -113,8 +113,8 @@ impl State {
             tiled_outline: false,
             outline_corners: Default::default(),
             corner_key: None,
-            outline: self.outline,
-            border_color: self.outline.inactive,
+            outline: self.style.outline,
+            border_color: self.style.outline.inactive,
             marked: false,
             handle_style: self.render.anim.indicator.machine.config.style
                 == wm_core::config::IndicatorStyle::Handle,
@@ -187,7 +187,7 @@ impl State {
 
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.cleanup();
-        self.foreign_links.forget_child(obj);
+        self.shell.links.forget_child(obj);
         let surface = self.surface_mut(obj)?;
         surface.limits = Default::default();
         surface.pending_limits = Default::default();
@@ -238,7 +238,7 @@ impl State {
         if let Some(old) = s.rect.take() {
             self.dirty.add(old);
         }
-        self.motion_out.invalidate_hit_cache();
+        self.pointer.motion.invalidate_hit_cache();
         crate::profile::storage::backing(s, crate::profile::storage::Change::Detach);
         s.x.transient_minimized = false;
 

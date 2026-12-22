@@ -33,15 +33,16 @@ impl State {
             let next = dma_buf.as_ref().filter(|_| role).cloned();
 
             if s.dma.current != next {
-                if let Some(planner) = &mut self.planes {
+                if let Some(planner) = &mut self.direct.planes {
                     planner.clear_surface_rejections(s.id);
                 }
-                self.dma_release
+                self.sync
+                    .release
                     .retire(std::mem::replace(&mut s.dma.current, next));
             }
 
             if !role {
-                self.dma_release.retire(dma_buf);
+                self.sync.release.retire(dma_buf);
             }
 
             match buffer {
@@ -122,7 +123,10 @@ impl State {
 
                 if let Some(d) = self.drag.as_mut().filter(|d| d.id == s.id) {
                     d.geometry.rebase(
-                        (self.hover.position.0 as i32, self.hover.position.1 as i32),
+                        (
+                            self.pointer.hover.position.0 as i32,
+                            self.pointer.hover.position.1 as i32,
+                        ),
                         self.model.rect(s.id).unwrap(),
                     );
                 }
@@ -140,17 +144,17 @@ impl State {
     fn first_map(&mut self, index: usize, pass: &mut Pass, bounds: Rect) {
         let s = &mut self.surfaces[index];
 
-        s.settings = self.window.resolve(&self.apps, s.window());
-        s.set_outline(self.outline);
+        s.settings = self.style.effects.resolve(&self.style.apps, s.window());
+        s.set_outline(self.style.outline);
         s.map_generation += 1;
         s.mapped = true;
         pass.mapped_layer = s.layer_exclusive();
-        s.log_first_map(&mut self.mapping_log);
+        s.log_first_map(&mut self.diagnostics.mapping);
         pass.map_change = true;
 
         let actions = FirstMap::resolve(s.top.is_some(), &s.x);
         if actions.place {
-            s.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
+            s.map_window(&mut self.model, &self.style.apps, bounds, &mut self.trace);
         }
 
         if actions.announce && !s.traced_map {
@@ -188,5 +192,5 @@ fn roleless_dmabuf_commit_retires_buffer() {
             .state
             .attach_buffer(idx, &mut pass, (None, false), bounds)
     );
-    assert!(scene.state.dma_release.pending());
+    assert!(scene.state.sync.release.pending());
 }

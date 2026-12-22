@@ -32,7 +32,7 @@ impl Rig {
     fn buffer(&mut self, point: u64) -> WlBuffer {
         let buffer = self.scene.test_buffer(0);
 
-        self.scene.state.dma_release.syncobj.add(
+        self.scene.state.sync.release.syncobj.add(
             &buffer,
             Point {
                 timeline: self.timeline.clone(),
@@ -46,8 +46,8 @@ impl Rig {
     /// The compositor flips: `shown` goes on screen, `old` was replaced and is retired.
     fn flip(&mut self, shown: &WlBuffer, old: Option<&WlBuffer>) {
         self.scene.state.surfaces[self.surface].dma.current = Some(shown.clone());
-        self.scene.state.dma_release.retire(old.cloned());
-        self.scene.state.dma_release.submit();
+        self.scene.state.sync.release.retire(old.cloned());
+        self.scene.state.sync.release.submit();
     }
 
     fn finish(&mut self) {
@@ -86,19 +86,19 @@ fn a_failed_flip_keeps_the_points_of_buffers_a_later_frame_still_reads() {
     let shown = rig.scene.test_buffer(0);
 
     rig.flip(&shown, Some(&old));
-    rig.scene.state.dma_release.retire(Some(retained.clone()));
+    rig.scene.state.sync.release.retire(Some(retained.clone()));
     rig.finish();
     // The flip's buffer is free; the one the next frame reads keeps its point.
     assert_eq!(rig.fake.log(), [Signal::Cpu(1)]);
 
     // The flip failed: the retry submits the same buffers again.
-    rig.scene.state.dma_release.submit();
-    rig.scene.state.dma_release.retire(Some(retained));
+    rig.scene.state.sync.release.submit();
+    rig.scene.state.sync.release.retire(Some(retained));
     rig.finish();
     assert_eq!(rig.fake.log(), [Signal::Cpu(1)]);
 
     // The frame that read it completed.
-    rig.scene.state.dma_release.submit();
+    rig.scene.state.sync.release.submit();
     rig.finish();
     assert_eq!(rig.fake.log(), [Signal::Cpu(1), Signal::Cpu(2)]);
 }
@@ -114,7 +114,7 @@ fn a_refused_signal_is_not_retried_and_never_panics() {
 
     // Like a lost release: the client keeps waiting, and wm forgot the point.
     assert_eq!(rig.fake.signaled(), 0);
-    assert!(rig.scene.state.dma_release.syncobj.points.is_empty());
+    assert!(rig.scene.state.sync.release.syncobj.points.is_empty());
 }
 
 #[stilra_unit::test]
@@ -131,9 +131,9 @@ fn dead_buffer_with_syncobj_point_is_retired_and_signaled() {
         .unwrap();
     assert!(!dead.is_alive());
 
-    rig.scene.state.dma_release.retire(Some(dead));
-    assert!(rig.scene.state.dma_release.pending());
-    rig.scene.state.dma_release.submit();
+    rig.scene.state.sync.release.retire(Some(dead));
+    assert!(rig.scene.state.sync.release.pending());
+    rig.scene.state.sync.release.submit();
     rig.finish();
     assert_eq!(rig.fake.log(), [Signal::Cpu(5)]);
 }

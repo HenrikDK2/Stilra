@@ -7,10 +7,10 @@ impl crate::State {
     /// Only recheck the managed X window already holding the seat. A click
     /// elsewhere (including an override-redirect popup) grants no activation.
     pub(crate) fn check_clicked_xfocus(&mut self) {
-        let Some(over) = self.hover.over.as_ref() else {
+        let Some(over) = self.pointer.hover.over.as_ref() else {
             return;
         };
-        if self.focused.as_ref() != Some(over) || self.session_lock.locked() {
+        if self.focused.as_ref() != Some(over) || self.session.lock.locked() {
             return;
         }
 

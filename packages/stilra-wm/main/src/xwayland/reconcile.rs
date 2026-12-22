@@ -32,7 +32,7 @@ impl State {
         }
 
         self.resolve_effects();
-        self.foreign.changed();
+        self.shell.foreign.changed();
 
         Placement { focus, managed }
     }
@@ -75,7 +75,7 @@ impl State {
                 self.x.focus.reserve();
 
                 if surf.mapped && !surf.x.floating {
-                    surf.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
+                    surf.map_window(&mut self.model, &self.style.apps, bounds, &mut self.trace);
                     mapped = true;
                 }
 
@@ -94,8 +94,11 @@ impl State {
             if std::mem::take(&mut w.class_changed) {
                 self.panel.dirty = true;
                 surf.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
-                surf.settings = self.window.resolve(&self.apps, surf.app_id.as_deref());
-                surf.set_outline(self.outline);
+                surf.settings = self
+                    .style
+                    .effects
+                    .resolve(&self.style.apps, surf.app_id.as_deref());
+                surf.set_outline(self.style.outline);
                 surf.pass_combos.clear();
 
                 if self.x.keys == crate::xwayland::Keys::Rules
@@ -149,7 +152,7 @@ impl State {
                 && let Some(size) = surf.x.preferred
             {
                 geometry_changed |=
-                    surf.float_from_hint(&mut self.model, &self.apps, &mut self.trace)
+                    surf.float_from_hint(&mut self.model, &self.style.apps, &mut self.trace)
                         || self
                             .model
                             .resize_from_hint(surf.id, size, surf.border_width());
@@ -184,7 +187,7 @@ impl State {
             });
             let parent_id = parent.map(|surface| surface.id);
 
-            let base = if self.session_lock.locked() || self.surfaces[i].x.transient_minimized {
+            let base = if self.session.lock.locked() || self.surfaces[i].x.transient_minimized {
                 None
             } else {
                 parent.map_or_else(|| Some(self.bounds()), |p| p.rect)
@@ -220,7 +223,7 @@ impl State {
             let independent = w.parent.is_none() && keyboard_on_toplevel;
 
             if !w.override_redirect
-                && !self.session_lock.locked()
+                && !self.session.lock.locked()
                 && self.surfaces[i].rect.is_none()
                 && r.is_some()
                 && (parent_focused || independent)
@@ -242,7 +245,7 @@ impl State {
 
                 surf.rect = r;
                 surf.border = false;
-                self.motion_out.invalidate_hit_cache();
+                self.pointer.motion.invalidate_hit_cache();
             }
         }
 
@@ -265,7 +268,9 @@ impl State {
             if std::mem::take(&mut w.urgent_changed) {
                 let focused = self.focused.as_ref() == Some(&surf.obj);
 
-                self.activation.set_urgent(surf.id, w.urgent && !focused);
+                self.shell
+                    .activation
+                    .set_urgent(surf.id, w.urgent && !focused);
                 self.panel.dirty = true;
             }
 

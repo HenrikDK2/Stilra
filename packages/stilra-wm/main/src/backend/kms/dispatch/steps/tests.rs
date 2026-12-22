@@ -39,7 +39,7 @@ fn kms_flip_completion_arms_staging_idle_and_reclaims_oversized_upload() {
         gpu.core.staging.submitted();
         fence
     };
-    let poll = state.dma_poll.clone();
+    let poll = state.sync.poll.clone();
     state
         .render
         .gpu

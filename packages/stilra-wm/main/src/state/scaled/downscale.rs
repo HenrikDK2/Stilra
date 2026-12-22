@@ -114,9 +114,9 @@ impl State {
             .can_park(buffer, placement.physical, now)
             // Never put this optional transfer on a wake-up input event,
             // workspace transition or login animation. No follow-up is armed.
-            && !self.greeter
-            && !self.session_lock.locked()
-            && !self.idle.recent_input(now, 500_000_000)
+            && !self.session.greeter
+            && !self.session.lock.locked()
+            && !self.session.idle.recent_input(now, 500_000_000)
             && !self.render.anim.active()
             && !self.render.anim.moving()
             && (surface.image_w, surface.image_h) == placement.physical

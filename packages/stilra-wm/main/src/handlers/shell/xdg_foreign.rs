@@ -41,7 +41,7 @@ requests!(
             return;
         }
 
-        let registry = &mut state.foreign_links;
+        let registry = &mut state.shell.links;
         registry.count += 1;
         let secret = registry.keys.hash_one((registry.count, surface.id()));
         let handle = format!("wm-fg-{secret:016x}-{}", registry.count);
@@ -75,12 +75,12 @@ requests!(
         };
 
         let object = init.init(id, handle.clone());
-        let exists = state.foreign_links.exports.iter().any(|export| {
+        let exists = state.shell.links.exports.iter().any(|export| {
             export.handle == handle && export.object.is_alive() && export.surface.is_alive()
         });
 
         if exists {
-            state.foreign_links.imports.push(Import {
+            state.shell.links.imports.push(Import {
                 handle,
                 object,
                 children: Vec::new(),
@@ -114,7 +114,8 @@ impl State {
         child: wl_surface::WlSurface,
     ) {
         let Some(index) = self
-            .foreign_links
+            .shell
+            .links
             .imports
             .iter()
             .position(|import| import.object == *object)
@@ -123,7 +124,8 @@ impl State {
         };
 
         let parent = self
-            .foreign_links
+            .shell
+            .links
             .exports
             .iter()
             .find(|export| {
@@ -153,15 +155,16 @@ impl State {
             return;
         };
 
-        self.foreign_links.forget_child(&child);
-        self.foreign_links.imports[index].children.push(child);
+        self.shell.links.forget_child(&child);
+        self.shell.links.imports[index].children.push(child);
         self.set_parent_id(child_id, Some(parent_id));
     }
 
     /// Ends every parenting still owned by `object`.
     fn unlink(&mut self, object: &imported::ZxdgImportedV2) {
         let Some(index) = self
-            .foreign_links
+            .shell
+            .links
             .imports
             .iter()
             .position(|import| import.object == *object)
@@ -169,20 +172,21 @@ impl State {
             return;
         };
 
-        let import = self.foreign_links.imports.remove(index);
+        let import = self.shell.links.imports.remove(index);
         self.clear_foreign_children(import.children);
     }
 
     /// Withdraws the export `handle`: imports go inert and children lose the parent.
     fn unexport(&mut self, handle: &str) {
-        self.foreign_links
+        self.shell
+            .links
             .exports
             .retain(|export| export.handle != handle);
 
-        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.foreign_links.imports)
+        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.shell.links.imports)
             .into_iter()
             .partition(|import| import.handle == handle);
-        self.foreign_links.imports = kept;
+        self.shell.links.imports = kept;
 
         for import in gone {
             if import.object.is_alive() {
@@ -194,20 +198,20 @@ impl State {
 
     /// Invalidate dead handles before cleanup removes their surfaces.
     pub(crate) fn cleanup_foreign_links(&mut self) {
-        while let Some(handle) = self.foreign_links.exports.iter().find_map(|export| {
+        while let Some(handle) = self.shell.links.exports.iter().find_map(|export| {
             (!export.object.is_alive() || !export.surface.is_alive()).then(|| export.handle.clone())
         }) {
             self.unexport(&handle);
         }
 
         let mut index = 0;
-        while index < self.foreign_links.imports.len() {
-            let import = &mut self.foreign_links.imports[index];
+        while index < self.shell.links.imports.len() {
+            let import = &mut self.shell.links.imports[index];
             if import.object.is_alive() {
                 import.children.retain(Resource::is_alive);
                 index += 1;
             } else {
-                let import = self.foreign_links.imports.remove(index);
+                let import = self.shell.links.imports.remove(index);
                 self.clear_foreign_children(import.children);
             }
         }
@@ -238,9 +242,10 @@ impl State {
         };
 
         surface.parent_id = parent;
-        self.foreign.changed();
+        self.shell.foreign.changed();
 
-        if parent.is_some() && surface.float_from_hint(&mut self.model, &self.apps, &mut self.trace)
+        if parent.is_some()
+            && surface.float_from_hint(&mut self.model, &self.style.apps, &mut self.trace)
         {
             self.arrange_after_hint();
         }

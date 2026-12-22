@@ -31,7 +31,7 @@ stamp=$cache/stamp-v2-$checkout
 fresh=
 if [[ -f $stamp ]]; then
   fresh=1
-  for f in "$root"/tools/scripts/dev/lib/launcher "$root"/tools/common/src/sha256.rs \
+  for f in "$root"/tools/scripts/dev/lib/launcher "$root"/tools/common/src/{inflate,sha256}.rs \
     "$root"/tools/launcher/src/*.rs "$root"/tools/launcher/src/*/*.rs; do
     [[ $f -nt $stamp ]] && { fresh=; break; }
   done
@@ -43,7 +43,7 @@ fi
 if [[ -z $fresh ]]; then
   key=$(
     cd "$root"
-    sha256sum tools/scripts/dev/lib/launcher tools/common/src/sha256.rs \
+    sha256sum tools/scripts/dev/lib/launcher tools/common/src/{inflate,sha256}.rs \
       tools/launcher/src/*.rs tools/launcher/src/*/*.rs | sha256sum
   )
   key=${key%% *}

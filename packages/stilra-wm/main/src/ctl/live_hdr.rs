@@ -30,8 +30,8 @@ impl Live<'_, '_> {
             }
         } else {
             let settings = self.settings().ok_or("color settings not ready")?;
-            self.state.hdr_override.retain(|(held, _)| *held != key);
-            self.state.hdr_override.push((key, mode));
+            self.state.hdr.overrides.retain(|(held, _)| *held != key);
+            self.state.hdr.overrides.push((key, mode));
 
             if mode == HdrMode::Auto {
                 hdr_auto::step(None, self.options, self.state, hdr_auto::now());
@@ -41,8 +41,8 @@ impl Live<'_, '_> {
             return Ok(());
         }
 
-        self.state.hdr_override.retain(|(held, _)| *held != key);
-        self.state.hdr_override.push((key, mode));
+        self.state.hdr.overrides.retain(|(held, _)| *held != key);
+        self.state.hdr.overrides.push((key, mode));
 
         Ok(())
     }
@@ -60,7 +60,7 @@ impl Live<'_, '_> {
             self.state.hdr_mode(name)
         };
         let reason = (mode == Some(HdrMode::Auto)).then(|| {
-            let held = self.state.hdr_auto.iter().find(|(held, _)| held == name);
+            let held = self.state.hdr.auto.iter().find(|(held, _)| held == name);
 
             match (held, hdr) {
                 (_, false) if incapable => "display not HDR-capable".to_owned(),

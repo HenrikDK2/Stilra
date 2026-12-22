@@ -278,7 +278,8 @@ impl Session<'_> {
     /// repaints both scanout buffers whole: the sprite is baked into them.
     pub(super) fn cursor_in_software(&mut self, state: &mut crate::state::State) -> bool {
         state
-            .profile_capture
+            .diagnostics
+            .capture
             .set_cursor_plane(self.cursor_plane.is_some());
 
         let Some(plane) = &self.cursor_plane else {
@@ -292,9 +293,9 @@ impl Session<'_> {
         // says the pointer is not on the plane; it never forces a CPU compose.
         let size = (plane.images.size().0 as i32, plane.images.size().1 as i32);
         let cursor_refused = cursor_plane_refused(state, size);
-        let software = state.profile_capture.software_cursor()
+        let software = state.diagnostics.capture.software_cursor()
             || cursor_refused
-            || !plane.fits(&state.cursor)
+            || !plane.fits(&state.pointer.cursor)
             || !ColorFacts::allowed(state);
 
         if software == plane.visible {
@@ -356,20 +357,22 @@ impl crate::State {
     /// does not change the output, but capture can still need that position.
     pub(super) fn cursor_motion_needs_frame(&self) -> bool {
         !self
+            .pointer
             .cursor
             .source
             .as_ref()
             .is_some_and(|source| source.surface.is_none())
-            || self.cursor.image().pixels.as_slice() != [0]
+            || self.pointer.cursor.image().pixels.as_slice() != [0]
             || self.capture.active()
-            || self.profile_capture.software_cursor()
+            || self.diagnostics.capture.software_cursor()
     }
 }
 
 fn cursor_plane_refused(state: &mut crate::state::State, plane_size: (i32, i32)) -> bool {
     let rect = state.kms_cursor_rect(plane_size);
-    let generation = state.cursor.generation();
+    let generation = state.pointer.cursor.generation();
     state
+        .direct
         .planes
         .as_mut()
         .is_some_and(|planner| planner.sync_cursor_refusal(generation, rect))
