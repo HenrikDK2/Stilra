@@ -39,14 +39,14 @@ pub struct Props {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind2 {
+pub enum PromptKind {
     Password,
     Confirm,
 }
 
 pub struct Job {
     pub key: Key,
-    pub kind: Kind2,
+    pub kind: PromptKind,
     pub props: Props,
 }
 
@@ -272,8 +272,8 @@ impl Service {
         };
 
         let kind = match kind.as_str() {
-            "password" => Kind2::Password,
-            "confirm" => Kind2::Confirm,
+            "password" => PromptKind::Password,
+            "confirm" => PromptKind::Confirm,
             _ => {
                 return bus
                     .send(call.error(INVALID, "Invalid type argument"))
