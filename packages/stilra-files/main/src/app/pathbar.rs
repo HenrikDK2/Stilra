@@ -204,8 +204,10 @@ impl super::App {
                 .map(|edit| (EditTarget::Network, edit));
         }
 
-        if let Some(menu) = &mut self.menu {
-            return menu
+        if self.menu.is_some() {
+            return self
+                .menu
+                .as_mut()?
                 .open_with
                 .active_edit()
                 .map(|edit| (EditTarget::OpenWith, edit));
