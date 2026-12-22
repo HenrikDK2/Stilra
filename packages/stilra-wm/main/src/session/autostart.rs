@@ -175,11 +175,11 @@ impl Autostart {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn a_silent_launcher_holds_programs_back_for_ten_seconds() {
         let poll = Poll::new().unwrap();
         let mut autostart = Autostart::new(&poll, 1).unwrap();
