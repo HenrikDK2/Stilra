@@ -12,7 +12,7 @@ impl Renderer {
     /// while a placed buffer imports, the surface's image is that buffer-size one.
     pub(crate) fn takes_commits(&self, surface: &Surface) -> bool {
         let (width, height, linear) = surface.native_scaled_image().map_or(
-            (surface.image_w, surface.image_h, surface.scaling.resample),
+            (surface.image.w, surface.image.h, surface.scaling.resample),
             |image| (image.width, image.height, true),
         );
         let uploaded = self
@@ -35,10 +35,10 @@ impl Renderer {
                 surface.id,
                 buffer.0,
                 buffer.1,
-                surface.alpha,
+                surface.image.alpha,
                 linear,
             ))
-            && (surface.lazy || uploaded)
+            && (surface.image.upload.lazy || uploaded)
     }
 
     /// The surface keeps CPU pixels again: free the staging kept for its commits.
@@ -214,20 +214,20 @@ pub(super) fn oversized(width: i32, height: i32) -> bool {
 pub(super) fn without_texture(surface: &Surface) -> bool {
     let (width, height) = surface
         .native_scaled_image()
-        .map_or((surface.image_w, surface.image_h), |image| {
+        .map_or((surface.image.w, surface.image.h), |image| {
             (image.width, image.height)
         });
 
     let skipped = surface.dma.current.is_none() && oversized(width, height);
 
-    if skipped && surface.profile_oversized.get() != (width, height) {
-        surface.profile_oversized.set((width, height));
+    if skipped && surface.trace.oversized.get() != (width, height) {
+        surface.trace.oversized.set((width, height));
         crate::profile::surfaces::oversized(surface.id, width, height);
     } else if !skipped {
-        surface.profile_oversized.set((0, 0));
+        surface.trace.oversized.set((0, 0));
     }
 
-    (surface.image_w <= 0 || surface.image_h <= 0) || skipped
+    (surface.image.w <= 0 || surface.image.h <= 0) || skipped
 }
 
 /// Whether the renderer draws `surface` only in the light pass, from its native
@@ -236,7 +236,7 @@ pub(super) fn without_texture(surface: &Surface) -> bool {
 pub(super) fn shadowless(surface: &Surface) -> bool {
     surface.rect.is_some()
         && surface.visual.is_none()
-        && surface.hdr.as_deref().is_some_and(|image| {
+        && surface.image.hdr.as_deref().is_some_and(|image| {
             image.is_gpu() && matches!(image.path.get(), Some("direct" | "copy"))
         })
 }

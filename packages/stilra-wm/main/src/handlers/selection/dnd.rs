@@ -104,7 +104,7 @@ impl State {
         if let Some(object) = &icon
             && (is_cursor
                 || self.surface_mut(object).is_some_and(|surface| {
-                    !surface.drag_icon && (surface.has_role() || surface.xdg.is_some())
+                    !surface.drag.role && (surface.has_role() || surface.xdg.is_some())
                 }))
         {
             device.post_error(wl_data_device::Error::Role, "drag icon already has a role");
@@ -126,15 +126,15 @@ impl State {
         }
 
         if let Some(surface) = icon.as_ref().and_then(|object| self.surface_mut(object)) {
-            surface.drag_icon = true;
-            surface.stack = 3;
-            if let Some((x, y)) = surface.pending_drag_offset.take() {
-                surface.drag_offset.0 = surface.drag_offset.0.saturating_add(x);
-                surface.drag_offset.1 = surface.drag_offset.1.saturating_add(y);
+            surface.drag.role = true;
+            surface.order.layer = 3;
+            if let Some((x, y)) = surface.drag.pending_offset.take() {
+                surface.drag.offset.0 = surface.drag.offset.0.saturating_add(x);
+                surface.drag.offset.1 = surface.drag.offset.1.saturating_add(y);
             }
             if !surface.mapped {
                 surface.inherit_roleless_pixels();
-                surface.has_committed_buffer |= surface.mapped;
+                surface.image.committed |= surface.mapped;
             }
         }
 

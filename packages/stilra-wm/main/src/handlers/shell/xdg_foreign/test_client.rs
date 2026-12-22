@@ -148,6 +148,7 @@ impl Pair {
             .iter()
             .find(|surface| surface.id == child.id)
             .unwrap()
+            .window
             .parent_id
     }
 

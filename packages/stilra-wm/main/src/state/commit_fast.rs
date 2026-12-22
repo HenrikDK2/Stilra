@@ -33,7 +33,7 @@ impl State {
     pub(crate) fn callbacks_only(&self, index: usize) -> bool {
         let surface = &self.surfaces[index];
 
-        !surface.pending_dirty
+        !surface.staged.dirty
             && quiet(surface)
             && self.shm.copies.in_flight(surface.id) == 0
             && self.scale_settled(index)
@@ -44,7 +44,7 @@ impl State {
     /// The fast path: the pending callbacks become due at the next frame.
     pub(crate) fn commit_callbacks(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
-        surface.committed_callbacks = surface.callbacks.len();
+        surface.frames.committed = surface.frames.callbacks.len();
         crate::profile::surfaces::committed(surface, false);
     }
 
@@ -71,7 +71,7 @@ impl State {
             decoration
         };
 
-        surface.decoration_scale == decoration && surface.scale == scale
+        surface.decoration.scale == decoration && surface.scale == scale
     }
 
     /// A floating tile already matches the size the client committed last.
@@ -80,7 +80,9 @@ impl State {
 
         !floating
             || match (surface.rect, self.model.rect(surface.id)) {
-                (Some(tile), Some(wanted)) => surface.tile(wanted, true, surface.border) == tile,
+                (Some(tile), Some(wanted)) => {
+                    surface.tile(wanted, true, surface.decoration.border) == tile
+                }
                 _ => true,
             }
     }
@@ -91,18 +93,19 @@ impl State {
 fn quiet(surface: &Surface) -> bool {
     surface.mapped
         && surface.has_role()
-        && !surface.drag_icon
+        && !surface.drag.role
         && !surface.captured
-        && surface.ime_popup.is_none()
+        && surface.popups.input_method.is_none()
         && surface.held.is_none()
-        && surface.pending.is_preserved()
+        && surface.staged.buffer.is_preserved()
         && surface.damage.is_empty()
         && surface.dma.idle()
-        && surface.presentation.idle()
-        && surface.timing.idle()
+        && surface.frames.presentation.idle()
+        && surface.frames.timing.idle()
         && {
             let limits = surface.next_limits();
-            surface.limits.min == limits.min && surface.limits.max == limits.max
+            surface.window.limits.min == limits.min && surface.window.limits.max == limits.max
         }
-        && (surface.layer.is_none() || surface.layer_layout == surface.pending_layer)
+        && (surface.layer_shell.role.is_none()
+            || surface.layer_shell.layout == surface.layer_shell.pending_layout)
 }

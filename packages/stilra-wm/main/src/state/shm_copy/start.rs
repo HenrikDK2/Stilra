@@ -19,7 +19,7 @@ impl State {
 
         let surface = &self.surfaces[index];
         // Not a `DirectPresent`: dropping the last one releases the buffer.
-        let resource = surface.pending.as_set()?.clone();
+        let resource = surface.staged.buffer.as_set()?.clone();
         let buffer = resource.data::<Buffer>()?;
         let bounds = Rect::new(0, 0, buffer.w, buffer.h);
 
@@ -135,7 +135,11 @@ impl State {
         // One commit at a time diffs: a second copy in flight would diff against rows
         // the first has not applied yet.
         let diff = if in_flight == 0 {
-            surface.rows.request(&damage, bounds, buffer.offset)
+            surface
+                .image
+                .upload
+                .rows
+                .request(&damage, bounds, buffer.offset)
         } else {
             None
         };
@@ -144,12 +148,16 @@ impl State {
         // full-buffer staging or running a stale-epoch hash. The queued job
         // coalesces any further burst commits via `cancel_queued` and diffs once
         // inline against the fresh row table when it applies (`state/lazy.rs`).
-        let coalesce_proven =
-            should_coalesce_proven(in_flight, surface.rows.proven(), &damage, bounds);
+        let coalesce_proven = should_coalesce_proven(
+            in_flight,
+            surface.image.upload.rows.proven(),
+            &damage,
+            bounds,
+        );
         // A surface whose diff has paid reserves no staging: its changed bands are
         // small and copy when the commit applies. Should most rows change after all,
         // that one commit copies on the event loop.
-        let hash_only = (diff.is_some() && surface.rows.proven()) || coalesce_proven;
+        let hash_only = (diff.is_some() && surface.image.upload.rows.proven()) || coalesce_proven;
         let to_copy: &[Rect] = if hash_only { &[] } else { &damage };
         let bytes = to_copy.iter().map(rect_bytes).sum::<usize>();
         let copies = &mut self.shm.copies;

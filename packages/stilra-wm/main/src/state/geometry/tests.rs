@@ -16,9 +16,9 @@ fn buffer_placement_clamps_only_after_geometry_offsets_are_combined() {
         .unwrap();
     state.new_surface(surface);
     let surface = &mut state.surfaces[0];
-    surface.image_w = 100;
-    surface.image_h = 60;
-    surface.geometry = Some(Rect::new(10, 12, 80, 40));
+    surface.image.w = 100;
+    surface.image.h = 60;
+    surface.content.pixels = Some(Rect::new(10, 12, 80, 40));
 
     assert_eq!(
         surface.buffer_rect_in(Rect::new(200, 100, 80, 40)),
@@ -29,8 +29,8 @@ fn buffer_placement_clamps_only_after_geometry_offsets_are_combined() {
         Rect::new(i32::MIN, i32::MIN, 100, 60),
     );
 
-    surface.border = true;
-    surface.anchor_buffer = (true, true);
+    surface.decoration.border = true;
+    surface.window.anchor_buffer = (true, true);
     assert_eq!(
         surface.buffer_rect_in(Rect::new(200, 100, 120, 80)),
         Rect::new(230, 128, 100, 60),

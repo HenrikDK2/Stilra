@@ -22,9 +22,9 @@ fn recreate_in_one_dispatch_after_switching_workspaces() {
     let index = rig.index(&child);
     let surface = &mut rig.state.surfaces[index];
     surface.mapped = true;
-    surface.image_w = 4;
-    surface.image_h = 5;
-    surface.alpha_modifier.cached = Some(42);
+    surface.image.w = 4;
+    surface.image.h = 5;
+    surface.hints.alpha_modifier.cached = Some(42);
     assert!(surface.rect.is_none());
     assert!(surface.sub.as_ref().unwrap().cached);
 
@@ -42,8 +42,8 @@ fn recreate_in_one_dispatch_after_switching_workspaces() {
     assert_eq!(sub.offset(), (0, 0));
     assert!(sub.sync && !sub.cached);
     assert!(!surface.mapped && surface.rect.is_none());
-    assert_eq!(surface.image_w, 0);
-    assert_eq!(surface.alpha_modifier.cached, None);
+    assert_eq!(surface.image.w, 0);
+    assert_eq!(surface.hints.alpha_modifier.cached, None);
     let other = rig.state.surfaces[rig.index(&sibling)]
         .sub
         .as_ref()

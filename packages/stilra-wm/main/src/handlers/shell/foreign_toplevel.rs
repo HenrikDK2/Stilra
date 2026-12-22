@@ -86,7 +86,8 @@ struct Subscription {
 
 fn listed(surface: &Surface) -> bool {
     surface.mapped
-        && (surface.top.is_some() || surface.x.window.is_some() && !surface.x.override_redirect)
+        && (surface.window.toplevel.is_some()
+            || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
 impl Subscription {
@@ -126,6 +127,7 @@ impl Subscription {
 
         for surface in state.surfaces.iter().filter(|s| listed(s)) {
             let parent = surface
+                .window
                 .parent_id
                 .and_then(|id| self.entries.range((id, 0)..=(id, u64::MAX)).next())
                 .map(|(key, entry)| (*key, entry.wlr().cloned()));

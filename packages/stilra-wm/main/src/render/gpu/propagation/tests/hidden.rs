@@ -17,8 +17,11 @@ fn hidden_roundtrip(state: &mut State, with_damage: bool) -> (Rect, Vec<Rect>) {
     let tiles: Vec<_> = state.surfaces.iter().map(|surface| surface.rect).collect();
     let upper = state.surfaces[1].id;
     let patch = Rect::new(48, 48, 8, 8);
-    let affected =
-        expand(patch, Grid::new(state.surfaces[1].effects.blur).halo()).clip(tiles[1].unwrap());
+    let affected = expand(
+        patch,
+        Grid::new(state.surfaces[1].material.effects.blur).halo(),
+    )
+    .clip(tiles[1].unwrap());
     let (mut propagation, mut caches) = warm(state);
     assert!(cache::key_matches(&caches, state, upper));
     assert!(

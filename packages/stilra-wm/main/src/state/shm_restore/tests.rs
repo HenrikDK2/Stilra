@@ -32,15 +32,15 @@ fn idle((w, h): (i32, i32), image: &[u8], known: Known) -> Idle {
     file.write_all_at(image, 0).unwrap();
     let bounds = Rect::new(0, 0, w, h);
     surface.set_shm_image(bounds, &buffer);
-    surface.lazy = true;
+    surface.image.upload.lazy = true;
 
     if !matches!(known, Known::Nothing) {
         let rows = diff::diff(&buffer.map, 0, buffer.stride, bounds, &[], 0).unwrap();
-        surface.rows.seed(rows.hashes);
+        surface.image.upload.rows.seed(rows.hashes);
     }
 
     if matches!(known, Known::AllButFirst) {
-        surface.rows.uploaded(&[Rect::new(0, 0, w, 1)]);
+        surface.image.upload.rows.uploaded(&[Rect::new(0, 0, w, 1)]);
     }
 
     let resource = client
@@ -76,8 +76,8 @@ fn an_idle_window_is_restored_however_it_was_drawn() {
             let mut idle = idle((w, h), &image, known);
             idle.state.forget_lazy_pixels();
             let surface = &idle.state.surfaces[1];
-            assert!(!surface.pixels_lost);
-            assert_eq!(&*surface.pixels, &image[..]);
+            assert!(!surface.image.upload.lost);
+            assert_eq!(&*surface.image.pixels, &image[..]);
         }
     }
 }
@@ -93,8 +93,8 @@ fn a_known_row_the_client_reused_is_not_shown() {
             .unwrap();
         idle.state.forget_lazy_pixels();
         let surface = &idle.state.surfaces[1];
-        assert!(surface.pixels_lost);
-        assert!(surface.pixels.iter().all(|&pixel| pixel == 0));
+        assert!(surface.image.upload.lost);
+        assert!(surface.image.pixels.iter().all(|&pixel| pixel == 0));
     }
 }
 
@@ -108,7 +108,7 @@ fn a_kept_pool_outlives_recovery_and_readback_but_not_its_image() {
         "the next loss needs it again"
     );
 
-    idle.state.surfaces[1].pending = Update::Clear;
+    idle.state.surfaces[1].staged.buffer = Update::Clear;
     idle.state.leave_lazy_for_other_buffer(1, false);
     assert!(
         idle.mapping.upgrade().is_none(),
@@ -131,7 +131,7 @@ fn a_client_short_of_budget_has_no_buffer_kept() {
         )
         .unwrap();
     surface.note_shm_source(&resource);
-    assert!(matches!(surface.shm_source, Some(Source::Live(_))));
+    assert!(matches!(surface.image.upload.source, Some(Source::Live(_))));
 }
 
 #[stilra_unit::test]

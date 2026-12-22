@@ -47,7 +47,7 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
             resize(state, 96);
             let base = state.bounds();
             let lower = &mut state.surfaces[0];
-            lower.stack = 0;
+            lower.order.layer = 0;
             lower.rect = (!incoming).then_some(base);
             lower.visual = Some(Visual {
                 base,
@@ -57,7 +57,7 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
                 stretch: side != 96,
             });
             if blur {
-                state.surfaces[1].effects.blur = 3;
+                state.surfaces[1].material.effects.blur = 3;
             }
             compare(state, graphics, Rect::new(8, 24, 12, 12), case);
         });
@@ -67,19 +67,19 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
             resize(state, 96);
             state.render.effects_enabled = blur;
             let barrier = &mut state.surfaces[1];
-            barrier.effects.blur = 0;
-            barrier.border = true;
-            barrier.handle_style = false;
-            barrier.outline.inactive = [90, 50, 20, 64];
-            barrier.border_color = [90, 50, 20, if blur { 255 } else { 64 }];
-            barrier.alpha = false;
-            barrier.solid_pixel = Some([70, 50, 30, 255]);
+            barrier.material.effects.blur = 0;
+            barrier.decoration.border = true;
+            barrier.decoration.indicator.handle = false;
+            barrier.decoration.outline.inactive = [90, 50, 20, 64];
+            barrier.decoration.border_color = [90, 50, 20, if blur { 255 } else { 64 }];
+            barrier.image.alpha = false;
+            barrier.image.solid_pixel = Some([70, 50, 30, 255]);
             let content = barrier.content();
-            barrier.image_w = content.w;
-            barrier.image_h = content.h;
+            barrier.image.w = content.w;
+            barrier.image.h = content.h;
             let patch = Rect::new(0, 24, barrier.border_width(), 16);
             if blur {
-                state.surfaces[2].effects.blur = 3;
+                state.surfaces[2].material.effects.blur = 3;
             }
             let case = if blur {
                 "inactive-outline"

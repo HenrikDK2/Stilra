@@ -166,7 +166,7 @@ impl State {
             || head.shm_copy.as_ref().is_some_and(|copy| !copy.ready())
             || head
                 .timing
-                .deadline(&surface.timing, surface.rect.is_some())
+                .deadline(&surface.frames.timing, surface.rect.is_some())
                 .is_some()
             || surface.dma.restoring
         {
@@ -245,15 +245,15 @@ impl State {
             ShownAcquire::Implicit
         });
         surface.dma.writes_dropped |= gated || commit.acquire.dropped;
-        let mut pending_callbacks = surface.callbacks.split_off(surface.committed_callbacks);
-        surface.callbacks.append(&mut commit.callbacks);
+        let mut pending_callbacks = surface.frames.callbacks.split_off(surface.frames.committed);
+        surface.frames.callbacks.append(&mut commit.callbacks);
         let id = surface.id;
         let _apply = stilra_trace::profile::span!("queued-apply", [id.into(), 0, 0, 0]);
 
         if let Some(copy) = commit.shm_copy.take() {
             stilra_trace::profile::instant!(
                 "buffer-ready",
-                [u64::from(id), surface.profile_received_ns, 0, 0]
+                [u64::from(id), surface.trace.received_ns, 0, 0]
             );
             self.shm.applying = Some((id, copy));
         }
@@ -279,7 +279,7 @@ impl State {
             surface.dma.request_recovery();
         }
 
-        surface.callbacks.append(&mut pending_callbacks);
+        surface.frames.callbacks.append(&mut pending_callbacks);
         commit.swap(surface);
 
         if let Some(role) = later_role {

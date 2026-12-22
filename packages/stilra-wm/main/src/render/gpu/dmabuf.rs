@@ -215,7 +215,7 @@ fn import(canvas: &Canvas, image: &Image, key: Option<Key>) -> std::io::Result<D
 /// renderer composes and imported it (`Renderer::import`), so the commit needs
 /// no copy and applies as soon as earlier commits did.
 pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: bool) -> bool {
-    let Some(buffer) = surface.pending.as_set() else {
+    let Some(buffer) = surface.staged.buffer.as_set() else {
         return false;
     };
 
@@ -357,7 +357,7 @@ pub(crate) fn sampled(
         )
     {
         let image = image.expect("sampled dma-buf data");
-        (surface.image_w, surface.image_h) = surface
+        (surface.image.w, surface.image.h) = surface
             .scaling
             .placement
             .map_or((image.width, image.height), |placement| placement.physical);

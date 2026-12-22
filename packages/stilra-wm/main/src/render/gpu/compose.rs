@@ -229,8 +229,8 @@ impl Renderer {
 // has no other copy. Keep its original alpha and let scene::draw's opaque
 // black matte supply fullscreen coverage.
 fn texture_alpha(surface: &Surface, effects: bool) -> bool {
-    let matte = effects && surface.force_opaque;
-    surface.alpha && (surface.lazy || !matte)
+    let matte = effects && surface.material.force_opaque;
+    surface.image.alpha && (surface.image.upload.lazy || !matte)
 }
 
 fn record_and_submit(

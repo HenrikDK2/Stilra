@@ -308,7 +308,7 @@ impl State {
         }
 
         if let Some(surf) = self.prepare(surface) {
-            surf.stack = 2;
+            surf.order.layer = 2;
             surf.lock = Some(LockSurface {
                 role,
                 owner: object.clone(),

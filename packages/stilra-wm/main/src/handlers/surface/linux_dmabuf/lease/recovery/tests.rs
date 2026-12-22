@@ -27,11 +27,11 @@ fn fixture() -> (Display<State>, State, WlBuffer, File, impl Sized) {
     let buffer = buffer(&display, &state);
     let surface = &mut state.surfaces[1];
     // The test owns a mapped application surface without starting Xwayland.
-    surface.xrole = true;
+    surface.xwayland.role = true;
     surface.mapped = true;
-    surface.image_w = 8;
-    surface.image_h = 4;
-    surface.pixels = PixelStorage::new(128);
+    surface.image.w = 8;
+    surface.image.h = 4;
+    surface.image.pixels = PixelStorage::new(128);
     surface.rect = Some(Rect::new(0, 0, 8, 4));
     surface.dma.current = Some(buffer.clone());
     surface.dma.replace_placeholder(true);
@@ -62,8 +62,8 @@ fn lease_attempts(state: &State, trace: &File) -> usize {
 
 fn queue(state: &mut State, buffer: Update<WlBuffer>, copy: CopyState, blocked: bool) {
     let surface = &mut state.surfaces[1];
-    surface.pending = buffer;
-    surface.timing.pending.at = blocked.then_some(u64::MAX);
+    surface.staged.buffer = buffer;
+    surface.frames.timing.pending.at = blocked.then_some(u64::MAX);
     let mut commit = Commit::snapshot(surface, None, None, false, false);
     commit.copy = copy;
     commit.enqueue(surface, &mut state.sync.scheduler);
@@ -262,7 +262,7 @@ fn finishing_a_lease_import_preserves_uncommitted_client_damage() {
         let (display, mut state, current, _trace, _client) = fixture();
         let next = buffer(&display, &state);
         let surface = &mut state.surfaces[1];
-        surface.pending = Update::Set(next.clone());
+        surface.staged.buffer = Update::Set(next.clone());
         surface.damage.clear();
         if let Some(rect) = pending_damage {
             surface.damage.add(rect);
@@ -274,7 +274,7 @@ fn finishing_a_lease_import_preserves_uncommitted_client_damage() {
         let surface = &state.surfaces[1];
         assert!(!surface.dma.restoring);
         assert_eq!(surface.dma.current.as_ref(), Some(&current));
-        assert_eq!(surface.pending.as_set(), Some(&next));
+        assert_eq!(surface.staged.buffer.as_set(), Some(&next));
         assert_eq!(
             surface.damage.iter().collect::<Vec<_>>(),
             pending_damage.into_iter().collect::<Vec<_>>(),
@@ -296,7 +296,7 @@ fn leaving_a_plane_preserves_uncommitted_client_damage() {
         let next = buffer(&display, &state);
         let surface = &mut state.surfaces[1];
         surface.held = DirectPresent::from_dmabuf(&current);
-        surface.pending = Update::Set(next.clone());
+        surface.staged.buffer = Update::Set(next.clone());
         surface.damage.clear();
         if let Some(rect) = damage {
             surface.damage.add(rect);
@@ -306,7 +306,7 @@ fn leaving_a_plane_preserves_uncommitted_client_damage() {
 
         let surface = &state.surfaces[1];
         assert!(surface.held.is_none());
-        assert_eq!(surface.pending.as_set(), Some(&next));
+        assert_eq!(surface.staged.buffer.as_set(), Some(&next));
         assert_eq!(
             surface.damage.iter().collect::<Vec<_>>(),
             damage.into_iter().collect::<Vec<_>>()

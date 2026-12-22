@@ -12,14 +12,14 @@ pub(super) fn needs_full_copy(
         .scaling
         .other
         .as_deref()
-        .map_or((surface.image_w, surface.image_h), |image| {
+        .map_or((surface.image.w, surface.image.h), |image| {
             (image.width, image.height)
         });
     !surface.mapped
         || size != current
-        || buffer.alpha != surface.alpha
-        || surface.ten_bit
-        || surface.pixels_lost
+        || buffer.alpha != surface.image.alpha
+        || surface.image.ten_bit
+        || surface.image.upload.lost
 }
 
 impl State {

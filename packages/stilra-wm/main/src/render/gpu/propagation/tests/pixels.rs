@@ -32,9 +32,14 @@ fn render_frame(
 ) -> Vec<u8> {
     let mut uploads = canvas.uploads().unwrap();
     for surface in &state.surfaces {
-        let size = Rect::new(0, 0, surface.image_w, surface.image_h);
+        let size = Rect::new(0, 0, surface.image.w, surface.image.h);
         uploads
-            .texture(surface.id, size.w as u32, size.h as u32, surface.alpha)
+            .texture(
+                surface.id,
+                size.w as u32,
+                size.h as u32,
+                surface.image.alpha,
+            )
             .unwrap();
         let pixels: Vec<_> = (0..size.w * size.h)
             .flat_map(|at| {
@@ -43,7 +48,7 @@ fn render_frame(
                 }
                 let pixel = Rect::new(at % size.w, at / size.w, 1, 1);
                 let updated = changed.is_some_and(|rect| rect.clip(pixel) == pixel);
-                let alpha = if surface.alpha { 128 } else { 255 };
+                let alpha = if surface.image.alpha { 128 } else { 255 };
                 [
                     (at % 251 * alpha / 255) as u8,
                     (at / 7 % 239 * alpha / 255) as u8,
@@ -82,22 +87,25 @@ fn check_committed_damage(graphics: &Rc<QuadPipelines>) {
         with_scene(4, |state| {
             resize(state, 96);
             for (index, surface) in state.surfaces.iter_mut().enumerate().skip(1) {
-                surface.effects.blur = (index * 2 + 1) as u16;
-                surface.effects.frost = 15;
-                surface.effects.opacity = 75;
+                surface.material.effects.blur = (index * 2 + 1) as u16;
+                surface.material.effects.frost = 15;
+                surface.material.effects.opacity = 75;
                 if limited {
                     let mut region = crate::effects::Region::default();
                     region.add(Rect::new(8, 8, 80, 80));
-                    surface.blur.apply(&region, wm_output::scale::Scale::ONE);
-                    surface.blur.set_limited(true);
+                    surface
+                        .material
+                        .blur
+                        .apply(&region, wm_output::scale::Scale::ONE);
+                    surface.material.blur.set_limited(true);
                 }
             }
             if small_lower {
                 let lower = &mut state.surfaces[1];
                 lower.rect = Some(Rect::new(24, 24, 40, 40));
-                lower.image_w = 40;
-                lower.image_h = 40;
-                lower.effects.blur = 15;
+                lower.image.w = 40;
+                lower.image.h = 40;
+                lower.material.effects.blur = 15;
             }
             let source = state.surfaces[0].id;
             let mut canvas = Canvas::new(graphics.clone(), 96, 96).unwrap();

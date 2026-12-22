@@ -47,7 +47,7 @@ fn a_window_larger_than_the_screen_keeps_its_top_left_in_view() {
         let rect = surface.rect.unwrap();
         (
             (rect.w - border, rect.h - border),
-            (surface.image_w, surface.image_h),
+            (surface.image.w, surface.image.h),
         )
     };
     assert_eq!(

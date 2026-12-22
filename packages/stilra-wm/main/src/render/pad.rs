@@ -8,10 +8,10 @@ use crate::state::State;
 /// Whether `surface` pads its buffer inside its content area right now.
 pub(super) fn active(surface: &Surface) -> bool {
     surface.size.waiting()
-        && surface.image_w > 0
-        && surface.image_h > 0
-        && !surface.ten_bit
-        && surface.hdr.is_none()
+        && surface.image.w > 0
+        && surface.image.h > 0
+        && !surface.image.ten_bit
+        && surface.image.hdr.is_none()
         && surface.buffer_rect().clip(surface.content()) != surface.content()
 }
 

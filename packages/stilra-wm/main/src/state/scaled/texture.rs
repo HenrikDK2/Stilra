@@ -42,7 +42,7 @@ impl Surface {
                 image.pixels = pixels;
                 self.scaling.gpu_pixels = Some(Default::default());
             }
-            _ => self.pixels = pixels,
+            _ => self.image.pixels = pixels,
         }
     }
 
@@ -63,10 +63,10 @@ impl State {
     /// reads the pixels a textured-only native-scaled surface keeps in its texture.
     pub(super) fn materialize_native(&mut self, index: usize, crop_only: bool) {
         let surface = &self.surfaces[index];
-        let crop =
-            surface.pending.is_preserved() && surface.scaling.pending != surface.scaling.current;
+        let crop = surface.staged.buffer.is_preserved()
+            && surface.scaling.pending != surface.scaling.current;
 
-        if surface.lazy
+        if surface.image.upload.lazy
             && (surface.native_scaled_image().is_some()
                 || surface.scaling.downscale.snapshot_buffer.is_some())
             && (crop || !crop_only)

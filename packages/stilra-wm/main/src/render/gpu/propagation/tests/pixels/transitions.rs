@@ -13,45 +13,46 @@ enum Change {
 fn configure(state: &mut State, change: Change) {
     resize(state, 96);
     for surface in &mut state.surfaces {
-        surface.stack = 0;
+        surface.order.layer = 0;
     }
     // Translucent source content keeps the cached lower surface visible after
     // reordering. Its bytes remain tied to its ID, not its array position.
-    state.surfaces[0].alpha = true;
+    state.surfaces[0].image.alpha = true;
     if matches!(change, Change::Replacement) {
         state.surfaces[0].rect = Some(Rect::new(0, 0, 40, 96));
-        state.surfaces[0].image_w = 40;
+        state.surfaces[0].image.w = 40;
         state.surfaces[2].rect = None;
-        state.surfaces[2].image_w = 16;
-        state.surfaces[2].effects.blur = 0;
+        state.surfaces[2].image.w = 16;
+        state.surfaces[2].material.effects.blur = 0;
     } else if matches!(change, Change::RegionShape) {
-        state.surfaces[0].alpha = false;
+        state.surfaces[0].image.alpha = false;
         let source = &mut state.surfaces[1];
-        source.effects.frost = 35;
-        source.blur.apply(
+        source.material.effects.frost = 35;
+        source.material.blur.apply(
             &super::super::history::region(false),
             wm_output::scale::Scale::ONE,
         );
-        source.blur.set_limited(true);
+        source.material.blur.set_limited(true);
     } else if matches!(change, Change::Outline) {
         let source = &mut state.surfaces[0];
-        source.border = true;
-        source.handle_style = false;
-        source.tiled_outline = false;
-        source.outline.inactive = [224, 112, 32, 255];
-        source.border_color = source.outline_color(false);
+        source.decoration.border = true;
+        source.decoration.indicator.handle = false;
+        source.decoration.tiled_outline = false;
+        source.decoration.outline.inactive = [224, 112, 32, 255];
+        source.decoration.border_color = source.outline_color(false);
         let content = source.content();
-        source.image_w = content.w;
-        source.image_h = content.h;
+        source.image.w = content.w;
+        source.image.h = content.h;
         let geometry = source.geometry_rect();
-        source.outline_corners = crate::render::outline::Corners::detect(geometry, 24, |x, y| {
-            if x < geometry.x + 8 && y < geometry.y + 8 {
-                0
-            } else {
-                255
-            }
-        });
-        state.surfaces[1].effects.blur = 2;
+        source.decoration.corners =
+            crate::render::outline::Corners::detect(geometry, 24, |x, y| {
+                if x < geometry.x + 8 && y < geometry.y + 8 {
+                    0
+                } else {
+                    255
+                }
+            });
+        state.surfaces[1].material.effects.blur = 2;
     }
 }
 
@@ -67,18 +68,18 @@ fn change_scene(state: &mut State, change: Change) {
             state.surfaces.swap(0, 1);
         }
         Change::Alpha => {
-            state.surfaces[0].alpha_modifier.apply(u32::MAX / 2);
+            state.surfaces[0].hints.alpha_modifier.apply(u32::MAX / 2);
         }
         Change::RegionShape => {
             let source = &mut state.surfaces[1];
             let bounds = source.blur_bounds();
-            source.blur.apply(
+            source.material.blur.apply(
                 &super::super::history::region(true),
                 wm_output::scale::Scale::ONE,
             );
             assert_eq!(source.blur_bounds(), bounds);
         }
-        Change::Outline => state.surfaces[0].tiled_outline = true,
+        Change::Outline => state.surfaces[0].decoration.tiled_outline = true,
     }
 }
 

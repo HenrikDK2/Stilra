@@ -55,7 +55,7 @@ fn buffer_format(surface: &Surface) -> (Format, bool, bool, Option<super::VideoC
             (format, convert, true, video)
         }
         None => (
-            shm_format(surface.alpha, surface.ten_bit),
+            shm_format(surface.image.alpha, surface.image.ten_bit),
             false,
             false,
             None,
@@ -76,7 +76,7 @@ impl State {
                 .output_color
                 .as_ref()
                 .is_none_or(|output| !output.needs_icc_pass())
-            && (yuv.is_some() || surface.ten_bit == output_ten_bit)
+            && (yuv.is_some() || surface.image.ten_bit == output_ten_bit)
             && self.color_reaches_output(surface);
 
         Layer {
@@ -90,11 +90,11 @@ impl State {
                 && !convert
                 && surface.scaling.placement.is_none()
                 && surface.full_opacity()
-                && surface.effects == Default::default()
-                && !surface.border
+                && surface.material.effects == Default::default()
+                && !surface.decoration.border
                 && !crate::render::uses_rounded_outline(surface)
                 && surface.visual.is_none()
-                && (yuv.is_some() || surface.representation.is_none()),
+                && (yuv.is_some() || surface.hints.representation.is_none()),
             dmabuf,
         }
     }
@@ -144,12 +144,13 @@ impl State {
                 // Effects and animations paint outside the image; borders and rounded
                 // corners alter the tile and cannot be bypassed by an overlay plane.
                 if !surface.full_opacity()
-                    || surface.effects != Default::default()
+                    || surface.material.effects != Default::default()
                     || surface.visual.is_some()
                 {
                     layer.rect = bounds;
                     layer.opaque = false;
-                } else if surface.border || crate::render::uses_rounded_outline(surface) {
+                } else if surface.decoration.border || crate::render::uses_rounded_outline(surface)
+                {
                     layer.opaque = false;
                 }
 
@@ -216,10 +217,10 @@ fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
     let bounds = scene.state.bounds();
     scene.state.surfaces[idx].mapped = true;
     scene.state.surfaces[idx].rect = Some(Rect::new(0, 0, 100, 100));
-    scene.state.surfaces[idx].image_w = 100;
-    scene.state.surfaces[idx].image_h = 100;
+    scene.state.surfaces[idx].image.w = 100;
+    scene.state.surfaces[idx].image.h = 100;
 
-    scene.state.surfaces[idx].border = true;
+    scene.state.surfaces[idx].decoration.border = true;
     assert!(
         !scene
             .state
@@ -227,7 +228,7 @@ fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
             .plain
     );
 
-    scene.state.surfaces[idx].border = false;
+    scene.state.surfaces[idx].decoration.border = false;
     let rect = Rect::new(0, 0, 100, 100);
     scene.state.surfaces[idx].visual = Some(crate::animation::Visual {
         tile: rect,

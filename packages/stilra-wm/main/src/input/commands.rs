@@ -10,13 +10,13 @@ impl State {
             .surfaces
             .iter()
             .find(|s| Some(&s.obj) == self.focused.as_ref())
-            .filter(|s| s.x.window.is_some() || s.top.is_some());
+            .filter(|s| s.x.window.is_some() || s.window.toplevel.is_some());
         let target = match focused_toplevel {
             Some(surface) => Some(surface),
             None => self.model.current().and_then(|id| {
                 self.surfaces
                     .iter()
-                    .find(|s| s.id == id && (s.x.window.is_some() || s.top.is_some()))
+                    .find(|s| s.id == id && (s.x.window.is_some() || s.window.toplevel.is_some()))
             }),
         };
 
@@ -26,7 +26,7 @@ impl State {
 
         if let Some(id) = surface.x.window {
             self.x.close.push(id);
-        } else if let Some(top) = &surface.top {
+        } else if let Some(top) = &surface.window.toplevel {
             top.close()
         }
     }
@@ -66,9 +66,9 @@ impl State {
                 for (id, _) in self.model.workspace_windows(workspace) {
                     if let Some(at) = ids.find(&self.surfaces, id) {
                         let surface = &mut self.surfaces[at];
-                        surface.configured = None;
-                        surface.resize_serial = None;
-                        surface.prefer_size = false;
+                        surface.configures.sent = None;
+                        surface.window.resize_serial = None;
+                        surface.window.prefer_size = false;
                     }
                 }
 

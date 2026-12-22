@@ -69,10 +69,10 @@ impl Fixture {
             .state
             .surfaces
             .iter()
-            .filter(|surface| surface.layer.is_some() && surface.mapped)
+            .filter(|surface| surface.layer_shell.role.is_some() && surface.mapped)
             .map(|surface| LayerInfo {
                 id: surface.id,
-                namespace: surface.layer_namespace.clone(),
+                namespace: surface.layer_shell.namespace.clone(),
                 rect: surface.rect.map(|rect| [rect.x, rect.y, rect.w, rect.h]),
             })
             .collect();

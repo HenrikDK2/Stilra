@@ -60,8 +60,8 @@ fn window_and_cursor_readers_do_not_retain_hdr_scratch() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];
     surface.mapped = true;
-    surface.image_w = 64;
-    surface.image_h = 32;
+    surface.image.w = 64;
+    surface.image.h = 32;
     let mut window = Session::new(1, None, Content::Output { cursor: false });
     window.window = Some(Box::new(Window::new(
         (surface.id, surface.map_generation),

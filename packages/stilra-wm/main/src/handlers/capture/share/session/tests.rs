@@ -10,11 +10,11 @@ use std::{sync::mpsc, time::Duration};
 fn window_stream(display: &DisplayHandle, state: &mut State) -> WmShareSessionV1 {
     let surface = &mut state.surfaces[1];
     surface.mapped = true;
-    surface.alpha = false;
-    surface.image_w = 64;
-    surface.image_h = 32;
+    surface.image.alpha = false;
+    surface.image.w = 64;
+    surface.image.h = 32;
     surface.rect = Some(Rect::new(0, 0, 64, 32));
-    surface.pixels = PixelStorage::new(64 * 32 * 4);
+    surface.image.pixels = PixelStorage::new(64 * 32 * 4);
     let source = ShareSource::Toplevel {
         handle: surface.id,
         generation: Some(surface.map_generation),
@@ -164,7 +164,7 @@ fn crossing_source_change(change: fn(&mut State), expected: [u8; 4]) {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     window_stream(&display.handle(), &mut state);
     state.frame = PixelStorage::default();
-    state.surfaces[1].pixels.fill(0xbb);
+    state.surfaces[1].image.pixels.fill(0xbb);
     let client = state.surfaces[1].obj.client().unwrap();
     let pool = client
         .create_resource::<WmSharePoolV1, PoolData, State>(&display.handle(), 1, PoolData(1))

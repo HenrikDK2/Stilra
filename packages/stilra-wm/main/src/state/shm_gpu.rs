@@ -165,10 +165,10 @@ impl State {
         surface.enter_lazy();
 
         // As on the copy path, a surface whose diff failed tries it again later.
-        surface.rows.retry();
+        surface.image.upload.rows.retry();
 
         // The rows reach the texture unread.
-        surface.rows.uploaded(&damage);
+        surface.image.upload.rows.uploaded(&damage);
 
         true
     }

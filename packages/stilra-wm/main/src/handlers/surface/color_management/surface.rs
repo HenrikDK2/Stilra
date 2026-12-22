@@ -54,7 +54,8 @@ impl State {
 
 impl Surface {
     pub(crate) fn current_color(&self) -> &ColorDescription {
-        self.color
+        self.hints
+            .color
             .as_ref()
             .and_then(|c| c.current.as_ref())
             .unwrap_or_else(|| undescribed(self.dma.current.as_ref()))
@@ -66,6 +67,7 @@ impl Surface {
         }
 
         let change = self
+            .hints
             .color
             .as_ref()
             .map(|color| {
@@ -81,13 +83,15 @@ impl Surface {
 
         match change {
             Update::Preserve => *self.current_color(),
-            Update::Clear => *undescribed(self.pending.as_set().or(self.dma.current.as_ref())),
+            Update::Clear => {
+                *undescribed(self.staged.buffer.as_set().or(self.dma.current.as_ref()))
+            }
             Update::Set(description) => description,
         }
     }
 
     pub fn apply_color(&mut self, trace: &mut Trace) -> bool {
-        let Some(c) = &mut self.color else {
+        let Some(c) = &mut self.hints.color else {
             return false;
         };
 
@@ -120,7 +124,7 @@ impl Surface {
 
         if !c.managed && c.pending.is_preserved() && c.cached.is_preserved() && c.current.is_none()
         {
-            self.color = None;
+            self.hints.color = None;
         }
 
         changed
@@ -159,7 +163,7 @@ requests!(
         let Some(c) = s
             .surface_mut(wl)
             .filter(|w| w.obj.is_alive())
-            .and_then(|w| w.color.as_mut())
+            .and_then(|w| w.hints.color.as_mut())
         else {
             if !matches!(req, managed::Request::Destroy) {
                 obj.post_error(managed::Error::Inert, "surface destroyed");

@@ -184,7 +184,7 @@ mod tests {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let surface = &mut state.surfaces[1];
         surface.mapped = true;
-        surface.alpha = false;
+        surface.image.alpha = false;
         let key = (surface.id, surface.map_generation);
         let native = (1600, 1000);
         surface.scaling.current.buffer_scale = 2;
@@ -196,7 +196,7 @@ mod tests {
             .unwrap();
         let (width, height) = placement.physical;
         assert_eq!((width, height), (920, 575));
-        (surface.image_w, surface.image_h) = (width, height);
+        (surface.image.w, surface.image.h) = (width, height);
         surface.scaling.placement = Some(placement);
         surface.scaling.gpu_pixels = Some(Default::default());
         let mut pixels = PixelStorage::new((native.0 * native.1 * 4) as usize);
