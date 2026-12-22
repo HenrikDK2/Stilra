@@ -55,6 +55,29 @@ impl Toolbar {
             .map_or(self.panel, |popup| self.panel.union(popup.area()))
     }
 
+    /// Everything `paint` draws while its options are closed: shadows, the style row and
+    /// tooltips above the items included. Nothing while they are open.
+    pub fn extent(&self) -> Option<Rect> {
+        /// Tooltips are wider than their items; none is wider than this on either side.
+        const ASIDE: i32 = 160;
+        const ABOVE: i32 = 56;
+
+        if self.popup.is_some() {
+            return None;
+        }
+        let area = match self.context {
+            Some(context) => self.panel.union(context.area()),
+            None => self.panel,
+        };
+
+        Some(Rect::from_edges(
+            area.x - ASIDE,
+            area.y - ABOVE,
+            area.right() + ASIDE,
+            area.bottom() + ABOVE,
+        ))
+    }
+
     pub fn measure_modes(text: &mut Text) -> [i32; 3] {
         MODES.map(|mode| Button::toolbar_icon_width(text, Action::Mode(mode).info().label))
     }

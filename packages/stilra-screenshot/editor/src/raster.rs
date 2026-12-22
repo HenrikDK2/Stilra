@@ -80,6 +80,21 @@ pub(super) fn copy_shaded(
     }
 }
 
+/// Part of a row of the capture, from `(x, y)` on: as it is inside `visible`, else dimmed.
+pub(super) fn shaded_row(dest: &mut [u32], source: &[u32], (x, y): (i32, i32), visible: Rect) {
+    let end = x + dest.len() as i32;
+    let (left, right) = if (visible.y..visible.bottom()).contains(&y) {
+        (visible.x.clamp(x, end), visible.right().clamp(x, end))
+    } else {
+        (end, end)
+    };
+    let (left, right) = ((left - x) as usize, (right - x) as usize);
+
+    dim_copy(&mut dest[..left], &source[..left]);
+    dest[left..right].copy_from_slice(&source[left..right]);
+    dim_copy(&mut dest[right..], &source[right..]);
+}
+
 fn dim_copy(dest: &mut [u32], source: &[u32]) {
     for (pixel, original) in dest.iter_mut().zip(source) {
         *pixel = dimmed(*original);

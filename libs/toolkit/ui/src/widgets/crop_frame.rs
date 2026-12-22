@@ -4,6 +4,8 @@ use super::Badge;
 
 const FIXED_OUTLINE_INSET: i32 = 4;
 const OUTLINE_WIDTH: i32 = 2;
+/// Handles, rings and the fixed outline stay this close to the edges of the area.
+const EDGE: i32 = 8;
 
 /// Selection outline with optional resize handles and a source-pixel readout.
 ///
@@ -76,6 +78,26 @@ impl<'a> CropFrame<'a> {
     pub fn color(mut self, color: Option<Rgba>) -> Self {
         self.color = color;
         self
+    }
+
+    /// Logical rectangles that hold everything `paint` draws, unless guides or a mark are
+    /// on: the four edges, then the readout. A caller restores them before the next paint.
+    pub fn extents(&self) -> [Rect; 5] {
+        debug_assert!(!self.thirds && self.mark.is_none());
+        let outer = self.area.inset(-EDGE);
+        let depth = (2 * EDGE).min(outer.height);
+        let side = (2 * EDGE).min(outer.width);
+        let readout = self.readout.map_or_else(Rect::default, |(_, source)| {
+            self.readout_area(source.is_some()).inset(-EDGE)
+        });
+
+        [
+            Rect::new(outer.x, outer.y, outer.width, depth),
+            Rect::new(outer.x, outer.bottom() - depth, outer.width, depth),
+            Rect::new(outer.x, outer.y, side, outer.height),
+            Rect::new(outer.right() - side, outer.y, side, outer.height),
+            readout,
+        ]
     }
 
     pub fn paint(self, brush: &mut Brush) {
@@ -173,19 +195,30 @@ impl<'a> CropFrame<'a> {
 
     fn paint_readout(&self, brush: &mut Brush, pixels: Rect, source: Option<&str>) {
         let dimensions = format!("{} × {}", pixels.width, pixels.height);
-        let bounds = self.bounds;
-
-        let (label, width) = match source {
-            Some(name) => (format!("{name} · {dimensions}"), 174),
-            None => (dimensions, 110),
+        let label = match source {
+            Some(name) => format!("{name} · {dimensions}"),
+            None => dimensions,
         };
+        let badge = Badge::new(self.readout_area(source.is_some()), &label)
+            .glass()
+            .radius(5)
+            .style(Style::mono(12));
 
+        match self.color {
+            Some(color) => badge.ink(color).paint(brush),
+            None => badge.paint(brush),
+        }
+    }
+
+    fn readout_area(&self, named: bool) -> Rect {
+        let bounds = self.bounds;
+        let width = if named { 174 } else { 110 };
         let height = 24.min(bounds.height);
         let width = width.min(bounds.width);
         let gap = 8;
         let x = self.area.x.clamp(bounds.x, bounds.right() - width);
         let y = self.area.y.clamp(bounds.y, bounds.bottom() - height);
-        let rect = [
+        [
             Rect::new(x, self.area.y - height - gap, width, height),
             Rect::new(x, self.area.bottom() + gap, width, height),
             Rect::new(self.area.right() + gap, y, width, height),
@@ -208,15 +241,6 @@ impl<'a> CropFrame<'a> {
                 x
             };
             Rect::new(x, top.min(bounds.bottom() - height), width, height)
-        });
-        let badge = Badge::new(rect, &label)
-            .glass()
-            .radius(5)
-            .style(Style::mono(12));
-
-        match self.color {
-            Some(color) => badge.ink(color).paint(brush),
-            None => badge.paint(brush),
-        }
+        })
     }
 }
