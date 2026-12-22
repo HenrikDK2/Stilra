@@ -87,26 +87,7 @@ pub fn with_desktop<T>(
         body(&mut desktop, state)
     });
 
-    if let Err(error) = result {
-        let logs = format!(
-            "{error}\n--- session-1.log\n{}\n--- wm.log\n{}",
-            desktop.log_tail("session-1.log", 1500),
-            desktop.log_tail("wm.log", 2500),
-        );
-        let _ = desktop.teardown();
-
-        return Err(io::Error::new(error.kind(), logs));
-    }
-
-    let leftovers = desktop.teardown()?.len();
-
-    if leftovers != 0 {
-        return Err(io::Error::other(format!(
-            "{leftovers} processes outlived the sandbox"
-        )));
-    }
-
-    Ok(())
+    desktop.finish(result, &[("session-1.log", 1500), ("wm.log", 2500)])
 }
 
 pub use crate::fifo::Fifo;

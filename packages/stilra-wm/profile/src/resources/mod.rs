@@ -22,15 +22,15 @@ pub struct Interval<'a> {
     pub rows: Vec<(&'a Value, Value)>,
 }
 
-/// Hashable form of a Python `(a, b)` identity tuple of JSON numbers.
+/// Hashable form of two JSON numbers that identify something.
 pub(crate) type Key = (Option<i128>, Option<i128>);
 
-/// Python `identity(process)`: `(pid, started)`.
+/// `(pid, started)`.
 pub(crate) fn identity(process: &Value) -> Key {
     (process["pid"].as_i128(), process["started"].as_i128())
 }
 
-/// Python `delta(before, after)`.
+/// Growth from `before` to `after`.
 pub fn delta(before: &Value, after: &Value) -> Value {
     if before.is_null() || after.is_null() || !crate::num::ge(after, before) {
         return Value::Null;
@@ -40,8 +40,8 @@ pub fn delta(before: &Value, after: &Value) -> Value {
 }
 
 // Resource totals require float compensation, which num::sum does not provide.
-/// Python 3.12+ builtin `sum(values)`: exact integer phase, then Neumaier-compensated floats
-/// (integers met after the first float are added uncompensated, as CPython does).
+/// The sum: integers exactly, then floats with Neumaier compensation
+/// (integers met after the first float are added uncompensated).
 pub(crate) fn py_sum<'a>(values: impl IntoIterator<Item = &'a Value>) -> Value {
     let mut values = values.into_iter();
     let mut integer: i128 = 0;
@@ -81,7 +81,7 @@ pub(crate) fn py_sum<'a>(values: impl IntoIterator<Item = &'a Value>) -> Value {
     Value::Float(total)
 }
 
-/// Python `optional_sum(values)`: the sum of the non-`None` values, `None` when there are none.
+/// The sum of the non-`None` values, `None` when there are none.
 pub(crate) fn optional_sum(values: impl IntoIterator<Item = Value>) -> Value {
     let observed: Vec<Value> = values
         .into_iter()
@@ -167,7 +167,7 @@ fn interval(before: &Value, after: &Value, duration: f64, ticks: &Value) -> Valu
     Value::Dict(row)
 }
 
-/// Python `intervals(samples, ticks)`.
+/// What each process used between consecutive samples.
 pub fn intervals<'a>(samples: &'a [Value], ticks: &Value) -> Vec<Interval<'a>> {
     let mut found = Vec::new();
 

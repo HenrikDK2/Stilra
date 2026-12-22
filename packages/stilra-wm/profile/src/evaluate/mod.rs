@@ -22,7 +22,7 @@ fn root() -> PathBuf {
     fs::canonicalize(&raw).unwrap_or(raw)
 }
 
-/// File text, invalid UTF-8 replaced (Python `read_text(errors="ignore")`); empty if unreadable.
+/// File text, invalid UTF-8 replaced; empty if unreadable.
 fn read_lossy(path: &Path) -> String {
     fs::read(path).map_or_else(
         |_| String::new(),

@@ -91,7 +91,7 @@ impl Message {
             reader.items = MAX_HEADER_FIELD_ITEMS;
 
             let Value::Variant(value) = reader.value(&Type::Basic(code::VARIANT), 0)? else {
-                unreachable!()
+                unreachable!("a variant type decodes to a variant")
             };
 
             match (field_code, *value) {

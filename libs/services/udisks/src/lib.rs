@@ -227,7 +227,7 @@ impl Client {
             return Ok((changed, None));
         }
 
-        let mut pending = self.pending.take().unwrap();
+        let mut pending = self.pending.take().expect("checked above");
 
         let result = if message.kind == Kind::Error {
             let busy =

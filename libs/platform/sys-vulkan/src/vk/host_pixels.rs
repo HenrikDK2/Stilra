@@ -4,12 +4,13 @@
 //! texture upload is one GPU copy from those pages: no second CPU copy into staging.
 use super::canvas::{Area, Canvas};
 use super::ffi::*;
+use super::host_import::HOST_ALLOCATION;
 use super::upload::Uploads;
 use super::upload_region::imported_copy_region;
 use super::{QuadPipelines, check};
 use std::cell::Cell;
 use std::io::{Error, Result};
-use std::ptr::{from_mut, from_ref, null, null_mut};
+use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
 use stilra_sys::memory::{PixelPin, PixelRead, orphaned_pixel_bytes};
 
@@ -17,12 +18,6 @@ use stilra_sys::memory::{PixelPin, PixelRead, orphaned_pixel_bytes};
 const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 /// `VK_IMAGE_LAYOUT_GENERAL`.
 const IMAGE_LAYOUT_GENERAL: u32 = 1;
-/// `VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT`.
-const HOST_ALLOCATION: u32 = 0x80;
-/// `VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT`.
-const FEATURE_IMPORTABLE: u32 = 0x4;
-/// `VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT`.
-const DEDICATED_ONLY: u32 = 0x1;
 /// `VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT`.
 const HOST_COHERENT_MEMORY: u32 = 0x2 | 0x4;
 
@@ -49,7 +44,14 @@ impl HostPixels {
             return Err(Error::other("host pointer import unsupported"));
         }
 
-        let alignment = host_alignment(graphics, usage)?;
+        let limits = device.host_import_limits(usage)?;
+
+        // This path does not create dedicated allocations.
+        if limits.dedicated_only {
+            return Err(Error::other("host buffer import unsupported"));
+        }
+
+        let alignment = limits.alignment;
         // SAFETY: Linux getpagesize has no preconditions and returns a positive power of two.
         let page = unsafe { getpagesize() } as usize;
 
@@ -167,38 +169,6 @@ impl Drop for HostPixels {
             (functions.free_memory)(device, self.memory, null());
         }
     }
-}
-
-/// Minimum alignment of imported host pointers, or an error when buffers cannot import.
-fn host_alignment(graphics: &QuadPipelines, usage: u32) -> Result<usize> {
-    let device = &graphics.device;
-    let query = PhysicalDeviceExternalBufferInfo {
-        usage,
-        handle_type: HOST_ALLOCATION,
-        ..Default::default()
-    };
-
-    let mut caps = ExternalBufferProperties::default();
-    let mut host = PhysicalDeviceExternalMemoryHostPropertiesEXT::default();
-    let mut props = PhysicalDeviceProperties2 {
-        p_next: from_mut(&mut host).cast(),
-        ..Default::default()
-    };
-
-    // SAFETY: `host_import` implies the extension is enabled; outputs are live writable storage.
-    unsafe {
-        (device.instance.functions.external_buffer)(device.physical, &query, &mut caps);
-        (device.instance.functions.properties)(device.physical, &mut props);
-    }
-
-    let features = caps.external_memory_properties.external_memory_features;
-
-    // This path does not create dedicated allocations.
-    if features & FEATURE_IMPORTABLE == 0 || features & DEDICATED_ONLY != 0 {
-        return Err(Error::other("host buffer import unsupported"));
-    }
-
-    Ok(host.min_imported_host_pointer_alignment as usize)
 }
 
 unsafe extern "C" {

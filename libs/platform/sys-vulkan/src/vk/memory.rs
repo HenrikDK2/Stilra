@@ -69,8 +69,9 @@ impl Canvas {
             + self.sdr.as_ref().map_or(0, EffectImage::bytes);
         let capture = self
             .capture
+            .staging
             .iter()
-            .chain(&self.capture_codes)
+            .chain(&self.capture.codes)
             .map(Staging::len)
             .sum();
 
@@ -86,7 +87,7 @@ impl Canvas {
             retired_textures: self
                 .retired
                 .iter()
-                .map(|texture| texture.allocation_bytes)
+                .map(|texture| texture.allocation_bytes())
                 .sum(),
             effect_allocations: self.effects.allocations(),
             upload_ring: self.uploads.capacity_bytes(),
@@ -107,7 +108,7 @@ impl Canvas {
             TextureMemory {
                 id,
                 size: (width, height),
-                bytes: texture.allocation_bytes,
+                bytes: texture.allocation_bytes(),
             }
         })
     }

@@ -2,7 +2,9 @@ use std::io;
 
 use stilra_dbus::{Kind, Message, Value};
 
-use super::{Get, KEYRING_TIMEOUT_NS, Request, SecretAgent, Secrets, profile, restart::Activation};
+use super::{
+    Get, Job, KEYRING_TIMEOUT_NS, Request, SecretAgent, Secrets, profile, restart::Activation,
+};
 
 use crate::PROFILE;
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
@@ -43,14 +45,11 @@ impl SecretAgent {
     }
 
     fn profile_call(&mut self, interface: &str, method: &str, body: Vec<Value>) -> io::Result<u32> {
-        let job = self.active.as_ref().unwrap();
-        let Request::Get(get) = &job.request else {
-            unreachable!();
-        };
+        let path = self.read().path.clone();
 
         self.bus.send(Message::call(
-            self.owner.as_deref().unwrap(),
-            &get.path,
+            self.service(),
+            &path,
             interface,
             method,
             body,
@@ -80,7 +79,7 @@ impl SecretAgent {
     ) -> io::Result<()> {
         let serial =
             self.profile_call(PROPERTIES, "GetAll", vec![Value::String(PROFILE.into())])?;
-        let get = self.active_get().unwrap();
+        let get = self.read();
         get.error = None;
         get.identity_update = Some(Update {
             serial,
@@ -122,7 +121,7 @@ impl SecretAgent {
         if restore {
             self.after_storage()
         } else {
-            self.active_get().unwrap().error = Some(message);
+            self.read().error = Some(message);
             Ok(())
         }
     }
@@ -139,15 +138,13 @@ impl SecretAgent {
             return Ok(false);
         };
 
-        let Some(update) = get.identity_update.as_ref() else {
+        let Some(mut update) = get
+            .identity_update
+            .take_if(|update| reply.reply_serial == Some(update.serial))
+        else {
             return Ok(false);
         };
 
-        if reply.reply_serial != Some(update.serial) {
-            return Ok(false);
-        }
-
-        let mut update = get.identity_update.take().unwrap();
         self.timer.set(0)?;
 
         if reply.kind == Kind::Error && !matches!(update.stage, Stage::Active) {
@@ -180,9 +177,13 @@ impl SecretAgent {
                 update.stage = Stage::Settings { flags, version };
             }
             Stage::Settings { flags, version } => {
-                let job = self.active.as_ref().unwrap();
-                let Request::Get(get) = &job.request else {
-                    unreachable!();
+                let Job {
+                    uuid,
+                    request: Request::Get(get),
+                    ..
+                } = self.job()
+                else {
+                    unreachable!("only a read request updates the identity");
                 };
 
                 let flags = if get.setting == profile::VPN && !update.remember {
@@ -190,8 +191,7 @@ impl SecretAgent {
                 } else {
                     flags
                 };
-                let Some(settings) =
-                    updated_settings(reply, job.uuid.as_str(), &get.setting, &update.identity)
+                let Some(settings) = updated_settings(reply, uuid, &get.setting, &update.identity)
                 else {
                     self.identity_failed(
                         update.restore,
@@ -218,12 +218,12 @@ impl SecretAgent {
                 update.stage = Stage::Active;
             }
             Stage::Active => {
-                let get = self.active_get().unwrap();
+                let get = self.read();
                 get.restart = reply
                     .body
                     .pop()
                     .and_then(|objects| Activation::find(objects, &get.path, &get.setting));
-                self.active_get().unwrap().identity = Some(update.identity);
+                get.identity = Some(update.identity);
 
                 if update.restore {
                     self.after_storage()?;
@@ -235,7 +235,7 @@ impl SecretAgent {
             }
         }
 
-        self.active_get().unwrap().identity_update = Some(update);
+        self.read().identity_update = Some(update);
         self.timer.set(KEYRING_TIMEOUT_NS)?;
 
         Ok(true)

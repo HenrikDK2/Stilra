@@ -150,7 +150,7 @@ const AGENT_OWNED: u32 = 1;
 /// or a WPA/SAE key for a secured one. NetworkManager fills in the rest from the access point.
 fn settings(password: Option<&str>, key_mgmt: &str) -> io::Result<Value> {
     let Type::Array(entry) = Type::parse("a{sa{sv}}")?.remove(0) else {
-        unreachable!()
+        unreachable!("the signature is an array")
     };
 
     let Some(password) = password else {

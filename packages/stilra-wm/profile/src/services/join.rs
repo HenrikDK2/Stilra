@@ -5,14 +5,14 @@ use crate::{num, obj, py};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-/// One record with a serial standing in for Python object identity (`row is not starts[0]`).
+/// One record with a serial that tells it from equal ones.
 #[derive(Clone)]
 struct Row {
     serial: usize,
     value: Value,
 }
 
-/// A Python `defaultdict(list)` keyed by a hashable rendering of a tuple, in insertion order.
+/// Lists by a key of several values, in insertion order.
 struct Groups {
     index: HashMap<String, usize>,
     rows: Vec<(String, Vec<Row>)>,
@@ -44,7 +44,7 @@ impl Groups {
     }
 }
 
-/// Hashable rendering of one tuple member, with Python's `1 == 1.0` equality.
+/// Hashable rendering of one key member (`1` equals `1.0`).
 fn part(value: &Value) -> String {
     match value.as_i128() {
         Some(number) if value.is_number() => number.to_string(),
@@ -72,7 +72,7 @@ fn by_time(left: &Row, right: &Row) -> Ordering {
     num::cmp(time(left), time(right))
 }
 
-/// Python `service_latency(origin, target)`.
+/// Time from `origin` to `target`, when both are known.
 fn latency(origin: &Value, target: &Value) -> Value {
     let bounds = [&origin["uncertainty_ns"], &target["uncertainty_ns"]];
 
@@ -212,7 +212,7 @@ fn origin_kind(family_key: &str) -> &'static str {
     }
 }
 
-/// Python `analyze_services(records)`: `(stages, joins)`.
+/// `(stages, joins)`.
 pub fn analyze(records: Vec<Value>) -> (Vec<Value>, Vec<Value>) {
     let mut index = Index {
         requests: Groups::new(),

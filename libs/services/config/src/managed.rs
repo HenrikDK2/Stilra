@@ -140,7 +140,7 @@ impl<'a> Scope<'a> {
                     choices.remove_defaults(defaults);
                     !choices.0.is_empty()
                 }
-                _ => unreachable!(),
+                _ => unreachable!("entries of different kinds never match"),
             }
         });
     }

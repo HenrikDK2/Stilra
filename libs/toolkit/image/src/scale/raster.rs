@@ -211,8 +211,8 @@ impl Raster<'_> {
 
         for (index, destination) in band.chunks_exact_mut(self.stride).enumerate() {
             let mut vertical = self.y_axis.taps(first_y + index);
-            let (top, top_weight) = vertical.next().unwrap();
-            let (bottom, bottom_weight) = vertical.next().unwrap();
+            let (top, top_weight) = vertical.next().expect("two taps per row");
+            let (bottom, bottom_weight) = vertical.next().expect("two taps per row");
             let (top_weight, bottom_weight) =
                 (u64::from(grid(top_weight)), u64::from(grid(bottom_weight)));
             let top = filtered.load(top, |row| self.filter_pairs(top, &pairs, row));

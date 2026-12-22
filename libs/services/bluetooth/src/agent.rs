@@ -196,7 +196,7 @@ impl Bluetooth {
                     && key.len() <= 6
                     && key.bytes().all(|byte| byte.is_ascii_digit()) =>
             {
-                request.reply(vec![Value::U32(key.parse().unwrap())])
+                request.reply(vec![Value::U32(key.parse().expect("at most six digits"))])
             }
 
             _ => request.error(REJECTED, "Pairing rejected"),

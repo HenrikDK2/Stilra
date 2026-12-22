@@ -45,7 +45,7 @@ pub fn reconcile(snapshot: &Value) -> Value {
             );
             let bytes = num::add(&entry["bytes"], &gauge["bytes"]);
             let count = num::add(&entry["count"], &Value::Int(1));
-            // Python `-(-bytes // PAGE)`: whole pages, rounded up.
+            // Whole pages, rounded up.
             let rounded = num::sub(
                 &Value::Int(0),
                 &num::floordiv(

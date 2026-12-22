@@ -1,11 +1,26 @@
 use super::{
-    FAILED, Job, KEYRING_TIMEOUT_NS, NO_SECRETS, Operation, Request, SecretAgent, Secrets, Store,
-    profile,
+    FAILED, Get, Job, KEYRING_TIMEOUT_NS, NO_SECRETS, Operation, Request, SecretAgent, Secrets,
+    Store, profile,
 };
 
 use std::io;
 
 impl SecretAgent {
+    /// The request being answered. Call only while there is one.
+    pub(super) fn job(&mut self) -> &mut Job {
+        self.active.as_mut().expect("a request is active")
+    }
+
+    /// The read request being answered. Call only while there is one.
+    pub(super) fn read(&mut self) -> &mut Get {
+        self.active_get().expect("a read request is active")
+    }
+
+    /// NetworkManager's bus name. Requests, updates and restarts end when it leaves the bus.
+    pub(super) fn service(&self) -> &str {
+        self.owner.as_deref().expect("NetworkManager is on the bus")
+    }
+
     pub(super) fn start_next(&mut self) -> io::Result<()> {
         while self.active.is_none() {
             let Some(mut job) = self.queue.pop_front() else {
@@ -33,7 +48,7 @@ impl SecretAgent {
     }
 
     fn start_store(&mut self, operation: Operation) -> io::Result<()> {
-        let uuid = self.active.as_ref().unwrap().uuid.clone();
+        let uuid = self.job().uuid.clone();
 
         match Store::new(uuid, operation, self.exchange) {
             Ok(store) => {
@@ -59,8 +74,12 @@ impl SecretAgent {
             return Ok(());
         };
 
-        let Request::Get(get) = &mut self.active.as_mut().unwrap().request else {
-            unreachable!();
+        let Some(Job {
+            request: Request::Get(get),
+            ..
+        }) = &mut self.active
+        else {
+            unreachable!("only a read request opens a dialog");
         };
 
         match dialog.ready(get.fresh) {
@@ -130,7 +149,7 @@ impl SecretAgent {
                 self.finish_error(FAILED, "Could not update Secret Service")?;
             }
             Request::Change(_) => {
-                let job = self.active.take().unwrap();
+                let job = self.active.take().expect("matched above");
                 self.bus.send(job.calls[0].reply(vec![]))?;
             }
         }
@@ -140,16 +159,21 @@ impl SecretAgent {
 
     /// Continue a read request once keyring values and the profile identity are settled.
     pub(super) fn after_storage(&mut self) -> io::Result<()> {
-        let job = self.active.as_mut().unwrap();
-        let Request::Get(get) = &mut job.request else {
-            unreachable!();
+        let Job {
+            uuid,
+            name,
+            request: Request::Get(get),
+            ..
+        } = self.job()
+        else {
+            unreachable!("only a read request waits for storage");
         };
 
         let Some(openvpn) = get.openvpn.take() else {
             return self.finish_or_prompt();
         };
 
-        match openvpn.start(&job.uuid, &job.name, &get.hints, &get.values, get.flags) {
+        match openvpn.start(uuid, name, &get.hints, &get.values, get.flags) {
             Ok(dialog) => {
                 self.dialog = Some(dialog);
                 self.timer.set(KEYRING_TIMEOUT_NS)
@@ -159,10 +183,7 @@ impl SecretAgent {
     }
 
     fn finish_or_prompt(&mut self) -> io::Result<()> {
-        let Request::Get(get) = &self.active.as_ref().unwrap().request else {
-            unreachable!();
-        };
-
+        let get = self.read();
         let missing = get.fields.has_missing(&get.values);
         let identity_needed = get.prompt_identity() == Some("");
 
@@ -176,14 +197,7 @@ impl SecretAgent {
     }
 
     pub(super) fn accept_answers(&mut self, answers: Secrets, remember: bool) -> io::Result<()> {
-        let Job {
-            request: Request::Get(get),
-            ..
-        } = self.active.as_mut().unwrap()
-        else {
-            unreachable!();
-        };
-
+        let get = self.read();
         let mut entries: Vec<_> = answers
             .iter()
             .filter(|(key, _)| remember && get.fields.persist(key))
@@ -211,9 +225,14 @@ impl SecretAgent {
     }
 
     fn finish_get(&mut self) -> io::Result<()> {
-        let job = self.active.take().unwrap();
-        let Request::Get(get) = job.request else {
-            unreachable!();
+        let Some(Job {
+            calls,
+            uuid,
+            request: Request::Get(get),
+            ..
+        }) = self.active.take()
+        else {
+            unreachable!("only a read request is answered with secrets");
         };
 
         let get = *get;
@@ -221,7 +240,7 @@ impl SecretAgent {
         let restart = get.restart.map(|activation| {
             super::restart::Restart::new(
                 activation,
-                job.uuid,
+                uuid,
                 get.path,
                 get.setting.clone(),
                 get.identity,
@@ -229,7 +248,7 @@ impl SecretAgent {
             )
         });
 
-        for call in job.calls {
+        for call in calls {
             let reply = profile::reply(get.setting.clone(), get.values.clone());
             self.bus.send(call.reply(reply))?;
         }
@@ -242,9 +261,7 @@ impl SecretAgent {
     }
 
     pub(super) fn finish_error(&mut self, name: &str, message: &str) -> io::Result<()> {
-        let job = self.active.take().unwrap();
-
-        for call in job.calls {
+        for call in self.active.take().into_iter().flat_map(|job| job.calls) {
             self.bus.send(call.error(name, message))?;
         }
 

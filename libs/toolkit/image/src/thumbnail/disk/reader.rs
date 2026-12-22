@@ -109,7 +109,7 @@ pub(super) fn read_tile(file: &mut File, size: (usize, usize)) -> io::Result<Til
     let mut prefix = [0; HEADER_BYTES as usize];
     read_vectored_exact(file, &mut prefix, bytes)?;
 
-    let source_pixels = u32::from_le_bytes(prefix[12..].try_into().unwrap()) as usize;
+    let source_pixels = u32::from_le_bytes(prefix[12..].try_into().expect("four bytes")) as usize;
 
     if prefix != header(size, source_pixels) || !(1..=crate::MAX_PIXELS).contains(&source_pixels) {
         return Err(io::Error::other("invalid thumbnail tile"));

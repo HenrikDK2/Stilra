@@ -22,9 +22,9 @@ fn main() -> io::Result<()> {
     let cookie = read_cookie(&arguments.display);
     let socket_path = format!("/tmp/.X11-unix/X{}", arguments.display_number);
     let mut driver = Driver::new(UnixStream::connect(socket_path)?, cookie.as_deref())?;
-    let root = driver.c.setup().unwrap().screens[0].root;
+    let root = driver.connection.setup().unwrap().screens[0].root;
 
-    driver.c.select_input(root, ROOT_EVENTS)?;
+    driver.connection.select_input(root, ROOT_EVENTS)?;
     let atoms = driver.atoms()?;
     become_window_manager(&mut driver, &atoms, root)?;
 
@@ -110,21 +110,21 @@ fn parse_cookie_line(line: &str) -> Option<Vec<u8>> {
 /// Owns WM_S0, announces the manager and publishes the EWMH check window.
 fn become_window_manager(driver: &mut Driver, atoms: &Atoms, root: u32) -> io::Result<()> {
     let owner = driver
-        .c
+        .connection
         .allocate_id()
         .ok_or_else(|| io::Error::other("no XIDs"))?;
-    driver.c.create_window(owner, root)?;
+    driver.connection.create_window(owner, root)?;
 
-    let sequence = atoms.acquire(&mut driver.c, owner, 0)?;
+    let sequence = atoms.acquire(&mut driver.connection, owner, 0)?;
     let selection_owner = driver.reply(sequence, |reply| Ok(reply.id()))?;
 
     if selection_owner != owner {
         return Err(io::Error::other("WM selection unavailable"));
     }
 
-    atoms.announce(&mut driver.c, root, owner, 0)?;
+    atoms.announce(&mut driver.connection, root, owner, 0)?;
     atoms.publish(
-        &mut driver.c,
+        &mut driver.connection,
         root,
         owner,
         "wm-x11 probe",
@@ -142,16 +142,16 @@ fn manage_window(driver: &mut Driver, atoms: &Atoms, root: u32, window: u32) -> 
 
     println!("{window:#x} class={class} title={title} type={window_type}");
 
-    driver.c.map_window(window)?;
-    driver.c.set_input_focus(window, 0)?;
-    atoms.set_active(&mut driver.c, root, window)?;
+    driver.connection.map_window(window)?;
+    driver.connection.set_input_focus(window, 0)?;
+    atoms.set_active(&mut driver.connection, root, window)?;
 
     Ok(())
 }
 
 /// WM_CLASS class name, empty when missing.
 fn read_class(driver: &mut Driver, atoms: &Atoms, window: u32) -> io::Result<String> {
-    let sequence = atoms.read(&mut driver.c, window, atoms.class)?;
+    let sequence = atoms.read(&mut driver.connection, window, atoms.class)?;
 
     driver.reply(sequence, |reply| {
         let class_name = reply
@@ -168,7 +168,7 @@ fn read_title(driver: &mut Driver, atoms: &Atoms, window: u32) -> io::Result<Str
     let mut title = String::new();
 
     for atom in [atoms.net_name, atoms.name] {
-        let sequence = atoms.read(&mut driver.c, window, atom)?;
+        let sequence = atoms.read(&mut driver.connection, window, atom)?;
         title = driver.reply(sequence, |reply| {
             Ok(String::from_utf8_lossy(reply.property()?.data).into_owned())
         })?;
@@ -183,7 +183,7 @@ fn read_title(driver: &mut Driver, atoms: &Atoms, window: u32) -> io::Result<Str
 
 /// Name of the first `_NET_WM_WINDOW_TYPE` atom, or "normal" when unset.
 fn read_window_type(driver: &mut Driver, atoms: &Atoms, window: u32) -> io::Result<String> {
-    let sequence = atoms.read(&mut driver.c, window, atoms.window_type)?;
+    let sequence = atoms.read(&mut driver.connection, window, atoms.window_type)?;
     let first_type = driver.reply(sequence, |reply| {
         Ok(reply.property()?.words().and_then(|mut words| words.next()))
     })?;
@@ -192,7 +192,7 @@ fn read_window_type(driver: &mut Driver, atoms: &Atoms, window: u32) -> io::Resu
         return Ok("normal".into());
     };
 
-    let sequence = driver.c.get_atom_name(type_atom)?;
+    let sequence = driver.connection.get_atom_name(type_atom)?;
 
     driver.reply(sequence, |reply| {
         Ok(String::from_utf8_lossy(reply.atom_name()?).into_owned())
@@ -228,7 +228,7 @@ fn grant_configure(
     }
 
     driver
-        .c
+        .connection
         .configure_window(window, mask, &granted[..granted_count])?;
 
     Ok(())

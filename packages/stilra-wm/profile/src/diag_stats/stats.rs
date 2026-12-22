@@ -129,7 +129,7 @@ pub fn exclusive_times(spans: &[&Value], starts: &[i64]) -> Vec<i64> {
     times
 }
 
-/// Python `window_stats(context, begin, end)`.
+/// What the compositor did in `[begin, end)`.
 pub fn window_stats(context: &Context, begin: i64, end: i64) -> Stats {
     let seconds = ((end - begin) as f64 / 1e9).max(1e-9);
     let mut stats = Stats {

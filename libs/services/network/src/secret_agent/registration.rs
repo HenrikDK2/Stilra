@@ -171,7 +171,7 @@ impl SecretAgent {
         }
 
         while let Some(index) = self.queue.iter().position(|job| job.matches(path, setting)) {
-            let job = self.queue.remove(index).unwrap();
+            let job = self.queue.remove(index).expect("found above");
 
             for call in job.calls {
                 self.bus

@@ -6,7 +6,7 @@ use crate::py;
 use crate::trace::stamp;
 use std::cmp::Ordering;
 
-/// Python `WORK`: trace name → work class.
+/// Trace name → work class.
 pub const WORK: &[(&str, &str)] = &[
     ("event-handler", "event-dispatch"),
     ("commit-schedule", "commit-schedule"),
@@ -22,12 +22,12 @@ fn work_kind(name: &str) -> Option<&'static str> {
         .map(|(_, kind)| *kind)
 }
 
-/// Python `end(event)`: start plus rounded duration, in ns.
+/// Start plus rounded duration, in ns.
 pub(crate) fn end(event: &Value) -> i64 {
     stamp(event) + py::round0(event["dur"].f() * 1000.0)
 }
 
-/// Python `max(first, second)`: `first` unless `second` is greater.
+/// `first` unless `second` is greater.
 fn larger(first: Value, second: Value) -> Value {
     if cmp(&second, &first) == Ordering::Greater {
         second
