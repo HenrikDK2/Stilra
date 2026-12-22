@@ -9,15 +9,13 @@
 use crate::capture::{Formats, Refused};
 use crate::capture::{
     Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source, StopReason, XRGB8888,
+    consent::{Held, Permission, Subject},
     policy::Verdict,
 };
 
 use crate::handlers::*;
 
-use super::share::{
-    consent::{Held, Permission, Subject},
-    protocol::wm_share_v1::SourceKind,
-};
+use super::share::protocol::wm_share_v1::SourceKind;
 
 use ext::ext_image_copy_capture_frame_v1::FailureReason;
 use std::sync::{Mutex, MutexGuard, OnceLock};

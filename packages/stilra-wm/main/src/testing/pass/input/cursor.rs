@@ -1,9 +1,10 @@
 //! A client cursor stops drawing once its client loses the pointer or the
 //! session locks.
 use super::*;
-use crate::commit::cursor_surface::{CursorPixels, Source};
+use crate::commit::cursor_surface::CursorPixels;
 use crate::cursor_theme::Image;
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 as Manager;
+use wm_input::cursor::Source;
 
 fn pixels() -> CursorPixels {
     CursorPixels::test(Image {

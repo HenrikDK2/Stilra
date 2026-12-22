@@ -5,11 +5,7 @@ use wayland_server::Client;
 
 impl Policy {
     /// Zero-syscall cache key for a client's cursor policy verdict.
-    pub(crate) fn cursor_cache_key(
-        &self,
-        client: &Client,
-        has_portal: bool,
-    ) -> (u64, bool, bool, bool) {
+    pub fn cursor_cache_key(&self, client: &Client, has_portal: bool) -> (u64, bool, bool, bool) {
         let (denied, conn_allowed) = client
             .get_data::<Origin>()
             .map_or((false, false), |origin| {
@@ -21,7 +17,7 @@ impl Policy {
         (self.generation, denied, conn_allowed, has_portal)
     }
 
-    pub(crate) fn save(&mut self, origin: &Origin) {
+    pub fn save(&mut self, origin: &Origin) {
         if self.remember == Remember::Never
             || origin.sandbox.is_some()
             || !saved::recordable(&origin.exe)

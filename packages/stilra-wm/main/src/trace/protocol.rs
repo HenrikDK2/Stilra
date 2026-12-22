@@ -48,7 +48,7 @@ impl fmt::Display for ProtocolEvent {
             } => write!(
                 formatter,
                 "cursor-shape {} size={}x{} hotspot={},{}",
-                crate::handlers::cursor_shape::shape_name(*shape),
+                wm_input::cursor::shape_name(*shape),
                 size.0,
                 size.1,
                 hotspot.0,

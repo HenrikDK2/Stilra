@@ -5,15 +5,15 @@
 
 use crate::capture::{
     Content, CursorSession, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source,
-    StopReason, fail_frame, policy::Verdict,
+    StopReason,
+    consent::{Held, Permission, Subject},
+    fail_frame,
+    policy::Verdict,
 };
 
 use crate::handlers::*;
 
-use super::share::{
-    consent::{Held, Permission, Subject},
-    protocol::wm_share_v1::SourceKind,
-};
+use super::share::protocol::wm_share_v1::SourceKind;
 
 use std::sync::atomic::AtomicBool;
 use wayland_protocols::ext::image_copy_capture::v1::server::{
@@ -23,8 +23,6 @@ use wayland_protocols::ext::image_copy_capture::v1::server::{
 };
 
 mod cursor;
-#[cfg(feature = "unit-tests")]
-pub(crate) use cursor::cursor_session_active;
 mod frame_dispatch;
 
 /// What an `ext_image_copy_capture_session_v1` captures.
@@ -242,11 +240,12 @@ fn admit_cursor_session(state: &State, client: &Client, source: Option<Source>) 
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::handlers::share::{Bind, protocol::wm_share_v1::WmShareV1};
+    use crate::capture::share::Bind;
     use std::{
         os::unix::net::UnixStream,
         sync::{Arc, atomic::Ordering},
     };
+    use stilra_protocols::server::share::wm_share_v1::WmShareV1;
     use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_cursor_session_v1::ExtImageCopyCaptureCursorSessionV1;
 
     #[stilra_unit::test]

@@ -13,18 +13,10 @@ use crate::trace::protocol::ProtocolEvent;
 use wayland_server::Resource;
 use wayland_server::protocol::{wl_pointer, wl_surface::WlSurface};
 use wm_buffer::dmabuf;
+use wm_input::cursor::Source;
 
 mod pixels;
 pub(crate) use pixels::{CursorPixels, candidate};
-
-/// What the focused client asked the pointer to show.
-#[derive(Clone)]
-pub(crate) struct Source {
-    /// The cursor surface; `None` hides the cursor.
-    pub surface: Option<WlSurface>,
-    /// Pointer position inside the surface, logical units.
-    pub hotspot: (i32, i32),
-}
 
 /// A fully transparent pixel: the cursor a client hides with a null surface.
 fn transparent() -> Image {

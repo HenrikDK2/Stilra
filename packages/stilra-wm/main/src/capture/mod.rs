@@ -17,6 +17,7 @@ mod main_copy;
 mod pace;
 pub(crate) mod policy;
 mod session;
+pub(crate) mod share;
 pub(crate) mod source;
 pub(crate) mod stream;
 mod trace;
