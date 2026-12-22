@@ -332,3 +332,6 @@ impl<'a> Session<'a> {
         Ok(outcome)
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

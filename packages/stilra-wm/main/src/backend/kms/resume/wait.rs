@@ -52,7 +52,7 @@ impl Wait {
         }
     }
 
-    pub(super) fn due(&self, now: impl FnOnce() -> u64) -> bool {
+    pub(in crate::backend::kms) fn due(&self, now: impl FnOnce() -> u64) -> bool {
         self.look_at.is_some_and(|at| at <= now())
     }
 
@@ -60,7 +60,7 @@ impl Wait {
         self.look_at = None;
     }
 
-    pub(super) fn put_off(&mut self, now: u64) {
+    pub(in crate::backend::kms) fn put_off(&mut self, now: u64) {
         self.look_at = Some(now.saturating_add(RETRY_NS));
     }
 
@@ -116,7 +116,7 @@ impl Wait {
         Some(next.map_or(0, |at| at.max(1)))
     }
 
-    pub(super) fn found(&mut self) {
+    pub(in crate::backend::kms) fn found(&mut self) {
         self.look_at = None;
         self.returning = true;
     }
