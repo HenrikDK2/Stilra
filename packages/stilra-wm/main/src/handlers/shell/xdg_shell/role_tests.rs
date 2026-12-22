@@ -114,7 +114,7 @@ fn popup_cycles_are_rejected_and_grab_walk_terminates() {
     let popups: Vec<wl_surface::WlSurface> = state
         .surfaces
         .iter()
-        .filter(|s| s.popup.is_some())
+        .filter(|s| s.popups.xdg.is_some())
         .map(|s| s.obj.clone())
         .collect();
     let [p0_obj, p1_obj, p2_obj] = [popups[0].clone(), popups[1].clone(), popups[2].clone()];
@@ -122,21 +122,24 @@ fn popup_cycles_are_rejected_and_grab_walk_terminates() {
     state
         .surface_mut(&p0_obj)
         .unwrap()
-        .popup
+        .popups
+        .xdg
         .as_mut()
         .unwrap()
         .grabbed = true;
     state
         .surface_mut(&p1_obj)
         .unwrap()
-        .popup
+        .popups
+        .xdg
         .as_mut()
         .unwrap()
         .parent = p2_obj.clone();
     state
         .surface_mut(&p2_obj)
         .unwrap()
-        .popup
+        .popups
+        .xdg
         .as_mut()
         .unwrap()
         .parent = p1_obj.clone();

@@ -121,7 +121,7 @@ fn named_key(key: &str) -> Result<u32> {
 /// Parse `Mod+Mod+Key` into an evdev key code and a modifier mask.
 fn combo(text: &str) -> Result<(u32, u32)> {
     let mut parts = text.rsplit('+');
-    let key = parts.next().unwrap();
+    let key = parts.next().expect("a split yields at least one part");
     let mut mask = 0;
 
     for modifier in parts {

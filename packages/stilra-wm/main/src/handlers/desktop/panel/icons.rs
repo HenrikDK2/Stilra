@@ -76,7 +76,7 @@ impl State {
         let eligible = |surface: &&crate::state::Surface| {
             surface.mapped
                 && !surface.x.override_redirect
-                && (surface.top.is_some() || surface.x.window.is_some())
+                && (surface.window.toplevel.is_some() || surface.x.window.is_some())
         };
 
         let icons = &mut self.panel.icons;
@@ -99,7 +99,7 @@ impl State {
         });
 
         for surface in self.surfaces.iter().filter(eligible) {
-            let app_id = surface.app_id.as_deref().unwrap_or_default();
+            let app_id = surface.window.app_id.as_deref().unwrap_or_default();
             let icon = self.shell.icons.get(surface.id);
             let previous = icons
                 .get(&surface.id)
@@ -122,7 +122,8 @@ impl State {
             } else {
                 previous.map(|entry| entry.pid).unwrap_or_else(|| {
                     surface
-                        .top
+                        .window
+                        .toplevel
                         .as_ref()
                         .and_then(Resource::client)
                         .and_then(|client| client.get_credentials(display).ok())

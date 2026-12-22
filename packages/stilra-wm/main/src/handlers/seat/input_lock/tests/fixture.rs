@@ -91,8 +91,8 @@ impl Fixture {
         self.pump();
         let owner = self.state.surfaces.last_mut().unwrap();
         owner.mapped = true;
-        owner.image_w = 100;
-        owner.image_h = 100;
+        owner.image.w = 100;
+        owner.image.h = 100;
         let id = owner.id;
         self.windows.push((id, surface));
         self.state.model.insert_with_geometry(id, None, None);

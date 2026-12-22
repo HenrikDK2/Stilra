@@ -48,27 +48,27 @@ impl State {
             .map(|s| SurfaceDigest {
                 id: s.id,
                 rect: s.rect,
-                stack: s.stack,
+                stack: s.order.layer,
                 mapped: s.mapped,
                 image: Image {
-                    size: (s.image_w, s.image_h),
-                    alpha: s.alpha,
-                    lazy: s.lazy,
-                    solid: s.solid_pixel,
+                    size: (s.image.w, s.image.h),
+                    alpha: s.image.alpha,
+                    lazy: s.image.upload.lazy,
+                    solid: s.image.solid_pixel,
                 },
-                geometry: s.geometry,
-                window_geometry: s.window_geometry,
-                configured: s.configured,
+                geometry: s.content.pixels,
+                window_geometry: s.content.committed,
+                configured: s.configures.sent,
                 scale: s.scale,
-                min: s.limits.min,
-                max: s.limits.max,
-                has_buffer: s.has_committed_buffer,
+                min: s.window.limits.min,
+                max: s.window.limits.max,
+                has_buffer: s.image.committed,
                 committed_callbacks: if fast && s.obj == *obj {
-                    s.callbacks.len()
+                    s.frames.callbacks.len()
                 } else {
-                    s.committed_callbacks
+                    s.frames.committed
                 },
-                callbacks: s.callbacks.len(),
+                callbacks: s.frames.callbacks.len(),
                 model: self.model.rect(s.id),
                 queued: s.dma.queue_len(),
                 copies: self.shm.copies.in_flight(s.id),
@@ -92,13 +92,13 @@ mod tests {
     fn callback_prediction_matches_full_finish_and_observes_other_damage() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let obj = state.surfaces[1].obj.clone();
-        state.surfaces[1].committed_callbacks = 0;
+        state.surfaces[1].frames.committed = 0;
         let expected = state.commit_digest(&obj, true);
         assert_ne!(expected, state.commit_digest(&obj, false));
         state.commit_callbacks(1);
         assert_eq!(expected, state.commit_digest(&obj, false));
 
-        state.surfaces[1].committed_callbacks = 0;
+        state.surfaces[1].frames.committed = 0;
         state.verify_callbacks_only(&obj, |state| state.apply_commit(1));
         state.surfaces[0].damage.add(Rect::new(0, 0, 2, 1));
         assert_ne!(expected, state.commit_digest(&obj, false));

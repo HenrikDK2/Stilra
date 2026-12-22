@@ -201,9 +201,9 @@ impl XwmHost for State {
             .surfaces
             .iter_mut()
             .find(|surface| surface.x.window == Some(window))
-            && surface.title != title
+            && surface.window.title != title
         {
-            title.clone_into(&mut surface.title);
+            title.clone_into(&mut surface.window.title);
             self.shell.foreign.changed();
         }
     }

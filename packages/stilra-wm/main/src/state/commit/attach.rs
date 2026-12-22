@@ -16,11 +16,11 @@ impl State {
 
         crate::profile::surfaces::attachment(s);
 
-        if !s.pending.is_preserved() {
+        if !s.staged.buffer.is_preserved() {
             s.dma.cancel_recovery();
-            let buffer = std::mem::take(&mut s.pending).into_set();
-            s.solid_pixel = None;
-            s.has_committed_buffer = buffer.is_some();
+            let buffer = std::mem::take(&mut s.staged.buffer).into_set();
+            s.image.solid_pixel = None;
+            s.image.committed = buffer.is_some();
             let role = s.has_role();
             let dma_buf = buffer
                 .as_ref()
@@ -110,15 +110,17 @@ impl State {
 
         // A commit can arrive before we flush the first floating configure.
         // Take the preferred size only after sending and acknowledging it.
-        if s.prefer_size
-            && matches!(s.configured, Some((0, 0, _, _)))
-            && s.resize_serial.is_none()
+        if s.window.prefer_size
+            && matches!(s.configures.sent, Some((0, 0, _, _)))
+            && s.window.resize_serial.is_none()
             && self.model.floating(s.id)
         {
             if let Some(r) = self.model.rect(s.id) {
-                let rect =
-                    s.limits
-                        .centered((r.x + r.w / 2, r.y + r.h / 2), (w, h), s.border_width());
+                let rect = s.window.limits.centered(
+                    (r.x + r.w / 2, r.y + r.h / 2),
+                    (w, h),
+                    s.border_width(),
+                );
                 self.model.recenter(s.id, rect);
 
                 if let Some(d) = self.drag.as_mut().filter(|d| d.id == s.id) {
@@ -134,7 +136,7 @@ impl State {
                 changed = true;
             }
 
-            s.prefer_size = false;
+            s.window.prefer_size = false;
         }
 
         changed
@@ -144,7 +146,7 @@ impl State {
     fn first_map(&mut self, index: usize, pass: &mut Pass, bounds: Rect) {
         let s = &mut self.surfaces[index];
 
-        s.settings = self.style.effects.resolve(&self.style.apps, s.window());
+        s.material.settings = self.style.effects.resolve(&self.style.apps, s.window());
         s.set_outline(self.style.outline);
         s.map_generation += 1;
         s.mapped = true;
@@ -152,14 +154,14 @@ impl State {
         s.log_first_map(&mut self.diagnostics.mapping);
         pass.map_change = true;
 
-        let actions = FirstMap::resolve(s.top.is_some(), &s.x);
+        let actions = FirstMap::resolve(s.window.toplevel.is_some(), &s.x);
         if actions.place {
             s.map_window(&mut self.model, &self.style.apps, bounds, &mut self.trace);
         }
 
-        if actions.announce && !s.traced_map {
+        if actions.announce && !s.trace.mapped {
             self.trace.push(Event::Number("map", s.id.into()));
-            s.traced_map = true;
+            s.trace.mapped = true;
             pass.opened = Some(s.id);
         }
     }
@@ -183,7 +185,7 @@ fn roleless_dmabuf_commit_retires_buffer() {
             Image::unmapped_for_test(),
         )
         .unwrap();
-    scene.state.surfaces[idx].pending = crate::handlers::staged::Update::Set(dmabuf);
+    scene.state.surfaces[idx].staged.buffer = crate::handlers::staged::Update::Set(dmabuf);
 
     let mut pass = Pass::default();
     let bounds = scene.state.bounds();

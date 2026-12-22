@@ -1,8 +1,7 @@
 //! Span source map against the Rust sources and the trace contract.
 //!
 //! This crate is left out of the "emitted by a Rust source" scan: its own span map holds every
-//! name as a string literal, which would make the check vacuous (the Python scan covered only
-//! Rust while the table lived in Python).
+//! name as a string literal, which would make the check vacuous.
 
 use super::rust_text::has_fn;
 use super::{read_lossy, root, verdict};

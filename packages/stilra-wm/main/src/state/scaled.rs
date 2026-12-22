@@ -21,9 +21,9 @@ pub(crate) const MAX_SIDE: i32 = 8192;
 
 impl Swapped {
     fn swap_image(&mut self, surface: &mut super::Surface) {
-        std::mem::swap(&mut self.pixels, &mut surface.pixels);
-        std::mem::swap(&mut self.width, &mut surface.image_w);
-        std::mem::swap(&mut self.height, &mut surface.image_h);
+        std::mem::swap(&mut self.pixels, &mut surface.image.pixels);
+        std::mem::swap(&mut self.width, &mut surface.image.w);
+        std::mem::swap(&mut self.height, &mut surface.image.h);
     }
 
     /// Only unchanged geometry allows incremental damage. A resize can reuse
@@ -52,7 +52,7 @@ impl Swapped {
 impl State {
     /// Size of the pending buffer, if the commit attaches one.
     fn pending_buffer_size(&self, index: usize) -> Option<(i32, i32)> {
-        let buffer = self.surfaces[index].pending.as_set()?;
+        let buffer = self.surfaces[index].staged.buffer.as_set()?;
 
         if let Some(shm) = buffer.data::<crate::handlers::Buffer>() {
             return Some((shm.w, shm.h));
@@ -76,7 +76,7 @@ impl State {
         let surface = &mut self.surfaces[index];
         let changed = surface.scaling.commit();
 
-        if surface.pending.is_preserved()
+        if surface.staged.buffer.is_preserved()
             && crate::gpu::dmabuf::samples_current(&self.render.gpu, surface)
         {
             if changed {
@@ -88,8 +88,9 @@ impl State {
         }
 
         let existing_solid = surface
+            .image
             .solid_pixel
-            .filter(|_| changed && surface.pending.is_preserved());
+            .filter(|_| changed && surface.staged.buffer.is_preserved());
         let retained = surface.retained_source(changed);
 
         if existing_solid.is_some() {
@@ -126,7 +127,7 @@ impl State {
             self.dirty.add(rect);
         }
 
-        if !surface.pending.is_preserved() || retained.is_some() {
+        if !surface.staged.buffer.is_preserved() || retained.is_some() {
             self.plan_downscale(index, buffer, next, placement_changed);
         }
         let surface = &mut self.surfaces[index];
@@ -137,10 +138,10 @@ impl State {
 
         if let Some(mut parked) = surface.scaling.other.take() {
             parked.swap_image(surface);
-            surface.solid_rows.clear();
-            surface.solid_rows.resize(
-                if surface.alpha {
-                    surface.image_h as usize
+            surface.image.solid_rows.clear();
+            surface.image.solid_rows.resize(
+                if surface.image.alpha {
+                    surface.image.h as usize
                 } else {
                     0
                 },
@@ -181,20 +182,23 @@ impl State {
     pub(super) fn import_solid(&mut self, index: usize, color: [u8; 4]) {
         let surface = &mut self.surfaces[index];
         let (width, height) = surface.scaling.placement.map_or((1, 1), |p| p.physical);
-        surface.pixels = PixelStorage::default();
-        surface.solid_rows.clear();
-        surface.solid_rows.resize(height as usize, Some(color));
-        surface.image_w = width;
-        surface.image_h = height;
-        surface.alpha = true;
-        surface.ten_bit = false;
+        surface.image.pixels = PixelStorage::default();
+        surface.image.solid_rows.clear();
+        surface
+            .image
+            .solid_rows
+            .resize(height as usize, Some(color));
+        surface.image.w = width;
+        surface.image.h = height;
+        surface.image.alpha = true;
+        surface.image.ten_bit = false;
         surface.held = None;
-        surface.hdr = None;
+        surface.image.hdr = None;
         surface.scaling.resample = false;
         surface.scaling.other = None;
         surface.scaling.gpu_pixels = None;
         surface.damage.add(Rect::new(0, 0, width, height));
-        surface.solid_pixel = Some(color);
+        surface.image.solid_pixel = Some(color);
     }
 
     /// Size of the image importers keep of a `buffer` for surface `index`.
@@ -223,7 +227,7 @@ impl State {
                 surface,
                 placement,
                 3,
-                (surface.image_w, surface.image_h),
+                (surface.image.w, surface.image.h),
             );
             surface.project_sampled_damage(placement);
             return;
@@ -236,7 +240,7 @@ impl State {
                 surface,
                 placement,
                 2,
-                (surface.image_w, surface.image_h),
+                (surface.image.w, surface.image.h),
             );
             surface.defer_resample(gpu, placement);
             return;
@@ -246,7 +250,7 @@ impl State {
             surface,
             placement,
             1,
-            (surface.image_w, surface.image_h),
+            (surface.image.w, surface.image.h),
         );
         if surface.show_row_crop(placement) {
             return;
@@ -258,10 +262,10 @@ impl State {
         fill_solid_rows(surface);
 
         let source = Source {
-            pixels: &surface.pixels,
-            width: surface.image_w,
-            height: surface.image_h,
-            ten_bit: surface.ten_bit,
+            pixels: &surface.image.pixels,
+            width: surface.image.w,
+            height: surface.image.h,
+            ten_bit: surface.image.ten_bit,
         };
 
         let _resample = crate::profile::surfaces::resample(surface.id);
@@ -283,7 +287,7 @@ impl State {
             // Project before clipping to the damage list bounds. Bilinear
             // sampling beyond 2× needs the adjacent texel too.
             let (_, _, crop_w, crop_h) = placement.crop;
-            let extend = !surface.ten_bit
+            let extend = !surface.image.ten_bit
                 && (placement.fractional() || width > 2 * crop_w || height > 2 * crop_h);
             surface.damage.project(|rect| {
                 paint(placement.physical_damage(if extend { rect.inset_by(-1) } else { rect }))
@@ -292,10 +296,15 @@ impl State {
 
         target.swap_image(surface);
         surface.scaling.other = Some(target);
-        surface.solid_rows.clear();
-        surface
-            .solid_rows
-            .resize(if surface.alpha { height as usize } else { 0 }, None);
+        surface.image.solid_rows.clear();
+        surface.image.solid_rows.resize(
+            if surface.image.alpha {
+                height as usize
+            } else {
+                0
+            },
+            None,
+        );
     }
 }
 
@@ -315,16 +324,17 @@ pub(crate) fn kept_size(buffer: (i32, i32), output: (i32, i32), resample: bool) 
 
 /// Uniform rows were imported as a color only; scaling samples every texel.
 fn fill_solid_rows(surface: &mut super::Surface) {
-    let row_bytes = surface.image_w as usize * 4;
+    let row_bytes = surface.image.w as usize * 4;
 
     if row_bytes == 0 {
         return;
     }
 
     for (row, solid) in surface
+        .image
         .pixels
         .chunks_exact_mut(row_bytes)
-        .zip(&mut surface.solid_rows)
+        .zip(&mut surface.image.solid_rows)
     {
         if let Some(color) = solid.take() {
             row.as_chunks_mut::<4>().0.fill(color);

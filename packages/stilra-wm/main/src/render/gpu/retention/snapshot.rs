@@ -79,7 +79,7 @@ impl Retention {
         let id = surface.id;
         let generation = (surface.map_generation, surface.commit_generation);
         let lease = image.pixels.lend();
-        let opaque = !surface.alpha;
+        let opaque = !surface.image.alpha;
         queue.worker.as_ref().unwrap().spawn(move || {
             let (width, height) = placement.physical;
             let source = Source {

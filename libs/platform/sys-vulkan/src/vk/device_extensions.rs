@@ -1,5 +1,5 @@
 //! Device extension list for `Device::open`.
-use super::instance::{COPY_EXTENSIONS, HOST_IMPORT, MODIFIERS, REQUIRED, SelectedDevice};
+use super::device_selection::{COPY_EXTENSIONS, HOST_IMPORT, MODIFIERS, REQUIRED, SelectedDevice};
 
 /// Device extension names `Device::open` enables for `selected`.
 pub(super) fn enabled(selected: &SelectedDevice, calibrated: bool) -> Vec<*const i8> {

@@ -41,12 +41,12 @@ fn draw(surface: &mut Surface, (width, height): (i32, i32), seed: usize) {
     }
 
     surface.mapped = true;
-    surface.alpha = true;
+    surface.image.alpha = true;
     surface.held = None;
-    surface.solid_pixel = None;
-    surface.solid_rows.clear();
-    (surface.image_w, surface.image_h) = (width, height);
-    surface.pixels = pixels;
+    surface.image.solid_pixel = None;
+    surface.image.solid_rows.clear();
+    (surface.image.w, surface.image.h) = (width, height);
+    surface.image.pixels = pixels;
 }
 
 fn assert_same(surfaces: &[Surface], members: &[Member], what: &str) {
@@ -91,21 +91,21 @@ fn a_covering_bottom_surface_needs_no_black_below() {
     assert_same(surfaces, &[popup], "a surface that covers a part");
     assert_same(surfaces, &[], "no surface");
 
-    surfaces[0].solid_rows = vec![None; SIZE as usize];
-    surfaces[0].solid_rows[4] = Some([10, 20, 30, 40]);
-    surfaces[0].solid_rows[6] = Some([0; 4]);
-    surfaces[0].solid_rows[31] = Some([10, 20, 30, 255]);
+    surfaces[0].image.solid_rows = vec![None; SIZE as usize];
+    surfaces[0].image.solid_rows[4] = Some([10, 20, 30, 40]);
+    surfaces[0].image.solid_rows[6] = Some([0; 4]);
+    surfaces[0].image.solid_rows[31] = Some([10, 20, 30, 255]);
     assert_same(surfaces, &[whole, popup], "uniform rows");
 
-    surfaces[0].alpha = false;
+    surfaces[0].image.alpha = false;
     assert_same(surfaces, &[whole, popup], "an opaque window");
 
     for color in [[9, 8, 7, 100], [0; 4], [1, 2, 3, 255]] {
-        surfaces[0].solid_pixel = Some(color);
+        surfaces[0].image.solid_pixel = Some(color);
         assert_same(surfaces, &[whole, popup], "one colour");
     }
 
     draw(&mut surfaces[0], (SIZE, SIZE), 5);
-    surfaces[0].pixels = PixelStorage::new(64);
+    surfaces[0].image.pixels = PixelStorage::new(64);
     assert_same(surfaces, &[whole, popup], "a truncated buffer");
 }

@@ -25,20 +25,23 @@ fn geometry_and_effect_changes_keep_reference_invalidation() {
                         stretch: true,
                     });
                 }
-                4 => state.surfaces[1].effects.opacity = 67,
+                4 => state.surfaces[1].material.effects.opacity = 67,
                 5 => {
-                    state.surfaces[1].alpha_modifier.apply(u32::MAX / 2);
+                    state.surfaces[1].hints.alpha_modifier.apply(u32::MAX / 2);
                 }
                 6 => {
                     let surface = &mut state.surfaces[1];
                     let mut region = crate::effects::Region::default();
                     region.add(Rect::new(0, 0, 64, 128));
-                    surface.blur.apply(&region, wm_output::scale::Scale::ONE);
-                    surface.blur.set_limited(true);
+                    surface
+                        .material
+                        .blur
+                        .apply(&region, wm_output::scale::Scale::ONE);
+                    surface.material.blur.set_limited(true);
                 }
                 _ => {
                     state.surfaces[1].rect = Some(Rect::new(-64, 24, 128, 128));
-                    state.surfaces[2].force_opaque = true;
+                    state.surfaces[2].material.force_opaque = true;
                 }
             }
             pair.compare(state);
@@ -51,7 +54,7 @@ fn exclude_shown_surfaces(state: &mut State) {
     use wm_core::config::{ExcludeMatch, ExcludeMode, ExcludeRule};
 
     for surface in &mut state.surfaces[1..] {
-        surface.app_id = Some("propagation-excluded".into());
+        surface.window.app_id = Some("propagation-excluded".into());
     }
     state.capture.exclude.set_rules(vec![ExcludeRule {
         matcher: ExcludeMatch::AppId("propagation-excluded".into()),
@@ -72,10 +75,10 @@ fn opaque_barriers_and_non_occluding_variants_match_reference() {
         with_scene(4, |state| {
             resize(state, 128);
             let barrier = &mut state.surfaces[1];
-            barrier.effects.blur = 0;
-            barrier.alpha = false;
+            barrier.material.effects.blur = 0;
+            barrier.image.alpha = false;
             barrier.rect = Some(Rect::new(0, 0, 64, 128));
-            barrier.image_w = 64;
+            barrier.image.w = 64;
             if variant == 1 {
                 barrier.visual = Some(Visual {
                     base: barrier.rect.unwrap(),
@@ -85,9 +88,9 @@ fn opaque_barriers_and_non_occluding_variants_match_reference() {
                     stretch: true,
                 });
             } else if variant == 2 {
-                barrier.border = true;
-                barrier.tiled_outline = false;
-                barrier.outline_corners =
+                barrier.decoration.border = true;
+                barrier.decoration.tiled_outline = false;
+                barrier.decoration.corners =
                     crate::render::outline::Corners::detect(Rect::new(0, 0, 20, 20), 8, |x, y| {
                         if x == 0 && y == 0 { 0 } else { 255 }
                     });

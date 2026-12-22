@@ -105,7 +105,7 @@ impl Fixture {
                 let rect = surface.rect.map(|r| [r.x, r.y, r.w, r.h]);
                 let workspace = state.model.workspace_of(surface.id);
 
-                (surface.app_id.clone(), rect, workspace)
+                (surface.window.app_id.clone(), rect, workspace)
             })
             .collect()
     }

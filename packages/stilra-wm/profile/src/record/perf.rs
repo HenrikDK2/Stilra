@@ -240,7 +240,7 @@ fn wait(child: &mut Child) -> Option<ExitStatus> {
     child.wait().ok()
 }
 
-/// Python `Popen.returncode`: negative signal numbers for signal deaths.
+/// Negative signal numbers for signal deaths.
 fn exit_code(status: Option<ExitStatus>) -> i64 {
     status.map_or(-1, |status| {
         i64::from(

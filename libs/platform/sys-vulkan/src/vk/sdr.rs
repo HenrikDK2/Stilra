@@ -8,14 +8,12 @@ use super::blur::begin;
 use super::ffi::*;
 use super::hdr_pipelines::OutputPipeline;
 use super::layers::{EffectImage, Kind, Stage};
-use super::pipelines::{VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT};
 
 use super::output_stage::Light;
 use super::{Area, Canvas, Format, Paint, Uploads};
 use crate::shaders::Color;
 use std::io::{Error, Result};
 use std::os::fd::OwnedFd;
-use std::ptr::{from_ref, null};
 
 /// What a light pass draws for SDR outputs after its code pass and the capture copy.
 #[derive(Default)]
@@ -90,7 +88,7 @@ impl Canvas {
             )?);
         }
 
-        let scene = self.sdr.as_ref().unwrap();
+        let scene = self.sdr.as_ref().expect("created above");
         scene.barrier(
             command,
             if fresh {
@@ -104,7 +102,12 @@ impl Canvas {
             extent,
         };
 
-        begin(self, graphics.layer_pass, scene.framebuffer, render_area);
+        begin(
+            self,
+            graphics.layer_pass,
+            scene.storage.framebuffer,
+            render_area,
+        );
 
         Ok(Paint::new(self, (0, 0), extent))
     }
@@ -116,7 +119,10 @@ impl Canvas {
         // SAFETY: `begin_scene` began exactly one inline subpass.
         unsafe { (self.target.graphics.functions.end_pass)(command) };
         self.slot.gpu_boundary("gpu-sdr-scene");
-        self.sdr.as_ref().unwrap().barrier(command, Stage::Written);
+        self.sdr
+            .as_ref()
+            .expect("the scene pass created it")
+            .barrier(command, Stage::Written);
     }
 
     /// Runs the SDR output passes a light pass recorded (`Light::tune`), then submits.
@@ -165,7 +171,7 @@ impl Canvas {
             .sdr
             .as_ref()
             .ok_or_else(|| Error::other("tuning without a scene image"))?;
-        let sets = [scene.set, lut];
+        let sets = [scene.storage.set, lut];
         let layout = graphics.hdr.two_set_layout;
         let mut output = self.begin_pass();
 
@@ -173,25 +179,9 @@ impl Canvas {
         // Resources remain owned by the canvas until the frame completes.
         unsafe {
             output.bind_pipeline(pipeline);
-            (graphics.functions.bind_set)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                layout,
-                0,
-                2,
-                sets.as_ptr(),
-                0,
-                null(),
-            );
+            graphics.bind_sets(command, layout, &sets);
             output.invalidate_sets();
-            (graphics.functions.push)(
-                command,
-                layout,
-                VK_SHADER_STAGE_FRAGMENT_BIT,
-                0,
-                size_of::<Color>() as u32,
-                from_ref(transform).cast(),
-            );
+            graphics.push_fragment(command, layout, transform);
         }
 
         let full = Area {

@@ -43,7 +43,7 @@ const REFUSALS: [&str; 18] = [
 ];
 const WINDOW_S: f64 = 1.0;
 
-/// Python `arg(event, index)`: an integer argument, 0 otherwise.
+/// An integer argument, 0 otherwise.
 fn arg(event: &Value, index: usize) -> i64 {
     match &event["args"][format!("arg{index}").as_str()] {
         Value::Int(number) => *number,
@@ -52,7 +52,7 @@ fn arg(event: &Value, index: usize) -> i64 {
     }
 }
 
-/// Python `Counter[name] += count` keeping first-seen order.
+/// Add `count` to `name`, keeping first-seen order.
 fn count(counter: &mut Dict, name: &str, amount: &Value) {
     let total = num::add(counter.get(name).unwrap_or(&Value::Int(0)), amount);
     counter.insert(name, total);
@@ -83,7 +83,7 @@ fn window_row(index: i64, events: &[Vec<&Value>; 5]) -> Value {
     for event in &events[3] {
         let path = arg(event, 0);
 
-        // Python indexes negative values from the end.
+        // Negative values index from the end.
         if (-3..3).contains(&path) {
             count(
                 &mut paths,
@@ -127,7 +127,7 @@ fn window_row(index: i64, events: &[Vec<&Value>; 5]) -> Value {
     }
 }
 
-/// Python float `a // b`.
+/// The quotient rounded down.
 fn floor_div(left: f64, right: f64) -> f64 {
     let modulo = left % right;
     let mut quotient = (left - modulo) / right;

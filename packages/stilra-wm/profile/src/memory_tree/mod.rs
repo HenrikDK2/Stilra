@@ -237,7 +237,7 @@ impl Snapshot {
     }
 }
 
-/// Python `mib(kib)`.
+/// KiB as MiB text.
 pub fn mib(kib: &Value) -> String {
     format!("{:.1} MiB", kib.f() / 1024.0)
 }

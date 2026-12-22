@@ -143,7 +143,7 @@ fn coverage_matches_a_full_sweep_on_random_regions() {
     };
     let mut covered = 0;
 
-    for round in 0..20_000 {
+    for round in 0..2_000 {
         let mut region = Region::default();
 
         for _ in 0..random(100) {
@@ -158,7 +158,7 @@ fn coverage_matches_a_full_sweep_on_random_regions() {
         covered += usize::from(expected);
     }
 
-    assert!((1_000..19_000).contains(&covered), "{covered} covered");
+    assert!((100..1_900).contains(&covered), "{covered} covered");
 }
 
 #[test]

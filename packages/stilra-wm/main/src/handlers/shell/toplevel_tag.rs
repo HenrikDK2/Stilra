@@ -30,8 +30,8 @@ requests!(
         };
 
         let surface = &mut state.surfaces[index];
-        surface.tag = Some(wm_core::text::clamp(&tag).to_owned());
-        surface.settings = state
+        surface.window.tag = Some(wm_core::text::clamp(&tag).to_owned());
+        surface.material.settings = state
             .style
             .effects
             .resolve(&state.style.apps, surface.window());

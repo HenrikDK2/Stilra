@@ -37,9 +37,9 @@ pub(crate) use wm_profile_probe::app_ids::remember as remember_app_id;
 fn remember_live_app_ids(state: &State) {
     if profile::enabled() {
         for surface in &state.surfaces {
-            let namespace = surface.layer_namespace.as_str();
+            let namespace = surface.layer_shell.namespace.as_str();
             let fallback = (!namespace.is_empty()).then_some(namespace);
-            let name = surface.app_id.as_deref().or(fallback);
+            let name = surface.window.app_id.as_deref().or(fallback);
             remember_app_id(surface.id, name);
         }
     }

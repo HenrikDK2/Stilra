@@ -152,7 +152,7 @@ impl Finding {
         self
     }
 
-    /// Python `make(...)`.
+    /// The finding as report data.
     pub fn make(self) -> Dict {
         let (_, class, fix) = RULES
             .iter()
@@ -182,7 +182,7 @@ impl Finding {
     }
 }
 
-/// Python `where(episode)`.
+/// Where the finding applies: the episode, or the whole capture.
 pub fn place(episode: Option<&Value>) -> &str {
     episode.map_or("whole capture", |episode| episode["label"].s())
 }

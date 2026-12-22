@@ -125,8 +125,8 @@ impl Harness {
         let surface = &mut self.state.surfaces[0];
         surface.mapped = true;
         surface.rect = Some(Rect::new(0, 0, SIDE as i32, SIDE as i32));
-        surface.image_w = SIDE as i32;
-        surface.image_h = SIDE as i32;
+        surface.image.w = SIDE as i32;
+        surface.image.h = SIDE as i32;
         surface.id
     }
 

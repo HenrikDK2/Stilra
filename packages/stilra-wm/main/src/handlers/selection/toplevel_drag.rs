@@ -29,7 +29,7 @@ impl Attachment {
 
     pub(super) fn surface<'a>(&self, state: &'a State) -> Option<&'a Surface> {
         state.surfaces.iter().find(|surface| {
-            surface.top.as_ref() == Some(&self.top)
+            surface.window.toplevel.as_ref() == Some(&self.top)
                 && self.top.is_alive()
                 && Self::generation(surface) == self.generation
         })
@@ -90,7 +90,7 @@ requests!(
                 } else if let Some(surface) = state
                     .surfaces
                     .iter()
-                    .find(|surface| surface.top.as_ref() == Some(&toplevel))
+                    .find(|surface| surface.window.toplevel.as_ref() == Some(&toplevel))
                 {
                     extension.attached = Some(Attachment {
                         top: toplevel,

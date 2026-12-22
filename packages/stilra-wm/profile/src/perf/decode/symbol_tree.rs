@@ -7,7 +7,7 @@ use crate::report::progress::{Scope, Stage};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-/// Python `symbol_tree`: link build-id-verified mapped ELFs into `tree`.
+/// Link build-id-verified mapped ELFs into `tree`.
 pub(super) fn symbol_tree(
     executable: &Path,
     data: &Path,
@@ -82,7 +82,7 @@ pub(super) fn symbol_tree(
     (problems, aliases, debug_files)
 }
 
-/// A private temporary directory (Python `TemporaryDirectory(prefix=...)`), removed on drop.
+/// A private temporary directory, removed on drop.
 pub(super) struct TemporaryDirectory(pub(super) PathBuf);
 
 impl TemporaryDirectory {

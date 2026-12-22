@@ -20,8 +20,8 @@ global!(wp_presentation::WpPresentation, |_s, obj| {
 });
 requests!(wp_presentation_feedback::WpPresentationFeedback);
 fn push_pending_feedback(surface: &mut Surface, feedback: WpPresentationFeedback) -> bool {
-    if surface.presentation.pending.len() < MAX_PENDING_FEEDBACK {
-        surface.presentation.pending.push(feedback);
+    if surface.frames.presentation.pending.len() < MAX_PENDING_FEEDBACK {
+        surface.frames.presentation.pending.push(feedback);
         true
     } else {
         feedback.discarded();
@@ -64,15 +64,15 @@ impl Feedback {
 
 impl Surface {
     pub fn cache_feedback(&mut self, trace: &mut Trace) {
-        let f = &mut self.presentation;
+        let f = &mut self.frames.presentation;
         discard(&mut f.cached, self.id, trace);
         std::mem::swap(&mut f.cached, &mut f.pending);
     }
 
     pub fn commit_feedback(&mut self, trace: &mut Trace) {
-        let timing = std::mem::take(self.timing.slot(self.sub.is_some()));
-        self.timing.ready |= timing.set && self.rect.is_some();
-        let f = &mut self.presentation;
+        let timing = std::mem::take(self.frames.timing.slot(self.sub.is_some()));
+        self.frames.timing.ready |= timing.set && self.rect.is_some();
+        let f = &mut self.frames.presentation;
         discard(&mut f.ready, self.id, trace);
 
         let source = if self.sub.is_some() {
@@ -84,29 +84,29 @@ impl Surface {
     }
 
     pub fn ready_feedback(&self) -> bool {
-        !self.presentation.ready.is_empty()
+        !self.frames.presentation.ready.is_empty()
     }
 
     pub(crate) fn submitted_feedback(&self) -> bool {
-        !self.presentation.submitted.is_empty()
+        !self.frames.presentation.submitted.is_empty()
     }
 
     /// Retire an abandoned renderer submission without touching newer feedback.
     pub(crate) fn discard_submitted_feedback(&mut self, trace: &mut Trace) {
-        self.timing.submitted = false;
-        discard(&mut self.presentation.submitted, self.id, trace);
+        self.frames.timing.submitted = false;
+        discard(&mut self.frames.presentation.submitted, self.id, trace);
     }
 
     pub(crate) fn submit_feedback(&mut self, zero_copy: bool) {
         if self.rect.is_some() {
-            self.timing.submitted |= std::mem::take(&mut self.timing.ready);
+            self.frames.timing.submitted |= std::mem::take(&mut self.frames.timing.ready);
 
             if self.ready_feedback() {
-                debug_assert!(self.presentation.submitted.is_empty());
-                self.presentation.submitted_zero_copy = zero_copy;
+                debug_assert!(self.frames.presentation.submitted.is_empty());
+                self.frames.presentation.submitted_zero_copy = zero_copy;
                 std::mem::swap(
-                    &mut self.presentation.submitted,
-                    &mut self.presentation.ready,
+                    &mut self.frames.presentation.submitted,
+                    &mut self.frames.presentation.ready,
                 );
             }
         }
@@ -114,10 +114,10 @@ impl Surface {
 
     /// Hand ready feedback of a hidden captured surface to the capture frame.
     pub(crate) fn submit_captured_feedback(&mut self) {
-        if self.presentation.submitted.is_empty() {
+        if self.frames.presentation.submitted.is_empty() {
             std::mem::swap(
-                &mut self.presentation.submitted,
-                &mut self.presentation.ready,
+                &mut self.frames.presentation.submitted,
+                &mut self.frames.presentation.ready,
             );
         }
     }
@@ -129,21 +129,21 @@ impl Surface {
             return;
         }
 
-        if self.timing.ready || self.timing.submitted {
-            self.timing.ready = false;
-            self.timing.submitted = false;
+        if self.frames.timing.ready || self.frames.timing.submitted {
+            self.frames.timing.ready = false;
+            self.frames.timing.submitted = false;
         }
 
         if !self.captured && self.ready_feedback() {
-            discard(&mut self.presentation.ready, self.id, trace);
+            discard(&mut self.frames.presentation.ready, self.id, trace);
         }
         if !self.captured && self.submitted_feedback() {
-            discard(&mut self.presentation.submitted, self.id, trace);
+            discard(&mut self.frames.presentation.submitted, self.id, trace);
         }
     }
 
     pub fn destroy_feedback(&mut self, trace: &mut Trace) {
-        let f = &mut self.presentation;
+        let f = &mut self.frames.presentation;
         discard(&mut f.pending, self.id, trace);
         discard(&mut f.cached, self.id, trace);
         discard(&mut f.ready, self.id, trace);
@@ -261,15 +261,15 @@ impl Frame {
         outputs: impl Iterator<Item = &'a wl_output::WlOutput> + Clone,
         trace: &mut Trace,
     ) {
-        surface.timing.submitted = false;
+        surface.frames.timing.submitted = false;
         let sec = self.ns / SECOND;
         let mut flags = self.flags;
 
-        if surface.presentation.submitted_zero_copy {
+        if surface.frames.presentation.submitted_zero_copy {
             flags |= Kind::ZeroCopy;
         }
 
-        for f in surface.presentation.submitted.drain(..) {
+        for f in surface.frames.presentation.submitted.drain(..) {
             if !f.is_alive() {
                 continue;
             }
@@ -342,7 +342,7 @@ mod tests {
             extra
         ));
         assert_eq!(
-            scene.state.surfaces[idx].presentation.pending.len(),
+            scene.state.surfaces[idx].frames.presentation.pending.len(),
             MAX_PENDING_FEEDBACK
         );
     }

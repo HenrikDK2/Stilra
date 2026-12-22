@@ -66,7 +66,7 @@ impl BoundsRig {
 
     pub(in super::super) fn commit(&mut self, value: u64) -> bool {
         let surface = &mut self.scene.state.surfaces[self.surface];
-        surface.pending = Update::Set(self.held.clone());
+        surface.staged.buffer = Update::Set(self.held.clone());
         let sync = surface.sync.as_mut().unwrap();
         sync.pending.acquire = Some(Point::for_test(self.acquire_tl.clone(), value));
         sync.pending.release = Some(Point::for_test(self.timeline.clone(), value));
@@ -118,7 +118,7 @@ fn subsurface_null_buffer_commit_clears_cached_and_cannot_bypass_cap() {
     assert_eq!(rig.scene.state.sync.release.syncobj.points.len(), 1);
 
     // Null-buffer commit (`Update::Clear`) must clear `sync.cached` and prune+signal point 1.
-    rig.scene.state.surfaces[rig.surface].pending = Update::Clear;
+    rig.scene.state.surfaces[rig.surface].staged.buffer = Update::Clear;
     assert!(
         rig.scene.state.surfaces[rig.surface]
             .commit_sync(&mut rig.scene.state.sync.release.syncobj)
@@ -284,7 +284,7 @@ fn subsurface_destroyed_syncobj_clears_stale_cached_points() {
         .as_mut()
         .unwrap()
         .forget();
-    rig.scene.state.surfaces[rig.surface].pending = Update::Set(rig.held.clone());
+    rig.scene.state.surfaces[rig.surface].staged.buffer = Update::Set(rig.held.clone());
     assert!(
         rig.scene.state.surfaces[rig.surface]
             .commit_sync(&mut rig.scene.state.sync.release.syncobj)
@@ -310,7 +310,7 @@ fn take_acquire_on_bufferless_commit_signals_stale_release_point() {
     assert_eq!(rig.scene.state.sync.release.syncobj.points.len(), 1);
 
     // Clear pending buffer so take_acquire sees a bufferless commit with stale cached points.
-    rig.scene.state.surfaces[rig.surface].pending = Update::Preserve;
+    rig.scene.state.surfaces[rig.surface].staged.buffer = Update::Preserve;
     assert!(matches!(
         rig.scene.state.take_acquire(rig.surface),
         Ok(super::super::Acquire::Implicit)

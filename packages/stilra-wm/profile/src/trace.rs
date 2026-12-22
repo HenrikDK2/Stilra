@@ -45,7 +45,7 @@ pub struct Merged {
     pub producers: Dict,
 }
 
-/// Python `round(event["ts"] * 1000)`.
+/// An event's start in ns.
 pub fn stamp(event: &Value) -> i64 {
     crate::py::round0(event["ts"].f() * 1000.0)
 }
@@ -103,7 +103,7 @@ impl Export<'_> {
             return;
         }
 
-        // One shared event per trace record, like the Python dict in several buckets.
+        // One shared event per trace record, whatever the number of buckets.
         let event = Rc::new(event);
 
         if analyzer {

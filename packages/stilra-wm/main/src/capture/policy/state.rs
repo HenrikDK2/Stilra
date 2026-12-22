@@ -39,7 +39,7 @@ impl State {
         self.surfaces
             .iter()
             .find(|s| s.id == *surface && s.map_generation == *generation)
-            .map(|s| s.title.clone())
+            .map(|s| s.window.title.clone())
     }
 
     /// Trace a direct session refused at creation; it never gets a capture session.

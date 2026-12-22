@@ -138,8 +138,8 @@ impl State {
             && s.id == cached.surface_id
             && s.rect == Some(cached.surface_rect)
             && s.mapped
-            && !s.drag_icon
-            && s.input_region.is_none()
+            && !s.drag.role
+            && s.regions.input.is_none()
         {
             return Some(s);
         }
@@ -159,10 +159,10 @@ impl State {
         let point = Rect::new(px, py, 1, 1);
         let stack_key = |surface: &Surface| {
             (
-                surface.stack,
+                surface.order.layer,
                 self.model
                     .stack()
-                    .position(|id| Some(id) == surface.stack_root),
+                    .position(|id| Some(id) == surface.order.root),
             )
         };
 
@@ -173,15 +173,15 @@ impl State {
         for (index, s) in self.surfaces.iter().enumerate() {
             if !s.rect.is_some_and(|r| r.clip(point) == point)
                 || (locked && !self.is_lock_input_surface(s))
-                || s.drag_icon
-                || !excluded_root.is_none_or(|id| s.id != id && s.stack_root != Some(id))
+                || s.drag.role
+                || !excluded_root.is_none_or(|id| s.id != id && s.order.root != Some(id))
                 || !s.accepts_input_at((x, y))
             {
                 continue;
             }
 
-            let modal_present =
-                *has_modal.get_or_insert_with(|| self.surfaces.iter().any(|o| o.modal && o.mapped));
+            let modal_present = *has_modal
+                .get_or_insert_with(|| self.surfaces.iter().any(|o| o.window.modal && o.mapped));
 
             // perf-ok: the walk runs only while a modal dialog is mapped, for surfaces under the point.
             if modal_present && self.modal_blocks_pointer(s) {
@@ -209,7 +209,7 @@ impl State {
             && excluded_root.is_none()
             && !has_modal.unwrap_or(false)
             && best_surface.mapped
-            && best_surface.input_region.is_none()
+            && best_surface.regions.input.is_none()
             && let Some(surface_rect) = best_surface.rect
         {
             let target_key = best_key.unwrap_or_else(|| stack_key(best_surface));
@@ -219,7 +219,7 @@ impl State {
                 let Some(cur_valid) = valid else {
                     break;
                 };
-                if other.id == best_surface.id || other.drag_icon {
+                if other.id == best_surface.id || other.drag.role {
                     continue;
                 }
                 let Some(other_rect) = other.rect else {
@@ -256,7 +256,7 @@ impl State {
 
 impl Surface {
     fn accepts_input_at(&self, point: (f64, f64)) -> bool {
-        let Some(region) = &self.input_region else {
+        let Some(region) = &self.regions.input else {
             return true;
         };
 
@@ -280,10 +280,10 @@ mod tests {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         state.surfaces[0].mapped = true;
         state.surfaces[0].rect = Some(Rect::new(0, 0, 500, 500));
-        state.surfaces[0].stack = 0;
+        state.surfaces[0].order.layer = 0;
         state.surfaces[1].mapped = true;
         state.surfaces[1].rect = Some(Rect::new(200, 200, 100, 100));
-        state.surfaces[1].stack = 1;
+        state.surfaces[1].order.layer = 1;
         state.invalidate_hit_cache();
 
         // Probe points across both unoccluded and occluded regions; cached must always match uncached.

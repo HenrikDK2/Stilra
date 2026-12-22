@@ -14,7 +14,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// Python `==` between JSON values (`1 == 1.0`).
+/// Equality of JSON values, numbers by value (`1` equals `1.0`).
 fn py_eq(left: &Value, right: &Value) -> bool {
     if left.is_number() && right.is_number() {
         num::cmp(left, right).is_eq()
@@ -31,7 +31,7 @@ fn service_kind(kind: &str, component: &str) -> Option<String> {
     kind.starts_with("service:").then(|| kind.to_owned())
 }
 
-/// Python `round(x * 1000)` keeping integer arithmetic for integers.
+/// Microseconds as nanoseconds, exactly for integers.
 fn micros_to_ns(value: &Value) -> Value {
     match value {
         Value::Int(_) | Value::Big(_) | Value::Bool(_) => num::mul(value, &Value::Int(1000)),
@@ -39,7 +39,7 @@ fn micros_to_ns(value: &Value) -> Value {
     }
 }
 
-/// Python `component_records(trace, component)`.
+/// Append the service records of a component trace.
 fn component_records(trace: &Value, component: &str, out: &mut Vec<Value>) {
     let (pid, started) = (&trace["processId"], &trace["processStartTicks"]);
 
@@ -77,7 +77,7 @@ fn component_records(trace: &Value, component: &str, out: &mut Vec<Value>) {
     }
 }
 
-/// Python `exit_records(tail)`.
+/// Append the service records of an exit tail.
 fn exit_records(tail: &Value, out: &mut Vec<Value>) {
     let component = tail["source"].s();
 
@@ -101,7 +101,7 @@ fn exit_records(tail: &Value, out: &mut Vec<Value>) {
     }
 }
 
-/// Python `presented_records(frames)`.
+/// Append a record for each presented frame.
 fn presented_records(frames: &[Value], out: &mut Vec<Value>) {
     for frame in frames {
         let stamp = &frame["presented_ns"];

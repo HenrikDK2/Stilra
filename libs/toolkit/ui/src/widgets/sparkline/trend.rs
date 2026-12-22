@@ -65,7 +65,7 @@ impl SparklineTrend {
             self.vertices.clear();
             return;
         };
-        let last = valid.clone().next_back().unwrap().0;
+        let last = valid.clone().next_back().expect("a first sample exists").0;
         let span = last.saturating_sub(first).as_secs_f64();
         self.next.clear();
         // Keep the outgoing segment until its trailing end reaches the

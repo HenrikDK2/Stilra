@@ -54,7 +54,7 @@ pub(crate) struct RowDiff {
 
 impl Surface {
     pub(crate) fn forget_row_hashes(&mut self) {
-        self.rows.discard();
+        self.image.upload.rows.discard();
     }
 }
 

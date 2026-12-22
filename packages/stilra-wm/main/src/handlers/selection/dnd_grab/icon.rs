@@ -17,13 +17,13 @@ impl State {
         let rect = point
             .filter(|_| !locked && surface.mapped && surface.obj.is_alive())
             .map(|(x, y)| {
-                let (dx, dy) = surface.drag_offset;
+                let (dx, dy) = surface.drag.offset;
 
                 Rect::new(
                     (x as i32).saturating_add(surface.scale.to_physical(dx)),
                     (y as i32).saturating_add(surface.scale.to_physical(dy)),
-                    surface.image_w,
-                    surface.image_h,
+                    surface.image.w,
+                    surface.image.h,
                 )
             });
 
@@ -40,18 +40,18 @@ impl State {
 
     pub(crate) fn commit_drag_icon(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
-        if !surface.drag_icon {
+        if !surface.drag.role {
             if surface.has_role() {
-                surface.pending_drag_offset = None;
+                surface.drag.pending_offset = None;
             }
             return;
         }
 
-        let offset = surface.pending_drag_offset.take();
+        let offset = surface.drag.pending_offset.take();
 
         if let Some((x, y)) = offset {
-            surface.drag_offset.0 = surface.drag_offset.0.saturating_add(x);
-            surface.drag_offset.1 = surface.drag_offset.1.saturating_add(y);
+            surface.drag.offset.0 = surface.drag.offset.0.saturating_add(x);
+            surface.drag.offset.1 = surface.drag.offset.1.saturating_add(y);
         }
 
         if self.session.lock.locked() {

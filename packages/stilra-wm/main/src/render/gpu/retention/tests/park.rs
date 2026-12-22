@@ -6,9 +6,9 @@ const TARGET: (i32, i32) = (1024, 768);
 
 fn parked(surface: &mut Surface) {
     image(surface, true);
-    surface.alpha = false;
+    surface.image.alpha = false;
     surface.visual = None;
-    (surface.image_w, surface.image_h) = TARGET;
+    (surface.image.w, surface.image.h) = TARGET;
     let (width, height) = BUFFER;
     let mut pixels = PixelStorage::new((width * height * 4) as usize);
     pixels.fill(87);
@@ -47,9 +47,12 @@ fn hidden_downscale_requires_complete_cpu_image_and_no_readers() {
 fn assert_compacted(state: &State) {
     let surface = &state.surfaces[1];
     assert!(!surface.native_pixels_held());
-    assert!(!surface.lazy);
-    assert_eq!(surface.pixels.len(), (TARGET.0 * TARGET.1 * 4) as usize);
-    assert_eq!(surface.pixels[0], 87);
+    assert!(!surface.image.upload.lazy);
+    assert_eq!(
+        surface.image.pixels.len(),
+        (TARGET.0 * TARGET.1 * 4) as usize
+    );
+    assert_eq!(surface.image.pixels[0], 87);
     assert_eq!(surface.scaling.downscale.snapshot_buffer, Some(BUFFER));
 }
 
@@ -85,10 +88,10 @@ fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
     let mut gpu = state.render.gpu.take().unwrap();
     assert_compacted(&state);
     draw(&mut gpu, &mut state);
-    assert!(!state.surfaces[1].lazy);
+    assert!(!state.surfaces[1].image.upload.lazy);
     state.surfaces[1].rect = Some(state.bounds());
     draw(&mut gpu, &mut state);
-    assert!(state.surfaces[1].lazy);
+    assert!(state.surfaces[1].image.upload.lazy);
     assert!(gpu.takes_commits(&state.surfaces[1]));
     assert!(state.surfaces[1].downscaled());
     assert!(gpu.core.canvas.downscale_target_matches(id, (1024, 768)));
@@ -124,8 +127,8 @@ fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
         assert!(gpu.takes_commits(&state.surfaces[1]));
         state.surfaces[1].rect = Some(state.bounds());
         draw(&mut gpu, &mut state);
-        assert!(state.surfaces[1].lazy);
-        assert!(state.surfaces[1].pixels.is_empty());
+        assert!(state.surfaces[1].image.upload.lazy);
+        assert!(state.surfaces[1].image.pixels.is_empty());
     }
     let pixels = gpu
         .read_pixels(id, (TARGET.0 * TARGET.1 * 4) as usize)
@@ -179,7 +182,7 @@ fn hidden_downscale_failed_submission_keeps_the_only_copy() {
     assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
     let surface = &state.surfaces[1];
     assert!(!surface.downscaled());
-    assert!(!surface.lazy);
+    assert!(!surface.image.upload.lazy);
     assert!(surface.native_pixels_held());
     assert_eq!(surface.native_scaled_image().unwrap().pixels[0], 87);
 }
@@ -261,16 +264,16 @@ fn hidden_downscale_new_partial_attachment_replaces_the_whole_snapshot() {
     let resource = client
         .create_resource::<WlBuffer, _, State>(&display.handle(), 1, buffer)
         .unwrap();
-    surface.drag_icon = true;
+    surface.drag.role = true;
     surface.mapped = true;
-    surface.has_committed_buffer = true;
-    surface.image_w = 8;
-    surface.image_h = 4;
-    surface.alpha = false;
-    surface.pixels = PixelStorage::new(8 * 4 * 4);
-    surface.pixels.fill(77);
+    surface.image.committed = true;
+    surface.image.w = 8;
+    surface.image.h = 4;
+    surface.image.alpha = false;
+    surface.image.pixels = PixelStorage::new(8 * 4 * 4);
+    surface.image.pixels.fill(77);
     surface.scaling.downscale.snapshot_buffer = Some((16, 8));
-    surface.pending = Update::Set(resource);
+    surface.staged.buffer = Update::Set(resource);
     surface.damage.clear();
     surface.damage.add(Rect::new(0, 0, 1, 1));
     state.apply_commit(1);

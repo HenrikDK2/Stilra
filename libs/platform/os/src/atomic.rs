@@ -240,7 +240,7 @@ impl PreparedWrite {
                 }
             }
 
-            unreachable!()
+            unreachable!("the numbers do not run out")
         })
     }
 }

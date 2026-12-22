@@ -33,7 +33,7 @@ pub fn name_of(path: &Path) -> String {
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }
 
-/// Python `str.isdecimal()` on ASCII names.
+/// Whether a name is all digits.
 pub fn decimal(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }

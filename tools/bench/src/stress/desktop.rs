@@ -54,7 +54,7 @@ impl<'a> Desktop<'a> {
             bin,
             &["--size", "1280x800"],
             &[
-                ("WM_TEST_STRESS", Some(&scene::spec())),
+                ("WM_TEST_STRESS", Some(&scene::spec()?)),
                 ("OSD_BACKLIGHT_ROOT", root.to_str()),
                 ("PATH", Some(&path)),
                 ("STILRA_SEEK", None),
@@ -212,7 +212,7 @@ pub(super) fn run(bin: &Path, out: &Path, terminal: bool) -> Result<()> {
     let _deadline = crate::deadline::Deadline::arm(90, "desktop coverage incomplete");
     let mut report = Evidence {
         errors: Vec::new(),
-        bindings: scene::desktop_keys(),
+        bindings: scene::desktop_keys()?,
         done: BTreeSet::new(),
         apps: BTreeSet::new(),
         output: fs::File::create(out.join("desktop.md")).map_err(|e| e.to_string())?,

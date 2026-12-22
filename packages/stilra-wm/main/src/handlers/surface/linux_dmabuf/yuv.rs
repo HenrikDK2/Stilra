@@ -172,7 +172,13 @@ impl Image {
             };
 
             for rows in damage {
-                self.decode_image(decoding, &image, rows, &mut surface.pixels, w as usize);
+                self.decode_image(
+                    decoding,
+                    &image,
+                    rows,
+                    &mut surface.image.pixels,
+                    w as usize,
+                );
             }
 
             return true;
@@ -185,7 +191,8 @@ impl Image {
         }
 
         for rows in damage {
-            ok = ok && self.decode_mapped(yuv, decoding, rows, &mut surface.pixels, w as usize);
+            ok = ok
+                && self.decode_mapped(yuv, decoding, rows, &mut surface.image.pixels, w as usize);
         }
 
         for (fd, _, _) in self.memory_planes() {

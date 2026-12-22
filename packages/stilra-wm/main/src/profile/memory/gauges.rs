@@ -16,7 +16,7 @@ impl From<&crate::state::Surface> for SurfaceIdentity {
             map_generation: surface.map_generation,
             commit_generation: surface.commit_generation,
             mapped: surface.mapped,
-            lazy: surface.lazy,
+            lazy: surface.image.upload.lazy,
         }
     }
 }

@@ -20,33 +20,35 @@ fn property_changes_invalidate_upper_cache_without_refiltering_own_backdrop() {
             resize(state, 96);
             let source = &mut state.surfaces[1];
             source
+                .material
                 .blur
                 .apply(&region(false), wm_output::scale::Scale::ONE);
-            source.blur.set_limited(change != "enable-region");
+            source.material.blur.set_limited(change != "enable-region");
             let own = source.id;
             let upper = state.surfaces[2].id;
             let mut pair = Pair::new(state);
             let bounds = state.bounds();
             let source = &mut state.surfaces[1];
-            let serial = source.blur.serial;
+            let serial = source.material.blur.serial;
             match change {
                 "alpha" => {
-                    source.alpha_modifier.apply(u32::MAX / 2);
+                    source.hints.alpha_modifier.apply(u32::MAX / 2);
                 }
                 "region-shape" => {
                     let before = source.blur_bounds();
                     source
+                        .material
                         .blur
                         .apply(&region(true), wm_output::scale::Scale::ONE);
                     assert_eq!(source.blur_bounds(), before);
-                    assert_ne!(source.blur.serial, serial);
+                    assert_ne!(source.material.blur.serial, serial);
                 }
-                "enable-region" => source.blur.set_limited(true),
-                "disable-region" => source.blur.set_limited(false),
+                "enable-region" => source.material.blur.set_limited(true),
+                "disable-region" => source.material.blur.set_limited(false),
                 _ => unreachable!(),
             }
             if change != "region-shape" {
-                assert_eq!(source.blur.serial, serial);
+                assert_eq!(source.material.blur.serial, serial);
             }
             assert!(cache::key_matches(&pair.actual, state, own));
             assert!(cache::key_matches(&pair.actual, state, upper));
@@ -75,6 +77,7 @@ fn inactive_region_edits_do_not_invalidate_backdrops() {
         resize(state, 96);
         let source = &mut state.surfaces[1];
         source
+            .material
             .blur
             .apply(&region(false), wm_output::scale::Scale::ONE);
         let before = source.effect_geometry(GeometryMode::Animated).unwrap();
@@ -82,6 +85,7 @@ fn inactive_region_edits_do_not_invalidate_backdrops() {
         let mut pair = Pair::new(state);
         let source = &mut state.surfaces[1];
         source
+            .material
             .blur
             .apply(&region(true), wm_output::scale::Scale::ONE);
         assert!(source.effect_geometry(GeometryMode::Animated) == Some(before));

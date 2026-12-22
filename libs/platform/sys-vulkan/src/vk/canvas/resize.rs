@@ -16,10 +16,7 @@ impl Canvas {
         self.effects = EffectImages::default();
         self.hdr = None;
         self.sdr = None;
-        self.capture = None;
-        self.capture_codes = None;
-        self.capture_ready = false;
-        self.capture_codes_area = None;
+        self.capture.release();
 
         Ok(true)
     }

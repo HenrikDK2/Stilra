@@ -98,10 +98,10 @@ impl State {
             .iter_mut()
             .find(|surface| surface.id == drag.id)
         {
-            surface.prefer_size = false;
-            surface.configured = None;
-            surface.anchor_buffer = (false, false);
-            surface.resize_serial = None;
+            surface.window.prefer_size = false;
+            surface.configures.sent = None;
+            surface.window.anchor_buffer = (false, false);
+            surface.window.resize_serial = None;
         }
 
         self.trace.push(Event::Float(drag.id, false));

@@ -51,7 +51,7 @@ impl State {
 
         let target = self.surfaces.iter().find(|surface| {
             surface.mapped
-                && surface.layer.is_some()
+                && surface.layer_shell.role.is_some()
                 && self
                     .panel
                     .clients

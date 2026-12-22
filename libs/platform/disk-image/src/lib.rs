@@ -259,7 +259,7 @@ fn expand(source: File, cancel: &Cancel, limit: u64) -> io::Result<File> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
-    let mut pipe = child.stdout.take().unwrap();
+    let mut pipe = child.stdout.take().expect("stdout is piped");
     let result: io::Result<()> = (|| {
         poll.watch(pipe.as_fd(), 1)?;
         let mut buffer = vec![0; CHUNK];

@@ -218,27 +218,15 @@ pub fn terminal(host: &Host, index: usize) -> io::Result<()> {
     let mut desktop = Desktop::prepare(host, &options)?;
     let fifo = setup(&desktop.dir)?;
 
-    if let Err(error) = steps(&mut desktop, host, &fifo) {
-        let logs = format!(
-            "{error}\n--- session-1.log\n{}\n--- wm.log\n{}\n--- alacritty.log\n{}",
-            desktop.log_tail("session-1.log", 1500),
-            desktop.log_tail("wm.log", 2500),
-            desktop.log_tail("apps/alacritty.log", 1500),
-        );
-        let _ = desktop.teardown();
-
-        return Err(io::Error::new(error.kind(), logs));
-    }
-
-    let leftovers = desktop.teardown()?.len();
-
-    if leftovers != 0 {
-        return Err(io::Error::other(format!(
-            "{leftovers} processes outlived the sandbox"
-        )));
-    }
-
-    Ok(())
+    let result = steps(&mut desktop, host, &fifo);
+    desktop.finish(
+        result,
+        &[
+            ("session-1.log", 1500),
+            ("wm.log", 2500),
+            ("apps/alacritty.log", 1500),
+        ],
+    )
 }
 
 /// Runs case `name` once; its wall time.

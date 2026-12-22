@@ -147,7 +147,8 @@ impl<'a> CodeTable<'a> {
     /// `codes` has at least two entries.
     #[target_feature(enable = "avx2")]
     fn new(codes: &'a [f32], eight: bool) -> Self {
-        let last = _mm256_set1_epi32(i32::try_from(codes.len() - 2).unwrap());
+        let last =
+            _mm256_set1_epi32(i32::try_from(codes.len() - 2).expect("a table of codes fits i32"));
         Self { codes, last, eight }
     }
 

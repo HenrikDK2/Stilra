@@ -35,6 +35,8 @@ fn with_image(test: impl FnOnce(&mut Surface, &Buffer, Rect)) {
     let bounds = Rect::new(0, 0, buffer.w, buffer.h);
     assert_eq!(
         surface
+            .image
+            .upload
             .rows
             .bands(PendingRows::Inline, &[bounds], bounds, &buffer, || Some(
                 &buffer.map
@@ -65,24 +67,28 @@ fn late_hash_only_work_cannot_skip_a_copy_after_partial_or_full_invalidation() {
     use std::os::unix::fs::FileExt;
     for full in [false, true] {
         with_image(|surface, buffer, bounds| {
-            let epoch = surface.rows.epoch();
-            let late = unchanged(&surface.rows, buffer, bounds);
-            let before = surface.rows.hashes().to_vec();
+            let epoch = surface.image.upload.rows.epoch();
+            let late = unchanged(&surface.image.upload.rows, buffer, bounds);
+            let before = surface.image.upload.rows.hashes().to_vec();
             if full {
                 surface.forget_row_hashes();
-                assert!(surface.rows.hashes().is_empty());
+                assert!(surface.image.upload.rows.hashes().is_empty());
             } else {
-                surface.rows.uploaded(&[Rect::new(30, 77, 12, 1)]);
+                surface
+                    .image
+                    .upload
+                    .rows
+                    .uploaded(&[Rect::new(30, 77, 12, 1)]);
                 let mut expected = before.clone();
                 expected[77] = UNKNOWN;
-                assert_eq!(surface.rows.hashes(), expected);
+                assert_eq!(surface.image.upload.rows.hashes(), expected);
             }
-            assert_eq!(surface.rows.epoch(), epoch + 1);
+            assert_eq!(surface.image.upload.rows.epoch(), epoch + 1);
             buffer
                 .file
                 .write_all_at(&[31], (77 * buffer.stride) as u64)
                 .unwrap();
-            let rows = &mut surface.rows;
+            let rows = &mut surface.image.upload.rows;
             assert_eq!(
                 rows.bands(PendingRows::Hashed(late), &[bounds], bounds, buffer, || {
                     Some(&buffer.map)
@@ -113,7 +119,7 @@ fn late_hash_only_work_cannot_skip_a_copy_after_partial_or_full_invalidation() {
 #[stilra_unit::test]
 fn unchanged_hashes_still_supersede_older_copies_and_failed_reads_do_not_commit() {
     with_image(|surface, buffer, bounds| {
-        let rows = &mut surface.rows;
+        let rows = &mut surface.image.upload.rows;
         let epoch = rows.epoch();
         let late = unchanged(rows, buffer, bounds);
         let before = rows.hashes().to_vec();
@@ -143,7 +149,7 @@ fn unchanged_diff_reuses_baseline_arc_without_reallocating() {
     use std::os::unix::fs::FileExt;
 
     with_image(|surface, buffer, bounds| {
-        let rows = &mut surface.rows;
+        let rows = &mut surface.image.upload.rows;
         let baseline_ptr = Arc::as_ptr(&rows.hashes);
 
         // Worker request shares the baseline Arc without cloning the Vec.

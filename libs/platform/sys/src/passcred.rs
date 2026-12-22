@@ -1,20 +1,16 @@
 //! Sender credentials attached by the kernel to Unix socket messages
 //! (`SO_PASSCRED`, `SCM_CREDENTIALS`).
 use crate::socket_message::{
-    CONTROL_HEADER_SIZE, ControlBuffer, MSG_CMSG_CLOEXEC, MessageHeader, SCM_RIGHTS, SOL_SOCKET,
-    align, recvmsg, retry_interrupted,
+    Arrived, CONTROL_HEADER_SIZE, ControlBuffer, SCM_RIGHTS, SOL_SOCKET, control_messages, receive,
 };
-use crate::syscall::IoVec;
 use std::{
     ffi::c_void,
     io,
     os::fd::{AsFd, AsRawFd},
-    ptr,
 };
 
 const SO_PASSCRED: i32 = 16;
 const SCM_CREDENTIALS: i32 = 2;
-const UCRED_SIZE: usize = 12;
 /// `CMSG_SPACE(sizeof(struct ucred))`.
 const CONTROL_SIZE: usize = CONTROL_HEADER_SIZE + 16;
 
@@ -53,62 +49,29 @@ pub fn enable(socket: impl AsFd) -> io::Result<()> {
 /// surfaces as `WouldBlock`.
 pub fn recv(socket: impl AsFd, buffer: &mut [u8]) -> io::Result<(usize, Option<Credentials>)> {
     let mut control = ControlBuffer([0; CONTROL_SIZE]);
-    let mut iov = IoVec {
-        ptr: buffer.as_mut_ptr().cast(),
-        len: buffer.len(),
-    };
+    let Arrived {
+        bytes,
+        control: used,
+        ..
+    } = receive(socket.as_fd(), buffer, &mut control)?;
 
-    let mut header = MessageHeader {
-        name: ptr::null_mut(),
-        name_len: 0,
-        iov: &mut iov,
-        iov_len: 1,
-        control: control.0.as_mut_ptr().cast(),
-        control_len: CONTROL_SIZE,
-        flags: 0,
-    };
-
-    let raw_socket = socket.as_fd().as_raw_fd();
-
-    let bytes = retry_interrupted(|| {
-        // SAFETY: header points at live stack storage and the caller's buffer for the whole
-        // call; the kernel writes at most the stated lengths.
-        unsafe { recvmsg(raw_socket, &mut header, MSG_CMSG_CLOEXEC) }
-    })?;
-
-    let control_len = header.control_len.min(CONTROL_SIZE);
-
-    Ok((bytes, decode(&control.0[..control_len])))
+    Ok((bytes, decode(&control.0[..used])))
 }
 
 /// The first `SCM_CREDENTIALS` message in a received control buffer. Any unexpected
 /// `SCM_RIGHTS` descriptors attached by the peer are closed so they cannot leak.
 fn decode(control: &[u8]) -> Option<Credentials> {
-    let mut offset = 0;
     let mut credentials = None;
 
-    while offset + CONTROL_HEADER_SIZE <= control.len() {
-        let message_len = usize::from_ne_bytes(control[offset..offset + 8].try_into().ok()?);
-
-        if message_len < CONTROL_HEADER_SIZE || offset + message_len > control.len() {
-            break;
-        }
-
-        let level = i32::from_ne_bytes(control[offset + 8..offset + 12].try_into().ok()?);
-        let kind = i32::from_ne_bytes(control[offset + 12..offset + 16].try_into().ok()?);
-        let payload = &control[offset + CONTROL_HEADER_SIZE..offset + message_len];
-
-        if level == SOL_SOCKET
-            && kind == SCM_CREDENTIALS
-            && credentials.is_none()
-            && payload.len() >= UCRED_SIZE
-        {
-            let word = |at: usize| payload[at..at + 4].try_into().ok();
-            credentials = Some(Credentials {
-                pid: i32::from_ne_bytes(word(0)?),
-                uid: u32::from_ne_bytes(word(4)?),
-                gid: u32::from_ne_bytes(word(8)?),
-            });
+    for (level, kind, payload) in control_messages(control) {
+        if level == SOL_SOCKET && kind == SCM_CREDENTIALS && credentials.is_none() {
+            if let [pid, uid, gid, ..] = payload.as_chunks().0 {
+                credentials = Some(Credentials {
+                    pid: i32::from_ne_bytes(*pid),
+                    uid: u32::from_ne_bytes(*uid),
+                    gid: u32::from_ne_bytes(*gid),
+                });
+            }
         } else if level == SOL_SOCKET && kind == SCM_RIGHTS {
             for &chunk in payload.as_chunks::<4>().0 {
                 let fd = i32::from_ne_bytes(chunk);
@@ -120,8 +83,6 @@ fn decode(control: &[u8]) -> Option<Credentials> {
                 }
             }
         }
-
-        offset += align(message_len);
     }
 
     credentials
@@ -155,37 +116,9 @@ mod tests {
 
     #[test]
     fn unexpected_scm_rights_descriptors_are_closed() {
-        use crate::socket_message::sendmsg;
-
         let (left, right) = UnixDatagram::pair().unwrap();
         let (pipe_r, pipe_w) = std::io::pipe().unwrap();
-        let raw_fd = pipe_w.as_raw_fd();
-
-        // Build one SCM_RIGHTS control message carrying `raw_fd`.
-        let mut cmsg = ControlBuffer([0; CONTROL_SIZE]);
-        let cmsg_len = CONTROL_HEADER_SIZE + size_of::<i32>();
-        cmsg.0[0..8].copy_from_slice(&cmsg_len.to_ne_bytes());
-        cmsg.0[8..12].copy_from_slice(&SOL_SOCKET.to_ne_bytes());
-        cmsg.0[12..16].copy_from_slice(&SCM_RIGHTS.to_ne_bytes());
-        cmsg.0[16..20].copy_from_slice(&raw_fd.to_ne_bytes());
-
-        let mut payload = *b"x";
-        let mut iov = IoVec {
-            ptr: payload.as_mut_ptr().cast(),
-            len: payload.len(),
-        };
-        let header = MessageHeader {
-            name: ptr::null_mut(),
-            name_len: 0,
-            iov: &mut iov,
-            iov_len: 1,
-            control: cmsg.0.as_mut_ptr().cast(),
-            control_len: CONTROL_HEADER_SIZE + 8,
-            flags: 0,
-        };
-
-        // SAFETY: header points at live stack buffers for the duration of sendmsg.
-        let sent = unsafe { sendmsg(left.as_raw_fd(), &header, 0) };
+        let sent = crate::ancillary::send(&left, b"x", &[pipe_w.as_fd()]).unwrap();
         assert_eq!(sent, 1);
 
         // Drop our write end; if `recv` closes the duplicate it receives, `pipe_r` hits EOF.

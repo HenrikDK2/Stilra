@@ -150,7 +150,7 @@ impl State {
             .and_then(|drag| self.surfaces.iter().find(|surface| surface.id == drag.id));
         let origin = dragged.and_then(|surface| surface.rect);
         let radius = dragged
-            .map(|surface| surface.outline_corners.radius())
+            .map(|surface| surface.decoration.corners.radius())
             .filter(|&radius| radius > 0)
             .unwrap_or(DEFAULT_RADIUS);
 

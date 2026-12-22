@@ -159,7 +159,7 @@ impl Lookup {
     }
 }
 
-/// Python `Module.locate`: `(path, file offset)` of a sampled address.
+/// `(path, file offset)` of a sampled address.
 struct Maps {
     maps: Vec<(i128, i128, i128, String)>,
 }

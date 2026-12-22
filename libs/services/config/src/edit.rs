@@ -199,7 +199,7 @@ impl<V: AsRef<str>> Editor<'_, V> {
         self.inside = !closed;
 
         if closed {
-            let close = code.rfind('}').unwrap();
+            let close = code.rfind('}').expect("a closed block ends in a brace");
             self.out.push_str(&line[..close]);
             self.out.push_str(self.newline);
             self.append_missing();

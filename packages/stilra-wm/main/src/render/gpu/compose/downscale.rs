@@ -23,7 +23,12 @@ impl Parts<'_> {
             (place.crop.2 as u32, place.crop.3 as u32),
             (width as u32, height as u32),
         )?;
-        super::surface::write_full(uploads, surf, Rect::new(0, 0, width, height), &surf.pixels)?;
+        super::surface::write_full(
+            uploads,
+            surf,
+            Rect::new(0, 0, width, height),
+            &surf.image.pixels,
+        )?;
         self.damage.remove(&surf.id);
         Ok(())
     }
@@ -49,7 +54,7 @@ impl Parts<'_> {
         };
         let source = uploads.downscale_source(surf.id, &spec);
 
-        if surf.lazy {
+        if surf.image.upload.lazy {
             if source == DownscaleSource::Missing {
                 // Nothing holds the image to resample: upload as native once more.
                 lazy::texture(uploads, surf.id, spec.buffer, alpha, true)?;
