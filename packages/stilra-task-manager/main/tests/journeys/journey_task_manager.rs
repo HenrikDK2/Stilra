@@ -21,9 +21,11 @@ const TASK_MANAGER: Meta = Meta {
 const KEY_LEFTSHIFT: u32 = 42;
 const APP_ID: &str = "stilra-task-manager";
 
-/// Two identifiable Linux task names, blocked on private pipes for the whole case. Cases that run
-/// at once list each other's processes, so every case needs its own `stem`.
-fn workers(journey: &mut Journey, stem: &str) {
+/// Two identifiable Linux task names, blocked on private pipes for the whole case; returns their
+/// common stem. Cases that run at once list each other's processes, another run of the same case
+/// included, so the stem carries this process's ID. Linux keeps 15 bytes of a name.
+fn workers(journey: &mut Journey) -> String {
+    let stem = format!("p{:06x}", std::process::id());
     let executable = env::current_exe().expect("the journey test executable");
     let icon = journey.home().join("probe.png");
     png(&icon, 20, 20, &[[0, 255, 255]]);
@@ -44,6 +46,8 @@ fn workers(journey: &mut Journey, stem: &str) {
             &[("STILRA_TASK_MANAGER_WORKER", "pipe")],
         );
     }
+
+    stem
 }
 
 /// Only worker re-executions wait on stdin; ordinary test enumeration returns.
@@ -99,10 +103,15 @@ fn resize_columns(journey: &mut Journey, [x, y, w, _]: Rect) {
     journey.until_frame("reset dragged column", |frame| pid(frame) == Some(original));
 }
 
-fn check_worker_identity(journey: &mut Journey, content: Rect, name: impl Fn(i32) -> Rect) {
+fn check_worker_identity(
+    journey: &mut Journey,
+    stem: &str,
+    content: Rect,
+    name: impl Fn(i32) -> Rect,
+) {
     let [x, y, _, _] = content;
     journey.key("Ctrl+f");
-    journey.text("tmprobe");
+    journey.text(stem);
     let workers = journey.until_frame("both workers by kernel name", |f| {
         label(f, name(0)) && label(f, name(1)) && !label(f, name(2))
     });
@@ -130,7 +139,7 @@ fn check_worker_identity(journey: &mut Journey, content: Rect, name: impl Fn(i32
         journey.shot_frame("wrapped-worker", &frame);
     }
     journey.key("Ctrl+a");
-    journey.text("tmprobe");
+    journey.text(stem);
 }
 
 fn select_range(journey: &mut Journey, row: (i32, i32), selected: impl Fn(&Frame, i32) -> bool) {
@@ -149,7 +158,7 @@ fn select_range(journey: &mut Journey, row: (i32, i32), selected: impl Fn(&Frame
 #[test]
 fn task_manager_priority() {
     stilra_journey::run(&TASK_MANAGER, Options::default(), |journey| {
-        workers(journey, "tmprobe");
+        let stem = workers(journey);
         let app = journey.launch(env!("CARGO_BIN_EXE_stilra-task-manager"), &[]);
         journey.until_mapped(APP_ID);
         let content = journey.content(APP_ID);
@@ -181,7 +190,7 @@ fn task_manager_priority() {
 
         // Pause to extend the first range without an intervening sample refresh.
         click(journey, (x + content[2] - 148, y + 26), BUTTON_LEFT);
-        check_worker_identity(journey, content, name);
+        check_worker_identity(journey, &stem, content, name);
         let filtered = journey.until_frame("only the two matching processes", |f| {
             label(f, name(0)) && label(f, name(1)) && !label(f, name(2))
         });
@@ -256,13 +265,13 @@ const COPY_DETAIL: Meta = Meta {
 #[test]
 fn task_manager_copy_detail() {
     stilra_journey::run(&COPY_DETAIL, Options::default(), |j| {
-        workers(j, "tmdetail");
+        let second = format!("{}-two", workers(j));
         j.launch(env!("CARGO_BIN_EXE_stilra-task-manager"), &[]);
         j.until_mapped(APP_ID);
         let [x, y, _, _] = j.content(APP_ID);
         click(j, (x + 70, y + 232), BUTTON_LEFT);
         j.key("Ctrl+f");
-        j.text("tmdetail-two");
+        j.text(&second);
         j.until_frame("one matching worker", |f| {
             label(f, [x + 60, y + 310, 170, 24]) && !label(f, [x + 60, y + 354, 170, 24])
         });
@@ -274,7 +283,7 @@ fn task_manager_copy_detail() {
         j.until_frame("copy status in Details", |f| label(f, [850, 205, 50, 45]));
         let paste = j.launch("wl-paste", &["--type", "text/plain"]);
         assert!(j.until_exit(paste), "{}", j.app(paste).log());
-        assert_eq!(j.app(paste).log().trim(), "tmdetail-two");
+        assert_eq!(j.app(paste).log().trim(), second);
         j.shot("process-name");
     });
 }
