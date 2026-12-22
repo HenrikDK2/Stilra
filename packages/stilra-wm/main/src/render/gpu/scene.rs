@@ -11,22 +11,27 @@ use std::io::Result;
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
 
+/// The share indicator on the monitor this frame is for.
 pub(super) fn indicator(
     state: &State,
     pq: bool,
 ) -> impl Iterator<Item = (stilra_sys_vulkan::vk::Area, [f32; 4])> {
-    state
-        .capture
-        .indicator
-        .strips
-        .iter()
-        .map(move |strip| (area(strip.rect), strip.rgba(pq)))
+    let shown = state.drawn_area();
+    let strips = state.capture.indicator.strips.iter();
+
+    strips
+        .map(move |strip| (strip.rect.clip(shown), strip.rgba(pq)))
+        .filter(|(rect, _)| visible(*rect))
+        .map(|(rect, color)| (area(rect), color))
 }
 
-/// Repaint persistent decorations before readback, even at unchanged geometry.
+/// Repaint persistent decorations before readback, even at unchanged geometry. The part on
+/// another monitor is repainted with the frames of that one.
 pub(super) fn erase_indicator(state: &mut State) {
+    let shown = state.drawn_area();
+
     for strip in &state.capture.indicator.strips {
-        state.dirty.add(strip.rect);
+        state.dirty.add(strip.rect.clip(shown));
     }
 }
 

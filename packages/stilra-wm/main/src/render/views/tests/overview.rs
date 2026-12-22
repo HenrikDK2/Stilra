@@ -22,16 +22,6 @@ fn open(state: &mut State) {
     assert!(state.render.anim.overview.amount() == 1.0);
 }
 
-/// Ids of the monitors that still have something to draw.
-fn waiting(state: &mut State) -> Vec<u32> {
-    state.deal_damage();
-    let outputs = state.views.outputs().into_iter();
-
-    outputs
-        .filter(|id| state.in_view(*id, |state| !state.dirty.is_empty()))
-        .collect()
-}
-
 #[stilra_unit::test]
 fn the_overview_covers_its_monitor_and_no_other() {
     let (Some(mut whole), Some(mut split)) = (desktop_of(FIRST, SECOND), desktop_of(FIRST, SECOND))
