@@ -66,6 +66,37 @@ fn a_stalled_client_holds_up_only_its_own_account() {
     assert!(directory.join("5001/DP-2").is_file());
 }
 
+/// Named risk: with two monitors the login screen lacks one, because both frames arrive at once.
+#[test]
+fn frames_of_several_outputs_published_at_once_are_all_stored() {
+    let sandbox = Sandbox::new("published-together");
+    let directory = sandbox.join("backdrops");
+    let socket = sandbox.join("socket");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let store = directory.clone();
+    let report: Report = Arc::new(|_| {});
+    std::thread::spawn(move || serve(&listener, &store, &report));
+    let start = std::sync::Barrier::new(3);
+    let image = Image {
+        width: 1024,
+        height: 1024,
+        pixels: vec![0xff11_2233; 1024 * 1024],
+    };
+
+    std::thread::scope(|scope| {
+        for output in ["DP-1", "DP-2", "DP-3"] {
+            let (start, socket, image) = (&start, &socket, &image);
+            scope.spawn(move || {
+                start.wait();
+                crate::published::publish(socket, output, image).unwrap();
+            });
+        }
+    });
+
+    let uid = peercred::effective_uid();
+    assert_eq!(crate::published::read_account(&directory, uid).len(), 3);
+}
+
 #[test]
 fn the_gate_admits_one_client_per_account_and_caps_the_total() {
     let gate = Arc::new(Gate::default());
