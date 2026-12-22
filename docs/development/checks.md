@@ -47,7 +47,7 @@ Logs go to `.target/logs/`. More: [sharding](ci-performance.md), [caches](ci-cac
 
 [CI triggers](README.md#ci-verification). `promote-staging` fast-forwards main after staging CI. [Fast](../../.github/workflows/fast.yml) checks `dev` pushes: fmt, Clippy, policy, affected tests, WM `unit` and the lint cache. The docs job runs `check-docs`, `check-harness` and `check-docs-sync --base origin/main`.
 
-CI tests Files addresses, discovery and mounts. Desktop jobs cover Polkit, panel history and notifications. The repo-tools job tests `stilra-dev` and `tools/devtools/`. Session shards use Cachix.
+CI tests Files addresses, discovery and mounts; desktop jobs cover Polkit, panel history and notifications ([job layout](ci-performance.md#pipeline)).
 
 [Documentation checks](documentation.md#update-and-review) include uncommitted work; [CI setup](../../.github/actions/setup/action.yml) installs `just`.
 

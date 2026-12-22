@@ -4,7 +4,7 @@ What CI caches and how to prove a cache pays off.
 
 ## Measure
 
-Compare cold, warm and uncached runs with matching source, compiler, paths, runner and instrumentation. Count restore, verification, compression, upload and storage in whole-job costs. [Measurements](ci-performance.md) and Actions timestamps expose boundaries. Failed workloads cannot establish passing end-to-end savings.
+Compare cold, warm and uncached runs with matching source, compiler, paths, runner and instrumentation. Count restore, preparation, verification, compression, upload, publication and storage in whole-job costs. [Measurements](ci-performance.md) and Actions timestamps expose boundaries. Failed workloads cannot establish passing end-to-end savings.
 
 ## Dev shell closure
 
@@ -31,4 +31,4 @@ The `.target` and `~/.cargo` caches are keyed on `Cargo.lock`, the toolchain fil
 
 Cargo trusts file times, so `stilra-dev stamp-sources` ages only files whose git blob ids match the manifest saved with the cache; changed files stay new and rebuild. The 10 GB repository limit evicts the oldest entries; `policy` reports usage. Measure net savings, transfer and storage bytes with equivalent workloads; preserve embedded revision identity and required tests.
 
-Dev profiles keep line tables only, none for dependencies. The dev shell links dev-profile binaries with wild (mold fallback; release with mold).
+Dev profiles keep line tables only, none for dependencies; release links with mold ([linking](build-speed.md)).

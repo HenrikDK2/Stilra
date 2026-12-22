@@ -9,10 +9,10 @@ Cut CI cost per [performance methodology](performance.md) and [coverage contract
 - `tools` builds `stilra-dev` once (cached on its sources); every job downloads it as `STILRA_DEV_BIN`.
 - `dev-build`, `lint` and `flow-build` compile once and save `.target`. Test jobs restore it, and `stilra-dev stamp-sources` marks files unchanged since the cached build as old, so Cargo rebuilds only changed crates.
 - DE journeys shard four ways (`de-smoke --shard I/N`) and build what that cache lacks.
-- The four `components` shards (flake checks `vmtest-components-a` to `-d`, all driver components) build only what no binary cache holds. Cachix carries outputs to `session`, which substitutes the closure and runs the KVM session.
-- `repo-tools` tests tools beside flow jobs.
+- The four `components` shards (flake checks `vmtest-components-a` to `-d`, all driver components) feed `session` ([closure](ci-cache.md#session-nix-closure)).
+- `repo-tools` tests `stilra-dev` and `tools/devtools/` beside flow jobs.
 
-Tests use nextest, one filterset run per step; doctests use `cargo test --doc`. Selected steps use wild (dev profile) or mold; profiles, features and filters stay.
+Tests use nextest, one filterset run per step; doctests use `cargo test --doc`. Selected steps use wild (dev profile) or mold ([linking](build-speed.md)); profiles, features and filters stay.
 
 ## Command measurements
 
@@ -26,6 +26,6 @@ Largest child RSS is not aggregate memory; never sum overlapping wall or CPU tim
 
 ## Acceptance
 
-Count cache restoration, preparation and publication in total cost. A cache hit never establishes a passing test. Check source, dependencies, compiler, features, flags, build scripts, included resources, branch changes, concurrent access and interrupted preparation before accepting reuse.
+Count cache costs in the total ([caches](ci-cache.md#measure)). A cache hit never establishes a passing test. Check source, dependencies, compiler, features, flags, build scripts, included resources, branch changes, concurrent access and interrupted preparation before accepting reuse.
 
-Keep shipping and test configurations distinct; independent default-feature checks catch dependencies hidden by feature unification. Retain required workloads and visible-result assertions. A running pipeline is never cancelled; cancelled runs do not establish successful checks.
+Keep shipping and test configurations distinct; independent default-feature checks catch dependencies hidden by feature unification. Retain required workloads and visible-result assertions. Cancelled runs do not establish successful checks ([pipeline rules](README.md#ci-verification)).

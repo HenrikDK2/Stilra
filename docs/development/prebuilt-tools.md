@@ -1,6 +1,6 @@
 # Prebuilt tools
 
-How `stilra-dev` is downloaded prebuilt instead of compiled. A tool costs a session cold compile × P(built) + calls × latency ([iteration speed](stress-loop.md#iteration-speed)); prebuilt binaries cut the compile term. Fast agent read/run helpers live in [developer tools](devtools.md).
+How `stilra-dev` is downloaded prebuilt instead of compiled. Prebuilt binaries cut the compile part of a tool's [session cost](stress-loop.md#iteration-speed). Fast agent read/run helpers live in [developer tools](devtools.md).
 
 ## Resolution order
 
