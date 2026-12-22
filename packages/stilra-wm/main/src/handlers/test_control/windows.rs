@@ -2,6 +2,7 @@
 
 use super::stilra_test_control_v1::StilraTestControlV1;
 use crate::state::{State, Surface};
+use wm_input::space::canvas_to_logical;
 
 /// Mapped toplevels: the same filter the foreign-toplevel lists use.
 fn listed(surface: &Surface) -> bool {
@@ -27,9 +28,12 @@ fn facts(state: &State) -> Vec<Fact> {
         .filter(|surface| listed(surface))
         .map(|surface| {
             let rect = surface.rect.map_or([0; 4], |rect| {
-                let (x0, y0) = state.canvas_to_logical((f64::from(rect.x), f64::from(rect.y)));
-                let (x1, y1) = state
-                    .canvas_to_logical((f64::from(rect.x + rect.w), f64::from(rect.y + rect.h)));
+                let (x0, y0) =
+                    canvas_to_logical(&state.outputs, (f64::from(rect.x), f64::from(rect.y)));
+                let (x1, y1) = canvas_to_logical(
+                    &state.outputs,
+                    (f64::from(rect.x + rect.w), f64::from(rect.y + rect.h)),
+                );
                 [
                     x0.round() as i32,
                     y0.round() as i32,
