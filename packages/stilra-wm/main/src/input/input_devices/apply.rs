@@ -117,6 +117,8 @@ impl State {
         {
             keyboard.object.repeat_info(rate as i32, delay as i32);
         }
+
+        self.ime_grab_repeat();
     }
 
     pub(super) fn apply_input(

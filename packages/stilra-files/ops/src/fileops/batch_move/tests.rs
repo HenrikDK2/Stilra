@@ -142,6 +142,30 @@ fn cancelling_keeps_every_file_that_is_not_finished() {
     assert!(listed(far.path()).is_empty(), "no stage may remain");
 }
 
+/// Another program takes the last name after the batch looked at it and before its turn.
+#[test]
+fn a_move_that_can_no_longer_join_finishes_the_ones_before_it() {
+    let (near, far) = disks();
+    let sources = write(near.path(), &["a", "b"]);
+    let mut job = Job::new(Kind::Move, sources, Some(far.path().into()));
+    let first = job.pending.pop_front().unwrap();
+    assert!(job.batches(&first));
+    job.batch_move(&first).unwrap();
+    fs::write(far.path().join("b"), b"someone else").unwrap();
+
+    let (mut job, notice) = Engine::default().run(job);
+    assert!(matches!(notice, Notice::Conflict(_)));
+    assert!(job.batch.is_none());
+    assert_eq!(listed(near.path()), ["b"]);
+
+    job.answer(Answer::Skip, None);
+    let (job, notice) = Engine::default().run(job);
+    assert!(matches!(notice, Notice::Done("ok")));
+    assert_eq!(job.completed, job.total);
+    assert_eq!(read(far.path(), "a"), "a");
+    assert_eq!(read(far.path(), "b"), "someone else");
+}
+
 #[test]
 fn a_lone_file_and_a_large_one_flush_themselves() {
     let (near, far) = disks();
