@@ -192,6 +192,13 @@ impl Plan {
         }
     }
 
+    /// The pointer is drawn into the picture instead.
+    pub fn without_cursor(mut self) -> Self {
+        let cursor = self.cursor.take();
+        self.props.retain(|(object, ..)| Some(*object) != cursor);
+        self
+    }
+
     /// How its monitor is told apart.
     pub fn seen(&self) -> crate::heads::known::Seen {
         crate::heads::known::Seen {

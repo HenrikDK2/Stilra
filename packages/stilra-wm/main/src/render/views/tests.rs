@@ -275,3 +275,28 @@ fn every_monitor_follows_brightness_and_night_light() {
         "as configured",
     );
 }
+
+#[stilra_unit::test]
+fn a_monitor_that_returns_keeps_the_brightness_and_night_light_of_the_panel() {
+    use crate::render::output_color::start_sdr;
+
+    let mut scene = Scene::new(1);
+    let state = &mut scene.state;
+    let start = |state: &mut State| start_sdr(state, plain_settings());
+    let shown = |state: &State| {
+        let report = state.render.color_control.report(false);
+        (report.brightness, report.kelvin)
+    };
+    start(state);
+    let configured = shown(state);
+    state.set_brightness(40);
+    state.set_night_light(true, 3000);
+    assert_eq!(shown(state), (40, 3000));
+
+    state.keeping_colors(start);
+    assert_eq!(shown(state), (40, 3000));
+
+    // Coming back from another console starts from the config.
+    start(state);
+    assert_eq!(shown(state), configured);
+}

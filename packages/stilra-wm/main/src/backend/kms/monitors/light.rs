@@ -7,6 +7,7 @@ use crate::{
         head::Company,
         plan::Result,
         prepared::{Prepared, initial_request},
+        scanout::Retirement,
         start::PreparedPlanes,
     },
     state::State,
@@ -15,7 +16,7 @@ use std::{cell::RefCell, io};
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
 use wm_kms::heads::{ladder, off};
-use wm_kms::plan::Wanted;
+use wm_kms::plan::{Wanted, hdr::Request};
 
 /// The driver has let go of the last picture of a monitor by then.
 const LETTING_GO_NS: u64 = 1_000_000_000;
@@ -38,6 +39,8 @@ pub(super) struct Gone<'a> {
     head: Head<'a>,
     /// Those of client buffers and of the renderer.
     framebuffers: Vec<u32>,
+    /// Those a change of its mode or colours replaced.
+    replaced: Retirement,
 }
 
 impl Drop for Gone<'_> {
@@ -45,16 +48,19 @@ impl Drop for Gone<'_> {
         for fb in self.framebuffers.drain(..) {
             let _ = self.head.plan.card.remove_fb(fb);
         }
+
+        self.replaced.free();
     }
 }
 
 impl<'a> Session<'a> {
-    /// Prepares `plan`, at the best mode the driver accepts beside the running monitors.
+    /// Prepares `plan`, at the best mode the driver accepts beside the running monitors. A
+    /// refusal picks SDR, then the software cursor, before a lower mode.
     pub(super) fn ready(
         &self,
         plan: Plan,
         devices: &RefCell<Devices>,
-        options: &Options,
+        options: &mut Options,
         state: &mut State,
     ) -> Result<Ready> {
         let routes = self.routes(state);
@@ -64,30 +70,46 @@ impl<'a> Session<'a> {
             .collect();
         let (name, best) = (plan.name.clone(), plan.mode);
         let modes = plan.card.connector(plan.connector)?.modes;
-        let wanted = |mode| Wanted {
-            held: &routes,
-            only: Some((plan.connector, mode)),
-            ..Wanted::ONE
+        let find = |options: &Options, mode| {
+            let wanted = Wanted {
+                held: &routes,
+                only: Some((plan.connector, mode)),
+                ..Wanted::ONE
+            };
+            let found = devices.borrow().find(options, &plan.card, &wanted);
+            found
+                .map_err(|error| io::Error::other(error.to_string()))?
+                .and_then(|mut found| found.lit.pop())
+                .ok_or(io::Error::from(io::ErrorKind::NotFound))
         };
         let mut accepted = None;
+        let mut accepts = |plan: Plan| test(plan).map(|prepared| accepted = Some(prepared));
+
         let (rung, mode) = ladder::climb_down(&ladder::ladder(&modes, best), |mode| {
-            let at_mode = if same_mode(mode, &best) {
+            let mut plan = if same_mode(mode, &best) {
                 plan.clone()
             } else {
-                devices
-                    .borrow()
-                    .find(options, &plan.card, &wanted(*mode))
-                    .map_err(|error| io::Error::other(error.to_string()))?
-                    .and_then(|mut found| found.lit.pop())
-                    .ok_or(io::ErrorKind::NotFound)?
+                find(options, *mode)?
             };
-            let prepared =
-                Prepared::new(at_mode).map_err(|error| io::Error::other(error.to_string()))?;
-            initial_request(&prepared.plan, &prepared.initial)
-                .map_err(|error| io::Error::other(error.to_string()))?
-                .commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0)?;
-            accepted = Some(prepared);
-            Ok(())
+            let Err(refused) = accepts(plan.clone()) else {
+                return Ok(());
+            };
+
+            if plan.color.hdr.is_some() {
+                plan = options.with_request(Request::Off, |options| find(options, *mode))?;
+
+                if accepts(plan.clone()).is_ok() {
+                    stilra_log::warn!("kms", output = name, "HDR rejected ({refused}); using SDR");
+                    return Ok(());
+                }
+            }
+
+            if plan.cursor.is_some() && accepts(plan.without_cursor()).is_ok() {
+                stilra_log::warn!("kms", output = name, "cursor plane rejected ({refused})");
+                return Ok(());
+            }
+
+            Err(refused)
         })
         .map_err(|error| format!("the display hardware cannot drive it as well ({error})"))?;
         let prepared = accepted.ok_or("no mode was tried")?;
@@ -141,17 +163,20 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    /// The monitor of `output` cannot go on; the others do.
+    /// The monitor of `output` cannot go on; the others do. When all fail together, the last
+    /// one goes dark and is tried again like a display that came back.
     pub(super) fn give_up(&mut self, output: u32, reason: &str, state: &mut State) -> Result<()> {
-        if self.others.is_empty() {
-            return Err(reason.to_owned().into());
-        }
-
         let name = self.heads().find(|head| head.output == output);
         let name = name.map(|head| head.plan.name.clone()).unwrap_or_default();
         stilra_log::warn!("kms", output = name, "monitor turned off: {reason}");
+        self.monitors.try_later(monotonic_ns());
+
+        if self.others.is_empty() {
+            return self.lose_last(state);
+        }
+
         self.take_down(output, state);
-        self.tell_desktop(&[], false, state);
+        self.tell_desktop(Vec::new(), false, state);
         state.show_notice(&format!("{name}: {reason}"));
 
         Ok(())
@@ -168,11 +193,13 @@ impl<'a> Session<'a> {
             };
             self.others.remove(index)
         };
+        let now = monotonic_ns();
+        let (crtc, name) = (vec![head.plan.crtc], &head.plan.name);
+        self.monitors.stops.add(crtc, name, now);
         let gone = state.in_view(output, |state| turn_off(head, state));
         state.drop_view(output);
-        self.monitors
-            .gone
-            .push((monotonic_ns().saturating_add(LETTING_GO_NS), gone));
+        let until = now.saturating_add(LETTING_GO_NS);
+        self.monitors.gone.push((until, gone));
 
         // The one that is left draws the whole desktop, and may block for a modeset.
         if self.others.is_empty() {
@@ -180,9 +207,9 @@ impl<'a> Session<'a> {
         }
     }
 
-    /// Turns off what the console or another session left running, which would hold hardware
-    /// and a picture from before. Waits until every monitor shows its first frame.
-    pub(super) fn stop_strays(&mut self) -> io::Result<()> {
+    /// Finds what the console or another session left running, which would hold hardware and
+    /// a picture from before. Waits until every monitor shows its first frame.
+    fn find_strays(&mut self) -> io::Result<()> {
         let shown = self.heads().all(|head| head.lit_since.is_some());
 
         if !self.monitors.strays || !shown {
@@ -190,23 +217,49 @@ impl<'a> Session<'a> {
         }
 
         self.monitors.strays = false;
-        let card = &self.head.plan.card;
-        let kept: Vec<u32> = self.heads().map(|head| head.plan.crtc).collect();
-        let strays = off::strays(card, &kept)?;
+        let strays = off::strays(&self.head.plan.card, &self.used_crtcs())?;
 
         if !strays.is_empty() {
             stilra_log::info!("kms", crtcs = strays, "turning off what nobody uses");
-            switch_off(card, &strays, "left from before");
+            let now = monotonic_ns();
+            self.monitors.stops.add(strays, "left from before", now);
         }
 
         Ok(())
+    }
+
+    fn used_crtcs(&self) -> Vec<u32> {
+        if self.waits_for_output() {
+            return Vec::new();
+        }
+
+        self.heads().map(|head| head.plan.crtc).collect()
+    }
+
+    /// Turns off the CRTCs of monitors that are gone. A monitor that stays dark for lack of
+    /// one gets another look then.
+    pub(super) fn stop_crtcs(&mut self) {
+        if let Err(error) = self.find_strays() {
+            stilra_log::warn!("kms", "what runs on the display: {error}");
+        }
+
+        if self.monitors.stops.next().is_none() {
+            return;
+        }
+
+        let (card, used) = (self.head.plan.card.clone(), self.used_crtcs());
+
+        if self.monitors.stops.step(&card, &used, monotonic_ns()) {
+            self.monitors.look |= !self.monitors.dark.is_empty();
+        }
     }
 
     /// The last monitor is gone. Programs go on; the next one that is plugged in shows them.
     pub(super) fn lose_last(&mut self, state: &mut State) -> Result<()> {
         let head = &mut self.head;
         stilra_log::info!("kms", output = head.plan.name, "no monitor is left");
-        switch_off(&head.plan.card, &[head.plan.crtc], &head.plan.name);
+        let (crtc, name) = (vec![head.plan.crtc], &head.plan.name);
+        self.monitors.stops.add(crtc, name, monotonic_ns());
         head.vblank.cancel(state);
         head.lit_since = None;
 
@@ -216,6 +269,16 @@ impl<'a> Session<'a> {
 
         self.wait_for_output(state)
     }
+}
+
+/// Everything `plan` needs, once the driver would take it.
+fn test(plan: Plan) -> io::Result<Prepared> {
+    let other = |error: Box<dyn std::error::Error>| io::Error::other(error.to_string());
+    let prepared = Prepared::new(plan).map_err(other)?;
+    let request = initial_request(&prepared.plan, &prepared.initial).map_err(other)?;
+    request.commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0)?;
+
+    Ok(prepared)
 }
 
 /// Whether a monitor shows the same with both.
@@ -228,23 +291,15 @@ pub(super) fn same_mode(one: &drm::Mode, other: &drm::Mode) -> bool {
     timing(one) == timing(other)
 }
 
-/// Without a wait: a dead link must not hold up the monitors that run.
-fn switch_off(card: &drm::Card, crtcs: &[u32], name: &str) {
-    let off = off::request(card, crtcs).and_then(|request| {
-        request
-            .commit(drm::NONBLOCK | drm::ALLOW_MODESET, 0)
-            .or_else(|_| request.commit(drm::ALLOW_MODESET, 0))
-    });
-
-    if let Err(error) = off {
-        stilra_log::warn!("kms", output = name, "turning the monitor off: {error}");
-    }
-}
-
 fn turn_off<'a>(mut head: Head<'a>, state: &mut State) -> Gone<'a> {
-    switch_off(&head.plan.card, &[head.plan.crtc], &head.plan.name);
-    // The CRTC is off: there is no signalling left to restore.
+    // The CRTC goes off: there is no signalling left to restore.
     head.phase = Phase::Paused;
+
+    // Nobody would read its timer any more.
+    if let Err(error) = head.pace.timer.set_at(0) {
+        stilra_log::warn!("kms", "repaint timer: {error}");
+    }
+
     head.vblank.cancel(state);
 
     if head.pending.take().is_some() {
@@ -261,5 +316,9 @@ fn turn_off<'a>(mut head: Head<'a>, state: &mut State) -> Gone<'a> {
         .map(|scanout| scanout.into_framebuffers())
         .unwrap_or_default();
 
-    Gone { head, framebuffers }
+    Gone {
+        head,
+        framebuffers,
+        replaced: std::mem::take(&mut state.direct.retirement),
+    }
 }

@@ -95,13 +95,17 @@ impl AsFd for Probe {
 }
 
 fn probe(card: &Card) -> io::Result<()> {
+    let mut outcome = Ok(());
+
+    // One that fails says nothing about the others.
     for id in card.resources()?.connectors {
         match card.probe_connector(id) {
             // A dock can take its connectors away while they are probed.
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            result => result?,
+            Err(error) => outcome = Err(error),
+            Ok(_) => {}
         }
     }
 
-    Ok(())
+    outcome
 }

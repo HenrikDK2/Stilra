@@ -6,6 +6,7 @@ use wayland_server::DisplayHandle;
 use wm_core::config::{Config, NamedOutput};
 
 /// A monitor that is plugged in, as the display backend found it.
+#[derive(Clone)]
 pub(crate) struct Connected {
     /// The same for a monitor that comes back.
     pub(crate) id: u32,

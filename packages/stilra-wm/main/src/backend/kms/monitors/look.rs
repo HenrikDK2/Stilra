@@ -8,7 +8,7 @@ use crate::{
 use std::cell::RefCell;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
-use wm_core::focus::WORKSPACES;
+use wm_core::{config::monitor_settings, focus::WORKSPACES};
 use wm_kms::heads::{absence, lid, routes::Route};
 use wm_kms::plan::{Wanted, rotation};
 use wm_output::outputs::built_in;
@@ -28,6 +28,19 @@ enum Line {
     Down(u64),
     /// Unplugged, or another monitor is there now.
     Gone,
+}
+
+/// Monitors that are not lit.
+#[derive(Default)]
+struct New {
+    /// The next one to come on.
+    ready: Option<Ready>,
+    /// They follow once it runs.
+    coming: Vec<Plan>,
+    /// Turned off by the user.
+    off: Vec<Plan>,
+    /// Why others stay dark.
+    dark: Vec<String>,
 }
 
 fn line(head: &Head<'_>, now: u64) -> Line {
@@ -110,33 +123,46 @@ impl Session<'_> {
             self.train_link(output, devices, options, state);
         }
 
-        let (ready, mut dark) = if all_gone {
-            Default::default()
+        let new = if all_gone {
+            New::default()
         } else {
-            self.find_ready(devices, options, state)
+            self.find_new(devices, options, state)
         };
-        let numbers = self.numbers(&ready, devices);
-        let ready: Vec<_> = ready.into_iter().zip(numbers).collect();
-        self.tell_desktop(&ready, all_gone, state);
+        let New {
+            ready,
+            coming,
+            off,
+            mut dark,
+        } = new;
+        let ready_plan = ready.iter().map(Ready::plan);
+        let plans: Vec<&Plan> = ready_plan.chain(&coming).chain(&off).collect();
+        let numbers = self.numbers(&plans, devices);
+        let mut waiting: Vec<_> = numbers
+            .into_iter()
+            .zip(plans)
+            .map(|(output, plan)| connected(output, plan))
+            .collect();
+        let lit = self.others.len();
+        let settled = self.settled();
+        let next = ready.map(|ready| (ready, waiting[0].id));
+        self.tell_desktop(waiting.clone(), all_gone, state);
 
-        let mut failed = false;
-
-        for monitor in ready {
+        if let Some(monitor) = next {
             let name = monitor.0.plan().name.clone();
+            waiting.remove(0);
 
             if let Err(error) = self.add(monitor, options, state) {
                 stilra_log::warn!("kms", output = name, "adding the monitor: {error}");
                 dark.push(format!("{name}: {error}"));
-                failed = true;
+                self.tell_desktop(waiting, all_gone, state);
+                self.monitors.try_later(monotonic_ns());
+            } else if self.monitors.returns.is_none() {
+                self.monitors.failures = 0;
             }
         }
 
-        if failed {
-            self.tell_desktop(&[], all_gone, state);
-            self.monitors.try_later(monotonic_ns());
-        } else if self.monitors.returns.is_none() {
-            self.monitors.failures = 0;
-        }
+        // The next one follows this one, or the change that is still under way.
+        self.monitors.coming = !coming.is_empty() && (self.others.len() > lit || !settled);
 
         dark.extend(self.heads().filter_map(|head| {
             rotation::refused(&options.named, &head.plan.name, &head.plan.description)
@@ -209,13 +235,14 @@ impl Session<'_> {
         hidden
     }
 
-    /// The monitors that can come on, and why others stay dark.
-    fn find_ready(
+    /// The monitors that are connected but not lit. One comes on at a time: only beside those
+    /// that run already the driver can tell whether it has the hardware for it.
+    fn find_new(
         &mut self,
         devices: &RefCell<Devices>,
         options: &mut Options,
         state: &mut State,
-    ) -> (Vec<Ready>, Vec<String>) {
+    ) -> New {
         // The desktop hears about the lit monitors in any case.
         let mut found = match self.find_more(devices, options) {
             Ok(found) => found.unwrap_or_default(),
@@ -225,14 +252,15 @@ impl Session<'_> {
                 Default::default()
             }
         };
-        let (mut ready, mut dark) = (Vec::<Ready>::new(), Vec::new());
         found.lit.sort_by_key(|plan| built_in(&plan.name));
+        let mut new = New::default();
+        let settled = self.settled();
 
         for plan in found.lit {
             let name = plan.name.clone();
             let useless = {
                 let lit = self.heads().map(|head| &head.plan);
-                let lit = lit.chain(ready.iter().map(Ready::plan));
+                let lit = lit.chain(new.ready.iter().map(Ready::plan));
                 lid::hidden(&name, lit.map(|plan| plan.name.as_str()))
             };
 
@@ -240,17 +268,36 @@ impl Session<'_> {
                 continue;
             }
 
+            let settings = monitor_settings(&options.named, &name, &plan.description);
+
+            if settings.is_some_and(|settings| settings.enabled == Some(false)) {
+                new.off.push(plan);
+                continue;
+            }
+
+            if !settled || new.ready.is_some() {
+                new.coming.push(plan);
+                continue;
+            }
+
             match self.ready(plan, devices, options, state) {
-                Ok(monitor) => ready.push(monitor),
-                Err(reason) => dark.push(format!("{name}: {reason}")),
+                Ok(monitor) => new.ready = Some(monitor),
+                Err(reason) => new.dark.push(format!("{name}: {reason}")),
             }
         }
 
         for refused in found.dark {
-            dark.push(format!("{}: {}", refused.name, refused.reason));
+            new.dark
+                .push(format!("{}: {}", refused.name, refused.reason));
         }
 
-        (ready, dark)
+        new
+    }
+
+    /// Whether the driver is done with the last change of every monitor.
+    pub(super) fn settled(&self) -> bool {
+        self.heads()
+            .all(|head| !head.modeset && head.pending.is_none())
     }
 
     /// Hardware of the lit monitors.
@@ -293,25 +340,22 @@ impl Session<'_> {
         found
     }
 
-    /// The output ids of the `ready` monitors.
-    fn numbers(&self, ready: &[Ready], devices: &RefCell<Devices>) -> Vec<u32> {
+    /// The output ids of the monitors `plans` are for.
+    fn numbers(&self, plans: &[&Plan], devices: &RefCell<Devices>) -> Vec<u32> {
         let lit = self.others.len() + 1;
-        let plans: Vec<&Plan> = self
+        let all: Vec<&Plan> = self
             .heads()
             .map(|head| &head.plan)
-            .chain(ready.iter().map(Ready::plan))
+            .chain(plans.iter().copied())
             .collect();
 
-        devices.borrow_mut().numbers(&plans).split_off(lit)
+        devices.borrow_mut().numbers(&all).split_off(lit)
     }
 
-    /// Hands the desktop the lit monitors and the `ready` ones; none when all are `gone`.
-    pub(super) fn tell_desktop(&self, ready: &[(Ready, u32)], gone: bool, state: &mut State) {
+    /// Hands the desktop the lit monitors and the `waiting` ones; none when all are `gone`.
+    pub(super) fn tell_desktop(&self, waiting: Vec<Connected>, gone: bool, state: &mut State) {
         let lit = self.heads().map(|head| connected(head.output, &head.plan));
-        let ready = ready
-            .iter()
-            .map(|(monitor, output)| connected(*output, monitor.plan()));
-        let monitors: Vec<_> = lit.chain(ready).filter(|_| !gone).collect();
+        let monitors: Vec<_> = lit.chain(waiting).filter(|_| !gone).collect();
 
         state.monitors_connected(&monitors);
     }

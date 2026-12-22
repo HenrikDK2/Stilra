@@ -82,6 +82,16 @@ fn clear_held<Card>(held: &mut Vec<Retired<Card>>, mut remove: impl FnMut(&Card,
     }
 }
 
+impl Retirement {
+    /// Nothing shows them any more.
+    pub(in crate::backend::kms) fn free(&mut self) {
+        clear_held(&mut self.held, |card, fb| {
+            let _ = card.remove_fb(fb);
+        });
+        self.buffers.clear();
+    }
+}
+
 impl Scanout {
     /// Every framebuffer it made, shown or not.
     pub(in crate::backend::kms) fn into_framebuffers(self) -> Vec<u32> {
@@ -119,10 +129,7 @@ impl State {
     /// on VT pause, so `drm_file` does not leak imported KMS FBs across pauses.
     pub(in crate::backend::kms) fn clear_scanout(&mut self, card: &drm::Card) {
         self.retire_scanout(card);
-        clear_held(&mut self.direct.retirement.held, |card, fb| {
-            let _ = card.remove_fb(fb);
-        });
-        self.direct.retirement.buffers.clear();
+        self.direct.retirement.free();
     }
 
     /// These allocations already own their FB IDs; retain their RAII owners intact.

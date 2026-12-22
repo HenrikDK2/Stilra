@@ -72,3 +72,32 @@ fn a_disabled_monitor_stays_off_when_plugged_in() {
         assert_eq!(names(&state), ["eDP-1"]);
     }
 }
+
+/// The only monitor is swapped for another one, or turned off and on by its button.
+#[stilra_unit::test]
+fn the_only_monitor_can_drop_and_return_or_be_swapped() {
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    state.monitors_connected(&[monitor(1, "DP-1")]);
+    state.model.switch(1);
+    state.model.insert_with_geometry(7, None, None);
+    state.model.switch(0);
+    state.model.insert_with_geometry(8, None, None);
+    state.arrange();
+    let seen = |state: &State| {
+        let rects = [7, 8].map(|id| state.model.rect(id));
+        (state.model.workspace_on(0), state.model.current(), rects)
+    };
+    let before = seen(&state);
+
+    state.monitors_connected(&[]);
+    assert_eq!(names(&state), ["DP-1"], "programs keep their output");
+    assert_eq!(seen(&state), before);
+    state.monitors_connected(&[monitor(1, "DP-1")]);
+    assert_eq!(names(&state), ["DP-1"]);
+    assert_eq!(seen(&state), before);
+
+    state.monitors_connected(&[]);
+    state.monitors_connected(&[monitor(2, "DP-1")]);
+    assert_eq!(seen(&state), before, "another monitor");
+}

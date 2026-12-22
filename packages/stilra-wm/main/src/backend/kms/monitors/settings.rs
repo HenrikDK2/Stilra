@@ -107,7 +107,7 @@ impl Session<'_> {
     }
 
     /// The monitor of `output` takes `mode` with its next frame. A refusal changes nothing.
-    fn switch_mode(
+    pub(super) fn switch_mode(
         &mut self,
         (output, mode): (u32, Mode),
         devices: &RefCell<Devices>,
@@ -128,43 +128,16 @@ impl Session<'_> {
             planes.install(state);
         });
 
-        self.tell_desktop(&[], false, state);
+        self.tell_desktop(Vec::new(), false, state);
         Ok(())
     }
 
-    /// Has the next frame of `output` set its mode again, which trains the link. The driver
-    /// takes modes off the list that the link cannot carry any more.
-    pub(super) fn train_link(
-        &mut self,
-        output: u32,
-        devices: &RefCell<Devices>,
-        options: &Options,
-        state: &mut State,
-    ) {
-        let Some(head) = self.head_of(output) else {
-            return;
-        };
-        let (name, running) = (head.plan.name.clone(), head.plan.mode);
-        stilra_log::warn!("kms", output = name, "the link to the monitor is lost");
-
-        let smaller = self.wanted_mode(head, options).and_then(|(modes, mode)| {
-            let listed = modes.iter().any(|mode| same_mode(mode, &running));
-            (!listed)
-                .then(|| self.switch_mode((output, mode), devices, options, state))
-                .transpose()
-        });
-
-        if let Err(error) = smaller {
-            stilra_log::warn!("kms", output = name, "a mode for the link: {error}");
-        }
-
-        if let Some(head) = self.head_of_mut(output) {
-            head.power.lost_link();
-        }
-    }
-
     /// The modes of a monitor now, and the one the settings choose.
-    fn wanted_mode(&self, head: &Head<'_>, options: &Options) -> plan::Result<(Vec<Mode>, Mode)> {
+    pub(super) fn wanted_mode(
+        &self,
+        head: &Head<'_>,
+        options: &Options,
+    ) -> plan::Result<(Vec<Mode>, Mode)> {
         let plan = &head.plan;
         let connector = plan.card.connector(plan.connector)?;
         let caps = connector.edid.as_deref();

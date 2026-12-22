@@ -16,8 +16,12 @@ use wm_kms::heads::{probe::Probe, settle::Settle};
 
 mod lid;
 mod light;
+mod link;
 mod look;
 mod settings;
+mod stop;
+
+pub(super) use link::Training;
 
 /// Wakeup of the probe that ended.
 const PROBE: u64 = (1 << 55) + 8;
@@ -42,11 +46,17 @@ pub(super) struct Monitors<'a> {
     /// A monitor that dropped its line has until then to return, and one that failed gets
     /// another try.
     returns: Option<u64>,
+    /// When a monitor last came on or was asked to.
+    woke: Option<u64>,
     /// Looks in a row that failed.
     failures: u32,
+    /// CRTCs to turn off.
+    stops: stop::Stops,
     /// Monitors turned off, whose framebuffers the driver may still read until then.
     gone: Vec<(u64, light::Gone<'a>)>,
     look: bool,
+    /// More monitors wait until the last one runs.
+    coming: bool,
     /// Something from before this session may still run, once the monitors are lit.
     strays: bool,
     lid: lid::Lid<'a>,
@@ -71,9 +81,12 @@ impl Monitors<'_> {
             timer: Timer::registered(poll, LOOK)?,
             armed: None,
             returns: None,
+            woke: None,
             failures: 0,
+            stops: Default::default(),
             gone: Vec::new(),
             look: true,
+            coming: false,
             strays: false,
             lid: Default::default(),
             dark: Vec::new(),
@@ -85,6 +98,10 @@ impl Monitors<'_> {
     /// The kernel announced a change.
     pub(super) fn changed(&mut self) {
         self.settle.event(monotonic_ns());
+    }
+
+    pub(super) fn look_now(&mut self) {
+        self.look = true;
     }
 
     /// Whether `token` was a wakeup of this; the loop then runs [`Session::follow_monitors`].
@@ -143,6 +160,7 @@ impl Monitors<'_> {
         let next = (self.settle.due().into_iter())
             .chain(self.returns)
             .chain(self.gone.iter().map(|(until, _)| *until))
+            .chain(self.stops.next())
             .chain(self.look.then_some(1))
             .min();
 
@@ -190,6 +208,15 @@ impl<'a> Session<'a> {
             self.follow_settings(devices, options, state);
         }
 
+        // One can have been unplugged while the screens were off.
+        let woke = self.heads().filter_map(|head| head.lit_since).max();
+
+        if std::mem::replace(&mut self.monitors.woke, woke) != woke {
+            self.monitors.look |= !self.others.is_empty();
+        }
+
+        self.monitors.look |= self.monitors.coming && self.settled();
+
         if self.monitors.take_look(now) {
             self.wait.look_now();
 
@@ -201,9 +228,7 @@ impl<'a> Session<'a> {
             }
         }
 
-        if let Err(error) = self.stop_strays() {
-            stilra_log::warn!("kms", "what runs on the display: {error}");
-        }
+        self.stop_crtcs();
 
         Ok(self.monitors.arm()?)
     }
@@ -234,7 +259,7 @@ impl<'a> Session<'a> {
 
         for _ in 0..rounds {
             state.deal_damage();
-            let mut failed = None;
+            let mut failed = Vec::new();
 
             for head in self.heads_mut() {
                 let drawn = state.draw_view(head.output, |state| {
@@ -244,12 +269,16 @@ impl<'a> Session<'a> {
                 match drawn.map_err(Into::into).and_then(|drawn| drawn) {
                     Ok(Drawn::Settled) => {}
                     Ok(Drawn::Lit) => outcome = Drawn::Lit,
-                    Err(error) => failed = Some((head.output, error.to_string())),
+                    Err(error) => failed.push((head.output, error.to_string())),
                 }
             }
 
-            if let Some((output, reason)) = failed {
+            for (output, reason) in failed {
                 self.give_up(output, &reason, state)?;
+            }
+
+            if self.waits_for_output() {
+                break;
             }
 
             if state.dirty.is_empty() {

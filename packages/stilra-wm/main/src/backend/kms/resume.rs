@@ -212,8 +212,13 @@ pub(crate) fn step<'a>(
             if session.wait.refusals == 0 {
                 stilra_log::info!("kms", output = prepared.plan.name, "display found");
             }
+            let output = devices.borrow_mut().numbers(&[&prepared.plan])[0];
             session.head.install(prepared, state);
-            show(session, options, state, planes);
+            session.head.output = output;
+            // A monitor can be off for a moment, or turned off by its button.
+            state.keeping_colors(|state| show(session, options, state, planes));
+            // Others can be there as well.
+            session.monitors.look_now();
         }
         Err(error) => {
             stilra_log::debug!("kms", "still no display: {error}");
