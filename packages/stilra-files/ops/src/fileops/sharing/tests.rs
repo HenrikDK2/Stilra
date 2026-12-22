@@ -6,7 +6,7 @@ use std::{
 
 use stilra_os::{file_tree::Stage, permissions::Seen};
 
-use super::super::{Answer, Engine, Job, Kind, Notice};
+use super::super::{Answer, Engine, Job, Kind, Notice, Progress};
 use super::*;
 
 #[derive(Default)]
@@ -17,6 +17,7 @@ struct Shares {
     withdrawn: Vec<PathBuf>,
     pruned: usize,
     broken: bool,
+    cancel: Option<Arc<Progress>>,
 }
 
 /// Sharing without Samba. The test keeps the other handle.
@@ -41,6 +42,9 @@ impl Registry for Fake {
             return Err(io::Error::other("no answer"));
         }
         shares.withdrawn.push(path.into());
+        if let Some(progress) = &shares.cancel {
+            progress.cancel();
+        }
         Ok(())
     }
 
@@ -103,6 +107,11 @@ impl Setup {
     fn run(&mut self, mut job: Job) -> (Job, Notice) {
         job.sharing = Sharing::with(Box::new(self.fake.clone()));
         self.engine.run(job)
+    }
+
+    /// Cancels the running job while its sharing ends.
+    fn cancel_while_ending(&self, job: &Job) {
+        self.fake.0.lock().unwrap().cancel = Some(job.progress.clone());
     }
 
     fn done(&mut self, job: Job) -> Job {
@@ -185,41 +194,6 @@ fn permanent_delete_of_a_parent_ends_everything_below_it() {
 }
 
 #[test]
-fn a_folder_stays_while_its_sharing_cannot_be_stopped() {
-    let mut setup = Setup::new();
-    let photos = setup.path("Photos");
-    setup.fake.0.lock().unwrap().broken = true;
-    for job in [
-        Job::new(Kind::Trash, vec![photos.clone()], None),
-        Job::prepare_delete(vec![photos.clone()]).unwrap(),
-    ] {
-        let (mut job, notice) = setup.run(job);
-        let Notice::Error(message) = notice else {
-            panic!("the folder went away");
-        };
-        assert!(message.contains("Sharing couldn’t be stopped"), "{message}");
-        assert!(!job.can_elevate());
-        assert!(photos.join("one").exists());
-        // The helper closed access but didn't finish: Retry must ask again,
-        // though nothing is listed any more.
-        assert!(setup.shared().is_empty());
-        job.answer(Answer::Retry, None);
-        let (_, notice) = setup.engine.run(job);
-        assert!(matches!(notice, Notice::Error(_)));
-        assert!(photos.exists());
-        setup.share("Photos", Keeper::Helper);
-    }
-    let (mut job, _) = setup.run(Job::new(Kind::Trash, vec![photos.clone()], None));
-    setup.fake.0.lock().unwrap().broken = false;
-    job.answer(Answer::Retry, None);
-    let (job, notice) = setup.engine.run(job);
-    setup.expect_ok(job, notice);
-    assert_eq!(setup.withdrawn(), [photos.as_path()]);
-    assert!(!photos.exists());
-    setup.done(Job::new(Kind::Undo, vec![], None));
-}
-
-#[test]
 fn a_skipped_folder_keeps_its_share() {
     let mut setup = Setup::new();
     let photos = setup.path("Photos");
@@ -252,36 +226,6 @@ fn a_link_is_not_its_folder_but_a_linked_parent_is_seen_through() {
 }
 
 #[test]
-fn administrator_delete_ends_sharing_first() {
-    let setup = Setup::new();
-    let photos = setup.path("Photos");
-    let mut job = Job::prepare_delete(vec![photos.clone()]).unwrap();
-    job.sharing = Sharing::with(Box::new(setup.fake.clone()));
-    let item = job.pending.pop_front().unwrap();
-    let denied = io::Error::from_raw_os_error(13);
-    job.note_failure(&item, &denied);
-    job.defer(item);
-    let fake = setup.fake.clone();
-    let remove = |targets: &[(PathBuf, Seen)]| {
-        assert!(fake.0.lock().unwrap().folders.is_empty());
-        fs::remove_dir_all(&targets[0].0)
-    };
-    assert!(job.flush_with(remove).is_none());
-    assert_eq!(setup.withdrawn(), [photos.as_path()]);
-    assert!(!photos.exists());
-    // Broken sharing never reaches the prompt.
-    let setup = Setup::new();
-    setup.fake.0.lock().unwrap().broken = true;
-    let mut job = Job::prepare_delete(vec![setup.path("Photos")]).unwrap();
-    job.sharing = Sharing::with(Box::new(setup.fake.clone()));
-    let item = job.pending.pop_front().unwrap();
-    job.note_failure(&item, &denied);
-    job.defer(item);
-    let notice = job.flush_with(|_| panic!("asked to delete a shared folder"));
-    assert!(matches!(notice, Some(Notice::Error(m)) if m.contains("Sharing")));
-}
-
-#[test]
 fn system_shares_hold_nothing_up_and_are_mentioned() {
     let mut setup = Setup::new();
     let media = setup.path("Media");
@@ -308,4 +252,5 @@ fn ordinary_deletes_ask_once_per_item_and_touch_nothing_else() {
     assert_eq!((shares.asked, shares.pruned), (20, 0));
 }
 
+mod failures;
 mod moves;

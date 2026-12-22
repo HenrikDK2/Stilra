@@ -34,7 +34,7 @@ unblock.
 
 ## When a shared folder goes
 
-Trashing, deleting or replacing a folder ends its shares and those below it, disconnects everyone and removes people without another share. If that fails, the folder stays. Restoring a folder never shares it again.
+Trashing, deleting or replacing a folder ends its shares and those below it, disconnects everyone and removes people without another share. If that fails, the folder stays. If the folder can't be removed afterwards, the popup says that it is no longer shared. Restoring a folder never shares it again.
 
 Moving or renaming ends sharing too, but people keep their account. Files ends the shares of folders another program deleted when it next starts; until then a new folder there is refused.
 

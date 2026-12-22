@@ -67,6 +67,16 @@ pub(super) fn summary(kind: Kind, message: &str) -> String {
     }
 }
 
+impl super::Dialog {
+    /// Another sentence after an error's plain summary.
+    pub fn add_to_summary(&mut self, line: &str) {
+        if let Self::Error { human, .. } = self {
+            human.push(' ');
+            human.push_str(line);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

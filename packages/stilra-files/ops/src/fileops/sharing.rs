@@ -5,7 +5,10 @@
 use std::{
     io,
     path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
 };
+
+use super::{Job, trash, undo::Change};
 
 use crate::devices::sharing::folders::{self, Folder, Keeper};
 
@@ -44,6 +47,8 @@ pub(super) struct Sharing {
     /// Ending the shares here failed halfway, so they may no longer be
     /// listed. The next try must still finish.
     unfinished: Option<PathBuf>,
+    /// Said with an error: a folder that stayed, but without its share.
+    left: Option<String>,
 }
 
 impl Default for Sharing {
@@ -60,23 +65,26 @@ impl Sharing {
             kept: Vec::new(),
             moved: Vec::new(),
             unfinished: None,
+            left: None,
         }
     }
 
     /// Call before `path` is trashed, deleted or replaced. `verify` runs only
     /// for a shared folder and may still refuse, before its sharing ends.
+    /// Returns whether sharing ended, so the folder had better go now.
     pub fn before_removing(
         &mut self,
         path: &Path,
         verify: impl FnOnce() -> io::Result<()>,
-    ) -> io::Result<()> {
+    ) -> io::Result<bool> {
         let Some((real, shared)) = self.shared_in(path)? else {
-            return Ok(());
+            return Ok(false);
         };
         let (kept, ending): (Vec<_>, Vec<_>) =
             shared.into_iter().partition(|f| f.keeper == Keeper::System);
         let retry = self.unfinished.as_ref() == Some(&real);
-        if !ending.is_empty() || retry {
+        let ends = !ending.is_empty() || retry;
+        if ends {
             verify()?;
             self.unfinished = Some(real.clone());
             self.registry.withdraw(&real, &ending).map_err(|error| {
@@ -86,7 +94,7 @@ impl Sharing {
             self.ended.extend(ending);
         }
         self.kept.extend(kept);
-        Ok(())
+        Ok(ends)
     }
 
     /// Call before `path` gets another name or place.
@@ -140,12 +148,61 @@ impl Sharing {
         }
     }
 
+    /// The job stopped at an error: note which folders stayed unshared.
+    pub fn stopped(&mut self) {
+        let left = self
+            .ended
+            .iter()
+            .filter(|f| f.keeper != Keeper::Invitation && f.path.is_dir());
+        let names: Vec<_> = left.map(|f| f.name.as_str()).collect();
+        self.left = match names.as_slice() {
+            [] => None,
+            [name] => Some(format!("“{name}” is no longer shared.")),
+            many => Some(format!("{} folders are no longer shared.", many.len())),
+        };
+    }
+
+    pub fn left_unshared(&self) -> Option<&str> {
+        self.left.as_deref()
+    }
+
     pub fn changed(&self) -> bool {
         !self.ended.is_empty()
     }
 
     pub fn summary(&self) -> Option<String> {
         folders::summary(&self.ended, &self.kept)
+    }
+}
+
+impl Job {
+    /// Whether a shared folder lost its share.
+    pub fn ended_sharing(&self) -> bool {
+        self.sharing.changed()
+    }
+
+    /// What to add to an error: the folder is still there, but unshared.
+    pub fn left_unshared(&self) -> Option<&str> {
+        self.sharing.left_unshared()
+    }
+
+    /// One line about the shares that ended or stay behind.
+    pub fn sharing_summary(&self) -> Option<String> {
+        self.sharing.summary()
+    }
+
+    pub(super) fn trash(&mut self, source: &Path) -> io::Result<()> {
+        let unshared = self.sharing.before_removing(source, || Ok(()))?;
+        // Cancelling between the two would leave the folder unshared.
+        let never = AtomicBool::new(false);
+        let cancel = if unshared {
+            &never
+        } else {
+            &self.progress.cancel
+        };
+        let stored = trash::put_cached(source, cancel, &mut self.cache)?;
+        self.changes.push(Change::Trash(stored));
+        Ok(())
     }
 }
 

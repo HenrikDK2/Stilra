@@ -9,6 +9,7 @@ impl Engine {
 
         if matches!(notice, Notice::Error(_)) {
             job.archive_to_trash = None;
+            job.sharing.stopped();
         }
 
         if matches!(notice, Notice::Done(_)) {

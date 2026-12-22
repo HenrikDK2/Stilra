@@ -205,16 +205,6 @@ impl Job {
             )
     }
 
-    /// Whether a shared folder lost its share.
-    pub fn ended_sharing(&self) -> bool {
-        self.sharing.changed()
-    }
-
-    /// One line about the shares that ended or stay behind.
-    pub fn sharing_summary(&self) -> Option<String> {
-        self.sharing.summary()
-    }
-
     pub fn answer(&mut self, answer: Answer, all: Option<bool>) {
         self.answer = Some(answer);
 
@@ -256,11 +246,7 @@ impl Job {
             Kind::File => {
                 self.changes.push(Change::File(Created::new(source)?));
             }
-            Kind::Trash => {
-                self.sharing.before_removing(source, || Ok(()))?;
-                let stored = trash::put_cached(source, &self.progress.cancel, &mut self.cache)?;
-                self.changes.push(Change::Trash(stored));
-            }
+            Kind::Trash => self.trash(source)?,
             Kind::Copy | Kind::Move | Kind::Rename | Kind::Extract => {
                 return self.transfer(
                     source,

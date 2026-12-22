@@ -232,5 +232,31 @@ fn shared_folder_goes() {
         until_logged(journey, app, "Sharing of “Beach” ended.");
         until_count(journey, app, "files-local-shares n=0", 2);
         assert!(!trips.exists(), "not deleted");
+
+        // The folder can't leave its parent, but its sharing ended: the popup says so.
+        let locked = home.join("Pictures/Locked");
+        let mode = |bits| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(bits)).expect("mode")
+        };
+        std::fs::create_dir_all(locked.join("Kept")).expect("folder");
+        until_logged(journey, app, "files-listed n=1");
+        settled(journey);
+        click(journey, ROW_Y[0], BUTTON_LEFT);
+        journey.key("Return");
+        settled(journey);
+        share(journey, app, 0, 3);
+        mode(0o555);
+        click(journey, ROW_Y[0], BUTTON_LEFT);
+        journey.key("Delete");
+        until_logged(
+            journey,
+            app,
+            "files-op-unshared “Kept” is no longer shared.",
+        );
+        settled(journey);
+        journey.shot("kept-but-unshared");
+        mode(0o755);
+        assert!(locked.join("Kept").exists(), "it was removed after all");
     });
 }

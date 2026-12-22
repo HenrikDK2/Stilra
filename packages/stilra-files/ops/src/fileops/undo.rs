@@ -110,12 +110,12 @@ fn stage_detach(path: &Path, parent: &Path) -> io::Result<PathBuf> {
 impl Change {
     /// Sharing ends before a replay takes a shared folder away.
     fn end_sharing(&self, forward: bool, sharing: &mut Sharing) -> io::Result<()> {
-        match self {
+        let ended = match self {
             Self::Move(source, destination, _) => {
-                sharing.before_moving(if forward { source } else { destination })
+                return sharing.before_moving(if forward { source } else { destination });
             }
             // The other direction creates the folder.
-            Self::Directory(_, created, _) if forward == *created => Ok(()),
+            Self::Directory(_, created, _) if forward == *created => return Ok(()),
             Self::Directory(path, true, entry) => sharing.before_removing(path, || {
                 entry.verify(path)?;
                 // Undo refuses a folder that has something in it by now.
@@ -125,15 +125,16 @@ impl Change {
                 }
             }),
             // Its contents were merged into another folder.
-            Self::Directory(path, false, _) => sharing.before_moving(path),
+            Self::Directory(path, false, _) => return sharing.before_moving(path),
             Self::Trash(stored) if forward => {
                 sharing.before_removing(&stored.source, || stored.entry.verify(&stored.source))
             }
             Self::Copy(copied) if !forward => {
                 sharing.before_removing(&copied.path, || copied.entry.verify(&copied.path))
             }
-            Self::Trash(_) | Self::Copy(_) | Self::File(_) => Ok(()),
-        }
+            Self::Trash(_) | Self::Copy(_) | Self::File(_) => return Ok(()),
+        };
+        ended.map(drop)
     }
 
     pub fn apply(&self, forward: bool, cancel: &AtomicBool) -> io::Result<()> {
