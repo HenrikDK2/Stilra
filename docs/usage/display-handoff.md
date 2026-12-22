@@ -3,10 +3,11 @@
 Keeps the picture on screen between the login screen and the desktop. With the [NixOS greeter](nix.md#nixos), the display keeper is on by default.
 The greeter ends on tty1 on a fresh copy of its last presented frame, not
 console SDR, so HDR sign-ins keep the link and picture. Unproven frames, such
-as a timed-out sign-in, end on black. Over a copy, the desktop skips its black
-fade, waiting up to 500 ms for its wallpaper. Holding the render node open for
-five seconds delays DRM’s last-close restore. The desktop takes control independently
-through logind.
+as a timed-out sign-in, end on black. The greeter disconnects before it exits,
+so its compositor draws no empty frame over the last one for up to 2 s. Over a
+copy, the desktop skips its black fade, waiting up to 500 ms for its wallpaper.
+Holding the render node open for five seconds delays DRM’s last-close restore.
+The desktop takes control independently through logind.
 
 Desktop starts, VT returns and HDR changes keep a link at the planned
 mode, changing only differing properties.
