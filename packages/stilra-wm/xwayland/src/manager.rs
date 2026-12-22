@@ -34,6 +34,7 @@ enum Reply {
     Focus,
     FocusParent(u8),
     Property(u32, u32),
+    Resources,
 }
 
 #[derive(Default)]
@@ -92,6 +93,8 @@ pub struct Manager {
     early_events: Vec<Event>,
     scratch: Vec<u8>,
     settings: dpi::Settings,
+    /// Our lines while the display's X resources are read.
+    resources: String,
     root_cursor: root_cursor::RootCursor,
 }
 
@@ -153,6 +156,7 @@ impl Manager {
             early_events: Vec::new(),
             scratch: Vec::new(),
             settings: dpi::Settings::new(cursor),
+            resources: String::new(),
             root_cursor: Default::default(),
         };
 
@@ -256,6 +260,11 @@ impl Manager {
                         let a = self.atoms.as_ref().unwrap();
                         properties::apply_property(&mut self.windows, a, host, (w, atom), &r)?
                     }
+                    Some(Reply::Resources) => {
+                        if let Some(text) = resources::updated(&r, &self.resources)? {
+                            self.write_resources(&text)?;
+                        }
+                    }
                     None => {}
                 },
                 Packet::Event(event) if self.atoms.is_none() => self.early_events.push(event),
@@ -303,6 +312,7 @@ mod focus;
 mod handshake;
 mod properties;
 mod requests;
+mod resources;
 mod root_cursor;
 mod sizing;
 mod window_state;
