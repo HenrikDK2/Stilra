@@ -88,9 +88,10 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
         &mut handle,
         &s.programs.signals,
     )?;
-    let mut latency = session::ready(name, xserver.as_ref())?;
+    let (mut latency, launcher_link) = session::ready(name, xserver.as_ref())?;
     stilra_trace::profile::instant!("wm-startup", [5, 0, 0, 0]);
 
+    starts.wait_for(launcher_link, &poll)?;
     starts.configure(&s)?;
     stilra_trace::profile::instant!("wm-startup", [6, 0, 0, 0]);
 
