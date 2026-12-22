@@ -234,24 +234,12 @@ pub fn run(host: &Host, index: usize) -> io::Result<Run> {
     let mut desktop = Desktop::prepare(host, &options)?;
     let mut run = Run::default();
 
-    if let Err(error) = steps(&mut desktop, host, &mut run) {
-        let logs = format!(
-            "{error}\n--- greeter.log\n{}\n--- stilra-greeter.log\n{}",
-            desktop.log_tail("greeter.log", 2000),
-            desktop.log_tail("stilra-greeter.log", 1500),
-        );
-        let _ = desktop.teardown();
-        return Err(io::Error::new(error.kind(), logs));
-    }
-
-    let leftovers = desktop.teardown()?.len();
+    let result = steps(&mut desktop, host, &mut run);
+    desktop.finish(
+        result,
+        &[("greeter.log", 2000), ("stilra-greeter.log", 1500)],
+    )?;
     run.total = started.elapsed();
-
-    if leftovers != 0 {
-        return Err(io::Error::other(format!(
-            "{leftovers} processes outlived the sandbox"
-        )));
-    }
 
     Ok(run)
 }
