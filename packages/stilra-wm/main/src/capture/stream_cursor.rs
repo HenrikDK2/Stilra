@@ -13,7 +13,7 @@ use super::{
     target::Target,
 };
 
-use crate::handlers::share::protocol::{
+use stilra_protocols::server::share::{
     wm_share_session_v1::WmShareSessionV1, wm_share_v1::CursorMode,
 };
 

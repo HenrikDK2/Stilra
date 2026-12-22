@@ -11,7 +11,7 @@ use super::{
     target::Target,
 };
 
-use crate::handlers::share::protocol::wm_share_session_v1::State as Shown;
+use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 
 use std::{
     io,

@@ -23,14 +23,11 @@ use super::{
     window,
 };
 
-use crate::{
-    handlers::share::{negotiate, protocol::wm_share_session_v1::State as Shown},
-    state::State,
-    trace::Event,
-};
+use crate::{handlers::share::negotiate, state::State, trace::Event};
 
 use copy::{Delivery, deliver};
 pub(super) use copy::{StreamCopy, StreamWrite, finish};
+use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;

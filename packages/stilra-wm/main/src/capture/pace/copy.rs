@@ -21,13 +21,13 @@ use crate::capture::{
     target::Target,
 };
 
-use crate::handlers::share::protocol::wm_share_session_v1::State as Shown;
 use crate::state::PixelStorage;
 use std::{
     io,
     os::fd::{AsFd, OwnedFd},
     sync::Arc,
 };
+use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 
 use stilra_sys::{event::Poll, memory::PixelLease, time::monotonic_ns};
 use wm_capture::overlay::Covered;

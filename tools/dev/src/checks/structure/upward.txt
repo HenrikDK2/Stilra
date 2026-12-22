@@ -16,15 +16,11 @@ packages/stilra-wm/main/src/capture/lifecycle.rs handlers
 packages/stilra-wm/main/src/capture/lifecycle.rs state
 packages/stilra-wm/main/src/capture/pace.rs handlers
 packages/stilra-wm/main/src/capture/pace.rs state
-packages/stilra-wm/main/src/capture/pace/copy.rs handlers
 packages/stilra-wm/main/src/capture/pace/copy.rs state
 packages/stilra-wm/main/src/capture/policy.rs handlers
 packages/stilra-wm/main/src/capture/policy/access.rs state
 packages/stilra-wm/main/src/capture/policy/state.rs state
-packages/stilra-wm/main/src/capture/slot_write.rs handlers
 packages/stilra-wm/main/src/capture/source.rs state
-packages/stilra-wm/main/src/capture/stream.rs handlers
-packages/stilra-wm/main/src/capture/stream_cursor.rs handlers
 packages/stilra-wm/main/src/capture/underlay.rs state
 packages/stilra-wm/main/src/capture/window.rs state
 packages/stilra-wm/main/src/capture/window/composite.rs state

@@ -10,7 +10,7 @@ use super::{
     source::{Resolved, ShareSource},
 };
 
-use crate::handlers::share::protocol::{
+use stilra_protocols::server::share::{
     wm_share_pool_v1::WmSharePoolV1,
     wm_share_session_v1::{State as Shown, WmShareSessionV1},
 };
