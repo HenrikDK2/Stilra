@@ -73,6 +73,29 @@ struct Strip {
     bottom: f64,
 }
 
+/// One axis of a mask that leaves out the middle of the area it was drawn for.
+#[derive(Clone, Copy)]
+pub(crate) struct Ends {
+    /// Kept pixels before the middle.
+    pub(crate) before: usize,
+    /// Pixels left out.
+    pub(crate) middle: usize,
+}
+
+impl Ends {
+    pub(crate) fn new(area: usize, kept: usize) -> Self {
+        let middle = area - kept;
+        let before = if middle == 0 { kept } else { kept / 2 };
+
+        Self { before, middle }
+    }
+
+    /// Kept pixels before position `at` of the area.
+    pub(crate) fn before(self, at: usize) -> usize {
+        at.min(self.before).max(at.saturating_sub(self.middle))
+    }
+}
+
 /// Scratch buffers for filling paths, reused across fills to avoid allocation.
 #[derive(Default)]
 pub(crate) struct Scan {
@@ -92,13 +115,14 @@ pub(crate) struct Scan {
 }
 
 impl Scan {
-    /// Writes the coverage of `path` under `rule` into `out`, a `width * height` mask.
+    /// Writes the coverage of `path` under `rule` in a `(width, height)` area into `out`,
+    /// a mask of size `kept` without the middle columns and rows that do not fit.
     pub(crate) fn fill(
         &mut self,
         path: &Path,
         rule: FillRule,
-        width: usize,
-        height: usize,
+        (width, height): (usize, usize),
+        kept: (usize, usize),
         out: &mut [u8],
     ) {
         out.fill(0);
@@ -129,6 +153,8 @@ impl Scan {
             fill_splits: 0,
         };
 
+        let columns = Ends::new(width, kept.0);
+        let rows = Ends::new(height, kept.1);
         let mut y = 0;
 
         while y < height {
@@ -138,11 +164,17 @@ impl Scan {
                 break;
             }
 
-            store_coverage(rasterizer.row, &mut out[y * width..][..width]);
+            let (first, end) = (rows.before(y), rows.before(identical_rows_end));
 
-            // Vertical boundaries produce identical rows up to the next vertex.
-            for repeated in y + 1..identical_rows_end {
-                out.copy_within(y * width..(y + 1) * width, repeated * width);
+            if first < end {
+                let (left, right) = out[first * kept.0..][..kept.0].split_at_mut(columns.before);
+                store_coverage(rasterizer.row, left);
+                store_coverage(&rasterizer.row[columns.before + columns.middle..], right);
+
+                // Vertical boundaries produce identical rows up to the next vertex.
+                for repeated in first + 1..end {
+                    out.copy_within(first * kept.0..(first + 1) * kept.0, repeated * kept.0);
+                }
             }
 
             y = identical_rows_end;

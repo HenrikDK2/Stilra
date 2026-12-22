@@ -303,12 +303,7 @@ impl Mask {
             }
         }
 
-        scan.fill(
-            outline,
-            FillRule::NonZero,
-            self.width,
-            self.height,
-            &mut self.pixels,
-        );
+        let size = (self.width, self.height);
+        scan.fill(outline, FillRule::NonZero, size, size, &mut self.pixels);
     }
 }

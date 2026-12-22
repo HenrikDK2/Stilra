@@ -71,3 +71,8 @@ required-features = ["ui"]
 name = "icons"
 harness = false
 required-features = ["ui"]
+
+[[bench]]
+name = "fills"
+harness = false
+required-features = ["ui"]

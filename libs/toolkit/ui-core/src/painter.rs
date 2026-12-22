@@ -153,10 +153,10 @@ impl<'a> Painter<'a> {
             return;
         }
 
-        let mask = self.shapes.rounded(rect.width, rect.height, radius, 0);
+        let mask = self.shapes.corners(rect.width, rect.height, radius);
 
         self.canvas
-            .composite(&mask, rect.x, rect.y, Color::from(rgba));
+            .composite_corners(&mask, rect.raster(), Color::from(rgba));
     }
 
     /// Intersect a physical mask with the lower corners of a card.

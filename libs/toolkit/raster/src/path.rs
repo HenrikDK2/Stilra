@@ -166,7 +166,15 @@ impl Mask {
     }
 
     pub fn fill(&mut self, path: &Path, rule: FillRule) {
+        self.fill_corners(path, rule, (self.width, self.height));
+    }
+
+    /// Fills `path` as drawn in an `area` at least as large as this mask. The mask takes
+    /// half of its columns from each side and half of its rows from the top and the bottom;
+    /// the middle is left out. For shapes that are straight there.
+    pub fn fill_corners(&mut self, path: &Path, rule: FillRule, area: (usize, usize)) {
         let scan = &mut self.scratch.get_or_insert_default().scan;
-        scan.fill(path, rule, self.width, self.height, &mut self.pixels);
+        let kept = (self.width, self.height);
+        scan.fill(path, rule, area, kept, &mut self.pixels);
     }
 }
