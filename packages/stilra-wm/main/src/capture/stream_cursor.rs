@@ -13,7 +13,6 @@ use super::{
     target::Target,
 };
 
-use crate::backend::sprite::{SPAN_PIXELS, blend_le_span, blend_pixel, blend_row};
 use crate::handlers::share::protocol::{
     wm_share_session_v1::WmShareSessionV1, wm_share_v1::CursorMode,
 };
@@ -24,6 +23,7 @@ use std::{
 };
 
 use wm_core::layout::Rect;
+use wm_core::sprite::{SPAN_PIXELS, blend_le_span, blend_pixel, blend_row};
 
 const BYTES_PER_PIXEL: usize = 4;
 

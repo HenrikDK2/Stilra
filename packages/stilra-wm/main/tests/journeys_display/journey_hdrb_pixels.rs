@@ -17,6 +17,7 @@ const HDR_CURSOR: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/main/src/backend/sprite.rs",
+        "packages/stilra-wm/core/src/sprite.rs",
         "packages/stilra-wm/main/src/handlers/seat/cursor_shape.rs",
         "packages/stilra-wm/input/src/cursor_theme.rs",
         "packages/stilra-wm/gpu/src",

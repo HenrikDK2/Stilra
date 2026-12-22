@@ -12,66 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use stilra_os::xdg;
-
-/// A cursor image: premultiplied ARGB8888 pixels, row-major, `width * height` long.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Image {
-    pub width: u32,
-    pub height: u32,
-    /// Pointer position inside the image.
-    pub hotspot: (u32, u32),
-    pub pixels: Vec<u32>,
-}
-
-impl Image {
-    /// The built-in arrow: black outline, white fill, tip (hotspot) at the top-left pixel.
-    pub fn arrow() -> Self {
-        let (width, height) = (10, 20);
-        let mut pixels = vec![0; (width * height) as usize];
-
-        for y in 0..height {
-            let last = y / 2;
-
-            for x in 0..=last {
-                let edge = x == 0 || x == last;
-                pixels[(y * width + x) as usize] = if edge { 0xff00_0000 } else { u32::MAX };
-            }
-        }
-
-        Self {
-            width,
-            height,
-            hotspot: (0, 0),
-            pixels,
-        }
-    }
-}
-
-impl Image {
-    /// Nearest-neighbour copy scaled by `units_120` / 120, hotspot included.
-    pub fn scaled(&self, units_120: u32) -> Self {
-        let scale = |value: u32| ((u64::from(value) * u64::from(units_120) + 60) / 120) as u32;
-        let width = scale(self.width).max(1);
-        let height = scale(self.height).max(1);
-        let mut pixels = Vec::with_capacity((width * height) as usize);
-
-        for y in 0..height {
-            let source_y = (u64::from(y) * u64::from(self.height) / u64::from(height)) as u32;
-
-            for x in 0..width {
-                let source_x = (u64::from(x) * u64::from(self.width) / u64::from(width)) as u32;
-                pixels.push(self.pixels[(source_y * self.width + source_x) as usize]);
-            }
-        }
-
-        Self {
-            width,
-            height,
-            hotspot: (scale(self.hotspot.0), scale(self.hotspot.1)),
-            pixels,
-        }
-    }
-}
+pub use wm_core::sprite::Image;
 
 /// Where and what to look up; `from_env` reads the libXcursor variables.
 pub struct Theme {

@@ -6,11 +6,12 @@
 //! the frame the sprite rectangle is damaged every frame, so ENCODE rewrites it
 //! without the sprite before the copy.
 use super::scene::{area, visible};
-use crate::backend::sprite::{sdr_under, sprite_rect};
+use crate::backend::sprite::sdr_under;
 use crate::state::State;
 use std::io::Result;
 use stilra_sys_vulkan::vk::{Area, Format, Shown, Uploads};
 use wm_core::layout::Rect;
+use wm_core::sprite::sprite_rect;
 
 /// Texture id of the sprite; below the overview chrome, above surface ids.
 pub(super) const TEXTURE: u32 = u32::MAX - 5;

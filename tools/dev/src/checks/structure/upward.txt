@@ -1,6 +1,5 @@
 # Compositor files that use a higher layer: FILE MODULE. Remove a line when the use is gone; add none.
 packages/stilra-wm/main/src/capture/consent.rs handlers
-packages/stilra-wm/main/src/capture/cursor.rs backend
 packages/stilra-wm/main/src/capture/cursor.rs handlers
 packages/stilra-wm/main/src/capture/cursor.rs state
 packages/stilra-wm/main/src/capture/exclude.rs state
@@ -25,7 +24,6 @@ packages/stilra-wm/main/src/capture/policy/state.rs state
 packages/stilra-wm/main/src/capture/slot_write.rs handlers
 packages/stilra-wm/main/src/capture/source.rs state
 packages/stilra-wm/main/src/capture/stream.rs handlers
-packages/stilra-wm/main/src/capture/stream_cursor.rs backend
 packages/stilra-wm/main/src/capture/stream_cursor.rs handlers
 packages/stilra-wm/main/src/capture/underlay.rs state
 packages/stilra-wm/main/src/capture/window.rs state
@@ -83,7 +81,6 @@ packages/stilra-wm/main/src/render/gpu/effects.rs state
 packages/stilra-wm/main/src/render/gpu/effects/propagation_test_support.rs state
 packages/stilra-wm/main/src/render/gpu/fallback.rs state
 packages/stilra-wm/main/src/render/gpu/ghost.rs state
-packages/stilra-wm/main/src/render/gpu/hdr.rs backend
 packages/stilra-wm/main/src/render/gpu/hdr.rs state
 packages/stilra-wm/main/src/render/gpu/hdr/mixed.rs state
 packages/stilra-wm/main/src/render/gpu/hdr_direct.rs state

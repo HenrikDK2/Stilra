@@ -9,10 +9,11 @@ use crate::{
     state::State,
 };
 
-use crate::backend::sprite::{blend_row, blend_xr30_row, expand_xr30, sprite_rect};
+use crate::backend::sprite::{blend_xr30_row, expand_xr30};
 
 use stilra_sys_display::drm;
 use wm_core::layout::Rect;
+use wm_core::sprite::{blend_row, sprite_rect};
 
 /// Removes this framebuffer when its scanout allocation leaves the session.
 pub(super) struct OwnedFramebuffer {

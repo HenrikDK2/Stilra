@@ -7,8 +7,6 @@
 
 use super::{Content, copy::Source, damage::FrameDamage, policy::Verdict, target::Target};
 
-use crate::backend::sprite::{SPAN_PIXELS, blend_le_span, blend_row};
-use crate::cursor_theme::Image;
 use crate::handlers::cursor_shape::Cursor;
 use crate::state::{State, Surface};
 
@@ -20,6 +18,7 @@ use wayland_protocols::ext::image_copy_capture::v1::server::{
 
 use wayland_server::Resource;
 use wm_core::layout::Rect;
+use wm_core::sprite::{Image, SPAN_PIXELS, blend_le_span, blend_row};
 
 pub(crate) use wm_capture::cursor::Drawn;
 
