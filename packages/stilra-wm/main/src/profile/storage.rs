@@ -48,7 +48,7 @@ pub(crate) fn visibility(surface: &Surface, visible: bool) {
 
 pub(crate) fn backing(surface: &Surface, change: Change) {
     profile::observe(false, || {
-        let main = surface.pixels.backing_len() as u64;
+        let main = surface.image.pixels.backing_len() as u64;
         let parked = surface.scaling.other.as_ref().map_or(0, |p| p.pixels.len()) as u64;
         let reader = surface
             .scaling
@@ -58,7 +58,7 @@ pub(crate) fn backing(surface: &Surface, change: Change) {
             .map_or(0, |p| p.len()) as u64;
         let flags = change as u64
             | u64::from(surface.mapped) << 8
-            | u64::from(surface.lazy) << 9
+            | u64::from(surface.image.upload.lazy) << 9
             | u64::from(surface.scaling.placement.is_some()) << 10
             | u64::from(surface.dma.current.is_some()) << 11;
         if reader != 0 {

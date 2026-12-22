@@ -30,7 +30,7 @@ impl InputSurface for Surface {
     }
 
     fn pass_combos(&self) -> &[Combo] {
-        &self.pass_combos
+        &self.window.pass_combos
     }
 }
 

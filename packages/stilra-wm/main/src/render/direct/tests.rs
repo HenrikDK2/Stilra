@@ -29,10 +29,10 @@ fn leaving_direct_present_preserves_damage_for_the_next_commit() {
 
     for damage in [None, Some(Rect::new(1, 1, 4, 2))] {
         let surface = &mut state.surfaces[1];
-        surface.image_w = 8;
-        surface.image_h = 4;
+        surface.image.w = 8;
+        surface.image.h = 4;
         surface.held = DirectPresent::from_resource(&current);
-        surface.pending = Update::Set(next.clone());
+        surface.staged.buffer = Update::Set(next.clone());
         surface.damage.clear();
         if let Some(rect) = damage {
             surface.damage.add(rect);
@@ -42,8 +42,8 @@ fn leaving_direct_present_preserves_damage_for_the_next_commit() {
 
         let surface = &state.surfaces[1];
         assert!(surface.held.is_none());
-        assert_eq!(&surface.pixels[..], &pixels);
-        assert_eq!(surface.pending.as_set(), Some(&next));
+        assert_eq!(&surface.image.pixels[..], &pixels);
+        assert_eq!(surface.staged.buffer.as_set(), Some(&next));
         assert_eq!(
             surface.damage.iter().collect::<Vec<_>>(),
             damage.into_iter().collect::<Vec<_>>()
@@ -85,7 +85,7 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
         }),
     };
     let reaches = |state: &mut State, color: ColorDescription| {
-        state.surfaces[1].color = Some(Box::new(
+        state.surfaces[1].hints.color = Some(Box::new(
             crate::handlers::color_management::SurfaceColor::described_for_test(color),
         ));
         state.color_reaches_output(&state.surfaces[1])

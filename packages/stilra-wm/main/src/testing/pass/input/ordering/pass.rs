@@ -14,8 +14,8 @@ fn configure(fixture: &mut Fixture, target: usize, combo: &str) {
         .find(|surface| surface.id == id)
         .unwrap();
     surface.mapped = true;
-    surface.app_id = Some("target".into());
-    surface.pass_combos.push(config.keys.pass[0].combo);
+    surface.window.app_id = Some("target".into());
+    surface.window.pass_combos.push(config.keys.pass[0].combo);
     state.seat.keys = config.keys;
     for keyboard in &mut state.seat.keyboards {
         keyboard.enable_routing();

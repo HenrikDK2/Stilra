@@ -13,14 +13,14 @@ pub(crate) use wm_profile_probe::surfaces::{
 };
 
 pub(crate) fn received(surface: &mut Surface, receipt: u64, cached: bool) {
-    if surface.profile_received_ns != 0 && cached {
+    if surface.trace.received_ns != 0 && cached {
         stilra_trace::profile::instant!(
             "surface-superseded",
-            [surface.id.into(), surface.profile_received_ns, receipt, 0]
+            [surface.id.into(), surface.trace.received_ns, receipt, 0]
         );
     }
 
-    surface.profile_received_ns = receipt;
+    surface.trace.received_ns = receipt;
     xwayland_identity(surface);
 }
 
@@ -28,7 +28,7 @@ pub(crate) fn received(surface: &mut Surface, receipt: u64, cached: bool) {
 pub(crate) fn cached(surface: &Surface) {
     stilra_trace::profile::instant!(
         "surface-queued",
-        [surface.id.into(), surface.profile_received_ns, 0, 0]
+        [surface.id.into(), surface.trace.received_ns, 0, 0]
     );
 }
 
@@ -40,7 +40,8 @@ pub(crate) fn committed(surface: &Surface, held: bool) {
     stilra_trace::profile::instant!("surface-commit", {
         // A subsurface commit has already moved its buffer into the sync cache.
         let attached = surface
-            .pending
+            .staged
+            .buffer
             .as_set()
             .or_else(|| surface.sub.as_ref().and_then(|sub| sub.cached_buffer()));
         let kind = attached.map_or(0, |buffer| {
@@ -87,13 +88,13 @@ pub(crate) fn xwayland_identity(surface: &Surface) {
 
 pub(crate) fn applied(surface: &mut Surface) {
     surface.commit_generation = surface.commit_generation.wrapping_add(1);
-    let received_ns = std::mem::take(&mut surface.profile_received_ns);
+    let received_ns = std::mem::take(&mut surface.trace.received_ns);
     stilra_trace::profile::instant!(
         "surface-applied",
         [surface.id.into(), surface.commit_generation, received_ns, 0]
     );
 
-    if surface.pending.as_set().is_some() {
+    if surface.staged.buffer.as_set().is_some() {
         stilra_trace::profile::phase_tagged("surface-applied", client_pid(surface));
     }
 }
@@ -120,7 +121,7 @@ pub(crate) fn attachment(surface: &Surface) {
         return;
     }
 
-    let Some(buffer) = surface.pending.as_set() else {
+    let Some(buffer) = surface.staged.buffer.as_set() else {
         return;
     };
 
@@ -159,7 +160,7 @@ pub(crate) fn attachment(surface: &Surface) {
     let geometry = &surface.scaling.current;
     let flags = u64::from(geometry.source.is_some())
         | (u64::from(geometry.destination.is_some()) << 1)
-        | (u64::from(surface.color.is_some()) << 2);
+        | (u64::from(surface.hints.color.is_some()) << 2);
 
     stilra_trace::profile::instant!(
         "surface-buffer",
@@ -171,7 +172,7 @@ pub(crate) fn attachment(surface: &Surface) {
         ]
     );
 
-    if let Some((before, rect)) = surface.profile_viewport_damage {
+    if let Some((before, rect)) = surface.trace.viewport_damage {
         // Next to the ratio in `surface-buffer-geometry`: the same damage after the viewport,
         // scale and transform mapping, as the buffer rect that will be uploaded.
         let pack = |high: i32, low: i32| (u64::from(high as u32) << 32) | u64::from(low as u32);

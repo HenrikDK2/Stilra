@@ -35,7 +35,7 @@ impl SurfaceIndex {
             .sub
             .as_ref()
             .map(|sub| &sub.parent)
-            .or_else(|| surface.popup.as_ref().map(|popup| &popup.parent))?;
+            .or_else(|| surface.popups.xdg.as_ref().map(|popup| &popup.parent))?;
 
         self.0.get(&parent.id()).copied()
     }
@@ -48,7 +48,7 @@ impl SurfaceIndex {
         for _ in 0..surfaces.len() {
             let surface = &surfaces[current];
 
-            if surface.sub.is_none() && surface.popup.is_none() {
+            if surface.sub.is_none() && surface.popups.xdg.is_none() {
                 return Some(current);
             }
 

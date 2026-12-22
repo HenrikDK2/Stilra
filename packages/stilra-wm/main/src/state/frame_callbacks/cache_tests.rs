@@ -8,15 +8,15 @@ fn with_cover(test: impl FnOnce(&mut State)) {
 
     for (index, surface) in state.surfaces.iter_mut().enumerate() {
         surface.rect = Some(Rect::new(0, 0, 16, 16));
-        surface.image_w = 16;
-        surface.image_h = 16;
-        surface.alpha = false;
-        surface.border = false;
-        surface.stack = index as i8;
-        surface.stack_root = None;
+        surface.image.w = 16;
+        surface.image.h = 16;
+        surface.image.alpha = false;
+        surface.decoration.border = false;
+        surface.order.layer = index as i8;
+        surface.order.root = None;
     }
 
-    state.surfaces[1].committed_callbacks = 0;
+    state.surfaces[1].frames.committed = 0;
     state.dirty.clear();
     test(&mut state);
 }
@@ -47,8 +47,8 @@ fn damage_then_expose(state: &mut State, query_while_dirty: bool) {
 
 fn floating(state: &mut State) {
     for surface in &mut state.surfaces {
-        surface.stack = 0;
-        surface.stack_root = Some(surface.id);
+        surface.order.layer = 0;
+        surface.order.root = Some(surface.id);
         state
             .model
             .insert_with_geometry(surface.id, None, surface.rect);
@@ -75,8 +75,8 @@ fn cached_cover_tracks_exact_floating_root_identity() {
     with_cover(|state| {
         floating(state);
         prime(state);
-        state.surfaces[0].stack_root = Some(state.surfaces[1].id);
-        state.surfaces[1].stack_root = Some(state.surfaces[0].id);
+        state.surfaces[0].order.root = Some(state.surfaces[1].id);
+        state.surfaces[1].order.root = Some(state.surfaces[0].id);
         damage_then_expose(state, true);
     });
 }
@@ -86,7 +86,7 @@ fn cached_cover_tracks_rule_opacity_without_a_buffer_commit() {
     with_cover(|state| {
         state.render.effects_enabled = true;
         prime(state);
-        state.surfaces[1].effects.opacity = 50;
+        state.surfaces[1].material.effects.opacity = 50;
         damage_then_expose(state, true);
     });
 }
@@ -95,15 +95,15 @@ fn cached_cover_tracks_rule_opacity_without_a_buffer_commit() {
 fn cached_cover_tracks_changed_content_insets() {
     with_cover(|state| {
         let cover = &mut state.surfaces[1];
-        cover.border = true;
-        cover.handle_style = false;
-        cover.border_color[3] = 255;
-        cover.image_w = cover.content().w;
-        cover.image_h = cover.content().h;
+        cover.decoration.border = true;
+        cover.decoration.indicator.handle = false;
+        cover.decoration.border_color[3] = 255;
+        cover.image.w = cover.content().w;
+        cover.image.h = cover.content().h;
         let content = cover.content();
         assert!(content.w < cover.rect.unwrap().w);
         prime(state);
-        state.surfaces[1].handle_style = true;
+        state.surfaces[1].decoration.indicator.handle = true;
         assert_ne!(state.surfaces[1].content(), content);
         damage_then_expose(state, true);
     });
@@ -113,13 +113,13 @@ fn cached_cover_tracks_changed_content_insets() {
 fn cached_cover_tracks_anchored_buffer_placement() {
     with_cover(|state| {
         let cover = &mut state.surfaces[1];
-        cover.border = true;
-        cover.border_color[3] = 255;
-        cover.image_w = cover.content().w;
-        cover.image_h = cover.content().h;
-        cover.geometry = Some(Rect::new(0, 0, cover.image_w - 4, cover.image_h));
+        cover.decoration.border = true;
+        cover.decoration.border_color[3] = 255;
+        cover.image.w = cover.content().w;
+        cover.image.h = cover.content().h;
+        cover.content.pixels = Some(Rect::new(0, 0, cover.image.w - 4, cover.image.h));
         prime(state);
-        state.surfaces[1].anchor_buffer.0 = true;
+        state.surfaces[1].window.anchor_buffer.0 = true;
         damage_then_expose(state, true);
     });
 }
@@ -127,7 +127,7 @@ fn cached_cover_tracks_anchored_buffer_placement() {
 #[stilra_unit::test]
 fn cached_cover_tracks_blanked_output_canvas() {
     with_cover(|state| {
-        state.surfaces[1].alpha = true;
+        state.surfaces[1].image.alpha = true;
         state.session.idle.outputs_off.push(state.outputs[0].id);
         prime(state);
         state.outputs[0].canvas.x += 1;

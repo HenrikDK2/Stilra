@@ -282,8 +282,8 @@ impl State {
         let Some((id, mapped, app_id)) = self
             .surfaces
             .iter()
-            .find(|s| s.obj == *surface && s.top.is_some())
-            .map(|s| (s.id, s.mapped, s.app_id.as_deref()))
+            .find(|s| s.obj == *surface && s.window.toplevel.is_some())
+            .map(|s| (s.id, s.mapped, s.window.app_id.as_deref()))
         else {
             return;
         };

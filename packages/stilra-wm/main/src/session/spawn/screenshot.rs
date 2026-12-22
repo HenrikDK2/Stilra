@@ -73,18 +73,19 @@ impl State {
         // perf-ok: stable sort keeps surface order among windows with the same stack keys.
         windows.sort_by_key(|(surface, _)| {
             let position = surface
-                .stack_root
+                .order
+                .root
                 .and_then(|root| stack.get(&root).copied());
-            (surface.stack, position)
+            (surface.order.layer, position)
         });
 
         for (window, rect) in windows.into_iter().rev() {
-            let border = if window.border {
+            let border = if window.decoration.border {
                 window.border_width()
             } else {
                 0
             };
-            let color = u32::from_be_bytes(window.border_color);
+            let color = u32::from_be_bytes(window.decoration.border_color);
 
             for output in self
                 .outputs

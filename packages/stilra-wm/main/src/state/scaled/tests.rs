@@ -4,15 +4,15 @@ use super::*;
 fn viewport_changes_repaint_every_pixel_of_a_reused_image() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];
-    surface.drag_icon = true;
+    surface.drag.role = true;
     surface.scale = crate::scale::Scale::ONE;
-    surface.image_w = 64;
-    surface.image_h = 64;
-    surface.pixels = PixelStorage::new(64 * 64 * 4);
-    for (i, byte) in surface.pixels.iter_mut().enumerate() {
+    surface.image.w = 64;
+    surface.image.h = 64;
+    surface.image.pixels = PixelStorage::new(64 * 64 * 4);
+    for (i, byte) in surface.image.pixels.iter_mut().enumerate() {
         *byte = (i ^ (i >> 8)) as u8;
     }
-    let original = surface.pixels.to_vec();
+    let original = surface.image.pixels.to_vec();
     surface.scaling.current.destination = Some((32, 16));
     state.show_buffer_image(1);
 
@@ -36,7 +36,7 @@ fn viewport_changes_repaint_every_pixel_of_a_reused_image() {
             &mut expected,
             (0, 0, width, height),
         );
-        assert_eq!(&surface.pixels[..], &expected);
+        assert_eq!(&surface.image.pixels[..], &expected);
         assert_eq!(
             &surface.scaling.other.as_ref().unwrap().pixels[..],
             &original
@@ -70,23 +70,23 @@ fn only_unchanged_scaled_targets_preserve_damage() {
 fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];
-    surface.drag_icon = true;
+    surface.drag.role = true;
     surface.scale = crate::scale::Scale::ONE;
-    surface.image_w = 16;
-    surface.image_h = 32;
-    surface.pixels = PixelStorage::new(64 * 32);
-    for (i, byte) in surface.pixels.iter_mut().enumerate() {
+    surface.image.w = 16;
+    surface.image.h = 32;
+    surface.image.pixels = PixelStorage::new(64 * 32);
+    for (i, byte) in surface.image.pixels.iter_mut().enumerate() {
         *byte = (i ^ (i >> 8)) as u8;
     }
-    let mut original = surface.pixels.to_vec();
-    let base = surface.pixels.as_ptr();
+    let mut original = surface.image.pixels.to_vec();
+    let base = surface.image.pixels.as_ptr();
     surface.scaling.current.source = Some([0., 4., 16., 16.]);
     surface.scaling.pending = surface.scaling.current;
     state.show_buffer_image(1);
     let surface = &mut state.surfaces[1];
-    assert_eq!(surface.pixels.as_ptr(), base.wrapping_add(256));
-    assert_eq!(surface.pixels.pin().unwrap().1, 256);
-    assert_eq!(surface.pixels.lend().bytes(), &original[256..1280]);
+    assert_eq!(surface.image.pixels.as_ptr(), base.wrapping_add(256));
+    assert_eq!(surface.image.pixels.pin().unwrap().1, 256);
+    assert_eq!(surface.image.pixels.lend().bytes(), &original[256..1280]);
     assert!(surface.scaling.other.as_ref().unwrap().pixels.is_empty());
 
     // Simulate a partial buffer update with unchanged placement.
@@ -94,13 +94,13 @@ fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
     let mut parked = surface.scaling.other.take().unwrap();
     parked.swap_image(surface);
     surface.scaling.other = Some(parked);
-    surface.pixels[640] = 77;
+    surface.image.pixels[640] = 77;
     original[640] = 77;
     surface.damage.add(Rect::new(0, 10, 1, 1));
     surface.scaling.resample = true;
     state.finish_scaled_import(1);
     let surface = &mut state.surfaces[1];
-    assert_eq!(&surface.pixels[..], &original[256..1280]);
+    assert_eq!(&surface.image.pixels[..], &original[256..1280]);
     assert_eq!(
         surface.damage.iter().collect::<Vec<_>>(),
         [Rect::new(0, 5, 3, 4)]
@@ -114,10 +114,10 @@ fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
         state.finish_scaled_import(1);
         let surface = &state.surfaces[1];
         assert_eq!(
-            &surface.pixels[..],
+            &surface.image.pixels[..],
             &original[top * 64..(top + height) * 64]
         );
-        assert_eq!(surface.pixels.as_ptr(), base.wrapping_add(top * 64));
+        assert_eq!(surface.image.pixels.as_ptr(), base.wrapping_add(top * 64));
         assert_eq!(
             surface.damage.iter().collect::<Vec<_>>(),
             [Rect::new(0, 0, 16, height as i32)]
@@ -127,37 +127,37 @@ fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
     // A color conversion needs an independent physical image.
     let surface = &mut state.surfaces[1];
     surface.materialize_scaled_pixels();
-    assert_eq!(&surface.pixels[..], &original[..24 * 64]);
-    surface.pixels.fill(0);
+    assert_eq!(&surface.image.pixels[..], &original[..24 * 64]);
+    surface.image.pixels.fill(0);
     surface.scaling.pending.source = Some([2., 4., 8., 8.]);
     assert!(state.begin_scaled_import(1));
     state.finish_scaled_import(1);
     let surface = &mut state.surfaces[1];
-    for (y, row) in surface.pixels.as_chunks::<32>().0.iter().enumerate() {
+    for (y, row) in surface.image.pixels.as_chunks::<32>().0.iter().enumerate() {
         let start = (y + 4) * 64 + 8;
         assert_eq!(row, &original[start..start + 32]);
     }
     surface.scaling.pending.source = None;
     assert!(state.begin_scaled_import(1));
     state.finish_scaled_import(1);
-    assert_eq!(&state.surfaces[1].pixels[..], &original);
+    assert_eq!(&state.surfaces[1].image.pixels[..], &original);
 }
 
 #[stilra_unit::test]
 fn native_color_images_keep_the_buffer_image_for_importers() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];
-    surface.drag_icon = true;
+    surface.drag.role = true;
     surface.mapped = true;
-    surface.ten_bit = true;
+    surface.image.ten_bit = true;
     surface.scale = crate::scale::Scale::ONE;
-    surface.image_w = 64;
-    surface.image_h = 64;
-    surface.pixels = PixelStorage::new(64 * 64 * 4);
-    for (i, byte) in surface.pixels.iter_mut().enumerate() {
+    surface.image.w = 64;
+    surface.image.h = 64;
+    surface.image.pixels = PixelStorage::new(64 * 64 * 4);
+    for (i, byte) in surface.image.pixels.iter_mut().enumerate() {
         *byte = (i ^ (i >> 8)) as u8;
     }
-    let original = surface.pixels.to_vec();
+    let original = surface.image.pixels.to_vec();
     surface.scaling.current.destination = Some((32, 32));
     state.show_buffer_image(1);
     crate::render::hdr_surface::import(&mut state, 1);
@@ -170,8 +170,8 @@ fn native_color_images_keep_the_buffer_image_for_importers() {
         assert!(state.begin_scaled_import(1));
         crate::render::hdr_surface::begin(&mut state.surfaces[1]);
         let surface = &state.surfaces[1];
-        assert_eq!((surface.image_w, surface.image_h), (64, 64));
-        assert_eq!(&surface.pixels[..], &original);
+        assert_eq!((surface.image.w, surface.image.h), (64, 64));
+        assert_eq!(&surface.image.pixels[..], &original);
 
         state.finish_scaled_import(1);
         crate::render::hdr_surface::import(&mut state, 1);
@@ -188,6 +188,9 @@ fn native_color_images_keep_the_buffer_image_for_importers() {
             &mut expected,
             (0, 0, width, height),
         );
-        assert_eq!(surface.hdr.as_ref().unwrap().native().0, &expected[..]);
+        assert_eq!(
+            surface.image.hdr.as_ref().unwrap().native().0,
+            &expected[..]
+        );
     }
 }

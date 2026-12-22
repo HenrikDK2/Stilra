@@ -29,7 +29,7 @@ pub(crate) fn note<I: Resource + 'static>(state: &mut State, object: &I, opcode:
 /// Marks `surface`'s pending state dirty: its next commit takes the full apply path.
 pub(crate) fn mark(state: &mut State, surface: &WlSurface) {
     if let Some(surface) = state.surface_mut(surface) {
-        surface.pending_dirty = true;
+        surface.staged.dirty = true;
     }
 }
 

@@ -315,7 +315,7 @@ fn exclusion_layout_change_masks_inflight_non_window_copy() {
     let idx = scene.surface(0, 1);
     let mut surf = scene.state.surfaces.remove(idx);
     surf.mapped = true;
-    surf.app_id = Some("secret".into());
+    surf.window.app_id = Some("secret".into());
     surf.rect = Some(wm_core::layout::Rect::new(0, 0, 8, 8));
     let id = surf.id;
     state.surfaces.push(surf);

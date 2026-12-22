@@ -37,8 +37,8 @@ mod surface_outputs;
 pub(crate) use surface_outputs::output_bit;
 mod surface_scale;
 pub use size_sync::SizeSync;
-pub(crate) use surface::InputRegionUpdate;
 pub use surface::Surface;
+pub(crate) use surface::{Decoration, FocusIndicator, InputRegionUpdate, Material, SurfaceImage};
 mod time_scale;
 mod window;
 
@@ -50,16 +50,9 @@ use crate::{
 
 use std::io;
 
-use wayland_protocols::xdg::shell::server::{
-    xdg_surface::XdgSurface,
-    xdg_toplevel::{self, XdgToplevel},
-};
+use wayland_protocols::xdg::shell::server::{xdg_surface::XdgSurface, xdg_toplevel};
 
-use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
-use wayland_server::{
-    Resource,
-    protocol::{wl_buffer::WlBuffer, wl_callback::WlCallback, wl_surface::WlSurface},
-};
+use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 
 use wm_core::{
     focus::Desktop,

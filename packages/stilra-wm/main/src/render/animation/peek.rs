@@ -94,8 +94,8 @@ impl State {
     /// A mapped, visible, non-fullscreen toplevel on a shown workspace.
     fn peekable(&self, id: u32) -> Option<Rect> {
         let surface = self.surfaces.iter().find(|s| s.id == id)?;
-        let window =
-            (surface.top.is_some() || surface.x.window.is_some()) && surface.layer.is_none();
+        let window = (surface.window.toplevel.is_some() || surface.x.window.is_some())
+            && surface.layer_shell.role.is_none();
 
         (window
             && surface.mapped
@@ -111,7 +111,7 @@ impl State {
         let mut order: Vec<&Surface> = self
             .surfaces
             .iter()
-            .filter(|s| s.stack == 0 && s.stack_root.is_none() && s.rect.is_some())
+            .filter(|s| s.order.layer == 0 && s.order.root.is_none() && s.rect.is_some())
             .collect();
         // perf-ok: floating stack of one peeking window; skipped for tiled ones.
         let floating = self.model.stack().filter_map(|id| {
@@ -126,8 +126,8 @@ impl State {
             .skip_while(|s| s.id != id)
             .skip(1)
             .filter(|s| {
-                (s.top.is_some() || s.x.window.is_some())
-                    && s.layer.is_none()
+                (s.window.toplevel.is_some() || s.x.window.is_some())
+                    && s.layer_shell.role.is_none()
                     && s.rect
                         .is_some_and(|other| other.clip(rect).w > 0 && other.clip(rect).h > 0)
             })
@@ -330,8 +330,8 @@ impl State {
                 .position(|id| *id == s.id)
                 .map_or(0, |index| index as u8 + 1);
 
-            if self.surfaces[i].lift != rank {
-                self.surfaces[i].lift = rank;
+            if self.surfaces[i].order.lift != rank {
+                self.surfaces[i].order.lift = rank;
 
                 if let Some(rect) = self.surfaces[i].rect {
                     self.dirty.add(rect);

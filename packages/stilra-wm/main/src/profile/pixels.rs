@@ -82,8 +82,8 @@ pub(crate) fn scaling(
         let (x, y, w, h) = placement.crop;
         let flags = route
             | u64::from(placement.transform.0) << 4
-            | u64::from(surface.alpha) << 8
-            | u64::from(surface.ten_bit) << 9;
+            | u64::from(surface.image.alpha) << 8
+            | u64::from(surface.image.ten_bit) << 9;
         let damage = surface
             .damage
             .iter()

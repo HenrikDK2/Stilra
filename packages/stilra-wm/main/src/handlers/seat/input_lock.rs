@@ -88,7 +88,10 @@ impl State {
     /// (such as a Polkit authentication prompt).
     pub(crate) fn exclusive_overlay(&self) -> bool {
         self.surfaces.iter().any(|s| {
-            s.mapped && s.layer.is_some() && s.layer_layout.stack == 2 && s.exclusive_keyboard()
+            s.mapped
+                && s.layer_shell.role.is_some()
+                && s.layer_shell.layout.stack == 2
+                && s.exclusive_keyboard()
         })
     }
 

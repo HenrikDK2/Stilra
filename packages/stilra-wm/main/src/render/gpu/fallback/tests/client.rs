@@ -137,27 +137,30 @@ impl Wire {
         wire.pump();
         for (index, surface) in wire.state.surfaces.iter_mut().enumerate() {
             surface.mapped = true;
-            surface.image_w = WIDTH;
-            surface.image_h = HEIGHT;
+            surface.image.w = WIDTH;
+            surface.image.h = HEIGHT;
             surface.rect = Some(Rect::new(index as i32 * 32, 0, WIDTH, HEIGHT));
-            surface.pixels = PixelStorage::new(BYTES);
-            surface.pixels.fill(if index == 0 { 0x31 } else { 0x64 });
+            surface.image.pixels = PixelStorage::new(BYTES);
+            surface
+                .image
+                .pixels
+                .fill(if index == 0 { 0x31 } else { 0x64 });
         }
         let surface = &mut wire.state.surfaces[0];
-        surface.configured = Some((WIDTH, HEIGHT, true, false));
-        surface.next_configure = None;
-        surface.resend_configure = true;
+        surface.configures.sent = Some((WIDTH, HEIGHT, true, false));
+        surface.configures.next = None;
+        surface.configures.resend = true;
         wire.state.flush_configures();
         wire
     }
 
     pub(super) fn make_lazy(&mut self) {
         let surface = &mut self.state.surfaces[0];
-        surface.lazy = true;
-        surface.pixels = PixelStorage::default();
-        surface.rows.seed(vec![19; HEIGHT as usize]);
+        surface.image.upload.lazy = true;
+        surface.image.pixels = PixelStorage::default();
+        surface.image.upload.rows.seed(vec![19; HEIGHT as usize]);
         // No recovery buffer remains: the real lost-pixel owner must ask the role to repaint.
-        assert!(!surface.pixels_lost);
+        assert!(!surface.image.upload.lost);
     }
 
     fn pump(&mut self) {

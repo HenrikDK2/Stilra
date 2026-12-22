@@ -10,11 +10,11 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
         with_scene(sources, |state| {
             resize(state, 96);
             for source in &mut state.surfaces[..sources] {
-                source.effects.blur = 0;
+                source.material.effects.blur = 0;
             }
-            state.surfaces[sources].effects.blur = 3;
-            state.surfaces[sources].effects.opacity = 75;
-            state.surfaces[sources].effects.frost = 15;
+            state.surfaces[sources].material.effects.blur = 3;
+            state.surfaces[sources].material.effects.opacity = 75;
+            state.surfaces[sources].material.effects.frost = 15;
             let source = state.surfaces[0].id;
             let upper = state.surfaces[sources].id;
             let bounds = state.bounds();
