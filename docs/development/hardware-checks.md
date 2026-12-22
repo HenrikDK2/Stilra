@@ -8,7 +8,7 @@ Run before a release PR merges. Record GPU, display, driver, commit and `stilra 
 - [ ] **DPMS**: Mod+L, wait for `screen-off` ([session](../usage/session.md)), then press a key. Expect: `kms-power` trace `0` then `1`; lock screen first, no desktop before unlock.
 - [ ] **Lock while off**: Mod+L just before `screen-off` fires, then wake. Expect: lock screen first, as above.
 - [ ] **Cable unplug and replug**: unplug, then replug. Expect while unplugged: `display wake waits for its connector` in `journalctl -b -g 'display wake waits'`, output dark, session alive. Expect after: output returns in its place.
-- [ ] **Another monitor behind a console**: press Ctrl+Alt+F3, unplug or swap the monitor, return. Expect while unplugged: `no display to resume` in the journal and a working console switch. Expect after: windows fit the new size.
+- [ ] **Another monitor behind a console**: press Ctrl+Alt+F3, unplug or swap the monitor, return. Expect while unplugged: `no display to resume` in the journal, working console switch. Expect after: windows fit the new size.
 - [ ] **Multi-monitor**: connect a second display. Expect: one display driven, as documented in [install](../usage/install.md); record the result.
 - [ ] **Samba trust**: on the dedicated wired network, right-click a folder in Files, choose **Share on network**, accept **Trust this network**. Expect: prompt shows router key or fingerprint; status **Verified** (keyed) or **Recognized** (keyless) ([trusted networks](../usage/samba.md#trusted-networks)).
 - [ ] **Samba fingerprint prompt**: change the router key. Expect: shares stay closed; Stilra asks for trust again.
