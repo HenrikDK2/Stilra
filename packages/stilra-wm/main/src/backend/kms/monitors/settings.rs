@@ -56,6 +56,7 @@ impl Session<'_> {
             options.named = named.to_vec();
             let started = self.monitors.applied.replace(named.to_vec()).is_none();
 
+            self.monitors.look = true;
             // A session starts with the modes of its settings.
             if !started && let Err(error) = self.follow_modes(devices, options, state) {
                 stilra_log::warn!("kms", "modes stay as they are: {error}");

@@ -10,7 +10,7 @@ use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
 use wm_core::focus::WORKSPACES;
 use wm_kms::heads::{absence, lid, routes::Route};
-use wm_kms::plan::Wanted;
+use wm_kms::plan::{Wanted, rotation};
 use wm_output::outputs::built_in;
 
 /// `drmModeConnection`: nothing is plugged in.
@@ -137,6 +137,10 @@ impl Session<'_> {
         } else if self.monitors.returns.is_none() {
             self.monitors.failures = 0;
         }
+
+        dark.extend(self.heads().filter_map(|head| {
+            rotation::refused(&options.named, &head.plan.name, &head.plan.description)
+        }));
 
         if dark != self.monitors.dark {
             if !dark.is_empty() {

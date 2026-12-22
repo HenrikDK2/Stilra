@@ -12,7 +12,7 @@ pub(crate) mod matrix;
 mod mode_tests;
 mod report;
 mod restore;
-mod rotation;
+pub mod rotation;
 mod snapshot;
 pub mod vrr;
 pub use discover::{Dark, Found, Wanted};

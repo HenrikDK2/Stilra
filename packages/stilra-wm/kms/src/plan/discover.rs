@@ -7,23 +7,6 @@ use std::{io, path::Path};
 use stilra_sys_display::{device, drm::Card};
 pub use wanted::{Dark, Found, Wanted};
 
-/// Rejects output transforms outside `--dry-run`, which the live path cannot apply yet.
-fn reject_live_transforms(opts: &Options) -> Result<()> {
-    if !opts.dry
-        && opts.named.iter().any(|output| {
-            output.enabled != Some(false)
-                && output
-                    .transform
-                    .is_some_and(|t| t != stilra_scale::Transform::Normal)
-                && opts.output.as_ref().is_none_or(|name| *name == output.name)
-        })
-    {
-        return Err("KMS output transforms require --dry-run".into());
-    }
-
-    Ok(())
-}
-
 /// Opens a card node; `None` skips it, an error aborts discovery.
 fn open_card(
     opts: &Options,
@@ -81,8 +64,6 @@ impl Plan {
         wanted: &Wanted<'_>,
         mut open: impl FnMut(&Path) -> io::Result<Card>,
     ) -> Result<Option<Found>> {
-        reject_live_transforms(opts)?;
-
         for node in device::cards()? {
             let named_elsewhere = opts
                 .card
