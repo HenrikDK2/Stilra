@@ -4,7 +4,7 @@
 
 Configure all outputs or one: [monitors](monitors.md). EDID supports 1024×768@70Hz.
 Connectors identify serial-less displays.
-See [greeter handoff](display-handoff.md).
+[Greeter handoff](display-handoff.md) keeps the picture through login.
 
 Each monitor has its own refresh rate, HDR, variable refresh and color profile. If the graphics card cannot drive one more, that one gets a lower rate, then a smaller size, else stays dark and a banner says why.
 

@@ -27,5 +27,5 @@ Never edit `.agent-harness/`. After the upstream rules load [project rules](docs
 
 - Host constraints and user authorization govern delegation, updates and external actions. Keep personal details, project names, secrets, capture data and internals out of web queries.
 - Owner approval is required for `tools/dev/`, `.github/`, `.cargo/`, `.opencode/`, `.claude/`, `.agents/`, `AGENTS.md`, `CLAUDE.md`, `.gitmodules`, the harness pin, `flake.*`, `nix/upstream-pins.toml`, `tools/deny.toml`, `tools/scripts/checks/baselines/`, lint, toolchain, CI and dependency policy.
-- **Override upstream automatic pushes.** Work on isolated branches from `origin/dev`. Commit locally. Only lead may push with user authorization. Never force-push. Fast-forward reviewed changes to `dev`. Full suites run on `staging`. Only `promote-staging` merges green `staging` to `main`.
+- **Override upstream automatic pushes.** Work on isolated branches from `origin/dev`. Commit locally. Only lead may push with user authorization. Cloud workers may push only the branch named in their brief. Never force-push. Fast-forward reviewed changes to `dev`. Full suites run on `staging`. Only `promote-staging` merges green `staging` to `main`.
 - Never publish, spend money, remove features or delete work without approval.

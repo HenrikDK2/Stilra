@@ -5,7 +5,10 @@ use std::{
     os::unix::net::UnixStream,
     path::Path,
     process::{Child, Command, Stdio},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use stilra_login::greeter::{Ending, Handoff};
@@ -14,6 +17,15 @@ use wayland_server::{
     DisplayHandle,
     backend::{ClientData, ClientId, DisconnectReason},
 };
+
+/// Monotonic time the greeter's connection ended, in nanoseconds; 0 until then.
+/// A compositor runs one greeter.
+static DISCONNECTED: AtomicU64 = AtomicU64::new(0);
+
+/// When the greeter's connection ended, in monotonic nanoseconds.
+pub fn disconnected_at() -> Option<u64> {
+    Some(DISCONNECTED.load(Ordering::Relaxed)).filter(|&at| at != 0)
+}
 
 /// Called once the greeter's connection ended.
 pub type Disconnected = fn(ClientId, DisconnectReason);
@@ -37,6 +49,7 @@ impl ClientData for Peer {
             app_id = "stilra-greeter",
             "disconnected"
         );
+        DISCONNECTED.store(stilra_sys::time::monotonic_ns(), Ordering::Relaxed);
         (self.0)(client, reason);
     }
 }

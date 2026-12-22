@@ -28,6 +28,11 @@ impl WindowRequest {
             properties: false,
         }
     }
+
+    #[cfg(test)]
+    pub(super) fn names(&self) -> &[OsString] {
+        &self.names
+    }
 }
 
 impl Action {

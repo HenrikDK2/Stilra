@@ -1,16 +1,61 @@
-//! Outputs that still show the greeter's own last picture after a display
-//! handoff: they skip the black reveal and briefly wait for the wallpaper.
+//! Holds the picture across a login. The greeter's compositor keeps the login
+//! screen's last frame while the greeter ends. Outputs that still show it after a
+//! display handoff skip the black reveal and briefly wait for the wallpaper.
+mod report;
+
 use crate::state::State;
+use report::{HoldEnd, Note, Report, Wait};
 use std::collections::HashSet;
+use wayland_server::{
+    Resource,
+    backend::{ClientId, WeakHandle},
+    protocol::wl_surface::WlSurface,
+};
 
 /// The longest the first present waits for the wallpaper's first buffer.
 const HOLD_NS: u64 = 500_000_000;
+/// The longest the greeter's compositor waits for the greeter to end once its
+/// connection closed.
+const EXIT_NS: u64 = 2_000_000_000;
 
 #[derive(Default)]
 pub(crate) struct Login {
     /// Output ids whose neutral frame was retained and holds content.
     content: HashSet<u32>,
     until: Option<u64>,
+    screen: Screen,
+    report: Report,
+}
+
+/// The login screen, as the greeter's own compositor sees it.
+#[derive(Default)]
+enum Screen {
+    #[default]
+    Absent,
+    /// A lock surface was mapped, drawn over this connection.
+    Shown(Connection),
+    /// The connection closed: the last frame stays from `since` `until` then.
+    Leaving { since: u64, until: u64 },
+}
+
+struct Connection {
+    client: ClientId,
+    display: WeakHandle,
+}
+
+impl Connection {
+    fn of(surface: &WlSurface) -> Option<Self> {
+        Some(Self {
+            client: surface.client()?.id(),
+            display: surface.handle().clone(),
+        })
+    }
+
+    fn open(&self) -> bool {
+        self.display
+            .upgrade()
+            .is_some_and(|display| display.get_client_data(self.client.clone()).is_ok())
+    }
 }
 
 impl State {
@@ -27,9 +72,61 @@ impl State {
         self.render.anim.login.content.clone()
     }
 
-    /// The deadline the first present may wait for, while an output with content
-    /// has no mapped wallpaper yet. Ends for good once it passes or is met.
+    /// The greeter closes its connection before its process ends, and the display
+    /// handoff copies what is on screen after that: compose nothing meanwhile.
+    /// Lock surfaces that go while the greeter stays, as with a monitor, are
+    /// drawn at once.
+    fn greeter_exit_hold(&mut self, now: u64) -> Option<u64> {
+        if !self.session.greeter || !self.session.lock.locked() {
+            return None;
+        }
+
+        let shown = self
+            .lock_surface_id()
+            .and_then(|id| self.surfaces.iter().find(|surface| surface.id == id))
+            .and_then(|surface| Connection::of(&surface.obj));
+        let screen = &mut self.render.anim.login.screen;
+        let mut note = None;
+        *screen = match (shown, std::mem::take(screen)) {
+            (Some(connection), _) => Screen::Shown(connection),
+            (None, Screen::Shown(connection)) if connection.open() => Screen::Shown(connection),
+            (None, Screen::Shown(_)) => {
+                note = Some(Note::HoldStarted);
+                Screen::Leaving {
+                    since: now,
+                    until: now + EXIT_NS,
+                }
+            }
+            (None, Screen::Leaving { since, until }) if now < until => {
+                Screen::Leaving { since, until }
+            }
+            (None, Screen::Leaving { since, .. }) => {
+                note = Some(Note::hold_ended(HoldEnd::TimedOut, since, now));
+                Screen::Absent
+            }
+            (None, Screen::Absent) => Screen::Absent,
+        };
+
+        let until = match *screen {
+            Screen::Leaving { until, .. } => Some(until),
+            _ => None,
+        };
+
+        if let Some(note) = note {
+            self.login_note(note);
+        }
+
+        until
+    }
+
+    /// The deadline the next present may wait for: in the greeter's compositor
+    /// while the greeter ends, else while an output with content has no mapped
+    /// wallpaper yet. The wallpaper wait ends for good once it passes or is met.
     pub(crate) fn login_hold(&mut self, now: u64) -> Option<u64> {
+        if let Some(until) = self.greeter_exit_hold(now) {
+            return Some(until);
+        }
+
         let until = self.render.anim.login.until?;
         let waiting = self.outputs.iter().any(|output| {
             self.render.anim.login.content.contains(&output.id)
@@ -44,59 +141,14 @@ impl State {
             return Some(until);
         }
         self.render.anim.login.until = None;
+        self.render.anim.login.report.wait = Some(if waiting {
+            Wait::TimedOut
+        } else {
+            Wait::Wallpaper
+        });
         None
     }
 }
 
 #[cfg(feature = "unit-tests")]
-mod tests {
-    use crate::render::animation::Settings;
-    use crate::state::State;
-    use stilra_color::Rgba;
-
-    fn state() -> State {
-        let (harness, _client) = crate::testing::PassHarness::new(false);
-        let (_display, mut state) = harness.into_parts();
-        state.render.anim.settings = Settings::default();
-        state.clock.presentation = true;
-        state
-    }
-
-    #[stilra_unit::test]
-    fn only_outputs_with_content_skip_the_black_reveal() {
-        let mut state = state();
-        state.begin_login(&[]);
-        state.reveal_login();
-        assert!(
-            state.render.anim.scene_overlay(),
-            "no content keeps the fade"
-        );
-        let mut state = self::state();
-        let id = state.outputs[0].id;
-        state.begin_login(&[id + 1]);
-        state.reveal_login();
-        let canvas = state.outputs[0].canvas;
-        assert_eq!(
-            state.render.anim.session_shades(canvas).next(),
-            Some((canvas, Rgba::opaque(0, 0, 0))),
-            "another output's content does not skip this one"
-        );
-        let mut state = self::state();
-        state.begin_login(&[id]);
-        state.reveal_login();
-        assert!(!state.render.anim.scene_overlay());
-    }
-
-    #[stilra_unit::test]
-    fn the_first_present_waits_at_most_the_hold_for_a_wallpaper() {
-        let mut state = state();
-        assert_eq!(state.login_hold(0), None, "no content, no wait");
-        let id = state.outputs[0].id;
-        state.begin_login(&[id]);
-        let until = state.render.anim.login.until.unwrap();
-        let start = until - super::HOLD_NS;
-        assert_eq!(state.login_hold(start), Some(until));
-        assert_eq!(state.login_hold(until), None);
-        assert_eq!(state.login_hold(start), None, "a passed hold never returns");
-    }
-}
+mod tests;

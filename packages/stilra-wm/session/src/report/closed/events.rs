@@ -183,3 +183,45 @@ fn subsurface_role_error_requires_the_protocol_category() {
         assert!(export(&unknown).ends_with("msg=*REDACTED*\n"));
     }
 }
+
+#[test]
+fn sign_in_outcomes_keep_their_message_and_lose_their_fields() {
+    let head = "wall=1 mono_ns=1 pid=1 level=Warn component=wm category=kms";
+    let kept = |message: &str| {
+        export(&format!(
+            "{head} output=1 waited_ms=500 map_after_commit_ms=Some(-20) msg={message}\n"
+        ))
+    };
+    let redacted = format!("{head} fields=*REDACTED* msg=*REDACTED*\n");
+
+    for message in [
+        "login first frame with wallpaper",
+        "login first frame on plain background",
+        "login first frame black",
+        "login plain background",
+        "login wallpaper replaced plain background",
+        "login wallpaper arrived during black fade",
+        "login wallpaper still missing",
+    ] {
+        assert_eq!(
+            kept(message),
+            format!("{head} fields=*REDACTED* msg={message}\n")
+        );
+
+        for changed in [
+            format!("{message} /home/alice"),
+            format!("alice {message}"),
+            message[..message.len() - 1].to_owned(),
+        ] {
+            assert_eq!(kept(&changed), redacted, "{changed}");
+        }
+    }
+
+    for greeter in [
+        "login handoff frame",
+        "login exit hold started",
+        "login exit hold ended",
+    ] {
+        assert_eq!(kept(greeter), redacted);
+    }
+}

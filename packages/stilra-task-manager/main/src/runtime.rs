@@ -256,8 +256,7 @@ impl Client {
         self.dirty |= self.app.motion.scroll_until.is_some_and(|due| due <= now);
         self.draw(now)?;
         let due = [
-            self.next_graph
-                .filter(|&due| due > now && self.target.ready()),
+            graph_wake(self.next_graph, now),
             self.next_sample.filter(|_| self.can_sample()),
             self.seat.next_repeat(),
             self.app.notice_until,
@@ -269,6 +268,13 @@ impl Client {
         ];
         Ok(ControlFlow::Continue(due.into_iter().flatten().min()))
     }
+}
+
+/// When to wake for the next graph frame. It stays armed while a frame callback is outstanding:
+/// that usually arrives first, and dropping the deadline for it would arm the timer twice a
+/// frame. A passed time waits for the callback, so a hidden window wakes at most once.
+fn graph_wake(next: Option<u64>, now: u64) -> Option<u64> {
+    next.filter(|&due| due > now)
 }
 
 /// Only a move between rows or blank space can skip full-window damage.

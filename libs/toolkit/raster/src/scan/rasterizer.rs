@@ -36,6 +36,8 @@ pub(super) struct Rasterizer<'a> {
     pub(super) row: &'a mut [f64],
     /// Columns of `row` that are read.
     pub(super) inked: Range<usize>,
+    /// Columns of `row` that the last rasterized pixel row wrote; the others are zero.
+    pub(super) written: Range<usize>,
     pub(super) rule: FillRule,
     pub(super) height: usize,
     /// Shared work budget from `Scan::allowance`, or `None` for unbudgeted fills.
@@ -90,6 +92,7 @@ impl Rasterizer<'_> {
         let mut row_splits = 0;
         let mut sub_strips = 0usize;
         self.row[self.inked.clone()].fill(0.);
+        self.written = self.row.len()..0;
 
         loop {
             self.activate_edges(strip_top);
@@ -303,7 +306,9 @@ impl Rasterizer<'_> {
             }
 
             if was_inside && !is_inside {
-                accumulate_span(self.row, span_start, edge_span(edge), strip_height);
+                let columns = accumulate_span(self.row, span_start, edge_span(edge), strip_height);
+                self.written.start = self.written.start.min(columns.start);
+                self.written.end = self.written.end.max(columns.end);
             }
         }
     }

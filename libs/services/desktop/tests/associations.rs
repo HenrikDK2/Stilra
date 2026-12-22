@@ -195,3 +195,86 @@ fn check_preferences(pdf: &str, config: &str) {
         "reader",
     );
 }
+
+#[test]
+fn shipped_folder_default_applies_to_stilra_sessions_only() {
+    let Some(case) = env::var_os("STILRA_TEST_FOLDER_DEFAULT") else {
+        let case = |name: &str, desktop: &str| {
+            let sandbox = Sandbox::new("folder-default");
+            let mut child = Command::new(env::current_exe().unwrap());
+            sandbox
+                .apply_xdg(&mut child)
+                .args([
+                    "--exact",
+                    "shipped_folder_default_applies_to_stilra_sessions_only",
+                ])
+                .env("XDG_CURRENT_DESKTOP", desktop)
+                .env("XDG_DATA_DIRS", sandbox.join("system-data"))
+                .env("XDG_CONFIG_DIRS", sandbox.join("system-config"))
+                .env("STILRA_TEST_FOLDER_DEFAULT", name)
+                .env("PATH", sandbox.create_dir("bin"))
+                .current_dir(sandbox.path());
+            assert!(child.status().unwrap().success(), "{name}");
+        };
+        case("stilra", "wm");
+        case("other-desktop", "Weston");
+        case("user-default", "wm");
+        case("files-missing", "wm");
+        return;
+    };
+
+    check_folder_default(case.to_str().unwrap());
+}
+
+fn check_folder_default(case: &str) {
+    let shipped =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/stilra-files/main/data");
+    fs::create_dir_all("system-data/applications").unwrap();
+    fs::create_dir_all("data/applications").unwrap();
+    let copy = |name: &str| {
+        fs::copy(
+            shipped.join(name),
+            Path::new("system-data/applications").join(name),
+        )
+        .unwrap();
+    };
+    copy("wm-mimeapps.list");
+
+    if case != "files-missing" {
+        copy("files.desktop");
+    }
+
+    let executable = env::current_exe().unwrap();
+
+    for program in ["stilra-files", "editor"] {
+        std::os::unix::fs::symlink(&executable, Path::new("bin").join(program)).unwrap();
+    }
+
+    fs::write(
+        "data/applications/editor.desktop",
+        "[Desktop Entry]\nType=Application\nName=Editor\nExec=editor %F\nMimeType=inode/directory;\n",
+    )
+    .unwrap();
+
+    if case == "user-default" {
+        fs::write(
+            "config/mimeapps.list",
+            "[Default Applications]\ninode/directory=editor.desktop;\n",
+        )
+        .unwrap();
+    }
+
+    let applications = Applications::installed();
+    let handlers = MimeHandlers::installed(&applications, "inode/directory");
+    let expected = match case {
+        "stilra" => Some("files"),
+        "user-default" => Some("editor"),
+        _ => None,
+    };
+
+    assert_eq!(
+        handlers.default.map(|app| app.id.as_str()),
+        expected,
+        "{case}"
+    );
+}

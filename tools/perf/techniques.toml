@@ -546,3 +546,42 @@ versions = "all"
 status = "rejected"
 switch = "none"
 effect = "none: at most 9 damage rectangles in 1106 frames of a quick stress run; the readback already packs separate regions"
+
+[[technique]]
+technique = "Convert to mask bytes only the columns a row's spans wrote, not the whole mask width"
+source = "none (profile of task manager graph frames)"
+date = "2026-12-22"
+versions = "stilra-raster scanline fill"
+status = "accepted"
+switch = "none"
+effect = "same bytes. Card trace 55x220: stroke 56 to 46 us, fill 33 to 30 us; 92x604 stroke 124 to 76 us (medians of 6 alternating runs, ranges overlap). Task manager graph frame 8.15 to 7.72 M instructions"
+workload = "task manager open and idle, graphs scrolling"
+notes = "cargo bench harness with a temporary bench, callgrind for instructions; whole-process CPU of a headless session stayed within run noise"
+
+[[technique]]
+technique = "Keep the next graph frame's timer armed while its frame callback is outstanding"
+source = "none (profile of task manager wakeups)"
+date = "2026-12-22"
+versions = "stilra-task-manager"
+status = "accepted"
+switch = "none"
+effect = "timerfd_settime 1178 to 608 calls per 20 s; same commits and damage"
+workload = "task manager open and idle, graphs scrolling"
+
+[[technique]]
+technique = "Skip the edge sort in the rasterizer when the active edges are already in order"
+source = "none (profile of task manager graph frames)"
+date = "2026-12-22"
+versions = "stilra-raster"
+status = "rejected"
+switch = "none"
+effect = "none: an unstable sort of a few sorted edges already costs one pass; graph frame time no better in 5 alternating runs"
+
+[[technique]]
+technique = "Skip the float multiply for clear and fully covered pixels of the sparkline fill"
+source = "none (profile of task manager graph frames)"
+date = "2026-12-22"
+versions = "stilra-ui Sparkline"
+status = "rejected"
+switch = "none"
+effect = "1.7 percent fewer instructions a graph frame, no change in time over 20 alternating runs"
