@@ -242,7 +242,13 @@ fn paint_desktop(
         layer.layer_image(image, area(bounds), *weight)?;
     }
 
-    Ok(layer.finish())
+    let image = layer.finish();
+
+    if let Some((outgoing, _)) = outgoing {
+        uploads.recycle_layer(outgoing);
+    }
+
+    Ok(image)
 }
 
 fn build(
@@ -270,6 +276,7 @@ fn build(
         layer.layer_image(&image, area(bounds), 1.0)?;
         layer.layer_image(&blurred, area(bounds), mix)?;
         result.transition = Some((bounds, layer.finish()));
+        uploads.recycle_layer(blurred);
     } else {
         result.frost = Some((bounds, frost));
     }

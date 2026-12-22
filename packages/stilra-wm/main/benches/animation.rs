@@ -82,6 +82,25 @@ fn main() {
     key(&mut wm, META, false);
     wm.advance(SETTLE);
 
+    // With windows on another workspace, the overview also fades from one to the other.
+    wm.chord(&[META], KEY_1 + 1);
+    let other = wm.client(client).create_window("other", 0x40_80_40);
+    wm.advance(SETTLE);
+
+    bench.run("animation/overview-switch-48-frames", || {
+        key(&mut wm, META, true);
+        key(&mut wm, KEY_W, true);
+        key(&mut wm, KEY_W, false);
+        steps(&mut wm);
+        key(&mut wm, META, false);
+        steps(&mut wm);
+        wm.advance(SETTLE);
+    });
+
+    wm.client(client).destroy_window(other);
+    wm.chord(&[META], KEY_1);
+    wm.advance(SETTLE);
+
     bench.run("animation/window-open-24-frames", || {
         let window = wm.client(client).create_window("extra", 0x80_40_40);
         steps(&mut wm);

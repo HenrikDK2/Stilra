@@ -145,6 +145,11 @@ impl Uploads<'_> {
         self.canvas.effects.release_idle();
     }
 
+    /// The last pass that reads `layer` is recorded: later layers can use its image.
+    pub fn recycle_layer(&mut self, layer: LayerImage) {
+        self.canvas.effects.recycle(layer.image);
+    }
+
     /// Keeps `layer` for later frames as `id`, once this one is submitted. An idle canvas
     /// frees it all the same: ask [`super::Canvas::keeps_layer`] first.
     pub fn keep_layer(&mut self, id: u32, layer: &LayerImage) {
