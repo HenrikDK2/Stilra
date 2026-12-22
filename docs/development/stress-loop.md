@@ -1,6 +1,6 @@
 # Stress loop and cloud host facts
 
-What to know about cloud measurements, optimization switches, stress screening and iteration speed. See [performance](performance.md) and [profiling](profiling.md).
+Facts on cloud measurements, optimization switches, stress screening and iteration speed. See [performance](performance.md) and [profiling](profiling.md).
 
 ## Cloud host facts
 - **Lavapipe:** cloud GPU, VRAM, frame pacing, and input-to-photon numbers are `simulated` A/B evidence via `--display sim` and sim counters; hardware absolutes need an owner calibration capture.
