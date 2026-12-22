@@ -6,7 +6,10 @@
 //! on every DRM uevent and every [`RETRY_NS`].
 
 use super::{
-    Options, Session, Start as _, devices::Devices, plan::Result, prepared::Prepared,
+    Options, Session, Start as _,
+    devices::Devices,
+    plan::{ModeUnavailable, Result},
+    prepared::Prepared,
     start::PreparedPlanes,
 };
 use crate::{state::State, trace::Event};
@@ -121,6 +124,32 @@ pub(super) fn leave(
     Ok(())
 }
 
+/// Runs `discover`, and without `--mode` again when the monitor that is connected now lacks
+/// that mode: at startup the refusal reaches the user, here it would leave the screen dark.
+fn on_any_mode<T>(
+    options: &mut Options,
+    mut discover: impl FnMut(&Options) -> Result<T>,
+) -> Result<T> {
+    match discover(options) {
+        Err(error) if error.is::<ModeUnavailable>() => {
+            let asked = options.mode.take();
+            let found = discover(options);
+
+            if found.is_ok() {
+                stilra_log::warn!(
+                    "kms",
+                    mode = asked,
+                    "the display lacks the mode; using its own"
+                );
+            }
+
+            options.mode = asked;
+            found
+        }
+        found => found,
+    }
+}
+
 /// Opens the session that draws on the returned display, or a dark one that waits for it.
 pub(super) fn resume<'a>(
     (devices, poll, watchdog): (&'a RefCell<Devices>, &'a Poll, &'a StallWatchdog),
@@ -131,10 +160,11 @@ pub(super) fn resume<'a>(
     use wm_profile_report::frames::gauges;
 
     gauges::request(gauges::RESUME);
-    // The search for an output uses up its descriptor.
-    let spare = fd.try_clone();
     let last = devices.borrow_mut().last.take();
-    let found = devices.borrow().resume(options, fd).and_then(|plan| {
+    let output = on_any_mode(options, |options| {
+        devices.borrow().resume(options, fd.try_clone()?)
+    });
+    let found = output.and_then(|plan| {
         let planes = PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)?;
         Ok((Session::new(plan, devices, poll, watchdog)?, planes))
     });
@@ -150,7 +180,7 @@ pub(super) fn resume<'a>(
     let mut plan = last.ok_or(error).inspect(|plan| {
         stilra_log::warn!("kms", output = plan.name, "no display to resume; waiting");
     })?;
-    plan.card = Card::from_file(spare?.into())?;
+    plan.card = Card::from_file(fd.into())?;
     plan.card.atomic()?;
     let mut session = Session::new(plan, devices, poll, watchdog)?;
     session.wait_for_output(state)?;
@@ -248,8 +278,10 @@ impl Session<'_> {
         options: &mut Options,
         state: &State,
     ) -> Result<(Prepared, PreparedPlanes)> {
-        let card = self.plan.card.as_fd().try_clone_to_owned()?;
-        let mut plan = devices.borrow().resume(options, card)?;
+        let mut plan = on_any_mode(options, |options| {
+            let card = self.plan.card.as_fd().try_clone_to_owned()?;
+            devices.borrow().resume(options, card)
+        })?;
         plan.card = self.plan.card.clone();
         let planes = PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)?;
         Ok((Prepared::new(plan)?, planes))

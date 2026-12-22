@@ -1,4 +1,4 @@
-use super::{RETRY_NS, Wait};
+use super::{ModeUnavailable, Options, RETRY_NS, Wait, on_any_mode};
 
 #[stilra_unit::test]
 fn a_session_without_an_output_looks_for_one_every_second_and_on_a_uevent() {
@@ -64,4 +64,31 @@ fn every_wait_sets_the_timer_to_the_next_look() {
     assert!(wait.take_inputs(|| u64::MAX));
     assert_eq!(wait.rearm(), Some(0), "the timer stops");
     assert!(!wait.take_inputs(|| panic!("no clock without a wait")));
+}
+
+#[stilra_unit::test]
+fn a_monitor_without_the_asked_mode_comes_up_in_its_own() {
+    let mut options = Options::default();
+    options.mode = Some("3840x2160@60".into());
+    let mut tried = Vec::new();
+    let found = on_any_mode(&mut options, |options| {
+        tried.push(options.mode.clone());
+        options
+            .mode
+            .is_none()
+            .then_some(7)
+            .ok_or(ModeUnavailable.into())
+    });
+    assert_eq!(found.unwrap(), 7);
+    assert_eq!(tried, [Some("3840x2160@60".into()), None]);
+    assert!(options.mode.is_some(), "the next monitor may have it");
+
+    // Any other refusal waits for the next look.
+    let mut calls = 0;
+    let missing = on_any_mode(&mut options, |_| -> super::Result<()> {
+        calls += 1;
+        Err("no matching connected output".into())
+    });
+    assert!(missing.is_err());
+    assert_eq!(calls, 1);
 }
