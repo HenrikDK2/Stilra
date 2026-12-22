@@ -42,7 +42,8 @@ static KEYS: LazyLock<PhysicalKeys> = LazyLock::new(|| {
     for number in 13..=24 {
         codes.insert(keysyms::F1 + number - 1, 183 + number - 13);
     }
-    codes.insert(keysyms::from_name("XF86AudioMicMute").unwrap(), 248);
+    let mic_mute = keysyms::from_name("XF86AudioMicMute").expect("known keysym");
+    codes.insert(mic_mute, 248);
     PhysicalKeys { names, codes }
 });
 

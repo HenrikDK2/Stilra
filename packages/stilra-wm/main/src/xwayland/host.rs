@@ -39,7 +39,7 @@ fn render_node() -> bool {
 
     // Journeys without a render node force the glamor path to test the shm retry.
     stilra_sys::fixture_var!("WM_TEST_XWAYLAND_GLAMOR").is_some()
-        || crate::handlers::linux_dmabuf::device_number().is_ok_and(|device| device != 0)
+        || wm_gpu::options::device_number().is_ok_and(|device| device != 0)
 }
 
 impl XwmHost for State {
@@ -62,6 +62,15 @@ impl XwmHost for State {
 
     fn apply_client_cursor(&mut self) {
         State::apply_client_cursor(self);
+    }
+
+    fn primary_monitor(&self) -> Option<&str> {
+        if self.outputs.len() < 2 {
+            return None;
+        }
+
+        let primary = self.displays.monitors.primary(&self.outputs);
+        self.outputs.get(primary).map(|output| output.name.as_str())
     }
 
     fn cursor_theme(&self) -> (String, u32) {

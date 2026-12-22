@@ -1,5 +1,5 @@
 use super::{CONTROLS, Command, SLIDERS};
-use crate::details::Kind;
+use crate::dashboard::details::Kind;
 
 /// Keyboard adjustments shared by dashboard and card sliders.
 #[derive(Clone, Copy)]
@@ -26,7 +26,7 @@ impl crate::Screen {
         }
 
         if self.detail.is_some() {
-            if self.options.focus == crate::details::CardFocus::Row
+            if self.options.focus == crate::dashboard::details::CardFocus::Row
                 && let Some(row) = self.options.rows.get(self.options.selected)
                 && let Kind::Level(target, current, _) = row.kind
             {
@@ -43,7 +43,8 @@ impl crate::Screen {
         }
 
         let Some(slot) = self
-            .drawer_focus
+            .drawer_input
+            .focus
             .current()
             .filter(|slot| SLIDERS.contains(slot))
         else {

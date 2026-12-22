@@ -65,7 +65,7 @@ impl Slide {
             return false;
         };
 
-        let duration = crate::drawer::motion_time(DURATION_MS);
+        let duration = crate::dashboard::drawer::motion_time(DURATION_MS);
         let elapsed = now.saturating_duration_since(start);
 
         if !animate || elapsed >= duration {

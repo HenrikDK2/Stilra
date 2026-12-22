@@ -71,11 +71,11 @@ fn rows_and_notice_cards_move_at_the_sessions_motion_speed() {
     }
 
     let now = Instant::now();
-    let mut slide = crate::details::slide::Slide::between(&[(1, 0)], &[(1, 40)], now);
+    let mut slide = crate::dashboard::details::slide::Slide::between(&[(1, 0)], &[(1, 40)], now);
     assert!(slide.step(now + Duration::from_millis(90), true));
     assert!(!slide.step(now + Duration::from_millis(110), true));
 
-    let mut cards = crate::drawer::Presence::default();
+    let mut cards = crate::dashboard::drawer::Presence::default();
     cards.leave(1, 0, 0);
     assert!(cards.finished(70_000_000, true).is_none());
     assert_eq!(cards.finished(90_000_000, true), Some(vec![1]));

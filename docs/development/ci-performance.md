@@ -1,6 +1,6 @@
 # Measure CI costs
 
-Cut CI cost per [performance methodology](performance.md) and [coverage contracts](checks.md). Match workloads, compilers, CPUs, renderers and inputs; distinguish cold and warm runs.
+Cut CI cost per [performance methodology](performance.md) and [coverage contracts](checks.md); [what CI runs](ci.md). Match workloads, compilers, CPUs, renderers and inputs; distinguish cold and warm runs.
 
 ## Pipeline
 
@@ -16,11 +16,9 @@ Tests use nextest, one filterset run per step; doctests use `cargo test --doc`. 
 
 ## Command measurements
 
-CI measures phases, including DMA-BUF setup, with `tools/scripts/dev/run --tee NAME -- COMMAND...`. Logs keep live output; failures and signals propagate. It preserves `.target/logs/timings.tsv` and appends `command-metrics.jsonl` with wall time, child CPU time, largest child RSS, CPU availability and the Actions revision.
+CI measures phases with `tools/scripts/dev/run --tee NAME -- COMMAND...`. It preserves `.target/logs/timings.tsv` and appends `command-metrics.jsonl` with wall time, child CPU time, largest child RSS, CPU availability and the Actions revision.
 
 `stilra-dev ci-summary` renders them; `policy` adds non-blocking crate and cache reports. The `ci` job merges per-job measurements (compile durations, test counts, ignores, skips) into one `command-costs` artifact; logs upload only on failure.
-
-Launcher fixtures record group/call wall times (null when unavailable), Cargo operation counts and Cargo timings. Session reports include bounded runtime-reference fragments; incomplete collection warns and cannot establish a dependency's file-level cause.
 
 Largest child RSS is not aggregate memory; never sum overlapping wall or CPU times. Get queue time and runner minutes from Actions job metadata.
 
@@ -28,4 +26,4 @@ Largest child RSS is not aggregate memory; never sum overlapping wall or CPU tim
 
 Count cache costs in the total ([caches](ci-cache.md#measure)). A cache hit never establishes a passing test. Check source, dependencies, compiler, features, flags, build scripts, included resources, branch changes, concurrent access and interrupted preparation before accepting reuse.
 
-Keep shipping and test configurations distinct; independent default-feature checks catch dependencies hidden by feature unification. Retain required workloads and visible-result assertions. Cancelled runs do not establish successful checks ([pipeline rules](README.md#ci-verification)).
+Keep shipping and test configurations distinct; independent default-feature checks catch dependencies hidden by feature unification. Retain required workloads and visible-result assertions. Cancelled runs do not establish successful checks ([pipeline rules](ci.md)).

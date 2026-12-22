@@ -31,10 +31,12 @@ pub fn run(args: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let text = args.get(1).map_or("", String::as_str);
-    let limit: u64 = args
-        .get(2)
-        .and_then(|t| t.parse().ok())
-        .unwrap_or(if args.len() > 2 { 0 } else { 600 });
+    let limit = args.get(2).map_or(600.0, |text| {
+        text.parse()
+            .ok()
+            .filter(|s: &f64| s.is_finite())
+            .unwrap_or(0.0)
+    });
     // An empty pattern matches any file; an invalid one never matches, like a failing grep.
     let wanted = !text.is_empty();
     let regex = wanted.then(|| Regex::new(text).ok()).flatten();
@@ -43,14 +45,18 @@ pub fn run(args: &[String]) -> ExitCode {
     let start = Instant::now();
 
     loop {
-        let seconds = start.elapsed().as_secs();
+        let elapsed = start.elapsed();
 
         if !broken && satisfied(path, regex.as_ref(), wanted) {
-            println!("wait-for: {} ready after {seconds}s", path.display());
+            println!(
+                "wait-for: {} ready after {}s",
+                path.display(),
+                elapsed.as_secs()
+            );
             return ExitCode::SUCCESS;
         }
 
-        if seconds >= limit {
+        if elapsed.as_secs_f64() >= limit {
             let suffix = if wanted {
                 format!(" to match {text}")
             } else {
@@ -63,7 +69,8 @@ pub fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(124);
         }
 
-        std::thread::sleep(Duration::from_millis(200));
+        let left = Duration::from_secs_f64((limit - elapsed.as_secs_f64()).min(0.2));
+        std::thread::sleep(left);
     }
 }
 

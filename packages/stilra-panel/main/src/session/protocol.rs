@@ -1,4 +1,8 @@
-use crate::{Result, Screen, desktop, drawer, input, live, services};
+mod monitors;
+
+use crate::{
+    Result, Screen, dashboard::drawer, dashboard::live, input, session::desktop, status::services,
+};
 use std::path::PathBuf;
 use stilra_app::{Frost, LayerViews, Mailbox, Runtime};
 use stilra_wlclient::{Globals, LayerHandler, OutputHandler, Outputs, Size};
@@ -33,9 +37,11 @@ pub(crate) struct State {
     pub(crate) zerotier: crate::zerotier::Service,
     pub(crate) live: live::Capture,
     pub(crate) panel: Option<stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1>,
+    /// Name of the primary output, as the compositor announced it.
+    pub(crate) primary: String,
     pub(crate) color: services::Color,
     pub(crate) session_actions: drawer::Header,
-    pub(crate) resources: crate::resources::Resources,
+    pub(crate) resources: crate::dashboard::resources::Resources,
     pub(crate) compositor: WlCompositor,
     pub(crate) xdg: Option<wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase>,
     pub(crate) shm: WlShm,
@@ -44,7 +50,7 @@ pub(crate) struct State {
     pub(crate) seat: stilra_wlclient::Seat<input::SurfaceKey>,
     pub(crate) text_queue: QueueHandle<Self>,
     pub(crate) text_clipboard: Option<stilra_app::text_field::Clipboard>,
-    pub(crate) dock_drop: Option<crate::dock_drop::DockDrop>,
+    pub(crate) dock_drop: Option<crate::rail::drop::DockDrop>,
     pub(crate) field_text: Option<stilra_ui::Text>,
     seat_name: Option<u32>,
 }
@@ -77,6 +83,7 @@ impl State {
             zerotier: Default::default(),
             live: live::Capture::new(),
             panel: None,
+            primary: String::new(),
             color: Default::default(),
             session_actions: Default::default(),
             resources: Default::default(),
@@ -128,7 +135,7 @@ impl State {
                 self.seat.attach(seat);
             }
             "xdg_wm_base" => self.xdg = Some(registry.bind(name, version.min(3), queue, ())),
-            _ => crate::desktop::bind(self, registry, name, interface, version, queue),
+            _ => crate::session::desktop::bind(self, registry, name, interface, version, queue),
         }
     }
 
@@ -240,7 +247,7 @@ impl MeasuredFrame {
     pub fn new(edge: Option<i32>, screen: &Screen) -> Self {
         let dashboard = match screen.drawer {
             None => Some(false),
-            Some(crate::drawer::View::Dashboard)
+            Some(crate::dashboard::drawer::View::Dashboard)
                 if !screen.section_closing
                     && !screen.section_motion.moving()
                     && screen.drawer_layout().glass.height > 0 =>
@@ -278,7 +285,7 @@ impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, MeasuredFrame> 
 impl State {
     /// Single-output stress session. Only numeric geometry and state cross the pipe.
     fn report_rail(&self, dashboard: bool) {
-        use crate::widgets::Kind;
+        use crate::rail::widgets::Kind;
         let Some(active) = self.desktop.active_number() else {
             return;
         };

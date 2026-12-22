@@ -1,4 +1,4 @@
-use crate::{Result, config, desktop, services, widgets};
+use crate::{Result, config, rail::widgets, session::desktop, status::services};
 
 use stilra_app::{ClockReading, MinuteClock};
 use stilra_desktop::AppGroups;
@@ -105,11 +105,21 @@ impl Content {
             self.dock.include_launch(&mut apps, key);
         }
 
-        widgets::Plan { numbers, apps }
+        widgets::Plan {
+            numbers,
+            apps,
+            output: None,
+        }
     }
 
-    pub(crate) fn rail(&mut self, height: i32, desktop: &desktop::Desktop) -> widgets::Rail {
-        let plan = self.plan(desktop);
+    pub(crate) fn rail(
+        &mut self,
+        height: i32,
+        desktop: &desktop::Desktop,
+        output: stilra_wlclient::OutputId,
+    ) -> widgets::Rail {
+        let mut plan = self.plan(desktop);
+        plan.output = Some(output);
 
         widgets::Rail::new(height, plan, desktop, &self.services)
     }

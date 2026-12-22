@@ -34,7 +34,7 @@ pub struct Screen {
     pub working: bool,
     /// File on screen, used to resume after a reset and at the next session start.
     pub shown: Option<std::path::PathBuf>,
-    /// Output name; the login screen shows the frame published under it.
+    /// The monitor's name for remembered and published pictures.
     pub output: String,
     /// Monotonic time of the next image change, in nanoseconds.
     pub deadline: u64,
@@ -87,7 +87,7 @@ impl Screen {
     ) -> Result<Option<Shown>> {
         let size = view.size();
         let width = size.width as usize;
-        let settings = self.settings.as_ref().unwrap();
+        let settings = self.settings.as_ref().expect("callers set them first");
         let (effect, duration, interval) = (settings.effect, settings.duration, settings.interval);
         let before_commit =
             |surface: &stilra_wlclient::wayland_client::protocol::wl_surface::WlSurface| {

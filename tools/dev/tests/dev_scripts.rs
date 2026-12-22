@@ -118,7 +118,7 @@ fn wait_for(args: &[&str]) -> Output {
 }
 
 #[test]
-fn guard_rejects_unknown_packages_and_wait_for_blocks_until_done() {
+fn guard_rejects_unknown_packages_and_names_empty_runs() {
     let tmp = TempDir::new("dev-guard");
     let work = tmp.path();
     let workspace = work.join("ws");
@@ -180,13 +180,18 @@ fn guard_rejects_unknown_packages_and_wait_for_blocks_until_done() {
             .stderr
             .is_empty()
     );
+}
 
-    // wait-for: a background job finishes later; an existing file with no pattern returns at once.
+#[test]
+fn wait_for_blocks_until_done() {
+    let tmp = TempDir::new("dev-wait-for");
+    let work = tmp.path();
+    // A background job finishes later; an existing file with no pattern returns at once.
     let job = work.join("job.log");
     let writer = {
         let job = job.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(500));
+            std::thread::sleep(std::time::Duration::from_millis(100));
             fs::write(&job, "step one\n").unwrap();
             std::thread::sleep(std::time::Duration::from_millis(300));
             fs::write(&job, "step one\njob finished\n").unwrap();
@@ -197,13 +202,13 @@ fn guard_rejects_unknown_packages_and_wait_for_blocks_until_done() {
     writer.join().unwrap();
     assert!(wait_for(&[job_text]).status.success());
     assert_eq!(
-        wait_for(&[work.join("missing").to_str().unwrap(), "", "1"])
+        wait_for(&[work.join("missing").to_str().unwrap(), "", "0.1"])
             .status
             .code(),
         Some(124)
     );
     assert_eq!(
-        wait_for(&[job_text, "never appears", "1"]).status.code(),
+        wait_for(&[job_text, "never appears", "0.1"]).status.code(),
         Some(124)
     );
 }

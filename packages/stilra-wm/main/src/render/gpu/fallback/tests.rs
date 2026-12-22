@@ -45,7 +45,7 @@ fn failed_replacement_requests_the_same_configure_instead_of_accepting_blank_pix
             let surface = &mut state.surfaces[0];
             surface.image.pixels = PixelStorage::new(BYTES);
             surface.image.upload.lazy = false;
-            surface.forget_row_hashes();
+            surface.image.upload.rows.discard();
         }
     });
 
@@ -84,7 +84,7 @@ fn confirmed_replacement_keeps_the_healthy_readback_without_requesting_repaint()
         surface.image.pixels = PixelStorage::new(BYTES);
         surface.image.pixels.fill(0x9a);
         surface.image.upload.lazy = false;
-        surface.forget_row_hashes();
+        surface.image.upload.rows.discard();
     });
 
     assert_eq!(reads, 1);

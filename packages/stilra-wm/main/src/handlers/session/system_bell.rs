@@ -148,7 +148,7 @@ requests!(
 
         let surface = surface.and_then(|surface| state.surface_mut(&surface).map(|s| s.id));
         state.trace.push(Event::Protocol(
-            crate::handlers::protocol_trace::ProtocolEvent::Bell { surface },
+            crate::trace::protocol::ProtocolEvent::Bell { surface },
         ));
 
         if let Err(error) = state.flash_bell(surface) {
@@ -165,7 +165,7 @@ requests!(
 mod tests {
     use super::*;
     use crate::capture::policy::Origin;
-    use crate::handlers::session::security_context::Sandbox;
+    use crate::capture::policy::Sandbox;
     use crate::testing::{PassHarness, peer};
     use std::{collections::BTreeMap, os::unix::net::UnixStream, sync::Arc};
     use stilra_wlclient::noop_core;

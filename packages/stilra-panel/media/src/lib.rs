@@ -192,7 +192,9 @@ impl Media {
     }
 
     fn dispatch_bus(&mut self, changes: &mut Vec<Change>) -> io::Result<()> {
-        let bus = self.bus.as_mut().unwrap();
+        let Some(bus) = &mut self.bus else {
+            return Ok(());
+        };
         bus.flush()?;
 
         for mut message in bus.poll_read_packed()? {

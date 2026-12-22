@@ -56,6 +56,46 @@ impl State {
         }
     }
 
+    /// Outputs came, went or moved: a capture of one that kept its size goes on from its new
+    /// place on the canvas, any other capture of an output ends.
+    pub(crate) fn captures_follow_outputs(&mut self) {
+        let mut ended = Vec::new();
+
+        for session in &mut self.capture.sessions {
+            let Some((id, before)) = session.output else {
+                continue;
+            };
+            let now = self.outputs.iter().find(|output| output.id == id);
+
+            match now.map(|output| output.canvas) {
+                Some(canvas) if (canvas.w, canvas.h) == (before.w, before.h) => {
+                    session.move_output(canvas);
+                }
+                _ => ended.push(session.id),
+            }
+        }
+
+        for id in ended {
+            self.stop_session(id, StopReason::SourceGone);
+        }
+    }
+
+    /// Stop a session whose delivery failed.
+    pub(crate) fn stop_failed_session(&mut self, id: u32) {
+        self.stop_session(id, StopReason::Error);
+    }
+
+    /// `stopped`, then the end of the session.
+    fn stop_session(&mut self, id: u32, reason: StopReason) {
+        if let Some(session) = self.capture.session_mut(id)
+            && let Some(object) = &session.object
+        {
+            object.stopped();
+        }
+
+        self.end_capture(id, reason);
+    }
+
     pub(crate) fn end_capture(&mut self, id: u32, reason: StopReason) {
         let Some(index) = self.capture.sessions.iter().position(|s| s.id == id) else {
             return;
@@ -137,7 +177,7 @@ pub(super) fn send_constraints(
         session.shm_format(wl_shm::Format::Xrgb2101010);
     }
 
-    if let Ok(device) = crate::handlers::linux_dmabuf::device_number()
+    if let Ok(device) = wm_gpu::options::device_number()
         && device != 0
     {
         session.dmabuf_device(device.to_ne_bytes().to_vec());

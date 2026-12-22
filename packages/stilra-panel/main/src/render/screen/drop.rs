@@ -1,8 +1,8 @@
 use crate::{
     Screen,
-    dock_drop::Item,
-    paint::RAIL_WIDTH,
-    widgets::{TILE_HEIGHT, TILE_PITCH},
+    rail::drop::Item,
+    rail::paint::RAIL_WIDTH,
+    rail::widgets::{TILE_HEIGHT, TILE_PITCH},
 };
 
 use stilra_ui::Rect;
@@ -157,7 +157,7 @@ impl Screen {
     }
 
     fn damage_dock_offsets(&mut self, count: usize) {
-        let rail = self.rail.as_ref().unwrap();
+        let Some(rail) = &self.rail else { return };
         let preview = &self.dock_preview;
 
         for index in 0..count {

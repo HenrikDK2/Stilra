@@ -1,11 +1,7 @@
 use super::*;
-use manager::{Primaries as P, TransferFunction as T};
+use crate::commit::color::PRIMARIES;
+use manager::TransferFunction as T;
 
-pub(super) const PRIMARIES: &[(P, Primaries)] = &[
-    (P::Srgb, Primaries::Srgb),
-    (P::Bt2020, Primaries::Bt2020),
-    (P::DisplayP3, Primaries::DisplayP3),
-];
 pub(super) const TRANSFERS: &[(T, Transfer)] = &[
     (T::Gamma22, Transfer::Gamma22),
     (T::Srgb, Transfer::Srgb),

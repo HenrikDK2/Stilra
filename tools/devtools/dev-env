@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dev-env CMD...: run CMD in the flake's dev shell without evaluating the flake each time,
 # or directly when Nix is unavailable (e.g. cloud containers and CI).
-# `dev-env peek|run|kit ...` (Rust symbol lookup, bin/run, and bin/mutate and its kin) build the tool if needed.
+# `dev-env run|kit ...` (bin/run, and bin/mutate and its kin) build the tool if needed.
 # The Nix environment is saved under target/dev-env/, keyed on the files that define it.
 set -euo pipefail
 
@@ -105,24 +105,14 @@ build() {
 
 (($#)) || { echo "usage: dev-env CMD..." >&2; exit 2; }
 case $1 in
-    peek | run | kit)
+    run | kit)
         tool=$1
         shift
         binary=$root/target/devtools/release/$tool
-        entered=
-        if stale "$binary" "$tool"; then
-            prepare
-            # shellcheck source=/dev/null
-            [[ -z $saved ]] || source "$saved"
-            entered=1
-            build "$tool"
-        fi
-        # peek only needs git; run needs the shell for the command it runs.
-        if [[ $tool != peek && ! $entered ]]; then
-            prepare
-            # shellcheck source=/dev/null
-            [[ -z $saved ]] || source "$saved"
-        fi
+        prepare
+        # shellcheck source=/dev/null
+        [[ -z $saved ]] || source "$saved"
+        ! stale "$binary" "$tool" || build "$tool"
         # kit finds the worktree it works on through this.
         [[ $tool != kit ]] || export KIT_ROOT=$root
         exec "$binary" "$@"

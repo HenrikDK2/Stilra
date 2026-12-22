@@ -120,7 +120,7 @@ impl State {
 
             for (_, screen) in self.screens.iter_mut() {
                 if let Some(popup) = &mut screen.popup
-                    && popup.detail == crate::popup::Detail::Workspace(i + 1)
+                    && popup.detail == crate::dashboard::popup::Detail::Workspace(i + 1)
                 {
                     popup.dirty = true;
                 }
@@ -181,9 +181,10 @@ impl Dispatch<WmPanelV1, ()> for State {
             panel::Event::LaunchAppImageMapped { id, app_id } => {
                 state.desktop.launches.matched_app_image(id, app_id);
             }
-            panel::Event::NotificationHold { .. } => {}
+            panel::Event::NotificationHold { .. } | panel::Event::FocusedOutput { .. } => {}
+            panel::Event::PrimaryOutput { name } => state.primary = name,
             panel::Event::SessionActions { lock, power } => {
-                state.session_actions = crate::drawer::Header {
+                state.session_actions = crate::dashboard::drawer::Header {
                     lock: lock != 0,
                     power: power != 0,
                 };
@@ -203,7 +204,7 @@ impl Dispatch<WmPanelV1, ()> for State {
                 let next = name
                     .as_deref()
                     .filter(|_| desktop.layout_switchable)
-                    .map(crate::widgets::status::LayoutLabel::new);
+                    .map(crate::rail::widgets::status::LayoutLabel::new);
 
                 if desktop.layout != next {
                     desktop.layout = next;

@@ -28,6 +28,8 @@ import {
   type StormState,
   type ToolSignature,
 } from "./logic.ts"
+import { enclosingNote } from "./enclosing.ts"
+import { hiddenNote } from "./hidden.ts"
 import { NoticeStore } from "./notices.ts"
 import {
   createSessionRouterRegistry,
@@ -39,7 +41,7 @@ import {
 } from "./router.ts"
 import { checkInspection, wrappedCargo } from "./shell-guard.ts"
 import { Archive, callID, captureKind } from "./receipts.ts"
-import { editedFiles, newErrors, snapshot, type Before } from "./syntax.ts"
+import { editedFiles, newErrors, shellEdits, snapshot, type Before } from "./syntax.ts"
 
 const safeId = (id: string): string => id.replace(/[^a-zA-Z0-9._-]/g, "_")
 type ReadEvidence = {id:string; hash:string; visible:boolean; pathHash?:string; cover?:string}
@@ -439,7 +441,7 @@ export default Plugin.define({
     })
     const archive = new Archive()
     // 0. Token-aware shell guard + Band 1/2/3 subagent routing before tool execution.
-    const edits = new Map<string,Before>()
+    const edits = new Map<string,{dir: string, before: Before}>()
     await ctx.tool.hook("execute.before", (event: any) => {
       const sessionID = String(event.sessionID ?? "unknown")
       const tool = String(event.tool ?? "")
@@ -455,7 +457,7 @@ export default Plugin.define({
       }
       const editing = editedFiles(tool,input)
       const editID = editing.length ? callID(event) : undefined
-      if (editID) return snapshot(root,editing).then(before=>setBounded(edits,editID,before))
+      if (editID) return snapshot(root,editing).then(before=>setBounded(edits,editID,{dir:root,before}))
 
       const discovery = typeof input?.command === "string" && tool==="shell"
         ? /^bin\/agent tools (search|load|regex) ([\w.^$-]+)$/.exec(input.command) : null
@@ -476,7 +478,30 @@ export default Plugin.define({
           input.command = `AGENT_AVAILABLE=${name} bin/agent tools load ${name}`
         })
       }
-      const verdict = checkInspection(tool, input)
+      // Text written through the shell costs the same as an edit. Refusing it makes the agent
+      // write it twice. It needs the same permission as the edit tool.
+      const written = checkInspection(tool, input, true)
+      const verdict = written.blocked ? written : checkInspection(tool, input)
+      const workdir = typeof input?.workdir === "string" ? path.resolve(directory,input.workdir) : directory
+      const watch = async () => {
+        const named = isExecTool(tool) ? shellEdits(input?.command) : []
+        const id = named.length ? callID(event) : undefined
+        if (id) setBounded(edits,id,{dir:workdir,before:await snapshot(workdir,named)})
+      }
+      if (verdict.blocked && !written.blocked && written.files) {
+        const role = event.agent ?? activeRoles.get(sessionID)
+        if (!role || !ctx.permission?.assert) throw new Error(verdict.reason)
+        const resources = written.files.map(file => {
+          const full = path.resolve(workdir,file)
+          return full.startsWith(root + path.sep) ? path.relative(root,full) : full
+        })
+        return Promise.resolve(ctx.permission.assert({sessionID,agent:role,action:"edit",resources,save:[]}))
+          .catch(() => false).then((decision: unknown) => {
+            if (decision === false || decision === "deny") throw new Error(verdict.reason)
+            return watch()
+          })
+      }
+      if (!verdict.blocked && isExecTool(tool)) return watch()
       if (verdict.blocked) {
         const wrapped = verdict.command === "agent run" && typeof input?.command === "string"
           ? wrappedCargo(input.command) : undefined
@@ -564,10 +589,18 @@ export default Plugin.define({
       setBounded(history, sessionID, list, MAX_SESSION_ENTRIES)
 
       const editID = callID(event)
-      const before = editID ? edits.get(editID) : undefined
-      if (editID && before) {
+      const edit = editID ? edits.get(editID) : undefined
+      if (editID && edit) {
         edits.delete(editID)
-        const text = event.status === "completed" && !failed ? await newErrors(root,before) : ""
+        const text = event.status === "completed" && (!failed || isExecTool(tool)) ? await newErrors(edit.dir,edit.before) : ""
+        const result = event.result as {content?: unknown} | undefined
+        if (text && result && Array.isArray(result.content))
+          event.result = {...result,content:[...result.content,{type:"text",text}]} as typeof event.result
+      }
+
+      if (isExecTool(tool) && event.status === "completed") {
+        const where = typeof input?.workdir === "string" ? path.resolve(directory,input.workdir) : directory
+        const text = [enclosingNote(where,input?.command,output),hiddenNote(event.result,output)].filter(Boolean).join("\n")
         const result = event.result as {content?: unknown} | undefined
         if (text && result && Array.isArray(result.content))
           event.result = {...result,content:[...result.content,{type:"text",text}]} as typeof event.result

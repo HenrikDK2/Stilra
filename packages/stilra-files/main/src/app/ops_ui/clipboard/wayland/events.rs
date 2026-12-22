@@ -18,7 +18,10 @@ struct Offer {
 }
 
 fn data(offer: &WlDataOffer) -> std::sync::MutexGuard<'_, Offer> {
-    offer.data::<Mutex<Offer>>().unwrap().lock().unwrap()
+    let data = offer.data::<Mutex<Offer>>();
+    data.expect("every offer is created with one")
+        .lock()
+        .unwrap()
 }
 
 pub(super) fn cut_token(offer: &WlDataOffer) -> Option<CutToken> {
@@ -208,7 +211,7 @@ impl Dispatch<WlDataDevice, ()> for App {
                 id: Some(offer),
             } => {
                 app.leave_drop();
-                let clipboard = app.wayland_clipboard.as_mut().unwrap();
+                let clipboard = app.wayland_clipboard.as_mut().expect("checked above");
 
                 if &surface == app.window.role.surface() {
                     clipboard.hover = Some(Hover {
@@ -284,7 +287,10 @@ impl App {
     }
 
     fn receive_drop_paths(&mut self, offer: &WlDataOffer, folder: PathBuf, kind: Kind) -> bool {
-        let clipboard = self.wayland_clipboard.as_mut().unwrap();
+        let clipboard = self
+            .wayland_clipboard
+            .as_mut()
+            .expect("the drop came from it");
         let incoming = Incoming::Drop {
             folder,
             kind,

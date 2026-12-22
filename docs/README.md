@@ -9,7 +9,7 @@ Find the guide for a task. See also the [project overview](../README.md), [produ
 - Customize the desktop: [configuration](usage/configuration.md), [shortcuts](usage/shortcuts.md)
 - Work with windows and apps: [desktop](usage/desktop.md), [Files](usage/files.md), [panel](usage/panel.md), [utilities](usage/apps.md)
 - Search, capture or share the screen: [Seek and capture](usage/capture.md)
-- Set up hardware and sessions: [display](usage/display.md), [sessions](usage/session.md), [greeter](usage/greeter.md), [greeter handoff](usage/display-handoff.md)
+- Set up hardware and sessions: [display](usage/display.md), [monitors](usage/monitors.md), [sessions](usage/session.md), [greeter](usage/greeter.md), [greeter handoff](usage/display-handoff.md)
 - Diagnose a problem: [troubleshooting](usage/troubleshooting.md)
 
 ## Development
@@ -20,7 +20,7 @@ Find the guide for a task. See also the [project overview](../README.md), [produ
 - Find components and APIs: [architecture](development/architecture.md)
 - Find source and load scoped context: [context commands](development/context.md)
 - Implement code and interactions: [coding style](development/coding-style.md), [design](development/design.md)
-- Choose and run checks: [checks](development/checks.md), [agent tools](development/agent-tools.md), [quality gates](development/quality-gates.md)
+- Choose and run checks: [checks](development/checks.md), [agent tools](development/agent-tools.md), [branch ledger](development/branch-ledger.md), [quality gates](development/quality-gates.md), [what CI runs](development/ci.md)
 - Test journeys and hardware: [testing](development/testing.md)
 - Check compositor output: [WM pixels](development/wm-pixels.md)
 - Package components: [Nix source and build contracts](development/nix-packaging.md)

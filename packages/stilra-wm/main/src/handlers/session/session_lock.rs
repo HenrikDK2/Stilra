@@ -10,6 +10,9 @@
 
 mod presented;
 mod recovery;
+mod surface;
+
+pub(crate) use surface::LockSurface;
 
 use crate::handlers::*;
 use crate::trace::Event;
@@ -20,60 +23,6 @@ use wayland_protocols::ext::session_lock::v1::server::{
 
 /// Protocol version advertised.
 const VERSION: u32 = 1;
-
-/// A surface's permanent role and the lock and output it was created for.
-pub(crate) struct LockSurface {
-    role: lock_surface::ExtSessionLockSurfaceV1,
-    owner: lock::ExtSessionLockV1,
-    /// Cleared permanently when the output is removed.
-    output: Option<u32>,
-    configured: Option<(i32, i32)>,
-}
-
-impl LockSurface {
-    pub(crate) fn is_alive(&self) -> bool {
-        self.role.is_alive()
-    }
-
-    pub(crate) fn output<'a>(
-        &self,
-        session: &SessionLock,
-        outputs: &'a [crate::state::Output],
-    ) -> Option<&'a crate::state::Output> {
-        if !self.role.is_alive() || !session.owns(&self.owner) {
-            return None;
-        }
-
-        let id = self.output?;
-        outputs.iter().find(|output| output.id == id)
-    }
-
-    pub(crate) fn arrange(
-        &mut self,
-        session: &SessionLock,
-        outputs: &[crate::state::Output],
-        serial: &mut u32,
-    ) -> Option<wm_core::layout::Rect> {
-        let Some(output) = self.output(session, outputs) else {
-            self.output = None;
-            return None;
-        };
-
-        self.configure(output.logical_size(), serial);
-
-        Some(output.canvas)
-    }
-
-    fn configure(&mut self, size: (i32, i32), serial: &mut u32) {
-        if self.configured == Some(size) {
-            return;
-        }
-
-        *serial = serial.wrapping_add(1);
-        self.role.configure(*serial, size.0 as u32, size.1 as u32);
-        self.configured = Some(size);
-    }
-}
 
 /// Whether the session is locked, and which client holds the lock.
 #[derive(Default)]
@@ -156,7 +105,7 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
                         object,
                         role,
                         &surface,
-                        crate::handlers::output::output_id(&output),
+                        crate::output::outputs::output_id(&output),
                     );
                 }
             }
@@ -187,29 +136,6 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
     }
 }
 
-impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, wl_surface::WlSurface> for State {
-    fn request(
-        state: &mut Self,
-        _: &Client,
-        object: &lock_surface::ExtSessionLockSurfaceV1,
-        request: lock_surface::Request,
-        _: &wl_surface::WlSurface,
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-        crate::handlers::pending::note(state, object, request.opcode());
-    }
-
-    fn destroyed(
-        state: &mut Self,
-        _: wayland_server::backend::ClientId,
-        _: &lock_surface::ExtSessionLockSurfaceV1,
-        _: &wl_surface::WlSurface,
-    ) {
-        state.arrange();
-    }
-}
-
 impl State {
     /// Initial locks are public. Recovery requires the current private connection.
     fn take_lock(&mut self, object: lock::ExtSessionLockV1) {
@@ -227,11 +153,11 @@ impl State {
             return;
         }
         if !was_locked {
-            self.refresh_virtual_input(crate::handlers::VirtualRefresh::Lock);
+            self.refresh_virtual_input(crate::input::ownership::Refresh::Lock);
         }
         self.session.lock.locked = true;
         // Drop any client cursor: only the lock client may draw one now.
-        self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
+        self.set_cursor_shape(wm_input::cursor::DEFAULT);
         self.session.lock.owner = Some(object.clone());
         self.trace.push(Event::Number("lock-client", 1));
 
@@ -279,58 +205,6 @@ impl State {
         self.shell.foreign.changed();
         self.trace.push(Event::Number("session-lock", 0));
         self.session_changed();
-    }
-
-    /// Gives `surface` the lock surface role and its first configure.
-    fn attach_lock_surface(
-        &mut self,
-        object: &lock::ExtSessionLockV1,
-        role: lock_surface::ExtSessionLockSurfaceV1,
-        surface: &wl_surface::WlSurface,
-        output: u32,
-    ) {
-        if self.surface_mut(surface).is_some_and(|s| s.has_role()) {
-            object.post_error(lock::Error::Role, "surface already has a role");
-            return;
-        }
-
-        if self
-            .surfaces
-            .iter()
-            .filter_map(|s| s.lock.as_ref())
-            .any(|lock| lock.output == Some(output) && lock.owner == *object && lock.is_alive())
-        {
-            object.post_error(
-                lock::Error::DuplicateOutput,
-                "output already has a lock surface",
-            );
-            return;
-        }
-
-        if let Some(surf) = self.prepare(surface) {
-            surf.order.layer = 2;
-            surf.lock = Some(LockSurface {
-                role,
-                owner: object.clone(),
-                output: Some(output),
-                configured: None,
-            });
-        }
-
-        self.arrange();
-    }
-
-    /// Surface id of the mapped lock surface, which takes keyboard focus while locked.
-    pub(crate) fn lock_surface_id(&self) -> Option<u32> {
-        self.surfaces
-            .iter()
-            .find(|s| {
-                s.mapped
-                    && s.lock.as_ref().is_some_and(|lock| {
-                        lock.output(&self.session.lock, &self.outputs).is_some()
-                    })
-            })
-            .map(|s| s.id)
     }
 
     /// Lock state changed: redraw everything, move focus and pointer.

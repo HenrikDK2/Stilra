@@ -70,7 +70,7 @@ fn an_output_plugged_back_during_screen_off_stays_dark_and_a_removed_one_is_forg
     assert_eq!(state.session.idle.outputs_off, [first, second]);
 
     let mut named = wm_core::config::NamedOutput::new(&name);
-    named.enabled = false;
+    named.enabled = Some(false);
     assert!(state.apply_output_states(std::slice::from_ref(&named)));
     assert_eq!(
         state.session.idle.outputs_off,
@@ -78,7 +78,7 @@ fn an_output_plugged_back_during_screen_off_stays_dark_and_a_removed_one_is_forg
         "a removed output is forgotten"
     );
 
-    named.enabled = true;
+    named.enabled = Some(true);
     assert!(state.apply_output_states(&[named]));
     assert!(
         state.session.idle.outputs_off.contains(&second),

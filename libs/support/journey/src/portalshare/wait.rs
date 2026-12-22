@@ -65,8 +65,8 @@ impl Desk {
     }
 
     /// Serves the compositor and the bus until `ready` holds (inbox read before each
-    /// check). The clock stands still while a backend works, as in [`Journey::until`]. Fails
-    /// after the wait limit of quiet time ([`crate::limits::wait`]) or when a backend exits.
+    /// check). The clock stands still while a backend or an app works, as in
+    /// [`Journey::until`]. Fails after the wait limit of quiet time ([`crate::limits::wait`]) or when a backend exits.
     pub fn until<C: Compositor>(
         &mut self,
         journey: &mut Journey<C>,
@@ -105,9 +105,9 @@ impl Desk {
                 );
             }
 
-            let before = self.activity();
+            let before = self.activity(journey);
             let woke = wait_readable(poll.as_fd(), FRAME).expect("wait for wakeups");
-            let working = before.busy_since(&self.activity());
+            let working = before.busy_since(&self.activity(journey));
             // Backends that are not Stilra's keep real time, so a round takes a real frame.
             let passed = if woke { Duration::ZERO } else { FRAME };
 
@@ -144,12 +144,12 @@ impl Desk {
         (status.expect("the program ended"), text)
     }
 
-    /// What the process trees of all backends are doing now.
-    fn activity(&self) -> Activity {
+    /// What the process trees of all backends and apps are doing now.
+    fn activity<C: Compositor>(&self, journey: &Journey<C>) -> Activity {
         self.backends
             .iter()
             .map(|backend| Activity::of(backend.child.id()))
-            .fold(Activity::default(), Activity::join)
+            .fold(journey.activity(), Activity::join)
     }
 
     /// Serves until a presented frame satisfies `ready`, and returns it.

@@ -1,7 +1,7 @@
 //! The service loop: one client per account at a time, accounts served side by side, so a
 //! stalled client holds up only its own account.
 
-use super::{account_directory, receive_as, valid_name};
+use super::{accept, account_directory, store_as, valid_name};
 use std::{
     fs,
     io::{self, Write},
@@ -92,11 +92,13 @@ fn serve_with(
                 let spawned = std::thread::Builder::new()
                     .name("backdrop-client".into())
                     .spawn(move || {
-                        if let Err(error) = receive_as(&stream, &directory, uid) {
+                        let stored = store_as(&stream, &directory, uid);
+                        // The account's next frame may follow as soon as this one is accepted.
+                        drop(pass);
+
+                        if let Err(error) = stored.and_then(|()| accept(&stream)) {
                             done(&error);
                         }
-
-                        drop(pass);
                     });
 
                 if let Err(error) = spawned {

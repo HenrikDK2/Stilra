@@ -38,15 +38,14 @@ pub fn apply_saved(
         Ok(Loaded {
             config: mut c,
             keyboard,
+            warnings: mut problems,
         }) => {
             // The keyboard keeps its layout; the rest of the config still applies.
-            let problems: Vec<_> = s
-                .configure_keyboard_layouts(keyboard)
-                .inspect_err(|error| stilra_log::warn!("config", "keyboard layout: {error}"))
-                .err()
-                .map(|error| format!("The keyboard layout did not change: {error}"))
-                .into_iter()
-                .collect();
+            if let Err(error) = s.configure_keyboard_layouts(keyboard) {
+                stilra_log::warn!("config", "keyboard layout: {error}");
+                problems.push(format!("The keyboard layout did not change: {error}"));
+            }
+
             let args = c.wallpaper.take();
             let wallpaper_off = c.wallpaper_off;
             let panel = c.panel;
@@ -66,6 +65,7 @@ pub fn apply_saved(
             }
 
             s.reload(c);
+            problems.extend(s.displays.dark_outputs());
             s.show_errors(&problems)?;
             starts.configure(s)?;
             s.configure_wallpaper(args, wallpaper_off, path);
@@ -131,7 +131,7 @@ impl State {
         self.model.configure_tile_slots(&apps);
         self.consent.policy.configure(&screenshare, &apps);
         self.recheck_input_method();
-        self.refresh_virtual_input(crate::handlers::VirtualRefresh::Policy);
+        self.refresh_virtual_input(crate::input::ownership::Refresh::Policy);
         self.clipboard_cleanup(true);
         self.configure_share(screenshare.settings);
         self.style.apps = apps;
@@ -155,15 +155,9 @@ impl State {
             self.render.color_control.base(),
         );
 
-        self.model.replace_layouts(config.layouts);
         crate::xwayland::set_acceleration(config.xwayland_acceleration);
-        self.set_output_scales(
-            config.scale_120,
-            &config.named_outputs,
-            config.xwayland_scale,
-            false,
-        );
-        self.apply_output_states(&config.named_outputs);
+        self.reload_outputs(&config);
+        self.model.replace_layouts(config.layouts);
         self.set_named_hdr(&config.named_outputs, config.hdr, &color);
         crate::render::output_color::reload(self, color);
         let inactive_changed = self.style.theme.outline_inactive != config.theme.outline_inactive;

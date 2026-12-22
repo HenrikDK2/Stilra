@@ -4,8 +4,8 @@ use stilra_ui::Rect;
 
 use crate::{
     Screen,
-    popup::Detail,
-    widgets::{Kind, Rail},
+    dashboard::popup::Detail,
+    rail::widgets::{Kind, Rail},
 };
 
 const WIDTH: i32 = 54;
@@ -15,7 +15,7 @@ const GAP: i32 = 8;
 impl Rail {
     /// Rail::new reserves one LIVE slot immediately after the tray, even when hidden.
     pub(crate) fn live_index(&self) -> usize {
-        self.tray_start() + crate::tray::SLOTS
+        self.tray_start() + crate::rail::tray::SLOTS
     }
 
     /// Moves the chip above the status group. True when a visible chip moved.

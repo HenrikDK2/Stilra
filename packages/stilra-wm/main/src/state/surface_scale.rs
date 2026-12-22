@@ -23,7 +23,7 @@ impl Surface {
     }
 
     /// The size limits the next commit applies.
-    pub(super) fn next_limits(&self) -> Limits {
+    pub(crate) fn next_limits(&self) -> Limits {
         if self.x.client.is_some() {
             self.window.pending_limits
         } else {
@@ -107,12 +107,28 @@ impl State {
 
     /// Scale surface `index` belongs at: its output's, or its root's for
     /// subsurfaces and popups.
-    pub(super) fn target_scale(&self, index: usize) -> Scale {
+    pub(crate) fn target_scale(&self, index: usize) -> Scale {
         self.target_scale_in(index, None)
+    }
+
+    /// Whether window `index` is hidden because the output it was on is away. It keeps its
+    /// scale: its client has no reason to draw again when that output returns.
+    fn waits_for_output(&self, index: usize) -> bool {
+        let surface = &self.surfaces[index];
+        let away = surface
+            .last_output
+            .is_some_and(|id| !self.outputs.iter().any(|output| output.id == id));
+
+        away && self.model.workspace_of(surface.id).is_some()
+            && self.model.window_monitor(surface.id).is_none()
     }
 
     /// `target_scale`, with parent chains resolved through `parents` when given.
     fn target_scale_in(&self, index: usize, parents: Option<&SurfaceIndex>) -> Scale {
+        if self.waits_for_output(index) {
+            return self.surfaces[index].decoration.scale;
+        }
+
         if self.outputs.len() == 1 {
             return self.outputs[0].scale;
         }
@@ -139,7 +155,7 @@ impl State {
     /// Moves surface `index` to the scale it belongs at, if it changed.
     /// Commits run it first, so a new popup or layer surface is placed at
     /// its output's scale from its first buffer.
-    pub(super) fn sync_surface_scale(&mut self, index: usize) {
+    pub(crate) fn sync_surface_scale(&mut self, index: usize) {
         self.sync_surface_scale_in(index, None);
     }
 

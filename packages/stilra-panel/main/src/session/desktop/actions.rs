@@ -1,7 +1,8 @@
 //! Requests the panel sends for rail clicks: workspace switch, window activate and close.
 
 use super::{Desktop, Toplevel, Window};
-use crate::providers::{AppWindows, Workspace, Workspaces};
+use crate::status::providers::{AppWindows, Workspace};
+use stilra_wlclient::OutputId;
 use wayland_client::protocol::wl_seat::WlSeat;
 
 /// One window of an app as the menu lists it.
@@ -18,9 +19,10 @@ impl Desktop {
         self.seat = Some(seat);
     }
 
-    /// Asks the compositor for workspace `number` (1..=10). The state events that follow
+    /// Asks the compositor to open workspace `number` (1..=10) on `output`. One that is
+    /// tied to another output, or shown there, opens there. The state events that follow
     /// update the rail; nothing changes locally.
-    pub fn switch_workspace(&self, number: usize) {
+    pub fn switch_workspace(&self, number: usize, output: OutputId) {
         let Some(manager) = &self.manager else { return };
 
         let slot = self
@@ -29,6 +31,15 @@ impl Desktop {
             .find(|slot| slot.index == Some(number - 1));
 
         if let Some(handle) = slot.and_then(|slot| slot.handle.as_ref()) {
+            let group = self
+                .groups
+                .values()
+                .find(|group| group.output == Some(output));
+
+            if let Some(group) = group {
+                handle.assign(&group.handle);
+            }
+
             handle.activate();
             manager.commit();
         }
@@ -36,11 +47,11 @@ impl Desktop {
 
     /// Goes to the next (`forward`) or previous workspace the switcher shows; stays at the
     /// ends.
-    pub fn step_workspace(&self, forward: bool) {
+    pub fn step_workspace(&self, forward: bool, output: OutputId) {
         let shown = self.visible_workspaces();
         let active = shown
             .iter()
-            .position(|&number| self.workspace(number - 1) == Workspace::Active);
+            .position(|&number| self.workspace_on(Some(output), number - 1) == Workspace::Active);
 
         let target = match active {
             Some(position) if forward => shown.get(position + 1),
@@ -49,7 +60,7 @@ impl Desktop {
         };
 
         if let Some(&number) = target {
-            self.switch_workspace(number);
+            self.switch_workspace(number, output);
         }
     }
 
@@ -226,7 +237,7 @@ fn switcher_keeps_the_first_empty_workspace_in_number_order() {
     desktop.committed[3] = Some(Workspace::Occupied);
     desktop.urgent[3].push("foot".into());
     desktop.committed[9] = Some(Workspace::Occupied);
-    assert!(desktop.workspace(3) == Workspace::Urgent);
+    assert!(desktop.workspace_on(None, 3) == Workspace::Urgent);
     assert_eq!(desktop.visible_workspaces(), [1, 2, 4, 10]);
 
     desktop.committed.fill(Some(Workspace::Occupied));
@@ -234,4 +245,18 @@ fn switcher_keeps_the_first_empty_workspace_in_number_order() {
         desktop.visible_workspaces(),
         [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     );
+}
+
+#[test]
+fn a_workspace_another_monitor_shows_is_not_the_active_one_here() {
+    let mut desktop = Desktop::default();
+    desktop.committed[..3].fill(Some(Workspace::Active));
+    desktop.homes[..2].copy_from_slice(&[Some(7), Some(9)]);
+    let states = |desktop: &Desktop, output| [0, 1, 2].map(|i| desktop.workspace_on(output, i));
+    let (active, occupied) = (Workspace::Active, Workspace::Occupied);
+    assert!(states(&desktop, Some(7)) == [active, occupied, active]);
+    // The compositor has not said yet which output shows what.
+    assert!(states(&desktop, None) == [active; 3]);
+    desktop.urgent[0].push("foot".into());
+    assert!(states(&desktop, Some(9)) == [Workspace::Urgent, active, active]);
 }

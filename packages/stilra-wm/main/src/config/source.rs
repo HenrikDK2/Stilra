@@ -10,7 +10,7 @@ use std::{
 use stilra_config::WatchedConfig;
 use stilra_sys::event::Poll;
 use stilra_sys_dmabuf::pool::Background;
-use wm_core::config::{Config, DEFAULT_CONFIG};
+use wm_core::config::{Config, DEFAULT_CONFIG, Diagnostic};
 
 pub(crate) const RELOAD_TOKEN: u64 = 18;
 
@@ -110,6 +110,8 @@ pub fn path(explicit: Option<PathBuf>, install: bool) -> io::Result<Option<PathB
 pub(crate) struct Loaded {
     pub config: Config,
     pub keyboard: Option<PreparedLayouts>,
+    /// Settings that contradict each other; the rest of the file applies.
+    pub warnings: Vec<String>,
 }
 
 fn with_fallback(
@@ -117,7 +119,10 @@ fn with_fallback(
     modifier: wm_core::keymap::Mods,
 ) -> (Loaded, Vec<String>) {
     match loaded {
-        Ok(config) => (config, Vec::new()),
+        Ok(mut loaded) => {
+            let warnings = std::mem::take(&mut loaded.warnings);
+            (loaded, warnings)
+        }
         Err(errors) => (defaults(modifier), errors),
     }
 }
@@ -129,7 +134,11 @@ pub(super) fn defaults(modifier: wm_core::keymap::Mods) -> Loaded {
         None
     });
 
-    Loaded { config, keyboard }
+    Loaded {
+        config,
+        keyboard,
+        warnings: Vec::new(),
+    }
 }
 
 pub(crate) fn read_config(
@@ -150,17 +159,23 @@ pub(crate) fn read_config(
     } else {
         parse(DEFAULT_CONFIG)
     };
-    let mut config = parsed.map_err(|errors| {
-        let file = path.unwrap_or(Path::new("config")).to_string_lossy();
-        errors.iter().map(|d| d.format(&file)).collect::<Vec<_>>()
-    })?;
-    let keyboard = PreparedLayouts::load(&mut config, path).map_err(|error| {
-        let file = path.unwrap_or(Path::new("config")).display();
+    let file = path.unwrap_or(Path::new("config")).to_string_lossy();
+    let format = |problems: &[Diagnostic]| problems.iter().map(|d| d.format(&file)).collect();
+    let mut config = parsed.map_err(|errors| -> Vec<String> { format(&errors) })?;
+    let keyboard = PreparedLayouts::load(&mut config, path)
+        .map_err(|error| vec![format!("{file}: {error}")])?;
 
-        vec![format!("{file}: {error}")]
-    })?;
+    let warnings: Vec<String> = format(&config.warnings);
 
-    Ok(Loaded { config, keyboard })
+    if !warnings.is_empty() {
+        stilra_log::warn!("config", "{}", warnings.join("\n"));
+    }
+
+    Ok(Loaded {
+        config,
+        keyboard,
+        warnings,
+    })
 }
 
 /// Loads startup settings, falling back to the defaults when they do not read.
@@ -178,10 +193,12 @@ pub fn load_startup(
     with_fallback(loaded, modifier)
 }
 
-/// `stilra config check [PATH]`: the errors of the settings at `PATH`, else the default file.
-pub fn check(path: Option<PathBuf>) -> Result<(), Vec<String>> {
+/// `stilra config check [PATH]`: the warnings, or else the errors, of the settings at `PATH`
+/// or in the default file.
+pub fn check(path: Option<PathBuf>) -> Result<Vec<String>, Vec<String>> {
     let required = path.is_some();
     let path = self::path(path, false).map_err(|error| vec![error.to_string()])?;
 
-    read_config(path.as_deref(), wm_core::keymap::Mods::SUPER, required).map(drop)
+    read_config(path.as_deref(), wm_core::keymap::Mods::SUPER, required)
+        .map(|loaded| loaded.warnings)
 }

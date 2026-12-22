@@ -1,7 +1,7 @@
 //! Layout-preserving edits: change settings of one block and leave every other
 //! byte of the file (comments, spacing, line endings, other blocks) alone.
 
-use crate::{block_header, uncomment_color_value};
+use crate::{block_header, monitor_header, uncomment_color_value};
 use std::{
     error::Error,
     fmt::{self, Write as _},
@@ -93,16 +93,12 @@ pub fn set_block_settings<V: AsRef<str>>(
     apply(source, block, settings)
 }
 
+/// Whether two headers open the same block; a monitor's name counts with or without quotes.
 pub(super) fn same_header(left: &str, right: &str) -> bool {
-    fn output(header: &str) -> Option<&str> {
-        let mut words = header.split_whitespace();
-        let kind = words.next()?;
-        let name = words.next()?;
-        (kind == "output" && words.next().is_none()).then(|| name.trim_matches('"'))
-    }
-    left == right || output(left).is_some_and(|name| output(right) == Some(name))
+    left == right || monitor_header(left).is_some_and(|block| monitor_header(right) == Some(block))
 }
 
+/// Sets `key` in the block of the monitor `output`, or in the shared block without a name.
 pub(super) fn set_output(
     source: &str,
     output: &str,
@@ -110,11 +106,26 @@ pub(super) fn set_output(
     value: &str,
 ) -> Result<String, EditError> {
     let settings = [(key, value)];
+    validate_settings("output", &settings)?;
+
     if output.is_empty() {
-        return set_block_settings(source, "output", &settings);
+        return apply(source, "output", &settings);
     }
-    validate_settings(output, &settings)?;
-    apply(source, &format!("output {output}"), &settings)
+
+    let header = if output.contains(char::is_whitespace) {
+        format!("output \"{output}\"")
+    } else {
+        format!("output {output}")
+    };
+
+    // The name must come back from the file as it was given, and open one block.
+    if output.contains(|c: char| c.is_control() || "{}#=".contains(c))
+        || monitor_header(&header) != Some(("output", Some(output)))
+    {
+        return Err(EditError::InvalidSetting("invalid output name".into()));
+    }
+
+    apply(source, &header, &settings)
 }
 
 fn apply<V: AsRef<str>>(

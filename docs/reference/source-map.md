@@ -1,23 +1,23 @@
 # Source map
 
-Use `bin/agent find PATTERN [PATH]` to search text, `tools/devtools/dev-env peek symbol NAME` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
+Use `bin/agent find PATTERN [PATH]` to search text, `bin/agent symbol NAME . --source` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
 
 ```text
 packages/<component>/<crate>/
   stilra-wm/         tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
-    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts)
+    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
     session/         wm-session: bin stilra-session (launcher)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
-    core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
+    core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels, pointer image/blending; no unsafe
     output/          outputs, scale/apply, surface placement/resampling
     effects/         blur grids/regions, paint order, backdrop damage history
-    buffer/          client shm/dma-buf/solid buffers: budgets, row diffs, dma-buf validation, CPU copies, Y'CbCr decode, staged values
+    buffer/          client shm/dma-buf/solid buffers: budgets, row hashes and diffs, copy worker, dma-buf validation, CPU copies, Y'CbCr decode, staged values
     gpu/             Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
     kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
-    capture/         client-buffer views/function-pointer FD resolver, damage/copies/downscale, exclusion overlays, share rings/frames/trace
-    session/         resolve/spawn/respawn/reap commands/companions; report writes session logs/facts/config as DEFLATE ZIP
-    input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes
+    capture/         client-buffer views, damage/copies/downscale, exclusion overlays, pointer, share rings/slot writes/frames/trace, copy worker, direct-capture policy and client identity
+    session/         resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
+    input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, pointer cursor and themes
     profile-probe/   motion/surface/app-id profiler instants; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State
     xwayland/        Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost
@@ -127,13 +127,13 @@ libs/
     wm-control/      test-only control of a running compositor, shared by wm's fixture and the journey harness
     score/           performance score areas, weights and gauge keys (profile report, stress-batch)
 tools/
-  dev/               bin stilra-dev; depends only on stilra-tool-common
+  dev/               bin stilra-dev; depends on stilra-tool-common, stilra-file-uri and regex-lite
     src/checks/      check-* / lint / documentation links / harness parity
     src/ops/         gate/verdict/test-crates/review
     src/tables/      `tables` command: checked-in keysym and filename-fold generators (just tables)
     tests/           tooling/launcher tests
   devtools/          standalone Cargo workspace (Rust symbol lookup, run, kit)
-  common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
+  common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers; launcher/ includes its inflate.rs and sha256.rs
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
   launcher/          std-only validator that builds or runs the cached host tools
   vmtest/            bin stilra-vmtest: NixOS VM test helpers
@@ -155,4 +155,4 @@ docs/                usage guides, contributor guides and exact reference data
 
 ## Buffer path
 
-The compositor uses [lazy uploads](../../packages/stilra-wm/main/src/state/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/main/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/main/src/state/commit_fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.
+The compositor uses [lazy uploads](../../packages/stilra-wm/main/src/commit/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/main/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/main/src/commit/fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.

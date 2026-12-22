@@ -28,7 +28,7 @@ output {
 ```
 
 Install the terminal. Commands run directly, without a shell.
-An `output` block applies to every display; `output DP-1` targets one.
+An `output` block applies to every display; `output DP-1` targets one. `wallpaper DP-1` works the same way. See [monitors](monitors.md).
 
 ## Defaults
 

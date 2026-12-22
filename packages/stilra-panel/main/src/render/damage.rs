@@ -1,4 +1,4 @@
-use crate::widgets::Rail;
+use crate::rail::widgets::Rail;
 use stilra_ui::Rect;
 
 /// Dirty bit zero represents the entire surface. Child bits include the focus outline.
@@ -7,7 +7,7 @@ pub fn bounds(
     rail: &Rail,
     width: i32,
     height: i32,
-    drawer: Option<crate::drawer::Layout>,
+    drawer: Option<crate::dashboard::drawer::Layout>,
 ) -> Rect {
     if index == 0 {
         return Rect::new(0, 0, width, height);
@@ -80,7 +80,7 @@ pub fn repaint(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{desktop::Desktop, providers::Demo, widgets::Plan};
+    use crate::{rail::widgets::Plan, session::desktop::Desktop, status::providers::Demo};
     use stilra_ui::{Scale, damage::pixel_rows};
 
     #[test]
@@ -88,6 +88,7 @@ mod tests {
         let plan = Plan {
             numbers: vec![1, 2, 3, 4, 5],
             apps: Vec::new(),
+            ..Plan::default()
         };
         let rail = Rail::new(1080, plan, &Desktop::default(), &Demo);
         let cell = |i| bounds(i, &rail, 72, 1080, None);

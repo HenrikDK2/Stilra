@@ -57,6 +57,7 @@ impl State {
             drag: Default::default(),
             scale,
             entered: 0,
+            last_output: None,
             output: None,
             order: Default::default(),
             mapped: false,
@@ -152,7 +153,7 @@ impl State {
     }
 
     /// Applies a null buffer commit. Returns whether a mapped surface was unmapped.
-    pub(super) fn unmap_surface(&mut self, index: usize) -> bool {
+    pub(crate) fn unmap_surface(&mut self, index: usize) -> bool {
         if self.surfaces[index].mapped {
             self.animate_close(index);
         }

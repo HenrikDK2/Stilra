@@ -2,7 +2,7 @@
 
 Use the [agent tools](../../development/agent-tools.md) on the assigned revision.
 
-- Run `bin/run cargo check`, affected tests and `bin/mutate` per new check. Include applicable [domain evidence](../checklists/README.md).
+- Run `bin/run cargo check`, affected tests and `bin/mutate` per new check. [Capture](../../development/branch-ledger.md#receipts) supported checks for a receipt. Include applicable [domain evidence](../checklists/README.md).
 - Run `bin/pre-review` for the integration gate. Report `bin/slowest` failures at the project threshold. Keep full suites in staging CI.
 - If the gate cannot run, report the blocker. Run the available checks below and `check-lines` for code. Partial results do not satisfy the gate.
 

@@ -144,7 +144,8 @@ pub enum Loaded {
     LinkTarget(PathBuf, bool),
     Metadata(Vec<(OsString, Option<Metadata>)>),
     Places(Vec<Place>, Vec<Place>, Vec<network::Entry>, Vec<PlaceWatch>),
-    Devices(Vec<Drive>, Vec<devices::LocalShare>),
+    /// Drives, shares, and a line for the user when shares of missing folders ended.
+    Devices(Vec<Drive>, Vec<devices::LocalShare>, Option<String>),
     BusyDevice(Option<String>),
     Space(PathBuf, Option<Space>),
     GvfsDevices(Vec<GvfsDevice>),
@@ -269,8 +270,9 @@ impl Task {
                 Loaded::Places(places, bookmarks, saved, watched)
             }
             Self::Devices(mounts, hidden) => {
+                let ended = devices::sharing::folders::refresh();
                 let local = devices::local_shares(&mounts, &hidden);
-                Loaded::Devices(devices::group(mounts, &hidden), local)
+                Loaded::Devices(devices::group(mounts, &hidden), local, ended)
             }
             Self::BusyDevice(points) => Loaded::BusyDevice(devices::blocking_process(&points)),
             Self::Space(path) => {

@@ -7,6 +7,7 @@ mod journey_dock_launch;
 mod journey_dock_peek;
 mod journey_icon_theme;
 mod journey_media;
+mod journey_monitors;
 mod journey_notice_card;
 mod journey_rail;
 mod journey_resources;

@@ -10,6 +10,7 @@ mod frame_tests;
 mod input;
 mod motion;
 mod overlaps;
+mod pacing;
 mod reply;
 mod service;
 #[cfg(test)]

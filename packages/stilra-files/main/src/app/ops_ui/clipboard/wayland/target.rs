@@ -91,10 +91,8 @@ impl App {
         let hover = self
             .wayland_clipboard
             .as_mut()
-            .unwrap()
-            .hover
-            .as_mut()
-            .unwrap();
+            .and_then(|clipboard| clipboard.hover.as_mut())
+            .expect("checked above");
 
         if target_changed {
             for target in [hover.target.as_ref(), target.as_ref()]

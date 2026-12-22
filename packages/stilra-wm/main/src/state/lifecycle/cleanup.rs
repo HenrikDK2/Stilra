@@ -37,7 +37,7 @@ impl State {
             stilra_sys::opt_active!("wm-cleanup-skip-empty");
         }
         self.clipboard_cleanup(false);
-        self.refresh_virtual_input(crate::handlers::VirtualRefresh::Disconnected);
+        self.refresh_virtual_input(crate::input::ownership::Refresh::Disconnected);
         self.cursor_cleanup();
         self.activation_cleanup();
         // opt-switch: owner=lead since=2026-12-16

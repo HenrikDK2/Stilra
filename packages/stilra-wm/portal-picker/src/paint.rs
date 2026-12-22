@@ -1,4 +1,8 @@
 //! Picker frame, title, source controls and fixed actions.
+
+pub(crate) mod side;
+mod tabs;
+
 use super::{
     data::Catalog,
     hit::Hit,
@@ -49,9 +53,9 @@ pub fn paint(brush: &mut Brush, view: &View<'_>) {
         .set_clip(clip.intersection(layout.grid.area().inset(-2)));
 
     match view.model.tab {
-        Tab::Windows => super::paint_tabs::windows(brush, view),
-        Tab::Screens => super::paint_tabs::screens(brush, view),
-        Tab::Region => super::paint_tabs::region(brush, view),
+        Tab::Windows => crate::paint::tabs::windows(brush, view),
+        Tab::Screens => crate::paint::tabs::screens(brush, view),
+        Tab::Region => crate::paint::tabs::region(brush, view),
     }
 
     brush.painter.set_clip(clip);
@@ -65,9 +69,9 @@ pub fn paint(brush: &mut Brush, view: &View<'_>) {
     footer(brush, view);
 
     if view.model.options_open {
-        super::paint_side::paint(brush, view);
+        crate::paint::side::paint(brush, view);
     } else {
-        super::paint_tabs::metadata(brush, view);
+        crate::paint::tabs::metadata(brush, view);
     }
 }
 

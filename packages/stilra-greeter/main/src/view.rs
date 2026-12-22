@@ -64,7 +64,8 @@ impl App {
 
         let answering = self.answer_focused();
 
-        let (caret_deadline_monotonic_ns, damage) = if let Some(picker) = &mut self.picker {
+        let (caret_deadline_monotonic_ns, damage) = if let Some(picker) = &mut self.accounts.picker
+        {
             self.secret.stop_caret();
             stilra_app::text_field::advance(picker.field(), keyboard.is_some(), monotonic_now_ns)
         } else {
@@ -120,7 +121,7 @@ impl App {
 
         let read_ns = self.finish_reading(now_ns);
         self.update_clock(now_ns);
-        let frame = self.motion.frame(now_ns);
+        let frame = self.accounts.motion.frame(now_ns);
         let typed = self.secret.value().chars().count();
         let sample = self.feel.sample(now_ns, typed);
 
@@ -170,7 +171,7 @@ impl App {
     }
 
     fn finish_frame(&mut self, now_ns: u64, left: bool) -> Result<ControlFlow<i32, (u64, bool)>> {
-        let frame = self.motion.frame(now_ns);
+        let frame = self.accounts.motion.frame(now_ns);
         let typed = self.secret.value().chars().count();
         let mut sample = self.feel.sample(now_ns, typed);
         sample.frame.levels = Levels {
@@ -203,7 +204,7 @@ impl App {
         }
 
         self.pointer.moving =
-            self.motion.enabled() && self.pointer.tint.moving(monotonic_now_ns, |_| true);
+            self.accounts.motion.enabled() && self.pointer.tint.moving(monotonic_now_ns, |_| true);
 
         self.pointer.moving
     }

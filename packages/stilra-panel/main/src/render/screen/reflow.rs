@@ -2,9 +2,9 @@
 
 use super::Screen;
 use crate::{
-    desktop::Desktop,
-    services::Services,
-    widgets::{Kind, Plan, Rail},
+    rail::widgets::{Kind, Plan, Rail},
+    session::desktop::Desktop,
+    status::services::Services,
 };
 
 use stilra_ui::{
@@ -49,7 +49,7 @@ impl Screen {
         let mut next = Rail::new(self.logical.1 as i32, plan.clone(), desktop, services);
         next.set_live(
             self.live_count,
-            self.detail == Some(crate::popup::Detail::Live),
+            self.detail == Some(crate::dashboard::popup::Detail::Live),
         );
         self.tip_hovered(None);
         let widgets = next.widgets.len();

@@ -162,7 +162,7 @@ fn wallpaper_handoff() {
         let [(output, greeter)] = frames.as_slice() else {
             panic!("one published output, got {}", frames.len());
         };
-        assert_eq!(output, "WM-1");
+        assert!(output.ends_with("WM-1"), "{output}");
         let login = Frame {
             width: greeter.width,
             height: greeter.height,

@@ -1,8 +1,8 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
 use super::lost;
-use crate::backend::kms::scanout::{CursorImage, Device};
 use crate::state::State;
 use std::os::fd::AsFd;
+use wm_kms::scanout::{device::Device, request::CursorImage};
 
 impl State {
     /// A client buffer scans out directly: Vulkan composes nothing this frame, and its

@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cursor;
 pub mod cursor_theme;
 pub mod devices;
 pub mod focus;

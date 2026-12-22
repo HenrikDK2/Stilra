@@ -1,4 +1,5 @@
 use crate::handlers::*;
+use crate::output::outputs::output_id;
 use crate::state::Output;
 use wayland_protocols::xdg::xdg_output::zv1::server::{
     zxdg_output_manager_v1 as xdg_output_manager, zxdg_output_v1 as xdg_output,
@@ -16,11 +17,6 @@ pub fn register(display: &DisplayHandle, state: &mut State) {
     for index in 0..state.outputs.len() {
         state.register_output(display, index);
     }
-}
-
-/// Output id carried by a `wl_output` object; 0 for foreign objects.
-pub(crate) fn output_id(object: &wl_output::WlOutput) -> u32 {
-    object.data::<u32>().copied().unwrap_or(0)
 }
 
 impl GlobalDispatch<wl_output::WlOutput, u32> for State {
@@ -57,7 +53,7 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
 
         if out.version() >= 4 {
             out.name(output.name.clone());
-            out.description(format!("wm output {}", output.name));
+            out.description(output.public_description().to_owned());
         }
 
         if out.version() >= 2 {
@@ -210,7 +206,7 @@ fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1, initial: bo
 
     if initial && object.version() >= 2 {
         object.name(output.name.clone());
-        object.description(format!("wm output {}", output.name));
+        object.description(output.public_description().to_owned());
     }
 }
 

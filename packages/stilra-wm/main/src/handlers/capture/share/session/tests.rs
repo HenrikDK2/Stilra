@@ -169,7 +169,7 @@ fn crossing_source_change(change: fn(&mut State), expected: [u8; 4]) {
     let pool = client
         .create_resource::<WmSharePoolV1, PoolData, State>(&display.handle(), 1, PoolData(1))
         .unwrap();
-    let mut ring = Ring::allocate(2, 64, 32, false, XRGB8888).unwrap();
+    let mut ring = Ring::allocate(2, 64, 32, false, crate::capture::stream::XRGB8888).unwrap();
     assert!(ring.arm(0).is_ok());
     state.capture.streams[0].pool = Some(pool);
     state.capture.streams[0].ring = Some(ring);

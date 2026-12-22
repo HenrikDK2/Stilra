@@ -1,18 +1,17 @@
 //! Command measurement must preserve output, failures, signals and concurrent records.
 
 use std::io::{BufRead, BufReader, Read};
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 use stilra_tool_common::json::Json;
 use stilra_tool_common::testing::TempDir;
 
-fn run_script() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/dev/run")
-}
+const RUN: &str = env!("CARGO_BIN_EXE_dev-fixture-run");
 
 fn command(target: &Path, flags: &[&str], name: &str, program: &str) -> Command {
-    let mut run = Command::new(run_script());
+    let mut run = Command::new(RUN);
     run.env("CARGO_TARGET_DIR", target)
         .args(flags)
         .args([name, "--", "sh", "-c", program]);
@@ -58,13 +57,16 @@ fn signal(child: &Child, name: &str) {
     assert!(status.success());
 }
 
-/// Start `run --tee` and wait for the child's first output line, `ready`.
 fn start_ready(
     target: &Path,
     name: &str,
     program: &str,
 ) -> (Child, BufReader<std::process::ChildStdout>) {
-    let mut run = command(target, &["--tee"], name, program);
+    wait_ready(&mut command(target, &["--tee"], name, program))
+}
+
+/// Start a `run --tee` command and wait for its child's first output line, `ready`.
+fn wait_ready(run: &mut Command) -> (Child, BufReader<std::process::ChildStdout>) {
     let mut child = run
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -129,7 +131,7 @@ fn signals_and_launch_errors_are_not_successes() {
     assert_eq!(result.status.code(), Some(143), "{result:?}");
 
     let absent = dir.join("absent");
-    let missing = Command::new(run_script())
+    let missing = Command::new(RUN)
         .env("CARGO_TARGET_DIR", dir.path())
         .args(["missing", "--"])
         .arg(absent)
@@ -260,11 +262,79 @@ fn cancellation_reaches_and_reaps_the_process_group() {
 #[test]
 fn cancellation_escalates_when_the_child_ignores_termination() {
     let dir = TempDir::new("stilra-metrics");
-    let (mut child, _out) =
-        start_ready(dir.path(), "ignored", "trap '' TERM; echo ready; sleep 30");
+    let mut run = command(
+        dir.path(),
+        &["--tee", "--grace", "200"],
+        "ignored",
+        "trap '' TERM; echo ready; sleep 30",
+    );
+    let (mut child, _out) = wait_ready(&mut run);
 
     signal(&child, "TERM");
 
     assert_eq!(wait_within(&mut child, 8).code(), Some(137));
     assert_eq!(exit_code(&rows(dir.path())[0]), -9);
+}
+
+#[test]
+fn a_cancelled_child_has_five_seconds_to_end_unless_told_otherwise() {
+    let result = Command::new(RUN).output().unwrap();
+
+    assert_eq!(result.status.code(), Some(2));
+    let usage = String::from_utf8_lossy(&result.stderr);
+    assert!(usage.contains("[--grace MS]"), "{usage}");
+    assert!(
+        usage.contains("The grace is 5000 ms unless given."),
+        "{usage}"
+    );
+}
+
+#[test]
+fn the_script_builds_the_wrapper_once_per_source_change() {
+    let dir = TempDir::new("stilra-metrics");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/dev");
+    let scripts = dir.join("checkout/tools/scripts/dev");
+    std::fs::create_dir_all(scripts.join("lib")).unwrap();
+
+    for name in ["run", "lib/run.rs", "lib/run_digest.rs"] {
+        std::fs::copy(source.join(name), scripts.join(name)).unwrap();
+    }
+
+    // A compiler whose program prints how often it was built, and its arguments.
+    let compiler = dir.join("rustc");
+    let log = dir.join("builds");
+    std::fs::write(
+        &compiler,
+        "#!/bin/sh\necho build >> \"$BUILDS\"\nwhile [ \"$1\" != -o ]; do shift; done\n\
+         printf '#!/bin/sh\\necho %s \"$@\"\\n' $(wc -l < \"$BUILDS\") > \"$2\"\nchmod +x \"$2\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!(
+        "{}:{}",
+        dir.path().display(),
+        std::env::var("PATH").unwrap()
+    );
+    let run = || {
+        let output = Command::new(scripts.join("run"))
+            .args(["name", "--", "true"])
+            .env("PATH", &path)
+            .env("BUILDS", &log)
+            .env("XDG_CACHE_HOME", dir.join("cache"))
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+
+    assert_eq!(run(), "1 name -- true\n");
+    assert_eq!(run(), "1 name -- true\n");
+
+    let later = std::time::SystemTime::now() + Duration::from_secs(10);
+    let changed = std::fs::File::options()
+        .write(true)
+        .open(scripts.join("lib/run_digest.rs"))
+        .unwrap();
+    changed.set_modified(later).unwrap();
+    assert_eq!(run(), "2 name -- true\n");
 }

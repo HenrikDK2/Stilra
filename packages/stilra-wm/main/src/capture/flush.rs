@@ -1,5 +1,5 @@
 use super::{
-    CaptureEvent, Content, Session, StopReason, TOKEN,
+    CaptureEvent, Content, Session, TOKEN,
     copy::Source,
     cursor,
     damage::FrameDamage,
@@ -123,9 +123,7 @@ impl State {
                 Content::Output { .. } if !composed => continue,
                 Content::Output { cursor } => {
                     let cursor = cursor.then_some(pointer.as_ref()).flatten();
-                    let cursor = cursor
-                        .filter(|placed| cursor::on_output(placed, bounds))
-                        .cloned();
+                    let cursor = cursor.filter(|placed| placed.within(bounds)).cloned();
                     (&output, bounds, cursor, overlay.as_ref())
                 }
             };
@@ -158,17 +156,6 @@ impl State {
         for id in failed {
             self.stop_failed_session(id);
         }
-    }
-
-    /// Stop a session whose delivery failed: `stopped`, then the error stop reason.
-    pub(crate) fn stop_failed_session(&mut self, id: u32) {
-        if let Some(session) = self.capture.session_mut(id)
-            && let Some(object) = &session.object
-        {
-            object.stopped();
-        }
-
-        self.end_capture(id, StopReason::Error);
     }
 
     /// A busy dma-buf target finished its reads, or worker copies finished:

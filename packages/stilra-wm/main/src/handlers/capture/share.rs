@@ -2,29 +2,28 @@
 //!
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`. Only the portal's private
 //! connection sees the global. Sources and sessions map onto `capture/`
-//! streams; `session.rs` owns sessions and pools, `picker.rs` the picker feed,
-//! `actions.rs` the share keybinds and scope requests.
+//! streams; `session.rs` and `pool.rs` own sessions and pools. What wm remembers about
+//! the portal is `capture/share.rs`.
 
-use crate::capture::source::ShareSource;
+use crate::capture::{
+    share::{Bind, send_config, shortcuts},
+    source::ShareSource,
+};
 use crate::handlers::*;
-use std::sync::atomic::{AtomicBool, Ordering};
-use wm_core::config::{Remember, ResizeMode, ShareSettings, StreamSize};
+use std::sync::atomic::Ordering;
 
-mod actions;
-pub(crate) mod consent;
-mod picker;
+mod consent;
 mod pool;
 pub(crate) mod preview;
 mod session;
-mod shortcuts;
 
-pub(crate) use session::negotiate;
 mod sources;
 
 /// `wm_share_v1` server bindings (generated in `stilra-protocols`).
 pub(crate) use stilra_protocols::server::share as protocol;
 
 use protocol::{
+    wm_share_picker_v1::{self as picker, WmSharePickerV1},
     wm_share_source_v1::WmShareSourceV1,
     wm_share_v1::{self as manager, WmShareV1},
 };
@@ -45,29 +44,8 @@ pub(crate) fn memory() -> u32 {
     }
 }
 
-/// Portal-facing share state.
-#[derive(Default)]
-pub(crate) struct Share {
-    pub(crate) binds: Vec<WmShareV1>,
-    pub(crate) picker: picker::Pickers,
-    /// Scope requests of start commands spawned before the portal sent `ready`.
-    pending_scopes: Vec<(u32, String)>,
-    /// Output refresh in mHz, for picker output events.
-    pub(crate) refresh_mhz: u32,
-    /// `screenshare` stream settings; sent to the portal at bind and on change.
-    pub(crate) settings: wm_core::config::ShareSettings,
-    /// GlobalShortcuts triggers of the portal (`shortcuts.rs`).
-    pub(crate) shortcuts: shortcuts::Shortcuts,
-}
-
-/// Per-bind state: whether the portal owns its D-Bus name.
-#[derive(Default)]
-pub(crate) struct Bind {
-    pub(crate) ready: AtomicBool,
-}
-
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmShareV1, _>(5, ());
+    display.create_global::<State, WmShareV1, _>(6, ());
 }
 
 impl GlobalDispatch<WmShareV1, ()> for State {
@@ -88,50 +66,6 @@ impl GlobalDispatch<WmShareV1, ()> for State {
 
     fn can_view(client: Client, _: &()) -> bool {
         client.get_data::<crate::spawn::PortalPeer>().is_some()
-    }
-}
-
-/// The screenshare settings the portal needs.
-fn send_config(bind: &WmShareV1, settings: &ShareSettings) {
-    bind.config(
-        settings.max_fps,
-        match settings.stream_size {
-            StreamSize::Auto => manager::StreamSize::Auto,
-            StreamSize::Native => manager::StreamSize::Native,
-            StreamSize::Half => manager::StreamSize::Half,
-            StreamSize::Fhd => manager::StreamSize::Fhd,
-        },
-        match settings.resize {
-            ResizeMode::Fit => manager::SizeMode::Fit,
-            ResizeMode::Resize => manager::SizeMode::Resize,
-        },
-        match settings.remember {
-            Remember::Ask => manager::Remember::Ask,
-            Remember::Never => manager::Remember::Never,
-        },
-        settings.keepalive_ms,
-        settings.hide_notifications.into(),
-        settings.border.into(),
-    );
-}
-
-impl State {
-    /// Applies the config's stream settings; a change reaches every bound portal.
-    pub(crate) fn configure_share(&mut self, settings: ShareSettings) {
-        if settings == self.consent.share.settings {
-            return;
-        }
-
-        let held = self.notification_hold();
-        self.consent.share.settings = settings;
-
-        if held != self.notification_hold() {
-            self.panel_capture_changed();
-        }
-
-        for bind in &self.consent.share.binds {
-            send_config(bind, &settings);
-        }
     }
 }
 
@@ -254,13 +188,25 @@ impl Dispatch<WmShareSourceV1, ShareSource> for State {
     }
 }
 
-impl State {
-    /// The bind of a portal that sent `ready`, if any.
-    pub(crate) fn ready_bind(&self) -> Option<&WmShareV1> {
-        self.consent.share.binds.iter().find(|bind| {
-            bind.data::<Bind>()
-                .is_some_and(|data| data.ready.load(Ordering::Relaxed))
-        })
+impl Dispatch<WmSharePickerV1, ()> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &WmSharePickerV1,
+        _: picker::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        client: wayland_server::backend::ClientId,
+        object: &WmSharePickerV1,
+        _: &(),
+    ) {
+        state.close_picker(&client, object);
     }
 }
 
@@ -278,11 +224,11 @@ fn set_portal_inhibit<K: Eq + std::hash::Hash>(
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
 
-    #[test]
+    #[stilra_unit::test]
     fn share_portal_inhibits_enforces_cap_and_allows_release() {
         let mut inhibits = std::collections::HashSet::new();
         for i in 0..MAX_PORTAL_INHIBITS {

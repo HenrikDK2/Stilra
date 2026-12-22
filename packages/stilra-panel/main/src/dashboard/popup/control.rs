@@ -71,7 +71,7 @@ pub enum Control {
 }
 
 impl Control {
-    pub fn description(self, services: &crate::services::Services) -> (&str, &str) {
+    pub fn description(self, services: &crate::status::services::Services) -> (&str, &str) {
         let system = &services.system;
         let media = &services.media;
 
@@ -171,7 +171,7 @@ impl Control {
     }
 
     /// Second line of a dashboard tile: the connected network or device, else the state.
-    pub fn subtitle(self, services: &crate::services::Services) -> Cow<'_, str> {
+    pub fn subtitle(self, services: &crate::status::services::Services) -> Cow<'_, str> {
         let system = &services.system;
 
         match self {
@@ -200,7 +200,7 @@ impl Control {
     }
 
     /// The tile shows the accent fill: the service is switched on or connected.
-    pub fn active(self, services: &crate::services::Services) -> bool {
+    pub fn active(self, services: &crate::status::services::Services) -> bool {
         let system = &services.system;
 
         match self {

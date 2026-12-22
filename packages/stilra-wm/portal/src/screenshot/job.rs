@@ -1,5 +1,5 @@
 //! One screenshot in flight: who asked, and how far the capture got.
-use crate::{capture::Key, grants::source::Selection, slot::SlotPixels};
+use crate::{capture::Key, permissions::grants::source::Selection, slot::SlotPixels};
 use stilra_dbus::Message;
 
 /// Who gets the result.

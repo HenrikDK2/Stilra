@@ -60,7 +60,7 @@ impl State {
                     && let Some(rail) = &screen.rail
                     && let Some(index) = rail_action
                     && rail.app_at(index).is_some_and(|app| app.key == press.key)
-                    && let Some(action) = crate::rail_actions::primary(rail, index, origin)
+                    && let Some(action) = crate::rail::rail_actions::primary(rail, index, origin)
                 {
                     screen.rail_actions.push(action);
                 }
@@ -70,10 +70,10 @@ impl State {
             PointerEvent::Move { x, y }
                 if drop.press.as_ref().is_some_and(|press| {
                     press.output == output
-                        && crate::widgets::drag_started(press.at, (x as i32, y as i32))
+                        && crate::rail::widgets::drag_started(press.at, (x as i32, y as i32))
                 }) =>
             {
-                let press = drop.press.take().unwrap();
+                let press = drop.press.take().expect("the guard found a press");
                 if let Some(rail) = &mut screen.rail {
                     rail.cancel_dock_press();
                 }

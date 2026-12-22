@@ -68,6 +68,8 @@ pub trait XwmHost {
     fn xscale(&self) -> Scale;
     /// The X scale changed: Wayland client cursors follow.
     fn apply_client_cursor(&mut self);
+    /// Connector name of the primary monitor; `None` while there is only one.
+    fn primary_monitor(&self) -> Option<&str>;
     /// Current cursor theme name and nominal size.
     fn cursor_theme(&self) -> (String, u32);
     /// The themed default arrow at `units` 120ths.

@@ -99,8 +99,22 @@ impl App {
 
     /// Sends SIGTERM, as a session teardown does; wait with `Journey::until_exit`.
     pub fn terminate(&self) {
+        self.signal("-TERM");
+    }
+
+    /// Stops the app where it is, so it answers nothing until [`Self::go_on`].
+    pub fn pause(&self) {
+        self.signal("-STOP");
+    }
+
+    /// Lets a paused app run again.
+    pub fn go_on(&self) {
+        self.signal("-CONT");
+    }
+
+    fn signal(&self, signal: &str) {
         let sent = Command::new("kill")
-            .args(["-TERM", &self.child.id().to_string()])
+            .args([signal, &self.child.id().to_string()])
             .status()
             .expect("run kill");
         assert!(sent.success(), "signal {}", self.name);

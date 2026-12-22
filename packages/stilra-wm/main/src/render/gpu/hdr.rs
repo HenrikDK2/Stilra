@@ -9,7 +9,6 @@
 //! images over it, and the encode pass writes PQ codes.
 use super::coalesce;
 use super::scene::{area, visible};
-use crate::backend::sprite::sprite_rect;
 use crate::profile::surfaces;
 use crate::render::Damage;
 use crate::render::hdr_surface::Image;
@@ -21,6 +20,7 @@ use stilra_color::Transform;
 use stilra_sys_vulkan::shaders::Color;
 use stilra_sys_vulkan::vk::{Format, Paint, Shown, Uploads};
 use wm_core::layout::Rect;
+use wm_core::sprite::sprite_rect;
 
 /// Bit of a native-image texture id; below the closing-snapshot bit.
 const NATIVE_TEXTURE: u32 = 1 << 30;

@@ -7,7 +7,10 @@ use stilra_sys::memory::Mapping;
 use wm_core::layout::Rect;
 
 pub mod budget;
+pub mod copies;
+pub mod packed;
 mod retirement;
+pub mod rows;
 #[cfg(test)]
 mod tests;
 pub use retirement::ShmRetirement;

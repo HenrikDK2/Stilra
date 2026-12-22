@@ -4,7 +4,7 @@ use super::{
     request::{Assignment, Prop},
 };
 
-use crate::handlers::linux_drm_syncobj::ShownAcquire;
+use crate::commit::syncobj::ShownAcquire;
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd, OwnedFd},

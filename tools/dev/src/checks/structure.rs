@@ -2,9 +2,10 @@
 //!
 //! - A module's file sits where Rust looks for it. `#[path]` hides that, so only tests may use
 //!   it. The ones left are in structure/path-modules.txt, as `FILE PATH`.
-//! - In the compositor crate `handlers` and `backend` use `state`, and `state` uses `render` and
-//!   `capture`, never the other way round. The files that still do are in structure/upward.txt,
-//!   as `FILE MODULE`.
+//! - In the compositor crate `handlers` and `backend` use `commit`, `render` and `capture`, and
+//!   those use `state`, never the other way round. The files that still do are in
+//!   structure/upward.txt, as `FILE MODULE`. `State` and `Surface` own a part of every layer, so
+//!   the files that define them are expected to stay there. Method calls are not seen, only names.
 //!
 //! Both lists may only shrink: a new entry fails, and so does one that no longer applies.
 
@@ -21,7 +22,11 @@ use std::process::ExitCode;
 const LISTS: &str = "tools/dev/src/checks/structure";
 const COMPOSITOR: &str = "packages/stilra-wm/main/src/";
 /// Layers of the compositor's modules, lowest first. Modules that are not named here are free.
-const LAYERS: [&[&str]; 3] = [&["render", "capture"], &["state"], &["handlers", "backend"]];
+const LAYERS: [&[&str]; 3] = [
+    &["state"],
+    &["commit", "render", "capture"],
+    &["handlers", "backend"],
+];
 
 fn layer(module: &str) -> Option<usize> {
     LAYERS.iter().position(|modules| modules.contains(&module))

@@ -3,7 +3,7 @@ mod scanout;
 pub(crate) use scanout::DirectScanout;
 
 use super::{State, Surface, direct_source::BufferInfo, image_rect, visibility};
-use crate::handlers::content_type::Kind;
+use crate::commit::hints::ContentKind;
 use crate::trace::Event;
 use std::sync::atomic::Ordering;
 use stilra_color::{ColorDescription, Transfer};
@@ -300,7 +300,7 @@ impl State {
                 let surface = &self.surfaces[index];
                 let wants_async = surface.hints.tearing.current
                     || (!surface.hints.tearing.requested()
-                        && surface.hints.content_type.current() == Kind::Game);
+                        && surface.hints.content_type.current() == ContentKind::Game);
 
                 wants_async && !surface.frames.timing.ready && self.model.fullscreen(surface.id)
             });

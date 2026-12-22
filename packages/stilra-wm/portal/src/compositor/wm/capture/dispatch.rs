@@ -4,12 +4,12 @@
 use super::{Captures, PoolData};
 use crate::{
     capture::{CaptureEvent, Key, reason},
-    protocol::share::{
+    compositor::protocol::share::{
         wm_share_pool_v1::{self, WmSharePoolV1},
         wm_share_session_v1::{self, WmShareSessionV1},
         wm_share_source_v1::{self, WmShareSourceV1},
     },
-    wm::{State, WmEvent},
+    compositor::wm::{State, WmEvent},
 };
 
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};

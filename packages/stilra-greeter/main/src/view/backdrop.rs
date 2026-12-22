@@ -99,9 +99,9 @@ impl App {
             .as_ref()
             .is_none_or(|loaded| loaded.as_ref() != home);
         let home = home.cloned();
-        let manual = self.other.as_ref().map(|user| user.name.clone());
-        let portraits: Vec<_> = (self.user.saturating_sub(PORTRAIT_RADIUS)
-            ..(self.user + PORTRAIT_RADIUS + 1).min(self.users.len()))
+        let manual = self.accounts.other.as_ref().map(|user| user.name.clone());
+        let portraits: Vec<_> = (self.accounts.selected.saturating_sub(PORTRAIT_RADIUS)
+            ..(self.accounts.selected + PORTRAIT_RADIUS + 1).min(self.accounts.users.len()))
             .filter(|&index| {
                 !self
                     .background
@@ -109,7 +109,7 @@ impl App {
                     .iter()
                     .any(|(loaded, _)| *loaded == index)
             })
-            .map(|index| (index, self.users[index].name.clone()))
+            .map(|index| (index, self.accounts.users[index].name.clone()))
             .collect();
 
         if !change_wallpaper && manual.is_none() && portraits.is_empty() {
@@ -146,7 +146,7 @@ impl App {
         self.background.portraits.extend(assets.portraits);
         self.background
             .portraits
-            .retain(|(index, _)| index.abs_diff(self.user) <= PORTRAIT_RADIUS);
+            .retain(|(index, _)| index.abs_diff(self.accounts.selected) <= PORTRAIT_RADIUS);
 
         if revision != self.background.revision {
             self.start_wallpaper();

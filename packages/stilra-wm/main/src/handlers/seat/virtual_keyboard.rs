@@ -21,7 +21,7 @@ requests!(
         use zwp_virtual_keyboard_v1::Request::*;
 
         if !access::can_inject(s, keyboard) {
-            s.refresh_virtual_input(VirtualRefresh::Policy);
+            s.refresh_virtual_input(crate::input::ownership::Refresh::Policy);
             return;
         }
 

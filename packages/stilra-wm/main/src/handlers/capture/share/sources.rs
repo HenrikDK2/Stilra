@@ -33,7 +33,9 @@ impl State {
                 let generation = state
                     .surfaces
                     .iter()
-                    .find(|surface| surface.id == handle && super::picker::listed(surface))
+                    .find(|surface| {
+                        surface.id == handle && crate::capture::share::picker::listed(surface)
+                    })
                     .map(|surface| surface.map_generation);
                 init.init(id, ShareSource::Toplevel { handle, generation });
             }

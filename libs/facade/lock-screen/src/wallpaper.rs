@@ -115,19 +115,16 @@ impl Wallpaper {
         }
     }
 
-    /// The unblurred backdrop for one output of `size` physical pixels: the frame published for
-    /// that output (else one of the same size, else the first), or the configured picture placed
+    /// The unblurred backdrop for one output of `size` physical pixels: the frame published under
+    /// the first of `names` that has one (else one of the same size, else the first), or the configured picture placed
     /// as the desktop places it.
-    pub fn backdrop(
-        &mut self,
-        output: Option<&str>,
-        size: (usize, usize),
-    ) -> Option<Cow<'_, Image>> {
+    pub fn backdrop(&mut self, names: &[String], size: (usize, usize)) -> Option<Cow<'_, Image>> {
         match &mut self.kind {
             Kind::Published(frames) => {
-                let index = frames
+                // perf-ok: three names, at most eight frames
+                let index = names
                     .iter()
-                    .position(|(name, _)| Some(name.as_str()) == output)
+                    .find_map(|wanted| frames.iter().position(|(name, _)| name == wanted))
                     .or_else(|| {
                         frames
                             .iter()

@@ -4,7 +4,7 @@ use stilra_sys::memory::seal_size;
 use wayland_server::{Client, Display};
 
 /// A connected client for the buffer budget; it lives as long as the display.
-fn client(display: &Display<()>) -> Client {
+pub(super) fn client(display: &Display<()>) -> Client {
     let (server, _client) = UnixStream::pair().unwrap();
     display
         .handle()

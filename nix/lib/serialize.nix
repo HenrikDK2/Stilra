@@ -6,6 +6,8 @@ let
       throw "Stilra values and headers must fit on one line"
     else value;
   quote = value: ''"${builtins.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] (line value)}"'';
+  # A connector as it is, make, model and serial in quotes.
+  monitor = name: if lib.hasInfix " " name then quote name else line name;
   special = value: builtins.isAttrs value && (value ? _quote || value ? _words);
   boolean = parent: name: value:
     let
@@ -23,13 +25,15 @@ let
     else if builtins.isAttrs value && value ? _words then concatStringsSep " " (map (arg: quote (toString arg)) value._words)
     else if parent == "panel" && builtins.elem name [ "tray-hidden" "tray-order" ] && builtins.isList value then
       quote (concatStringsSep " " (map toString value))
+    else if parent == "panel" && name == "outputs" then
+      concatStringsSep " " (map monitor (lib.toList value))
     else if parent == "panel" && name == "dock" && value == [] then quote ""
     else if lib.hasPrefix "action " parent && name == "command" && builtins.isList value then
       concatStringsSep " " (map (arg: quote (toString arg)) value)
     else if parent == "menu" && builtins.isList value then
       (if value == [] then "none" else concatStringsSep " " (map toString value))
     else if builtins.isList value then
-      concatStringsSep (if builtins.elem name [ "columns" "dock" "hide" ] then " " else ", ")
+      concatStringsSep (if builtins.elem name [ "columns" "dock" "hide" "workspaces" ] then " " else ", ")
         (map (scalar parent name) value)
     else line (toString value);
   body = indent: parent: attrs:
@@ -46,8 +50,10 @@ let
 in
 settings:
 let
-  namedOutputs = lib.mapAttrs' (name: value: lib.nameValuePair "output ${name}" value) (settings.outputs or {});
+  blocks = kind: lib.mapAttrs' (name: value: lib.nameValuePair "${kind} ${monitor name}" value)
+    (settings."${kind}s" or {});
+  named = blocks "output" // blocks "wallpaper";
 in
-if builtins.intersectAttrs settings namedOutputs != {} then
-  throw "Define each Stilra output once, in outputs or as a named block"
-else body "" "" (removeAttrs settings [ "outputs" ] // namedOutputs)
+if builtins.intersectAttrs settings named != {} then
+  throw "Define each Stilra output and wallpaper once, in outputs or wallpapers or as a named block"
+else body "" "" (removeAttrs settings [ "outputs" "wallpapers" ] // named)

@@ -13,7 +13,6 @@ mod creator;
 mod description;
 mod surface;
 use description::Image;
-pub use surface::{ColorChange, SurfaceColor, cache};
 
 pub fn register(d: &DisplayHandle) {
     d.create_global::<State, manager::WpColorManagerV1, _>(1, ());
@@ -26,7 +25,7 @@ global!(manager::WpColorManagerV1, |_s, obj| {
         obj.supported_feature(f);
     }
 
-    for &(p, _) in description::PRIMARIES {
+    for &(p, _) in crate::commit::color::PRIMARIES {
         obj.supported_primaries_named(p);
     }
 
@@ -58,7 +57,7 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
 
     match req {
         GetOutput { id, output } => {
-            let output = crate::handlers::output::output_id(&output);
+            let output = crate::output::outputs::output_id(&output);
             s.displays.color.track_output(init.init(id, output));
         }
         GetSurface { id, surface } => {

@@ -2,7 +2,7 @@
 //! its rectangle overlaps. Hidden and unmapped surfaces are on none.
 
 use super::{Output, State};
-use crate::handlers::output::output_id;
+use crate::output::outputs::output_id;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_output;
 use wm_core::layout::Rect;
@@ -65,6 +65,7 @@ impl State {
             }
 
             surface.output = primary;
+            surface.last_output = primary.or(surface.last_output);
             let old = surface.entered;
 
             if mask == old {

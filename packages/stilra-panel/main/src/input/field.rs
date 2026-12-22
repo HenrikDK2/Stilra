@@ -1,5 +1,5 @@
 use super::{State, SurfaceKey};
-use crate::{config::Config, details::Prompt};
+use crate::{config::Config, dashboard::details::Prompt};
 use stilra_app::Runtime;
 use stilra_app::text_field::{Clipboard, ClipboardClient, Paste};
 use stilra_wlclient::{KeyEvent, PointerEvent};
@@ -14,7 +14,7 @@ impl ClipboardClient for State {
     fn text_paste(&mut self, paste: Paste) {
         if let Some(key) = self.seat.keyboard_focus()
             && let Some(screen) = self.screens.get_mut(key.output)
-            && screen.detail == Some(crate::popup::Detail::ZeroTier)
+            && screen.detail == Some(crate::dashboard::popup::Detail::ZeroTier)
         {
             if let Some(edit) = screen.zerotier.view.edit()
                 && paste.apply(edit)

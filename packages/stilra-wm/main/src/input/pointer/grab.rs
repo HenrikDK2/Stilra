@@ -19,7 +19,7 @@ impl State {
         self.pointer.hover.over = None;
         self.seat.handlers.wheel_remainders.fill([0; 2]);
         self.input_lock_pointer_left();
-        self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
+        self.set_cursor_shape(wm_input::cursor::DEFAULT);
     }
 
     /// The slot remains valid until a surface is removed or stacking changes.

@@ -60,7 +60,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         12,
         "capture fence",
-        "packages/stilra-wm/main/src/capture/mod.rs",
+        "packages/stilra-wm/capture/src/jobs.rs",
         Some("TOKEN"),
     ),
     (
@@ -78,7 +78,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         15,
         "commit timing",
-        "packages/stilra-wm/main/src/handlers/surface/commit_timing.rs",
+        "packages/stilra-wm/main/src/commit/timing.rs",
         Some("TOKEN"),
     ),
     (
@@ -102,7 +102,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         20,
         "shm pool release",
-        "packages/stilra-wm/main/src/handlers/surface/shm/warm.rs",
+        "packages/stilra-wm/main/src/commit/shm_warm.rs",
         Some("TOKEN"),
     ),
     (
@@ -168,7 +168,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         288230376151711744,
         "screensaver bus",
-        "packages/stilra-wm/main/src/session/idle/screensaver.rs",
+        "packages/stilra-wm/session/src/idle/screensaver.rs",
         Some("TOKEN"),
     ),
     (
@@ -222,7 +222,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         18446744073709551614,
         "dma-buf fence",
-        "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf/fence.rs",
+        "packages/stilra-wm/main/src/commit/dmabuf/fence.rs",
         Some("TOKEN"),
     ),
 ];
