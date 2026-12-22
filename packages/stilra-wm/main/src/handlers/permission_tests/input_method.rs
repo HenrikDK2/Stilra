@@ -105,7 +105,7 @@ delegate_noop!(Probe: ignore wayland_protocols_misc::zwp_input_method_v2::client
 #[stilra_unit::test]
 fn a_grab_learns_the_key_repeat_setting() {
     let mut seat = TestSeat::new("input-method");
-    let set = |seat: &mut TestSeat, rate, delay| {
+    let repeat = |seat: &mut TestSeat, rate, delay| {
         let rule = wm_core::config::InputRule {
             repeat_rate: Some(rate),
             repeat_delay: Some(delay),
@@ -114,7 +114,7 @@ fn a_grab_learns_the_key_repeat_setting() {
         seat.state
             .configure_input(vec![rule], true, Default::default());
     };
-    set(&mut seat, 40, 300);
+    repeat(&mut seat, 40, 300);
 
     let q = &seat.queue.handle();
     let manager = seat.bind::<Manager>();
@@ -123,7 +123,7 @@ fn a_grab_learns_the_key_repeat_setting() {
     seat.pump();
     assert_eq!(seat.probe.repeats, [(40, 300)]);
 
-    set(&mut seat, 10, 500);
+    repeat(&mut seat, 10, 500);
     seat.pump();
     assert_eq!(seat.probe.repeats, [(40, 300), (10, 500)]);
 }
