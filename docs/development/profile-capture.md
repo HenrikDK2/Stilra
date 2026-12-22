@@ -31,3 +31,5 @@ Split debug info is found by build id in `STILRA_DEBUG_DIRS` and `NIX_DEBUG_INFO
 ## Full data
 
 `report.json` and `scores.json` keep every entry, with no top-N or share cutoff. `report.md` shows the top rows of each table and says how many more `report.json` holds.
+
+`perf script` output is read up to 64 MiB. Past that, `stacks.md` marks the source partial and says from when on stacks are missing.

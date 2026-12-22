@@ -98,7 +98,7 @@ impl State {
         if self
             .capture
             .jobs
-            .allocate(&self.dma_poll, owner, allocate)
+            .allocate(&self.sync.poll, owner, allocate)
             .is_err()
         {
             pool.alloc_failed();
@@ -112,7 +112,7 @@ impl State {
     /// The worker allocated the ring of pool `pool_id`: send its slots and `done`.
     pub(crate) fn pool_allocated(&mut self, id: u32, pool_id: u32, ring: Option<Ring>) {
         let Some(stream) = self.capture.stream_mut(id) else {
-            self.capture.jobs.release(&self.dma_poll, ring);
+            self.capture.jobs.release(&self.sync.poll, ring);
             return;
         };
 
@@ -122,7 +122,7 @@ impl State {
             .is_some_and(|pool| pool.id().protocol_id() == pool_id);
 
         if !current {
-            self.capture.jobs.release(&self.dma_poll, ring);
+            self.capture.jobs.release(&self.sync.poll, ring);
             return;
         }
 
@@ -137,7 +137,7 @@ impl State {
 
         if fourcc == XR30 && !stream.pq_offered {
             pool.alloc_failed();
-            self.capture.jobs.release(&self.dma_poll, Some(ring));
+            self.capture.jobs.release(&self.sync.poll, Some(ring));
             return;
         }
 
@@ -174,7 +174,7 @@ impl State {
 
         let traced = stream.traced();
         let previous_pq = previous.as_ref().is_some_and(|ring| ring.fourcc == XR30);
-        self.capture.jobs.release(&self.dma_poll, previous);
+        self.capture.jobs.release(&self.sync.poll, previous);
 
         if previous_pq != (fourcc == XR30) {
             self.dirty.add(self.bounds());
@@ -247,6 +247,6 @@ impl Dispatch<WmSharePoolV1, PoolData> for State {
 
         stream.pool = None;
         let ring = stream.ring.take();
-        state.capture.jobs.release(&state.dma_poll, ring);
+        state.capture.jobs.release(&state.sync.poll, ring);
     }
 }

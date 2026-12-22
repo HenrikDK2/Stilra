@@ -164,11 +164,11 @@ impl State {
             return;
         }
 
-        let mut pending = std::mem::take(&mut self.child_queue);
+        let mut pending = std::mem::take(&mut self.scratch.children);
         pending.push((root.clone(), false));
         let mut members = Vec::new();
         let mut layout = Vec::new();
-        let mut children = std::mem::take(&mut self.arrange_scratch.children);
+        let mut children = std::mem::take(&mut self.scratch.arrange.children);
         for indices in children.values_mut() {
             indices.clear();
         }
@@ -213,8 +213,8 @@ impl State {
             }
         }
 
-        self.arrange_scratch.children = children;
-        self.child_queue = pending;
+        self.scratch.arrange.children = children;
+        self.scratch.children = pending;
 
         if members.is_empty() && layout.is_empty() {
             if cached {

@@ -217,12 +217,12 @@ impl Cursor {
 impl State {
     /// Show `shape` and record it; the next frame draws the new image.
     pub(crate) fn set_cursor_shape(&mut self, shape: u32) {
-        if !self.cursor.set(shape) {
+        if !self.pointer.cursor.set(shape) {
             return;
         }
 
         self.cursor_image_changed();
-        let image = self.cursor.image();
+        let image = self.pointer.cursor.image();
 
         let event = ProtocolEvent::CursorShape {
             shape,
@@ -237,6 +237,7 @@ impl State {
     /// the pointer enters another surface.
     pub(crate) fn cursor_cleanup(&mut self) {
         if self
+            .pointer
             .hover
             .over
             .as_ref()
@@ -310,7 +311,8 @@ impl State {
     }
 
     pub(super) fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool {
-        self.hover
+        self.pointer
+            .hover
             .over
             .as_ref()
             .is_some_and(|over| over.id().same_client_as(&pointer.id()))

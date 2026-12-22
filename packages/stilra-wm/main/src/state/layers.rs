@@ -235,6 +235,7 @@ impl State {
 
     pub(crate) fn focus_clicked_layer(&mut self) {
         let target = self
+            .pointer
             .hover
             .over
             .as_ref()

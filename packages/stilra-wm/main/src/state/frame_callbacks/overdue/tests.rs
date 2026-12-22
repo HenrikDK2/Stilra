@@ -5,7 +5,7 @@ fn only_a_callback_that_waited_the_whole_time_is_answered() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let [first, second] = [0, 1].map(|index: usize| state.surfaces[index].callbacks[0].clone());
     state.watch_overdue_frames().unwrap();
-    assert!(state.overdue.armed);
+    assert!(state.callbacks.overdue.armed);
 
     // A frame answered the first surface and it asked again: that callback is new.
     state.surfaces[0].callbacks[0] = second;
@@ -34,7 +34,7 @@ fn only_a_callback_that_waited_the_whole_time_is_answered() {
     assert_eq!(state.surfaces[0].committed_callbacks, 0);
 
     state.watch_overdue_frames().unwrap();
-    assert!(!state.overdue.armed, "nobody waits: no wakeups");
+    assert!(!state.callbacks.overdue.armed, "nobody waits: no wakeups");
 }
 
 #[stilra_unit::test]
@@ -52,11 +52,11 @@ fn a_refresh_barrier_is_given_up_only_while_the_display_is_off() {
     state.surfaces[0].timing.ready = true;
 
     state.watch_overdue_frames().unwrap();
-    assert!(!state.overdue.armed, "a lit display refreshes");
+    assert!(!state.callbacks.overdue.armed, "a lit display refreshes");
 
     state.set_output_power(output, false);
     state.watch_overdue_frames().unwrap();
-    assert!(state.overdue.armed);
+    assert!(state.callbacks.overdue.armed);
     state.answer_overdue();
     assert!(!state.surfaces[0].timing.ready);
 }
@@ -101,13 +101,13 @@ fn a_timer_that_cannot_be_made_waits_for_a_free_descriptor() {
     }
 
     let watched = state.watch_overdue_frames();
-    let scheduled = state.commit_scheduler.arm(&state.dma_poll, Some(1));
-    let armed = state.overdue.armed;
+    let scheduled = state.sync.scheduler.arm(&state.sync.poll, Some(1));
+    let armed = state.callbacks.overdue.armed;
     drop(held);
     watched.unwrap();
     scheduled.unwrap();
     assert!(!armed);
 
     state.watch_overdue_frames().unwrap();
-    assert!(state.overdue.armed, "the next pass makes it");
+    assert!(state.callbacks.overdue.armed, "the next pass makes it");
 }

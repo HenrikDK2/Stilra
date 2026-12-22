@@ -49,10 +49,13 @@ impl State {
 
         let spare = surface.dma.spare.take();
         let wait = !surface.dma.writes_dropped && !gate_passed();
-        surface.dma.active_copy =
-            self.render
-                .copier
-                .start(image, spare, &self.dma_poll, self.render.gpu.as_ref(), wait);
+        surface.dma.active_copy = self.render.copier.start(
+            image,
+            spare,
+            &self.sync.poll,
+            self.render.gpu.as_ref(),
+            wait,
+        );
         surface.dma.restoring = surface.dma.active_copy.is_some();
 
         let id = surface.id.into();
@@ -101,7 +104,7 @@ impl State {
             match sync_file_ready(copy.completion()) {
                 Ok(false) => return true,
                 Ok(true) => {
-                    let _ = self.dma_poll.unwatch(copy.completion());
+                    let _ = self.sync.poll.unwatch(copy.completion());
                 }
                 Err(_) => {
                     if self.render.copier.copy_failed(copy) {

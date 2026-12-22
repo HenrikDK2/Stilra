@@ -81,9 +81,9 @@ impl GlobalDispatch<WmShareV1, ()> for State {
     ) {
         let bind = init.init(new, Bind::default());
         bind.capabilities(CURSOR_MODES, memory());
-        send_config(&bind, &state.share.settings);
+        send_config(&bind, &state.consent.share.settings);
         bind.private(state.capture.private.into());
-        state.share.binds.push(bind);
+        state.consent.share.binds.push(bind);
     }
 
     fn can_view(client: Client, _: &()) -> bool {
@@ -118,18 +118,18 @@ fn send_config(bind: &WmShareV1, settings: &ShareSettings) {
 impl State {
     /// Applies the config's stream settings; a change reaches every bound portal.
     pub(crate) fn configure_share(&mut self, settings: ShareSettings) {
-        if settings == self.share.settings {
+        if settings == self.consent.share.settings {
             return;
         }
 
         let held = self.notification_hold();
-        self.share.settings = settings;
+        self.consent.share.settings = settings;
 
         if held != self.notification_hold() {
             self.panel_capture_changed();
         }
 
-        for bind in &self.share.binds {
+        for bind in &self.consent.share.binds {
             send_config(bind, &settings);
         }
     }
@@ -178,7 +178,7 @@ impl Dispatch<WmShareV1, Bind> for State {
             manager::Request::SetPrivate { on } => state.set_private(on != 0),
             manager::Request::Ready => {
                 data.ready.store(true, Ordering::Relaxed);
-                state.programs.portal_ready();
+                state.session.programs.portal_ready();
                 state.flush_scope_requests();
             }
             manager::Request::Grant {
@@ -209,7 +209,7 @@ impl Dispatch<WmShareV1, Bind> for State {
             manager::Request::UnbindShortcuts { session } => state.unbind_shortcuts(bind, &session),
             manager::Request::SetIdleInhibit { handle, enabled } => {
                 set_portal_inhibit(
-                    &mut state.idle.portal_inhibits,
+                    &mut state.session.idle.portal_inhibits,
                     (bind.id(), handle),
                     enabled != 0,
                 );
@@ -224,18 +224,19 @@ impl Dispatch<WmShareV1, Bind> for State {
         bind: &WmShareV1,
         _: &Bind,
     ) {
-        state.share.binds.retain(|held| held != bind);
-        state.share.shortcuts.drop_bind(bind);
+        state.consent.share.binds.retain(|held| held != bind);
+        state.consent.share.shortcuts.drop_bind(bind);
         state
+            .session
             .idle
             .portal_inhibits
             .retain(|(owner, _)| *owner != bind.id());
 
-        if state.share.binds.is_empty() {
+        if state.consent.share.binds.is_empty() {
             state.panel_grants_clear();
         }
 
-        state.share.pending_scopes.clear();
+        state.consent.share.pending_scopes.clear();
         state.stop_client_streams(&client, |_| true);
     }
 }
@@ -256,7 +257,7 @@ impl Dispatch<WmShareSourceV1, ShareSource> for State {
 impl State {
     /// The bind of a portal that sent `ready`, if any.
     pub(crate) fn ready_bind(&self) -> Option<&WmShareV1> {
-        self.share.binds.iter().find(|bind| {
+        self.consent.share.binds.iter().find(|bind| {
             bind.data::<Bind>()
                 .is_some_and(|data| data.ready.load(Ordering::Relaxed))
         })

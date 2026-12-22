@@ -72,19 +72,19 @@ restricted!(device::WpDrmLeaseDeviceV1, |state, object| {
     };
 
     let display = object.handle().upgrade().expect("bound global").into();
-    state.fake_leases.reap(&display);
+    state.displays.leases.reap(&display);
     object.drm_fd(fd.as_fd());
     let mut binding = Binding {
         device: object,
         connector: None,
     };
 
-    if state.fake_leases.active.is_none() {
+    if state.displays.leases.active.is_none() {
         binding.advertise(&display);
     }
 
     binding.device.done();
-    state.fake_leases.bindings.push(binding);
+    state.displays.leases.bindings.push(binding);
 });
 
 struct LeaseRequest {
@@ -114,7 +114,8 @@ impl Dispatch<device::WpDrmLeaseDeviceV1, ()> for State {
             }
             device::Request::Release => {
                 state
-                    .fake_leases
+                    .displays
+                    .leases
                     .bindings
                     .retain(|binding| binding.device != *object);
                 object.released();
@@ -130,7 +131,8 @@ impl Dispatch<device::WpDrmLeaseDeviceV1, ()> for State {
         _: &(),
     ) {
         state
-            .fake_leases
+            .displays
+            .leases
             .bindings
             .retain(|binding| binding.device != *object);
     }
@@ -172,15 +174,16 @@ requests!(
 
                 let lease = init.init(id, ());
                 let display = lease.handle().upgrade().expect("new lease").into();
-                state.fake_leases.reap(&display);
+                state.displays.leases.reap(&display);
                 let available = state
-                    .fake_leases
+                    .displays
+                    .leases
                     .bindings
                     .iter()
                     .any(|binding| binding.connector.as_ref() == Some(&connector));
 
                 if available && let Ok(fd) = EventFd::new(0, false) {
-                    for binding in &mut state.fake_leases.bindings {
+                    for binding in &mut state.displays.leases.bindings {
                         if let Some(connector) = binding.connector.take().filter(Resource::is_alive)
                         {
                             connector.withdrawn();
@@ -190,7 +193,7 @@ requests!(
                     }
 
                     lease.lease_fd(fd.as_fd());
-                    state.fake_leases.active = Some(lease);
+                    state.displays.leases.active = Some(lease);
                 } else {
                     lease.finished();
                 }
@@ -218,10 +221,10 @@ impl Dispatch<lease::WpDrmLeaseV1, ()> for State {
         object: &lease::WpDrmLeaseV1,
         _: &(),
     ) {
-        if state.fake_leases.active.as_ref() == Some(object)
+        if state.displays.leases.active.as_ref() == Some(object)
             && let Some(handle) = object.handle().upgrade()
         {
-            state.fake_leases.restore(&handle.into());
+            state.displays.leases.restore(&handle.into());
         }
     }
 }
@@ -234,11 +237,11 @@ fn destroyed_lease_device_is_pruned_from_fake_leases() {
     let dev = client
         .create_resource::<device::WpDrmLeaseDeviceV1, _, State>(&scene.display.handle(), 1, ())
         .unwrap();
-    scene.state.fake_leases.bindings.push(Binding {
+    scene.state.displays.leases.bindings.push(Binding {
         device: dev.clone(),
         connector: None,
     });
-    assert_eq!(scene.state.fake_leases.bindings.len(), 1);
+    assert_eq!(scene.state.displays.leases.bindings.len(), 1);
 
     <State as Dispatch<device::WpDrmLeaseDeviceV1, ()>>::destroyed(
         &mut scene.state,
@@ -246,5 +249,5 @@ fn destroyed_lease_device_is_pruned_from_fake_leases() {
         &dev,
         &(),
     );
-    assert!(scene.state.fake_leases.bindings.is_empty());
+    assert!(scene.state.displays.leases.bindings.is_empty());
 }

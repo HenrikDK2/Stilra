@@ -206,7 +206,7 @@ impl State {
             return;
         };
 
-        if !s.commit_sync(&mut self.dma_release.syncobj) {
+        if !s.commit_sync(&mut self.sync.release.syncobj) {
             return;
         }
 

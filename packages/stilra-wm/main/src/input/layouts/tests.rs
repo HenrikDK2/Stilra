@@ -33,7 +33,7 @@ fn a_locked_session_switches_its_layout_and_runs_no_other_shortcut() {
     state.seat.keyboard_layouts = Some(Layouts::build(prepared, None).unwrap());
     let group = |state: &State| state.seat.keyboard_layouts.as_ref().unwrap().group();
     let (first, workspace) = (group(&state), state.model.active_workspace());
-    state.session_lock.set_locked(true);
+    state.session.lock.set_locked(true);
 
     for key in [SUPER, SHIFT, SPACE] {
         state.key(1, key, true);

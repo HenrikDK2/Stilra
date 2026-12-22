@@ -7,6 +7,26 @@ pub(crate) use frames::{Frames, VulkanStages};
 pub(crate) use mapping::{MAP_TIMEOUT, Mapping, SurfaceLog};
 pub(crate) use wm_core::phase::phase;
 
+/// What the compositor records about itself.
+pub(crate) struct Diagnostics {
+    pub(crate) mapping: Mapping,
+    pub(crate) frames: Frames,
+    pub(crate) capture: crate::profile::Capture,
+    /// Test runs stretch their time limits by this factor.
+    pub(crate) time_scale: u32,
+}
+
+impl Default for Diagnostics {
+    fn default() -> Self {
+        Self {
+            mapping: Default::default(),
+            frames: Default::default(),
+            capture: Default::default(),
+            time_scale: 1,
+        }
+    }
+}
+
 pub(crate) fn session(name: &str, backend: &str) {
     stilra_log::info!(
         "startup",

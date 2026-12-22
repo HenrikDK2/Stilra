@@ -23,9 +23,9 @@ pub(super) fn present_mode(
     profile::observe(false, || {
         let vrr = plan.requested(super::pacing::vrr_wants(state));
 
-        let fallback = if modeset && state.async_flip && !enabled {
+        let fallback = if modeset && state.direct.async_flip && !enabled {
             1
-        } else if *flip_mode == FlipMode::AsyncRejected && state.async_flip && !enabled {
+        } else if *flip_mode == FlipMode::AsyncRejected && state.direct.async_flip && !enabled {
             2
         } else if vrr && !enabled {
             3
@@ -36,7 +36,7 @@ pub(super) fn present_mode(
             "kms-present-mode",
             [
                 sequence,
-                u64::from(state.async_flip) | (u64::from(vrr) << 1),
+                u64::from(state.direct.async_flip) | (u64::from(vrr) << 1),
                 u64::from(!modeset && *flip_mode == FlipMode::Async && !enabled)
                     | (u64::from(enabled) << 1),
                 fallback,
@@ -101,9 +101,9 @@ pub(super) fn begin(
     vblank: impl FnOnce() -> u64,
 ) -> Option<Compose> {
     profile::enabled().then(|| {
-        let sequence = state.seq.wrapping_add(1);
+        let sequence = state.clock.seq.wrapping_add(1);
 
-        if state.fake_kms_clock {
+        if state.clock.fake_kms {
             profile::instant!("fake-kms-frame", [sequence, 0, 0, 0]);
         }
 
@@ -186,14 +186,14 @@ pub(super) fn planes(sequence: u64, software_cursor: bool, on_plane: bool) {
 pub(super) fn direct(state: &State, primary_fb: Option<u32>) {
     profile::observe(false, || {
         primary_fb?;
-        let plan = state.planes.as_ref()?.current()?;
+        let plan = state.direct.planes.as_ref()?.current()?;
         let crate::render::planes::Primary::Scanout(id) = plan.primary else {
             return None;
         };
 
         Some((
             "frame-direct",
-            [state.seq.wrapping_add(1), u64::from(id), 0, 0],
+            [state.clock.seq.wrapping_add(1), u64::from(id), 0, 0],
         ))
     });
 }

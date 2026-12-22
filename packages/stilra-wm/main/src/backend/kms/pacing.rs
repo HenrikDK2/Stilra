@@ -88,8 +88,8 @@ impl Session<'_> {
 }
 
 pub(super) fn may_tear(state: &State) -> bool {
-    state.async_flip
-        || (state.allow_tearing
+    state.direct.async_flip
+        || (state.direct.allow_tearing
             && state.model.has_fullscreen()
             && state.surfaces.iter().any(|surface| {
                 surface.rect.is_some()

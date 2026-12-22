@@ -203,7 +203,7 @@ pub(super) fn pixels(rect: Rect) -> u64 {
 pub(super) fn paint_area(state: &State, painted: u64, damaged: u64) {
     stilra_trace::profile::instant!(
         "frame-paint-area",
-        [state.seq.wrapping_add(1), painted, damaged, 0]
+        [state.clock.seq.wrapping_add(1), painted, damaged, 0]
     );
 }
 

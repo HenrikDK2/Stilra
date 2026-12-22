@@ -1,6 +1,6 @@
 //! The read-only review preview against an isolated Git history.
 
-use super::review_size::{measure, preview};
+use super::{measure, preview};
 use crate::common::testing::TempDir;
 use std::path::Path;
 use std::process::Command;

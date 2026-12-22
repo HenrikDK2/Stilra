@@ -8,7 +8,7 @@ use stilra_sys::event::Timer;
 fn a_timer_moved_by_an_earlier_wakeup_of_the_batch_keeps_the_session() {
     let (harness, _client) = PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
-    let poll = state.dma_poll.clone();
+    let poll = state.sync.poll.clone();
     state.show_notice("moved");
 
     for token in [10, render::night_light::TOKEN, session::idle::TOKEN] {
@@ -18,7 +18,7 @@ fn a_timer_moved_by_an_earlier_wakeup_of_the_batch_keeps_the_session() {
     }
 
     assert!(
-        state.banner.is_some(),
+        state.overlays.banner.is_some(),
         "a stale wakeup must not end the notice shown since"
     );
 }

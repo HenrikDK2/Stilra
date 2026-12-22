@@ -41,7 +41,7 @@ impl State {
         stream.retarget(source, resolved);
 
         if let Some(old_window) = old_window {
-            self.capture.jobs.release(&self.dma_poll, old_window);
+            self.capture.jobs.release(&self.sync.poll, old_window);
         }
 
         if window {

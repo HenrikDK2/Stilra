@@ -44,11 +44,11 @@ fn reset_cancels_a_valid_drag_target_before_releasing_its_button() {
         peer.probe.pointer_serial,
     );
     fixture.pump();
-    assert!(fixture.harness.state.drag_drop.is_some());
+    assert!(fixture.harness.state.selection.drag_drop.is_some());
     assert_eq!(fixture.peer(0).probe.drag_enters, 1);
     fixture.harness.state.reset_input();
     fixture.pump();
-    assert!(fixture.harness.state.drag_drop.is_none());
+    assert!(fixture.harness.state.selection.drag_drop.is_none());
     assert_eq!(fixture.peer(0).probe.drag_drops, 0);
     assert_eq!(fixture.peer(0).probe.drag_leaves, 1);
     fixture.button(LEFT, false);

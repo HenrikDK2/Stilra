@@ -23,7 +23,7 @@ impl Scene {
             .map(|_| {
                 let (server, stream) = UnixStream::pair().unwrap();
                 stream.set_nonblocking(true).unwrap();
-                let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+                let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
                 let client = display
                     .handle()
                     .insert_client(server, std::sync::Arc::new(origin))

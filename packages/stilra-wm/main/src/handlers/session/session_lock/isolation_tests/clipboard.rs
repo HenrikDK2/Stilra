@@ -52,15 +52,15 @@ fn locked_session_hides_wayland_clipboard_and_primary_selection_and_restores_on_
     let (_app_primary_source, pre_lock_clip, pre_lock_primary) = setup_app_selections(&mut rig);
 
     // Defense-in-depth: flipping locked without bumping generation must still reject Receive.
-    rig.state.session_lock.set_locked(true);
+    rig.state.session.lock.set_locked(true);
     let (direct_clip_w, _direct_clip_r) = UnixStream::pair().unwrap();
     pre_lock_clip.receive("text/plain".to_owned(), direct_clip_w.as_fd());
     let (direct_prim_w, _direct_prim_r) = UnixStream::pair().unwrap();
     pre_lock_primary.receive("text/plain".to_owned(), direct_prim_w.as_fd());
     rig.pump();
-    assert!(rig.state.clipboard.writes.is_empty());
+    assert!(rig.state.selection.clipboard.writes.is_empty());
     assert_eq!(rig.peer(0).probe.primary_sends, 0);
-    rig.state.session_lock.set_locked(false);
+    rig.state.session.lock.set_locked(false);
 
     // Lock the session and give keyboard focus to the lock surface.
     let (lock, _role, lock_id) = rig.lock_with_surface(1);
@@ -104,7 +104,7 @@ fn locked_session_hides_wayland_clipboard_and_primary_selection_and_restores_on_
     pre_lock_primary.receive("text/plain".to_owned(), primary_write.as_fd());
     rig.pump();
 
-    assert!(rig.state.clipboard.writes.is_empty());
+    assert!(rig.state.selection.clipboard.writes.is_empty());
     assert_eq!(rig.peer(0).probe.primary_sends, 0);
     assert_eq!(
         rig.peer(0).probe.primary_cancelled,
@@ -112,14 +112,14 @@ fn locked_session_hides_wayland_clipboard_and_primary_selection_and_restores_on_
         "locked SetSelection must not replace or cancel the unlocked primary source"
     );
     assert_eq!(
-        rig.state.clipboard.x_text.as_deref(),
+        rig.state.selection.clipboard.x_text.as_deref(),
         Some(b"secret-password".as_slice())
     );
 
     // Unlock restores clipboard and primary selection offers to the refocused app.
     lock.unlock_and_destroy();
     rig.pump();
-    assert!(!rig.state.session_lock.locked());
+    assert!(!rig.state.session.lock.locked());
     assert_eq!(rig.peer(0).probe.clip_events.last(), Some(&true));
     assert_eq!(rig.peer(0).probe.primary_events.last(), Some(&true));
 
@@ -141,8 +141,11 @@ fn locked_session_hides_wayland_clipboard_and_primary_selection_and_restores_on_
     post_unlock_primary.receive("text/plain".to_owned(), restored_primary_write.as_fd());
     rig.pump();
 
-    assert_eq!(rig.state.clipboard.writes.len(), 1);
-    assert_eq!(rig.state.clipboard.writes[0].1.as_ref(), b"secret-password");
+    assert_eq!(rig.state.selection.clipboard.writes.len(), 1);
+    assert_eq!(
+        rig.state.selection.clipboard.writes[0].1.as_ref(),
+        b"secret-password"
+    );
     assert_eq!(rig.peer(0).probe.primary_sends, 1);
     assert_eq!(rig.peer(1).probe.primary_sends, 0);
 }
@@ -165,7 +168,7 @@ fn lock_syncs_selection_to_none_even_when_focus_is_unchanged() {
     rig.peer_mut(0).probe.primary_events.clear();
 
     let _lock = rig.lock_only(1);
-    assert!(rig.state.session_lock.locked());
+    assert!(rig.state.session.lock.locked());
     assert!(rig.state.focused.is_none());
     assert_eq!(rig.peer(0).probe.clip_events, [false]);
     assert_eq!(rig.peer(0).probe.primary_events, [false]);

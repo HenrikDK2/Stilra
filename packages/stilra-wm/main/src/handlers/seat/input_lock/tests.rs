@@ -14,8 +14,8 @@ fn focus_loss_notifies_without_motion_and_respects_lifetime() {
             let mut fixture = Fixture::new();
             let _constraint = fixture.constraint(mode, lifetime);
             assert_eq!(fixture.events(), [true]);
-            let position = fixture.state.hover.position;
-            let over = fixture.state.hover.over.clone();
+            let position = fixture.state.pointer.hover.position;
+            let over = fixture.state.pointer.hover.over.clone();
             fixture.focus(1);
             assert_eq!(fixture.events(), [false], "{mode:?} {lifetime:?}");
             fixture.focus(0);
@@ -27,8 +27,8 @@ fn focus_loss_notifies_without_motion_and_respects_lifetime() {
                     vec![]
                 }
             );
-            assert_eq!(fixture.state.hover.position, position);
-            assert_eq!(fixture.state.hover.over, over);
+            assert_eq!(fixture.state.pointer.hover.position, position);
+            assert_eq!(fixture.state.pointer.hover.over, over);
         }
     }
 }
@@ -41,15 +41,15 @@ fn arrangement_retires_empty_content_without_motion() {
             let _constraint = fixture.constraint(mode, lifetime);
             assert_eq!(fixture.events(), [true]);
             let focused = fixture.state.focused.clone();
-            let over = fixture.state.hover.over.clone();
-            let position = fixture.state.hover.position;
+            let over = fixture.state.pointer.hover.over.clone();
+            let position = fixture.state.pointer.hover.position;
             fixture.arrange_size(4, 100);
             assert!(fixture.surface().content().is_empty());
             assert_eq!(fixture.state.focused, focused);
-            assert_eq!(fixture.state.hover.over, over);
-            assert_eq!(fixture.state.hover.position, position);
+            assert_eq!(fixture.state.pointer.hover.over, over);
+            assert_eq!(fixture.state.pointer.hover.position, position);
             assert_eq!(fixture.events(), [false], "{mode:?} {lifetime:?}");
-            assert!(fixture.state.input_lock.active_constraint().is_none());
+            assert!(fixture.state.pointer.lock.active_constraint().is_none());
             fixture.arrange_size(100, 100);
             assert_eq!(
                 fixture.events(),
@@ -89,11 +89,11 @@ fn unmap_retires_a_constraint_without_a_button_grab_or_motion() {
             let _constraint = fixture.constraint(mode, lifetime);
             assert_eq!(fixture.events(), [true]);
             assert_eq!(fixture.state.seat.pointer_focus.buttons_held, 0);
-            let position = fixture.state.hover.position;
+            let position = fixture.state.pointer.hover.position;
             fixture.unmap();
-            assert_eq!(fixture.state.hover.position, position);
+            assert_eq!(fixture.state.pointer.hover.position, position);
             assert_eq!(fixture.events(), [false], "{mode:?} {lifetime:?}");
-            assert!(fixture.state.input_lock.active_constraint().is_none());
+            assert!(fixture.state.pointer.lock.active_constraint().is_none());
         }
     }
 }
@@ -133,11 +133,11 @@ fn destroyed_constraint_releases_motion_and_allows_a_replacement() {
         assert_eq!(fixture.events(), [true]);
         constraint.destroy();
         fixture.pump();
-        assert!(fixture.state.input_lock.active_constraint().is_none());
+        assert!(fixture.state.pointer.lock.active_constraint().is_none());
         fixture.state.motion(2, 150.0, 150.0);
         fixture.state.flush_motion();
         fixture.pump();
-        assert_eq!(fixture.state.hover.position, (150.0, 150.0));
+        assert_eq!(fixture.state.pointer.hover.position, (150.0, 150.0));
         assert!(!fixture.peer.probe.motions.is_empty());
         let _replacement = fixture.constraint(mode, Lifetime::Persistent);
         assert_eq!(fixture.events(), [true]);
@@ -177,7 +177,7 @@ fn unmapped_or_unplaced_surfaces_cannot_activate_a_constraint() {
             }
             let _constraint = fixture.constraint(mode, Lifetime::Oneshot);
             assert!(fixture.events().is_empty(), "{mode:?}, mapped={mapped}");
-            assert!(fixture.state.input_lock.active_constraint().is_none());
+            assert!(fixture.state.pointer.lock.active_constraint().is_none());
         }
     }
 }
@@ -188,16 +188,16 @@ fn ordinary_lock_and_confinement_keep_their_motion_behavior() {
         let mut fixture = Fixture::new();
         let _constraint = fixture.constraint(mode, Lifetime::Persistent);
         assert_eq!(fixture.events(), [true]);
-        let original = fixture.state.hover.position;
+        let original = fixture.state.pointer.hover.position;
         fixture.state.motion(2, 300.0, 400.0);
         fixture.state.flush_motion();
         fixture.pump();
         match mode {
             Mode::Locked => {
-                assert_eq!(fixture.state.hover.position, original);
+                assert_eq!(fixture.state.pointer.hover.position, original);
                 assert!(fixture.peer.probe.motions.is_empty());
             }
-            Mode::Confined => assert_eq!(fixture.state.hover.position, (197.0, 197.0)),
+            Mode::Confined => assert_eq!(fixture.state.pointer.hover.position, (197.0, 197.0)),
         }
     }
 }

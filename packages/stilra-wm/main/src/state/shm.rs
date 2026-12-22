@@ -104,8 +104,8 @@ impl State {
         if (!skip_solid && buffer.alpha) || !new_image {
             let scratch_bytes = width as usize * height.min(16) as usize * 4;
 
-            if self.row_scratch.len() < scratch_bytes {
-                self.row_scratch = PixelStorage::new(scratch_bytes);
+            if self.shm.row_scratch.len() < scratch_bytes {
+                self.shm.row_scratch = PixelStorage::new(scratch_bytes);
             }
         }
 
@@ -120,11 +120,11 @@ impl State {
 
     fn apply_prepared_pixels(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
         let id = self.surfaces[index].id;
-        let Some((_, ticket)) = self.applying_copy.take_if(|(copy_id, _)| *copy_id == id) else {
+        let Some((_, ticket)) = self.shm.applying.take_if(|(copy_id, _)| *copy_id == id) else {
             return false;
         };
 
-        match self.shm_copies.take(&ticket) {
+        match self.shm.copies.take(&ticket) {
             super::shm_copy::Prepared::Pixels {
                 width,
                 height,
@@ -190,7 +190,7 @@ impl State {
                 && surface.rows.enabled()
                 && damage.h >= crate::handlers::DIFF_MIN_ROWS
                 && surface.pixels.len() == bounds.w as usize * bounds.h as usize * 4
-                && self.row_scratch.len() >= damage.w as usize * 4
+                && self.shm.row_scratch.len() >= damage.w as usize * 4
                 && (!buffer.alpha
                     || surface.solid_rows.is_empty()
                     || surface.solid_rows[y..y + rows].iter().all(Option::is_none));
@@ -203,7 +203,7 @@ impl State {
                     damage,
                     (bounds.w as usize, &mut surface.pixels),
                     &mut surface.solid_rows,
-                    &mut self.row_scratch,
+                    &mut self.shm.row_scratch,
                 ) else {
                     surface.obj.post_error(0u32, "unreadable shm buffer");
                     return false;
@@ -226,7 +226,7 @@ impl State {
                     pixels: &mut surface.pixels,
                     solid_rows: &mut surface.solid_rows,
                 },
-                &mut self.row_scratch,
+                &mut self.shm.row_scratch,
             );
 
             if !readable {
@@ -256,7 +256,7 @@ impl State {
 impl State {
     /// Bytes of the row-diff scratch (profiler memory gauge).
     pub(crate) fn row_scratch_bytes(&self) -> usize {
-        self.row_scratch.resident_bytes()
+        self.shm.row_scratch.resident_bytes()
     }
 }
 

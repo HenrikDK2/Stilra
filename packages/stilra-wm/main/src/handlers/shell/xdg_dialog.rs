@@ -39,7 +39,7 @@ requests!(
             );
         } else if let Some(role) = toplevel.data::<Toplevel>()
             && let Some(s) = state.surfaces.iter_mut().find(|s| s.obj == role.surface)
-            && s.float_from_hint(&mut state.model, &state.apps, &mut state.trace)
+            && s.float_from_hint(&mut state.model, &state.style.apps, &mut state.trace)
         {
             state.arrange_after_hint();
         }

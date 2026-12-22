@@ -253,11 +253,11 @@ mod tests {
     fn cursor_session_admits_ask_up_to_cap_and_rejects_overflow_or_deny() {
         let (harness, _peer) = crate::testing::PassHarness::new(false);
         let (display, mut state) = harness.into_parts();
-        state.policy.default = wm_core::config::Direct::Ask;
+        state.consent.policy.default = wm_core::config::Direct::Ask;
         let mut handle = display.handle();
 
         let (server, _client_peer) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
 
         let (p_server, _portal_peer) = UnixStream::pair().unwrap();
@@ -269,7 +269,7 @@ mod tests {
         let bind = portal
             .create_resource::<WmShareV1, _, State>(&handle, 5, bind_data)
             .unwrap();
-        state.share.binds.push(bind);
+        state.consent.share.binds.push(bind);
 
         let src = Some(Source::Output(1));
         for _ in 0..MAX_CURSORS_PER_CLIENT {
@@ -293,7 +293,7 @@ mod tests {
         );
 
         state.capture.cursors.clear();
-        state.policy.default = wm_core::config::Direct::Deny;
+        state.consent.policy.default = wm_core::config::Direct::Deny;
         assert!(
             !admit_cursor_session(&state, &client, src),
             "Verdict::Deny must be refused"

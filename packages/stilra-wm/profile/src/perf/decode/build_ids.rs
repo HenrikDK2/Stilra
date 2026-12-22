@@ -134,6 +134,7 @@ mod tests {
                     }
                     .into(),
                     stderr: if failure == "warning" { "partial" } else { "" }.into(),
+                    cut: false,
                 }
             });
             assert_eq!(result.stdout, "original");

@@ -58,7 +58,7 @@ impl PassHarness {
 
         let (server, client_stream) = UnixStream::pair().unwrap();
         client_stream.set_nonblocking(true).unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         handle.insert_client(server, Arc::new(origin)).unwrap();
 
         (Self { display, state }, client_stream)

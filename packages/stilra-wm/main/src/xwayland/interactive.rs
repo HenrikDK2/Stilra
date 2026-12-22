@@ -19,7 +19,7 @@ impl FixedAxis {
 }
 
 pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
-    if s.session_lock.locked() {
+    if s.session.lock.locked() {
         return;
     }
 
@@ -63,15 +63,20 @@ pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
         && let Some(drag) = &mut s.drag
     {
         if let Some(rect) = s.model.rect(id) {
-            drag.geometry
-                .rebase((s.hover.position.0 as i32, s.hover.position.1 as i32), rect);
+            drag.geometry.rebase(
+                (
+                    s.pointer.hover.position.0 as i32,
+                    s.pointer.hover.position.1 as i32,
+                ),
+                rect,
+            );
         }
 
         drag.geometry.left = matches!(direction, 0 | 6 | 7);
         drag.geometry.top = direction <= 2;
         drag.edge = match direction {
-            1 | 5 => FixedAxis::X(s.hover.position.0 as i32),
-            3 | 7 => FixedAxis::Y(s.hover.position.1 as i32),
+            1 | 5 => FixedAxis::X(s.pointer.hover.position.0 as i32),
+            3 | 7 => FixedAxis::Y(s.pointer.hover.position.1 as i32),
             _ => FixedAxis::None,
         };
     }

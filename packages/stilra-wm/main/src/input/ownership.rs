@@ -69,7 +69,7 @@ impl State {
         };
         let before = self.seat.mods;
         if let Some(enabled) = num_lock {
-            self.share.shortcuts.num_lock_led = Some(enabled);
+            self.consent.share.shortcuts.num_lock_led = Some(enabled);
         }
         self.note_input();
         if std::mem::replace(&mut self.seat.pressed[key as usize], change.pressed) != change.pressed
@@ -119,7 +119,7 @@ impl State {
     pub(crate) fn retire_sources(&mut self, time: u32, matches: impl Fn(&Source) -> bool) {
         let keys = self.seat.handlers.ownership.keys.matching(&matches);
         let buttons = self.seat.handlers.ownership.buttons.matching(matches);
-        let seen = self.idle.input_seen;
+        let seen = self.session.idle.input_seen;
         for (key, source) in keys {
             let id = self.trace.next_input_id();
             self.source_key((time, key, false), source, (id, None), None);
@@ -127,6 +127,6 @@ impl State {
         for (button, source) in buttons {
             self.source_button((time, button, ButtonState::Released), source, None);
         }
-        self.idle.input_seen = seen;
+        self.session.idle.input_seen = seen;
     }
 }

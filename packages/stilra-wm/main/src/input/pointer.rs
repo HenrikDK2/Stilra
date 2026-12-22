@@ -8,6 +8,8 @@ mod hit;
 mod recorder;
 pub(super) use recorder::Recorder;
 mod space;
+mod state;
+pub(crate) use state::PointerState;
 
 use crate::handlers::input_lock::Motion;
 use crate::state::{State, Surface};
@@ -24,9 +26,9 @@ impl State {
 
         let idle = self.seat.pointer_focus.buttons_held == 0
             && self.drag.is_none()
-            && self.drag_drop.is_none();
+            && self.selection.drag_drop.is_none();
 
-        if idle || exclusive && self.drag_drop.is_none() {
+        if idle || exclusive && self.selection.drag_drop.is_none() {
             if exclusive {
                 self.seat.pointer_focus.grab.cancel();
             }
@@ -111,8 +113,8 @@ impl State {
         }
 
         if value == server_pointer::ButtonState::Pressed {
-            if self.focused != self.hover.over
-                && !self.inside_popup_grab(self.hover.over.as_ref())
+            if self.focused != self.pointer.hover.over
+                && !self.inside_popup_grab(self.pointer.hover.over.as_ref())
                 && self.dismiss_popup()
             {
                 return;
@@ -121,7 +123,7 @@ impl State {
             self.focus_clicked_layer();
         }
 
-        if down && let Some(surface) = self.hover.over.clone() {
+        if down && let Some(surface) = self.pointer.hover.over.clone() {
             self.record_grab(surface, crate::handlers::dnd_grab::Grab::Pointer(button));
         }
 
@@ -159,12 +161,13 @@ impl State {
         if pointer.version() >= 5 {
             pointer.frame();
         }
-        self.pointer_frame_queued.set(true);
+        self.pointer.frame_queued.set(true);
     }
 
     pub fn pointer_targets(&self) -> impl Iterator<Item = &server_pointer::WlPointer> {
         self.seat.pointers.iter().filter(|p| {
-            self.hover
+            self.pointer
+                .hover
                 .over
                 .as_ref()
                 .is_some_and(|s| p.id().same_client_as(&s.id()))
@@ -173,7 +176,7 @@ impl State {
 
     /// Real pointer motion: delivers it, then lets keyboard focus follow.
     pub fn motion(&mut self, time: u32, x: f64, y: f64) {
-        let delta = self.logical_delta(self.hover.position, (x, y));
+        let delta = self.logical_delta(self.pointer.hover.position, (x, y));
         self.motion_with_delta(time, (x, y), delta, delta, None);
     }
 
@@ -198,7 +201,7 @@ impl State {
             return;
         };
 
-        self.hover.position = (x, y);
+        self.pointer.hover.position = (x, y);
 
         if self.update_pointer_dnd(time) {
             return;
@@ -215,7 +218,7 @@ impl State {
 
     /// Re-routes the pointer to a synthetic position: no focus decision.
     pub(crate) fn repoint(&mut self, time: u32, x: f64, y: f64) {
-        self.hover.position = (x, y);
+        self.pointer.hover.position = (x, y);
 
         if !self.update_pointer_dnd(time) && !self.drag_motion(x as i32, y as i32) {
             self.route_pointer(time, true, None);
@@ -252,11 +255,11 @@ impl State {
                 source.unwrap_or(0)
             ]
         );
-        let (x, y) = self.hover.position;
+        let (x, y) = self.pointer.hover.position;
         let hit = grabbed
             .map(|index| &self.surfaces[index])
             .or_else(|| self.surface_at((x, y), None));
-        let same = self.hover.over.as_ref() == hit.map(|s| &s.obj);
+        let same = self.pointer.hover.over.as_ref() == hit.map(|s| &s.obj);
         let window = hit.and_then(Surface::focusable_window);
 
         if !same {
@@ -264,7 +267,7 @@ impl State {
             self.pointer_leave();
 
             if let Some((obj, r, scale)) = target {
-                self.hover.over = Some(obj.clone());
+                self.pointer.hover.over = Some(obj.clone());
 
                 let (local_x, local_y) = scale.local_point((x, y), (r.x, r.y));
 
@@ -286,7 +289,7 @@ impl State {
 
     fn profile_pointer_delivery(&self, button: u32, dispatch_ns: u64) {
         stilra_trace::profile::observe(false, || {
-            let over = self.hover.over.as_ref()?;
+            let over = self.pointer.hover.over.as_ref()?;
             let surface = self.surfaces.iter().find(|surface| surface.obj == *over)?;
             Some((
                 "pointer-delivery-surface",

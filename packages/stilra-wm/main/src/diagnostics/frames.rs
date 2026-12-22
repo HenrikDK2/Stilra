@@ -149,7 +149,7 @@ impl State {
             .max()
             .unwrap_or(0);
         let budget = 1_000_000_000_000 / refresh.max(1) as u64;
-        let frames = &mut self.frame_log;
+        let frames = &mut self.diagnostics.frames;
         frames.sampled |= frames.surface_cost.get().is_some();
 
         if elapsed <= budget {
@@ -158,7 +158,7 @@ impl State {
 
         if frames.deadline == 0 {
             frames.deadline = now + WINDOW_NS;
-            self.mapping_log.reschedule();
+            self.diagnostics.mapping.reschedule();
         }
 
         let micros = (elapsed / 1000).max(1);

@@ -71,7 +71,7 @@ impl State {
                 callbacks: s.callbacks.len(),
                 model: self.model.rect(s.id),
                 queued: s.dma.queue_len(),
-                copies: self.shm_copies.in_flight(s.id),
+                copies: self.shm.copies.in_flight(s.id),
                 damage: s.damage.iter().collect(),
             })
             .collect();

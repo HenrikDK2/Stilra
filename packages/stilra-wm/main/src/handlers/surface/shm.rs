@@ -269,7 +269,7 @@ impl Dispatch<wl_buffer::WlBuffer, Buffer> for State {
         buffer: &Buffer,
     ) {
         state.forget_shm_import(&resource.id());
-        state.shm_retirement.stage(buffer);
+        state.shm.retirement.stage(buffer);
     }
 }
 

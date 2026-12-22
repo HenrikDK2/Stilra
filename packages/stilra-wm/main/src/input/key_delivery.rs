@@ -123,7 +123,7 @@ impl State {
         id: wm_core::trace::InputId,
         dispatch: &stilra_trace::profile::Span,
     ) {
-        if self.fake_kms_clock
+        if self.clock.fake_kms
             && stilra_sys::test_string!("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Some("input")
         {
             let _delay = stilra_trace::profile::span!(

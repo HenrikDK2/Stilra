@@ -175,7 +175,7 @@ impl State {
             .exclude
             .mode(&self.surfaces[root], &self.surfaces);
         // A locked session shows no window content to any capture.
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
 
         let mode = if locked {
             Some(wm_core::config::ExcludeMode::Mask)
@@ -206,7 +206,7 @@ impl State {
         let source = Source {
             frame,
             stride,
-            pool: self.pixel_pool.as_ref(),
+            pool: self.shm.pool.as_ref(),
             lease: None,
         };
 
@@ -223,7 +223,9 @@ impl State {
         let shows_cursor =
             !locked && mode.is_none() && session.content == Content::Output { cursor: true };
         let cursor = shows_cursor
-            .then(|| cursor::window_sprite(self.hover.position, toplevel, &self.cursor))
+            .then(|| {
+                cursor::window_sprite(self.pointer.hover.position, toplevel, &self.pointer.cursor)
+            })
             .flatten();
 
         let seq = session.seq;
@@ -237,7 +239,7 @@ impl State {
             shown_ns: start,
             prepare_ns,
             trace: &mut self.trace,
-            poll: &self.dma_poll,
+            poll: &self.sync.poll,
             hdr: None,
             lender: Some(Lender {
                 jobs: &mut self.capture.jobs,

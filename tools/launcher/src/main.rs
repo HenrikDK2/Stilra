@@ -8,6 +8,7 @@ mod eligible;
 mod graph;
 mod gzip;
 mod hash;
+#[path = "../../common/src/inflate.rs"]
 mod inflate;
 mod inputs;
 mod invalidate;

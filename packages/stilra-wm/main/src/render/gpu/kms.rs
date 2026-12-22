@@ -36,7 +36,7 @@ impl State {
         let in_pass = software_cursor
             && (self.render.output_color.is_none() || self.render.sdr_output.is_none());
         let eligible =
-            (!software_cursor || in_pass) && self.presented.is_none() && !gpu.imports.lost;
+            (!software_cursor || in_pass) && self.direct.presented.is_none() && !gpu.imports.lost;
         let client = if eligible {
             self.gpu_scan_out(device, &mut gpu.core.canvas, cursor)
         } else {
@@ -60,8 +60,8 @@ impl State {
 
                     if self.has_gpu_target() {
                         // Watched only for a capture; the flip reads the signal time.
-                        if let Err(error) = gpu.core.capture.hold(fence, &self.dma_poll) {
-                            self.gpu_lost(gpu, error, &self.dma_poll.clone());
+                        if let Err(error) = gpu.core.capture.hold(fence, &self.sync.poll) {
+                            self.gpu_lost(gpu, error, &self.sync.poll.clone());
                             return self.recover_hold_error(device, cursor);
                         }
 
@@ -83,7 +83,7 @@ impl State {
                     }
                 }
                 Err(error) => {
-                    self.gpu_lost(gpu, error, &self.dma_poll.clone());
+                    self.gpu_lost(gpu, error, &self.sync.poll.clone());
                     return (self.scan_out(device, cursor).is_some(), false);
                 }
             }
@@ -94,7 +94,7 @@ impl State {
         self.cancel_gpu_frame();
 
         // No GPU target: Vulkan composes into the dumb buffer through its mirror.
-        let dumb = !client && self.presented.is_none();
+        let dumb = !client && self.direct.presented.is_none();
 
         if dumb && !gpu.imports.lost {
             self.render.gpu = Some(gpu);
@@ -102,7 +102,7 @@ impl State {
         }
 
         if gpu.imports.lost {
-            self.gpu_lost(gpu, lost::import_error(), &self.dma_poll.clone());
+            self.gpu_lost(gpu, lost::import_error(), &self.sync.poll.clone());
         } else {
             self.enter_direct_frame(&mut gpu);
             self.render.gpu = Some(gpu);

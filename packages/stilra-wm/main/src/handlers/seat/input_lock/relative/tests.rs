@@ -68,7 +68,7 @@ fn relative_pointer_enforces_cap_and_prunes_on_disconnect() {
     display.flush_clients().unwrap();
     crate::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
     assert_eq!(
-        state.input_lock.relative.len(),
+        state.pointer.lock.relative.len(),
         MAX_RELATIVE_POINTERS_PER_CLIENT
     );
 
@@ -85,5 +85,5 @@ fn relative_pointer_enforces_cap_and_prunes_on_disconnect() {
     // Disconnect must prune immediately on dispatch without requiring pointer motion.
     drop((objs, pointer, client, queue, connection));
     display.dispatch_clients(&mut state).unwrap();
-    assert!(state.input_lock.relative.is_empty());
+    assert!(state.pointer.lock.relative.is_empty());
 }

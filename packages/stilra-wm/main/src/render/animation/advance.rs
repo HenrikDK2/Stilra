@@ -20,7 +20,7 @@ impl State {
     /// Whether any per-frame animation currently needs to advance.
     pub(crate) fn any_animation_active(&self) -> bool {
         self.white_ease_active()
-            || self.idle.veil.fading()
+            || self.session.idle.veil.fading()
             || self.render.anim.overview.visible()
             || self.render.anim.overview.animating()
             || self.render.anim.active()

@@ -17,7 +17,7 @@
 //! and an entry whose count dropped or vanished is stale. `--catalog` prints the widgets.
 
 use crate::common::rx::re;
-use crate::common::{Result, finish, process, repo};
+use crate::common::{Result, finish, git, repo};
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 
@@ -35,30 +35,13 @@ fn is_test(name: &str) -> bool {
 }
 
 fn candidates() -> Result<Vec<String>> {
-    let args = [
-        "grep",
-        "--untracked",
-        "-lE",
-        r"\b(Painter|Brush)\b",
-        "--",
-        "packages/**/*.rs",
-        "libs/facade/**/*.rs",
-    ];
-    let output = process::capture("git", &args)?;
+    let paths = ["packages/**/*.rs", "libs/facade/**/*.rs"];
+    let files = git::files_matching(r"\b(Painter|Brush)\b", &paths)?;
 
-    if !matches!(output.status.code(), Some(0 | 1)) {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-    }
-
-    let mut names: Vec<String> = String::from_utf8_lossy(&output.stdout)
-        .split_whitespace()
+    Ok(files
+        .into_iter()
         .filter(|name| !name.starts_with(EXEMPT) && !is_test(name))
-        .map(String::from)
-        .collect();
-
-    names.sort_unstable();
-
-    Ok(names)
+        .collect())
 }
 
 fn inspect(text: &str) -> BTreeMap<&'static str, usize> {

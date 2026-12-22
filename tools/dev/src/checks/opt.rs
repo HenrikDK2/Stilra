@@ -9,7 +9,7 @@
 //!   opt lint    report every problem in one run; `ok N switches` when clean
 
 use super::report::finding;
-use crate::common::{Result, finish, process};
+use crate::common::{Result, finish, git};
 use std::collections::BTreeSet;
 use std::process::ExitCode;
 
@@ -124,13 +124,9 @@ fn scan(file: &str, text: &str) -> Vec<Site> {
 }
 
 fn sites() -> Result<Vec<Site>> {
-    let output = process::capture(
-        "git",
+    let files = git::files_matching(
+        "(opt(_pick|_verify|_active)?!|with_opt)\\(\"",
         &[
-            "grep",
-            "-lE",
-            "(opt(_pick|_verify|_active)?!|with_opt)\\(\"",
-            "--",
             "*.rs",
             ":!libs/platform/sys/src/opt.rs",
             ":!libs/platform/sys/src/opt/",
@@ -138,7 +134,7 @@ fn sites() -> Result<Vec<Site>> {
         ],
     )?;
     let mut sites = Vec::new();
-    for file in String::from_utf8_lossy(&output.stdout).split_whitespace() {
+    for file in &files {
         let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
         sites.extend(scan(file, &text));
     }

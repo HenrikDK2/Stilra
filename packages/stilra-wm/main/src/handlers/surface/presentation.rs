@@ -325,7 +325,7 @@ mod tests {
         let idx = scene.surface(0, 1);
         let mut handle = scene.display.handle();
         let (server, _peer) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &scene.state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &scene.state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
 
         for _ in 0..MAX_PENDING_FEEDBACK {

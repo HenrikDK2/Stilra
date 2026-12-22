@@ -299,7 +299,7 @@ impl State {
             let source = self.capture.cursors[index].source;
 
             let placed = match source {
-                _ if !allowed || self.session_lock.locked() => None,
+                _ if !allowed || self.session.lock.locked() => None,
                 super::Source::Output(id) => self
                     .outputs
                     .iter()
@@ -309,7 +309,7 @@ impl State {
                     surface,
                     generation,
                 } => find_toplevel(&self.surfaces, (surface, generation)).and_then(|toplevel| {
-                    window_sprite(self.hover.position, toplevel, &self.cursor)
+                    window_sprite(self.pointer.hover.position, toplevel, &self.pointer.cursor)
                 }),
             };
 
@@ -324,7 +324,7 @@ impl State {
             return false;
         };
 
-        let key = self.policy.cursor_cache_key(&client, has_portal);
+        let key = self.consent.policy.cursor_cache_key(&client, has_portal);
         let verdict = match self.capture.cursors[index].cached_verdict {
             Some((cached_key, verdict)) if cached_key == key => verdict,
             _ => {
@@ -351,19 +351,19 @@ impl State {
     /// The pointer image changed: cursor-session frames show the new pixels, at the
     /// new size when it differs (new constraints; a pending frame of the old size fails).
     pub(crate) fn refresh_cursor_sprite(&mut self) {
-        let generation = self.cursor.generation();
+        let generation = self.pointer.cursor.generation();
 
         if self.capture.sprite_generation == Some(generation) {
             return;
         }
 
         self.capture.sprite_generation = Some(generation);
-        let image = self.cursor.image();
+        let image = self.pointer.cursor.image();
         let size = Rect::new(0, 0, image.width as i32, image.height as i32);
         let resized = self.capture.sprite_size != (size.w, size.h);
         self.capture.sprite = sprite_bytes(image);
 
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             self.capture.sprite.fill(0);
         }
 

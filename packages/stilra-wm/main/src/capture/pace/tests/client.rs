@@ -231,13 +231,13 @@ impl Harness {
             pq: None,
             stride: w * 4,
             pointer: None,
-            locked: self.state.session_lock.locked(),
+            locked: self.state.session.lock.locked(),
             mask,
             exclusion: None,
             covered: &self.state.capture.exclude.layout.covered,
             composed_ns: pts,
             jobs: &mut self.state.capture.jobs,
-            poll: &self.state.dma_poll,
+            poll: &self.state.sync.poll,
         };
         // A zero inline budget makes even the small fixture use the real worker.
         deliver(
@@ -258,7 +258,7 @@ impl Harness {
                 return;
             }
             assert!(
-                self.state.dma_poll.wait_timeout(1000).unwrap().is_some(),
+                self.state.sync.poll.wait_timeout(1000).unwrap().is_some(),
                 "capture worker timed out"
             );
         }
@@ -299,7 +299,7 @@ impl Harness {
             .bind::<ExtSessionLockManagerV1>()
             .lock(&self.queue.handle(), ());
         self.pump();
-        assert!(self.state.session_lock.locked());
+        assert!(self.state.session.lock.locked());
         object
     }
 }

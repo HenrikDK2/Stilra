@@ -86,7 +86,7 @@ impl State {
     /// regions, or subsurfaces change.
     #[inline]
     pub(crate) fn invalidate_hit_cache(&self) {
-        self.motion_out.hit_cache.invalidate();
+        self.pointer.motion.hit_cache.invalidate();
     }
 
     /// Topmost input surface at a global point (pointer, touch, tablet).
@@ -124,13 +124,13 @@ impl State {
     ) -> Option<&Surface> {
         let px = x.floor() as i32;
         let py = y.floor() as i32;
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
 
         // PERF: O(1) pointer hit-test fast path while staying inside the cached
         // unoccluded rectangle of the last hit surface.
         if excluded_root.is_none()
-            && let Some(cached) = self.motion_out.hit_cache.entry.get()
-            && cached.generation == self.motion_out.hit_cache.generation.get()
+            && let Some(cached) = self.pointer.motion.hit_cache.entry.get()
+            && cached.generation == self.pointer.motion.hit_cache.generation.get()
             && cached.locked == locked
             && cached.surface_count == self.surfaces.len()
             && rect_contains(cached.valid_rect, px, py)
@@ -153,7 +153,7 @@ impl State {
         excluded_root: Option<u32>,
         populate_cache: bool,
     ) -> Option<&Surface> {
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
         let px = x.floor() as i32;
         let py = y.floor() as i32;
         let point = Rect::new(px, py, 1, 1);
@@ -238,14 +238,14 @@ impl State {
             }
 
             if let Some(valid_rect) = valid {
-                self.motion_out.hit_cache.entry.set(Some(HitCacheEntry {
+                self.pointer.motion.hit_cache.entry.set(Some(HitCacheEntry {
                     index: best_index,
                     surface_id: best_surface.id,
                     surface_rect,
                     valid_rect,
                     surface_count: self.surfaces.len(),
                     locked,
-                    generation: self.motion_out.hit_cache.generation.get(),
+                    generation: self.pointer.motion.hit_cache.generation.get(),
                 }));
             }
         }
@@ -311,7 +311,7 @@ mod tests {
             state.surface_at((50.0, 50.0), None).map(|s| s.id),
             Some(id0)
         );
-        assert!(state.motion_out.hit_cache.entry.get().is_some());
+        assert!(state.pointer.motion.hit_cache.entry.get().is_some());
 
         // Move higher-stacking surface over (50, 50) and invalidate.
         state.surfaces[1].rect = Some(Rect::new(0, 0, 100, 100));

@@ -1,6 +1,8 @@
 //! Byte-level JPEG segment reading.
 
+use super::{EOI, SOS};
 use crate::Error;
+use std::borrow::Cow;
 
 /// Marker bytes start with 0xff; inside entropy-coded data 0xff is followed by a stuffed 0.
 const MARKER_PREFIX: u8 = 0xff;
@@ -23,17 +25,62 @@ pub(super) fn word(input: &mut &[u8]) -> Result<usize, Error> {
     Ok(usize::from(u16::from_be_bytes([bytes[0], bytes[1]])))
 }
 
-/// Reads a marker code, skipping any fill bytes after the prefix.
+/// Reads the next marker code, skipping stray bytes before it and fill bytes after its prefix.
 pub(super) fn marker(input: &mut &[u8]) -> Result<u8, Error> {
-    if byte(input)? != MARKER_PREFIX {
-        return Err("missing JPEG marker");
-    }
-
     loop {
-        let code = byte(input)?;
+        while byte(input)? != MARKER_PREFIX {}
 
-        if code != MARKER_PREFIX {
+        let code = loop {
+            let code = byte(input)?;
+
+            if code != MARKER_PREFIX {
+                break code;
+            }
+        };
+
+        // A stuffed zero makes the prefix data.
+        if code != 0 {
             return Ok(code);
         }
     }
+}
+
+/// The file without the stray bytes before its header markers, which the full decoder refuses.
+pub(super) fn without_stray_bytes(source: &[u8]) -> Cow<'_, [u8]> {
+    let mut tidy = Vec::new();
+    let mut copied = 0;
+    let mut input = source.strip_prefix(crate::JPEG_SOI).unwrap_or_default();
+
+    loop {
+        let start = source.len() - input.len();
+        let Ok(code) = marker(&mut input) else {
+            break;
+        };
+        let prefix = source.len() - input.len() - 2;
+
+        if source[start..prefix]
+            .iter()
+            .any(|&byte| byte != MARKER_PREFIX)
+        {
+            tidy.extend_from_slice(&source[copied..start]);
+            copied = prefix;
+        }
+
+        if matches!(code, SOS | EOI) {
+            break;
+        }
+
+        let segment = word(&mut input).map(|length| length.saturating_sub(2));
+
+        if segment.and_then(|length| take(&mut input, length)).is_err() {
+            break;
+        }
+    }
+
+    if copied == 0 {
+        return Cow::Borrowed(source);
+    }
+
+    tidy.extend_from_slice(&source[copied..]);
+    Cow::Owned(tidy)
 }

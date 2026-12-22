@@ -44,7 +44,7 @@ requests!(
             wl_data_device_manager::Request::GetDataDevice { id, .. } => {
                 let dev = init.init(id, ());
 
-                if super::mimes::too_many_devices(&s.clipboard.devices, &dev) {
+                if super::mimes::too_many_devices(&s.selection.clipboard.devices, &dev) {
                     dev.post_error(wl_data_device::Error::Role, "too many data devices");
                     return;
                 }
@@ -53,14 +53,14 @@ requests!(
                     .as_ref()
                     .is_some_and(|f| f.id().same_client_as(&dev.id()))
                 {
-                    if s.session_lock.locked() {
+                    if s.session.lock.locked() {
                         dev.selection(None);
                     } else {
-                        s.clipboard.offer(&dev);
+                        s.selection.clipboard.offer(&dev);
                     }
                 }
 
-                s.clipboard.devices.push(dev);
+                s.selection.clipboard.devices.push(dev);
             }
             wl_data_device_manager::Request::CreateDataSource { id } => {
                 init.init(id, Mutex::new(Source::default()));
@@ -116,12 +116,12 @@ requests!(
         if let wl_data_device::Request::SetSelection {
             source: selected, ..
         } = req
-            && !s.session_lock.locked()
+            && !s.session.lock.locked()
             && s.focused
                 .as_ref()
                 .is_some_and(|f| f.id().same_client_as(&dev.id()))
         {
-            if selected == s.clipboard.source && s.clipboard.x_text.is_none() {
+            if selected == s.selection.clipboard.source && s.selection.clipboard.x_text.is_none() {
                 return;
             }
 
@@ -147,19 +147,19 @@ requests!(
                 data.used = true;
             }
 
-            if let Some(old) = s.clipboard.source.take()
+            if let Some(old) = s.selection.clipboard.source.take()
                 && old.is_alive()
             {
                 old.cancelled()
             }
 
-            if let Some(old) = s.clipboard.control.take() {
+            if let Some(old) = s.selection.clipboard.control.take() {
                 old.cancel()
             }
 
-            s.clipboard.x_text = None;
-            s.clipboard.native_changed = true;
-            s.clipboard.source = selected;
+            s.selection.clipboard.x_text = None;
+            s.selection.clipboard.native_changed = true;
+            s.selection.clipboard.source = selected;
             s.clipboard_focus();
             s.announce_controls();
         }
@@ -170,14 +170,14 @@ requests!(
     Offer,
     |s, obj, req, offer, _init| {
         if let wl_data_offer::Request::Receive { mime_type, fd } = req
-            && !s.session_lock.locked()
-            && s.clipboard.generation == offer.generation
+            && !s.session.lock.locked()
+            && s.selection.clipboard.generation == offer.generation
             && s.focused
                 .as_ref()
                 .is_some_and(|f| f.id().same_client_as(&obj.id()))
             && let Some(owner) = &offer.owner
         {
-            owner.send(&mime_type, fd, &mut s.clipboard.writes)
+            owner.send(&mime_type, fd, &mut s.selection.clipboard.writes)
         }
     }
 );
@@ -255,26 +255,26 @@ impl Clipboard {
 
 impl State {
     pub fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>) {
-        if let Some(old) = self.clipboard.source.take()
+        if let Some(old) = self.selection.clipboard.source.take()
             && old.is_alive()
         {
             old.cancelled();
         }
 
-        if let Some(old) = self.clipboard.control.take() {
+        if let Some(old) = self.selection.clipboard.control.take() {
             old.cancel();
         }
 
-        self.clipboard.x_text = text;
+        self.selection.clipboard.x_text = text;
         self.clipboard_focus();
         self.announce_controls();
     }
 
     pub fn clipboard_focus(&mut self) {
-        self.clipboard.generation = self.clipboard.generation.wrapping_add(1);
-        let locked = self.session_lock.locked();
+        self.selection.clipboard.generation = self.selection.clipboard.generation.wrapping_add(1);
+        let locked = self.session.lock.locked();
 
-        for d in &self.clipboard.devices {
+        for d in &self.selection.clipboard.devices {
             if !d.is_alive() {
                 continue;
             }
@@ -286,44 +286,49 @@ impl State {
                 .as_ref()
                 .is_some_and(|f| f.id().same_client_as(&d.id()))
             {
-                self.clipboard.offer(d);
+                self.selection.clipboard.offer(d);
             }
         }
     }
 
     pub fn clipboard_cleanup(&mut self, policy_changed: bool) {
         // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("wm-cleanup-skip-empty") && self.clipboard.is_unused() {
+        if stilra_sys::opt!("wm-cleanup-skip-empty") && self.selection.clipboard.is_unused() {
             stilra_sys::opt_active!("wm-cleanup-skip-empty");
             return;
         }
         // Full executable checks belong on reload and use, never every frame.
         if policy_changed {
-            self.clipboard.controls.retain(|device| device.is_alive());
+            self.selection
+                .clipboard
+                .controls
+                .retain(|device| device.is_alive());
         }
         self.primary_cleanup(policy_changed);
-        self.clipboard.devices.retain(Resource::is_alive);
+        self.selection.clipboard.devices.retain(Resource::is_alive);
 
         if self
+            .selection
             .clipboard
             .source
             .as_ref()
             .is_some_and(|s| !s.is_alive())
         {
-            self.clipboard.native_changed = true;
-            self.clipboard.source = None;
+            self.selection.clipboard.native_changed = true;
+            self.selection.clipboard.source = None;
             self.clipboard_focus();
             self.announce_controls();
         }
 
         if self
+            .selection
             .clipboard
             .control
             .as_ref()
             .is_some_and(|c| !c.is_alive() || (policy_changed && !c.authorized()))
         {
-            self.clipboard.native_changed = true;
-            self.clipboard.control = None;
+            self.selection.clipboard.native_changed = true;
+            self.selection.clipboard.control = None;
             self.clipboard_focus();
             self.announce_controls();
         }

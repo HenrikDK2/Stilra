@@ -10,7 +10,7 @@ const RULE: &str = "app tall {\n floating = yes\n}\n";
 fn a_window_larger_than_the_screen_keeps_its_top_left_in_view() {
     let (harness, socket) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    state.apps = wm_core::config::Config::parse(RULE, wm_core::keymap::Mods::SUPER)
+    state.style.apps = wm_core::config::Config::parse(RULE, wm_core::keymap::Mods::SUPER)
         .unwrap()
         .apps;
     let mut client = Client::connect(socket).unwrap();
