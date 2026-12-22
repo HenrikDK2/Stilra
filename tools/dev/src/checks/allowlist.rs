@@ -55,7 +55,7 @@ impl Allowlist {
     }
 }
 
-fn entries(text: &str) -> BTreeSet<String> {
+pub(super) fn entries(text: &str) -> BTreeSet<String> {
     text.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))

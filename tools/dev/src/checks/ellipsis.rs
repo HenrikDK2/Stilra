@@ -88,7 +88,7 @@ fn parse(list: &str) -> std::result::Result<Vec<Entry>, String> {
 
 /// Test sources: files under `tests`, `benches`, `examples` or `*_tests` directories, and
 /// `test.rs`, `tests.rs`, `*_test.rs` and `*_tests.rs` files.
-fn is_test(path: &str) -> bool {
+pub(super) fn is_test(path: &str) -> bool {
     let mut parts: Vec<&str> = path.split('/').collect();
     let stem = parts.pop().and_then(|name| name.strip_suffix(".rs"));
     let test_name = |name: &str| name.ends_with("_tests") || name.ends_with("_test");

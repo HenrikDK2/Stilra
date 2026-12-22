@@ -52,6 +52,7 @@ pub(crate) mod scope;
 mod shaders;
 mod stamp_sources;
 mod step_summary;
+mod structure;
 mod switches;
 mod switches_bin;
 mod techniques;
@@ -84,6 +85,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-lines",
         help: "300 code-line limit for tracked sources",
         run: lines::run,
+    },
+    Command {
+        name: "check-structure",
+        help: "#[path] modules outside tests, and compositor modules that use a higher layer",
+        run: structure::run,
     },
     Command {
         name: "check-dead-pub",
