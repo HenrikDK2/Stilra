@@ -1,6 +1,8 @@
 //! Compositor tests in one test binary: hostile clients, in-process cases, input wake, the
-//! renderer on lavapipe, the report CLI and greeter dumpability. Cases are named `<file>::<case>`.
+//! renderer on lavapipe, the environment of started programs, the report CLI and greeter
+//! dumpability. Cases are named `<file>::<case>`.
 
+mod child_env;
 mod greeter_dumps;
 mod hostile_limits;
 mod hostile_new_id;

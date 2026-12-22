@@ -107,10 +107,10 @@ impl Selection {
     pub fn prepare() -> Result<()> {
         // Software composition can also open Vulkan for a dma-buf client.
         if std::env::var_os("VK_LOADER_LAYERS_DISABLE").as_deref() != Some("*".as_ref()) {
-            return Err(Command::new(std::env::current_exe()?)
-                .args(std::env::args_os().skip(1))
-                .env("VK_LOADER_LAYERS_DISABLE", "*")
-                .exec());
+            let mut again = Command::new(std::env::current_exe()?);
+            again.args(std::env::args_os().skip(1));
+            stilra_sys::own_env::override_in_exec(&mut again, "VK_LOADER_LAYERS_DISABLE", "*");
+            return Err(again.exec());
         }
 
         Ok(())

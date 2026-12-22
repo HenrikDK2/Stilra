@@ -277,11 +277,13 @@ impl Signals {
         read_signal(&mut self.signal_file)
     }
 
-    /// Give `command`'s child the signal mask from before construction.
+    /// Give `command`'s child the signal mask from before construction, and undo what this
+    /// process changed for itself: its descriptor limit and its environment (`own_env`).
     pub fn restore_in_child(&self, command: &mut Command) {
         restore_child_mask(command, self.previous_mask);
         crate::oom::raise_in_child(command);
         crate::file_limit::restore_in_child(command);
+        crate::own_env::restore_in_child(command);
     }
 }
 
