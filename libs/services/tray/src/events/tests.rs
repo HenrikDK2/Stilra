@@ -18,6 +18,7 @@ fn tray(name: &str) -> (UnixListener, Tray) {
         next_id: 0,
         snapshot: None,
         menu: None,
+        activation: None,
     };
 
     (listener, tray)
@@ -102,4 +103,47 @@ fn registration_bursts_queue_one_followup_even_after_a_failed_snapshot() {
     failure.reply_serial = Some(next.serial);
     assert!(!tray.handle(&failure).unwrap());
     assert!(tray.snapshot.is_none());
+}
+
+#[test]
+fn only_an_error_to_the_last_primary_click_refuses_it() {
+    let (_listener, mut tray) = tray(&format!("stilra-tray-refused-{}", std::process::id()));
+    tray.registrations.push(Registration {
+        handle: 3,
+        name: ":1.9".into(),
+        path: "/Item".into(),
+        owner: ":1.9".into(),
+        pending: None,
+        dirty: false,
+        item: None,
+    });
+    let answer = |serial: u32, sender: &str, refused: bool| {
+        let call = Message::bus("Activate", vec![]);
+        let mut reply = if refused {
+            call.error("org.freedesktop.DBus.Error.UnknownMethod", "")
+        } else {
+            call.reply(vec![])
+        };
+        reply.reply_serial = Some(serial);
+        reply.sender = Some(sender.into());
+        reply
+    };
+
+    tray.activate(3, (1, 2), false, Some("token")).unwrap();
+    let click = tray.activation.as_ref().unwrap().serial;
+    // The app does not know the token method, and a stranger answers the click.
+    assert!(!tray.handle(&answer(click - 1, ":1.9", true)).unwrap());
+    assert!(!tray.handle(&answer(click, ":1.8", true)).unwrap());
+    assert_eq!(tray.refused(), None);
+    assert!(tray.handle(&answer(click, ":1.9", true)).unwrap());
+    assert_eq!(tray.refused(), Some(3));
+
+    tray.activate(3, (1, 2), false, None).unwrap();
+    assert_eq!(tray.refused(), None);
+    let click = tray.activation.as_ref().unwrap().serial;
+    assert!(!tray.handle(&answer(click, ":1.9", false)).unwrap());
+    assert!(tray.activation.is_none());
+
+    tray.activate(3, (1, 2), true, None).unwrap();
+    assert!(tray.activation.is_none(), "a middle click opens no menu");
 }

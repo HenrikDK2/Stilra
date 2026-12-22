@@ -50,7 +50,7 @@ Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
 
 ## Tray
 
-Scroll menus or use arrow keys. Left-click menu-only indicators for native menus. Registration bursts share one refresh.
+Scroll menus or use arrows. Left-click opens the menu of apps without another action. Registration bursts share one refresh.
 
 Drag indicators to reorder. Manage hidden items through the clock menu. Click the crossed microphone to unmute the default input.
 

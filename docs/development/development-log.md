@@ -4,7 +4,7 @@
 
 [Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
 
-WM compacts hidden scaled images off-loop without timers. Occlusion culling. KMS flip recovery (three modesets), DPMS `link-status`, 250 ms outputless rescans. Hermetic fonts. Relative crash `file:line`.
+WM compacts hidden scaled images off-loop. Occlusion culling. KMS flip recovery (three modesets), descriptor-shortage retries, DPMS `link-status`, 250 ms outputless rescans. Hermetic fonts; relative crash `file:line`.
 
 Sorted [switch registry](../../libs/platform/sys/src/opt/registry.rs) covers SDR night-tint, Vulkan pipeline cache/release, effect and PQ-path prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, pinned-DSO trim.
 

@@ -4,7 +4,9 @@ mod accounts;
 mod auth;
 mod backdrop_service;
 mod choices;
+mod conversation;
 mod input;
+mod messages;
 mod paint;
 mod pointer;
 mod remember;
@@ -35,6 +37,8 @@ enum Stage {
     Choose,
     Busy,
     Prompt(Prompt),
+    /// Signed in, but a message just came: the session starts at this time, or on Enter.
+    Reading(u64),
     /// Greetd accepted the session; the content leaves before the greeter exits.
     Leaving,
     /// Exit animation finished; painting one final sharp frame on every output.
@@ -78,6 +82,7 @@ struct App {
     secret: TextEdit<Credential>,
     caps: bool,
     note: String,
+    messages: messages::Messages,
     failed: bool,
     client: Option<Client>,
     auth: Mailbox<auth::Result>,
@@ -135,7 +140,13 @@ impl App {
         self.screens.invalidate();
     }
 
+    /// A step of the user: what PAM said before it is done with.
     fn request(&mut self, request: auth::Request) {
+        self.messages = Default::default();
+        self.send(request);
+    }
+
+    fn send(&mut self, request: auth::Request) {
         let mail = self.auth.clone();
         let client = self.client.take();
         self.secret.clear();
@@ -149,45 +160,6 @@ impl App {
         }) {
             self.failure(error.to_string());
         }
-    }
-
-    fn received(&mut self, result: auth::Result) {
-        self.client = result.client;
-
-        match result.outcome {
-            auth::Outcome::Ready => {
-                let session = &self.sessions[self.session];
-                self.starting_session = Some(self.session);
-                stilra_log::info!(
-                    "session",
-                    session = session.id,
-                    exec = session.command,
-                    "session selected"
-                );
-                self.request(auth::Request::Start {
-                    command: session.command.clone(),
-                    desktop: session.desktop.clone(),
-                });
-            }
-            auth::Outcome::Prompt(kind, text) => {
-                self.stage = Stage::Prompt(kind);
-                self.focus = match kind {
-                    Prompt::Secret | Prompt::Visible => Control::Answer,
-                    Prompt::Info | Prompt::Error => Control::Submit,
-                };
-                self.failed = kind == Prompt::Error;
-                self.note = if kind == Prompt::Secret && auth::standard_password(&text) {
-                    String::new()
-                } else {
-                    text
-                };
-            }
-            auth::Outcome::Failed(error) => self.failure(error),
-            auth::Outcome::Cancelled => self.choose(),
-            auth::Outcome::Started => self.leave(),
-        }
-
-        self.screens.invalidate();
     }
 }
 
@@ -310,6 +282,7 @@ fn run_greeter() -> Result<i32> {
         secret: Credential::field(input::MAX_ANSWER * 4),
         caps: false,
         note: String::new(),
+        messages: Default::default(),
         failed: false,
         client: None,
         auth: runtime.model_mailbox(App::received)?,

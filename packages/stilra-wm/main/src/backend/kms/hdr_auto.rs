@@ -123,7 +123,11 @@ fn connector(
     state: &mut State,
     now: Instant,
 ) -> Option<Instant> {
-    let held = &parts.session.as_ref()?.plan.name;
+    let session = parts.session.as_ref()?;
+    if session.waits_for_output() {
+        return None;
+    }
+    let held = &session.plan.name;
     let canvas = state.outputs.first()?.canvas;
 
     if options.hdr_mode(held) != Some(HdrMode::Auto) {

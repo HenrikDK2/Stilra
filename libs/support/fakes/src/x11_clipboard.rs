@@ -8,7 +8,9 @@
 //! result. Log lines: `ready`, `owned`, `served utf8|targets`, `refused`, `pasted TEXT`,
 //! `refused`, `timeout`.
 
-use crate::x11::{OP_CONVERT_SELECTION, OP_SEND_EVENT, OP_SET_SELECTION_OWNER, X};
+use crate::x11::{
+    OP_CHANGE_ATTRIBUTES, OP_CONVERT_SELECTION, OP_SEND_EVENT, OP_SET_SELECTION_OWNER, X,
+};
 
 use std::io::{self, Write};
 use std::path::Path;
@@ -21,6 +23,10 @@ use std::time::Duration;
 
 const SELECTION_REQUEST: u8 = 30;
 const SELECTION_NOTIFY: u8 = 31;
+const PROPERTY_NOTIFY: u8 = 28;
+const PROPERTY_CHANGE: u32 = 1 << 22;
+/// Longer text goes in parts of this size.
+const PART: usize = 100_000;
 const ATOM_ATOM: u32 = 4;
 const POLL: Duration = Duration::from_millis(50);
 /// A paste that gets no answer by then is logged as `timeout`, not waited on forever.
@@ -35,6 +41,28 @@ fn log_to(path: &Path) -> io::Result<std::fs::File> {
         .create(true)
         .append(true)
         .open(path)
+}
+
+/// What the paste client logs instead of a text that long clients send in parts.
+pub fn long(text: &[u8]) -> String {
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = std::hash::DefaultHasher::new();
+    text.hash(&mut hasher);
+    format!("long {} {:x}", text.len(), hasher.finish())
+}
+
+/// PropertyNotify of `property` on `window`: `Some(deleted)`.
+fn property_change(event: &[u8; 32], window: u32, property: u32) -> Option<bool> {
+    (event[0] & 0x7f == PROPERTY_NOTIFY && word(event, 4) == window && word(event, 8) == property)
+        .then_some(event[16] == 1)
+}
+
+/// Text the owner still writes in parts.
+struct Parts {
+    window: u32,
+    property: u32,
+    offset: usize,
 }
 
 /// A mapped 300x200 window of `color` that owns or requests the selection.
@@ -95,6 +123,8 @@ pub fn own(mut x: X, label: &str, color: u32, owner: &Owner, text: &str) -> io::
         x.atom("UTF8_STRING")?,
         x.atom("TARGETS")?,
     );
+    let incr = x.atom("INCR")?;
+    let mut parts: Option<Parts> = None;
     x.sync()?;
     x.set_read_timeout(Some(POLL))?;
     let (copy, stop) = (on_byte(owner.copy), on_byte(owner.exit));
@@ -125,6 +155,18 @@ pub fn own(mut x: X, label: &str, color: u32, owner: &Owner, text: &str) -> io::
             Err(error) => return Err(error),
         };
 
+        if let Some(sent) = &mut parts
+            && property_change(&event, sent.window, sent.property) == Some(true)
+        {
+            let end = text.len().min(sent.offset + PART);
+            let part = &text.as_bytes()[sent.offset..end];
+            x.property(sent.window, sent.property, utf8, 8, part)?;
+            sent.offset = end;
+            if part.is_empty() {
+                parts = None;
+            }
+        }
+
         if event[0] & 0x7f != SELECTION_REQUEST {
             continue;
         }
@@ -137,7 +179,18 @@ pub fn own(mut x: X, label: &str, color: u32, owner: &Owner, text: &str) -> io::
             property => property,
         };
 
-        let served = if target == utf8 {
+        let served = if target == utf8 && text.len() > PART {
+            let events = [requestor, 0x800, PROPERTY_CHANGE].map(u32::to_le_bytes);
+            x.request(OP_CHANGE_ATTRIBUTES, 0, &events.concat())?;
+            let length = (text.len() as u32).to_le_bytes();
+            x.property(requestor, property, incr, 32, &length)?;
+            parts = Some(Parts {
+                window: requestor,
+                property,
+                offset: 0,
+            });
+            Some("parts")
+        } else if target == utf8 {
             x.property(requestor, property, utf8, 8, text.as_bytes())?;
             Some("utf8")
         } else if target == targets {
@@ -173,6 +226,9 @@ pub fn paste(mut x: X, label: &str, color: u32, fifo: &Path, log: &Path) -> io::
         x.atom("UTF8_STRING")?,
         x.atom("STILRA_PASTE")?,
     );
+    let incr = x.atom("INCR")?;
+    let events = [window, 0x800, PROPERTY_CHANGE].map(u32::to_le_bytes);
+    x.request(OP_CHANGE_ATTRIBUTES, 0, &events.concat())?;
     x.sync()?;
     let mut out = log_to(log)?;
     out.write_all(b"ready\n")?;
@@ -207,7 +263,27 @@ pub fn paste(mut x: X, label: &str, color: u32, fifo: &Path, log: &Path) -> io::
         return out.write_all(b"refused\n");
     }
 
+    // Each read deletes the property, which asks the owner for the next part.
     let value = x.property_value(window, property, true)?;
+    if value.as_ref().is_some_and(|(kind, _)| *kind == incr) {
+        let mut text = Vec::new();
+        loop {
+            let event = x.read32()?;
+            if property_change(&event, window, property) != Some(false) {
+                continue;
+            }
+            // The change to the announcement itself was read before.
+            let Some((_, part)) = x.property_value(window, property, true)? else {
+                continue;
+            };
+            if part.is_empty() {
+                break;
+            }
+            text.extend(part);
+        }
+        return out.write_all(format!("pasted {}\n", long(&text)).as_bytes());
+    }
+
     let text = value.map_or(String::new(), |(_, bytes)| {
         String::from_utf8_lossy(&bytes).into_owned()
     });

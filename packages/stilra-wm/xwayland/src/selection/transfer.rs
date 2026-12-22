@@ -24,6 +24,20 @@ pub(super) enum Transfer {
     },
 }
 
+/// What follows one service of a transfer.
+pub(super) enum Step {
+    Wait,
+    Done,
+    /// The text is complete and too long for one property.
+    Parts {
+        selection: u32,
+        time: u32,
+        /// Requestor, property and target.
+        place: (u32, u32, u32),
+        text: Vec<u8>,
+    },
+}
+
 impl AsFd for Transfer {
     fn as_fd(&self) -> BorrowedFd<'_> {
         match self {
@@ -53,11 +67,15 @@ impl Transfer {
         Ok(())
     }
 
-    /// Advances a ready transfer; true means it still needs service.
-    pub(super) fn service(&mut self, conn: &mut Connection) -> io::Result<bool> {
+    /// Advances a ready transfer.
+    pub(super) fn service(&mut self, conn: &mut Connection) -> io::Result<Step> {
         match self {
             Self::Send { file, text, offset } => {
-                Ok(pending_write(file, text, offset).unwrap_or(false))
+                Ok(if pending_write(file, text, offset).unwrap_or(false) {
+                    Step::Wait
+                } else {
+                    Step::Done
+                })
             }
             Self::Receive {
                 socket,
@@ -76,14 +94,23 @@ impl Transfer {
                 let ok = loop {
                     match socket.read(&mut buf) {
                         Ok(0) => break true,
-                        Ok(n) if bytes.len() + n <= super::LIMIT => {
+                        Ok(n) if bytes.len() + n <= super::MAX_TEXT => {
                             bytes.extend_from_slice(&buf[..n]);
                         }
-                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(true),
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(Step::Wait),
                         _ => break false,
                     }
                 };
                 let prop = if *property == 0 { *target } else { *property };
+
+                if ok && bytes.len() > super::LIMIT {
+                    return Ok(Step::Parts {
+                        selection: *selection,
+                        time: *time,
+                        place: (*requestor, prop, *target),
+                        text: std::mem::take(bytes),
+                    });
+                }
 
                 if ok {
                     conn.change_property(*requestor, prop, *target, 8, bytes)?;
@@ -96,7 +123,7 @@ impl Transfer {
                     if ok { prop } else { 0 },
                     *time,
                 )?;
-                Ok(false)
+                Ok(Step::Done)
             }
             Self::Receive { .. } => unreachable!(),
         }

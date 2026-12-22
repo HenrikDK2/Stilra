@@ -1,5 +1,7 @@
 //! A magnified client changing only a small part of a cropped image.
 
+mod cursor;
+
 use super::{Client, Handlers, wl_shm};
 use crate::testing::PassHarness;
 use std::os::fd::AsFd;

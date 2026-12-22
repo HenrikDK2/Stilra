@@ -1,5 +1,5 @@
 //! Changing the output size or the output set while running (headless outputs
-//! added at startup).
+//! added at startup, a KMS output that comes back on another monitor).
 
 use super::outputs;
 use crate::render::Damage;
@@ -54,6 +54,23 @@ impl State {
         self.hover.position = (x, y);
     }
 
+    /// The KMS output came back, possibly on another monitor.
+    pub(crate) fn display_replaced(&mut self, size: (i32, i32), refresh_mhz: i32) {
+        let output = &mut self.outputs[0];
+
+        if output.native_size() == size && output.refresh_mhz == refresh_mhz {
+            return;
+        }
+
+        output.refresh_mhz = refresh_mhz;
+        output.set_native_size(size);
+        self.share.refresh_mhz = refresh_mhz as u32;
+        self.repack_outputs();
+        self.lock_outputs_changed();
+        self.trace_outputs();
+        self.outputs_changed();
+    }
+
     /// Resends output state, damages the canvas, gives every output its
     /// monitor and relayouts.
     pub(super) fn outputs_changed(&mut self) {
@@ -79,4 +96,39 @@ impl State {
         );
         self.sync_output_gap_scales();
     }
+}
+
+/// Another monitor can be connected while another console shows.
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn a_replaced_display_keeps_its_windows_and_pointer_on_screen() {
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    state.display_replaced((1920, 1080), 60_000);
+    state.model.insert_with_geometry(7, None, None);
+    state.model.insert_with_geometry(8, None, None);
+    let corner = wm_core::layout::Rect::new(1500, 800, 400, 250);
+    assert!(state.model.set_float(8, true, corner));
+    state.arrange();
+    state.hover.position = (1900.0, 1070.0);
+    let before = state.model.rect(7).unwrap();
+    assert!(before.w > 1280, "the window fills the first display");
+
+    state.dirty.clear();
+    state.display_replaced((1280, 720), 144_000);
+    let bounds = wm_core::layout::Rect::new(0, 0, 1280, 720);
+    assert_eq!(state.bounds(), bounds);
+    assert_eq!(state.outputs[0].native_size(), (1280, 720));
+    assert_eq!(state.outputs[0].refresh_mhz, 144_000);
+    for window in [7, 8] {
+        let after = state.model.rect(window).unwrap();
+        assert_eq!(after.clip(bounds), after, "window {window}");
+    }
+    assert_eq!(state.hover.position, (1279.0, 719.0));
+    assert_eq!(state.dirty.iter().next(), Some(bounds));
+
+    // The same display changes nothing.
+    state.dirty.clear();
+    state.display_replaced((1280, 720), 144_000);
+    assert!(state.dirty.is_empty());
 }

@@ -273,6 +273,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
         if x_sync && let Some(x) = &mut xserver {
             x.update(&mut s, &poll, 0)?;
         }
+        backend::kms::resume::step(devices.as_ref(), &mut kms, &mut kms_options, &mut s)?;
         hdr.step(
             (&devices, &mut kms, &poll, &watchdog),
             (&mut kms_options, &mut s),
@@ -299,6 +300,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
         s.settle_shm();
         s.settle_fence_timer();
         s.watch_overdue_frames()?;
+        stilra_sys::file_limit::restock();
     }
 
     if let Some(ending) = greeter

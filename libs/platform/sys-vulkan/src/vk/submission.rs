@@ -1,5 +1,6 @@
 use super::ffi::*;
 use super::profile_wait::ProbeWait;
+use super::result::export_sync_file;
 use super::timestamps::{GpuSubmitTiming, GpuTiming, Queries, SubmitDiagnostics};
 use super::{QuadPipelines, SEMAPHORE_HANDLE_SYNC_FD, check, leak};
 use std::io::{Error, Result};
@@ -282,7 +283,7 @@ impl Submission {
             ..Default::default()
         };
 
-        let mut fd = -1;
+        let fd;
 
         if let Some(timing) = &mut self.timing {
             timing.submit_ns = stilra_sys::time::monotonic_ns();
@@ -329,10 +330,7 @@ impl Submission {
                 timing.export_ns = stilra_sys::time::monotonic_ns();
             }
 
-            check(
-                (dev.functions.export)(dev.device, &export, &mut fd),
-                "vkGetSemaphoreFdKHR",
-            )?;
+            fd = export_sync_file(|fd| (dev.functions.export)(dev.device, &export, fd))?;
 
             if let Some(timing) = &mut self.job_timing {
                 timing.exported_ns = stilra_sys::time::monotonic_ns();
@@ -342,7 +340,8 @@ impl Submission {
         // A SYNC_FD export can return -1 for already completed work. Private
         // targets only need a readable descriptor for the compositor event loop.
         if fd == -1 && dev.modifier_fns.is_none() {
-            return Ok(stilra_sys::eventfd::EventFd::new(1, false)?.into_fd());
+            let signalled = || stilra_sys::eventfd::EventFd::new(1, false);
+            return Ok(stilra_sys::file_limit::with_spare(signalled)?.into_fd());
         }
 
         if fd < 0 {

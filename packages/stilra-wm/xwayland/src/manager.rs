@@ -26,6 +26,8 @@ enum Reply {
     Formats(stilra_x11::Extension),
     Fixes,
     Text(u32, u32),
+    /// One part of a long clipboard text.
+    TextPart(u32, u32),
     Owner,
     ClipboardOwner,
     SettingsOwner(u32),
@@ -206,20 +208,19 @@ impl Manager {
                         let owner = r.id();
                         self.found_clipboard_owner(owner, host)?;
                     }
-                    Some(Reply::Text(owner, time))
-                        if owner == self.selection.remote && time == self.selection.timestamp =>
-                    {
-                        let p = r.property()?;
+                    Some(reply @ (Reply::Text(owner, time) | Reply::TextPart(owner, time))) => {
+                        if owner == self.selection.remote && time == self.selection.timestamp {
+                            let atoms = self.atoms.as_ref().unwrap();
+                            let part = matches!(reply, Reply::TextPart(..));
+                            let property = r.property()?;
+                            let parts = &mut self.selection.parts;
 
-                        if p.kind == self.atoms.as_ref().unwrap().utf8
-                            && p.format == 8
-                            && p.remaining == 0
-                        {
-                            host.set_x_text(Some(p.data.into()));
+                            if events::clipboard_text(parts, atoms, host, &property, part) {
+                                let transfer = atoms.transfer;
+                                self.conn.delete_property(self.owner, transfer)?;
+                            }
                         }
                     }
-
-                    Some(Reply::Text(..)) => {}
                     Some(Reply::Composite) => {
                         let ext = r.extension().ok_or(io::ErrorKind::Unsupported)?;
                         self.conn.extension_version(ext, 0, 4)?;

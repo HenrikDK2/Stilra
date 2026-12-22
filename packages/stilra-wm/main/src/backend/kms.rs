@@ -23,6 +23,7 @@ mod pause;
 mod power;
 mod prepared;
 mod restore;
+pub(crate) mod resume;
 use wm_kms::phase;
 pub(crate) use wm_kms::plan;
 mod routed;
@@ -96,6 +97,8 @@ pub struct Session<'a> {
     vt_keys: u16,
     buffers: [Buffer; 2],
     next: usize,
+    /// The last frame waits for a buffer the driver has no memory for.
+    no_buffer: bool,
     first_presented: bool,
     blobs: blobs::Blobs,
     initial: drm::AtomicRequest,
@@ -130,7 +133,10 @@ pub struct Session<'a> {
     cursor_flip: Option<u64>,
     cursor_generation: u64,
     power: power::Power,
-    /// DRM uevents while a wake waits for a connector that dropped in standby.
+    wait: resume::Wait,
+    /// Wakes the loop for `wait`. The repaint timer belongs to frames, which move it.
+    retry: Timer,
+    /// DRM uevents while a wake or a resume waits for a connector.
     uevents: Option<stilra_sys_display::device::DrmMonitor>,
     /// CRTC color tables carrying the SDR stage (`kms-hw-gamma`).
     crtc_color: Option<crtc_color::CrtcColor>,
@@ -164,6 +170,8 @@ impl<'a> Session<'a> {
         let card = &plan.card;
         let hotplug = hotplug::watch(poll)?;
         let timer = Timer::registered(poll, 7)?;
+        // Made in advance: it is needed when descriptors run out.
+        let retry = Timer::registered(poll, resume::TOKEN)?;
         poll.watch(card.as_fd(), 6)?;
         Ok(Self {
             poll,
@@ -176,6 +184,7 @@ impl<'a> Session<'a> {
             vt_keys: 0,
             buffers,
             next: 0,
+            no_buffer: false,
             first_presented: false,
             blobs,
             initial,
@@ -204,6 +213,8 @@ impl<'a> Session<'a> {
             cursor_flip: None,
             cursor_generation: 0,
             power: power::Power::default(),
+            wait: resume::Wait::default(),
+            retry,
             uevents: None,
             crtc_color,
             plan,

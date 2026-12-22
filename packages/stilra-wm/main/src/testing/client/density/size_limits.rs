@@ -1,0 +1,51 @@
+//! Size limits a client sets in logical pixels, on an output whose scale changes.
+
+use super::super::Client;
+use crate::{scale::Scale, state::State, testing::PassHarness};
+
+const RULE: &str = "app limited {\n floating = yes\n}\n";
+
+#[stilra_unit::test]
+fn size_limits_follow_a_scale_change() {
+    let (harness, socket) = PassHarness::new(false);
+    let (mut display, mut state) = harness.into_parts();
+    state.apps = wm_core::config::Config::parse(RULE, wm_core::keymap::Mods::SUPER)
+        .unwrap()
+        .apps;
+    let mut client = Client::connect(socket).unwrap();
+    let mut pump = |client: &mut Client, state: &mut State| {
+        for _ in 0..6 {
+            client.dispatch().unwrap();
+            state
+                .batch_motion(|state| display.dispatch_clients(state))
+                .unwrap();
+            let handle = display.handle();
+            state.before_draw(&handle);
+            state.flush_client_events(&mut display).unwrap();
+            client.dispatch().unwrap();
+        }
+    };
+    pump(&mut client, &mut state);
+    let window = client.create_window("limited", 0x20_60_c0);
+    let toplevel = client.handlers.windows[window.0].toplevel.clone();
+    toplevel.set_min_size(301, 201);
+    toplevel.set_max_size(501, 0);
+    pump(&mut client, &mut state);
+    let limits = |state: &State| {
+        let limits = state.surfaces[0].limits;
+        (limits.min, limits.max)
+    };
+    assert!(state.surfaces[0].mapped);
+    assert_eq!(limits(&state), ((301, 201), (501, 0)));
+
+    for (scale_120, expected) in [
+        (240, ((602, 402), (1002, 0))),
+        (180, ((452, 302), (752, 0))),
+        (120, ((301, 201), (501, 0))),
+    ] {
+        state.set_output_scales(Some(scale_120), &[], Default::default(), false);
+        pump(&mut client, &mut state);
+        assert_eq!(state.surfaces[0].scale, Scale::from_120(scale_120));
+        assert_eq!(limits(&state), expected, "at {scale_120} 120ths");
+    }
+}

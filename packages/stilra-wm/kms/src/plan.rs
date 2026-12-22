@@ -84,6 +84,7 @@ impl Options {
     }
 }
 
+#[derive(Clone)]
 pub struct Plan {
     pub card: Card,
     pub crtc: u32,
@@ -115,6 +116,18 @@ fn hz(m: &Mode) -> f64 {
         / f64::from(m.vscan.max(1))
 }
 
+/// `--mode` names a mode the monitor does not have.
+#[derive(Debug)]
+pub struct ModeUnavailable;
+
+impl std::fmt::Display for ModeUnavailable {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("requested mode unavailable")
+    }
+}
+
+impl std::error::Error for ModeUnavailable {}
+
 fn select(
     modes: &[Mode],
     caps: Option<&stilra_display::Capabilities>,
@@ -134,7 +147,7 @@ fn select(
             })
             .min_by(|a, b| (hz(a) - h).abs().total_cmp(&(hz(b) - h).abs()))
             .copied()
-            .ok_or_else(|| "requested mode unavailable".into());
+            .ok_or_else(|| ModeUnavailable.into());
     }
 
     let preferred = caps

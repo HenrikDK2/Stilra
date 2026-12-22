@@ -50,7 +50,8 @@ greeter, other launches and later devices (GPU reset, hotplug, VT switch) use th
 priority; the `vk-global-priority` profile phase and the `privilege` log record `granted`,
 `denied`, `missing` or `dropped`.
 
-GPU recovery requires lavapipe from the system Mesa.
+GPU recovery uses lavapipe from the system Mesa; without it the GPU is reopened at once,
+as often as `--gpu-retry` allows.
 Renderer replacement retries unchanged GPU buffers. Failed completion restores sources
 or requests repaints for texture-only images.
 Each window's last shared-memory buffer is kept for this, even after its app destroys it,

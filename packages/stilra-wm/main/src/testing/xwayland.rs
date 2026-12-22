@@ -23,7 +23,7 @@ impl Fixture {
     /// Reserves an X display under `dir` (the case's private directory) and listens on
     /// it; Xwayland starts when the first X client connects, as in a session.
     pub fn listen_x11(&mut self, dir: &Path) -> XDisplay {
-        let server = Server::reserve(dir, dir, true).expect("reserve an X display");
+        let mut server = Server::reserve(dir, dir, true).expect("reserve an X display");
         server.listen(&self.poll).expect("listen on the X display");
         let number: u32 = server.display[1..].parse().expect("display number");
         let display = XDisplay {

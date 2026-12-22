@@ -12,7 +12,7 @@ pub(crate) struct Press {
 
 impl Screen {
     pub(crate) fn cancel_tray_press(&mut self) -> bool {
-        if self.tray_press.take().is_none() {
+        if self.tray_input.press.take().is_none() {
             return false;
         }
 
@@ -38,7 +38,7 @@ impl Screen {
                     };
 
                     self.rail_button(at.0, at.1, true);
-                    self.tray_press = Some(Press {
+                    self.tray_input.press = Some(Press {
                         item,
                         start: at,
                         dragging: false,
@@ -47,7 +47,7 @@ impl Screen {
                     return true;
                 }
 
-                let Some(press) = self.tray_press.take() else {
+                let Some(press) = self.tray_input.press.take() else {
                     return false;
                 };
 
@@ -82,7 +82,7 @@ impl Screen {
                 true
             }
             PointerEvent::Move { x, y } => {
-                let Some(press) = &mut self.tray_press else {
+                let Some(press) = &mut self.tray_input.press else {
                     return false;
                 };
 

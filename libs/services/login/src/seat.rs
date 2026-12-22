@@ -5,6 +5,7 @@ use std::{
     collections::{HashMap, VecDeque},
     io,
     os::fd::{AsFd, BorrowedFd, OwnedFd},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -27,6 +28,18 @@ impl DeviceId {
     fn args(self) -> Vec<Value> {
         vec![Value::U32(self.0), Value::U32(self.1)]
     }
+}
+
+/// Moves the descriptor out of its message. A copy would need another free one, and logind
+/// sends the descriptor of a returned device only once.
+fn take_descriptor(mut fds: Vec<Arc<OwnedFd>>, index: u32) -> io::Result<OwnedFd> {
+    let index = index as usize;
+
+    if index >= fds.len() {
+        return Err(io::Error::other("missing device descriptor"));
+    }
+
+    Arc::try_unwrap(fds.swap_remove(index)).or_else(|shared| shared.try_clone())
 }
 
 /// A lease changed on the seat. Resume supplies the replacement descriptor.
@@ -190,11 +203,7 @@ impl Seat {
             return Ok(None);
         }
 
-        let descriptor = reply
-            .fds
-            .get(*index as usize)
-            .ok_or_else(|| io::Error::other("missing device fd"))
-            .and_then(|fd| fd.try_clone());
+        let descriptor = take_descriptor(reply.fds, *index);
 
         if descriptor.is_err() {
             self.release(device)?;
@@ -290,11 +299,7 @@ impl Seat {
                 (Some("ResumeDevice"), [Value::U32(a), Value::U32(b), Value::Fd(index)]) => events
                     .push(DeviceEvent::Resume(
                         DeviceId(*a, *b),
-                        message
-                            .fds
-                            .get(*index as usize)
-                            .ok_or_else(|| io::Error::other("missing resume fd"))?
-                            .try_clone()?,
+                        take_descriptor(message.fds, *index)?,
                     )),
                 _ => {}
             }
@@ -328,5 +333,21 @@ impl Seat {
         );
 
         self.track("SwitchTo", message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::fd::AsRawFd;
+
+    #[test]
+    fn a_device_descriptor_is_moved_out_of_its_message() {
+        let fds: Vec<Arc<OwnedFd>> = (0..2)
+            .map(|_| Arc::new(std::fs::File::open("/dev/null").unwrap().into()))
+            .collect();
+        let sent = fds[0].as_raw_fd();
+        assert_eq!(take_descriptor(fds, 0).unwrap().as_raw_fd(), sent);
+        assert!(take_descriptor(Vec::new(), 0).is_err());
     }
 }

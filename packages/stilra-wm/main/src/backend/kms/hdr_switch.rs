@@ -50,6 +50,10 @@ fn candidate(
     options: &mut Options,
     request: Option<Request>,
 ) -> Result<Plan, String> {
+    if active.wait.active() {
+        return Err("display not active".into());
+    }
+
     let fd = active
         .plan
         .card
