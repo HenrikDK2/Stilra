@@ -1,9 +1,9 @@
 use super::{Cards, Fade, Session};
-use crate::handlers::cursor_shape::DEFAULT;
 use crate::state::State;
 use stilra_input::keys::{KEY_ESC, KEY_TAB, KEY_W};
 use stilra_sys::time::monotonic_ns;
 use wm_core::{focus::WORKSPACES, keymap::Mods};
+use wm_input::cursor::DEFAULT;
 
 const LEFT: u32 = 272;
 /// Shift, Ctrl, Alt and Super keys pass through so held modifiers stay tracked.
