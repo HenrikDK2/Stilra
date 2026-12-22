@@ -220,37 +220,37 @@ fn greeter_message_before_password() {
     stilra_journey::run(&GREETER_MESSAGES, options, |journey| {
         let root = journey.root().to_owned();
         let share = sessions(&root);
-        let (reply, received) = greetd(&root.join("greetd"));
+        let mut greetd = PlayedGreetd::listen(&root.join("greetd"));
         let greeter = launch(journey, &share);
         journey.until("keyboard focus on the greeter", |journey| {
             focused(journey.app(greeter))
         });
         journey.text("test");
         journey.key("Return");
-        request(journey, &received, "the session request");
+        request(journey, &greetd, "the session request");
 
         for text in ["Touch your security key", "No key was found"] {
-            reply.send(Reply::AuthMessage("info", text.into())).unwrap();
-            let answer = request(journey, &received, "the answer to the message");
+            greetd.reply(&Reply::AuthMessage("info", text.into()));
+            let answer = request(journey, &greetd, "the answer to the message");
             assert_eq!(answer, Some(None));
         }
 
         journey.step("the password typed before the messages answers the prompt");
-        reply.send(Reply::password_prompt()).unwrap();
-        let answer = request(journey, &received, "the password typed at the start");
+        greetd.reply(&Reply::password_prompt());
+        let answer = request(journey, &greetd, "the password typed at the start");
         assert_eq!(answer, Some(Some("test".into())));
 
         journey.step("a second password prompt waits for the user");
-        reply.send(Reply::password_prompt()).unwrap();
-        let again = journey.until_still(SECOND, |_| received.try_recv().is_ok());
+        greetd.reply(&Reply::password_prompt());
+        let again = journey.until_still(SECOND, |_| greetd.requested());
         assert!(!again, "the used password was sent again");
         journey.text("new");
         journey.key("Return");
-        let answer = request(journey, &received, "the second password");
+        let answer = request(journey, &greetd, "the second password");
         assert_eq!(answer, Some(Some("new".into())));
-        reply.send(Reply::Success).unwrap();
-        request(journey, &received, "the session to start");
-        reply.send(Reply::Success).unwrap();
+        greetd.reply(&Reply::Success);
+        request(journey, &greetd, "the session to start");
+        greetd.reply(&Reply::Success);
         assert!(journey.until_exit(greeter), "the greeter exits");
     });
 }
