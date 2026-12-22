@@ -71,7 +71,7 @@ fn run() -> std::io::Result<()> {
                         _ => {}
                     }
 
-                    app.dirty = true;
+                    app.dirty |= app.view.take_changed();
                 },
                 |app: &Viewer, layout: &Layout, x, y| app.view.pointer_hit(layout, x, y),
             ),
