@@ -6,6 +6,7 @@ use crate::testing::scene::Scene;
 mod fullscreen;
 mod hdr;
 mod locked;
+mod overview;
 
 const LEFT: (i32, i32) = (96, 64);
 /// Of another size than the left one, as monitors are.
@@ -14,18 +15,23 @@ const RIGHT: (i32, i32) = (64, 80);
 /// A wallpaper, a translucent window with a blurred backdrop across both monitors and an
 /// opaque one. `None` without a Vulkan device.
 fn desktop() -> Option<Scene> {
+    desktop_of(LEFT, RIGHT)
+}
+
+/// The same scene on monitors of the sizes `left` and `right`.
+fn desktop_of(left: (i32, i32), right: (i32, i32)) -> Option<Scene> {
     let mut scene = Scene::new(1);
     let state = &mut scene.state;
     state.add_outputs(1);
-    state.outputs[1].set_native_size(RIGHT);
-    state.display_replaced(1, LEFT, 60_000);
+    state.outputs[1].set_native_size(right);
+    state.display_replaced(1, left, 60_000);
     let size = (state.w, state.h);
     let renderer = crate::gpu::Selection::Vulkan.open("headless", size).ok()?;
     state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
     state.render.effects_enabled = true;
 
     let whole = state.bounds();
-    let across = Rect::new(LEFT.0 - 30, 10, 60, 40);
+    let across = Rect::new(left.0 - 30, 10, 60, 40);
 
     for (id, rect, alpha) in [
         (4, whole, false),
