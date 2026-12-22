@@ -30,6 +30,8 @@ const MAX_CLIENT_ICON_BYTES: usize = 1024 * 1024;
 /// One square image: premultiplied ARGB8888 rows, `size * size` long.
 pub struct IconImage {
     pub size: i32,
+    /// Side of the client's buffer, larger than `size` when it was shrunk for storage.
+    buffer_size: i32,
     pub scale: i32,
     pub pixels: Vec<u32>,
 }
@@ -42,6 +44,26 @@ pub struct ToplevelIcon {
     pub images: Vec<IconImage>,
     budget: Option<Arc<AtomicUsize>>,
     charged_bytes: usize,
+}
+
+impl ToplevelIcon {
+    /// Adds a charged image; it replaces the one of the same buffer size and scale.
+    fn add(&mut self, image: IconImage) {
+        let same =
+            |old: &IconImage| (old.buffer_size, old.scale) == (image.buffer_size, image.scale);
+
+        let Some(old) = self.images.iter().position(same) else {
+            self.images.push(image);
+            return;
+        };
+        let replaced = std::mem::replace(&mut self.images[old], image);
+        let freed = replaced.pixels.len() * 4;
+        self.charged_bytes -= freed;
+
+        if let Some(budget) = &self.budget {
+            budget.fetch_sub(freed, Ordering::Relaxed);
+        }
+    }
 }
 
 impl Drop for ToplevelIcon {
@@ -226,7 +248,7 @@ impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
                         let used = image.pixels.len() * 4;
                         budget.fetch_add(used, Ordering::Relaxed);
                         icon.charged_bytes += used;
-                        icon.images.push(image);
+                        icon.add(image);
                     }
                     None => draft.skipped_image = true,
                 }

@@ -53,6 +53,7 @@ pub(super) fn read(shm: &Buffer, scale: i32, attempts: &mut usize) -> Option<Ico
 
     Some(IconImage {
         size: stored,
+        buffer_size: size,
         scale: scale.max(1),
         pixels,
     })

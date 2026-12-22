@@ -126,3 +126,53 @@ fn failed_icon_reads_consume_the_copy_budget() {
     let (_, state) = wm.into_parts();
     assert_eq!(state.toplevel_icons.get(id).unwrap().images.len(), 7);
 }
+
+#[stilra_unit::test]
+fn an_image_of_the_same_size_and_scale_replaces_the_one_before() {
+    let (mut wm, socket) = PassHarness::new(false);
+    let mut client = Client::connect(socket).unwrap();
+    client.dispatch().unwrap();
+    wm.dispatch_and_flush();
+    client.dispatch().unwrap();
+    let window = client.create_window("icon-replace", 0);
+    let qh = client.queue.handle();
+    let icons = client.handlers.icons.clone().unwrap();
+    let shm = client.handlers.shm.clone().unwrap();
+
+    let icon = icons.create_icon(&qh, ());
+    // 128 and 96 pixels are both stored smaller, and stay two images.
+    for (side, color, scale) in [
+        (32, 0x11_1111, 1),
+        (128, 0x22_2222, 1),
+        (96, 0x33_3333, 1),
+        (32, 0x44_4444, 2),
+        (32, 0x55_5555, 1),
+    ] {
+        let buffer = solid_buffer(&shm, &qh, (side, side), color).unwrap();
+        icon.add_buffer(&buffer, scale);
+    }
+    icons.set_icon(&client.window(window).toplevel, Some(&icon));
+    client.dispatch().unwrap();
+    wm.dispatch_and_flush();
+    client.dispatch().unwrap();
+
+    let id = wm.surface_id(0);
+    let (_, state) = wm.into_parts();
+    let images: Vec<_> = state
+        .toplevel_icons
+        .get(id)
+        .unwrap()
+        .images
+        .iter()
+        .map(|image| (image.size, image.scale, image.pixels[0]))
+        .collect();
+    assert_eq!(
+        images,
+        [
+            (32, 1, 0xff55_5555),
+            (64, 1, 0xff22_2222),
+            (64, 1, 0xff33_3333),
+            (32, 2, 0xff44_4444),
+        ]
+    );
+}
