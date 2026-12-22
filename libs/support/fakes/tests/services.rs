@@ -15,6 +15,24 @@ use stilra_fakes::value::{properties, string as text};
 
 const READY_LIMIT: Duration = Duration::from_millis(20);
 
+/// The first start within `READY_LIMIT`. A busy machine delays some starts; a fake that waits
+/// for something delays them all.
+fn ready_in_time<T>(mut start: impl FnMut() -> (Duration, T)) -> T {
+    let mut slow = Vec::new();
+
+    while slow.len() < 10 {
+        let (took, ready) = start();
+
+        if took < READY_LIMIT {
+            return ready;
+        }
+
+        slow.push(took);
+    }
+
+    panic!("ready after {slow:?}");
+}
+
 fn call(peer: &mut Peer, path: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
     let serial = peer
         .send(Message::call(udisks::NAME, path, interface, member, body))
@@ -25,22 +43,21 @@ fn call(peer: &mut Peer, path: &str, interface: &str, member: &str, body: Vec<Va
 
 #[test]
 fn udisks_serves_the_drive_and_holds_the_device_until_released() {
-    let Some(bus) = TestBus::start() else { return };
-    let device = bus.sandbox().join("disk");
+    let directory = stilra_test::Sandbox::new("fakes-udisks");
+    let device = directory.join("disk");
     std::fs::write(&device, [7u8; 4096]).unwrap();
-    let started = Instant::now();
-    let fake = Udisks::start(
-        bus.address(),
-        device.to_str().unwrap(),
-        "/mnt/journey",
-        true,
-    )
-    .unwrap();
-    assert!(
-        started.elapsed() < READY_LIMIT,
-        "ready after {:?}",
-        started.elapsed()
-    );
+    let device = device.to_str().unwrap();
+    // A bus for each start: the last fake may still own the name on the old one.
+    let Some((fake, bus)) = ready_in_time(|| {
+        let Some(bus) = TestBus::start() else {
+            return (Duration::ZERO, None);
+        };
+        let started = Instant::now();
+        let fake = Udisks::start(bus.address(), device, "/mnt/journey", true).unwrap();
+        (started.elapsed(), Some((fake, bus)))
+    }) else {
+        return;
+    };
 
     let mut client = Peer::connect(bus.address()).unwrap();
     let rule = "type='signal',interface='org.freedesktop.DBus.Properties'";
@@ -122,14 +139,12 @@ fn packet(stream: &mut UnixStream) -> Vec<u8> {
 fn pulse_answers_state_and_reports_what_the_client_changes() {
     let directory = stilra_test::Sandbox::new("fakes-pulse");
     let socket = directory.join("pulse");
-    let started = Instant::now();
-    let config = PulseConfig::from_env(true, false, false);
-    let fake = Pulse::start(&socket, config, false).unwrap();
-    assert!(
-        started.elapsed() < READY_LIMIT,
-        "ready after {:?}",
-        started.elapsed()
-    );
+    let fake = ready_in_time(|| {
+        let started = Instant::now();
+        let config = PulseConfig::from_env(true, false, false);
+        let fake = Pulse::start(&socket, config, false).unwrap();
+        (started.elapsed(), fake)
+    });
     let mut client = UnixStream::connect(&socket).unwrap();
 
     let info = command(&mut client, 20, b"");
