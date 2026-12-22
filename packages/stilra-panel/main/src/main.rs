@@ -104,6 +104,7 @@ fn run() -> Result<()> {
             let properties = state.property_deadline(monotonic_now_ns);
             let caret = state.reply_caret_deadline(monotonic_now_ns);
             state.refresh_resources(&resource_view)?;
+            state.sync_sound_apps(&mut content);
             state.sync_screens(&mut content, &handle)?;
             state.report_icons_idle(&mut content);
             state.desktop.changed = false;

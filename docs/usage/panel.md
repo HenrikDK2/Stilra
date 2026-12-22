@@ -17,7 +17,7 @@ The icon bounces at least once, every 800 ms until a window opens or 10 seconds 
 ## Window previews
 
 Hover running apps for live previews. Select one to focus or restore it.
-Scrolling updates the hovered card. Keyboard selections stay visible.
+Scrolling updates the hovered card; keyboard selections stay visible.
 Indicators show apps starting.
 
 ## System controls
@@ -26,11 +26,13 @@ Indicators show apps starting.
 **Mod+N** opens the calendar. Selected dates persist across months.
 Escape closes popovers. Click the clock or indicator to reopen.
 
-Wi-Fi shows profiles compatible with each adapter. Manual VPN choices end startup reconnect. Bluetooth keeps the scanning adapter selected during discovery.
+Set the [volume of each app](panel-sound.md), even before it plays.
+
+Wi-Fi shows profiles compatible with each adapter. Manual VPN choices end startup reconnect. Bluetooth keeps the scanning adapter during discovery.
 
 Scroll notification history by wheel or touchpad. **Clear all** stays visible. Keyboard navigation reveals focused actions and replies.
 
-Panel and keyboard share the first usable backlight by name. The panel shows observed, the overlay requested brightness. The slider is absolute. Brightness and microphone steps accumulate even on coarse devices. Media refreshes preserve newer signals. Keyboard seeks accumulate until playback feedback arrives or two seconds pass without another seek.
+Panel and keyboard share the first usable backlight by name. The panel shows observed, the overlay requested brightness. Brightness and microphone steps accumulate even on coarse devices. Keyboard seeks accumulate until playback feedback or two seconds without another seek.
 
 Hover or focus Ethernet details for **Copy**. On focus, use **Enter**, **Space** or **Ctrl+C**.
 

@@ -132,6 +132,7 @@ mod tests {
             note: VALUE.into(),
             active: false,
             secured: false,
+            quiet: false,
             action: None,
             icon: None,
         });

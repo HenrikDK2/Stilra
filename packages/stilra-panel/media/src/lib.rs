@@ -1,7 +1,9 @@
 //! Event-driven panel service snapshots, including the native notification history client.
 #![forbid(unsafe_code)]
+mod apps;
 mod players;
 mod sound;
+pub use apps::{AppRow, Apps, Running};
 pub use players::Players;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
@@ -41,6 +43,7 @@ pub struct Media {
     players: Players,
     pulse: Option<stilra_pulse::Link>,
     pending_mute: Option<(u32, String, bool)>,
+    apps: Apps,
     /// Empty snapshot served while the Pulse socket is down.
     unavailable: Audio,
 }
@@ -73,6 +76,7 @@ impl Media {
             players: Players::default(),
             pulse: None,
             pending_mute: None,
+            apps: Apps::new(),
             unavailable: Audio::default(),
         };
 
@@ -171,6 +175,7 @@ impl Media {
             && pulse.dispatch(fd)
         {
             changes.push(Change::Audio);
+            self.follow_streams();
             if let Some(muted) = self.confirmed_mute() {
                 changes.push(Change::MicrophoneMute(muted));
             }

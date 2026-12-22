@@ -1,7 +1,8 @@
 //! Sound server state and commands of the panel.
 
-use crate::{Audio, AudioCommand, Media};
+use crate::{Apps, Audio, AudioCommand, Media, Running, apps};
 use std::io;
+use stilra_pulse::Kept;
 
 impl Media {
     pub fn audio(&self) -> &Audio {
@@ -63,5 +64,92 @@ impl Media {
             .as_mut()
             .ok_or(io::ErrorKind::NotConnected)?
             .command(command)
+    }
+
+    pub fn apps(&self) -> &Apps {
+        &self.apps
+    }
+
+    /// Starts or ends following applications for the sound card. Closed, only streams are
+    /// followed, as before.
+    pub fn show_apps(&mut self, open: bool) {
+        if self.apps.open() == open {
+            return;
+        }
+
+        self.apps.set_open(open);
+
+        if let Some(client) = self.pulse.as_mut().and_then(|link| link.client.as_mut())
+            && let Err(error) = client.watch_apps(open)
+        {
+            stilra_log::warn!("app", "sound applications: {error}");
+        }
+    }
+
+    /// The applications that run now. True when the list changed.
+    pub fn set_running(&mut self, running: Vec<Running>) -> bool {
+        let audio = self
+            .pulse
+            .as_ref()
+            .and_then(stilra_pulse::Link::current)
+            .unwrap_or(&self.unavailable);
+
+        self.apps.set_running(running, audio)
+    }
+
+    pub(crate) fn follow_streams(&mut self) {
+        let Some(link) = &mut self.pulse else { return };
+
+        // A new connection after a server restart does not know that the list shows.
+        if let Some(client) = &mut link.client {
+            let _ = client.watch_apps(self.apps.open());
+        }
+
+        let audio = link.current().unwrap_or(&self.unavailable);
+        for fix in self.apps.audio_changed(audio) {
+            let _ = self.audio_command(AudioCommand::StreamLevel {
+                index: fix.index,
+                volume: &fix.volume,
+            });
+            let _ = self.audio_command(AudioCommand::StreamMute {
+                index: fix.index,
+                mute: fix.muted,
+            });
+        }
+    }
+
+    /// Sets the level or mute state of an application row, playing or silent.
+    pub fn set_app(&mut self, id: u32, volume: Option<u32>, muted: Option<bool>) -> io::Result<()> {
+        // The app can quit between the paint and the click.
+        let Some(change) = self.apps.set(id, volume, muted) else {
+            return Ok(());
+        };
+
+        let silent = match change {
+            apps::Change::Stream(index) => {
+                if let Some(volume) = volume {
+                    self.audio_command(AudioCommand::StreamVolume { index, volume })?;
+                }
+                if let Some(mute) = muted {
+                    self.audio_command(AudioCommand::StreamMute { index, mute })?;
+                }
+                return Ok(());
+            }
+            apps::Change::Silent(silent) => silent,
+        };
+
+        let kept = if self.apps.shares_entry(&silent.app) {
+            Ok(Kept::No)
+        } else {
+            self.pulse
+                .as_mut()
+                .and_then(|link| link.client.as_mut())
+                .ok_or(io::ErrorKind::NotConnected.into())
+                .and_then(|client| client.set_silent(&silent.app, &silent.volume, silent.muted))
+        };
+        // Whatever the server said, the first stream gets the level.
+        self.apps.choose(id, *kept.as_ref().unwrap_or(&Kept::No));
+
+        kept.map(drop)
     }
 }

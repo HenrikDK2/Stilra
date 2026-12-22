@@ -110,7 +110,7 @@ impl crate::Screen {
     }
 
     pub fn drag_card(&mut self, x: i32) -> bool {
-        let Some((index, target, last)) = self.drawer_input.card_drag else {
+        let Some((_, target, last)) = self.drawer_input.card_drag else {
             return false;
         };
 
@@ -118,14 +118,17 @@ impl crate::Screen {
             return false;
         };
 
-        let entry = self.options.rows.get(index);
+        // The held row can move when another application quits.
+        let index = self
+            .options
+            .rows
+            .iter()
+            .position(|row| matches!(row.kind, Kind::Level(current, ..) if current == target));
 
-        if !entry
-            .is_some_and(|row| matches!(row.kind, Kind::Level(current, ..) if current == target))
-        {
+        let Some(index) = index else {
             self.drawer_input.card_drag = None;
             return false;
-        }
+        };
 
         if let Some((_, rect)) = card.rows(&self.options).find(|(row, _)| *row == index) {
             let percent = stilra_ui::widgets::Slider::percent_at(super::level_track(rect), x);

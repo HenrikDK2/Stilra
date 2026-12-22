@@ -393,10 +393,13 @@ name = "panel-media"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-log",
  "stilra-mpris",
  "stilra-notifications",
+ "stilra-os",
  "stilra-pulse",
  "stilra-sys",
+ "stilra-test",
 ]
 
 [[package]]
@@ -1061,6 +1064,7 @@ dependencies = [
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-sys-profiling",
+ "stilra-test",
  "stilra-tray",
  "stilra-ui",
  "stilra-wlclient",

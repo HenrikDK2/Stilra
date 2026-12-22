@@ -62,7 +62,7 @@ pub enum Kind {
     Text,
     /// A read-only property with a copyable value.
     Property,
-    /// Volume of one application: Pulse stream index, level in percent and mute state.
+    /// Volume of an output, input or application: level in percent and mute state.
     Level(LevelTarget, u8, bool),
     /// Top of a notification entry: image, application and summary. `height` covers the
     /// whole entry card through its body lines and buttons.
@@ -81,7 +81,8 @@ pub enum Kind {
 /// Pulse indices are scoped to their object type.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LevelTarget {
-    Stream(u32),
+    /// Row of the application list, playing or silent.
+    App(u32),
     Input(u32),
     Output,
 }
@@ -96,6 +97,8 @@ pub struct Row {
     pub icon: Option<IconKind>,
     /// Painted with a lock at the right end.
     pub secured: bool,
+    /// An application that does not play now: painted dimmed.
+    pub quiet: bool,
     /// Supporting text aligned to the trailing edge.
     pub note: std::borrow::Cow<'static, str>,
 }
@@ -169,6 +172,12 @@ impl Options {
                     _ => true,
                 }
         })
+    }
+
+    /// Whether the application list shows, or will with the next paint.
+    pub(crate) fn lists_applications(&self) -> bool {
+        let page = self.next_audio.as_ref().unwrap_or(&self.audio);
+        self.control == Some(Control::Volume) && matches!(page, AudioPage::Applications)
     }
 
     pub fn applications(&self) -> bool {

@@ -138,6 +138,7 @@ pub(super) fn level_row(
             mute,
         )
         .name(&row.label, label, NAME)
+        .quiet(row.quiet)
         .reading_right(
             percent,
             Rect::new(track.right() + 7, rect.y, 40, rect.height),

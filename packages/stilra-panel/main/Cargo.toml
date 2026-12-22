@@ -34,5 +34,6 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 stilra-dbus = { workspace = true, features = ["test-support"] }
 
 stilra-journey.workspace = true
+stilra-test.workspace = true
 stilra-fakes.workspace = true
 stilra-notifications.workspace = true
