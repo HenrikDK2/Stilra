@@ -46,6 +46,55 @@ const OWNER_EXIT: Meta = Meta {
     ..Meta::DEFAULT
 };
 
+const LONG_TEXT: Meta = Meta {
+    name: "xwayland_clipboard_long_text",
+    risk: "text over the size of one X11 request is refused or cut when it is copied between \
+           an X11 and a Wayland client",
+    doc: "docs/usage/desktop.md#xwayland",
+    paths: PATHS,
+    replaces: "none",
+    ..Meta::DEFAULT
+};
+
+/// More than two parts, with no two parts alike.
+fn long_text() -> String {
+    use std::fmt::Write;
+
+    (0..80_000).fold(String::new(), |mut text, line| {
+        let _ = writeln!(text, "{line:07}");
+        text
+    })
+}
+
+#[test]
+fn xwayland_clipboard_long_text() {
+    stilra_journey::run(&LONG_TEXT, Options::default(), |journey| {
+        let client = native(journey);
+        let home = journey.home();
+        let display = journey.listen_x11(&home);
+        let paster = Paster::start(journey, &display);
+        focus_native(journey);
+        let text = long_text();
+        journey.client(client).copy(&text);
+        xwayland::serve_for(journey, xwayland::QUIET);
+        paster.focus(journey);
+        let long = stilra_fakes::x11_clipboard::long(text.as_bytes());
+        assert_eq!(paster.paste(journey), format!("pasted {long}"));
+
+        let owner = Owner::start(journey, &display, &text);
+        owner.focus(journey);
+        owner.copy(journey);
+        focus_native(journey);
+        xwayland::serve_until(journey, "the X11 text to be offered", |j| {
+            j.client(client).has_selection()
+        });
+        assert!(
+            pasted(journey, client) == text.as_bytes(),
+            "the text is cut"
+        );
+    });
+}
+
 #[test]
 fn xwayland_clipboard_x11_to_wayland() {
     stilra_journey::run(&X_TO_WAYLAND, Options::default(), |journey| {
@@ -110,4 +159,4 @@ fn xwayland_clipboard_owner_exit() {
     });
 }
 
-stilra_journey::catalog!(X_TO_WAYLAND, WAYLAND_TO_X, OWNER_EXIT);
+stilra_journey::catalog!(X_TO_WAYLAND, WAYLAND_TO_X, OWNER_EXIT, LONG_TEXT);

@@ -13,7 +13,7 @@ fn connection() -> (Connection, UnixStream) {
     (Connection::new(socket, None).unwrap(), peer)
 }
 
-fn ready_connection() -> (Connection, UnixStream) {
+pub(super) fn ready_connection() -> (Connection, UnixStream) {
     let (mut conn, mut peer) = connection();
     peer.set_nonblocking(true).unwrap();
     conn.flush().unwrap();

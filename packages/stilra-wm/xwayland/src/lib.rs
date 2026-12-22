@@ -24,3 +24,6 @@ pub use titles::XTitles;
 pub const LISTENER: u64 = 1 << 62;
 /// Poll token of the `-displayfd` readiness pipe.
 pub const READY: u64 = LISTENER + 1;
+/// What we watch on client windows: PropertyChange, and FocusChange because child focus that
+/// the client assigns can arrive late.
+const WINDOW_EVENTS: u32 = (1 << 22) | (1 << 21);

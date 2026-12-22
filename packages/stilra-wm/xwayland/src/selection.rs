@@ -5,11 +5,16 @@ use stilra_x11::{Connection, Event, wm::Atoms};
 
 use crate::XwmHost;
 
+mod parts;
+pub use parts::Parts;
 mod transfer;
-use transfer::{Transfer, pending_write};
+use transfer::{Step, Transfer, pending_write};
 
 pub const FIRST: u64 = 1 << 63;
+/// Text that fits into one X11 request.
 pub const LIMIT: usize = 240 * 1024;
+/// Longest text passed on in either direction.
+pub const MAX_TEXT: usize = 8 * 1024 * 1024;
 /// Live transfers allowed per direction, so a stuck owner cannot exhaust descriptors.
 const MAX_PER_DIRECTION: usize = 16;
 /// Time a transfer may stay unfinished; expired ones are reaped on the next sync.
@@ -21,6 +26,8 @@ pub struct Selection {
     next: u32,
     pub timestamp: u32,
     pub remote: u32,
+    pub parts: Parts,
+    incr: u32,
 }
 
 impl Selection {
@@ -31,6 +38,7 @@ impl Selection {
 
     /// Releases expired transfers and refuses their original X requests once.
     pub fn expire(&mut self, conn: &mut Connection, poll: &Poll, now: u64) -> io::Result<()> {
+        self.parts.expire(now);
         let mut refused = Vec::new();
 
         self.transfers.retain(|_, (started, transfer)| {
@@ -75,6 +83,9 @@ impl Selection {
         if !locked && allowed_receive {
             return Ok(());
         }
+        if locked {
+            self.parts.clear();
+        }
         let mut refused = Vec::new();
         self.transfers.retain(|_, (_, transfer)| {
             let keep = !locked && !matches!(transfer, Transfer::Receive { .. });
@@ -103,16 +114,21 @@ impl Selection {
 
     /// Removes watches before their descriptors close, even if a peer kept a duplicate.
     pub fn clear(&mut self, poll: &Poll) {
+        self.parts.clear();
         for (_, (_, transfer)) in self.transfers.drain() {
             let _ = poll.unwatch(transfer.as_fd());
         }
     }
 
     fn count(&self, receive: bool) -> usize {
-        self.transfers
-            .values()
-            .filter(|(_, t)| matches!(t, Transfer::Receive { .. }) == receive)
-            .count()
+        let parts = if receive { self.parts.sending() } else { 0 };
+
+        parts
+            + self
+                .transfers
+                .values()
+                .filter(|(_, t)| matches!(t, Transfer::Receive { .. }) == receive)
+                .count()
     }
 
     pub fn writes(&mut self, host: &mut impl XwmHost, poll: &Poll) {
@@ -173,6 +189,7 @@ impl Selection {
         };
         let property = if property == 0 { target } else { property };
         let mut accepted = 0;
+        self.incr = atoms.incr;
 
         self.expire(conn, poll, stilra_sys::time::monotonic_ns())?;
 
@@ -234,16 +251,29 @@ impl Selection {
             return transfer.refuse_request(conn);
         }
 
-        match transfer.service(conn) {
-            Ok(true) => {
-                self.transfers.insert(token, (started, transfer));
-                Ok(())
-            }
-            result => {
-                let _ = poll.unwatch(transfer.as_fd());
-                result.map(|_| ())
-            }
+        let step = transfer.service(conn);
+
+        if matches!(step, Ok(Step::Wait)) {
+            self.transfers.insert(token, (started, transfer));
+            return Ok(());
         }
+
+        let _ = poll.unwatch(transfer.as_fd());
+
+        if let Step::Parts {
+            selection,
+            time,
+            place,
+            text,
+        } = step?
+        {
+            let now = stilra_sys::time::monotonic_ns();
+            self.parts.send(conn, self.incr, place, text, now)?;
+            let (requestor, property, target) = place;
+            conn.selection_notify(requestor, selection, target, property, time)?;
+        }
+
+        Ok(())
     }
 }
 
