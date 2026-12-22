@@ -12,6 +12,7 @@
 
 pub mod gpu_model;
 pub mod gpu_target;
+pub mod heads;
 pub mod persist;
 pub mod phase;
 pub mod plan;

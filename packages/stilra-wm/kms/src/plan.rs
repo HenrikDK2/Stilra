@@ -101,11 +101,11 @@ pub struct Plan {
     pub props: Vec<(u32, String, u32, u64)>,
 }
 
-fn valid_mode(m: &Mode) -> bool {
+pub(crate) fn valid_mode(m: &Mode) -> bool {
     m.hdisplay > 0 && m.vdisplay > 0 && m.clock > 0 && m.htotal > 0 && m.vtotal > 0
 }
 
-fn hz(m: &Mode) -> f64 {
+pub(crate) fn hz(m: &Mode) -> f64 {
     if !valid_mode(m) {
         return 0.0;
     }
