@@ -2,7 +2,9 @@
 //! nodes, opened as the user the fake runs as.
 //!
 //! It answers what `stilra_login::Seat` asks, so a compositor can drive a real DRM device
-//! in a virtual machine that boots in seconds.
+//! in a virtual machine that boots in seconds. `Seat.SwitchTo` pauses the devices for any
+//! console but the first and gives them back for that one; the card's descriptor stays its
+//! master throughout.
 
 use crate::{
     bus::Peer,
@@ -19,6 +21,7 @@ use std::{
 use stilra_dbus::{Kind, Message, Value};
 
 const SESSION: &str = "/org/freedesktop/login1/session/c1";
+const INTERFACE: &str = "org.freedesktop.login1.Session";
 const SEAT: &str = "/org/freedesktop/login1/seat/seat0";
 const O_NONBLOCK: i32 = 0o4000;
 
@@ -37,6 +40,14 @@ pub fn serve(address: &str, ready: impl FnOnce()) -> Result<()> {
             if message.kind == Kind::Call {
                 let answer = answer(&message, &mut taken);
                 peer.send(answer)?;
+
+                if let (Some("SwitchTo"), [Value::U32(console)]) =
+                    (message.member.as_deref(), message.body.as_slice())
+                {
+                    for (device, descriptor) in &taken {
+                        peer.send(switched(*device, descriptor, *console == 1))?;
+                    }
+                }
             }
         }
 
@@ -67,7 +78,7 @@ fn answer(call: &Message, taken: &mut HashMap<Device, Arc<OwnedFd>>) -> Message 
             taken.remove(&(*major, *minor));
             call.reply(Vec::new())
         }
-        (Some("TakeControl" | "ReleaseControl" | "PauseDeviceComplete"), _) => {
+        (Some("TakeControl" | "ReleaseControl" | "PauseDeviceComplete" | "SwitchTo"), _) => {
             call.reply(Vec::new())
         }
         (member, _) => call.error(
@@ -75,6 +86,24 @@ fn answer(call: &Message, taken: &mut HashMap<Device, Arc<OwnedFd>>) -> Message 
             member.unwrap_or_default(),
         ),
     }
+}
+
+/// What the session hears about `device` when its console comes to the front or leaves it.
+fn switched((major, minor): Device, descriptor: &Arc<OwnedFd>, front: bool) -> Message {
+    let device = [Value::U32(major), Value::U32(minor)];
+    let (member, last) = if front {
+        ("ResumeDevice", Value::Fd(0))
+    } else {
+        ("PauseDevice", string("pause"))
+    };
+    let body = device.into_iter().chain([last]).collect();
+    let mut signal = Message::signal(SESSION, INTERFACE, member, body);
+
+    if front {
+        signal.fds.push(descriptor.clone());
+    }
+
+    signal
 }
 
 /// Opens the node that sysfs names for `device`.
