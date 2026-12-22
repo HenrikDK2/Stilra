@@ -8,7 +8,7 @@ mod tests;
 pub(super) use neutral::Image;
 
 use super::{
-    Buffer, Phase, Session,
+    Buffer, Head, Phase, Session,
     buffer::OwnedFramebuffer,
     plan::{FORMAT, Result},
     prepared,
@@ -156,9 +156,27 @@ impl Device for Plane<'_> {
 }
 
 impl Session<'_> {
+    /// The desktop takes over every monitor. The keeper holds the card open, so frames of the
+    /// others stay as well; one in HDR goes back to the console's signalling.
     pub(crate) fn handoff(&mut self, ending: Ending, state: &mut State) {
-        if !eligible(self.phase, self.first_presented, self.modeset) {
+        if !self.head.handoff(ending, true, state) {
             return;
+        }
+
+        for head in &mut self.others {
+            if head.plan.color.hdr.is_none() {
+                state.in_view(head.output, |state| head.handoff(ending, false, state));
+            }
+        }
+    }
+}
+
+impl Head<'_> {
+    /// Leaves a neutral frame that outlives this session; `false` when the display is
+    /// restored instead. One monitor's is announced to the `keeper`.
+    fn handoff(&mut self, ending: Ending, keeper: bool, state: &mut State) -> bool {
+        if !eligible(self.phase, self.first_presented, self.modeset) {
+            return false;
         }
         // Only the greeter's presented final frame may carry over; its timeout
         // exit, a client direct scanout, or a released/unreadable frame hand off black.
@@ -171,8 +189,7 @@ impl Session<'_> {
             buffers,
             fb,
             vrr,
-            shown_gpu,
-            scanned_out,
+            shown,
             ..
         } = self;
         let gpu_source;
@@ -181,8 +198,8 @@ impl Session<'_> {
             if dumb.is_some() {
                 dumb
             } else if gpu_eligible(
-                *shown_gpu,
-                *scanned_out,
+                shown.gpu,
+                shown.client,
                 state.veil_active(),
                 !state.capture.indicator.strips.is_empty(),
             ) {
@@ -199,29 +216,31 @@ impl Session<'_> {
             None
         };
         let result = transfer(
-            || wm_kms::keeper::prepare(plan),
+            || keeper.then(|| wm_kms::keeper::prepare(plan)).transpose(),
             || {
                 let (frame, content) = neutral::frame(&mut Plane(plan), source, monotonic)?;
-                commit(plan, fb, vrr.as_ref(), &frame)?;
+                commit(plan, fb, vrr.property.as_ref(), &frame)?;
                 Ok((frame, content))
             },
             OwnedFramebuffer::close,
-            |held, id, content| held.confirm(id, content),
+            |held, id, content| held.map_or(Ok(()), |held| held.confirm(id, content)),
         );
         match result {
             Ok(content) => {
                 // VRR was disabled in the same commit. The keeper has
                 // published the saved connector values for this scanout.
-                self.enabled = false;
+                self.vrr.enabled = false;
                 self.restore_color = Default::default();
                 stilra_log::info!(
                     "kms",
                     content = content,
                     "greeter neutral scanout handed off"
                 );
+                true
             }
             Err(error) => {
                 stilra_log::warn!("kms", "restoring greeter display after handoff: {error}");
+                false
             }
         }
     }

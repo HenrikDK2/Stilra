@@ -1,4 +1,4 @@
-use super::{KeyboardPointer, Routed, Session, plan};
+use super::{Routed, Seat, Session, plan, seat::KeyboardPointer};
 use crate::{state::State, trace::Event};
 use std::{
     io,
@@ -21,16 +21,46 @@ pub(super) fn watch(poll: &Poll) -> io::Result<DirectoryWatch> {
 
 impl Session<'_> {
     pub(super) fn input_nodes_changed(&mut self, state: &mut State) -> plan::Result<()> {
-        let changes = Changes::drain(&self.hotplug, Path::new(DIRECTORY))?;
+        let changes = Changes::drain(&self.seat.hotplug, Path::new(DIRECTORY))?;
 
-        if self.phase == super::Phase::Active {
-            self.apply_node_changes(&changes, state)?;
+        if self.head.phase == super::Phase::Active {
+            self.seat.apply_node_changes(&changes, state)?;
+            self.look_again_when_short();
         }
 
         Ok(())
     }
 
     pub(crate) fn reconcile_inputs(&mut self, state: &mut State) -> plan::Result<()> {
+        self.seat.reconcile(state)?;
+        self.look_again_when_short();
+        Ok(())
+    }
+
+    pub(crate) fn open_inputs(&mut self, state: &mut State) -> plan::Result<()> {
+        self.reconcile_inputs(state)?;
+        self.seat.check_inventory(state)
+    }
+
+    pub fn pause_input(&mut self, device: stilra_login::DeviceId, state: &mut State) {
+        self.seat.pause_input(device, state);
+    }
+
+    fn look_again_when_short(&mut self) {
+        if !std::mem::take(&mut self.seat.short) {
+            return;
+        }
+
+        self.wait.put_off_inputs(stilra_sys::time::monotonic_ns());
+
+        if let Err(error) = self.arm_retry() {
+            stilra_log::warn!("input", "retry timer: {error}");
+        }
+    }
+}
+
+impl Seat<'_> {
+    fn reconcile(&mut self, state: &mut State) -> plan::Result<()> {
         let everything = Changes {
             everything: true,
             ..Changes::default()
@@ -86,25 +116,12 @@ impl Session<'_> {
             }
         }
 
-        if short {
-            self.look_for_inputs_later();
-        }
-
+        self.short |= short;
         Ok(())
     }
 
-    /// A device that was there could not be opened. No event announces it again.
-    fn look_for_inputs_later(&mut self) {
-        self.wait.put_off_inputs(stilra_sys::time::monotonic_ns());
-
-        if let Err(error) = self.arm_retry() {
-            stilra_log::warn!("input", "retry timer: {error}");
-        }
-    }
-
-    pub(crate) fn open_inputs(&mut self, state: &mut State) -> plan::Result<()> {
-        self.reconcile_inputs(state)?;
-
+    /// Reports what was opened and fails without a keyboard; takes over the lock lights.
+    fn check_inventory(&mut self, state: &mut State) -> plan::Result<()> {
         let inputs = || self.inputs.iter().flatten();
         let keyboards = inputs().filter(|input| input.is_keyboard).count();
         let routes = || inputs().filter_map(|input| input.routed.as_ref());
@@ -191,7 +208,7 @@ impl Session<'_> {
             stilra_log::warn!("input", "skipping {}: {error}", path.display());
             // The seat keeps the open file, and a grab on it would refuse the next attempt.
             let _ = device.grab(false);
-            self.look_for_inputs_later();
+            self.short = true;
             return;
         }
         // Static label per device kind: `name_wakeup` stores OnceLock<&'static str>,
@@ -246,7 +263,7 @@ impl Session<'_> {
         }
     }
 
-    pub fn pause_input(&mut self, device: stilra_login::DeviceId, state: &mut State) {
+    fn pause_input(&mut self, device: stilra_login::DeviceId, state: &mut State) {
         let slot = self.inputs.iter().position(|input| {
             input.as_ref().is_some_and(|input| {
                 input

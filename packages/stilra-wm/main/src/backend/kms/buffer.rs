@@ -191,7 +191,7 @@ impl Buffer {
         for &strip in &state.capture.indicator.strips {
             let pixel = strip.pixel(state.render.output_color.is_some(), format == drm::XR30);
 
-            for (offset, width) in strip.rows(state.bounds(), state.w) {
+            for (offset, width) in strip.rows(state.drawn_area(), state.drawn_area().w) {
                 live.target[offset..offset + width].fill(pixel);
             }
         }
@@ -300,13 +300,14 @@ impl Buffer {
         let Some(pointer) = cursor else { return Ok(()) };
 
         let image = s.pointer.cursor.image();
-        let sprite = sprite_rect(pointer, image);
-        let shown = sprite.clip(s.bounds());
+        let sprite = s.on_monitor(sprite_rect(pointer, image));
+        let area = s.on_monitor(s.drawn_area());
+        let shown = sprite.clip(area);
         let ten_bit = s.render.output_color.is_some() || self.format == drm::XR30;
 
         for y in shown.y..shown.y + shown.h {
             // Logical scanline index; the target maps it through its pitch.
-            let start = (y * s.w + shown.x) as usize;
+            let start = (y * area.w + shown.x) as usize;
             let pixels = &mut self.live().target[start..start + shown.w as usize];
             let row = (y - sprite.y) as usize;
             let column = (shown.x - sprite.x) as usize;
@@ -346,9 +347,11 @@ impl Buffer {
         let live = live.as_mut().expect("ensured");
 
         for damage in damage.iter() {
-            for (area, alpha) in state.veil_areas(damage) {
+            for (area, alpha) in state.veil_areas(state.on_desktop(damage)) {
+                let area = state.on_monitor(area);
+
                 for y in area.y..area.y + area.h {
-                    let start = (y * state.w + area.x) as usize;
+                    let start = (y * state.drawn_area().w + area.x) as usize;
                     let end = start + area.w as usize;
 
                     if *format == drm::XR30 {

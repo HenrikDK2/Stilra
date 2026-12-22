@@ -36,9 +36,11 @@ impl State {
         let buffer = resource.data::<Buffer>()?;
         let bounds = Rect::new(0, 0, buffer.w, buffer.h);
 
-        if !surface.has_role() || self.retain_candidate(index) {
+        if !surface.has_role() || self.in_view_of(index, |state| state.retain_candidate(index)) {
             return None;
         }
+
+        let surface = &self.surfaces[index];
 
         if !self.shm_copy_gate(index, buffer) {
             return self.start_pixel_copy(index, buffer, plain);

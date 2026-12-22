@@ -48,8 +48,11 @@ impl Monitors for Live<'_, '_> {
     }
 
     fn change_monitor(&mut self, id: u32, change: NamedOutput) -> Result<(), String> {
-        if change.mode.is_some() && self.options.backend == "kms" {
-            return Err("this display takes a new mode only from the config at login".into());
+        self.refuse_blind()?;
+        let session = self.kms.as_ref().and_then(|parts| parts.session.as_ref());
+
+        if let (Some(mode), Some(session)) = (change.mode, session) {
+            session.offers(id, mode)?;
         }
 
         self.state.change_output(id, change);

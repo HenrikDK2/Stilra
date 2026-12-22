@@ -7,20 +7,23 @@
 //! that finds the connector disconnected stays dark and retries on the next DRM uevent
 //! or after [`RETRY_NS`].
 
-use super::{Phase, Plan, Session, draw::reuse::Device, plan::Result};
+use super::{
+    Head, Phase, Plan, Session, draw::reuse::Device, frame_trace::EBUSY, head::Company,
+    plan::Result,
+};
 use crate::{state::State, trace::Event};
-use std::{io, os::fd::AsFd};
-use stilra_sys::event::Poll;
-use stilra_sys_display::{device::DrmMonitor, drm};
+use std::io;
+use stilra_sys::time::monotonic_ns;
+use stilra_sys_display::drm;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-/// DRM uevents while a wake waits for its connector.
-pub(super) const TOKEN: u64 = (1 << 55) + 5;
-
 /// A refused wake retries at most this often without a uevent.
 const RETRY_NS: u64 = 1_000_000_000;
+
+/// Until a driver that is busy with another monitor is asked again.
+const BUSY_NS: u64 = 20_000_000;
 
 /// What the next draw does about display power.
 #[derive(Debug, PartialEq)]
@@ -75,6 +78,13 @@ impl Power {
         self.refused = !ok;
     }
 
+    /// The driver lost the link to the monitor and shows nothing until a modeset trains it
+    /// again, as after standby.
+    pub(super) fn lost_link(&mut self) {
+        self.off = true;
+        self.retry_at = None;
+    }
+
     /// The wake modeset landed.
     pub(crate) fn woke(&mut self) -> bool {
         let woke = std::mem::take(&mut self.waking);
@@ -100,16 +110,12 @@ impl Power {
     }
 }
 
-/// Commits the CRTC's `ACTIVE` alone; the mode, planes and signalling stay programmed.
-pub(super) fn set_active<D: Device>(
-    device: &D,
-    crtc: u32,
-    property: u32,
-    on: bool,
-) -> io::Result<()> {
+/// Clears the CRTC's `ACTIVE` alone; the mode, planes and signalling stay programmed.
+/// `queue` is `NONBLOCK` beside other monitors.
+pub(super) fn sleep<D: Device>(device: &D, crtc: u32, property: u32, queue: u32) -> io::Result<()> {
     let mut request = device.request();
-    device.set(&mut request, crtc, property, on.into())?;
-    device.commit(&request, drm::ALLOW_MODESET, 0)
+    device.set(&mut request, crtc, property, 0)?;
+    device.commit(&request, drm::ALLOW_MODESET | queue, 0)
 }
 
 /// Resets `link-status` to `Good` (0) in `request` when the connector exposes it.
@@ -162,8 +168,7 @@ pub(super) fn record_wake_refusal(
 /// Wake modeset failed: keep the output dark and retry on DRM uevents or [`RETRY_NS`],
 /// whether the connector dropped or the driver transiently refused wake.
 pub(super) fn wake_refused(
-    (power, uevents): (&mut Power, &mut Option<DrmMonitor>),
-    poll: &Poll,
+    power: &mut Power,
     plan: &Plan,
     state: &mut State,
     error: &io::Error,
@@ -175,52 +180,39 @@ pub(super) fn wake_refused(
         .card
         .connector(plan.connector)
         .is_ok_and(|connector| connector.connection != 1);
-    record_wake_refusal(power, state, stilra_sys::time::monotonic_ns(), gone, error);
-    watch_connectors(uevents, poll);
+    record_wake_refusal(power, state, monotonic_ns(), gone, error);
     true
 }
 
-/// Without the watch the caller's retry timer still finds the connector.
-pub(super) fn watch_connectors(uevents: &mut Option<DrmMonitor>, poll: &Poll) {
-    if uevents.is_some() {
-        return;
-    }
-
-    match DrmMonitor::subscribe()
-        .and_then(|monitor| poll.watch(monitor.as_fd(), TOKEN).map(|()| monitor))
-    {
-        Ok(monitor) => *uevents = Some(monitor),
-        Err(error) => stilra_log::warn!("kms", "connector watch: {error}"),
-    }
-}
-
-impl Session<'_> {
+impl Head<'_> {
     /// Applies the power step before a draw; returns whether the draw stops here.
     pub(super) fn power_gate(&mut self, state: &mut State) -> Result<bool> {
         if self.phase != Phase::Active {
             return Ok(false);
         }
-        let dark = state.output_may_sleep(state.outputs[0].id);
+        let dark = state.output_may_sleep(state.drawn_output().id);
         let settled = self.pending.is_none()
             && !self.retry_flip.pending()
             && !self.vblank.pending()
             && !self.modeset;
-        match self
-            .power
-            .step(dark, settled, stilra_sys::time::monotonic_ns())
-        {
+        match self.power.step(dark, settled, monotonic_ns()) {
             Step::Run => Ok(false),
-            Step::Hold => Ok(true),
+            Step::Hold => {
+                if dark {
+                    self.lit_since = None;
+                }
+                Ok(true)
+            }
             Step::Off => {
                 self.power_off(state)?;
                 Ok(true)
             }
             Step::Wake => {
                 self.modeset = true;
-                self.cursor_moved = true;
-                state.dirty.add(state.bounds());
+                self.pointer.moved = true;
+                state.dirty.add(state.drawn_area());
                 for buffer in &mut self.buffers {
-                    buffer.damage.add(state.bounds());
+                    buffer.damage.fill();
                 }
                 Ok(false)
             }
@@ -230,16 +222,29 @@ impl Session<'_> {
     fn power_off(&mut self, state: &mut State) -> io::Result<()> {
         let result = self.active_property().and_then(|property| {
             self.watchdog.restart();
-            let result = set_active(&self.plan.card, self.plan.crtc, property, false);
+            let queue = self.company.queue();
+            let result = sleep(&self.plan.card, self.plan.crtc, property, queue);
             self.watchdog.restart();
             result
         });
+
+        // Another monitor changes at the moment; the next pass asks again.
+        if self.company == Company::Beside
+            && let Err(error) = &result
+            && error.raw_os_error() == Some(EBUSY)
+        {
+            self.pace.timer.set_at(monotonic_ns() + BUSY_NS)?;
+            self.pace.deadline = Some(monotonic_ns() + BUSY_NS);
+            return Ok(());
+        }
+
         self.power.powered_off(result.is_ok());
 
         if let Err(error) = result {
             stilra_log::warn!("kms", "display power-off refused ({error}); showing black");
             return Ok(());
         }
+        self.lit_since = None;
         self.vblank.cancel(state);
         self.cancel_repaint()?;
         state.trace.push(Event::Number("kms-power", 0));
@@ -261,47 +266,50 @@ impl Session<'_> {
         if !self.power.woke() {
             return;
         }
-        self.unwatch_connectors();
         state.trace.push(Event::Number("kms-power", 1));
         stilra_log::info!("kms", "display powered on");
     }
 
-    pub(super) fn unwatch_connectors(&mut self) {
-        if let Some(monitor) = self.uevents.take() {
-            let _ = self.poll.unwatch(monitor.as_fd());
-        }
-    }
+    /// Arms the repaint timer for `RETRY_NS` after a refused DPMS wake so recovery
+    /// does not rely solely on DRM uevents. A monitor that is gone has its time to return
+    /// from the first try on.
+    pub(super) fn arm_wake_retry(&mut self) -> io::Result<()> {
+        self.lit_since.get_or_insert(monotonic_ns());
 
-    /// A DRM uevent while a wake or a resume waits: try again in this pass.
-    pub(super) fn power_uevent(&mut self) -> io::Result<()> {
-        let changed = match &self.uevents {
-            Some(monitor) => match monitor.changed() {
-                Ok(changed) => changed,
-                Err(error) => {
-                    stilra_log::warn!("kms", "connector watch read: {error}");
-                    self.unwatch_connectors();
-                    false
-                }
-            },
-            None => false,
-        };
-        if changed {
-            wm_profile_report::frames::gauges::request(
-                wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
-            );
-            self.power.retry_at = None;
-            self.wait.look_now();
-            self.cancel_repaint()?;
+        if let Some(at) = self.power.retry_at() {
+            self.pace.timer.set_at(at)?;
+            self.pace.deadline = Some(at);
         }
         Ok(())
     }
+}
 
-    /// Arms the repaint timer for `RETRY_NS` after a refused DPMS wake so recovery
-    /// does not rely solely on DRM uevents.
-    pub(super) fn arm_wake_retry(&mut self) -> io::Result<()> {
-        if let Some(at) = self.power.retry_at() {
-            self.timer.set_at(at)?;
-            self.deadline = Some(at);
+impl Session<'_> {
+    /// The connectors changed: a wake or a resume that waits tries again in this pass.
+    pub(super) fn power_uevent(&mut self) -> io::Result<()> {
+        let waits = self.heads().any(|head| head.power.retry_at.is_some()) || self.wait.active();
+
+        if !self.connectors.changed(self.poll) {
+            return Ok(());
+        }
+
+        self.monitors.changed();
+
+        if waits {
+            wm_profile_report::frames::gauges::request(
+                wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
+            );
+            self.wait.look_now();
+
+            for head in self.heads_mut() {
+                if head.power.retry_at.take().is_some() {
+                    head.cancel_repaint()?;
+                }
+            }
+
+            if self.wait.active() {
+                self.head.cancel_repaint()?;
+            }
         }
         Ok(())
     }

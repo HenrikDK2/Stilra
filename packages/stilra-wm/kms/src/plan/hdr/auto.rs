@@ -10,10 +10,6 @@ pub const HOLD: Duration = Duration::from_secs(5);
 /// How long after a refused switch the machine waits before asking again.
 const RETRY: Duration = Duration::from_secs(30);
 
-/// Whether a connector signals HDR because HDR content is visible.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Engaged(pub bool);
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Auto {
     engaged: bool,

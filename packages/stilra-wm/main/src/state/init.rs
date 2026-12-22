@@ -33,6 +33,7 @@ impl State {
             clock: Default::default(),
             render: crate::render::Renderer::new()?,
             direct: Default::default(),
+            views: Default::default(),
             frame: PixelStorage::default(),
             dirty: Damage::full(w, h),
             callbacks: Default::default(),

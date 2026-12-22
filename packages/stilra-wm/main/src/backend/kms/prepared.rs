@@ -1,5 +1,10 @@
 //! Display resources built without changing the active session or compositor state.
-use super::{Buffer, CursorPlane, Plan, Session, blobs::Blobs, cursor, plan::Result};
+use super::{
+    Buffer, Head, Plan,
+    blobs::Blobs,
+    cursor::{self, CursorPlane},
+    plan::Result,
+};
 use crate::State;
 use stilra_sys_display::drm;
 
@@ -124,13 +129,13 @@ pub(super) fn detach_others(
     Ok(())
 }
 
-impl Session<'_> {
+impl Head<'_> {
     /// Preparation and timer disarm succeeded; installation performs no fallible work.
     pub(super) fn install(&mut self, prepared: Prepared, state: &mut State) {
         self.vblank.cancel(state);
         state.retire_scanout(&self.plan.card);
         let buffers = std::mem::replace(&mut self.buffers, prepared.buffers);
-        let cursor = std::mem::replace(&mut self.cursor_plane, prepared.cursor_plane);
+        let cursor = std::mem::replace(&mut self.pointer.plane, prepared.cursor_plane);
         state.retire_buffers(self.plan.crtc, buffers, cursor);
         self.clips.reset(&self.plan.card);
         self.plan = prepared.plan;
@@ -140,7 +145,7 @@ impl Session<'_> {
         self.initial = prepared.initial;
         self.flip = prepared.flip;
         self.fb = prepared.fb;
-        self.vrr = prepared.vrr;
+        self.vrr.property = prepared.vrr;
         self.next = 0;
         self.modeset = true;
         if self.pending.take().is_some() {
@@ -148,16 +153,16 @@ impl Session<'_> {
         }
         self.flip_mode = super::FlipMode::Vsync;
         self.retry_flip.cancel();
-        self.timing = self.plan.timing();
-        self.deadline = None;
-        self.due = true;
-        self.cursor_moved = true;
+        self.pace.timing = self.plan.timing();
+        self.pace.deadline = None;
+        self.pace.due = true;
+        self.pointer.moved = true;
         self.scanout_device = None;
-        self.scanned_out = false;
-        self.shown_gpu = false;
-        self.gpu_flips.reset();
-        self.cursor_flip = None;
-        self.cursor_generation = 0;
+        self.shown.client = false;
+        self.shown.gpu = false;
+        self.shown.gpu_flips.reset();
+        self.pointer.flip = None;
+        self.pointer.generation = 0;
         // The actual color/VRR obligations, card watch, input owners, vblank allocator
         // and displayed client lease survive. A normal flip replaces `displayed`.
     }

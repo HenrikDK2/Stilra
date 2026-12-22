@@ -1,8 +1,8 @@
-use crate::backend::kms::Session;
+use crate::backend::kms::Seat;
 use crate::{state::State, trace::Event};
 use wm_core::trace::InputId;
 
-impl Session<'_> {
+impl Seat<'_> {
     /// A Ctrl+Alt+Fn VT switch key; `true` when the key was consumed.
     pub(super) fn vt_key(
         &mut self,

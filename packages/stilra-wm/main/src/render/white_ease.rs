@@ -24,20 +24,32 @@ pub(crate) struct WhiteEase {
     pub(super) signal: Option<u16>,
 }
 
+impl WhiteEase {
+    pub(super) fn active(&self) -> bool {
+        self.ease.is_some()
+    }
+}
+
 impl State {
     /// A white ease needs the frame clock.
     pub(crate) fn white_ease_active(&self) -> bool {
-        self.render.color_control.eased.ease.is_some()
+        self.render.color_control.monitor.eased.active() || self.views.easing()
     }
 
     /// MaxFALL white to commit once, after the ease ended.
     pub(crate) fn take_max_fall_signal(&mut self) -> Option<u16> {
-        self.render.color_control.eased.signal.take()
+        self.render.color_control.monitor.eased.signal.take()
     }
 
-    /// Per frame at the frame time `now`: runs the ease.
+    /// Per frame at the frame time `now`: runs the ease of every monitor.
     pub(crate) fn advance_white_ease(&mut self, now: u64) {
-        let Some(ease) = &mut self.render.color_control.eased.ease else {
+        if self.white_ease_active() {
+            self.every_view(|state| state.advance_ease(now));
+        }
+    }
+
+    fn advance_ease(&mut self, now: u64) {
+        let Some(ease) = &mut self.render.color_control.monitor.eased.ease else {
             return;
         };
 
@@ -48,13 +60,13 @@ impl State {
 
         // Another runtime white during the ease wins.
         if shown.is_some() && self.render.color_control.white() != shown {
-            self.render.color_control.eased.ease = None;
+            self.render.color_control.monitor.eased.ease = None;
 
             return;
         }
 
         if progress >= 1. {
-            self.render.color_control.eased.ease = None;
+            self.render.color_control.monitor.eased.ease = None;
 
             self.settle_brightness(brightness, step);
 
@@ -62,11 +74,11 @@ impl State {
         }
 
         if shown != Some(step) {
-            if let Some(ease) = &mut self.render.color_control.eased.ease {
+            if let Some(ease) = &mut self.render.color_control.monitor.eased.ease {
                 ease.shown = Some(step);
             }
 
-            self.render.color_control.white = Some(step);
+            self.render.color_control.monitor.white = Some(step);
             self.retune();
         }
     }

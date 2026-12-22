@@ -203,7 +203,7 @@ impl Renderer {
         wm_gpu::dumb::mirror_damage(
             &mut self.core.mirror,
             state.dirty.iter(),
-            state.bounds(),
+            state.drawn_area(),
             &mut uploads,
         )?;
 
@@ -252,7 +252,7 @@ fn record_and_submit(
         let damage = state
             .dirty
             .iter()
-            .map(|r| r.clip(state.bounds()))
+            .map(|r| r.clip(state.drawn_area()))
             .filter(|r| scene::visible(*r))
             .map(scene::area);
         let _submit =
@@ -263,7 +263,7 @@ fn record_and_submit(
             |paint| {
                 let _record = stilra_trace::profile::span!("record");
                 overview.paint(state, paint, backdrops)?;
-                probe.backdrop(paint, scene::area(state.bounds()))?;
+                probe.backdrop(paint, scene::area(state.drawn_area()))?;
                 probe.before_submit(job);
                 lost::check(lost::Point::Submit)
             },
@@ -280,7 +280,7 @@ fn record_and_submit(
     };
     let record = stilra_trace::profile::span!("record");
     overview.paint(state, &mut paint, backdrops)?;
-    probe.backdrop(&mut paint, scene::area(state.bounds()))?;
+    probe.backdrop(&mut paint, scene::area(state.drawn_area()))?;
     drop(record);
     lost::check(lost::Point::Submit)?;
     probe.before_submit(job);

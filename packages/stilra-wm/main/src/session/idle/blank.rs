@@ -33,7 +33,8 @@ impl State {
         for output in &self.outputs {
             let id = output.id;
 
-            if self.session.idle.outputs_off.contains(&id)
+            if self.views.draws(id)
+                && self.session.idle.outputs_off.contains(&id)
                 && !self.session.idle.blank_presented.contains(&id)
                 && !self
                     .session
@@ -50,11 +51,12 @@ impl State {
 
     /// The display presented frame `sequence`: black frames up to it are on screen.
     pub(crate) fn black_frame_shown(&mut self, sequence: u64) {
+        let views = &self.views;
         let idle = &mut self.session.idle;
         let (done, waiting): (Vec<_>, Vec<_>) = idle
             .blank_frame
             .drain(..)
-            .partition(|(_, frame)| *frame <= sequence);
+            .partition(|(id, frame)| *frame <= sequence && views.draws(*id));
         idle.blank_frame = waiting;
         idle.blank_presented
             .extend(done.into_iter().map(|(id, _)| id));

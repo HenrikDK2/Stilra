@@ -66,7 +66,8 @@ impl Canvas {
         };
 
         begin(self, graphics.hdr.pass, framebuffer, render_area);
-        let mut paint = Paint::new(self, (0, 0), extent);
+        let origin = self.origin;
+        let mut paint = Paint::new(self, origin, extent);
 
         if !shown.is_empty() {
             paint.display(frame, shown)?;

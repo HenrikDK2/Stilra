@@ -132,7 +132,9 @@ impl State {
 
                 s.destroy_feedback(&mut self.trace);
                 self.shell.icons.forget(s.id, &mut self.trace);
-                s.retire_dma(&mut self.sync.release, &mut self.trace);
+                let monitor = s.output.filter(|&id| self.views.keeps(id));
+                let releases = &mut self.sync.release;
+                releases.with(monitor, |releases| s.retire_dma(releases, &mut self.trace));
 
                 if s.mapped {
                     self.model.remove(s.id);
@@ -175,7 +177,8 @@ impl State {
                 );
                 s.popups.xdg = None;
                 s.popups.input_method = None;
-                self.sync.release.retire(s.detach_subsurface());
+                let releases = &mut self.sync.release;
+                releases.with(monitor, |releases| releases.retire(s.detach_subsurface()));
 
                 if let Some(r) = &mut s.hints.representation {
                     r.discard_cache();

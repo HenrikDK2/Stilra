@@ -10,6 +10,7 @@
 use super::{
     Options, Session, Start as _,
     devices::Devices,
+    draw::Drawn,
     plan::{ModeUnavailable, Result},
     prepared::Prepared,
     start::PreparedPlanes,
@@ -49,7 +50,7 @@ pub(super) fn leave(
     };
 
     active.pause(state, cooperative)?;
-    let plan = active.plan.clone();
+    let plan = active.head.plan.clone();
     // The descriptors it closes leave room for the timer.
     drop(active);
     devices.borrow_mut().last = Some(Left::new(plan, poll));
@@ -118,7 +119,9 @@ fn open<'a>(
     card: &OwnedFd,
 ) -> Result<Session<'a>> {
     let output = on_any_mode(options, |options| {
-        devices.borrow().resume(options, card.try_clone()?)
+        let devices = devices.borrow();
+        let last = devices.last.as_ref().map(|last| last.plan.connector);
+        devices.resume(options, card.try_clone()?, last)
     });
     let found = output.and_then(|plan| {
         let planes = PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)?;
@@ -128,6 +131,8 @@ fn open<'a>(
     let error = match found {
         Ok((mut session, planes)) => {
             show(&mut session, options, state, planes);
+            // Nobody listened to plugging meanwhile.
+            session.probe();
             return Ok(session);
         }
         Err(error) => error,
@@ -148,11 +153,11 @@ fn open<'a>(
 
 /// The rest of the state follows the output that `session` drives from now on.
 fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes: PreparedPlanes) {
-    let plan = &session.plan;
+    let plan = &session.head.plan;
     let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());
 
     planes.install(state);
-    state.display_replaced(size, plan.refresh_mhz());
+    state.display_replaced(session.head.output, size, plan.refresh_mhz());
 
     if plan.color.hdr.is_none() && state.render.output_color.take().is_some() {
         state.set_output_color(Default::default());
@@ -196,6 +201,8 @@ pub(crate) fn step<'a>(
         session.reconcile_inputs(state)?;
     }
 
+    session.follow_monitors(devices, options, state)?;
+
     if !session.wait.due(stilra_sys::time::monotonic_ns) {
         return Ok(session.arm_retry()?);
     }
@@ -205,13 +212,18 @@ pub(crate) fn step<'a>(
             if session.wait.refusals == 0 {
                 stilra_log::info!("kms", output = prepared.plan.name, "display found");
             }
-            session.unwatch_connectors();
-            session.install(prepared, state);
-            show(session, options, state, planes);
+            let output = devices.borrow_mut().numbers(&[&prepared.plan])[0];
+            session.head.install(prepared, state);
+            session.head.output = output;
+            // A monitor can be off for a moment, or turned off by its button.
+            state.keeping_colors(|state| show(session, options, state, planes));
+            // Others can be there as well.
+            session.monitors.look_now();
         }
         Err(error) => {
             stilra_log::debug!("kms", "still no display: {error}");
             session.wait_for_output(state)?;
+            session.probe();
         }
     }
 
@@ -223,6 +235,35 @@ impl Session<'_> {
         self.wait.active()
     }
 
+    /// Draws the next frame. A dark session has nothing to draw on.
+    pub(crate) fn draw(
+        &mut self,
+        state: &mut State,
+        input: Option<&mut wayland_server::Display<State>>,
+    ) -> Result<()> {
+        state.discard_blanked_damage();
+
+        if self.wait.active() {
+            state.release_without_frame();
+            return Ok(());
+        }
+
+        self.head.warn_level = self.wait.warn_level();
+        let drawn = if !state.views.several() {
+            let output = self.head.output;
+            let drawn = state.draw_view(output, |state| self.head.draw_frame(state, input));
+            drawn.map_err(Into::into).and_then(|drawn| drawn)
+        } else {
+            self.draw_monitors(state, input)
+        };
+
+        if self.settle_frame(drawn, state)? == Drawn::Lit {
+            self.reconcile_inputs(state)?;
+        }
+
+        Ok(())
+    }
+
     /// Goes dark until [`step`] finds an output.
     pub(super) fn wait_for_output(&mut self, state: &mut State) -> Result<()> {
         self.wait.put_off(stilra_sys::time::monotonic_ns());
@@ -231,8 +272,10 @@ impl Session<'_> {
 
     /// Whatever keeps the first frame off the returned display is tried again later; any
     /// other failed frame ends the session.
-    pub(super) fn settle_frame(&mut self, drawn: Result<()>, state: &mut State) -> Result<()> {
+    fn settle_frame(&mut self, drawn: Result<Drawn>, state: &mut State) -> Result<Drawn> {
         let level = self.wait.warn_level();
+        let mut settled = Drawn::Settled;
+        let drawn = drawn.map(|drawn| settled = drawn);
         let forgiven = self.wait.forgive(drawn, stilra_sys::time::monotonic_ns)?;
 
         if let Some(error) = forgiven {
@@ -244,13 +287,12 @@ impl Session<'_> {
             self.go_dark(state)?;
         }
 
-        Ok(())
+        Ok(settled)
     }
 
     fn go_dark(&mut self, state: &mut State) -> Result<()> {
-        self.cancel_repaint()?;
+        self.head.cancel_repaint()?;
         self.arm_retry()?;
-        super::power::watch_connectors(&mut self.uevents, self.poll);
         state.display_left();
         Ok(())
     }
@@ -275,10 +317,11 @@ impl Session<'_> {
         state: &State,
     ) -> Result<(Prepared, PreparedPlanes)> {
         let mut plan = on_any_mode(options, |options| {
-            let card = self.plan.card.as_fd().try_clone_to_owned()?;
-            devices.borrow().resume(options, card)
+            let card = self.head.plan.card.as_fd().try_clone_to_owned()?;
+            let connector = Some(self.head.plan.connector);
+            devices.borrow().resume(options, card, connector)
         })?;
-        plan.card = self.plan.card.clone();
+        plan.card = self.head.plan.card.clone();
         let planes = PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)?;
         Ok((Prepared::new(plan)?, planes))
     }

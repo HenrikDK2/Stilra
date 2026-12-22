@@ -197,7 +197,7 @@ impl State {
 
         if self.surfaces[index].held.is_none() {
             let surface = &self.surfaces[index];
-            let needs_color_pixels = (surface.captured || self.render.output_color.is_some())
+            let needs_color_pixels = (surface.captured || self.views.any_hdr(&self.render))
                 && *surface.current_color() != stilra_color::ColorDescription::default();
 
             if color_changed || needs_color_pixels {

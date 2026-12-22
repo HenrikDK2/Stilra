@@ -2,7 +2,7 @@
 mod scanout;
 pub(crate) use scanout::DirectScanout;
 
-use super::{State, Surface, direct_source::BufferInfo, image_rect, visibility};
+use super::{Rect, State, Surface, direct_source::BufferInfo, image_rect, visibility};
 use crate::commit::hints::ContentKind;
 use crate::trace::Event;
 use std::sync::atomic::Ordering;
@@ -134,7 +134,7 @@ impl State {
             return None;
         }
 
-        let bounds = self.bounds();
+        let bounds = self.drawn_area();
         let scene = crate::effects::Scene {
             surfaces: &self.surfaces,
             model: &self.model,
@@ -144,7 +144,7 @@ impl State {
 
         let surface = scene
             .ordered()
-            .filter(|surface| surface.rect.is_some())
+            .filter(|surface| surface.rect.is_some() && self.reaches_drawn(surface))
             .last()?;
 
         (surface.mapped
@@ -210,11 +210,16 @@ impl State {
             return true;
         }
 
+        let drawn = self.drawn_area();
+
         // GPU dma-bufs have no CPU view; only a KMS plane presents them.
         (source.readable || self.direct.scanout.is_some())
-            && source.width == self.w
-            && source.height == self.h
-            && (!source.alpha || surface.regions.opaque.covers(self.bounds()))
+            && (source.width, source.height) == (drawn.w, drawn.h)
+            && (!source.alpha
+                || surface
+                    .regions
+                    .opaque
+                    .covers(Rect::new(0, 0, drawn.w, drawn.h)))
             && self.matches_output(surface, source.ten_bit)
             && (!surface.mapped
                 || (self.top_candidate().is_some_and(|top| top.id == surface.id)
@@ -247,13 +252,14 @@ impl State {
             .filter(|surface| self.primary_allows(surface.id))?;
         let ten_bit = surface.held.as_ref()?.ten_bit();
 
-        (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, ten_bit))
-            .then(|| {
-                self.surfaces
-                    .iter()
-                    .position(|w| w.id == surface.id)
-                    .unwrap()
-            })
+        (visibility::opaque_image(surface, self.drawn_area())
+            && self.matches_output(surface, ten_bit))
+        .then(|| {
+            self.surfaces
+                .iter()
+                .position(|w| w.id == surface.id)
+                .unwrap()
+        })
     }
 
     pub(crate) fn prepare_present(&mut self) {
@@ -311,14 +317,16 @@ impl State {
         }
 
         if self.direct.path.is_none() || self.present_path() != path {
-            self.dirty.add(self.bounds());
+            self.dirty.add(self.drawn_area());
             self.trace.push(Event::Present(path));
             self.direct.path = Some(path);
         }
 
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
-            let leased = surface.held.is_some() && !self.overlay_shows(surface.id);
+            let leased = surface.held.is_some()
+                && !self.overlay_shows(surface.id)
+                && surface.output.is_none_or(|output| self.views.draws(output));
 
             if Some(index) != direct_index && leased {
                 if self.restore_lease(index) {

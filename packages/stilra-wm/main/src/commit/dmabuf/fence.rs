@@ -97,7 +97,8 @@ impl State {
             .buffer
             .as_set()
             .and_then(|buffer| buffer.data::<Image>());
-        let (sdr, gpu) = (self.render.output_color.is_none(), &mut self.render.gpu);
+        let sdr = !self.views.any_hdr(&self.render);
+        let gpu = &mut self.render.gpu;
         let gpu_image = image.filter(|image| {
             image.map.is_none() && crate::gpu::dmabuf::needs_copy(gpu, surface, sdr)
         });
@@ -198,7 +199,7 @@ impl State {
     fn latch_with(&mut self, index: usize, acquire: Acquire) -> Option<Acquire> {
         let unsubmitted = matches!(acquire, Acquire::Unsubmitted(_));
 
-        if unsubmitted || !self.latch_for_scanout(index) {
+        if unsubmitted || !self.in_view_of(index, |state| state.latch_for_scanout(index)) {
             return Some(acquire);
         }
 

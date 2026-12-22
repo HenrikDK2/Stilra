@@ -80,7 +80,7 @@ pub(super) fn prepare(
     if state.capture.exclude.overview_redacted()
         && let Some(readback) = readback
     {
-        let part = bounds.clip(readback).clip(state.bounds());
+        let part = bounds.clip(readback).clip(state.drawn_area());
 
         if visible(part) {
             let redacted = desktop.with_exclusions(&state.capture.exclude);
@@ -225,7 +225,7 @@ impl Frame {
             .as_ref()
             .map(|(bounds, _)| *bounds)
             .or_else(|| self.transition.as_ref().map(|(bounds, _)| *bounds));
-        if coverage != Some(state.bounds()) {
+        if coverage != Some(state.drawn_area()) {
             scene::paint(state, frame, backdrops)?;
         }
 

@@ -41,7 +41,7 @@ pub(super) fn background(pixel: [u8; 4]) -> [f32; 4] {
 pub(super) use wm_gpu::{area, visible};
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
-    paint_region(state, frame, backdrops, state.bounds())
+    paint_region(state, frame, backdrops, state.drawn_area())
 }
 
 pub(super) fn paint_region(

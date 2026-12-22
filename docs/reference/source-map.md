@@ -13,7 +13,7 @@ packages/<component>/<crate>/
     effects/         blur grids/regions, paint order, backdrop damage history
     buffer/          client shm/dma-buf/solid buffers: budgets, row hashes and diffs, copy worker, dma-buf validation, CPU copies, Y'CbCr decode, staged values
     gpu/             Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
-    kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence, display keeper process
+    kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence, display keeper process; heads: CRTC/plane routes, fallback modes, monitor identity and hotplug settling for several monitors
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
     capture/         client-buffer views, damage/copies/downscale, exclusion overlays, pointer, share rings/slot writes/frames/trace, copy worker, direct-capture policy and client identity
     session/         resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP

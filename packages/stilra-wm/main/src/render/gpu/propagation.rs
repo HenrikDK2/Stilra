@@ -10,6 +10,17 @@ mod reference;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
+impl State {
+    /// Spreads the damage of the desktop through the filtered surfaces above it, before each
+    /// monitor gets its part: a backdrop shows what is beside the edge of its monitor too.
+    pub(crate) fn spread_damage(&mut self) {
+        if let Some(mut gpu) = self.render.gpu.take() {
+            gpu.propagation.apply(self, &mut gpu.caches);
+            self.render.gpu = Some(gpu);
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Propagation {
     history: History,

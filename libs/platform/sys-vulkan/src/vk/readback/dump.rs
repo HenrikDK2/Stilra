@@ -39,7 +39,7 @@ impl Canvas {
             self.target.image,
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             &staging,
-            &[region_copy(0, 0, self.full_readback_area())],
+            &[region_copy(0, 0, self.local(self.visible()))],
         );
         self.transition(
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -76,7 +76,7 @@ impl Canvas {
         self.record_codes(
             image,
             &staging,
-            &[region_copy(0, 0, self.full_readback_area())],
+            &[region_copy(0, 0, self.local(self.visible()))],
         );
         self.record_host_read_barrier();
         self.release_pq();
@@ -109,7 +109,7 @@ impl Canvas {
         self.record_codes(
             image,
             &staging,
-            &[region_copy(0, 0, self.full_readback_area())],
+            &[region_copy(0, 0, self.local(self.visible()))],
         );
         self.record_host_read_barrier();
         self.release_pq();

@@ -1,3 +1,4 @@
+pub mod configured;
 mod discover;
 pub(crate) mod gamma;
 pub mod hdr;
@@ -11,11 +12,15 @@ pub(crate) mod matrix;
 mod mode_tests;
 mod report;
 mod restore;
-mod rotation;
+pub mod rotation;
 mod snapshot;
 pub mod vrr;
+pub use discover::{Dark, Found, Wanted};
 pub use inputs::{ReadableInput, open_new_inputs, readable_inputs};
-use std::path::PathBuf;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 use stilra_sys_display::drm::{Card, Connector, Mode};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub const FORMAT: u32 = u32::from_le_bytes(*b"XR24");
@@ -30,12 +35,13 @@ pub struct Options {
     pub hdr: bool,
     /// `--hdr on|off` as given; `None` leaves KMS to config and the EDID.
     pub hdr_flag: Option<bool>,
-    /// `stilra hdr on|auto|off`: wins over config and `--hdr`; never written to disk.
-    pub runtime_hdr: Option<wm_core::config::HdrMode>,
+    /// `stilra hdr on|auto|off` by connector: wins over config and `--hdr`; never written
+    /// to disk.
+    pub runtime_hdr: BTreeMap<String, wm_core::config::HdrMode>,
     /// `output { hdr }` of the loaded config: the default of outputs without their own.
     pub hdr_global: Option<wm_core::config::HdrMode>,
-    /// `hdr = auto`: the connector signals HDR because HDR content is visible.
-    pub hdr_engaged: hdr::Engaged,
+    /// `hdr = auto`: the connectors that signal HDR because HDR content is visible.
+    pub hdr_engaged: BTreeSet<String>,
     /// A plan under test asks for this instead of what the settings resolve to.
     hdr_candidate: Option<hdr::Request>,
     pub dry: bool,
@@ -94,6 +100,10 @@ pub struct Plan {
     pub name: String,
     pub color: hdr::ConnectorPlan,
     pub previous_metadata: Option<Vec<u8>>,
+    /// `None` without a readable EDID.
+    pub identity: Option<stilra_display::EdidIdentity>,
+    /// Make, model and serial; empty without EDID.
+    pub description: String,
     pub plane: u32,
     pub cursor: Option<u32>,
     pub mode: Mode,
@@ -101,11 +111,11 @@ pub struct Plan {
     pub props: Vec<(u32, String, u32, u64)>,
 }
 
-fn valid_mode(m: &Mode) -> bool {
+pub(crate) fn valid_mode(m: &Mode) -> bool {
     m.hdisplay > 0 && m.vdisplay > 0 && m.clock > 0 && m.htotal > 0 && m.vtotal > 0
 }
 
-fn hz(m: &Mode) -> f64 {
+pub(crate) fn hz(m: &Mode) -> f64 {
     if !valid_mode(m) {
         return 0.0;
     }
@@ -170,6 +180,33 @@ fn select(
 }
 
 impl Plan {
+    /// The hardware it holds, for the plans of other monitors; `overlays` are its planes.
+    pub fn route(&self, overlays: Vec<u32>) -> crate::heads::routes::Route {
+        crate::heads::routes::Route {
+            connector: self.connector,
+            crtc: self.crtc,
+            pipe: self.pipe,
+            primary: self.plane,
+            cursor: self.cursor,
+            overlays,
+        }
+    }
+
+    /// The pointer is drawn into the picture instead.
+    pub fn without_cursor(mut self) -> Self {
+        let cursor = self.cursor.take();
+        self.props.retain(|(object, ..)| Some(*object) != cursor);
+        self
+    }
+
+    /// How its monitor is told apart.
+    pub fn seen(&self) -> crate::heads::known::Seen {
+        crate::heads::known::Seen {
+            connector: self.name.clone(),
+            edid: self.identity.clone(),
+        }
+    }
+
     /// `--dry-run --kms-snapshot DIR`: prints the plan of the saved connectors (layout) or
     /// of one saved connector, without a device.
     pub fn print_snapshot(dir: &std::path::Path, opts: &Options) -> Result<()> {
