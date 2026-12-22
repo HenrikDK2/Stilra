@@ -269,6 +269,61 @@ in pkgs.testers.runNixOSTest {
     with subtest("the public network never reaches a private share"):
         public.fail("timeout 5 bash -c '</dev/tcp/192.168.2.2/445'")
 
+    with subtest("withdrawing a folder cuts its open session while another share stays up"):
+        TRIPS = "/home/alice/Trips"
+        server.succeed(f"install -d -o alice -m 0700 {TRIPS}")
+        server.succeed(f"echo sun > {TRIPS}/sun.txt && chown alice {TRIPS}/sun.txt")
+        carl, carl_password = helper("add", "Carl", TRIPS).split()
+        change(None, ["Trips", carl, "", "private"], TRIPS)
+        lan.wait_until_succeeds(smb(lan, carl, carl_password, share="Trips"))
+        # Both list their folder, wait, and list it again on the same connection.
+        lan.succeed("echo 'while ! test -e /tmp/go; do sleep 0.2; done' >/tmp/wait")
+        pause = "!touch /tmp/{0}-open; !sh /tmp/wait"
+        for name, account, password, share in [
+            ("anna", anna, anna_password, "Photos"),
+            ("carl", carl, carl_password, "Trips"),
+        ]:
+            held = smb(lan, account, password, f"ls; {pause.format(name)}; ls", share)
+            lan.execute(f"({held}; touch /tmp/{name}-done) >/tmp/{name}.log 2>&1 &")
+            lan.wait_for_file(f"/tmp/{name}-open")
+        helper("restrict", "withdraw", TRIPS)
+        lan.succeed("touch /tmp/go")
+        lan.wait_for_file("/tmp/anna-done")
+        lan.wait_for_file("/tmp/carl-done")
+        lan.succeed("test $(grep -c hello.txt /tmp/anna.log) = 2")
+        lan.succeed("test $(grep -c sun.txt /tmp/carl.log) = 1")
+        server.succeed("systemctl is-active samba-smbd.service")
+        server.fail(f"pdbedit -L -u {carl}")
+        server.fail(f"getent passwd {carl}")
+        server.fail(f"grep -rq {carl} /var/lib/stilra-samba /etc/userdb")
+        # A new folder of that name belongs to nobody.
+        server.succeed(f"rm -r {TRIPS} && install -d -o alice -m 0700 {TRIPS}")
+        lan.fail(smb(lan, carl, carl_password, share="Trips"))
+        lan.fail(smb(lan, anna, anna_password, share="Trips"))
+
+    with subtest("a folder that takes a shared one's place is refused and its share is pruned"):
+        WORK = "/home/alice/Work"
+        server.succeed(f"install -d -o alice -m 0700 {WORK}")
+        change(None, ["Work", anna, "", "private"], WORK)
+        lan.wait_until_succeeds(smb(lan, anna, anna_password, share="Work"))
+        server.succeed(f"mv {WORK} {WORK}2 && install -d -o alice -m 0700 {WORK}")
+        lan.fail(smb(lan, anna, anna_password, share="Work"))
+        helper("restrict", "prune")
+        server.fail("grep -q Work /var/lib/stilra-samba/shares.conf")
+        lan.succeed(smb(lan, anna, anna_password))
+
+    with subtest("someone who may no longer edit loses that at once"):
+        change(["Photos", anna, "", "private"], ["Photos", "", anna, "private"])
+        lan.succeed(smb(lan, anna, anna_password, "mkdir first"))
+        lan.succeed("rm -f /tmp/go")
+        held = smb(lan, anna, anna_password, f"ls; {pause.format('edit')}; mkdir second")
+        lan.execute(f"({held}; touch /tmp/edit-done) >/tmp/edit.log 2>&1 &")
+        lan.wait_for_file("/tmp/edit-open")
+        change(["Photos", "", anna, "private"], ["Photos", anna, "", "private"])
+        lan.succeed("touch /tmp/go")
+        lan.wait_for_file("/tmp/edit-done")
+        server.succeed(f"test -d {FOLDER}/first -a ! -e {FOLDER}/second")
+
     with subtest("idle guard: no wakeups, small memory"):
         pid = guard_pid()
 
@@ -352,6 +407,18 @@ in pkgs.testers.runNixOSTest {
         change(["Photos", anna, "", "private"], None)
         server.wait_until_fails("systemctl is-active samba-smbd.service")
         server.fail("systemctl is-active stilra-share-guard.service")
+        assert "192.168.1.0/24" not in sets()
+
+    with subtest("withdrawing the last share stops both and empties the sets"):
+        dora, _ = helper("add", "Dora", FOLDER).split()
+        change(None, ["Photos", dora, "", "private"])
+        server.wait_for_unit("samba-smbd.service")
+        server.wait_until_succeeds(ALLOWED)
+        helper("restrict", "withdraw", FOLDER)
+        server.wait_until_fails("systemctl is-active samba-smbd.service")
+        server.fail("systemctl is-active stilra-share-guard.service")
+        server.fail("test -e /var/lib/stilra-samba/active")
+        server.fail(f"pdbedit -L -u {dora}")
         assert "192.168.1.0/24" not in sets()
   '';
 }
