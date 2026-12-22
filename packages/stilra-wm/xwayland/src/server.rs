@@ -24,6 +24,9 @@ use stilra_sys::{
 
 use wayland_server::DisplayHandle;
 
+mod reject;
+use reject::reject;
+
 use crate::{LISTENER, Launch, READY, TRANSFER, WIRE, XwmHost, acceleration, manager, ready};
 
 struct Remove(PathBuf);
@@ -305,19 +308,9 @@ impl Server {
         Ok(())
     }
 
-    pub fn reject_pending(&self) -> io::Result<()> {
-        for fd in &self.listeners {
-            loop {
-                match fd.accept() {
-                    Ok(_) => {}
-                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(e) => return Err(e),
-                }
-            }
-        }
-
-        Ok(())
+    /// Drops the clients waiting for an Xwayland that cannot start.
+    pub fn reject_pending(&self) {
+        self.listeners.iter().for_each(reject);
     }
 
     fn reset(&mut self, state: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
@@ -330,7 +323,7 @@ impl Server {
 
         // A glamor failure keeps the pending connection queued: the listener restarts on shm.
         if early && !lost.is_some_and(|s| acceleration::retry(s.glamor)) {
-            self.reject_pending()?;
+            self.reject_pending();
         }
 
         state.x().events.clear();
