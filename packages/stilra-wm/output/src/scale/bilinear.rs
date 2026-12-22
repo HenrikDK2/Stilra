@@ -65,15 +65,18 @@ fn taps(
         .collect()
 }
 
-/// Blends two pixel words: `weight` / 256 of `second` over `first`.
+/// Half a code in each 16-bit lane.
+const ROUND: u64 = 0x0080_0080_0080_0080;
+
+/// Blends two pixel words, rounded: `weight` / 256 of `second` over `first`.
 #[inline]
 fn mix(first: u32, second: u32, weight: u32) -> u32 {
     let expand = |word| u64::from(word & EVEN) | u64::from(word & ODD) << 24;
     let first = expand(first);
     let second = expand(second);
-    // Evaluate first * 256 + (second - first) * weight modulo 2^64.
+    // Evaluate first * 256 + 128 + (second - first) * weight modulo 2^64.
     // Each weighted sum fits in its 16-bit lane.
-    let weighted = (first << WEIGHT_BITS)
+    let weighted = ((first << WEIGHT_BITS) + ROUND)
         .wrapping_add(second.wrapping_sub(first).wrapping_mul(u64::from(weight)));
     let result = weighted >> WEIGHT_BITS;
 
