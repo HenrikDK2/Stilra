@@ -13,7 +13,7 @@ use super::{
 use crate::capture::{
     CaptureEvent, StopReason, Stream,
     source::{Desktop, Resolved, ShareSource},
-    stream::stream_size,
+    stream::{LINEAR, stream_size},
     stream_cursor::{Mode, StreamCursor},
 };
 
@@ -26,12 +26,6 @@ mod retarget;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
-
-/// DRM fourcc of the SDR stream format: little-endian B, G, R, X bytes.
-pub(super) const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
-
-/// DRM_FORMAT_MOD_LINEAR, the only modifier of udmabuf slots.
-pub(super) const LINEAR: u64 = 0;
 
 /// Arguments of `create_session` the stream needs.
 pub(super) struct Create<'a> {
@@ -117,7 +111,7 @@ impl State {
         }
 
         stream.pq_offered = stream.offers_pq(self.hdr_capture_available());
-        negotiate(&mut stream, self.consent.share.settings.keepalive_ms);
+        stream.negotiate(self.consent.share.settings.keepalive_ms);
 
         if stream.traced() {
             self.remember_region(&stream.source);
@@ -199,32 +193,6 @@ impl State {
 
         Some(stream)
     }
-}
-
-/// Send constraints, format, modifier, policy and done with the next serial.
-pub(crate) fn negotiate(stream: &mut Stream, keepalive_ms: u32) {
-    let object = &stream.object;
-    object.constraints(
-        stream.size.0 as u32,
-        stream.size.1 as u32,
-        stream.max.0 as u32,
-        stream.max.1 as u32,
-    );
-    object.format(XRGB8888);
-
-    if stream.pq_offered {
-        object.format(crate::capture::hdr_stream::XR30);
-    }
-
-    // udmabuf slots are plain linear memory.
-    if stream.dmabuf && crate::capture::ring::udmabuf_usable() {
-        object.modifier(XRGB8888, (LINEAR >> 32) as u32, LINEAR as u32);
-    }
-
-    // Per-app keepalive arrives with the app keys.
-    object.policy(stream.dmabuf.into(), keepalive_ms);
-    stream.serial += 1;
-    object.done(stream.serial);
 }
 
 pub(super) fn fail_pending(stream: &mut Stream) {

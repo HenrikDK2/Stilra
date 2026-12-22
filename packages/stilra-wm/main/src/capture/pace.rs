@@ -23,7 +23,7 @@ use super::{
     window,
 };
 
-use crate::{handlers::share::negotiate, state::State, trace::Event};
+use crate::{state::State, trace::Event};
 
 use copy::{Delivery, deliver};
 pub(super) use copy::{StreamCopy, finish};
@@ -277,7 +277,7 @@ impl State {
             }
 
             if pq_changed || outgrown || resized {
-                negotiate(stream, keepalive_ms);
+                stream.negotiate(keepalive_ms);
             }
         }
     }

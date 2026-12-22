@@ -3,6 +3,9 @@
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`; protocol in
 //! `handlers/share/session.rs`, frame delivery in `pace.rs`.
 
+mod negotiate;
+pub(crate) use negotiate::{LINEAR, XRGB8888};
+
 use super::{
     pace::StreamCopy,
     ring::Ring,

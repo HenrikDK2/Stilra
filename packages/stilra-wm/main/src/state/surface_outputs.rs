@@ -65,6 +65,7 @@ impl State {
             }
 
             surface.output = primary;
+            surface.last_output = primary.or(surface.last_output);
             let old = surface.entered;
 
             if mask == old {

@@ -7,7 +7,7 @@
 mod advance;
 #[cfg(feature = "unit-tests")]
 mod focus_tests;
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod fullscreen_tests;
 mod ghost;
 mod hooks;

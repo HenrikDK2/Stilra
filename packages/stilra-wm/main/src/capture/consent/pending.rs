@@ -1,0 +1,77 @@
+//! A consent dialog the portal has not answered, and what waits for it.
+
+use crate::capture::{
+    Source,
+    policy::{Grant, List},
+};
+use stilra_protocols::server::share::{
+    wm_share_consent_v1::WmShareConsentV1, wm_share_v1::SourceKind,
+};
+use wayland_server::Client;
+
+/// What waits for an answer.
+pub(crate) enum Held {
+    Session(u32),
+    List(List),
+}
+
+/// One consent dialog: every session and list of one client waiting on it.
+pub(crate) struct Pending {
+    pub(super) consent: WmShareConsentV1,
+    pub(super) client: Client,
+    pub(super) exe: String,
+    /// What the dialog authorizes, independent of its display label.
+    pub(super) permission: Permission,
+    pub(super) sessions: Vec<u32>,
+    pub(super) lists: Vec<List>,
+}
+
+/// Most gated lists tracked per consent dialog.
+pub(super) const MAX_PENDING_LISTS: usize = 32;
+
+impl Pending {
+    pub(super) fn add(&mut self, held: Held) -> bool {
+        match held {
+            Held::Session(id) => {
+                self.sessions.push(id);
+                true
+            }
+            Held::List(list) => {
+                if self.lists.iter().any(|existing| existing == &list) {
+                    return true;
+                }
+                if self.lists.len() >= MAX_PENDING_LISTS {
+                    return false;
+                }
+                self.lists.push(list);
+                true
+            }
+        }
+    }
+}
+
+/// A capture source or independent permission named by a consent dialog.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Permission {
+    Source(Source),
+    Cursor,
+    List,
+}
+
+impl Permission {
+    /// What answering this dialog may allow beyond the held requests.
+    pub(super) fn grant(self) -> Grant {
+        match self {
+            Self::Source(_) => Grant::Capture,
+            Self::Cursor => Grant::Cursor,
+            Self::List => Grant::List,
+        }
+    }
+}
+
+/// The permission being requested and its display label.
+pub(crate) struct Subject<'a> {
+    pub(crate) permission: Permission,
+    pub(crate) kind: SourceKind,
+    pub(crate) label: &'a str,
+}

@@ -81,6 +81,39 @@ fn the_cursor_image_has_the_scale_of_the_output_it_is_on() {
     assert_eq!(scale(&state), 120, "on the nearest output");
 }
 
+/// Otherwise it is resampled for monitors that never show it, and has the wrong size when its
+/// own returns.
+#[stilra_unit::test]
+fn a_hidden_window_keeps_its_scale_while_its_output_is_away() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    state.add_outputs(2);
+    let named = [(1, 180), (2, 240)].map(|(index, scale): (usize, u32)| {
+        let mut settings = NamedOutput::new(&state.outputs[index].name);
+        settings.scale_120 = Some(scale);
+        settings
+    });
+    state.set_output_scales(None, &named, Default::default(), false);
+    let id = state.surfaces[1].id;
+    state.surfaces[1].mapped = true;
+    state.model.focus_monitor(1);
+    state.model.insert_with_geometry(id, None, None);
+    let scale = |state: &mut State| {
+        state.arrange();
+        state.surfaces[1].scale.units_120()
+    };
+    assert_eq!(scale(&mut state), 180);
+
+    let second_off = off(&state, &[1]);
+    assert!(state.apply_output_states(&second_off));
+    assert_eq!(scale(&mut state), 180, "nothing shows it");
+    state.model.focus_monitor(0);
+    state.model.switch(1);
+    assert_eq!(scale(&mut state), 120, "opened on the first output");
+    state.model.switch(0);
+    assert!(state.apply_output_states(&[]));
+    assert_eq!(scale(&mut state), 180);
+}
+
 #[stilra_unit::test]
 fn a_window_held_over_an_output_that_goes_ends_up_on_its_own_monitor() {
     let (_display, mut state) = three_outputs();
