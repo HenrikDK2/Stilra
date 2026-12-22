@@ -39,6 +39,8 @@ pub(super) struct Head<'a> {
     /// Wakeup of its repaint timer.
     pub repaint: u64,
     pub company: Company,
+    /// The driver works on another monitor: no modeset before this time.
+    pub busy_until: u64,
     /// When the monitor last came on; `None` while it is off.
     pub lit_since: Option<u64>,
     pub plan: Plan,
@@ -114,6 +116,7 @@ impl<'a> Head<'a> {
             output,
             repaint,
             company: Company::Alone,
+            busy_until: 0,
             lit_since: None,
             poll,
             watchdog,
