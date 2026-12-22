@@ -226,28 +226,6 @@ impl Session<'_> {
         (gone, broken)
     }
 
-    fn lit(&self) -> Vec<(u32, String)> {
-        self.heads()
-            .map(|head| (head.output, head.plan.name.clone()))
-            .collect()
-    }
-
-    /// Those of the `lit` monitors that a closed lid hides.
-    fn behind_lid(&mut self, lit: &[(u32, String)], devices: &RefCell<Devices>) -> Vec<u32> {
-        let names = || lit.iter().map(|(_, name)| name.as_str());
-        let hidden: Vec<u32> = lit
-            .iter()
-            .filter(|(_, name)| lid::hidden(name, names()))
-            .map(|(output, _)| *output)
-            .collect();
-
-        if hidden.is_empty() || !self.monitors.lid.closed(devices, self.poll) {
-            return Vec::new();
-        }
-
-        hidden
-    }
-
     /// The monitors that are connected but not lit. One comes on at a time: only beside those
     /// that run already the driver can tell whether it has the hardware for it.
     fn find_new(
@@ -290,6 +268,7 @@ impl Session<'_> {
 
             if !settled || new.ready.is_some() {
                 // One the driver refused before is not announced until it takes it.
+                // perf-ok: small fixed list (the monitors that stay dark).
                 match self.monitors.dark.iter().find(|(dark, _)| *dark == name) {
                     Some(refused) => new.dark.push(refused.clone()),
                     None => new.coming.push(plan),
