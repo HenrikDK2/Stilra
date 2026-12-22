@@ -69,8 +69,9 @@ impl Canvas {
             + self.sdr.as_ref().map_or(0, EffectImage::bytes);
         let capture = self
             .capture
+            .staging
             .iter()
-            .chain(&self.capture_codes)
+            .chain(&self.capture.codes)
             .map(Staging::len)
             .sum();
 

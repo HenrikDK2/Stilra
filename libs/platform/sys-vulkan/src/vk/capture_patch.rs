@@ -23,7 +23,7 @@ impl Uploads<'_> {
     /// of the frame. The area must lie inside the readback area.
     pub fn patch_capture(&mut self, layer: LayerImage) -> Result<()> {
         let canvas = &mut self.canvas;
-        let Some(capture) = canvas.capture_area else {
+        let Some(capture) = canvas.capture.area else {
             return Err(Error::other("capture patch without a capture readback"));
         };
 
@@ -32,10 +32,10 @@ impl Uploads<'_> {
         }
 
         // Patch offsets use the stride of the bounding rectangle, including gaps.
-        if canvas.capture_copies.len() > 1 {
-            canvas.single_capture(capture);
+        if canvas.capture.copies.len() > 1 {
+            canvas.capture.single(capture);
         }
-        canvas.capture_patches.push(layer);
+        canvas.capture.patches.push(layer);
 
         Ok(())
     }
@@ -44,7 +44,7 @@ impl Uploads<'_> {
 impl Canvas {
     /// Copies each patch layer into `staging`, packed like `area`, after the frame copy.
     pub(super) fn record_capture_patches(&self, staging: &Staging, area: Area) {
-        if self.capture_patches.is_empty() {
+        if self.capture.patches.is_empty() {
             return;
         }
 
@@ -73,7 +73,7 @@ impl Canvas {
             );
         }
 
-        for patch in &self.capture_patches {
+        for patch in &self.capture.patches {
             let image = self.effects.get(patch.image).storage.image;
             let barrier = ImageMemoryBarrier {
                 src_access_mask: VK_ACCESS_MEMORY_WRITE_BIT,
