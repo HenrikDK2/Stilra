@@ -46,7 +46,7 @@ fn memory_breakdown_keeps_retired_cache_allocations_without_reaping() {
     let mut effects = EffectImages::default();
     let index = effects.acquire(&graphics, Kind::Layer, 13, 17).unwrap();
     let pooled = effects.images[index].allocation_bytes;
-    effects.cache(&graphics, 9, [0, 0], [12, 16]).unwrap();
+    effects.cache(&graphics, 9, [0, 0], [40, 17]).unwrap();
     let retired = effects.caches[&9].image.allocation_bytes;
     effects.cache(&graphics, 9, [0, 0], [13, 17]).unwrap();
     let cached = effects.caches[&9].image.allocation_bytes;
@@ -55,7 +55,7 @@ fn memory_breakdown_keeps_retired_cache_allocations_without_reaping() {
         assert_eq!(effects.allocations(), [pooled, cached, retired]);
         assert_eq!(
             effects.cache_memory().collect::<Vec<_>>(),
-            [(9, (13, 17), cached)]
+            [(9, (16, 32), cached)]
         );
         assert_eq!(
             effects.bytes(),
@@ -99,4 +99,45 @@ fn release_all_pooled_frees_last_frame_images_and_preserves_caches() {
     assert_eq!(effects.images.len(), 0);
     assert_eq!(effects.bytes(), cache_bytes);
     assert!(effects.cached(7).is_some());
+}
+
+/// A window dragged over the blur grid moves its cells every frame and needs one more or
+/// less along an edge.
+#[test]
+fn moving_cells_reuse_the_cache_image_and_are_all_written_again() {
+    let Ok(device) = crate::vk::Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let mut effects = EffectImages::default();
+    let mut images = Vec::new();
+
+    for step in 0..60 {
+        effects.rewind();
+        let cells = [step, step / 2];
+        // 32 and 33 lie on either side of a rounding step.
+        let size = [32 + step % 2, 20 + step % 3];
+        assert!(effects.cache(&graphics, 3, cells, size).unwrap());
+        let cache = effects.cached_mut(3).unwrap();
+        assert_eq!((cache.cells, cache.size), (cells, size));
+        assert!(!cache.written, "old texels must not be preserved");
+        cache.written = true;
+        images.push(cache.image.image);
+
+        assert!(!effects.cache(&graphics, 3, cells, size).unwrap());
+        assert!(effects.cached(3).unwrap().written);
+    }
+
+    images.dedup();
+    assert_eq!(
+        images.len(),
+        2,
+        "one image, and one more for the larger size"
+    );
+
+    // A much smaller window gives the memory back.
+    effects.cache(&graphics, 3, [0, 0], [4, 4]).unwrap();
+    let image = &effects.cached(3).unwrap().image;
+    assert_eq!((image.width, image.height), (16, 16));
 }

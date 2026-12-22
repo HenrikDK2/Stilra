@@ -13,13 +13,17 @@ const SIZE_STEP: u32 = 64;
 /// Nearby sizes still share storage without small effects keeping large images alive.
 const REUSE_AREA: u64 = 4;
 
+/// Cache edges round up to this many cells: a window moved over the blur grid needs one
+/// cell more or less along an edge from frame to frame.
+const CACHE_STEP: u32 = 16;
+
 /// Frames an unused image survives before it is freed.
 const IDLE_FRAMES: u64 = 32;
 
 /// A float image kept across frames, holding blurred grid cells.
 pub(super) struct CacheImage {
     pub image: EffectImage,
-    /// Grid cell of texel (0, 0) and cells in use.
+    /// Grid cell of texel (0, 0) and cells in use. The image may be larger.
     pub cells: [i32; 2],
     pub size: [i32; 2],
     /// Whether a pass wrote it, so later passes preserve its texels.
@@ -162,8 +166,9 @@ impl EffectImages {
         })
     }
 
-    /// Makes cache `id` hold exactly `size` cells from `cells`. Returns true
-    /// when its texels are new and must all be written.
+    /// Makes cache `id` hold `size` cells from `cells`. Returns true when its texels are
+    /// new and must all be written. An image that still fits, with at most one step to
+    /// spare, is kept: the first write discards its texels after every submitted read.
     pub fn cache(
         &mut self,
         graphics: &Rc<QuadPipelines>,
@@ -178,12 +183,20 @@ impl EffectImages {
             return Ok(false);
         }
 
-        let image = EffectImage::new(
-            graphics.clone(),
-            Kind::Float,
-            size[0] as u32,
-            size[1] as u32,
-        )?;
+        let [width, height] = size.map(|edge| (edge as u32).next_multiple_of(CACHE_STEP));
+
+        if let Some(cache) = self.caches.get_mut(&id)
+            && [(cache.image.width, width), (cache.image.height, height)]
+                .iter()
+                .all(|&(have, need)| (need..=need + CACHE_STEP).contains(&have))
+        {
+            cache.cells = cells;
+            cache.size = size;
+            cache.written = false;
+            return Ok(true);
+        }
+
+        let image = EffectImage::new(graphics.clone(), Kind::Float, width, height)?;
         let cache = CacheImage {
             image,
             cells,

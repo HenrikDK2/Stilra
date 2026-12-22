@@ -165,3 +165,50 @@ fn recording_cancellation_and_cache_replacement_repaint_correctly() {
         }
     }
 }
+
+/// A cache keeps its image while a window moves. What the image still holds beyond the
+/// cells in use must never show.
+#[test]
+fn a_reused_cache_image_draws_like_a_new_one() {
+    let (Some(mut moved), Some(mut fresh)) = (canvas(), canvas()) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let spec = spec(4);
+    let draw = |canvas: &mut Canvas, id: u32, area: Area, color| {
+        let mut uploads = canvas.uploads().unwrap();
+        assert!(uploads.blur_cache(id, area, spec).unwrap());
+        let mut layer = uploads.layer(area).unwrap();
+        layer.overwrite(area, color).unwrap();
+        layer
+            .overwrite(
+                Area {
+                    width: area.width / 2,
+                    ..area
+                },
+                BLUE,
+            )
+            .unwrap();
+        let image = layer.finish();
+        uploads.blur_into(id, image, area, spec).unwrap();
+        let result = uploads.cached(id, spec).unwrap();
+        let mut paint = uploads.paint();
+        paint.blurred(&result, area).unwrap();
+        let fence = paint.submit().unwrap();
+        canvas.completed().unwrap();
+        drop(fence);
+        canvas.dump().unwrap()
+    };
+
+    draw(&mut moved, 1, FULL, RED);
+    draw(&mut fresh, 1, FULL, RED);
+    for (id, x) in (2..).zip([0, 3, 9, 20]) {
+        let area = Area {
+            x,
+            width: FULL.width - 24,
+            ..FULL
+        };
+        let kept = draw(&mut moved, 1, area, GREEN);
+        assert!(kept == draw(&mut fresh, id, area, GREEN), "differs at {x}");
+    }
+}
