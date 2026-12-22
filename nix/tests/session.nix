@@ -306,6 +306,9 @@ in pkgs.testers.nixosTest {
                         timeout=timedelta(minutes=2))
         event(r"^Reached target Current graphical user session\.$", "_UID=1000")
         machine.succeed(manager + " is-active --quiet graphical-session.target")
+        with subtest("folders open in Files"):
+            machine.succeed(run + "${pkgs.glib.bin}/bin/gio mime inode/directory "
+                            "| grep -q 'Default application.*files\\.desktop'")
         with subtest("the desktop wallpaper reaches the login screen"):
             frames = "/var/lib/stilra-greeter/backdrops/1000"
             machine.wait_until_succeeds(f"test -n \"$(ls -A {frames})\"", timeout=timedelta(minutes=1))
