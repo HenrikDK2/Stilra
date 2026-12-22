@@ -14,7 +14,7 @@ Windows tile automatically across ten workspaces, which remember their layouts.
 
 A drag keeps its grab outside the window until release; hiding or closing the window cancels it. Pointer locks stop on lost focus or unusable content, and persistent ones can resume. Keys and buttons release when the last device lets go or disconnects. Locking and session handoff cancel grabs and reset input.
 
-## Floating and window states
+## Floating
 
 - **Mod+T** toggles floating. Hold Mod and drag with the left button to move, the right to resize. Shift shows a tiling preview; drop to tile, or Escape to cancel.
 - Dialogs and fixed-size windows may float; oversized ones keep their top visible.
@@ -25,7 +25,7 @@ A drag keeps its grab outside the window until release; hiding or closing the wi
 
 With several windows, keyboard and pointer changes fade in a handle on the focused one; hold Mod to keep it. Set `focus-indicator = always` or `off`, or `focus-indicator-style = outline`. Background apps can request attention without stealing focus.
 
-## X11 apps
+## XWayland
 
 XWayland starts on demand and shares workspaces, controls and the clipboard until its owner exits. A focused X11 app receives text restored by an [authorized clipboard manager](configuration.md#application-rules), subject to lock and clipboard rules. Exclusive prompts block shortcuts and X11 keys and buttons.
 
