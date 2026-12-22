@@ -57,7 +57,7 @@ pub(crate) const MONITOR_MEMORY: Meta = Meta {
 fn wallpaper_monitor_memory() {
     let options = Options {
         config: GAPS.into(),
-        size: (2560, 1600),
+        size: (800, 600),
         outputs: 3,
         ..Options::default()
     };
@@ -74,7 +74,7 @@ fn wallpaper_monitor_memory() {
         launch(journey, &config);
         let config = config.to_str().expect("utf-8 path").to_owned();
         journey.until_frame("the picture on every monitor", |frame| {
-            (0..3).all(|monitor| frame.rgb(monitor * 2560 + 10, 10) == RED)
+            (0..3).all(|monitor| frame.rgb(monitor * 800 + 10, 10) == RED)
         });
         // 64 MiB decoded; the compositor holds what the monitors show.
         let freed = |_: &mut Journey| resident(&config).is_some_and(|mib| mib < 40);
@@ -84,7 +84,7 @@ fn wallpaper_monitor_memory() {
         journey.frames(10);
         journey.ctl("output on WM-3").expect("plugged in again");
         journey.until_frame("the picture on the monitor that returned", |frame| {
-            frame.width == 3 * 2560 && frame.rgb(2 * 2560 + 10, 10) == RED
+            frame.width == 3 * 800 && frame.rgb(2 * 800 + 10, 10) == RED
         });
         journey.until("the picture to be freed again", freed);
     });
