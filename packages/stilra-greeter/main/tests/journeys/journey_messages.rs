@@ -198,4 +198,49 @@ fn greeter_message_before_success() {
     });
 }
 
+#[test]
+fn greeter_message_before_password() {
+    let options = Options {
+        size: (800, 600),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&GREETER_MESSAGES, options, |journey| {
+        let root = journey.root().to_owned();
+        let share = sessions(&root);
+        let (reply, received) = greetd(&root.join("greetd"));
+        let greeter = launch(journey, &share);
+        journey.until("keyboard focus on the greeter", |journey| {
+            focused(journey.app(greeter))
+        });
+        journey.text("test");
+        journey.key("Return");
+        request(journey, &received, "the session request");
+
+        for text in ["Touch your security key", "No key was found"] {
+            reply.send(Reply::AuthMessage("info", text.into())).unwrap();
+            let answer = request(journey, &received, "the answer to the message");
+            assert_eq!(answer, Some(None));
+        }
+
+        journey.step("the password typed before the messages answers the prompt");
+        reply.send(Reply::password_prompt()).unwrap();
+        let answer = request(journey, &received, "the password typed at the start");
+        assert_eq!(answer, Some(Some("test".into())));
+
+        journey.step("a second password prompt waits for the user");
+        reply.send(Reply::password_prompt()).unwrap();
+        let again = journey.until_still(SECOND, |_| received.try_recv().is_ok());
+        assert!(!again, "the used password was sent again");
+        journey.text("new");
+        journey.key("Return");
+        let answer = request(journey, &received, "the second password");
+        assert_eq!(answer, Some(Some("new".into())));
+        reply.send(Reply::Success).unwrap();
+        request(journey, &received, "the session to start");
+        reply.send(Reply::Success).unwrap();
+        assert!(journey.until_exit(greeter), "the greeter exits");
+    });
+}
+
 stilra_journey::catalog!(GREETER_MESSAGES);

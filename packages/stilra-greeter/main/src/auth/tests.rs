@@ -45,7 +45,7 @@ fn connection() -> (Greetd, Client, Conversation) {
 fn create() -> Request {
     Request::Create {
         user: "fixture".into(),
-        password: Credential::field(32),
+        password: None,
     }
 }
 

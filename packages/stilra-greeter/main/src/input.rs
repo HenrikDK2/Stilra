@@ -33,12 +33,12 @@ impl App {
             (Stage::Choose, Control::Session) => self.menu = Some(self.session),
             (Stage::Choose, Control::Answer | Control::Submit) => {
                 if let Some(user) = self.selected_user() {
+                    let user = user.name.clone();
+                    let password =
+                        std::mem::replace(&mut self.secret, Credential::field(MAX_ANSWER * 4));
                     let request = auth::Request::Create {
-                        user: user.name.clone(),
-                        password: std::mem::replace(
-                            &mut self.secret,
-                            Credential::field(MAX_ANSWER * 4),
-                        ),
+                        user,
+                        password: (!password.is_empty()).then_some(password),
                     };
 
                     self.request(request);

@@ -9,8 +9,9 @@ Failed cancellation requires a fresh connection.
   anything else fails evaluation.
 - Accounts with the same display name also show their login name.
 - Passwords use the first Latin layout of `services.xserver.xkb`, else US.
-- Messages such as "Touch your security key" show until PAM continues. One that
-  comes just before sign-in succeeds stays up for 1.5 seconds; Enter skips the rest.
+- Messages such as "Touch your security key" show, together, until PAM continues; a
+  password already typed still answers its prompt. One just before sign-in succeeds
+  stays up for 1.5 seconds; Enter skips the rest.
 - The compositor and greeter disable core dumps and process inspection.
 
 ## Motion
@@ -22,8 +23,7 @@ and success fades the content out over 160 ms. On the login screen the blur clea
 
 ## Wallpaper
 
-The login screen shows the frame each account's desktop last showed on that output, so the
-screen does not change at sign-in; the next desktop starts on that same picture without a
+The login screen shows the frame each account's desktop last showed on that output; the next desktop starts on that same picture without a
 fade, and the lock screen falls back to it. Slideshows and fades continue normally after.
 
 The desktop sends each finished frame (placement and color applied) to the
