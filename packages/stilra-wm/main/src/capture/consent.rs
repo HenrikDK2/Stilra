@@ -29,7 +29,7 @@ impl Consent {
     pub(crate) fn load() -> Self {
         Self {
             share: Default::default(),
-            policy: Policy::load(),
+            policy: Policy::load(crate::diagnostics::disconnected),
             pending: Vec::new(),
         }
     }
