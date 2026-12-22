@@ -203,7 +203,10 @@ requests!(
                     let id = w.id;
                     let scale = w.scale;
 
-                    if let Some((parent, r)) = s.popup_rect(id) {
+                    // The client waits for the answer even while nothing shows the parent.
+                    if let Some((parent, r)) =
+                        s.popup_rect(id).or_else(|| s.hidden_popup_rect(surface))
+                    {
                         role.repositioned(token);
                         let (local_x, local_y, w, h) = scale.rect_to_logical((
                             r.x.saturating_sub(parent.x),

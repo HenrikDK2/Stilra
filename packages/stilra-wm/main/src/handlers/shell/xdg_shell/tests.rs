@@ -18,6 +18,7 @@ use wayland_protocols::{
 pub(super) struct Probe {
     globals: BTreeMap<String, u32>,
     popup_configures: usize,
+    repositioned: Vec<u32>,
 }
 
 peer::record_globals!(Probe);
@@ -35,11 +36,12 @@ impl wayland_client::Dispatch<XdgPopup, ()> for Probe {
         _: &wayland_client::Connection,
         _: &wayland_client::QueueHandle<Self>,
     ) {
-        if matches!(
-            event,
-            wayland_protocols::xdg::shell::client::xdg_popup::Event::Configure { .. }
-        ) {
-            state.popup_configures += 1;
+        use wayland_protocols::xdg::shell::client::xdg_popup::Event;
+
+        match event {
+            Event::Configure { .. } => state.popup_configures += 1,
+            Event::Repositioned { token } => state.repositioned.push(token),
+            _ => {}
         }
     }
 }
@@ -228,4 +230,37 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
             .is_none(),
         "uncommitted popup must remain unconfigured across unlock"
     );
+}
+
+#[stilra_unit::test]
+fn a_reposition_is_answered_while_the_parent_is_not_shown() {
+    let (harness, stream) = PassHarness::new(false);
+    let (mut display, mut state) = harness.into_parts();
+    let mut client = peer::Peer::<Probe>::new(stream);
+    let mut pump = |client: &mut peer::Peer<Probe>, state: &mut State| {
+        client.dispatch();
+        display.dispatch_clients(state).unwrap();
+        display.flush_clients().unwrap();
+        client.dispatch();
+    };
+    pump(&mut client, &mut state);
+
+    let q = client.queue.handle();
+    let compositor: WlCompositor = client.bind_default();
+    // Repositioning came with version 3.
+    let wm_base: XdgWmBase = client.bind(3);
+    let top_surf = compositor.create_surface(&q, ());
+    let top_xdg = wm_base.get_xdg_surface(&top_surf, &q, ());
+    let _top_role = top_xdg.get_toplevel(&q, ());
+    let (_surf, _xdg, popup) = make_popup(&wm_base, &compositor, &top_xdg, &q);
+    pump(&mut client, &mut state);
+    assert!(state.surfaces.iter().all(|s| s.rect.is_none()));
+
+    let pos = wm_base.create_positioner(&q, ());
+    pos.set_size(50, 40);
+    pos.set_anchor_rect(0, 0, 10, 10);
+    popup.reposition(&pos, 7);
+    pump(&mut client, &mut state);
+    assert_eq!(client.probe.repositioned, [7]);
+    assert_eq!(client.probe.popup_configures, 1);
 }

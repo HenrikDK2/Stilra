@@ -13,6 +13,20 @@ impl State {
         self.popup_rect_on(popup, parent)
     }
 
+    /// `popup_rect` of a popup whose parent is not on screen: as if it filled the output's corner.
+    pub(super) fn hidden_popup_rect(
+        &self,
+        surface: &wl_surface::WlSurface,
+    ) -> Option<(Rect, Rect)> {
+        let popup = self.surfaces.iter().find(|s| s.obj == *surface)?;
+        let role = popup.popup.as_ref()?;
+        let parent = self.surfaces.iter().find(|s| s.obj == role.parent)?;
+        let size = parent.geometry_rect();
+        let content = Rect::new(0, 0, size.w, size.h);
+
+        Some((content, role.placed(content, parent.scale, self.bounds())?))
+    }
+
     fn popup_rect_on(&self, popup: &Surface, parent: &Surface) -> Option<(Rect, Rect)> {
         parent.rect?;
         let content = parent.content();
