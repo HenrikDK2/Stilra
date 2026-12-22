@@ -61,3 +61,8 @@ required-features = ["ui"]
 name = "pictures"
 harness = false
 required-features = ["ui"]
+
+[[bench]]
+name = "text"
+harness = false
+required-features = ["ui"]

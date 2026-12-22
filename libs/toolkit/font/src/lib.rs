@@ -76,6 +76,8 @@ pub(crate) struct FontInner {
     pub(crate) count: u16,
     /// The same bytes in the shaping library, at the default weight.
     pub(crate) shaper: harfrust::Font,
+    /// Shape plans for every size and weight of this font.
+    pub(crate) plans: plan::PlanCache,
     pub(crate) color: Option<color::Source>,
 }
 
@@ -161,6 +163,7 @@ impl Font {
             inner: Arc::new(FontInner {
                 data,
                 shaper,
+                plans: plan::PlanCache::default(),
                 color,
                 cmap,
                 units,

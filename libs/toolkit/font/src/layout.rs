@@ -132,7 +132,9 @@ impl<'a> Layout<'a> {
         let features: &[harfrust::Feature] = features.as_deref().unwrap_or(&[]);
         let plan = cached.then(|| {
             stilra_sys::opt_active!("font-shape-plan-cache");
-            face.plans
+            face.font
+                .inner
+                .plans
                 .get(&face.instance, buffer.script(), buffer.language(), features)
         });
         let options = harfrust::ShapeOptions::new()
