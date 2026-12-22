@@ -11,8 +11,10 @@ mod stack;
 mod storage;
 mod tile_drop;
 mod tiling;
+mod workspace_set;
 pub use monitors::ArrangedWindow;
 pub use tile_drop::TileDrop;
+pub use workspace_set::WorkspaceSet;
 
 use crate::config::App;
 use crate::floating::bounded;

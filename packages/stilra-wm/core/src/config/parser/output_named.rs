@@ -13,6 +13,8 @@ const NAMED_OUTPUT_SETTINGS: &[&str] = &[
     "hdr",
     "vrr",
     "transform",
+    "primary",
+    "workspaces",
 ];
 
 /// Largest logical coordinate accepted for `position`.
@@ -38,6 +40,20 @@ pub(super) fn named_setting(
             config.named_outputs.len() - 1
         }
     };
+
+    if key.text == "workspaces" {
+        claim_workspaces(index, value, config, errors);
+        return;
+    }
+
+    if key.text == "primary" {
+        match value.flag("a primary setting", "yes", "no") {
+            Ok(primary) => choose_primary(index, primary, value, config),
+            Err(problem) => errors.push(problem),
+        }
+
+        return;
+    }
 
     let output = &mut config.named_outputs[index];
 
@@ -72,6 +88,49 @@ pub(super) fn named_setting(
 
     if let Err(problem) = result {
         errors.push(problem);
+    }
+}
+
+/// Reads `workspaces = 1 4 7`. A workspace an earlier block claimed stays there.
+fn claim_workspaces(index: usize, value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+    for text in value.text.split_whitespace() {
+        let word = value.part(text);
+        let Some(workspace) = workspace_index(text) else {
+            errors.push(word.problem(OWNED_WORKSPACES));
+            return;
+        };
+
+        let owner = config
+            .named_outputs
+            .iter()
+            .position(|output| output.workspaces.contains(workspace));
+
+        match owner {
+            Some(owner) if owner == index => errors.push(word.problem(DUP_WORKSPACE)),
+            Some(owner) => config.warnings.push(word.error(
+                format!(
+                    "Workspace {text} already belongs to {}.",
+                    config.named_outputs[owner].name
+                ),
+                "each workspace on one monitor",
+            )),
+            None => {
+                config.named_outputs[index].workspaces.insert(workspace);
+            }
+        }
+    }
+}
+
+/// Reads `primary = yes|no`. The first monitor set to `yes` is the primary one.
+fn choose_primary(index: usize, primary: bool, value: Word, config: &mut Config) {
+    let chosen = config.named_outputs.iter().find(|output| output.primary);
+
+    match chosen {
+        Some(chosen) if primary => config.warnings.push(value.error(
+            format!("{} is already the primary monitor.", chosen.name),
+            "primary = yes on one monitor",
+        )),
+        _ => config.named_outputs[index].primary = primary,
     }
 }
 

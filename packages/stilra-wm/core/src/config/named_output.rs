@@ -1,5 +1,7 @@
 //! Settings of one named `output NAME { ... }` block.
 
+use crate::focus::WorkspaceSet;
+
 /// Mode requested for an output: size in physical pixels and refresh rate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mode {
@@ -29,6 +31,16 @@ impl Vrr {
     }
 }
 
+/// Which workspaces a monitor may show (`output { workspaces }`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WorkspaceMode {
+    /// Any monitor shows any workspace.
+    #[default]
+    Free,
+    /// Monitor 1 owns workspace 1, monitor 2 owns workspace 2, and so on.
+    Numbered,
+}
+
 /// One `output NAME { ... }` block. Unset fields fall back to the
 /// unnamed `output { ... }` block or the backend default.
 ///
@@ -43,6 +55,7 @@ impl Vrr {
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NamedOutput {
+    /// Connector, or make, model and serial.
     pub name: String,
     /// `enabled = no` turns the output off.
     pub enabled: bool,
@@ -56,6 +69,10 @@ pub struct NamedOutput {
     pub hdr: Option<super::HdrMode>,
     pub vrr: Option<Vrr>,
     pub transform: stilra_scale::Transform,
+    /// `primary = yes`.
+    pub primary: bool,
+    /// `workspaces = 1 4 7`: only this monitor shows these.
+    pub workspaces: WorkspaceSet,
 }
 
 impl NamedOutput {
@@ -69,6 +86,8 @@ impl NamedOutput {
             hdr: None,
             vrr: None,
             transform: Default::default(),
+            primary: false,
+            workspaces: WorkspaceSet::default(),
         }
     }
 }
