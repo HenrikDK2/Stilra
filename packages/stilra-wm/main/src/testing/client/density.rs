@@ -1,6 +1,7 @@
 //! A client drawing at twice the logical size on an output of scale 1.15.
 
 mod size_limits;
+mod tall_window;
 
 use super::Client;
 use crate::{scale::Scale, testing::PassHarness};

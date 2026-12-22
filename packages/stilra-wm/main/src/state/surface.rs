@@ -44,7 +44,9 @@ pub struct Surface {
     /// Last keyboard focus for share restoration. Zero until first focus.
     pub(crate) picker_focus_serial: u32,
     pub xdg: Option<XdgSurface>,
+    /// Physical pixels at the surface's scale.
     pub limits: wm_core::floating::Limits,
+    /// As the client sent them, in logical pixels; X11 limits are physical in both.
     pub pending_limits: wm_core::floating::Limits,
     pub initial_float: Option<bool>,
     pub anchor_buffer: (bool, bool),

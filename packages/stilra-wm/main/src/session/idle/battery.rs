@@ -35,9 +35,14 @@ fn on_battery_in(supplies: &Path) -> bool {
 
         match attribute(&supply, "type").trim() {
             "Battery" => {
-                // Older drivers may omit both attributes.
+                // Older drivers may omit both attributes. A battery that charges, is full or
+                // holds its level has outside power, also where no "Mains" supply is listed,
+                // as with some USB-C chargers.
                 has_battery |= attribute(&supply, "present").trim() != "0"
-                    && attribute(&supply, "status").trim() != "Charging";
+                    && !matches!(
+                        attribute(&supply, "status").trim(),
+                        "Charging" | "Full" | "Not charging"
+                    );
             }
             "Mains" if matches!(attribute(&supply, "online").trim(), "1" | "2") => {
                 return false;
@@ -77,6 +82,11 @@ mod tests {
         fs::write(primary.join("type"), "Battery\n").unwrap();
         fs::write(primary.join("status"), "Charging\n").unwrap();
         assert!(!on_battery_in(supplies.path()));
+
+        for held in ["Full\n", "Not charging\n"] {
+            fs::write(primary.join("status"), held).unwrap();
+            assert!(!on_battery_in(supplies.path()), "a USB-C charger: {held}");
+        }
 
         let second = supplies.create_dir("BAT1");
         fs::write(second.join("type"), "Battery\n").unwrap();

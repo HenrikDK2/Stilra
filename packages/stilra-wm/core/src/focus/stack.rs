@@ -2,7 +2,7 @@
 //! and floating placement.
 
 use super::Desktop;
-use crate::floating::bounded;
+use crate::floating::{bounded, keep_corner};
 use crate::layout::Rect;
 
 impl Desktop {
@@ -193,19 +193,53 @@ impl Desktop {
             size,
             border,
         );
-        window.rect = bounded(rect, space.area);
+        window.rect = bounded(keep_corner(rect, r, space.area), space.area);
         window.rect != r
     }
 
-    /// Moves a floating window on the active workspace, kept reachable.
-    pub fn place(&mut self, id: u32, rect: Rect) {
-        let space = &mut self.spaces[self.active()];
-        let area = space.area;
-        let Some(window) = space.windows.iter_mut().find(|w| w.id == id && w.floating) else {
+    /// Gives a floating window a size its client chose, centered at `rect`.
+    pub fn recenter(&mut self, id: u32, rect: Rect) {
+        let (Some(workspace), Some(from)) = (self.workspace_of(id), self.rect(id)) else {
             return;
         };
+        self.place(id, keep_corner(rect, from, self.spaces[workspace].area));
+    }
 
-        window.rect = bounded(rect, area);
+    /// Moves a floating window that the pointer on `monitor` holds. It may leave its own
+    /// monitor for another one, and stays reachable on one of them.
+    pub fn carry(&mut self, id: u32, rect: Rect, monitor: usize) {
+        let reachable = self
+            .monitors
+            .iter()
+            .any(|shown| bounded(rect, shown.area) == rect);
+        let rect = if reachable {
+            rect
+        } else {
+            bounded(rect, self.monitor_area(monitor))
+        };
+
+        if let Some(window) = self.floating_window(id) {
+            window.rect = rect;
+        }
+    }
+
+    /// Moves a floating window, kept reachable on its own workspace.
+    pub fn place(&mut self, id: u32, rect: Rect) {
+        let Some(workspace) = self.workspace_of(id) else {
+            return;
+        };
+        let area = self.spaces[workspace].area;
+
+        if let Some(window) = self.floating_window(id) {
+            window.rect = bounded(rect, area);
+        }
+    }
+
+    fn floating_window(&mut self, id: u32) -> Option<&mut super::Window> {
+        self.spaces
+            .iter_mut()
+            .flat_map(|space| &mut space.windows)
+            .find(|window| window.id == id && window.floating)
     }
 }
 
@@ -239,6 +273,25 @@ mod tests {
         model.switch(0);
         model.set_minimized(2, false);
         assert_eq!(model.rect(2), Some(Rect::new(420, 260, 200, 260)));
+    }
+
+    #[test]
+    fn a_window_beside_the_focused_monitor_keeps_the_size_it_chose() {
+        let config = Config::parse("", Mods::SUPER).unwrap();
+        let mut model = Desktop::new(config.layouts, 1920, 1080);
+        let right = Rect::new(1920, 0, 1280, 720);
+        let left = Rect::new(0, 0, 1920, 1080);
+        model.set_monitors([(left, left), (right, right)].into_iter());
+        model.focus_monitor(1);
+        model.insert_with_geometry(7, None, Some(Rect::new(2100, 100, 300, 200)));
+        model.focus_monitor(0);
+
+        let chosen = Rect::new(2000, 80, 500, 400);
+        model.place(7, chosen);
+        assert_eq!(model.rect(7), Some(chosen));
+        // Reachable on its own monitor, not on the focused one.
+        model.place(7, Rect::new(0, 0, 500, 400));
+        assert_eq!(model.rect(7), Some(Rect::new(1452, 0, 500, 400)));
     }
 
     #[test]

@@ -154,6 +154,15 @@ pub(crate) fn bounded(mut rect: Rect, area: Rect) -> Rect {
     rect
 }
 
+/// Keeps the top left of a window centered at `rect` inside `area`: a window larger than the
+/// area would hide its title bar. A window already past that edge at `from` stays there.
+pub fn keep_corner(mut rect: Rect, from: Rect, area: Rect) -> Rect {
+    rect.x = rect.x.max(area.x.min(from.x));
+    rect.y = rect.y.max(area.y.min(from.y));
+
+    rect
+}
+
 /// Clamps an offset within `available` so part of `length` stays visible.
 fn keep_visible(offset: i32, length: i32, available: i32) -> i32 {
     let visible = MIN_VISIBLE.min(length).min(available);
@@ -163,6 +172,20 @@ fn keep_visible(offset: i32, length: i32, available: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_larger_than_the_area_keeps_its_corner_in_view() {
+        let area = Rect::new(100, 40, 800, 600);
+        let center = (500, 340);
+        let kept =
+            |w, h, from| keep_corner(Limits::default().centered(center, (w, h), 0), from, area);
+        assert_eq!(kept(400, 300, area), Rect::new(300, 190, 400, 300));
+        assert_eq!(kept(400, 1000, area), Rect::new(300, 40, 400, 1000));
+        assert_eq!(kept(1000, 300, area), Rect::new(100, 190, 1000, 300));
+        // Dragged partly above the area by hand: a new size does not pull it back.
+        let above = Rect::new(300, -200, 400, 300);
+        assert_eq!(kept(400, 1000, above), Rect::new(300, -160, 400, 1000));
+    }
 
     #[test]
     fn native_maximum_integer_size_is_bounded_before_adding_borders() {

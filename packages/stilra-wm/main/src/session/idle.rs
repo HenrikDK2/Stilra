@@ -109,6 +109,8 @@ pub(crate) struct Idle {
     pub(crate) blank_frame: Vec<(u32, u64)>,
     /// Blanked outputs whose black frame was presented: nothing else is visible on them.
     pub(crate) blank_presented: Vec<u32>,
+    /// Blanked outputs a capture composes: once it ends they show black again and may sleep.
+    blank_interrupted: Vec<u32>,
     pub(crate) power_objects: Vec<power::ZwlrOutputPowerV1>,
     /// Lock programs the idle Lock stage started; tests count instead of spawning.
     #[cfg(feature = "unit-tests")]
@@ -147,6 +149,7 @@ impl Idle {
             blank_shown: Vec::new(),
             blank_frame: Vec::new(),
             blank_presented: Vec::new(),
+            blank_interrupted: Vec::new(),
             power_objects: Vec::new(),
             #[cfg(feature = "unit-tests")]
             lock_starts: 0,

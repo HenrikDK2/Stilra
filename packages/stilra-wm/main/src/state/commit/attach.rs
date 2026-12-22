@@ -118,7 +118,7 @@ impl State {
                 let rect =
                     s.limits
                         .centered((r.x + r.w / 2, r.y + r.h / 2), (w, h), s.border_width());
-                self.model.place(s.id, rect);
+                self.model.recenter(s.id, rect);
 
                 if let Some(d) = self.drag.as_mut().filter(|d| d.id == s.id) {
                     d.geometry.rebase(

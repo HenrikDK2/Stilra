@@ -197,14 +197,23 @@ impl State {
         surface.solid_pixel = Some(color);
     }
 
-    /// Largest image importers keep for surface `index`: the output, or the
-    /// buffer itself when it is resampled afterwards.
-    pub(crate) fn import_limit(&self, index: usize) -> (i32, i32) {
-        if self.surfaces[index].scaling.resample {
-            (MAX_SIDE, MAX_SIDE)
-        } else {
-            (self.w, self.h)
-        }
+    /// Size of the image importers keep of a `buffer` for surface `index`.
+    pub(crate) fn import_size(&self, index: usize, buffer: (i32, i32)) -> (i32, i32) {
+        self.kept_size(buffer, self.surfaces[index].scaling.resample)
+    }
+
+    /// The whole buffer, except that one drawn pixel for pixel loses the pixel a fractional
+    /// scale can round it past the output, so that it still fits the output exactly.
+    pub(super) fn kept_size(&self, buffer: (i32, i32), resample: bool) -> (i32, i32) {
+        let side = |length: i32, output: i32| {
+            if !resample && length == output.saturating_add(1) {
+                output
+            } else {
+                length.min(MAX_SIDE)
+            }
+        };
+
+        (side(buffer.0, self.w), side(buffer.1, self.h))
     }
 
     /// After importing: resamples the damaged area into the physical image

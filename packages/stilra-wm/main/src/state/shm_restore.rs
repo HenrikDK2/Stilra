@@ -75,9 +75,7 @@ impl State {
             return false;
         };
 
-        let limit = self.import_limit(index);
-        if buffer.w > limit.0
-            || buffer.h > limit.1
+        if self.import_size(index, (buffer.w, buffer.h)) != (buffer.w, buffer.h)
             || buffer.alpha != surface.alpha
             || buffer.ten_bit
             || surface.ten_bit

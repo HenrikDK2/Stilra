@@ -1,5 +1,8 @@
 //! H31: per-client cap and disconnect cleanup for `zwp_pointer_gestures_v1`.
 
+#[path = "target_tests.rs"]
+mod target;
+
 use super::MAX_GESTURES_PER_CLIENT;
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, protocol::*};

@@ -48,4 +48,14 @@ fn size_limits_follow_a_scale_change() {
         assert_eq!(state.surfaces[0].scale, Scale::from_120(scale_120));
         assert_eq!(limits(&state), expected, "at {scale_120} 120ths");
     }
+
+    // A limit without a commit waits, and then applies at the scale of that time.
+    toplevel.set_max_size(601, 0);
+    pump(&mut client, &mut state);
+    state.outputs[0].scale = Scale::from_120(240);
+    state.assign_surface_scales();
+    assert_eq!(limits(&state), ((602, 402), (1002, 0)));
+    client.window(window).surface.commit();
+    pump(&mut client, &mut state);
+    assert_eq!(limits(&state), ((602, 402), (1202, 0)));
 }
