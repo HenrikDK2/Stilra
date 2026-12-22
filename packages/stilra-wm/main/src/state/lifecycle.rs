@@ -185,8 +185,14 @@ impl State {
         })
     }
 
+    /// Resets `obj` for a new role after dropping what its last one left behind.
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.cleanup();
+        self.reset_for_role(obj)
+    }
+
+    /// `prepare` for a handler that just asked `role_taken`, which cleaned up already.
+    pub(crate) fn reset_for_role(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.foreign_links.forget_child(obj);
         let surface = self.surface_mut(obj)?;
         surface.limits = Default::default();

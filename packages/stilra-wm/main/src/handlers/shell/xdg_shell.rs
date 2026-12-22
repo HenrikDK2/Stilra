@@ -89,7 +89,7 @@ requests!(
                     );
                 }
 
-                if let Some(surf) = s.prepare(surface) {
+                if let Some(surf) = s.reset_for_role(surface) {
                     crate::profile::remember_app_id(surf.id, surf.app_id.as_deref());
                     surf.app_id = None;
                     surf.tag = None;
@@ -135,7 +135,7 @@ requests!(
                         return;
                     }
 
-                    if let Some(w) = s.prepare(surface) {
+                    if let Some(w) = s.reset_for_role(surface) {
                         w.pending_popup = None;
                         w.border = false;
                         w.tiled_outline = false;
