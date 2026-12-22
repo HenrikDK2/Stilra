@@ -230,10 +230,10 @@ tracked_requests!(
                 }
             }
             xdg_toplevel::Request::SetMinSize { width, height } => {
-                top.pending_limits.min = top.scale.size_to_physical((width, height))
+                top.pending_limits.min = (width, height);
             }
             xdg_toplevel::Request::SetMaxSize { width, height } => {
-                top.pending_limits.max = top.scale.size_to_physical((width, height))
+                top.pending_limits.max = (width, height);
             }
             xdg_toplevel::Request::SetMinimized => {
                 let id = top.id;

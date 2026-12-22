@@ -88,10 +88,10 @@ impl State {
             self.x.windows_changed = true;
         }
 
-        let limits_changed =
-            s.limits.min != s.pending_limits.min || s.limits.max != s.pending_limits.max;
-        let became_fixed = !s.limits.fixed() && s.pending_limits.fixed();
-        s.limits = s.pending_limits;
+        let limits = s.next_limits();
+        let limits_changed = s.limits.min != limits.min || s.limits.max != limits.max;
+        let became_fixed = !s.limits.fixed() && limits.fixed();
+        s.limits = limits;
 
         if let Some(geometry) = s.pending_geometry.take() {
             s.window_geometry = Some(geometry);

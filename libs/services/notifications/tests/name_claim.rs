@@ -5,6 +5,9 @@ use stilra_dbus::testing::{ScriptedPeer, TestBus};
 use stilra_dbus::{ALLOW_REPLACEMENT, Kind, Value};
 use stilra_notifications::{Claim, NAME, Server};
 
+/// The private name beside [`NAME`].
+const HISTORY: &str = "org.stilra.Notifications";
+
 fn foreign(bus: &TestBus, flags: u32) -> ScriptedPeer {
     let mut peer = bus.peer();
     let serial = peer.bus.request_name(NAME, flags).unwrap();
@@ -97,4 +100,28 @@ fn a_second_daemon_stands_down_instead_of_failing() {
     let mut second = Server::attach(&mut peer.bus).unwrap();
 
     assert_eq!(claim(&mut peer, &mut second), Claim::Duplicate { owner });
+}
+
+#[test]
+fn only_the_daemon_itself_can_say_that_it_is_a_stilra_one() {
+    let Some(bus) = TestBus::start() else { return };
+    let plasma = foreign(&bus, 0);
+    let mut stranger = bus.peer();
+    let serial = stranger.bus.request_name(HISTORY, 0).unwrap();
+    assert_eq!(stranger.reply(serial).body, [Value::U32(1)]);
+
+    std::thread::spawn(move || {
+        let probe = stranger.receive(|message| message.kind == Kind::Call);
+        stranger.bus.send(probe.reply(vec![])).unwrap();
+        // The bus has the answer before either program leaves.
+        let release = stilra_dbus::Message::bus("ReleaseName", vec![Value::String(HISTORY.into())]);
+        let serial = stranger.bus.send(release).unwrap();
+        stranger.reply(serial);
+        drop(plasma);
+    });
+
+    let mut peer = bus.peer();
+    let mut server = Server::attach(&mut peer.bus).unwrap();
+
+    assert_eq!(claim(&mut peer, &mut server), Claim::Serving);
 }

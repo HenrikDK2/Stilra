@@ -108,18 +108,17 @@ impl Server {
             ))?);
         }
 
-        if self.probe.is_some()
-            && matches!(message.kind, Kind::Return | Kind::Error)
-            && message.reply_serial == self.probe
-        {
-            self.probe = None;
+        let owner = self.watch.as_ref().and_then(|watch| watch.owner(NAME));
 
-            let owner = self
-                .watch
-                .as_ref()
-                .and_then(|watch| watch.owner(NAME))
-                .unwrap_or_default()
-                .to_owned();
+        // The daemon holds both names, so only its answer names it a Stilra one. An error may
+        // come from the bus: nobody owns the history name.
+        if self.probe.is_some()
+            && message.reply_serial == self.probe
+            && (message.kind == Kind::Error
+                || message.kind == Kind::Return && message.sender.as_deref() == owner)
+        {
+            let owner = owner.unwrap_or_default().to_owned();
+            self.probe = None;
 
             self.claim = Some(if message.kind == Kind::Return {
                 Claim::Duplicate { owner }

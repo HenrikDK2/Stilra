@@ -56,6 +56,24 @@ fn recovery_observes_every_tree_attachment_and_the_final_reordered_layout() {
     );
 }
 
+/// A commit that waited while its window moved to another screen.
+#[stilra_unit::test]
+fn a_queued_commit_applies_its_size_limits_at_the_scale_of_the_new_screen() {
+    let mut case = TreeCase::new();
+    let root = case.root.clone();
+    let head = case.state.surfaces[0].dma.queue.front_mut().unwrap();
+    head.limits.min = (100, 50);
+    for output in &mut case.state.outputs {
+        output.scale = crate::scale::Scale::from_120(240);
+    }
+    case.state.assign_surface_scales();
+
+    case.state.ready_dma();
+    let surface = case.state.surfaces.iter().find(|s| s.obj == root).unwrap();
+    assert!(surface.dma.queue_empty());
+    assert_eq!(surface.limits.min, (200, 100));
+}
+
 /// A pending fence holds the queue head; a fence that never signals is dropped once its
 /// timer expires, so the commit applies and the queue cannot grow without bound.
 #[stilra_unit::test]

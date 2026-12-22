@@ -100,7 +100,9 @@ fn quiet(surface: &Surface) -> bool {
         && surface.dma.idle()
         && surface.presentation.idle()
         && surface.timing.idle()
-        && surface.limits.min == surface.pending_limits.min
-        && surface.limits.max == surface.pending_limits.max
+        && {
+            let limits = surface.next_limits();
+            surface.limits.min == limits.min && surface.limits.max == limits.max
+        }
         && (surface.layer.is_none() || surface.layer_layout == surface.pending_layer)
 }
