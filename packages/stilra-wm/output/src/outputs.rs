@@ -36,6 +36,13 @@ pub struct Output {
     pub global: Option<GlobalId>,
 }
 
+/// Whether `connector` leads to the panel built into a laptop.
+pub fn built_in(connector: &str) -> bool {
+    ["eDP-", "LVDS-", "DSI-"]
+        .iter()
+        .any(|kind| connector.starts_with(kind))
+}
+
 impl Output {
     /// Output `id` of `w` x `h` physical pixels at the canvas origin, named `WM-<id>`.
     pub fn new(id: u32, w: i32, h: i32) -> Self {
@@ -72,9 +79,7 @@ impl Output {
 
     /// The panel built into a laptop.
     fn internal(&self) -> bool {
-        ["eDP-", "LVDS-", "DSI-"]
-            .iter()
-            .any(|kind| self.name.starts_with(kind))
+        built_in(&self.name)
     }
 
     pub fn native_size(&self) -> (i32, i32) {

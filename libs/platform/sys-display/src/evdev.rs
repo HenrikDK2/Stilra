@@ -27,6 +27,7 @@ const EVIOCGNAME_NUMBER: usize = 0x06;
 const EVIOCGPROP_NUMBER: usize = 0x09;
 const EVIOCGKEY_NUMBER: usize = 0x18;
 const EVIOCGLED_NUMBER: usize = 0x19;
+const EVIOCGSW_NUMBER: usize = 0x1b;
 /// `EVIOCGBIT(ev, len)` uses request number `0x20 + ev`.
 const EVIOCGBIT_NUMBER_BASE: usize = 0x20;
 /// `EVIOCGRAB = _IOW('E', 0x90, int)`.
@@ -40,6 +41,8 @@ const EV_KEY: usize = 0x01;
 const EV_REL: usize = 0x02;
 const EV_ABS: usize = 0x03;
 const EV_LED: usize = 0x11;
+/// Set while the lid of a laptop is closed.
+pub(crate) const SW_LID: usize = 0;
 const LED_NUML: usize = 0;
 const LED_CAPSL: usize = 1;
 const KEY_A: usize = 30;
@@ -242,6 +245,14 @@ impl Device {
         (&self.0).write_all(bytes)?;
 
         self.num_lock_led()
+    }
+
+    /// Whether the switch of a laptop's lid says that it is closed.
+    pub fn lid_closed(&self) -> io::Result<bool> {
+        let mut switches = [0; 8];
+        self.query(EVIOCGSW_NUMBER, &mut switches)?;
+
+        Ok(has_code(&switches, SW_LID))
     }
 
     /// An evdev read reports ENODEV after device removal or client revocation.

@@ -9,8 +9,9 @@ use std::cell::RefCell;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
 use wm_core::focus::WORKSPACES;
-use wm_kms::heads::{absence, routes::Route};
+use wm_kms::heads::{absence, lid, routes::Route};
 use wm_kms::plan::Wanted;
+use wm_output::outputs::built_in;
 
 /// `drmModeConnection`: nothing is plugged in.
 const DISCONNECTED: u32 = 2;
@@ -83,25 +84,11 @@ impl Session<'_> {
         options: &mut Options,
         state: &mut State,
     ) -> Result<()> {
-        let now = monotonic_ns();
-        let mut gone = Vec::new();
-        self.monitors.returns = None;
-
-        for head in std::iter::once(&self.head).chain(&self.others) {
-            match line(head, now) {
-                Line::Up => {}
-                Line::Down(until) => {
-                    let returns = self.monitors.returns.unwrap_or(until);
-                    self.monitors.returns = Some(returns.min(until));
-                }
-                Line::Gone => gone.push(head.output),
-            }
-        }
-
+        let gone = self.gone(devices);
         let all_gone = gone.len() == self.others.len() + 1;
 
         for output in gone {
-            stilra_log::info!("kms", output = output, "monitor unplugged");
+            stilra_log::info!("kms", output = output, "monitor gone");
 
             if self.others.is_empty() {
                 break;
@@ -110,26 +97,11 @@ impl Session<'_> {
             self.take_down(output, state);
         }
 
-        let found = if all_gone {
-            None
+        let (ready, mut dark) = if all_gone {
+            Default::default()
         } else {
-            self.find_more(devices, options)?
+            self.find_ready(devices, options, state)
         };
-        let (mut ready, mut dark) = (Vec::new(), Vec::new());
-
-        for plan in found.iter().flat_map(|found| found.lit.clone()) {
-            let name = plan.name.clone();
-
-            match self.ready(plan, devices, options, state) {
-                Ok(monitor) => ready.push(monitor),
-                Err(reason) => dark.push(format!("{name}: {reason}")),
-            }
-        }
-
-        for refused in found.into_iter().flat_map(|found| found.dark) {
-            dark.push(format!("{}: {}", refused.name, refused.reason));
-        }
-
         let numbers = self.numbers(&ready, devices);
         let ready: Vec<_> = ready.into_iter().zip(numbers).collect();
         self.tell_desktop(&ready, all_gone, state);
@@ -161,7 +133,97 @@ impl Session<'_> {
             self.lose_last(state)?;
         }
 
+        // A monitor that came on makes the screen behind a closed lid useless.
+        self.monitors.look |= !self.behind_lid(&self.lit(), devices).is_empty();
+
         Ok(())
+    }
+
+    /// The outputs of lit monitors that are unplugged or behind the closed lid.
+    fn gone(&mut self, devices: &RefCell<Devices>) -> Vec<u32> {
+        let now = monotonic_ns();
+        let mut gone = Vec::new();
+        self.monitors.returns = None;
+
+        for head in std::iter::once(&self.head).chain(&self.others) {
+            match line(head, now) {
+                Line::Up => {}
+                Line::Down(until) => {
+                    let returns = self.monitors.returns.unwrap_or(until);
+                    self.monitors.returns = Some(returns.min(until));
+                }
+                Line::Gone => gone.push(head.output),
+            }
+        }
+
+        let mut lit = self.lit();
+        lit.retain(|(output, _)| !gone.contains(output));
+        gone.extend(self.behind_lid(&lit, devices));
+        gone
+    }
+
+    fn lit(&self) -> Vec<(u32, String)> {
+        self.heads()
+            .map(|head| (head.output, head.plan.name.clone()))
+            .collect()
+    }
+
+    /// Those of the `lit` monitors that a closed lid hides.
+    fn behind_lid(&mut self, lit: &[(u32, String)], devices: &RefCell<Devices>) -> Vec<u32> {
+        let names = || lit.iter().map(|(_, name)| name.as_str());
+        let hidden: Vec<u32> = lit
+            .iter()
+            .filter(|(_, name)| lid::hidden(name, names()))
+            .map(|(output, _)| *output)
+            .collect();
+
+        if hidden.is_empty() || !self.monitors.lid.closed(devices, self.poll) {
+            return Vec::new();
+        }
+
+        hidden
+    }
+
+    /// The monitors that can come on, and why others stay dark.
+    fn find_ready(
+        &mut self,
+        devices: &RefCell<Devices>,
+        options: &mut Options,
+        state: &mut State,
+    ) -> (Vec<Ready>, Vec<String>) {
+        // The desktop hears about the lit monitors in any case.
+        let mut found = self
+            .find_more(devices, options)
+            .inspect_err(|error| stilra_log::warn!("kms", "looking for more monitors: {error}"))
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let (mut ready, mut dark) = (Vec::<Ready>::new(), Vec::new());
+        found.lit.sort_by_key(|plan| built_in(&plan.name));
+
+        for plan in found.lit {
+            let name = plan.name.clone();
+            let useless = {
+                let lit = self.heads().map(|head| &head.plan);
+                let lit = lit.chain(ready.iter().map(Ready::plan));
+                lid::hidden(&name, lit.map(|plan| plan.name.as_str()))
+            };
+
+            if useless && self.monitors.lid.closed(devices, self.poll) {
+                continue;
+            }
+
+            match self.ready(plan, devices, options, state) {
+                Ok(monitor) => ready.push(monitor),
+                Err(reason) => dark.push(format!("{name}: {reason}")),
+            }
+        }
+
+        for refused in found.dark {
+            dark.push(format!("{}: {}", refused.name, refused.reason));
+        }
+
+        (ready, dark)
     }
 
     /// Hardware of the lit monitors.

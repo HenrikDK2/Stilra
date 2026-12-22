@@ -14,6 +14,7 @@ use stilra_sys::{
 use wm_core::config::NamedOutput;
 use wm_kms::heads::{probe::Probe, settle::Settle};
 
+mod lid;
 mod light;
 mod look;
 mod settings;
@@ -40,6 +41,7 @@ pub(super) struct Monitors<'a> {
     /// Monitors turned off, whose framebuffers the driver may still read until then.
     gone: Vec<(u64, light::Gone<'a>)>,
     look: bool,
+    lid: lid::Lid<'a>,
     /// Monitors that cannot light up and why, as the user was told.
     dark: Vec<String>,
     /// The settings the lit monitors follow, from the first pass on.
@@ -61,6 +63,7 @@ impl Monitors<'_> {
             returns: None,
             gone: Vec::new(),
             look: true,
+            lid: Default::default(),
             dark: Vec::new(),
             applied: None,
         })
@@ -90,6 +93,7 @@ impl Monitors<'_> {
                 self.timer.expired()?;
                 self.armed = None;
             }
+            lid::TOKEN => self.look |= self.lid.moved(),
             _ => return Ok(false),
         }
 
@@ -109,6 +113,7 @@ impl Monitors<'_> {
         let next = (self.settle.due().into_iter())
             .chain(self.returns)
             .chain(self.gone.iter().map(|(until, _)| *until))
+            .chain(self.look.then_some(1))
             .min();
 
         if next != self.armed {
