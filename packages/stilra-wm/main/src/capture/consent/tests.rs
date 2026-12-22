@@ -1,13 +1,11 @@
 //! Consent answers release only requests for the selected source or permission.
 use super::*;
-use crate::{
-    capture::{Content, Source, share::Bind},
-    handlers::share::protocol::wm_share_v1::WmShareV1,
-};
+use crate::capture::{Content, Source, share::Bind};
 use std::{
     os::unix::net::UnixStream,
     sync::{Arc, atomic::Ordering},
 };
+use stilra_protocols::server::share::wm_share_v1::WmShareV1;
 use wayland_server::Display;
 
 type ExtList = wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;

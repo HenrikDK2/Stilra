@@ -240,11 +240,12 @@ fn admit_cursor_session(state: &State, client: &Client, source: Option<Source>) 
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::{capture::share::Bind, handlers::share::protocol::wm_share_v1::WmShareV1};
+    use crate::capture::share::Bind;
     use std::{
         os::unix::net::UnixStream,
         sync::{Arc, atomic::Ordering},
     };
+    use stilra_protocols::server::share::wm_share_v1::WmShareV1;
     use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_cursor_session_v1::ExtImageCopyCaptureCursorSessionV1;
 
     #[stilra_unit::test]

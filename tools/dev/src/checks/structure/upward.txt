@@ -2,7 +2,6 @@
 # `State` and `Surface` own a part of every layer: state.rs, state/init.rs and state/surface* stay.
 packages/stilra-wm/main/src/capture/hdr.rs backend
 packages/stilra-wm/main/src/capture/hdr_stream.rs backend
-packages/stilra-wm/main/src/capture/pace.rs handlers
 packages/stilra-wm/main/src/capture/policy.rs handlers
 packages/stilra-wm/main/src/render/direct/scanout.rs backend
 packages/stilra-wm/main/src/render/gpu/kms.rs backend

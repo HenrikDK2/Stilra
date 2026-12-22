@@ -17,7 +17,6 @@ mod pool;
 pub(crate) mod preview;
 mod session;
 
-pub(crate) use session::negotiate;
 mod sources;
 
 /// `wm_share_v1` server bindings (generated in `stilra-protocols`).

@@ -144,7 +144,6 @@ mod surface;
 #[cfg(feature = "testing")]
 pub(crate) mod test_control;
 
-pub(crate) use capture::share;
 pub(crate) use desktop::panel;
 pub(crate) use output::drm_lease;
 pub(crate) use seat::input_lock;
