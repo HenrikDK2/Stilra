@@ -127,6 +127,21 @@ impl PixelCanvas {
         target.copy_pixels(0, &self.0);
     }
 
+    /// Paint one rectangle of a buffer `stride` pixels wide.
+    #[cfg(feature = "ui")]
+    fn paint_band(
+        &mut self,
+        (area, stride): (ui::Rect, usize),
+        target: &mut OutputMemory,
+        paint: impl FnOnce(&mut [u32]),
+    ) {
+        self.0.resize(area.width as usize * area.height as usize, 0);
+        paint(&mut self.0);
+        damage_surface::write_band(area, stride, &self.0, |offset, pixels| {
+            target.copy_pixels(offset, pixels);
+        });
+    }
+
     #[cfg(feature = "ui")]
     fn fill_region(&mut self, len: usize, color: u32) {
         self.0.truncate(len);

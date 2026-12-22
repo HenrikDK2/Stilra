@@ -79,7 +79,7 @@ fn run() -> std::io::Result<()> {
                 app.loader.set_hidden(hidden.get(), Some(&app.view));
                 app.update()
             },
-            |app, brush, layout, _| app.view.paint(brush, layout, monotonic_ns()),
+            |app, brush, layout, _| app.view.paint(brush, layout, app.now),
         )?;
 
     Ok(())
@@ -90,6 +90,8 @@ struct Viewer {
     loader: ImageLoader,
     folder: Option<PathBuf>,
     chooser: Option<Chooser>,
+    /// Time of the latest update. All bands of a frame show the same moment.
+    now: u64,
     dirty: bool,
     closed: bool,
 }
@@ -106,6 +108,7 @@ impl Viewer {
             loader,
             folder,
             chooser: None,
+            now: monotonic_ns(),
             dirty: true,
             closed: false,
         })
@@ -163,7 +166,8 @@ impl Viewer {
         }
 
         self.dirty |= self.view.animating();
-        self.view.advance(monotonic_ns());
+        self.now = monotonic_ns();
+        self.view.advance(self.now);
 
         ControlFlow::Continue(std::mem::take(&mut self.dirty))
     }
