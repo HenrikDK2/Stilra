@@ -145,10 +145,15 @@ impl State {
             && enabled()
     }
 
-    /// A quiet surface whose only image is a buffer-size texture worth downscaling, with
-    /// the sizes for that. The choice is otherwise made on commits, and a window that drew
+    /// A quiet surface out of sight whose only image is a buffer-size texture worth
+    /// downscaling, with the sizes for that. In sight it stays: a downscale rounds some
+    /// colours differently from the sampler that draws the buffer-size texture. The choice is otherwise made on commits, and a window that drew
     /// once and went quiet makes none. Asked for frames that are drawn anyway: no timer.
-    pub(crate) fn quiet_native_texture(&self, now: u64) -> Option<(usize, Placement)> {
+    pub(crate) fn quiet_native_texture(
+        &self,
+        now: u64,
+        shown: impl Fn(&Surface) -> bool,
+    ) -> Option<(usize, Placement)> {
         let candidate = self
             .surfaces
             .iter()
@@ -160,7 +165,7 @@ impl State {
                 (surface.mapped
                     && surface.lazy
                     && !surface.pixels_lost
-                    && !surface.captured
+                    && !shown(surface)
                     && !surface.scaling.resample
                     && surface.scaling.downscale.quiet(now)
                     && !placement.fractional()

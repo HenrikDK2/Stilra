@@ -11,6 +11,7 @@ use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
 
 const BUFFER: (i32, i32) = (2048, 1536);
 const SHOWN: (i32, i32) = (1024, 768);
+const QUIET_NS: u64 = 10_000_000_000;
 
 /// One window over the whole screen that draws noise at twice the size it shows.
 struct Scene {
@@ -84,10 +85,10 @@ impl Scene {
     }
 }
 
-/// A window that drew once and went quiet must not keep its buffer-size texture, shown or
-/// hidden. It must then look as if its commit had chosen the small one.
+/// A window that drew once and went quiet must not keep its buffer-size texture while
+/// nobody sees it. Shown again, it looks as if its commit had chosen the small one.
 #[stilra_unit::test]
-fn a_quiet_window_gives_up_its_buffer_size_texture() {
+fn a_quiet_hidden_window_gives_up_its_buffer_size_texture() {
     let Ok(device) = Device::open(0) else {
         return eprintln!("skipped: no Vulkan device");
     };
@@ -100,31 +101,62 @@ fn a_quiet_window_gives_up_its_buffer_size_texture() {
     let colours: HashSet<_> = chosen_by_commit.as_chunks::<4>().0.iter().collect();
     assert!(colours.len() > 100_000, "the window is not on screen");
 
-    for hidden in [false, true] {
-        let mut scene = Scene::new(&graphics);
-        let screen = scene.state.bounds();
+    let mut scene = Scene::new(&graphics);
+    let screen = scene.state.bounds();
 
-        // The one commit of a window that then only waits.
-        let now = stilra_sys::time::monotonic_ns();
-        scene.window().scaling.downscale = Choice::committed_at(now);
-        let (small, before) = scene.draw();
-        assert!(!small && scene.window().lazy, "only the large one is left");
-        assert!(!scene.draw().0, "too early");
+    // The one commit of a window that then only waits.
+    let now = stilra_sys::time::monotonic_ns();
+    scene.window().scaling.downscale = Choice::committed_at(now);
+    assert!(!scene.draw().0 && scene.window().lazy);
+    scene.window().rect = None;
+    assert!(!scene.draw().0, "too early");
 
-        scene.window().rect = (!hidden).then_some(screen);
-        scene.window().scaling.downscale = Choice::committed_at(now - 10_000_000_000);
-        scene.window().captured = true;
-        assert!(!scene.draw().0, "a capture reads the large image");
-        scene.window().captured = false;
-        assert!(scene.draw().0, "hidden {hidden}");
+    scene.window().scaling.downscale = Choice::committed_at(now - QUIET_NS);
+    assert!(scene.draw().0, "quiet and hidden");
 
-        scene.window().rect = Some(screen);
-        let (small, after) = scene.draw();
-        assert!(small);
-        assert!(after == chosen_by_commit, "hidden {hidden}: other pixels");
+    scene.window().rect = Some(screen);
+    let (small, shown) = scene.draw();
+    assert!(small && shown == chosen_by_commit);
+}
 
-        // The large texture goes through the sampler, the small one through our filter.
-        let furthest = before.iter().zip(&after).map(|(a, b)| a.abs_diff(*b)).max();
-        assert!(furthest <= Some(2), "noise changes by {furthest:?} of 255");
-    }
+/// The two textures round some colours differently, so a window that did nothing must not
+/// change from one to the other while anything shows it.
+#[stilra_unit::test]
+fn a_quiet_window_in_sight_keeps_its_texture_and_its_pixels() {
+    let Ok(device) = Device::open(0) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let mut scene = Scene::new(&graphics);
+    let screen = scene.state.bounds();
+    let now = stilra_sys::time::monotonic_ns();
+    scene.window().scaling.downscale = Choice::committed_at(now - QUIET_NS);
+
+    // Its first frame uploads the texture.
+    let (small, before) = scene.draw();
+    assert!(!small && scene.window().lazy);
+    let (small, after) = scene.draw();
+    assert!(!small && before == after, "on screen");
+
+    scene.window().rect = None;
+    scene.window().captured = true;
+    assert!(!scene.draw().0, "in a window share or a preview");
+    scene.window().captured = false;
+    scene.window().visual = Some(crate::animation::Visual {
+        tile: screen,
+        base: screen,
+        clip: None,
+        stretch: false,
+        opacity: 100,
+    });
+    assert!(!scene.draw().0, "sliding");
+    scene.window().visual = None;
+
+    // This small scene cannot draw the overview, so ask what the decision asks.
+    let shown = |state: &State| surface_shown(state, &state.surfaces[1]);
+    assert!(!shown(&scene.state));
+    let id = scene.window().id;
+    scene.state.model.insert_with_geometry(id, None, None);
+    scene.state.cycle_overview();
+    assert!(shown(&scene.state), "in the overview");
 }

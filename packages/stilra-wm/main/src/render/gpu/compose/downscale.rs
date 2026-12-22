@@ -1,7 +1,7 @@
 //! Uploads of downscaled surfaces: buffer-size damage resampled into a
 //! physical-size texture by the GPU (`state::Downscale`, `vk::Downscale`).
 
-use super::super::{Renderer, coalesce, lazy, pinned, scene};
+use super::super::{Renderer, coalesce, lazy, pinned, retention::surface_shown, scene};
 use super::surface::Parts;
 use crate::state::{State, Surface};
 use std::io::Result;
@@ -9,11 +9,12 @@ use stilra_sys_vulkan::vk::{Downscale, DownscaleSource, Uploads};
 use wm_core::layout::Rect;
 
 impl Renderer {
-    /// Lets this frame downscale the texture of one window that went quiet before its
-    /// commits could choose it.
+    /// Lets this frame downscale the texture of one hidden window that went quiet before
+    /// its commits could choose it.
     pub(super) fn downscale_quiet(&self, state: &mut State) {
-        let Some((index, placement)) = state.quiet_native_texture(stilra_sys::time::monotonic_ns())
-        else {
+        let now = stilra_sys::time::monotonic_ns();
+        let shown = |surface: &Surface| surface_shown(state, surface);
+        let Some((index, placement)) = state.quiet_native_texture(now, shown) else {
             return;
         };
         let surface = &mut state.surfaces[index];
