@@ -28,12 +28,10 @@ fn facts(state: &State) -> Vec<Fact> {
         .filter(|surface| listed(surface))
         .map(|surface| {
             let rect = surface.rect.map_or([0; 4], |rect| {
-                let (x0, y0) =
-                    canvas_to_logical(&state.outputs, (f64::from(rect.x), f64::from(rect.y)));
-                let (x1, y1) = canvas_to_logical(
-                    &state.outputs,
-                    (f64::from(rect.x + rect.w), f64::from(rect.y + rect.h)),
-                );
+                let logical =
+                    |x, y| canvas_to_logical(&state.outputs, (f64::from(x), f64::from(y)));
+                let (x0, y0) = logical(rect.x, rect.y);
+                let (x1, y1) = logical(rect.x + rect.w, rect.y + rect.h);
                 [
                     x0.round() as i32,
                     y0.round() as i32,
